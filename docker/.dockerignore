@@ -1,3 +1,5 @@
 *
 !versions.env
 !fetch.sh
+!blocksds-dswifi-signal.patch
+!blocksds-libnds-dldi-mode.patch
