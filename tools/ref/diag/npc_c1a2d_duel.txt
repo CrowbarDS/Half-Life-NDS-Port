@@ -1,0 +1,12 @@
+# c1a2d: the guard and the zombie sent at him. The player waits outside the
+# trigger by the door long enough for the guard to have greeted them on
+# both sides (the game's map runs longer before its log begins), then
+# walks in (zombie_walk) and stays to watch. The zombie's death sends him
+# to the gate (barney_door_open, its TriggerCondition 4), where he plays
+# "unlatch".
+# map c1a2d
+# start 640 -2000 -540 180
+# keep func_.*|monster_.*|scripted_.*|trigger_once|info_node.*
+1500 0 0 180 0    # twenty-five seconds outside
+60 200 0 180 0    # into the trigger
+2400 0 0 180 0    # forty seconds
