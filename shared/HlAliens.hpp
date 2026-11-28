@@ -1778,7 +1778,12 @@ namespace hldata
             for (int k = 0; k < 3; ++k)
                 aim[k] = static_cast<fx>((static_cast<std::int64_t>(aim[k]) << kFxShift) / length);
             const fx radius = length / 2;
-            auto burn = [&](std::int16_t id, const fx *spot)
+            // To what it aims at in each (BodyTarget: a monster's chest, the
+            // player's), from the nearest point of the flame's line, and
+            // as far as where that line comes into its box: the game's
+            // trace stops on the box (dont_ignore_monsters), so what stands
+            // in the flame takes all of it.
+            auto burn = [&](std::int16_t id, const fx *spot, const fx *lo, const fx *hi)
             {
                 const fx d[3] = {spot[0] - mid[0], spot[1] - mid[1], spot[2] - mid[2]};
                 if (!fxLengthAtMost(d, radius + fxFromInt(64)))
@@ -1788,9 +1793,18 @@ namespace hldata
                 fx src[3];
                 for (int k = 0; k < 3; ++k)
                     src[k] = mid[k] + fxMul(aim[k], along);
-                if (!lineClear(*c.w.world, src, spot))
+                const std::int64_t enter = detail::lineIntoBox(src, spot, lo, hi);
+                fx at[3];
+                for (int k = 0; k < 3; ++k)
+                    at[k] = enter < 0 ? spot[k]
+                                      : src[k] + static_cast<fx>((static_cast<std::int64_t>(spot[k] - src[k]) * enter) >>
+                                                                 kFractionShift);
+                // (A point's trace, the game's: a line that only passes near a
+                // brush -- the console a man hides behind -- is not stopped
+                // by it.)
+                if (traceShot(*c.w.world, src, at).fraction < kFractionOne)
                     return;
-                const fx off[3] = {spot[0] - src[0], spot[1] - src[1], spot[2] - src[2]};
+                const fx off[3] = {at[0] - src[0], at[1] - src[1], at[2] - src[2]};
                 const int far = fxToInt(fxLength(off));
                 const int fire = skillOf(c.w).gargantuaDmgFire;
                 const int damage = far > 64 ? fire - (far - 64) * 2 / 5 : fire;
@@ -1798,7 +1812,16 @@ namespace hldata
                     aiDamageTarget(c, id, damage, kDmgBurn);
             };
             if (c.player.health > 0)
-                burn(kAiPlayer, c.player.origin);
+            {
+                const fx feet = c.player.ducked ? kCrouchedFeet : kStandingFeet;
+                const fx lo[3] = {c.player.origin[0] - fxFromInt(16), c.player.origin[1] - fxFromInt(16),
+                                  c.player.origin[2] - feet};
+                const fx hi[3] = {c.player.origin[0] + fxFromInt(16), c.player.origin[1] + fxFromInt(16),
+                                  c.player.origin[2] + feet};
+                const fx chest[3] = {c.player.origin[0], c.player.origin[1],
+                                     c.player.origin[2] + c.player.viewHeight * 4 / 5};
+                burn(kAiPlayer, chest, lo, hi);
+            }
             for (int i = 0; i < c.a.count; ++i)
             {
                 const ActorState &other = c.a.states[i];
@@ -1807,8 +1830,10 @@ namespace hldata
                     continue;
                 fx lo[3], hi[3];
                 targetBox(other, lo, hi);
-                const fx spot[3] = {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2};
-                burn(static_cast<std::int16_t>(i), spot);
+                const fx middle[3] = {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2};
+                const fx eye = other.pos[2] + aiEyeOf(other.kind);
+                const fx chest[3] = {middle[0], middle[1], middle[2] + (eye - middle[2]) / 4};
+                burn(static_cast<std::int16_t>(i), chest, lo, hi);
             }
         }
 
@@ -2122,9 +2147,11 @@ namespace hldata
                 AiKind k;
                 k.kind = static_cast<std::uint8_t>(ActorKind::Gargantua);
                 k.health = kHealth;
-                // (It has no eyes of its own in the game -- they are at its
-                // feet -- which a map's bumps would hide everything from.)
-                k.eye = fxFromInt(64);
+                // (Its model's, as the game's MonsterInit puts every
+                // monster's eyes: garg.mdl's $eyeposition. It sees over the
+                // consoles and crates a man hides behind -- hldemo1's
+                // scientist finds no cover near it, so stays on his mark.)
+                k.eye = fxFromInt(139);
                 k.fov = fxDot(-0.2);
                 k.blood = kBloodYellow;
                 k.capability = kCapDoorsGroup;
