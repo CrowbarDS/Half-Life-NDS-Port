@@ -3638,20 +3638,48 @@ namespace hldata
             {
                 // (The game's gravity, 800 units a second each second.)
                 actor.velocity[2] -= fxFromInt(800) * ms / 1000;
-                const fx step = fxTimesMs(actor.velocity[2], ms);
+                const fx step[3] = {fxTimesMs(actor.velocity[0], ms), fxTimesMs(actor.velocity[1], ms),
+                                    fxTimesMs(actor.velocity[2], ms)};
                 const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + middle};
-                const fx to[3] = {from[0], from[1], from[2] + step};
+                const fx to[3] = {from[0] + step[0], from[1] + step[1], from[2] + step[2]};
                 const Trace tr = traceAll(world, false, from, to);
                 if (tr.startSolid || tr.allSolid)
                 {
                     actor.airborne = false; // (nowhere to fall: it stays)
-                    actor.velocity[2] = 0;
+                    actor.velocity[0] = actor.velocity[1] = actor.velocity[2] = 0;
                     actor.groundMover = -1;
+                }
+                else if (tr.fraction < kFractionOne && tr.normal[2] <= kNormalOne / 10 * 7)
+                {
+                    // Too steep to stand on (the game's step physics: ground
+                    // is a plane whose normal is more than 0.7 up): it slides
+                    // off, its way clipped along the plane, as the engine's
+                    // fly move does -- hldemo1's Barney, off the catwalk's
+                    // broken edge, down to the floor beside it.
+                    for (int k = 0; k < 3; ++k)
+                        actor.pos[k] = tr.endPos[k] - (k == 2 ? middle : 0);
+                    const std::int64_t into = (static_cast<std::int64_t>(actor.velocity[0]) * tr.normal[0] +
+                                               static_cast<std::int64_t>(actor.velocity[1]) * tr.normal[1] +
+                                               static_cast<std::int64_t>(actor.velocity[2]) * tr.normal[2]) >>
+                                              kNormalShift;
+                    for (int k = 0; k < 3; ++k)
+                        actor.velocity[k] -= static_cast<fx>((into * tr.normal[k]) >> kNormalShift);
                 }
                 else if (tr.fraction < kFractionOne)
                 {
+                    actor.pos[0] = tr.endPos[0];
+                    actor.pos[1] = tr.endPos[1];
                     actor.pos[2] = tr.endPos[2] - middle;
                     actor.airborne = false;
+                    // (Its fall clipped along the floor, as the engine's fly
+                    // move clips it: on a slope, what is left goes on along it
+                    // -- below, rubbed away by the ground.)
+                    const std::int64_t into = (static_cast<std::int64_t>(actor.velocity[0]) * tr.normal[0] +
+                                               static_cast<std::int64_t>(actor.velocity[1]) * tr.normal[1] +
+                                               static_cast<std::int64_t>(actor.velocity[2]) * tr.normal[2]) >>
+                                              kNormalShift;
+                    for (int k = 0; k < 2; ++k)
+                        actor.velocity[k] -= static_cast<fx>((into * tr.normal[k]) >> kNormalShift);
                     actor.velocity[2] = 0;
                     actor.groundMover = tr.mover;
                     if (tr.mover >= 0)
@@ -3662,7 +3690,45 @@ namespace hldata
                 }
                 else
                 {
-                    actor.pos[2] += step;
+                    for (int k = 0; k < 3; ++k)
+                        actor.pos[k] += step[k];
+                }
+                return;
+            }
+            // Sliding on from a fall onto a slope (above): the game's step
+            // physics keeps that speed on the ground and its friction rubs it
+            // away (sv_friction 4; sv_stopspeed 100: never less than 100 a
+            // second of it taken), along the floor as a step goes. hldemo1's
+            // Barney, off the catwalk, comes to rest down the slope from where
+            // he landed.
+            if (actor.groundMover < 0 && (actor.velocity[0] != 0 || actor.velocity[1] != 0))
+            {
+                const fx flat[3] = {actor.velocity[0], actor.velocity[1], 0};
+                const fx speed = fxLength(flat);
+                const fx control = speed < fxFromInt(100) ? fxFromInt(100) : speed;
+                const fx drop = fxTimesMs(control * 4, ms);
+                if (speed <= drop)
+                {
+                    actor.velocity[0] = actor.velocity[1] = 0;
+                }
+                else
+                {
+                    const fx keep = speed - drop;
+                    for (int k = 0; k < 2; ++k)
+                        actor.velocity[k] =
+                            static_cast<fx>((static_cast<std::int64_t>(actor.velocity[k]) * keep) / speed);
+                    fx at[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
+                    const int index = static_cast<int>(&actor - w.actors->states);
+                    if (walkStep(world, w.actors, index, kWalkStanding, at, fxTimesMs(actor.velocity[0], ms),
+                                 fxTimesMs(actor.velocity[1], ms)))
+                    {
+                        for (int k = 0; k < 3; ++k)
+                            actor.pos[k] = at[k];
+                    }
+                    else
+                    {
+                        actor.velocity[0] = actor.velocity[1] = 0;
+                    }
                 }
                 return;
             }
@@ -3674,7 +3740,7 @@ namespace hldata
                 // What they stood on is gone.
                 actor.groundMover = -1;
                 actor.airborne = true;
-                actor.velocity[2] = 0;
+                actor.velocity[0] = actor.velocity[1] = actor.velocity[2] = 0;
                 return;
             }
             // ... or has moved: so have they. (Unless it was put somewhere --
