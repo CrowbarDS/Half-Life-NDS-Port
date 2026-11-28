@@ -1070,6 +1070,11 @@ namespace hldata
                 return add(inv.ammo357, 6, 36);
             case ItemKind::Buckshot:
                 return add(inv.ammoBuck, 12, 125);
+            case ItemKind::SodaCan:
+                // A bit of health, and taken even at full (CItemSoda::CanTouch).
+                if (player.health < 100)
+                    ++player.health;
+                return true;
             case ItemKind::HealthKit:
                 if (player.health >= 100)
                     return false;
@@ -3785,6 +3790,39 @@ namespace hldata
         /// a brush where it lies -- or a little above, one that has begun to
         /// rise this tick, which lifts it onto itself. (When the brush goes,
         /// or is put somewhere, it is left where it is.)
+        /// Something tossed falling (MOVETYPE_TOSS: a soda can out of its
+        /// machine), traced as a point, under the game's gravity of 800 a
+        /// second each second, until it lands -- on a brush that moves, its
+        /// ground, to go with it (itemGround).
+        inline void itemFall(LogicWorld &w, ActorState &actor, int ms)
+        {
+            if (w.world == nullptr)
+                return;
+            actor.velocity[2] -= fxFromInt(800) * ms / 1000;
+            const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxTimesMs(actor.velocity[2], ms)};
+            const Trace tr = tracePoint(*w.world, actor.pos, to);
+            if (tr.startSolid || tr.allSolid)
+            {
+                actor.airborne = false;
+                actor.velocity[2] = 0;
+                return;
+            }
+            for (int k = 0; k < 3; ++k)
+                actor.pos[k] = tr.endPos[k];
+            if (tr.fraction < kFractionOne)
+            {
+                actor.airborne = false;
+                actor.velocity[2] = 0;
+                actor.groundMover = -1;
+                if (tr.mover >= 0 && tr.mover < w.brushCount && w.brushStates != nullptr)
+                {
+                    actor.groundMover = tr.mover;
+                    for (int k = 0; k < 3; ++k)
+                        actor.groundAt[k] = w.brushStates[tr.mover].pos[k];
+                }
+            }
+        }
+
         inline void itemGround(LogicWorld &w, ActorState &actor)
         {
             if (actor.groundMover == -2)
@@ -4077,6 +4115,24 @@ namespace hldata
         }
         if (!detail::itemTakeAt(w, player, index, a.got))
             return false;
+        if (actor.item == static_cast<std::uint8_t>(ItemKind::SodaCan))
+        {
+            // Its machine may give another now (the can tells its owner,
+            // CanTouch: frags 0); no sound of its own. Back to waiting,
+            // dormant, for the machine to give again.
+            for (int r = 0; r < w.recordCount; ++r)
+            {
+                if (w.records[r].kind == static_cast<std::uint8_t>(LogicKind::Beverage) &&
+                    w.records[r].extra[1] == static_cast<std::uint32_t>(index) + 1)
+                    w.states[r].phase = 0;
+            }
+            if (w.achievements != nullptr)
+                w.achievements->push(AchEventType::Soda, 0);
+            actor.flags |= kActorDormant;
+            actor.active = false;
+            actorPlaceBox(a, index);
+            return true;
+        }
         a.got |= kGotItem;
         if (w.achievements != nullptr)
             w.achievements->push(AchEventType::Picked, 0, actor.item);
@@ -4275,6 +4331,9 @@ namespace hldata
         // has the engine's unit too. (A crouch in front of hldemo2's low
         // shelf of grenades reaches them.)
         const ItemKind kind = static_cast<ItemKind>(actor.item);
+        // (A soda can, until it may be taken: CanThink, half a second on.)
+        if (kind == ItemKind::SodaCan && actor.cooldownMs > 0)
+            return;
         const bool weapon = itemIsWeapon(kind), box = kind == ItemKind::Weaponbox;
         const fx half = fxFromInt(weapon ? 24 : (box ? 16 : 17));
         const fx below = weapon || box ? 0 : fxFromInt(1);
@@ -4439,6 +4498,15 @@ namespace hldata
                     actor.hurtMs -= ms;
                 if (actor.kind == static_cast<std::uint8_t>(ActorKind::Item))
                 {
+                    if (actor.item == static_cast<std::uint8_t>(ItemKind::SodaCan))
+                    {
+                        actor.cooldownMs = actor.cooldownMs > ms ? actor.cooldownMs - ms : 0;
+                        if (actor.airborne)
+                        {
+                            detail::itemFall(w, actor, ms);
+                            actorPlaceBox(a, i);
+                        }
+                    }
                     if (w.brushStates != nullptr && w.movers != nullptr)
                         detail::itemGround(w, actor);
                     itemTouch(w, player, i);

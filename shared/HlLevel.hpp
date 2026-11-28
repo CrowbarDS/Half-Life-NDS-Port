@@ -1544,6 +1544,10 @@ namespace hldata
         // Blue Shift's (its maps only: no Half-Life map has them).
         ArmorVest, ///< a guard's vest: 60 armour, for someone wearing the suit
         Helmet,    ///< ... and helmet: 40
+        /// A soda can out of a machine (env_beverage's item_sodacan): one
+        /// kept dormant at each machine, woken each time it gives one, a
+        /// point of health to whoever takes it (HlLogic.hpp, Beverage).
+        SodaCan,
         Count
     };
     /// The first of those: an actor of one of these is cooked after every

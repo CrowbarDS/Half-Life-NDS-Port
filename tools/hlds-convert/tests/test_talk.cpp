@@ -1635,6 +1635,64 @@ namespace
             check(off == 0, "every body lies on the floor under it");
         }
     }
+    /// c1a0d's soda machine (soda_machine_1: two cans, any drink), as the
+    /// game's env_beverage: used, it gives a can -- no health yet -- that
+    /// falls into the tray and lies there; used again while it waits,
+    /// nothing; taken, a point of health, and the next use gives the
+    /// second; then there are none.
+    void testSodaMachine(const char *dir)
+    {
+        auto game = load(dir, "c1a0d");
+        if (!game)
+            return;
+        Game &g = *game;
+        const std::uint16_t name = nameIdOfHash(g.view.nameHashes, g.view.nameCount, nameHash("soda_machine_1"));
+        int machine = -1;
+        for (int i = 0; i < g.logic.recordCount && machine < 0; ++i)
+            machine = g.logic.records[i].name == name ? i : -1;
+        check(machine >= 0 && g.logic.records[machine].extra[1] != 0, "c1a0d's soda machine and its can");
+        if (machine < 0 || g.logic.records[machine].extra[1] == 0)
+            return;
+        const int slot = static_cast<int>(g.logic.records[machine].extra[1]) - 1;
+        const ActorState &can = g.actors.states[slot];
+        g.player.health = 50;
+        g.player.origin[2] += fxFromInt(4096); // (away, until it is to take it)
+        const fx origin = g.logic.records[machine].move[2];
+        auto give = [&] { logicFire(g.logic, g.player, name, -1, kUseToggle, 0); };
+        give();
+        check(can.active && can.item == static_cast<std::uint8_t>(ItemKind::SodaCan) && g.player.health == 50,
+              "the soda machine gives a can, and no health yet");
+        for (int t = 0; t < 30; ++t)
+            tick(g);
+        std::printf("test_talk: soda can at %.1f %.1f %.1f (the machine's %.1f), skin %d, %s\n", can.pos[0] / 4096.0,
+                    can.pos[1] / 4096.0, can.pos[2] / 4096.0, origin / 4096.0, can.skin,
+                    can.airborne ? "still falling" : "at rest");
+        check(!can.airborne && can.pos[2] < origin && can.skin < 6, "the can falls into the tray and lies there");
+        give();
+        int active = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+            active += g.actors.states[i].active && g.actors.states[i].item == static_cast<std::uint8_t>(ItemKind::SodaCan);
+        check(active == 1, "used again while its can waits, the machine gives nothing");
+        // Taken: the player stood on it.
+        auto take = [&]
+        {
+            g.player.origin[0] = can.pos[0];
+            g.player.origin[1] = can.pos[1];
+            g.player.origin[2] = can.pos[2] + kStandingFeet;
+            for (int t = 0; t < 5 && can.active; ++t)
+                tick(g);
+            g.player.origin[2] += fxFromInt(4096);
+        };
+        take();
+        check(!can.active && g.player.health == 51, "taken, the can is a point of health");
+        give();
+        for (int t = 0; t < 30; ++t)
+            tick(g);
+        check(can.active, "taken, the machine gives its second can");
+        take();
+        give();
+        check(!can.active && g.player.health == 52, "and, its two cans given, no more");
+    }
     /// HLDS_SCENE: c1a2a's scientist by the door, as the emulator was
     /// shown it -- what he does, a third of a second at a time.
     void scene(const char *dir)
@@ -1790,6 +1848,7 @@ int main()
         testScriptRoundSomeone(valve, true);
         testDeadLie(valve);
         testSeatedHeights(valve);
+        testSodaMachine(valve);
         std::printf(g_failures == 0 ? "test_talk: ok\n" : "test_talk: FAILED\n");
         return g_failures == 0 ? 0 : 1;
     }
@@ -1824,6 +1883,7 @@ int main()
         testDeadLie(valve);
         testSeatedHeights(valve);
         testBodiesRest(valve);
+        testSodaMachine(valve);
     }
     if (g_failures == 0)
         std::printf("test_talk: ok\n");

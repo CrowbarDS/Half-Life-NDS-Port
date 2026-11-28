@@ -1165,6 +1165,13 @@ namespace hlds
             if (lowered(entity.className()) == "monster_barney")
                 add(needOf("models/w_9mmhandgun.mdl"), "idle");
         }
+        // ... and the cans a soda machine gives (env_beverage's
+        // item_sodacan: models/can.mdl, a skin for each drink).
+        for (const Entity &entity : entities)
+        {
+            if (lowered(entity.className()) == "env_beverage")
+                add(needOf("models/can.mdl"), "idle");
+        }
         // ... and what breaks open to give something.
         for (const Entity &entity : entities)
         {
@@ -2423,6 +2430,8 @@ namespace hlds
                     record.move[a] = fxFromDouble(origin[a]);
                 const double cans = numberKey(entity, "health");
                 record.extra[0] = static_cast<std::uint32_t>(cans > 0 ? cans : 10);
+                // (Which drink: a skin of can.mdl, or 6 for any of the six.)
+                record.extra[2] = static_cast<std::uint32_t>(std::clamp(numberKey(entity, "skin"), 0.0, 6.0));
             }
             else if (cls == "env_funnel")
             {
@@ -4415,6 +4424,31 @@ namespace hlds
                 static_cast<std::uint32_t>(out.actors.size()) | (static_cast<std::uint32_t>(more.count) << 16);
             for (int n = 0; n < more.count; ++n)
                 out.actors.push_back(more.actor);
+        }
+
+        // (And after even those, the can each soda machine gives, kept
+        // dormant where the machine is: the game's never has two out at once
+        // -- the next only once this one is taken. The machine's record
+        // keeps which actor it is, plus one, in extra[1].)
+        {
+            const auto can = std::find(models.begin(), models.end(), std::string("can"));
+            for (std::size_t r = 0; can != models.end() && r < out.records.size(); ++r)
+            {
+                LogicRecord &machine = out.records[r];
+                if (machine.kind != static_cast<std::uint8_t>(LogicKind::Beverage))
+                    continue;
+                ActorRecord item{};
+                item.model = static_cast<std::uint16_t>(can - models.begin());
+                for (int a = 0; a < 3; ++a)
+                    item.origin[a] = machine.move[a];
+                item.kind = static_cast<std::uint8_t>(ActorKind::Item);
+                item.clip = nameHash("idle");
+                item.flags = kActorDormant;
+                item.light = 24;
+                item.item = static_cast<std::uint32_t>(ItemKind::SodaCan);
+                machine.extra[1] = static_cast<std::uint32_t>(out.actors.size()) + 1;
+                out.actors.push_back(item);
+            }
         }
 
         // Where a train is driven from (CFuncTrainControls::Find and the

@@ -5875,8 +5875,38 @@ namespace hldata
             break;
 
         case LogicKind::Beverage:
-            // A can, while there are any: it drops out, and is a point of
-            // health to whoever is there to take it.
+            // CEnvBeverage::Use: a can, while there are any and none is
+            // waiting to be taken -- the machine's own can (the converter's,
+            // extra[1]: its actor plus one) put at the machine and let fall
+            // into the tray, a point of health to whoever takes it then
+            // (itemPickUp), and the machine's to give again after.
+            // state.phase: a can is waiting.
+            if (record.extra[1] != 0 && w.actors != nullptr && w.actors->records != nullptr && w.world != nullptr)
+            {
+                const int slot = static_cast<int>(record.extra[1]) - 1;
+                ActorWorld &a = *w.actors;
+                if (state.phase != 0 || state.bits >= record.extra[0] || slot >= a.count || slot >= a.recordCount)
+                    break;
+                ++state.bits;
+                state.phase = 1;
+                actorSetup(a, slot, a.records[slot], *w.world);
+                ActorState &can = a.states[slot];
+                can.flags &= static_cast<std::uint8_t>(~kActorDormant);
+                for (int k = 0; k < 3; ++k)
+                    can.pos[k] = record.move[k];
+                // (Which drink: the map's, or any of the six for its 6.)
+                can.skin = static_cast<std::uint8_t>(record.extra[2] == 6 ? detail::logicChance(w) % 6 : record.extra[2]);
+                // Tossed (MOVETYPE_TOSS): it falls into the tray, and can be
+                // taken only half a second on (CItemSoda's CanThink).
+                can.airborne = true;
+                can.velocity[0] = can.velocity[1] = can.velocity[2] = 0;
+                can.groundMover = -1;
+                can.cooldownMs = 500;
+                actorPlaceBox(a, slot);
+                break;
+            }
+            // (A card cooked before the machines had their cans: a point of
+            // health at once, and a can seen falling.)
             if (state.bits < record.extra[0])
             {
                 ++state.bits;
