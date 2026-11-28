@@ -212,7 +212,7 @@ namespace hldata
 
         /// The light on the surface whose stream is `words` (`count` words),
         /// facing `normal` (Q12 unit, toward the eye), its texture `texture`,
-        /// the grid `step` texels (16 or 32). Returns false if `out` ran out
+        /// the grid `step` texels (16, 32 or 64: HlYield.hpp). Returns false if `out` ran out
         /// of room (what was made is made).
         template <class Out>
         bool build(const std::uint32_t *words, int count, const fx *normal, const LampLight &light,
@@ -404,7 +404,7 @@ namespace hldata
             sourceHeight_ = texture.sourceHeight > 0 ? texture.sourceHeight : height_;
             widthShift_ = shiftOf(width_);
             heightShift_ = shiftOf(height_);
-            stepShift_ = step >= 32 ? 9 : 8; // (16 or 32 texels, in sixteenths)
+            stepShift_ = step >= 64 ? 10 : (step >= 32 ? 9 : 8); // (16, 32 or 64 texels, in sixteenths)
             // Where the light falls, in the game's sixteenths of a texel.
             const std::int32_t gs = static_cast<std::int32_t>((static_cast<std::int64_t>(impactS_) * sourceWidth_) >> (4 + widthShift_));
             const std::int32_t gt = static_cast<std::int32_t>((static_cast<std::int64_t>(impactT_) * sourceHeight_) >> (4 + heightShift_));

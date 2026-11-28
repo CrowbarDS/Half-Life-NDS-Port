@@ -176,6 +176,7 @@ namespace hlrt
         pressure_ = 0;
         cutPasses_ = easyPasses_ = sinceRelax_ = 0;
         relaxWait_ = kRelaxWait;
+        yield_ = hldata::YieldState{};
         fogEnd_ = kNoFog;
         fogOn_ = false;
     }
@@ -727,7 +728,8 @@ namespace hlrt
         // Over a DSi's own light on a surface the same: that light is solid
         // where its surface is (kUnderPush), and the lamp's is built from it.
         const bool dsi = isDSiMode();
-        const int step = dsi ? 16 : 32;
+        // (Coarser, and less of it, while the pass has no room: HlYield.hpp.)
+        const int step = hldata::yieldLampStep(dsi, yield_.level);
         const int strength = lampFalloff(game.lampDistance);
 
         // What is sent: a strip of the grid's squares, or a piece of one.
@@ -779,9 +781,10 @@ namespace hlrt
                 return true;
             }
         };
-        Sender sender{this,
-                      (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0),
-                      dsi ? HudDraw::kLampVerticesDsi : HudDraw::kLampVerticesDs, 0, 0};
+        const int lampMost = (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0);
+        Sender sender{this, hldata::yieldLampRoom(lampMost, yield_.level),
+                      hldata::yieldLampRoom(dsi ? HudDraw::kLampVerticesDsi : HudDraw::kLampVerticesDs, yield_.level),
+                      0, 0};
         bool room = true;
         unsigned bound = ~0u;
 
@@ -977,6 +980,15 @@ namespace hlrt
 
         lampLastPolygons_ = sender.polygons;
         lampLastVertices_ = sender.vertices;
+        // (On a coarser grid: what the finer one would have cost more -- a
+        // step finer is about four times the squares -- no more than its
+        // room. What coming down a step needs: HlYield.hpp.)
+        if (yield_.level == hldata::kYieldLampCoarse || yield_.level == hldata::kYieldLampCoarsest)
+        {
+            const int finer = sender.polygons * 3;
+            const int room = lampMost - sender.polygons;
+            yieldGave(finer < room ? finer : (room > 0 ? room : 0));
+        }
         counts.polygons = sender.polygons;
         counts.vertices = sender.vertices;
         counts.divides = DebugLog::Perf::dividesSoFar() - dividesBefore;
@@ -1177,10 +1189,16 @@ namespace hlrt
             if (relaxWait_ > kRelaxWait)
                 relaxWait_ /= 2;
         }
+        // What is only there to look better gives way first, a step for each
+        // pass cut (HlYield.hpp); World detail's pressure only once all of it
+        // has.
+        const bool yielded = stepYield(overflow);
         if (stats_.budgetHit || stats_.brushCut)
         {
             easyPasses_ = 0;
-            if (++cutPasses_ >= 3)
+            if (yielded)
+                cutPasses_ = 0;
+            else if (++cutPasses_ >= 3)
             {
                 cutPasses_ = 0;
                 if (pressure_ < hldata::kPressureMost)

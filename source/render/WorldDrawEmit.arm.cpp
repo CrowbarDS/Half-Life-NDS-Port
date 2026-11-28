@@ -238,6 +238,9 @@ namespace hlrt
         stats_.cutPolygons = 0;
         stats_.brushesDropped = 0;
         stats_.brushesOverflow = 0;
+        stats_.yieldLevel = yield_.level;
+        stats_.yieldFreed = 0;
+        stats_.overlaySkipped = 0;
         const int leaf = findLeaf(level.view, camera.pos);
         stats_.leaf = leaf;
         if (leaf != visLeaf_)
@@ -263,9 +266,11 @@ namespace hlrt
             if (hudDraw.lampAlight())
             {
                 const bool dsi = isDSiMode();
-                const int mostPolygons =
-                    (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0);
-                const int mostVertices = dsi ? HudDraw::kLampVerticesDsi : HudDraw::kLampVerticesDs;
+                const int mostPolygons = hldata::yieldLampRoom(
+                    (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0),
+                    yield_.level);
+                const int mostVertices =
+                    hldata::yieldLampRoom(dsi ? HudDraw::kLampVerticesDsi : HudDraw::kLampVerticesDs, yield_.level);
                 lampPolygons_ = lampLastPolygons_ < 0 ? mostPolygons : lampLastPolygons_ + 24;
                 lampVertices_ = lampLastPolygons_ < 0 ? mostVertices : lampLastVertices_ + 64;
                 lampPolygons_ = lampPolygons_ > mostPolygons ? mostPolygons : lampPolygons_;
@@ -286,6 +291,20 @@ namespace hlrt
                 walk();
             }
             stats_.worldPolygons = stats_.polygons;
+            // (What the DSi's light over the walls held back would have cost
+            // on what was drawn: what its step gives back.)
+            if (level.dsiLightHeld())
+            {
+                int skipped = 0;
+                for (std::uint32_t w = 0; w < chosenWords_; ++w)
+                {
+                    for (std::uint32_t bits = chosen_[w]; bits != 0; bits &= bits - 1)
+                        skipped += level.overlayPolygons((w << 5) + static_cast<std::uint32_t>(__builtin_ctz(bits)));
+                }
+                stats_.overlaySkipped = skipped;
+                if (yield_.level == hldata::kYieldOverlay)
+                    yieldGave(skipped);
+            }
             // ... and the models' share is counted with the world's from here
             // on, so that the brushes are held to what is really left.
             stats_.polygons += modelPolygons_;

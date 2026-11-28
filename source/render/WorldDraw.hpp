@@ -51,6 +51,7 @@
 
 #include "HlCull.hpp"
 #include "HlFog.hpp"
+#include "HlYield.hpp"
 #include "Settings.hpp"
 
 namespace hlrt
@@ -116,7 +117,22 @@ namespace hlrt
         /// hold.
         int brushesDropped = 0;
         int brushesOverflow = 0;
+        /// The step of what gives way (HlYield.hpp) this pass was drawn at,
+        /// and what that step gave back (polygons: what the light over the
+        /// walls, the lamp, the marks and the pieces would have cost more).
+        int yieldLevel = 0;
+        int yieldFreed = 0;
+        int overlaySkipped = 0; ///< of that, the DSi light over the walls held
     };
+
+    /// Of `count` things, each `keys[i]` its distance (whole units) over
+    /// its slot (the low 8 bits), costing `cost[slot]` (polygons, vertices):
+    /// sorts `keys` nearest first and takes those that fit `room` -- less, at
+    /// the step `yield` of what gives way (HlYield.hpp) -- into `order`
+    /// (`found` of them), adding what they cost. Returns what the full room
+    /// would have taken more (polygons). (WorldYield.cpp.)
+    int fitNearest(std::uint32_t *keys, int count, const std::int16_t (*cost)[2], int room, int yield,
+                   std::uint8_t *order, int &found, int &polygons, int &vertices);
 
     class WorldDraw
     {
@@ -226,6 +242,24 @@ namespace hlrt
             // pixels across; the player may have it sooner, or never.)
             return hldata::worldDetailRatio(settings.graphics.worldDetail, pressure_);
         }
+        /// The step of what gives way before the world's far end is cut
+        /// (HlYield.hpp): the lamp, the marks and the pieces take it.
+        int yieldLevel() const { return yield_.level; }
+        /// Why the ladder last went up (kYieldWhy...).
+        int yieldWhy() const { return yield_.why; }
+        /// Whether anything is left to give way above the step it is on.
+        bool yieldLeft() const { return hldata::yieldAbove(yield_.level, yieldSteps_) <= hldata::kYieldMost; }
+        /// Why it went up after the last pass (kYieldWhy...; 0: it did not),
+        /// once: for the log.
+        int takeYieldRise()
+        {
+            const int rose = yieldRose_;
+            yieldRose_ = 0;
+            return rose;
+        }
+        /// What gave way at this pass's step gave back `polygons`: counted
+        /// against coming down a step (only what the step it is on holds).
+        void yieldGave(int polygons) { stats_.yieldFreed += polygons; }
         /// Where the fog is whole (whole units), or 0 with no fog.
         int fogDistance() const { return fogOn_ ? fogEnd_ : 0; }
         /// What the world, the models and the brushes are drawn with: with
@@ -253,6 +287,9 @@ namespace hlrt
         bool sightClear(const hldata::fx *from, const hldata::fx *to) const;
 
     private:
+        /// The ladder of what gives way taken a step with this pass's word
+        /// (HlYield.hpp): true when it took the cut. (WorldYield.cpp.)
+        bool stepYield(bool overflow);
         void markVisible(int leaf);
         void walk();
         void emit();
@@ -365,6 +402,9 @@ namespace hlrt
         int relaxWait_ = kRelaxWait; ///< how many of those let the pressure down
         int sinceRise_ = 0;           ///< passes since the pressure last went up
         int sinceRelax_ = 0;
+        hldata::YieldState yield_; ///< what gives way first (govern)
+        std::uint8_t yieldSteps_ = 0; ///< the steps that changed anything, last pass
+        std::uint8_t yieldRose_ = 0;  ///< takeYieldRise
         /// Where the fog is whole: just short of where the view is being cut
         /// off. Brought in at once, let out slowly.
         int fogEnd_ = kNoFog;

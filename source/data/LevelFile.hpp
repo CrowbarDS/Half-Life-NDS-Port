@@ -109,6 +109,10 @@ namespace hlrt
         const std::uint32_t *fine_ = nullptr;
         std::uint16_t *overOf_ = nullptr; ///< by surface: its place in the table, 0xFFFF for none
         std::uint16_t fineCount_ = 0;
+        /// The light over the walls kept but not drawn (holdDsiLight).
+        bool fineHeld_ = false;
+        /// The surfaces' counts without (false) or with it (true).
+        void countDsiFine(bool with);
     public:
         /// A surface's geometry words: in the level, or (a DS reading them
         /// from the card) in the slot its page was read into -- valid until
@@ -121,7 +125,7 @@ namespace hlrt
         /// geometry words, and in `words` how many; null if it has none.
         const std::uint32_t *overlayOf(std::uint32_t index, std::uint16_t &words) const
         {
-            if (overOf_ == nullptr || overOf_[index] == 0xFFFF)
+            if (overOf_ == nullptr || fineHeld_ || overOf_[index] == 0xFFFF)
                 return nullptr;
             const hldata::DsiGxSurface &entry = fineTable_[overOf_[index]];
             words = entry.words;
@@ -129,6 +133,17 @@ namespace hlrt
         }
         /// How many surfaces a DSi lays light over on this map.
         std::uint16_t fineSurfaces() const { return fineCount_; }
+        /// What the light over surface `index` costs (polygons), drawn or
+        /// held; 0 for none.
+        int overlayPolygons(std::uint32_t index) const
+        {
+            return overOf_ == nullptr || overOf_[index] == 0xFFFF ? 0 : fineTable_[overOf_[index]].polygons;
+        }
+        /// The light over the walls kept, but not drawn nor counted while
+        /// `held` (a pass with no room for it: HlYield.hpp); its counts are
+        /// the surfaces' again when let go.
+        void holdDsiLight(bool held);
+        bool dsiLightHeld() const { return fineHeld_; }
         /// The DSi light (the setting) switched on or off: the light over the
         /// walls read now, or let go and the surfaces' counts as they were.
         void setDsiLight(bool on);
@@ -151,6 +166,10 @@ namespace hlrt
         std::uint16_t dsCut() const { return 0; }
         const std::uint32_t *gxAt(const hldata::Surface &surface) { return view.gxStream + surface.gxOfs; }
         const std::uint32_t *overlayOf(std::uint32_t, std::uint16_t &) const { return nullptr; }
+        std::uint16_t fineSurfaces() const { return 0; }
+        int overlayPolygons(std::uint32_t) const { return 0; }
+        void holdDsiLight(bool) {}
+        bool dsiLightHeld() const { return false; }
         void setDsiLight(bool) {}
         std::uint32_t gxPagesRead() const { return 0; }
         const std::uint8_t *visRow(int leaf, const std::uint8_t *&end)

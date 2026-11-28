@@ -3256,6 +3256,11 @@ int main(int argc, char *argv[])
                                         stats.budgetHit, stats.farPolygons, stats.cutPolygons, stats.worldPolygons,
                                         stats.hwWorldPolygons);
                 hlrt::gpuStats.culls(stats.sphereOut, stats.boxOut, stats.boxOutPolygons, stats.boxSkipped);
+#ifndef HLDS_CHILD
+                hlrt::gpuStats.yield(stats.yieldLevel, stats.budgetHit || stats.brushCut, hlrt::worldDraw.yieldLeft(),
+                                     hlrt::worldDraw.takeYieldRise(), stats.overlaySkipped, stats.yieldFreed,
+                                     hlrt::effectDraw.marksCut());
+#endif
                 hlrt::gpuStats.held(stats.heldCounted, stats.hwHeldPolygons);
                 hlrt::gpuStats.parts(stats.modelsCounted, stats.hwModelsPolygons, stats.restCounted, stats.hwRestPolygons);
                 hlrt::gpuStats.world(stats.polygons, stats.surfacesCut, stats.dropped, stats.brushesDropped, stats.brushesOverflow,

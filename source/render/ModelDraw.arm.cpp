@@ -863,14 +863,39 @@ namespace hlrt
         }
         found = kept;
 
-        // The pieces of what has come apart, each its model at its coarsest:
-        // always, under pressure too, in an allowance of their own over the
-        // share (counted apart and added at the end, as the casings' are) --
-        // a crate broken must always be seen to break.
+        // The pieces of what has come apart, each its model at its coarsest,
+        // and the spent casings (the game's model of each at its coarsest: a
+        // few triangles, ModelLean::coarse): in allowances of their own over
+        // the share (counted apart and added at the end, so that the thrown
+        // things keep theirs) -- a crate broken must always be seen to
+        // break. The nearest first; the far ones give way before the world's
+        // far end does (a half, then a quarter of the allowance: HlYield.hpp).
+        // (One the allowance has no room for, or whose model is not in, is
+        // not drawn: never a triangle in its place. EffectDraw draws no
+        // casing.)
+        const int yield = worldDraw.yieldLevel();
+        int gaveBack = 0;
+        // How far a point is from the eye, the same however it is turned
+        // (the largest of the three and half the others: within a tenth),
+        // over its slot: fitNearest's key.
+        auto keyOf = [&](const fx *pos, int slot) -> std::uint32_t
+        {
+            std::int32_t d[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                const std::int32_t v = fxToInt(pos[k] - camera.pos[k]);
+                d[k] = v < 0 ? -v : v;
+            }
+            const std::int32_t most = d[0] > d[1] ? (d[0] > d[2] ? d[0] : d[2]) : (d[1] > d[2] ? d[1] : d[2]);
+            const std::uint32_t away = static_cast<std::uint32_t>(most + ((d[0] + d[1] + d[2] - most) >> 1));
+            return (away > 0xFFFFFFu ? 0xFFFFFFu : away) << 8 | static_cast<std::uint32_t>(slot);
+        };
         gibFound_ = 0;
         int gibPolygons = 0, gibVertices = 0;
         {
-            const int room = isDSiMode() ? kGibPolygonsDsi : kGibPolygonsDs;
+            std::uint32_t keys[kMaxGibs];
+            std::int16_t cost[kMaxGibs][2];
+            int count = 0;
             for (int i = 0; i < kMaxGibs; ++i)
             {
                 const Gib &gib = actors.gibs[i];
@@ -891,25 +916,22 @@ namespace hlrt
                     p += model.batches[b].polygons;
                     v += model.batches[b].vertices;
                 }
-                if (gibPolygons + p > room || gibVertices + v > room * 3)
-                    continue;
-                gibPolygons += p;
-                gibVertices += v;
-                gibOrder_[gibFound_++] = static_cast<std::uint8_t>(i);
+                keys[count++] = keyOf(gib.pos, i);
+                cost[i][0] = static_cast<std::int16_t>(p > 0x7FFF ? 0x7FFF : p);
+                cost[i][1] = static_cast<std::int16_t>(v > 0x7FFF ? 0x7FFF : v);
             }
+            gaveBack += fitNearest(keys, count, cost, isDSiMode() ? kGibPolygonsDsi : kGibPolygonsDs, yield, gibOrder_,
+                                   gibFound_, gibPolygons, gibVertices);
         }
-        // The spent casings, each the game's model of it at its coarsest (a
-        // few triangles: ModelLean::coarse): always, under pressure too, in
-        // an allowance of their own over the share -- counted apart, and
-        // added at the end, so that the thrown things keep theirs. (One the
-        // allowance has no room for, or whose model is not in, is not drawn:
-        // never a triangle in its place. EffectDraw draws no casing.)
         pieceFound_ = 0;
         pieceModelled_ = 0;
         int casingPolygons = 0, casingVertices = 0;
         {
-            const int room = isDSiMode() ? kCasingPolygonsDsi : kCasingPolygonsDs;
-            for (int i = 0; i < kMaxPieces && i < 64; ++i)
+            constexpr int kMost = kMaxPieces < 64 ? kMaxPieces : 64;
+            std::uint32_t keys[kMost];
+            std::int16_t cost[kMost][2];
+            int count = 0;
+            for (int i = 0; i < kMost; ++i)
             {
                 const Piece &piece = actors.pieces[i];
                 const int m = piece.kind != 0 ? game.shellModel(piece.kind) : -1;
@@ -929,14 +951,17 @@ namespace hlrt
                     p += model.batches[b].polygons;
                     v += model.batches[b].vertices;
                 }
-                if (casingPolygons + p > room || casingVertices + v > room * 3)
-                    continue;
-                casingPolygons += p;
-                casingVertices += v;
-                pieceOrder_[pieceFound_++] = static_cast<std::uint8_t>(i);
-                pieceModelled_ |= std::uint64_t{1} << i;
+                keys[count++] = keyOf(piece.pos, i);
+                cost[i][0] = static_cast<std::int16_t>(p > 0x7FFF ? 0x7FFF : p);
+                cost[i][1] = static_cast<std::int16_t>(v > 0x7FFF ? 0x7FFF : v);
             }
+            gaveBack += fitNearest(keys, count, cost, isDSiMode() ? kCasingPolygonsDsi : kCasingPolygonsDs, yield,
+                                   pieceOrder_, pieceFound_, casingPolygons, casingVertices);
+            for (int n = 0; n < pieceFound_; ++n)
+                pieceModelled_ |= std::uint64_t{1} << pieceOrder_[n];
         }
+        if (yield >= kYieldMarksHalf)
+            worldDraw.yieldGave(gaveBack);
         // The RPG's laser, where it falls (while it is in hand and on), and
         // a lit rocket's flame.
         if (player.state.inv.current == kWeaponRpg && (player.arsenal.have & kArsenalLaserOff) == 0 &&

@@ -118,6 +118,8 @@ namespace hlrt
         /// enemies (0..8 eighths of a quarter): a step a pass, not at once.
         int decalYield_ = 0;
         int marksCut_ = 0;
+        /// The marks' room set aside this pass (reserve): no more are drawn.
+        mutable int reservedMarks_ = 0;
     };
 
     extern EffectDraw effectDraw;

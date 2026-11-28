@@ -168,6 +168,25 @@ namespace hlrt
         /// out of the world this pass (the box test's in polygons too: what
         /// a tighter test of a surface could save); and whether the box
         /// test was not done.
+        /// What gave way this pass before the world's far end (HlYield.hpp):
+        /// the step it was drawn at, whether it was cut all the same and
+        /// whether anything was still left above that step to give way
+        /// (`optionalLeft`), why the ladder went up after it (kYieldWhy...,
+        /// 0: it did not), what the DSi's light held back would have cost,
+        /// what the step gave back, and the marks in view not drawn.
+        void yield(int level, bool cut, bool optionalLeft, int rose, int overlayHeld, int freed, int marksCut)
+        {
+            ++map_.yieldPasses[level < 0 ? 0 : (level > 5 ? 5 : level)];
+            if (cut && optionalLeft)
+                ++map_.cutWhileOptional;
+            if (cut && !optionalLeft)
+                ++map_.cutAtYieldTop;
+            map_.yieldRiseCut += rose == 1;
+            map_.yieldRiseOverflow += rose == 2;
+            map_.overlayHeldSum += static_cast<std::uint32_t>(overlayHeld);
+            map_.yieldFreedSum += static_cast<std::uint32_t>(freed < 0 ? 0 : freed);
+            map_.marksCutSum += static_cast<std::uint32_t>(marksCut);
+        }
         void culls(int sphereOut, int boxOut, int boxOutPolygons, bool boxSkipped)
         {
             map_.sphereOutSum += static_cast<std::uint32_t>(sphereOut);
@@ -246,6 +265,10 @@ namespace hlrt
             int fullPolygonsMost = 0, fullVerticesMost = 0;
             std::uint32_t farPolygonsSum = 0;
             std::uint32_t sphereOutSum = 0, boxOutSum = 0, boxOutPolygonsSum = 0, boxSkipped = 0;
+            // (yield(): passes at each step, and why.)
+            std::uint32_t yieldPasses[6] = {};
+            std::uint32_t cutWhileOptional = 0, cutAtYieldTop = 0, yieldRiseCut = 0, yieldRiseOverflow = 0;
+            std::uint32_t overlayHeldSum = 0, yieldFreedSum = 0, marksCutSum = 0;
             // (clipping(): the walk's count less the hardware's.)
             std::uint32_t gapSum = 0, gaps[kBuckets] = {};
             int gapMost = 0;

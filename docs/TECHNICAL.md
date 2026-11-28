@@ -2496,6 +2496,40 @@ to read a texture again from.
 ## Streaming textures
 
 A map cooked without `--no-stream-textures` (streaming is the default) has its plain opaque textures (one
+**What gives way first.** A pass with no room for everything gives up what
+is only there to look better before the world's far end is cut, a step at
+a time (`shared/HlYield.hpp`, stepped in `govern` by `WorldYield.cpp`):
+
+1. a DSi's finer light over the walls, when the player turned it on (its
+   cost is held apart from the surfaces' while it is off: `Level::
+   holdDsiLight`);
+2. the lamp's light on a grid a step coarser (16 to 32 texels on a DSi,
+   32 to 64 on a DS), with three quarters of its room;
+3. ... on its coarsest (64), with half;
+4. the far marks on the walls and the far pieces: half the marks' share
+   (`markChoose` keeps the nearest), half the gibs' and casings' allowances
+   (now filled nearest first: `fitNearest`), no specks, pieces within 150
+   units;
+5. ... a quarter, pieces within 75;
+
+and only then the world: World detail's pressure (small, far surfaces),
+and last the cut at a distance. The ladder goes up a step for each pass
+cut (or overflowed), before the pressure may; it comes down a step only
+after passes on end that would have had room for what that step gave back
+(each reader counts it: `WorldDraw::yieldGave`) -- let down less readily
+each time it has to go straight back up, as the pressure is. (It does not
+wait for the pressure to go first: on c1a2 the pressure never relaxes,
+and the ladder sat at its top with nothing cut.) Steps that change nothing (no DSi light, no lamp lit)
+are passed over.
+
+`perf.txt` says what gave way: `yield-1` to `yield-5` (passes at each
+step), `cut-while-optional` (passes cut while something was still left to
+give way: the pass before the ladder climbs), `cut-at-yield-top` (cut with
+nothing left to give), `yield-rise-cut`/`yield-rise-overflow` (why the
+ladder went up), `overlay-held-poly-mean` (what the DSi light held back
+would have cost), `yield-freed-mean` (what the step gave back) and
+`marks-cut-mean` (marks in view not drawn).
+
 picture, no holes, not a liquid, belt, or similar) sized for what **one view**
 of the map lists and not for the whole map. They are cooked at the game's own
 size (each side the nearest power of two, 128 at most) and marked `kTextureStreamed`.

@@ -854,14 +854,17 @@ namespace hlrt
     /// nearer, the heavier the frame is.
     bool EffectDraw::pieceSeen(const Piece &piece) const
     {
-        // (An enemy that had to be made room for counts as a step more.)
-        const int pressure = worldDraw.pressure() + (modelDraw.strained() ? 1 : 0);
+        // (An enemy that had to be made room for counts as a step more; and
+        // the far pieces give way before the world does: HlYield.hpp.)
+        int pressure = worldDraw.pressure() + (modelDraw.strained() ? 1 : 0);
+        const int yield = worldDraw.yieldLevel();
+        pressure = yield >= kYieldMarksHalf && pressure < 2 ? 2 : pressure;
         if (piece.kind == kPieceSpeck && pressure > 0)
             return false;
         const std::int32_t d[3] = {fxToInt(piece.pos[0] - camera.pos[0]), fxToInt(piece.pos[1] - camera.pos[1]),
                                    fxToInt(piece.pos[2] - camera.pos[2])};
         const std::int32_t depth = (d[0] * camera.forward[0] + d[1] * camera.forward[1] + d[2] * camera.forward[2]) >> 12;
-        const int reach = pressure >= 2 ? 150 : 300;
+        const int reach = yield >= kYieldMarksLeast ? 75 : (pressure >= 2 ? 150 : 300);
         return depth >= 4 && depth <= reach;
     }
 
@@ -963,8 +966,11 @@ namespace hlrt
                                         static_cast<std::int16_t>(fxToInt(piece.pos[2]))};
             pieces += worldDraw.ballVisible(at, 16) ? 1 : 0;
         }
-        const int most = isDSiMode() ? kDecalPolygons : kDecalPolygons / 2;
+        // (No more than the step of what gives way leaves them: the far
+        // marks go before the world's far end does -- HlYield.hpp.)
+        const int most = yieldMarksRoom(isDSiMode() ? kDecalPolygons : kDecalPolygons / 2, worldDraw.yieldLevel());
         marks = marks > most ? most : marks;
+        reservedMarks_ = marks;
         // (And the sprays of a match: one each, at most.)
         if (netGame.playing())
         {
@@ -1003,6 +1009,14 @@ namespace hlrt
         int most = isDSiMode() ? kDecalPolygons : kDecalPolygons / 2;
         share -= share * decalYield_ / 32;
         most -= most * decalYield_ / 32;
+        // (The far ones give way before the world's far end does: a half,
+        // then a quarter of their share -- the nearest kept. HlYield.hpp.)
+        const int yield = worldDraw.yieldLevel();
+        const int fullMost = most;
+        share = yieldMarksRoom(share, yield);
+        most = yieldMarksRoom(most, yield);
+        // (... and no more than their room set aside: reserve.)
+        most = most > reservedMarks_ ? reservedMarks_ : most;
         const BrushState *brushes = game.brushStates();
         // Those facing the eye, in range and in the view.
         MarkCandidate list[kMaxDecals];
@@ -1065,7 +1079,11 @@ namespace hlrt
             cosineOf[i] = static_cast<std::int16_t>(cosine > 4096 ? 4096 : cosine);
         }
         std::uint64_t chosen = 0;
-        markChoose(list, listed, most, share, chosen);
+        const int taken = markChoose(list, listed, most, share, chosen);
+        // (What a step down would draw more, about: those in view it left,
+        // up to the full count -- a polygon a mark.)
+        if (yield >= kYieldMarksHalf)
+            worldDraw.yieldGave((listed < fullMost ? listed : fullMost) - taken);
         std::uint64_t shown = 0;
         int drawn = 0;
         bool bound = false;

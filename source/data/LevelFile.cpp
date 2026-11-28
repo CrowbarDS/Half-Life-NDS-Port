@@ -203,14 +203,30 @@ namespace hlrt
         // (The level's block is the console's own: the surfaces' counts are
         // written in place, as LightPatch writes its stream. Their words stay
         // the level's: the light over them is sent after them.)
-        auto *surfaces = const_cast<hldata::Surface *>(view.surfaces);
         for (std::uint32_t i = 0; i < header.count; ++i)
-        {
-            hldata::Surface &s = surfaces[table[i].surface];
             over[table[i].surface] = static_cast<std::uint16_t>(i);
-            s.polygons = static_cast<std::uint16_t>(s.polygons + table[i].polygons);
-            s.vertices = static_cast<std::uint16_t>(s.vertices + table[i].vertices);
+        fineHeld_ = false;
+        countDsiFine(true);
+    }
+
+    void Level::countDsiFine(bool with)
+    {
+        auto *surfaces = const_cast<hldata::Surface *>(view.surfaces);
+        for (std::uint32_t i = 0; i < fineCount_; ++i)
+        {
+            hldata::Surface &s = surfaces[fineTable_[i].surface];
+            const int sign = with ? 1 : -1;
+            s.polygons = static_cast<std::uint16_t>(s.polygons + sign * fineTable_[i].polygons);
+            s.vertices = static_cast<std::uint16_t>(s.vertices + sign * fineTable_[i].vertices);
         }
+    }
+
+    void Level::holdDsiLight(bool held)
+    {
+        if (fineBlock_ == nullptr || held == fineHeld_)
+            return;
+        fineHeld_ = held;
+        countDsiFine(!held);
     }
 
     void Level::freeDsiFine()
@@ -222,6 +238,7 @@ namespace hlrt
         fineTable_ = nullptr;
         fine_ = nullptr;
         fineCount_ = 0;
+        fineHeld_ = false;
     }
 
     void Level::setDsiLight(bool on)
@@ -236,15 +253,10 @@ namespace hlrt
         }
         if (on || fineBlock_ == nullptr)
             return;
-        // Off: the surfaces' counts as the level has them again, and the
-        // light over them let go.
-        auto *surfaces = const_cast<hldata::Surface *>(view.surfaces);
-        for (std::uint32_t i = 0; i < fineCount_; ++i)
-        {
-            hldata::Surface &s = surfaces[fineTable_[i].surface];
-            s.polygons = static_cast<std::uint16_t>(s.polygons - fineTable_[i].polygons);
-            s.vertices = static_cast<std::uint16_t>(s.vertices - fineTable_[i].vertices);
-        }
+        // Off: the surfaces' counts as the level has them again (they are
+        // already, while it is held), and the light over them let go.
+        if (!fineHeld_)
+            countDsiFine(false);
         freeDsiFine();
     }
 

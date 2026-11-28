@@ -21,6 +21,7 @@
 #include "HlKeyWords.hpp"
 #include "HlSettings.hpp"
 #include "HlTouchLayout.hpp"
+#include "HlYield.hpp"
 #include "TestBspBuilder.hpp"
 #include "hlds/UiCook.hpp"
 #include "hlds/AtomicWrite.hpp"
@@ -1336,6 +1337,100 @@ namespace
               "as bright at five hundred units as at sixty, a quarter of that at a thousand, nothing at its reach");
     }
 
+    /// What gives way before the world's far end is cut (HlYield.hpp): a
+    /// step for each pass cut, in order, past steps that change nothing; the
+    /// world only once all have; back a step at a time, only with room for
+    /// it, and less readily after going straight back up.
+    void testYield()
+    {
+        const std::uint8_t all = yieldSteps(true, true);
+        const std::uint8_t ds = yieldSteps(false, true);
+        const std::uint8_t dark = yieldSteps(false, false);
+        YieldReport cut;
+        cut.cut = true;
+        cut.steps = all;
+        {
+            YieldState s;
+            int order[kYieldMost + 1] = {};
+            bool took = true;
+            for (int n = 1; n <= kYieldMost; ++n)
+            {
+                took = took && yieldStep(s, cut);
+                order[n] = s.level;
+            }
+            check(took && order[1] == kYieldOverlay && order[2] == kYieldLampCoarse && order[3] == kYieldLampCoarsest &&
+                      order[4] == kYieldMarksHalf && order[5] == kYieldMarksLeast,
+                  "cut pass after cut pass: the DSi's light, the lamp's grid, its coarsest, the far marks, fewer");
+            check(!yieldStep(s, cut) && s.level == kYieldMost, "... and then the world gives way (nothing left above)");
+            check(s.why == kYieldWhyCut, "why it went up is kept");
+        }
+        {
+            YieldState s;
+            YieldReport r = cut;
+            r.steps = ds;
+            yieldStep(s, r);
+            check(s.level == kYieldLampCoarse, "a DS (no light over the walls) goes to the lamp at once");
+            r.steps = dark;
+            YieldState t;
+            yieldStep(t, r);
+            check(t.level == kYieldMarksHalf, "... with no lamp lit, to the marks");
+            r.cut = false;
+            r.spare = 1000;
+            yieldStep(s, r);
+            check(s.level == 0, "the lamp put out: its step is not stood on, nor any below that changes nothing");
+        }
+        {
+            // Down: only with room for what the step gave back, and after a
+            // wait.
+            YieldState s;
+            yieldStep(s, cut);
+            yieldStep(s, cut); // lamp coarse
+            YieldReport easy;
+            easy.steps = all;
+            easy.spare = 50;
+            easy.freed = 80;
+            for (int n = 0; n < 4 * kYieldWait; ++n)
+                yieldStep(s, easy);
+            check(s.level == kYieldLampCoarse, "no room for what a step down gives back: it holds");
+            easy.spare = 200;
+            for (int n = 0; n < 4 * kYieldWait && s.level == kYieldLampCoarse; ++n)
+                yieldStep(s, easy, false);
+            check(s.level == kYieldLampCoarse, "... nor while World detail is still under pressure");
+            int passes = 0;
+            while (s.level == kYieldLampCoarse && passes < 100000)
+            {
+                yieldStep(s, easy);
+                ++passes;
+            }
+            check(s.level == kYieldOverlay && passes > kYieldWait / 2,
+                  "room for it, a while on end: down one step, the one below");
+            // Straight back up: the next wait is longer.
+            const int wait = s.wait;
+            yieldStep(s, cut);
+            check(s.level == kYieldLampCoarse && s.wait > wait, "back up straight away: let down less readily");
+            int guard = 0;
+            for (; s.level != 0 && guard < 1000000; ++guard)
+                yieldStep(s, easy);
+            check(s.level == 0, "with room all along, everything comes back in the end");
+        }
+        {
+            YieldState s;
+            YieldReport over;
+            over.overflow = true;
+            over.steps = all;
+            check(yieldStep(s, over) && s.level == kYieldOverlay && s.why == kYieldWhyOverflow,
+                  "the hardware out of room counts as a cut");
+        }
+        check(yieldLampStep(true, 0) == 16 && yieldLampStep(false, 0) == 32 && yieldLampStep(true, kYieldLampCoarse) == 32 &&
+                  yieldLampStep(false, kYieldLampCoarse) == 64 && yieldLampStep(true, kYieldLampCoarsest) == 64 &&
+                  yieldLampStep(true, kYieldMost) == 64,
+              "the lamp's grid: 16 (32 on a DS), a step coarser, 64 at its coarsest");
+        check(yieldLampRoom(200, 0) == 200 && yieldLampRoom(200, kYieldLampCoarse) == 150 &&
+                  yieldLampRoom(200, kYieldLampCoarsest) == 100 && yieldMarksRoom(48, kYieldLampCoarsest) == 48 &&
+                  yieldMarksRoom(48, kYieldMarksHalf) == 24 && yieldMarksRoom(48, kYieldMarksLeast) == 12,
+              "the lamp's room 3/4 then 1/2; the marks' all until their steps, then 1/2 and 1/4");
+    }
+
     /// The player's say about the picture (HlFog.hpp): kept, checked, and
     /// what each choice stands for.
     void testGraphics()
@@ -1979,6 +2074,7 @@ int main()
     testSettings();
     testSettingsFromV021();
     testGraphics();
+    testYield();
     testLayout();
     testLamp();
     testLampPatch();

@@ -163,7 +163,12 @@ namespace hldata
     // Hazard Course's machines, and disposal's and hldemo2's, are sent to
     // guests) (28 Nov 2026): no map drops by the cook's own figures
     // (t0a0b1 has 74 KB to spare).
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 25 * 1024 + 512;
+    // Raised 2,560 bytes, with the child 2,380 over after what is only
+    // there to look better gives way before the world's far end is cut
+    // (HlYield.hpp: the lamp, the marks and the pieces, nearest first)
+    // (28 Nov 2026): no map drops by the cook's last figures (t0a0b1 had
+    // 74 KB to spare).
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 28 * 1024;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's
