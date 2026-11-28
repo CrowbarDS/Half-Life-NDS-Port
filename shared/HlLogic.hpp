@@ -4182,9 +4182,16 @@ namespace hldata
             state.phase = kScriptPlaying;
             actor.scriptPhase = kActorPlaying;
             // No clip to play (the script was only a walk), or one this map's
-            // model was not given: it is over as it begins.
+            // model was not given: it is over as it begins -- and nothing was
+            // played, so it stays on its mark (the game's CineCleanup moves a
+            // monster to where its clip left it only "if we actually played a
+            // sequence": not by the walk's clip, still in hand -- hldemo1's
+            // gargantua ran 50 units past each of its marks).
             if (!actorPlay(*w.actors, actor, record.extra[2], true))
+            {
+                actor.scriptPhase = kActorHeld;
                 scriptDone(w, player, index);
+            }
         }
 
         /// The actor has got to its mark. A script that has been told to
