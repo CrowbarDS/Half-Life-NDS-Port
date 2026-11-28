@@ -1125,10 +1125,28 @@ namespace hldata
     /// what is 36 units tall or less: in its crouched box, whose middle is 18
     /// above the feet (an item's 16-unit box is given that hull too). From a
     /// unit above its feet to 256 below; left where it is if nothing is there.
-    inline void actorToFloorSmall(const MoveWorld &world, ActorState &actor)
+    ///
+    /// `half`: its own box's half width. The engine traces a box narrower
+    /// than the hull's 16 with the hull's lowest corner on its own
+    /// (SV_HullForBsp: the hull's clip_mins less the box's mins), so the
+    /// hull it drops is that much off towards +x and +y: a seated
+    /// scientist's (14) by 2 -- which, over the lobby's narrow seats, is 6.5
+    /// lower than a hull about his middle would come to rest.
+    inline void actorToFloorSmall(const MoveWorld &world, ActorState &actor, int half = 16)
     {
-        fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(18 + 1)};
-        const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(18 - 256)};
+        const fx off = fxFromInt(16 - half);
+        fx from[3] = {actor.pos[0] + off, actor.pos[1] + off, actor.pos[2] + fxFromInt(18 + 1)};
+        const fx to[3] = {from[0], from[1], actor.pos[2] + fxFromInt(18 - 256)};
+        // Started inside a brush entity, not the world (c1a0's office
+        // chair, a func_pushable, round the scientist the map sits on it):
+        // the game's drop finds no room and leaves him where the map put
+        // him. (A trace leaves out a brush it starts inside: it would go on
+        // through the chair to the floor. Not in the Download Play child: no
+        // map sent to a guest has anyone seated.)
+#ifndef HLDS_CHILD
+        if (hullPositionFree(world.crouched, from) && !positionFree(world, true, from))
+            return;
+#endif
         Trace tr = traceAll(world, true, from, to);
         // Started inside something (the cubicle round c1a0d's second sitter):
         // the game's trace goes on out of it to what is under it; this one
@@ -1238,7 +1256,10 @@ namespace hldata
         {
             // (Onto the chair, not through it to the floor -- c1a0d's -- and
             // onto the floor of a case too low for the player: its suit.)
-            actorToFloorSmall(world, actor);
+            // (A seated scientist's box is 28 across, the game's
+            // CSittingScientist: an item's is the hull's own 32.)
+            actorToFloorSmall(world, actor,
+                              record.kind == static_cast<std::uint8_t>(ActorKind::Sitter) ? 14 : 16);
         }
         else if (!actorToFloor(world, actor, fxFromInt(1), fxFromInt(256)))
         {

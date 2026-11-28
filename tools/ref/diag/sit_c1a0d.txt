@@ -1,0 +1,7 @@
+# Where the seated sit: the map as it is, three seconds from its start,
+# for each seated scientist and each actor a script sits (its idle),
+# the height the game puts them at against the port's.
+# map c1a0d
+# start -1744 304 -188 169
+# keep .*
+180 0 0 169 0

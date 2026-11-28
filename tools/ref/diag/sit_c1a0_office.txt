@@ -1,0 +1,6 @@
+# c1a0's office: the scientist seated by the window (-1054 -451, placed 43
+# above the floor over a func_pushable chair): how high he sits in the game.
+# map c1a0
+# start -1060 -780 -180 90
+# keep func_.*|monster_.*|info_node.*
+120 0 0 90 0      # two seconds

@@ -1449,6 +1449,44 @@ namespace
             }
         }
     }
+    /// The heights the seated sit at, each read from the game itself
+    /// (tools/ref/diag/sit_*.txt): c1a0's office scientist, sat over a
+    /// func_pushable chair, left where the map put him (the game's drop
+    /// finds no room); the lobby's three, dropped as the engine drops a box
+    /// narrower than its hull -- 2 off towards +x and +y -- onto their
+    /// seats.
+    void testSeatedHeights(const char *dir)
+    {
+        auto game = load(dir, "c1a0");
+        if (!game)
+            return;
+        Game &g = *game;
+        for (int t = 0; t < 30 * 3; ++t)
+            tick(g);
+        struct Seat
+        {
+            int x, y;
+            double z;
+            const char *who;
+        };
+        const Seat seats[] = {{-1054, -451, -173.0, "the office's seated scientist, over his chair"},
+                              {-762, 514, -200.144, "the lobby's first seated scientist"},
+                              {-598, 514, -200.144, "the lobby's second seated scientist"},
+                              {-382, 286, -196.894, "the lobby's third seated scientist"}};
+        for (const Seat &seat : seats)
+        {
+            int found = -1;
+            for (int i = 0; i < g.actors.count && found < 0; ++i)
+            {
+                const ActorState &a = g.actors.states[i];
+                if (a.active && std::abs(fxToInt(a.pos[0]) - seat.x) <= 1 && std::abs(fxToInt(a.pos[1]) - seat.y) <= 1)
+                    found = i;
+            }
+            const double z = found >= 0 ? g.actors.states[found].pos[2] / 4096.0 : 0;
+            std::printf("test_talk: c1a0, %s: z %.3f (the game's %.3f)\n", seat.who, z, seat.z);
+            check(found >= 0 && std::fabs(z - seat.z) < 0.01, "c1a0: one seated sits at the game's height");
+        }
+    }
     /// HLDS_SCENE: c1a2a's scientist by the door, as the emulator was
     /// shown it -- what he does, a third of a second at a time.
     void scene(const char *dir)
@@ -1618,6 +1656,7 @@ int main()
         testScriptNoJumpInSight(valve);
         testScriptWalksRound(valve);
         testDeadLie(valve);
+        testSeatedHeights(valve);
     }
     if (g_failures == 0)
         std::printf("test_talk: ok\n");
