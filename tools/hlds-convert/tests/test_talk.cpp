@@ -1453,8 +1453,9 @@ namespace
     /// (tools/ref/diag/sit_*.txt): c1a0's office scientist, sat over a
     /// func_pushable chair, left where the map put him (the game's drop
     /// finds no room); the lobby's three, dropped as the engine drops a box
-    /// narrower than its hull -- 2 off towards +x and +y -- onto their
-    /// seats.
+    /// narrower than its hull -- 2 off towards +x and +y -- onto their seats;
+    /// and Barney at the desk, put exactly where his script is (an instant
+    /// move: no drop).
     void testSeatedHeights(const char *dir)
     {
         auto game = load(dir, "c1a0");
@@ -1472,7 +1473,8 @@ namespace
         const Seat seats[] = {{-1054, -451, -173.0, "the office's seated scientist, over his chair"},
                               {-762, 514, -200.144, "the lobby's first seated scientist"},
                               {-598, 514, -200.144, "the lobby's second seated scientist"},
-                              {-382, 286, -196.894, "the lobby's third seated scientist"}};
+                              {-382, 286, -196.894, "the lobby's third seated scientist"},
+                              {-34, 323, -204.0, "Barney at his desk"}};
         for (const Seat &seat : seats)
         {
             int found = -1;

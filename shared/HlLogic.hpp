@@ -4278,12 +4278,10 @@ namespace hldata
             case kScriptMoveInstant:
                 for (int a = 0; a < 3; ++a)
                     actor.pos[a] = record.move[a];
-                // (A mark is often drawn a little above the floor it means.
-                // Not for the seated and the dead, who are put where they
-                // are meant. What never walks -- a monster_generic, the
-                // halves of c1a1's guard the laser cuts -- is put on the
-                // floor under the mark itself, as the game puts it there: a
-                // person's box by a wall would rest on the ledge beside it.)
+                // (What never walks -- a monster_generic, the halves of
+                // c1a1's guard the laser cuts -- is put on the floor under
+                // the mark itself, as the game puts it there: a person's box
+                // by a wall would rest on the ledge beside it.)
                 if (actorCentred(actor))
                     actorToFloorAs(*w.world, actor, fxFromInt(18), fxFromInt(36));
                 else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) ||
@@ -4292,7 +4290,36 @@ namespace hldata
                     pointToFloor(*w.world, actor.pos, fxFromInt(36));
                 else if (actor.kind != static_cast<std::uint8_t>(ActorKind::Pose) &&
                          actor.kind != static_cast<std::uint8_t>(ActorKind::Sitter))
-                    actorToFloor(*w.world, actor, fxFromInt(18), fxFromInt(36));
+                {
+                    // A person: exactly where the script is, as the game puts
+                    // them (UTIL_SetOrigin, their ground kept: no drop and no
+                    // fall) -- Barney at his desk in c1a0, Rosenberg in
+                    // ba_tram2's seat, whose idles sit them as the map's
+                    // author placed them. An aiscripted_sequence lets them
+                    // fall (FL_ONGROUND cleared): onto the floor.
+                    if (scriptIsAi(record))
+                        actorToFloor(*w.world, actor, fxFromInt(18), fxFromInt(36));
+#ifndef HLDS_CHILD
+                    else
+                    {
+                        // (A brush that moves under them is their ground, from
+                        // where they are: ba_maint's G-Man, put in the passing
+                        // tram as it sets off, rides it away -- the game's
+                        // push takes him -- not left behind.)
+                        const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36 + 1)};
+                        const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
+                        const Trace tr = traceAll(*w.world, false, from, to);
+                        actor.groundMover = -1;
+                        if (!tr.startSolid && !tr.allSolid && tr.fraction < kFractionOne && tr.mover >= 0 &&
+                            tr.mover < w.brushCount)
+                        {
+                            actor.groundMover = tr.mover;
+                            for (int k = 0; k < 3; ++k)
+                                actor.groundAt[k] = w.brushStates[tr.mover].pos[k];
+                        }
+                    }
+#endif
+                }
                 actor.yaw = yaw;
                 break;
             case kScriptMoveTurn:
@@ -4372,6 +4399,15 @@ namespace hldata
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Sitter))
             {
                 actorRest(actor); // (in his chair: not let down to the floor)
+            }
+            // (Let down onto the floor only by a script that had a clip to
+            // play and may move its actor -- the game's CineCleanup, "if we
+            // actually played a sequence": one that only put them somewhere,
+            // or walked them, leaves them where it did -- ba_maint's G-Man,
+            // put in the tram a little above its floor, rides it there.)
+            else if (record.extra[2] == 0 || (record.pad & kScriptNoScriptMovement))
+            {
+                actorRest(actor);
             }
             else if (actorCentred(actor))
             {
