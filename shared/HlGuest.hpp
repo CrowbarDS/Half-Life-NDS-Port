@@ -145,7 +145,11 @@ namespace hldata
     // Raised 512 bytes, with the child 368 over after people falling onto a
     // slope slide down it, as the game's step physics has them (28 Nov
     // 2026): no map drops by the cook's own figures.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 20 * 1024 + 1536;
+    // Raised 2,048 bytes, with the child 1,904 over after scripted monsters
+    // settle on their marks by the game's tasks and its gargantua's flame
+    // and eyes were made the game's (28 Nov 2026): no map drops by the
+    // cook's own figures (the tightest, t0a0b1, has 76 KB to spare).
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 23 * 1024 + 512;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's

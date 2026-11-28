@@ -1248,6 +1248,46 @@ namespace hldata
             return m->state == kStateAlert && interruptLevel >= kInterruptByName;
         }
 
+        inline int actorTurnThinks(LogicWorld &w, int actorIndex, int turn)
+        {
+            const int degrees = ((turn < 0 ? -turn : turn) * 360) >> 16;
+            // Its mind's yaw_speed as it stands; and for a turn of more than
+            // 45 degrees, its turn clip's, if it has one (the game's
+            // SetTurnActivity, then SetYawSpeed). 90 for what has no mind.
+            int first = 90, then = 90;
+            AiMonster *m = nullptr;
+            const AiKind *kind = nullptr;
+            PlayerState *player = nullptr;
+            if (aiCtxOf(w, actorIndex, m, kind, player))
+            {
+                AiCtx c = aiCtx(w, *player, actorIndex, *m, *kind);
+                first = then = m->yawSpeed > 0 ? m->yawSpeed : 90;
+                const std::uint8_t act = turn <= -8192 && aiLookupActivity(c, kActTurnRight) >= 0  ? kActTurnRight
+                                         : turn > 8192 && aiLookupActivity(c, kActTurnLeft) >= 0 ? kActTurnLeft
+                                                                                                 : 0;
+                if (act != 0 && kind->yawSpeed != nullptr)
+                {
+                    const std::uint8_t was = c.m.activity;
+                    c.m.activity = act;
+                    then = kind->yawSpeed(c);
+                    c.m.activity = was;
+                }
+            }
+            // yaw_speed * 2 degrees a second since it last turned (ChangeYaw),
+            // that time a quarter of a second at most: the first think's
+            // turn is a quarter's, at the speed it had (it stood still for
+            // longer); each after, a think's, at the new one.
+            int thinks = 1;
+            int done = first / 2;
+            const int step = then / 5 > 0 ? then / 5 : 1;
+            while (done < degrees && thinks < 30)
+            {
+                done += step;
+                ++thinks;
+            }
+            return thinks;
+        }
+
         inline void scriptRouse(LogicWorld &w, int actorIndex, bool ambush)
         {
             AiMonster *m = nullptr;

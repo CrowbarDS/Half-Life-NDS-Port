@@ -4068,6 +4068,22 @@ namespace hldata
         /// A monster's mind, when its script lets it go: idle, or (an
         /// aiscripted_sequence's, `ambush`) lying in wait -- HlMonsters.hpp.
         inline void scriptRouse(LogicWorld &w, int actorIndex, bool ambush);
+        /// How many thinks an actor takes to turn by `turn` (65536ths of a
+        /// circle) where it stands, as the game's FACE_IDEAL turns it: at
+        /// its yaw_speed, or its turn clip's -- HlAiPeople.hpp.
+        inline int actorTurnThinks(LogicWorld &w, int actorIndex, int turn);
+        /// Whether a script's actor turns to the script's facing before it
+        /// plays (the game's FACE_SCRIPT and FACE_IDEAL: a walk's or a
+        /// run's, or one that only turns), not put facing it at once.
+        /// From a script's being enabled to its clip's start: a think.
+        inline constexpr int kScriptEnableMs = 100;
+        /// From a script's taking its actor to its walk's first step.
+        inline constexpr int kScriptSetOffMs = 150;
+        inline bool scriptFaces(const LogicRecord &record)
+        {
+            return record.extra[3] == kScriptMoveWalk || record.extra[3] == kScriptMoveRun ||
+                   record.extra[3] == kScriptMoveTurn;
+        }
 
         // A script's own (LogicState), besides `phase`, `bits` (its actor)
         // and `travel` (the walk's tries and time): base[0] is the game's
@@ -4100,6 +4116,22 @@ namespace hldata
                     state.base[1] = 1;
                 }
             }
+        }
+
+        /// Whether another script of this one's name still has its actor
+        /// settling on its mark (scriptArrived's time).
+        inline bool scriptNameSettling(const LogicWorld &w, int index)
+        {
+            const std::uint16_t name = w.records[index].name;
+            if (name == 0)
+                return false;
+            for (int i = 0; i < w.recordCount; ++i)
+            {
+                if (i != index && w.records[i].kind == static_cast<std::uint8_t>(LogicKind::Script) &&
+                    w.records[i].name == name && w.states[i].phase == kScriptHolding && w.states[i].timer > 0)
+                    return true;
+            }
+            return false;
         }
 
         /// The actor a script is for: by name, or the nearest free one of a
@@ -4181,6 +4213,8 @@ namespace hldata
             ActorState &actor = w.actors->states[state.bits];
             state.phase = kScriptPlaying;
             actor.scriptPhase = kActorPlaying;
+            state.timer = 0;
+            state.travel[1] = 0;
             // No clip to play (the script was only a walk), or one this map's
             // model was not given: it is over as it begins -- and nothing was
             // played, so it stays on its mark (the game's CineCleanup moves a
@@ -4197,7 +4231,7 @@ namespace hldata
         /// The actor has got to its mark. A script that has been told to
         /// start (or never needs telling) plays; one that is still waiting
         /// has its actor wait there, in the idle clip if it has one.
-        inline void scriptArrived(LogicWorld &w, PlayerState &player, int index)
+        inline void scriptArrived(LogicWorld &w, PlayerState &player, int index, bool walked)
         {
             const LogicRecord &record = w.records[index];
             LogicState &state = w.states[index];
@@ -4209,7 +4243,28 @@ namespace hldata
             const bool waits = (record.flags & kLogicUseOnly) || record.extra[1] != 0;
             if ((state.running || state.base[1] != 0 || !waits) && state.base[0] <= 0)
             {
-                scriptPlay(w, player, index);
+                // Not at once: the game's monster comes to its clip by its
+                // tasks, a think (a tenth of a second) each. After a walk or
+                // a run: the walk seen to be over (two thinks and a half on
+                // from the frame it got there; three after a run). Then --
+                // and at once for one that has no walk to make -- planted and
+                // turned to the script's facing (a think, or a think for each
+                // the turn takes), and the script enabled; its clip begins a
+                // think on. One that only plays where it stands: a think.
+                // (Measured on the game's own logs, tools/ref/diag:
+                // garg_finale's seven marks, the c1a0 scenes' people.)
+                const int turns =
+                    scriptFaces(record)
+                        ? actorTurnThinks(w, static_cast<int>(state.bits),
+                                          static_cast<std::int16_t>(static_cast<std::uint16_t>(record.speed) - actor.yaw))
+                        : 0;
+                const int lead = !walked ? 0 : record.extra[3] == kScriptMoveRun ? 300 : 250;
+                state.phase = kScriptHolding;
+                actor.scriptPhase = kActorHeld;
+                state.timer = lead + turns * 100 + kScriptEnableMs;
+                // (travel[1]: how long it has left when it begins to turn.)
+                state.travel[1] = turns * 100 + kScriptEnableMs;
+                actorRest(actor);
                 return;
             }
             state.phase = kScriptHolding;
@@ -4250,12 +4305,10 @@ namespace hldata
                     actor.target[a] = record.move[a];
                 const fx d[3] = {actor.target[0] - actor.pos[0], actor.target[1] - actor.pos[1], 0};
                 const fx distance = fxLength(d);
-                // Already there (to within a step): no walk to make.
+                // Already there (to within a step): no walk to make. (Turned
+                // to the script's facing as it settles: scriptTick.)
                 if (distance < fxFromInt(8))
-                {
-                    actor.yaw = yaw;
                     break;
-                }
                 // There is no finding a way round things: it walks straight
                 // at the mark, and if it has not got there in half as long
                 // again as the walk should take (and two seconds), it is put
@@ -4271,6 +4324,10 @@ namespace hldata
                 actorPlay(*w.actors, actor, clip, false);
                 actor.scriptPhase = kActorMoving;
                 state.phase = kScriptMoving;
+                // (It sets off a think and a half on, as the game's does: its
+                // script seen at its monster's next think, the walk begun at
+                // the one after.)
+                state.timer = kScriptSetOffMs;
                 if (!scriptIsAi(record))
                     scriptDelayStart(w, index, true);
                 return;
@@ -4323,12 +4380,12 @@ namespace hldata
                 actor.yaw = yaw;
                 break;
             case kScriptMoveTurn:
-                actor.yaw = yaw;
+                (void)yaw; // (turned as it settles: scriptTick)
                 break;
             default:
                 break;
             }
-            scriptArrived(w, player, index);
+            scriptArrived(w, player, index, false);
         }
 
         /// Take the script's actor, if it can be had, and set it on its way.
@@ -4500,9 +4557,12 @@ namespace hldata
                 state.timer -= ms;
                 if (state.timer > 0)
                     return;
-                state.timer = 1000;
+                // (No longer waiting: a script that settles where it stands
+                // sets its own time as it takes its actor -- scriptArrived.)
+                state.timer = -1;
                 if (!scriptPossess(w, player, index))
                 {
+                    state.timer = 1000;
                     // Nobody to act it out -- an actor this port does not
                     // have yet, or one that is not in this map. After a few
                     // tries the script is taken as played, so that the door
@@ -4523,15 +4583,46 @@ namespace hldata
                     return;
                 }
                 state.travel[0] = 0;
-                state.timer = -1;
                 state.hurt = 1;
                 return;
             }
             ActorState &actor = w.actors->states[state.bits];
-            // Held, and the last of its name has got to its mark: it plays.
-            if (state.phase == kScriptHolding && state.base[1] != 0 && state.base[0] <= 0)
+            if (state.phase == kScriptHolding)
+            {
+                // Turning to the script's facing in the thinks it turns in
+                // (scriptArrived), the turn spread over them as it is shown.
+                if (scriptFaces(record) && state.timer > kScriptEnableMs && state.timer <= state.travel[1])
+                {
+                    const int off = static_cast<std::int16_t>(static_cast<std::uint16_t>(record.speed) - actor.yaw);
+                    const int left = state.timer - kScriptEnableMs;
+                    const int by = ms >= left ? off : (off * ms) / left; // (a few frames a mark, not a hot path)
+                    actor.yaw = static_cast<std::uint16_t>(actor.yaw + by);
+                }
+                // Settling, its tasks' thinks (scriptArrived): then it plays.
+                if (state.timer > 0)
+                {
+                    state.timer -= ms;
+                    if (state.timer <= 0)
+                    {
+                        state.timer = 0;
+                        actor.yaw = scriptFaces(record) ? static_cast<std::uint16_t>(record.speed) : actor.yaw;
+                        scriptPlay(w, player, index);
+                    }
+                    return;
+                }
+            }
+            // Held, and the last of its name has got to its mark: it plays --
+            // with that one, once it has settled there (the game's DelayStart
+            // lets them all go as the last one's script is enabled).
+            if (state.phase == kScriptHolding && state.base[1] != 0 && state.base[0] <= 0 &&
+                !scriptNameSettling(w, index))
             {
                 scriptPlay(w, player, index);
+                return;
+            }
+            if (state.phase == kScriptMoving && state.timer > 0)
+            {
+                state.timer -= ms;
                 return;
             }
             if (state.phase == kScriptMoving)
@@ -4565,10 +4656,10 @@ namespace hldata
                     // A mark is often drawn a little above the floor it
                     // means.
                     actorToFloorAs(*w.world, actor, fxFromInt(18), fxFromInt(36));
-                    actor.yaw = static_cast<std::uint16_t>(record.speed);
+                    // (Turned to the script's facing as it settles: scriptTick.)
                     if (!scriptIsAi(record))
                         scriptDelayStart(w, index, false);
-                    scriptArrived(w, player, index);
+                    scriptArrived(w, player, index, true);
                     return;
                 }
                 // It walks there as anything with legs does: round what is
@@ -4630,8 +4721,18 @@ namespace hldata
                         (static_cast<std::int64_t>(actor.target[2] - actor.pos[2]) * step) / distance);
                 return;
             }
-            if (state.phase == kScriptPlaying && actor.finished)
-                scriptDone(w, player, index);
+            if (state.phase == kScriptPlaying)
+            {
+                // Over when its clip is -- seen, as the game sees it, at its
+                // monster's next think: a whole tenth of a second on from
+                // the think the clip began at (state.timer: how long it has
+                // played; travel[1]: when it is seen to be over).
+                state.timer += ms;
+                if (actor.finished && state.travel[1] == 0)
+                    state.travel[1] = ((state.timer + 99) / 100) * 100;
+                if (actor.finished && state.timer >= state.travel[1])
+                    scriptDone(w, player, index);
+            }
         }
 
         /// CanInterrupt: the map lets it be broken off, its clip has not
@@ -5397,7 +5498,11 @@ namespace hldata
             }
             if (state.phase == detail::kScriptHolding)
             {
-                detail::scriptPlay(w, player, index);
+                // (Still settling on its mark: it plays when it has.)
+                if (state.timer > 0)
+                    state.running = true;
+                else
+                    detail::scriptPlay(w, player, index);
             }
             else if (state.phase == detail::kScriptMoving)
             {
