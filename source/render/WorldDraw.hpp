@@ -89,6 +89,9 @@ namespace hlrt
         /// How far away the first thing left out was (whole units), when the
         /// walk stopped early.
         int cutDistance = 0;
+        /// ... and the nearest brush entity left out (its middle), when one
+        /// was (brushCut).
+        int brushCutDistance = 0;
         /// Left out for being small and far (see WorldDraw::pressure), and
         /// what the surfaces among them would have cost.
         int dropped = 0;
@@ -290,6 +293,11 @@ namespace hlrt
         /// The ladder of what gives way taken a step with this pass's word
         /// (HlYield.hpp): true when it took the cut. (WorldYield.cpp.)
         bool stepYield(bool overflow);
+        /// The fog for what this pass cut (WorldYield.cpp): between passes
+        /// (`now` false), in at once and out slowly; right after the walk
+        /// (`now`), only in -- set for this very pass, when its cut is nearer
+        /// than the fog was.
+        void fogTake(bool now);
         void markVisible(int leaf);
         void walk();
         void emit();
@@ -410,6 +418,9 @@ namespace hlrt
         int fogEnd_ = kNoFog;
         bool fogSolid_ = false; ///< it hides an edge: whole at its end (fogTable)
         bool fogOn_ = false;
+        bool fogCut_ = false;  ///< it is there for a cut (and the sky is fogged too)
+        int fogStrength_ = 0;  ///< how solid at its end (FogWant::strength)
+        int fogSolidHold_ = 0; ///< passes it stays solid at its end after the last cut
         std::uint16_t behind_ = 0; ///< the colour behind everything, as last set
         hldata::BudgetState budget_; ///< held back from the budget, and spare added (govern)
         int spareQuarters_ = 4; ///< how much of what could be added is (0..4)

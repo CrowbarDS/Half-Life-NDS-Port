@@ -234,6 +234,7 @@ namespace hlrt
             return;
         stats_.budgetHit = false;
         stats_.brushCut = false;
+        stats_.brushCutDistance = 0;
         stats_.surfacesCut = 0;
         stats_.cutPolygons = 0;
         stats_.brushesDropped = 0;
@@ -291,6 +292,10 @@ namespace hlrt
                 walk();
             }
             stats_.worldPolygons = stats_.polygons;
+            // (Cut: the fog over it this very pass, not the next -- what is
+            // drawn from here on is sent with it.)
+            if (stats_.budgetHit)
+                fogTake(true);
             // (What the DSi's light over the walls held back would have cost
             // on what was drawn: what its step gives back.)
             if (level.dsiLightHeld())

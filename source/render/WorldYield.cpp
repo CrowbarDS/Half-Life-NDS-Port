@@ -5,6 +5,7 @@
 #include "global_header.hpp"
 #include "render/WorldDraw.hpp"
 
+#include "HlLevel.hpp"
 #include "data/LevelFile.hpp"
 #include "render/HudDraw.hpp"
 
@@ -32,6 +33,74 @@ namespace hlrt
         if (took)
             yieldRose_ = yield_.why;
         return took;
+    }
+
+    void WorldDraw::fogTake(bool now)
+    {
+        // (As the player has it: none; only where a view is cut; or always
+        // there, at their distance -- and nearer for a cut. For heavy maps,
+        // the middle one is the last: most views are cut, and fog that comes
+        // and goes with the cut would pump. And a cut always: HlFog.hpp.)
+        const GraphicsSettings &say = settings.graphics;
+        const bool heavy =
+            level.loaded() && levelIsHeavy(level.view.header->worstPolygons, level.view.header->worstVertices);
+        const int mapFar = level.loaded() ? static_cast<int>(level.view.header->farUnits) : 0;
+        const bool cut = stats_.budgetHit || stats_.brushCut;
+        int cutDistance = stats_.budgetHit ? stats_.cutDistance : kNoFog;
+        if (stats_.brushCut && stats_.brushCutDistance < cutDistance)
+            cutDistance = stats_.brushCutDistance;
+        const FogWant wanted = fogWanted(say, say.fog == kFogWhenNeeded && heavy, mapFar, cut, cutDistance);
+        const int want = wanted.end > kNoFog ? kNoFog : wanted.end;
+        if (now)
+        {
+            if (!cut || want >= fogEnd_)
+                return;
+            fogEnd_ = want;
+        }
+        else
+        {
+            // (Switched off, the player's own: gone at once. A cut's goes out
+            // slowly as any.)
+            if ((say.fog == kFogOff || say.fogStrength == 0) && !fogCut_)
+                fogEnd_ = kNoFog;
+            if (want < fogEnd_ && cut)
+                fogEnd_ = want;
+            else if (want < fogEnd_)
+                fogEnd_ -= (fogEnd_ - want + 3) / 4;
+            else if (want > fogEnd_)
+                fogEnd_ += (fogEnd_ >> 7) + 1;
+            if (fogEnd_ > kNoFog)
+                fogEnd_ = kNoFog;
+        }
+        // (Going out, it stays the fog it was until it is gone. Solid at its
+        // end for a cut, it stays so a second after the last: a view on the
+        // edge of a cut does not make its far end flicker.)
+        constexpr int kSolidHold = 30;
+        if (wanted.end < kNoFog)
+        {
+            if (wanted.hidesEdge)
+                fogSolidHold_ = kSolidHold;
+            else if (!now && fogSolidHold_ > 0)
+                --fogSolidHold_;
+            fogSolid_ = wanted.hidesEdge || fogSolidHold_ > 0;
+            fogStrength_ = wanted.strength;
+            fogCut_ = cut; // (the sky with it: what is left out shows fog)
+        }
+        fogOn_ = fogEnd_ < kNoFog;
+        if (!fogOn_)
+            fogCut_ = false;
+        // What is behind everything is the fog's colour while there is fog,
+        // or the far end of a cut view would show against it; and black
+        // otherwise.
+        const std::uint16_t behind =
+            fogOn_ ? kFogColour[say.fogColour < kFogColours ? say.fogColour : 0] : std::uint16_t(0);
+        if (behind != behind_)
+        {
+            behind_ = behind;
+            NEA_ClearColorSet(behind, 31, 63);
+        }
+        if (now)
+            applyFog();
     }
 
     int fitNearest(std::uint32_t *keys, int count, const std::int16_t (*cost)[2], int room, int yield,

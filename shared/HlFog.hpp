@@ -99,21 +99,23 @@ namespace hldata
 
     /// A fog distance that is no fog.
     inline constexpr int kFogNone = 8192;
-    /// Nearer than this, a cut view is not fogged: the fog could not hide a
-    /// hole that near, and pulling it in that far turns the whole screen to
+    /// A cut view nearer than this is fogged from seven eighths of it out,
+    /// not nearer: pulling the fog in any closer turns the whole screen to
     /// its colour (a thing near and costly, cut first, used to bring it to a
-    /// few steps from the eye).
+    /// few steps from the eye). What is cut nearer still shows a little.
     inline constexpr int kFogCutNearest = 512;
+    /// How solid the fog over a cut is at its end when the player has the
+    /// fog off, or at nothing: the default (a cut is always fogged).
+    inline constexpr int kFogCutStrength = 7;
 
     /// Where the fog that hides a cut is at its most, for a view cut off
     /// `cut` units away: from seven eighths of the way there to all of it,
     /// by `distance` (0..10) -- the farther, the less of the view is lost
-    /// to fog and the harder the edge behind it. kFogNone for a cut nearer
-    /// than kFogCutNearest.
+    /// to fog and the harder the edge behind it; never nearer than seven
+    /// eighths of kFogCutNearest.
     inline constexpr int fogCutEnd(int cut, int distance)
     {
-        if (cut < kFogCutNearest)
-            return kFogNone;
+        cut = cut < 0 ? 0 : cut;
         distance = distance < 0 ? 0 : (distance > kGraphicsMost ? kGraphicsMost : distance);
         const int end = (cut * (280 + distance * 4)) / 320;
         return end < kFogCutNearest * 7 / 8 ? kFogCutNearest * 7 / 8 : end;
@@ -125,6 +127,8 @@ namespace hldata
     {
         int end = kFogNone;
         bool hidesEdge = false;
+        int strength = 0; ///< how solid at its end (fogTable): the player's, or kFogCutStrength
+        bool fromCut = false; ///< its end is where the view is cut
     };
     /// As the player has it: none; only where it hides an edge; or always,
     /// at their distance (and nearer for an edge). An edge is a view cut off
@@ -133,12 +137,24 @@ namespace hldata
     /// seen to (`mapFar`), or a map seen no farther than it is drawn: whole
     /// by then, so that where it ends is never seen. A `heavy` map has it
     /// always: most of its views are cut, and fog that came and went with
-    /// the cut would pump.
+    /// the cut would pump. A cut is fogged whatever the player has: with the
+    /// fog off (or at nothing), there is no other fog, and the cut's is as
+    /// solid as kFogCutStrength -- the end of a view is never an edge.
     inline constexpr FogWant fogWanted(const GraphicsSettings &say, bool heavy, int mapFar, bool cut, int cutDistance)
     {
         FogWant want;
+        want.strength = say.fogStrength;
         if (say.fog == kFogOff || say.fogStrength == 0)
+        {
+            if (cut)
+            {
+                want.end = fogCutEnd(cutDistance, say.fogDistance);
+                want.hidesEdge = true;
+                want.strength = kFogCutStrength;
+                want.fromCut = true;
+            }
             return want;
+        }
         if (say.fog == kFogAlways || heavy)
             want.end = fogAlwaysEnd(say.fogDistance, say.drawDistance, mapFar);
         const int far = drawDistanceFor(say.drawDistance, mapFar);
@@ -153,8 +169,11 @@ namespace hldata
             if (end < want.end)
             {
                 want.end = end;
-                want.hidesEdge = true;
+                want.fromCut = true;
             }
+            // (A fog nearer than the cut, and not solid at its end, would let
+            // the cut show through it: solid there while it is cut.)
+            want.hidesEdge = true;
         }
         return want;
     }

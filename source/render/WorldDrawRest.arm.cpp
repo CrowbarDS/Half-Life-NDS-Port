@@ -179,6 +179,7 @@ namespace hlrt
         yield_ = hldata::YieldState{};
         fogEnd_ = kNoFog;
         fogOn_ = false;
+        fogCut_ = false;
     }
 
     void WorldDraw::markVisible(int leaf)
@@ -630,12 +631,16 @@ namespace hlrt
         int drawn = 0;
         lampBrushCount_ = 0;
         // Whole, or (when even their share has run out) not at all.
-        auto fits = [&](const std::int16_t *cost)
+        // (Where the nearest left out is: the fog hides from there on, the
+        // next pass -- govern. Squares of half the way, as the lists have it.)
+        std::int32_t nearestCut = 0x7FFFFFFF;
+        auto fits = [&](const std::int16_t *cost, std::int32_t distance)
         {
             if (stats_.polygons + cost[0] <= polygonBudget() && stats_.vertices + cost[1] <= vertexBudget())
                 return true;
             stats_.brushCut = true;
             ++stats_.brushesDropped;
+            nearestCut = distance < nearestCut ? distance : nearestCut;
             return false;
         };
         // The solid ones nearest first, each that fits (HlBrushPlan.hpp).
@@ -647,6 +652,7 @@ namespace hlrt
             {
                 stats_.brushCut = true;
                 ++stats_.brushesDropped;
+                nearestCut = solid.distance[n] < nearestCut ? solid.distance[n] : nearestCut;
                 continue;
             }
             drawBrush(solid.index[n], 0);
@@ -679,7 +685,7 @@ namespace hlrt
             id = id % kIdSeeThroughCount + kIdSeeThroughFirst;
             if (e >= effects || (k < laterCount && later.distance[k] >= effectDraw.distance(e)))
             {
-                if (fits(later.cost[k]))
+                if (fits(later.cost[k], later.distance[k]))
                 {
                     drawBrush(later.index[k], id);
                     ++drawn;
@@ -695,6 +701,8 @@ namespace hlrt
         }
         effectDraw.end();
         stats_.brushes = drawn;
+        stats_.brushCutDistance =
+            nearestCut != 0x7FFFFFFF ? static_cast<int>(isqrt64(static_cast<std::uint64_t>(nearestCut))) * 2 : 0;
     }
 
     namespace
@@ -1072,7 +1080,10 @@ namespace hlrt
         // vertex) and scaled to half as far again as the cull distance.
         constexpr int kSkyScale = ((Camera::kFarUnits * 3 / 2) / 64) << 12;
         glScalef32(kSkyScale, kSkyScale, kSkyScale);
-        NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE, kPolygonMode);
+        // (While a cut is fogged, the sky is too: where the world's far end
+        // is left out, what shows is the fog, not the sky behind it.)
+        NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
+                       fogOn_ && fogCut_ ? polygonMode() : kPolygonMode);
 
         // The game's own table of which way each side faces: for a point
         // (s, t) of a side's picture, each of x, y, z is plus or minus one of
@@ -1155,7 +1166,7 @@ namespace hlrt
         // As solid at its far end as the player has it, coming on slowly
         // (shared/HlFog.hpp).
         std::uint8_t table[32];
-        fogTable(settings.graphics.fogStrength, table, fogSolid_);
+        fogTable(fogStrength_, table, fogSolid_);
         for (int i = 0; i < 32; ++i)
             GFX_FOG_TABLE[i] = table[i];
     }
@@ -1233,44 +1244,9 @@ namespace hlrt
             }
         }
         // The fog: whole a little short of where the view is cut off. In at
-        // once -- all the way, the pass after a cut, so the cut's edge shows
-        // for one pass, not for several -- out slowly; with nothing cut off
-        // it goes out until it is no fog at all.
-        {
-            // (As the player has it: none; only where a view is cut; or
-            // always there, at their distance -- and nearer for a cut.
-            // For heavy maps, the middle one is the last: most views are cut,
-            // and fog that comes and goes with the cut would pump.)
-            const GraphicsSettings &say = settings.graphics;
-            const bool heavy = level.loaded() &&
-                               levelIsHeavy(level.view.header->worstPolygons, level.view.header->worstVertices);
-            const int mapFar = level.loaded() ? static_cast<int>(level.view.header->farUnits) : 0;
-            const FogWant wanted =
-                fogWanted(say, say.fog == kFogWhenNeeded && heavy, mapFar, stats_.budgetHit, stats_.cutDistance);
-            const int want = wanted.end > kNoFog ? kNoFog : wanted.end;
-            fogSolid_ = wanted.hidesEdge;
-            if (say.fog == kFogOff || say.fogStrength == 0)
-                fogEnd_ = kNoFog; // (switched off: gone at once)
-            if (want < fogEnd_ && stats_.budgetHit)
-                fogEnd_ = want;
-            else if (want < fogEnd_)
-                fogEnd_ -= (fogEnd_ - want + 3) / 4;
-            else if (want > fogEnd_)
-                fogEnd_ += (fogEnd_ >> 7) + 1;
-            if (fogEnd_ > kNoFog)
-                fogEnd_ = kNoFog;
-            fogOn_ = fogEnd_ < kNoFog;
-            // What is behind everything is the fog's colour while there is
-            // fog, or the far end of a cut view would show against it; and
-            // black otherwise. (Set here, between passes.)
-            const std::uint16_t behind =
-                fogOn_ ? kFogColour[say.fogColour < kFogColours ? say.fogColour : 0] : std::uint16_t(0);
-            if (behind != behind_)
-            {
-                behind_ = behind;
-                NEA_ClearColorSet(behind, 31, 63);
-            }
-        }
+        // once -- the same pass a cut is made (draw) -- out slowly; with
+        // nothing cut off it goes out until it is no fog at all.
+        fogTake(false);
 
         // The budget the hardware's word leaves the next pass (budgetStep).
         BudgetReport report;
