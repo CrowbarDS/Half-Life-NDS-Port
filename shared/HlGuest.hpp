@@ -154,7 +154,11 @@ namespace hldata
     // Course's doors, sent to guests, have it) and locked doors and buttons
     // keep the game's waits (28 Nov 2026): no map drops by the cook's own
     // figures (t0a0b1 has 75 KB to spare).
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 24 * 1024;
+    // Raised 512 bytes, with the child 128 over after a script that played
+    // no clip leaves its actor where it put them, as the game's CineCleanup
+    // (the Hazard Course's scripts, sent to guests, use it) (28 Nov 2026):
+    // no map drops by the cook's own figures (t0a0b1 has 75 KB to spare).
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 24 * 1024 + 512;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's
