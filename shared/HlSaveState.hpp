@@ -48,6 +48,7 @@ namespace hldata
     HL_FIELDS(LogicState, 12);
     HL_FIELDS(LogicEvent, 6);
     HL_FIELDS(LogicWorld, 80);
+    HL_FIELDS(LogicWorld::LockSaid, 2);
     HL_FIELDS(Hull, 4);
     HL_FIELDS(MoverHull, 11);
     HL_FIELDS(LadderVolume, 3);

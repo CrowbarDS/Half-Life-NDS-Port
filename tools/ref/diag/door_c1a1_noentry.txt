@@ -1,0 +1,9 @@
+# c1a1: the invisible post between the four window panes by the vats
+# ("noentry", a func_door with a name and locked_sound 2), walked into from
+# the inside: does the game play its locked sound (the port does)?
+# map c1a1
+# start 1709 1860 -96 90
+# keep func_.*|trigger_autosave
+30 0 0 90 0      # half a second
+120 200 0 90 0   # into it
+60 0 0 90 0

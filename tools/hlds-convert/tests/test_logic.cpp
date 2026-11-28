@@ -338,9 +338,57 @@ namespace
         check(sound->volume == 32 && sound->pos[0] == line->pos[0], "... and the sound at a quarter, so the line is heard");
 
         heard.count = 0;
-        g.logic.lockSaidMs = 0;
+        for (auto &wait : g.logic.lockSaid.waits.value)
+            wait = {};
         hldata::detail::lockedSound(g.logic, alone);
         check(heard.count == 1 && heard.events[0].volume == 127, "a locked door with no line: its sound at full");
+
+        // Run into, a door with a name (opened only by what names it, as
+        // c1a0's "nevergonnaopen") says it is locked -- the game's DoorTouch
+        // -- and does not open.
+        heard.count = 0;
+        for (auto &wait : g.logic.lockSaid.waits.value)
+            wait = {};
+        g.player.touchedMover = static_cast<std::int16_t>(g.logic.records[alone].brush);
+        logicTick(g.logic, g.player, 33);
+        g.player.touchedMover = -1;
+        check(heard.count == 1 && heard.events[0].sound == 7, "a named door run into: its locked sound");
+        check(g.logic.states[alone].move == MoveState::AtBottom, "... and it stays shut");
+
+        // Run into again and again: its sound no more than every 3 s, the
+        // game's DOOR_SOUNDWAIT (a button's is half a second).
+        int sounded = 0;
+        for (int t = 0; t < 6000; t += 33)
+        {
+            heard.count = 0;
+            g.player.touchedMover = static_cast<std::int16_t>(g.logic.records[alone].brush);
+            logicTick(g.logic, g.player, 33);
+            sounded += heard.count;
+        }
+        g.player.touchedMover = -1;
+        check(sounded == 2, "... and run into for 6 s more, heard twice: every 3 s, as the game's door");
+
+        // The one with a line: tried again at once, nothing; after 3 s its
+        // sound alone, at full (the line waits 6 s); after 6 s both again.
+        for (auto &wait : g.logic.lockSaid.waits.value)
+            wait = {};
+        heard.count = 0;
+        hldata::detail::lockedSound(g.logic, withLine);
+        check(heard.count == 2, "a door with a line: both, the first time");
+        heard.count = 0;
+        hldata::detail::lockedSound(g.logic, withLine);
+        check(heard.count == 0, "... nothing tried again at once");
+        for (int t = 0; t < 3100; t += 100)
+            logicTick(g.logic, g.player, 100);
+        heard.count = 0;
+        hldata::detail::lockedSound(g.logic, withLine);
+        check(heard.count == 1 && heard.events[0].sound == 5 && heard.events[0].volume == 127,
+              "... after 3 s its sound alone, at full: the line waits 6 s");
+        for (int t = 0; t < 3100; t += 100)
+            logicTick(g.logic, g.player, 100);
+        heard.count = 0;
+        hldata::detail::lockedSound(g.logic, withLine);
+        check(heard.count == 2, "... after 6 s, both again");
     }
 
     // The movers' "volume" keys, read as the game reads each: a plat's and

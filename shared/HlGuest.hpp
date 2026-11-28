@@ -149,7 +149,12 @@ namespace hldata
     // settle on their marks by the game's tasks and its gargantua's flame
     // and eyes were made the game's (28 Nov 2026): no map drops by the
     // cook's own figures (the tightest, t0a0b1, has 76 KB to spare).
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 23 * 1024 + 512;
+    // Raised 512 bytes, with the child 352 over after a door with a name
+    // says it is locked when run into (the game's DoorTouch: the Hazard
+    // Course's doors, sent to guests, have it) and locked doors and buttons
+    // keep the game's waits (28 Nov 2026): no map drops by the cook's own
+    // figures (t0a0b1 has 75 KB to spare).
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 24 * 1024;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's

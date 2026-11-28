@@ -260,8 +260,29 @@ namespace hldata
         /// their names (the level's ModelSounds, sorted); may be null.
         const ModelSound *modelSounds = nullptr;
         int modelSoundCount = 0;
-        /// Until a locked door may say so again (detail::lockedSound).
-        std::int32_t lockSaidMs = 0;
+        /// The waits of the doors and buttons that last said they are
+        /// locked (or now work): until each may play its sound again, and
+        /// its line -- the game's own for each (PlayLockSounds: a door's
+        /// sound 3 s, a button's 0.5 s, a line 6 s). The last few; `record`
+        /// the record index + 1, 0 for none.
+        struct LockWait
+        {
+            std::uint16_t record = 0;
+            std::int32_t soundMs = 0;
+            std::int32_t lineMs = 0;
+        };
+        static constexpr int kLockWaits = 4;
+        struct LockSaid
+        {
+            /// (Where the one wait of all of them was, written still -- 0 --
+            /// so that a save keeps the layout it had, and those made before
+            /// load. The Download Play child, which saves nothing and has no
+            /// room for the waits' code, keeps that one wait here: 2 s.)
+            std::int32_t unused = 0;
+            /// Not saved: a save loaded lets them all speak at once.
+            Unsaved<std::array<LockWait, kLockWaits>> waits;
+        };
+        LockSaid lockSaid;
         /// The doors and buttons that have refused the player and not yet
         /// worked for them (record index + 1; 0: none). The last few.
         static constexpr int kRefused = 8;
@@ -1418,11 +1439,17 @@ namespace hldata
         }
 
         /// A door's or a button's locked (or unlocked) sound and line, from
-        /// the middle of it, as the game's PlayLockSounds: the line at 0.85
-        /// of full, and the sound at a quarter when the line comes with it
+        /// the middle of it, as the game's PlayLockSounds: each only once its
+        /// own wait is over (a door's sound every 3 s at most, a button's
+        /// every half second, a line every 6 s); the line at 0.85 of full,
+        /// and the sound at a quarter when the line comes with it this time
         /// (so the line is heard), full when alone.
+#ifdef HLDS_CHILD
         inline void lockSay(LogicWorld &w, int index, std::uint16_t sound, std::uint16_t line)
         {
+            if (w.lockSaid.unused > 0)
+                return;
+            w.lockSaid.unused = 2000;
             const LogicRecord &record = w.records[index];
             fx at[3] = {record.move[0], record.move[1], record.move[2]};
             if (record.brush != kNoBrush)
@@ -1436,19 +1463,65 @@ namespace hldata
             if (line != kNoSound)
                 w.heard->add(line, at, 108, kRadiusLarge, kSoundSentence);
         }
+#else
+        inline void lockSay(LogicWorld &w, int index, std::uint16_t sound, std::uint16_t line)
+        {
+            // (Its waits: its own, or those of whichever ends first, taken.)
+            LogicWorld::LockWait *wait = &w.lockSaid.waits.value[0];
+            for (LogicWorld::LockWait &one : w.lockSaid.waits.value)
+            {
+                if (one.record == index + 1)
+                {
+                    wait = &one;
+                    break;
+                }
+                const std::int32_t left = one.soundMs > one.lineMs ? one.soundMs : one.lineMs;
+                const std::int32_t best = wait->soundMs > wait->lineMs ? wait->soundMs : wait->lineMs;
+                if (wait->record != index + 1 && left < best)
+                    wait = &one;
+            }
+            if (wait->record != index + 1)
+            {
+                wait->record = static_cast<std::uint16_t>(index + 1);
+                wait->soundMs = wait->lineMs = 0;
+            }
+            const bool playSound = sound != kNoSound && wait->soundMs <= 0;
+            const bool playLine = line != kNoSound && wait->lineMs <= 0;
+            if (!playSound && !playLine)
+                return;
+            const LogicRecord &record = w.records[index];
+            fx at[3] = {record.move[0], record.move[1], record.move[2]};
+            if (record.brush != kNoBrush)
+            {
+                const MoverHull &hull = w.movers[record.brush];
+                for (int a = 0; a < 3; ++a)
+                    at[a] = (hull.mins[a] + hull.maxs[a]) / 2;
+            }
+            if (playSound)
+            {
+                w.heard->add(sound, at, playLine ? 32 : 127, kRadiusLarge);
+                wait->soundMs = record.kind == static_cast<std::uint8_t>(LogicKind::Button) ? 500 : 3000;
+            }
+            if (playLine)
+            {
+                w.heard->add(line, at, 108, kRadiusLarge, kSoundSentence);
+                wait->lineMs = 6000;
+            }
+        }
+
+#endif
 
         /// What a door or a button that will not work for the player says
-        /// for itself: its locked sound and its line, and not again for a
-        /// couple of seconds however often it is tried.
+        /// for itself: its locked sound and its line, each as often as its
+        /// wait lets it however often it is tried.
         inline void lockedSound(LogicWorld &w, int index)
         {
-            if (w.heard == nullptr || w.sounds == nullptr || w.lockSaidMs > 0)
+            if (w.heard == nullptr || w.sounds == nullptr)
                 return;
             const LogicSound &sound = w.sounds[index];
             if (sound.locked == kNoSound && sound.lockedLine == kNoSound)
                 return;
             lockSay(w, index, sound.locked, sound.lockedLine);
-            w.lockSaidMs = 2000;
         }
 
         /// It has refused the player: remembered, so that the day it works
@@ -6339,7 +6412,15 @@ namespace hldata
         {
             // (Timed as one part in a build that measures it: HlProfileParts.hpp.)
             HL_LOGIC_PART(Fires);
-            w.lockSaidMs = w.lockSaidMs > ms ? w.lockSaidMs - ms : 0;
+#ifdef HLDS_CHILD
+            w.lockSaid.unused = w.lockSaid.unused > ms ? w.lockSaid.unused - ms : 0;
+#else
+            for (LogicWorld::LockWait &wait : w.lockSaid.waits.value)
+            {
+                wait.soundMs = wait.soundMs > ms ? wait.soundMs - ms : 0;
+                wait.lineMs = wait.lineMs > ms ? wait.lineMs - ms : 0;
+            }
+#endif
             // What the push fields push them by is said again each frame; and
             // how hard they are pulled is what the switches say (a map come into,
             // a save loaded).
@@ -6542,6 +6623,18 @@ namespace hldata
                                         fxFromInt(record.maxs[2])};
                     if (detail::playerTouchesBox(player, mins, maxs, 0))
                         logicUse(w, player, i, -1, kUseOn);
+                }
+                else if ((kind == LogicKind::Door || kind == LogicKind::DoorRotating) && record.name != 0 &&
+                         record.brush != kNoBrush && !(record.flags & (kLogicUseOnly | kLogicTouch)) &&
+                         player.touchedMover == static_cast<int>(record.brush))
+                {
+                    // DoorTouch: a door with a name opens for what names it,
+                    // never for being walked into -- and the player who runs
+                    // into it hears that it is locked, if it has a sound or a
+                    // line for that (c1a0's door to the room where the G-Man
+                    // argues, "nevergonnaopen"; the Hazard Course's, sent to
+                    // a guest, too).
+                    detail::lockedSound(w, i);
                 }
                 else if (kind == LogicKind::Music && (record.flags & kLogicTouch) && !state.dead)
                 {
