@@ -528,6 +528,10 @@ namespace hldata
         }
     } // namespace detail
 
+    /// ActorState::goalNode while the goal is a corner round what was in the
+    /// way of a straight walk (walkPlanInto), not a node: kept until it is
+    /// reached.
+    inline constexpr int kWalkDetour = -2;
     inline constexpr int kWalkStanding = 0;
     inline constexpr int kWalkCrouched = 1;
     inline constexpr int kWalkLarge = 2;
@@ -1188,9 +1192,19 @@ namespace hldata
         {
             door = -1;
             const fx d[3] = {dest[0] - actor.pos[0], dest[1] - actor.pos[1], 0};
+#ifndef HLDS_CHILD
+            // On the way round what was in the way (below): to that corner
+            // first, as the game's two-step route goes, and from it on.
+            if (actor.hasGoal && actor.goalNode == kWalkDetour)
+            {
+                const fx left[3] = {actor.goal[0] - actor.pos[0], actor.goal[1] - actor.pos[1], 0};
+                if (!fxLengthBelow(left, fxFromInt(9)))
+                    return;
+            }
+#endif
+            const bool near = fxLengthBelow(d, fxFromInt(reach));
             // Straight there, if that is a walk that can be made.
-            if (fxLengthBelow(d, fxFromInt(reach)) &&
-                walkClear(world, &a, index, small, actor.pos, dest, reach / 16))
+            if (near && walkClear(world, &a, index, small, actor.pos, dest, reach / 16))
             {
                 for (int i = 0; i < 3; ++i)
                     actor.goal[i] = dest[i];
@@ -1198,6 +1212,27 @@ namespace hldata
                 actor.goalNode = actor.fromNode = -1;
                 return;
             }
+#ifndef HLDS_CHILD
+            // Else round what is in the way, if a corner past it can be
+            // walked to and from (the game's BuildRoute: CheckLocalMove,
+            // then FTriangulate, and only then the nodes) -- hldemo1's
+            // scientist, sent running to the computers, goes round what
+            // stands between, not to the node behind him.
+            if (near)
+            {
+                const fx size = small == kWalkLarge ? fxFromInt(48) : small == kWalkCrouched ? fxFromInt(24) : fxFromInt(32);
+                fx apex[3];
+                if (walkLookRound(world, &a, index, small, actor.pos, dest, size, fxFromInt(reach), apex))
+                {
+                    for (int i = 0; i < 3; ++i)
+                        actor.goal[i] = apex[i];
+                    actor.hasGoal = true;
+                    actor.goalNode = kWalkDetour;
+                    actor.fromNode = -1;
+                    return;
+                }
+            }
+#endif
             // Otherwise by the nodes: to the nearest, and from each to the
             // next on the way to the one nearest where it is going.
             actor.hasGoal = false;
@@ -1382,6 +1417,13 @@ namespace hldata
         if (budget == nullptr && actor.goalNode >= 0 && distance <= fxFromInt(8))
         {
             actor.fromNode = actor.goalNode;
+            actor.goalNode = -1;
+            actor.thinkMs = 0;
+            return kWalkMoved;
+        }
+        // At the corner round what was in the way: on from it, now.
+        if (actor.goalNode == kWalkDetour && distance <= fxFromInt(8))
+        {
             actor.goalNode = -1;
             actor.thinkMs = 0;
             return kWalkMoved;

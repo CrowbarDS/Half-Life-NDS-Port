@@ -1481,7 +1481,19 @@ namespace hldata
         // (Either way will do. A straight walk is tried a step at a time --
         // up to sixty-four, each a trace, in the frame: a short one first,
         // a long one only if the ways between the nodes say no.)
-        const bool ok = far < fxFromInt(256) ? (straight() || byNodes()) : (byNodes() || straight());
+        bool ok = far < fxFromInt(256) ? (straight() || byNodes()) : (byNodes() || straight());
+#ifndef HLDS_CHILD
+        // (Neither: round what is in the way, if a corner past it can be
+        // walked to and from -- the game's BuildRoute tries that before the
+        // nodes; its walk goes that way too, walkPlanInto.)
+        if (!ok && far < fxFromInt(1024))
+        {
+            const int hull = aiHull(c);
+            const fx size = hull == kWalkLarge ? fxFromInt(48) : hull == kWalkCrouched ? fxFromInt(24) : fxFromInt(32);
+            fx apex[3];
+            ok = walkLookRound(*c.w.world, &c.a, c.index, hull, c.me.pos, to, size, far, apex);
+        }
+#endif
         if (!ok)
             return false;
         if (waitMs >= 0)
