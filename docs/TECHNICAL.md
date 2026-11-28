@@ -1181,7 +1181,10 @@ Milestone 11, "levels of detail".
       still in the air;
     - a blast's scorch is one of the game's two, 96 units, from 8 over it
       to 40 under (a grenade that flew: where it hit);
-    - each at its hit point, on the wall's plane;
+    - each lies on its wall's texture as the engine lays a decal: its
+      right the texture's s, its rows down the texture's t (worked out
+      from the surface's own texture coordinates when the mark's shape is
+      made: `MarkAxis.cpp`), at its hit point, on the wall's plane;
     - in the game's colour (each picture's palette's last), from each
       map's own sheet: the pictures a fight there can leave, then the
       game's and the map's own its infodecals name, 256 by 64 or 128 (a

@@ -470,6 +470,7 @@ namespace hlrt
             std::uint8_t id;         ///< its polygon ID
             std::int16_t leaf;       ///< a world mark's leaf + 1 (0: look each pass)
             std::int16_t corner[4][3];
+            bool flip;               ///< its picture's rows the other way (its wall's texture is)
         };
         /// The DS's 32 marks in main memory; the DSi's other 32 in its own.
         constexpr int kShapesMain = 32;
@@ -535,6 +536,7 @@ namespace hlrt
         {
             const Decal &decal = a.decals[slot];
             shape.half = 0;
+            shape.flip = false;
             const fx *n = decal.normal;
             std::int32_t u[3], v[3];
             int halfU = decal.half, halfV = decal.half;
@@ -572,10 +574,17 @@ namespace hlrt
             }
             else
             {
-                // Two directions across the wall (as markOn looks for its
-                // corners).
+                // Along its wall's texture, as the engine lays a decal (its
+                // right the texture's s: MarkAxis.cpp); else two directions
+                // across the wall (as markOn looks for its corners).
+                const std::int16_t centre[3] = {static_cast<std::int16_t>(fxToInt(decal.at[0] + n[0] * 2)),
+                                                static_cast<std::int16_t>(fxToInt(decal.at[1] + n[1] * 2)),
+                                                static_cast<std::int16_t>(fxToInt(decal.at[2] + n[2] * 2))};
+                bool mirror = false;
                 fx across[3];
-                if (!markAcross(n, across))
+                if (markTextureAxis(decal, decal.brush < 0 ? worldDraw.leafAt(centre) : -1, across, mirror))
+                    shape.flip = mirror;
+                else if (!markAcross(n, across))
                     return false;
                 for (int i = 0; i < 3; ++i)
                     u[i] = across[i];
@@ -1165,8 +1174,8 @@ namespace hlrt
                 if (cell == nullptr)
                     continue;
                 const int x0 = cell->x, x1 = cell->x + cell->size;
-                const int top = cell->y;
-                const int bottom = cell->y + cell->size;
+                const int top = shape.flip ? cell->y + cell->size : cell->y;
+                const int bottom = shape.flip ? cell->y : cell->y + cell->size;
                 const int corners[4][2] = {{x0, bottom}, {x1, bottom}, {x1, top}, {x0, top}};
                 std::memcpy(st, corners, sizeof(st));
                 GFX_COLOR = 0x7FFF;

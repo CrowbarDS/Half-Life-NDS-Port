@@ -122,5 +122,12 @@ namespace hlrt
         mutable int reservedMarks_ = 0;
     };
 
+    /// Which way a mark lies on its wall, as the engine lays a decal: along
+    /// the wall's texture's s (Q12, unit, in `u`), its rows the other way
+    /// (`mirror`) where the texture's t runs against the picture's down.
+    /// `leaf`: the leaf in front of a mark on the world. False if no surface
+    /// of the wall is found. (MarkAxis.cpp.)
+    bool markTextureAxis(const hldata::Decal &decal, int leaf, hldata::fx *u, bool &mirror);
+
     extern EffectDraw effectDraw;
 } // namespace hlrt
