@@ -75,7 +75,10 @@ if [ -n "${DIAG_PORT_ONLY:-}" ]; then
     exit 0
 fi
 LOG="$REFDIR/diag/$NAME.csv"
-rm -f "$LOG" "$OUT/${NAME}_pc.csv"
+# (The marks the game's client makes itself -- the player's own bullet holes,
+# which the server never sends -- in a log of the client's: cdecal rows.)
+CLOG="$REFDIR/diag/${NAME}_cl.csv"
+rm -f "$LOG" "$CLOG" "$OUT/${NAME}_pc.csv" "$OUT/${NAME}_cl.csv"
 
 export REF_DIAG=1 REF_BARE=1 REF_KEEP="${KEEP:-func_.*}"
 REF_NAME="$(sed -n 's/^# *name \+//p' "$SCEN" | paste -sd';')"
@@ -103,6 +106,7 @@ if ! grep -q '^END,' "$LOG" 2>/dev/null; then
     exit 1
 fi
 cp "$LOG" "$OUT/${NAME}_pc.csv"
+[ -f "$CLOG" ] && cp "$CLOG" "$OUT/${NAME}_cl.csv"
 # The node graph the game made of the copy (it makes one whenever the map is
 # newer than its graph), for the port's monsters to find their ways by.
 rm -f "$OUT/$NAME.nod"

@@ -75,6 +75,15 @@ namespace hldata::diag
     };
     inline void (*mark)(const Mark &) = nullptr;
 
+    /// A wound that bleeds (markBlood, the game's TraceBleed): where (Q12),
+    /// the shot's way (Q12, unit), its damage, how many blood lines.
+    struct Bleed
+    {
+        const std::int32_t *at, *along;
+        int damage, count;
+    };
+    inline void (*bleed)(const Bleed &) = nullptr;
+
     /// The player hurt (playerTakeDamage): what was asked, from where (null:
     /// nowhere), and the player before and after -- velocity (Q12 units a
     /// second), health and armour.

@@ -1,0 +1,8 @@
+# Marks: the MP5 at c1a2's wall, a second of its rounds (the game marks
+# every other one: its tracers leave none).
+# map c1a2
+# start 200 -801 -539 180
+cmd weapon_9mmAR
+60 0 0 180 0
+60 0 0 180 0 a
+40 0 0 180 0

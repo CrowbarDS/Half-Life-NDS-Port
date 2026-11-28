@@ -1,0 +1,10 @@
+# Marks: the shotgun at c1a2's wall, one round of six pellets and then a
+# double of twelve (a hole each; the game's client scatters its own).
+# map c1a2
+# start 200 -801 -539 180
+cmd weapon_shotgun
+60 0 0 180 0
+4 0 0 180 0 a
+60 0 0 180 0
+4 0 0 186 0 b
+90 0 0 186 0

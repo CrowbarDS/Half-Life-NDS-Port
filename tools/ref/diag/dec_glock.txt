@@ -1,0 +1,15 @@
+# Marks: the pistol at c1a2's wall, four single rounds half a second apart:
+# where each hole is, which picture, how large (the game's client makes
+# them: its _cl log).
+# map c1a2
+# start 200 -801 -539 180
+cmd weapon_9mmhandgun
+60 0 0 180 0
+2 0 0 180 0 a
+28 0 0 180 0
+2 0 0 182 2 a
+28 0 0 182 2
+2 0 0 178 -2 a
+28 0 0 178 -2
+2 0 0 180 4 a
+40 0 0 180 4

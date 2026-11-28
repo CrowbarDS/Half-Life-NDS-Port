@@ -1,0 +1,9 @@
+# Marks: the crowbar on c1a2's wall: walked up to it, three swings (the
+# game's hole a moment after each blow that meets the wall).
+# map c1a2
+# start 200 -801 -539 180
+cmd weapon_crowbar
+30 0 0 180 0
+90 200 0 180 0
+40 0 0 180 0 a
+40 0 0 180 0

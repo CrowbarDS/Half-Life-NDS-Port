@@ -350,21 +350,32 @@ def hurts(pc, ds):
 
 
 # The game's decal names (without "{" and number) as the port's families.
-MARK_FAMILY = {'smscorch': 'scorch', 'bproof': 'break', 'lambda': 'sign', 'mommablob': 'yblood',
-               'gargstomp': 'wall'}
+MARK_FAMILY = {'lambda': 'sign', 'mommablob': 'yblood', 'gargstomp': 'wall'}
+
+# Each picture's size in the game's decals.wad (units across: a texel is a
+# unit at the engine's scale 1), by name without "{".
+MARK_SIZE = dict({'shot%d' % n: 16 for n in range(1, 6)}, **{'bigshot%d' % n: 16 for n in range(1, 6)},
+                 **{'blood%d' % n: 48 for n in (1, 2, 3, 4, 6)}, blood5=64,
+                 yblood1=48, yblood2=32, yblood3=32, yblood4=32, yblood5=32, yblood6=16,
+                 **{'break%d' % n: 48 for n in range(1, 4)}, bproof1=16, scorch1=96, scorch2=96,
+                 smscorch1=32, smscorch2=32, smscorch3=48, spit1=32, spit2=32)
 
 
-def marks(pc, ds):
+def marks(pc, ds, cl=None):
     """The marks left (the decal rows), by family: as many, the same places
-    and walls. The game's player bullets are marked by its client, not its
-    server: their marks are taken from the shot rows that stopped on the
-    world or a brush. Pictures and turns are not compared (each side draws
-    its own randoms)."""
+    and walls, which pictures and how big. The game's player bullets are
+    marked by its client, not its server: their marks are its client's log
+    (cdecal rows, `cl`), or without one, the shot rows that stopped on the
+    world or a brush. Which picture of a family is each side's own random:
+    compared as the set used, and the size each was drawn at."""
     m_pc = [dict(r, family=MARK_FAMILY.get(r['family'], r['family'])) for r in pc.get('decal', [])]
-    for r in pc.get('shot', []):
-        if float(r['frac']) < 1.0 and (r['hit'] == 'world' or r['hit'].startswith('*')):
-            m_pc.append({'frame': r['frame'], 'x': r['ex'], 'y': r['ey'], 'z': r['ez'], 'nx': 'nan', 'ny': 'nan',
-                         'nz': 'nan', 'family': 'shot', 'on': r['hit']})
+    if cl and cl.get('cdecal'):
+        m_pc += [dict(r, family=MARK_FAMILY.get(r['family'], r['family'])) for r in cl['cdecal']]
+    else:
+        for r in pc.get('shot', []):
+            if float(r['frac']) < 1.0 and (r['hit'] == 'world' or r['hit'].startswith('*')):
+                m_pc.append({'frame': r['frame'], 'x': r['ex'], 'y': r['ey'], 'z': r['ez'], 'nx': 'nan', 'ny': 'nan',
+                             'nz': 'nan', 'family': 'shot', 'on': r['hit'], 'name': '-'})
     # (A port's mark that took one of its family's place -- a row whose
     # name ends in "m" -- is still one left there.)
     m_ds = ds.get('decal', [])
@@ -399,10 +410,45 @@ def marks(pc, ds):
             if walls:
                 line += f'; {walls} on a brush on one side only'
         print(line)
+        # (The pictures each side used, and the sizes: the game's by its
+        # picture, the port's as it drew it -- `size`, when it says.)
+        def names(rows):
+            return sorted({r.get('name', '-').lstrip('{').rstrip('m') for r in rows} - {'-'})
+        def sizes(rows, game):
+            out = set()
+            for r in rows:
+                if game:
+                    n = r.get('name', '-').lstrip('{')
+                    if n in MARK_SIZE:
+                        out.add(MARK_SIZE[n])
+                elif r.get('size', '') not in ('', None):
+                    out.add(int(float(r['size'])))
+            return sorted(out)
+        if names(a) or names(b):
+            print(f'  {"":<14}pictures {",".join(names(a)) or "-"} / {",".join(names(b)) or "-"}; '
+                  f'sizes {",".join(map(str, sizes(a, True))) or "-"} / {",".join(map(str, sizes(b, False))) or "-"}')
+        if pairs:
+            within = sum(1 for _, _, g in pairs if g <= 1.0)
+            print(f'  {"":<14}{within} of {len(pairs)} paired within 1 unit')
         for p in [r for r in a if all(r is not q for q, _, _ in pairs)][:4]:
             print(f'  {"":<14}game only: frame {p["frame"]} at {p["x"]} {p["y"]} {p["z"]} on {p["on"]}')
         for d in left[:4]:
             print(f'  {"":<14}port only: frame {d["frame"]} at {d["x"]} {d["y"]} {d["z"]} on {d["on"]}')
+    # Bleeding (TraceBleed): how many blood traces each hit made, by its damage.
+    b_pc, b_ds = pc.get('bleed', []), ds.get('bleed', [])
+    if b_pc or b_ds:
+        def by_count(rows):
+            out = {}
+            for r in rows:
+                out[int(r['count'])] = out.get(int(r['count']), 0) + 1
+            return ' '.join(f'{k}x{v}' for k, v in sorted(out.items())) or '-'
+        wrong = 0
+        for r in b_pc + b_ds:
+            d = float(r['damage'])
+            want = 1 if d < 10 else (2 if d < 25 else 4)
+            wrong += int(r['count']) != want
+        print(f' bleeding (real game / port): {len(b_pc)} / {len(b_ds)} hits; traces a hit {by_count(b_pc)} / '
+              f'{by_count(b_ds)}' + (f'; {wrong} not as their damage says' if wrong else ''))
 
 
 def lamps(pc, ds, pl_pc, pl_ds, frames):
@@ -666,6 +712,8 @@ def main():
     a = ap.parse_args()
     pc = load(os.path.join(a.dir, a.name + '_pc.csv'))
     ds = load(os.path.join(a.dir, a.name + '_ds.csv'))
+    cl_path = os.path.join(a.dir, a.name + '_cl.csv')
+    cl = load(cl_path) if os.path.exists(cl_path) else None
 
     pl_pc, pl_ds = last_per_frame(pc.get('pl', [])), last_per_frame(ds.get('pl', []))
     frames = sorted(set(pl_pc) & set(pl_ds))
@@ -713,7 +761,7 @@ def main():
     shots(pc, ds, a.pos)
     projectiles(pc, ds, a.pos, a.vel, table)
     hurts(pc, ds)
-    marks(pc, ds)
+    marks(pc, ds, cl)
     lamps(pc, ds, pl_pc, pl_ds, frames)
     turning(pc, ds)
     monsters(pc, ds, a.pos)

@@ -680,7 +680,8 @@ int main(int argc, char **argv)
     std::fprintf(out, "#cols proj frame seq t id cls sub ox oy oz vx vy vz mt og water\n");
     std::fprintf(out, "#cols shot frame seq t n seed sx sy sz ax ay az x y cx cy ex ey ez frac hit\n");
     std::fprintf(out, "#cols boom frame seq t x y z damage radius type by\n");
-    std::fprintf(out, "#cols decal frame seq t x y z nx ny nz family name on\n");
+    std::fprintf(out, "#cols decal frame seq t x y z nx ny nz family name on size\n");
+    std::fprintf(out, "#cols bleed frame seq t id cls x y z dx dy dz damage count noise\n");
     std::fprintf(out, "#cols dmg frame seq t amount type by fx fy fz vx0 vy0 vz0 vx vy vz hp0 hp ap0 ap\n");
     std::fprintf(out, "#cols mstart frame seq t id cls sx sy sz start first\n");
     std::fprintf(out, "#cols mon frame seq t id ox oy oz yaw state ideal sched ti tid cond enemy act seq hp next\n");
@@ -904,19 +905,25 @@ int main(int argc, char **argv)
         double at[3];
         for (int a = 0; a < 3; ++a)
             at[a] = units(m.at[a]) + (m.brush >= 0 ? units(now.game->brushStates[m.brush].pos[a]) : 0.0);
-        const int family = decalFamily(static_cast<std::uint8_t>(m.picture));
-        const char *name = m.picture == kDecalSign ? "sign"
-                           : family == 0 ? "shot"
-                           : family == 4 ? "bigshot"
-                           : family == 5 ? "blood"
-                           : family == 8 ? "yblood"
-                           : family == 9 ? "break"
-                           : family == 10 ? "scorch"
-                           : family == 12 ? "spit"
-                                         : "wall";
-        std::fprintf(now.out, "decal,%d,%d,%.4f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%s,%d%s,%s\n", now.frame, now.frame, now.t,
-                     at[0], at[1], at[2], units(m.normal[0]), units(m.normal[1]), units(m.normal[2]), name, m.picture,
-                     m.moved ? "m" : "", m.brush >= 0 ? (*now.names)[m.brush].c_str() : "world");
+        // (Named as the game's decals are: its family the name without its
+        // "{" and number.)
+        std::string name = m.picture == kDecalSign       ? "sign"
+                           : m.picture < kDecalCount      ? std::string(kDecalNames[m.picture] + 1)
+                                                         : "own" + std::to_string(m.picture - kDecalMapFirst);
+        std::string family;
+        for (char c : name)
+            if (c < '0' || c > '9')
+                family += c;
+        std::fprintf(now.out, "decal,%d,%d,%.4f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%s,%s%s,%s,%d\n", now.frame, now.frame, now.t,
+                     at[0], at[1], at[2], units(m.normal[0]), units(m.normal[1]), units(m.normal[2]), family.c_str(),
+                     name.c_str(), m.moved ? "m" : "", m.brush >= 0 ? (*now.names)[m.brush].c_str() : "world", m.half * 2);
+    };
+    diag::bleed = [](const diag::Bleed &b) {
+        if (now.frame < 1)
+            return;
+        std::fprintf(now.out, "bleed,%d,%d,%.4f,-1,-,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%d.000,%d,-\n", now.frame, now.frame,
+                     now.t, units(b.at[0]), units(b.at[1]), units(b.at[2]), units(b.along[0]), units(b.along[1]),
+                     units(b.along[2]), b.damage, b.count);
     };
     diag::hurt = [](const diag::Hurt &h) {
         if (now.frame < 1)

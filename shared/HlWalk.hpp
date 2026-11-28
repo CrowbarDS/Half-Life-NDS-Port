@@ -233,6 +233,7 @@ namespace hldata
             return 0;
         const int count = bleedCount(damage);
         const fx noise = bleedNoise(damage);
+        HL_DIAG(bleed, diag::Bleed{from, along, damage, count});
         int left = 0;
         for (int n = 0; n < count; ++n)
         {

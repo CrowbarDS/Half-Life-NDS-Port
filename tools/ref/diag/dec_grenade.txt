@@ -1,0 +1,9 @@
+# Marks: a hand grenade dropped at the player's feet in c1a2 (god mode):
+# its scorch on the floor, which picture and how large.
+# map c1a2
+# start 200 -801 -539 180
+cmd god
+cmd weapon_handgrenade
+60 0 0 180 0
+6 0 0 180 80 a
+240 0 0 180 80
