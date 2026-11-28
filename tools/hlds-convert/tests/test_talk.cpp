@@ -1567,6 +1567,74 @@ namespace
             check(found >= 0 && std::fabs(z - seat.z) < 0.01, "c1a0: one seated sits at the game's height");
         }
     }
+    /// Bodies: every person and monster in a few maps killed where it stands
+    /// (by the crowbar, from beside), and ten seconds on, each body lies on
+    /// the floor under it -- not in it, nor held above it. (HLDS_BODIES=1:
+    /// these alone, with a line a body, to compare one build with another.)
+    void testBodiesRest(const char *dir)
+    {
+        const bool table = std::getenv("HLDS_BODIES") != nullptr;
+        for (const char *map : {"c1a0", "c1a0d", "c1a1", "c1a2", "c1a3", "c2a2", "hldemo1"})
+        {
+            auto game = load(dir, map);
+            if (!game)
+                continue;
+            Game &g = *game;
+            g.player.health = 100;
+            g.player.origin[2] += fxFromInt(4096); // (out of everyone's way)
+            for (int t = 0; t < 30; ++t)
+                tick(g);
+            std::vector<int> killed;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const ActorState &a = g.actors.states[i];
+                // (Not what hangs from a ceiling -- a barnacle stays there.)
+                if (!a.active || !canBeHurt(a.kind) || !actorThinks(a.kind) || a.ai >= kAiDying ||
+                    (a.flags & kActorCeiling) || a.kind == static_cast<std::uint8_t>(ActorKind::Barnacle))
+                    continue;
+                const fx from[3] = {a.pos[0] - fxFromInt(40), a.pos[1], a.pos[2] + fxFromInt(36)};
+                // (Just past its health: a body, not gibs.)
+                monsterHurt(g.logic, i, a.health > 0 ? a.health + 1 : 1, false, kHitBody, kDmgClub, kAiPlayer, from);
+                killed.push_back(i);
+            }
+            for (int t = 0; t < 30 * 10; ++t)
+                tick(g);
+            int resting = 0, off = 0;
+            for (const int i : killed)
+            {
+                const ActorState &a = g.actors.states[i];
+                if (!a.active || a.ai < kAiDying)
+                    continue; // (gone: gibbed, faded; or it lived)
+                // (Its floor as the port finds a monster's: its box let down
+                // from a little above where it lies -- a brush that moves
+                // under it is met as its hull, as the game meets it.)
+                ActorState probe = a;
+                probe.pos[2] += fxFromInt(8);
+                bool floor = actorToFloor(g.move, probe, fxFromInt(1), fxFromInt(264));
+                const bool byBox = floor;
+                if (!floor)
+                {
+                    // (No room for a person's box -- a headcrab in a duct:
+                    // the floor under its middle, as a point finds it.)
+                    fx at[3] = {a.pos[0], a.pos[1], a.pos[2] + fxFromInt(8)};
+                    floor = pointToFloor(g.move, at, fxFromInt(264));
+                    probe.pos[2] = at[2];
+                }
+                const double above = floor ? (a.pos[2] - probe.pos[2]) / 4096.0 : 9999.0;
+                // (Measured as a point -- no room for a person's box -- a body
+                // on a brush rests on the brush's hull, a point does not:
+                // reported, not held against it.)
+                const bool ok = (above <= 2.0 && above >= -2.0) || (!byBox && floor);
+                resting += ok ? 1 : 0;
+                off += ok ? 0 : 1;
+                if (table || !ok)
+                    std::printf("test_talk: body %s %d kind %d at %.1f %.1f %.3f, %.3f above the floor under it\n", map, i,
+                                a.kind, a.pos[0] / 4096.0, a.pos[1] / 4096.0, a.pos[2] / 4096.0, above);
+            }
+            std::printf("test_talk: %s: %d bodies on the floor, %d not\n", map, resting, off);
+            check(off == 0, "every body lies on the floor under it");
+        }
+    }
     /// HLDS_SCENE: c1a2a's scientist by the door, as the emulator was
     /// shown it -- what he does, a third of a second at a time.
     void scene(const char *dir)
@@ -1704,6 +1772,11 @@ int main()
         scene(valve);
         return 0;
     }
+    if (valve != nullptr && std::getenv("HLDS_BODIES") != nullptr)
+    {
+        testBodiesRest(valve);
+        return g_failures == 0 ? 0 : 1;
+    }
     if (valve != nullptr && std::getenv("HLDS_BENCH") != nullptr)
     {
         bench(valve, std::getenv("HLDS_BENCH"));
@@ -1750,6 +1823,7 @@ int main()
         testScriptRoundSomeone(valve, true);
         testDeadLie(valve);
         testSeatedHeights(valve);
+        testBodiesRest(valve);
     }
     if (g_failures == 0)
         std::printf("test_talk: ok\n");
