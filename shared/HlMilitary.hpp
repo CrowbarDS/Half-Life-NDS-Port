@@ -720,7 +720,7 @@ namespace hldata
                 return;
             }
             if (hit >= 0)
-                bleed(c.w, hit, end, aim, false);
+                bleed(c.w, hit, end, aim, group == kHitHead ? skillOf(c.w).monster9mmBullet * 3 : skillOf(c.w).monster9mmBullet);
             aiDamageTarget(c, hit, skillOf(c.w).monster9mmBullet, kDmgBullet | kDmgNeverGib, static_cast<std::uint8_t>(group)); // (BULLET_MONSTER_9MM)
         }
 

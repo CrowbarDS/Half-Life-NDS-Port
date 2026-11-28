@@ -1298,7 +1298,7 @@ namespace hldata
                          family == 8 ? kMarkAlien
                                      : (family == 5 ? kMarkBlood
                                                     : (family == 10 ? kMarkSoot
-                                                                    : (picture >= kDecalWallCrack ? kMarkWall : kMarkShot))),
+                                                                    : (family == 30 ? kMarkWall : kMarkShot))),
                                 brush, true));
                 return;
             }
@@ -2492,7 +2492,15 @@ namespace hldata
                 effectAdd(*w.actors, kEffectBlood, where, nullptr, yellow ? 1 : 0, 400);
             }
             if ((record.extra[2] & 8) && w.world != nullptr)
-                markBlood(*w.actors, *w.world, at, along, yellow, record.extra[1] > 150);
+            {
+                // (The game's env_blood: one stain, along its way as far as
+                // twice its amount -- CBlood::Use.)
+                // (The monsters' chances drawn once, as they were here.)
+                w.actors->seed = w.actors->seed * 1664525u + 1013904223u;
+                const int reach = record.extra[1] * 2 > 0 ? record.extra[1] * 2 : 1;
+                const fx to[3] = {at[0] + along[0] * reach, at[1] + along[1] * reach, at[2] + along[2] * reach};
+                markBloodLine(*w.actors, *w.world, at, to, yellow);
+            }
         }
     } // namespace detail
 

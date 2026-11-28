@@ -240,61 +240,93 @@ namespace hldata
     // colour is whatever the mark is drawn in.
 
     inline constexpr int kDecalAtlasWidth = 256;
-    inline constexpr int kDecalAtlasSize = 64; ///< its height
+    inline constexpr int kDecalAtlasSize = 64; ///< the least height of a map's sheet
+    inline constexpr int kDecalAtlasMostSize = 128;
     inline constexpr int kDecalCell = 32;
-    inline constexpr const char *kDecalAtlasFile = "ui/decals.256x64.htx";
-    inline constexpr std::uint8_t kDecalShot = 0;    ///< ... and the three after: a bullet's hole
-    inline constexpr std::uint8_t kDecalShots = 4;
-    inline constexpr std::uint8_t kDecalDent = 4;    ///< a blow's
-    inline constexpr std::uint8_t kDecalBlood = 5;   ///< ... and the two after
-    inline constexpr std::uint8_t kDecalBloods = 3;
-    inline constexpr std::uint8_t kDecalAlien = 8;   ///< an alien's blood (and 13)
-    inline constexpr std::uint8_t kDecalCrack = 9;   ///< glass, shot and not yet broken
-    inline constexpr std::uint8_t kDecalScorch = 10; ///< a blast's
-    inline constexpr std::uint8_t kDecalSpit = 12;
-    inline constexpr std::uint8_t kDecalAlien2 = 13;
-    /// More of the game's, as the maps' own marks need them: a hand's
-    /// print, two pools, two more splashes, and what a wall looks like
-    /// cracked and dented.
-    inline constexpr std::uint8_t kDecalHand = 16;
-    inline constexpr std::uint8_t kDecalPool = 17;   ///< ... and the one after
-    inline constexpr std::uint8_t kDecalSplash = 19; ///< {blood6
-    inline constexpr std::uint8_t kDecalSplash2 = 20; ///< {blood4
-    inline constexpr std::uint8_t kDecalWallCrack = 21;
-    inline constexpr std::uint8_t kDecalWallDent = 22;
-    inline constexpr std::uint8_t kDecalCount = 23;
+    /// The game's pictures a fight leaves, by the game's own names (its
+    /// decals.wad, the list its game code picks among: gDecals): each a
+    /// number the same on every map, which the map's sheet says where to
+    /// find (DecalCell).
+    inline constexpr std::uint8_t kDecalShot = 0;     ///< {shot1 .. {shot5: a bullet's hole (and a blow's)
+    inline constexpr std::uint8_t kDecalShots = 5;
+    inline constexpr std::uint8_t kDecalProof = 5;    ///< {bproof1: on glass that never breaks, and see-through brushes
+    inline constexpr std::uint8_t kDecalBlood = 6;    ///< {blood1 .. {blood6
+    inline constexpr std::uint8_t kDecalBloods = 6;
+    inline constexpr std::uint8_t kDecalAlien = 12;   ///< {yblood1 .. {yblood6: an alien's
+    inline constexpr std::uint8_t kDecalAliens = 6;
+    inline constexpr std::uint8_t kDecalScorch = 18;  ///< {scorch1, {scorch2: a blast's
+    inline constexpr std::uint8_t kDecalScorches = 2;
+    inline constexpr std::uint8_t kDecalSmallScorch = 20; ///< {smscorch1 .. 3: the Gargantua's flame
+    inline constexpr std::uint8_t kDecalSmallScorches = 3;
+    inline constexpr std::uint8_t kDecalSpit = 23;    ///< {spit1, {spit2: a bullsquid's
+    inline constexpr std::uint8_t kDecalSpits = 2;
+    inline constexpr std::uint8_t kDecalCrack = 25;   ///< {break1 .. {break3: glass that is shot and stands
+    inline constexpr std::uint8_t kDecalCracks = 3;
+    inline constexpr std::uint8_t kDecalCount = 28;   ///< the game's own, above
+    /// The map's own pictures (its infodecals': a hand's print, a pool, a
+    /// wall's cracks...) are numbered from here, as its sheet lists them.
+    inline constexpr std::uint8_t kDecalMapFirst = 64;
+    inline constexpr std::uint8_t kDecalMapMost = 63;
+    /// The game's name for each.
+    inline constexpr const char *const kDecalNames[kDecalCount] = {
+        "{shot1",   "{shot2",   "{shot3",   "{shot4",    "{shot5",    "{bproof1",   "{blood1",
+        "{blood2",  "{blood3",  "{blood4",  "{blood5",   "{blood6",   "{yblood1",   "{yblood2",
+        "{yblood3", "{yblood4", "{yblood5", "{yblood6",  "{scorch1",  "{scorch2",   "{smscorch1",
+        "{smscorch2", "{smscorch3", "{spit1", "{spit2",  "{break1",   "{break2",    "{break3"};
+    /// How large each is, in units (one of the picture's pixels is a unit:
+    /// the engine draws a decal at its picture's size, R_DecalShoot) -- the
+    /// stock decals.wad's, which every copy of the game has. The larger of
+    /// its sides: its half is what a mark is made with.
+    inline constexpr std::uint8_t kDecalUnits[kDecalCount] = {16, 16, 16, 16, 16, 16, 48, 48, 48, 48, 64, 48, 48, 32,
+                                                              32, 32, 32, 16, 96, 96, 32, 32, 48, 32, 32, 48, 48, 48};
+    constexpr int decalHalf(std::uint8_t picture)
+    {
+        return picture < kDecalCount ? kDecalUnits[picture] / 2 : 8;
+    }
     /// A sign the map put there (a number, an arrow, a letter, a stain of
-    /// its own: any of decals.wad's pictures but those above), as one of
-    /// the map's sprites: a Mark's extra[2] says which, and a Decal's
+    /// its own: any of decals.wad's pictures its sheet has no room for), as
+    /// one of the map's sprites: a Mark's extra[2] says which, and a Decal's
     /// `colour` holds it (the picture has its own colour).
     inline constexpr std::uint8_t kDecalSign = 0xFF;
     /// Where the converter asks for a sign's picture, as a sprite's path:
     /// this, then its name in decals.wad, then ".spr".
     inline constexpr const char *kDecalSignPath = "decals/";
-    /// Where a mark's picture is in the texture: sixteen cells of 32, the
-    /// first shared out among the five small ones (three holes -- the
-    /// fourth hole is the first again -- and the dent).
-    inline constexpr UiRect decalRect(std::uint8_t which)
+
+    /// A map's marks' sheet: a texture 256 wide and 64 or 128 high (a
+    /// texture's sides are powers of two)
+    /// (A3I5) in its archive, kDecalSheetTexture, and where each picture is
+    /// in it, kDecalSheetCells: this header, then `count` cells. A picture
+    /// 16 across is a quarter of a cell; any larger is a cell, shrunk.
+    inline constexpr const char *kDecalSheetTexture = "marks.htx";
+    inline constexpr const char *kDecalSheetCells = "marks.cells";
+    struct DecalSheetHeader
     {
-        constexpr std::int8_t kCellOf[kDecalCount] = {-1, -2, -3, -1, -4, 2,  3,  4, 5, 7, 8, -1,
-                                                      1,  6,  -1, -1, 9,  10, 11, 12, 13, 14, 15};
-        const int cell = which < kDecalCount ? kCellOf[which] : -1;
-        if (cell < 0)
-        {
-            // (A quarter of the first cell.)
-            const int quarter = -cell - 1;
-            return UiRect{static_cast<std::uint8_t>((quarter & 1) * 16), static_cast<std::uint8_t>((quarter >> 1) * 16), 16,
-                          16};
-        }
-        return UiRect{static_cast<std::uint8_t>((cell & 7) * kDecalCell), static_cast<std::uint8_t>((cell >> 3) * kDecalCell),
-                      kDecalCell, kDecalCell};
+        char magic[4] = {'H', 'L', 'M', 'K'};
+        std::uint16_t height = kDecalAtlasSize;
+        std::uint16_t count = 0;
+    };
+    struct DecalCell
+    {
+        std::uint8_t picture = 0; ///< kDecal* or kDecalMapFirst + n
+        std::uint8_t x = 0, y = 0, size = 0;
+        /// Its colour: the game's (a decal's picture says how solid each
+        /// pixel is, its palette's last entry what colour).
+        std::uint16_t colour = 0x7FFF;
+        std::uint16_t unused = 0;
+    };
+    static_assert(sizeof(DecalSheetHeader) == 8 && sizeof(DecalCell) == 8, "the sheet's table is read as stored");
+    /// The most pictures a sheet lists (what the console keeps room for).
+    inline constexpr int kDecalSheetMostCells = 48;
+    inline bool decalSheetValid(const std::uint8_t *bytes, std::size_t size)
+    {
+        if (size < sizeof(DecalSheetHeader) || bytes[0] != 'H' || bytes[1] != 'L' || bytes[2] != 'M' || bytes[3] != 'K')
+            return false;
+        DecalSheetHeader header;
+        __builtin_memcpy(&header, bytes, sizeof(header));
+        return (header.height == 64 || header.height == 128) &&
+               header.count <= kDecalSheetMostCells &&
+               size == sizeof(header) + header.count * sizeof(DecalCell);
     }
-    /// The game's name for each (in its decals.wad), for the converter;
-    /// null for those that have no picture of their own.
-    inline constexpr const char *const kDecalSources[kDecalCount] = {
-        "{shot1",  "{shot2",     "{shot3",     nullptr,      "{bigshot1", "{blood1", "{blood2", "{blood3",
-        "{yblood1", "{break1",   "{scorch1",   nullptr,      "{spit1",    "{yblood2", nullptr,  nullptr,
-        "{bloodhand2", "{bigblood1", "{bigblood2", "{blood6", "{blood4",  "{crack2", "{dent1"};
 
     // ------------------------------------------------------------- weapon icons
     //

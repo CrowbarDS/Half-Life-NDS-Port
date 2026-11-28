@@ -126,6 +126,9 @@ namespace hlds
         int modelTrianglesFar = 0;
         int modelTrianglesFull = 0;
         int modelTexelKb = 0; ///< their skins, in texels
+        /// The marks' sheet (UiCook's MarkSheet): its height, the cells it
+        /// fills, and the map's own pictures named and given a cell.
+        int markSheetHeight = 0, markCells = 0, markOwnWanted = 0, markOwnKept = 0;
         /// A map a console may be sent: its textures as that console has
         /// them, all at once (K texels), and how many are smaller there.
         int guestTexelKb = 0;
@@ -187,7 +190,6 @@ namespace hlds
         bool intro = false; ///< the Valve intro (its pictures, and its sound)
         bool icons = false; ///< the weapons' pictures for the touch screen
         bool title = false; ///< the game's title
-        bool decals = false; ///< the marks shots and blood leave
         int sounds = 0;    ///< the menu's
         std::vector<std::string> warnings;
         /// What each map sent to a console with no card takes of its memory

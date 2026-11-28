@@ -1160,44 +1160,80 @@ Milestone 11, "levels of detail".
     the game's own (that comes from the C library's random numbers): the
     same idea, another scatter.
 - What a shot, a blow and a fall do, as in the game:
-  - **Marks on walls** -- bullet holes, the crowbar's dent, blood behind
-    what is shot, struck or blown up and under what dies or lands in pieces
-    (red for people and the barnacle, yellow for the aliens, none for
-    machines; the player's own when they are hit), the scorch of a blast,
-    cracks on glass that is shot and stands. Scientists and guards can be
-    hurt and killed, and the scene that needed them goes without. The
-    stains the map's makers left (its unnamed `infodecal`s) are on the
-    walls near the player: the nearest sixteen on a DS and thirty-two on
-    a DSi within 640 units, each as large as its picture is in the game
-    (48 units for most blood, 96 and 80 for the pools, 64 for a hand's
-    print, 96 for a scorch or a crack), each one itself -- two side by
-    side are never made one -- and the walls' own cracks and dents among
-    them. They are the game's own decals (your `decals.wad`, cooked to
-    one 256x64 texture), each drawn as one quad in its wall's plane with
-    the hardware's "same depth" test, which is what that test is for --
-    but for one seen at a low angle (under 45 degrees to its wall), which
-    that test eats in patches, the far ones whole: it is drawn nearer the
-    eye instead, each corner along its own line of sight (the same pixels),
-    by as much as the depth changes across two pixels there and 1/128 of
-    the distance more, with the ordinary test. It then shows over what
-    stands that close in front of its wall: 4 units at 20 degrees, as the
-    test's own at 45 (tools/hwtest/markpull, on a DSi). Signs keep the
-    test. 32 of them on a DS, 64 on a DSi; one on a door or a pane goes
-    with it.
-    They are kept cheap: a hole or a dent where one already is takes that
-    one's place (ten blows on one spot are one mark, a pane has one
-    crack, glass that never breaks takes none from a blow), and blood or
-    soot only on top of its own kind. When there is no room, what gives
-    way is what is least worth keeping -- a hole before blood, blood
-    before a scorch, and the map's own marks never -- not merely the
-    oldest, so a burst of fire does not wipe the blood off the walls. Each
-    fades over its last three seconds, after twenty or forty seconds (twice
-    that on a DSi); only as many as there are are counted against the
-    frame, and no more are drawn than cover about three fifths of the
-    screen between them on a DSi (a third on a DS) -- counted as they are
-    seen, a stain on the floor ahead as the sliver it is -- those that the
-    room runs out for, and those far off, thinning out rather than going
-    all at once. Dust flies off a wall that is hit, and now and then the
+  - **Marks on walls**, by the game's own rules (its HLSDK's and its
+    engine's; checked against the game with `tools/ref/diag.sh dec_*`):
+    - a bullet's hole, and a blow's (the crowbar's, a claw's), is one of
+      the game's five holes, 16 units across (DecalGunshot); the MP5 marks
+      every other round (the game's tracers leave none); each shotgun
+      pellet its own; what a wall is made of changes the sound and the
+      sparks, never the picture. Glass that breaks takes one of its three
+      cracks, 48 units, from every hit; glass that never breaks, and a
+      see-through brush, the small mark of a round that stayed (bproof);
+    - blood as the game's TraceBleed: a wound of under 10 throws one line
+      of blood on along the shot, under 25 two, else four, each up to 172
+      units and a tenth, a fifth or three tenths off the shot's way; where
+      one meets a wall or a floor, one of six stains (red for people, the
+      barnacle and the player, yellow for the aliens, none for machines),
+      48 units across (64 for the fifth; an alien's 48 to 16). The damage
+      is after the hit's own multiplier (a round in the head, three
+      times). The game puts no blood on the floor under one that dies; a
+      piece of someone that bounces leaves a stain under it while it is
+      still in the air;
+    - a blast's scorch is one of the game's two, 96 units, from 8 over it
+      to 40 under (a grenade that flew: where it hit);
+    - each at its hit point, on the wall's plane;
+    - in the game's colour (each picture's palette's last), from each
+      map's own sheet: the pictures a fight there can leave, then the
+      game's and the map's own its infodecals name, 256 by 64 or 128 (a
+      texture's sides are powers of two)
+      (`planMarkSheet`; the cook says how large each map's is and what it
+      took off the '{' textures' and sprites' share of bank D). A map's own
+      picture the sheet has no room for is drawn as the nearest of the
+      game's. Signs (numbers, arrows, letters) are the map's sprites, as
+      before. Which of a family's pictures, and where blood flies, come
+      from `lookRoll`: the monsters' chances are drawn exactly as often as
+      before, so nothing else in the game changes with the marks.
+
+    Kept as they are, for memory, where the game does otherwise:
+    - 32 places on a DS and 64 on a DSi (the engine has 4096, 300 in a
+      match);
+    - a hole goes after twenty seconds and the rest after forty (twice
+      that on a DSi), each fading over its last three (the game's stay);
+    - when there is no room, what gives way is what is least worth
+      keeping -- a hole before blood, blood before a scorch or a crack,
+      and the map's own marks never -- not the oldest, so that a burst of
+      fire does not wipe the blood off the walls;
+    - a new mark that covers more than three fifths of one of its family
+      takes that one's place (the engine's: where six lie over it);
+    - one that would hang past its wall's edge is made three quarters or
+      half as large, or none, not cut to the faces under it;
+    - no more are drawn in a pass than cover about three fifths of the
+      screen on a DSi (a third on a DS), the nearest first.
+
+    Longer lives would cost nothing in memory -- the places are fixed --
+    but more marks on the walls at once, against the pass's share and the
+    screen's, and more giving way. More places would: a mark is 36 bytes
+    in the game's state (and in every save) and its shape 40 more; 32 more
+    places, about 2.4 KB of main memory and 1.1 KB a save -- on a DS,
+    against t0a0b's 8 KB to spare.
+    Scientists and guards can be hurt and killed, and the scene that needed
+    them goes without. The stains the map's makers left (its unnamed
+    `infodecal`s) are on the walls near the player: the nearest sixteen on
+    a DS and thirty-two on a DSi within 640 units, each as large as its
+    picture is in the game, each one itself -- two side by side are never
+    made one. Each is drawn as one quad in its wall's plane with the
+    hardware's "same depth" test, which is what that test is for -- but
+    for one seen at a low angle (under 45 degrees to its wall), which that
+    test eats in patches, the far ones whole: it is drawn nearer the eye
+    instead, each corner along its own line of sight (the same pixels), by
+    as much as the depth changes across two pixels there and 1/128 of the
+    distance more, with the ordinary test. It then shows over what stands
+    that close in front of its wall: 4 units at 20 degrees, as the test's
+    own at 45 (tools/hwtest/markpull, on a DSi). Signs keep the test. One
+    on a door or a pane goes with it. What the pass draws of them is
+    counted as they are seen, a stain on the floor ahead as the sliver it
+    is -- those that the room runs out for, and those far off, thinning out
+    rather than going all at once. Dust flies off a wall that is hit, and now and then the
     round whines away.
   - **Fading** -- as in the game (SUB_StartFadeOut), the pieces of a body
     fade over their last two seconds, and so do the bodies the game fades:

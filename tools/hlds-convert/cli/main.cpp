@@ -370,6 +370,10 @@ namespace
                         r.pathNodes, r.pathLinks, r.pathFromGraph ? "the game's graph" : "worked out", r.pathDoorLinks,
                         r.pathRefused, r.pathDrops, r.pathLongest,
                         r.pathTooLong != 0 ? ", some too long for the format left out" : "");
+        if (r.markSheetHeight != 0)
+            std::printf("  marks' sheet 256x%d: %d cells, %d of the map's own %d pictures; %d KB of bank D more than "
+                        "256x64, off the '{' textures' and sprites' share\n",
+                        r.markSheetHeight, r.markCells, r.markOwnKept, r.markOwnWanted, (r.markSheetHeight - 64) / 4);
         if (r.models != 0)
         {
             std::printf("  %d actors of %d models: %d KB, skins %dK texels\n", r.actors, r.models,
@@ -610,12 +614,11 @@ namespace
             std::fprintf(stderr, "error: %s\n", error.c_str());
         // What was made for the card as a whole.
         const CommonResult &common = converter.common();
-        std::printf("for the card: %d of %d fonts, %s, %s, %s, %s, %s, %d menu sounds; %s, %s, %s\n", common.fonts,
+        std::printf("for the card: %d of %d fonts, %s, %s, %s, %s, %d menu sounds; %s, %s, %s\n", common.fonts,
                     hldata::kFontCount,
                     common.hud ? "the head-up display" : "no head-up display",
                     common.icons ? "the weapons' pictures" : "no weapons' pictures",
                     common.title ? "the game's title" : "no title",
-                    common.decals ? "the marks" : "no marks",
                     common.loading ? "the loading picture" : "no loading picture", common.sounds,
                     common.menu ? "the menu's background" : "no menu background",
                     common.logo ? "the animated title" : "no animated title",

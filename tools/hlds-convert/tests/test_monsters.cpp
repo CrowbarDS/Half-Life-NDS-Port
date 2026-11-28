@@ -1618,7 +1618,7 @@ namespace
             {
                 int n = 0;
                 for (const Decal &decal : g.actors.decals)
-                    n += decal.active && decal.picture == kDecalDent;
+                    n += decal.active && decal.picture < kDecalShots; // (the crowbar's: a hole, as the game's)
                 return n;
             };
             g.drain();

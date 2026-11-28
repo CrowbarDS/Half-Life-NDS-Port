@@ -1497,6 +1497,8 @@ namespace hlds
                     rec.brush != kNoBrush)
                     level.brushes[rec.brush].flags |= kBrushRoams | kBrushHasPivot;
             }
+            level.markNames = std::move(logic.markNames);
+            level.markFallbacks = std::move(logic.markFallbacks);
             level.logic = std::move(logic.records);
             level.logicAux = std::move(logic.aux);
             level.corners = std::move(logic.corners);

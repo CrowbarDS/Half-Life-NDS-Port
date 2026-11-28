@@ -910,10 +910,61 @@ namespace hlds
         bool airMap = sendable && (result.name.rfind("t0a0", 0) == 0 || result.name.rfind("hldemo", 0) == 0);
         for (const Entity &entity : entities)
             airMap = airMap || (sendable && entity.className() == "info_player_deathmatch");
+        // The marks' sheet (HlUi.hpp): the game's pictures a fight leaves
+        // here, the game's its infodecals name, then its own while there is
+        // room. Past 256x64, what it takes more comes off the '{' textures'
+        // and the sprites' share of bank D (and, for a console sent the
+        // map, off what it has in all).
+        MarkSheet markSheet;
+        {
+            bool glass = false;
+            std::vector<std::uint8_t> gameUsed;
+            std::vector<std::string> own;
+            std::vector<int> ownSizes;
+            for (const Entity &entity : entities)
+            {
+                const std::string cls(entity.className());
+                if (cls == "infodecal")
+                {
+                    std::string picture(entity.value("texture"));
+                    for (char &c : picture)
+                        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    int fallback = 0, size = 0;
+                    bool game = false;
+                    for (int n = 0; n < hldata::kDecalCount && !game; ++n)
+                    {
+                        if (picture == hldata::kDecalNames[n])
+                        {
+                            game = true;
+                            if (std::find(gameUsed.begin(), gameUsed.end(), n) == gameUsed.end())
+                                gameUsed.push_back(static_cast<std::uint8_t>(n));
+                        }
+                    }
+                    if (!game && markOwn(picture, fallback, size) &&
+                        std::find(own.begin(), own.end(), picture) == own.end())
+                    {
+                        own.push_back(picture);
+                        ownSizes.push_back(size);
+                    }
+                }
+                else if (cls == "func_breakable" || cls == "func_pushable")
+                {
+                    const long material = std::atol(std::string(entity.value("material")).c_str());
+                    const long flags = std::atol(std::string(entity.value("spawnflags")).c_str());
+                    glass = glass || (material == 0 && (cls == "func_breakable" || (flags & 128)));
+                }
+            }
+            markSheet = planMarkSheet(glass, gameUsed, own, ownSizes);
+        }
+        const int markExtra = (markSheet.height - hldata::kDecalAtlasSize) * hldata::kDecalAtlasWidth;
         const int mapSkinTexels = airMap ? kSentMapSkinTexels : kMapSkinTexels;
-        const int alphaBudget = airMap ? kSentAlphaTexelBudget : kAlphaTexelBudget;
+        const int alphaBudget = (airMap ? kSentAlphaTexelBudget : kAlphaTexelBudget) - markExtra;
         const int spriteBudget = airMap ? kSentSpriteTexelBudget : kSpriteTexelBudget;
-        const int passBudget = airMap ? kGuestTexelBudget : kSinglePassTexelBudget;
+        const int passBudget = (airMap ? kGuestTexelBudget : kSinglePassTexelBudget) - (airMap ? markExtra : 0);
+        result.markSheetHeight = markSheet.height;
+        result.markCells = markSheet.cellsUsed;
+        result.markOwnWanted = markSheet.ownWanted;
+        result.markOwnKept = markSheet.ownKept;
         fitSkins(mapSkinTexels);
         for (const ModelOut &out : models)
         {
@@ -1154,6 +1205,25 @@ namespace hlds
         std::vector<std::uint8_t> bytes;
         if (!cookLevel(bsp, cookOptions, plan, level, report, result.error))
             return result;
+        // The map's own marks numbered as its sheet has them (by name: the
+        // sheet was planned before the entities were cooked); one it has no
+        // room for drawn as the nearest of the game's.
+        for (hldata::LogicRecord &record : level.logic)
+        {
+            if (record.kind != static_cast<std::uint8_t>(hldata::LogicKind::Mark) ||
+                record.extra[0] < hldata::kDecalMapFirst || record.extra[0] == hldata::kDecalSign)
+                continue;
+            const std::size_t own = record.extra[0] - hldata::kDecalMapFirst;
+            if (own >= level.markNames.size())
+                continue;
+            std::uint32_t which = own < level.markFallbacks.size() ? level.markFallbacks[own] : hldata::kDecalShot;
+            for (std::size_t c = 0; c < markSheet.cells.size(); ++c)
+            {
+                if (markSheet.cells[c].picture >= hldata::kDecalMapFirst && markSheet.names[c] == level.markNames[own])
+                    which = markSheet.cells[c].picture;
+            }
+            record.extra[0] = which;
+        }
         // (Blue Shift's own family: every map of it.)
         level.visitorFamilies = static_cast<std::uint8_t>(
             visitorFamilies | (options_.game == hldata::kGameBlueShift ? hldata::familyBit(hldata::kFamilyShift) : 0));
@@ -1843,6 +1913,35 @@ namespace hlds
             const fs::path temp = fs::temp_directory_path() / ("hlds-convert-" + processTag() + "-" + result.name);
             PtexconvEncoder encoder(exe, temp, cancel_);
             TextureCookReport texReport;
+            // The marks' sheet and its table of cells, for the packer to put in
+            // the map's archive (kDecalSheetTexture, kDecalSheetCells).
+            {
+                WadFile decals;
+                std::string why;
+                int missing = 0;
+                const fs::path file = findGameFile(options_, "decals.wad");
+                if (file.empty() || !decals.open(file, why))
+                    result.warnings.push_back("no marks' sheet: decals.wad not read" + (why.empty() ? "" : ": " + why));
+                else
+                {
+                    const RgbaImage image = markSheetImage(decals, markSheet, missing);
+                    CookedTexture encoded;
+                    const std::uint32_t hash = hldata::crc32(image.rgba.data(), static_cast<std::uint32_t>(image.rgba.size()));
+                    if (!encoder.encode(image, hldata::kA3I5Colours, TextureFormat::A3I5, encoded, why) ||
+                        !writeFileAtomic(stageDir() / "maps" / (result.name + ".marks.htx"),
+                                         packTexture(encoded, hldata::kTextureA3I5, hash), result.error) ||
+                        !writeFileAtomic(stageDir() / "maps" / (result.name + ".marks.cells"), markSheetCells(markSheet),
+                                         result.error))
+                    {
+                        if (result.error.empty())
+                            result.error = "the marks' sheet: " + why;
+                        return result;
+                    }
+                    if (missing != 0)
+                        result.warnings.push_back(std::to_string(missing) + " of the marks' pictures are not in decals.wad");
+                }
+            }
+
             // (And a guest's smaller ones, beside them: each size is a file
             // of its own.)
             TextureCookReport guestReport;
@@ -2287,20 +2386,7 @@ namespace hlds
                 result.warnings.push_back("the weapons' pictures were not made" +
                                           (why.empty() ? std::string() : ": " + why));
         }
-        {
-            // The marks shots and blood leave.
-            WadFile decals;
-            int missing = 0;
-            const fs::path file = findGameFile(options_, "decals.wad");
-            if (!file.empty() && decals.open(file, why) &&
-                texture(decalAtlas(decals, missing), TextureFormat::A3I5, hldata::kA3I5Colours, hldata::kTextureA3I5,
-                        hldata::kDecalAtlasFile) &&
-                missing == 0)
-                result.decals = true;
-            else
-                result.warnings.push_back("the marks' pictures were not all made" +
-                                          (why.empty() ? std::string() : ": " + why));
-        }
+        // (The marks shots and blood leave: each map's own sheet, with it.)
         {
             // The game's title, for the first map: the pieces its
             // sprites/hud.txt names (an expansion's own first: Opposing

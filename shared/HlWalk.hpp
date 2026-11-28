@@ -155,14 +155,21 @@ namespace hldata
         decalAdd(a, picture, onBrush ? local : at, normal, fit, colour, onBrush ? mover : -1);
     }
 
+    /// One of `count` pictures from `first`, for a mark at `at`: from where
+    /// (lookRoll), the monsters' chances untouched.
+    inline std::uint8_t markPick(const ActorWorld &a, const fx *at, std::uint8_t first, int count, std::uint32_t salt)
+    {
+        return static_cast<std::uint8_t>(first + (lookRoll(a, at, 0x3A7Cu + salt) >> 12) % static_cast<std::uint32_t>(count));
+    }
+
     /// A shot (or, with `blow`, a swing) has landed on the world at the end
     /// of the line from `start` towards `end`: its hole and its dust (none
     /// on the sky, which it still lands on). False if the line lands on
     /// nothing. Where, if asked:
     /// `atOut`, `normalOut` and the brush entity it is on, `mover` (-1 the
-    /// world).
+    /// world). `hole` false: no hole (a tracer's), the dust and the rest yes.
     inline bool markShot(ActorWorld &a, const MoveWorld &world, const fx *start, const fx *end, bool blow,
-                         fx *atOut = nullptr, fx *normalOut = nullptr, int *mover = nullptr)
+                         fx *atOut = nullptr, fx *normalOut = nullptr, int *mover = nullptr, bool hole = true)
     {
         fx at[3], normal[3];
         int on = -1;
@@ -178,39 +185,90 @@ namespace hldata
         // (The sky: landed, and heard, but no hole and no dust on it.)
         if (on < 0 && onSky(world, at, normal))
             return true;
+        // (The game's: one of its five holes, for a bullet and for a blow
+        // alike -- DecalGunshot, the crowbar's too. Which, from where: the
+        // monsters' chances are drawn as many times as they ever were.)
         if (blow)
         {
-            markOn(a, world, on, kDecalDent, at, normal, 8, kMarkShot);
+            markOn(a, world, on, markPick(a, at, kDecalShot, kDecalShots, 1), at, normal, decalHalf(kDecalShot),
+                   kMarkShot);
             specksAdd(a, at, normal, 2, static_cast<std::uint16_t>(13 | 13 << 5 | 13 << 10), 60);
         }
         else
         {
             a.seed = a.seed * 1664525u + 1013904223u;
-            markOn(a, world, on, static_cast<std::uint8_t>(kDecalShot + ((a.seed >> 9) % kDecalShots)), at, normal, 8,
-                   kMarkShot);
+            if (hole)
+                markOn(a, world, on, markPick(a, at, kDecalShot, kDecalShots, 2), at, normal, decalHalf(kDecalShot),
+                       kMarkShot);
             specksAdd(a, at, normal, 3, static_cast<std::uint16_t>(15 | 15 << 5 | 14 << 10));
         }
         return true;
     }
 
+    /// How many blood marks a wound of `damage` leaves, and how far off its
+    /// shot's way each is thrown (Q12): the game's TraceBleed -- one under
+    /// 10, two under 25, else four; a tenth, a fifth, three tenths.
+    constexpr int bleedCount(int damage)
+    {
+        return damage < 10 ? 1 : (damage < 25 ? 2 : 4);
+    }
+    constexpr fx bleedNoise(int damage)
+    {
+        return damage < 10 ? kFxOne / 10 : (damage < 25 ? kFxOne / 5 : kFxOne * 3 / 10);
+    }
+    /// How far behind a wound its blood is looked for (units): TraceBleed's.
+    inline constexpr int kBleedReach = 172;
+
     /// Blood, from a wound at `from` made by something travelling `along`
-    /// (Q12, unit): if there is a wall or a floor within a body's length
-    /// behind it, a stain there. `much`: a killing blow, or a shotgun's.
-    inline bool markBlood(ActorWorld &a, const MoveWorld &world, const fx *from, const fx *along, bool alien, bool much)
+    /// (Q12, unit), of `damage` (after the hit's own multiplier, as the
+    /// game's): as the game's TraceBleed, bleedCount lines on along the shot,
+    /// each a little off it (bleedNoise, every way), as far as kBleedReach;
+    /// where one meets a wall or a floor, one of the six stains there, as
+    /// large as its picture. Returns how many were left. (The monsters'
+    /// chances are drawn once, as they always were: the rest is lookRoll's.)
+    inline int markBlood(ActorWorld &a, const MoveWorld &world, const fx *from, const fx *along, bool alien, int damage)
     {
         a.seed = a.seed * 1664525u + 1013904223u;
-        const int reach = 72 + static_cast<int>((a.seed >> 9) % 56);
-        // (On along the shot, and a little down: blood falls.)
-        const fx to[3] = {from[0] + along[0] * reach, from[1] + along[1] * reach,
-                          from[2] + along[2] * reach - fxFromInt(reach / 3)};
+        if (damage <= 0)
+            return 0;
+        const int count = bleedCount(damage);
+        const fx noise = bleedNoise(damage);
+        int left = 0;
+        for (int n = 0; n < count; ++n)
+        {
+            std::uint32_t roll = lookRoll(a, from, 0xB1EEDu + static_cast<std::uint32_t>(n) * 0x9E3779B9u);
+            fx to[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                roll = roll * 1664525u + 1013904223u;
+                const fx off = static_cast<fx>((roll >> 8) % static_cast<std::uint32_t>(2 * noise + 1)) - noise;
+                to[k] = from[k] + (along[k] + off) * kBleedReach;
+            }
+            fx at[3], normal[3];
+            int on = -1;
+            if (!traceShotWall(world, from, to, at, normal, &on, true, true))
+                continue;
+            roll = roll * 1664525u + 1013904223u;
+            const std::uint8_t picture = static_cast<std::uint8_t>(
+                (alien ? kDecalAlien : kDecalBlood) + (roll >> 12) % (alien ? kDecalAliens : kDecalBloods));
+            markOn(a, world, on, picture, at, normal, decalHalf(picture), alien ? kMarkAlien : kMarkBlood);
+            ++left;
+        }
+        return left;
+    }
+
+    /// One stain where the line from `from` to `to` meets a wall, if it
+    /// does (the game's UTIL_BloodDecalTrace at the end of a line of its
+    /// own): one of the six, as large as its picture.
+    inline bool markBloodLine(ActorWorld &a, const MoveWorld &world, const fx *from, const fx *to, bool alien)
+    {
         fx at[3], normal[3];
         int on = -1;
         if (!traceShotWall(world, from, to, at, normal, &on, true, true))
             return false;
-        const std::uint8_t picture = alien ? ((a.seed >> 14) & 1 ? kDecalAlien : kDecalAlien2)
-                                           : static_cast<std::uint8_t>(kDecalBlood + ((a.seed >> 14) % kDecalBloods));
-        markOn(a, world, on, picture, at, normal, (much ? 24 : 18) + static_cast<int>((a.seed >> 18) % 4),
-               alien ? kMarkAlien : kMarkBlood);
+        const std::uint8_t picture =
+            markPick(a, at, alien ? kDecalAlien : kDecalBlood, alien ? kDecalAliens : kDecalBloods, 5);
+        markOn(a, world, on, picture, at, normal, decalHalf(picture), alien ? kMarkAlien : kMarkBlood);
         return true;
     }
 
@@ -218,13 +276,13 @@ namespace hldata
     /// landed in pieces: a stain on the floor, if there is floor within
     /// `drop` units.
     inline bool markFloor(ActorWorld &a, const MoveWorld &world, const fx *at, int drop, std::uint8_t picture, int half,
-                          std::uint16_t colour)
+                          std::uint16_t colour, int up = 4)
     {
-        const fx from[3] = {at[0], at[1], at[2] + fxFromInt(4)};
+        const fx from[3] = {at[0], at[1], at[2] + fxFromInt(up)};
         const fx to[3] = {at[0], at[1], at[2] - fxFromInt(drop)};
         fx on[3], normal[3];
         int mover = -1;
-        if (!traceShotWall(world, from, to, on, normal, &mover, true, true) || normal[2] < kFxOne / 2)
+        if (!traceShotWall(world, from, to, on, normal, &mover, true, true))
             return false;
         markOn(a, world, mover, picture, on, normal, half, colour);
         return true;
@@ -238,15 +296,20 @@ namespace hldata
     /// one that flew hit, the wall behind a tripmine.
     inline void markBlast(ActorWorld &a, const MoveWorld &world, const fx *at, int size, const fx *line = nullptr)
     {
+        // (The game's: from 8 over it to 40 under -- CGrenade::Detonate,
+        // env_explosion; one of its two scorches, as large as its picture
+        // whatever the blast. `size` is the blast's, for the dust.)
+        (void)size;
         const fx under[3] = {at[0], at[1], at[2] + fxFromInt(8)};
-        const fx down[3] = {at[0], at[1], at[2] - fxFromInt(72)};
+        const fx down[3] = {at[0], at[1], at[2] - fxFromInt(40)};
         const fx *from = line != nullptr ? line : under;
         const fx *to = line != nullptr ? line + 3 : down;
         fx on[3], normal[3];
         int mover = -1;
         if (!traceShotWall(world, from, to, on, normal, &mover, true, true))
             return;
-        markOn(a, world, mover, kDecalScorch, on, normal, size < 32 ? 32 : (size > 56 ? 56 : size), kMarkSoot);
+        const std::uint8_t picture = markPick(a, on, kDecalScorch, kDecalScorches, 3);
+        markOn(a, world, mover, picture, on, normal, decalHalf(picture), kMarkSoot);
         specksAdd(a, on, normal, 5, static_cast<std::uint16_t>(6 | 5 << 5 | 4 << 10), 220);
     }
 

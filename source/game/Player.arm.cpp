@@ -270,7 +270,7 @@ namespace hlrt
                         const fx at[3] = {state.origin[0] - away[0] * 20, state.origin[1] - away[1] * 20,
                                           state.origin[2] + state.viewHeight - fxFromInt(14)};
                         effectAdd(game.actors, kEffectBlood, at, nullptr, 0, 250);
-                        markBlood(game.actors, game.world, state.origin, away, false, state.hurt >= 25);
+                        markBlood(game.actors, game.world, state.origin, away, false, state.hurt);
                     }
                 }
                 state.hurt = 0;

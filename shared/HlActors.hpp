@@ -317,21 +317,27 @@ namespace hldata
     /// Decal::turn: a mark the map put there (an infodecal), never given up
     /// to one a fight leaves.
     inline constexpr std::uint8_t kDecalTheMaps = 0x80;
-    /// Marks of one kind are one family: a new one where one of its
-    /// family already is takes that one's place (decalAdd).
+    /// Marks of one kind are one family: a new one that covers most of one
+    /// of its family takes that one's place (decalAdd). Holes 0, red blood
+    /// 5, an alien's 8, glass cracked 9, soot 10, spit 12; the map's own 30
+    /// and its signs 31.
     constexpr int decalFamily(std::uint8_t picture)
     {
-        // (16 to 20: the hand, the pools and the splashes, which are all
-        // blood. 21 and 22: a wall's own damage.)
-        return picture < 4 ? 0
-               : ((picture >= 5 && picture <= 7) || (picture >= 16 && picture <= 20) ? 5 : (picture == 13 ? 8 : picture));
+        return picture == kDecalSign                ? 31
+               : picture >= kDecalMapFirst          ? 30
+               : picture <= kDecalProof             ? 0
+               : picture < kDecalAlien              ? 5
+               : picture < kDecalScorch             ? 8
+               : picture < kDecalSpit               ? 10
+               : picture < kDecalCrack              ? 12
+                                                    : 9;
     }
-    /// How long each lasts (ms): holes and dents a third of a minute,
-    /// blood and scorches two thirds, a crack for as long as its pane.
+    /// How long each lasts (ms): holes a third of a minute, the rest two
+    /// thirds. (The game's never go: a memory's choice -- docs/TECHNICAL.md,
+    /// "Marks on walls".)
     constexpr std::int32_t decalLife(std::uint8_t picture)
     {
-        const int family = decalFamily(picture);
-        return family == 9 ? 0x3FFFFFFF : (family == 0 || family == 4 ? 20000 : 40000);
+        return decalFamily(picture) == 0 ? 20000 : 40000;
     }
     /// (All of these on a DSi; ActorWorld::decalLimit of them on a DS.)
     inline constexpr int kMaxDecals = 64;
@@ -1536,15 +1542,15 @@ namespace hldata
     /// its edge, in `colour`, on the wall at `at` that faces `normal`
     /// (Q12). The oldest gives way.
     /// What a mark is worth keeping, when one has to give way for another
-    /// (decalAdd): a bullet's hole or a blow's dent least, then blood and
-    /// spit, then a blast's scorch; and what the map put there, or a pane's
-    /// crack, most -- a passing shot never takes their place.
+    /// (decalAdd): a bullet's hole least, then blood and spit, then a
+    /// blast's scorch and glass's crack; and what the map put there most --
+    /// a passing shot never takes its place.
     constexpr int decalWorth(const Decal &decal)
     {
         const int family = decalFamily(decal.picture);
-        if ((decal.turn & kDecalTheMaps) || family == 9)
+        if (decal.turn & kDecalTheMaps)
             return 3;
-        return family == 0 || family == 4 || family >= 21 ? 0 : (family == 10 ? 2 : 1);
+        return family == 0 ? 0 : (family == 10 || family == 9 ? 2 : 1);
     }
 
     /// A mark's direction across its wall (Q12, unit), as it is drawn
@@ -1580,6 +1586,23 @@ namespace hldata
         }
     }
 
+    /// How far apart (units) the middles of two square marks of `oldHalf`
+    /// and `newHalf` may be for the new to cover more than three fifths of
+    /// the old (side by side along one of the wall's ways): 0 if it never
+    /// can (one much smaller). The overlap is the shared length along the
+    /// way, h_old + h_new - d, times the smaller side, over the old's area.
+    constexpr int decalCoverReach(int oldHalf, int newHalf)
+    {
+        const int least = oldHalf < newHalf ? oldHalf : newHalf;
+        if (least < 1)
+            return 0;
+        // (Wholly over it, it cannot cover more than its own size.)
+        if (5 * least * least <= 3 * oldHalf * oldHalf)
+            return 0;
+        const int reach = oldHalf + newHalf - (6 * oldHalf * oldHalf + 5 * least - 1) / (5 * least);
+        return reach > 0 ? reach : 0;
+    }
+
     // (One copy: GCC kept a second, specialised one, 2 KB, in the program
     // that also had the first.)
     [[gnu::noinline, gnu::noclone]] inline Decal &decalAdd(ActorWorld &a, std::uint8_t picture, const fx *at,
@@ -1592,15 +1615,14 @@ namespace hldata
         const int largest = picture == kDecalSign ? 127 : 64;
         half = half < 1 ? 1 : (half > largest ? largest : half);
         const int family = decalFamily(picture);
-        // (Holes, dents and a wall's damage: blows on one spot. Anything
-        // else -- blood, soot, spit -- is a mark where it landed, and only
-        // one that lies on top of another of its kind is that one.)
-        const bool blows = family == 0 || family == 4 || family >= 21;
         // One of its family there already -- on the same thing, facing the
-        // same way, its middle within this one's reach (anywhere on the
-        // pane, for a crack) -- is this one: moved to the new place and
-        // begun again. Ten blows on one spot are one mark, not ten sheets
-        // one on another for the hardware to draw.
+        // same way -- that this one would cover more than three fifths of,
+        // is this one: moved to the new place and begun again. Ten blows on
+        // one spot are one mark, not ten sheets one on another for the
+        // hardware to draw; a shotgun's pellets, apart, are each its own,
+        // as the game's are. (The game's own rule is looser -- a new mark
+        // takes an old one's place only where six lie over it -- and has
+        // thousands of places: docs/TECHNICAL.md, "Marks on walls".)
         for (int i = 0; i < limit; ++i)
         {
             Decal &old = a.decals[i];
@@ -1625,8 +1647,7 @@ namespace hldata
             if (facing < (static_cast<std::int64_t>(kFxOne) * kFxOne * 9) / 10)
                 continue;
             const fx d[3] = {old.at[0] - at[0], old.at[1] - at[1], old.at[2] - at[2]};
-            const int reach = blows ? (old.half > half ? old.half : half) : (old.half < half ? old.half : half) / 2;
-            if (family != 9 && !fxLengthAtMost(d, fxFromInt(reach)))
+            if (!fxLengthAtMost(d, fxFromInt(decalCoverReach(old.half, half))))
                 continue;
             old.half = static_cast<std::uint8_t>(old.half > half ? old.half : half);
             old.leftMs = life;

@@ -569,33 +569,127 @@ namespace hlds
         return out;
     }
 
-    RgbaImage decalAtlas(const WadFile &decals, int &missing)
+    MarkSheet planMarkSheet(bool glass, const std::vector<std::uint8_t> &gameUsed, const std::vector<std::string> &own,
+                            const std::vector<int> &ownSizes)
+    {
+        using namespace hldata;
+        // What it holds, and how large each is: the game's first.
+        struct Want
+        {
+            std::uint8_t picture;
+            std::string name;
+            bool small;
+        };
+        std::vector<Want> wants;
+        auto game = [&](int n) {
+            for (const Want &w : wants)
+                if (w.picture == n)
+                    return;
+            wants.push_back({static_cast<std::uint8_t>(n), kDecalNames[n], kDecalUnits[n] <= 16});
+        };
+        for (int n = 0; n < kDecalShots; ++n)
+            game(kDecalShot + n);
+        game(kDecalProof);
+        for (int n = 0; n < kDecalBloods; ++n)
+            game(kDecalBlood + n);
+        for (int n = 0; n < kDecalAliens; ++n)
+            game(kDecalAlien + n);
+        for (int n = 0; n < kDecalScorches; ++n)
+            game(kDecalScorch + n);
+        if (glass)
+            for (int n = 0; n < kDecalCracks; ++n)
+                game(kDecalCrack + n);
+        for (const std::uint8_t n : gameUsed)
+            if (n < kDecalCount)
+                game(n);
+        MarkSheet sheet;
+        sheet.ownWanted = static_cast<int>(own.size());
+        // (Cells: whole ones, and quarters four to one.)
+        auto cellsFor = [](int large, int small) { return large + (small + 3) / 4; };
+        int large = 0, small = 0;
+        for (const Want &w : wants)
+            (w.small ? small : large) += 1;
+        constexpr int kMostCells = kDecalAtlasWidth / kDecalCell * kDecalAtlasMostSize / kDecalCell;
+        for (std::size_t i = 0; i < own.size(); ++i)
+        {
+            const bool s = i < ownSizes.size() && ownSizes[i] <= 16;
+            if (cellsFor(large + (s ? 0 : 1), small + (s ? 1 : 0)) > kMostCells ||
+                static_cast<int>(wants.size()) >= kDecalSheetMostCells)
+                continue;
+            (s ? small : large) += 1;
+            wants.push_back({static_cast<std::uint8_t>(kDecalMapFirst + i), own[i], s});
+            ++sheet.ownKept;
+        }
+        const int cells = cellsFor(large, small);
+        const int perRow = kDecalAtlasWidth / kDecalCell;
+        const int rows = (cells + perRow - 1) / perRow;
+        // (A texture's sides are powers of two: 64 or 128, never 96.)
+        sheet.height = rows * kDecalCell <= kDecalAtlasSize ? kDecalAtlasSize : kDecalAtlasMostSize;
+        sheet.cellsUsed = cells;
+        // Laid out: the large in whole cells from the first, the small in
+        // quarters of the cells after.
+        int next = 0, quarter = 0;
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            for (const Want &w : wants)
+            {
+                if (w.small != (pass == 1))
+                    continue;
+                DecalCell cell;
+                cell.picture = w.picture;
+                const int at = next;
+                cell.x = static_cast<std::uint8_t>((at % perRow) * kDecalCell);
+                cell.y = static_cast<std::uint8_t>((at / perRow) * kDecalCell);
+                cell.size = kDecalCell;
+                if (w.small)
+                {
+                    cell.x = static_cast<std::uint8_t>(cell.x + (quarter & 1) * 16);
+                    cell.y = static_cast<std::uint8_t>(cell.y + (quarter >> 1) * 16);
+                    cell.size = 16;
+                    if (++quarter == 4)
+                    {
+                        quarter = 0;
+                        ++next;
+                    }
+                }
+                else
+                    ++next;
+                sheet.cells.push_back(cell);
+                sheet.names.push_back(w.name);
+            }
+        }
+        return sheet;
+    }
+
+    RgbaImage markSheetImage(const WadFile &decals, MarkSheet &sheet, int &missing)
     {
         RgbaImage atlas;
         atlas.width = hldata::kDecalAtlasWidth;
-        atlas.height = hldata::kDecalAtlasSize;
+        atlas.height = sheet.height;
         atlas.rgba.assign(static_cast<std::size_t>(atlas.width) * atlas.height * 4, 0);
         missing = 0;
-        for (int n = 0; n < hldata::kDecalCount; ++n)
+        for (std::size_t n = 0; n < sheet.cells.size(); ++n)
         {
-            if (hldata::kDecalSources[n] == nullptr)
-                continue;
+            hldata::DecalCell &cell = sheet.cells[n];
             IndexedImage picture;
             std::string why;
-            if (!decals.read(hldata::kDecalSources[n], picture, why) || picture.width == 0 || picture.height == 0)
+            if (!decals.read(sheet.names[n], picture, why) || picture.width == 0 || picture.height == 0)
             {
                 ++missing;
                 continue;
             }
-            // (A decal's palette runs from nothing to its colour: the index
-            // is how much of the colour there is.)
-            const hldata::UiRect cell = hldata::decalRect(static_cast<std::uint8_t>(n));
-            for (int y = 0; y < cell.h; ++y)
+            // Its colour: the palette's last (a decal's palette runs from
+            // nothing to its colour: the index is how much of it there is).
+            const std::uint8_t *last = picture.palette.size() >= 768 ? &picture.palette[765] : nullptr;
+            const std::uint8_t r = last ? last[0] : 0, g = last ? last[1] : 0, b = last ? last[2] : 0;
+            cell.colour = static_cast<std::uint16_t>((r >> 3) | (g >> 3) << 5 | (b >> 3) << 10);
+            const int side = cell.size;
+            for (int y = 0; y < side; ++y)
             {
-                for (int x = 0; x < cell.w; ++x)
+                for (int x = 0; x < side; ++x)
                 {
-                    const std::uint32_t x0 = x * picture.width / cell.w, x1 = std::max(x0 + 1, (x + 1) * picture.width / cell.w);
-                    const std::uint32_t y0 = y * picture.height / cell.h, y1 = std::max(y0 + 1, (y + 1) * picture.height / cell.h);
+                    const std::uint32_t x0 = x * picture.width / side, x1 = std::max(x0 + 1, (x + 1) * picture.width / side);
+                    const std::uint32_t y0 = y * picture.height / side, y1 = std::max(y0 + 1, (y + 1) * picture.height / side);
                     std::uint32_t sum = 0;
                     for (std::uint32_t sy = y0; sy < y1; ++sy)
                     {
@@ -610,15 +704,29 @@ namespace hlds
                     solid = std::min(255, solid * 7 / 4);
                     // (Nothing along a cell's edge: a mark does not run on
                     // into its neighbour's.)
-                    if (x == 0 || y == 0 || x == cell.w - 1 || y == cell.h - 1)
+                    if (x == 0 || y == 0 || x == side - 1 || y == side - 1)
                         solid = 0;
                     std::uint8_t *px = atlas.at(cell.x + x, cell.y + y);
-                    px[0] = px[1] = px[2] = 255;
+                    px[0] = r;
+                    px[1] = g;
+                    px[2] = b;
                     px[3] = static_cast<std::uint8_t>(solid);
                 }
             }
         }
         return atlas;
+    }
+
+    std::vector<std::uint8_t> markSheetCells(const MarkSheet &sheet)
+    {
+        hldata::DecalSheetHeader header;
+        header.height = static_cast<std::uint16_t>(sheet.height);
+        header.count = static_cast<std::uint16_t>(sheet.cells.size());
+        std::vector<std::uint8_t> out(sizeof(header) + sheet.cells.size() * sizeof(hldata::DecalCell));
+        std::memcpy(out.data(), &header, sizeof(header));
+        if (!sheet.cells.empty())
+            std::memcpy(out.data() + sizeof(header), sheet.cells.data(), sheet.cells.size() * sizeof(hldata::DecalCell));
+        return out;
     }
 
     RgbaImage loadingTexture(const IndexedImage &picture)

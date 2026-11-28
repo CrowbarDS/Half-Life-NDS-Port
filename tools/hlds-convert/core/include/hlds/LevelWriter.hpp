@@ -26,6 +26,10 @@ namespace hlds
         std::uint32_t worstTexels = 0;
         std::uint16_t skyTexture = 0; ///< LevelHeader::skyTexture
         std::uint16_t viewModel = 0;  ///< LevelHeader::viewModel
+        /// The map's own marks' pictures (LogicCook::markNames): not
+        /// written into the level, but given cells in its sheet (Converter).
+        std::vector<std::string> markNames;
+        std::vector<std::uint8_t> markFallbacks;
 
         std::vector<hldata::Plane> planes;
         std::vector<std::uint8_t> planeTypes;

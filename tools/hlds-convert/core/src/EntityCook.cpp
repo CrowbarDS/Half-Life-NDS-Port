@@ -871,6 +871,42 @@ namespace hlds
         }
     }
 
+    bool markOwn(const std::string &name, int &fallback, int &size)
+    {
+        // (Each as big as its picture is in the game's decals.wad, where a
+        // texel is a unit: these are that file's sizes.)
+        static const struct
+        {
+            const char *name;
+            int fallback;
+            int size;
+        } kOwn[] = {
+            {"{blood7", kDecalBlood, 32},        {"{blood8", kDecalBlood + 1, 16},   {"{bigblood1", kDecalBlood + 4, 96},
+            {"{bigblood2", kDecalBlood + 4, 80}, {"{bloodhand1", kDecalBlood, 32},   {"{bloodhand2", kDecalBlood, 64},
+            {"{bloodhand3", kDecalBlood, 64},    {"{bloodhand4", kDecalBlood, 16},   {"{bloodhand5", kDecalBlood, 32},
+            {"{bloodhand6", kDecalBlood, 32},    {"{scorch3", kDecalScorch, 96},     {"{crack1", kDecalShot, 48},
+            {"{crack2", kDecalShot, 96},         {"{crack3", kDecalShot, 64},        {"{crack4", kDecalShot, 64},
+            {"{dent1", kDecalShot, 32},          {"{dent2", kDecalShot, 32},         {"{dent3", kDecalShot, 32},
+            {"{dent4", kDecalShot, 32},          {"{dent5", kDecalShot, 32},         {"{dent6", kDecalShot, 32},
+            {"{bigshot1", kDecalShot, 16},       {"{bigshot2", kDecalShot, 16},      {"{bigshot3", kDecalShot, 16},
+            {"{bigshot4", kDecalShot, 16},       {"{bigshot5", kDecalShot, 16},      {"{ding1", kDecalShot, 64},
+            {"{ding2", kDecalShot, 64},          {"{ding3", kDecalShot, 64},         {"{ding4", kDecalShot, 64},
+            {"{ding5", kDecalShot, 64},          {"{ding6", kDecalShot, 64},         {"{ding7", kDecalShot, 64},
+            {"{ding8", kDecalShot, 64},          {"{ding9", kDecalShot, 64},         {"{ding10", kDecalShot, 64},
+            {"{ding11", kDecalShot, 64},
+        };
+        for (const auto &own : kOwn)
+        {
+            if (name == own.name)
+            {
+                fallback = own.fallback;
+                size = own.size;
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool isMultiplayerMap(const std::vector<Entity> &entities)
     {
         for (const Entity &entity : entities)
@@ -2335,52 +2371,42 @@ namespace hlds
                 std::string picture(entity.value("texture"));
                 for (char &c : picture)
                     c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                // (Each as big as its picture is in the game's decals.wad,
-                // where a texel is a unit: these are that file's sizes.)
-                static const struct
-                {
-                    const char *name;
-                    int which;
-                    int size;
-                } kMarks[] = {
-                    {"{blood1", kDecalBlood, 48},        {"{blood2", kDecalBlood + 1, 48},   {"{blood3", kDecalBlood + 2, 48},
-                    {"{blood4", kDecalSplash2, 48},      {"{blood5", kDecalSplash2, 64},     {"{blood6", kDecalSplash, 48},
-                    {"{blood7", kDecalBlood, 32},        {"{blood8", kDecalBlood + 1, 16},   {"{bigblood1", kDecalPool, 96},
-                    {"{bigblood2", kDecalPool + 1, 80},  {"{bloodhand1", kDecalHand, 32},    {"{bloodhand2", kDecalHand, 64},
-                    {"{bloodhand3", kDecalHand, 64},     {"{bloodhand4", kDecalHand, 16},    {"{bloodhand5", kDecalHand, 32},
-                    {"{bloodhand6", kDecalHand, 32},     {"{yblood1", kDecalAlien, 48},      {"{yblood2", kDecalAlien2, 32},
-                    {"{yblood3", kDecalAlien, 32},       {"{yblood4", kDecalAlien2, 32},     {"{yblood5", kDecalAlien, 32},
-                    {"{yblood6", kDecalAlien2, 16},      {"{scorch1", kDecalScorch, 96},     {"{scorch2", kDecalScorch, 96},
-                    {"{scorch3", kDecalScorch, 96},      {"{smscorch1", kDecalScorch, 32},   {"{smscorch2", kDecalScorch, 32},
-                    {"{smscorch3", kDecalScorch, 48},    {"{spit1", kDecalSpit, 32},         {"{spit2", kDecalSpit, 32},
-                    {"{crack1", kDecalWallCrack, 48},    {"{crack2", kDecalWallCrack, 96},   {"{crack3", kDecalWallCrack, 64},
-                    {"{crack4", kDecalWallCrack, 64},    {"{dent1", kDecalWallDent, 32},     {"{dent2", kDecalWallDent, 32},
-                    {"{dent3", kDecalWallDent, 32},      {"{dent4", kDecalWallDent, 32},     {"{dent5", kDecalWallDent, 32},
-                    {"{dent6", kDecalWallDent, 32},      {"{break1", kDecalWallCrack, 48},   {"{break2", kDecalWallCrack, 48},
-                    {"{break3", kDecalWallCrack, 48},
-                };
+                // The game's own pictures are themselves; the map's own --
+                // its hand prints, pools, a wall's cracks and dents -- each a
+                // picture of the map's sheet (from kDecalMapFirst), drawn as
+                // the nearest of the game's if the sheet has no room
+                // (Converter). Each as big as its picture is in decals.wad,
+                // where a texel is a unit: these are that file's sizes.
                 int which = -1, half = 12;
-                for (const auto &mark : kMarks)
+                for (int n = 0; n < kDecalCount; ++n)
                 {
-                    if (picture == mark.name)
+                    if (picture == kDecalNames[n])
                     {
-                        which = mark.which;
-                        // (A sixteenth over half: the outer texel of its
-                        // cell is kept clear.)
-                        half = (mark.size * 8 + 7) / 15;
+                        which = n;
+                        half = decalHalf(static_cast<std::uint8_t>(n));
+                        if (std::find(out.markGameUsed.begin(), out.markGameUsed.end(), n) == out.markGameUsed.end())
+                            out.markGameUsed.push_back(static_cast<std::uint8_t>(n));
                     }
                 }
-                // (The rest by what they begin with: a hole is a hole, a
-                // ding a dent.)
+                int ownFallback = 0, ownSize = 0;
+                if (which < 0 && markOwn(picture, ownFallback, ownSize))
+                {
+                    auto at = std::find(out.markNames.begin(), out.markNames.end(), picture);
+                    if (at == out.markNames.end() && out.markNames.size() < kDecalMapMost)
+                    {
+                        out.markNames.push_back(picture);
+                        out.markFallbacks.push_back(static_cast<std::uint8_t>(ownFallback));
+                        at = out.markNames.end() - 1;
+                    }
+                    which = at != out.markNames.end() ? kDecalMapFirst + static_cast<int>(at - out.markNames.begin())
+                                                       : ownFallback;
+                    half = ownSize / 2;
+                }
                 std::uint16_t sign = kNoSprite;
-                if (which < 0 && (picture.rfind("{shot", 0) == 0 || picture.rfind("{bigshot", 0) == 0))
-                    which = kDecalShot, half = 8;
-                else if (which < 0 && picture.rfind("{ding", 0) == 0)
-                    which = kDecalWallDent, half = 32;
                 // Anything else -- a number, an arrow, a letter, a stain of
                 // the map's own -- is its own picture, as one of the map's
                 // sprites (its size is the sprite's).
-                else if (which < 0 && picture.size() > 1 && picture.size() < 16)
+                if (which < 0 && picture.size() > 1 && picture.size() < 16)
                 {
                     sign = spriteIndex(std::string(kDecalSignPath) + picture + ".spr", false);
                     if (sign != kNoSprite)
@@ -2547,6 +2573,10 @@ namespace hlds
                     std::clamp(std::lround(numberKey(entity, "health")), 0L, 1000000L));
                 record.extra[1] = static_cast<std::uint32_t>(
                     std::clamp(std::lround(numberKey(entity, "material")), 0L, 9L));
+                // (Glass that breaks, cracked by a fight: its marks' pictures
+                // go in the map's sheet.)
+                if (record.extra[1] == 0 && (!box || (spawnflags & 128)))
+                    out.markGlass = true;
                 if (box)
                 {
                     // "friction" is how HARD it is to push: the fastest it

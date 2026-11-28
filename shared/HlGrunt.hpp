@@ -759,7 +759,7 @@ namespace hldata
                 // Where it lands on what it hits (a head is three times:
                 // `group`), and its blood.
                 if (hit >= 0)
-                    bleed(c.w, hit, end, aim, false);
+                    bleed(c.w, hit, end, aim, group == kHitHead ? (shotgun ? skillOf(c.w).plrBuckshot : skillOf(c.w).monster9mmARBullet) * 3 : (shotgun ? skillOf(c.w).plrBuckshot : skillOf(c.w).monster9mmARBullet));
                 aiDamageTarget(c, hit, shotgun ? skillOf(c.w).plrBuckshot : skillOf(c.w).monster9mmARBullet, kDmgBullet | kDmgNeverGib,
                                static_cast<std::uint8_t>(group));
             }

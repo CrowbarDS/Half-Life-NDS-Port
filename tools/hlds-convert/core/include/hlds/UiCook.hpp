@@ -98,11 +98,30 @@ namespace hlds
     /// `shrink` times smaller (a 640 set's, 2: each pixel the mean of four).
     std::vector<std::uint8_t> titlePicture(const std::vector<TitlePiece> &pieces, int shrink);
 
-    /// The marks' texture (HlUi.hpp: kDecalAtlasFile), from the game's
-    /// decals.wad: each picture made the size of its cell, how dark the
-    /// game has a pixel becoming how solid it is. `missing` is how many
-    /// the WAD has not got.
-    RgbaImage decalAtlas(const WadFile &decals, int &missing);
+    /// A map's marks' sheet (HlUi.hpp: kDecalSheetTexture): which pictures,
+    /// where. The game's a fight leaves (its holes, its blood, an alien's,
+    /// its scorches; glass's cracks if it has glass that breaks), the
+    /// game's its infodecals name, then its own (`own`, by number from
+    /// kDecalMapFirst: their names and sizes) while there is room -- 256 by
+    /// 64 or 128 (a texture's sides are powers of two). A picture 16
+    /// across takes a quarter of a cell.
+    struct MarkSheet
+    {
+        int height = hldata::kDecalAtlasSize;
+        std::vector<hldata::DecalCell> cells;
+        std::vector<std::string> names; ///< by cell: its name in decals.wad
+        int ownWanted = 0, ownKept = 0; ///< the map's own: named, given a cell
+        int cellsUsed = 0;              ///< whole cells taken (four quarters each)
+    };
+    MarkSheet planMarkSheet(bool glass, const std::vector<std::uint8_t> &gameUsed, const std::vector<std::string> &own,
+                            const std::vector<int> &ownSizes);
+    /// ... its picture, from the game's decals.wad: each the size of its
+    /// cell (or quarter), how dark the game has a pixel becoming how solid
+    /// it is, in the picture's own colour (its palette's last), which goes
+    /// in the plan too. `missing` is how many the WAD has not got.
+    RgbaImage markSheetImage(const WadFile &decals, MarkSheet &sheet, int &missing);
+    /// ... and its table of cells, as the console reads it.
+    std::vector<std::uint8_t> markSheetCells(const MarkSheet &sheet);
 
     /// The loading picture as a texture: scaled to the screen, in the top
     /// rows of a square.

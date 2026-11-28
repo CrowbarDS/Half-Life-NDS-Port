@@ -1136,9 +1136,8 @@ namespace hlrt
                            static_cast<NEA_OtherFormatEnum>(static_cast<int>(worldDraw.polygonMode()) |
                                                             (pull == 0 ? kDepthEqual : 0)));
             // The picture's corners in its texture: a sign's its sprite's
-            // first frame; a mark's its place in the atlas, turned a
-            // quarter, a half or three quarters (the same picture, another
-            // mark).
+            // first frame; a mark's its place in the map's sheet, lying as
+            // its wall's texture does (shapeMake).
             int st[4][2];
             int turn = 0;
             if (isSign)
@@ -1160,11 +1159,17 @@ namespace hlrt
             }
             else
             {
-                const UiRect r = decalRect(decal.picture);
-                const int corners[4][2] = {{r.x, r.y + r.h}, {r.x + r.w, r.y + r.h}, {r.x + r.w, r.y}, {r.x, r.y}};
+                // (Its picture in the map's sheet, in the game's colour --
+                // the sheet has it; none, if the sheet has not this one.)
+                const DecalCell *cell = hudDraw.decalCell(decal.picture);
+                if (cell == nullptr)
+                    continue;
+                const int x0 = cell->x, x1 = cell->x + cell->size;
+                const int top = cell->y;
+                const int bottom = cell->y + cell->size;
+                const int corners[4][2] = {{x0, bottom}, {x1, bottom}, {x1, top}, {x0, top}};
                 std::memcpy(st, corners, sizeof(st));
-                turn = decal.turn;
-                GFX_COLOR = decal.colour;
+                GFX_COLOR = 0x7FFF;
             }
             // (On a brush: from where that is now.)
             std::int32_t base[3] = {0, 0, 0};

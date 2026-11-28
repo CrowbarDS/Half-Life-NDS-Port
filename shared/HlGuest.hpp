@@ -171,7 +171,11 @@ namespace hldata
     // Raised 512 bytes, with the child 268 over after every cut is fogged,
     // whatever the fog setting (28 Nov 2026): no map drops by the cook's
     // last figures (t0a0b1 had 74 KB to spare).
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 28 * 1024 + 512;
+    // Raised 2,560 bytes, with the child 2,156 over after the marks follow
+    // the game's rules (TraceBleed's lines, the MP5's tracers, each map's
+    // own sheet) (28 Nov 2026): no map drops by the cook's last figures
+    // (t0a0b1 had 74 KB to spare).
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 31 * 1024;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's

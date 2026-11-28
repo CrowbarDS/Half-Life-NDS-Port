@@ -304,7 +304,11 @@ namespace hldata
             const fx at[3] = {c.me.pos[0], c.me.pos[1], c.me.pos[2] + fxFromInt(2)};
             if (detail::playerTouchesBox(c.player, at, at, fxFromInt(2)))
             {
-                markFloor(c.a, *c.w.world, c.me.pos, 24, kDecalAlien2, 6, kMarkAlien);
+                {
+                    // (The game's roach: one of the six, under it -- CRoach::Touch.)
+                    const std::uint8_t picture = markPick(c.a, c.me.pos, kDecalAlien, kDecalAliens, 9);
+                    markFloor(c.a, *c.w.world, c.me.pos, 24, picture, decalHalf(picture), kMarkAlien);
+                }
                 monsterHurt(c.w, c.index, c.me.health, false, kHitGeneric, kDmgCrush, kAiPlayer);
             }
         }

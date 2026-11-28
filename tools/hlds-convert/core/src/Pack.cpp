@@ -526,6 +526,30 @@ namespace hlds
                 if ((header.flags & hldata::kDsCutGx) != 0)
                     put(hldata::kDsGxMember, {level.begin() + gx.offset, level.begin() + gx.offset + gx.size});
             }
+            // The marks' sheet and its cells (HlUi.hpp), at the root: stored,
+            // never compressed (the sheet is read again a piece at a time
+            // when bank D comes back, as the sprites are). A console sent the
+            // map has them too.
+            {
+                std::vector<std::uint8_t> sheet, cells;
+                std::string none;
+                if (readFile(stage / "maps" / (map + ".marks.htx"), sheet, none) &&
+                    readFile(stage / "maps" / (map + ".marks.cells"), cells, none) &&
+                    hldata::decalSheetValid(cells.data(), cells.size()))
+                {
+                    auto at = std::find_if(packing.members.begin(), packing.members.end(),
+                                           [](const NpacMember &m) { return m.path.find('/') != std::string::npos; });
+                    for (int n = 0; n < 2; ++n)
+                    {
+                        NpacMember member;
+                        member.path = n == 0 ? hldata::kDecalSheetCells : hldata::kDecalSheetTexture;
+                        member.data = n == 0 ? cells : sheet;
+                        member.mayCompress = false;
+                        packing.named.insert(member.path);
+                        at = packing.members.insert(at, std::move(member)) + 1;
+                    }
+                }
+            }
             // A DSi's finer runs of some surfaces (HlDsiGx.hpp), for the level
             // as packed: its checksum set here. (Not for a console sent the
             // map: it is not sent.)
@@ -1330,10 +1354,12 @@ namespace hlds
                     return false;
                 }
             }
-            // (The marks' sheet never compressed: read again a piece at a
-            // time, as the sprites are.)
+            // (The marks' sheet is each map's now: one a stage still has
+            // from before is left out.)
             const std::string member = "ui/" + file.filename().string();
-            packing.add(file, member, member != hldata::kDecalAtlasFile);
+            if (member == "ui/decals.256x64.htx")
+                continue;
+            packing.add(file, member, true);
         }
         // The common sounds' stems, for the console to name them by (a level
         // has them by their rate alone): stored, read a record at a time.

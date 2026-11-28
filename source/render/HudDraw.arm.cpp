@@ -504,26 +504,54 @@ namespace hlrt
 
     void HudDraw::loadDecals()
     {
-        // (In play: in Bank D, where it stays from map to map -- BankD.)
-        if (decalMaterial_ == nullptr && global.hasData)
+        // (The last map's let go: each map has its own -- its pictures, and
+        // its size.)
+        if (decalMaterial_ != nullptr)
+            NEA_MaterialDelete(static_cast<NEA_Material *>(decalMaterial_));
+        if (decalPalette_ != nullptr)
+            NEA_PaletteDelete(static_cast<NEA_Palette *>(decalPalette_));
+        decalMaterial_ = decalPalette_ = nullptr;
+        std::memset(decalCellOf_, 0xFF, sizeof(decalCellOf_));
+        if (!global.hasData)
+            return;
+        // Its cells first: which pictures, where, how high the sheet is.
+        std::uint8_t bytes[sizeof(DecalSheetHeader) + kDecalCellsMost * sizeof(DecalCell)];
+        std::size_t got = 0;
+        if (std::FILE *file = std::fopen(global.mapPath(kDecalSheetCells).c_str(), "rb"))
         {
-            NEA_Material *material = nullptr;
-            NEA_Palette *palette = nullptr;
-            if (TextureCache::loadFile(global.commonPath(kDecalAtlasFile).c_str(), false, kDecalAtlasWidth, kDecalAtlasSize,
-                                       1, material, palette))
-            {
-                decalMaterial_ = material;
-                decalPalette_ = palette;
-            }
+            got = std::fread(bytes, 1, sizeof(bytes), file);
+            std::fclose(file);
         }
+        if (!decalSheetValid(bytes, got))
+            return;
+        DecalSheetHeader header;
+        std::memcpy(&header, bytes, sizeof(header));
+        std::memcpy(decalCells_, bytes + sizeof(header), header.count * sizeof(DecalCell));
+        for (int n = 0; n < header.count; ++n)
+        {
+            const std::uint8_t picture = decalCells_[n].picture;
+            const int at = picture < kDecalCount ? picture
+                           : picture >= kDecalMapFirst && picture < kDecalMapFirst + kDecalMapMost
+                               ? kDecalCount + (picture - kDecalMapFirst)
+                               : -1;
+            if (at >= 0)
+                decalCellOf_[at] = static_cast<std::uint8_t>(n);
+        }
+        // (In play: in Bank D -- BankD.)
+        NEA_Material *material = nullptr;
+        NEA_Palette *palette = nullptr;
+        if (TextureCache::loadFile(global.mapPath(kDecalSheetTexture).c_str(), false, kDecalAtlasWidth, header.height, 1,
+                                   material, palette))
+        {
+            decalMaterial_ = material;
+            decalPalette_ = palette;
+        }
+        else
+            std::memset(decalCellOf_, 0xFF, sizeof(decalCellOf_));
     }
 
     void HudDraw::load()
     {
-#ifdef HLDS_CHILD
-        // (Sent the game: what it was sent is read while it starts up.)
-        loadDecals();
-#endif
 #if HL_OVL_COUNT == 0
         loadPictures();
 #endif

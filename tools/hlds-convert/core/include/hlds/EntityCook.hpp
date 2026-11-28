@@ -58,6 +58,15 @@ namespace hlds
         std::vector<std::uint16_t> speech;
         /// What the map writes on the screen (their text is in `strings`).
         std::vector<hldata::MessageRecord> messages;
+        /// The marks' pictures (HlUi.hpp): the map's own its infodecals
+        /// name, by number from kDecalMapFirst (their names in decals.wad,
+        /// lower-case), and for each the game's picture it is drawn as if the
+        /// map's sheet has no room for it; the game's own pictures its
+        /// infodecals name; and whether a fight can crack glass on it.
+        std::vector<std::string> markNames;
+        std::vector<std::uint8_t> markFallbacks;
+        std::vector<std::uint8_t> markGameUsed;
+        bool markGlass = false;
         /// By entity index: its logic record, or -1.
         std::vector<int> recordOfEntity;
         int names = 0; ///< distinct target names
@@ -65,6 +74,12 @@ namespace hlds
         /// entities of each the map has.
         std::map<std::string, int> unsupported;
     };
+
+    /// Whether `name` (lower-case, with its "{") is one of the map's own
+    /// marks' pictures -- a hand's print, a pool, a wall's crack or dent:
+    /// HlUi.hpp's kDecalMapFirst -- and if so, the game's picture it is drawn
+    /// as where the map's sheet has no room for it, and its size (units).
+    bool markOwn(const std::string &name, int &fallback, int &size);
 
     /// The name, in a multiplayer map's models, of the one the other
     /// players are seen as.

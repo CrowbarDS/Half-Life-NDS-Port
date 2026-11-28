@@ -22,6 +22,7 @@
 // One cooked before that has the 320 set, in the places this first had.
 
 #include <cstdint>
+#include "HlUi.hpp"
 
 namespace hlrt
 {
@@ -47,8 +48,9 @@ namespace hlrt
         void loadPictures();
         /// ... let go of: the map's overlay leaving (GameDll.arm.cpp).
         void forgetPictures();
-        /// The marks' sheet, if it is not there yet: as a map loads, in
-        /// Bank D with the map's textures that are not 4x4 (BankD).
+        /// The map's marks' sheet (HlUi.hpp: kDecalSheetTexture) and its
+        /// cells, the last map's let go: as a map loads, in Bank D with the
+        /// map's textures that are not 4x4 (BankD).
         void loadDecals();
         void forget();
 #ifndef HLDS_CHILD
@@ -118,9 +120,19 @@ namespace hlrt
         void compose640();
 
     public:
-        /// The marks' texture (an NEA_Material: HlUi.hpp, kDecalAtlasFile),
-        /// or null on a card that has not got it.
+        /// The marks' sheet (an NEA_Material: HlUi.hpp, kDecalSheetTexture),
+        /// or null for a map that has not got one.
         void *decalMaterial() const { return decalMaterial_; }
+        /// Where picture `picture` is in it, and its colour; null if it has
+        /// not got that one.
+        const hldata::DecalCell *decalCell(std::uint8_t picture) const
+        {
+            const int at = picture < hldata::kDecalCount ? picture
+                           : picture >= hldata::kDecalMapFirst && picture < hldata::kDecalMapFirst + hldata::kDecalMapMost
+                               ? hldata::kDecalCount + (picture - hldata::kDecalMapFirst)
+                               : -1;
+            return at < 0 || decalCellOf_[at] == 0xFF ? nullptr : &decalCells_[decalCellOf_[at]];
+        }
 
         /// Put the loading picture on the top screen and leave it there:
         /// returns once it is what the screen shows. False if the card has
@@ -155,6 +167,10 @@ namespace hlrt
         bool train_ = false; ///< the pictures of a driven train's speed are read (kHudTrainFile)
         void *decalMaterial_ = nullptr;
         void *decalPalette_ = nullptr;
+        /// The sheet's cells, and by picture which (0xFF: none).
+        static constexpr int kDecalCellsMost = hldata::kDecalSheetMostCells;
+        hldata::DecalCell decalCells_[kDecalCellsMost] = {};
+        std::uint8_t decalCellOf_[hldata::kDecalCount + hldata::kDecalMapMost] = {};
         void *loadingMaterial_ = nullptr;
         void *loadingPalette_ = nullptr;
         bool menuLogoOn_ = true;

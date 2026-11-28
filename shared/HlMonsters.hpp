@@ -667,7 +667,7 @@ namespace hldata
     /// colour, and a mark on the wall or floor behind it along `dir` (null:
     /// on the floor under it) -- more of it, and a pool, for the blow that
     /// killed.
-    inline void bleed(LogicWorld &w, int index, const fx *at, const fx *dir, bool heavy);
+    inline void bleed(LogicWorld &w, int index, const fx *at, const fx *dir, int damage);
 
     /// A blast at `origin`: hurts the player and every monster within
     /// `radius` units that it can reach in a straight line, less with
@@ -796,7 +796,7 @@ namespace hldata
                 const fx far = fxLength(away);
                 for (int k = 0; k < 3 && far > 0; ++k)
                     away[k] = static_cast<fx>((static_cast<std::int64_t>(away[k]) << kFxShift) / far);
-                bleed(w, i, middle, far > 0 ? away : nullptr, a.states[i].ai >= kAiDying || !a.states[i].active);
+                bleed(w, i, middle, far > 0 ? away : nullptr, hurt);
             }
         }
         for (int i = 0; i < w.recordCount; ++i)
@@ -1907,20 +1907,28 @@ namespace hldata
                     const int met = tossBounce(gib.velocity, t, kTossGib, ms, gravityOf(player));
                     tossOn(*w.world, t, gib.velocity, ms, to, true);
                     gib.spin = static_cast<std::int16_t>(gib.spin / 2);
+                    const bool alien = static_cast<int>(gib.model) == a.alienGibs;
+                    const bool meat = static_cast<int>(gib.model) == a.humanGibs || alien;
                     // On something flat enough to lie on, and slow: it lies.
                     if (met == kTossResting)
                     {
                         gib.resting = true;
                         gib.pitch = 0;
-                        // (Where a piece of someone lands, it leaves some.)
-                        const bool alien = static_cast<int>(gib.model) == a.alienGibs;
-                        if (static_cast<int>(gib.model) == a.humanGibs || alien)
-                        {
-                            markFloor(a, *w.world, gib.pos, 24, alien ? kDecalAlien2 : kDecalBlood, 13,
-                                      alien ? kMarkAlien : kMarkBlood);
-                            // (Meat, to whatever eats it: CGib::WaitTillLand.)
+                        // (Meat, to whatever eats it: CGib::WaitTillLand.)
+                        if (meat)
                             aiSound(a, kSoundMeat, gib.pos, 384, 25000);
-                        }
+                    }
+                    else if (meat)
+                    {
+                        // A piece of someone that bounces leaves a stain
+                        // under it, one of the six, while it is still in the
+                        // air: the game's CGib::BounceGibTouch, from 8 over
+                        // it to 16 under. (The game's gives up after five;
+                        // ours come to rest sooner.)
+                        const std::uint8_t picture = markPick(a, gib.pos, alien ? kDecalAlien : kDecalBlood,
+                                                              alien ? kDecalAliens : kDecalBloods, 4);
+                        markFloor(a, *w.world, gib.pos, 16, picture, decalHalf(picture), alien ? kMarkAlien : kMarkBlood,
+                                  8);
                     }
                 }
                 for (int i = 0; i < 3; ++i)
@@ -3493,7 +3501,11 @@ namespace hldata
         return aim;
     }
 
-    inline void bleed(LogicWorld &w, int index, const fx *at, const fx *dir, bool heavy)
+    /// A wound of `damage` (after the hit's own multiplier, as the game's
+    /// TraceBleed is given it) at `at`, by something going `dir` (null:
+    /// down): its splash, and its blood on what is behind (markBlood). The
+    /// game puts none on the floor under one that dies.
+    inline void bleed(LogicWorld &w, int index, const fx *at, const fx *dir, int damage)
     {
         if (w.actors == nullptr || w.world == nullptr)
             return;
@@ -3503,10 +3515,7 @@ namespace hldata
         const bool alien = blood == kBloodYellow;
         effectAdd(*w.actors, kEffectBlood, at, nullptr, alien ? 1 : 0, 250);
         static const fx kDown[3] = {0, 0, -kFxOne};
-        markBlood(*w.actors, *w.world, at, dir != nullptr ? dir : kDown, alien, heavy);
-        if (heavy)
-            markFloor(*w.actors, *w.world, at, 96, alien ? kDecalAlien : kDecalBlood, 22,
-                      alien ? kMarkAlien : kMarkBlood);
+        markBlood(*w.actors, *w.world, at, dir != nullptr ? dir : kDown, alien, damage);
     }
 
     /// The box a shot at the actor is first tried against.
@@ -4948,7 +4957,7 @@ namespace hldata
     /// if it hurt anything. `pellet`: one of a shotgun's (bulletImpact).
     inline bool fireLine(LogicWorld &w, PlayerState &player, const fx *eye, const fx *dir, int range,
                          int damage, bool bullet, bool mark = true, int *met = nullptr, int from = -1,
-                         fx *reached = nullptr, std::uint32_t type = kDmgGeneric, bool pellet = false)
+                         fx *reached = nullptr, std::uint32_t type = kDmgGeneric, bool pellet = false, bool hole = true)
     {
         if (type == kDmgGeneric && bullet)
             type = kDmgBullet;
@@ -5005,13 +5014,15 @@ namespace hldata
                                                      kFractionShift);
                 if (bullet && w.heard != nullptr)
                     w.heard->add(CommonSound::BulletFlesh, at, 127, 1000); // (attn 1)
-                monsterHurt(w, struck, damage, bullet, bullet ? struckGroup : hitGroup(*a, a->states[struck], eye, end), kDmgUnset,
+                const int group = bullet ? struckGroup : hitGroup(*a, a->states[struck], eye, end);
+                monsterHurt(w, struck, damage, bullet, group, kDmgUnset,
                             from >= 0 ? static_cast<std::int16_t>(from) : kAiPlayer,
                             from >= 0 ? a->states[from].pos : nullptr);
                 const bool killed = a->states[struck].ai >= kAiDying || !a->states[struck].active;
                 if (met != nullptr)
                     *met = killed ? kMetKilled : kMetFlesh;
-                bleed(w, struck, at, dir, killed || damage >= 40);
+                // (As monsterHurt has it: a bullet in the head three times.)
+                bleed(w, struck, at, dir, bullet && group == kHitHead ? damage * 3 : damage);
                 return true;
             }
             monsterHurt(w, struck, damage, bullet, bullet ? struckGroup : hitGroup(*a, a->states[struck], eye, end), kDmgUnset,
@@ -5030,12 +5041,13 @@ namespace hldata
             logicStrike(w, player, taker, damage, type, from < 0);
             if (met != nullptr)
                 *met = kMetThing;
-            // Glass that takes it and stands (the marks are the
-            // brush's: they go with it; and so with the rest, below). Glass that will break is
-            // cracked where it was hit -- one crack to a pane, moved
-            // by the next hit. Glass that never breaks is not: a
-            // shot leaves its small mark on it, a blow nothing but
-            // dust.
+            // Glass that takes it and stands (the marks are the brush's:
+            // they go with it; and so with the rest, below): the game's
+            // DamageDecal. Glass that will break takes one of its three
+            // cracks where it was hit, from a round or a blow; glass that
+            // never breaks, the small mark of a round that did not go
+            // through. (The monsters' chances are drawn where they always
+            // were: which picture is lookRoll's.)
             const std::uint32_t made = breakMaterial(w.records[taker]);
             fx at[3], normal[3];
             int on = -1;
@@ -5047,32 +5059,43 @@ namespace hldata
             if (found && on == shot.mover && !w.states[taker].dead && (made == 0 || made == 7))
             {
                 if (placed && made == 0)
-                    decalAdd(*w.actors, kDecalCrack, local, normal, 20, kMarkCrack, shot.mover);
-                else if (placed && bullet)
-                    decalAdd(*w.actors, static_cast<std::uint8_t>(kDecalShot + detail::chance(*w.actors) % kDecalShots),
-                             local, normal, 4, kMarkCrack, shot.mover);
+                {
+                    const std::uint8_t picture = markPick(*w.actors, at, kDecalCrack, kDecalCracks, 6);
+                    decalAdd(*w.actors, picture, local, normal, decalHalf(picture), kMarkCrack, shot.mover);
+                }
+                else if (placed)
+                {
+                    if (bullet)
+                        (void)detail::chance(*w.actors);
+                    decalAdd(*w.actors, kDecalProof, local, normal, decalHalf(kDecalProof), kMarkCrack, shot.mover);
+                }
                 specksAdd(*w.actors, at, normal, 2, static_cast<std::uint16_t>(24 | 26 << 5 | 27 << 10), 60);
             }
             else if (placed && !w.states[taker].dead && detail::isBreakable(w.records[taker]))
             {
                 // Anything else that breaks takes the marks a wall takes
                 // (the game's DamageDecal), and they go with it: drawn as
-                // it is, a round's hole or a blow's dent; drawn see-through,
+                // it is, a hole (a round's or a blow's); drawn see-through,
                 // the small mark of the glass that never breaks; drawn with
                 // holes in it (a grate), none.
                 const RenderClass drawn = w.brushes != nullptr ? static_cast<RenderClass>(w.brushes[shot.mover].renderClass)
                                                                : RenderClass::Opaque;
+                const std::uint8_t hole = markPick(*w.actors, at, kDecalShot, kDecalShots, 7);
                 if (drawn == RenderClass::Opaque && bullet)
-                    decalAdd(*w.actors, static_cast<std::uint8_t>(kDecalShot + detail::chance(*w.actors) % kDecalShots),
-                             local, normal, 8, kMarkShot, shot.mover);
+                {
+                    (void)detail::chance(*w.actors);
+                    decalAdd(*w.actors, hole, local, normal, decalHalf(hole), kMarkShot, shot.mover);
+                }
                 else if (drawn == RenderClass::Opaque && (type & kDmgClub))
                 {
-                    decalAdd(*w.actors, kDecalDent, local, normal, 8, kMarkShot, shot.mover);
+                    decalAdd(*w.actors, hole, local, normal, decalHalf(hole), kMarkShot, shot.mover);
                     specksAdd(*w.actors, at, normal, 2, static_cast<std::uint16_t>(13 | 13 << 5 | 13 << 10), 60);
                 }
                 else if ((drawn == RenderClass::Blend || drawn == RenderClass::Colour) && (bullet || (type & kDmgClub)))
-                    decalAdd(*w.actors, static_cast<std::uint8_t>(kDecalShot + detail::chance(*w.actors) % kDecalShots),
-                             local, normal, 4, kMarkCrack, shot.mover);
+                {
+                    (void)detail::chance(*w.actors);
+                    decalAdd(*w.actors, kDecalProof, local, normal, decalHalf(kDecalProof), kMarkCrack, shot.mover);
+                }
             }
             // (Its sound and its sparks, if it still stands there to be hit.)
             if (bullet && found && on == shot.mover)
@@ -5086,7 +5109,7 @@ namespace hldata
         fx at[3], normal[3];
         int on = -1;
         if (mark && w.actors != nullptr && shot.fraction < kFractionOne &&
-            markShot(*w.actors, *w.world, eye, end, !bullet, at, normal, &on) && bullet)
+            markShot(*w.actors, *w.world, eye, end, !bullet, at, normal, &on, hole) && bullet)
             detail::bulletImpact(w, at, normal, on, pellet);
         return false;
     }
@@ -5784,7 +5807,7 @@ namespace hldata
                     targetBox(struck, mins, maxs);
                     const fx at[3] = {struck.pos[0], struck.pos[1], (mins[2] + maxs[2]) / 2};
                     const bool killed = struck.ai >= kAiDying || !struck.active;
-                    bleed(w, best, at, forward, killed);
+                    bleed(w, best, at, forward, damage);
                     met = bloodOf(struck.kind) == kBloodNone ? kMetThing : (killed ? kMetKilled : kMetFlesh);
                 }
             }
@@ -6126,8 +6149,13 @@ namespace hldata
             const fx to[3] = {at[0] - (n[0] << 2), at[1] - (n[1] << 2), at[2] - (n[2] << 2)};
             fx on[3], normal[3];
             int mover = -1;
+            // (The game's: one of its holes, as a round's -- the crowbar's
+            // Smack, DecalGunshot.)
             if (traceShotWall(*w.world, from, to, on, normal, &mover, true, true))
-                markOn(*w.actors, *w.world, mover, kDecalDent, on, normal, 8, kMarkShot);
+            {
+                const std::uint8_t hole = markPick(*w.actors, on, kDecalShot, kDecalShots, 8);
+                markOn(*w.actors, *w.world, mover, hole, on, normal, decalHalf(hole), kMarkShot);
+            }
         }
         // A weapon being put away: when it is, the other is taken out.
         // (Nothing is now: what a save from before kept.)
@@ -7021,6 +7049,10 @@ namespace hldata
             autoaim(w, player, eye, forward, right, up,
                     autoaimCone(inv.current, inv.current == kWeaponGlock && second && !attack), aimed);
             bool hit = false;
+            // (The game's MP5 fires a tracer every other round, and a tracer
+            // leaves no hole -- its sparks and its sound, yes: EV_HLDM's
+            // tracer count. The first of a full clip is one.)
+            const bool hole = inv.current != kWeaponMp5 || clip == nullptr || (*clip & 1) != 0;
             for (int n = 0; n < pellets; ++n)
             {
                 fx dir[3] = {aimed[0], aimed[1], aimed[2]};
@@ -7039,7 +7071,7 @@ namespace hldata
                 }
                 HL_DIAG(shot, diag::Shot{eye, aimed, dir, gun.range, n + 1, drawX, drawY, cone});
                 hit = fireLine(w, player, eye, dir, gun.range, gun.damage, true, true, nullptr, -1, nullptr, kDmgGeneric,
-                               pellets > 1) ||
+                               pellets > 1, hole) ||
                       hit;
             }
             // (What the wait ran over by comes off the next: a gun that

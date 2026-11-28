@@ -252,24 +252,41 @@ namespace
               "... a bullet's hole, on the floor it hit, facing up");
         const fx nowhere[3] = {eye[0], eye[1], eye[2] - fxFromInt(2)};
         check(!markShot(a, g.move, eye, nowhere, false) && marks() == 1, "one that lands on nothing leaves nothing");
-        check(markShot(a, g.move, eye, down, true) && a.decals[1].picture == kDecalDent, "a blow leaves its dent");
+        check(markShot(a, g.move, eye, down, true) && marks() == 1 && a.decals[0].picture < kDecalShots,
+              "a blow leaves a hole, as a round does (the game's crowbar): on the same spot, the same mark");
         const fx along[3] = {0, 0, -kFxOne};
         const fx wound[3] = {eye[0], eye[1], eye[2] - fxFromInt(20)};
-        check(markBlood(a, g.move, wound, along, false, false) && a.decals[2].colour == kMarkBlood &&
-                  a.decals[2].picture >= kDecalBlood && a.decals[2].picture < kDecalBlood + kDecalBloods,
-              "blood from a wound stains the floor behind it");
-        const int small = a.decals[2].half;
-        check(markBlood(a, g.move, wound, along, true, true) && a.decals[3].colour == kMarkAlien &&
-                  a.decals[3].half > small - 6 && (a.decals[3].picture == kDecalAlien || a.decals[3].picture == kDecalAlien2),
-              "an alien's is its own colour");
+        check(markBlood(a, g.move, wound, along, false, 5) == 1 && a.decals[1].colour == kMarkBlood &&
+                  a.decals[1].picture >= kDecalBlood && a.decals[1].picture < kDecalBlood + kDecalBloods &&
+                  a.decals[1].half == decalHalf(a.decals[1].picture),
+              "blood from a wound stains the floor behind it, as large as its picture");
+        {
+            // (The game's TraceBleed: one line under 10, two under 25, else
+            // four; of an alien, its own pictures.)
+            const int had = marks();
+            const int left = markBlood(a, g.move, wound, along, true, 30);
+            int alien = 0;
+            for (const Decal &decal : a.decals)
+                alien += decal.active && decal.colour == kMarkAlien && decal.picture >= kDecalAlien &&
+                         decal.picture < kDecalAlien + kDecalAliens && decal.half == decalHalf(decal.picture);
+            check(bleedCount(5) == 1 && bleedCount(10) == 2 && bleedCount(24) == 2 && bleedCount(25) == 4 && left == 4 &&
+                      alien >= 1 && marks() > had,
+                  "a wound of 30 throws four lines of blood; an alien's is its own pictures");
+            for (Decal &decal : a.decals)
+                decal.active = decal.active && decal.colour != kMarkAlien;
+        }
         const fx far[3] = {eye[0], eye[1], eye[2] + fxFromInt(4)};
         const fx up[3] = {0, 0, 0};
         (void)far;
         (void)up;
         const fx feet[3] = {eye[0] + fxFromInt(30), eye[1], g.player.origin[2] - fxFromInt(30)};
+        const int unscorched = marks();
         markBlast(a, g.move, feet, 48);
-        check(marks() == 5 && a.decals[4].picture == kDecalScorch && a.decals[4].half >= 32 && a.decals[4].normal[2] > 3900,
-              "a blast scorches the floor under it");
+        int scorched = 0;
+        for (const Decal &decal : a.decals)
+            scorched += decal.active && decal.picture >= kDecalScorch && decal.picture < kDecalScorch + kDecalScorches &&
+                        decal.half == 48 && decal.normal[2] > 3900;
+        check(marks() == unscorched + 1 && scorched == 1, "a blast scorches the floor under it, 96 units across");
         // A brush met at a slant: the mark is where the line meets its face
         // (c1a0's pane, x 226 to 232, y -1154 to -1054), not where its clip
         // hull met it brought back onto that face's plane (16 units aside).
@@ -312,20 +329,26 @@ namespace
         check(marks() == before, "twenty shots into one spot leave the one hole that was there");
         for (int n = 0; n < 20; ++n)
             markShot(a, g.move, eye, down, true);
-        check(marks() == before, "... and twenty blows the one dent");
+        check(marks() == before, "... and twenty blows the one hole");
         // Apart, they are apart.
         const fx aside[3] = {down[0] + fxFromInt(120), down[1], down[2]};
         check(markShot(a, g.move, eye, aside, false) && marks() == before + 1, "a hole a step away is another hole");
-        // A pane has one crack, wherever it is hit.
+        // Glass cracked here and there has a crack at each; hit again on
+        // one, that one (the new covers most of it); another pane its own.
         {
             const fx up[3] = {0, 0, kFxOne};
-            const fx here[3] = {fxFromInt(10), 0, 0}, there[3] = {fxFromInt(60), fxFromInt(30), 0};
+            const fx here[3] = {fxFromInt(10), 0, 0}, there[3] = {fxFromInt(60), fxFromInt(30), 0},
+                     close[3] = {fxFromInt(14), fxFromInt(2), 0};
             const int had = marks();
-            decalAdd(a, kDecalCrack, here, up, 20, kMarkCrack, 3);
-            const Decal &crack = decalAdd(a, kDecalCrack, there, up, 20, kMarkCrack, 3);
-            decalAdd(a, kDecalCrack, here, up, 20, kMarkCrack, 4);
-            check(marks() == had + 2 && crack.at[0] == there[0] && crack.brush == 3,
-                  "a pane has one crack, moved to where it was last hit; another pane has its own");
+            decalAdd(a, kDecalCrack, here, up, 24, kMarkCrack, 3);
+            decalAdd(a, kDecalCrack + 1, there, up, 24, kMarkCrack, 3);
+            const Decal &again = decalAdd(a, kDecalCrack + 2, close, up, 24, kMarkCrack, 3);
+            decalAdd(a, kDecalCrack, here, up, 24, kMarkCrack, 4);
+            check(marks() == had + 3 && again.at[0] == close[0] && again.brush == 3,
+                  "glass hit apart has a crack at each, hit again on one the one moved; another pane its own");
+            check(decalCoverReach(8, 8) == 6 && decalCoverReach(24, 24) == 19 && decalCoverReach(24, 8) == 0 &&
+                      decalCoverReach(8, 24) > 0,
+                  "a new mark is an old one's when it covers more than three fifths of it");
             for (Decal &decal : a.decals)
                 decal.active = decal.active && decal.brush < 0;
         }
@@ -350,7 +373,7 @@ namespace
             decalAdd(a, kDecalBlood, poolAt, up, 24, kMarkBlood);
             decalAdd(a, kDecalBlood + 1, otherPool, up, 24, kMarkBlood);
             decalAdd(a, kDecalScorch, scorchAt, up, 40, kMarkSoot);
-            decalAdd(a, kDecalPool, mapAt, up, 16, kMarkBlood, -1, true);
+            decalAdd(a, kDecalMapFirst, mapAt, up, 16, kMarkBlood, -1, true);
             check(marks() == 4, "two pools forty units apart are two stains, not one moved");
             for (int n = 0; n < 40; ++n)
             {
@@ -379,7 +402,7 @@ namespace
             decal.active = false;
         a.decalNext = 0;
         markShot(a, g.move, eye, down, false);
-        markBlood(a, g.move, wound, along, false, true);
+        markBlood(a, g.move, wound, along, false, 5);
         const int both = decalsTick(a, 19000);
         const int stain = decalsTick(a, 2000);
         const int gone = decalsTick(a, 20000);
@@ -607,8 +630,8 @@ namespace
             loudest = std::max(loudest, g.loudestHeard[static_cast<int>(CommonSound::WoodHit1) + k]);
         check(hits(CommonSound::WoodHit1, 3) == 8 && loudest == 114 * 2 / 3,
               "a round on the crate sounds of wood, quieter: it breaks");
-        // Shot, and struck with the crowbar: a hole and a dent on the crate,
-        // which go with it; and it is heard, wood struck.
+        // Shot, and struck with the crowbar: a hole each on the crate (the
+        // game's DamageDecal), which go with it; and it is heard, wood struck.
         {
             auto onCrate = [&](std::uint8_t picture)
             {
@@ -620,7 +643,6 @@ namespace
             int holes = 0;
             for (int k = 0; k < kDecalShots; ++k)
                 holes += onCrate(static_cast<std::uint8_t>(kDecalShot + k));
-            const int dents = onCrate(kDecalDent);
             std::fill(g.timesHeard.begin(), g.timesHeard.end(), 0);
             const fx above[3] = {top[0], top[1] + fxFromInt(4), top[2] + fxFromInt(40)}, down[3] = {0, 0, -kFxOne};
             fireLine(g.logic, g.player, above, down, 64, 8, true);
@@ -633,7 +655,10 @@ namespace
             const fx near[3] = {top[0] - fxFromInt(6), top[1], top[2] + fxFromInt(20)};
             fireLine(g.logic, g.player, near, down, 32, 8, false, false, nullptr, -1, nullptr, kDmgClub);
             g.drain();
-            check(onCrate(kDecalDent) == dents + 1, "a blow of the crowbar leaves its dent on it");
+            int struck = 0;
+            for (int k = 0; k < kDecalShots; ++k)
+                struck += onCrate(static_cast<std::uint8_t>(kDecalShot + k));
+            check(struck == after + 1, "a blow of the crowbar leaves a hole on it too");
         }
         // A map cooked before: no new whine, no crackle.
         g.heard.commons = kCommonSoundsBefore73;
@@ -893,10 +918,11 @@ void testBloodAndSteps()
     check(canBeHurt(kind(K::Scientist)) && canBeHurt(kind(K::Guard)) && canBeHurt(kind(K::Gman)) &&
               !fights(kind(K::Scientist)),
           "people can be hurt, without being something that fights");
-    check(decalFamily(kDecalHand) == decalFamily(kDecalBlood) && decalFamily(kDecalPool) == 5 &&
-              decalRect(kDecalHand).y == 32 && decalRect(kDecalSplash).w == 32 && decalRect(kDecalShot + 1).w == 16 &&
-              decalFamily(kDecalSplash2) == 5 && decalFamily(kDecalWallCrack) != 5,
-          "the large pictures are blood, each in a cell of its own; the holes share one");
+    check(decalFamily(kDecalBlood + 5) == 5 && decalFamily(kDecalAlien) == 8 && decalFamily(kDecalProof) == 0 &&
+              decalFamily(kDecalCrack) == 9 && decalFamily(kDecalScorch + 1) == 10 && decalFamily(kDecalMapFirst) == 30 &&
+              decalHalf(kDecalShot) == 8 && decalHalf(kDecalBlood + 4) == 32 && decalHalf(kDecalScorch) == 48 &&
+              decalHalf(kDecalAlien + 5) == 8 && std::string(kDecalNames[kDecalCrack + 2]) == "{break3",
+          "the game's pictures, by family, each as large as it is in decals.wad");
     {
         // The map's own marks are never folded together; the same one put
         // again is itself.
@@ -1140,7 +1166,7 @@ void testNoMarkOnSky(const char *dir)
     for (const Decal &decal : g.actors.decals)
         before += decal.active;
     // (Blood flies on a little down: from this close, still up into it.)
-    markBlood(g.actors, g.move, wound, upward, false, false);
+    markBlood(g.actors, g.move, wound, upward, false, 5);
     for (const Decal &decal : g.actors.decals)
         after += decal.active;
     check(before == after, "blood thrown up into the sky leaves no stain on it");
