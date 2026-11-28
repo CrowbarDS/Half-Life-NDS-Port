@@ -1,0 +1,12 @@
+# c1a0's office, as npc_c1a0_office, but the light switch's scene set off
+# while the scientist is in his loop at the writing desk (write, then no):
+# his way to the switch goes round the desks. The office has no path
+# nodes.
+# map c1a0
+# start -1060 -780 -180 0
+# keep func_.*|monster_.*|scripted_.*|multi_manager|multisource|trigger_relay|ambient_generic|env_.*|info_node.*|light
+30 0 0 0 0        # half a second
+cmd diag_fire write
+600 0 0 0 0       # ten seconds: at the desk, writing
+cmd diag_fire office1mm
+2400 0 0 0 0      # forty seconds

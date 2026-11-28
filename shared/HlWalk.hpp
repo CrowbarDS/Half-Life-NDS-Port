@@ -861,14 +861,22 @@ namespace hldata
     /// CheckLocalMove's look along the way, for the world: how far
     /// something that size can walk from `from` towards `to`, `look` units
     /// at most, in whole steps of 16 -- `look` if all of it (or as far as
-    /// `to`). The world and its brushes only: whoever stands in the way is
-    /// aiLookAhead's to see to.
-    inline fx walkClearAhead(const MoveWorld &world, const fx *from, int small, const fx *to, fx look)
+    /// `to`). The world and its brushes only, for a monster's look ahead
+    /// (whoever stands in the way is aiLookAhead's to see to); with `a`,
+    /// the actors in the way too but the walker `index` itself, as the
+    /// game's CheckLocalMove has them for a route (BuildRoute) -- c1a0's
+    /// office scientist goes round the one standing between his desk and
+    /// the light switch, where there is no node to go by.
+    inline fx walkClearAhead(const MoveWorld &world, const fx *from, int small, const fx *to, fx look,
+                             const ActorWorld *a = nullptr, int index = -1)
     {
         MoveWorld bare = world;
-        bare.boxes = nullptr;
-        bare.boxCount = 0;
-        bare.boxesOnly = nullptr;
+        if (a == nullptr)
+        {
+            bare.boxes = nullptr;
+            bare.boxCount = 0;
+            bare.boxesOnly = nullptr;
+        }
         const fx whole[3] = {to[0] - from[0], to[1] - from[1], 0};
         const fx length = fxLength(whole);
         if (length <= kWalkStep)
@@ -892,7 +900,7 @@ namespace hldata
                 return look;
             const fx dx = static_cast<fx>((static_cast<std::int64_t>(d[0]) * kWalkStep) / left);
             const fx dy = static_cast<fx>((static_cast<std::int64_t>(d[1]) * kWalkStep) / left);
-            if (!walkStep(bare, nullptr, -1, small, at, dx, dy))
+            if (!walkStep(bare, a, a != nullptr ? index : -1, small, at, dx, dy))
                 return gone;
             gone += kWalkStep;
         }
@@ -902,11 +910,14 @@ namespace hldata
     /// A wall `look` units or less ahead on the way from `from` to `aim`,
     /// seen coming (CheckLocalMove), and a way round it from where the way
     /// is clear to (FTriangulate, past what is in the way): into `apex`.
-    /// False if nothing is in the way, or there is no way round.
+    /// False if nothing is in the way, or there is no way round. `route`:
+    /// for a way to a place (BuildRoute's), whoever stands in it is in the
+    /// way too; not for a monster's look ahead (walkClearAhead).
     inline bool walkLookRound(const MoveWorld &world, const ActorWorld *a, int index, int small, const fx *from,
-                              const fx *aim, fx size, fx look, fx *apex)
+                              const fx *aim, fx size, fx look, fx *apex, bool route = false)
     {
-        const fx clear = walkClearAhead(world, from, small, aim, look);
+        const fx clear = route ? walkClearAhead(world, from, small, aim, look, a, index)
+                               : walkClearAhead(world, from, small, aim, look);
         if (clear >= look)
             return false;
         // (Stopped by the last of the way, by where it is going -- the room
@@ -1222,6 +1233,10 @@ namespace hldata
             {
                 const fx size = small == kWalkLarge ? fxFromInt(48) : small == kWalkCrouched ? fxFromInt(24) : fxFromInt(32);
                 fx apex[3];
+                // (The world in the way only: whoever stands in it is the
+                // walker's look ahead's to wait for or go round, as the game's
+                // Move has it -- aiHeldUp. A scripted walk with no way at all
+                // goes round them: scriptTick.)
                 if (walkLookRound(world, &a, index, small, actor.pos, dest, size, fxFromInt(reach), apex))
                 {
                     for (int i = 0; i < 3; ++i)
@@ -1307,7 +1322,20 @@ namespace hldata
                 // Worked out outside the frame: taken up, if it was worked
                 // out from where the walker still is on its way.
                 slot->state = kThinkFree;
-                if (slot->basis != actor.fromNode)
+                // (Not one worked out before it got where it is now: one
+                // whose way is to where it already stands -- the corner it
+                // went round by, asked about on the way there -- while it is
+                // going on from there. Taken, it would walk on the spot until
+                // it next plans; asked again instead.)
+#ifndef HLDS_CHILD
+                const fx there[3] = {slot->out[0] - actor.pos[0], slot->out[1] - actor.pos[1], 0};
+                const fx left[3] = {dest[0] - actor.pos[0], dest[1] - actor.pos[1], 0};
+                const bool underfoot = slot->found && slot->goalNode < 0 && fxLengthBelow(there, fxFromInt(9)) &&
+                                       !fxLengthBelow(left, fxFromInt(16));
+#else
+                constexpr bool underfoot = false; // (no worker, no corners)
+#endif
+                if (slot->basis != actor.fromNode || underfoot)
                     ++a.think->dropped;
                 else
                 {
@@ -1421,13 +1449,21 @@ namespace hldata
             actor.thinkMs = 0;
             return kWalkMoved;
         }
-        // At the corner round what was in the way: on from it, now.
+#ifndef HLDS_CHILD
+        // (The child goes round nothing: walkPlanInto.)
+        // At the corner round what was in the way: on from it, now -- straight
+        // for where it is going, as the game's route has it next, while its
+        // plan is made again (by the worker, it may take a while: it must
+        // not stand on the corner meanwhile, its walk going on the spot).
         if (actor.goalNode == kWalkDetour && distance <= fxFromInt(8))
         {
+            for (int i = 0; i < 3; ++i)
+                actor.goal[i] = dest[i];
             actor.goalNode = -1;
             actor.thinkMs = 0;
             return kWalkMoved;
         }
+#endif
         // (Right onto it, as the game's UTIL_MoveToOrigin goes: whoever
         // walks it says when it is near enough.)
         if (distance <= 0)

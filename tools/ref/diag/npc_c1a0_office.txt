@@ -1,0 +1,10 @@
+# c1a0's office: the scientist at the light switch (office1mm, the
+# office's button: bucky walks round the desks to the switch and pushes
+# it). The office has no path nodes: his walk goes round what is in the
+# way (the scripted walk's own look round, and the walker's detour).
+# map c1a0
+# start -1060 -780 -180 0
+# keep func_.*|monster_.*|scripted_.*|multi_manager|multisource|trigger_relay|ambient_generic|env_.*|info_node.*|light
+60 0 0 0 0      # a second
+cmd diag_fire office1mm
+2400 0 0 0 0    # forty seconds

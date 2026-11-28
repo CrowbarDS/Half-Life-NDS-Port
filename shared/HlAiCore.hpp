@@ -1491,7 +1491,7 @@ namespace hldata
             const int hull = aiHull(c);
             const fx size = hull == kWalkLarge ? fxFromInt(48) : hull == kWalkCrouched ? fxFromInt(24) : fxFromInt(32);
             fx apex[3];
-            ok = walkLookRound(*c.w.world, &c.a, c.index, hull, c.me.pos, to, size, far, apex);
+            ok = walkLookRound(*c.w.world, &c.a, c.index, hull, c.me.pos, to, size, far, apex, true);
         }
 #endif
         if (!ok)

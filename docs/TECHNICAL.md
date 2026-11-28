@@ -1683,6 +1683,32 @@ nothing but wait for VBlank (`Global.cpp`) and there never is one. In a fight it
 asked, on a DS and a DSi (`perf.txt`, HLDS_PROFILE: "answers taken",
 "woken for none"); its stack, 6 KB of its own, is 4.5 KB deep at most.
 
+What a walker does while its answer is coming matters as much as the
+answer. On a DS a walker going to a script's mark is asked about last, and
+its answer can come seconds later; meanwhile it goes on as it was going.
+So no state may leave a walker in its walk going nowhere: a goal it is
+already standing on, while where it is going is elsewhere, is never taken
+up from the worker (it was worked out on the way there, and is asked
+again), and at a corner it went round by it heads on for where it is going
+(the corner was chosen with that leg clear, as FTriangulate chooses it)
+while its next plan is worked out. A walk that is not getting on counts as
+held up, never as moved: held up three seconds, a scripted walker is put on
+its mark (out of the player's sight only), which is how a bug here shows --
+the scientist faces the wall in his walk, then appears on his mark. A route
+is planned round the people in its way as well as the walls, as the game's
+BuildRoute (its CheckLocalMove has monsters in it) -- the AI's route
+(`aiBuildRoute`) and a scripted walk that has no way at all: c1a0's office
+has no path nodes, and the scientist sent from his desk to the light switch
+walks round the one standing between. Once on its way, the walker's own
+plan made again (`walkPlanInto`) and its look along the way for walls
+(`aiWallRound`) see the world only: whoever steps in its way is the AI's
+look ahead's to see to (`aiHeldUp`: wait for one on the move, go round one
+standing), as the game's Move does. The host replays
+plan in the frame and never show a late answer: run them with
+`DIAG_DEFERRED=ds DIAG_DEFER_EVERY=6 DIAG_DEFER_MOST=1` for a DS's worker
+(`dsi` for a DSi's, whose answers are taken at once), and look for anyone
+standing in a walk or run; `test_talk` has the office walks both ways.
+
 ### The families
 
 What a map can do without is a library of its own in the ROM's NitroFS,

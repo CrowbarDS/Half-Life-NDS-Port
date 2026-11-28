@@ -44,6 +44,7 @@ Example:
 - A product of two 16-bit values in ARM code: `shared/HlDsp.hpp` (SMULxy, SMULWy, SMLAxy). A 64-bit divide by a constant whose numerator fits 32 bits: divide in 32 bits, which is a multiply.
 - `shared/` is compiled into the ROM and the converter, so it stays free of console-only code unless guarded.
 - `helpSrc/` is reference material and is git-ignored. Write new code from the behaviour you need; do not copy or translate code from it.
+- NPC walking, routes and scripts: on a console the think worker answers late, and the host replays plan in the frame, so they hide it. After any change there, run the scripted diags with `DIAG_DEFERRED=ds DIAG_DEFER_EVERY=6 DIAG_DEFER_MOST=1` (and `dsi`) and check nobody stands in a walk or run. Never leave a walker in a state where it "moves" without getting on; a route is planned round people as well as walls, and on its way the look ahead decides about whoever steps into it. `docs/TECHNICAL.md` (the think worker) has the rules.
 
 ## Before any commit
 

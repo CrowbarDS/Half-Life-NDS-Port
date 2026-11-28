@@ -4639,8 +4639,12 @@ namespace hldata
                 // Round it: on to the mark.
                 if (round && (distance <= step || distance < fxFromInt(6)))
                 {
+                    // (Straight on: that way was found clear with the corner.
+                    // Its plan is made again meanwhile.)
                     for (int a = 0; a < 3; ++a)
-                        actor.target[a] = mark[a];
+                        actor.target[a] = actor.goal[a] = mark[a];
+                    actor.hasGoal = true;
+                    actor.goalNode = actor.fromNode = -1;
                     actor.thinkMs = 0;
                     state.travel[1] = 0;
                     return;
@@ -4681,12 +4685,16 @@ namespace hldata
                 {
                     fx corner[3];
                     if (walkLookRound(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding, actor.pos,
-                                      mark, fxFromInt(32), distance, corner))
+                                      mark, fxFromInt(32), distance, corner, true))
                     {
+                        // (Its way there and on from there was found clear in
+                        // finding it: walked at once, with no plan to wait
+                        // for -- a worker's may come seconds later.)
                         for (int a = 0; a < 3; ++a)
-                            actor.target[a] = corner[a];
-                        actor.thinkMs = 0;
-                        actor.hasGoal = false;
+                            actor.target[a] = actor.goal[a] = corner[a];
+                        actor.hasGoal = true;
+                        actor.goalNode = actor.fromNode = -1;
+                        actor.thinkMs = 60000;
                         state.travel[1] = 0;
                         return;
                     }
