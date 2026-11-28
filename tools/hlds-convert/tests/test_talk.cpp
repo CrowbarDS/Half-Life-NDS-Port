@@ -1395,6 +1395,60 @@ namespace
         check(walked && arrived && fxLength(left) < fxFromInt(8), "c1a0's scientist gets to his filecab mark");
         check(most <= fxFromInt(16), "c1a0's scientist walks round to his filecab mark, not put there");
     }
+    /// c1a1's scientists, killed -- by the crowbar, by a blast, and as the
+    /// map kills them (dethvmm: the car they stand in sent down the shaft,
+    /// a blast under them): each body lies on the floor under it, not held
+    /// up in the air where the car was.
+    void testDeadLie(const char *dir)
+    {
+        for (int how = 0; how < 3; ++how)
+        {
+            auto game = load(dir, "c1a1");
+            if (!game)
+                return;
+            Game &g = *game;
+            g.player.health = 100;
+            std::vector<int> people;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                if (g.actors.states[i].active && g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Scientist))
+                    people.push_back(i);
+            }
+            check(!people.empty(), "c1a1 has scientists");
+            for (int t = 0; t < 30; ++t)
+                tick(g);
+            const auto nameId = [&](const char *n) { return nameIdOfHash(g.view.nameHashes, g.view.nameCount, nameHash(n)); };
+            if (how == 2)
+                logicFire(g.logic, g.player, nameId("dethvmm"), -1, kUseToggle, 0);
+            for (const int i : people)
+            {
+                if (how == 2)
+                    break;
+                const ActorState &a = g.actors.states[i];
+                // (From beside him, a step off: where the player hits from.)
+                const fx from[3] = {a.pos[0] - fxFromInt(40), a.pos[1], a.pos[2] + fxFromInt(36)};
+                if (how == 0)
+                    monsterHurt(g.logic, i, 1000, false, kHitBody, kDmgClub, kAiPlayer, from);
+                else
+                    radiusDamage(g.logic, g.player, from, 400, 250, -1);
+            }
+            for (int t = 0; t < 30 * 8; ++t)
+                tick(g);
+            for (const int i : people)
+            {
+                const ActorState &a = g.actors.states[i];
+                ActorState probe = a;
+                const fx was = probe.pos[2];
+                const bool floor = actorToFloor(g.move, probe, fxFromInt(4), fxFromInt(256));
+                const int above = fxToInt(was - probe.pos[2]);
+                std::printf("test_talk: c1a1 scientist %d %s: at %d %d %d, %d above the floor under him (%s), %s\n", i,
+                            how == 0 ? "by the crowbar" : how == 1 ? "by a blast" : "as the map has it", fxToInt(a.pos[0]), fxToInt(a.pos[1]),
+                            fxToInt(a.pos[2]), above, floor ? "found" : "none", !a.active ? "gone" : a.ai >= kAiDying ? "dead" : "alive");
+                if (a.active)
+                    check(floor && above <= 2 && above >= -2, "a scientist killed in c1a1 lies on the floor");
+            }
+        }
+    }
     /// HLDS_SCENE: c1a2a's scientist by the door, as the emulator was
     /// shown it -- what he does, a third of a second at a time.
     void scene(const char *dir)
@@ -1563,6 +1617,7 @@ int main()
         testLaserGuard(valve);
         testScriptNoJumpInSight(valve);
         testScriptWalksRound(valve);
+        testDeadLie(valve);
     }
     if (g_failures == 0)
         std::printf("test_talk: ok\n");

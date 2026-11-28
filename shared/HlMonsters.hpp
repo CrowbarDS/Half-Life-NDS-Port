@@ -3757,13 +3757,18 @@ namespace hldata
             }
             // (Only where the world has room for them, as the game's push
             // moves no one into a wall or a ceiling: one it cannot take along
-            // is left where they are, for what comes into them to crush.)
+            // is left where they are, for what comes into them to crush --
+            // and falls from there, if there is anywhere to fall: never held
+            // in the air. c1a1's scientists, killed in the car going down its
+            // shaft, came to rest where they died, above it.)
             const fx moved[3] = {actor.pos[0] + under.pos[0] - actor.groundAt[0],
                                  actor.pos[1] + under.pos[1] - actor.groundAt[1],
                                  actor.pos[2] + under.pos[2] - actor.groundAt[2] + middle};
             if (!positionFree(world, false, moved))
             {
                 actor.groundMover = -1;
+                actor.airborne = true;
+                actor.velocity[0] = actor.velocity[1] = actor.velocity[2] = 0;
                 return;
             }
             for (int k = 0; k < 3; ++k)
