@@ -45,6 +45,22 @@ namespace hlds::install
             return {};
         }
 
+        /// `name` in `folder` of `source`, whatever its case; empty if there
+        /// is none. (`dir`: only a folder will do.)
+        fs::path findIn(const GameSource &source, const fs::path &folder, const std::string &name, bool dir = false)
+        {
+            std::vector<SourceEntry> entries;
+            if (!source.list(folder, entries))
+                return {};
+            const std::string wanted = lower(name);
+            for (const SourceEntry &entry : entries)
+            {
+                if ((!dir || entry.dir) && lowerName(entry.name) == wanted)
+                    return folder / entry.name;
+            }
+            return {};
+        }
+
         /// The maps of the campaign that say it is all there: its first, one
         /// from each stretch, and its last.
         const char *const kCampaignMarks[] = {"c0a0", "c1a0", "c2a1", "c3a1", "c4a1", "c5a1"};
@@ -171,34 +187,69 @@ namespace hlds::install
                 home / "snap/steam/common/.local/share/Steam"};
     }
 
+    std::string lowerName(const fs::path &name)
+    {
+        const std::u8string text = name.u8string();
+        std::string out(text.begin(), text.end());
+        for (char &c : out)
+            c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        return out;
+    }
+
+    bool FolderSource::list(const fs::path &dir, std::vector<SourceEntry> &out) const
+    {
+        out.clear();
+        std::error_code ec;
+        if (!fs::is_directory(dir, ec))
+            return false;
+        for (auto it = fs::directory_iterator(dir, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+        {
+            SourceEntry entry;
+            entry.name = it->path().filename();
+            entry.dir = it->is_directory(ec);
+            if (!entry.dir)
+                entry.size = sizeOf(it->path());
+            out.push_back(std::move(entry));
+        }
+        return true;
+    }
+
     GameFolder checkGame(const fs::path &folder)
+    {
+        return checkGameIn(FolderSource(), folder);
+    }
+
+    GameFolder checkGameIn(const GameSource &source, const fs::path &folder)
     {
         GameFolder game;
         game.valve = folder;
-        std::error_code ec;
-        if (folder.empty() || !fs::is_directory(folder, ec))
+        std::vector<SourceEntry> entries;
+        if (!source.list(folder, entries))
         {
             game.why = "That folder does not exist.";
             return game;
         }
         // Its maps here? Else the game's own folder, with "valve" in it; or
         // Steam's "steamapps/common" style, a level above that.
-        fs::path maps = findNoCase(folder, "maps");
+        const fs::path maps = findIn(source, folder, "maps", true);
         if (maps.empty())
         {
-            if (fs::path valve = findNoCase(folder, "valve"); !valve.empty())
-                return checkGame(valve);
-            if (fs::path half = findNoCase(folder, "Half-Life"); !half.empty())
-                return checkGame(half);
+            if (fs::path valve = findIn(source, folder, "valve", true); !valve.empty())
+                return checkGameIn(source, valve);
+            if (fs::path half = findIn(source, folder, "Half-Life", true); !half.empty())
+                return checkGameIn(source, half);
             game.why = "No Half-Life here: this folder has no \"valve\" folder inside it.";
             return game;
         }
         std::map<std::string, bool> have;
-        for (auto it = fs::directory_iterator(maps, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+        std::vector<SourceEntry> mapFiles;
+        source.list(maps, mapFiles);
+        for (const SourceEntry &entry : mapFiles)
         {
-            if (lower(it->path().extension().string()) == ".bsp")
+            const std::string name = lowerName(entry.name);
+            if (!entry.dir && name.size() > 4 && name.compare(name.size() - 4, 4, ".bsp") == 0)
             {
-                have[lower(it->path().stem().string())] = true;
+                have[name.substr(0, name.size() - 4)] = true;
                 ++game.maps;
             }
         }
@@ -215,7 +266,8 @@ namespace hlds::install
         game.hazardCourse = all(kHazardMarks);
         game.uplink = all(kUplinkMarks);
         // (Half-Life's mark on a folder of maps: a mod's has its own wads.)
-        const bool isHalfLife = !findNoCase(folder, "liblist.gam").empty() || !findNoCase(folder, "halflife.wad").empty();
+        const bool isHalfLife =
+            !findIn(source, folder, "liblist.gam").empty() || !findIn(source, folder, "halflife.wad").empty();
         if (game.maps == 0)
             game.why = "This looks like Half-Life, but its maps folder is empty.";
         else if (!game.campaign && !game.hazardCourse && !game.uplink)
@@ -230,14 +282,90 @@ namespace hlds::install
             for (int g = 1; g < hldata::kGameCount; ++g)
             {
                 const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
-                const fs::path beside = findNoCase(game.valve.parent_path(), info.steamDir);
-                const fs::path theirs = beside.empty() ? fs::path() : findNoCase(beside, "maps");
-                if (!theirs.empty() && !findNoCase(theirs, std::string(info.startMap) + ".bsp").empty() &&
-                    !findNoCase(theirs, std::string(info.trainMap) + ".bsp").empty())
+                const fs::path beside = findIn(source, game.valve.parent_path(), info.steamDir, true);
+                const fs::path theirs = beside.empty() ? fs::path() : findIn(source, beside, "maps", true);
+                if (!theirs.empty() && !findIn(source, theirs, std::string(info.startMap) + ".bsp").empty() &&
+                    !findIn(source, theirs, std::string(info.trainMap) + ".bsp").empty())
                     game.expansions.push_back(beside);
             }
         }
         return game;
+    }
+
+    int gameWorth(const GameFolder &game)
+    {
+        return (game.campaign ? 4 : 0) + (game.hazardCourse ? 2 : 0) + (game.uplink ? 1 : 0);
+    }
+
+    std::vector<GameFolder> searchTree(const GameSource &source, const fs::path &root, int depth, int budget)
+    {
+        std::vector<GameFolder> found;
+        std::vector<std::pair<fs::path, int>> queue{{root, 0}};
+        for (std::size_t at = 0; at < queue.size() && budget > 0; ++at, --budget)
+        {
+            const auto [folder, level] = queue[at];
+            GameFolder game = checkGameIn(source, folder);
+            if (game.ok)
+            {
+                const bool seen = std::any_of(found.begin(), found.end(),
+                                              [&](const GameFolder &other) { return other.valve == game.valve; });
+                if (!seen)
+                    found.push_back(std::move(game));
+                continue; // (nothing more of it is looked into)
+            }
+            if (level >= depth)
+                continue;
+            std::vector<SourceEntry> entries;
+            source.list(folder, entries);
+            for (const SourceEntry &entry : entries)
+            {
+                const std::string name = lowerName(entry.name);
+                if (entry.dir && !name.empty() && name[0] != '.' && name != "$recycle.bin" &&
+                    name != "system volume information")
+                    queue.emplace_back(folder / entry.name, level + 1);
+            }
+        }
+        std::stable_sort(found.begin(), found.end(),
+                         [](const GameFolder &a, const GameFolder &b) { return gameWorth(a) > gameWorth(b); });
+        return found;
+    }
+
+    bool isDiscFormat(const std::string &name)
+    {
+        const std::string low = lower(name);
+        return low == "iso9660" || low == "udf" || low == "cd9660" || low == "cdfs";
+    }
+
+    std::vector<fs::path> foldersToCopy(const GameSource &source, const GameFolder &game)
+    {
+        std::vector<fs::path> out;
+        if (game.valve.empty() || game.valve == game.valve.root_path())
+            return {game.valve}; // (an image of the valve folder alone: nothing beside it)
+        const fs::path parent = game.valve.parent_path();
+        std::vector<fs::path> games{game.valve};
+        games.insert(games.end(), game.expansions.begin(), game.expansions.end());
+        std::vector<SourceEntry> beside;
+        source.list(parent, beside);
+        for (const fs::path &folder : games)
+        {
+            out.push_back(folder);
+            // (As gameLanguages does: "<game>_<language>" with the game's
+            // titles or its resource text in it.)
+            const std::string prefix = lowerName(folder.filename()) + "_";
+            for (const SourceEntry &entry : beside)
+            {
+                const std::string name = lowerName(entry.name);
+                if (!entry.dir || name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0)
+                    continue;
+                const fs::path language = parent / entry.name;
+                const fs::path resource = findIn(source, language, "resource", true);
+                if (findIn(source, language, "titles.txt").empty() &&
+                    (resource.empty() || findIn(source, resource, name + ".txt").empty()))
+                    continue;
+                out.push_back(language);
+            }
+        }
+        return out;
     }
 
     std::vector<GameFolder> findGames(const std::vector<fs::path> &roots, const std::vector<fs::path> &others)
@@ -277,9 +405,8 @@ namespace hlds::install
             seen.push_back(real);
             found.push_back(std::move(game));
         }
-        const auto worth = [](const GameFolder &game)
-        { return (game.campaign ? 4 : 0) + (game.hazardCourse ? 2 : 0) + (game.uplink ? 1 : 0); };
-        std::stable_sort(found.begin(), found.end(), [&](const GameFolder &a, const GameFolder &b) { return worth(a) > worth(b); });
+        std::stable_sort(found.begin(), found.end(),
+                         [](const GameFolder &a, const GameFolder &b) { return gameWorth(a) > gameWorth(b); });
         return found;
     }
 

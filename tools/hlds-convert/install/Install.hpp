@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "GameSource.hpp"
+
 namespace hlds::install
 {
     // ------------------------------------------------------------- Half-Life
@@ -43,10 +45,31 @@ namespace hlds::install
         /// (Opposing Force is a DSi's only, and not offered by the
         /// installer yet: HlGame.hpp's dsiOnly.)
         std::vector<std::filesystem::path> expansions;
+        /// The disc image it was copied from, if it came from one: `valve`
+        /// is then the copy's (DiscImage.hpp).
+        std::filesystem::path image;
     };
     /// What is at `folder`: the valve folder itself, the game's folder above it
     /// ("Half-Life"), or something else. Names are compared without case.
     GameFolder checkGame(const std::filesystem::path &folder);
+    /// ... the same, of a folder in `source` (a disc image's).
+    GameFolder checkGameIn(const GameSource &source, const std::filesystem::path &folder);
+    /// How much of the game a folder has: the campaign counts most, then the
+    /// Hazard Course, then Uplink. (The order findGames gives.)
+    int gameWorth(const GameFolder &game);
+
+    /// Every Half-Life under `root` in `source`, at most `depth` folders
+    /// down, looking into at most `budget` folders: a disc or an image with a
+    /// copy of the game somewhere on it. The most complete first.
+    std::vector<GameFolder> searchTree(const GameSource &source, const std::filesystem::path &root, int depth,
+                                       int budget);
+    /// A disc's file system, as a system names it ("iso9660", "udf",
+    /// "CDFS"...). (Not squashfs: read-only, but a snap's, never a disc.)
+    bool isDiscFormat(const std::string &name);
+    /// The folders of `game` (found in `source`) to copy off a disc: its valve
+    /// folder, the expansions beside it, and every translation of them
+    /// (`valve_french`... -- the converter's gameLanguages rule).
+    std::vector<std::filesystem::path> foldersToCopy(const GameSource &source, const GameFolder &game);
 
     /// Every Half-Life that can be found: `roots` (Steam's) and their libraries,
     /// then `others`. The most complete first, each once.

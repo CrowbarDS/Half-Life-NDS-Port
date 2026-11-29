@@ -121,7 +121,7 @@ endif()
 # out without it; one that then has nothing left to check returns 77: skipped.
 # ---------------------------------------------------------------------------
 # The installer's decisions: no Qt either, and tested with the rest.
-add_library(hlds_install STATIC install/Install.cpp install/RomHeader.cpp)
+add_library(hlds_install STATIC install/Install.cpp install/DiscImage.cpp install/RomHeader.cpp)
 target_include_directories(hlds_install PUBLIC install
     PRIVATE "${REPO_ROOT}/shared") # (HlGame.hpp: which games, in which folders)
 target_compile_features(hlds_install PUBLIC cxx_std_20)
@@ -170,6 +170,16 @@ if(HLDS_BUILD_TESTS)
     target_compile_options(test_install PRIVATE ${HLDS_TEST_OPTIMISE})
     target_link_libraries(test_install PRIVATE hlds_install)
     add_test(NAME test_install COMMAND test_install)
+    # The game on a disc image; and, where a tool that makes them is found, an
+    # image of that tool's read too.
+    add_executable(test_disc tests/test_disc.cpp)
+    target_compile_options(test_disc PRIVATE ${HLDS_TEST_OPTIMISE})
+    target_link_libraries(test_disc PRIVATE hlds_install hlds_convert_core)
+    add_test(NAME test_disc COMMAND test_disc)
+    find_program(HLDS_ISO_TOOL NAMES xorriso genisoimage mkisofs)
+    if(HLDS_ISO_TOOL)
+        add_test(NAME disc_tool COMMAND test_disc --with-tool ${HLDS_ISO_TOOL})
+    endif()
     foreach(test_name
             test_anim
             test_brush
