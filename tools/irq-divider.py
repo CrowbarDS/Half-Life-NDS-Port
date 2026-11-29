@@ -82,6 +82,12 @@ INSTALLERS = {
 # Calls a handler can make only past a test the walk cannot read, with why.
 # Not followed.
 GUARDED = set()
+# Handlers that are an overlay's own (tools/ovl.py), installed only while it is
+# loaded -- its leave check keeps it there till they are taken out: they may
+# reach into that overlay, and nowhere else in a region. (Download Play's, from
+# a client's packet: set by Wifi_DlPlayStart, cleared by Wifi_DlPlayStop;
+# source/net/NetLink.cpp, source/game/GameDll.arm.cpp.)
+OVERLAY_HANDLERS = {"Wifi_DlPlayFromClientHandler": ".ovl.dlplay"}
 UNITS = ("hlHwSqrt64",)
 # Threads the frame's thread cuts off at an interrupt (libnds's preemption),
 # and which a switch of threads does not save the units for: they may use
@@ -334,6 +340,7 @@ def check(elf):
     where_is = {}
     for at, name in symbols:
         where_is.setdefault(name, at)
+    section_of = {name: section for section, syms in in_section.items() for _, name in syms}
     for name in sorted(came_from):
         at = where_is.get(name)
         for region, start, end in regions:
@@ -341,6 +348,8 @@ def check(elf):
                 path = [name]
                 while came_from[path[-1]] is not None:
                     path.append(came_from[path[-1]])
+                if OVERLAY_HANDLERS.get(path[-1]) is not None and section_of.get(name) == OVERLAY_HANDLERS[path[-1]]:
+                    continue
                 print("%s: in overlay region %s: %s" % (elf, region, " <- ".join(path)))
                 bad += 1
     for name in sorted(came_from):

@@ -11,6 +11,7 @@
 
 #include "DebugLog.hpp"
 #include "Global.hpp"
+#include "Overlay.hpp"
 #include "HlNet.hpp"
 #include "net/NetRelay.hpp"
 
@@ -525,14 +526,19 @@ namespace hlrt::netlink
     }
 
     // ----------------------------------------------------------- Download Play
+    // (The library's Download Play is an overlay of its own, dlplay: read in
+    // when an offer begins, and kept there while it lasts -- its leave check
+    // ends one, GameDll.arm.cpp -- so each call below that reaches it does so
+    // only while offering, checked.)
 
-    bool dlStart(const void *rom, std::size_t size, const char *description, const void *param)
+    HL_OVL_GATED bool dlStart(const void *rom, std::size_t size, const char *description, const void *param)
     {
         if (!start())
             return false;
         if (offering)
             return true;
         shutdown();
+        HL_OVL_BRING(Dlplay);
         Wifi_DlPlaySetSmallFrame(false);
         const std::size_t length = std::strlen(description) > DSWIFI_DLPLAY_DESC_LEN ? DSWIFI_DLPLAY_DESC_LEN
                                                                                     : std::strlen(description);
@@ -556,22 +562,27 @@ namespace hlrt::netlink
         return true;
     }
 
-    void dlGather(bool hold)
-    {
-        if (offering)
-            Wifi_DlPlaySetGather(hold);
-    }
-
-    void dlUpdate()
-    {
-        if (offering)
-            Wifi_DlPlayUpdate();
-    }
-
-    void dlStop()
+    HL_OVL_GATED void dlGather(bool hold)
     {
         if (!offering)
             return;
+        HL_OVL_GATE(Dlplay);
+        Wifi_DlPlaySetGather(hold);
+    }
+
+    HL_OVL_GATED void dlUpdate()
+    {
+        if (!offering)
+            return;
+        HL_OVL_GATE(Dlplay);
+        Wifi_DlPlayUpdate();
+    }
+
+    HL_OVL_GATED void dlStop()
+    {
+        if (!offering)
+            return;
+        HL_OVL_GATE(Dlplay);
         Wifi_DlPlayStop();
         offering = false;
     }
@@ -581,35 +592,62 @@ namespace hlrt::netlink
         return offering;
     }
 
-    unsigned dlGuests()
+    HL_OVL_GATED unsigned dlGuests()
     {
-        return offering ? Wifi_DlPlayGetClientMask() : 0;
+        if (!offering)
+            return 0;
+        HL_OVL_GATE(Dlplay);
+        return Wifi_DlPlayGetClientMask();
     }
+
+    namespace
+    {
+        // (Guest n's state, and how far it has got: only while offering.)
+        HL_OVL_GATED int dlState(int n)
+        {
+            if (!offering)
+                return -1;
+            HL_OVL_GATE(Dlplay);
+            return Wifi_DlPlayGetClientState(n);
+        }
+
+        HL_OVL_GATED void dlBlocks(int n, int &current, int &total)
+        {
+            current = total = 0;
+            if (!offering)
+                return;
+            HL_OVL_GATE(Dlplay);
+            Wifi_DlPlayGetClientProgress(n, &current, &total);
+        }
+    } // namespace
 
     int dlProgress(int n)
     {
         if (!(dlGuests() & (1u << n)))
             return -1;
-        if (Wifi_DlPlayGetClientState(n) == WIFI_DLPLAY_BOOTING)
+        if (dlState(n) == WIFI_DLPLAY_BOOTING)
             return 100;
         int current = 0, total = 0;
-        Wifi_DlPlayGetClientProgress(n, &current, &total);
+        dlBlocks(n, current, total);
         return total <= 0 ? 0 : (current >= total ? 99 : (current * 100) / total);
     }
 
     bool dlChecking(int n)
     {
-        return (dlGuests() & (1u << n)) && Wifi_DlPlayGetClientState(n) == WIFI_DLPLAY_VERIFYING;
+        return (dlGuests() & (1u << n)) && dlState(n) == WIFI_DLPLAY_VERIFYING;
     }
 
     bool dlFailed(int n)
     {
-        return (dlGuests() & (1u << n)) && Wifi_DlPlayGetClientState(n) == WIFI_DLPLAY_ERROR;
+        return (dlGuests() & (1u << n)) && dlState(n) == WIFI_DLPLAY_ERROR;
     }
 
-    const char *dlName(int n)
+    HL_OVL_GATED const char *dlName(int n)
     {
-        const char *name = (dlGuests() & (1u << n)) ? Wifi_DlPlayGetClientNameByAID(n) : nullptr;
+        if (!(dlGuests() & (1u << n)))
+            return "";
+        HL_OVL_GATE(Dlplay);
+        const char *name = Wifi_DlPlayGetClientNameByAID(n);
         return name != nullptr ? name : "";
     }
 
@@ -619,16 +657,16 @@ namespace hlrt::netlink
         for (int n = 1; n < 16; ++n)
         {
             // (One that failed is not waited for.)
-            if (!(dlGuests() & (1u << n)) || Wifi_DlPlayGetClientState(n) == WIFI_DLPLAY_ERROR)
+            if (!(dlGuests() & (1u << n)) || dlState(n) == WIFI_DLPLAY_ERROR)
                 continue;
-            if (Wifi_DlPlayGetClientState(n) != WIFI_DLPLAY_BOOTING)
+            if (dlState(n) != WIFI_DLPLAY_BOOTING)
                 return false;
             ++guests;
         }
         return guests > 0;
     }
 
-    DlCounts dlCounts()
+    HL_OVL_GATED DlCounts dlCounts()
     {
         DlCounts counts;
         Wifi_MultiplayerHostCounters host = {};
@@ -636,6 +674,9 @@ namespace hlrt::netlink
         counts.armed = host.cmd_armed;
         counts.done = host.cmd_done;
         counts.retried = host.cmd_retry;
+        if (!offering)
+            return counts; // (the rest is the offer's)
+        HL_OVL_GATE(Dlplay);
         counts.refused = Wifi_DlPlayGetDiag()->cmd_tx_failures;
         for (int n = 1; n < 16; ++n)
         {
@@ -655,19 +696,27 @@ namespace hlrt::netlink
         return started ? Wifi_GetStats(WSTAT_TXQUEUEDREJECTED) : 0;
     }
 
-    void dlFast(bool fast)
+    HL_OVL_GATED void dlFast(bool fast)
     {
+        if (!offering)
+            return;
+        HL_OVL_GATE(Dlplay);
         Wifi_DlPlaySetPace(4, fast ? 64 : 6);
     }
 
-    void dlLock(bool locked)
+    HL_OVL_GATED void dlLock(bool locked)
     {
-        if (offering)
-            Wifi_DlPlayLockRoom(locked);
+        if (!offering)
+            return;
+        HL_OVL_GATE(Dlplay);
+        Wifi_DlPlayLockRoom(locked);
     }
 
-    bool dlBootAll()
+    HL_OVL_GATED bool dlBootAll()
     {
-        return offering && Wifi_DlPlayBootAll();
+        if (!offering)
+            return false;
+        HL_OVL_GATE(Dlplay);
+        return Wifi_DlPlayBootAll();
     }
 } // namespace hlrt::netlink

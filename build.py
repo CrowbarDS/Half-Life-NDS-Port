@@ -161,6 +161,15 @@ OVERLAYS = {'regions': [
         {'name': 'intro', 'id': 'Intro', 'mode': 'code',
          'files': ['*/source/ManifestBody.cpp.o'],
          'callbacks': ['_ZN4hlrt12_GLOBAL__N_1L9drawIntroEv']},
+        # The radio library's Download Play (SEND THE GAME's offer: what it
+        # sends, its beacon, its guests), all of it, code and data: read in
+        # when an offer begins, through NetLink.cpp's gates, and kept while
+        # it lasts -- its leave check ends one, and with it the handler of
+        # the guests' packets the library calls from an interrupt.
+        {'name': 'dlplay', 'id': 'Dlplay', 'mode': 'full',
+         'files': ['*libdswifi_dl9_hook.a:protocol.c.o', '*libdswifi_dl9_hook.a:rom.c.o',
+                   '*libdswifi_dl9_hook.a:beacon_info.c.o'],
+         'callbacks': ['Wifi_DlPlayFromClientHandler']},
     ]},
 ]}
 # (Their sources last on the link line: architectds's link_last.)

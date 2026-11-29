@@ -26,6 +26,7 @@
 #include "render/Camera.hpp"
 #include "render/HudDraw.hpp"
 #include "net/DlSend.hpp"
+#include "net/NetLink.hpp"
 #include "render/ProfileView.hpp"
 #include "render/ScreenFade.hpp"
 #include "render/TopText.hpp"
@@ -212,6 +213,13 @@ namespace hlrt
         });
         // (A save written a step at a time is the saves' work's to finish.)
         ovl::setLeaveCheck(ovl::Id::Save, []() { return !SaveGame::busy(); });
+        // (Download Play's: an offer still going on ends -- the library's
+        // handler of its guests' packets taken out with it.)
+        ovl::setLeaveCheck(ovl::Id::Dlplay, []() {
+            if (netlink::dlActive())
+                dlsend::end();
+            return true;
+        });
 #endif
 #endif
         if (!GetGameAPI(kGameApiVersion, gameLayout(), &hlEngine, &gameApi))
