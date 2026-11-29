@@ -45,13 +45,13 @@ for file in $(find "$tree" -type f); do
         sed -n 's/^ *NEEDED *//p' "$work/one" >> "$needed"
     fi
 done
-deb_depends="" arch_depends=""
+deb_depends="" arch_depends="" unknown=""
 for soname in $(sort -u "$needed"); do
     [ -n "$(find "$tree" -name "$soname" | head -1)" ] && continue
     line=$(awk -F'\t' -v s="$soname" '$1 == s' "$here/linux-depends.txt")
     if [ -z "$line" ]; then
-        echo "linux-packages.sh: $soname is asked for and not carried; say which package has it in linux-depends.txt" >&2
-        exit 1
+        unknown="$unknown $soname"
+        continue
     fi
     deb=$(printf '%s' "$line" | cut -f2) pkg=$(printf '%s' "$line" | cut -f3)
     [ "$deb" = "-" ] || deb_depends="$deb_depends
@@ -61,6 +61,10 @@ $pkg"
 done
 # (The newest C library version any of its programs asks for. "|| true": not
 # every file is a program, and set -e would end the loop at the first.)
+if [ -n "$unknown" ]; then
+    echo "linux-packages.sh: asked for and not carried:$unknown; say which packages have them in linux-depends.txt" >&2
+    exit 1
+fi
 glibc=$(for file in $(find "$tree" -type f); do objdump -T "$file" 2>/dev/null || true; done |
     sed -n 's/.*GLIBC_\([0-9][0-9.]*\).*/\1/p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
 [ -n "$glibc" ] || { echo "linux-packages.sh: no C library version found in the programs" >&2; exit 1; }
