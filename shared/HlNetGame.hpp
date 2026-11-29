@@ -162,6 +162,16 @@ namespace hldata
         std::uint16_t stamp = 0;
     };
 
+    /// The radio's exchanges while a match is on: the host's account, or a
+    /// client's (only one is used). Kept apart from the match, in what its
+    /// owner gives netBegin -- on a console, memory taken only while there is
+    /// a match: 8.8 KB a DS would otherwise keep through single play.
+    struct NetLinks
+    {
+        NetHost host;
+        NetClient client;
+    };
+
     struct NetMatch
     {
         enum class Role : std::uint8_t
@@ -172,8 +182,20 @@ namespace hldata
         };
         Role role = Role::Off;
         int me = 0; ///< which player this console is
-        NetHost host;
-        NetClient client;
+        /// netBegin's: nothing until a match begins (no host or client to
+        /// speak of; asked for one then, the console stops, as at a bad
+        /// pointer -- but at once, and where).
+        NetLinks *links = nullptr;
+        NetHost &host() { return linked().host; }
+        const NetHost &host() const { return linked().host; }
+        NetClient &client() { return linked().client; }
+        const NetClient &client() const { return linked().client; }
+        NetLinks &linked() const
+        {
+            if (links == nullptr) [[unlikely]]
+                __builtin_trap();
+            return *links;
+        }
 
         char names[kNetPlayers][kNetTextBytes] = {};
         char myName[kNetTextBytes] = {};
@@ -288,7 +310,11 @@ namespace hldata
     {
         if (p == match.me)
             return match.mine;
-        return match.role == NetMatch::Role::Host ? match.host.players[p] : match.client.players[p];
+        // (No match: nobody else.)
+        static const NetPlayer nobody;
+        if (match.links == nullptr)
+            return nobody;
+        return match.role == NetMatch::Role::Host ? match.host().players[p] : match.client().players[p];
     }
     /// Whether this console has its place in the game: the host always; a
     /// client once the host has said which player it is.
@@ -306,9 +332,9 @@ namespace hldata
     {
         event.from = static_cast<std::uint8_t>(match.me);
         if (match.role == NetMatch::Role::Host)
-            match.host.out.add(event);
+            match.host().out.add(event);
         else if (match.role == NetMatch::Role::Client)
-            match.client.out.add(event);
+            match.client().out.add(event);
     }
     inline NetEvent netEvent(NetEventType type, int a = 0, int v0 = 0, int v1 = 0, int v2 = 0, int v3 = 0,
                              int v4 = 0, int v5 = 0)
@@ -351,8 +377,10 @@ namespace hldata
         std::size_t length = 0;
         while (length < static_cast<std::size_t>(kNetChatBytes - 1) && text[length] != 0)
             ++length;
-        NetOutbox &out = match.role == NetMatch::Role::Host ? match.host.out : match.client.out;
-        if (length == 0 || match.role == NetMatch::Role::Off || match.chatLog == nullptr || out.count >= NetOutbox::kMost - 32)
+        if (length == 0 || match.role == NetMatch::Role::Off || match.chatLog == nullptr)
+            return false;
+        NetOutbox &out = match.role == NetMatch::Role::Host ? match.host().out : match.client().out;
+        if (out.count >= NetOutbox::kMost - 32)
             return false;
         const int pieces = static_cast<int>((length + 11) / 12);
         for (int p = 0; p < pieces; ++p)
@@ -600,7 +628,7 @@ namespace hldata
         inline void netSayTally(NetMatch &match, int slot)
         {
             if (slot >= 0)
-                match.host.out.add(netEvent(NetEventType::NextTally, slot, match.vote.tally[slot]));
+                match.host().out.add(netEvent(NetEventType::NextTally, slot, match.vote.tally[slot]));
         }
 
         /// Who has gone since it ended: greyed where they are.
@@ -646,7 +674,7 @@ namespace hldata
             for (int p : {victim, killer})
             {
                 if (p < kNetPlayers)
-                    match.host.out.add(netEvent(NetEventType::Score, p, match.frags[p], match.deaths[p],
+                    match.host().out.add(netEvent(NetEventType::Score, p, match.frags[p], match.deaths[p],
                                                 match.teamFrags[1], match.teamFrags[2]));
             }
         }
@@ -674,7 +702,7 @@ namespace hldata
             }
             match.profiles[p].team = static_cast<std::uint8_t>(team);
             ++match.profileStamp;
-            match.host.out.add(netEvent(NetEventType::Team, p, team));
+            match.host().out.add(netEvent(NetEventType::Team, p, team));
         }
 
         /// The host: everything a console that has just come needs to know
@@ -685,17 +713,17 @@ namespace hldata
             NetEvent rules = netEvent(NetEventType::Rules, 0, match.rules.mode, match.rules.flags, match.rules.most,
                                     static_cast<int>(match.rules.mapHash & 0xFFFF), static_cast<int>(match.rules.mapHash >> 16),
                                     match.rules.frags | match.rules.minutes << 8);
-            match.host.out.add(netEvent(NetEventType::RulesMore, match.rules.demoMusic, match.rules.chatSeconds, match.rules.nextMode,
+            match.host().out.add(netEvent(NetEventType::RulesMore, match.rules.demoMusic, match.rules.chatSeconds, match.rules.nextMode,
                                         match.rules.totals ? 1 : 0, match.rules.voteSeconds, match.rules.demo, match.rules.demoLongest));
-            match.host.out.add(rules);
+            match.host().out.add(rules);
             for (int p = 0; p < kNetPlayers; ++p)
             {
                 if (!match.profiles[p].known || !netHere(match, p))
                     continue;
                 NetEvent profile = netProfileEvent(match.profiles[p]);
                 profile.from = static_cast<std::uint8_t>(p);
-                match.host.out.add(profile);
-                match.host.out.add(netEvent(NetEventType::Team, p, match.profiles[p].team));
+                match.host().out.add(profile);
+                match.host().out.add(netEvent(NetEventType::Team, p, match.profiles[p].team));
                 match.relayed[p] = 0;
             }
             // (The host's own spray: from its first piece again.)
@@ -734,7 +762,7 @@ namespace hldata
                 itemPickUp(w, player, index);
             a.states[index].active = stays;
             actorPlaceBox(a, index);
-            match.host.out.add(netEvent(NetEventType::Taken, who, index, stays ? 1 : 0));
+            match.host().out.add(netEvent(NetEventType::Taken, who, index, stays ? 1 : 0));
             if (stays)
                 return;
             for (NetMatch::Taken &slot : match.taken)
@@ -767,16 +795,16 @@ namespace hldata
                         here += p != from && match.names[p][0] != 0 && netHere(match, p) ? 1 : 0;
                     if (here > match.rules.most)
                     {
-                        match.host.out.add(netEvent(NetEventType::Bye, from, kNetRefuseFull));
+                        match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseFull));
                         break;
                     }
                     // (One it has let go, come back.)
                     bool banned = false;
                     for (const std::uint16_t token : match.banned)
-                        banned = banned || (token != 0 && token == match.host.clients[from].token);
+                        banned = banned || (token != 0 && token == match.host().clients[from].token);
                     if (banned)
                     {
-                        match.host.out.add(netEvent(NetEventType::Bye, from, kNetRefuseKicked));
+                        match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseKicked));
                         break;
                     }
                     std::memcpy(match.names[from], event.text, kNetTextBytes);
@@ -790,7 +818,7 @@ namespace hldata
                         roster.type = NetEventType::Roster;
                         roster.a = static_cast<std::uint8_t>(p);
                         std::memcpy(roster.text, match.names[p], kNetTextBytes);
-                        match.host.out.add(roster);
+                        match.host().out.add(roster);
                     }
                     netTellAll(match);
                     netNotice(match, NetEventType::Hello, from);
@@ -1081,9 +1109,9 @@ namespace hldata
     inline int netWrite(NetMatch &match, std::uint8_t *bytes)
     {
         if (match.role == NetMatch::Role::Host)
-            return netHostWrite(match.host, match.mine, bytes);
+            return netHostWrite(match.host(), match.mine, bytes);
         if (match.role == NetMatch::Role::Client)
-            return netClientWrite(match.client, match.mine, bytes);
+            return netClientWrite(match.client(), match.mine, bytes);
         return 0;
     }
     /// A frame from the air: from client `who`, if this is the host (the
@@ -1091,9 +1119,9 @@ namespace hldata
     inline void netRead(NetMatch &match, const std::uint8_t *bytes, int size, int who = 0)
     {
         if (match.role == NetMatch::Role::Host)
-            netHostRead(match.host, who, bytes, size);
+            netHostRead(match.host(), who, bytes, size);
         else if (match.role == NetMatch::Role::Client)
-            netClientRead(match.client, bytes, size);
+            netClientRead(match.client(), bytes, size);
     }
 
     // ------------------------------------------------------------ the match
@@ -1134,12 +1162,16 @@ namespace hldata
         }
     };
 
-    inline void netBegin(NetMatch &match, NetMatch::Role role, std::uint16_t token, const char *name)
+    /// A match begins, its exchanges kept in `links` (its owner's, from
+    /// now until the match is let go: renew(match) forgets them).
+    inline void netBegin(NetMatch &match, NetLinks &links, NetMatch::Role role, std::uint16_t token, const char *name)
     {
         renew(match);
+        renew(links);
+        match.links = &links;
         match.role = role;
         match.me = 0;
-        match.client.token = token != 0 ? token : 1;
+        match.client().token = token != 0 ? token : 1;
         match.mine.flags = kNetHere;
         std::strncpy(match.myName, name, kNetTextBytes - 1);
         std::strncpy(match.names[0], role == NetMatch::Role::Host ? name : "", kNetTextBytes - 1);
@@ -1338,10 +1370,10 @@ namespace hldata
         const bool again = rules.mode != match.rules.mode;
         match.rules = rules;
         match.rules.most = static_cast<std::uint8_t>(rules.most < 2 ? 2 : (rules.most > kNetPlayers ? kNetPlayers : rules.most));
-        match.host.out.add(netEvent(NetEventType::Rules, 0, match.rules.mode, match.rules.flags, match.rules.most,
+        match.host().out.add(netEvent(NetEventType::Rules, 0, match.rules.mode, match.rules.flags, match.rules.most,
                                     static_cast<int>(match.rules.mapHash & 0xFFFF), static_cast<int>(match.rules.mapHash >> 16),
                                     match.rules.frags | match.rules.minutes << 8));
-        match.host.out.add(netEvent(NetEventType::RulesMore, match.rules.demoMusic, match.rules.chatSeconds, match.rules.nextMode,
+        match.host().out.add(netEvent(NetEventType::RulesMore, match.rules.demoMusic, match.rules.chatSeconds, match.rules.nextMode,
                                     match.rules.totals ? 1 : 0, match.rules.voteSeconds, match.rules.demo, match.rules.demoLongest));
         for (int p = 0; p < kNetPlayers && again; ++p)
             match.profiles[p].team = 0;
@@ -1395,9 +1427,9 @@ namespace hldata
         /// A client: which player it is, once the host has said.
         inline void netPlace(NetMatch &match)
         {
-            if (match.role == NetMatch::Role::Client && match.me == 0 && match.client.me != 0)
+            if (match.role == NetMatch::Role::Client && match.me == 0 && match.client().me != 0)
             {
-                match.me = match.client.me;
+                match.me = match.client().me;
                 std::memcpy(match.names[match.me], match.myName, kNetTextBytes);
                 // How this console's player looks, to everyone, now that
                 // they know who it is.
@@ -1419,7 +1451,7 @@ namespace hldata
             if (!netPlaced(match))
                 return;
             const bool host = match.role == NetMatch::Role::Host;
-            const NetOutbox &out = host ? match.host.out : match.client.out;
+            const NetOutbox &out = host ? match.host().out : match.client().out;
             for (int n = 0; n < 2 && match.sprayNext < kNetSprayPieces && out.count < NetOutbox::kMost - 32; ++n)
                 netSay(match, netSprayPiece(match.myProfile, match.sprayNext++));
             if (!host)
@@ -1427,13 +1459,13 @@ namespace hldata
             for (int p = 1; p < kNetPlayers; ++p)
             {
                 const std::uint32_t pending = match.profiles[p].pieces & ~match.relayed[p];
-                for (int piece = 0; piece < kNetSprayPieces && match.host.out.count < NetOutbox::kMost - 32; ++piece)
+                for (int piece = 0; piece < kNetSprayPieces && match.host().out.count < NetOutbox::kMost - 32; ++piece)
                 {
                     if (!(pending & (1u << piece)))
                         continue;
                     NetEvent e = netSprayPiece(match.profiles[p], piece);
                     e.from = static_cast<std::uint8_t>(p);
-                    match.host.out.add(e);
+                    match.host().out.add(e);
                     match.relayed[p] |= 1u << piece;
                 }
             }
@@ -1448,7 +1480,7 @@ namespace hldata
             {
                 for (int c = 1; c < kNetPlayers; ++c)
                 {
-                    while (match.host.clients[c].here && match.host.clients[c].in.take(event))
+                    while (match.host().clients[c].here && match.host().clients[c].in.take(event))
                     {
                         detail::netApply(match, w, player, event);
                         // What the other clients need of it, passed on.
@@ -1464,7 +1496,7 @@ namespace hldata
                         case NetEventType::Profile:
                         case NetEventType::Spray:
                         case NetEventType::Chat:
-                            match.host.out.add(event);
+                            match.host().out.add(event);
                             break;
                         default:
                             break;
@@ -1474,7 +1506,7 @@ namespace hldata
             }
             else
             {
-                while (match.client.in.take(event))
+                while (match.client().in.take(event))
                     detail::netApply(match, w, player, event);
             }
         }
@@ -1506,7 +1538,7 @@ namespace hldata
         match.endDraw = static_cast<std::uint16_t>((match.seed * 2654435761u + static_cast<std::uint32_t>(match.playedMs)) >> 16);
         detail::netFinalTake(match);
         match.over = true;
-        match.host.out.add(netEvent(NetEventType::End, 0, 0, static_cast<std::int16_t>(match.endDraw)));
+        match.host().out.add(netEvent(NetEventType::End, 0, 0, static_cast<std::int16_t>(match.endDraw)));
         detail::netNotice(match, NetEventType::End, 0);
     }
 
@@ -1844,7 +1876,7 @@ namespace hldata
                 continue;
             a.states[slot.actor].active = true;
             actorPlaceBox(a, slot.actor);
-            match.host.out.add(netEvent(NetEventType::Back, 0, slot.actor));
+            match.host().out.add(netEvent(NetEventType::Back, 0, slot.actor));
             slot.actor = -1;
         }
         if (!match.over)

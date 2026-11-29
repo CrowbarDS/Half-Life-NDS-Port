@@ -20,6 +20,14 @@
 using namespace hldata;
 using namespace hldstest;
 
+// (A match's exchanges, which the console keeps only while there is a match:
+// here each match its own, kept as long as the tests run.)
+static hldata::NetLinks &testLinks()
+{
+    static std::deque<hldata::NetLinks> kept;
+    return kept.emplace_back();
+}
+
 namespace
 {
     std::uint32_t g_seed = 2024;
@@ -715,7 +723,7 @@ namespace
         for (std::uint32_t m = 0; m < v.modelRefCount; ++m)
             if (std::strcmp(v.modelRefs[m].name, "player") == 0)
                 model = static_cast<int>(m);
-        netBegin(*c->match, role, static_cast<std::uint16_t>(500 + me), name);
+        netBegin(*c->match, testLinks(), role, static_cast<std::uint16_t>(500 + me), name);
         c->model = model;
         if (role == NetMatch::Role::Host)
             netStart(*c->match, c->game->logic, c->game->player, static_cast<int>(v.actorCount), model, c->spawns.data(),
@@ -802,10 +810,10 @@ namespace
         for (int n = 0; n < 3; ++n)
         {
             m[n] = std::make_unique<NetMatch>();
-            netBegin(*m[n], n == 0 ? NetMatch::Role::Host : NetMatch::Role::Client, static_cast<std::uint16_t>(40 + n),
+            netBegin(*m[n], testLinks(), n == 0 ? NetMatch::Role::Host : NetMatch::Role::Client, static_cast<std::uint16_t>(40 + n),
                      kNames[n]);
             if (n > 0)
-                netHostJoin(m[0]->host, n);
+                netHostJoin(m[0]->host(), n);
         }
         auto run = [&](int ticks)
         {
@@ -951,7 +959,7 @@ namespace
             m[n] = std::make_unique<NetMatch>();
             char name[kNetTextBytes];
             std::snprintf(name, sizeof(name), "P%d", n);
-            netBegin(*m[n], n == 0 ? NetMatch::Role::Host : NetMatch::Role::Client, static_cast<std::uint16_t>(70 + n),
+            netBegin(*m[n], testLinks(), n == 0 ? NetMatch::Role::Host : NetMatch::Role::Client, static_cast<std::uint16_t>(70 + n),
                      name);
             // (What is said kept, as a DSi keeps it: after netBegin, which
             // begins the match afresh.)
@@ -964,7 +972,7 @@ namespace
             profile.sprayColour = static_cast<std::uint8_t>(n % 9);
             netSetProfile(*m[n], profile, sprays[n]);
             if (n > 0)
-                netHostJoin(m[0]->host, n);
+                netHostJoin(m[0]->host(), n);
             count = n + 1 > count ? n + 1 : count;
         }
         void run(int ticks)
@@ -1027,9 +1035,9 @@ namespace
             for (int p = 0; p < kNetPlayers; ++p)
                 late = late && lobby.knows(n, p);
         check(late, "two more come late: they have everyone's, and everyone theirs -- eight");
-        bool lost = lobby.m[0]->host.out.lost == 0;
+        bool lost = lobby.m[0]->host().out.lost == 0;
         for (int n = 1; n < kNetPlayers; ++n)
-            lost = lost && lobby.m[n]->client.out.lost == 0;
+            lost = lost && lobby.m[n]->client().out.lost == 0;
         check(lost, "... and nothing was dropped for want of room, the sprays and all");
 
         // The teams: the host's word, the same on every console, no more
@@ -1103,7 +1111,7 @@ namespace
         check(!netSayChat(*lobby.m[1], ""), "nothing is not said");
         {
             NetMatch keepsNone;
-            netBegin(keepsNone, NetMatch::Role::Client, 99, "DS");
+            netBegin(keepsNone, testLinks(), NetMatch::Role::Client, 99, "DS");
             check(!netSayChat(keepsNone, "hi"), "a console that keeps no chat (a DS) says none");
         }
         const char *cut = "this is far too long to be said whole, so the end of it goes: GONE";
@@ -1166,11 +1174,11 @@ namespace
     void testTeamScore()
     {
         NetMatch match;
-        netBegin(match, NetMatch::Role::Host, 0, "Host");
+        netBegin(match, testLinks(), NetMatch::Role::Host, 0, "Host");
         for (int c = 1; c < 4; ++c)
         {
-            netHostJoin(match.host, c);
-            match.host.players[c].flags = kNetHere;
+            netHostJoin(match.host(), c);
+            match.host().players[c].flags = kNetHere;
         }
         match.rules.mode = kNetModeTeamplay;
         const int teams[4] = {1, 2, 1, 2};
@@ -1197,9 +1205,9 @@ namespace
     void testMatchEnd()
     {
         NetMatch match;
-        netBegin(match, NetMatch::Role::Host, 0, "Host");
-        netHostJoin(match.host, 1);
-        match.host.players[1].flags = kNetHere;
+        netBegin(match, testLinks(), NetMatch::Role::Host, 0, "Host");
+        netHostJoin(match.host(), 1);
+        match.host().players[1].flags = kNetHere;
         match.playing = true;
 
         // The last minute: said once, and not for a limit of one minute.
@@ -1233,19 +1241,19 @@ namespace
         // The end: once, to everyone, and the scores stay as they were.
         hldata::detail::netScore(match, 1, 0);
         check(match.frags[0] == 1 && match.deaths[1] == 1, "a kill counts before the end");
-        const int before = match.host.out.count;
+        const int before = match.host().out.count;
         netEndMatch(match);
-        check(match.over && match.host.out.count == before + 1, "END MATCH: over, and told to everyone");
+        check(match.over && match.host().out.count == before + 1, "END MATCH: over, and told to everyone");
         netEndMatch(match);
-        check(match.host.out.count == before + 1, "... once");
+        check(match.host().out.count == before + 1, "... once");
         hldata::detail::netScore(match, 1, 0);
         hldata::detail::netScore(match, 0, 0);
-        check(match.frags[0] == 1 && match.deaths[1] == 1 && match.deaths[0] == 0 && match.host.out.count == before + 1,
+        check(match.frags[0] == 1 && match.deaths[1] == 1 && match.deaths[0] == 0 && match.host().out.count == before + 1,
               "a death after the end changes nothing");
         check(!netLastMinute(match), "no warning once it is over");
 
         NetMatch client;
-        netBegin(client, NetMatch::Role::Client, 7, "Client");
+        netBegin(client, testLinks(), NetMatch::Role::Client, 7, "Client");
         client.playing = true;
         netEndMatch(client);
         check(!client.over, "only the host ends a match");
@@ -1277,11 +1285,11 @@ namespace
     void testFinalScores()
     {
         NetMatch match;
-        netBegin(match, NetMatch::Role::Host, 0, "Host");
+        netBegin(match, testLinks(), NetMatch::Role::Host, 0, "Host");
         for (int c = 1; c < 4; ++c)
         {
-            netHostJoin(match.host, c);
-            match.host.players[c].flags = kNetHere;
+            netHostJoin(match.host(), c);
+            match.host().players[c].flags = kNetHere;
         }
         const char *const names[4] = {"Ann", "Bob", "Cid", "Dee"};
         for (int p = 0; p < 4; ++p)
@@ -1314,7 +1322,7 @@ namespace
 
         // Who leaves stays, grey; the rest as they were.
         const std::uint16_t stamp = final.stamp;
-        match.host.players[1].flags = 0;
+        match.host().players[1].flags = 0;
         match.names[1][0] = 0;
         match.frags[1] = 0;
         hldata::detail::netFinalWatch(match);
@@ -1322,15 +1330,15 @@ namespace
                   final.stamp != stamp && !final.rows[2].gone,
               "who leaves stays on the scores, greyed");
         // Who comes later is not on them.
-        match.host.players[4].flags = kNetHere;
+        match.host().players[4].flags = kNetHere;
         hldata::detail::netFinalWatch(match);
         check(final.count == 4, "... who comes later is not on them");
 
         // A draw.
         NetMatch level;
-        netBegin(level, NetMatch::Role::Host, 0, "Host");
-        netHostJoin(level.host, 1);
-        level.host.players[1].flags = kNetHere;
+        netBegin(level, testLinks(), NetMatch::Role::Host, 0, "Host");
+        netHostJoin(level.host(), 1);
+        level.host().players[1].flags = kNetHere;
         level.playing = true;
         netEndMatch(level);
         netFinalTitle(level, line, sizeof(line));
@@ -1340,9 +1348,9 @@ namespace
 
         // Teams.
         NetMatch teams;
-        netBegin(teams, NetMatch::Role::Host, 0, "Host");
-        netHostJoin(teams.host, 1);
-        teams.host.players[1].flags = kNetHere;
+        netBegin(teams, testLinks(), NetMatch::Role::Host, 0, "Host");
+        netHostJoin(teams.host(), 1);
+        teams.host().players[1].flags = kNetHere;
         teams.playing = true;
         teams.rules.mode = kNetModeTeamplay;
         teams.profiles[0].team = 1;
@@ -1373,7 +1381,7 @@ namespace
                 return;
             }
             if (n > 0)
-                netHostJoin(room.c[0]->match->host, n);
+                netHostJoin(room.c[0]->match->host(), n);
         }
         check(room.c[0]->spawns.size() >= 4 && room.c[0]->model >= 0,
               "crossfire has its places to come in at, and the players' model");
@@ -1604,7 +1612,7 @@ namespace
 
         // ---- someone leaves
         bob.gone = true;
-        netHostLeave(host.match->host, 2);
+        netHostLeave(host.match->host(), 2);
         room.run(60);
         check(!host.other(2).active && !anna.other(2).active && !host.g().actorBoxes[host.match->firstActor + 2].active,
               "Bob leaves: he is gone from the others' maps");
@@ -1612,7 +1620,7 @@ namespace
         monsterHurt(host.g().logic, host.match->firstActor + 1, 20, true, kHitBody);
         room.run(40);
         check(anna.player().health < health, "... and the match goes on between those who stay");
-        check(host.match->host.out.lost == 0 && anna.match->client.out.lost == 0, "nothing was ever dropped for want of room");
+        check(host.match->host().out.lost == 0 && anna.match->client().out.lost == 0, "nothing was ever dropped for want of room");
 
         // ---- the end
         host.match->fragLimit = 1; // (Anna has one already)
@@ -1651,7 +1659,7 @@ namespace
                 netSetRules(*room.c[0]->match, rules);
             }
             else
-                netHostJoin(room.c[0]->match->host, n);
+                netHostJoin(room.c[0]->match->host(), n);
         }
         room.run(150); // (the lobby: everyone, their profiles, the teams)
         room.startAll();
@@ -1757,7 +1765,7 @@ namespace
             missed = !netSpray(*host.match, host.g().logic, host.player(), eye, forward);
         }
         check(!tested || missed, "nothing is sprayed on the air");
-        check(host.match->host.out.lost == 0, "nothing was dropped for want of room");
+        check(host.match->host().out.lost == 0, "nothing was dropped for want of room");
     }
 
     /// Six on crossfire, the host's frames every other tick: they still see
@@ -1778,7 +1786,7 @@ namespace
                 return;
             }
             if (n > 0)
-                netHostJoin(room.c[0]->match->host, n);
+                netHostJoin(room.c[0]->match->host(), n);
         }
         room.run(150);
         bool seen = true;

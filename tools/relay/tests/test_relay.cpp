@@ -503,6 +503,7 @@ namespace
         bool haveCookie = false, entered = false;
         Link up, down;
         std::unique_ptr<NetMatch> match;
+        NetLinks links; ///< (its match's exchanges)
         std::uint32_t room = 0;
         int slot = -1;
         unsigned clients = 0;
@@ -526,7 +527,7 @@ namespace
             c->match = std::make_unique<NetMatch>();
             char name[kNetTextBytes];
             std::snprintf(name, sizeof(name), "P%d", c->n);
-            netBegin(*c->match, host ? NetMatch::Role::Host : NetMatch::Role::Client,
+            netBegin(*c->match, c->links, host ? NetMatch::Role::Host : NetMatch::Role::Client,
                      static_cast<std::uint16_t>(70 + c->n), name);
             for (int i = 0; i < kNetSprayBytes; ++i)
                 c->spray[i] = static_cast<std::uint8_t>(rnd());
@@ -639,7 +640,7 @@ namespace
                             const unsigned now = static_cast<unsigned>(relaySmallRead(datagram.data(), size));
                             for (int k = 1; k < kNetPlayers; ++k)
                                 if ((now & (1u << k)) && !(me.clients & (1u << k)))
-                                    netHostJoin(me.match->host, k);
+                                    netHostJoin(me.match->host(), k);
                             me.clients = now;
                         }
                         else if (head.kind == RelayKind::Data)

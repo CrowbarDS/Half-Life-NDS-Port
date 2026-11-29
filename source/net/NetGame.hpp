@@ -352,6 +352,9 @@ namespace hlrt
     private:
         Phase phase_ = Phase::Off;
         hldata::NetMatch match_;
+        hldata::NetLinks *links_ = nullptr; ///< match_'s exchanges, while there is a match
+        bool takeLinks();
+        void dropLinks();
         std::vector<std::string> maps_;
         std::vector<hldata::NetMapInfo> mapInfo_;
         std::string lobbyMap_; ///< (a client: the host's map, as its beacon said when it was joined)

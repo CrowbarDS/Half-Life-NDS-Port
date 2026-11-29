@@ -239,12 +239,42 @@ namespace hlrt
             netAskTeam(match_, team);
     }
 
+#ifdef HLDS_CHILD
+    namespace
+    {
+        // (Sent the game, it plays nothing but matches: kept where they were,
+        // in its program, as the guest's allowance has them.)
+        hldata::NetLinks childLinks;
+    } // namespace
+#endif
+
+    bool NetGame::takeLinks()
+    {
+        // (A match's exchanges: memory taken when one begins -- in the front
+        // end, before any map -- and given back when it is let go.)
+#ifdef HLDS_CHILD
+        links_ = &childLinks;
+#else
+        if (links_ == nullptr)
+            links_ = new (std::nothrow) hldata::NetLinks;
+#endif
+        return links_ != nullptr;
+    }
+
+    void NetGame::dropLinks()
+    {
+#ifndef HLDS_CHILD
+        delete links_;
+#endif
+        links_ = nullptr;
+    }
+
     int NetGame::bars(int p) const
     {
         if (p < 0 || p >= kNetPlayers || !on())
             return -1;
         if (isHost())
-            return p == 0 ? 4 : netShareBars(netLinkShare(match_.host, p));
+            return p == 0 ? 4 : netShareBars(netLinkShare(match_.host(), p));
         return p == 0 ? netBars(netlink::strength()) : -1;
     }
 
@@ -368,7 +398,12 @@ namespace hlrt
         sound.holdPipeline(false);
         if (!up)
             return false;
-        netBegin(match_, NetMatch::Role::Host, 0, name);
+        if (!takeLinks())
+        {
+            netlink::powerDown();
+            return false;
+        }
+        netBegin(match_, *links_, NetMatch::Role::Host, 0, name);
 #ifndef HLDS_CHILD
         airEnd();
         guests_ = 0;
@@ -394,6 +429,7 @@ namespace hlrt
         if (!up)
             return false;
         hldata::renew(match_);
+        dropLinks();
         phase_ = Phase::Scanning;
         ended_ = "";
         startPending_ = false;
@@ -1839,7 +1875,12 @@ namespace hlrt
 #endif
         if (phase_ != Phase::Scanning || !netlink::join(index))
             return false;
-        netBegin(match_, NetMatch::Role::Client, tokenOfThisConsole(), name);
+        if (!takeLinks())
+        {
+            netlink::powerDown();
+            return false;
+        }
+        netBegin(match_, *links_, NetMatch::Role::Client, tokenOfThisConsole(), name);
         sayProfile();
         profilesSeen_ = 0;
         phase_ = Phase::Joining;
@@ -1866,7 +1907,9 @@ namespace hlrt
         {
             char name[kNetTextBytes];
             std::snprintf(name, sizeof(name), "%s", settings.playerName());
-            netBegin(match_, NetMatch::Role::Client, tokenOfThisConsole(), name);
+            if (!takeLinks())
+                return false;
+            netBegin(match_, *links_, NetMatch::Role::Client, tokenOfThisConsole(), name);
             sayProfile();
             profilesSeen_ = 0;
         }
@@ -1898,6 +1941,7 @@ namespace hlrt
         // (A vote left part-way: its pictures and the screen's tint go.)
         voteLetGo();
         hldata::renew(match_);
+        dropLinks();
         phase_ = Phase::Off;
         startPending_ = false;
         starting_ = goAsked_ = cancelled_ = false;
@@ -1945,10 +1989,10 @@ namespace hlrt
         for (int c = 1; c < kNetPlayers; ++c)
         {
             const bool in = counting && ((ready_ >> c) & 1) && netHere(match_, c);
-            if (idle_[c].step(match_.host.players[c], in, now, most) && kickAt_[c] == 0)
+            if (idle_[c].step(match_.host().players[c], in, now, most) && kickAt_[c] == 0)
             {
                 // (As a late one: not banned -- it may come back.)
-                match_.host.out.add(netEvent(NetEventType::Bye, c, kNetRefuseIdle));
+                match_.host().out.add(netEvent(NetEventType::Bye, c, kNetRefuseIdle));
                 kickAt_[c] = now + 60;
             }
         }
@@ -1959,7 +2003,7 @@ namespace hlrt
     {
         if (!isHost() || p < 1 || p >= kNetPlayers || !netHere(match_, p) || kickAt_[p] != 0)
             return;
-        match_.host.out.add(netEvent(NetEventType::Bye, p, kNetRefuseLate));
+        match_.host().out.add(netEvent(NetEventType::Bye, p, kNetRefuseLate));
         kickAt_[p] = Global::vblanks() + 60;
     }
 
@@ -1971,11 +2015,11 @@ namespace hlrt
         {
             if (token == 0)
             {
-                token = match_.host.clients[p].token;
+                token = match_.host().clients[p].token;
                 break;
             }
         }
-        match_.host.out.add(netEvent(NetEventType::Bye, p, kNetRefuseKicked));
+        match_.host().out.add(netEvent(NetEventType::Bye, p, kNetRefuseKicked));
         // (A second for it to hear why, then the link.)
         kickAt_[p] = Global::vblanks() + 60;
     }
@@ -2018,7 +2062,7 @@ namespace hlrt
     {
         if (!isHost())
             return;
-        match_.host.out.add(netEvent(NetEventType::Bye, 0, kNetByeBackSoon));
+        match_.host().out.add(netEvent(NetEventType::Bye, 0, kNetByeBackSoon));
         for (int n = 0; n < 30; ++n)
         {
             send();
@@ -2044,6 +2088,7 @@ namespace hlrt
         effectDraw.dropSprays();
         voteLetGo();
         hldata::renew(match_);
+        dropLinks();
         phase_ = Phase::Off;
         startPending_ = false;
         starting_ = goAsked_ = cancelled_ = false;
@@ -2641,7 +2686,7 @@ namespace hlrt
                 const unsigned bit = 1u << c;
                 if ((now & bit) && !(clientsWere_ & bit))
                 {
-                    netHostJoin(match_.host, c);
+                    netHostJoin(match_.host(), c);
 #ifndef HLDS_CHILD
                     mapHave_[c] = kMapUnheard;
                     mapHeardAt_[c] = Global::vblanks();
@@ -2656,12 +2701,12 @@ namespace hlrt
 #endif
                     rooms_[c] = 0;
                     tiers_[c] = 0;
-                    netHostLeave(match_.host, c);
+                    netHostLeave(match_.host(), c);
                     match_.names[c][0] = 0;
                     NetEvent gone;
                     gone.type = NetEventType::Roster;
                     gone.a = static_cast<std::uint8_t>(c);
-                    match_.host.out.add(gone);
+                    match_.host().out.add(gone);
                     if (match_.noticeCount < NetMatch::kMostNotices)
                     {
                         match_.notices[match_.noticeCount].type = NetEventType::Bye;
@@ -2933,7 +2978,7 @@ namespace hlrt
                 // A demo: for a console in DSi mode alone, and told why not.
                 if (match_.rules.demo != 0 && tiers_[event.from] == 0)
                 {
-                    match_.host.out.add(netEvent(NetEventType::Bye, event.from, kNetRefuseNoRoom));
+                    match_.host().out.add(netEvent(NetEventType::Bye, event.from, kNetRefuseNoRoom));
                     kickAt_[event.from] = Global::vblanks() + 60;
                 }
 #endif
@@ -3401,7 +3446,7 @@ namespace hlrt
         std::FILE *file = std::fopen(demoFilePath(c, kDemoFileAuto).c_str(), "rb");
         if (file != nullptr)
             std::fclose(file);
-        match_.host.out.add(netEvent(NetEventType::DemoHave, c, file != nullptr ? 1 : 0));
+        match_.host().out.add(netEvent(NetEventType::DemoHave, c, file != nullptr ? 1 : 0));
     }
 
     HL_OVL_GATED void NetGame::demoUpHeard(int from, const std::uint8_t *bytes, int size)
@@ -3509,7 +3554,7 @@ namespace hlrt
             }
             if (demoFamilyLength_[f] == 0)
                 return;
-            demoTokens_[c] = match_.host.clients[c].token;
+            demoTokens_[c] = match_.host().clients[c].token;
             if (from == 0xFFFFFFFFu)
             {
                 demoServer_.lost(demoTokens_[c]);
@@ -3532,7 +3577,7 @@ namespace hlrt
                     return;
                 if (track.crc == 0)
                     track.crc = demoStreamCrc(demoTrackPath(track.track), std::string());
-                demoTokens_[c] = match_.host.clients[c].token;
+                demoTokens_[c] = match_.host().clients[c].token;
                 if (from == 0xFFFFFFFFu)
                 {
                     demoServer_.lost(demoTokens_[c]);
@@ -3555,7 +3600,7 @@ namespace hlrt
                 const std::string air = std::string("air/") + maps[m];
                 demoCrc_[m] = demoStreamCrc(global.dataPath(air + ".dsi.hgs"), global.dataPath(air + ".dsi.bank"));
             }
-            demoTokens_[c] = match_.host.clients[c].token;
+            demoTokens_[c] = match_.host().clients[c].token;
             // (What it is playing: whose textures it will ask for. All of it
             // held already: that is all it says.)
             if (event.a != 0)
@@ -4210,6 +4255,6 @@ namespace hlrt
         std::snprintf(line, static_cast<std::size_t>(room), "net%d me%d o%lu i%lu x%u q%d",
                       static_cast<int>(phase_), match_.me, static_cast<unsigned long>(sent_),
                       static_cast<unsigned long>(heard_), netlink::dropped(),
-                      isHost() ? match_.host.out.count : match_.client.out.count);
+                      match_.links == nullptr ? 0 : (isHost() ? match_.host().out.count : match_.client().out.count));
     }
 } // namespace hlrt
