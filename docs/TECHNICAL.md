@@ -1102,7 +1102,8 @@ Milestone 11, "levels of detail".
   health, while the machine has any); `env_funnel`.
 - The picture is the player's to tune: OPTIONS > GRAPHICS in the pause
   menu (`shared/HlFog.hpp` has what each choice stands for).
-  - **Fog**: *off*, *when needed* (only while a view too heavy to draw
+  - **Fog**: *off* (none at all: where a view is cut, its edge shows),
+    *when needed* (only while a view too heavy to draw
     is being cut short -- what the fog was always for; in a heavy map,
     one whose worst view is over a pass's budget, it is always on,
     for most of its views are cut) or *always* (a steady distance fog).
@@ -2557,9 +2558,9 @@ wait for the pressure to go first: on c1a2 the pressure never relaxes,
 and the ladder sat at its top with nothing cut.) Steps that change nothing (no DSi light, no lamp lit)
 are passed over.
 
-**A cut is always fogged.** With the fog off (the default) or at nothing,
-a cut still brings in the cut's own fog, as solid at its end as the
-default (`kFogCutStrength`), and the fog is otherwise none; a cut nearer
+**A cut is fogged while there is fog.** With the fog off (the default) or
+at nothing there is no fog at all, cut or not: the player said so, and the
+edge of a cut shows. With it there when needed, or always: a cut nearer
 than 512 units is fogged from 448 out (nearer, the screen is all fog); a
 brush entity left out for room, or cut short by it partway through its
 own surfaces, brings it in from the nearest one so;

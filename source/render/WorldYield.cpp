@@ -40,7 +40,7 @@ namespace hlrt
         // (As the player has it: none; only where a view is cut; or always
         // there, at their distance -- and nearer for a cut. For heavy maps,
         // the middle one is the last: most views are cut, and fog that comes
-        // and goes with the cut would pump. And a cut always: HlFog.hpp.)
+        // and goes with the cut would pump. HlFog.hpp.)
         const GraphicsSettings &say = settings.graphics;
         const bool heavy =
             level.loaded() && levelIsHeavy(level.view.header->worstPolygons, level.view.header->worstVertices);
@@ -59,9 +59,8 @@ namespace hlrt
         }
         else
         {
-            // (Switched off, the player's own: gone at once. A cut's goes out
-            // slowly as any.)
-            if ((say.fog == kFogOff || say.fogStrength == 0) && !fogCut_)
+            // (Switched off: gone at once, a cut's too.)
+            if (say.fog == kFogOff || say.fogStrength == 0)
                 fogEnd_ = kNoFog;
             if (want < fogEnd_ && cut)
                 fogEnd_ = want;

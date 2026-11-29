@@ -106,9 +106,6 @@ namespace hldata
     /// its colour (a thing near and costly, cut first, used to bring it to a
     /// few steps from the eye). What is cut nearer still shows a little.
     inline constexpr int kFogCutNearest = 512;
-    /// How solid the fog over a cut is at its end when the player has the
-    /// fog off, or at nothing: the default (a cut is always fogged).
-    inline constexpr int kFogCutStrength = 7;
 
     /// Where the fog that hides a cut is at its most, for a view cut off
     /// `cut` units away: from seven eighths of the way there to all of it,
@@ -129,7 +126,7 @@ namespace hldata
     {
         int end = kFogNone;
         bool hidesEdge = false;
-        int strength = 0; ///< how solid at its end (fogTable): the player's, or kFogCutStrength
+        int strength = 0; ///< how solid at its end (fogTable): the player's
         bool fromCut = false; ///< its end is where the view is cut
     };
     /// As the player has it: none; only where it hides an edge; or always,
@@ -139,24 +136,14 @@ namespace hldata
     /// seen to (`mapFar`), or a map seen no farther than it is drawn: whole
     /// by then, so that where it ends is never seen. A `heavy` map has it
     /// always: most of its views are cut, and fog that came and went with
-    /// the cut would pump. A cut is fogged whatever the player has: with the
-    /// fog off (or at nothing), there is no other fog, and the cut's is as
-    /// solid as kFogCutStrength -- the end of a view is never an edge.
+    /// the cut would pump. With the fog off (or at nothing) there is none at
+    /// all, cut or not: the player said so, and the edge of a cut shows.
     inline constexpr FogWant fogWanted(const GraphicsSettings &say, bool heavy, int mapFar, bool cut, int cutDistance)
     {
         FogWant want;
         want.strength = say.fogStrength;
         if (say.fog == kFogOff || say.fogStrength == 0)
-        {
-            if (cut)
-            {
-                want.end = fogCutEnd(cutDistance, say.fogDistance);
-                want.hidesEdge = true;
-                want.strength = kFogCutStrength;
-                want.fromCut = true;
-            }
             return want;
-        }
         if (say.fog == kFogAlways || heavy)
             want.end = fogAlwaysEnd(say.fogDistance, say.drawDistance, mapFar);
         const int far = drawDistanceFor(say.drawDistance, mapFar);

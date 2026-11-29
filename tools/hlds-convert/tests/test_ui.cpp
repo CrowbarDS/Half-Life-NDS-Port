@@ -1511,13 +1511,11 @@ namespace
             say.fog = kFogOff;
             check(fogWanted(say, true, 2048, false, 0).end == kFogNone, "off: none on a view not cut");
             const FogWant offCut = fogWanted(say, true, 2048, true, 1600);
-            check(offCut.end == fogCutEnd(1600, say.fogDistance) && offCut.hidesEdge && offCut.fromCut &&
-                      offCut.strength == kFogCutStrength,
-                  "... but a cut is fogged even so, as solid as the default");
-            // Every way the player may have it, every cut: the fog is whole
+            check(offCut.end == kFogNone && !offCut.hidesEdge && !offCut.fromCut, "... nor on one cut: off is off");
+            // Every way the player may have fog, every cut: the fog is whole
             // no farther than the cut, and solid there -- no cut is ever an
-            // edge seen without fog.
-            bool covered = true;
+            // edge seen without fog. With it off (or at nothing), none.
+            bool covered = true, none = true;
             for (int fog = 0; fog < kFogTypes; ++fog)
                 for (int strength = 0; strength <= kGraphicsMost; ++strength)
                     for (int distance = 0; distance <= kGraphicsMost; ++distance)
@@ -1532,10 +1530,14 @@ namespace
                                     any.drawDistance = static_cast<std::uint8_t>(draw);
                                     const FogWant w = fogWanted(any, heavy != 0, 8192, true, cutAt);
                                     const int nearest = kFogCutNearest * 7 / 8;
-                                    covered = covered && w.end <= (cutAt > nearest ? cutAt : nearest) && w.hidesEdge &&
-                                              w.strength > 0;
+                                    if (fog == kFogOff || strength == 0)
+                                        none = none && w.end == kFogNone && !w.hidesEdge;
+                                    else
+                                        covered = covered && w.end <= (cutAt > nearest ? cutAt : nearest) &&
+                                                  w.hidesEdge && w.strength > 0;
                                 }
-            check(covered, "every mode, strength, distance and cut: the fog is whole by the cut, solid there");
+            check(covered, "every mode with fog, strength, distance and cut: the fog is whole by the cut, solid there");
+            check(none, "... and with the fog off or at nothing, no fog over any cut");
         }
         check(fogAlwaysEnd(0, 0) == 768 && fogAlwaysEnd(10, 0) == 6144 && fogAlwaysEnd(5, 0) > 3000 &&
                   fogAlwaysEnd(10, 2) == drawDistanceUnits(2) && fogAlwaysEnd(0, 2) == 768,
