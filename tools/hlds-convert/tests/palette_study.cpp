@@ -9,16 +9,19 @@
 // staged file's hash. Then it is encoded at that cap times 1, 1.5, 2, 3 and
 // 4, and with no cap at all, and each result is compared with the picture.
 //
-//   uniform  the largest factor whose pool fits the budget, for every texture
-//   greedy   texture by texture, the step buying the most error per byte of
-//            pool, the pool built again exactly after each step
+//   uniform     every cap times one factor
+//   rebalanced  today's palette bytes shared out again: every texture from
+//               half its cap, then the step buying the most error per byte,
+//               error weighed by texels or by the area the texture is drawn
+//               on, with and without the console's 512-colour limit
 //
 // usage: palette_study <game folder> <map> <stage data folder> <out folder> <budget bytes> [threads]
 //
 // The budget is what the world textures' pool may take of palette memory:
 // the report's room less today's sky and skins (pack --palette-csv:
 // room - sky_today - skin_today). Out: summary.txt, and crops/ of the four
-// textures gaining most (picture | today | after, four times as large).
+// textures gaining and the four losing most (picture | today | after, four
+// times as large), weighed by texels with no limit and by area within 512.
 // The crops are made from the game's own textures: never put them in the
 // repository.
 
@@ -36,9 +39,11 @@
 #include "HlLevelReader.hpp"
 #include "HlTexture.hpp"
 #include "hlds/AtomicWrite.hpp"
+#include "hlds/BrushInfo.hpp"
 #include "hlds/BspFile.hpp"
 #include "hlds/EntityParser.hpp"
 #include "hlds/PaletteStudy.hpp"
+#include "hlds/TextureBudget.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/TextureEncoder.hpp"
 #include "hlds/TextureImage.hpp"
@@ -71,6 +76,8 @@ namespace
         int todayColours = 0;
         int cap = 0; ///< found from the staged file's hash; 0 if not found
         bool sameAsStage = false; ///< the cap's encoding is the staged file
+        double area = 0; ///< square units of the map's faces wearing it
+        std::string lump; ///< its name in the map
         RgbaImage picture;
         Level levels[kLevels];
     };
@@ -126,14 +133,6 @@ namespace
         if (!buildPalettePool(all, PoolMode::Palettes, pool, error))
             return static_cast<std::size_t>(-1);
         return pool.palette.size();
-    }
-
-    double totalError(const std::vector<Texture> &textures, const std::vector<int> &level)
-    {
-        double sum = 0;
-        for (std::size_t t = 0; t < textures.size(); ++t)
-            sum += textures[t].levels[level[t]].error;
-        return sum;
     }
 
     /// Four times as large, nearest, into `out` at (ox, oy).
@@ -241,6 +240,7 @@ int main(int argc, char **argv)
         }
         Texture t;
         t.name = fileName;
+        t.lump = refName;
         t.width = ref.width;
         t.height = ref.height;
         t.streamed = (ref.flags & hldata::kTextureStreamed) != 0;
@@ -315,13 +315,45 @@ int main(int argc, char **argv)
         same += t.sameAsStage ? 1 : 0;
     }
 
-    double samples = 0;
+    // What each texture's error counts for: its texels (every texel alike),
+    // or the area of the map's faces it is drawn on (what is seen).
+    {
+        const TextureNeeds needs = textureNeeds(bsp, analyseBrushes(bsp, entities), findHiddenTextures(bsp, wads));
+        for (Texture &t : textures)
+            for (std::size_t i = 0; i < bsp.textures.size() && i < needs.opaqueArea.size(); ++i)
+                if (bsp.textures[i].name == t.lump)
+                    t.area += needs.opaqueArea[i];
+    }
+    double allArea = 0;
     for (const Texture &t : textures)
-        samples += 3.0 * t.width * t.height;
-    std::vector<int> today(textures.size(), kToday);
-    const std::size_t todayPool = poolBytes(textures, today);
+        allArea += t.area;
+    auto mse = [](const Texture &t, int l) { return t.levels[l].error / (3.0 * t.width * t.height); };
+    auto texelWeight = [](const Texture &t) { return 3.0 * t.width * t.height; };
+    auto areaWeight = [&](const Texture &t) { return std::max(t.area, 1e-6 * allArea); };
+    auto weightedPsnr = [&](const std::vector<int> &at, bool byArea)
+    {
+        double sum = 0, weights = 0;
+        for (std::size_t t = 0; t < textures.size(); ++t)
+        {
+            const double w = byArea ? areaWeight(textures[t]) : texelWeight(textures[t]);
+            sum += w * mse(textures[t], at[t]);
+            weights += w;
+        }
+        return psnr(sum / weights, 1.0);
+    };
+    auto texturePsnr = [&](const Texture &t, int l) { return psnr(mse(t, l), 1.0); };
+    // What the console gives the palettes: each rounded to 4 (the pool
+    // saves nothing worth having: pack --palettes).
+    auto paletteSum = [&](const std::vector<int> &at)
+    {
+        std::size_t sum = 0;
+        for (std::size_t t = 0; t < textures.size(); ++t)
+            sum += (textures[t].levels[at[t]].texture.palette.size() + 3) & ~static_cast<std::size_t>(3);
+        return sum;
+    };
+    const std::vector<int> today(textures.size(), kToday);
+    const std::size_t todaySum = paletteSum(today), todayPool = poolBytes(textures, today);
 
-    // Uniform: the largest factor that fits.
     std::FILE *summary = std::fopen((out / "summary.txt").string().c_str(), "w");
     auto both = [&](const char *format, auto... values)
     {
@@ -329,46 +361,52 @@ int main(int argc, char **argv)
         if (summary != nullptr)
             std::fprintf(summary, format, values...);
     };
-    both("%s: %zu textures, %d encoded at their cap exactly as staged; budget %zu bytes\n", map.c_str(),
-         textures.size(), same, budget);
-    both("  %-10s %10s %8s\n", "caps", "pool", "PSNR");
-    int uniformBest = -1;
+    both("%s: %zu textures, %d encoded at their cap exactly as staged; palettes %zu bytes (one pool %zu); "
+         "budget for a resident pool %zu\n",
+         map.c_str(), textures.size(), same, todaySum, todayPool, budget);
+    both("  %-10s %10s %12s %10s\n", "caps", "palettes", "PSNR texels", "PSNR area");
     for (int l = 0; l < kLevels; ++l)
     {
-        std::vector<int> at(textures.size(), l);
-        const std::size_t bytes = poolBytes(textures, at);
-        if (bytes <= budget)
-            uniformBest = l;
+        const std::vector<int> at(textures.size(), l);
         char label[16];
         if (l < kLevels - 1)
             std::snprintf(label, sizeof(label), "x%.2g", kFactors[l]);
         else
             std::snprintf(label, sizeof(label), "no cap");
-        both("  %-10s %10zu %8.2f%s\n", label, bytes, psnr(totalError(textures, at), samples),
-             bytes <= budget ? "" : "  (over)");
+        both("  %-10s %10zu %12.2f %10.2f\n", label, paletteSum(at), weightedPsnr(at, false), weightedPsnr(at, true));
     }
 
-    // Greedy, texture by texture.
-    // Greedy: from `start`, the step buying the most error per byte of pool,
-    // the pool built again exactly after each, until nothing more fits `limit`.
-    auto greedy = [&](std::vector<int> level, std::size_t limit, std::size_t &bytesOut)
+    // Today's palette memory shared out again: every texture from half its
+    // cap, then the step buying the most weighted error per byte, until the
+    // palettes come to what they do today. `most`: no palette above it.
+    // `guarded`: no texture under 16 colours (the cook's least today) nor
+    // more than 1 dB worse than today.
+    auto rebalance = [&](bool byArea, int most, bool guarded)
     {
+        std::vector<int> level(textures.size(), 0);
+        for (std::size_t t = 0; guarded && t < textures.size(); ++t)
+        {
+            const Texture &x = textures[t];
+            while (level[t] < kToday && (x.levels[level[t]].cap < std::min(16, x.cap) ||
+                                         texturePsnr(x, level[t]) < texturePsnr(x, kToday) - 1.0))
+                ++level[t];
+        }
         std::vector<char> frozen(textures.size(), 0);
-        bytesOut = poolBytes(textures, level);
+        std::size_t bytes = paletteSum(level);
         for (;;)
         {
             int best = -1;
             double bestRate = -1;
             for (std::size_t t = 0; t < textures.size(); ++t)
             {
-                if (frozen[t] || level[t] + 1 >= kLevels)
+                const Texture &x = textures[t];
+                if (frozen[t] || level[t] + 1 >= kLevels || x.levels[level[t] + 1].cap > most)
                     continue;
-                const Level &now = textures[t].levels[level[t]], &up = textures[t].levels[level[t] + 1];
-                const double gain = now.error - up.error;
-                const double cost = std::max(1.0, double(up.apart) - double(now.apart));
-                if (gain <= 0)
-                    continue;
-                if (gain / cost > bestRate)
+                const double w = byArea ? areaWeight(x) : texelWeight(x);
+                const double gain = w * (mse(x, level[t]) - mse(x, level[t] + 1));
+                const auto size = [&](int l) { return double((x.levels[l].texture.palette.size() + 3) & ~std::size_t(3)); };
+                const double cost = std::max(4.0, size(level[t] + 1) - size(level[t]));
+                if (gain > 0 && gain / cost > bestRate)
                 {
                     bestRate = gain / cost;
                     best = static_cast<int>(t);
@@ -377,97 +415,72 @@ int main(int argc, char **argv)
             if (best < 0)
                 break;
             ++level[best];
-            const std::size_t bytes = poolBytes(textures, level);
-            if (bytes > limit)
+            const std::size_t now = paletteSum(level);
+            if (now > todaySum)
             {
                 --level[best];
                 frozen[best] = 1;
                 continue;
             }
-            bytesOut = bytes;
+            bytes = now;
         }
+        (void)bytes;
         return level;
     };
-    // (a) more colours where the budget leaves room above today's;
-    // (b) today's memory shared out again: every texture from half its cap.
-    const bool greedyRan = todayPool <= budget;
-    std::size_t moreBytes = 0, sameBytes = 0;
-    std::vector<int> level = today;
-    if (greedyRan)
+    struct Config
     {
-        level = greedy(today, budget, moreBytes);
-        both("  %-10s %10zu %8.2f\n", "greedy", moreBytes, psnr(totalError(textures, level), samples));
-    }
-    else
-        both("  greedy: today's caps are over the budget already (%zu > %zu)\n", todayPool, budget);
-    const std::vector<int> rebalanced = greedy(std::vector<int>(textures.size(), 0), todayPool, sameBytes);
-    int fewer = 0;
-    double worstLoss = 0;
-    for (std::size_t t = 0; t < textures.size(); ++t)
+        const char *name;
+        bool byArea;
+        int most;
+        bool guarded;
+        std::vector<int> level;
+    };
+    Config configs[] = {{"texels", false, kNoCap, false, {}},
+                        {"texels<=512", false, 512, false, {}},
+                        {"area", true, kNoCap, false, {}},
+                        {"area<=512", true, 512, false, {}},
+                        {"texels<=512g", false, 512, true, {}},
+                        {"area<=512g", true, 512, true, {}}};
+    both("  rebalanced within today's %zu bytes:\n", todaySum);
+    both("  %-12s %10s %12s %10s %8s %10s %8s %10s\n", "weighed by", "palettes", "PSNR texels", "PSNR area", "fewer",
+         "worst dB", "more", "best dB");
+    both("  %-12s %10zu %12.2f %10.2f\n", "(today)", todaySum, weightedPsnr(today, false), weightedPsnr(today, true));
+    for (Config &c : configs)
     {
-        if (rebalanced[t] >= kToday)
-            continue;
-        ++fewer;
-        const double n = 3.0 * textures[t].width * textures[t].height;
-        worstLoss = std::max(worstLoss, psnr(textures[t].levels[kToday].error, n) -
-                                            psnr(textures[t].levels[rebalanced[t]].error, n));
+        c.level = rebalance(c.byArea, c.most, c.guarded);
+        int fewer = 0, more = 0;
+        double worst = 0, best = 0;
+        for (std::size_t t = 0; t < textures.size(); ++t)
+        {
+            const double d = texturePsnr(textures[t], c.level[t]) - texturePsnr(textures[t], kToday);
+            if (c.level[t] < kToday)
+                ++fewer;
+            if (c.level[t] > kToday)
+                ++more;
+            worst = std::min(worst, d);
+            best = std::max(best, d);
+        }
+        both("  %-12s %10zu %12.2f %10.2f %8d %10.2f %8d %10.2f\n", c.name, paletteSum(c.level),
+             weightedPsnr(c.level, false), weightedPsnr(c.level, true), fewer, worst, more, best);
     }
-    both("  %-10s %10zu %8.2f  (today's memory shared out again: %d textures given fewer colours, the worst "
-         "losing %.2f dB)\n",
-         "rebalanced", sameBytes, psnr(totalError(textures, rebalanced), samples), fewer, worstLoss);
-    both("  today's pool of these textures %zu bytes (as they are staged: %s)\n", todayPool,
-         same == static_cast<int>(textures.size()) ? "all the same" : "some differ");
 
-    // The textures gaining most under the greedy choice.
-    std::vector<int> order(textures.size());
-    for (std::size_t t = 0; t < order.size(); ++t)
-        order[t] = static_cast<int>(t);
-    // (If today's caps are over the budget already, the greedy pass has
-    // nothing to give: the textures gaining most when rebalanced are shown.)
-    const std::vector<int> shown = greedyRan ? level : rebalanced;
-    auto gainOf = [&](int t) { return textures[t].levels[kToday].error - textures[t].levels[shown[t]].error; };
-    std::sort(order.begin(), order.end(), [&](int a, int b) { return gainOf(a) > gainOf(b); });
-    both("  %-28s %7s %5s %11s %15s %s\n", greedyRan ? "most gained (greedy)" : "most gained (rebalanced)", "size",
-         "cap", "colours", "PSNR", "");
-    for (std::size_t k = 0; k < order.size() && k < 15; ++k)
-    {
-        const Texture &t = textures[order[k]];
-        const Level &a = t.levels[kToday], &b = t.levels[shown[order[k]]];
-        const double n = 3.0 * t.width * t.height;
-        both("  %-28s %3dx%-3d %5d %5d->%-5d %6.2f->%-6.2f %s\n", t.name.c_str(), t.width, t.height, t.cap,
-             a.texture.paletteColours(), b.texture.paletteColours(), psnr(a.error, n), psnr(b.error, n),
-             t.streamed ? "streamed" : "resident");
-    }
-    if (uniformBest >= 0)
-    {
-        if (uniformBest < kLevels - 1)
-            both("  uniform: every cap x%.2g fits\n", kFactors[uniformBest]);
-        else
-            both("  uniform: no cap at all fits%s\n", "");
-    }
-    else
-        both("  uniform: not even half of today's caps fit the budget\n");
-    if (summary != nullptr)
-        std::fclose(summary);
-
-    // Crops of the four that gain most: where in each the error drops most.
+    // Who gains and who loses, for the two that matter: the first study's
+    // choice (texels, no cap) and the likely plan (area, at most 512).
     fs::create_directories(out / "crops");
-    for (std::size_t k = 0; k < order.size() && k < 4; ++k)
+    auto crop = [&](const Texture &t, int from, int to, bool loser, const std::string &tag)
     {
-        const Texture &t = textures[order[k]];
-        if (gainOf(order[k]) <= 0)
-            break;
         RgbaImage before, after;
-        if (!decodeTexture(t.levels[kToday].texture, before, error) ||
-            !decodeTexture(t.levels[shown[order[k]]].texture, after, error))
-            continue;
+        if (!decodeTexture(t.levels[from].texture, before, error) || !decodeTexture(t.levels[to].texture, after, error))
+            return;
         const int w = std::min(64, t.width), h = std::min(64, t.height);
         int bx = 0, by = 0;
-        double most = -1;
+        double most = -1e300;
         for (int y = 0; y + h <= t.height; y += 8)
             for (int x = 0; x + w <= t.width; x += 8)
             {
-                const double drop = squaredError(t.picture, before, x, y, w, h) - squaredError(t.picture, after, x, y, w, h);
+                double drop = squaredError(t.picture, before, x, y, w, h) - squaredError(t.picture, after, x, y, w, h);
+                if (loser)
+                    drop = -drop;
                 if (drop > most)
                 {
                     most = drop;
@@ -475,17 +488,64 @@ int main(int argc, char **argv)
                     by = y;
                 }
             }
-        RgbaImage crop;
-        crop.width = w * 4 * 3 + 8;
-        crop.height = h * 4;
-        crop.rgba.assign(static_cast<std::size_t>(crop.width) * crop.height * 4, 255);
-        blit(crop, t.picture, bx, by, w, h, 0, 0);
-        blit(crop, before, bx, by, w, h, w * 4 + 4, 0);
-        blit(crop, after, bx, by, w, h, w * 8 + 8, 0);
-        const fs::path png = out / "crops" / (map + "_" + fs::path(t.name).stem().string() + ".png");
-        if (!writePng(png, crop, error))
+        RgbaImage image;
+        image.width = w * 4 * 3 + 8;
+        image.height = h * 4;
+        image.rgba.assign(static_cast<std::size_t>(image.width) * image.height * 4, 255);
+        blit(image, t.picture, bx, by, w, h, 0, 0);
+        blit(image, before, bx, by, w, h, w * 4 + 4, 0);
+        blit(image, after, bx, by, w, h, w * 8 + 8, 0);
+        const fs::path png = out / "crops" / (tag + "_" + map + "_" + fs::path(t.name).stem().string() + ".png");
+        if (!writePng(png, image, error))
             std::fprintf(stderr, "%s: %s\n", png.string().c_str(), error.c_str());
+    };
+    // The ten most drawn, as each choice leaves them.
+    {
+        std::vector<int> byArea(textures.size());
+        for (std::size_t t = 0; t < byArea.size(); ++t)
+            byArea[t] = static_cast<int>(t);
+        std::sort(byArea.begin(), byArea.end(), [&](int a, int b) { return textures[a].area > textures[b].area; });
+        both("  the most drawn: colours and PSNR today, then texels<=512g, area<=512g\n");
+        for (int k = 0; k < 10 && k < static_cast<int>(byArea.size()); ++k)
+        {
+            const int t = byArea[k];
+            const Texture &x = textures[t];
+            both("    %-28s %3dx%-3d %6.2f%%  %4d %6.2f | %4d %6.2f | %4d %6.2f\n", x.name.c_str(), x.width, x.height,
+                 100.0 * x.area / std::max(allArea, 1e-9), x.levels[kToday].texture.paletteColours(),
+                 texturePsnr(x, kToday), x.levels[configs[4].level[t]].texture.paletteColours(),
+                 texturePsnr(x, configs[4].level[t]), x.levels[configs[5].level[t]].texture.paletteColours(),
+                 texturePsnr(x, configs[5].level[t]));
+        }
     }
+    for (const Config *c : {&configs[4], &configs[5]})
+    {
+        std::vector<int> order(textures.size());
+        for (std::size_t t = 0; t < order.size(); ++t)
+            order[t] = static_cast<int>(t);
+        auto delta = [&](int t) { return texturePsnr(textures[t], c->level[t]) - texturePsnr(textures[t], kToday); };
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return delta(a) > delta(b); });
+        for (int side = 0; side < 2; ++side)
+        {
+            both("  %s, %s:\n", c->name, side == 0 ? "most gained" : "most lost");
+            both("    %-28s %7s %7s %11s %15s %s\n", "", "size", "area %", "colours", "PSNR", "");
+            for (int k = 0; k < 8 && k < static_cast<int>(order.size()); ++k)
+            {
+                const int t = side == 0 ? order[k] : order[order.size() - 1 - k];
+                const Texture &x = textures[t];
+                if ((side == 0) != (delta(t) > 0))
+                    break;
+                both("    %-28s %3dx%-3d %7.2f %5d->%-5d %6.2f->%-6.2f %s\n", x.name.c_str(), x.width, x.height,
+                     100.0 * x.area / std::max(allArea, 1e-9), x.levels[kToday].texture.paletteColours(),
+                     x.levels[c->level[t]].texture.paletteColours(), texturePsnr(x, kToday),
+                     texturePsnr(x, c->level[t]), x.streamed ? "streamed" : "resident");
+                if (k < 4)
+                    crop(x, kToday, c->level[t], side == 1,
+                         std::string(side == 0 ? "win_" : "lose_") + (c->byArea ? "area" : "texels"));
+            }
+        }
+    }
+    if (summary != nullptr)
+        std::fclose(summary);
     std::error_code ec;
     fs::remove_all(out / "tmp", ec);
     return 0;
