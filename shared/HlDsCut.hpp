@@ -22,17 +22,26 @@
 //                     and a DSi's own .dsi.hmd whole. For the packer: a DS
 //                     sees it in the models themselves.
 //
-// A console with an Expansion Pak, and a DSi, read none of it.
+// A DSi reads none of it. A DS with an Expansion Pak keeps what it reads
+// least in the Pak (kPakSections) -- the visibility and the light patches
+// among them, whatever the cut says -- and reads "pak.cut" in place of
+// "ds.cut" where the converter made one (its option for such a DS): the same
+// header, its flags a subset of the DS's -- only the geometry paged, and the
+// keys apart that the models were made with -- reckoned with what the Pak
+// takes. Its pages, then, it reads from the Pak, where it copies them.
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+
+#include "HlLevel.hpp"
 
 namespace hldata
 {
     inline constexpr char kDsCutMember[] = "ds.cut";
     inline constexpr char kDsVisMember[] = "ds.vis";
     inline constexpr char kDsGxMember[] = "ds.gx";
+    inline constexpr char kPakCutMember[] = "pak.cut";
 
     inline constexpr std::uint16_t kDsCutLightPatch = 1;
     inline constexpr std::uint16_t kDsCutVis = 2;
@@ -99,5 +108,28 @@ namespace hldata
             last = start;
         }
         return last == h.gxWords;
+    }
+
+    /// What a DS with an Expansion Pak keeps in it of a level, read least:
+    /// the visibility (a leaf changed, a monster looking), the light patches
+    /// (a light switched, a tenth of a second of a flicker), what is said and
+    /// written on the screen, the sounds of the models' moves, the map's
+    /// names. Not a section under kPakSectionLeast (not worth it), nor the
+    /// light patches when the geometry is paged (let go by the cut).
+    inline constexpr Section kPakSections[] = {Section::Vis,       Section::LightPatch,    Section::Messages,
+                                               Section::Sentences, Section::SentenceWords, Section::Speech,
+                                               Section::ModelSounds, Section::Landmarks,   Section::Strings};
+    inline constexpr std::uint32_t kPakSectionLeast = 256;
+    inline bool pakKeeps(Section s, const SectionDir &d, std::uint16_t cutFlags)
+    {
+        return d.size >= kPakSectionLeast && !(s == Section::LightPatch && (cutFlags & kDsCutGx) != 0);
+    }
+    /// The bytes of a level (its section directory) a Pak takes off the heap.
+    inline std::size_t pakSectionBytes(const SectionDir *dir, std::uint16_t cutFlags)
+    {
+        std::size_t bytes = 0;
+        for (const Section s : kPakSections)
+            bytes += pakKeeps(s, dir[static_cast<int>(s)], cutFlags) ? dir[static_cast<int>(s)].size : 0;
+        return bytes;
     }
 } // namespace hldata

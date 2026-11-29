@@ -105,23 +105,16 @@ namespace hlrt
         using hldata::Section;
         if (slot2::pakBytes() == 0 || block_ == nullptr)
             return 0;
-        // Read least: the visibility (a leaf changed, a monster looking),
-        // the light patches (a light switched, a tenth of a second of a
-        // flicker), what is said and written on the screen, the sounds of
-        // the models' moves, the map's names. (The geometry stream is drawn
-        // from every frame, and written to: it stays.)
-        constexpr Section kAway[] = {Section::Vis,       Section::LightPatch,    Section::Messages,
-                                     Section::Sentences, Section::SentenceWords, Section::Speech,
-                                     Section::ModelSounds, Section::Landmarks,   Section::Strings};
+        // Read least (HlDsCut.hpp's kPakSections, as the converter reckons
+        // them). (The geometry stream is drawn from every frame, and written
+        // to: it stays.)
         auto *dir = reinterpret_cast<hldata::SectionDir *>(block_ + sizeof(hldata::LevelHeader));
         std::size_t moved = 0;
-        for (Section s : kAway)
+        for (Section s : hldata::kPakSections)
         {
             const hldata::SectionDir &d = dir[static_cast<int>(s)];
-            if (d.size < 256)
-                continue; // (not worth it)
-            if (s == Section::LightPatch && (cutFlags & hldata::kDsCutGx) != 0)
-                continue; // (let go by the cut)
+            if (!hldata::pakKeeps(s, d, cutFlags))
+                continue;
             std::uint8_t *at = slot2::take(d.size);
             if (at == nullptr)
                 break;

@@ -80,6 +80,9 @@ namespace
                      "                         32 colours, A5I3 32 steps and 8 colours\n"
                      "      --no-compress      archives with nothing in them compressed\n"
                      "      --no-textures      levels only; the DS draws them in light alone\n"
+                     "      --pak-tier         for a DS with an Expansion Pak too: a map cut for\n"
+                     "                         a DS also says what one with a Pak need not cut\n"
+                     "                         (its geometry read from the Pak, not the card)\n"
                      "      --ptexconv <path>  the texture encoder, if it is not found by\n"
                      "                         itself (it comes with BlocksDS)\n"
                      "      --light-scale <s>  how strong the baked light is (1.32, the game's)\n"
@@ -257,6 +260,12 @@ namespace
                             cuts.c_str());
             else
                 std::printf("  DS: SHORT by %ld KB without any sound%s\n", -r.dsSpareKb, cuts.c_str());
+            // (With an Expansion Pak, if a cut for one was made.)
+            if (r.pakCut >= 0)
+                std::printf("  DS with an Expansion Pak: %s; room for %ld KB of sounds\n",
+                            (r.pakCut & hldata::kDsCutGx) != 0 ? "geometry read from the Pak, no light changes"
+                                                                : "the level whole",
+                            r.pakSpareKb);
         }
     }
 
@@ -518,6 +527,8 @@ namespace
             }
             else if (args[i] == "--no-textures")
                 options.textures = false;
+            else if (args[i] == "--pak-tier")
+                options.pakTier = true;
             else if (args[i] == "--ptexconv" && i + 1 < args.size())
                 options.ptexconv = args[++i];
             else if (args[i] == "--light-power" && i + 1 < args.size())

@@ -563,6 +563,23 @@ namespace hlds
                     packing.members.insert(packing.members.begin() + static_cast<std::ptrdiff_t>(at++), std::move(member));
                 };
                 put(hldata::kDsCutMember, cut);
+                // (A DS with an Expansion Pak's, if the cook made one: its
+                // flags the DS's or fewer, its pages the DS's -- in ds.gx.)
+                std::vector<std::uint8_t> pak;
+                if (readFile(stage / "maps" / (map + ".pakcut"), pak, none))
+                {
+                    hldata::DsCutHeader pakHeader;
+                    std::memcpy(&pakHeader, pak.data(), std::min(pak.size(), sizeof(pakHeader)));
+                    if (!hldata::dsCutValid(pak.data(), pak.size()) || (pakHeader.flags & ~header.flags) != 0 ||
+                        ((pakHeader.flags & hldata::kDsCutGx) != 0 && pakHeader.gxWords != gx.count))
+                    {
+                        error = "the staged Expansion Pak's cut does not match its level: " + map;
+                        return false;
+                    }
+                    pakHeader.levelCrc = header.levelCrc;
+                    std::memcpy(pak.data(), &pakHeader, sizeof(pakHeader));
+                    put(hldata::kPakCutMember, pak);
+                }
                 if ((header.flags & hldata::kDsCutVis) != 0)
                     put(hldata::kDsVisMember, {level.begin() + vis.offset, level.begin() + vis.offset + vis.size});
                 if ((header.flags & hldata::kDsCutGx) != 0)

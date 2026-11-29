@@ -70,6 +70,11 @@ namespace hlds
         bool guardedMerges = true; ///< CookOptions::guardedMerges
         bool groupByLeaf = true;   ///< CookOptions::groupByLeaf
         std::string startMap; ///< empty: keep the manifest's, or the default
+        /// For a DS with an Expansion Pak too: a map a DS has a cut for gets
+        /// "pak.cut" beside it (HlDsCut.hpp), reckoned with what the Pak
+        /// takes off the heap. The same models and sounds: the card still
+        /// plays on a DS without one.
+        bool pakTier = false;
         /// Sprites whose atlas form is forced, by name (spriteName: "flare1");
         /// any other is Auto, whichever form is nearer its picture.
         std::map<std::string, SpriteFormat> spriteFormats;
@@ -159,6 +164,10 @@ namespace hlds
         int dsLeanStep = 0;
         /// What a DS leaves out of the level (HlDsCut.hpp's flags; 0: nothing).
         int dsCut = 0;
+        /// ... and one with an Expansion Pak (ConvertOptions::pakTier; -1:
+        /// none made), and what that leaves for its sounds, in KB.
+        int pakCut = -1;
+        long pakSpareKb = 0;
         bool dsWeaponSkins = false; ///< ... the weapons' skins smaller on a DS
         /// How many models of what breaks a DS loads, having the room (else
         /// they are a DSi's only, and a DS throws patches of the texture).

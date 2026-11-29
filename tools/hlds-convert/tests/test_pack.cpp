@@ -111,6 +111,20 @@ namespace
                       header.levelCrc == reinterpret_cast<const hldata::LevelHeader *>(joined.data())->crc32 &&
                       cut.method == hlds::kNpacStored,
                   "a DS's cut is one a DS reads, of this level, stored");
+            // (A DS with an Expansion Pak's, if the cook made one: fewer
+            // flags or the same, of this level, its pages the DS's.)
+            if (next < members.size() && members[next].path == hldata::kPakCutMember)
+            {
+                const hlds::NpacMember &pak = members[next++];
+                hldata::DsCutHeader pakHeader{};
+                std::memcpy(&pakHeader, pak.data.data(), std::min(pak.data.size(), sizeof(pakHeader)));
+                check(hldata::dsCutValid(pak.data.data(), pak.data.size()) && (pakHeader.flags & ~header.flags) == 0 &&
+                          pakHeader.levelCrc == header.levelCrc && pak.method == hlds::kNpacStored &&
+                          ((pakHeader.flags & hldata::kDsCutGx) == 0 ||
+                           Bytes(pak.data.begin() + sizeof(pakHeader), pak.data.end()) ==
+                               Bytes(cut.data.begin() + sizeof(header), cut.data.end())),
+                      "a Pak's cut is the DS's or less, of this level, its pages the DS's, stored");
+            }
             for (const auto &[name, section, flag] :
                  {std::tuple{hldata::kDsVisMember, hldata::Section::Vis, hldata::kDsCutVis},
                   std::tuple{hldata::kDsGxMember, hldata::Section::GxStream, hldata::kDsCutGx}})
@@ -788,6 +802,44 @@ namespace
               "its archive is smaller than what is in it");
         checkArchive(hlds::Converter::dataDir(root / "card-stage"), hlds::Converter::dataDir(root / "card"),
                      "c1a0", true);
+        check(result.pakCut == -1 && !fs::exists(hlds::Converter::dataDir(root / "card-stage") / "maps" / "c1a0.pakcut"),
+              "without the option, no Expansion Pak's cut");
+        fs::remove_all(root);
+    }
+
+    /// The option for a DS with an Expansion Pak (ConvertOptions::pakTier):
+    /// a map a DS pages (c1a2) gets a cut of its own, the DS's or less.
+    void testPakTier()
+    {
+        const char *valve = std::getenv("HLDS_VALVE_DIR");
+        if (valve == nullptr || *valve == '\0' || !fs::exists(fs::path(valve) / "maps" / "c1a2.bsp"))
+        {
+            std::printf("test_pack: HLDS_VALVE_DIR not set, no Expansion Pak's cut was made\n");
+            return;
+        }
+        const fs::path root = fs::temp_directory_path() / "hlds_test_pack_pak";
+        fs::remove_all(root);
+        fs::create_directories(root / "card");
+        hlds::ConvertOptions options;
+        options.gameDir = valve;
+        options.cardRoot = root / "card";
+        options.textures = false;
+        options.pakTier = true;
+        hlds::Converter converter(options);
+        std::string error;
+        hlds::MapResult result;
+        check(converter.cookMaps({"c1a2"}, nullptr, [&](const hlds::MapResult &r) { result = r; }, nullptr,
+                                 error) == 0,
+              "c1a2 cooks and packs for a DS with a Pak too");
+        check(result.dsCut != 0 && result.pakCut >= 0 && (result.pakCut & ~result.dsCut) == 0,
+              "a map a DS cuts has a Pak's cut, the DS's or less");
+        check(result.pakSpareKb >= 0, "... and with a Pak it fits");
+        const fs::path card = hlds::Converter::dataDir(root / "card");
+        check(fs::exists(hlds::Converter::dataDir(root / "card-stage") / "maps" / "c1a2.pakcut"),
+              "the Pak's cut is staged beside the DS's");
+        checkArchive(hlds::Converter::dataDir(root / "card-stage"), card, "c1a2", true);
+        std::printf("test_pack: c1a2 cut for a DS %d, for a DS with a Pak %d (%ld KB for sounds)\n", result.dsCut,
+                    result.pakCut, result.pakSpareKb);
         fs::remove_all(root);
     }
 
@@ -846,6 +898,7 @@ int main()
     testBundles();
     testBoxRoom();
     testRealMap();
+    testPakTier();
     testCrowdedMap();
     testPaletteColours();
     testTextureVariants();

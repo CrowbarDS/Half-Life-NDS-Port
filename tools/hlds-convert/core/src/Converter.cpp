@@ -1543,6 +1543,45 @@ namespace hlds
             dsModelBytes();
         }
         result.dsCut = dsCut.flags;
+        // A DS with an Expansion Pak (ConvertOptions::pakTier): the same
+        // models, and the level less what the Pak takes of it (HlDsCut.hpp's
+        // kPakSections). Its geometry paged only if that is still short of
+        // the floor for the sounds -- the DS's pages, read from the Pak.
+        hldata::DsCutHeader pakCut{};
+        const bool pakTier = options_.pakTier && dsCut.flags != 0 && dsLevelWhole != 0;
+        if (pakTier)
+        {
+            const auto *dir = reinterpret_cast<const hldata::SectionDir *>(dsTrial.data() + sizeof(hldata::LevelHeader));
+            hldata::DsMapCost pak = dsCost;
+            // (A DS with a Pak loads what a DSi's actors wear too -- the
+            // pieces breakables break into, the rats: Global::hasRoom.)
+            for (const ModelOut &model : models)
+            {
+                if (model.lazy || dsLoads(model))
+                    continue;
+                for (const hldata::ModelRef &ref : level.modelRefs)
+                {
+                    if (model.name == ref.name && !hldata::modelRefLazy(ref) && hldata::modelRefDsiOnly(ref))
+                    {
+                        pak.models += model.bytes.size();
+                        break;
+                    }
+                }
+            }
+            pakCut.flags = static_cast<std::uint16_t>(dsCut.flags & hldata::kDsCutKeys);
+            pak.level = dsLevelWhole - hldata::pakSectionBytes(dir, pakCut.flags);
+            if ((dsCut.flags & hldata::kDsCutGx) != 0 && hldata::dsSoundRoom(pak) < kDsSoundFloor)
+            {
+                // (The light patches let go with it, as a DS's.)
+                pakCut.flags |= hldata::kDsCutGx | hldata::kDsCutLightPatch;
+                pak.level = dsLevelWhole - hldata::pakSectionBytes(dir, pakCut.flags) -
+                            dir[static_cast<int>(hldata::Section::LightPatch)].size - level.gxStream.size() * 4 +
+                            static_cast<std::size_t>(dsPages.slotCount) * dsPages.slotWords * 4 +
+                            dsPages.starts.size() * 4 + static_cast<std::size_t>(dsPages.slotCount) * 8;
+            }
+            result.pakCut = pakCut.flags;
+            result.pakSpareKb = static_cast<long>(hldata::dsSoundRoom(pak) / 1024);
+        }
         result.dsLevelKb = static_cast<int>(dsCost.level / 1024);
         result.dsModelKb = static_cast<int>(dsCost.models / 1024);
         result.dsSkinKb = static_cast<int>(dsCost.heldSkins / 1024);
@@ -2215,6 +2254,34 @@ namespace hlds
                     return result;
                 }
                 if (!writeFileAtomic(cutPath, cut, result.error))
+                    return result;
+            }
+            // ... and a DS with an Expansion Pak's (ConvertOptions::pakTier):
+            // the same, with its own flags, and the DS's pages if it pages.
+            // (None without the option: a card cooked so plays a Pak as a DS.)
+            const fs::path pakPath = stageDir() / "maps" / (result.name + ".pakcut");
+            if (!pakTier)
+                fs::remove(pakPath, gone);
+            else
+            {
+                hldata::DsCutHeader pak = dsCut;
+                pak.flags = pakCut.flags;
+                if ((pak.flags & hldata::kDsCutGx) == 0)
+                    pak.pageCount = pak.slotCount = pak.slotWords = 0;
+                std::vector<std::uint8_t> cut(sizeof(pak));
+                std::memcpy(cut.data(), &pak, sizeof(pak));
+                if ((pak.flags & hldata::kDsCutGx) != 0)
+                {
+                    const std::size_t at = cut.size();
+                    cut.resize(at + dsPages.starts.size() * 4);
+                    std::memcpy(cut.data() + at, dsPages.starts.data(), dsPages.starts.size() * 4);
+                }
+                if (!hldata::dsCutValid(cut.data(), cut.size()))
+                {
+                    result.error = "the Expansion Pak's cut made is not one a DS could read";
+                    return result;
+                }
+                if (!writeFileAtomic(pakPath, cut, result.error))
                     return result;
             }
         }

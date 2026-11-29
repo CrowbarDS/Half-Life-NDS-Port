@@ -457,6 +457,22 @@ namespace
         check(dsCutValid(bytesOf(h, {0, 1000, 1900, 2500}).data(), b.size()), "the models' keys apart besides");
         h.flags = 16;
         check(!dsCutValid(bytesOf(h, {}).data(), sizeof(h)), "a flag not known is refused");
+        h.flags = 0;
+        check(dsCutValid(bytesOf(h, {}).data(), sizeof(h)), "a cut of nothing (a Pak's, the level whole) is read");
+
+        // What a DS with an Expansion Pak keeps in it (kPakSections): the
+        // sections read least, not one too small to be worth it, nor the
+        // light patches when the geometry is paged -- as the console does.
+        {
+            SectionDir dir[static_cast<int>(Section::Count)] = {};
+            dir[static_cast<int>(Section::Vis)].size = 40000;
+            dir[static_cast<int>(Section::LightPatch)].size = 3000;
+            dir[static_cast<int>(Section::Strings)].size = 200;
+            dir[static_cast<int>(Section::GxStream)].size = 900000;
+            check(pakSectionBytes(dir, 0) == 43000, "the Pak takes the visibility and the light patches");
+            check(pakSectionBytes(dir, kDsCutGx | kDsCutLightPatch) == 40000,
+                  "... not the light patches when the geometry is paged");
+        }
 
         // What a DS keeps of keys apart (HlDsRoom.hpp): three of the largest
         // clip, or kDsKeyCacheLeast, whichever is more; no more than all of
