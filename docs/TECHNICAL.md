@@ -2598,9 +2598,8 @@ leaves that see it (`TextureRef::share`), and the most texels one leaf's view
 lists (`LevelHeader::worstTexels`). Since format 50 each texture's record also
 says how many **colours its palette** has (`TextureRef::paletteColours`), and a
 streamed texture is given exactly that much palette memory. It is written when
-the map is packed, from the very texture file packed beside it: the stage's
-file of a name and size is shared by every map that uses it, and a map cooked
-after may have made it again with another palette. Before, it was given what a texture of
+the map is packed, from the very texture file packed beside it (which one, of
+those the stage has: "Palette colours" below). Before, it was given what a texture of
 its size might have at most, one colour for every 16 texels: on c2a5e that was
 83 KB for palettes that come to 15 KB, in a palette area of 26 KB, and an
 in-view texture could stay flat for seconds for want of a piece of it big
@@ -2650,6 +2649,53 @@ The debug readout shows it: `tex 72/75 +63 -0 flat 0 210/211K` is textures
 in memory of those streamed, loaded and let go since the map began, how many
 seen lately are being drawn flat, and the room the plan counts in use of what
 it counts there is.
+
+## Palette colours
+
+A 4x4 texture's palette is as big as the encoder is allowed (ptexconv's
+`-cm`). The cook's own rule gives a texture one colour for every 16 texels
+(16 to 512), fewer across a map that has not the room (`coloursFor`,
+`TextureBudget.cpp`). That gives a big floor as many colours as it can use,
+while a sign or a small screen -- few texels, much detail -- has 16 to 40.
+
+So each map's palette memory is shared out again (`rebalanceColours`). Each
+4x4 world texture is encoded at half, at, and twice the rule's colours, and
+how far each is from the picture is measured: its curve
+(`measureColourCurves`). None is under 16 colours, nor over 512 (what the
+console believes of a record: `TextureStream::infoFor`), nor past four a
+block. From each texture's least -- half, unless that is more than 1 dB worse
+than the rule's -- the step that cuts the most error for the bytes it costs
+is taken first, every texel counting alike, until no more fits. The streamed
+palettes come to no more bytes than with the rule, nor the resident ones,
+and the plan's colour budget (resident and the worst view) still holds. A
+map whose plan does not fit keeps the rule's colours. The report says, map
+by map, how many textures have more and fewer, the most one lost and gained,
+and the palettes' bytes before and after.
+
+Measured on c2a5e, c1a0d and c3a1 (29 Nov 2026, `palette_study`, and the
+cook): 50 to 69 textures given more, signs and screens up to 2.4 dB better,
+none worse by more than 0.7 dB, 0.1 to 0.25 dB better over every texel, in
+the same palette bytes. Weighing the error by the area a texture is drawn on
+instead spent the colours on floors for 0.1 dB each; three more points to
+each curve (x0.75, x1.5, 512) bought a quarter more of the gain for twice
+the encoding. A first cook takes about 1.65 times as long (four maps through
+the installer: 171 to 283 s), and the stage holds about 1 MB more a map.
+
+One palette for all of a map's 4x4 textures, each block's offset rewritten
+into it, was measured too (`pack --palettes`, `PaletteStudy.hpp`): it saves
+0.2% over the campaign -- the encoder already lays a palette's entries over
+each other, and no two textures share much -- and was not made.
+
+**In the stage**, two maps may want a texture with different palettes, so a
+4x4 world texture is there under a name that says its colours
+(`crate_64x64.c88.htx`), and each map lists the ones it uses
+(`maps/<map>.tcol`, `TextureVariants.hpp`): **card**, what its archive packs;
+**base**, the rule's colours, what a console sent the map at full quality
+gets; **guest**, a guest's smaller copies, with the rule's colours too. In
+the archive the member is still `tex/crate_64x64.htx`. Before, the shared
+file was the last map cooked's, and a map packed after had that map's
+palettes. A stage from before is taken over, its files linked under their
+new names, not encoded again.
 
 ## Weapon skins
 
