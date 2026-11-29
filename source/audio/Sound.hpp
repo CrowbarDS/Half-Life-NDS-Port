@@ -117,6 +117,7 @@ namespace hlrt
             int lateSkippedRoom = 0;  ///< read when first played: too little left
             int lateFailed = 0;       ///< ... tried, and not read
             int inPak = 0;            ///< not in memory, kept in the Expansion Pak
+            int twinsInPak = 0;       ///< ... of them, with their better copy there too
         };
         const LoadStats &loadStats() const { return stats_; }
         /// How many voices each layer has just now (for the readout).
@@ -283,8 +284,17 @@ namespace hlrt
         /// samples -- or null. Taken from it when played instead of off the
         /// card, which is quicker and asks for less room (lateRoom).
         const std::uint8_t **pak_ = nullptr;
+        /// ... and, beside it, its better copy (a DSi's: SoundRef::twin), if
+        /// it has one, played instead when there is the room for it.
+        const std::uint8_t **pakTwin_ = nullptr;
         int pakCount_ = 0;
         void keepInPak();
+        /// One sound file of the map's (or the common archive's) into the
+        /// Pak: its header and samples; null if not there or the Pak is full.
+        const std::uint8_t *readIntoPak(const char *name);
+        /// The copy of sound `index` to play from the Pak: the better one if
+        /// the heap has room for it, else the DS's; null if neither.
+        const std::uint8_t *pakCopy(int index) const;
         /// Sound `index` of the map into `clip`: from the Pak, or the card.
         bool readLate(int index, Clip &clip);
         /// Sound `index`'s record, whole (LevelView::sound): a common one's

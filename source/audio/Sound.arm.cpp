@@ -357,55 +357,36 @@ namespace hlrt
         const DebugLog::Perf::CardWho cardWho("pak");
         // Every sound of the map that is not in memory -- those read when
         // first played, the words of its lines, those there was no room for
-        // -- with an Expansion Pak, read into it now, once.
+        // -- with an Expansion Pak, read into it now, once; and the better
+        // copy a DSi plays, where there is one, beside it.
         if (slot2::pakBytes() == 0 || lazy_ == nullptr)
             return;
         const LevelView &view = level.view;
         const int count = static_cast<int>(view.soundCount);
-        // (The list of where each is, in the Pak too: a tight map has not the
-        // heap for it. Words: the Pak takes no bytes.)
-        std::uint8_t *table = slot2::take((count + 1) * sizeof(*pak_));
-        if (table == nullptr)
+        // (The lists of where each is, in the Pak too: a tight map has not
+        // the heap for them. Words: the Pak takes no bytes.)
+        auto table = [&]() -> const std::uint8_t **
+        {
+            std::uint8_t *at = slot2::take((count + 1) * sizeof(*pak_));
+            if (at == nullptr)
+                return nullptr;
+            alignas(4) std::uint8_t zero[1024] = {};
+            for (std::size_t n = 0; n < (count + 1) * sizeof(*pak_); n += sizeof(zero))
+                slot2::write(at + n, zero, std::min<std::size_t>(sizeof(zero), (count + 1) * sizeof(*pak_) - n));
+            return reinterpret_cast<const std::uint8_t **>(at);
+        };
+        pak_ = table();
+        if (pak_ == nullptr)
             return;
-        alignas(4) std::uint8_t piece[1024] = {};
-        for (std::size_t at = 0; at < (count + 1) * sizeof(*pak_); at += sizeof(piece))
-            slot2::write(table + at, piece, std::min<std::size_t>(sizeof(piece), (count + 1) * sizeof(*pak_) - at));
-        pak_ = reinterpret_cast<const std::uint8_t **>(table);
+        pakTwin_ = table();
         pakCount_ = count;
         for (int i = 0; i < count; ++i)
         {
             if (!view.soundThere(i) || (i < count_ && clips_[i].data != nullptr))
                 continue;
-            const std::string inArchive = std::string("snd/") + refOf(i).name + ".hsn";
-            std::FILE *file = std::fopen(global.mapPath(inArchive).c_str(), "rb");
-            if (file == nullptr)
-                file = std::fopen(global.commonPath(inArchive).c_str(), "rb");
-            if (file == nullptr)
-                continue;
-            std::fseek(file, 0, SEEK_END);
-            const long size = std::ftell(file);
-            std::fseek(file, 0, SEEK_SET);
-            SoundHeader header;
-            std::uint8_t *at = nullptr;
-            if (size > static_cast<long>(sizeof(header)) && size < 4 * 1024 * 1024 &&
-                std::fread(&header, sizeof(header), 1, file) == 1 &&
-                soundHeaderValid(header, static_cast<std::uint32_t>(size)))
-                at = slot2::take(sizeof(header) + header.dataBytes);
-            bool ok = at != nullptr;
-            if (ok)
-            {
-                slot2::write(at, &header, sizeof(header));
-                for (std::uint32_t done = 0; ok && done < header.dataBytes;)
-                {
-                    const std::uint32_t n = std::min<std::uint32_t>(sizeof(piece), header.dataBytes - done);
-                    ok = std::fread(piece, 1, n, file) == n;
-                    if (ok)
-                        slot2::write(at + sizeof(header) + done, piece, n);
-                    done += n;
-                }
-            }
-            std::fclose(file);
-            if (!ok)
+            const SoundRef ref = refOf(i);
+            const std::uint8_t *at = readIntoPak(ref.name);
+            if (at == nullptr)
                 continue; // (a Pak that is full keeps what it took: the map lets it go)
             // (Those read when first played, and the words of lines, are read
             // from here -- and the map's own things' that had no room, as
@@ -413,9 +394,69 @@ namespace hlrt
             // a loop of it still plays.)
             slot2::write(reinterpret_cast<std::uint8_t *>(&pak_[i]), &at, sizeof(at));
             ++stats_.inPak;
+            SoundHeader header;
+            std::memcpy(&header, at, sizeof(header));
             if (i < count_ && clips_[i].data == nullptr && header.loopWord == hldata::kSoundNoLoop)
                 lazy_[i] = 1;
+            char twin[sizeof(SoundRef)];
+            if (pakTwin_ != nullptr && soundTwinName(ref, twin, sizeof(twin)))
+            {
+                if (const std::uint8_t *better = readIntoPak(twin))
+                {
+                    slot2::write(reinterpret_cast<std::uint8_t *>(&pakTwin_[i]), &better, sizeof(better));
+                    ++stats_.twinsInPak;
+                }
+            }
         }
+    }
+
+    const std::uint8_t *Sound::readIntoPak(const char *name)
+    {
+        const std::string inArchive = std::string("snd/") + name + ".hsn";
+        std::FILE *file = std::fopen(global.mapPath(inArchive).c_str(), "rb");
+        if (file == nullptr)
+            file = std::fopen(global.commonPath(inArchive).c_str(), "rb");
+        if (file == nullptr)
+            return nullptr;
+        std::fseek(file, 0, SEEK_END);
+        const long size = std::ftell(file);
+        std::fseek(file, 0, SEEK_SET);
+        SoundHeader header;
+        std::uint8_t *at = nullptr;
+        if (size > static_cast<long>(sizeof(header)) && size < 4 * 1024 * 1024 &&
+            std::fread(&header, sizeof(header), 1, file) == 1 &&
+            soundHeaderValid(header, static_cast<std::uint32_t>(size)))
+            at = slot2::take(sizeof(header) + header.dataBytes);
+        bool ok = at != nullptr;
+        if (ok)
+        {
+            alignas(4) std::uint8_t piece[1024];
+            slot2::write(at, &header, sizeof(header));
+            for (std::uint32_t done = 0; ok && done < header.dataBytes;)
+            {
+                const std::uint32_t n = std::min<std::uint32_t>(sizeof(piece), header.dataBytes - done);
+                ok = std::fread(piece, 1, n, file) == n;
+                if (ok)
+                    slot2::write(at + sizeof(header) + done, piece, n);
+                done += n;
+            }
+        }
+        std::fclose(file);
+        return ok ? at : nullptr;
+    }
+
+    const std::uint8_t *Sound::pakCopy(int index) const
+    {
+        if (pak_ == nullptr || index < 0 || index >= pakCount_ || pak_[index] == nullptr)
+            return nullptr;
+        if (pakTwin_ != nullptr && pakTwin_[index] != nullptr)
+        {
+            SoundHeader header;
+            std::memcpy(&header, pakTwin_[index], sizeof(header));
+            if (global.heapHeadroom() >= header.dataBytes + kPakLateKeep)
+                return pakTwin_[index];
+        }
+        return pak_[index];
     }
 
     void Sound::stemsOpen()
@@ -499,15 +540,16 @@ namespace hlrt
     bool Sound::readLate(int index, Clip &clip)
     {
         const DebugLog::Perf::CardWho cardWho("speech");
-        if (pak_ == nullptr || index < 0 || index >= pakCount_ || pak_[index] == nullptr)
+        const std::uint8_t *copy = pakCopy(index);
+        if (copy == nullptr)
             return readClip(refOf(index).name, clip);
         clip = Clip();
         SoundHeader header;
-        std::memcpy(&header, pak_[index], sizeof(header));
+        std::memcpy(&header, copy, sizeof(header));
         auto *data = static_cast<std::uint8_t *>(std::malloc(header.dataBytes));
         if (data == nullptr)
             return false;
-        std::memcpy(data, pak_[index] + sizeof(header), header.dataBytes);
+        std::memcpy(data, copy + sizeof(header), header.dataBytes);
         // (As readClip: the ARM7 plays it out of memory.)
         DC_FlushRange(data, header.dataBytes);
         clip.data = data;
@@ -523,10 +565,11 @@ namespace hlrt
         // Off the card, a clip is read whole while play goes on: it is only
         // tried with plenty of room. From the Pak it is copied in a moment,
         // so play's own reserve is all it must leave.
-        if (pak_ == nullptr || index < 0 || index >= pakCount_ || pak_[index] == nullptr)
+        const std::uint8_t *copy = pakCopy(index);
+        if (copy == nullptr)
             return global.heapHeadroom() >= 200 * 1024;
         SoundHeader header;
-        std::memcpy(&header, pak_[index], sizeof(header));
+        std::memcpy(&header, copy, sizeof(header));
         return global.heapHeadroom() >= header.dataBytes + kPakLateKeep;
     }
 
@@ -689,6 +732,7 @@ namespace hlrt
             lazyClip_[k] = -1;
         // (It, and what it points at, are let go with the map: slot2::reset.)
         pak_ = nullptr;
+        pakTwin_ = nullptr;
         pakCount_ = 0;
         std::free(clips_);
         clips_ = nullptr;
