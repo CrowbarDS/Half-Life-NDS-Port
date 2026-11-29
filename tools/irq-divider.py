@@ -141,20 +141,54 @@ def check(elf):
     starts = [at for at, _ in symbols]
     names = {name for _, name in symbols}
     by_address = {at: name for at, name in symbols}
+    # (A region's overlays share its addresses: a function there is looked
+    # up among its own overlay's -- the section it is in -- or a call into
+    # one from outside it, by the function that starts where it goes.)
+    in_section = collections.defaultdict(list)
+    for line in run(TOOL + "objdump", "-t", "-C", elf).splitlines():
+        match = re.match(r"([0-9a-f]{8}) (.{7}) (\.ovl\.\S+)\t[0-9a-f]+ (.+)$", line)
+        if match and "F" in match[2]:
+            in_section[match[3]].append((int(match[1], 16) & ~1, match[4].strip()))
+    for section in in_section:
+        in_section[section].sort()
+    section_starts = {section: [at for at, _ in syms] for section, syms in in_section.items()}
 
-    def owner(at):
-        i = bisect.bisect_right(starts, at & ~1) - 1
+    def in_region(at):
+        return any(start <= at < end for _, start, end in regions)
+
+    def owner(at, section=None):
+        at &= ~1
+        if section in in_section and in_region(at):
+            i = bisect.bisect_right(section_starts[section], at) - 1
+            if i >= 0:
+                return in_section[section][i][1]
+        i = bisect.bisect_right(starts, at) - 1
         return symbols[i][1] if i >= 0 else None
+
+    def callee(at, section):
+        at &= ~1
+        if not in_region(at):
+            return owner(at)
+        # (A call: to where a function starts -- its own overlay's first.)
+        for other in ([section] if section in in_section else []) + [o for o in in_section if o != section]:
+            i = bisect.bisect_left(section_starts[other], at)
+            if i < len(in_section[other]) and in_section[other][i][0] == at:
+                return in_section[other][i][1]
+        return owner(at, section)
 
     # Words first: the literals an instruction loads are after it.
     listing = []
     words = {}
+    section = None
     for line in run(TOOL + "objdump", "-d", "-z", elf).splitlines():
+        if line.startswith("Disassembly of section "):
+            section = line[len("Disassembly of section "):].rstrip(":")
+            continue
         match = LINE.match(line)
         if match is None:
             continue
         at = int(match[1], 16)
-        listing.append((at, owner(at), match[3], match[4]))
+        listing.append((at, owner(at, section), match[3], match[4], section))
         if len(match[2]) == 8:
             words[at] = int(match[2], 16)
 
@@ -165,14 +199,14 @@ def check(elf):
     indirect = collections.defaultdict(set)
     known = {}  # what each register is known to hold, within a function
     last = None
-    for at, where, op, rest in listing:
+    for at, where, op, rest, section in listing:
         if where != last:
             known = {}
             last = where
         if BRANCH.match(op):
             target = re.match(r"([0-9a-f]+)", rest)
             if target:
-                to = owner(int(target[1], 16))
+                to = callee(int(target[1], 16), section)
                 if to != where:
                     calls[where].add(to)
             elif not rest.startswith("lr"):
