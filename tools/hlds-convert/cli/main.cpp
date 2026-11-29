@@ -13,6 +13,7 @@
 
 #include "HlUi.hpp"
 #include "BundledRom.hpp"
+#include "DiscImage.hpp"
 #include "Install.hpp"
 #include "RomHeader.hpp"
 #include "HlArchive.hpp"
@@ -47,12 +48,17 @@ namespace
                      "  hlds-convert info <map.bsp> [--valve <game folder>] [--entities]\n"
                      "      What the map holds and what it will cost the DS to draw.\n"
                      "      --valve also checks that every texture can be found.\n"
-                     "  hlds-convert cook-map <game folder> <map name> -o <card root> [options]\n"
-                     "  hlds-convert cook-all <game folder> -o <card root> [options]\n"
+                     "  hlds-convert cook-map <game folder | disc image> <map name> -o <card root> [options]\n"
+                     "  hlds-convert cook-all <game folder | disc image> -o <card root> [options]\n"
                      "      The game folder is Half-Life's (valve) or an expansion's beside it\n"
                      "      (bshift; gearbox, DSi only), which takes what it has not got of\n"
                      "      its own from valve, as the game does. An expansion goes to a folder\n"
                      "      of its own on the card, data/bshift/ or data/gearbox/.\n"
+                     "      A disc image (.iso, or a .bin/.img of a CD) with a copy of the game\n"
+                     "      on it: the game is copied off it into this user's cache once\n"
+                     "      (~/.cache/hlds-convert), and converted from there.\n"
+                     "      --game <valve|bshift|gearbox>  which of the games found there to\n"
+                     "                         convert (default valve: Half-Life)\n"
                      "      Cook one map, or every map, and put it on the card under\n"
                      "      <card root>/_nds/hl_nds/data/: one archive a map in maps/, one for\n"
                      "      what every map shares, the music and the manifest. The console's\n"
@@ -508,8 +514,78 @@ namespace
     }
 
     /// cook-map and cook-all: the same run, over one map or over all of them.
+    /// A disc image where the game folder goes (copied off it into this
+    /// user's cache: once), or a folder with the expansion `game` beside it:
+    /// `gameDir` then the folder of the game asked for.
+    bool resolveGame(fs::path &gameDir, const std::string &game)
+    {
+        std::error_code ec;
+        install::GameFolder found;
+        if (fs::is_regular_file(gameDir, ec))
+        {
+            const fs::path cache = install::userCacheFolder();
+            if (cache.empty())
+            {
+                std::fprintf(stderr, "error: this system says no cache folder to copy the disc image's game into\n");
+                return false;
+            }
+            int shown = -1;
+            const auto progress = [&](std::uint64_t done, std::uint64_t all, const std::string &)
+            {
+                const int percent = all == 0 ? 100 : static_cast<int>(done * 100 / all);
+                if (percent / 5 != shown / 5)
+                {
+                    shown = percent;
+                    std::printf("copying the game off %s: %d%%\n", gameDir.filename().string().c_str(), percent);
+                    std::fflush(stdout);
+                }
+            };
+            std::string why;
+            if (!install::gameFromImage(gameDir, cache / "hlds-convert", progress, nullptr, found, why))
+            {
+                std::fprintf(stderr, "error: %s: %s\n", gameDir.string().c_str(), why.c_str());
+                return false;
+            }
+            std::printf("disc image: the game is in %s\n", found.valve.parent_path().string().c_str());
+        }
+        else if (!game.empty())
+        {
+            found = install::checkGame(gameDir);
+            if (!found.ok)
+            {
+                std::fprintf(stderr, "error: %s: %s\n", gameDir.string().c_str(), found.why.c_str());
+                return false;
+            }
+        }
+        else
+        {
+            return true;
+        }
+        std::string wanted = game.empty() ? "valve" : game;
+        for (char &c : wanted)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (wanted == "valve")
+        {
+            gameDir = found.valve;
+            return true;
+        }
+        std::string there = " valve";
+        for (const fs::path &expansion : found.expansions)
+        {
+            if (install::lowerName(expansion.filename()) == wanted)
+            {
+                gameDir = expansion;
+                return true;
+            }
+            there += " " + install::lowerName(expansion.filename());
+        }
+        std::fprintf(stderr, "error: no %s there (there is:%s)\n", wanted.c_str(), there.c_str());
+        return false;
+    }
+
     int cmdCook(const std::vector<std::string> &args, bool all)
     {
+        std::string gameName;
         ConvertOptions options;
         std::string mapName;
         std::string language;
@@ -519,6 +595,8 @@ namespace
         {
             if (args[i] == "-o" && i + 1 < args.size())
                 options.cardRoot = args[++i];
+            else if (args[i] == "--game" && i + 1 < args.size())
+                gameName = args[++i];
             else if (args[i] == "--device" && i + 1 < args.size())
             {
                 if (!readDevice(args, i, device))
@@ -594,6 +672,8 @@ namespace
         if (options.gameDir.empty() || options.cardRoot.empty() || options.lightScale <= 0 ||
             (!all && mapName.empty()))
             return usage();
+        if (!resolveGame(options.gameDir, gameName))
+            return 1;
         chooseStage(options);
         for (char &c : language)
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));

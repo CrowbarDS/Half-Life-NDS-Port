@@ -57,6 +57,8 @@ Auto works only with a TwlBg made by TWPatch, which can be asked through its rtc
    hlds-convert cook-all <path to>/Half-Life/valve -o <SD card root> --device <console>
    ```
 
+   The game can also be a disc, or a disc image (`.iso`) of one, holding a copy of the game folder: the installer finds a disc in the drive by itself, has a button to choose an image, and the command line takes the image where the folder goes. The game is then copied off it once, into your computer's cache.
+
    The game's data goes to `<card>/_nds/hl_nds/data/`, and the ROM, `half-life-nds-port.nds`, to the card's root. The ROM is copied only if the card doesn't already have this version of it, made for that console. On macOS, right-click the app and choose Open the first time, because it isn't signed by a developer account.
 3. **Start `half-life-nds-port.nds`** from your console's homebrew loader.
 
