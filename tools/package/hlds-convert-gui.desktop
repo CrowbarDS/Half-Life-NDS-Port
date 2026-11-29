@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Half-Life DS Installer
+Comment=Put your own copy of Half-Life on your DS's SD card
+Exec=hlds-convert-gui
+Icon=hlds-convert-gui
+Terminal=false
+Categories=Utility;
+Keywords=Half-Life;DS;DSi;Nintendo;SD card;

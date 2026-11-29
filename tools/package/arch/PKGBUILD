@@ -1,0 +1,35 @@
+# The converter of Half-Life DS, as its Linux release has it (Qt and the
+# rest beside it, in /opt/hlds-convert). tools/package/linux-packages.sh
+# builds it with the release's own folder: HLDS_PKGVER and HLDS_DEPENDS are
+# that build's. For the AUR, set pkgver to a release (without its "v").
+pkgname=hlds-convert-bin
+pkgver=${HLDS_PKGVER:-0.4.2}
+pkgrel=1
+pkgdesc="Half-Life DS installer: puts your own Half-Life on a DS or DSi SD card"
+arch=(x86_64 aarch64)
+url="https://github.com/CrowbarDS/Half-Life-NDS-Port"
+license=(GPL-2.0-only LicenseRef-Half-Life-SDK LGPL-3.0-only)
+provides=(hlds-convert)
+conflicts=(hlds-convert)
+# (What the folder does not carry: linux-depends.txt's Arch column.)
+depends=(${HLDS_DEPENDS:-glibc fontconfig freetype2 glib2 libglvnd libx11 libxcb libxkbcommon libxkbcommon-x11 xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm zlib})
+options=(!strip !debug)
+source_x86_64=("hlds-convert-linux-x86_64.tar.gz::$url/releases/download/v$pkgver/hlds-convert-v$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("hlds-convert-linux-arm64.tar.gz::$url/releases/download/v$pkgver/hlds-convert-v$pkgver-linux-arm64.tar.gz")
+sha256sums_x86_64=(SKIP)
+sha256sums_aarch64=(SKIP)
+
+package() {
+    local dir=hlds-convert-linux-x86_64
+    [ "$CARCH" = aarch64 ] && dir=hlds-convert-linux-arm64
+    install -d "$pkgdir/opt" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications" "$pkgdir/usr/share/licenses/$pkgname"
+    cp -a "$srcdir/$dir" "$pkgdir/opt/hlds-convert"
+    rm "$pkgdir/opt/hlds-convert/hlds-convert-gui" "$pkgdir/opt/hlds-convert/hlds-convert"
+    ln -s /opt/hlds-convert/usr/bin/hlds-convert-gui "$pkgdir/usr/bin/hlds-convert-gui"
+    ln -s /opt/hlds-convert/usr/bin/hlds-convert "$pkgdir/usr/bin/hlds-convert"
+    install -m644 "$srcdir/$dir/usr/share/applications/hlds-convert-gui.desktop" "$pkgdir/usr/share/applications/"
+    cp -r "$srcdir/$dir/usr/share/icons" "$pkgdir/usr/share/"
+    for licence in LICENSE THIRD_PARTY_LICENSES LICENSE-HALF-LIFE-SDK; do
+        install -m644 "$srcdir/$dir/$licence" "$pkgdir/usr/share/licenses/$pkgname/"
+    done
+}

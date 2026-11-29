@@ -35,7 +35,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build libgl1-mesa-dev libegl1-mesa-dev \
             libxkbcommon-dev libxkbcommon-x11-0 libfontconfig1-dev libfreetype6-dev libdbus-1-3 libglib2.0-dev \
-            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libfuse2t64 file
+            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libfuse2t64 file \
+            pacman-package-manager fakeroot libarchive-tools zstd xorriso desktop-file-utils
           . docker/versions.env
           pipx install "aqtinstall==$AQT_VERSION"
           aqt install-qt "${{ matrix.qt_host }}" desktop "$QT_VERSION" "${{ matrix.qt_arch }}" -O "$RUNNER_TEMP/qt"
@@ -67,43 +68,50 @@ jobs:
           mkdir -p check/shots check/card check/cache
           build/convert/gui/hlds-install-check check/shots check/card check/cache
 
+      # The window with its Qt beside it: an AppImage, and from the same
+      # folder a folder to unpack, a .deb and an Arch package
+      # (tools/package/); then the command line alone.
       - name: Package
         run: |
-          arch="${{ matrix.app_arch }}"
-          base=https://github.com/linuxdeploy
-          curl -fsSL -o linuxdeploy "$base/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-$arch.AppImage"
-          curl -fsSL -o linuxdeploy-plugin-qt "$base/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-$arch.AppImage"
-          chmod +x linuxdeploy linuxdeploy-plugin-qt
-          mkdir -p dist AppDir/usr/bin
-          cp "$RUNNER_TEMP/ptexconv/ptexconv" AppDir/usr/bin/
-          cat > hlds-convert-gui.desktop <<'DESKTOP'
-          [Desktop Entry]
-          Type=Application
-          Name=Half-Life DS Installer
-          Exec=hlds-convert-gui
-          Icon=hlds-convert-gui
-          Categories=Utility;
-          DESKTOP
-          python3 tools/package/icon.py Logo.bmp hlds-convert-gui.png
-          export QMAKE="$QT_DIR/bin/qmake" LD_LIBRARY_PATH="$QT_DIR/lib" PATH="$PWD:$PATH"
-          ./linuxdeploy --appdir AppDir -e build/convert/gui/hlds-convert-gui \
-            -d hlds-convert-gui.desktop -i hlds-convert-gui.png --plugin qt
-          # The licences of the system's libraries it took along.
-          cp THIRD_PARTY_LICENSES LICENSE-HALF-LIFE-SDK AppDir/
-          for lib in AppDir/usr/lib/*.so*; do
-            dpkg -S "$(basename "$lib")" 2>/dev/null | head -1 | cut -d: -f1
-          done | sort -u | while read -r pkg; do
-            printf '\n--- %s, bundled in this package\n\n' "$pkg" >> AppDir/THIRD_PARTY_LICENSES
-            cat "/usr/share/doc/$pkg/copyright" >> AppDir/THIRD_PARTY_LICENSES
-          done
-          ./linuxdeploy --appdir AppDir --output appimage
-          mv ./*.AppImage "dist/hlds-convert-${{ matrix.name }}.AppImage"
+          desktop-file-validate tools/package/hlds-convert-gui.desktop
+          mkdir -p dist
+          sh tools/package/linux-appdir.sh "${{ matrix.app_arch }}" "$QT_DIR" build/convert/gui/hlds-convert-gui \
+            "$RUNNER_TEMP/ptexconv/ptexconv" "$PWD/AppDir" "dist/hlds-convert-${{ matrix.name }}.AppImage"
+          sh tools/package/linux-packages.sh "${{ matrix.app_arch }}" "$PWD/AppDir" build/cli/hlds-convert dist
           # (In a folder of its own, named as the archive is: unpacked, it
           # leaves one folder, not its files strewn where it was opened.)
           folder="hlds-convert-cli-${{ matrix.name }}"
           mkdir -p "cli/$folder"
           cp build/cli/hlds-convert "$RUNNER_TEMP/ptexconv/ptexconv" THIRD_PARTY_LICENSES LICENSE-HALF-LIFE-SDK "cli/$folder/"
           tar -C cli -czf "dist/$folder.tar.gz" "$folder"
+
+      # Each package put on a system with nothing else on it, and both
+      # programs started there: what a package asks of the system is all it
+      # needs. (Arch: x86_64 only, the one it has images for.)
+      - name: Check the packages
+        run: |
+          name="${{ matrix.name }}"
+          for image in debian:13 ubuntu:24.04; do
+            docker run --rm -v "$PWD/dist:/dist:ro" "$image" sh -ec "
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /dist/hlds-convert-$name.deb >/dev/null
+              hlds-convert --version
+              QT_QPA_PLATFORM=offscreen hlds-convert-gui --version"
+          done
+          # (The folder, with only what the .deb says it needs.)
+          docker run --rm -v "$PWD/dist:/dist:ro" debian:13 sh -ec "
+            apt-get update -qq
+            deps=\$(dpkg-deb -f /dist/hlds-convert-$name.deb Depends | tr ',' '\n' | sed 's/|.*//; s/(.*//; s/ //g')
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \$deps >/dev/null
+            mkdir /t && tar -C /t -xzf /dist/hlds-convert-$name.tar.gz
+            QT_QPA_PLATFORM=offscreen /t/hlds-convert-$name/hlds-convert-gui --version"
+          if [ "${{ matrix.app_arch }}" = x86_64 ]; then
+            docker run --rm -v "$PWD/dist:/dist:ro" archlinux:latest sh -ec "
+              pacman -Syu --noconfirm >/dev/null
+              pacman -U --noconfirm /dist/hlds-convert-$name.pkg.tar.zst >/dev/null
+              hlds-convert --version
+              QT_QPA_PLATFORM=offscreen hlds-convert-gui --version"
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
