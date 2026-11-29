@@ -91,6 +91,9 @@ namespace hlrt
         /// of the list.
         int voteRowMap(int row) const;
         int voteTop() const;
+        /// The order this console lists the vote's maps in (its own, drawn
+        /// when the list is shown).
+        const hldata::NetVoteOrder &voteOrder() const { return voteOrder_; }
         /// Whether the host's LOBBY button is there.
         bool lobbyButtonAt(int x, int y) const;
         /// A match over: that table, all of the screen, until showPad().
@@ -147,6 +150,7 @@ namespace hlrt
         VotePage votePage_ = VotePage::List;
         int voteScroll_ = 0, voteSpeed_ = 0, voteAsked_ = -1, voteClock_ = -1;
         int voteSlotMap_[hldata::kNetVoteRows] = {-2, -2, -2, -2};
+        hldata::NetVoteOrder voteOrder_;
         bool voteHeld_ = false, voteMoved_ = false;
         int voteFromY_ = 0, voteDownX_ = 0, voteDownY_ = 0;
         enum class Shown

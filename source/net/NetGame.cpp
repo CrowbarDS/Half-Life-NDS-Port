@@ -3832,7 +3832,8 @@ namespace hlrt
                 shown[r] = bottomScreen.voteRowMap(r);
             for (int n = 0; n < NetVotePictures::kPlaces; ++n)
                 known |= votePictures_.slot[n] >= 0 ? 1u << votePictures_.slot[n] : 0u;
-            const int wanted = netVoteWanted(shown, kNetVoteRows, bottomScreen.voteTop(), vote.count, known);
+            const int wanted =
+                netVoteWanted(shown, kNetVoteRows, bottomScreen.voteTop(), vote.count, known, bottomScreen.voteOrder());
             if (wanted >= 0)
             {
 #ifndef HLDS_CHILD

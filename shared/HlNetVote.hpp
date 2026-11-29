@@ -190,6 +190,58 @@ namespace hldata
         return map < count ? map : -1;
     }
 
+    /// The order a console lists the vote's maps in: its own, at random, so
+    /// that no map is first on every screen. Only what is shown: a vote is
+    /// still cast for a map's slot, which is the same on every console.
+    struct NetVoteOrder
+    {
+        std::uint8_t map[NetVote::kMost] = {};
+        std::uint8_t count = 0;
+        std::uint32_t key = 0; ///< of the vote it is for (keyOf)
+
+        /// What tells one vote from another: its maps, and the draw of the
+        /// match it ends (`draw`, NetMatch::endDraw).
+        static std::uint32_t keyOf(const NetVote &vote, std::uint32_t draw)
+        {
+            std::uint32_t k = 2166136261u ^ draw;
+            for (int s = 0; s < vote.count; ++s)
+                for (const char *c = vote.names[s]; *c != '\0'; ++c)
+                    k = (k ^ static_cast<std::uint8_t>(*c)) * 16777619u;
+            return (k ^ vote.count) | 1u; // (never 0: none drawn yet)
+        }
+        /// The list shown (again): a new order for a new vote, and the same
+        /// one, put back on the screen, for the same vote. Whether it was drawn.
+        bool showFor(const NetVote &vote, std::uint32_t draw, std::uint32_t seed)
+        {
+            const std::uint32_t k = keyOf(vote, draw);
+            if (k == key && count >= vote.count)
+                return false;
+            key = k;
+            shuffle(vote.count, seed);
+            return true;
+        }
+
+        /// The slots below `slots`, in an order drawn by `seed`.
+        void shuffle(int slots, std::uint32_t seed)
+        {
+            int list[NetVote::kMost];
+            count = static_cast<std::uint8_t>(slots < 0 ? 0 : (slots > NetVote::kMost ? NetVote::kMost : slots));
+            for (int n = 0; n < count; ++n)
+                list[n] = n;
+            netDrawSome(list, count, seed, count);
+            for (int n = 0; n < count; ++n)
+                map[n] = static_cast<std::uint8_t>(list[n]);
+        }
+        /// A map named once the list was shown: at its end.
+        void grow(int slots)
+        {
+            for (; count < slots && count < NetVote::kMost; ++count)
+                map[count] = count;
+        }
+        /// The map at `position` down the list; -1: none there.
+        int at(int position) const { return position >= 0 && position < count ? map[position] : -1; }
+    };
+
     /// The pictures kept of the vote's maps: only a few, a console having little
     /// to spare. The caller keeps their bytes, place by place.
     struct NetVotePictures
@@ -228,9 +280,11 @@ namespace hldata
         }
     };
 
-    /// Which picture to have next: those shown first, then those a slide away.
-    /// `known` (bit: map): had already, or there is none. -1: nothing is wanted.
-    inline int netVoteWanted(const int *shown, int shownCount, int top, int count, std::uint32_t known)
+    /// Which picture to have next: those shown first, then those a slide away
+    /// (`top`: the first position in sight, in `order`). `known` (bit: map):
+    /// had already, or there is none. -1: nothing is wanted.
+    inline int netVoteWanted(const int *shown, int shownCount, int top, int count, std::uint32_t known,
+                             const NetVoteOrder &order)
     {
         const auto want = [&](int map) { return map >= 0 && map < count && !((known >> map) & 1); };
         for (int s = 0; s < shownCount; ++s)
@@ -238,10 +292,10 @@ namespace hldata
             if (want(shown[s]))
                 return shown[s];
         }
-        if (want(top + kNetVoteRows))
-            return top + kNetVoteRows;
-        if (want(top - 1))
-            return top - 1;
+        if (want(order.at(top + kNetVoteRows)))
+            return order.at(top + kNetVoteRows);
+        if (want(order.at(top - 1)))
+            return order.at(top - 1);
         return -1;
     }
 } // namespace hldata

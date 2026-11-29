@@ -777,10 +777,11 @@ namespace hlrt
         // cannot be seen, and nothing else touched.
         const NetVote &vote = netGame.match().vote;
         const int first = netVoteFirstShown(voteScroll_);
+        voteOrder_.grow(vote.count);
         for (int m = first; m < first + kNetVoteRows; ++m)
         {
             const int slot = m % kNetVoteRows;
-            const int map = m < vote.count ? m : -1;
+            const int map = m < vote.count ? voteOrder_.at(m) : -1;
             if (voteSlotMap_[slot] == map)
                 continue;
             voteSlotMap_[slot] = map;
@@ -839,6 +840,11 @@ namespace hlrt
 
     HL_OVL_CODE(match) void BottomScreen::showVote()
     {
+        // (In an order of this console's own: no map first on every screen.
+        // The same vote shown again -- after a pause -- keeps its order.)
+        const NetMatch &match = netGame.match();
+        voteOrder_.showFor(match.vote, match.endDraw,
+                           Global::vblanks() * 2654435761u ^ static_cast<std::uint32_t>(match.me + 1) * 40503u);
         voteScroll_ = 0;
         voteSpeed_ = 0;
         voteHeld_ = false;
@@ -976,7 +982,7 @@ namespace hlrt
                 }
                 return;
             }
-            const int map = netVoteMapAt(voteScroll_, voteDownY_ - kVoteTop * 8, vote.count);
+            const int map = voteOrder_.at(netVoteMapAt(voteScroll_, voteDownY_ - kVoteTop * 8, vote.count));
             if (map < 0)
                 return;
             // (A vote made is made; and another's choice is theirs: the list

@@ -178,7 +178,11 @@ namespace hldata
     // Raised 2,048 bytes, with the child 1,676 over after each mark lies
     // along its wall's texture (MarkAxis.cpp) (28 Nov 2026): no map drops
     // by the cook's last figures (t0a0b1 had 74 KB to spare).
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 33 * 1024;
+    // Raised 512 bytes, with the child 300 over after each console lists the
+    // vote's maps in an order of its own (HlNetVote.hpp's NetVoteOrder;
+    // 29 Nov 2026): no map drops by the cook's last figures (t0a0b1 had
+    // 74 KB to spare).
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 33 * 1024 + 512;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's

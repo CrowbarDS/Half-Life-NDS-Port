@@ -1,6 +1,7 @@
 // Which map follows a match (shared/HlNetNext.hpp): the rotation going round,
 // what is left out, and the list being edited.
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -190,14 +191,67 @@ namespace
         const int all[6] = {0, 1, 2, 3, 4, 5};
         check(kept.room(all, 6) == -1, "... and what is on the screen always stays");
 
-        // Which to have next.
+        // Which to have next (the list in the slots' own order).
+        NetVoteOrder straight;
+        straight.grow(19);
         const int rows[kNetVoteRows] = {3, 4, 5, 6};
-        check(netVoteWanted(rows, kNetVoteRows, 3, 19, 0) == 3, "what is shown first");
-        check(netVoteWanted(rows, kNetVoteRows, 3, 19, 1u << 3 | 1u << 4) == 5, "... all of it");
-        check(netVoteWanted(rows, kNetVoteRows, 3, 19, 0xFu << 3) == 7, "then the next along");
-        check(netVoteWanted(rows, kNetVoteRows, 3, 19, 0x1Fu << 3) == 2, "then the one before");
+        check(netVoteWanted(rows, kNetVoteRows, 3, 19, 0, straight) == 3, "what is shown first");
+        check(netVoteWanted(rows, kNetVoteRows, 3, 19, 1u << 3 | 1u << 4, straight) == 5, "... all of it");
+        check(netVoteWanted(rows, kNetVoteRows, 3, 19, 0xFu << 3, straight) == 7, "then the next along");
+        check(netVoteWanted(rows, kNetVoteRows, 3, 19, 0x1Fu << 3, straight) == 2, "then the one before");
         const int ends[3] = {0, 1, -1};
-        check(netVoteWanted(ends, 3, 0, 2, 3u) == -1, "nothing more: nothing wanted");
+        check(netVoteWanted(ends, 3, 0, 2, 3u, straight) == -1, "nothing more: nothing wanted");
+
+        // Each console's own order: every map once, drawn by its seed.
+        NetVoteOrder mine, theirs;
+        mine.shuffle(19, 12345u);
+        theirs.shuffle(19, 67890u);
+        bool once = mine.count == 19, same = true;
+        for (int m = 0; m < 19 && once; ++m)
+        {
+            int found = 0;
+            for (int p = 0; p < 19; ++p)
+                found += mine.at(p) == m ? 1 : 0;
+            once = found == 1;
+            same = same && mine.at(m) == theirs.at(m);
+        }
+        check(once, "a console's order lists every map once");
+        check(!same, "... and two consoles' orders differ");
+        bool first[19] = {};
+        for (std::uint32_t seed = 1; seed <= 400; ++seed)
+        {
+            NetVoteOrder drawn;
+            drawn.shuffle(19, seed * 2654435761u);
+            first[drawn.at(0)] = true;
+        }
+        bool everyFirst = true;
+        for (bool f : first)
+            everyFirst = everyFirst && f;
+        check(everyFirst, "... any map may come first");
+        check(mine.at(-1) == -1 && mine.at(19) == -1, "nothing before the list, nor after it");
+        mine.grow(21);
+        check(mine.count == 21 && mine.at(19) == 19 && mine.at(20) == 20, "a map named after it was shown: at the end");
+        // The picture a slide away follows the order, not the slots.
+        const int shownMine[kNetVoteRows] = {mine.at(0), mine.at(1), mine.at(2), mine.at(3)};
+        check(netVoteWanted(shownMine, kNetVoteRows, 0, 21, 1u << mine.at(0) | 1u << mine.at(1) | 1u << mine.at(2) |
+                                                                1u << mine.at(3),
+                            mine) == mine.at(4),
+              "the next along is the order's next");
+
+        // The same vote shown again (after a pause) keeps its order; a new
+        // vote has a new one.
+        NetVote vote = offered(5);
+        for (int s = 0; s < 5; ++s)
+            vote.setName(s, false, s % 2 ? "c1a0" : "stalkyard");
+        NetVoteOrder order;
+        check(order.showFor(vote, 7, 111u), "shown: an order is drawn");
+        const NetVoteOrder before = order;
+        check(!order.showFor(vote, 7, 222u) && std::equal(before.map, before.map + 5, order.map),
+              "shown again: the same order");
+        check(order.showFor(vote, 8, 222u), "the next match's vote: drawn again");
+        NetVote other = vote;
+        other.setName(4, false, "crossfire");
+        check(order.showFor(other, 8, 333u), "other maps: drawn again");
     }
 
     void testPreviewVersion()
