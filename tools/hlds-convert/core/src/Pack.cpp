@@ -23,6 +23,7 @@
 #include "hlds/Lz77.hpp"
 #include "hlds/ModelCook.hpp"
 #include "hlds/TextureCook.hpp"
+#include "hlds/TextureVariants.hpp"
 #include "hlds/NpacWriter.hpp"
 
 namespace fs = std::filesystem;
@@ -261,9 +262,12 @@ namespace hlds
         /// Everything a map's archive holds, in the order the console loads
         /// it. `air`: only what a DS reads (a console sent the game over the
         /// air runs as one) -- no DSi model, no DSi copy of a sound.
-        bool collectMap(const fs::path &stage, const std::string &map, bool air, Packing &packing,
-                        std::string &error)
+        bool collectMap(const fs::path &stage, const std::string &map, bool air, TextureVariant variant,
+                        Packing &packing, std::string &error)
         {
+            // (Which of the stage's files each 4x4 texture is: TextureVariants.hpp.)
+            TextureVariants variants;
+            readTextureVariants(textureVariantsPath(stage, map), variants);
             std::vector<std::uint8_t> level;
             if (!readFile(stage / "maps" / (map + ".hlm"), level, error))
                 return false;
@@ -286,7 +290,10 @@ namespace hlds
                                         (ref.flags & hldata::kTextureLight) != 0);
                 // (Never compressed: a texture that streams is read in
                 // during play, straight into where it goes.)
-                packing.add(stage / "tex" / name, std::string("tex/") + name, false);
+                std::error_code ec;
+                const fs::path staged = stage / "tex" / stagedTextureFile(variants, variant, name);
+                packing.add(fs::is_regular_file(staged, ec) ? staged : stage / "tex" / name, std::string("tex/") + name,
+                            false);
                 Packing::PaletteMeta &meta = packing.paletteMeta[std::string("tex/") + name];
                 meta.kind = (ref.flags & hldata::kTextureSky) != 0        ? PaletteClass::Sky
                             : (ref.flags & hldata::kTextureStreamed) != 0 ? PaletteClass::Streamed
@@ -958,7 +965,7 @@ namespace hlds
         report = PackReport();
         Packing packing;
         packing.report = &report;
-        if (!collectMap(stage, map, false, packing, error))
+        if (!collectMap(stage, map, false, TextureVariant::Card, packing, error))
             return false;
         // The palette study, from the very bytes packed.
         {
@@ -1006,7 +1013,9 @@ namespace hlds
         PackReport report;
         Packing packing;
         packing.report = &report;
-        if (!collectMap(stage, map, false, packing, error))
+        // (At full quality: the card's sizes, with the colours of the cook's
+        // own rule -- not those shared out for the card's palette memory.)
+        if (!collectMap(stage, map, false, TextureVariant::Base, packing, error))
             return false;
         // (Not what a console sent the game never reads -- the card's own DS
         // cut, a DSi's finer runs, models' keys: in the stream, read in the
@@ -1251,7 +1260,7 @@ namespace hlds
         for (std::size_t m = 0; m < maps.size(); ++m)
         {
             each[m].report = &reports[m];
-            if (!collectMap(stage, maps[m], true, each[m], error))
+            if (!collectMap(stage, maps[m], true, TextureVariant::Guest, each[m], error))
                 return false;
             if (multiplayer && !guestMatch(stage, maps[m], each[m], error))
                 return false;

@@ -1,4 +1,5 @@
 #include "hlds/TextureCook.hpp"
+#include "hlds/TextureVariants.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -65,6 +66,31 @@ namespace hlds
 
     namespace
     {
+        /// `to` as the same file as `from` (a hard link, else a copy of
+        /// `bytes`), whole or not at all.
+        bool linkOrCopy(const std::filesystem::path &from, const std::filesystem::path &to,
+                        const std::vector<std::uint8_t> &bytes)
+        {
+            // (A temporary name of writeFileAtomic's kind, one per call:
+            // two maps cooked at once may put the same file in place.)
+            static std::atomic<unsigned> calls{0};
+            std::error_code ec;
+            std::filesystem::path temp = to;
+            temp += ".tmplink" + processTag() + "_" + std::to_string(calls++);
+            std::filesystem::remove(temp, ec);
+            ec.clear();
+            std::filesystem::create_hard_link(from, temp, ec);
+            if (!ec)
+            {
+                std::filesystem::rename(temp, to, ec);
+                if (!ec)
+                    return true;
+                std::filesystem::remove(temp, ec);
+            }
+            std::string error;
+            return writeFileAtomic(to, bytes, error);
+        }
+
         struct Job
         {
             std::string name;
@@ -153,7 +179,12 @@ namespace hlds
                 char fileName[40];
                 hldata::textureFileName(tex.name.c_str(), size.width, size.height, a3i5,
                                         fileName, light);
-                const std::filesystem::path path = texDir / fileName;
+                // (A 4x4 one under a name that says its colours: two maps
+                // may want it with different palettes. TextureVariants.hpp.)
+                const std::filesystem::path path =
+                    texDir / (a3i5 ? std::string(fileName) : stagedTextureName(fileName, colours));
+                if (!a3i5)
+                    report.variants[fileName] = colours;
 
                 std::vector<std::uint8_t> existing;
                 std::string ignored;
@@ -161,6 +192,15 @@ namespace hlds
                 TextureHeader oldHeader;
                 if (readFile(path, existing, ignored) &&
                     unpackTexture(existing, old, oldHeader) && oldHeader.sourceHash == hash)
+                {
+                    ++report.reused;
+                    continue;
+                }
+                // (A stage from before the names: the plain file, if it is
+                // the same, is put under its new name, not encoded again.)
+                if (!a3i5 && readFile(texDir / fileName, existing, ignored) &&
+                    unpackTexture(existing, old, oldHeader) && oldHeader.sourceHash == hash &&
+                    linkOrCopy(texDir / fileName, path, existing))
                 {
                     ++report.reused;
                     continue;

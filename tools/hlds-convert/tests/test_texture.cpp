@@ -21,6 +21,7 @@
 #include "TestBspBuilder.hpp"
 #include "hlds/AtomicWrite.hpp"
 #include "hlds/PaletteStudy.hpp"
+#include "hlds/TextureVariants.hpp"
 #include "hlds/TextureEncoder.hpp"
 #include "hlds/TextureBudget.hpp"
 #include "hlds/TextureCook.hpp"
@@ -500,10 +501,20 @@ namespace
         check(cookTextures(bsp, none, plan, encoder, dir / "tex", report, error),
               "the box room's texture cooks");
         check(report.encoded == 1 && report.reused == 0 && report.missing.empty(), "one encoded");
-        check(fs::exists(dir / "tex" / "testwall_16x16.htx"), "under its sized name");
+        const fs::path named = dir / "tex" / stagedTextureName("testwall_16x16.htx", plan.paletteColours[0]);
+        check(fs::exists(named) && !fs::exists(dir / "tex" / "testwall_16x16.htx") &&
+                  report.variants.size() == 1 && report.variants.begin()->first == "testwall_16x16.htx" &&
+                  report.variants.begin()->second == plan.paletteColours[0],
+              "under a name with its size and colours, and said so");
         check(cookTextures(bsp, none, plan, encoder, dir / "tex", report, error) &&
                   report.encoded == 0 && report.reused == 1,
               "a second cook reuses it");
+        // A stage from before the colours' names: the same file under the
+        // plain name is put under the new one, not encoded again.
+        fs::rename(named, dir / "tex" / "testwall_16x16.htx");
+        check(cookTextures(bsp, none, plan, encoder, dir / "tex", report, error) && report.encoded == 0 &&
+                  report.reused == 1 && fs::exists(named),
+              "an old stage's file is taken over, not encoded again");
 
         // Change one source pixel: the hash differs, so it is made again.
         bsp.textures[0].pixels[0] ^= 1;

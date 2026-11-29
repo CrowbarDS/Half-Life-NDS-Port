@@ -17,6 +17,7 @@
 #include "hlds/Cooker.hpp"
 #include "hlds/GxStream.hpp"
 #include "hlds/TextureCook.hpp"
+#include "hlds/TextureVariants.hpp"
 #include "hlds/TextureImage.hpp"
 
 namespace fs = std::filesystem;
@@ -311,7 +312,12 @@ namespace
         check(cookTextures(bsp, wads, plan, encoder, dir / "tex", report, error),
               "the rules room's textures cook");
         check(report.encoded == 4 && report.missing.empty(), "four files");
-        check(fs::exists(dir / "tex" / "{grate_16x16.htx") &&
+        // (The 4x4 form under a name with its colours: TextureVariants.hpp.)
+        const auto opaque = report.variants.find("{grate_16x16.htx");
+        const fs::path opaqueFile =
+            dir / "tex" / (opaque == report.variants.end() ? std::string("{grate_16x16.htx")
+                                                           : stagedTextureName("{grate_16x16.htx", opaque->second));
+        check(opaque != report.variants.end() && fs::exists(opaqueFile) &&
                   fs::exists(dir / "tex" / "{grate_16x16a.htx"),
               "the grate in both forms, side by side");
 
@@ -331,7 +337,7 @@ namespace
         }
         check(holes == 128 && solid == 128, "half holes, half solid: the checker survived");
 
-        check(readFile(dir / "tex" / "{grate_16x16.htx", bytes, error) &&
+        check(readFile(opaqueFile, bytes, error) &&
                   unpackTexture(bytes, tex, header) && tex.format == TextureFormat::Tex4x4 &&
                   decodeTexture(tex, image, error),
               "the opaque form reads back as 4x4");

@@ -28,6 +28,10 @@
 #include "hlds/Pack.hpp"
 #include "hlds/TextureEncoder.hpp"
 #include "hlds/TextureCook.hpp"
+#include "hlds/TextureVariants.hpp"
+#include "hlds/Lz77.hpp"
+#include "HlAirBank.hpp"
+#include "HlGuest.hpp"
 #include "HlArchive.hpp"
 
 namespace fs = std::filesystem;
@@ -208,13 +212,17 @@ namespace
             return false;
         };
         bool all = true;
+        // (A 4x4 one is in the stage under its colours' name: TextureVariants.hpp.)
+        hlds::TextureVariants variants;
+        hlds::readTextureVariants(hlds::textureVariantsPath(stage, map), variants);
         for (std::uint32_t i = 0; i < view.textureCount; ++i)
         {
             char name[40];
             textureFileName(view.textures[i].name, view.textures[i].width, view.textures[i].height,
                             (view.textures[i].flags & kTextureA3I5) != 0, name,
                             (view.textures[i].flags & kTextureLight) != 0);
-            all = all && (!fs::exists(stage / "tex" / name) || has(std::string("tex/") + name));
+            const std::string staged = hlds::stagedTextureFile(variants, hlds::TextureVariant::Card, name);
+            all = all && (!fs::exists(stage / "tex" / staged) || has(std::string("tex/") + name));
         }
         // (The weapons the map has not, and their sounds, are in the common
         // archive, and not in the map's.)
@@ -295,6 +303,153 @@ namespace
     }
 
     /// A guest's level: the size said, the coordinates with it, nothing moved.
+    /// A member of what a console with no card is sent: from a guest
+    /// stream (.hgs), else from a bank, undone. Empty if neither has it.
+    Bytes sentMember(const fs::path &stream, const fs::path &bank, const std::string &path)
+    {
+        Bytes file, out;
+        std::string error;
+        if (hlds::readFile(stream, file, error) && file.size() >= sizeof(GuestHeader))
+        {
+            GuestHeader header;
+            std::memcpy(&header, file.data(), sizeof(header));
+            std::size_t at = sizeof(header);
+            for (std::uint32_t m = 0; m < header.members && at + sizeof(GuestMember) <= file.size(); ++m)
+            {
+                GuestMember member;
+                std::memcpy(&member, file.data() + at, sizeof(member));
+                at += sizeof(member);
+                const std::string name(reinterpret_cast<const char *>(file.data() + at), member.nameBytes);
+                at += member.nameBytes;
+                if (at + member.packedSize > file.size())
+                    break;
+                if (name == path)
+                {
+                    if ((member.flags & kGuestLz77) == 0)
+                        return Bytes(file.begin() + static_cast<std::ptrdiff_t>(at),
+                                     file.begin() + static_cast<std::ptrdiff_t>(at + member.packedSize));
+                    return hlds::lz77Decompress(file.data() + at, member.packedSize, out, error) ? out : Bytes();
+                }
+                at += member.packedSize;
+            }
+        }
+        if (hlds::readFile(bank, file, error) && file.size() >= sizeof(AirBankHeader))
+        {
+            AirBankHeader header;
+            std::memcpy(&header, file.data(), sizeof(header));
+            for (std::uint16_t e = 0; e < header.count; ++e)
+            {
+                AirBankEntry entry;
+                const std::size_t at = sizeof(header) + e * sizeof(entry);
+                if (at + sizeof(entry) > file.size())
+                    break;
+                std::memcpy(&entry, file.data() + at, sizeof(entry));
+                if (entry.name != nameHash(path.c_str()) || entry.offset + entry.packed > file.size())
+                    continue;
+                if (entry.packed == entry.raw)
+                    return Bytes(file.begin() + entry.offset, file.begin() + entry.offset + entry.packed);
+                return hlds::lz77Decompress(file.data() + entry.offset, entry.packed, out, error) ? out : Bytes();
+            }
+        }
+        return {};
+    }
+
+    /// The first colour of a .htx file's palette; -1 if it is not one.
+    int firstColour(const Bytes &file)
+    {
+        TextureHeader header{};
+        if (file.size() < sizeof(header))
+            return -1;
+        std::memcpy(&header, file.data(), sizeof(header));
+        const std::size_t at = sizeof(header) + header.texelBytes + header.indexBytes;
+        return at + 2 <= file.size() ? file[at] | (file[at + 1] << 8) : -1;
+    }
+
+    /// Each 4x4 world texture in the stage under its colours' name, and
+    /// each way of packing a map from the list of its own: its archive
+    /// (card), what a console sent it at full quality gets (base -- the
+    /// cook's own rule, not what the card shares out), and a guest's
+    /// smaller copy (guest).
+    void testTextureVariants()
+    {
+        check(hlds::stagedTextureName("crate_64x64.htx", 88) == "crate_64x64.c88.htx",
+              "a texture's stage name says its colours");
+        const fs::path exe = hlds::findPtexconv({});
+        if (exe.empty())
+            return;
+        const fs::path root = fs::temp_directory_path() / "hlds_test_pack_variants";
+        fs::remove_all(root);
+        fs::create_directories(root / "valve" / "maps");
+        std::string error;
+        hlds::writeFileAtomic(root / "valve" / "maps" / "boxroom.bsp", buildBoxRoom(), error);
+        hlds::ConvertOptions options;
+        options.gameDir = root / "valve";
+        options.cardRoot = root / "card";
+        hlds::Converter converter(options);
+        check(converter.cookMaps({"boxroom"}, nullptr, nullptr, nullptr, error) == 0, "the box room cooks");
+        const fs::path stage = hlds::Converter::dataDir(root / "card-stage");
+        const fs::path card = hlds::Converter::dataDir(root / "card");
+
+        hlds::TextureVariants variants;
+        check(hlds::readTextureVariants(hlds::textureVariantsPath(stage, "boxroom"), variants) &&
+                  !variants.of(hlds::TextureVariant::Card).empty() &&
+                  variants.of(hlds::TextureVariant::Base) == variants.of(hlds::TextureVariant::Card),
+              "the map lists its textures' stage files; the base list is the card's");
+        bool named = true;
+        for (const auto &entry : variants.of(hlds::TextureVariant::Card))
+            named = named && fs::is_regular_file(stage / "tex" / hlds::stagedTextureName(entry.first, entry.second)) &&
+                    !fs::exists(stage / "tex" / entry.first);
+        check(named, "each is in the stage under its colours' name, and not under the plain one");
+        if (variants.of(hlds::TextureVariant::Card).empty())
+            return;
+
+        // One texture, three files told apart by their first colour.
+        const std::string name = variants.of(hlds::TextureVariant::Card).begin()->first;
+        Bytes staged;
+        hlds::readFile(stage / "tex" / hlds::stagedTextureFile(variants, hlds::TextureVariant::Card, name), staged,
+                       error);
+        const int marks[3] = {0x1111, 0x2222, 0x3333};
+        const hlds::TextureVariant lists[3] = {hlds::TextureVariant::Card, hlds::TextureVariant::Base,
+                                               hlds::TextureVariant::Guest};
+        for (int v = 0; v < 3; ++v)
+        {
+            Bytes copy = staged;
+            TextureHeader header{};
+            std::memcpy(&header, copy.data(), sizeof(header));
+            const std::size_t at = sizeof(header) + header.texelBytes + header.indexBytes;
+            copy[at] = static_cast<std::uint8_t>(marks[v]);
+            copy[at + 1] = static_cast<std::uint8_t>(marks[v] >> 8);
+            hlds::writeFileAtomic(stage / "tex" / hlds::stagedTextureName(name, 1001 + v), copy, error);
+            variants.of(lists[v])[name] = 1001 + v;
+        }
+        hlds::writeTextureVariants(hlds::textureVariantsPath(stage, "boxroom"), variants, error);
+
+        hlds::PackReport report;
+        check(hlds::packMap(stage, card, "boxroom", true, report, error), "the map packs again");
+        Bytes archive;
+        std::vector<hlds::NpacMember> members;
+        hlds::readFile(card / "maps" / "boxroom.npac", archive, error);
+        hlds::readNpac(archive, members, error);
+        int inArchive = -1;
+        for (const hlds::NpacMember &member : members)
+            if (member.path == "tex/" + name)
+                inArchive = firstColour(member.data);
+        check(inArchive == marks[0], "the map's archive packs the card list's file");
+
+        std::size_t bytes = 0, memory = 0;
+        check(hlds::packAirFull(stage, card, "boxroom", bytes, memory, error), "sent at full quality");
+        check(firstColour(sentMember(card / "air" / "boxroom.dsi.hgs", card / "air" / "boxroom.dsi.bank",
+                                     "tex/" + name)) == marks[1],
+              "... a console sent the map at full quality has the base list's file, not the card's");
+
+        hlds::AirReport air;
+        check(hlds::packAir(stage, card, "test", {"boxroom"}, false, air, error), "sent to a guest");
+        check(firstColour(sentMember(card / "air" / "boxroom.hgs", fs::path(), "tex/" + name)) ==
+                  marks[2],
+              "... a guest has the guest list's file");
+        fs::remove_all(root);
+    }
+
     void testGuestTextures(const fs::path &staged)
     {
         Bytes level;
@@ -693,6 +848,7 @@ int main()
     testRealMap();
     testCrowdedMap();
     testPaletteColours();
+    testTextureVariants();
     if (g_failures == 0)
         std::printf("test_pack: ok\n");
     return g_failures == 0 ? 0 : 1;

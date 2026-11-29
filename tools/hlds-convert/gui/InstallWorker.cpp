@@ -21,13 +21,15 @@ namespace
 
     std::filesystem::path toPath(const QString &text) { return std::filesystem::path(text.toStdWString()); }
 
-    /// What says a map's conversion is still good: this program, that file,
-    /// and the language it was made in.
+    /// What says a map's conversion is still good: this program (its
+    /// version, and the file itself), that file, and the language it was
+    /// made in. A new version cooks every map again, whatever its file says.
     QString stampOf(const QString &bsp, bool textures, const QString &language)
     {
         const QFileInfo program(QCoreApplication::applicationFilePath());
         const QFileInfo map(bsp);
-        return QStringLiteral("%1 %2 %3 %4 %5 %6")
+        return QStringLiteral("%1 %2 %3 %4 %5 %6 %7")
+            .arg(QString::fromLatin1(hlds::kConverterVersion))
             .arg(program.size())
             .arg(program.lastModified().toSecsSinceEpoch())
             .arg(map.size())

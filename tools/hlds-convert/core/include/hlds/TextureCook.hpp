@@ -9,6 +9,7 @@
 // whole game encodes each texture once however many maps share it.
 
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,9 @@ namespace hlds
         int encoded = 0;
         int reused = 0;
         std::vector<std::string> missing; ///< textures found nowhere
+        /// Each 4x4 texture by its plain file name: the colours it was
+        /// cooked with (its stage file: stagedTextureName).
+        std::map<std::string, int> variants;
     };
 
     /// The bytes of a .htx file.

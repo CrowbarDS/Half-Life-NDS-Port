@@ -81,6 +81,7 @@ add_library(hlds_convert_core STATIC
     core/src/TextureCook.cpp
     core/src/TextureImage.cpp
     core/src/TextureSize.cpp
+    core/src/TextureVariants.cpp
     core/src/WadFile.cpp
 )
 

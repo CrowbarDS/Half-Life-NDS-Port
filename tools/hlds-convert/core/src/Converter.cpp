@@ -39,6 +39,7 @@
 #include "hlds/LevelReport.hpp"
 #include "hlds/Pack.hpp"
 #include "hlds/TextureCook.hpp"
+#include "hlds/TextureVariants.hpp"
 
 namespace fs = std::filesystem;
 
@@ -1955,6 +1956,18 @@ namespace hlds
                             (skyName.empty() ||
                              cookSky(skyFolder(options_, skyName), skyName, encoder,
                                      stageDir() / "tex", result.error));
+            // Which of the stage's files the map packs (TextureVariants.hpp).
+            // (The base list: the colours of the cook's own rule. The same
+            // as the card's while nothing shares them out otherwise.)
+            if (ok)
+            {
+                TextureVariants variants;
+                variants.of(TextureVariant::Card) = texReport.variants;
+                variants.of(TextureVariant::Base) = texReport.variants;
+                variants.of(TextureVariant::Guest) = guestReport.variants;
+                if (!writeTextureVariants(textureVariantsPath(stageDir(), result.name), variants, result.error))
+                    return result;
+            }
             // The models' skins: one for each size a model's skin is made
             // in (a map crowded with models has them smaller), shared by
             // every map that uses the model at that size, and encoded again

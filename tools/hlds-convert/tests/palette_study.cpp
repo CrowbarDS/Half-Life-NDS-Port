@@ -47,6 +47,7 @@
 #include "hlds/TextureCook.hpp"
 #include "hlds/TextureEncoder.hpp"
 #include "hlds/TextureImage.hpp"
+#include "hlds/TextureVariants.hpp"
 #include "hlds/WadFile.hpp"
 
 using namespace hlds;
@@ -195,7 +196,16 @@ int main(int argc, char **argv)
     setEncodeThreads(threads);
     PtexconvEncoder encoder(ptexconv, out / "tmp");
 
-    // The world's 4x4 textures, each once, with their pictures made again.
+    // The world's 4x4 textures, each once, with their pictures made again:
+    // from the stage file the map's archive packs (TextureVariants.hpp).
+    TextureVariants variants;
+    readTextureVariants(textureVariantsPath(stage, map), variants);
+    auto stagedFile = [&](const std::string &fileName)
+    {
+        const fs::path named = stage / "tex" / stagedTextureFile(variants, TextureVariant::Card, fileName);
+        std::error_code ec;
+        return fs::is_regular_file(named, ec) ? named : stage / "tex" / fileName;
+    };
     std::vector<Texture> textures;
     int notFound = 0, noCap = 0;
     for (std::uint32_t i = 0; i < view.textureCount; ++i)
@@ -211,7 +221,7 @@ int main(int argc, char **argv)
         std::vector<std::uint8_t> staged;
         CookedTexture today;
         hldata::TextureHeader header;
-        if (!readFile(stage / "tex" / fileName, staged, error) || !unpackTexture(staged, today, header) ||
+        if (!readFile(stagedFile(fileName), staged, error) || !unpackTexture(staged, today, header) ||
             today.alphaFormat())
             continue;
 
@@ -308,7 +318,7 @@ int main(int argc, char **argv)
         std::vector<std::uint8_t> staged;
         CookedTexture today;
         hldata::TextureHeader header;
-        if (readFile(stage / "tex" / t.name, staged, error) && unpackTexture(staged, today, header))
+        if (readFile(stagedFile(t.name), staged, error) && unpackTexture(staged, today, header))
             t.sameAsStage = today.palette == t.levels[kToday].texture.palette &&
                             today.index == t.levels[kToday].texture.index &&
                             today.texels == t.levels[kToday].texture.texels;
