@@ -66,6 +66,8 @@ namespace hlrt
         void draw(void (*corner)(int sx, int sy, int s, int t));
 
     private:
+        /// show's work, in the front end's overlay.
+        void showBody(const hldata::NetMapInfo *map, const std::string &name);
         bool hidden_ = false;
         std::string shownName_;
         std::uint32_t room_ = 0;

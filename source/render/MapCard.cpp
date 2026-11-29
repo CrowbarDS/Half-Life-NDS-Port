@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "Global.hpp"
+#include "Overlay.hpp"
 #include "HlFont.hpp"
 #include "HlPreview.hpp"
 #include "HlNetGame.hpp"
@@ -136,15 +137,32 @@ namespace hlrt
         return nullptr;
     }
 
-    void MapCard::show(const NetMapInfo *map, const char *elsewhere)
+    HL_OVL_GATED void MapCard::show(const NetMapInfo *map, const char *elsewhere)
     {
         const std::string name = map != nullptr ? map->name : (elsewhere != nullptr ? elsewhere : "");
         if (name == shownName_ && (shown() || name.empty()))
             return;
+        if (name.empty())
+        {
+            release();
+            shownName_.clear();
+            return;
+        }
+        // (Its making is the front end's, in its overlay: a lobby's. A map
+        // still mounted has the memory: no card beside it, as no model --
+        // ProfileView.cpp.)
+#if HL_OVL_COUNT > 0
+        if (!ovl::tryLoad(ovl::Id::Front))
+            return;
+#endif
+        HL_OVL_GATE(Front);
+        showBody(map, name);
+    }
+
+    HL_OVL_CODE(front) void MapCard::showBody(const NetMapInfo *map, const std::string &name)
+    {
         release();
         shownName_ = name;
-        if (name.empty())
-            return;
 
         // The picture: the one the host sent, or the one this console took.
         bool pictured = false;
