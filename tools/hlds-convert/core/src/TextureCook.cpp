@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstring>
 #include <thread>
 
@@ -480,22 +481,43 @@ namespace hlds
 
     namespace
     {
+        std::string lowerName(std::string text)
+        {
+            for (char &c : text)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return text;
+        }
+
+        /// `name` in `dir` in any mix of cases (a disc's may be GFX/ENV);
+        /// `dir / name` if there is none.
+        std::filesystem::path inNoCase(const std::filesystem::path &dir, const std::string &name)
+        {
+            std::error_code ec;
+            const std::string want = lowerName(name);
+            for (const auto &entry : std::filesystem::directory_iterator(dir, ec))
+            {
+                if (lowerName(entry.path().filename().string()) == want)
+                    return entry.path();
+            }
+            return dir / name;
+        }
+
         /// A side's picture: the 8-bit bitmap most skies have, else the TGA
         /// some have only (xen8, xen10...), as the game looks for both.
         std::filesystem::path skyPath(const std::filesystem::path &gameDir, const std::string &name,
                                       const char *side)
         {
-            const std::filesystem::path folder = gameDir / "gfx" / "env";
-            const std::filesystem::path bmp = folder / (name + side + ".bmp");
+            const std::filesystem::path folder = inNoCase(inNoCase(gameDir, "gfx"), "env");
+            const std::filesystem::path bmp = inNoCase(folder, name + side + ".bmp");
             std::error_code ec;
             if (std::filesystem::is_regular_file(bmp, ec))
                 return bmp;
-            return folder / (name + side + ".tga");
+            return inNoCase(folder, name + side + ".tga");
         }
 
         bool readSkySide(const std::filesystem::path &path, RgbaImage &image, std::string &error)
         {
-            if (path.extension() != ".tga")
+            if (lowerName(path.extension().string()) != ".tga")
                 return readBmp8(path, image, error);
             std::vector<std::uint8_t> bytes;
             if (!readFile(path, bytes, error))

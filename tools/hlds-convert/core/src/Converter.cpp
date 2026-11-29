@@ -54,6 +54,16 @@ namespace hlds
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             return text;
         }
+
+        fs::path findNoCase(const fs::path &root, const std::string &relative);
+
+        /// The game's `maps` folder, whatever its case (a disc's may be
+        /// MAPS); `maps` under it if it has none.
+        fs::path mapsFolder(const fs::path &gameDir)
+        {
+            const fs::path found = findNoCase(gameDir, "maps");
+            return found.empty() ? gameDir / "maps" : found;
+        }
     } // namespace
 
     Converter::Converter(ConvertOptions options) : options_(std::move(options))
@@ -230,7 +240,7 @@ namespace hlds
     std::string Converter::preflight() const
     {
         std::error_code ec;
-        if (options_.gameDir.empty() || !fs::is_directory(options_.gameDir / "maps", ec))
+        if (options_.gameDir.empty() || !fs::is_directory(mapsFolder(options_.gameDir), ec))
             return "The game folder has no 'maps' folder. Choose Half-Life's 'valve' folder, "
                    "or an expansion's beside it ('bshift', 'gearbox').";
         if (options_.game != hldata::kGameHalfLife && options_.baseDir.empty())
@@ -250,7 +260,7 @@ namespace hlds
     {
         std::vector<std::string> names;
         std::error_code ec;
-        for (auto it = fs::directory_iterator(options_.gameDir / "maps", ec);
+        for (auto it = fs::directory_iterator(mapsFolder(options_.gameDir), ec);
              !ec && it != fs::directory_iterator(); it.increment(ec))
         {
             if (it->is_regular_file(ec) && lower(it->path().extension().string()) == ".bsp")
@@ -269,7 +279,7 @@ namespace hlds
         if (wanted.size() > 4 && wanted.substr(wanted.size() - 4) == ".bsp")
             wanted.resize(wanted.size() - 4);
         std::error_code ec;
-        for (auto it = fs::directory_iterator(options_.gameDir / "maps", ec);
+        for (auto it = fs::directory_iterator(mapsFolder(options_.gameDir), ec);
              !ec && it != fs::directory_iterator(); it.increment(ec))
         {
             if (lower(it->path().extension().string()) == ".bsp" &&
@@ -453,7 +463,7 @@ namespace hlds
         fs::path bspPath;
         if (!findMap(name, bspPath))
         {
-            result.error = "no such map in " + (options_.gameDir / "maps").string();
+            result.error = "no such map in " + mapsFolder(options_.gameDir).string();
             return result;
         }
         result.name = lower(bspPath.stem().string());
@@ -550,8 +560,9 @@ namespace hlds
         {
             if (entity.className() != "trigger_changelevel")
                 continue;
-            const fs::path next =
-                options_.gameDir / "maps" / (lower(std::string(entity.value("map"))) + ".bsp");
+            fs::path next;
+            if (!findMap(std::string(entity.value("map")), next))
+                continue;
             BspFile other;
             std::vector<Entity> otherEntities;
             std::string ignored;
@@ -1165,7 +1176,7 @@ namespace hlds
         {
             std::vector<std::uint8_t> bytes;
             std::string ignored;
-            const fs::path file = findNoCase(options_.gameDir / "maps" / "graphs", result.name + ".nod");
+            const fs::path file = findNoCase(options_.gameDir, "maps/graphs/" + result.name + ".nod");
             if (!file.empty() && readFile(file, bytes, ignored) && parseNodGraph(bytes, nodGraph, ignored))
                 cookOptions.nodGraph = &nodGraph;
         }
@@ -3259,7 +3270,7 @@ namespace hlds
             return out;
         for (const auto &entry : fs::directory_iterator(maps, ignored))
         {
-            if (entry.path().extension() != ".bsp")
+            if (lower(entry.path().extension().string()) != ".bsp")
                 continue;
             // The map's entities are a text at the place its first lump
             // says; the world is the first of them.

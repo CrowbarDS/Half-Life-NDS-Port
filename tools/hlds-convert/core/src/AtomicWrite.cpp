@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstring>
 #include <chrono>
 #include <fstream>
@@ -63,7 +64,9 @@ namespace hlds
         /// output, read once and deleted.
         bool worthKeeping(const std::filesystem::path &path)
         {
-            const std::filesystem::path folder = path.parent_path().filename();
+            std::string folder = path.parent_path().filename().string();
+            for (char &c : folder)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             if (folder == "maps" || folder == "tex")
                 return false;
             static const std::string temp = []

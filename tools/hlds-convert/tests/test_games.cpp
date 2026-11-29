@@ -196,6 +196,24 @@ int main()
         write(alone.gameDir / "maps" / "ba_tram1.bsp", buildBoxRoom());
         check(!hlds::Converter(alone).preflight().empty(), "an expansion with no Half-Life beside it is refused");
     }
+
+    // A game whose folders are upper case, as a disc's may be: its maps are
+    // found and cook all the same.
+    {
+        hlds::ConvertOptions options;
+        options.gameDir = root / "upper" / "valve";
+        options.cardRoot = root / "card-upper";
+        options.textures = false;
+        fs::create_directories(options.gameDir / "MAPS");
+        fs::create_directories(options.cardRoot);
+        write(options.gameDir / "MAPS" / "C0A0.BSP", buildBoxRoom());
+        hlds::Converter converter(options);
+        check(converter.preflight().empty(), "an upper-case MAPS folder is the maps folder");
+        const auto maps = converter.listMaps();
+        check(maps.size() == 1 && maps[0] == "c0a0", "and its map is listed by its lower-case name");
+        std::string error;
+        check(converter.cookMaps({"c0a0"}, nullptr, nullptr, nullptr, error) == 0, "and cooks");
+    }
     activeGame = kGameHalfLife;
 
     fs::remove_all(root);
