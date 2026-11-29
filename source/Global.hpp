@@ -258,6 +258,10 @@ public:
     /// (`madeBy`, if given: the version of the converter that made the data.)
     DataStatus ReadManifest(std::string &startMap, std::vector<hldata::NetMapInfo> *multiplayer = nullptr,
                             std::string *why = nullptr, std::string *madeBy = nullptr) const;
+    /// ReadManifest's work, in the intro overlay (ManifestBody.cpp): read only
+    /// through ReadManifest, its gate.
+    DataStatus ReadManifestBody(std::string &startMap, std::vector<hldata::NetMapInfo> *multiplayer,
+                                std::string *why, std::string *madeBy) const;
 
     /// Two lines of player-facing explanation for a status: what is wrong and
     /// what to do about it. Never null.

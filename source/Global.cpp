@@ -31,6 +31,14 @@ extern "C" {
 #include "render/GpuStats.hpp"
 #include "render/ScreenFade.hpp"
 
+#include <vector>
+
+// (Growing a list of words: kept in the program, not in an overlay -- the
+// saves' work and the manifest's reading both do it, and an overlay may not
+// call into another of its region: the program's own copy, linked first, is
+// the one both call.)
+template void std::vector<std::uint32_t>::resize(std::vector<std::uint32_t>::size_type);
+
 namespace hlrt
 {
     void hwMathTune(); // HwMathTune.arm.cpp
@@ -563,7 +571,7 @@ std::size_t Global::heapHeadroom() const
     return static_cast<std::size_t>(getHeapLimit() - getHeapEnd());
 }
 
-Global::DataStatus Global::ReadManifest(std::string &startMap, std::vector<hldata::NetMapInfo> *multiplayer,
+HL_OVL_GATED Global::DataStatus Global::ReadManifest(std::string &startMap, std::vector<hldata::NetMapInfo> *multiplayer,
                                         std::string *why, std::string *madeBy) const
 {
 #ifdef HLDS_CHILD
@@ -583,63 +591,12 @@ Global::DataStatus Global::ReadManifest(std::string &startMap, std::vector<hldat
     // (A console sent the game by a host has none until the host sends it
     // one: that is not a card without the game.)
     return DataStatus::Ok;
+#else
+    // (The work, in the intro overlay -- read at start-up and when the game
+    // changes, never with a map: ManifestBody.cpp.)
+    HL_OVL_BRING(Intro);
+    return ReadManifestBody(startMap, multiplayer, why, madeBy);
 #endif
-    if (!hasFat)
-        return DataStatus::NoCard;
-
-    std::FILE *file = std::fopen(gamePath("manifest.bin").c_str(), "rb");
-    if (file == nullptr)
-        return DataStatus::NoData;
-    std::fseek(file, 0, SEEK_END);
-    const long size = std::ftell(file);
-    std::fseek(file, 0, SEEK_SET);
-    // A manifest is a few kilobytes. The size is the card's word, so it is
-    // bounded before it is used.
-    if (size <= 0 || size > 256 * 1024)
-    {
-        std::fclose(file);
-        return DataStatus::Damaged;
-    }
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-    const bool got = std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size();
-    std::fclose(file);
-    if (!got)
-        return DataStatus::Damaged;
-
-    // readManifest checks magic, versions, length and checksum BEFORE yas
-    // touches the payload: yas reports a bad archive by throwing, and this
-    // build has no exceptions.
-    hldata::Manifest manifest;
-    switch (hldata::readManifest(bytes.data(), bytes.size(), manifest))
-    {
-    case hldata::ManifestError::Ok:
-        break;
-    case hldata::ManifestError::OtherVersion:
-        if (why != nullptr)
-            *why = hldata::manifestRefusal(bytes.data(), bytes.size());
-        return DataStatus::OtherVersion;
-    default:
-        return DataStatus::Damaged;
-    }
-    // (Another game's maps in this game's folder: not to be played as this one.)
-    if (manifest.startMap.empty() || manifest.find(manifest.startMap) == nullptr || manifest.game != hldata::activeGame)
-        return DataStatus::Damaged;
-    startMap = manifest.startMap;
-    if (madeBy != nullptr)
-        *madeBy = manifest.converterVersion;
-    for (const hldata::ManifestMap &map : manifest.maps)
-    {
-        // (A DS: not a map it has not the memory for.)
-        if (multiplayer != nullptr && map.spawns != 0 && (isDSi || map.dsFits))
-        {
-            // (How far up the memory of a console sent it, and to play.)
-            const std::uint32_t need =
-                map.guestPeakBytes != 0 ? (map.guestPeakBytes + hldata::kGuestPlayBytes + 1023) / 1024 : 0;
-            multiplayer->push_back(
-                hldata::NetMapInfo{map.name, map.spawns, map.guestFits, map.airGroup, need, map.dsSpareKb});
-        }
-    }
-    return DataStatus::Ok;
 }
 
 const char *Global::DataStatusTitle(DataStatus s)

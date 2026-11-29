@@ -193,6 +193,7 @@ namespace hlrt
         std::uint32_t logoStep_ = 0;
         std::uint32_t logoLast_ = 0; ///< the blank the clock last saw
         bool readLogo(int picture);
+        bool playIntroBody(); ///< playIntro's work, in the intro overlay
         bool suit_ = false;
         bool lampOn_ = false;
         bool lampSuit_ = false; ///< the suit is worn: its lamp is shown, alight or not

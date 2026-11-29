@@ -126,6 +126,19 @@ namespace hlrt::ovl
 #define HL_OVL_GATE(I) ((void)0)
 #endif
 
+// A gate's usual start: overlay I read in (nothing if it is there), and
+// checked. (Without overlays, nothing.)
+#if HL_OVL_COUNT > 0
+#define HL_OVL_BRING(I)                                                                                                \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        ::hlrt::ovl::load(::hlrt::ovl::Id::I);                                                                         \
+        HL_OVL_GATE(I);                                                                                                \
+    } while (0)
+#else
+#define HL_OVL_BRING(I) ((void)0)
+#endif
+
 // What the loader does when it cannot go on: the program's own halt (the
 // crash screen, Guard.arm.cpp), or, without one, a stop.
 extern "C" [[noreturn]] void hlOvlHalt(const char *what, const char *detail);

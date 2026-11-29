@@ -470,7 +470,8 @@ namespace hlrt
         // Where the intro's picture is on the screen, and how big.
         int introX = 0, introY = 0, introW = 0, introH = 0;
 
-        void drawIntro()
+        // (The intro's: in its overlay, and drawn only while it plays.)
+        HL_OVL_CODE(intro) void drawIntro()
         {
             if (introShown == nullptr)
                 return;
@@ -1164,7 +1165,15 @@ namespace hlrt
         return true;
     }
 
-    bool HudDraw::playIntro()
+    HL_OVL_GATED bool HudDraw::playIntro()
+    {
+        // (In the intro overlay: played at start-up and when the game
+        // changes, never with a map.)
+        HL_OVL_BRING(Intro);
+        return playIntroBody();
+    }
+
+    HL_OVL_CODE(intro) bool HudDraw::playIntroBody()
     {
         if (!global.hasFat)
             return false;

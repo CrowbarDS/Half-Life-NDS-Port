@@ -153,10 +153,19 @@ OVERLAYS = {'regions': [
         # gates of BottomScreen.cpp, NetGame.cpp and main.cpp. (The vote
         # before a first match is the lobby's: the saves' work gives way.)
         {'name': 'match', 'id': 'Match', 'mode': 'code', 'sizer': True},
+        # What only start-up and a change of game do (HL_OVL_CODE(intro)):
+        # the Valve intro, and the manifest's reading (ManifestBody.cpp),
+        # through the gates of HudDraw.arm.cpp and Global.cpp. Never with a
+        # map, nor in a match: the saves' work gives way, and comes back
+        # when it is next asked for.
+        {'name': 'intro', 'id': 'Intro', 'mode': 'code',
+         'files': ['*/source/ManifestBody.cpp.o'],
+         'callbacks': ['_ZN4hlrt12_GLOBAL__N_1L9drawIntroEv']},
     ]},
 ]}
 # (Their sources last on the link line: architectds's link_last.)
-OVL_SOURCES = ['source/render/ProfileViewBody.cpp', 'source/net/DlSendBody.cpp', 'source/game/SaveGameBody.cpp']
+OVL_SOURCES = ['source/render/ProfileViewBody.cpp', 'source/net/DlSendBody.cpp', 'source/game/SaveGameBody.cpp',
+               'source/ManifestBody.cpp']
 OVL_DIR = os.path.join('build', 'ld')
 OVL_PACK = os.path.join(OVL_DIR, 'arm9.ovl')
 OVL_MANIFEST = os.path.join(OVL_DIR, 'overlays.json')
