@@ -158,6 +158,12 @@ def check(elf):
     for section in in_section:
         in_section[section].sort()
     section_starts = {section: [at for at, _ in syms] for section, syms in in_section.items()}
+    # (Where each overlay's own section is: a branch within it stays in it.)
+    spans = {}
+    for line in run(TOOL + "objdump", "-h", elf).splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[1].startswith(".ovl."):
+            spans[parts[1]] = (int(parts[3], 16), int(parts[3], 16) + int(parts[2], 16))
 
     def in_region(at):
         return any(start <= at < end for _, start, end in regions)
@@ -175,7 +181,9 @@ def check(elf):
         at &= ~1
         if not in_region(at):
             return owner(at)
-        # (A call: to where a function starts -- its own overlay's first.)
+        if section in spans and spans[section][0] <= at < spans[section][1]:
+            return owner(at, section)
+        # (A call from outside: to where a function starts.)
         for other in ([section] if section in in_section else []) + [o for o in in_section if o != section]:
             i = bisect.bisect_left(section_starts[other], at)
             if i < len(in_section[other]) and in_section[other][i][0] == at:
