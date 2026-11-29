@@ -22,20 +22,22 @@ namespace
     std::filesystem::path toPath(const QString &text) { return std::filesystem::path(text.toStdWString()); }
 
     /// What says a map's conversion is still good: this program (its
-    /// version, and the file itself), that file, and the language it was
-    /// made in. A new version cooks every map again, whatever its file says.
-    QString stampOf(const QString &bsp, bool textures, const QString &language)
+    /// version, and the file itself), that file, the language it was made
+    /// in, and whether it was cut for a DS with an Expansion Pak too. A new
+    /// version cooks every map again, whatever its file says.
+    QString stampOf(const QString &bsp, bool textures, const QString &language, bool pakTier)
     {
         const QFileInfo program(QCoreApplication::applicationFilePath());
         const QFileInfo map(bsp);
-        return QStringLiteral("%1 %2 %3 %4 %5 %6 %7")
+        return QStringLiteral("%1 %2 %3 %4 %5 %6 %7%8")
             .arg(QString::fromLatin1(hlds::kConverterVersion))
             .arg(program.size())
             .arg(program.lastModified().toSecsSinceEpoch())
             .arg(map.size())
             .arg(map.lastModified().toSecsSinceEpoch())
             .arg(textures ? 1 : 0)
-            .arg(language.isEmpty() ? QStringLiteral("english") : language);
+            .arg(language.isEmpty() ? QStringLiteral("english") : language)
+            .arg(pakTier ? QStringLiteral(" pak") : QString());
     }
 
     /// The file of `map` in the game's maps folder, whatever its case.
@@ -121,6 +123,7 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
     options.cardRoot = toPath(cardCache);
     options.stageRoot = toPath(stage);
     options.textures = job_.textures;
+    options.pakTier = job_.pakTier;
     options.jobs = job_.threads;
     if (!job_.language.isEmpty())
     {
@@ -166,7 +169,7 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
     for (const QString &map : maps)
     {
         QFile stamp(stamps + QLatin1Char('/') + map);
-        const QString now = stampOf(bspOf(game, map), job_.textures, job_.language);
+        const QString now = stampOf(bspOf(game, map), job_.textures, job_.language, job_.pakTier);
         if (stamp.open(QIODevice::ReadOnly) && QString::fromUtf8(stamp.readAll()) == now)
             continue;
         names.push_back(map.toStdString());
@@ -214,7 +217,7 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
                                          .arg(r.colourPsnrAfter, 0, 'f', 2));
                     QFile stamp(stamps + QLatin1Char('/') + name);
                     if (stamp.open(QIODevice::WriteOnly))
-                        stamp.write(stampOf(bspOf(game, name), job_.textures, job_.language).toUtf8());
+                        stamp.write(stampOf(bspOf(game, name), job_.textures, job_.language, job_.pakTier).toUtf8());
                 }
                 const int now = ++done;
                 emit progress(kConvertShare * now / total, QStringLiteral("Converted %1 of %2 maps").arg(now).arg(total));

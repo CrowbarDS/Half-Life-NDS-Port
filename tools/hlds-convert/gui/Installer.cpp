@@ -483,6 +483,18 @@ public:
             layout->addWidget(expansions_[g]);
             connect(expansions_[g], &QCheckBox::toggled, this, &ReadyPage::update);
         }
+        // A DS's: a lighter cut of its heaviest maps for one with an
+        // Expansion Pak in its GBA slot (ConvertOptions::pakTier). The
+        // choice is remembered.
+        pak_ = new QCheckBox(QStringLiteral("Also for a DS with a Memory Expansion Pak in slot 2 (the card still "
+                                            "plays without one)"));
+        pak_->setVisible(false);
+        layout->addWidget(pak_);
+        connect(pak_, &QCheckBox::toggled, this, [this](bool on)
+                {
+                    QSettings().setValue(QStringLiteral("pakTier"), on);
+                    update();
+                });
         layout->addStretch();
         auto *more = new QToolButton;
         more->setText(QStringLiteral("Advanced"));
@@ -563,6 +575,9 @@ public:
             parts_[part]->setVisible(counts[part] > 0);
             parts_[part]->setChecked(counts[part] > 0);
         }
+        // (A DS's alone: a DSi or a 3DS has no GBA slot.)
+        pak_->setVisible(owner_->device_ == hlds::install::Device::Ds);
+        pak_->setChecked(QSettings().value(QStringLiteral("pakTier"), false).toBool());
         // (Each expansion found beside the game: offered, ticked.)
         for (int g = 1; g < hldata::kGameCount; ++g)
         {
@@ -613,6 +628,7 @@ private:
     void update()
     {
         owner_->textures_ = textures_->isChecked();
+        owner_->pakTier_ = pak_->isVisible() && pak_->isChecked();
         std::uint64_t needed = spaceFor(static_cast<int>(chosen().size()));
         owner_->expansions_.clear();
         for (int g = 1; g < hldata::kGameCount; ++g)
@@ -683,6 +699,7 @@ private:
     QString expansionFolder_[hldata::kGameCount];
     int expansionMaps_[hldata::kGameCount] = {};
     QCheckBox *textures_ = nullptr;
+    QCheckBox *pak_ = nullptr;
     QSpinBox *threads_ = nullptr;
     QPushButton *encoderBrowse_ = nullptr;
 };
@@ -929,6 +946,7 @@ void Installer::start()
     job.ptexconv = ptexconv_;
     job.maps = chosenMaps();
     job.textures = textures_;
+    job.pakTier = pakTier_;
     job.threads = threads_;
     job.language = language_;
     job.expansions = expansions_;

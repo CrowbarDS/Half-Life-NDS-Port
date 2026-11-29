@@ -77,6 +77,7 @@ private:
     hlds::install::Device device_ = hlds::install::kDefaultDevice;
     bool deviceChosen_ = false;
     bool textures_ = true;
+    bool pakTier_ = false; ///< also for a DS with an Expansion Pak (ReadyPage)
     int threads_ = 0; ///< threads the conversion keeps busy; 0: all of them
     bool stopping_ = false;
     int failed_ = 0;
