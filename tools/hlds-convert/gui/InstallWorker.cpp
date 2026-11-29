@@ -205,6 +205,13 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
                                          .arg(r.curveEncoded)
                                          .arg(r.textureMs / 1000.0, 0, 'f', 1)
                                          .arg(r.curveExtraKb));
+                    if (r.colourPlanApplied)
+                        emit logLine(QStringLiteral("%1: colours shared out again, %2 more, %3 fewer, %4 -> %5 dB")
+                                         .arg(name)
+                                         .arg(r.coloursUp)
+                                         .arg(r.coloursDown)
+                                         .arg(r.colourPsnrBefore, 0, 'f', 2)
+                                         .arg(r.colourPsnrAfter, 0, 'f', 2));
                     QFile stamp(stamps + QLatin1Char('/') + name);
                     if (stamp.open(QIODevice::WriteOnly))
                         stamp.write(stampOf(bspOf(game, name), job_.textures, job_.language).toUtf8());

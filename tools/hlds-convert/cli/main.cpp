@@ -340,6 +340,13 @@ namespace
                         "textures' own cook %.1f s); stage files %d KB, %d KB of them beyond the plan's colours\n",
                         r.curveTextures, r.curveEncoded, r.curveReused, r.curveMs / 1000.0, r.textureMs / 1000.0,
                         r.curveStageKb, r.curveExtraKb);
+        if (r.colourPlanApplied)
+            std::printf("  colours shared out again: %d textures with more, %d with fewer (the most lost %.2f dB, "
+                        "gained %.2f); %.2f -> %.2f dB in all; palettes %d -> %d bytes\n",
+                        r.coloursUp, r.coloursDown, -r.colourWorstLossDb, r.colourBestGainDb, r.colourPsnrBefore,
+                        r.colourPsnrAfter, r.colourPaletteBefore, r.colourPaletteAfter);
+        else if (r.curveTextures != 0)
+            std::printf("  colours as the cook's own rule gives them: the plan does not fit\n");
         if (!r.unsupported.empty())
         {
             std::printf("    not handled:");

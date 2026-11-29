@@ -109,6 +109,14 @@ namespace hlds
         /// (KB), and the time they took beside the textures' own cook.
         int curveTextures = 0, curveEncoded = 0, curveReused = 0, curveStageKb = 0, curveExtraKb = 0;
         int curveMs = 0, textureMs = 0;
+        /// The colours shared out again (rebalanceColours): whether they
+        /// were, how many textures have more and fewer, the most one lost
+        /// and gained (dB), all of them before and after (dB over every
+        /// texel), and their palettes' bytes before and after.
+        bool colourPlanApplied = false;
+        int coloursUp = 0, coloursDown = 0;
+        double colourWorstLossDb = 0, colourBestGainDb = 0, colourPsnrBefore = 0, colourPsnrAfter = 0;
+        int colourPaletteBefore = 0, colourPaletteAfter = 0;
         int texelKb = 0;
         int streamedTextures = 0;   ///< (0 when the map's textures are not streamed)
         int streamWorstViewKb = 0;  ///< texels the worst view lists of them

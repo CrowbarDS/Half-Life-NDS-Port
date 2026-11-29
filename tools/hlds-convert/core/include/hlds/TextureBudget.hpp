@@ -113,7 +113,56 @@ namespace hlds
         int residentTexels = 0;   ///< of the 4x4 textures that are not streamed
         int regionTexels = 0;     ///< what the streamed ones may take of one view
         int worstViewTexels = 0;  ///< what the worst view lists of them
+        /// What `colours` was checked against, and its parts beside the 4x4
+        /// palettes (the A3I5 ones); for each view (by leaf, from 1), the
+        /// streamed textures it lists: what rebalanceColours checks again.
+        int colourBudget = 0;
+        int alphaColours = 0;
+        std::vector<std::vector<int>> streamedViews;
     };
+
+    /// One point of a texture's colour curve: what its palette costs and how
+    /// far it is from the picture when the encoder is allowed `cap` colours.
+    struct ColourPoint
+    {
+        int cap = 0;
+        int colours = 0;           ///< what the encoder used
+        std::uint32_t bytes = 0;   ///< its palette, as the console gives it (rounded to 4)
+        double error = 0;          ///< squared error over red, green and blue, all texels
+        std::size_t fileBytes = 0; ///< its stage file
+    };
+    struct ColourCurve
+    {
+        int texels = 0;
+        int today = 0; ///< the plan's colours: the cook's own rule
+        std::vector<ColourPoint> points; ///< by cap, today's among them; empty: not a 4x4 texture
+    };
+
+    /// How far rebalanceColours may take a texture from the cook's own rule.
+    struct ColourGuards
+    {
+        int least = 16;          ///< no fewer colours (or the rule's, if fewer)
+        double mostLossDb = 1.0; ///< nor more than this much worse than with the rule's
+    };
+    struct ColourPlanReport
+    {
+        bool applied = false; ///< false: the plan did not fit, or had no curves; the rule's colours kept
+        int textures = 0, up = 0, down = 0;
+        double worstLossDb = 0, bestGainDb = 0;
+        std::size_t residentBefore = 0, residentAfter = 0; ///< palette bytes
+        std::size_t streamedBefore = 0, streamedAfter = 0;
+        double psnrBefore = 0, psnrAfter = 0; ///< over every texel of the textures measured
+    };
+
+    /// The map's 4x4 palette memory shared out again: each texture's colours
+    /// from its curve's points, where they cut the error most for the bytes
+    /// they cost, every texel counting alike. Neither its resident palettes
+    /// nor its streamed ones take more bytes than with the cook's own rule,
+    /// and the plan's colour budget (resident and the worst view) holds. By
+    /// texture lump index: the colours to cook each 4x4 texture with (the
+    /// plan's own where it has no curve).
+    std::vector<int> rebalanceColours(const TexturePlan &plan, const std::vector<ColourCurve> &curves,
+                                      ColourPlanReport &report, const ColourGuards &guards = ColourGuards());
 
     /// Textures that are nothing but holes: a colour-keyed ('{') texture whose
     /// every pixel is the key. Mappers use them for surfaces that must exist

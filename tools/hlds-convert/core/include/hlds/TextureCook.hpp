@@ -31,22 +31,7 @@ namespace hlds
         std::map<std::string, int> variants;
     };
 
-    /// One point of a texture's colour curve: what its palette costs and how
-    /// far it is from the picture when the encoder is allowed `cap` colours.
-    struct ColourPoint
-    {
-        int cap = 0;
-        int colours = 0;          ///< what the encoder used
-        std::uint32_t bytes = 0;  ///< its palette, as the console gives it (rounded to 4)
-        double error = 0;         ///< squared error over red, green and blue, all texels
-        std::size_t fileBytes = 0; ///< its stage file
-    };
-    struct ColourCurve
-    {
-        int texels = 0;
-        int today = 0; ///< the plan's colours: the cook's own rule
-        std::vector<ColourPoint> points; ///< by cap, today's among them; empty: not a 4x4 texture
-    };
+    // (ColourPoint and ColourCurve: TextureBudget.hpp, whose colour plan reads them.)
     struct ColourCurveReport
     {
         int textures = 0;

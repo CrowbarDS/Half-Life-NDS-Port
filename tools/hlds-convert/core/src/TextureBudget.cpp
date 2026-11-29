@@ -538,7 +538,129 @@ namespace hlds
         }
         if (plan.colours > colourBudget)
             plan.fits = false;
+        plan.colourBudget = colourBudget;
+        plan.alphaColours = alphaColours;
+        plan.streamedViews = std::move(views);
         return plan;
+    }
+
+    std::vector<int> rebalanceColours(const TexturePlan &plan, const std::vector<ColourCurve> &curves,
+                                      ColourPlanReport &report, const ColourGuards &guards)
+    {
+        report = ColourPlanReport();
+        std::vector<int> chosen = plan.paletteColours;
+        const std::size_t count = std::min(curves.size(), plan.sizes.size());
+        // Each measured texture: where today's point is, and where it starts.
+        std::vector<int> at(count, -1), today(count, -1);
+        auto psnr = [&](std::size_t t, int i)
+        {
+            const double error = curves[t].points[i].error;
+            return error <= 0 ? 99.0 : 10.0 * std::log10(255.0 * 255.0 * 3.0 * curves[t].texels / error);
+        };
+        for (std::size_t t = 0; t < count; ++t)
+        {
+            const ColourCurve &curve = curves[t];
+            if (curve.points.empty() || plan.sizes[t].width == 0 || curve.texels <= 0)
+                continue;
+            for (std::size_t i = 0; i < curve.points.size(); ++i)
+                if (curve.points[i].cap == curve.today)
+                    today[t] = static_cast<int>(i);
+            if (today[t] < 0)
+                continue;
+            int i = 0;
+            while (i < today[t] && (curve.points[i].cap < std::min(guards.least, curve.today) ||
+                                    psnr(t, i) < psnr(t, today[t]) - guards.mostLossDb))
+                ++i;
+            at[t] = i;
+            ++report.textures;
+        }
+        if (!plan.fits || report.textures == 0)
+            return chosen;
+
+        const auto streamedOf = [&](std::size_t t) { return !plan.streamed.empty() && plan.streamed[t]; };
+        const auto bytesAt = [&](std::size_t t, int i) { return static_cast<std::size_t>(curves[t].points[i].bytes); };
+        for (std::size_t t = 0; t < count; ++t)
+            if (at[t] >= 0)
+                (streamedOf(t) ? report.streamedBefore : report.residentBefore) += bytesAt(t, today[t]);
+        // The plan's own check, with the colours as they now stand.
+        const auto capOf = [&](int t)
+        {
+            const std::size_t i = static_cast<std::size_t>(t);
+            return i < count && at[i] >= 0 ? curves[i].points[at[i]].cap : plan.paletteColours[i];
+        };
+        const auto colourTotal = [&]()
+        {
+            long total = plan.alphaColours;
+            for (std::size_t t = 0; t < plan.sizes.size(); ++t)
+                if (plan.sizes[t].width != 0 && !streamedOf(t))
+                    total += capOf(static_cast<int>(t));
+            return total + worstView(plan.streamedViews, capOf);
+        };
+        std::size_t resident = 0, streamed = 0;
+        for (std::size_t t = 0; t < count; ++t)
+            if (at[t] >= 0)
+                (streamedOf(t) ? streamed : resident) += bytesAt(t, at[t]);
+
+        // Up a point at a time, the step that cuts the most error for its
+        // bytes first, until nothing more fits.
+        std::vector<char> frozen(count, 0);
+        for (;;)
+        {
+            int best = -1;
+            double bestRate = 0;
+            for (std::size_t t = 0; t < count; ++t)
+            {
+                if (at[t] < 0 || frozen[t] || at[t] + 1 >= static_cast<int>(curves[t].points.size()))
+                    continue;
+                const double gain = curves[t].points[at[t]].error - curves[t].points[at[t] + 1].error;
+                const double cost =
+                    std::max(4.0, double(bytesAt(t, at[t] + 1)) - double(bytesAt(t, at[t])));
+                if (gain > 0 && gain / cost > bestRate)
+                {
+                    bestRate = gain / cost;
+                    best = static_cast<int>(t);
+                }
+            }
+            if (best < 0)
+                break;
+            const std::size_t t = static_cast<std::size_t>(best);
+            const std::size_t more = bytesAt(t, at[t] + 1) - std::min(bytesAt(t, at[t] + 1), bytesAt(t, at[t]));
+            const std::size_t less = bytesAt(t, at[t]) - std::min(bytesAt(t, at[t] + 1), bytesAt(t, at[t]));
+            std::size_t &pool = streamedOf(t) ? streamed : resident;
+            const std::size_t limit = streamedOf(t) ? report.streamedBefore : report.residentBefore;
+            ++at[t];
+            if (pool + more - less > limit || colourTotal() > plan.colourBudget)
+            {
+                --at[t];
+                frozen[t] = 1;
+                continue;
+            }
+            pool = pool + more - less;
+        }
+
+        double before = 0, after = 0, samples = 0;
+        for (std::size_t t = 0; t < count; ++t)
+        {
+            if (at[t] < 0)
+                continue;
+            chosen[t] = curves[t].points[at[t]].cap;
+            report.up += at[t] > today[t];
+            report.down += at[t] < today[t];
+            const double d = psnr(t, at[t]) - psnr(t, today[t]);
+            report.worstLossDb = std::min(report.worstLossDb, d);
+            report.bestGainDb = std::max(report.bestGainDb, d);
+            before += curves[t].points[today[t]].error;
+            after += curves[t].points[at[t]].error;
+            samples += 3.0 * curves[t].texels;
+        }
+        const auto toPsnr = [](double error, double n)
+        { return error <= 0 ? 99.0 : 10.0 * std::log10(255.0 * 255.0 * n / error); };
+        report.psnrBefore = toPsnr(before, samples);
+        report.psnrAfter = toPsnr(after, samples);
+        report.residentAfter = resident;
+        report.streamedAfter = streamed;
+        report.applied = true;
+        return chosen;
     }
 
     TexturePlan planTextures(const BspFile &bsp, int texelBudget, int colourBudget,

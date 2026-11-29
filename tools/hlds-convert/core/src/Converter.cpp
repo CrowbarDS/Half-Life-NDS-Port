@@ -1969,9 +1969,27 @@ namespace hlds
             // of its own.)
             TextureCookReport guestReport;
             const auto textureStart = std::chrono::steady_clock::now();
-            const bool ok = cookTextures(bsp, wads, plan, encoder,
+            // The card's colours: today's palette memory shared out again by
+            // the curves (TextureBudget.hpp's rebalanceColours). The rule's
+            // own are cooked too -- found in the stage, the curves made them --
+            // for a console sent the map at full quality (the base list).
+            TexturePlan cardPlan = plan;
+            ColourPlanReport colourReport;
+            cardPlan.paletteColours = rebalanceColours(plan, curves, colourReport);
+            result.colourPlanApplied = colourReport.applied;
+            result.coloursUp = colourReport.up;
+            result.coloursDown = colourReport.down;
+            result.colourWorstLossDb = colourReport.worstLossDb;
+            result.colourBestGainDb = colourReport.bestGainDb;
+            result.colourPsnrBefore = colourReport.psnrBefore;
+            result.colourPsnrAfter = colourReport.psnrAfter;
+            result.colourPaletteBefore = static_cast<int>(colourReport.residentBefore + colourReport.streamedBefore);
+            result.colourPaletteAfter = static_cast<int>(colourReport.residentAfter + colourReport.streamedAfter);
+            TextureCookReport baseReport;
+            const bool ok = cookTextures(bsp, wads, cardPlan, encoder,
                                          stageDir() / "tex", texReport,
                                          result.error) &&
+                            cookTextures(bsp, wads, plan, encoder, stageDir() / "tex", baseReport, result.error) &&
                             (cookOptions.guestPlan == nullptr ||
                              cookTextures(bsp, wads, guestPlan, encoder, stageDir() / "tex", guestReport,
                                           result.error)) &&
@@ -1982,13 +2000,11 @@ namespace hlds
                                                     std::chrono::steady_clock::now() - textureStart)
                                                     .count());
             // Which of the stage's files the map packs (TextureVariants.hpp).
-            // (The base list: the colours of the cook's own rule. The same
-            // as the card's while nothing shares them out otherwise.)
             if (ok)
             {
                 TextureVariants variants;
                 variants.of(TextureVariant::Card) = texReport.variants;
-                variants.of(TextureVariant::Base) = texReport.variants;
+                variants.of(TextureVariant::Base) = baseReport.variants;
                 variants.of(TextureVariant::Guest) = guestReport.variants;
                 if (!writeTextureVariants(textureVariantsPath(stageDir(), result.name), variants, result.error))
                     return result;

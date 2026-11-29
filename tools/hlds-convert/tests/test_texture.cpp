@@ -214,6 +214,72 @@ namespace
         check(!buildPalettePool({&outside}, PoolMode::Entries, exact, error), "a block reading past its palette is refused");
     }
 
+    /// Today's palette memory shared out again from the curves: a big
+    /// floor that loses little gives to a sign that gains much; one that
+    /// would lose more than 1 dB, or go under 16 colours, keeps what it has;
+    /// neither the streamed nor the resident palettes grow, and the plan's
+    /// colour budget holds.
+    void testColourPlan()
+    {
+        // error -> PSNR: 10 log10(255^2 * 3 * texels / error). For a 64x64
+        // texture (4096 texels), error e = 3*4096*65025 / 10^(dB/10).
+        const auto errorAt = [](int texels, double db)
+        { return 255.0 * 255.0 * 3.0 * texels / std::pow(10.0, db / 10.0); };
+        const auto curve = [&](int texels, int today, std::initializer_list<std::pair<int, double>> points)
+        {
+            ColourCurve c;
+            c.texels = texels;
+            c.today = today;
+            for (const auto &p : points)
+            {
+                ColourPoint point;
+                point.cap = p.first;
+                point.colours = p.first;
+                point.bytes = static_cast<std::uint32_t>(p.first * 2);
+                point.error = errorAt(texels, p.second);
+                c.points.push_back(point);
+            }
+            return c;
+        };
+        TexturePlan plan;
+        plan.sizes.assign(4, TextureSize{64, 64});
+        plan.paletteColours = {256, 40, 64, 16};
+        plan.streamed = {1, 1, 1, 0};
+        plan.streamedViews = {{}, {0, 1, 2}};
+        plan.alphaColours = 32;
+        plan.colourBudget = 100000;
+        plan.fits = true;
+        std::vector<ColourCurve> curves = {
+            curve(4096, 256, {{128, 34.9}, {256, 35.0}, {512, 35.1}}), // a floor: colours buy little
+            curve(4096, 40, {{20, 25.0}, {40, 28.0}, {80, 31.0}}),     // a sign: they buy much
+            curve(4096, 64, {{32, 30.0}, {64, 32.0}, {128, 32.2}}),    // half would lose 2 dB
+            curve(4096, 16, {{16, 33.0}, {32, 34.0}}),                 // resident, at the least
+        };
+        ColourPlanReport report;
+        std::vector<int> colours = rebalanceColours(plan, curves, report);
+        check(report.applied && report.textures == 4, "the four textures are planned");
+        check(colours[0] == 128 && colours[1] == 80, "the floor gives, the sign takes");
+        check(colours[2] >= 64, "one that would lose more than 1 dB keeps its colours");
+        check(colours[3] == 16, "a resident one cannot take the streamed ones' bytes");
+        check(report.streamedAfter <= report.streamedBefore && report.residentAfter <= report.residentBefore,
+              "neither the streamed nor the resident palettes grow");
+        check(report.psnrAfter > report.psnrBefore && report.worstLossDb >= -1.0 && report.up >= 1 &&
+                  report.down >= 1,
+              "better in all, none worse by more than 1 dB");
+
+        // The plan's budget: no room for the worst view to grow at all.
+        plan.colourBudget = 32 + 16 + 256 + 40 + 64;
+        colours = rebalanceColours(plan, curves, report);
+        long worst = 0;
+        for (int t : plan.streamedViews[1])
+            worst += colours[t];
+        check(32 + colours[3] + worst <= plan.colourBudget, "the plan's colour budget holds");
+
+        plan.fits = false;
+        colours = rebalanceColours(plan, curves, report);
+        check(!report.applied && colours == plan.paletteColours, "a plan that does not fit keeps the rule's colours");
+    }
+
     void testA3I5Decoder()
     {
         // 4 x 1: alpha 0, 3 and 7 (of 7) on colour 1, and colour 2 at alpha 7.
@@ -722,6 +788,7 @@ int main()
     testIndexedAndResample();
     testDecoder();
     testPalettePool();
+    testColourPlan();
     testA3I5Decoder();
     testSoftResample();
     testPackAndNames();
