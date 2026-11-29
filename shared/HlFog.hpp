@@ -36,7 +36,9 @@ namespace hldata
         std::uint8_t fogDistance = 5; ///< 0..10: how far off (see fogAlwaysEnd, fogCutEnd)
         std::uint8_t fogColour = 0;   ///< into kFogColour
         std::uint8_t modelDetail = 1; ///< 0 low, 1 normal, 2 high
-        std::uint8_t worldDetail = 1;
+        /// The same steps; high unless asked otherwise (a card's settings
+        /// already written keep theirs).
+        std::uint8_t worldDetail = 2;
         std::uint8_t modelLimit = 0;  ///< how many models at once; 0: as many as the machine is good for
         std::uint8_t drawDistance = 0; ///< 0 far, 1 medium, 2 near
         /// A DSi's finer light on walls (the light laid over them: HlDsiGx.hpp),
