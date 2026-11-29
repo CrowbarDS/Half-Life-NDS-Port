@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "hlds/LevelReport.hpp"
+#include "hlds/PaletteStudy.hpp"
 #include "hlds/Portals.hpp"
 #include "hlds/SpriteCook.hpp"
 #include "hlds/TitlesFile.hpp"
@@ -175,6 +176,7 @@ namespace hlds
         int archiveMembers = 0;
         std::uint32_t archiveIndexBytes = 0; ///< PackReport::indexBytes
         int keptSoundKb = 0; ///< PackReport::keptSoundBytes
+        PaletteStudy palettes; ///< PackReport::palettes
         /// The cooked level's sections, and what paging its geometry would save.
         LevelReport level;
     };

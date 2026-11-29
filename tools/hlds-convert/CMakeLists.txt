@@ -77,6 +77,7 @@ add_library(hlds_convert_core STATIC
     core/src/UiCook.cpp
     core/src/TextureBudget.cpp
     core/src/TextureFamily.cpp
+    core/src/PaletteStudy.cpp
     core/src/TextureCook.cpp
     core/src/TextureImage.cpp
     core/src/TextureSize.cpp
@@ -273,6 +274,11 @@ if(HLDS_BUILD_TESTS)
     add_executable(light_audit tests/light_audit.cpp)
     target_compile_options(light_audit PRIVATE ${HLDS_TEST_OPTIMISE})
     target_link_libraries(light_audit PRIVATE hlds_convert_core)
+    # What a map's world textures would gain from more colours, were their
+    # palettes one pool (palette_study.cpp).
+    add_executable(palette_study tests/palette_study.cpp)
+    target_compile_options(palette_study PRIVATE ${HLDS_TEST_OPTIMISE})
+    target_link_libraries(palette_study PRIVATE hlds_convert_core)
 
     # The DSi's DSP program (teak/, assembly) run in an emulated DSP and held
     # against its model, sample for sample (tools/dspsim). Skipped where the

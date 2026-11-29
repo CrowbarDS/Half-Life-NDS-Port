@@ -107,9 +107,11 @@ namespace
                      "      Only the console's program, made for that console, at the card's\n"
                      "      root: for a card whose game is converted already.\n"
                      "  hlds-convert pack -o <card root> [--stage <folder>] [--no-compress]\n"
-                     "                   [--game valve|bshift|gearbox]\n"
+                     "                   [--game valve|bshift|gearbox] [--palettes] [--palette-csv <file>]\n"
                      "      Make the card's archives again from the stage, cooking nothing\n"
-                     "      (Half-Life's, unless --game names an expansion).\n"
+                     "      (Half-Life's, unless --game names an expansion). --palettes prints\n"
+                     "      what each map's 4x4 palettes would come to as one pool;\n"
+                     "      --palette-csv writes it for every map to <file>.\n"
                      "  hlds-convert verify <level.hlm | map.npac> [--brushes]\n"
                      "      Open a cooked level with the DS's own reader, decode every\n"
                      "      surface, and print what it costs.\n");
@@ -223,6 +225,8 @@ namespace
                         "%u; sounds loaded with the map %d KB\n",
                         r.archiveKb, r.archiveMembers, r.archiveRawKb, static_cast<unsigned>(r.archiveIndexBytes),
                         static_cast<unsigned>(hldata::kMapIndexMost), r.keptSoundKb);
+        if (r.archiveMembers != 0)
+            std::printf("%s", paletteStudyLine(r.palettes).c_str());
         if (r.archiveMembers != 0 && r.dsNeedBeforeSounds != 0)
         {
             const char *lean[] = {"", "; its models one level of detail",
@@ -654,6 +658,8 @@ namespace
     int cmdPack(const std::vector<std::string> &args)
     {
         ConvertOptions options;
+        std::string paletteCsv;
+        bool paletteLines = false;
         for (std::size_t i = 0; i < args.size(); ++i)
         {
             if (args[i] == "-o" && i + 1 < args.size())
@@ -664,6 +670,10 @@ namespace
                 options.compress = false;
             else if (args[i] == "--start" && i + 1 < args.size())
                 options.startMap = args[++i];
+            else if (args[i] == "--palette-csv" && i + 1 < args.size())
+                paletteCsv = args[++i];
+            else if (args[i] == "--palettes")
+                paletteLines = true;
             else if (args[i] == "--game" && i + 1 < args.size())
             {
                 options.game = hldata::gameFromFolder(args[++i].c_str());
@@ -682,6 +692,7 @@ namespace
         std::string error;
         int maps = 0;
         long cardKb = 0, rawKb = 0;
+        std::string csv;
         const int failed = converter.packAll(
             [&](const MapResult &r)
             {
@@ -690,8 +701,23 @@ namespace
                 rawKb += r.archiveRawKb;
                 if (!r.ok)
                     std::printf("%s: FAILED: %s\n", r.name.c_str(), r.error.c_str());
+                else if (paletteLines)
+                    std::printf("%s\n%s", r.name.c_str(), paletteStudyLine(r.palettes).c_str());
+                if (r.ok)
+                    csv += paletteStudyCsvRow(r.name, r.palettes);
             },
             error);
+        if (!paletteCsv.empty())
+        {
+            std::FILE *file = std::fopen(paletteCsv.c_str(), "w");
+            if (file == nullptr)
+                std::fprintf(stderr, "error: %s could not be written\n", paletteCsv.c_str());
+            else
+            {
+                std::fputs((paletteStudyCsvHeader() + csv).c_str(), file);
+                std::fclose(file);
+            }
+        }
         if (!error.empty())
             std::fprintf(stderr, "error: %s\n", error.c_str());
         for (const std::string &warning : converter.common().warnings)

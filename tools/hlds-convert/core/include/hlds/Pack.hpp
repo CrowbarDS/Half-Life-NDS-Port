@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "hlds/PaletteStudy.hpp"
+
 namespace hldata
 {
     struct LevelView;
@@ -34,6 +36,8 @@ namespace hlds
         std::uint32_t indexBytes = 0; ///< what its index takes on the console (HlArchive.hpp)
         /// The sounds loaded with the map (soundsKept), as a DS has them.
         std::size_t keptSoundBytes = 0;
+        /// The map's 4x4 palettes as one pool (PaletteStudy.hpp): a measure, not what is packed.
+        PaletteStudy palettes;
     };
 
     /// <stage>/maps/<map>.hlm and all it names -> <card>/maps/<map>.npac.

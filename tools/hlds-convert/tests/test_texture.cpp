@@ -20,6 +20,7 @@
 
 #include "TestBspBuilder.hpp"
 #include "hlds/AtomicWrite.hpp"
+#include "hlds/PaletteStudy.hpp"
 #include "hlds/TextureEncoder.hpp"
 #include "hlds/TextureBudget.hpp"
 #include "hlds/TextureCook.hpp"
@@ -126,6 +127,90 @@ namespace
         check(!decodeTexture(tex, out, error), "a block reaching past the palette is refused");
         tex.index.pop_back();
         check(!decodeTexture(tex, out, error), "data that does not match the size is refused");
+    }
+
+    /// One pool for several textures' palettes (PaletteStudy.hpp): what it
+    /// merges, where the blocks point after, and that they draw the same.
+    void testPalettePool()
+    {
+        const std::uint16_t red = hldata::rgb555(248, 0, 0), blue = hldata::rgb555(0, 0, 248),
+                            green = hldata::rgb555(0, 248, 0), white = hldata::rgb555(248, 248, 248),
+                            yellow = hldata::rgb555(248, 248, 0), cyan = hldata::rgb555(0, 248, 248);
+        auto make = [](int blocks, std::initializer_list<std::uint16_t> colours,
+                       std::initializer_list<unsigned> words)
+        {
+            CookedTexture tex;
+            tex.width = blocks * 4;
+            tex.height = 4;
+            tex.texels.assign(static_cast<std::size_t>(blocks) * 4, 0);
+            for (int b = 0; b < blocks; ++b)
+                tex.texels[b * 4] = 0xE4;
+            tex.palette.assign(colours.size() * 2, 0);
+            int i = 0;
+            for (std::uint16_t c : colours)
+                put16(tex.palette, i++ * 2, c);
+            tex.index.assign(static_cast<std::size_t>(blocks) * 2, 0);
+            i = 0;
+            for (unsigned w : words)
+                put16(tex.index, i++ * 2, w);
+            return tex;
+        };
+        // A: a four (mode 2) and its second half as a pair (mode 3).
+        const CookedTexture a = make(2, {red, blue, green, white}, {0x8000 | 0, 0xC000 | 1});
+        // B: the same pair (mode 3, and mode 1: the same two colours), a new
+        // four, and a three (mode 0) that is that four's start.
+        const CookedTexture b = make(4, {green, white, red, blue, yellow, cyan},
+                                     {0xC000 | 0, 0x8000 | 1, 0x4000 | 0, 0x0000 | 1});
+        const std::vector<const CookedTexture *> both = {&a, &b};
+
+        PalettePool exact, pairs;
+        std::string error;
+        check(buildPalettePool(both, PoolMode::Entries, exact, error), "a pool is built");
+        check(exact.distinct == 4 && exact.palette.size() == 14 * 2,
+              "exact: the four, the pair, the new four and the three (in four slots), once each");
+        check(exact.entries == 5, "five entries are read: two in A, three in B (modes 1 and 3 at one offset are one)");
+        check(buildPalettePool(both, PoolMode::EntriesAndPairs, pairs, error), "a pool sharing pairs is built");
+        check(pairs.palette.size() == 8 * 2, "with pairs: two fours hold the pair and the three as well");
+        auto word = [](const PalettePool &p, int t, int block)
+        { return static_cast<unsigned>(p.index[t][block * 2] | (p.index[t][block * 2 + 1] << 8)); };
+        check(word(pairs, 0, 1) == (0xC000u | 1) && word(pairs, 1, 0) == (0xC000u | 1) &&
+                  word(pairs, 1, 2) == (0x4000u | 1),
+              "the pair points at the first four's second half, its mode kept");
+        check(word(pairs, 1, 1) == (0x8000u | 2) && word(pairs, 1, 3) == (0x0000u | 2),
+              "the three points at the four it starts");
+        check(poolDecodesSame(both, exact, error) && poolDecodesSame(both, pairs, error),
+              "every texture draws the same through either pool");
+
+        // Whole palettes: C is inside A (at an even place), D's start is A's end.
+        const CookedTexture c = make(1, {green, white}, {0xC000 | 0});
+        const CookedTexture d = make(2, {green, white, yellow, cyan}, {0x8000 | 0, 0xC000 | 1});
+        const CookedTexture odd = make(1, {yellow, cyan, red}, {0x0000 | 0});
+        const std::vector<const CookedTexture *> whole = {&c, &a, &d, &odd};
+        PalettePool palettes;
+        check(buildPalettePool(whole, PoolMode::Palettes, palettes, error), "a pool of whole palettes is built");
+        // Largest first: A at 0; D over A's end by a pair (from 2); the odd
+        // one (made four) over D's end (from 4); C inside A (at 2).
+        check(palettes.palette.size() == 8 * 2, "whole palettes: A, D and the odd one overlapping, C inside");
+        check(word(palettes, 0, 0) == (0xC000u | 1), "C points at A's second half");
+        check(word(palettes, 2, 1) == (0xC000u | 2), "D's blocks move by where D begins");
+        check(poolDecodesSame(whole, palettes, error), "whole palettes draw the same through the pool");
+
+        std::vector<PaletteStudyTexture> study(2);
+        study[0].kind = PaletteClass::Streamed;
+        study[0].texture = a;
+        study[1].kind = PaletteClass::World;
+        study[1].texture = b;
+        const PaletteStudy s = studyPalettes(study, 64, 0);
+        check(s.done && s.error.empty() && s.wholeDs.todayBytes == 8 + 12 && s.wholeDs.entryBytes == 16 &&
+                  s.wholeDs.poolBytes == 20 && s.wholeDs.checked && s.wholeDs.lossless,
+              "the study's figures: today, entry by entry, whole palettes");
+        check(s.byClass[static_cast<int>(PaletteClass::Streamed)].poolBytes == 8,
+              "each class is a pool of its own as well");
+        check(s.otherBytes == 64 + kSpriteColourBudget * 2 + 512, "what else palette memory holds");
+
+        CookedTexture outside = a;
+        put16(outside.index, 2, 0x8000 | 1); // a four from colour 2: past the palette
+        check(!buildPalettePool({&outside}, PoolMode::Entries, exact, error), "a block reading past its palette is refused");
     }
 
     void testA3I5Decoder()
@@ -590,6 +675,7 @@ int main()
 {
     testIndexedAndResample();
     testDecoder();
+    testPalettePool();
     testA3I5Decoder();
     testSoftResample();
     testPackAndNames();

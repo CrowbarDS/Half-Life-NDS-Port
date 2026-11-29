@@ -105,6 +105,7 @@ namespace hlds
         result.archiveMembers = report.members;
         result.archiveIndexBytes = report.indexBytes;
         result.keptSoundKb = static_cast<int>(report.keptSoundBytes / 1024);
+        result.palettes = report.palettes;
         // (What a DS's heap has left for the map's sounds: negative, how
         // far it is short without any.)
         if (result.dsNeedBeforeSounds != 0)

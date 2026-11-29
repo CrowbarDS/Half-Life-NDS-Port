@@ -22,6 +22,7 @@
 #include "hlds/AtomicWrite.hpp"
 #include "hlds/Lz77.hpp"
 #include "hlds/ModelCook.hpp"
+#include "hlds/TextureCook.hpp"
 #include "hlds/NpacWriter.hpp"
 
 namespace fs = std::filesystem;
@@ -38,6 +39,15 @@ namespace hlds
             std::vector<NpacMember> members;
             std::set<std::string> named;
             PackReport *report = nullptr;
+            /// For the palette study: each texture member's place on the
+            /// console (by its path), and whether the map has lazy weapons.
+            struct PaletteMeta
+            {
+                PaletteClass kind = PaletteClass::World;
+                bool ds = false, dsi = false;
+            };
+            std::map<std::string, PaletteMeta> paletteMeta;
+            bool anyLazy = false;
 
             /// False if the file is not in the stage (and that is counted,
             /// unless it was only something to try).
@@ -277,6 +287,11 @@ namespace hlds
                 // (Never compressed: a texture that streams is read in
                 // during play, straight into where it goes.)
                 packing.add(stage / "tex" / name, std::string("tex/") + name, false);
+                Packing::PaletteMeta &meta = packing.paletteMeta[std::string("tex/") + name];
+                meta.kind = (ref.flags & hldata::kTextureSky) != 0        ? PaletteClass::Sky
+                            : (ref.flags & hldata::kTextureStreamed) != 0 ? PaletteClass::Streamed
+                                                                          : PaletteClass::World;
+                meta.ds = meta.dsi = true;
             }
 
             // Each texture's palette as this archive holds it: what the
@@ -347,14 +362,19 @@ namespace hlds
             // Models as a DS reads them, their skins, then the files a DSi reads
             // instead where there are any.
             std::vector<std::string> skins;
-            auto skinOf = [&](const NpacMember &model, const char *name)
+            // (Each model's skin on a DS, and on a DSi where it has its own model.)
+            std::map<std::string, std::string> dsSkinOf, dsiSkinOf;
+            auto skinOf = [&](const NpacMember &model, const char *name, std::map<std::string, std::string> &into)
             {
                 if (model.data.size() < sizeof(hldata::ModelHeader))
                     return;
                 hldata::ModelHeader header;
                 std::memcpy(&header, model.data.data(), sizeof(header));
                 if (header.atlasWidth != 0)
+                {
                     skins.push_back(hldata::modelSkinFile(name, header.atlasWidth, header.atlasHeight));
+                    into[name] = skins.back();
+                }
             };
             // On a multiplayer map, the others in the game are the player
             // model with its skin in 256 colours (stage gst/, as a guest has
@@ -388,7 +408,10 @@ namespace hlds
             {
                 const char *name = view.modelRefs[i].name;
                 if (hldata::modelRefLazy(view.modelRefs[i]))
+                {
+                    packing.anyLazy = true;
                     continue;
+                }
                 // (A console sent the game is a DS: not what only a DSi has.)
                 if (air && hldata::modelRefDsiOnly(view.modelRefs[i]))
                     continue;
@@ -410,7 +433,7 @@ namespace hlds
                         packing.named.insert(member.path);
                         packing.members.push_back(std::move(member));
                     }
-                    skinOf(packing.members[packing.members.size() - (split ? 2 : 1)], name);
+                    skinOf(packing.members[packing.members.size() - (split ? 2 : 1)], name, dsSkinOf);
                     if (player && skins.size() != skinsBefore)
                         colouredSkins.insert(skins.back());
                 }
@@ -428,7 +451,7 @@ namespace hlds
                                        : stage / "mdl" / map / (std::string(name) + ".dsi.hmd"),
                                 std::string("mdl/") + name + ".dsi.hmd", true, false))
                 {
-                    skinOf(packing.members.back(), name);
+                    skinOf(packing.members.back(), name, dsiSkinOf);
                     if (player && skins.size() != skinsBefore)
                         colouredSkins.insert(skins.back());
                 }
@@ -453,6 +476,18 @@ namespace hlds
                 packing.members.insert(packing.members.begin() + skinsAt,
                                        std::make_move_iterator(skinsOnly.members.begin()),
                                        std::make_move_iterator(skinsOnly.members.end()));
+                // (A DSi draws a model's own DSi skin where it has one, else the DS's.)
+                auto note = [&](const std::string &skin, bool ds, bool dsi)
+                {
+                    Packing::PaletteMeta &meta = packing.paletteMeta["mdl/" + skin];
+                    meta.kind = colouredSkins.count(skin) != 0 ? PaletteClass::Coloured : PaletteClass::Skin;
+                    meta.ds = meta.ds || ds;
+                    meta.dsi = meta.dsi || dsi;
+                };
+                for (const auto &entry : dsSkinOf)
+                    note(entry.second, true, dsiSkinOf.count(entry.first) == 0);
+                for (const auto &entry : dsiSkinOf)
+                    note(entry.second, false, true);
             }
 
             // Sounds: those loaded with the map first (a DSi's better copy
@@ -925,6 +960,40 @@ namespace hlds
         packing.report = &report;
         if (!collectMap(stage, map, false, packing, error))
             return false;
+        // The palette study, from the very bytes packed.
+        {
+            std::vector<PaletteStudyTexture> textures;
+            std::size_t alphaBytes = 0;
+            std::string unread;
+            for (const NpacMember &member : packing.members)
+            {
+                const auto meta = packing.paletteMeta.find(member.path);
+                if (meta == packing.paletteMeta.end())
+                    continue;
+                PaletteStudyTexture texture;
+                hldata::TextureHeader header;
+                if (!unpackTexture(member.data, texture.texture, header))
+                {
+                    unread = "a texture did not read: " + member.path;
+                    continue;
+                }
+                // (Not 4x4: A3I5, A5I3, or a 256-colour skin.)
+                if (texture.texture.alphaFormat() || header.indexBytes == 0)
+                {
+                    alphaBytes += header.paletteBytes;
+                    continue;
+                }
+                texture.name = member.path;
+                texture.kind = meta->second.kind;
+                texture.ds = meta->second.ds;
+                texture.dsi = meta->second.dsi;
+                textures.push_back(std::move(texture));
+            }
+            report.palettes = studyPalettes(textures, alphaBytes,
+                                            packing.anyLazy ? static_cast<std::size_t>(hldata::kLazyResident) * 512 * 2 : 0);
+            if (report.palettes.error.empty())
+                report.palettes.error = unread;
+        }
         return finish(packing, card / "maps" / (map + ".npac"), compress, error);
     }
 
