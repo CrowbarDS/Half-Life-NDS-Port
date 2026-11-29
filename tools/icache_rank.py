@@ -67,7 +67,7 @@ import subprocess
 import sys
 
 NM = '/opt/wonderful/toolchain/gcc-arm-none-eabi/bin/arm-none-eabi-nm'
-ITCM_LOW, ITCM_HIGH = 0x01000000, 0x01008000
+ITCM_LOW, ITCM_HIGH = 0x01FF0000, 0x01FF8000  # (BlocksDS's ds_arm9.mem, since v1.25.0-74)
 
 
 def functions(elf):

@@ -21,9 +21,9 @@ extern "C" char __dtcm_data_top[], __sp_irq_user[];
 // (HwMath.s: the divides and the roots the hardware has been asked for.)
 // (divides, roots, divides left to the library, the library's 32-bit divides: HwMath.s)
 extern "C" std::uint32_t hlHwCount[4];
-// (The linker's: the program's code, and the top of the interrupt stack,
-// under which the BIOS keeps what an interrupt broke into.)
-extern "C" char __text_start[], __text_end[], __sp_irq[];
+// (The linker's: the program's code, ITCM, and the top of the interrupt
+// stack, under which the BIOS keeps what an interrupt broke into.)
+extern "C" char __text_start[], __text_end[], __sp_irq[], __itcm_start[];
 
 namespace hlrt::DebugLog::Perf
 {
@@ -173,10 +173,9 @@ namespace hlrt::DebugLog::Perf
                 }
             }
             std::uint32_t piece;
-            if (pc - 0x01000000u < 0x8000u)
-                piece = (pc - 0x01000000u) >> kPieceShift;
-            else if (pc - 0x01FF8000u < 0x8000u) // (ITCM, called by its mirror: GameDll)
-                piece = (pc - 0x01FF8000u) >> kPieceShift;
+            const std::uint32_t itcm = reinterpret_cast<std::uint32_t>(__itcm_start);
+            if (pc - itcm < 0x8000u)
+                piece = (pc - itcm) >> kPieceShift;
             else if (pc - textStart < textBytes)
                 piece = kItcmPieces + ((pc - textStart) >> kPieceShift);
             else if (pc - libraryStart < libraryBytes)
@@ -198,10 +197,11 @@ namespace hlrt::DebugLog::Perf
         // its offset; false if in none of them.
         bool placeOf(std::uint32_t pc, const char *&where, std::uint32_t &offset)
         {
-            if (pc - 0x01000000u < 0x8000u || pc - 0x01FF8000u < 0x8000u)
+            const std::uint32_t itcm = reinterpret_cast<std::uint32_t>(__itcm_start);
+            if (pc - itcm < 0x8000u)
             {
                 where = "itcm";
-                offset = (pc - 0x01000000u < 0x8000u) ? pc - 0x01000000u : pc - 0x01FF8000u;
+                offset = pc - itcm;
             }
             else if (pc - textStart < textBytes)
             {

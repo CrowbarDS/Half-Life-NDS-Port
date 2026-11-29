@@ -162,11 +162,10 @@ def strip(full):
 # --- The model of the loader -------------------------------------------------
 
 def resolver(name, value, attributes):
-    """The game's (source/game/GameDll.arm.cpp, nearItcm): ITCM addresses to
-    the mirror under main RAM, the heap's functions to the guarded ones."""
+    """The game's: the heap's functions to the guarded ones. (ITCM needs
+    nothing: it sits just under main RAM, BlocksDS's ds_arm9.mem since
+    v1.25.0-74.)"""
     if external(attributes):
-        if 0x01000000 <= value < 0x01008000:
-            value = 0x01FF8000 | (value & 0x7FFF)
         wrapped = {'malloc': 0x0200F000, 'calloc': 0x0200F010, 'realloc': 0x0200F020, 'free': 0x0200F030,
                    'memalign': 0x0200F040, 'aligned_alloc': 0x0200F050, 'posix_memalign': 0x0200F060}
         if name in wrapped:
@@ -299,7 +298,7 @@ def made_up():
         ['thumb_tail', 0x02003001, MAIN_BINARY],
         ['data', 0x40, 0],
         ['malloc', 0x02004000, MAIN_BINARY],
-        ['hw_divide', 0x01000120, MAIN_BINARY],
+        ['hw_divide', 0x01FF0120, MAIN_BINARY],
         ['tls_var', 0x4, 0],
         ['GetGameAPI', 0x00, PUBLIC],
         ['hlDslData', 0x60, PUBLIC],

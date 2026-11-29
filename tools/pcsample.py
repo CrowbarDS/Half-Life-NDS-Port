@@ -25,6 +25,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NM = '/opt/wonderful/toolchain/gcc-arm-none-eabi/bin/arm-none-eabi-nm'
+ITCM_BASE = 0x01FF0000  # (BlocksDS's ds_arm9.mem, since v1.25.0-74)
 
 
 def symbols(elf):
@@ -59,7 +60,7 @@ def worst(lines, map_name, prog, dsl, text_start):
         by_function = collections.Counter()
         for kind, offset in re.findall(r'(itcm|prog|dsl)\+([0-9a-f]+)', line):
             at = int(offset, 16)
-            table, base = (prog, 0x01000000) if kind == 'itcm' else (prog, text_start) if kind == 'prog' else (dsl, 0)
+            table, base = (prog, ITCM_BASE) if kind == 'itcm' else (prog, text_start) if kind == 'prog' else (dsl, 0)
             by_function[name_at(table, base + at)] += 1
         total = int(m.group(3))
         found += 1
@@ -107,7 +108,7 @@ def main():
         idle += int(m.group(3) or 0)
         for kind, offset, count in re.findall(r'(itcm|prog|dsl)\+([0-9a-f]+) (\d+)', line):
             start = int(offset, 16)
-            table, base = (prog, 0x01000000) if kind == 'itcm' else (prog, text_start) if kind == 'prog' else (dsl, 0)
+            table, base = (prog, ITCM_BASE) if kind == 'itcm' else (prog, text_start) if kind == 'prog' else (dsl, 0)
             first, last_name = name_at(table, base + start), name_at(table, base + start + 255)
             # (A piece holding more than one function says so: the time may
             # be either's.)

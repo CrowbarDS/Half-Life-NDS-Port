@@ -18,6 +18,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(os.environ.get('WONDERFUL_TOOLCHAIN', '/opt/wonderful'), 'toolchain', 'gcc-arm-none-eabi', 'bin')
+ITCM_LOW, ITCM_HIGH = 0x01FF0000, 0x01FF8000  # (BlocksDS's ds_arm9.mem, since v1.25.0-74)
 
 
 def names(elf, addresses):
@@ -41,13 +42,13 @@ def main(argv):
     lines = open(trace).read().splitlines()
     group = re.compile(r'^\s+gen (\d+) caller ([0-9a-f]{8}): (\d+) blocks, (\d+) bytes(?:, the highest at ([0-9a-f]{8}))?')
     callers = {int(m.group(2), 16) for m in map(group.match, lines) if m}
-    inside = {a for a in callers if 0x02000000 <= a < 0x02400000 or 0x01000000 <= a < 0x01008000}
+    inside = {a for a in callers if 0x02000000 <= a < 0x02400000 or ITCM_LOW <= a < ITCM_HIGH}
     named = names(elf, inside)
     fail = re.compile(r'^(trace: .* caller )([0-9a-f]{8})$')
     for m in map(fail.match, lines):
         if m:
             callers.add(int(m.group(2), 16))
-    inside = {a for a in callers if 0x02000000 <= a < 0x02400000 or 0x01000000 <= a < 0x01008000}
+    inside = {a for a in callers if 0x02000000 <= a < 0x02400000 or ITCM_LOW <= a < ITCM_HIGH}
     named = names(elf, inside)
     for line in lines:
         f = fail.match(line)
