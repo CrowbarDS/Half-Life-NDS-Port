@@ -151,10 +151,21 @@ class Manifest:
         return [f for o in self.overlays if o.mode in modes for f in o.files]
 
     def overlay_of_file(self, path):
+        # (A library's member is "lib.a:member.o" to the linker, and
+        # "lib.a(member.o)" in its map.)
         for o in self.overlays:
-            if any(fnmatch.fnmatch(path, f) for f in o.files):
+            if any(fnmatch.fnmatch(path, _map_name(f)) for f in o.files):
                 return o
         return None
+
+
+def _map_name(pattern):
+    """A file pattern as the link map names what it matches: an archive's
+    member, "*lib.a:member.o", is "*lib.a(member.o)" there."""
+    if ':' not in pattern:
+        return pattern
+    archive, member = pattern.split(':', 1)
+    return '%s(%s)' % (archive, member)
 
 
 def load_manifest(path):
@@ -1096,6 +1107,15 @@ def self_test():
     except ValueError:
         pass
     expect(make_ld(_TEMPLATE, Manifest({})) == _TEMPLATE, 'no overlays: the script unchanged')
+    lib = Manifest({'regions': [{'name': 'A', 'overlays': [
+        {'name': 'lib', 'mode': 'full', 'files': ['*libw.a:proto.c.o']},
+        {'name': 'buf', 'mode': 'bss', 'sizer': True}]}]})
+    ld = make_ld(_TEMPLATE, lib)
+    expect('*libw.a:proto.c.o(.text ' in ld and 'EXCLUDE_FILE(*.twl* *libw.a:proto.c.o) .data' in ld,
+           'a library\'s member is placed, and left out of the program, by the linker\'s name for it')
+    expect(lib.overlay_of_file('/opt/x/libw.a(proto.c.o)') is lib.overlays[0]
+           and lib.overlay_of_file('/opt/x/libw.a(other.c.o)') is None,
+           'a library\'s member is found by the map\'s name for it')
     specs = make_specs(_SPECS, '/x/hl_arm9.ld')
     expect('-T /x/hl_arm9.ld' in specs and 'ds_arm9.mem' in specs and 'ds_arm9.ld' not in specs,
            'the specs name the new script, and the memory map still')
