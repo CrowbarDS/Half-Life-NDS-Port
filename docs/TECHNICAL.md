@@ -1446,9 +1446,18 @@ Milestone 11, "levels of detail".
   out. Steps 3, 4, 6 and 7 are said in `ds.cut` beside the level. A DSi
   loads the level whole and never reads them, and reads its own whole models
   (`.dsi.hmd`). A DS with an Expansion Pak puts the level's sections read
-  least in the Pak (the visibility among them, read from there rather than
-  the card; the light patches too, unless the geometry is paged) and takes
-  the rest of the cut as a DS without one: it never has less room. A console
+  least in the Pak (`kPakSections`: the visibility among them, read from
+  there rather than the card; the light patches too, unless the geometry is
+  paged). Cooked with `--pak-tier` (the installer's option for a DS with a
+  Memory Expansion Pak), a map with a DS cut also gets `pak.cut`: the same
+  header, reckoned with what the Pak takes off the heap and with the models
+  only a DSi's actors wear, which a DS with a Pak loads too -- its flags the
+  DS's or fewer, its geometry paged only if it is still short, with the
+  DS's pages. A DS with a Pak takes it over `ds.cut`, else `ds.cut` as a DS
+  without one: the card plays on both. What it would read from the card in
+  play it reads from the Pak, copied there as the map loads: the geometry's
+  pages, and the animation keys kept apart; and beside each sound kept there,
+  the better copy a DSi plays, played instead when the heap has room for it. A console
   sent the map by Download Play gets whole models. The room line in
   perf.txt gives the heap after each part of the load, the models refused
   (MISSING) and what the key cache holds; the play line the clips read: to
@@ -1851,7 +1860,12 @@ begins. BlocksDS has no overlays; these are the port's own
   overlay never refers to another of its region nor loads one; no static
   constructors, exception tables or `atexit` in one; and the sizer is the
   largest. The interrupt walk (`tools/irq-divider.py`) fails a handler that
-  reaches a region; the families are refused if they would point into one.
+  reaches a region -- but an overlay's own handler, installed only while it
+  is loaded, may reach that overlay (`OVERLAY_HANDLERS`) -- and tells a
+  region's overlays apart by their sections, as they share its addresses;
+  the families are refused if they would point into one.
+- **A library's files** may be an overlay's too, named as the linker names
+  them (`*libdswifi_dl9_hook.a:protocol.c.o`; `lib.a(member.o)` in its map).
 - **The ROM's own overlay table**: the ARM9 overlay table retail games
   have, after the ARM9 binary and ndstool's 12-byte footer, and one file per
   overlay read from the card (`ovl/overlay_NNNN.bin`), which ndstool makes
@@ -1875,12 +1889,14 @@ begins. BlocksDS has no overlays; these are the port's own
 - **Leave checks.** Before an overlay gives its region up, what it holds is
   let go of (or the load refused, or halted on).
 
-| Region | Overlay | What | Size (2026-11-23) |
+| Region | Overlay | What | Size (2026-11-29) |
 |---|---|---|---|
-| A | `front` | the front end's own: PROFILE's picture (`ProfileViewBody.cpp`), SEND THE GAME (`DlSendBody.cpp`), HOST's and the lobby's work and text, the demo server's, ONLINE SETTINGS' pages and `wifi.ini`'s reading and writing (`HL_OVL_CODE(front)`) | 51,872 B |
+| A | `front` | the front end's own: PROFILE's picture (`ProfileViewBody.cpp`), SEND THE GAME (`DlSendBody.cpp`), HOST's and the lobby's work and text, the lobby's map card (`MapCard::show`), the demo server's, ONLINE SETTINGS' pages and `wifi.ini`'s reading and writing, choosing and changing the game (`GameChoice.cpp`) (`HL_OVL_CODE(front)`) | 56,800 B |
 | A | `map` (sizer) | the map's archive index (`Global.cpp`'s `mapIndex`) and the display's pictures (`HudDraw.arm.cpp`) | 57,344 B |
-| B | `save` | the saves' work (`SaveGameBody.cpp`, with the shared save files' code it brings) | 31,168 B |
-| B | `match` (sizer) | a match's scores, vote and end screens (`BottomScreen.cpp`), its vote and next map (`NetGame.cpp`), the host's map picture (`main.cpp`'s `previewPixels`, zeroed) | 46,528 B |
+| B | `save` | the saves' work (`SaveGameBody.cpp`, with the shared save files' code it brings) | 34,304 B |
+| B | `match` (sizer) | a match's scores, vote and end screens (`BottomScreen.cpp`), its vote and next map (`NetGame.cpp`), the host's map picture (`main.cpp`'s `previewPixels`, zeroed) | 38,080 B |
+| B | `intro` | the Valve intro (`HudDraw::playIntro`) and the manifest's reading (`ManifestBody.cpp`): at start-up and when the game changes | 7,296 B |
+| B | `dlplay` | the radio library's Download Play, code and data (`protocol`, `rom`, `beacon_info` of `libdswifi_dl9_hook.a`): while the game is offered | 13,248 B |
 
 `map` is loaded as a map's archive is mounted; `front`, by its gates, if no
 map is mounted (none of it is shown beside one). Leaving `front` closes the
@@ -1901,8 +1917,23 @@ first one, in the lobby), the scores on a match's pause page, each frame of a
 vote, END MATCH and the host's map picture; it keeps nothing from one frame
 to the next, so it has no leave check, and gives way to `save` whenever that
 is wanted. Together they save `save`'s size: the DS map heap's margin went
-from 25 KB to 55 KB (2026-11-22). The Download Play child has none: its
-macros are plain, its gates always open.
+from 25 KB to 55 KB (2026-11-22). `intro` gives way to either and keeps
+nothing; it may call neither (a gate of theirs would put it out of its own
+region as it runs), which is why choosing a game, which reads the saves
+again, is `front`'s. `dlplay` is read in when an offer begins
+(`netlink::dlStart`) and is NetLink's alone; its leave check ends an offer
+still going on, and with it the handler of the guests' packets the library
+calls from an interrupt. Every `netlink::dl*` reaches it only while an offer
+is on, and answers "nobody there" otherwise. The Download Play child has
+none: its macros are plain, its gates always open.
+
+A match's exchanges (`hldata::NetLinks`: the host's account and a client's,
+8.8 KB) are not the program's either: `NetGame` takes them from the heap
+when it hosts or joins -- in the front end, before any map -- and gives them
+back when the match is let go; the child keeps its own, static. Asked for
+with no match, `NetMatch::host()` and `client()` stop at once. The rules'
+family's DS cost counts them (`kDsFamilyBytes`). With these the DS map
+heap's margin went from -4 KB to 32 KB, measured again on 2026-11-29.
 
 ### Guards, and the crash screen
 
@@ -2079,10 +2110,10 @@ read on hardware; the 384 comes from TWPatch's source.
 
 ## Blue Shift and Opposing Force
 
-A card may hold Half-Life's two expansions beside it: a DSi's only, since
-a DS's heap has room for Half-Life's maps and no more, and the expansions
-bring code of their own (`shared/HlGame.hpp` lists the three games: their
-folders, their first maps, their colours).
+A card may hold Half-Life's two expansions beside it (`shared/HlGame.hpp`
+lists the three games: their folders, their first maps, their colours, and
+which is a DSi's only). Blue Shift is played on a DS too; Opposing Force,
+not playable yet, is a DSi's only, and the installer does not offer it.
 
 **The converter** is given the expansion's own folder (`bshift`,
 `gearbox`) and reads it as the game does: a file the expansion has is its
@@ -2103,13 +2134,13 @@ in `data/`. The stage has a folder for each game too, so that two games'
 files of the same name (each has its own `v_9mmhandgun.mdl`: its own hands)
 never take each other's place.
 
-**On the console**, a DSi with more than one game on the card shows CHOOSE
+**On the console**, a card with more than one game it can play shows CHOOSE
 GAME before the intro; the game last played is listed first (and A chooses
-it), and kept in the settings. A DS plays Half-Life alone, as it always did,
-and is asked nothing: all that chooses and changes the game, and the
-expansions' part of the game table, is in the DSi's own memory (the
-program's .twl section, `HL_TWL_CODE`), which a DS never loads. The title of
-a card of several games has CHANGE GAME, which lets go of what was
+it), and kept in the settings. What chooses and changes the game is the
+front end's overlay's (`front`); what play reads of it -- the game table,
+its colours on the display and the touch screen, its folders -- is the
+program's, 2 KB of a DS's heap. The title of a card of several games has
+CHANGE GAME, which lets go of what was
 read of the game's common archive -- the display's pictures, the weapons',
 the title -- mounts the other's and reads its manifest and saves. An
 expansion has no matches between consoles, no demos and no achievements
@@ -2117,7 +2148,8 @@ expansion has no matches between consoles, no demos and no achievements
 own colour: Blue Shift's blue, Opposing Force's green.
 
 **Blue Shift's own entities** are a family of the game's (`shift`,
-`shared/HlShift.hpp`), loaded with every Blue Shift map and never on a DS:
+`shared/HlShift.hpp`), loaded with every Blue Shift map (5 KB of a DS's
+heap, counted in its maps' DS cost):
 the core reaches them only through `expansionHooks`. Its armour
 (`item_armorvest`, 60; `item_helmet`, 40; for someone in the suit, up to
 100) and its batteries (20 at every level, its `skill.cfg`'s only
@@ -2131,6 +2163,9 @@ one map, where he is the only scientist, the scientists' lines are his
 (RO_). The level format is Half-Life's (76).
 Still missing: `info_node_air` (the controllers fly without it, as in
 Half-Life's maps) and `func_monsterclip`, which Half-Life's maps have too.
+On a DS without a Pak, 34 of its 37 maps fit with room for their sounds
+(cooked 2026-11-29); ba_canal2 and ba_power1 are short of the heap even
+with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 
 ## Not yet
 
