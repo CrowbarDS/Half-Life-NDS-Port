@@ -547,7 +547,8 @@ namespace
         if (log == nullptr)
             return;
         std::fprintf(log, "play: %s rise %lu, live %lu, top %lu, largest hole %lu; reserve %s (%lu, last %lu bytes); "
-                          "ds cut %u, geometry pages read %lu; keys apart %d models, clips read %lu (%lu KB), %lu failed\n",
+                          "ds cut %u, geometry pages read %lu; keys apart %d models, clips read %lu (%lu KB), %lu failed; "
+                          "keys in the Pak %lu KB\n",
                      map, static_cast<unsigned long>(rise), static_cast<unsigned long>(live),
                      static_cast<unsigned long>(room.top), static_cast<unsigned long>(room.largestHole),
                      reserve.letGoPlay > 0 ? "LET GO in play" : (reserve.held ? "held" : "none"),
@@ -555,7 +556,8 @@ namespace
                      static_cast<unsigned>(hlrt::level.dsCut()), static_cast<unsigned long>(hlrt::level.gxPagesRead()),
                      hlrt::keyCache.models(), static_cast<unsigned long>(hlrt::keyCache.reads()),
                      static_cast<unsigned long>(hlrt::keyCache.readBytes() / 1024),
-                     static_cast<unsigned long>(hlrt::keyCache.failed()));
+                     static_cast<unsigned long>(hlrt::keyCache.failed()),
+                     static_cast<unsigned long>(hlrt::keyCache.pakBytes() / 1024));
         std::fclose(log);
 #endif
     }

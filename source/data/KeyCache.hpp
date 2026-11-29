@@ -51,6 +51,10 @@ namespace hlrt
         std::uint32_t reads() const { return reads_; }
         std::uint32_t readBytes() const { return readBytes_; }
         std::uint32_t failed() const { return failed_; }
+#ifndef HLDS_CHILD
+        /// Of them, the bytes of keys the Expansion Pak has (read from it).
+        std::uint32_t pakBytes() const { return pakBytes_; }
+#endif
 
     private:
 #ifndef HLDS_CHILD
@@ -58,6 +62,10 @@ namespace hlrt
         {
             const hldata::ModelHeader *header = nullptr; ///< null: its keys are not to be had
             NEA_NpacMember member{};
+            /// (With an Expansion Pak: all its keys copied there as the map
+            /// loads, a clip's read from it rather than the card. Let go
+            /// with the map: slot2::reset.)
+            const std::uint8_t *inPak = nullptr;
             std::uint32_t firstClip = 0; ///< into clips_
         };
         struct Clip
@@ -67,6 +75,8 @@ namespace hlrt
             std::int32_t at = -1; ///< where in the block, in bytes; -1: not here
         };
         bool load(Model &model, Clip &clip);
+        void keepInPak(Model &model, std::uint32_t keyBytes);
+        std::uint32_t pakBytes_ = 0; ///< keys copied into the Expansion Pak
 
         Model *models_ = nullptr;
         Clip *clips_ = nullptr;

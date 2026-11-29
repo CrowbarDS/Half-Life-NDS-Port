@@ -11,6 +11,7 @@
 #include "HlDsRoom.hpp"
 #include "data/CardRead.hpp"
 #include "data/LevelFile.hpp"
+#include "platform/Slot2.hpp"
 #endif
 
 namespace hlrt
@@ -79,7 +80,10 @@ namespace hlrt
             const std::string path = global.mapPath("mdl/") + level.view.modelRefs[i].name + hldata::kModelKeysFile;
             if (NEA_NpacMemberFind(path.c_str(), &model.member) == 0 && model.member.method == NEA_NPAC_STORED &&
                 model.member.size == keyBytes)
+            {
                 model.header = view.header;
+                keepInPak(model, keyBytes);
+            }
             else
                 ++failed_;
         }
@@ -97,6 +101,30 @@ namespace hlrt
         return true;
     }
 
+    void KeyCache::keepInPak(Model &model, std::uint32_t keyBytes)
+    {
+        // With an Expansion Pak: the model's keys, all of them, read into it
+        // now, once (a piece at a time, through the stack: the heap has no
+        // room for a model's keys, which is why they are apart). Nothing if
+        // the Pak is full, or the card will not give them: from the card, then.
+        if (slot2::pakBytes() == 0 || keyBytes == 0)
+            return;
+        std::uint8_t *at = slot2::take(keyBytes);
+        if (at == nullptr)
+            return;
+        alignas(4) std::uint8_t piece[1024];
+        for (std::uint32_t done = 0; done < keyBytes;)
+        {
+            const std::uint32_t n = keyBytes - done < sizeof(piece) ? keyBytes - done : sizeof(piece);
+            if (!cardReadMember(model.member, done, piece, n))
+                return;
+            slot2::write(at + done, piece, n);
+            done += n;
+        }
+        model.inPak = at;
+        pakBytes_ += keyBytes;
+    }
+
     void KeyCache::destroy()
     {
         std::free(models_);
@@ -108,6 +136,7 @@ namespace hlrt
         modelCount_ = 0;
         clipCount_ = 0;
         blockBytes_ = head_ = 0;
+        pakBytes_ = 0;
         last_ = -1;
         bytes_ = reads_ = readBytes_ = failed_ = 0;
     }
@@ -166,7 +195,11 @@ namespace hlrt
 #ifdef HLDS_PROFILE
         const std::uint32_t readFrom = DebugLog::Perf::now();
 #endif
-        const bool got = cardReadMember(model.member, clip.firstKey * sizeof(hldata::ModelKey), block_ + from, keyBytes);
+        // (From the Expansion Pak, if it has them: no wait for the card.)
+        const bool got = model.inPak != nullptr
+                             ? (std::memcpy(block_ + from, model.inPak + clip.firstKey * sizeof(hldata::ModelKey), keyBytes),
+                                true)
+                             : cardReadMember(model.member, clip.firstKey * sizeof(hldata::ModelKey), block_ + from, keyBytes);
 #ifdef HLDS_PROFILE
         DebugLog::Perf::noteKeyRead(DebugLog::Perf::now() - readFrom);
 #endif
