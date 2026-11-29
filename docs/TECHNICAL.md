@@ -1135,7 +1135,16 @@ Milestone 11, "levels of detail".
     high ceiling it used not to be drawn at all unless looked up at. The
     debug overlay says when anything in view was left out, by kind
     (`cut A0 B0 C1 D3`: A, enemies, is never to be anything but 0).
+  - **Favour** (balanced / people / weapon): who keeps their detail when
+    the models have no room for all of it. *Balanced*, the default, is the
+    order above: the weapon in hand gives way first when someone is close
+    to the eye, after the far ones' detail otherwise. *People*: the weapon
+    in hand is made coarser before anyone, close or not. *Weapon*: it is
+    never made coarser for want of room, and the people and enemies pay
+    for it (coarser, then the people left out, then the enemies hidden
+    behind walls).
   - **Draw distance**: far (8192 units), medium (3072) or near (1536).
+  - **DSi light** (a DSi's alone): the light on the walls drawn finer.
   The hardware's fog is 32 steps of density over a band of fixed widths:
   a light or near fog shows its steps.
 - Textures that change, the game's four kinds:

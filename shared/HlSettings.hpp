@@ -279,9 +279,19 @@ namespace hldata
             ar &lastGame;
             ar &graphics.dsiLight;
             ar &crouchJump;
+            ar &graphics.favour;
+            ar &graphics.debris;
 #endif
         }
 #ifndef HLDS_CHILD
+        /// ... and of version 32: no favour, nor decals and debris (read as
+        /// balanced and high, the defaults).
+        template <class Ar>
+        void serializeThirtyTwo(Ar &ar)
+        {
+            serializeThirtyOne(ar);
+            ar &crouchJump;
+        }
         /// ... and of version 31: no crouch jump (read as off, the default).
         template <class Ar>
         void serializeThirtyOne(Ar &ar)
@@ -437,8 +447,9 @@ namespace hldata
     inline constexpr std::uint8_t kQualityStandard = 0, kQualityHigh = 1, kQualityChoices = 2;
 
     inline constexpr char kSettingsMagic[4] = {'H', 'L', 'S', 'T'};
-    inline constexpr std::uint16_t kSettingsVersion = 32;
-    /// The versions before, which are still read: 31 had no crouch jump (read
+    inline constexpr std::uint16_t kSettingsVersion = 33;
+    /// The versions before, which are still read: 32 had no favour, nor
+    /// decals and debris (read as balanced and high); 31 had no crouch jump (read
     /// as off); 30 had no DSi light (read
     /// as off), and its fog, by default on where wanted, is read as off; 29
     /// had no game chosen
@@ -459,6 +470,7 @@ namespace hldata
     /// 11 had no achievements' pop-ups to turn off; 10 had no autoaim; 9 had
     /// the layouts but no aim speed, custom buttons or stylus pressure; 8 no
     /// controls to choose.
+    inline constexpr std::uint16_t kSettingsVersionThirtyTwo = 32;
     inline constexpr std::uint16_t kSettingsVersionThirtyOne = 31;
     inline constexpr std::uint16_t kSettingsVersionThirty = 30;
     inline constexpr std::uint16_t kSettingsVersionTwentyNine = 29;
@@ -577,6 +589,8 @@ namespace hldata
             data.serializeThirty(ar);
         else if (version == kSettingsVersionThirtyOne)
             data.serializeThirtyOne(ar);
+        else if (version == kSettingsVersionThirtyTwo)
+            data.serializeThirtyTwo(ar);
 #endif
         else
             ar &data;
@@ -592,7 +606,7 @@ namespace hldata
     inline constexpr std::uint16_t kSettingsPayload[] = {
         17,  20,  52,  53,  54,  57,  100, 168, 169, 170, 174, // 8 to 18
         175, 176, 178, 179, 180, 188, 189, 192, 193, 194, 195, // 19 to 29
-        196, 197, 198,                                         // 30 to 32
+        196, 197, 198, 200,                                    // 30 to 33
     };
     static_assert(sizeof(kSettingsPayload) / sizeof(kSettingsPayload[0]) ==
                       kSettingsVersion - kSettingsVersionBefore + 1,
@@ -628,7 +642,8 @@ namespace hldata
             return false;
         std::memcpy(&header, bytes, sizeof(header));
         if (std::memcmp(header.magic, kSettingsMagic, sizeof(header.magic)) != 0 ||
-            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtyOne &&
+            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtyTwo &&
+             header.version != kSettingsVersionThirtyOne &&
              header.version != kSettingsVersionThirty &&
              header.version != kSettingsVersionTwentyNine &&
              header.version != kSettingsVersionTwentyEight &&

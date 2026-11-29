@@ -710,7 +710,11 @@ namespace hlrt
             else if (heldPressed_ <= -static_cast<int>(kRememberLevel))
                 heldCoarse_ = false;
             heldPressed_ = heldPressed_ > 1000 ? 1000 : (heldPressed_ < -1000 ? -1000 : heldPressed_);
-            inHand.want = heldCoarse_ && levels > 1 && held->header->polygons > kWholeModel ? 1 : 0;
+            // (The player favouring the weapon: at its finest always.)
+            inHand.want = settings.graphics.favour != kFavourWeapon && heldCoarse_ && levels > 1 &&
+                                  held->header->polygons > kWholeModel
+                              ? 1
+                              : 0;
         }
 
         // Each actor at a level of detail: the coarsest whose error is
@@ -810,7 +814,8 @@ namespace hlrt
         const DrawPlan chosen = planModels(candidates, looked, limit, inHand, pressure, sharePolygons, shareVertices,
                                            kWholeModel, isDSiMode() ? kDrawMost : 12, growPolygons > 0 ? growPolygons : 0,
                                            growVertices > 0 ? growVertices : 0,
-                                           isDSiMode() ? kPickupPolygonsDsi : kPickupPolygonsDs);
+                                           isDSiMode() ? kPickupPolygonsDsi : kPickupPolygonsDs,
+                                           settings.graphics.favour);
         heldLevel_ = chosen.heldLevel;
         heldDrawn_ = held != nullptr;
         heldCounted_ = held != nullptr && heldLevel_ < kDrawLevels ? inHand.polygons[heldLevel_] : 0;

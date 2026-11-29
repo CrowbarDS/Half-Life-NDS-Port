@@ -1438,9 +1438,10 @@ namespace
         SettingsData data;
         check(data.graphics.valid() && data.graphics.fog == kFogOff && data.graphics.fogStrength == 7 &&
                   data.graphics.fogColour == 0 && data.graphics.modelDetail == 1 && data.graphics.worldDetail == 2 &&
-                  data.graphics.modelLimit == 0 && data.graphics.drawDistance == 0 && data.graphics.dsiLight == 0,
+                  data.graphics.modelLimit == 0 && data.graphics.drawDistance == 0 && data.graphics.dsiLight == 0 &&
+                  data.graphics.favour == kFavourBalanced && data.graphics.debris == kDebrisHigh,
               "to begin with: no fog (asked for, not quite solid, black); models' detail normal, the world's high; "
-              "no DSi light");
+              "no DSi light; favour balanced, decals and debris high");
         data.graphics.fog = kFogAlways;
         data.graphics.fogStrength = 4;
         data.graphics.fogDistance = 9;
@@ -1449,19 +1450,26 @@ namespace
         data.graphics.worldDetail = 0;
         data.graphics.modelLimit = 10;
         data.graphics.drawDistance = 2;
+        data.graphics.favour = kFavourWeapon;
+        data.graphics.debris = kDebrisFull;
         std::vector<std::uint8_t> bytes = writeSettings(data);
         SettingsData back;
         check(readSettings(bytes.data(), bytes.size(), back) && back.graphics.fog == kFogAlways &&
                   back.graphics.fogStrength == 4 && back.graphics.fogDistance == 9 && back.graphics.fogColour == 3 &&
                   back.graphics.modelDetail == 2 && back.graphics.worldDetail == 0 && back.graphics.modelLimit == 10 &&
-                  back.graphics.drawDistance == 2,
+                  back.graphics.drawDistance == 2 && back.graphics.favour == kFavourWeapon &&
+                  back.graphics.debris == kDebrisFull,
               "every one of them is kept");
-        for (int which = 0; which < 5; ++which)
+        for (int which = 0; which < 7; ++which)
         {
             SettingsData bad;
-            (which == 0 ? bad.graphics.fog : which == 1 ? bad.graphics.fogStrength : which == 2 ? bad.graphics.fogColour
-                                                       : which == 3 ? bad.graphics.modelLimit : bad.graphics.drawDistance) =
-                which == 3 ? 3 : 11;
+            (which == 0   ? bad.graphics.fog
+             : which == 1 ? bad.graphics.fogStrength
+             : which == 2 ? bad.graphics.fogColour
+             : which == 3 ? bad.graphics.modelLimit
+             : which == 4 ? bad.graphics.drawDistance
+             : which == 5 ? bad.graphics.favour
+                          : bad.graphics.debris) = which == 3 ? 3 : (which >= 5 ? 3 : 11);
             bytes = writeSettings(bad);
             SettingsData untouched;
             check(!readSettings(bytes.data(), bytes.size(), untouched) && untouched.graphics.fogStrength == 7,

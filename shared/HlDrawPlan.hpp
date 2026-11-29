@@ -25,6 +25,7 @@
 #include <cstdint>
 
 #include "HlActors.hpp"
+#include "HlFog.hpp"
 #include "HlMonsters.hpp"
 
 namespace hldata
@@ -244,11 +245,13 @@ namespace hldata
     /// `pickupPolygons` (0: none), is drawn always: outside `limit`, and in
     /// that many polygons of its own (three vertices each) when the share
     /// has no room for it -- at the coarsest level that fits, rather than
-    /// not at all.
+    /// not at all. `favour` (kFavour*, HlFog.hpp) is the player's: as it
+    /// always was; the weapon in hand coarser before anyone else, close or
+    /// not; or the weapon in hand never made coarser for want of room.
     inline DrawPlan planModels(const DrawCandidate *all, int count, int limit, const DrawHeld &held, int pressure,
                                int sharePolygons, int shareVertices, int whole, int enemyMost = 12,
                                int growPolygons = kDrawGrowPolygons, int growVertices = kDrawGrowVertices,
-                               int pickupPolygons = 0)
+                               int pickupPolygons = 0, int favour = kFavourBalanced)
     {
         DrawPlan plan;
         if (count > kDrawMost * 2)
@@ -354,11 +357,13 @@ namespace hldata
         auto over = [&]() { return sum(false, kDrawPerson) > capPolygons || sum(true, kDrawPerson) > capVertices; };
         // 0. With one close to the eye, big in the picture, the weapon in
         //    hand gives way first: a coarser gun shows less than a coarser
-        //    face, or a face not there at all.
-        bool closeOne = false;
+        //    face, or a face not there at all. (The player favouring the
+        //    people: first whoever is close. The weapon: never.)
+        const bool heldGives = favour != kFavourWeapon;
+        bool closeOne = favour == kFavourNpcs;
         for (int i = 0; i < count; ++i)
             closeOne = closeOne || (plan.drawn[i] && all[i].close && all[i].kind <= kDrawPerson);
-        while (closeOne && over() && held.active && plan.heldLevel + 1 < held.levels)
+        while (heldGives && closeOne && over() && held.active && plan.heldLevel + 1 < held.levels)
         {
             ++plan.heldLevel;
             plan.strained = true;
@@ -389,7 +394,7 @@ namespace hldata
         }
         // 2. The weapon in hand at its coarser level.
         bool tight = false; // nothing is left over for what matters less
-        while (over() && held.active && plan.heldLevel + 1 < held.levels)
+        while (heldGives && over() && held.active && plan.heldLevel + 1 < held.levels)
         {
             ++plan.heldLevel;
             plan.strained = true;

@@ -26,6 +26,22 @@ namespace hldata
     inline constexpr int kDetailLevels = 3; ///< low, normal, high
     inline constexpr int kDrawDistances = 3; ///< far, medium, near
     inline constexpr int kGraphicsMost = 10; ///< a slider's top
+    /// Who keeps their detail when the models have no room for all of it
+    /// (HlDrawPlan.hpp planModels): as it always was -- the weapon in hand
+    /// first to give way with someone close, after the far ones otherwise --
+    /// the people and enemies, or the weapon in hand.
+    inline constexpr std::uint8_t kFavourBalanced = 0;
+    inline constexpr std::uint8_t kFavourNpcs = 1;
+    inline constexpr std::uint8_t kFavourWeapon = 2;
+    inline constexpr int kFavourChoices = 3;
+    /// How many marks on the walls and pieces (gibs, casings, specks) are
+    /// kept (HlYield.hpp debrisRoom): half as many, as they always were, or
+    /// all there is room for -- a DSi's more, and never given up before the
+    /// world's far end is.
+    inline constexpr std::uint8_t kDebrisReduced = 0;
+    inline constexpr std::uint8_t kDebrisHigh = 1;
+    inline constexpr std::uint8_t kDebrisFull = 2;
+    inline constexpr int kDebrisChoices = 3;
 
     struct GraphicsSettings
     {
@@ -44,13 +60,15 @@ namespace hldata
         /// A DSi's finer light on walls (the light laid over them: HlDsiGx.hpp),
         /// 0 off or 1 on; off unless asked for (settings version 31).
         std::uint8_t dsiLight = 0;
+        std::uint8_t favour = kFavourBalanced; ///< kFavour* (settings version 33)
+        std::uint8_t debris = kDebrisHigh;     ///< kDebris* (settings version 33)
 
         constexpr bool valid() const
         {
             return fog < kFogTypes && fogStrength <= kGraphicsMost && fogDistance <= kGraphicsMost &&
                    fogColour < kFogColours && modelDetail < kDetailLevels && worldDetail < kDetailLevels &&
                    (modelLimit == 0 || (modelLimit >= 4 && modelLimit <= 12)) && drawDistance < kDrawDistances &&
-                   dsiLight <= 1;
+                   dsiLight <= 1 && favour < kFavourChoices && debris < kDebrisChoices;
         }
     };
 

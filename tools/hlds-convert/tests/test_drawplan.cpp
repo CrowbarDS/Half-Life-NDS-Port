@@ -450,6 +450,48 @@ namespace
             check(plan.heldLevel == 1 && plan.strained, "... the weapon in hand coarser for it, and the frame said to be full");
             check(plan.polygons <= kShare + kDrawGrowPolygons, "... within what the models may take at the very most");
         }
+        // The player's favour: the weapon in hand or the people coarser
+        // first, nobody close.
+        {
+            DrawCandidate all[2] = {model(kDrawEnemy, 600, 4), model(kDrawEnemy, 600, 4)};
+            all[0].far = 300;
+            all[1].far = 900;
+            const DrawHeld held = weapon(900, 200);
+            const DrawPlan usual = planModels(all, 2, 8, held, 0, kShare, kShareVertices, kWhole);
+            const DrawPlan balanced = planModels(all, 2, 8, held, 0, kShare, kShareVertices, kWhole, 12,
+                                                 kDrawGrowPolygons, kDrawGrowVertices, 0, kFavourBalanced);
+            check(balanced.heldLevel == usual.heldLevel && balanced.level[0] == usual.level[0] &&
+                      balanced.level[1] == usual.level[1] && balanced.polygons == usual.polygons,
+                  "favour balanced: as it always was");
+            check(usual.heldLevel == 1 && usual.level[1] > 1, "... the far one coarser, then the weapon in hand");
+            const DrawPlan npcs = planModels(all, 2, 8, held, 0, kShare, kShareVertices, kWhole, 12,
+                                             kDrawGrowPolygons, kDrawGrowVertices, 0, kFavourNpcs);
+            check(npcs.heldLevel == 1 && npcs.level[1] < usual.level[1] && npcs.drawn[0] && npcs.drawn[1],
+                  "favour the people: the weapon in hand coarser first, the far one less so");
+            const DrawPlan hands = planModels(all, 2, 8, held, 0, kShare, kShareVertices, kWhole, 12,
+                                              kDrawGrowPolygons, kDrawGrowVertices, 0, kFavourWeapon);
+            check(hands.heldLevel == 0 && hands.level[1] >= usual.level[1] && hands.drawn[0] && hands.drawn[1],
+                  "favour the weapon: it stays at its finest, the far one as coarse or coarser");
+        }
+        // ... and with the big revolver and three soldiers, one of them
+        // close: the weapon kept whole costs the soldiers, never the other
+        // way round.
+        {
+            DrawCandidate all[3] = {model(kDrawEnemy, 731, 4), model(kDrawEnemy, 731, 4, 1), model(kDrawEnemy, 731, 4, 2)};
+            all[0].close = true;
+            const DrawHeld held = weapon(1064, 340);
+            const DrawPlan hands = planModels(all, 3, 12, held, 0, kShare, kShareVertices, kWhole, 12,
+                                              kDrawGrowPolygons, kDrawGrowVertices, 0, kFavourWeapon);
+            const DrawPlan usual = planModels(all, 3, 12, held, 0, kShare, kShareVertices, kWhole);
+            check(hands.heldLevel == 0 && usual.heldLevel == 1, "favour the weapon: the revolver whole with someone close");
+            int handsLevels = 0, usualLevels = 0;
+            for (int i = 0; i < 3; ++i)
+            {
+                handsLevels += hands.drawn[i] ? hands.level[i] : 4;
+                usualLevels += usual.drawn[i] ? usual.level[i] : 4;
+            }
+            check(handsLevels >= usualLevels, "... the soldiers paying for it");
+        }
         // The same with the frame's passes full for a while: still three.
         for (int pressure = 0; pressure <= 3; ++pressure)
         {
