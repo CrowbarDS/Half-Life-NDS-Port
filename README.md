@@ -6,7 +6,20 @@ Half-Life running natively on the DS and DSi: the original campaign at DS scale,
 
 This is an unofficial fan project, not affiliated with or endorsed by Valve.
 
-![The title's top screen](docs/screenshots/title-top.png) ![People in a lobby of Black Mesa](docs/screenshots/lobby-top.png) ![A large machine hall, with the health and armour display](docs/screenshots/hall-top.png)
+<table>
+  <tr><th colspan="3">Half-Life</th></tr>
+  <tr>
+    <td><img src="docs/screenshots/title-top.png" width="256" alt="The title's top screen"></td>
+    <td><img src="docs/screenshots/lobby-top.png" width="256" alt="People in a lobby of Black Mesa"></td>
+    <td><img src="docs/screenshots/hall-top.png" width="256" alt="A large machine hall, with the health and armour display"></td>
+  </tr>
+  <tr><th colspan="3">Blue Shift</th></tr>
+  <tr>
+    <td><img src="docs/screenshots/bs-title-top.png" width="256" alt="Blue Shift's title, top screen"></td>
+    <td><img src="docs/screenshots/bs-lobby-top.png" width="256" alt="Black Mesa's lobby in Blue Shift, with its seal on the floor"></td>
+    <td></td>
+  </tr>
+</table>
 
 Screenshots are real captures of the port, showing art from the owner's copy of the game.
 
@@ -16,6 +29,7 @@ Screenshots are real captures of the port, showing art from the owner's copy of 
 - Player movement that plays like the original: walking, climbing, swimming, ladders
 - Weapons, monsters and people, with the game's AI, scripted scenes, doors, lifts, trains and breakables
 - Three difficulties, the Hazard Course, and Half-Life: Uplink if your copy has it
+- Half-Life: Blue Shift too, if you have it beside Half-Life: the console asks which game to play
 - Autosave, quick save and save slots
 - Achievements
 - Music and sound, with DSi-only extras where the extra memory allows
