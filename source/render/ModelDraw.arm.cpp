@@ -925,7 +925,10 @@ namespace hlrt
                 cost[i][0] = static_cast<std::int16_t>(p > 0x7FFF ? 0x7FFF : p);
                 cost[i][1] = static_cast<std::int16_t>(v > 0x7FFF ? 0x7FFF : v);
             }
-            gaveBack += fitNearest(keys, count, cost, isDSiMode() ? kGibPolygonsDsi : kGibPolygonsDs, yield, gibOrder_,
+            gaveBack += fitNearest(keys, count, cost,
+                                   debrisRoom(isDSiMode() ? kGibPolygonsDsi : kGibPolygonsDs, settings.graphics.debris,
+                                              isDSiMode()),
+                                   yield, gibOrder_,
                                    gibFound_, gibPolygons, gibVertices);
         }
         pieceFound_ = 0;
@@ -960,7 +963,10 @@ namespace hlrt
                 cost[i][0] = static_cast<std::int16_t>(p > 0x7FFF ? 0x7FFF : p);
                 cost[i][1] = static_cast<std::int16_t>(v > 0x7FFF ? 0x7FFF : v);
             }
-            gaveBack += fitNearest(keys, count, cost, isDSiMode() ? kCasingPolygonsDsi : kCasingPolygonsDs, yield,
+            gaveBack += fitNearest(keys, count, cost,
+                                   debrisRoom(isDSiMode() ? kCasingPolygonsDsi : kCasingPolygonsDs,
+                                              settings.graphics.debris, isDSiMode()),
+                                   yield,
                                    pieceOrder_, pieceFound_, casingPolygons, casingVertices);
             for (int n = 0; n < pieceFound_; ++n)
                 pieceModelled_ |= std::uint64_t{1} << pieceOrder_[n];

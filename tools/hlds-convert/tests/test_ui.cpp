@@ -1365,6 +1365,27 @@ namespace
             check(s.why == kYieldWhyCut, "why it went up is kept");
         }
         {
+            // Decals/debris full: the marks' steps are not there.
+            YieldReport fullCut = cut;
+            fullCut.steps = yieldSteps(true, true, false);
+            YieldState s;
+            bool took = true;
+            for (int n = 1; n <= 3; ++n)
+                took = took && yieldStep(s, fullCut);
+            check(took && s.level == kYieldLampCoarsest && !yieldStep(s, fullCut) && s.level == kYieldLampCoarsest,
+                  "decals and debris full: the lamp gives way, then the world, never the marks");
+            YieldState high;
+            high.level = kYieldMarksLeast;
+            YieldReport easy;
+            easy.steps = fullCut.steps;
+            yieldStep(high, easy);
+            check(high.level == kYieldLampCoarsest, "... and one on the marks' steps when it is chosen comes off them");
+            check(debrisRoom(48, kDebrisReduced, true) == 24 && debrisRoom(48, kDebrisHigh, true) == 48 &&
+                      debrisRoom(48, kDebrisFull, true) == 64 && debrisRoom(24, kDebrisFull, false) == 24 &&
+                      debrisRoom(30000, kDebrisFull, true) == 40000 && debrisRoom(200, kDebrisReduced, false) == 100,
+                  "decals and debris: half, as they were, or a third more on a DSi");
+        }
+        {
             YieldState s;
             YieldReport r = cut;
             r.steps = ds;

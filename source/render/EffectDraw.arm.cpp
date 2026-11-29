@@ -865,10 +865,13 @@ namespace hlrt
     {
         // (An enemy that had to be made room for counts as a step more; and
         // the far pieces give way before the world does: HlYield.hpp.)
-        int pressure = worldDraw.pressure() + (modelDraw.strained() ? 1 : 0);
+        // (Decals/debris reduced: no specks at all; full: only the world's
+        // own pressure takes them, never an enemy's need nor the ladder.)
+        const int debris = settings.graphics.debris;
+        int pressure = worldDraw.pressure() + (modelDraw.strained() && debris != kDebrisFull ? 1 : 0);
         const int yield = worldDraw.yieldLevel();
         pressure = yield >= kYieldMarksHalf && pressure < 2 ? 2 : pressure;
-        if (piece.kind == kPieceSpeck && pressure > 0)
+        if (piece.kind == kPieceSpeck && (pressure > 0 || debris == kDebrisReduced))
             return false;
         const std::int32_t d[3] = {fxToInt(piece.pos[0] - camera.pos[0]), fxToInt(piece.pos[1] - camera.pos[1]),
                                    fxToInt(piece.pos[2] - camera.pos[2])};
@@ -977,7 +980,10 @@ namespace hlrt
         }
         // (No more than the step of what gives way leaves them: the far
         // marks go before the world's far end does -- HlYield.hpp.)
-        const int most = yieldMarksRoom(isDSiMode() ? kDecalPolygons : kDecalPolygons / 2, worldDraw.yieldLevel());
+        const int most =
+            yieldMarksRoom(debrisRoom(isDSiMode() ? kDecalPolygons : kDecalPolygons / 2, settings.graphics.debris,
+                                      isDSiMode()),
+                           worldDraw.yieldLevel());
         marks = marks > most ? most : marks;
         reservedMarks_ = marks;
         // (And the sprays of a match: one each, at most.)
@@ -1013,9 +1019,12 @@ namespace hlrt
         // the count when an enemy has had to be made room for this frame:
         // the stains give way before it does -- eased into and out of, an
         // eighth of it a pass.)
-        decalYield_ += modelDraw.strained() ? (decalYield_ < 8 ? 1 : 0) : (decalYield_ > 0 ? -1 : 0);
-        int share = isDSiMode() ? kMarkAreaDsi : kMarkAreaDs;
-        int most = isDSiMode() ? kDecalPolygons : kDecalPolygons / 2;
+        // (Decals/debris full: they never give way so -- HlYield.hpp.)
+        const int debris = settings.graphics.debris;
+        decalYield_ += modelDraw.strained() && debris != kDebrisFull ? (decalYield_ < 8 ? 1 : 0)
+                                                                     : (decalYield_ > 0 ? -1 : 0);
+        int share = debrisRoom(isDSiMode() ? kMarkAreaDsi : kMarkAreaDs, debris, isDSiMode());
+        int most = debrisRoom(isDSiMode() ? kDecalPolygons : kDecalPolygons / 2, debris, isDSiMode());
         share -= share * decalYield_ / 32;
         most -= most * decalYield_ / 32;
         // (The far ones give way before the world's far end does: a half,

@@ -131,6 +131,7 @@ namespace hlrt
             kWorldDetail,
             kModelLimit,
             kFavour,
+            kDebris,
             kDrawDistance,
             kDsiLight,
             kScreen,
@@ -1247,6 +1248,7 @@ namespace hlrt
                                                              opt::FogGreen};
         const TextRef kDetailName[hldata::kDetailLevels] = {opt::DetailLow, opt::DetailNormal, opt::DetailHigh};
         const TextRef kFavourName[hldata::kFavourChoices] = {opt::FavourBalanced, opt::FavourPeople, opt::FavourWeapon};
+        const TextRef kDebrisName[hldata::kDebrisChoices] = {opt::DebrisReduced, opt::DebrisHigh, opt::DebrisFull};
         const TextRef kDrawDistanceName[hldata::kDrawDistances] = {opt::DistanceFar, opt::DistanceMedium,
                                                                    opt::DistanceNear};
         const Row kGraphicsRows[] = {{Kind::Value, kFog, opt::RowFog},
@@ -1257,6 +1259,7 @@ namespace hlrt
                                      {Kind::Value, kWorldDetail, opt::RowWorldDetail},
                                      {Kind::Value, kModelLimit, opt::RowModelLimit},
                                      {Kind::Value, kFavour, opt::RowFavour},
+                                     {Kind::Value, kDebris, opt::RowDebris},
                                      {Kind::Value, kDrawDistance, opt::RowDrawDistance},
                                      {Kind::Value, kDsiLight, opt::RowDsiLight},
                                      {Kind::Value, kScreen, opt::RowScreen}};
@@ -1763,6 +1766,7 @@ namespace hlrt
                     std::snprintf(out, size, "%d", settings.graphics.modelLimit);
                 break;
             case kFavour: ui::putText(out, size, kFavourName[settings.graphics.favour]); break;
+            case kDebris: ui::putText(out, size, kDebrisName[settings.graphics.debris]); break;
             case kDrawDistance: ui::putText(out, size, kDrawDistanceName[settings.graphics.drawDistance]); break;
             case kDsiLight:
                 ui::putText(out, size, !isDSiMode() ? opt::DsiOnly : settings.graphics.dsiLight ? opt::On : opt::Off);
@@ -1848,6 +1852,7 @@ namespace hlrt
             case kWorldDetail: return opt::HelpWorldDetail.at;
             case kModelLimit: return opt::HelpModelLimit.at;
             case kFavour: return opt::HelpFavour.at;
+            case kDebris: return opt::HelpDebris.at;
             case kDrawDistance: return opt::HelpDrawDistance.at;
             case kDsiLight: return opt::HelpDsiLight.at;
             case kScreen: return opt::HelpScreen.at;
@@ -2021,6 +2026,7 @@ namespace hlrt
             case kWorldDetail: cycle(settings.graphics.worldDetail, kDetailLevels); return true;
             case kDrawDistance: cycle(settings.graphics.drawDistance, kDrawDistances); return true;
             case kFavour: cycle(settings.graphics.favour, kFavourChoices); return true;
+            case kDebris: cycle(settings.graphics.debris, kDebrisChoices); return true;
             case kDsiLight:
                 // (A DSi's alone; on or off at once, in the map in play too.)
                 if (!isDSiMode())

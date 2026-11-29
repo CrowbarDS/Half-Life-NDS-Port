@@ -1143,6 +1143,13 @@ Milestone 11, "levels of detail".
     never made coarser for want of room, and the people and enemies pay
     for it (coarser, then the people left out, then the enemies hidden
     behind walls).
+  - **Decals/debris** (reduced / high / full): how many marks on the walls,
+    gibs, shells and specks are kept. *Reduced*: half the marks' room and
+    the gibs' and shells' allowances, and no specks. *High*, the default:
+    as they always were. *Full*: a third more of each on a DSi (64 marks),
+    and they never give way -- not for the people and enemies, nor on the
+    ladder of what goes before the world's far end (see "What gives way
+    first"): the world is cut first.
   - **Draw distance**: far (8192 units), medium (3072) or near (1536).
   - **DSi light** (a DSi's alone): the light on the walls drawn finer.
   The hardware's fog is 32 steps of density over a band of fixed widths:
@@ -2555,7 +2562,8 @@ a time (`shared/HlYield.hpp`, stepped in `govern` by `WorldYield.cpp`):
    (`markChoose` keeps the nearest), half the gibs' and casings' allowances
    (now filled nearest first: `fitNearest`), no specks, pieces within 150
    units;
-5. ... a quarter, pieces within 75;
+5. ... a quarter, pieces within 75 (neither 4 nor 5 with Decals/debris
+   full);
 
 and only then the world: World detail's pressure (small, far surfaces),
 and last the cut at a distance. The ladder goes up a step for each pass

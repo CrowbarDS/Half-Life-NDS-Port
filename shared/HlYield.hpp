@@ -13,7 +13,8 @@
 //   5. ... down to a quarter,
 //
 // and only then the world: World detail's pressure (small, far surfaces
-// left out), and last the cut at a distance, under fog.
+// left out), and last the cut at a distance, under fog. (With Decals/debris
+// full, steps 4 and 5 are not there: the world goes first.)
 //
 // The ladder goes up a step for each pass that was cut, at once (a cut is
 // seen); and down a step only after passes on end that would have had room
@@ -24,6 +25,8 @@
 // std-only and inline: the host tests drive it (test_ui).
 
 #include <cstdint>
+
+#include "HlFog.hpp"
 
 namespace hldata
 {
@@ -39,11 +42,13 @@ namespace hldata
     inline constexpr int kYieldWait = 60, kYieldWaitMost = kYieldWait * 16;
 
     /// Which steps change anything on this map, now (bit n: step n).
-    inline constexpr std::uint8_t yieldSteps(bool overlay, bool lamp)
+    /// `marks`: whether the marks and pieces may give way (not with
+    /// Decals/debris full).
+    inline constexpr std::uint8_t yieldSteps(bool overlay, bool lamp, bool marks = true)
     {
         return static_cast<std::uint8_t>((overlay ? 1u << kYieldOverlay : 0u) |
                                          (lamp ? (1u << kYieldLampCoarse) | (1u << kYieldLampCoarsest) : 0u) |
-                                         (1u << kYieldMarksHalf) | (1u << kYieldMarksLeast));
+                                         (marks ? (1u << kYieldMarksHalf) | (1u << kYieldMarksLeast) : 0u));
     }
 
     struct YieldState
@@ -158,5 +163,12 @@ namespace hldata
     inline constexpr int yieldMarksRoom(int most, int level)
     {
         return level >= kYieldMarksLeast ? most / 4 : (level >= kYieldMarksHalf ? most / 2 : most);
+    }
+    /// ... and as the player has Decals/debris (kDebris*, HlFog.hpp), of
+    /// what they always had (`most`): half, all of it, or -- full, on a
+    /// DSi, which has room -- a third more.
+    inline constexpr int debrisRoom(int most, int debris, bool dsi)
+    {
+        return debris == kDebrisReduced ? most / 2 : (debris == kDebrisFull && dsi ? most * 4 / 3 : most);
     }
 } // namespace hldata

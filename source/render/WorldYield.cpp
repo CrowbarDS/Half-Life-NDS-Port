@@ -23,7 +23,8 @@ namespace hlrt
         const int spareVertices = (vertexBudget() * 15 / 16 - (stats_.vertices + stats_.droppedVertices)) / 3;
         report.spare = sparePolygons < spareVertices ? sparePolygons : spareVertices;
         report.freed = stats_.yieldFreed;
-        report.steps = yieldSteps(level.loaded() && level.fineSurfaces() > 0, hudDraw.lampAlight());
+        report.steps = yieldSteps(level.loaded() && level.fineSurfaces() > 0, hudDraw.lampAlight(),
+                                  settings.graphics.debris != kDebrisFull);
         // (Down on its own word: room for what its step gave back. Waiting
         // for World detail's pressure to go first held it at its top on
         // c1a2, whose pressure never relaxes -- docs/TECHNICAL.md.)
