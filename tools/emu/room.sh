@@ -32,6 +32,10 @@
 #   ROOM_STAGE=<dir>   the stage's maps folder (default the card's stage's,
 #                      <card>-stage, as the converter makes it): the
 #                      maps' .ent for their start spots and .dsneed below
+#   ROOM_GAME=<folder> an expansion's maps (bshift): its manifest and saves
+#                      are in data/<folder>/, perf.txt and the settings in
+#                      data/ still (the game it starts is the one played
+#                      last: settings.dat's)
 #
 # At the end (tools/emu/room_margin.py): the least heap free before a map
 # against kDsMapHeap -- what is left of its margin, and a warning under
@@ -60,11 +64,12 @@ CFG="build/emu/cfg_$MODE/melonDS/melonDS.toml"
 CARD="$(sed -n 's/^FolderPath = "\(.*\)"$/\1/p' "$CFG" | head -1)"
 CARD="${CARD:-$ROOT/sdroot}"
 D="$CARD/_nds/hl_nds/data"
+G="$D${ROOM_GAME:+/$ROOM_GAME}"
 echo "card: $CARD"
 STAMP=$(date +%Y%m%d-%H%M)
 OUT="${ROOM_OUT:-build/logs/room/$STAMP}"
 BAK="build/emu/cardbak/$STAMP-room"
-STAGE="${ROOM_STAGE:-$CARD-stage/_nds/hl_nds/data/maps}"
+STAGE="${ROOM_STAGE:-$CARD-stage/_nds/hl_nds/data${ROOM_GAME:+/$ROOM_GAME}/maps}"
 SPOTS="${ROOM_SPOTS:-build/logs/item4/campaign-specs.txt}"
 PLAY="${ROOM_PLAY:-40}"
 WALK="${ROOM_WALK:-key Left 4; sleep 3; key Right 2; sleep 3; key Up 3; sleep 3; key Left 2}"
@@ -74,21 +79,25 @@ EXIT="${ROOM_EXIT:-key r 0.2; sleep 1.5; tap 128 425; sleep 1.5; tap 128 287}"
 mkdir -p "$OUT" "$BAK"
 
 # The owner's card, kept aside first.
-for f in saves settings.dat achievements.dat perf.txt manifest.bin; do
+for f in settings.dat achievements.dat perf.txt; do
     [ -e "$D/$f" ] && cp -a "$D/$f" "$BAK/"
+done
+for f in saves manifest.bin; do
+    [ -e "$G/$f" ] && cp -a "$G/$f" "$BAK/"
 done
 echo "card backed up in $BAK"
 restore()
 {
     # (melonDS may still be writing the card back: give it time first.)
     sleep 5
-    for f in settings.dat achievements.dat perf.txt manifest.bin; do
+    for f in settings.dat achievements.dat perf.txt; do
         if [ -e "$BAK/$f" ]; then cp -a "$BAK/$f" "$D/$f"; else rm -f "$D/$f"; fi
     done
+    if [ -e "$BAK/manifest.bin" ]; then cp -a "$BAK/manifest.bin" "$G/manifest.bin"; fi
     # (Copied back over what is there, then what the runs added taken away.)
     if [ -d "$BAK/saves" ]; then
-        mkdir -p "$D/saves"
-        rsync -a --delete "$BAK/saves/" "$D/saves/"
+        mkdir -p "$G/saves"
+        rsync -a --delete "$BAK/saves/" "$G/saves/"
     fi
     rm -f "$D/debug_start.txt"
     echo "card restored from $BAK"
@@ -134,7 +143,7 @@ if [ "${1:-}" = "--walk" ]; then
         fi
         go=""
         for map in "${maps[@]:1}"; do go="$go $map:${ROOM_GO:-20}"; done
-        python3 -I tools/emu/setstart.py "$D/manifest.bin" "$first" >/dev/null || exit 1
+        python3 -I tools/emu/setstart.py "$G/manifest.bin" "$first" >/dev/null || exit 1
         rm -f "$D/perf.txt"
         echo "walk $n: $first .. $last (${#maps[@]} maps), from $spot"
         total=$(( ${#maps[@]} * (${ROOM_GO:-20} + ${ROOM_LOAD:-30}) ))
@@ -163,7 +172,7 @@ for map in "$@"; do
         echo "$map: no start spot (ROOM_SPOTS, or an info_player_start in the stage)"
         continue
     fi
-    python3 -I tools/emu/setstart.py "$D/manifest.bin" "$map" >/dev/null || exit 1
+    python3 -I tools/emu/setstart.py "$G/manifest.bin" "$map" >/dev/null || exit 1
     rm -f "$D/perf.txt"
     echo "$map: from $spot"
     EMU_START="$spot" timeout 900 tools/emu/play.sh "$MODE" \
