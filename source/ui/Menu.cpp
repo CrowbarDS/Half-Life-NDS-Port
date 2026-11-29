@@ -369,6 +369,8 @@ namespace hlrt
         // (The pause menu's nine: a little closer.)
         constexpr Layout kPauseLayout = {28, 26, 200, 16, 18};
         constexpr Layout kOptionLayout = {8, 2, 240, 17, 19};
+        /// The title's version line (drawVersion): no row may come down to it.
+        constexpr int kVersionY = 176;
 
         /// What a slider slides, and between what (0..10, but the aim's
         /// speeds: 1..20).
@@ -783,6 +785,9 @@ namespace hlrt
                        int count = -1);
         void drawBars(Canvas &canvas, int x, int y, int bars);
         void drawVersion(Canvas &canvas);
+#ifndef HLDS_CHILD
+        bool dataWarning(char *line, std::size_t size);
+#endif
     }
 
     void Menu::draw()
@@ -811,6 +816,21 @@ namespace hlrt
             drawSheet();
             return;
         }
+        // (The title with every button: its rows come down to the version's
+        // line, which is then left off. A card whose data another version
+        // made still says so, where the heading was.)
+        const bool crowded = page_ == Page::Title && kPauseLayout.top + (rowCount() - 1) * kPauseLayout.pitch +
+                                                             kPauseLayout.height >
+                                                         kVersionY;
+#ifndef HLDS_CHILD
+        char warning[80];
+        if (crowded && dataWarning(warning, sizeof(warning)))
+        {
+            const FontView &small = touchCanvas.font(kFontSmall);
+            drawFitted(canvas, small, 8, 8, warning, inkFor(small, kUiOrange), 240);
+        }
+        else
+#endif
         if (big())
         {
             const FontView &title = touchCanvas.font(page_ == Page::Confirm || page_ == Page::NetServe ? kFontMedium : kFontTitle);
@@ -835,7 +855,7 @@ namespace hlrt
         }
         for (int row = 0; row < rowCount(); ++row)
             drawRow(row, false);
-        if (page_ == Page::Title)
+        if (page_ == Page::Title && !crowded)
             drawVersion(canvas);
         if (page_ == Page::NetJoin)
         {
@@ -930,6 +950,25 @@ namespace hlrt
                 ++text;
             return text;
         }
+#ifndef HLDS_CHILD
+        /// What is in the GBA slot that the game uses, for the version line.
+        const char *slotNote()
+        {
+            return slot2::pakBytes() != 0 ? uiText(front::SlotExpansion)
+                   : slot2::hasRumble()   ? uiText(front::SlotRumble)
+                                          : "";
+        }
+        /// If the card's data was made by another version: the line that says
+        /// so, into `line`.
+        bool dataWarning(char *line, std::size_t size)
+        {
+            if (global.dataVersion.empty() || global.dataVersion == hlVersion)
+                return false;
+            std::snprintf(line, size, uiText(front::VersionData), hlVersion, slotNote(), global.dataVersion.c_str());
+            return true;
+        }
+#endif
+
         /// `count` characters of `text` (all of it if negative) at (x, y), in
         /// no more than `width`: what does not fit is left off, and "..."
         /// says so. Where it ends.
@@ -939,26 +978,20 @@ namespace hlrt
         {
             const FontView &small = touchCanvas.font(kFontSmall);
 #ifndef HLDS_CHILD
-            // (And what is in the GBA slot that the game uses.)
-            const char *slot = slot2::pakBytes() != 0 ? uiText(front::SlotExpansion)
-                               : slot2::hasRumble()      ? uiText(front::SlotRumble)
-                                                         : "";
-            if (!global.dataVersion.empty() && global.dataVersion != hlVersion)
+            char line[80];
+            if (dataWarning(line, sizeof(line)))
             {
-                char line[80];
-                std::snprintf(line, sizeof(line), uiText(front::VersionData), hlVersion, slot, global.dataVersion.c_str());
-                drawFitted(canvas, small, 8, 176, line, inkFor(small, kUiOrange), 240);
+                drawFitted(canvas, small, 8, kVersionY, line, inkFor(small, kUiOrange), 240);
                 return;
             }
-            if (slot[0] != '\0')
+            if (slotNote()[0] != '\0')
             {
-                char line[64];
-                std::snprintf(line, sizeof(line), "%s%s", hlVersion, slot);
-                drawTextCentred(canvas, small, 128, 176, line, inkFor(small, kUiGrey));
+                std::snprintf(line, sizeof(line), "%s%s", hlVersion, slotNote());
+                drawTextCentred(canvas, small, 128, kVersionY, line, inkFor(small, kUiGrey));
                 return;
             }
 #endif
-            drawTextCentred(canvas, small, 128, 176, hlVersion, inkFor(small, kUiGrey));
+            drawTextCentred(canvas, small, 128, kVersionY, hlVersion, inkFor(small, kUiGrey));
         }
 
         int drawFitted(Canvas &canvas, const FontView &font, int x, int y, const char *text, const Ink &ink, int width,
