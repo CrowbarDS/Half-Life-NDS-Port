@@ -50,7 +50,7 @@ namespace
                      "  hlds-convert cook-map <game folder> <map name> -o <card root> [options]\n"
                      "  hlds-convert cook-all <game folder> -o <card root> [options]\n"
                      "      The game folder is Half-Life's (valve) or an expansion's beside it\n"
-                     "      (bshift, gearbox: DSi only), which takes what it has not got of\n"
+                     "      (bshift; gearbox, DSi only), which takes what it has not got of\n"
                      "      its own from valve, as the game does. An expansion goes to a folder\n"
                      "      of its own on the card, data/bshift/ or data/gearbox/.\n"
                      "      Cook one map, or every map, and put it on the card under\n"

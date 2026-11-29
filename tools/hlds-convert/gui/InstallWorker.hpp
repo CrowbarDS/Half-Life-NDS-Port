@@ -26,7 +26,7 @@ public:
         bool textures = true;
         int threads = 0;  ///< threads the conversion keeps busy (ConvertOptions::jobs); 0: all
         QString language; ///< a translation beside the game (french); empty: the game's own
-        QStringList expansions; ///< folders of the expansions to install too (bshift, gearbox): DSi only
+        QStringList expansions; ///< folders of the expansions to install too (bshift)
     };
 
     explicit InstallWorker(Job job, QObject *parent = nullptr) : QThread(parent), job_(std::move(job)) {}

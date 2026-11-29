@@ -573,7 +573,9 @@ public:
         for (const std::filesystem::path &folder : checkGame(owner_->game_.toStdWString()).expansions)
         {
             const hldata::GameId g = hlds::gameOfFolder(folder);
-            if (g == hldata::kGameHalfLife)
+            // (Opposing Force: not playable yet, so not offered. The command
+            // line still cooks it.)
+            if (g == hldata::kGameHalfLife || g == hldata::kGameOpFor)
                 continue;
             hlds::ConvertOptions look;
             look.gameDir = folder;
@@ -584,7 +586,8 @@ public:
             expansionFolder_[g] = fromPath(folder);
             expansionMaps_[g] = maps;
             const QString name = QString::fromLatin1(hldata::gameInfo(g).heading).toLower();
-            expansions_[g]->setText(QStringLiteral("Also %1, DSi only (about %2)")
+            expansions_[g]->setText((hldata::gameInfo(g).dsiOnly ? QStringLiteral("Also %1, DSi only (about %2)")
+                                                                 : QStringLiteral("Also %1 (about %2)"))
                                         .arg(name.left(1).toUpper() + name.mid(1).replace(QStringLiteral(" f"), QStringLiteral(" F"))
                                                  .replace(QStringLiteral(" s"), QStringLiteral(" S")),
                                              sizeText(spaceFor(maps))));

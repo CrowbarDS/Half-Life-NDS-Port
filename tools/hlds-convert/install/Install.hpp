@@ -39,8 +39,9 @@ namespace hlds::install
         bool uplink = false;
         int maps = 0;
         /// The expansions beside it (Blue Shift's "bshift", Opposing
-        /// Force's "gearbox"), each with its first map and its training's:
-        /// played on a DSi only.
+        /// Force's "gearbox"), each with its first map and its training's.
+        /// (Opposing Force is a DSi's only, and not offered by the
+        /// installer yet: HlGame.hpp's dsiOnly.)
         std::vector<std::filesystem::path> expansions;
     };
     /// What is at `folder`: the valve folder itself, the game's folder above it
