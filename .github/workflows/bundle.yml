@@ -44,7 +44,17 @@ jobs:
           (cd release && sha256sum -- * > SHA256SUMS.txt)
           ls -la release
 
+      # The notes: written by hand for a release that has them
+      # (docs/releases/<version>.md: its major changes, short), else one line
+      # a commit since the last release.
+      - name: Take the notes written for this release
+        if: hashFiles(format('docs/releases/{0}.md', inputs.version)) != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: cp "docs/releases/$VERSION.md" release-notes.md
+
       - name: Write the notes
+        if: hashFiles(format('docs/releases/{0}.md', inputs.version)) == ''
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
           config: cliff.toml
