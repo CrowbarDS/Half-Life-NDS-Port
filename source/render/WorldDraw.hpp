@@ -310,7 +310,9 @@ namespace hlrt
         void planBrushes();
         /// ... and drawn, each whole or not at all.
         void drawBrushes();
-        void drawBrush(std::uint32_t index, int polygonId);
+        /// True when the pass's room ran out partway through it (the rest of
+        /// its surfaces left out).
+        bool drawBrush(std::uint32_t index, int polygonId);
         /// The eye in brush `index`'s own space (and its turn, if it is
         /// turned: true).
         bool brushEye(std::uint32_t index, hldata::fx *eye, std::int32_t *axes) const;

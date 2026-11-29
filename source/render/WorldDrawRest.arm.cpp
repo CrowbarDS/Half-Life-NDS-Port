@@ -327,7 +327,7 @@ namespace hlrt
         }
     }
 
-    void WorldDraw::drawBrush(std::uint32_t index, int polygonId)
+    bool WorldDraw::drawBrush(std::uint32_t index, int polygonId)
     {
         const std::uint8_t look =
             brushState_ != nullptr && brushState_[index].look < kBrushUnseen ? brushState_[index].look : 0;
@@ -398,6 +398,7 @@ namespace hlrt
         const bool switched = brushState_ != nullptr && brushState_[index].frame != 0;
         const fx slid = brushState_ != nullptr ? brushState_[index].scroll : 0;
         bool sliding = false;
+        bool cutShort = false;
         std::uint32_t bound = 0xFFFFFFFEu;
         const Surface *surface = view.surfaces + model.firstSurface;
         for (int n = model.surfaceCount; n > 0; --n, ++surface)
@@ -412,6 +413,7 @@ namespace hlrt
                 stats_.vertices + surface->vertices > vertexBudget())
             {
                 stats_.brushCut = true;
+                cutShort = true;
                 break;
             }
             if (surface->texture != bound)
@@ -471,6 +473,7 @@ namespace hlrt
             sway();
         if (moved)
             glPopMatrix(1);
+        return cutShort;
     }
 
     namespace
@@ -655,7 +658,10 @@ namespace hlrt
                 nearestCut = solid.distance[n] < nearestCut ? solid.distance[n] : nearestCut;
                 continue;
             }
-            drawBrush(solid.index[n], 0);
+            // (Cut short itself: the fog from where it is, as for one left
+            // out -- not from the eye.)
+            if (drawBrush(solid.index[n], 0))
+                nearestCut = solid.distance[n] < nearestCut ? solid.distance[n] : nearestCut;
             if (lampBrushCount_ < kMaxLampBrushes)
                 lampBrushes_[lampBrushCount_++] = solid.index[n];
             ++drawn;
@@ -687,7 +693,8 @@ namespace hlrt
             {
                 if (fits(later.cost[k], later.distance[k]))
                 {
-                    drawBrush(later.index[k], id);
+                    if (drawBrush(later.index[k], id))
+                        nearestCut = later.distance[k] < nearestCut ? later.distance[k] : nearestCut;
                     ++drawn;
                 }
                 ++k;
