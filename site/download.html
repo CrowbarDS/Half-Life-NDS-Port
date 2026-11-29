@@ -63,6 +63,9 @@
             </div>
             <div class="get-side">
               <a class="alt" id="alt-cli" href="#"><span><span class="t">Command line only</span><span class="d" id="alt-cli-d">No window, for scripts and servers</span></span><span class="s" id="alt-cli-s"></span></a>
+              <a class="alt" id="alt-deb" href="#" hidden><span><span class="t">Debian, Ubuntu, Mint</span><span class="d">A .deb package: Debian 13, Ubuntu 24.04 and later</span></span><span class="s" id="alt-deb-s"></span></a>
+              <a class="alt" id="alt-pkg" href="#" hidden><span><span class="t">Arch, Manjaro, EndeavourOS</span><span class="d">A pacman package</span></span><span class="s" id="alt-pkg-s"></span></a>
+              <a class="alt" id="alt-tar" href="#" hidden><span><span class="t">Plain folder</span><span class="d">Unpack and run, no FUSE or install needed</span></span><span class="s" id="alt-tar-s"></span></a>
               <a class="alt" id="alt-sums" href="#"><span><span class="t">Checksums</span><span class="d">SHA-256 of every file in the release</span></span><span class="s">.txt</span></a>
             </div>
           </div>
@@ -75,7 +78,7 @@
         <div class="label">Before you start</div>
         <h2>What you need</h2>
         <div class="grid grid-3">
-          <div class="panel"><h3>Your own Half-Life</h3><p class="dim">Any PC copy, such as the Steam one. The converter reads its <code>valve</code> folder. No game files come with this project.</p></div>
+          <div class="panel"><h3>Your own Half-Life</h3><p class="dim">Any PC copy, such as the Steam one. The converter reads its <code>valve</code> folder, installed, or on a disc or in a disc image (<code>.iso</code>) holding a copy of it. No game files come with this project.</p></div>
           <div class="panel"><h3>An SD card</h3><p class="dim">The card your console boots homebrew from, plugged into your computer. The full game takes about 700 MB.</p></div>
           <div class="panel"><h3>A homebrew loader</h3><p class="dim">TWiLight Menu++ on a DSi or 3DS, or a flashcart's menu. The game runs as a normal <code>.nds</code> file.</p></div>
         </div>
@@ -144,6 +147,14 @@ cd hlds-convert-cli-macos-universal
 
         <!-- Linux -->
         <div data-guide="linux">
+          <p class="dim">Four ways to get the same converter, Qt included in each: pick the one that suits your system.</p>
+          <ul class="dim">
+            <li><b>Debian 13, Ubuntu 24.04 and later, Mint:</b> <code>sudo apt install ./hlds-convert-*-linux-*.deb</code>, then start <i>Half-Life DS Installer</i> from your applications (or run <code>hlds-convert-gui</code>).</li>
+            <li><b>Arch, Manjaro, EndeavourOS:</b> <code>sudo pacman -U hlds-convert-*-linux-*.pkg.tar.zst</code>, then the same.</li>
+            <li><b>Any other distribution:</b> the AppImage, as below.</li>
+            <li><b>No FUSE, or no rights to install:</b> the plain folder: <code>tar -xzf hlds-convert-*-linux-x86_64.tar.gz</code>, then run <code>./hlds-convert-linux-x86_64/hlds-convert-gui</code>.</li>
+          </ul>
+          <p class="dim small">Older systems (Debian 12, Ubuntu 22.04) are not supported by any of them: their C library is too old.</p>
           <ol class="steps">
             <li><h3>Make the AppImage runnable</h3><p class="dim">In your file manager, open the file's properties and allow it to run as a program, or in a terminal:</p>
 <pre><code>chmod +x hlds-convert-*.AppImage</code></pre></li>

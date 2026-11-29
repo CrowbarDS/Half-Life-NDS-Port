@@ -28,10 +28,12 @@ const SYSTEMS = {
   linux: {
     name: "Linux",
     archs: [
-      { id: "x86_64", label: "x86_64", sub: "Intel / AMD 64-bit", app: "linux-x86_64.AppImage", cli: "cli-linux-x86_64.tar.gz" },
-      { id: "arm64", label: "ARM64", sub: "aarch64", app: "linux-arm64.AppImage", cli: "cli-linux-arm64.tar.gz" },
+      { id: "x86_64", label: "x86_64", sub: "Intel / AMD 64-bit", app: "linux-x86_64.AppImage", cli: "cli-linux-x86_64.tar.gz",
+        deb: "linux-x86_64.deb", pkg: "linux-x86_64.pkg.tar.zst", tar: "linux-x86_64.tar.gz" },
+      { id: "arm64", label: "ARM64", sub: "aarch64", app: "linux-arm64.AppImage", cli: "cli-linux-arm64.tar.gz",
+        deb: "linux-arm64.deb", pkg: "linux-arm64.pkg.tar.zst", tar: "linux-arm64.tar.gz" },
     ],
-    desc: "A single AppImage with the converter's window. Runs on most distributions.",
+    desc: "A single AppImage with the converter's window. Runs on most distributions; or take the .deb, the Arch package or the plain folder beside it.",
   },
 };
 
@@ -56,7 +58,14 @@ function fmtDate(iso) {
 // An asset whose name ends with "-<key>", for any version.
 function findAsset(key) {
   if (!key) return null;
-  return state.assets.find((a) => a.name.startsWith("hlds-convert-") && a.name.endsWith("-" + key)) || null;
+  // The release's own name for it, else any version's; never the command
+  // line's file for the window's ("...-cli-linux-x86_64.tar.gz" ends as
+  // "linux-x86_64.tar.gz" does).
+  const tag = state.release && state.release.tag_name;
+  const exact = tag && state.assets.find((a) => a.name === "hlds-convert-" + tag + "-" + key);
+  if (exact) return exact;
+  return state.assets.find((a) => a.name.startsWith("hlds-convert-") && a.name.endsWith("-" + key) &&
+    (key.startsWith("cli-") || !a.name.endsWith("-cli-" + key))) || null;
 }
 
 // ---------- Detection ----------
@@ -190,6 +199,14 @@ function render() {
       ? "A static program, no window: for scripts and servers"
       : "No window, for scripts and Terminal";
     setAlt(cliEl, $("alt-cli-s"), findAsset(arch.cli), RELEASES + "/latest");
+  }
+
+  // Linux: the same window as a Debian package, an Arch package, and a
+  // plain folder.
+  for (const kind of ["deb", "pkg", "tar"]) {
+    const el = $("alt-" + kind);
+    el.hidden = state.os !== "linux";
+    if (state.os === "linux") setAlt(el, $("alt-" + kind + "-s"), findAsset(arch[kind]), RELEASES + "/latest");
   }
 
   const sums = state.assets.find((a) => a.name === "SHA256SUMS.txt");
