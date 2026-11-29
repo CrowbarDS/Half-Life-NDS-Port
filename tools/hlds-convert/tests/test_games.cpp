@@ -82,8 +82,8 @@ int main()
               gameFromFolder("valve_french") == kGameCount,
           "a game is told by its folder's name, in any case");
     check(std::strcmp(gameInfo(kGameHalfLife).cardDir, "") == 0, "Half-Life's card folder is data/ itself, as it was");
-    check(!gameInfo(kGameHalfLife).dsiOnly && gameInfo(kGameBlueShift).dsiOnly && gameInfo(kGameOpFor).dsiOnly,
-          "the expansions are a DSi's only");
+    check(!gameInfo(kGameHalfLife).dsiOnly && !gameInfo(kGameBlueShift).dsiOnly && gameInfo(kGameOpFor).dsiOnly,
+          "Blue Shift is played on a DS too, Opposing Force on a DSi only");
     check(gameInfo(kGameHalfLife).weaponSlots == 5 && gameInfo(kGameBlueShift).weaponSlots == 5 &&
               gameInfo(kGameOpFor).weaponSlots == 7,
           "Opposing Force has seven slots of weapons, the others five");

@@ -72,8 +72,8 @@ namespace hldata
     /// these when a family grows past them.
     /// (The rules' with a match's exchanges, NetLinks: 8.8 KB taken from the
     /// heap while there is a match -- the maps they are loaded with.)
-    /// (Blue Shift's, none: a DS has no Blue Shift map.)
-    inline constexpr std::size_t kDsFamilyBytes[kFamilyCount] = {0, 72 * 1024, 62 * 1024, (37 + 9) * 1024, 0};
+    /// Blue Shift's, its file (3,912 bytes; 4,048 loaded), rounded up.
+    inline constexpr std::size_t kDsFamilyBytes[kFamilyCount] = {0, 72 * 1024, 62 * 1024, (37 + 9) * 1024, 5 * 1024};
     /// What the families in `mask` (familyBit) take of the heap.
     inline std::size_t dsFamilyBytes(std::uint8_t mask)
     {

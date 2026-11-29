@@ -5,6 +5,7 @@
 
 #include "Achievements.hpp"
 #include "Global.hpp"
+#include "Overlay.hpp"
 #include "Settings.hpp"
 #include "audio/Sound.hpp"
 #include "game/Input.hpp"
@@ -18,11 +19,11 @@
 
 namespace hlrt::choice
 {
-    HL_TWL_CODE void pickStart()
+    static HL_OVL_CODE(front) void pickStartBody()
     {
         const std::uint8_t games = global.scanGames();
         menu.setGames(games);
-        // (A DSi plays them all; the one played last if it is there.)
+        // (The one played last, if it is there.)
         int first = settings.lastGame;
         if (first >= hldata::kGameCount || ((games >> first) & 1) == 0)
         {
@@ -39,7 +40,7 @@ namespace hlrt::choice
         hldata::activeGame = static_cast<hldata::GameId>(first);
     }
 
-    HL_TWL_CODE void switchTo(hldata::GameId game, std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer,
+    HL_OVL_CODE(front) void switchTo(hldata::GameId game, std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer,
                               Halt halt)
     {
         hudDraw.forgetGame();
@@ -65,7 +66,7 @@ namespace hlrt::choice
         touchCanvas.recolour();
     }
 
-    HL_TWL_CODE bool choose(std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer, Halt halt)
+    HL_OVL_CODE(front) bool choose(std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer, Halt halt)
     {
         menu.openGames(settings.lastGame);
         while (true)
@@ -93,16 +94,35 @@ namespace hlrt::choice
         return other;
     }
 
-    HL_TWL_CODE void atBoot(bool readOk, std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer, Halt halt)
+    static HL_OVL_CODE(front) void atBootBody(bool readOk, std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer, Halt halt)
     {
         if (!choose(startMap, multiplayer, halt) && !readOk)
             switchTo(hldata::activeGame, startMap, multiplayer, halt);
     }
 
-    HL_TWL_CODE void change(std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer, Halt halt)
+    static HL_OVL_CODE(front) void changeBody(std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer, Halt halt)
     {
         if (choose(startMap, multiplayer, halt))
             hudDraw.playIntro();
+    }
+    // (The gates: the choosing is the front end's, in its overlay -- at
+    // start-up and from the title, never with a map.)
+    HL_OVL_GATED void pickStart()
+    {
+        HL_OVL_BRING(Front);
+        pickStartBody();
+    }
+
+    HL_OVL_GATED void atBoot(bool readOk, std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer, Halt halt)
+    {
+        HL_OVL_BRING(Front);
+        atBootBody(readOk, startMap, multiplayer, halt);
+    }
+
+    HL_OVL_GATED void change(std::string &startMap, std::vector<hldata::NetMapInfo> &multiplayer, Halt halt)
+    {
+        HL_OVL_BRING(Front);
+        changeBody(startMap, multiplayer, halt);
     }
 } // namespace hlrt::choice
 #endif

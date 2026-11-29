@@ -1,4 +1,5 @@
 #include "global_header.hpp"
+#include "Overlay.hpp"
 
 #include "Achievements.hpp"
 
@@ -97,7 +98,7 @@ bool Achievements::off() const
     return hlrt::netGame.on() || hldata::activeGame != hldata::kGameHalfLife;
 }
 
-HL_TWL_CODE void Achievements::reload()
+HL_OVL_CODE(front) void Achievements::reload()
 {
     tracker = hldata::AchievementTracker();
     if (hldata::activeGame == hldata::kGameHalfLife)

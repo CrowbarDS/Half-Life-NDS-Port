@@ -2215,12 +2215,11 @@ int main(int argc, char *argv[])
 #ifndef HLDS_CHILD
     hlrt::SaveGame::chooseDldiMode();
 #endif
-    // The games on the card (HlGame.hpp): Half-Life, and on a DSi the
-    // expansions, each in a folder of its own -- the one played last is
-    // started with (game/GameChoice.hpp). A DS plays Half-Life alone.
+    // The games on the card (HlGame.hpp): Half-Life and the expansions, each
+    // in a folder of its own -- the one played last is started with
+    // (game/GameChoice.hpp). (Those a DS cannot play are not seen on one.)
 #ifndef HLDS_CHILD
-    if (isDSiMode())
-        hlrt::choice::pickStart();
+    hlrt::choice::pickStart();
 #endif
 
     // The manifest says what the converter put on the card and which map to start in.

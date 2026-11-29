@@ -1,4 +1,5 @@
 #include "global_header.hpp"
+#include "Overlay.hpp"
 
 #include "ui/TouchCanvas.hpp"
 
@@ -14,9 +15,9 @@ namespace hlrt
     namespace
     {
 #ifndef HLDS_CHILD
-        /// Another game's accent (a DSi's: hldata::uiColourOfGame) over
+        /// Another game's accent (hldata::uiColourOfGame) over
         /// Half-Life's in palette bank `bank`, from entry `from` on.
-        HL_TWL_CODE void otherAccents(int bank, int from)
+        [[gnu::noinline]] void otherAccents(int bank, int from)
         {
             for (int i = from; i < 16; ++i)
                 BG_PALETTE_SUB[bank * 16 + i] = hldata::uiColourOfGame(i);
@@ -164,7 +165,7 @@ namespace hlrt
     }
 
 #ifndef HLDS_CHILD
-    HL_TWL_CODE void TouchCanvas::recolour()
+    HL_OVL_CODE(front) void TouchCanvas::recolour()
     {
         for (int i = 0; i < 16; ++i)
             BG_PALETTE_SUB[i] = hldata::uiColourOfGame(i);

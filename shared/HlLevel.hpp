@@ -1244,7 +1244,7 @@ namespace hldata
         kFamilyMilitary = 2, ///< soldiers, assassins, the osprey and the apache
         kFamilyNet = 3,      ///< the match's rules
         /// Blue Shift's own (HlShift.hpp): its armour, its warp balls, its
-        /// talking props. Every Blue Shift map has it; a DS, none.
+        /// talking props. Every Blue Shift map has it.
         kFamilyShift = 4,
         kFamilyCount = 5,
     };

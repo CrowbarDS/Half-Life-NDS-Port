@@ -144,7 +144,7 @@ public:
 #else
     std::string dataDir() const { return fatDeviceCPP + "_nds/hl_nds/data/"; }
     /// The folder of the game being played (hldata::activeGame): dataDir
-    /// for Half-Life, or (a DSi's) an expansion's under it.
+    /// for Half-Life, or an expansion's under it.
     std::string gameDir() const
     {
         return hldata::activeGame == hldata::kGameHalfLife ? dataDir() : otherGameDir();
@@ -202,7 +202,7 @@ public:
         return savesDir();
     }
 #ifndef HLDS_CHILD
-    std::string otherSavesDir() const; ///< (a DSi's)
+    std::string otherSavesDir() const; ///< (an expansion's)
 #endif
     std::string dataPath(const std::string &rel) const { return dataDir() + rel; }
     /// A file of the game being played (gameDir): its manifest, its music.
@@ -217,13 +217,13 @@ public:
     void mountCommon();
 #ifndef HLDS_CHILD
     /// Another game chosen (hldata::activeGame set): its common archive in
-    /// place of the last one's. (A DSi's.)
+    /// place of the last one's. (The front end's overlay's.)
     void remountCommon();
 #endif
 #ifndef HLDS_CHILD
     /// The games the card holds, a bit each (1 << GameId): those with a
-    /// manifest in their folder. Only the files' first bytes are read. (A
-    /// DSi's: HL_TWL_CODE. A DS plays Half-Life alone, and asks nothing.)
+    /// manifest in their folder, less those a DS cannot play on a DS. Only
+    /// the files' first bytes are read. (The front end's overlay's.)
     std::uint8_t scanGames() const;
 #endif
 #ifndef HLDS_CHILD

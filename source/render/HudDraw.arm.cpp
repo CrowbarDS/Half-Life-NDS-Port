@@ -120,10 +120,10 @@ namespace hlrt
         constexpr std::uint16_t kRed = RGB15(31, 3, 2);
         constexpr std::uint16_t kDim = RGB15(14, 9, 1);
 #ifndef HLDS_CHILD
-        // Another game's display (a DSi's: HlGame.hpp) -- Blue Shift's blue,
+        // Another game's display (HlGame.hpp) -- Blue Shift's blue,
         // Opposing Force's green: its classic colour (0), dim half (1), 640
         // layout's (2).
-        HL_TWL_CODE std::uint16_t otherHudColour(int which)
+        [[gnu::noinline]] std::uint16_t otherHudColour(int which)
         {
             const hldata::GameInfo &game = hldata::activeGameInfo();
             return which == 0 ? game.hud : (which == 1 ? game.hudDim : game.hud640);
@@ -250,9 +250,9 @@ namespace hlrt
                 to[level - 1] = shade(colour, level, strength);
         }
 #ifndef HLDS_CHILD
-        /// The sheet's ramps in another game's colours (a DSi's): over
+        /// The sheet's ramps in another game's colours: over
         /// Half-Life's, once they are made. `wide`: the 640 layout's.
-        HL_TWL_CODE void otherHudRamps(bool wide)
+        [[gnu::noinline]] void otherHudRamps(bool wide)
         {
             ramp(kBankHud, 1, otherHudColour(wide ? 2 : 0));
             ramp(kBankDim, 1, otherHudColour(1));
@@ -608,7 +608,7 @@ namespace hlrt
     }
 
 #ifndef HLDS_CHILD
-    HL_TWL_CODE void HudDraw::forgetGame()
+    HL_OVL_CODE(front) void HudDraw::forgetGame()
     {
         if (decalMaterial_ != nullptr)
             NEA_MaterialDelete(static_cast<NEA_Material *>(decalMaterial_));

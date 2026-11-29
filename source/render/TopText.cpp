@@ -1,4 +1,5 @@
 #include "global_header.hpp"
+#include "Overlay.hpp"
 
 #include "render/TopText.hpp"
 
@@ -178,7 +179,7 @@ namespace hlrt
     }
 
 #ifndef HLDS_CHILD
-    HL_TWL_CODE void TopText::forgetTitle()
+    HL_OVL_CODE(front) void TopText::forgetTitle()
     {
         titleTried = false;
         title = IconsView();

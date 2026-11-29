@@ -409,6 +409,12 @@ namespace
         check(dsFamilyBytes(familyBit(kFamilyBoss) | familyBit(kFamilyNet)) ==
                   kDsFamilyBytes[kFamilyBoss] + kDsFamilyBytes[kFamilyNet],
               "each family once");
+        // (Blue Shift's is a DS's too now: reckoned with every Blue Shift map.)
+        DsMapCost shift = c1a0;
+        shift.families = familyBit(kFamilyShift);
+        check(kDsFamilyBytes[kFamilyShift] > 0 &&
+                  dsMapNeedBeforeSounds(shift) == dsMapNeedBeforeSounds(c1a0) + kDsFamilyBytes[kFamilyShift],
+              "Blue Shift's family is reckoned with its maps");
     }
     /// The cut a DS reads (HlDsCut.hpp) is trusted only whole and in order.
     void testDsCut()

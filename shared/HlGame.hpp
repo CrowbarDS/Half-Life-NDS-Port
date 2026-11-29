@@ -8,21 +8,12 @@
 // is data/ itself, as it always was, so a card made before the expansions
 // reads as Half-Life's.
 //
-// The expansions are DSi only: a DS's heap holds Half-Life's maps and no
-// more (HlDsRoom.hpp), and the expansions bring code of their own. So on the
-// console the table is in the DSi's own memory (the program's .twl section,
-// which a DS never loads), and only code of the DSi's reads it: what the
-// rest of the program needs of a game is Half-Life's (its literals, as they
-// always were) unless another game than Half-Life is being played -- which
-// a DS never does.
+// A DS plays Blue Shift as a DSi does; Opposing Force is a DSi's only
+// (dsiOnly) -- and not made yet. What the program needs of a game is
+// Half-Life's (its literals, as they always were) unless another is being
+// played; choosing one is the front end's (game/GameChoice.cpp).
 
 #include <cstdint>
-
-#if defined(__NDS__) && defined(ARM9) && !defined(HLDS_CHILD)
-#define HL_GAME_TWL_DATA __attribute__((section(".twl.rodata.hlgames")))
-#else
-#define HL_GAME_TWL_DATA
-#endif
 
 namespace hldata
 {
@@ -69,14 +60,14 @@ namespace hldata
         std::uint16_t pressed;
     };
 
-    inline constexpr GameInfo kHalfLifeInfo HL_GAME_TWL_DATA = {
+    inline constexpr GameInfo kHalfLifeInfo = {
         "valve", "", "HALF-LIFE", "c0a0", "t0a0", "HAZARD COURSE", "hldemo1", 5, false, true, true, false,
         gameRgb15(31, 20, 2), gameRgb15(14, 9, 1), gameRgb15(31, 20, 0),
         {gameRgb15(10, 5, 0), gameRgb15(20, 11, 0), gameRgb15(31, 20, 2)}, gameRgb15(12, 8, 2)};
 
-    inline constexpr GameInfo kExpansionInfo[kGameCount - 1] HL_GAME_TWL_DATA = {
+    inline constexpr GameInfo kExpansionInfo[kGameCount - 1] = {
         // Blue Shift's HUD is (95, 95, 255).
-        {"bshift", "bshift/", "BLUE SHIFT", "ba_tram1", "ba_hazard1", "HAZARD COURSE", "", 5, true, false, false, true,
+        {"bshift", "bshift/", "BLUE SHIFT", "ba_tram1", "ba_hazard1", "HAZARD COURSE", "", 5, false, false, false, true,
          gameRgb15(11, 11, 31), gameRgb15(5, 5, 14), gameRgb15(11, 11, 31),
          {gameRgb15(4, 4, 10), gameRgb15(7, 7, 20), gameRgb15(11, 11, 31)}, gameRgb15(4, 4, 12)},
         // Opposing Force's is (0, 160, 0), and it has seven slots of weapons.
@@ -85,8 +76,7 @@ namespace hldata
          {gameRgb15(0, 7, 0), gameRgb15(0, 13, 0), gameRgb15(0, 20, 0)}, gameRgb15(2, 9, 2)},
     };
 
-    /// A game's part of the table. (On the console, a DSi's code's alone:
-    /// see above.)
+    /// A game's part of the table.
     inline const GameInfo &gameInfo(GameId game)
     {
         return game == kGameHalfLife || game >= kGameCount ? kHalfLifeInfo : kExpansionInfo[game - 1];

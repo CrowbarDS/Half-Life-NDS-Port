@@ -738,7 +738,7 @@ namespace hlrt::SaveGame
         work::chooseDldiMode();
     }
 
-    HL_TWL_CODE void forget()
+    void forget()
     {
         // (Both read whole when next asked for: runIndexRead starts afresh.)
         finish();

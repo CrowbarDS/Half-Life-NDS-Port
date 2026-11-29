@@ -1,9 +1,9 @@
 #pragma once
 
 // Which of the card's games is played: Half-Life, or an expansion beside it
-// in a folder of its own (shared/HlGame.hpp). A DSi's only, all of it (its
-// code is in the DSi's own memory: HL_TWL_CODE). A DS plays Half-Life alone,
-// as it always did, and none of this is asked of it.
+// in a folder of its own (shared/HlGame.hpp). Its work is the front end's,
+// in its overlay (build.py's OVERLAYS): at start-up and from the title, never
+// with a map.
 
 #include <string>
 #include <vector>

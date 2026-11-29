@@ -513,7 +513,7 @@ void Global::mountCommon()
 }
 
 #ifndef HLDS_CHILD
-HL_TWL_CODE void Global::remountCommon()
+HL_OVL_CODE(front) void Global::remountCommon()
 {
     if (NEA_NpacIsMounted("common"))
         NEA_NpacUnmount("common");
@@ -530,23 +530,26 @@ bool Global::cardOnArm9() const
     return hasFat && fatDevice != nullptr && std::strncmp(fatDevice, "fat", 3) == 0 && dldiGetMode() == DLDI_MODE_ARM9;
 }
 
-HL_TWL_CODE std::string Global::otherSavesDir() const
+[[gnu::noinline]] std::string Global::otherSavesDir() const
 {
     return otherGameDir() + "saves/";
 }
 
-HL_TWL_CODE std::string Global::otherGameDir() const
+[[gnu::noinline]] std::string Global::otherGameDir() const
 {
     return dataDir() + hldata::activeGameInfo().cardDir;
 }
 
-HL_TWL_CODE std::uint8_t Global::scanGames() const
+HL_OVL_CODE(front) std::uint8_t Global::scanGames() const
 {
     std::uint8_t present = 0;
     if (!hasFat)
         return present;
     for (int g = 0; g < hldata::kGameCount; ++g)
     {
+        // (One a DSi's alone: not there, on a DS.)
+        if (hldata::gameInfo(static_cast<hldata::GameId>(g)).dsiOnly && !isDSi)
+            continue;
         const std::string path = dataDir() + hldata::gameInfo(static_cast<hldata::GameId>(g)).cardDir + "manifest.bin";
         std::FILE *file = std::fopen(path.c_str(), "rb");
         if (file == nullptr)

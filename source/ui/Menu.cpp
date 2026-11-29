@@ -406,8 +406,8 @@ namespace hlrt
         bool saveThere = false;
         bool quitThere = false;
 #ifndef HLDS_CHILD
-        // ... the games on it (a bit each, 1 << GameId): a DS's, Half-Life
-        // alone.
+        // ... the games on it (a bit each, 1 << GameId): Half-Life alone
+        // until the card is looked at (choice::pickStart).
         std::uint8_t gamesThere = 1u << hldata::kGameHalfLife;
         bool severalGames() { return (gamesThere & (gamesThere - 1)) != 0; }
 #endif
@@ -446,16 +446,17 @@ namespace hlrt
         inline const char *gameTrain() { return "t0a0"; }
         inline const char *gameUplink() { return "hldemo1"; }
 #else
-        HL_TWL_CODE const char *otherHeading() { return activeGameInfo().heading; }
-        HL_TWL_CODE const char *otherTrain() { return activeGameInfo().trainMap; }
+        [[gnu::noinline]] const char *otherHeading() { return activeGameInfo().heading; }
+        [[gnu::noinline]] const char *otherTrain() { return activeGameInfo().trainMap; }
         /// The game's heading, training's first map and Uplink's (none:
-        /// empty): Half-Life's, or (a DSi's) another's.
+        /// empty): Half-Life's, or another's.
         const char *gameHeading() { return activeGame == kGameHalfLife ? uiText(front::Heading) : otherHeading(); }
         const char *gameTrain() { return activeGame == kGameHalfLife ? "t0a0" : otherTrain(); }
         const char *gameUplink() { return activeGame == kGameHalfLife ? "hldemo1" : ""; }
 
-        /// An expansion's names for the rows that name the game (a DSi's).
-        HL_TWL_CODE void gameLabels(Row *rows, int count)
+        /// An expansion's names for the rows that name the game (any page's:
+        /// the pause menu's too, so not the front end's overlay's).
+        [[gnu::noinline]] void gameLabels(Row *rows, int count)
         {
             static char play[32];
             std::snprintf(play, sizeof(play), uiText(mtx::PlayGame), activeGameInfo().heading);
@@ -551,10 +552,10 @@ namespace hlrt
     }
 
 #ifndef HLDS_CHILD
-    HL_TWL_CODE void Menu::setGames(std::uint8_t present) { gamesThere = present; }
+    void Menu::setGames(std::uint8_t present) { gamesThere = present; }
     bool Menu::severalGames() const { return hlrt::severalGames(); }
 
-    HL_TWL_CODE void Menu::openGames(int last)
+    HL_OVL_CODE(front) void Menu::openGames(int last)
     {
         open(false);
         title_ = true;
@@ -581,7 +582,7 @@ namespace hlrt
     }
 
     /// CHOOSE GAME, each frame: A for the one played last.
-    HL_TWL_CODE bool Menu::gamesKey()
+    bool Menu::gamesKey()
     {
         if (!(keysDown() & KEY_A) || lastGame_ < 0 || lastGame_ >= hldata::kGameCount ||
             ((gamesThere >> lastGame_) & 1) == 0)
@@ -4716,7 +4717,7 @@ namespace hlrt
     Menu::Action Menu::frame()
     {
 #ifndef HLDS_CHILD
-        // CHOOSE GAME (a DSi's): A for the one played last.
+        // CHOOSE GAME: A for the one played last.
         if (page_ == Page::Game && gamesKey())
             return Action::ChooseGame;
 #endif

@@ -1,10 +1,9 @@
 #pragma once
 
 // Blue Shift's own (the family kFamilyShift: dll/family/, loaded with each
-// Blue Shift map and with nothing else -- a DS, which plays Half-Life alone,
-// never has it). What of it the core reaches is the hooks it sets as it comes
-// (expansionHooks, HlLogic.hpp); the core names none of its code, and none of
-// it is in the program.
+// Blue Shift map and with nothing else). What of it the core reaches is the
+// hooks it sets as it comes (expansionHooks, HlLogic.hpp); the core names
+// none of its code, and none of it is in the program.
 //
 // Its armour (item_armorvest, item_helmet) and its batteries' 20; its map
 // rules (game_counter, game_counter_set, trigger_playerfreeze -- maprules.cpp
