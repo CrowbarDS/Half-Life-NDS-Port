@@ -103,6 +103,12 @@ namespace hlds
         std::vector<SeenWorst::Hotspot> hotspots;
         int texturesUsed = 0;
         int texturesEncoded = 0;
+        /// The colour curves (TextureCook.hpp's measureColourCurves): the
+        /// textures measured, their points encoded and found in the stage,
+        /// the points' stage files and those beyond the plan's own colours
+        /// (KB), and the time they took beside the textures' own cook.
+        int curveTextures = 0, curveEncoded = 0, curveReused = 0, curveStageKb = 0, curveExtraKb = 0;
+        int curveMs = 0, textureMs = 0;
         int texelKb = 0;
         int streamedTextures = 0;   ///< (0 when the map's textures are not streamed)
         int streamWorstViewKb = 0;  ///< texels the worst view lists of them

@@ -91,6 +91,59 @@ namespace hlds
             return writeFileAtomic(to, bytes, error);
         }
 
+        /// A texture's pixels: in the map, or in one of its WADs.
+        bool sourceOf(const BspTexture &tex, const WadSet &wads, IndexedImage &source)
+        {
+            if (tex.embedded)
+            {
+                source.width = tex.width;
+                source.height = tex.height;
+                source.pixels = tex.pixels;
+                source.palette = tex.palette;
+                return true;
+            }
+            std::string ignored;
+            return wads.read(tex.name, source, ignored);
+        }
+
+        /// Everything a cooked file depends on: what its header's hash is.
+        /// `form`: 0 4x4, 1 A3I5, 3 light (which may be A5I3).
+        std::uint32_t cookHash(const IndexedImage &source, const TextureSize &size, int colours, int form,
+                               std::uint32_t version)
+        {
+            std::uint32_t hash =
+                hldata::crc32(source.pixels.data(), static_cast<std::uint32_t>(source.pixels.size()));
+            hash ^= hldata::crc32(source.palette.data(), static_cast<std::uint32_t>(source.palette.size())) * 31u;
+            const std::uint32_t settings[] = {source.width,
+                                              source.height,
+                                              size.width,
+                                              size.height,
+                                              static_cast<std::uint32_t>(colours),
+                                              static_cast<std::uint32_t>(form),
+                                              version};
+            hash ^= hldata::crc32(reinterpret_cast<const std::uint8_t *>(settings), sizeof(settings)) * 131u;
+            return hash;
+        }
+
+        /// Runs `job(i)` for i below `count` on as many threads as may encode.
+        template <typename Job>
+        void inParallel(std::size_t count, const Job &job)
+        {
+            std::atomic<std::size_t> next{0};
+            auto worker = [&]()
+            {
+                for (std::size_t i = next.fetch_add(1); i < count; i = next.fetch_add(1))
+                    job(i);
+            };
+            const unsigned threads = std::max(1u, std::min<unsigned>(encodeThreads(), static_cast<unsigned>(count)));
+            std::vector<std::thread> pool;
+            for (unsigned i = 1; i < threads; ++i)
+                pool.emplace_back(worker);
+            worker();
+            for (std::thread &thread : pool)
+                thread.join();
+        }
+
         struct Job
         {
             std::string name;
@@ -125,21 +178,10 @@ namespace hlds
             const BspTexture &tex = bsp.textures[t];
 
             IndexedImage source;
-            if (tex.embedded)
+            if (!sourceOf(tex, wads, source))
             {
-                source.width = tex.width;
-                source.height = tex.height;
-                source.pixels = tex.pixels;
-                source.palette = tex.palette;
-            }
-            else
-            {
-                std::string ignored;
-                if (!wads.read(tex.name, source, ignored))
-                {
-                    report.missing.push_back(tex.name);
-                    continue;
-                }
+                report.missing.push_back(tex.name);
+                continue;
             }
 
             const bool keyed = !tex.name.empty() && tex.name[0] == '{';
@@ -157,24 +199,9 @@ namespace hlds
                     continue;
                 const int colours = a3i5 ? hldata::kA3I5Colours : plan.paletteColours[t];
 
-                // Everything the output depends on.
-                std::uint32_t hash = hldata::crc32(
-                    source.pixels.data(), static_cast<std::uint32_t>(source.pixels.size()));
-                hash ^= hldata::crc32(source.palette.data(),
-                                      static_cast<std::uint32_t>(source.palette.size())) *
-                        31u;
-                const std::uint32_t settings[] = {source.width,
-                                                  source.height,
-                                                  size.width,
-                                                  size.height,
-                                                  static_cast<std::uint32_t>(colours),
-                                                  // (3: the light form, since it
-                                                  // may be A5I3.)
-                                                  static_cast<std::uint32_t>(light ? 3 : form),
-                                                  encoder.version()};
-                hash ^= hldata::crc32(reinterpret_cast<const std::uint8_t *>(settings),
-                                      sizeof(settings)) *
-                        131u;
+                // Everything the output depends on. (3: the light form,
+                // since it may be A5I3.)
+                const std::uint32_t hash = cookHash(source, size, colours, light ? 3 : form, encoder.version());
 
                 char fileName[40];
                 hldata::textureFileName(tex.name.c_str(), size.width, size.height, a3i5,
@@ -270,6 +297,130 @@ namespace hlds
                 return false;
             }
             ++report.encoded;
+        }
+        return true;
+    }
+
+    std::vector<int> curveCaps(int cap, int texels)
+    {
+        // (No block has more than four colours of its own: past that a cap
+        // changes nothing.)
+        const int most = std::min(512, std::max(2, texels / 4)) & ~1;
+        const int least = std::min(16, cap);
+        std::vector<int> caps;
+        // (Half and twice: a finer curve bought a quarter more of the gain
+        // for half as many encodes again -- palette_study, 29 Nov 2026.)
+        for (const int c : {cap / 2, cap, cap * 2})
+            caps.push_back(std::clamp(c & ~1, least, std::max(least, most)));
+        caps.push_back(cap); // (today's, whatever the bounds)
+        std::sort(caps.begin(), caps.end());
+        caps.erase(std::unique(caps.begin(), caps.end()), caps.end());
+        return caps;
+    }
+
+    bool measureColourCurves(const BspFile &bsp, const WadSet &wads, const TexturePlan &plan,
+                             ITextureEncoder &encoder, const std::filesystem::path &texDir,
+                             std::vector<ColourCurve> &curves, ColourCurveReport &report, std::string &error)
+    {
+        report = ColourCurveReport();
+        curves.assign(bsp.textures.size(), ColourCurve());
+        struct Point
+        {
+            std::size_t texture;
+            std::size_t slot;
+            std::filesystem::path path;
+            std::uint32_t hash;
+            std::uint32_t flags;
+            bool encode = false;
+            bool ok = false;
+            std::string error;
+        };
+        std::vector<RgbaImage> pictures(bsp.textures.size());
+        std::vector<Point> points;
+        for (std::size_t t = 0; t < bsp.textures.size() && t < plan.sizes.size(); ++t)
+        {
+            const TextureSize size = plan.sizes[t];
+            if (size.width == 0 || t >= plan.paletteColours.size() || plan.paletteColours[t] <= 0)
+                continue;
+            const BspTexture &tex = bsp.textures[t];
+            IndexedImage source;
+            if (!sourceOf(tex, wads, source))
+                continue; // (cookTextures says it is missing)
+            pictures[t] = resample(toRgba(source, false), size.width, size.height, false);
+            brighten(pictures[t]);
+            char fileName[40];
+            hldata::textureFileName(tex.name.c_str(), size.width, size.height, false, fileName);
+            ColourCurve &curve = curves[t];
+            curve.texels = static_cast<int>(size.width) * size.height;
+            curve.today = plan.paletteColours[t];
+            const bool keyed = !tex.name.empty() && tex.name[0] == '{';
+            for (const int cap : curveCaps(curve.today, curve.texels))
+            {
+                ColourPoint point;
+                point.cap = cap;
+                curve.points.push_back(point);
+                Point job;
+                job.texture = t;
+                job.slot = curve.points.size() - 1;
+                job.path = texDir / stagedTextureName(fileName, cap);
+                job.hash = cookHash(source, size, cap, 0, encoder.version());
+                job.flags = keyed ? hldata::kTextureColourKey : 0u;
+                points.push_back(std::move(job));
+            }
+            ++report.textures;
+        }
+
+        // Each point: its file if the stage has it already, else encoded
+        // and kept there (today's is then cookTextures' own, found again).
+        inParallel(points.size(),
+                   [&](std::size_t i)
+                   {
+                       Point &job = points[i];
+                       ColourPoint &point = curves[job.texture].points[job.slot];
+                       std::vector<std::uint8_t> bytes;
+                       CookedTexture cooked;
+                       hldata::TextureHeader header;
+                       std::string ignored;
+                       if (!(readFile(job.path, bytes, ignored) && unpackTexture(bytes, cooked, header) &&
+                             header.sourceHash == job.hash))
+                       {
+                           job.encode = true;
+                           if (!encoder.encode(pictures[job.texture], point.cap, TextureFormat::Tex4x4, cooked,
+                                               job.error))
+                               return;
+                           bytes = packTexture(cooked, job.flags, job.hash);
+                           if (!writeFileAtomic(job.path, bytes, job.error))
+                               return;
+                       }
+                       RgbaImage decoded;
+                       if (!decodeTexture(cooked, decoded, job.error))
+                           return;
+                       const RgbaImage &picture = pictures[job.texture];
+                       double sum = 0;
+                       for (std::size_t p = 0; p + 3 < picture.rgba.size(); p += 4)
+                           for (int c = 0; c < 3; ++c)
+                           {
+                               const double d = double(picture.rgba[p + c]) - decoded.rgba[p + c];
+                               sum += d * d;
+                           }
+                       point.colours = cooked.paletteColours();
+                       point.bytes = static_cast<std::uint32_t>((cooked.palette.size() + 3) & ~std::size_t(3));
+                       point.error = sum;
+                       point.fileBytes = bytes.size();
+                       job.ok = true;
+                   });
+        for (const Point &job : points)
+        {
+            if (!job.ok)
+            {
+                error = "texture '" + bsp.textures[job.texture].name + "': " + job.error;
+                return false;
+            }
+            ++(job.encode ? report.encoded : report.reused);
+            const ColourPoint &point = curves[job.texture].points[job.slot];
+            report.stageBytes += point.fileBytes;
+            if (point.cap != curves[job.texture].today)
+                report.extraBytes += point.fileBytes;
         }
         return true;
     }

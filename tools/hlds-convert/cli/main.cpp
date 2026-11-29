@@ -335,6 +335,11 @@ namespace
                     r.worstPolygons, r.worstVertices, r.brushes, r.logicRecords,
                     r.unsupportedEntities, r.unsupportedClasses, r.texturesUsed,
                     r.texturesEncoded, r.texelKb, r.alphaTexelKb);
+        if (r.curveTextures != 0)
+            std::printf("  colour curves: %d textures, %d points encoded, %d found in the stage, %.1f s (the "
+                        "textures' own cook %.1f s); stage files %d KB, %d KB of them beyond the plan's colours\n",
+                        r.curveTextures, r.curveEncoded, r.curveReused, r.curveMs / 1000.0, r.textureMs / 1000.0,
+                        r.curveStageKb, r.curveExtraKb);
         if (!r.unsupported.empty())
         {
             std::printf("    not handled:");

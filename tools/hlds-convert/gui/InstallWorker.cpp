@@ -197,6 +197,14 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
                     emit logLine(name + QStringLiteral(": FAILED: ") + QString::fromStdString(r.error));
                 else if (r.ok)
                 {
+                    if (r.curveTextures != 0)
+                        emit logLine(QStringLiteral("%1: colour curves %2 s (%3 encoded), textures %4 s, %5 KB more in "
+                                                    "the stage")
+                                         .arg(name)
+                                         .arg(r.curveMs / 1000.0, 0, 'f', 1)
+                                         .arg(r.curveEncoded)
+                                         .arg(r.textureMs / 1000.0, 0, 'f', 1)
+                                         .arg(r.curveExtraKb));
                     QFile stamp(stamps + QLatin1Char('/') + name);
                     if (stamp.open(QIODevice::WriteOnly))
                         stamp.write(stampOf(bspOf(game, name), job_.textures, job_.language).toUtf8());

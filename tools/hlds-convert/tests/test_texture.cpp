@@ -516,6 +516,41 @@ namespace
                   report.reused == 1 && fs::exists(named),
               "an old stage's file is taken over, not encoded again");
 
+        // The colour curve: today's colours among the caps, each point a
+        // stage file under its colours' name, found again the next time;
+        // and today's is the very file the cook then reuses.
+        {
+            check(curveCaps(64, 4096) == std::vector<int>({32, 64, 128}), "a curve's caps: half, today's, twice");
+            check(curveCaps(400, 16384) == std::vector<int>({200, 400, 512}), "none over 512");
+            check(curveCaps(16, 256) == std::vector<int>({16, 32}), "none under 16");
+            check(curveCaps(40, 64) == std::vector<int>({16, 40}), "none past four colours a block; today's kept");
+            const fs::path curveDir = dir / "curves";
+            std::vector<ColourCurve> curves;
+            ColourCurveReport curveReport;
+            check(measureColourCurves(bsp, none, plan, encoder, curveDir, curves, curveReport, error) &&
+                      curves.size() == bsp.textures.size() && curveReport.textures == 1 &&
+                      curveReport.encoded == static_cast<int>(curves[0].points.size()) && curveReport.reused == 0,
+                  "the box room's texture is measured, each point encoded");
+            const ColourCurve &curve = curves[0];
+            bool files = !curve.points.empty(), todays = false;
+            for (const ColourPoint &point : curve.points)
+            {
+                files = files && fs::exists(curveDir / stagedTextureName("testwall_16x16.htx", point.cap)) &&
+                        point.colours > 0 && point.colours <= std::max(point.cap, 2) && point.bytes > 0;
+                todays = todays || point.cap == plan.paletteColours[0];
+            }
+            check(files && todays && curve.today == plan.paletteColours[0],
+                  "each point is a stage file, today's colours among them");
+            check(curveReport.extraBytes < curveReport.stageBytes, "the files beyond today's are counted apart");
+            check(measureColourCurves(bsp, none, plan, encoder, curveDir, curves, curveReport, error) &&
+                      curveReport.encoded == 0 && curveReport.reused == static_cast<int>(curve.points.size()),
+                  "measured again, every point is found in the stage");
+            TextureCookReport after;
+            check(cookTextures(bsp, none, plan, encoder, curveDir, after, error) && after.encoded == 0 &&
+                      after.reused == 1,
+                  "the cook then finds today's point: nothing encoded twice");
+        }
+
         // Change one source pixel: the hash differs, so it is made again.
         bsp.textures[0].pixels[0] ^= 1;
         check(cookTextures(bsp, none, plan, encoder, dir / "tex", report, error) &&

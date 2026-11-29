@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <sstream>
 #include <mutex>
@@ -1944,9 +1945,30 @@ namespace hlds
                 }
             }
 
+            // Each 4x4 texture's colour curve: what its palette costs and how
+            // near the picture it is at half to twice the plan's colours
+            // (and 512). Its files are kept in the stage, today's among them.
+            std::vector<ColourCurve> curves;
+            ColourCurveReport curveReport;
+            {
+                const auto start = std::chrono::steady_clock::now();
+                if (!measureColourCurves(bsp, wads, plan, encoder, stageDir() / "tex", curves, curveReport,
+                                         result.error))
+                    return result;
+                result.curveMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                      std::chrono::steady_clock::now() - start)
+                                                      .count());
+                result.curveTextures = curveReport.textures;
+                result.curveEncoded = curveReport.encoded;
+                result.curveReused = curveReport.reused;
+                result.curveStageKb = static_cast<int>(curveReport.stageBytes / 1024);
+                result.curveExtraKb = static_cast<int>(curveReport.extraBytes / 1024);
+            }
+
             // (And a guest's smaller ones, beside them: each size is a file
             // of its own.)
             TextureCookReport guestReport;
+            const auto textureStart = std::chrono::steady_clock::now();
             const bool ok = cookTextures(bsp, wads, plan, encoder,
                                          stageDir() / "tex", texReport,
                                          result.error) &&
@@ -1956,6 +1978,9 @@ namespace hlds
                             (skyName.empty() ||
                              cookSky(skyFolder(options_, skyName), skyName, encoder,
                                      stageDir() / "tex", result.error));
+            result.textureMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                    std::chrono::steady_clock::now() - textureStart)
+                                                    .count());
             // Which of the stage's files the map packs (TextureVariants.hpp).
             // (The base list: the colours of the cook's own rule. The same
             // as the card's while nothing shares them out otherwise.)
