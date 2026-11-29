@@ -25,7 +25,13 @@ namespace hldata
 {
     /// The heap free as a DS begins to load a map, before its families, less
     /// a margin for arriving by a level change rather than at a start.
-    /// Measured 2,324,072 bytes on 2026-11-25 (c1a0; a development
+    /// Measured 2,315,372 bytes on 2026-11-29 (c1a0, t0a0b alike; a
+    /// development build's 2,311,724 and the 3,648 bytes its program is
+    /// longer): 8,700 fewer than on 2026-11-25 -- the program grew by 36 KB
+    /// in four days, and the intro, the manifest's reading, Download Play,
+    /// the lobby's map card (overlays) and a match's exchanges (the heap,
+    /// with a match) gave 27 KB of it back. Before: 2,324,072 bytes on
+    /// 2026-11-25 (c1a0; a development
     /// build's 2,320,328 and the 3,744 bytes its program is longer): 16,444
     /// fewer than on 2026-11-19, the program 19,068 bytes longer (a week of
     /// the game's work: the soft divide, the weapon's on-screen counts, the
@@ -47,7 +53,7 @@ namespace hldata
     /// program and its families apart; 2,175,824 with them linked in,
     /// 2,110,768 with the whole game a library). Measure again
     /// (tools/emu/room.sh ds) whenever the program grows.
-    inline constexpr std::size_t kDsMapHeap = 2324072 - 32 * 1024;
+    inline constexpr std::size_t kDsMapHeap = 2315372 - 32 * 1024;
     /// Where the program ended (its __end__, where the heap begins) when
     /// kDsMapHeap was measured. Each byte the program has grown since is a
     /// byte less of that heap: tools/arm9-report.sh --check fails when what
@@ -57,7 +63,7 @@ namespace hldata
     /// heap measured is the reference -- tools/emu/room.sh ds, before every
     /// release and in every full DS sweep, says the real margin, and which
     /// maps are within 4 KB of the 128 KB floor for their sounds.
-    inline constexpr std::uint32_t kDsMapHeapProgramEnd = 0x021964b4;
+    inline constexpr std::uint32_t kDsMapHeapProgramEnd = 0x02197b74;
     /// What each family takes of the heap loaded (GameFamily's order):
     /// measured in melonDS's DS mode on 2026-11-16, 70,764 and 60,724 bytes
     /// for the bosses and the soldiers (perf.txt's room line), the rules
