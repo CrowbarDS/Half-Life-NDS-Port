@@ -67,8 +67,9 @@ namespace hlrt
         /// The sections marked away in inPak_ gone, the rest packed together
         /// and the block shrunk.
         void packTogether();
-        /// A DS's cut of this level (ds.cut): its header and member, false
-        /// if there is none (a map that fits) or it is not of this level.
+        /// A DS's cut of this level (ds.cut; with an Expansion Pak, pak.cut
+        /// where the converter made one): its header and member, false if
+        /// there is none (a map that fits) or it is not of this level.
         bool dsCutHeader(NEA_NpacMember &member, hldata::DsCutHeader &cut) const;
         /// A DS, on a map too big for its heap (HlDsCut.hpp): what the
         /// converter said it may leave out, out -- with a Pak too, which
@@ -89,6 +90,9 @@ namespace hlrt
         // its words and when it was last drawn from.
         static constexpr std::uint16_t kNoSlot = 0xFFFF;
         NEA_NpacMember gxMember_{};
+        /// (With an Expansion Pak: the whole stream copied there, the pages
+        /// read from it rather than the card. Let go with the map.)
+        const std::uint8_t *gxInPak_ = nullptr;
         std::uint32_t *pageStart_ = nullptr;
         std::uint16_t *pageSlot_ = nullptr;
         std::uint16_t *slotPage_ = nullptr;

@@ -32,6 +32,7 @@ namespace hlrt
         // (What is in the Pak is let go with the map: slot2::reset.)
         for (const std::uint8_t *&at : inPak_)
             at = nullptr;
+        gxInPak_ = nullptr;
         pakBytes_ = 0;
         freeDsCut();
         freeDsiFine();
@@ -82,7 +83,10 @@ namespace hlrt
                 pageSlot_[slotPage_[slot]] = kNoSlot;
             const std::uint32_t words = pageStart_[page + 1] - pageStart_[page];
             std::uint32_t *to = slotWords_ + static_cast<std::size_t>(slot) * slotSize_;
-            if (!cardReadMember(gxMember_, pageStart_[page] * 4u, to, words * 4u))
+            // (From the Expansion Pak, if it has them: no wait for the card.)
+            if (gxInPak_ != nullptr)
+                std::memcpy(to, gxInPak_ + pageStart_[page] * 4u, words * 4u);
+            else if (!cardReadMember(gxMember_, pageStart_[page] * 4u, to, words * 4u))
             {
                 // (Not given: drawn as nothing, a no-op, and asked for again.)
                 std::memset(to, 0, words * 4u);
@@ -107,7 +111,7 @@ namespace hlrt
             return 0;
         // Read least (HlDsCut.hpp's kPakSections, as the converter reckons
         // them). (The geometry stream is drawn from every frame, and written
-        // to: it stays.)
+        // to: it stays -- unless it is paged: applyDsCut.)
         auto *dir = reinterpret_cast<hldata::SectionDir *>(block_ + sizeof(hldata::LevelHeader));
         std::size_t moved = 0;
         for (Section s : hldata::kPakSections)
@@ -255,12 +259,18 @@ namespace hlrt
 
     bool Level::dsCutHeader(NEA_NpacMember &member, hldata::DsCutHeader &cut) const
     {
-        return !global.isDSi && block_ != nullptr && view.header != nullptr &&
-               NEA_NpacMemberFind(global.mapPath(hldata::kDsCutMember).c_str(), &member) == 0 &&
-               member.method == NEA_NPAC_STORED && member.size >= sizeof(cut) &&
-               member.size <= sizeof(cut) + (hldata::kDsGxMostPages + 1) * 4u &&
-               cardReadMember(member, 0, &cut, sizeof(cut)) && member.size == hldata::dsCutBytes(cut) &&
-               cut.levelCrc == view.header->crc32;
+        if (global.isDSi || block_ == nullptr || view.header == nullptr)
+            return false;
+        auto read = [&](const char *name)
+        {
+            return NEA_NpacMemberFind(global.mapPath(name).c_str(), &member) == 0 && member.method == NEA_NPAC_STORED &&
+                   member.size >= sizeof(cut) && member.size <= sizeof(cut) + (hldata::kDsGxMostPages + 1) * 4u &&
+                   cardReadMember(member, 0, &cut, sizeof(cut)) && member.size == hldata::dsCutBytes(cut) &&
+                   cut.levelCrc == view.header->crc32;
+        };
+        // (An Expansion Pak: its own cut, if the converter made one -- one
+        // reckoned with what the Pak takes. Else the DS's.)
+        return (slot2::pakBytes() != 0 && read(hldata::kPakCutMember)) || read(hldata::kDsCutMember);
     }
 
     bool Level::applyDsCut()
@@ -299,6 +309,18 @@ namespace hlrt
         }
         const bool gxOut = table != nullptr;
 
+        // (An Expansion Pak: the stream copied there whole, the pages read
+        // from it -- before it leaves the block. None if the Pak is full:
+        // from the card, then.)
+        if (gxOut && slot2::pakBytes() != 0)
+        {
+            if (std::uint8_t *at = slot2::take(gx.size))
+            {
+                slot2::write(at, block_ + gx.offset, gx.size);
+                gxInPak_ = at;
+                pakBytes_ += gx.size;
+            }
+        }
         // Out of the block: what is read from the card, and the lights that
         // change (as they were lit, for good: a page read again would not
         // have its patches made).
