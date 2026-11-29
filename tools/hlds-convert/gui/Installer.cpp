@@ -2,6 +2,7 @@
 #include "hlds/Converter.hpp"
 
 #include <algorithm>
+#include <atomic>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -10,6 +11,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -19,6 +21,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QProgressBar>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSettings>
@@ -33,6 +36,7 @@
 #include <QWizardPage>
 
 #include "Detect.hpp"
+#include "DiscImage.hpp"
 #include "InstallWorker.hpp"
 #include "hlds/Converter.hpp"
 #include "hlds/TextureEncoder.hpp"
@@ -106,7 +110,7 @@ namespace
                 "This puts Half-Life on your console's SD card, using your own copy of the game.")));
             layout->addSpacing(10);
             layout->addWidget(wrapped(QStringLiteral("<b>You will need:</b>")));
-            layout->addWidget(wrapped(QStringLiteral(u"\u2022 Half-Life installed on this computer")));
+            layout->addWidget(wrapped(QStringLiteral(u"\u2022 Half-Life: installed on this computer, or on a disc or in a disc image")));
             layout->addWidget(wrapped(QStringLiteral(u"\u2022 Your console's SD card, plugged in")));
             layout->addWidget(wrapped(QStringLiteral(u"\u2022 About 1 GB free on this computer, for a while")));
             layout->addSpacing(10);
@@ -129,12 +133,15 @@ public:
         list_ = new QListWidget;
         layout->addWidget(list_, 1);
         auto *row = new QHBoxLayout;
-        hint_ = wrapped(QStringLiteral("Is it somewhere else? Choose its folder."));
+        hint_ = wrapped(QString::fromLatin1(kHint));
         row->addWidget(hint_, 1);
         auto *browse = new QPushButton(QStringLiteral("Choose folder..."));
         row->addWidget(browse);
+        auto *image = new QPushButton(QStringLiteral("Choose disc image..."));
+        row->addWidget(image);
         layout->addLayout(row);
         connect(browse, &QPushButton::clicked, this, &GamePage::browse);
+        connect(image, &QPushButton::clicked, this, &GamePage::browseImage);
         connect(list_, &QListWidget::currentRowChanged, this, [this](int) { choose(); });
         // The language: the game's own (English), or a translation Steam put
         // beside it (valve_french), whose text and voices then go on the card.
@@ -169,6 +176,7 @@ private:
         {
             if (fromPath(found_[n].valve) == fromPath(game.valve))
             {
+                found_[n] = game;
                 std::swap(found_[0], found_[n]);
                 return;
             }
@@ -180,7 +188,7 @@ private:
         const QSignalBlocker quiet(list_);
         list_->clear();
         for (const GameFolder &game : found_)
-            list_->addItem(QStringLiteral("%1\n%2").arg(partsOf(game), fromPath(game.valve)));
+            list_->addItem(QStringLiteral("%1\n%2").arg(partsOf(game), whereOf(game)));
         list_->setVisible(!found_.empty());
         if (found_.empty())
         {
@@ -234,10 +242,75 @@ private:
             say(hint_, QString::fromStdString(game.why), kBad);
             return;
         }
-        say(hint_, QStringLiteral("Is it somewhere else? Choose its folder."));
+        say(hint_, QString::fromLatin1(kHint));
         add(game);
         fill();
     }
+    /// Where a game is, as the list says it: a disc image's by the image.
+    QString whereOf(const GameFolder &game) const
+    {
+        if (!game.image.empty())
+            return QStringLiteral("%1 (copied to this computer)").arg(fromPath(game.image.filename()));
+        const QString where = fromPath(game.valve);
+        if (where.startsWith(owner_->cacheFolder() + QStringLiteral("/disc/")))
+            return QStringLiteral("From a disc image (copied to this computer)");
+        return where;
+    }
+    void browseImage()
+    {
+        QSettings settings;
+        const QString last = settings.value(QStringLiteral("gameImage")).toString();
+        const QString file = QFileDialog::getOpenFileName(
+            this, QStringLiteral("Choose a disc image of Half-Life"),
+            last.isEmpty() ? QDir::homePath() : QFileInfo(last).absolutePath(),
+            QStringLiteral("Disc images (*.iso *.ISO *.img *.IMG *.bin *.BIN);;All files (*)"));
+        if (file.isEmpty())
+            return;
+        // Copied off it into the cache, once (what is there already is
+        // kept): the converter reads the copy as any other folder.
+        QProgressDialog dialog(QStringLiteral("Copying the game off the disc image..."), QStringLiteral("Stop"), 0,
+                               1000, this);
+        dialog.setWindowModality(Qt::WindowModal);
+        dialog.setMinimumDuration(0);
+        dialog.setValue(0);
+        std::atomic<bool> stop{false};
+        connect(&dialog, &QProgressDialog::canceled, this, [&stop] { stop = true; });
+        GameFolder copy;
+        std::string why;
+        bool done = false;
+        int shown = 0;
+        const std::filesystem::path cache = (owner_->cacheFolder() + QStringLiteral("/disc")).toStdWString();
+        const CopyProgress progress = [&dialog, &shown](std::uint64_t now, std::uint64_t all, const std::string &)
+        {
+            const int value = all == 0 ? 1000 : static_cast<int>(now * 1000 / all);
+            if (value == shown)
+                return;
+            shown = value;
+            QMetaObject::invokeMethod(&dialog, [&dialog, value] { dialog.setValue(value); }, Qt::QueuedConnection);
+        };
+        QThread *worker = QThread::create(
+            [&] { done = gameFromImage(file.toStdWString(), cache, progress, &stop, copy, why); });
+        QEventLoop wait;
+        connect(worker, &QThread::finished, &wait, &QEventLoop::quit);
+        worker->start();
+        wait.exec();
+        worker->wait();
+        delete worker;
+        dialog.reset();
+        if (!done)
+        {
+            say(hint_, why == "Stopped." ? QStringLiteral("The copy was stopped: choose the image again to carry on.")
+                                         : QString::fromStdString(why),
+                kBad);
+            return;
+        }
+        settings.setValue(QStringLiteral("gameImage"), file);
+        say(hint_, QString::fromLatin1(kHint));
+        add(copy);
+        fill();
+    }
+
+    static constexpr const char *kHint = "Is it somewhere else? Choose its folder, or a disc image of it.";
 
     Installer *owner_;
     std::vector<GameFolder> found_;

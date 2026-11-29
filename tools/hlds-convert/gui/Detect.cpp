@@ -63,6 +63,16 @@ namespace
 #endif
     }
 
+    /// A CD or DVD drive's, or a disc image the system has opened.
+    bool isDisc(const QStorageInfo &info)
+    {
+#if defined(Q_OS_WIN)
+        if (GetDriveTypeW(reinterpret_cast<const wchar_t *>(info.rootPath().utf16())) == DRIVE_CDROM)
+            return true;
+#endif
+        return isDiscFormat(QString::fromUtf8(info.fileSystemType()).toStdString());
+    }
+
     Volume fromInfo(const QStorageInfo &info)
     {
         Volume volume;
@@ -103,6 +113,15 @@ namespace detect
                                   "C:/Program Files (x86)/Valve/Half-Life", "C:/GOG Games/Half-Life"})
             others.emplace_back(guess);
 #endif
+        // A disc in the drive (or an image the system opened as one) with a
+        // copy of the game somewhere on it.
+        for (const QStorageInfo &info : QStorageInfo::mountedVolumes())
+        {
+            if (!info.isValid() || !info.isReady() || !isDisc(info))
+                continue;
+            for (const GameFolder &game : searchTree(FolderSource(), toPath(info.rootPath()), 3, 200))
+                others.push_back(game.valve);
+        }
         return findGames(roots, others);
     }
 
