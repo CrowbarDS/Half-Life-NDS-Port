@@ -38,9 +38,30 @@ namespace hlds
             std::vector<unsigned int> run(meshopt_stripifyBound(ordered.size()));
             const unsigned int kRestart = ~0u;
             run.resize(meshopt_stripify(run.data(), ordered.data(), ordered.size(), vertexCount, kRestart));
+            // (Where in the run, from its last mark, the strip begins: a
+            // triangle of the run is turned by its place in it, every other
+            // one the other way. A strip cut out at an odd place would turn
+            // each of its triangles over -- seen by nothing while models were
+            // drawn both ways, but a triangle with a twin facing the other
+            // way (kModelBatchFrontOnly) is not.)
             std::vector<unsigned int> strip;
+            std::size_t start = 0, at = 0;
             auto close = [&]()
             {
+                if (strip.size() >= 3 && (start & 1) != 0)
+                {
+                    // An odd number of corners the other way round has each
+                    // triangle turned back; an even one does not, so its
+                    // first triangle goes alone, set right, and the rest then
+                    // begins at an even place.
+                    if (strip.size() & 1)
+                        std::reverse(strip.begin(), strip.end());
+                    else
+                    {
+                        out.push_back({strip[1], strip[0], strip[2]});
+                        strip.erase(strip.begin());
+                    }
+                }
                 if (strip.size() >= 3)
                     out.push_back(strip);
                 strip.clear();
@@ -50,9 +71,13 @@ namespace hlds
                 if (index == kRestart)
                 {
                     close();
+                    at = 0;
                     continue;
                 }
+                if (strip.empty())
+                    start = at;
                 strip.push_back(index);
+                ++at;
                 const std::size_t n = strip.size();
                 if (n >= 3 && (strip[n - 1] == strip[n - 2] || strip[n - 1] == strip[n - 3] || strip[n - 2] == strip[n - 3]))
                 {
@@ -62,6 +87,7 @@ namespace hlds
                     strip.pop_back();
                     close();
                     strip = {b, a};
+                    start = at - 2;
                 }
             }
             close();
