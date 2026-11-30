@@ -81,6 +81,11 @@ namespace hlrt
         /// The light of an explosion the player is in (RGB555, added to the
         /// whole screen this frame; 0: none). GlowLayer's.
         void setWarm(std::uint16_t colour) { warm_ = colour; }
+        /// Opposing Force's night vision, its lamp (a DSi's: the game is
+        /// one's only): the screen washed in a green that flickers, and the
+        /// world lifted out of the dark (WorldDraw, ModelDraw).
+        void setNightVision(bool on) { nightVision_ = on; }
+        bool nightVision() const { return nightVision_; }
         /// Hurt by these kinds (HlPlayerMove.hpp's kHurt* bits): each one's
         /// picture shown at the left for a while, as the game shows them.
         void addHurt(unsigned kinds) { hurtKinds_ |= kinds; }
@@ -96,7 +101,7 @@ namespace hlrt
             health_ = 100;
             armor_ = weapon_ = clip_ = spare_ = 0;
             extra_ = -1;
-            lampOn_ = lampSuit_ = false;
+            lampOn_ = lampSuit_ = nightVision_ = false;
             lampPercent_ = 100;
         }
         /// From the vertical blank interrupt: what draw() said, to the
@@ -196,6 +201,7 @@ namespace hlrt
         bool playIntroBody(); ///< playIntro's work, in the intro overlay
         bool suit_ = false;
         bool lampOn_ = false;
+        bool nightVision_ = false;
         bool lampSuit_ = false; ///< the suit is worn: its lamp is shown, alight or not
         int flash_ = 0;
         std::uint16_t warm_ = 0;

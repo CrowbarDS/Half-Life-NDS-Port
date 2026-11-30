@@ -1088,7 +1088,11 @@ namespace hlrt
             if (lampTick(lamp, ms, &lampRest))
                 sound.ui(kUiSoundLamp, 127);
             lampLit = false;
-            if (lamp.on && !player.noclip)
+            // (Opposing Force's lamp is night vision: no beam to aim, but the
+            // view lit and washed green -- HudDraw, WorldDraw, ModelDraw.)
+            const bool nightVision = lamp.on && activeGame == kGameOpFor;
+            hudDraw.setNightVision(nightVision);
+            if (lamp.on && !player.noclip && !nightVision)
             {
                 // Where it shines: on what the middle of the view meets --
                 // and with nothing within its reach, on nothing.

@@ -194,6 +194,40 @@ namespace hlrt
             sheet.fill(x, y, w, h, colour);
             touchRows(y, h);
         }
+        /// The block the whole screen is washed with: colours 1..15 in a
+        /// fixed scatter. All fifteen alike (being hurt) it is one colour;
+        /// different, and changed each frame (night vision's green), a
+        /// flickering grain, as the game's of_nv_b sprite is.
+#ifndef HLDS_CHILD
+        HL_TWL_CODE void fillWash(int x, int y, int w, int h)
+        {
+            for (int dy = 0; dy < h; ++dy)
+            {
+                for (int dx = 0; dx < w; ++dx)
+                {
+                    std::uint32_t v = static_cast<std::uint32_t>(dx) * 73856093u ^ static_cast<std::uint32_t>(dy) * 19349663u;
+                    v ^= v >> 13;
+                    v *= 0x5BD1E995u;
+                    v ^= v >> 15;
+                    sheet.pixel(x + dx, y + dy, 1 + static_cast<int>(((v >> 16) * 15u) >> 16));
+                }
+            }
+            touchRows(y, h);
+        }
+#endif
+        /// The wash's block: one colour (Half-Life's, Blue Shift's), or
+        /// Opposing Force's grain for its night vision (a DSi's).
+        void makeWash()
+        {
+#ifndef HLDS_CHILD
+            if (hldata::activeGame == hldata::kGameOpFor)
+            {
+                fillWash(0, 64, 64, 64);
+                return;
+            }
+#endif
+            fillSheet(0, 64, 64, 64, 1);
+        }
         constexpr int kSheetTile = 512;
         constexpr int tileOf(int x, int y)
         {
@@ -226,10 +260,12 @@ namespace hlrt
         constexpr int kSprites = 32;
         std::uint16_t shadow[kSprites][3];
         std::uint16_t flashColour = 0, painColour[4][7] = {}, hurtColour[7] = {};
+        /// What each of the wash's fifteen colours is this frame (fillWash).
+        std::uint16_t washRamp[15] = {};
         /// What the vertical blank puts in the sprites' table: shadow, once
         /// it is whole (a frame's sprites half made are never shown).
         std::uint16_t shown[kSprites][3];
-        std::uint16_t shownFlash = 0, shownPain[4][7] = {}, shownHurt[7] = {};
+        std::uint16_t shownWash[15] = {}, shownPain[4][7] = {}, shownHurt[7] = {};
 
         /// `colour` at `level` sevenths, and at `strength` (of 256).
         std::uint16_t shade(std::uint16_t colour, int level, int strength = 256)
@@ -327,6 +363,41 @@ namespace hlrt
             const int red = flash > 0 ? flash * 14 / 256 : 0;
             const int r = red + (warm & 31);
             return static_cast<std::uint16_t>((r > 31 ? 31 : r) | (warm & 0x7FE0));
+        }
+
+        /// The wash's fifteen colours: all `colour`; with night vision, each
+        /// a green of the game's (0, 170, 0: up to 21 of 31) at a strength
+        /// of its own, new each frame, added to it.
+        std::uint32_t washSeed = 0x2545F491u;
+#ifndef HLDS_CHILD
+        HL_TWL_CODE void nightWash(std::uint16_t colour)
+        {
+            for (int i = 0; i < 15; ++i)
+            {
+                washSeed = washSeed * 1664525u + 1013904223u;
+                const int g = ((colour >> 5) & 31) + 4 + static_cast<int>(((washSeed >> 24) * 18u) >> 8);
+                washRamp[i] = static_cast<std::uint16_t>((colour & ~(31 << 5)) | (g > 31 ? 31 : g) << 5);
+            }
+        }
+        /// (Night vision's grain, its twelve sprites turned another way
+        /// each frame.)
+        HL_TWL_CODE void nightFlips(int first)
+        {
+            for (int k = 0; k < 12; ++k)
+                shadow[first + k][1] = static_cast<std::uint16_t>(shadow[first + k][1] | ((washSeed >> (2 * k)) & 3) << 12);
+        }
+#endif
+        [[gnu::noinline]] void washOf(std::uint16_t colour, bool nightVision)
+        {
+#ifndef HLDS_CHILD
+            if (nightVision)
+            {
+                nightWash(colour);
+                return;
+            }
+#endif
+            for (std::uint16_t &c : washRamp)
+                c = colour;
         }
 
         /// Sprite `n` of ours: `shape` (0 square, 1 wide, 2 tall) and
@@ -680,7 +751,7 @@ namespace hlrt
         }
         const int state = enterCriticalSection();
         std::memcpy(shown, shadow, sizeof(shown));
-        shownFlash = flashColour;
+        std::memcpy(shownWash, washRamp, sizeof(shownWash));
         std::memcpy(shownPain, painColour, sizeof(shownPain));
         std::memcpy(shownHurt, hurtColour, sizeof(shownHurt));
         leaveCriticalSection(state);
@@ -711,7 +782,7 @@ namespace hlrt
         std::memset(hurtColour, 0, sizeof(hurtColour));
         const int state = enterCriticalSection();
         std::memcpy(shown, shadow, sizeof(shown));
-        shownFlash = flashColour;
+        std::memcpy(shownWash, washRamp, sizeof(shownWash));
         std::memcpy(shownPain, painColour, sizeof(shownPain));
         std::memcpy(shownHurt, hurtColour, sizeof(shownHurt));
         leaveCriticalSection(state);
@@ -747,7 +818,7 @@ namespace hlrt
             sheet.width = 256;
             sheet.height = 128;
             clearSheet();
-            fillSheet(0, 64, 64, 64, 1);
+            makeWash();
             blit((32 - kHudCrosshair.w) / 2, 32 + (32 - kHudCrosshair.h) / 2, kHudCrosshair);
             ramp(kBankHud, 1, kOrange);
             ramp(kBankHud, 8, kRed);
@@ -768,10 +839,17 @@ namespace hlrt
         // sheet of twelve sprites, as bright as the hurt) and a red bar on
         // each side of its middle the hurt came from.
         flashColour = screenWash(flash_, warm_);
-        if (flashColour != 0)
+        washOf(flashColour, nightVision_);
+        if (flashColour != 0 || nightVision_)
         {
             for (int k = 0; k < 12; ++k)
+            {
                 sprite(8 + k, (k % 4) * 64, (k / 4) * 64, 0, 3, 0, 64, kBankFlash);
+            }
+#ifndef HLDS_CHILD
+            if (nightVision_)
+                nightFlips(8);
+#endif
         }
         static constexpr std::int16_t kMarks[4][4] = {{104, 52, 48, 5}, {166, 72, 5, 48}, {104, 135, 48, 5}, {85, 72, 5, 48}};
         for (int n = 0; n < 4; ++n)
@@ -944,7 +1022,7 @@ namespace hlrt
             sheet.width = 256;
             sheet.height = 128;
             clearSheet();
-            fillSheet(0, 64, 64, 64, 1);
+            makeWash();
             for (int n = 0; n < 4; ++n)
                 blit(kMarkCell[n][0], kMarkCell[n][1], kHud640Pain[n]);
             for (int k = 0; k < HudHurts::kKinds; ++k)
@@ -969,10 +1047,17 @@ namespace hlrt
         // compose() has it; the game's mark on each side the hurt came from,
         // in the display's colour (red when health is low), fading.
         flashColour = screenWash(flash_, warm_);
-        if (flashColour != 0)
+        washOf(flashColour, nightVision_);
+        if (flashColour != 0 || nightVision_)
         {
             for (int k = 0; k < 12; ++k)
+            {
                 sprite(18 + k, (k % 4) * 64, (k / 4) * 64, 0, 3, 0, 64, kBankFlash);
+            }
+#ifndef HLDS_CHILD
+            if (nightVision_)
+                nightFlips(18);
+#endif
         }
         const std::uint16_t painIn = health_ > 25 ? hudYellowish() : kPainRed;
         for (int n = 0; n < 4; ++n)
@@ -1119,7 +1204,8 @@ namespace hlrt
             oam[n * 4 + 1] = shown[n][1];
             oam[n * 4 + 2] = shown[n][2];
         }
-        SPRITE_PALETTE[kBankFlash * 16 + 1] = shownFlash;
+        for (int i = 0; i < 15; ++i)
+            SPRITE_PALETTE[kBankFlash * 16 + 1 + i] = shownWash[i];
         for (int n = 0; n < 4; ++n)
         {
             for (int level = 0; level < 7; ++level)

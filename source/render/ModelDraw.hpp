@@ -130,6 +130,8 @@ namespace hlrt
             std::uint32_t emission = 0;
         };
         LampShade lampShade(const hldata::ActorState &actor) const;
+        /// Night vision's light on a model near the player (nightShade).
+        LampShade nightShade(const hldata::ActorState &actor) const;
 
         int order_[kMaxDrawn] = {};
         /// The level of detail each of those is drawn at this pass, and the

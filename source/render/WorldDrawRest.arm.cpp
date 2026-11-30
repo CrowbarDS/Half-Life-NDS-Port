@@ -1139,8 +1139,34 @@ namespace hlrt
     }
 
 
+#ifndef HLDS_CHILD
+    // Night vision's light (the game's EF_BRIGHTLIGHT round the player, which
+    // the console has no light for on its walls): what is drawn has a grey
+    // added to it -- highlight shading, the toon table by how lit it is --
+    // much where it is dark, none where it is lit already. The green is
+    // HudDraw's wash over it all. (One table for the frame: a hologram's
+    // pale grey, ModelDraw::lightOn's, waits until it is off.)
+    HL_TWL_CODE void WorldDraw::nightVisionToon()
+    {
+        static TWL_DATA const std::uint16_t kLift[32] = {
+            RGB15(10, 10, 10), RGB15(9, 9, 9), RGB15(9, 9, 9), RGB15(8, 8, 8), RGB15(8, 8, 8), RGB15(7, 7, 7),
+            RGB15(7, 7, 7),    RGB15(6, 6, 6), RGB15(6, 6, 6), RGB15(5, 5, 5), RGB15(5, 5, 5), RGB15(4, 4, 4),
+            RGB15(4, 4, 4),    RGB15(3, 3, 3), RGB15(3, 3, 3), RGB15(2, 2, 2), RGB15(2, 2, 2), RGB15(1, 1, 1),
+            RGB15(1, 1, 1),    0,              0,              0,              0,              0,
+            0,                 0,              0,              0,              0,              0,
+            0,                 0};
+        NEA_ToonHighlightEnable(true);
+        NEA_ToonTableSet(kLift);
+    }
+#endif
+
     void WorldDraw::applyFog()
     {
+#ifndef HLDS_CHILD
+        nightMode_ = hudDraw.nightVision() ? NEA_TOON_HIGHLIGHT_SHADING : 0;
+        if (nightMode_ != 0)
+            nightVisionToon();
+#endif
         if (!fogOn_)
         {
             NEA_FogDisable();

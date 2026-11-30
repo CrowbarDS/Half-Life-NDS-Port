@@ -398,7 +398,9 @@ namespace hlrt
         // its way set in view space -- with the direction matrix at identity
         // the hardware takes the vector as it is given (every bone's own is
         // loaded after) -- and a colour on every vertex.
-        const LampShade lamp = game.lampLit ? lampShade(actor) : LampShade{};
+        const LampShade lamp = game.lampLit               ? lampShade(actor)
+                               : worldDraw.nightVision() ? nightShade(actor)
+                                                         : LampShade{};
         if (lamp.colour != 0)
         {
             MATRIX_CONTROL = GL_MODELVIEW;
@@ -1311,9 +1313,13 @@ namespace hlrt
             GFX_LIGHT_VECTOR = (v[0] & 0x3FF) | ((v[1] & 0x3FF) << 10) | ((v[2] & 0x3FF) << 20);
         }
         // What a hologram's picture has added to it (glassAlpha): a pale grey,
-        // the same however it is lit. (Nothing else is drawn highlighted.)
-        NEA_ToonHighlightEnable(true);
-        NEA_ToonTableFill(RGB15(5, 5, 5));
+        // the same however it is lit. (Nothing else is drawn highlighted --
+        // but with night vision on, when everything is, with its table.)
+        if (!worldDraw.nightVision())
+        {
+            NEA_ToonHighlightEnable(true);
+            NEA_ToonTableFill(RGB15(5, 5, 5));
+        }
         NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(NEA_LIGHT_0 | NEA_LIGHT_1), kCull, worldDraw.polygonMode());
     }
 
@@ -1371,6 +1377,32 @@ namespace hlrt
         shade.emission = RGB15(e, e, e);
         return shade;
     }
+
+#ifndef HLDS_CHILD
+    // Night vision on a model within 400 units of the player (the game's
+    // EF_BRIGHTLIGHT, a light of radius 400 at the player): light everywhere
+    // on it, more the nearer -- 31 at the player, none at 400 (a 1024th
+    // of 31: 400 * 31 >> 10 is 12).
+    HL_TWL_CODE ModelDraw::LampShade ModelDraw::nightShade(const ActorState &actor) const
+    {
+        LampShade shade;
+        constexpr int kNightRadius = 400;
+        const fx d[3] = {actor.pos[0] - camera.pos[0], actor.pos[1] - camera.pos[1], actor.pos[2] - camera.pos[2]};
+        for (const fx c : d)
+        {
+            if (c >= fxFromInt(kNightRadius) || c <= -fxFromInt(kNightRadius))
+                return shade;
+        }
+        const int add = kNightRadius - fxToInt(fxLength(d));
+        if (add <= 0)
+            return shade;
+        const int e = (add * 31) >> 10;
+        shade.emission = RGB15(e, e, e);
+        return shade;
+    }
+#else
+    ModelDraw::LampShade ModelDraw::nightShade(const ActorState &) const { return LampShade{}; }
+#endif
 
     void ModelDraw::lightOff()
     {
