@@ -745,23 +745,28 @@ namespace hlrt
         for (int i = 0; i < logic.recordCount; ++i)
         {
             const LogicRecord &record = logic.records[i];
+            const bool train = record.kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain);
             if ((record.kind != static_cast<std::uint8_t>(LogicKind::Sprite) &&
-                 record.kind != static_cast<std::uint8_t>(LogicKind::Beam)) ||
+                 record.kind != static_cast<std::uint8_t>(LogicKind::Beam) && !train) ||
                 !effectSeen(record, logic.states[i]))
                 continue;
-            if (record.kind == static_cast<std::uint8_t>(LogicKind::Sprite))
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::Sprite) || train)
             {
                 const SpriteRef *known = spriteCache.ref(record.extra[0]);
                 if (known == nullptr || glowLayer.taken(i))
                     continue;
-                const std::int16_t at[3] = {static_cast<std::int16_t>(fxToInt(record.move[0])),
-                                            static_cast<std::int16_t>(fxToInt(record.move[1])),
-                                            static_cast<std::int16_t>(fxToInt(record.move[2]))};
+                // (A sprite train's where its state says: HlOpfor.hpp.)
+                fx where[3] = {record.move[0], record.move[1], record.move[2]};
+                if (train)
+                    spriteTrainAt(logic.states[i], where);
+                const std::int16_t at[3] = {static_cast<std::int16_t>(fxToInt(where[0])),
+                                            static_cast<std::int16_t>(fxToInt(where[1])),
+                                            static_cast<std::int16_t>(fxToInt(where[2]))};
                 const int scale = static_cast<int>(record.extra[2] >> 24); // Q4
                 const int half = (known->worldWidth > known->worldHeight ? known->worldWidth : known->worldHeight) *
                                  scale / 32;
                 if (worldDraw.ballVisible(at, half))
-                    add(kRecord, i, record.move, half, 1);
+                    add(kRecord, i, where, half, 1);
             }
             else
             {
@@ -1388,14 +1393,19 @@ namespace hlrt
     {
         const LogicWorld &logic = game.logic;
         const LogicRecord &record = logic.records[i];
+        const bool train = record.kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain);
         if ((record.kind != static_cast<std::uint8_t>(LogicKind::Sprite) &&
-             record.kind != static_cast<std::uint8_t>(LogicKind::Beam)) ||
+             record.kind != static_cast<std::uint8_t>(LogicKind::Beam) && !train) ||
             !effectSeen(record, logic.states[i]))
             return;
-        const std::int16_t at[3] = {static_cast<std::int16_t>(fxToInt(record.move[0])),
-                                    static_cast<std::int16_t>(fxToInt(record.move[1])),
-                                    static_cast<std::int16_t>(fxToInt(record.move[2]))};
-        if (record.kind == static_cast<std::uint8_t>(LogicKind::Sprite))
+        // (A sprite train's where its state says: HlOpfor.hpp.)
+        fx where[3] = {record.move[0], record.move[1], record.move[2]};
+        if (train)
+            spriteTrainAt(logic.states[i], where);
+        const std::int16_t at[3] = {static_cast<std::int16_t>(fxToInt(where[0])),
+                                    static_cast<std::int16_t>(fxToInt(where[1])),
+                                    static_cast<std::int16_t>(fxToInt(where[2]))};
+        if (record.kind == static_cast<std::uint8_t>(LogicKind::Sprite) || train)
         {
             const SpriteRef *known = spriteCache.ref(record.extra[0]);
             if (known == nullptr)
@@ -1414,8 +1424,8 @@ namespace hlrt
             if (logic.camera >= 0 && (logic.records[logic.camera].extra[2] & 4u) != 0)
             {
                 const fx *eye = logic.states[logic.camera].base;
-                const std::int32_t d[3] = {fxToInt(record.move[0] - eye[0]), fxToInt(record.move[1] - eye[1]),
-                                           fxToInt(record.move[2] - eye[2])};
+                const std::int32_t d[3] = {fxToInt(where[0] - eye[0]), fxToInt(where[1] - eye[1]),
+                                           fxToInt(where[2] - eye[2])};
                 if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < 96 * 96)
                 {
                     alpha = 1;
@@ -1426,8 +1436,8 @@ namespace hlrt
             // screen, fainter with distance.
             if ((record.extra[3] & 2) && !(record.extra[3] & 8))
             {
-                const std::int32_t d[3] = {fxToInt(record.move[0] - camera.pos[0]), fxToInt(record.move[1] - camera.pos[1]),
-                                           fxToInt(record.move[2] - camera.pos[2])};
+                const std::int32_t d[3] = {fxToInt(where[0] - camera.pos[0]), fxToInt(where[1] - camera.pos[1]),
+                                           fxToInt(where[2] - camera.pos[2])};
                 const int dist = static_cast<int>(isqrt64(static_cast<std::uint64_t>(
                     static_cast<std::int64_t>(d[0]) * d[0] + static_cast<std::int64_t>(d[1]) * d[1] +
                     static_cast<std::int64_t>(d[2]) * d[2])));
@@ -1450,7 +1460,7 @@ namespace hlrt
             // A glow sits in its lamp, and the game draws it over the
             // lamp: here it is brought a little towards the eye, clear
             // of the glass.
-            fx at3[3] = {record.move[0], record.move[1], record.move[2]};
+            fx at3[3] = {where[0], where[1], where[2]};
             if (record.extra[3] & 2)
             {
                 for (int k = 0; k < 3; ++k)

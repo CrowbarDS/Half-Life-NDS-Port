@@ -737,6 +737,62 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// Opposing Force's sprite train (env_spritetrain): a sprite from corner
+    /// to corner as a func_train goes, waiting at each its wait; named, it
+    /// waits to be used. (Its sprite is the game's own: valve's glow01.)
+    void testSpriteTrain(const char *valve)
+    {
+        BoxRoom room;
+        room.mins[0] = -512, room.maxs[0] = 512;
+        room.mins[1] = -512, room.maxs[1] = 512;
+        room.extraEntities =
+            entity("\"classname\" \"path_corner\"\n\"targetname\" \"a\"\n\"target\" \"b\"\n\"origin\" \"0 0 64\"\n") +
+            entity("\"classname\" \"path_corner\"\n\"targetname\" \"b\"\n\"target\" \"c\"\n\"wait\" \"1\"\n"
+                   "\"origin\" \"200 0 64\"\n") +
+            entity("\"classname\" \"path_corner\"\n\"targetname\" \"c\"\n\"origin\" \"200 200 64\"\n") +
+            entity("\"classname\" \"env_spritetrain\"\n\"targetname\" \"st\"\n\"target\" \"a\"\n"
+                   "\"model\" \"sprites/glow01.spr\"\n\"speed\" \"100\"\n\"origin\" \"-100 0 64\"\n");
+        auto game = cook(room, valve);
+        check(game->ok, "the room of the sprite train cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int train = named(g, "st", LogicKind::SpriteTrain);
+        check(train >= 0 && g.view.logic[train].firstAux != kNoCorner, "an env_spritetrain is a sprite train, with its first corner");
+        if (train < 0)
+            return;
+        auto at = [&](double x, double y)
+        {
+            fx where[3];
+            spriteTrainAt(g.logic.states[train], where);
+            return std::fabs(where[0] / 4096.0 - x) < 4 && std::fabs(where[1] / 4096.0 - y) < 4;
+        };
+        auto run = [&](int ms)
+        {
+            for (int t = 0; t < ms; t += 33)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33); // (the effects' tick: a frame's)
+            }
+        };
+        run(500);
+        check(effectSeen(g.view.logic[train], g.logic.states[train]) && at(0, 0),
+              "it is put on its first corner, and seen there");
+        check(at(0, 0) && !g.logic.states[train].running, "... and, named, waits there to be used");
+        use(g, train);
+        run(1000);
+        check(at(100, 0), "used, it goes at its speed: halfway along in a second");
+        run(1200);
+        check(at(200, 0), "... at the next corner, it waits its wait");
+        run(1000);
+        check(at(200, 20), "... then on to the one after");
+        run(2500);
+        check(at(200, 200) && !g.logic.states[train].running, "... and stops where the route ends");
+    }
+} // namespace
+
 int main()
 {
     testCounterAndChange();
@@ -751,6 +807,7 @@ int main()
     {
         testCameraOnMonster(valve);
         testWithTheGame(valve);
+        testSpriteTrain(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

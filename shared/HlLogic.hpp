@@ -5943,7 +5943,9 @@ namespace hldata
         case LogicKind::GameCounterSet:
         case LogicKind::PlayerFreeze:
         case LogicKind::WarpBall:
-            // (The expansions' map rules and warp balls: their families'.)
+        case LogicKind::SpriteTrain:
+            // (The expansions' map rules, warp balls and sprite trains:
+            // their families'.)
             if (expansionHooks.logicUse != nullptr)
                 expansionHooks.logicUse(w, player, index, useType, depth);
             break;
@@ -6553,7 +6555,7 @@ namespace hldata
                 //    is to go, nor a speaker's, its next line.)
                 if (state.timer >= 0 && kind != LogicKind::Pushable && kind != LogicKind::Script &&
                     kind != LogicKind::Tank && kind != LogicKind::MortarField && kind != LogicKind::MomentaryDoor &&
-                    kind != LogicKind::Speaker)
+                    kind != LogicKind::Speaker && kind != LogicKind::SpriteTrain)
                 {
                     state.timer -= ms;
                     if (state.timer < 0)

@@ -619,7 +619,8 @@ namespace hldata
                 return LevelError::BadIndex;
             if (r.kind == static_cast<std::uint8_t>(LogicKind::Train) ||
                 r.kind == static_cast<std::uint8_t>(LogicKind::GunTarget) ||
-                r.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain))
+                r.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain) ||
+                r.kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain))
             {
                 // A train's firstAux is its first corner, not a list.
                 if (r.firstAux != kNoCorner && r.firstAux >= cornerCount)

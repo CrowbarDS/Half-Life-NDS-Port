@@ -132,11 +132,23 @@ namespace hldata
         return static_cast<int>((record.extra[2] >> 16) & 31);
     }
 
+    /// Where an Opposing Force sprite train is (HlOpfor.hpp keeps it): its
+    /// way from `base`, `phase` of `travel` along it.
+    inline void spriteTrainAt(const LogicState &state, fx *out)
+    {
+        for (int a = 0; a < 3; ++a)
+            out[a] = state.base[a] +
+                     static_cast<fx>((static_cast<std::int64_t>(state.travel[a]) * state.phase) >> kFractionShift);
+    }
+
     /// Whether a Sprite or Beam record is to be seen now.
     inline bool effectSeen(const LogicRecord &record, const LogicState &state)
     {
         if (state.dead)
             return false;
+        // (A sprite train: once its family has put it on its route.)
+        if (record.kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain))
+            return state.hurt != 0;
         if (record.kind == static_cast<std::uint8_t>(LogicKind::Sprite))
             return state.running;
         if (record.kind == static_cast<std::uint8_t>(LogicKind::Beam))
@@ -691,7 +703,9 @@ namespace hldata
                 break;
             }
             case LogicKind::WarpBall:
-                // (Blue Shift's: its family's, HlShift.hpp.)
+            case LogicKind::SpriteTrain:
+                // (Blue Shift's, Opposing Force's: their families',
+                // HlShift.hpp, HlOpfor.hpp.)
                 if (expansionHooks.logicTick != nullptr)
                     expansionHooks.logicTick(w, player, i, ms);
                 break;

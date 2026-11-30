@@ -3356,6 +3356,38 @@ namespace hlds
                         record.flags |= kLogicStartOpen;
                 }
             }
+            else if (cls == "env_spritetrain")
+            {
+                // Opposing Force's sprite on a route (CSpriteTrain): as an
+                // env_sprite, but added to the picture at its full amount
+                // unless its map says otherwise, and taken from corner to
+                // corner at its speed (100 if none) as a func_train is.
+                const int mode = static_cast<int>(numberKey(entity, "rendermode"));
+                const std::uint16_t sprite = spriteIndex(std::string(entity.value("model")), mode == 0 || mode == 3 || mode == 5);
+                const auto first = cornerOfName.find(std::string(entity.value("target")));
+                if (sprite != kNoSprite && first != cornerOfName.end())
+                {
+                    make = true;
+                    record.kind = static_cast<std::uint8_t>(LogicKind::SpriteTrain);
+                    for (int a = 0; a < 3; ++a)
+                        record.move[a] = fxFromDouble(origin[a]);
+                    record.speed = fxFromDouble(numberKey(entity, "speed", 100));
+                    if (record.speed <= 0)
+                        record.speed = fxFromInt(100);
+                    trainCorner = first->second;
+                    record.extra[0] = sprite;
+                    record.extra[1] = static_cast<std::uint32_t>(
+                        std::clamp(std::lround(numberKey(entity, "framerate", 10) * 256), 0L, 65535L));
+                    const double amount = numberKey(entity, "renderamt", 0);
+                    record.extra[2] = look(amount > 0 ? amount : 255.0) |
+                                      (static_cast<std::uint32_t>(std::clamp(
+                                           std::lround(numberKey(entity, "scale", 1) * 16), 1L, 255L))
+                                       << 24);
+                    // (Named, it waits to be used; else it sets off at once.)
+                    if (!named)
+                        record.flags |= kLogicStartOpen;
+                }
+            }
             else if (cls == "env_beam" || cls == "env_laser")
             {
                 // An end of it: nothing (no name, or one nothing answers to);
@@ -4542,7 +4574,8 @@ namespace hlds
             LogicRecord &record = out.records[r];
             if (record.kind == static_cast<std::uint8_t>(LogicKind::Train) ||
                 record.kind == static_cast<std::uint8_t>(LogicKind::GunTarget) ||
-                record.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain))
+                record.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain) ||
+                record.kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain))
             {
                 record.firstAux = trainCorners[r];
                 record.auxCount = 0;

@@ -905,6 +905,12 @@ namespace hldata
         /// with no delay (extra[1], ms), else after it if extra[2] bit 1.
         /// extra[2] bit 0: it is done once played.
         WarpBall,
+        /// Opposing Force's sprite on a route (env_spritetrain): its sprite
+        /// as a Sprite record's (extra[0..2]), taken from path corner to
+        /// corner as a train is -- firstAux its first corner, `speed` its
+        /// speed -- by the opfor family (HlOpfor.hpp), which keeps where it
+        /// is in its state (spriteTrainAt). Named, it waits to be used.
+        SpriteTrain,
         Count
     };
     // A tank's spawnflags (LogicKind::Tank, maxs[0]): the game's.
