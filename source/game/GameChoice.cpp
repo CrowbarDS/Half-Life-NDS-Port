@@ -57,6 +57,7 @@ namespace hlrt::choice
             const std::string advice = (why.empty() ? std::string() : why + " ") + Global::DataStatusHint(now);
             halt("Cannot start:", Global::DataStatusTitle(now), advice.c_str());
         }
+        bottomScreen.loadIcons(); // (its weapons' pictures: GameChoice's, before its first map)
         netGame.setMaps(multiplayer);
         achievements.reload();
         achievements.started();

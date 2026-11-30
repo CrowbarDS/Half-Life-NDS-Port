@@ -378,24 +378,37 @@ namespace hlds
         constexpr int kFrom[hldata::kWeaponIcons][2] = {{0, 0},   {0, 40},   {0, 160},   {160, 0},  {0, 120},
                                                         {0, 80},  {80, 0},   {160, 40},  {160, 80}, {160, 120},
                                                         {80, 40}, {80, 80},  {80, 120},  {80, 160}};
-        constexpr int kWide = 80, kHigh = 20;
         const RgbaImage sheet = hud.frames.empty() ? RgbaImage() : spriteFrameImage(hud, 0, false);
+        std::vector<IconSource> sources;
+        for (const auto &from : kFrom)
+            sources.push_back(IconSource{&sheet, from[0], from[1]});
+        return weaponIcons(sources, width, height);
+    }
+
+    std::vector<std::uint8_t> weaponIcons(const std::vector<IconSource> &sources, int width, int height)
+    {
+        constexpr int kWide = 80, kHigh = 20;
+        const int count = static_cast<int>(sources.size());
         const int words = hldata::iconRowWords(width);
         std::vector<std::uint8_t> out(sizeof(hldata::IconsHeader) +
-                                      static_cast<std::size_t>(hldata::kWeaponIcons) * height * words * 4, 0);
+                                      static_cast<std::size_t>(count) * height * words * 4, 0);
         hldata::IconsHeader header{};
         std::memcpy(header.magic, hldata::kIconsMagic, 4);
         header.version = hldata::kIconsVersion;
-        header.count = hldata::kWeaponIcons;
+        header.count = static_cast<std::uint8_t>(count);
         header.width = static_cast<std::uint8_t>(width);
         header.height = static_cast<std::uint8_t>(height);
         std::memcpy(out.data(), &header, sizeof(header));
-        auto solid = [&](int px, int py) -> int
+        for (int n = 0; n < count; ++n)
         {
-            return px >= 0 && py >= 0 && px < sheet.width && py < sheet.height ? sheet.at(px, py)[3] : 0;
-        };
-        for (int n = 0; n < hldata::kWeaponIcons; ++n)
-        {
+            const RgbaImage *sheetOf = sources[n].sheet;
+            const int fromX = sources[n].x, fromY = sources[n].y;
+            auto solid = [&](int px, int py) -> int
+            {
+                return sheetOf != nullptr && px >= 0 && py >= 0 && px < sheetOf->width && py < sheetOf->height
+                           ? sheetOf->at(px, py)[3]
+                           : 0;
+            };
             // What of its box the picture fills -- a crowbar is long and
             // thin, a pistol sits in one corner of it -- is what is fitted
             // to the icon, in its middle, and never made larger than it is.
@@ -404,7 +417,7 @@ namespace hlds
             {
                 for (int x = 0; x < kWide; ++x)
                 {
-                    if (solid(kFrom[n][0] + x, kFrom[n][1] + y) < 48)
+                    if (solid(fromX + x, fromY + y) < 48)
                         continue;
                     x0 = std::min(x0, x);
                     y0 = std::min(y0, y);
@@ -430,7 +443,7 @@ namespace hlds
                     {
                         for (int sx = sx0; sx < sx1; ++sx)
                         {
-                            const int a = solid(kFrom[n][0] + sx, kFrom[n][1] + sy);
+                            const int a = solid(fromX + sx, fromY + sy);
                             sum += a;
                             most = std::max(most, a);
                         }

@@ -1,6 +1,7 @@
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "hlds/UiCook.hpp"
+#include "hlds/HudScript.hpp"
 #include "hlds/SoundCook.hpp"
 #include "hlds/SpriteCook.hpp"
 #include "hlds/Converter.hpp"
@@ -384,17 +385,8 @@ namespace hlds
                 const fs::path file = findGameFile(options, "sprites/hud.txt");
                 if (!file.empty() && readFile(file, text, ignored))
                 {
-                    std::istringstream in(std::string(text.begin(), text.end()));
-                    std::string line;
-                    while (std::getline(in, line))
-                    {
-                        std::istringstream words(line);
-                        std::string name;
-                        int resolution = 0;
-                        Row row;
-                        if (words >> name >> resolution >> row.sprite >> row.x >> row.y >> row.w >> row.h)
-                            rows[name][resolution] = row;
-                    }
+                    for (const HudPiece &piece : parseHudScript(std::string(text.begin(), text.end())))
+                        rows[piece.name][piece.resolution] = Row{piece.sprite, piece.x, piece.y, piece.w, piece.h};
                 }
             }
             const bool opposing = rows.count("title_opposing") != 0 && rows.count("title_force") != 0;
@@ -2511,10 +2503,42 @@ namespace hlds
                                           (why.empty() ? std::string() : ": " + why));
         }
         {
-            // The weapons' pictures for the touch screen's slots.
+            // The weapons' pictures for the touch screen's slots: where each
+            // one's script (sprites/weapon_*.txt) says its 320 picture is --
+            // Opposing Force's in sheets of its own, and all its game's
+            // weapons -- or, with none of the scripts, where Half-Life's
+            // always are.
+            const int weapons =
+                options_.game == hldata::kGameOpFor ? hldata::kWeaponCount - 1 : hldata::kWeaponFirstOpFor - 1;
+            std::map<std::string, RgbaImage> sheets;
+            std::vector<IconSource> sources(static_cast<std::size_t>(weapons));
+            bool scripted = false;
+            for (int w = 1; w <= weapons; ++w)
+            {
+                std::vector<std::uint8_t> text;
+                std::string ignored;
+                const fs::path script = findGameFile(options_, kWeaponScripts[w]);
+                if (script.empty() || !readFile(script, text, ignored))
+                    continue;
+                const std::vector<HudPiece> pieces = parseHudScript(std::string(text.begin(), text.end()));
+                const HudPiece *piece = hudPiece(pieces, "weapon", 320);
+                if (piece == nullptr)
+                    continue;
+                scripted = true;
+                if (sheets.count(piece->sprite) == 0)
+                {
+                    SprFile spr;
+                    const fs::path file = findGameFile(options_, "sprites/" + piece->sprite + ".spr");
+                    sheets[piece->sprite] =
+                        !file.empty() && spr.load(file, ignored) && !spr.frames.empty() ? spriteFrameImage(spr, 0, false)
+                                                                                         : RgbaImage();
+                }
+                sources[static_cast<std::size_t>(w - 1)] = IconSource{&sheets[piece->sprite], piece->x, piece->y};
+            }
             SprFile sheet;
             const fs::path file = findGameFile(options_, "sprites/320hud1.spr");
-            if (!file.empty() && sheet.load(file, why) && put(ui / hldata::kWeaponIconsFile, weaponIcons(sheet)))
+            if (scripted ? put(ui / hldata::kWeaponIconsFile, weaponIcons(sources))
+                         : !file.empty() && sheet.load(file, why) && put(ui / hldata::kWeaponIconsFile, weaponIcons(sheet)))
                 result.icons = true;
             else
                 result.warnings.push_back("the weapons' pictures were not made" +

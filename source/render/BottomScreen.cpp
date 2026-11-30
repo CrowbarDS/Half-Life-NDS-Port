@@ -14,6 +14,7 @@
 #include "net/NetGame.hpp"
 #include "ui/TouchCanvas.hpp"
 
+#include <cstdlib>
 #include <cstring>
 
 // A match's own screens -- its scores, its vote, its end -- are in the
@@ -44,6 +45,10 @@ namespace hlrt
 
         // The weapons' pictures (ui/weapons.hic), if the card has them.
         std::uint32_t iconWords[(sizeof(IconsHeader) + kWeaponIcons * kIconMaxHeight * iconRowWords(kIconMaxWidth) * 4) / 4];
+        /// ... and where a game with more weapons than those words hold has
+        /// them (Opposing Force's 24: a DSi's): from the heap, as the game is
+        /// chosen, never while it is played.
+        std::uint32_t *iconHeap = nullptr;
         IconsView icons;
 
         /// The play area -- the pad and the column beside it, all the
@@ -136,12 +141,36 @@ namespace hlrt
         iconsTried_ = true;
         if (!global.hasData)
             return;
+        icons = IconsView();
+        std::free(iconHeap);
+        iconHeap = nullptr;
         std::FILE *file = std::fopen(global.commonPath(kWeaponIconsFile).c_str(), "rb");
         if (file == nullptr)
             return;
-        const std::size_t size = std::fread(iconWords, 1, sizeof(iconWords), file);
+        IconsHeader head{};
+        if (std::fread(&head, 1, sizeof(head), file) != sizeof(head))
+        {
+            std::fclose(file);
+            return;
+        }
+        const std::size_t whole =
+            sizeof(IconsHeader) + static_cast<std::size_t>(head.count) * head.height * iconRowWords(head.width) * 4;
+        std::uint32_t *to = iconWords;
+        if (whole > sizeof(iconWords))
+        {
+            iconHeap = static_cast<std::uint32_t *>(std::malloc(whole));
+            to = iconHeap;
+        }
+        std::size_t size = 0;
+        if (to != nullptr)
+        {
+            std::memcpy(to, &head, sizeof(head));
+            size = sizeof(head) + std::fread(reinterpret_cast<std::uint8_t *>(to) + sizeof(head), 1,
+                                             whole - sizeof(head), file);
+        }
         std::fclose(file);
-        icons.open(reinterpret_cast<const std::uint8_t *>(iconWords), size);
+        if (to != nullptr)
+            icons.open(reinterpret_cast<const std::uint8_t *>(to), size);
     }
 
     void BottomScreen::drawBar()

@@ -71,6 +71,16 @@ namespace hlds
     /// it was becoming how solid it is, in four steps.
     std::vector<std::uint8_t> weaponIcons(const SprFile &hud, int width = hldata::kWeaponIconWidth,
                                           int height = hldata::kWeaponIconHeight);
+    /// ... or each from a sheet of its own (icon n, weapon n + 1, from
+    /// sources[n]: its 80 by 20 box at x, y; none, a blank icon), as a
+    /// weapon's script says (HudScript.hpp).
+    struct IconSource
+    {
+        const RgbaImage *sheet = nullptr;
+        int x = 0, y = 0;
+    };
+    std::vector<std::uint8_t> weaponIcons(const std::vector<IconSource> &sources, int width = hldata::kWeaponIconWidth,
+                                          int height = hldata::kWeaponIconHeight);
 
     /// A picture and what it is called.
     struct NamedPicture

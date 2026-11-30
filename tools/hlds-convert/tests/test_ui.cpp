@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,8 @@
 #include "HlYield.hpp"
 #include "TestBspBuilder.hpp"
 #include "hlds/UiCook.hpp"
+#include "hlds/HudScript.hpp"
+#include "hlds/SpriteCook.hpp"
 #include "hlds/AtomicWrite.hpp"
 #include "hlds/TitlesFile.hpp"
 #include "hlds/GxStream.hpp"
@@ -2140,6 +2143,93 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// A HUD script's rows: words between spaces or tabs, the 25th
+    /// anniversary's 2560 rows beside the rest, its count not trusted.
+    void testHudScript()
+    {
+        const std::vector<hlds::HudPiece> pieces = hlds::parseHudScript(
+            "8\r\nweapon\t\t\t2560 2560/weapon_crowbar_weapon\t0\t0\t510\t135\r\n"
+            "weapon          320 320hudof01 80   80   80  20\n"
+            "ammo\t\t\t640 640hud7\t144\t72\t24\t24\n"
+            "half a row 320\n");
+        const hlds::HudPiece *small = hlds::hudPiece(pieces, "weapon", 320);
+        const hlds::HudPiece *big = hlds::hudPiece(pieces, "weapon", 2560);
+        check(pieces.size() == 3 && small != nullptr && small->sprite == "320hudof01" && small->x == 80 &&
+                  small->y == 80 && small->w == 80 && small->h == 20 && big != nullptr && big->w == 510 &&
+                  hlds::hudPiece(pieces, "ammo", 640) != nullptr && hlds::hudPiece(pieces, "ammo", 320) == nullptr,
+              "a HUD script's rows read, tabs or spaces, each by its name and screen width");
+    }
+
+    /// The weapons' scripts, of the game's own folder: Half-Life's put its
+    /// pictures exactly where the cook always took them from; Opposing
+    /// Force's (beside it) have one for each of its weapons.
+    void testWeaponScripts(const std::string &dir)
+    {
+        auto sources = [](const std::string &game, const std::string &base, int weapons,
+                          std::map<std::string, RgbaImage> &sheets)
+        {
+            std::vector<IconSource> out(static_cast<std::size_t>(weapons));
+            for (int w = 1; w <= weapons; ++w)
+            {
+                std::vector<std::uint8_t> text;
+                std::string why;
+                const std::string name = hlds::kWeaponScripts[w];
+                if (!readFile(game + "/" + name, text, why) && !readFile(base + "/" + name, text, why))
+                    continue;
+                const auto pieces = hlds::parseHudScript(std::string(text.begin(), text.end()));
+                const hlds::HudPiece *piece = hlds::hudPiece(pieces, "weapon", 320);
+                if (piece == nullptr)
+                    continue;
+                if (sheets.count(piece->sprite) == 0)
+                {
+                    SprFile spr;
+                    const bool own = spr.load(game + "/sprites/" + piece->sprite + ".spr", why) ||
+                                     spr.load(base + "/sprites/" + piece->sprite + ".spr", why);
+                    sheets[piece->sprite] = own && !spr.frames.empty() ? spriteFrameImage(spr, 0, false) : RgbaImage();
+                }
+                out[static_cast<std::size_t>(w - 1)] = IconSource{&sheets[piece->sprite], piece->x, piece->y};
+            }
+            return out;
+        };
+        {
+            std::map<std::string, RgbaImage> sheets;
+            SprFile sheet;
+            std::string why;
+            const bool got = sheet.load(dir + "/sprites/320hud1.spr", why);
+            check(got && weaponIcons(sources(dir, dir, kWeaponIcons, sheets)) == weaponIcons(sheet),
+                  "Half-Life's weapon scripts give the very pictures the cook always made");
+        }
+        const std::string gearbox = dir + "/../gearbox";
+        std::vector<std::uint8_t> probe;
+        std::string why;
+        if (!readFile(gearbox + "/liblist.gam", probe, why))
+        {
+            std::printf("test_ui: no gearbox beside the game, Opposing Force's weapon pictures were not made\n");
+            return;
+        }
+        std::map<std::string, RgbaImage> sheets;
+        const std::vector<std::uint8_t> cooked = weaponIcons(sources(gearbox, dir, kWeaponCount - 1, sheets));
+        std::vector<std::uint32_t> aligned((cooked.size() + 3) / 4);
+        std::memcpy(aligned.data(), cooked.data(), cooked.size());
+        IconsView view;
+        bool drawn = view.open(reinterpret_cast<const std::uint8_t *>(aligned.data()), cooked.size()) &&
+                     view.count() == kWeaponCount - 1;
+        for (int n = 0; drawn && n < view.count(); ++n)
+        {
+            int inks = 0;
+            for (int y = 0; y < view.height(); ++y)
+                for (int x = 0; x < view.width(); ++x)
+                    inks += view.level(n, x, y) != 0;
+            drawn = inks > 30;
+            if (!drawn)
+                std::printf("test_ui: Opposing Force's weapon %d has no picture\n", n + 1);
+        }
+        check(drawn, "Opposing Force's weapon scripts give a picture for each of its 24 weapons");
+    }
+} // namespace
+
 int main()
 {
     testSettle();
@@ -2159,9 +2249,13 @@ int main()
     testLampPull();
     testLampStream();
     testLogos();
+    testHudScript();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir != nullptr && dir[0] != '\0')
+    {
         testGame(dir);
+        testWeaponScripts(dir);
+    }
     else
         std::printf("test_ui: HLDS_VALVE_DIR not set, the game's own were not read\n");
     if (g_failures == 0)

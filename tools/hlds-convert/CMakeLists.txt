@@ -75,6 +75,7 @@ add_library(hlds_convert_core STATIC
     core/src/TitlesFile.cpp
     core/src/AviFile.cpp
     core/src/UiCook.cpp
+    core/src/HudScript.cpp
     core/src/TextureBudget.cpp
     core/src/TextureFamily.cpp
     core/src/PaletteStudy.cpp

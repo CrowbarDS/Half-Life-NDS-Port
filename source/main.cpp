@@ -2273,6 +2273,12 @@ int main(int argc, char *argv[])
 
     hlrt::bottomScreen.create();
     hlrt::hudDraw.load();
+#ifndef HLDS_CHILD
+    // (The weapons' pictures now, not at the first slot drawn in a map: a
+    // game with more of them than the screen's own room takes theirs from
+    // the heap.)
+    hlrt::bottomScreen.loadIcons();
+#endif
     // (Before any map: a map's sounds are handed to it as they are read.)
     hlrt::sound.init();
 #ifdef HLDS_CHILD
