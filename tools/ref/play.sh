@@ -21,6 +21,10 @@ HL="${HL_DIR:-$HOME/.steam/debian-installation/steamapps/common/Half-Life}"
 GAME="${REF_GAME:-valve}"
 REF="$HL/hlds_ref"
 [ "$GAME" = valve ] || REF="$HL/hlds_ref_$GAME"
+# (Opposing Force: the Unified SDK's own folder, its maps as it upgraded them:
+# setup.sh.)
+MAPS="$HL/$GAME/maps"
+[ "$GAME" = gearbox ] && REF="$HL/hlu" && MAPS="$REF/maps_installed"
 MAP="${1:?map}"
 AT="${2:?x y z yaw}"
 SCRIPT="${3:-sleep 2}"
@@ -41,7 +45,7 @@ read -r REF_W REF_H <<< "${REF_SIZE:-640 480}"
 # The map, with the player's start moved (place.py), in the side folder:
 # found there before the game's own.
 # shellcheck disable=SC2086
-REF_STANDARD=1 python3 "$ROOT/tools/ref/place.py" "$HL/$GAME/maps/$MAP.bsp" "$REF/maps/$MAP.bsp" $AT || exit 1
+REF_STANDARD=1 python3 "$ROOT/tools/ref/place.py" "$MAPS/$MAP.bsp" "$REF/maps/$MAP.bsp" $AT || exit 1
 
 # The keys, in the side folder's own config (which the game reads whenever
 # it likes, and writes back when it stops: it is ours, not the player's).
@@ -126,6 +130,8 @@ finish() {
     # (A diagnostic run's console is kept, to see what the DLLs said.)
     [ -n "${REF_DIAG:-}" ] && mkdir -p "$ROOT/build/ref" && cp "$LOG" "$ROOT/build/ref/diag_console.log" 2>/dev/null
     rm -f "$REF/maps/$MAP.bsp" "$LOG"
+    # (A map the side folder had of its own goes back as it was.)
+    [ "$MAPS" = "$REF/maps_installed" ] && cp "$MAPS/$MAP.bsp" "$REF/maps/$MAP.bsp"
 }
 trap finish EXIT
 trap 'exit 1' INT TERM
