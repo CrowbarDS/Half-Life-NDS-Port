@@ -94,9 +94,14 @@ namespace hldata
         const RoomRecord *rooms = nullptr;
         const std::uint16_t *speech = nullptr;
         std::uint32_t speechCount = 0;
-        /// Where the talk table starts in `speech`: the soldiers' table is
-        /// a group shorter in a level before version 64 (talkTableAt).
+        /// Where the talk table's heading starts in `speech`: the soldiers'
+        /// table is a group shorter in a level before version 64
+        /// (talkTableAt), and from version 83 a word after it says how many
+        /// voices the table has.
         std::uint32_t talkAt = kTalkTableAt;
+        /// ... how many (Half-Life's two before version 83; none in a map
+        /// without a talk table).
+        std::uint32_t talkVoices = kVoicesHalfLife;
         const MessageRecord *messages = nullptr;
         std::uint32_t messageCount = 0;
         const LightPatch *lightPatches = nullptr;
@@ -291,6 +296,12 @@ namespace hldata
         sprites = section<SpriteRef>(data, dir, Section::Sprites, spriteCount);
         speech = section<std::uint16_t>(data, dir, Section::Speech, speechCount);
         talkAt = static_cast<std::uint32_t>(talkTableAt(h->version));
+        talkVoices = kVoicesHalfLife;
+        if (h->version >= 83)
+        {
+            talkVoices = speech != nullptr && speechCount > talkAt ? speech[talkAt] : 0;
+            ++talkAt;
+        }
         messages = section<MessageRecord>(data, dir, Section::Messages, messageCount);
         modelSounds = section<ModelSound>(data, dir, Section::ModelSounds, modelSoundCount);
         lightPatches = section<LightPatch>(data, dir, Section::LightPatch, lightPatchCount);
@@ -443,9 +454,10 @@ namespace hldata
         // map has.
         // (Then, from version 32, what the people say: a heading of each
         // group's lines, which are after it.)
-        const std::uint32_t soldiers = talkAt;
-        const std::uint32_t talkStart = soldiers + static_cast<std::uint32_t>(kTalkHeading);
-        if (speechCount != 0 && speechCount != soldiers && speechCount < talkStart)
+        const std::uint32_t soldiers = static_cast<std::uint32_t>(talkTableAt(header->version));
+        const std::uint32_t talkStart = talkAt + static_cast<std::uint32_t>(talkHeading(static_cast<int>(talkVoices)));
+        if (talkVoices > static_cast<std::uint32_t>(kVoicesMost) ||
+            (speechCount != 0 && speechCount != soldiers && speechCount < talkStart))
             return LevelError::BadIndex;
         for (std::uint32_t i = 0; i < speechCount && i < soldiers; ++i)
         {
@@ -454,9 +466,9 @@ namespace hldata
         }
         if (speechCount >= talkStart)
         {
-            for (int g = 0; g < kTalkGroups; ++g)
+            for (int g = 0; g < static_cast<int>(talkVoices) * kTalkSlots; ++g)
             {
-                const std::uint32_t first = speech[soldiers + g * 2], count = speech[soldiers + g * 2 + 1];
+                const std::uint32_t first = speech[talkAt + g * 2], count = speech[talkAt + g * 2 + 1];
                 if (first + count > speechCount - talkStart)
                     return LevelError::BadIndex;
             }

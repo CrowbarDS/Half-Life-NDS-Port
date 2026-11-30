@@ -183,7 +183,7 @@ namespace hlds
     void talkWords(const hldata::LevelView &view, std::vector<char> &word)
     {
         word.assign(view.soundCount + 1, 0);
-        const std::uint32_t start = view.talkAt + hldata::kTalkHeading;
+        const std::uint32_t start = view.talkAt + hldata::talkHeading(static_cast<int>(view.talkVoices));
         for (std::uint32_t i = start; i < view.speechCount; ++i)
         {
             const hldata::SentenceRecord &sentence = view.sentences[view.speech[i]];

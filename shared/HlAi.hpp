@@ -566,8 +566,10 @@ namespace hldata
         /// How long the map's Section::Speech is (LogicWorld::speech): past
         /// the soldiers' table, what the people say. The map's, not saved.
         int speechCount = 0;
-        /// Where the people's talk table starts in it (LevelView::talkAt).
+        /// Where the people's talk table starts in it (LevelView::talkAt),
+        /// and how many voices it has (LevelView::talkVoices).
         int talkAt = kTalkTableAt;
+        int talkVoices = kVoicesHalfLife;
         /// The projectiles let go this frame, a bit for each slot: moved by
         /// it, their fuses and thinks counted from the next (the game's
         /// nextthink = time + ...). Not saved: each frame's.

@@ -188,20 +188,23 @@ namespace hldata
         /// IsFollowing
         inline bool isFollowing(const AiCtx &c) { return c.m.targetEnt == kAiPlayer; }
 
-        /// A line of the map's talk table for this voice and `slot` (any
-        /// one of the group's), or -1.
-        inline int lineOf(AiCtx &c, int slot)
+        /// A line of the map's talk table for `voice` and `slot` (any one
+        /// of the group's), or -1 (and for a voice the map has not).
+        inline int lineOfVoice(AiCtx &c, int voice, int slot)
         {
             const int at = c.ai.talkAt;
-            const int start = at + kTalkHeading;
-            if (c.w.speech == nullptr || c.ai.speechCount < start || slot < 0 || slot >= kTalkSlots)
+            const int start = at + talkHeading(c.ai.talkVoices);
+            if (c.w.speech == nullptr || c.ai.speechCount < start || slot < 0 || slot >= kTalkSlots || voice < 0 ||
+                voice >= c.ai.talkVoices)
                 return -1;
-            const int group = voiceOf(c.me.kind) * kTalkSlots + slot;
+            const int group = voice * kTalkSlots + slot;
             const int first = c.w.speech[at + group * 2], count = c.w.speech[at + group * 2 + 1];
             if (count == 0)
                 return -1;
             return c.w.speech[start + first + aiRandomLong(c.a, 0, count - 1)];
         }
+        /// ... of its own voice.
+        inline int lineOf(AiCtx &c, int slot) { return lineOfVoice(c, voiceOf(c.me.kind), slot); }
 
         /// The line itself said (EMIT_SOUND_DYN on its voice channel): from
         /// its mouth, with its voice.
@@ -221,7 +224,7 @@ namespace hldata
         /// after it.
         inline void playSentence(AiCtx &c, int slot, int ms, int radius, int volume = 127)
         {
-            if (talkGroupName(voiceOf(c.me.kind), slot) == nullptr)
+            if (!talkHasGroup(voiceOf(c.me.kind), slot))
                 return;
             talkFor(c, ms);
             c.ai.talkWait = c.ai.now + ms + 2000;

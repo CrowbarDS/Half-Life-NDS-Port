@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 82;
+    inline constexpr std::uint16_t kLevelVersion = 83;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -138,8 +138,10 @@ namespace hldata
     /// link's length in sixteenths of a unit, which a build before takes
     /// for whole units -- its monsters' ways all sixteen times too long.
     /// 81: a breakable's material shares extra[1] with the model of its
-    /// pieces (breakGibRef), which a build before takes for its material.)
-    inline constexpr std::uint16_t kLevelMinReader = 81;
+    /// pieces (breakGibRef), which a build before takes for its material.
+    /// 83: the people's talk table says first how many voices it has
+    /// (Opposing Force's), which a build before takes for its heading.)
+    inline constexpr std::uint16_t kLevelMinReader = 83;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1435,13 +1437,22 @@ namespace hldata
     inline constexpr int kSpeechLines = 6;
 
     // What the people of the place say (the game's talkmonster groups):
-    // after the soldiers' table in Section::Speech (version 32 on), for each
+    // after the soldiers' table in Section::Speech (version 32 on), how many
+    // voices it has (version 83 on; Half-Life's two before), then for each
     // voice and slot the first of its lines and how many, then the lines
     // (Sentences) themselves. A slot is the game's TLK_* (in its order), then
-    // what each voice has besides.
+    // what each voice has besides. A voice's number is in the levels: new
+    // ones go after the rest.
     inline constexpr int kVoiceScientist = 0;
     inline constexpr int kVoiceBarney = 1;
-    inline constexpr int kVoices = 2;
+    inline constexpr int kVoicesHalfLife = 2; ///< a level before version 83 has these
+    // Opposing Force's.
+    inline constexpr int kVoiceOtis = 2;        ///< OT_: Barney's slots
+    inline constexpr int kVoiceAlly = 3;        ///< FG_: the soldiers on the player's side, talking
+    inline constexpr int kVoiceAllyCombat = 4;  ///< FG_ ... fighting: its slots are kSpeak*
+    inline constexpr int kVoiceAllyCalls = 5;   ///< MG_, TG_: the medic's and the engineer's (kTalkMedic*, kTalkTorch*)
+    inline constexpr int kVoiceTrooper = 6;     ///< ST_: the shock troopers, fighting: kSpeak*
+    inline constexpr int kVoicesMost = 7;
     enum : int
     {
         kTalkAnswer,
@@ -1473,7 +1484,9 @@ namespace hldata
                          kTalkPlFear = kTalkExtra4;
     inline constexpr int kTalkAttack = kTalkExtra1, kTalkMad = kTalkExtra2, kTalkShot = kTalkExtra3,
                          kTalkKill = kTalkExtra4;
-    inline constexpr int kTalkGroups = kVoices * kTalkSlots;
+    /// kVoiceAllyCalls's slots.
+    inline constexpr int kTalkMedicHeal = 0, kTalkMedicNotHeal = 1, kTalkTorchOpen = 2, kTalkTorchNotOpen = 3,
+                         kTalkTorchCutIt = 4;
     /// Where the talk table starts in Section::Speech, and how long its
     /// heading (first, count for each group) is.
     inline constexpr int kTalkTableAt = kSpeechGroups * kSpeechLines;
@@ -1482,13 +1495,30 @@ namespace hldata
     {
         return (version >= 64 ? kSpeechGroups : kSpeechGroupsBefore64) * kSpeechLines;
     }
-    inline constexpr int kTalkHeading = kTalkGroups * 2;
+    /// The heading of a talk table of `voices` voices (its first and count for
+    /// each group), after which its lines are.
+    inline constexpr int talkHeading(int voices) { return voices * kTalkSlots * 2; }
     /// The most lines of a group a map is given (all of the game's would be
     /// several hundred, and each a sound the map must name).
     inline constexpr int kTalkLines = 8;
 
+    /// Which slots Opposing Force's voices have (a bit each), from Otis's
+    /// on: the console's, which has none of their names (the converter has
+    /// them, and a host test holds the two together).
+    inline constexpr std::uint32_t kOpForVoiceSlots[kVoicesMost - kVoicesHalfLife] = {
+        0x7BF1FFu, // Otis: all but PHELLO, PIDLE, PQUEST and DECLINE
+        0x7FF17Fu, // the allies: all but NOSHOOT, PHELLO, PIDLE, PQUEST
+        0xFFFu,    // ... fighting: kSpeak*
+        0x1Fu,     // the medic's and the engineer's
+        0xFFFu,    // the shock troopers: kSpeak*
+    };
+    /// Whether `voice` has a group in `slot` (null: not one; a group of no
+    /// lines in the map still is).
+    inline bool talkHasGroup(int voice, int slot);
+
     /// The game's name of each group ("!" before one line said as it is);
-    /// null for one that voice has none of.
+    /// null for one that voice has none of. Half-Life's voices (the
+    /// converter's tables have Opposing Force's).
     inline const char *talkGroupName(int voice, int slot)
     {
         static const char *const kScientist[kTalkSlots] = {
@@ -1502,6 +1532,13 @@ namespace hldata
         if (slot < 0 || slot >= kTalkSlots)
             return nullptr;
         return voice == kVoiceScientist ? kScientist[slot] : (voice == kVoiceBarney ? kBarney[slot] : nullptr);
+    }
+    inline bool talkHasGroup(int voice, int slot)
+    {
+        if (voice < kVoicesHalfLife)
+            return talkGroupName(voice, slot) != nullptr;
+        return voice < kVoicesMost && slot >= 0 && slot < kTalkSlots &&
+               ((kOpForVoiceSlots[voice - kVoicesHalfLife] >> slot) & 1u) != 0;
     }
 
     enum class ItemKind : std::uint8_t

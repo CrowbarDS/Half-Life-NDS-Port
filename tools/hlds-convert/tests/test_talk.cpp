@@ -25,6 +25,7 @@
 #include "HlSaveState.hpp"
 #include "HlThink.hpp"
 #include "TestGame.hpp"
+#include "hlds/TalkVoices.hpp"
 
 using namespace hlds;
 using namespace hldata;
@@ -59,11 +60,12 @@ namespace
     std::vector<std::uint16_t> linesOf(const Game &g, int voice, int slot)
     {
         std::vector<std::uint16_t> out;
-        const int start = kTalkTableAt + kTalkHeading;
-        if (g.logic.speech == nullptr || g.ai.speechCount < start)
+        const int at = g.ai.talkAt;
+        const int start = at + talkHeading(g.ai.talkVoices);
+        if (g.logic.speech == nullptr || g.ai.speechCount < start || voice >= g.ai.talkVoices)
             return out;
         const int group = voice * kTalkSlots + slot;
-        const int first = g.logic.speech[kTalkTableAt + group * 2], count = g.logic.speech[kTalkTableAt + group * 2 + 1];
+        const int first = g.logic.speech[at + group * 2], count = g.logic.speech[at + group * 2 + 1];
         for (int n = 0; n < count; ++n)
             out.push_back(g.logic.speech[start + first + n]);
         return out;
@@ -160,9 +162,10 @@ namespace
 
     void table(Game &g, const char *label)
     {
-        check(g.ai.speechCount > kTalkTableAt + kTalkHeading, "a map with people has what they say");
+        check(g.ai.speechCount > g.ai.talkAt + talkHeading(g.ai.talkVoices) && g.ai.talkAt == kTalkTableAt + 1,
+              "a map with people has what they say, after the number of its voices");
         int groups = 0, lines = 0;
-        for (int voice = 0; voice < kVoices; ++voice)
+        for (int voice = 0; voice < g.ai.talkVoices; ++voice)
         {
             for (int slot = 0; slot < kTalkSlots; ++slot)
             {
@@ -245,6 +248,38 @@ namespace
                   "... and a word's marks are its own");
         }
 
+        // Opposing Force's voices: by its people's models, after Half-Life's
+        // two, the table saying how many there are; a map of Half-Life's
+        // people has its two.
+        {
+            FakeGame of("opfor", sentences + "OT_HELLO0 otis/hello\nFG_HELLO0 fgrunt/hello\nFG_GREN0 fgrunt/gren\n"
+                                             "MG_HEAL0 fgrunt/heal\nST_ALERT0 strooper/alert\n",
+                        "");
+            std::unique_ptr<Game> people = cookRoom({"scientist", "otis", "hgrunt_medic", "strooper"}, of.dir.c_str());
+            check(people != nullptr && people->ai.talkVoices == kVoicesMost &&
+                      linesOf(*people, kVoiceScientist, kTalkHello).size() == kTalkLines &&
+                      linesOf(*people, kVoiceOtis, kTalkHello).size() == 1 &&
+                      linesOf(*people, kVoiceAlly, kTalkHello).size() == 1 &&
+                      linesOf(*people, kVoiceAllyCombat, kSpeakGrenade).size() == 1 &&
+                      linesOf(*people, kVoiceAllyCalls, kTalkMedicHeal).size() == 1 &&
+                      linesOf(*people, kVoiceTrooper, kSpeakAlert).size() == 1 &&
+                      linesOf(*people, kVoiceBarney, kTalkHello).empty(),
+                  "Opposing Force's people have their voices' lines, the table saying how many voices");
+            check(game->ai.talkVoices == kVoicesHalfLife, "... and a map of Half-Life's people has its two");
+            std::unique_ptr<Game> otis = cookRoom({"otis"}, of.dir.c_str());
+            check(otis != nullptr && otis->ai.talkVoices == kVoiceOtis + 1 &&
+                      linesOf(*otis, kVoiceOtis, kTalkHello).size() == 1,
+                  "... a table only as long as the last voice the map has");
+        }
+        // The console's slots of each of them are the converter's names.
+        {
+            bool same = true;
+            for (int voice = kVoicesHalfLife; voice < kVoicesMost; ++voice)
+                for (int slot = 0; slot < kTalkSlots; ++slot)
+                    same = same && talkHasGroup(voice, slot) == (hlds::opForTalkGroup(voice, slot) != nullptr);
+            check(same, "each of Opposing Force's voices has the slots the converter names");
+        }
+
         // Blue Shift's Rosenberg: a scientist who speaks as himself (RO_) --
         // in a map where he is the only scientist, the scientists' lines are
         // his; where there are others, theirs.
@@ -291,7 +326,8 @@ namespace
                   "... and the scientists' own where there are others");
             if (with != nullptr && others != nullptr)
                 check(with->view.header->version == others->view.header->version &&
-                          with->view.speechCount - (1 + 1) == static_cast<std::uint32_t>(kTalkTableAt + kTalkHeading),
+                          with->view.speechCount - (1 + 1) ==
+                              static_cast<std::uint32_t>(kTalkTableAt + 1 + talkHeading(kVoicesHalfLife)),
                       "(the same table as every map: no voice more)");
         }
 

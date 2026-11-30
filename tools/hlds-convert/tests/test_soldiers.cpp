@@ -281,7 +281,7 @@ namespace
                       g.view.speech[kSpeakAlert * kSpeechLines] != 0xFFFF &&
                       g.view.speech[kSpeakGrenade * kSpeechLines] != 0xFFFF &&
                       g.view.speech[kSpeakMonster * kSpeechLines] != 0xFFFF &&
-                      g.view.talkAt == static_cast<std::uint32_t>(kTalkTableAt),
+                      g.view.talkAt == static_cast<std::uint32_t>(kTalkTableAt) + 1,
                   "... and with what soldiers call out, at the player and at aliens");
             const int one = findKind(g, ActorKind::Grunt);
             const ModelView *model = one >= 0 ? actorModel(g.actors, g.actors.states[one]) : nullptr;

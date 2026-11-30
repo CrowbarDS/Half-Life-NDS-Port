@@ -1,6 +1,7 @@
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "hlds/EntityCook.hpp"
+#include "hlds/TalkVoices.hpp"
 #include "HlWeaponBundle.hpp"
 #include "hlds/MdlFile.hpp"
 
@@ -4820,10 +4821,19 @@ namespace hlds
         // What the people say (the game's talkmonster groups): for each voice
         // whose model the map has (its own people, and those who may come in
         // from next door), a few of each group's lines.
-        bool voices[kVoices] = {
+        // (Opposing Force's, after Half-Life's: by its people's models.)
+        bool voices[kVoicesMost] = {
             std::find(models.begin(), models.end(), "scientist") != models.end(),
             std::find(models.begin(), models.end(), "barney") != models.end()};
-        const bool talk = voices[kVoiceScientist] || voices[kVoiceBarney];
+        int voiceCount = voices[kVoiceScientist] || voices[kVoiceBarney] ? kVoicesHalfLife : 0;
+        for (int voice = kVoicesHalfLife; voice < kVoicesMost; ++voice)
+        {
+            for (const std::string &model : models)
+                voices[voice] = voices[voice] || opForVoiceOfModel(voice, model);
+            if (voices[voice])
+                voiceCount = voice + 1;
+        }
+        const bool talk = voiceCount > 0;
         // Blue Shift's Rosenberg speaks as himself (RO_), a scientist who
         // has his own lines: in a map where he is the only scientist (his
         // one map, ba_yard5a), the scientists' lines are his -- the console
@@ -4846,6 +4856,8 @@ namespace hlds
                 "RO_ANSWER", "RO_QUESTION", "RO_IDLE",   "RO_STARE",  "RO_OK",     "RO_WAIT",   "RO_STOP",   "RO_SCARED",
                 "RO_HELLO",  "RO_PHELLO",   "RO_PIDLE",  "RO_PQUEST", "!RO_CUREA", "!RO_CUREB", "!RO_CUREC", "RO_SMELL",
                 "RO_WOUND",  "RO_MORTAL",   "RO_POK",    "RO_SCREAM", "RO_HEAL",   "RO_FEAR",   "RO_PLFEAR"};
+            if (voice >= kVoicesHalfLife)
+                return opForTalkGroup(voice, slot);
             return rosenbergOnly && voice == kVoiceScientist ? kRosenberg[slot] : talkGroupName(voice, slot);
         };
         // What soldiers call out: the first few of each of the game's lists.
@@ -4853,10 +4865,10 @@ namespace hlds
             out.speech.assign(kSpeechGroups * kSpeechLines, 0xFFFF);
         if (talk)
         {
-            // (Each group's heading, then its lines.)
+            // (How many voices, each group's heading, then its lines.)
             std::vector<std::uint16_t> lines;
-            std::vector<std::uint16_t> heading(kTalkHeading, 0);
-            for (int voice = 0; voice < kVoices; ++voice)
+            std::vector<std::uint16_t> heading(talkHeading(voiceCount), 0);
+            for (int voice = 0; voice < voiceCount; ++voice)
             {
                 for (int slot = 0; slot < kTalkSlots; ++slot)
                 {
@@ -4883,6 +4895,7 @@ namespace hlds
                     heading[g * 2 + 1] = static_cast<std::uint16_t>(lines.size() - heading[g * 2]);
                 }
             }
+            out.speech.push_back(static_cast<std::uint16_t>(voiceCount));
             out.speech.insert(out.speech.end(), heading.begin(), heading.end());
             out.speech.insert(out.speech.end(), lines.begin(), lines.end());
         }
