@@ -1207,6 +1207,25 @@ namespace
                   "... those past three after every other actor");
         }
     }
+    /// c4a1a's monster clips (5) are brushes of their own, in the way of
+    /// the monsters its map keeps out of them: nine placed so (spawnflag
+    /// 4), and those of its seven makers that say so (spawnflag 8).
+    void testMonsterClips(const char *dir)
+    {
+        auto game = load(dir, "c4a1a");
+        if (!game)
+            return;
+        Game &g = *game;
+        int clips = 0, kept = 0;
+        for (std::uint32_t b = 0; b < g.view.brushCount; ++b)
+            clips += (g.view.brushes[b].flags & kBrushMonsterClip) && !(g.view.brushes[b].flags & kBrushSolid) ? 1 : 0;
+        for (std::uint32_t i = 0; i < g.view.actorCount; ++i)
+            kept += (g.view.actors[i].light & kActorLightMonsterClip) ? 1 : 0;
+        std::printf("test_soldiers: c4a1a: %d monster clips, %d places of monsters kept out of them\n", clips, kept);
+        check(clips == 5 && g.move.monsterClips == 5, "c4a1a's five monster clips are cooked, solid to nobody");
+        check(kept >= 9 + 7, "... and its monsters kept out of them, its makers' places too");
+    }
+
     void testFadeCorpse(const char *dir)
     {
         auto game = load(dir, "c4a1a");
@@ -1271,6 +1290,7 @@ int main()
         testShotgun(dir);
         testMakerPlaces(dir);
         testFadeCorpse(dir);
+        testMonsterClips(dir);
         testMade(dir);
     }
     else

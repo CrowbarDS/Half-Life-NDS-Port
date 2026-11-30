@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 83;
+    inline constexpr std::uint16_t kLevelVersion = 84;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -463,6 +463,10 @@ namespace hldata
     inline constexpr std::uint8_t kBrushRoams = 16;
     /// Not seen until an env_render shows it (HlLogic's `look`).
     inline constexpr std::uint8_t kBrushStartsUnseen = 32;
+    /// In the way of nothing but the monsters the map keeps out of it (a
+    /// func_monsterclip: the game's FL_MONSTERCLIP; kActorLightMonsterClip).
+    /// Never drawn, never solid to the player. (From level version 84.)
+    inline constexpr std::uint8_t kBrushMonsterClip = 64;
 
     /// One brush entity: a piece of the map that is its own object -- a door,
     /// a grate, a pane of glass, an invisible wall.
@@ -1884,6 +1888,11 @@ namespace hldata
     /// Shift's soldiers waiting behind a door, the gun on the floor. At run
     /// time ActorState::light's same bit, which env_render sets and clears.
     inline constexpr std::uint8_t kActorLightUnseen = 0x40;
+    /// ... and the one below that (from level version 84): a monster the
+    /// map keeps out of its monster clips (kBrushMonsterClip): its
+    /// SF_MONSTER_HITMONSTERCLIP (4), or its monstermaker's
+    /// SF_MONSTERMAKER_MONSTERCLIP (8). At run time ActorState::light's.
+    inline constexpr std::uint8_t kActorLightMonsterClip = 0x20;
     /// How bright it stands, of the light's bits (0..31).
     inline constexpr std::uint8_t kActorLightLevel = 0x1F;
 

@@ -212,8 +212,9 @@ namespace hlrt
         world.movers = movers_;
         world.brushes = view.brushes;
         world.models = view.models;
-        world.brushes = view.brushes;
-        world.models = view.models;
+        world.monsterClips = 0;
+        for (std::uint32_t b = 0; b < view.brushCount; ++b)
+            world.monsterClips += (view.brushes[b].flags & kBrushMonsterClip) ? 1 : 0;
         world.reach = reach_;
         world.moverOrder = reinterpret_cast<std::uint16_t *>(arrays_ + plan.moverOrder);
         world.moverSlot = reinterpret_cast<std::uint16_t *>(arrays_ + plan.moverSlot);

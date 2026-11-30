@@ -163,6 +163,9 @@ namespace hldata
         Hull large;
         const MoverHull *movers = nullptr;
         int moverCount = 0;
+        /// How many of the brushes are monster clips (kBrushMonsterClip):
+        /// none, and no monster asks after them (monsterClipTrace).
+        int monsterClips = 0;
         /// One per mover, if given: kept by whoever moves a brush or makes
         /// it solid (moverReachSet), and read before the mover itself is.
         /// A world given none asks every mover, as before.
@@ -844,6 +847,42 @@ namespace hldata
         return best;
     }
 #endif
+
+    /// The brushes that are in the way of only the monsters the map keeps
+    /// out of them (func_monsterclip: kBrushMonsterClip; the game's
+    /// FL_MONSTERCLIP): `best`, a move from `start` to `end`, cut short where
+    /// one of them is. (They are never turned or moved: each as it was
+    /// built, at its origin. Not the hot trace's: few monsters, few maps.)
+    [[gnu::noinline]] inline void monsterClipTrace(const MoveWorld &world, bool crouched, const fx *start,
+                                                   const fx *end, Trace &best)
+    {
+        for (int m = 0; world.brushes != nullptr && m < world.moverCount; ++m)
+        {
+            if (!(world.brushes[m].flags & kBrushMonsterClip))
+                continue;
+            const MoverHull &mover = world.movers[m];
+            if (!mover.present || !detail::nearMover(mover, crouched, start, end))
+                continue;
+            fx a[3], b[3];
+            detail::toMoverSpace(mover, start, a);
+            detail::toMoverSpace(mover, end, b);
+            const Trace t = traceHull(crouched ? mover.crouched : mover.standing, a, b);
+            if (t.startSolid || t.allSolid || t.fraction >= best.fraction)
+                continue;
+            const bool startSolid = best.startSolid, allSolid = best.allSolid;
+            best = t;
+            best.startSolid = startSolid;
+            best.allSolid = allSolid;
+            std::int64_t shift = 0;
+            for (int i = 0; i < 3; ++i)
+            {
+                best.endPos[i] = t.endPos[i] + mover.origin[i];
+                shift += static_cast<std::int64_t>(best.normal[i]) * mover.origin[i];
+            }
+            best.dist = t.dist + static_cast<fx>(shift >> kNormalShift);
+            best.mover = static_cast<std::int16_t>(m);
+        }
+    }
 
     /// May the player's origin be at `p`: not in the world's solid, and not
     /// inside any solid brush? This is the question for "is there room to

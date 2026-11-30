@@ -121,6 +121,7 @@ namespace hlds
             {
                 info.renderClass = RenderClass::Hidden;
                 info.solid = false;
+                info.monsterClip = info.className == "func_monsterclip";
                 brushes.push_back(std::move(info));
                 continue;
             }

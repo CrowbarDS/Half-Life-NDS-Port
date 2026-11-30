@@ -65,6 +65,7 @@ namespace
             m.standing = Hull{v.clipNodes, v.planes, v.planeTypes, model.clipStanding};
             m.crouched = Hull{v.clipNodes, v.planes, v.planeTypes, model.clipCrouched};
             m.solid = (brush.flags & kBrushSolid) != 0;
+            m.present = true;
             for (int a = 0; a < 3; ++a)
             {
                 m.origin[a] = brush.origin[a];
@@ -74,6 +75,9 @@ namespace
         }
         w.move.movers = w.movers.data();
         w.move.moverCount = static_cast<int>(w.movers.size());
+        w.move.brushes = v.brushes;
+        for (std::uint32_t i = 0; i < v.brushCount; ++i)
+            w.move.monsterClips += (v.brushes[i].flags & kBrushMonsterClip) ? 1 : 0;
     }
 
     BrushBox slab(float x0, float y0, float z0, float x1, float y1, float z1,
@@ -583,6 +587,40 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// A func_monsterclip: in the way of the monsters the map keeps out of
+    /// it (kActorLightMonsterClip) alone -- not the player's, not another
+    /// monster's.
+    void testMonsterClip()
+    {
+        World w;
+        BoxRoom room;
+        room.brushes = {slab(40, -128, 0, 56, 128, 128, "func_monsterclip")};
+        build(w, room);
+        check(w.ok && w.view.brushCount == 1 && (w.view.brushes[0].flags & kBrushMonsterClip) &&
+                  !(w.view.brushes[0].flags & kBrushSolid) && w.move.monsterClips == 1,
+              "a monster clip is cooked: a brush of its own, solid to nobody");
+        if (!w.ok)
+            return;
+        const fx from[3] = {0, 0, fxFromInt(36)};
+        const fx to[3] = {fxFromInt(100), 0, fxFromInt(36)};
+        check(traceAll(w.move, false, from, to).fraction == kFractionOne, "the player passes through it");
+        ActorState states[1] = {};
+        states[0].kind = static_cast<std::uint8_t>(ActorKind::Zombie);
+        states[0].active = true;
+        ActorWorld a;
+        a.states = states;
+        a.count = 1;
+        check(hldata::detail::walkerTrace(w.move, &a, 0, false, from, to).fraction == kFractionOne,
+              "... and a monster the map does not keep out of it");
+        states[0].light |= kActorLightMonsterClip;
+        const Trace kept = hldata::detail::walkerTrace(w.move, &a, 0, false, from, to);
+        check(kept.hit && kept.mover == 0 && std::fabs(toUnits(kept.endPos[0]) - (40 - 16 - 1.0 / 32)) < 0.002,
+              "a monster kept out of it stops against it");
+    }
+} // namespace
+
 int main()
 {
     testTraces();
@@ -590,6 +628,7 @@ int main()
     testWalking();
     testCheckBottom();
     testWalkerTurn();
+    testMonsterClip();
     if (g_failures == 0)
         std::printf("test_movers: ok\n");
     return g_failures == 0 ? 0 : 1;

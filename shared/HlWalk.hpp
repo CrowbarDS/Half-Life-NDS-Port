@@ -501,6 +501,15 @@ namespace hldata
                                         : shiftedTrace(world, small, start, end, monsterHullShift(kind));
         }
 
+        /// ... the map's monster clips, if the thing at `index` is one the
+        /// map keeps out of them (kActorLightMonsterClip): `t` cut short.
+        [[gnu::noinline]] inline void walkerClip(const MoveWorld &world, const ActorWorld *a, int index, bool small,
+                                                 const fx *start, const fx *end, Trace &t)
+        {
+            if (a != nullptr && index >= 0 && (a->states[index].light & kActorLightMonsterClip))
+                monsterClipTrace(world, small, start, end, t);
+        }
+
         /// A trace as the thing at `index` (or as nobody, -1): its own box
         /// is not in its way, and the hull is where the engine's is for it
         /// (monsterHullShift).
@@ -512,10 +521,13 @@ namespace hldata
             if (own != nullptr)
                 own->active = false;
             const std::uint8_t kind = a != nullptr && index >= 0 ? a->states[index].kind : 0;
-            const Trace t = monsterTracedApart(kind) ? apartTrace(world, small, start, end, kind)
-                                                     : traceAll(world, small, start, end);
+            Trace t = monsterTracedApart(kind) ? apartTrace(world, small, start, end, kind)
+                                               : traceAll(world, small, start, end);
             if (own != nullptr)
                 own->active = was;
+            // (A monster the map keeps out of its monster clips: them too.)
+            if (world.monsterClips != 0)
+                walkerClip(world, a, index, small, start, end, t);
             return t;
         }
 

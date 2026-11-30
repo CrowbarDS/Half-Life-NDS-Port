@@ -1413,7 +1413,7 @@ namespace hlds
         std::vector<std::array<double, 3>> restLo, restHi; // each brush's box where it was built
         for (const BrushInfo &info : brushes)
         {
-            if (!info.drawn() && !info.solid && !info.usable && !info.looked)
+            if (!info.drawn() && !info.solid && !info.usable && !info.looked && !info.monsterClip)
                 continue;
             brushRecordOfEntity[info.entity] = static_cast<int>(level.brushes.size());
             const BspModel &src = bsp.models[info.model];
@@ -1425,7 +1425,8 @@ namespace hlds
             record.flags = static_cast<std::uint8_t>((info.solid ? kBrushSolid : 0) |
                                                      (info.hasPivot ? kBrushHasPivot : 0) |
                                                      (info.startsOff ? kBrushStartsOff : 0) |
-                                                     (info.startsUnseen ? kBrushStartsUnseen : 0));
+                                                     (info.startsUnseen ? kBrushStartsUnseen : 0) |
+                                                     (info.monsterClip ? kBrushMonsterClip : 0));
             record.logic = kNoLogic;
             // A func_water is a door whose "skin" says what it is full of
             // (-3 water, -4 slime, -5 lava) -- and so is anything else made

@@ -44,6 +44,9 @@ namespace hlds
         /// Unseen to begin with (an amount of 0) but named by an env_render
         /// that shows it: cooked as drawn, and kept unseen until then.
         bool startsUnseen = false;
+        /// A func_monsterclip: in the way of the monsters the map keeps out
+        /// of it alone (kBrushMonsterClip).
+        bool monsterClip = false;
         bool hasPivot = false;     ///< it has an "origin": it was built to turn
         /// The player can USE it: a button, a charger, a door that opens
         /// by hand. Kept as a brush when neither seen nor in the way, for

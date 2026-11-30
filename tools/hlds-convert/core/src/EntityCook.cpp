@@ -65,7 +65,7 @@ namespace hlds
         {
             static const char *const kClasses[] = {
                 "worldspawn", "info_player_start", "info_player_deathmatch", "light", "light_spot", "light_environment",
-                "func_wall", "func_illusionary", "func_ladder", "infodecal", "info_null",
+                "func_wall", "func_illusionary", "func_ladder", "func_monsterclip", "infodecal", "info_null",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -4068,6 +4068,15 @@ namespace hlds
             // (SF_MONSTER_FADECORPSE: its body fades once it has fallen.)
             if (entity.className().rfind("monster_", 0) == 0 && (static_cast<int>(numberKey(entity, "spawnflags")) & 512))
                 actor.light |= kActorLightFadeCorpse;
+            // (SF_MONSTER_HITMONSTERCLIP, or a monstermaker's
+            // SF_MONSTERMAKER_MONSTERCLIP for what it makes: kept out of the
+            // map's monster clips.)
+            {
+                const int flags = static_cast<int>(numberKey(entity, "spawnflags"));
+                if ((entity.className().rfind("monster_", 0) == 0 && (flags & 4)) ||
+                    (entity.className() == "monstermaker" && (flags & 8)))
+                    actor.light |= kActorLightMonsterClip;
+            }
             // Drawn see-through to nothing (a render mode other than normal
             // and the glow's, with an amount of 0): unseen until an
             // env_render shows it. (A hologram flickers in by itself.)

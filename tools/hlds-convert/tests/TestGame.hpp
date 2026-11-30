@@ -301,6 +301,9 @@ namespace hldstest
         }
         g.move.nodes = v.nodes;
         g.move.brushes = v.brushes;
+        g.move.monsterClips = 0;
+        for (std::uint32_t b = 0; b < v.brushCount; ++b)
+            g.move.monsterClips += (v.brushes[b].flags & kBrushMonsterClip) ? 1 : 0;
         g.move.models = v.models;
         g.move.leaves = v.leaves;
         g.move.headNode = v.models[0].headNode;
