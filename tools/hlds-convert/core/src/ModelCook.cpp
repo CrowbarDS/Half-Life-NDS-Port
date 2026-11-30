@@ -345,6 +345,126 @@ namespace hlds
             }
         }
 
+        /// A sub-model's strips, mesh by mesh, in two: those drawn both ways,
+        /// as models are on the DS, and those of triangles that have a twin
+        /// on the same corners facing the other way (kModelBatchFrontOnly).
+        /// The game leaves out every back face; drawn both ways, such a pair
+        /// is two pictures at one depth, and they show through each other in
+        /// patches (Blue Shift's newspaper, both of its pages on the same
+        /// four corners). A strip with no twin in it is kept as it is, one
+        /// of twins alone too; one of both is cut into its triangles.
+        struct SidedStrips
+        {
+            std::vector<MdlStrip> both, front;
+        };
+        std::vector<SidedStrips> splitTwins(const MdlSubModel &model)
+        {
+            using Corner = std::array<int, 4>; // bone, place in 16ths of a unit
+            using Key = std::array<Corner, 3>;
+            auto cornerOf = [&](const MdlCorner &c)
+            {
+                const auto &v = model.vertices[c.vertex];
+                return Corner{model.vertexBone[c.vertex], static_cast<int>(std::lround(v[0] * 16)),
+                              static_cast<int>(std::lround(v[1] * 16)), static_cast<int>(std::lround(v[2] * 16))};
+            };
+            // A triangle by its corners in order, and which way round it
+            // goes from that order (0 or 1). False for one with two corners
+            // on one place.
+            auto keyOf = [&](const MdlCorner &a, const MdlCorner &b, const MdlCorner &c, Key &key, int &way)
+            {
+                key = {cornerOf(a), cornerOf(b), cornerOf(c)};
+                way = 0;
+                for (int i = 0; i < 2; ++i)
+                {
+                    for (int j = 0; j < 2 - i; ++j)
+                    {
+                        if (key[j + 1] < key[j])
+                        {
+                            std::swap(key[j], key[j + 1]);
+                            way ^= 1;
+                        }
+                    }
+                }
+                return key[0] != key[1] && key[1] != key[2];
+            };
+            // Each triangle of a strip or fan as the hardware winds it.
+            auto triangles = [](const MdlStrip &strip, auto &&take)
+            {
+                const auto &c = strip.corners;
+                for (std::size_t i = 0; i + 2 < c.size(); ++i)
+                {
+                    if (strip.fan)
+                        take(c[0], c[i + 1], c[i + 2]);
+                    else if (i % 2 == 0)
+                        take(c[i], c[i + 1], c[i + 2]);
+                    else
+                        take(c[i + 1], c[i], c[i + 2]);
+                }
+            };
+
+            std::map<Key, std::array<int, 2>> seen;
+            for (const MdlMesh &mesh : model.meshes)
+            {
+                for (const MdlStrip &strip : mesh.strips)
+                {
+                    triangles(strip, [&](const MdlCorner &a, const MdlCorner &b, const MdlCorner &c)
+                              {
+                                  Key key;
+                                  int way;
+                                  if (keyOf(a, b, c, key, way))
+                                      ++seen[key][way];
+                              });
+                }
+            }
+            auto twinned = [&](const MdlCorner &a, const MdlCorner &b, const MdlCorner &c)
+            {
+                Key key;
+                int way;
+                return keyOf(a, b, c, key, way) && seen[key][way ^ 1] > 0;
+            };
+
+            std::vector<SidedStrips> out(model.meshes.size());
+            for (std::size_t m = 0; m < model.meshes.size(); ++m)
+            {
+                for (const MdlStrip &strip : model.meshes[m].strips)
+                {
+                    int twins = 0, all = 0;
+                    triangles(strip, [&](const MdlCorner &a, const MdlCorner &b, const MdlCorner &c)
+                              {
+                                  ++all;
+                                  twins += twinned(a, b, c) ? 1 : 0;
+                              });
+                    if (twins == 0 || twins == all)
+                    {
+                        (twins == 0 ? out[m].both : out[m].front).push_back(strip);
+                        continue;
+                    }
+                    triangles(strip, [&](const MdlCorner &a, const MdlCorner &b, const MdlCorner &c)
+                              {
+                                  MdlStrip one;
+                                  one.fan = true;
+                                  one.corners = {a, b, c};
+                                  (twinned(a, b, c) ? out[m].front : out[m].both).push_back(std::move(one));
+                              });
+                }
+            }
+            return out;
+        }
+
+        /// The vertices a sub-model's batches send, its twins apart
+        /// (splitTwins): sentVertices of the strips as they are drawn.
+        int sentSided(const MdlSubModel &model)
+        {
+            MdlSubModel drawn = model;
+            const std::vector<SidedStrips> sided = splitTwins(model);
+            for (std::size_t m = 0; m < drawn.meshes.size(); ++m)
+            {
+                drawn.meshes[m].strips = sided[m].both;
+                drawn.meshes[m].strips.insert(drawn.meshes[m].strips.end(), sided[m].front.begin(), sided[m].front.end());
+            }
+            return sentVertices(drawn);
+        }
+
         /// One sub-model's meshes as batches of at most kModelBatchBones bones.
         /// `family` is the skin the batches are made in; `tag` what they are
         /// marked for (ModelBatch::skin).
@@ -365,6 +485,7 @@ namespace hlds
             // last ended says neither again.)
             int currentBone = -1;
             std::uint32_t currentNormal = 0xFFFFFFFFu;
+            std::uint8_t batchFlags = 0;
             auto flush = [&]()
             {
                 currentBone = -1;
@@ -381,6 +502,7 @@ namespace hlds
                 record.subModel = static_cast<std::uint8_t>(subModel);
                 record.skin = static_cast<std::uint8_t>(tag);
                 record.level = static_cast<std::uint8_t>(level);
+                record.flags = batchFlags;
                 record.boneCount = static_cast<std::uint8_t>(batch.bones.size());
                 for (std::size_t i = 0; i < batch.bones.size(); ++i)
                     record.bones[i] = static_cast<std::uint8_t>(batch.bones[i]);
@@ -391,116 +513,128 @@ namespace hlds
             const std::vector<int> &skin =
                 mdl.skins.empty() ? std::vector<int>()
                                   : mdl.skins[family < static_cast<int>(mdl.skins.size()) ? family : 0];
-            for (const MdlMesh &mesh : model.meshes)
+            // Those drawn both ways first, then the twins, in batches of
+            // their own.
+            const std::vector<SidedStrips> sided = splitTwins(model);
+            for (int pass = 0; pass < 2; ++pass)
             {
-                const int textureIndex =
-                    mesh.skinRef >= 0 && mesh.skinRef < static_cast<int>(skin.size()) ? skin[mesh.skinRef] : -1;
-                const AtlasRect rect = textureIndex >= 0 ? rects[textureIndex] : AtlasRect();
-                const MdlTexture *texture = textureIndex >= 0 ? &mdl.textures[textureIndex] : nullptr;
-
-                for (const MdlStrip &strip : mesh.strips)
+                if (pass == 1)
                 {
-                    if (strip.corners.size() < 3)
-                        continue;
-                    // The bones this strip needs that the batch does not have.
-                    std::vector<int> fresh;
-                    for (const MdlCorner &corner : strip.corners)
+                    flush();
+                    batchFlags = kModelBatchFrontOnly;
+                }
+                for (std::size_t m = 0; m < model.meshes.size(); ++m)
+                {
+                    const MdlMesh &mesh = model.meshes[m];
+                    const int textureIndex =
+                        mesh.skinRef >= 0 && mesh.skinRef < static_cast<int>(skin.size()) ? skin[mesh.skinRef] : -1;
+                    const AtlasRect rect = textureIndex >= 0 ? rects[textureIndex] : AtlasRect();
+                    const MdlTexture *texture = textureIndex >= 0 ? &mdl.textures[textureIndex] : nullptr;
+
+                    for (const MdlStrip &strip : pass == 0 ? sided[m].both : sided[m].front)
                     {
-                        const int bone = model.vertexBone[corner.vertex];
-                        if (std::find(batch.bones.begin(), batch.bones.end(), bone) == batch.bones.end() &&
-                            std::find(fresh.begin(), fresh.end(), bone) == fresh.end())
-                            fresh.push_back(bone);
-                    }
-                    if (batch.bones.size() + fresh.size() > static_cast<std::size_t>(kModelBatchBones))
-                    {
-                        flush();
-                        fresh.clear();
+                        if (strip.corners.size() < 3)
+                            continue;
+                        // The bones this strip needs that the batch does not have.
+                        std::vector<int> fresh;
                         for (const MdlCorner &corner : strip.corners)
                         {
                             const int bone = model.vertexBone[corner.vertex];
-                            if (std::find(fresh.begin(), fresh.end(), bone) == fresh.end())
+                            if (std::find(batch.bones.begin(), batch.bones.end(), bone) == batch.bones.end() &&
+                                std::find(fresh.begin(), fresh.end(), bone) == fresh.end())
                                 fresh.push_back(bone);
                         }
-                        // A strip on more bones than a batch holds does not
-                        // happen in the game's models; it would be left out.
-                        if (fresh.size() > static_cast<std::size_t>(kModelBatchBones))
-                            continue;
-                    }
-                    batch.bones.insert(batch.bones.end(), fresh.begin(), fresh.end());
-
-                    auto emit = [&](const MdlCorner &corner)
-                    {
-                        const int bone = model.vertexBone[corner.vertex];
-                        if (bone != currentBone)
+                        if (batch.bones.size() + fresh.size() > static_cast<std::size_t>(kModelBatchBones))
                         {
-                            currentBone = bone;
-                            const auto slot = static_cast<std::uint32_t>(
-                                std::find(batch.bones.begin(), batch.bones.end(), bone) -
-                                batch.bones.begin() + kModelFirstSlot);
-                            batch.commands.push_back(Command{kGxMtxRestore, 1, {slot, 0}});
-                        }
-                        const auto &n = model.normals[corner.normal];
-                        const double length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                        std::uint32_t normal = 0;
-                        for (int a = 0; a < 3; ++a)
-                        {
-                            const int v = static_cast<int>(
-                                std::lround(std::clamp(length > 0 ? n[a] / length : 0.0, -1.0, 1.0) * 511));
-                            normal |= static_cast<std::uint32_t>(v & 0x3FF) << (10 * a);
-                        }
-                        if (normal != currentNormal)
-                        {
-                            currentNormal = normal;
-                            batch.commands.push_back(Command{kGxNormal, 1, {normal, 0}});
-                        }
-                        if (texture != nullptr)
-                        {
-                            double s = rect.x + rect.w * 0.5, t = rect.y + rect.h * 0.5;
-                            if (!rect.flat)
+                            flush();
+                            fresh.clear();
+                            for (const MdlCorner &corner : strip.corners)
                             {
-                                s = rect.x + (corner.s + 0.5) * rect.w / texture->width;
-                                t = rect.y + (corner.t + 0.5) * rect.h / texture->height;
+                                const int bone = model.vertexBone[corner.vertex];
+                                if (std::find(fresh.begin(), fresh.end(), bone) == fresh.end())
+                                    fresh.push_back(bone);
                             }
-                            const auto s16 = static_cast<std::int16_t>(std::lround(s * 16));
-                            const auto t16 = static_cast<std::int16_t>(std::lround(t * 16));
-                            batch.commands.push_back(
-                                Command{kGxTexCoord, 1,
-                                        {static_cast<std::uint16_t>(s16) |
-                                             (static_cast<std::uint32_t>(static_cast<std::uint16_t>(t16)) << 16),
-                                         0}});
+                            // A strip on more bones than a batch holds does not
+                            // happen in the game's models; it would be left out.
+                            if (fresh.size() > static_cast<std::size_t>(kModelBatchBones))
+                                continue;
                         }
-                        const auto &v = model.vertices[corner.vertex];
-                        std::uint16_t xyz[3];
-                        for (int a = 0; a < 3; ++a)
-                        {
-                            const double raw = std::round(v[a] * (1 << kModelVertexShift) / (1 << vertexShift));
-                            xyz[a] = static_cast<std::uint16_t>(
-                                static_cast<std::int16_t>(std::clamp(raw, -32768.0, 32767.0)));
-                        }
-                        batch.commands.push_back(
-                            Command{kGxVtx16, 2, {xyz[0] | (static_cast<std::uint32_t>(xyz[1]) << 16), xyz[2]}});
-                        ++batch.vertices;
-                    };
+                        batch.bones.insert(batch.bones.end(), fresh.begin(), fresh.end());
 
-                    const int n = static_cast<int>(strip.corners.size());
-                    if (strip.fan)
-                    {
-                        // The hardware has no fans: each triangle on its own.
-                        batch.commands.push_back(Command{kGxBegin, 1, {0, 0}});
-                        for (int i = 1; i + 1 < n; ++i)
+                        auto emit = [&](const MdlCorner &corner)
                         {
-                            emit(strip.corners[0]);
-                            emit(strip.corners[i]);
-                            emit(strip.corners[i + 1]);
+                            const int bone = model.vertexBone[corner.vertex];
+                            if (bone != currentBone)
+                            {
+                                currentBone = bone;
+                                const auto slot = static_cast<std::uint32_t>(
+                                    std::find(batch.bones.begin(), batch.bones.end(), bone) -
+                                    batch.bones.begin() + kModelFirstSlot);
+                                batch.commands.push_back(Command{kGxMtxRestore, 1, {slot, 0}});
+                            }
+                            const auto &n = model.normals[corner.normal];
+                            const double length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                            std::uint32_t normal = 0;
+                            for (int a = 0; a < 3; ++a)
+                            {
+                                const int v = static_cast<int>(
+                                    std::lround(std::clamp(length > 0 ? n[a] / length : 0.0, -1.0, 1.0) * 511));
+                                normal |= static_cast<std::uint32_t>(v & 0x3FF) << (10 * a);
+                            }
+                            if (normal != currentNormal)
+                            {
+                                currentNormal = normal;
+                                batch.commands.push_back(Command{kGxNormal, 1, {normal, 0}});
+                            }
+                            if (texture != nullptr)
+                            {
+                                double s = rect.x + rect.w * 0.5, t = rect.y + rect.h * 0.5;
+                                if (!rect.flat)
+                                {
+                                    s = rect.x + (corner.s + 0.5) * rect.w / texture->width;
+                                    t = rect.y + (corner.t + 0.5) * rect.h / texture->height;
+                                }
+                                const auto s16 = static_cast<std::int16_t>(std::lround(s * 16));
+                                const auto t16 = static_cast<std::int16_t>(std::lround(t * 16));
+                                batch.commands.push_back(
+                                    Command{kGxTexCoord, 1,
+                                            {static_cast<std::uint16_t>(s16) |
+                                                 (static_cast<std::uint32_t>(static_cast<std::uint16_t>(t16)) << 16),
+                                             0}});
+                            }
+                            const auto &v = model.vertices[corner.vertex];
+                            std::uint16_t xyz[3];
+                            for (int a = 0; a < 3; ++a)
+                            {
+                                const double raw = std::round(v[a] * (1 << kModelVertexShift) / (1 << vertexShift));
+                                xyz[a] = static_cast<std::uint16_t>(
+                                    static_cast<std::int16_t>(std::clamp(raw, -32768.0, 32767.0)));
+                            }
+                            batch.commands.push_back(
+                                Command{kGxVtx16, 2, {xyz[0] | (static_cast<std::uint32_t>(xyz[1]) << 16), xyz[2]}});
+                            ++batch.vertices;
+                        };
+
+                        const int n = static_cast<int>(strip.corners.size());
+                        if (strip.fan)
+                        {
+                            // The hardware has no fans: each triangle on its own.
+                            batch.commands.push_back(Command{kGxBegin, 1, {0, 0}});
+                            for (int i = 1; i + 1 < n; ++i)
+                            {
+                                emit(strip.corners[0]);
+                                emit(strip.corners[i]);
+                                emit(strip.corners[i + 1]);
+                            }
                         }
+                        else
+                        {
+                            batch.commands.push_back(Command{kGxBegin, 1, {2, 0}});
+                            for (const MdlCorner &corner : strip.corners)
+                                emit(corner);
+                        }
+                        batch.polygons += n - 2;
                     }
-                    else
-                    {
-                        batch.commands.push_back(Command{kGxBegin, 1, {2, 0}});
-                        for (const MdlCorner &corner : strip.corners)
-                            emit(corner);
-                    }
-                    batch.polygons += n - 2;
                 }
             }
             flush();
@@ -773,11 +907,11 @@ namespace hlds
                     if (ofBodyZero)
                     {
                         total[l] += made[p][m].levels[l].triangles;
-                        sent[l] += sentVertices(made[p][m].levels[l].model);
+                        sent[l] += sentSided(made[p][m].levels[l].model);
                     }
                 }
                 if (ofBodyZero && withFull)
-                    wholeSent += sentVertices(made[p][m].whole);
+                    wholeSent += sentSided(made[p][m].whole);
             }
         }
         // A level that would save less than a seventh over the one before

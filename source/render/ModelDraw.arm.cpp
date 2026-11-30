@@ -91,6 +91,15 @@ namespace hlrt
                                                             (pale ? NEA_TOON_HIGHLIGHT_SHADING : 0)));
         }
 
+        /// A batch of twins (kModelBatchFrontOnly) with the model's own back
+        /// faces left out, `on`; then as the model was set to be drawn again.
+        /// (Out of the ITCM: few models have one.)
+        [[gnu::noinline]] void frontOnly(bool on)
+        {
+            const u32 format = NEA_PolyFormatGet();
+            GFX_POLY_FORMAT = on ? (format & ~static_cast<u32>(NEA_CULL_NONE)) | NEA_CULL_FRONT : format;
+        }
+
         /// The hologram's flicker: new each time it is asked.
         std::uint32_t flicker = 1;
         int flickerNoise()
@@ -463,9 +472,13 @@ namespace hlrt
                 MATRIX_STORE = static_cast<std::uint32_t>(kModelFirstSlot + k);
             }
             MATRIX_CONTROL = GL_MODELVIEW;
+            if (batch.flags & kModelBatchFrontOnly)
+                frontOnly(true);
             const std::uint32_t *word = model.gx + batch.gxOfs;
             for (int count = batch.gxWords; count > 0; --count)
                 GFX_FIFO = *word++;
+            if (batch.flags & kModelBatchFrontOnly)
+                frontOnly(false);
         }
 
         // The big turret's eye: a red glow where the model has it (its

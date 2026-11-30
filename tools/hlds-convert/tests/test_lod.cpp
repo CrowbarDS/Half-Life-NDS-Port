@@ -343,6 +343,55 @@ namespace
                   coarsest < plainReport.levels.back().triangles && coarsest >= kCoarseLeast - 2,
               text);
     }
+    /// Triangles with a twin on the same corners facing the other way (a
+    /// sheet of paper, both its pages) are in batches drawn with their back
+    /// faces left out (kModelBatchFrontOnly), at every level; nothing else
+    /// is. `pairs`: how many the model has, -1 if it is not to be counted.
+    void testTwins(const std::string &path, const char *name, int pairs)
+    {
+        MdlFile mdl;
+        std::string error;
+        if (!mdl.load(path, error))
+        {
+            check(false, (path + " loads").c_str());
+            return;
+        }
+        const std::vector<std::string> clips = {mdl.sequences.empty() ? std::string() : mdl.sequences[0].label};
+        for (const bool full : {false, true})
+        {
+            CookedModel cooked;
+            ModelCookReport report;
+            if (!cookModel(mdl, clips, cooked, report, error, kModelSkinTexels, full))
+            {
+                check(false, (std::string(name) + " cooks: " + error).c_str());
+                return;
+            }
+            const int levels = static_cast<int>(report.levels.size());
+            std::vector<int> front(levels, 0), all(levels, 0);
+            for (const hldata::ModelBatch &batch : cooked.batches)
+            {
+                // (Body 0, the usual skin.)
+                if (batch.level >= levels || batch.skin > 1 || batch.subModel != 0)
+                    continue;
+                all[batch.level] += batch.polygons;
+                if (batch.flags & hldata::kModelBatchFrontOnly)
+                    front[batch.level] += batch.polygons;
+            }
+            for (int l = 0; l < levels; ++l)
+            {
+                std::printf("test_lod: %s%s level %d: %d of %d triangles front only\n", name, full ? " (full)" : "", l,
+                            front[l], all[l]);
+                // (Its own, exactly, where it is not thinned; a thinned level
+                // is only shown.)
+                if (l != 0 || report.levels[0].triangles != report.sourceTriangles)
+                    continue;
+                char text[160];
+                std::snprintf(text, sizeof(text), "%s%s: its %d twin pairs drawn front only, and nothing else",
+                              name, full ? " (full)" : "", pairs);
+                check(front[l] == 2 * pairs, text);
+            }
+        }
+    }
 } // namespace
 
 int main()
@@ -362,6 +411,19 @@ int main()
         testCooked(dir, "w_9mmar", 3, false);
         for (const char *name : {"shell", "shotgunshell", "w_9mmclip", "w_medkit", "w_battery", "woodgibs"})
             testCoarse(dir, name);
+        testTwins(std::string(dir) + "/models/w_crossbow_clip.mdl", "w_crossbow_clip", 20);
+        testTwins(std::string(dir) + "/models/headcrab.mdl", "headcrab", 0);
+        // Blue Shift's, beside it: the newspaper a scientist reads (ba_maint)
+        // and the guard's magazine (ba_security2).
+        const std::string bshift = std::string(dir) + "/../bshift/models/";
+        if (FILE *probe = std::fopen((bshift + "gun_mag.mdl").c_str(), "rb"))
+        {
+            std::fclose(probe);
+            testTwins(bshift + "civ_paper_scientist.mdl", "civ_paper_scientist", 9);
+            testTwins(bshift + "gun_mag.mdl", "gun_mag", 8);
+        }
+        else
+            std::printf("test_lod: no Blue Shift beside the game, its models were not read\n");
     }
     else
     {

@@ -146,10 +146,17 @@ namespace hldata
         /// model, that part is here once for each.
         std::uint8_t skin;
         std::uint8_t level; ///< which level of detail it is of
-        std::uint8_t pad;
+        std::uint8_t flags; ///< kModelBatch* (0 in a model cooked before there were any)
         /// The bones it uses. The stream's "use slot N" is N-th of these.
         std::uint8_t bones[kModelBatchBones + 2];
     };
+
+    /// The batch is drawn with its back faces left out, as the game draws
+    /// every model: its triangles each have a twin on the same corners
+    /// facing the other way (a sheet of paper, a page, a leaf, a wing).
+    /// Drawn both ways, as the rest of a model is, the two would fight for
+    /// the same depth.
+    inline constexpr std::uint8_t kModelBatchFrontOnly = 1;
 
     inline constexpr std::uint16_t kClipLoops = 1;
     /// The clip has the game's "dead" event (1000): whoever plays it to its

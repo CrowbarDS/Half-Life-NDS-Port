@@ -320,9 +320,15 @@ namespace hlrt
                 MATRIX_STORE = static_cast<std::uint32_t>(kModelFirstSlot + k);
             }
             MATRIX_CONTROL = GL_MODELVIEW;
+            // (Twins on one sheet: their back faces left out, as ModelDraw.)
+            const bool frontOnly = (batch.flags & hldata::kModelBatchFrontOnly) != 0;
+            if (frontOnly)
+                NEA_PolyFormat(31, 0, NEA_LIGHT_0, NEA_CULL_FRONT, static_cast<NEA_OtherFormatEnum>(0));
             const std::uint32_t *word = model.gx + batch.gxOfs;
             for (int count = batch.gxWords; count > 0; --count)
                 GFX_FIFO = *word++;
+            if (frontOnly)
+                NEA_PolyFormat(31, 0, NEA_LIGHT_0, NEA_CULL_NONE, static_cast<NEA_OtherFormatEnum>(0));
         }
         };
         batches(model, pose);
