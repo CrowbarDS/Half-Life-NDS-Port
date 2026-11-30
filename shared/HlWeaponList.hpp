@@ -20,7 +20,7 @@ namespace hldata
 {
     inline constexpr int kWeaponListRow = 24;     ///< a weapon's row, high enough for a finger
     inline constexpr int kWeaponListWidth = 132;  ///< its picture and its name
-    inline constexpr int kWeaponListMost = 4;     ///< the most weapons a slot has
+    inline constexpr int kWeaponListMost = 5;     ///< the most weapons a slot has (Opposing Force's fifth)
     inline constexpr std::uint32_t kWeaponListIdle = 180; ///< blanks of nothing until it goes (3 s)
     /// Blanks the stylus rests on a weapon before the menu's "move" is
     /// heard for it (a sixth of a second): slid across rows, only the one
@@ -31,7 +31,7 @@ namespace hldata
 
     struct WeaponList
     {
-        int category = 0; ///< the slot's kind of weapon (1..5), 0 none
+        int category = 0; ///< the slot's kind of weapon (1..5, or 7), 0 none
         int count = 0;
         std::uint8_t weapons[kWeaponListMost] = {};
         std::uint32_t empty = 0; ///< a bit per kWeapon*: carried with nothing to fire

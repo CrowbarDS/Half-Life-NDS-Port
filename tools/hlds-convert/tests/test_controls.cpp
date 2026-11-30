@@ -71,8 +71,8 @@ namespace
                     menuPressed = touch_ == kTouchMenu;
                     reloadPressed = touch_ == kTouchReload;
                     lampPressed = lampPressed || touch_ == kTouchLamp;
-                    if (touch_ >= kTouchSlot && touch_ < kTouchSlot + kTouchSlots)
-                        weaponPick = touch_ - kTouchSlot + 1;
+                    if (touchSlotOf(touch_) >= 0)
+                        weaponPick = touchSlotOf(touch_) + 1;
                     jumping_ = false;
                     if (touch_ == kTouchAim)
                     {

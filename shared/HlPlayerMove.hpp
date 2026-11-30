@@ -27,6 +27,7 @@
 #include "HlDiag.hpp"
 #include "HlDsp.hpp"
 #include "HlFields.hpp"
+#include "HlGame.hpp"
 #include "HlMovers.hpp"
 
 namespace hldata
@@ -646,7 +647,8 @@ namespace hldata
     /// The game's five kinds of weapon, as its slots 1 to 5 have them: the
     /// crowbar; the pistols; the rifles; the heavy ones (still to come); what
     /// is thrown or put down. Each kind's weapons in the game's order; `count`
-    /// is how many.
+    /// is how many. Opposing Force has seven (GameInfo::weaponSlots), its own
+    /// in among them, as its slots have them.
     inline constexpr int kWeaponCategories = 5;
     inline const std::uint8_t *weaponsOfCategory(int category, int &count)
     {
@@ -657,6 +659,24 @@ namespace hldata
             {kWeaponRpg, kWeaponGauss, kWeaponEgon, kWeaponHornetgun},
             {kWeaponGrenade, kWeaponSatchel, kWeaponTripmine, kWeaponSnark}};
         static const int kCounts[kWeaponCategories] = {1, 2, 3, 4, 4};
+#ifndef HLDS_CHILD
+        // (The child has no Opposing Force: kWeaponRows.)
+        static const std::uint8_t kOpFor[7][5] = {
+            {kWeaponCrowbar, kWeaponPipeWrench, kWeaponKnife, kWeaponGrapple},
+            {kWeaponGlock, kWeaponPython, kWeaponEagle},
+            {kWeaponMp5, kWeaponShotgun, kWeaponCrossbow},
+            {kWeaponRpg, kWeaponGauss, kWeaponEgon, kWeaponHornetgun},
+            {kWeaponGrenade, kWeaponSatchel, kWeaponTripmine, kWeaponSnark, kWeaponPenguin},
+            {kWeaponM249, kWeaponDisplacer, kWeaponSniper},
+            {kWeaponSpores, kWeaponShock}};
+        static const std::uint8_t kOpForCounts[7] = {4, 3, 3, 4, 5, 3, 2};
+        if (activeGame == kGameOpFor)
+        {
+            const bool in = category >= 1 && category <= 7;
+            count = in ? kOpForCounts[category - 1] : 0;
+            return in ? kOpFor[category - 1] : nullptr;
+        }
+#endif
         if (category < 1 || category > kWeaponCategories)
         {
             count = 0;
@@ -665,10 +685,10 @@ namespace hldata
         count = kCounts[category - 1];
         return kLists[category - 1];
     }
-    /// Which of them weapon `which` is (1..5), or 0.
+    /// Which of them weapon `which` is (1..5, or 7), or 0.
     inline int weaponCategory(int which)
     {
-        for (int c = 1; c <= kWeaponCategories; ++c)
+        for (int c = 1; c <= activeGameInfo().weaponSlots; ++c)
         {
             int count = 0;
             const std::uint8_t *list = weaponsOfCategory(c, count);

@@ -2841,6 +2841,27 @@ static void testPick()
     check(weaponOfCategory(player, 5) == kWeaponSnark, "the fifth: past the satchel and tripmine not carried, the snark");
     check(weaponCategory(kWeaponSatchel) == 5 && weaponCategory(kWeaponCrossbow) == 3 && weaponCategory(kWeaponPython) == 2,
           "each weapon in its kind");
+    // Opposing Force's seven slots, its own weapons in among Half-Life's.
+    {
+        const GameId was = activeGame;
+        activeGame = kGameOpFor;
+        int five = 0;
+        weaponsOfCategory(5, five);
+        check(weaponCategory(kWeaponKnife) == 1 && weaponCategory(kWeaponEagle) == 2 &&
+                  weaponCategory(kWeaponPenguin) == 5 && weaponCategory(kWeaponSniper) == 6 &&
+                  weaponCategory(kWeaponShock) == 7 && weaponCategory(kWeaponHornetgun) == 4 && five == 5,
+              "Opposing Force: seven kinds, as its slots have them");
+        giveWeapon(player, kWeaponPipeWrench);
+        giveWeapon(player, kWeaponGrapple);
+        inv.current = kWeaponCrowbar;
+        check(weaponOfCategory(player, 1) == kWeaponPipeWrench, "... its first slot: the crowbar, then the wrench");
+        inv.current = kWeaponPipeWrench;
+        check(weaponOfCategory(player, 1) == kWeaponGrapple, "... past the knife not carried, the barnacle");
+        takeWeapon(player, kWeaponPipeWrench);
+        takeWeapon(player, kWeaponGrapple);
+        check(!hasWeapon(player, kWeaponGrapple), "... and taken again");
+        activeGame = was;
+    }
     // Stepping goes through all of them, the later ones too.
     inv.current = kWeaponGrenade;
     check(weaponAfter(player) != kWeaponGrenade && hasWeapon(player, weaponAfter(player)),

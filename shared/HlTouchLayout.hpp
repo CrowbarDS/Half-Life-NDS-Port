@@ -36,6 +36,8 @@
 #include <cstdint>
 #include <initializer_list>
 
+#include "HlGame.hpp"
+
 namespace hldata
 {
     struct TouchRect
@@ -45,6 +47,8 @@ namespace hldata
     };
 
     inline constexpr int kTouchSlots = 5; ///< slot n is the game's slot n + 1: a kind of weapon (weaponsOfCategory)
+    /// ... Opposing Force's seven (GameInfo::weaponSlots).
+    inline constexpr int kTouchSlotsMost = 7;
 
     // What a touch is on.
     inline constexpr int kTouchAim = 0;
@@ -58,6 +62,18 @@ namespace hldata
     inline constexpr int kTouchSpray = kTouchSlot + kTouchSlots; ///< (in a match)
     inline constexpr int kTouchWalk = kTouchSpray + 1;
     inline constexpr int kTouchLongJump = kTouchWalk + 1;
+    /// Opposing Force's slots 6 and 7: after all the rest, so that the ones
+    /// before keep their numbers.
+    inline constexpr int kTouchSlot6 = kTouchLongJump + 1;
+    inline constexpr int kTouchSlot7 = kTouchSlot6 + 1;
+    /// The touch on slot n (0..6), and the slot a touch is on (-1: none).
+    inline constexpr int touchSlotId(int n) { return n < kTouchSlots ? kTouchSlot + n : kTouchSlot6 + (n - kTouchSlots); }
+    inline constexpr int touchSlotOf(int id)
+    {
+        return id >= kTouchSlot && id < kTouchSlot + kTouchSlots ? id - kTouchSlot
+               : id >= kTouchSlot6 && id <= kTouchSlot7          ? kTouchSlots + (id - kTouchSlot6)
+                                                                 : -1;
+    }
 
     struct TouchLayout
     {
@@ -65,7 +81,8 @@ namespace hldata
         TouchRect spray; ///< none (no width) but in a match
         TouchRect walk;
         TouchRect longJump; ///< none (no width) without the module
-        TouchRect slot[kTouchSlots];
+        TouchRect slot[kTouchSlotsMost];
+        int slots;          ///< how many of them there are: the game's
     };
 
     inline constexpr int kTouchWidth = 256;
@@ -75,8 +92,9 @@ namespace hldata
     inline constexpr int kTouchPadTop = 24;
     inline constexpr int kTouchPadHeight = 132;
 
+    /// (`slots`: the game's slots of weapons, 5 or 7.)
     inline constexpr TouchLayout touchLayout(bool mirrored, bool match = false, bool jumpWalks = false,
-                                              bool longJump = false)
+                                              bool longJump = false, int slots = activeGameInfo().weaponSlots)
     {
         TouchLayout at{};
         at.menu = {0, 0, 64, kTouchBarHeight};
@@ -119,8 +137,11 @@ namespace hldata
             for (TouchRect *r : {&at.menu, &at.use, &at.reload, &at.pad, &at.jump, &at.lamp, &at.duck, &at.spray, &at.walk, &at.longJump})
                 r->x = static_cast<std::int16_t>(kTouchWidth - r->x - r->w);
         }
-        for (int n = 0; n < kTouchSlots; ++n)
-            at.slot[n] = {static_cast<std::int16_t>(3 + 50 * n), kTouchSlotTop, 50, 34};
+        // (Seven are narrower: 36 each, from the same edge.)
+        at.slots = slots > kTouchSlots ? kTouchSlotsMost : kTouchSlots;
+        const int wide = at.slots == kTouchSlotsMost ? 36 : 50;
+        for (int n = 0; n < at.slots; ++n)
+            at.slot[n] = {static_cast<std::int16_t>(3 + wide * n), kTouchSlotTop, static_cast<std::int16_t>(wide), 34};
         return at;
     }
 
@@ -145,10 +166,10 @@ namespace hldata
             return kTouchLamp;
         if (at.duck.has(x, y))
             return kTouchDuck;
-        for (int n = 0; n < kTouchSlots; ++n)
+        for (int n = 0; n < at.slots; ++n)
         {
             if (at.slot[n].has(x, y))
-                return kTouchSlot + n;
+                return touchSlotId(n);
         }
         return kTouchAim;
     }

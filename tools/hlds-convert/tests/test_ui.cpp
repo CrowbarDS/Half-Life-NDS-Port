@@ -1694,8 +1694,8 @@ namespace
         auto rects = [](const TouchLayout &at)
         {
             std::vector<TouchRect> all = {at.menu, at.use, at.jump, at.duck, at.reload, at.lamp};
-            for (const TouchRect &slot : at.slot)
-                all.push_back(slot);
+            for (int n = 0; n < at.slots; ++n)
+                all.push_back(at.slot[n]);
             all.push_back(at.spray);
             all.push_back(at.walk);
             all.push_back(at.longJump);
@@ -1766,6 +1766,23 @@ namespace
                     (n == 0 || right.slot[n].x == right.slot[n - 1].x + right.slot[n - 1].w);
         }
         check(order, "... and the weapons stay in their order, side by side");
+
+        // Opposing Force's seven: narrower, in the same row, the last two
+        // touched by numbers after all the others.
+        const TouchLayout seven = touchLayout(false, false, false, false, 7), sevenLeft = touchLayout(true, false, false, false, 7);
+        bool fits = seven.slots == 7 && right.slots == kTouchSlots && seven.slot[0].x == right.slot[0].x &&
+                    seven.slot[6].x + seven.slot[6].w <= kTouchWidth;
+        for (int n = 0; n < seven.slots; ++n)
+        {
+            const int id = touchHit(seven, seven.slot[n].x + seven.slot[n].w / 2, seven.slot[n].y + 10);
+            fits = fits && touchHit(sevenLeft, seven.slot[n].x + 5, seven.slot[n].y + 5) == id &&
+                   touchSlotOf(id) == n && touchSlotId(n) == id &&
+                   (n == 0 || seven.slot[n].x == seven.slot[n - 1].x + seven.slot[n - 1].w);
+        }
+        check(fits, "seven slots of weapons (Opposing Force's) fit the row, each touched as its own");
+        check(kTouchSlot6 > kTouchLongJump && kTouchSpray == kTouchSlot + kTouchSlots && touchSlotOf(kTouchSpray) < 0 &&
+                  touchSlotOf(kTouchLongJump) < 0,
+              "... and the touches that were there keep their numbers");
     }
 
     void testGame(const char *dir)

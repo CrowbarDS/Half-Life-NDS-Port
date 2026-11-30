@@ -570,8 +570,8 @@ namespace hldata
 #else
                 out.sprayPressed = state.touch == kTouchSpray;
 #endif
-                if (state.touch >= kTouchSlot && state.touch < kTouchSlot + kTouchSlots)
-                    out.weaponPick = state.touch - kTouchSlot + 1;
+                if (touchSlotOf(state.touch) >= 0)
+                    out.weaponPick = touchSlotOf(state.touch) + 1;
                 // The button on the screen: held to crouch (and then slid off
                 // to turn the view, still crouched: duckSlide); or, with the
                 // crouch a toggle, touched once to crouch and once to stand

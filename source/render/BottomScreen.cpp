@@ -290,8 +290,8 @@ namespace hlrt
         loadIcons();
         // (Lit, besides the one in hand: the slot touched, and the one whose
         // list is up.)
-        const int touched = held_ - kTouchSlot, listed = list_.open() && !list_.closing ? list_.category - 1 : -1;
-        for (int n = 0; n < kTouchSlots; ++n)
+        const int touched = touchSlotOf(held_), listed = list_.open() && !list_.closing ? list_.category - 1 : -1;
+        for (int n = 0; n < at.slots; ++n)
         {
             // The game's slot n + 1, a kind of weapon: shown as the one of
             // them in hand, or else the first of them carried.
@@ -543,7 +543,7 @@ namespace hlrt
         if (onColumn(was) || onColumn(held))
             columnChanged();
         // (A slot is lit while the stylus is on it, as well as in hand.)
-        auto onSlot = [](int on) { return on >= kTouchSlot && on < kTouchSlot + kTouchSlots; };
+        auto onSlot = [](int on) { return touchSlotOf(on) >= 0; };
         if (onSlot(was) || onSlot(held))
             drawSlots();
     }
