@@ -15,6 +15,7 @@
 // Included at the end of HlMonsters.hpp.
 
 #include "HlGame.hpp"
+#include "HlSkillOpfor.hpp"
 
 namespace hldata::opfor
 {

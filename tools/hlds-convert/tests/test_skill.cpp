@@ -16,6 +16,7 @@
 #include <sstream>
 #include <string>
 
+#include "HlSkillOpfor.hpp"
 #include "TestGame.hpp"
 
 using namespace hlds;
@@ -219,6 +220,118 @@ namespace
         }
         else
             std::printf("test_skill: no bshift beside the game: Blue Shift's skill.cfg not compared\n");
+    }
+
+    /// Opposing Force's table (HlSkillOpfor.hpp), against its
+    /// skillopfor.cfg beside the game, value for value.
+    void testOpforTable(const char *dir)
+    {
+        struct Field
+        {
+            const char *name;
+            int SkillOpfor::*member;
+        };
+        static const Field kFields[] = {
+            {"sk_otis_health", &SkillOpfor::otisHealth},
+            {"sk_pitdrone_health", &SkillOpfor::pitdroneHealth},
+            {"sk_pitdrone_dmg_bite", &SkillOpfor::pitdroneDmgBite},
+            {"sk_pitdrone_dmg_whip", &SkillOpfor::pitdroneDmgWhip},
+            {"sk_pitdrone_dmg_spit", &SkillOpfor::pitdroneDmgSpit},
+            {"sk_hgrunt_ally_health", &SkillOpfor::hgruntAllyHealth},
+            {"sk_hgrunt_ally_kick", &SkillOpfor::hgruntAllyKick},
+            {"sk_hgrunt_ally_pellets", &SkillOpfor::hgruntAllyPellets},
+            {"sk_hgrunt_ally_gspeed", &SkillOpfor::hgruntAllyGspeed},
+            {"sk_medic_ally_health", &SkillOpfor::medicAllyHealth},
+            {"sk_medic_ally_kick", &SkillOpfor::medicAllyKick},
+            {"sk_medic_ally_gspeed", &SkillOpfor::medicAllyGspeed},
+            {"sk_medic_ally_heal", &SkillOpfor::medicAllyHeal},
+            {"sk_torch_ally_health", &SkillOpfor::torchAllyHealth},
+            {"sk_torch_ally_kick", &SkillOpfor::torchAllyKick},
+            {"sk_torch_ally_gspeed", &SkillOpfor::torchAllyGspeed},
+            {"sk_massassin_health", &SkillOpfor::massassinHealth},
+            {"sk_massassin_kick", &SkillOpfor::massassinKick},
+            {"sk_massassin_gspeed", &SkillOpfor::massassinGspeed},
+            {"sk_shocktrooper_health", &SkillOpfor::shocktrooperHealth},
+            {"sk_shocktrooper_kick", &SkillOpfor::shocktrooperKick},
+            {"sk_shocktrooper_gspeed", &SkillOpfor::shocktrooperGspeed},
+            {"sk_shocktrooper_maxcharge", &SkillOpfor::shocktrooperMaxcharge},
+            {"sk_shocktrooper_rchgspeed", &SkillOpfor::shocktrooperRchgspeed},
+            {"sk_cleansuit_scientist_health", &SkillOpfor::cleansuitScientistHealth},
+            {"sk_cleansuit_scientist_heal", &SkillOpfor::cleansuitScientistHeal},
+            {"sk_voltigore_health", &SkillOpfor::voltigoreHealth},
+            {"sk_voltigore_dmg_punch", &SkillOpfor::voltigoreDmgPunch},
+            {"sk_voltigore_dmg_beam", &SkillOpfor::voltigoreDmgBeam},
+            {"sk_babyvoltigore_health", &SkillOpfor::babyvoltigoreHealth},
+            {"sk_babyvoltigore_dmg_punch", &SkillOpfor::babyvoltigoreDmgPunch},
+            {"sk_pitworm_health", &SkillOpfor::pitwormHealth},
+            {"sk_pitworm_dmg_swipe", &SkillOpfor::pitwormDmgSwipe},
+            {"sk_pitworm_dmg_beam", &SkillOpfor::pitwormDmgBeam},
+            {"sk_geneworm_health", &SkillOpfor::genewormHealth},
+            {"sk_geneworm_dmg_spit", &SkillOpfor::genewormDmgSpit},
+            {"sk_geneworm_dmg_hit", &SkillOpfor::genewormDmgHit},
+            {"sk_zombie_barney_health", &SkillOpfor::zombieBarneyHealth},
+            {"sk_zombie_barney_dmg_one_slash", &SkillOpfor::zombieBarneyDmgOneSlash},
+            {"sk_zombie_barney_dmg_both_slash", &SkillOpfor::zombieBarneyDmgBothSlash},
+            {"sk_zombie_soldier_health", &SkillOpfor::zombieSoldierHealth},
+            {"sk_zombie_soldier_dmg_one_slash", &SkillOpfor::zombieSoldierDmgOneSlash},
+            {"sk_zombie_soldier_dmg_both_slash", &SkillOpfor::zombieSoldierDmgBothSlash},
+            {"sk_gonome_health", &SkillOpfor::gonomeHealth},
+            {"sk_gonome_dmg_one_slash", &SkillOpfor::gonomeDmgOneSlash},
+            {"sk_gonome_dmg_guts", &SkillOpfor::gonomeDmgGuts},
+            {"sk_gonome_dmg_one_bite", &SkillOpfor::gonomeDmgOneBite},
+            {"sk_shockroach_health", &SkillOpfor::shockroachHealth},
+            {"sk_shockroach_dmg_bite", &SkillOpfor::shockroachDmgBite},
+            {"sk_shockroach_lifespan", &SkillOpfor::shockroachLifespan},
+            {"sk_plr_pipewrench", &SkillOpfor::plrPipewrench},
+            {"sk_plr_knife", &SkillOpfor::plrKnife},
+            {"sk_plr_grapple", &SkillOpfor::plrGrapple},
+            {"sk_plr_eagle", &SkillOpfor::plrEagle},
+            {"sk_plr_762_bullet", &SkillOpfor::plr762Bullet},
+            {"sk_plr_556_bullet", &SkillOpfor::plr556Bullet},
+            {"sk_plr_displacer_self", &SkillOpfor::plrDisplacerSelf},
+            {"sk_plr_displacer_other", &SkillOpfor::plrDisplacerOther},
+            {"sk_plr_displacer_radius", &SkillOpfor::plrDisplacerRadius},
+            {"sk_plr_shockroachs", &SkillOpfor::plrShockroachs},
+            {"sk_plr_shockroachm", &SkillOpfor::plrShockroachm},
+            {"sk_plr_spore", &SkillOpfor::plrSpore},
+        };
+        constexpr int kCount = static_cast<int>(sizeof(kFields) / sizeof(kFields[0]));
+        check(kCount == 62 && skillOpfor(0).otisHealth == skillOpfor(kSkillMedium).otisHealth,
+              "Opposing Force's table has a field for each of its 62, and MEDIUM for anything else");
+        if (dir == nullptr)
+            return;
+        const std::string path = std::string(dir) + "/../gearbox/skillopfor.cfg";
+        std::ifstream file(path);
+        if (!file)
+        {
+            std::printf("test_skill: no gearbox beside the game: Opposing Force's skillopfor.cfg not compared\n");
+            return;
+        }
+        std::stringstream text;
+        text << file.rdbuf();
+        const std::string all = text.str();
+        int compared = 0, wrong = 0;
+        const std::regex line(R"re((sk_\w+?)([123])\s+"([^"]+)")re");
+        for (auto it = std::sregex_iterator(all.begin(), all.end(), line); it != std::sregex_iterator(); ++it)
+        {
+            const std::string name = (*it)[1];
+            const int level = std::stoi((*it)[2]);
+            for (const Field &field : kFields)
+            {
+                if (name != field.name)
+                    continue;
+                ++compared;
+                const int ours = skillOpfor(level).*field.member;
+                if (std::lround(std::stod((*it)[3])) != ours)
+                {
+                    ++wrong;
+                    std::printf("test_skill: %s%d is %s, the table has %d\n", name.c_str(), level,
+                                std::string((*it)[3]).c_str(), ours);
+                }
+            }
+        }
+        std::printf("test_skill: %d values of %s against the table, %d wrong\n", compared, path.c_str(), wrong);
+        check(compared == kCount * 3 && wrong == 0, "Opposing Force's table is skillopfor.cfg's, value for value");
     }
 
     // ------------------------------------------------------- the levels
@@ -654,6 +767,7 @@ int main()
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     shift::familyRegister(true); // (Blue Shift's batteries: HlShift.hpp)
     testTable(dir != nullptr && dir[0] != '\0' ? dir : nullptr);
+    testOpforTable(dir != nullptr && dir[0] != '\0' ? dir : nullptr);
     testLevels();
     if (dir == nullptr || dir[0] == '\0')
     {
