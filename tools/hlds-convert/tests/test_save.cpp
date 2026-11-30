@@ -70,6 +70,59 @@ int main()
               "the last four weapons, their ammunition and the RPG's state are saved and read back");
         check((withLast.arsenal.have & 0xF) == 0, "(and a build of the round before keeps none of them: its bits are the four below)");
     }
+    // Opposing Force's weapons, after the antidotes and cards: saved and read
+    // back; and a save of version 9, without them, reads as it was written.
+    {
+        SaveData withOpFor = save;
+        withOpFor.arsenal.antidotes = 2;
+        withOpFor.arsenal.securityCards = 1;
+        withOpFor.arsenal.haveOf = static_cast<std::uint16_t>((1u << (kWeaponEagle - kWeaponFirstOpFor)) |
+                                                              (1u << (kWeaponPenguin - kWeaponFirstOpFor)) |
+                                                              kArsenalOfEagleLaser);
+        withOpFor.arsenal.of[kOfEagleClip] = 6;
+        withOpFor.arsenal.of[kOf556] = 123;
+        withOpFor.arsenal.of[kOfSpores] = 9;
+        withOpFor.arsenal.of[kOfPenguins] = 3;
+        withOpFor.weapon = kWeaponEagle;
+        const std::vector<std::uint8_t> bytes10 = writeSave(withOpFor);
+        SaveData read;
+        check(readSave(bytes10.data(), bytes10.size(), read) && read.arsenal.haveOf == withOpFor.arsenal.haveOf &&
+                  read.arsenal.of[kOfEagleClip] == 6 && read.arsenal.of[kOf556] == 123 &&
+                  read.arsenal.of[kOfSpores] == 9 && read.arsenal.of[kOfPenguins] == 3 && read.arsenal.antidotes == 2 && read.arsenal.securityCards == 1 &&
+                  read.weapon == kWeaponEagle,
+              "Opposing Force's weapons and their ammunition are saved, after the rest, and read back");
+
+        // (Version 9: the same, up to the cards.)
+        constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
+        yas::mem_ostream os;
+        yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
+        SaveData old = withOpFor;
+        oa &old;
+        Arsenal arsenal = old.arsenal;
+        oa &arsenal;
+        std::int16_t antidotes = 2, cards = 1;
+        oa &antidotes &cards;
+        const auto buf = os.get_intrusive_buffer();
+        SaveHeader header{};
+        std::memcpy(header.magic, kSaveMagic, sizeof(header.magic));
+        header.version = 9;
+        header.levelVersion = kLevelVersion;
+        header.minReader = 9;
+        header.payloadBytes = static_cast<std::uint32_t>(buf.size);
+        header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data), static_cast<std::uint32_t>(buf.size));
+        const SaveHeading heading;
+        header.headingCrc = crc32(reinterpret_cast<const std::uint8_t *>(&heading), sizeof(heading));
+        std::vector<std::uint8_t> v9(kSaveHeadBytes + buf.size);
+        std::memcpy(v9.data(), &header, sizeof(header));
+        std::memcpy(v9.data() + sizeof(header), &heading, sizeof(heading));
+        std::memcpy(v9.data() + kSaveHeadBytes, buf.data, buf.size);
+        SaveData nine;
+        check(readSave(v9.data(), v9.size(), nine) && nine.arsenal.antidotes == 2 && nine.arsenal.securityCards == 1 &&
+                  nine.arsenal.haveOf == 0 && nine.arsenal.of[kOf556] == 0,
+              "a version 9 save still reads, with none of Opposing Force's weapons");
+        check(saveVersionOk(kSaveVersion, kSaveMinReader, kLevelVersion) && kSaveMinReader == 9,
+              "(and a build of version 9 may read what this one writes)");
+    }
     // A save of version 7 -- before there was anything after the rest --
     // is read as it was written, with none of the later weapons.
     {

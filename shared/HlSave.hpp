@@ -177,7 +177,7 @@ namespace hldata
     };
 
     inline constexpr char kSaveMagic[4] = {'H', 'L', 'S', 'G'};
-    inline constexpr std::uint16_t kSaveVersion = 9;
+    inline constexpr std::uint16_t kSaveVersion = 10;
     /// The oldest save format this build can read: 6.
     /// Note some fields in save format 6 are unreadable.
     /// kSaveMinReader is the oldest build that can read what this one writes;
@@ -191,6 +191,9 @@ namespace hldata
     /// trailer), the antidotes and security cards after the Arsenal, and what
     /// the console keeps (its weapon, its view, ConsoleKept) given a heading of
     /// its own in the state. A build before would refuse a save so long.
+    /// 9 -> 10: Opposing Force's part of the Arsenal after the rest. A build
+    /// of 9 reads up to it and leaves it, which is all a Half-Life or Blue
+    /// Shift save has to say: the oldest reader stays 9.
     inline constexpr std::uint16_t kSaveMinVersion = 6;
     inline constexpr std::uint16_t kSaveMinReader = 9;
     /// Whether this build can read a save with these header values: its
@@ -305,6 +308,7 @@ namespace hldata
         oa &arsenal;
         std::int16_t antidotes = data.arsenal.antidotes, cards = data.arsenal.securityCards;
         oa &antidotes &cards;
+        arsenal.serializeOpFor(oa);
         const auto buf = os.get_intrusive_buffer();
 
         SaveHeader header{};
@@ -359,6 +363,7 @@ namespace hldata
             oa &arsenal;
             std::int16_t antidotes = data.arsenal.antidotes, cards = data.arsenal.securityCards;
             oa &antidotes &cards;
+            arsenal.serializeOpFor(oa);
         }
         const auto buf = os.get_intrusive_buffer();
         const auto *p = reinterpret_cast<const std::uint8_t *>(buf.data);
@@ -464,6 +469,8 @@ namespace hldata
             ia &read.arsenal;
         if (!is.empty())
             ia &read.arsenal.antidotes &read.arsenal.securityCards;
+        if (!is.empty())
+            read.arsenal.serializeOpFor(ia);
         SaveHeader header;
         std::memcpy(&header, bytes, sizeof(header));
         read.version = header.version;

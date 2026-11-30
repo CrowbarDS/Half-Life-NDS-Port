@@ -275,9 +275,15 @@ namespace hlrt
     HL_ARM void BottomScreen::drawSlots()
     {
         // (What a slot says with no picture to show: by weapon.)
-        static const char *const kNames[kWeaponCount] = {"",     "BAR",  "9MM",   "SHOT", "GREN", "MP5",
+        static const char *const kNames[kWeaponRows] = {"",     "BAR",  "9MM",   "SHOT", "GREN", "MP5",
                                                          ".357", "XBOW", "SATCH", "MINE", "SNARK",
-                                                         "RPG",  "TAU",  "EGON",  "HIVE"};
+                                                         "RPG",  "TAU",  "EGON",  "HIVE",
+#ifndef HLDS_CHILD
+                                                         // Opposing Force's.
+                                                         "KNIFE", "WRNCH", "BARN", "EAGLE", "M249",
+                                                         "DISP", "M40A1", "SPORE", "SHOCK", "PENG",
+#endif
+        };
         Canvas &canvas = touchCanvas.canvas();
         const TouchLayout at = touchLayout(mirrored_, netGame.playing(), settings.jumpWalks, longJump_);
         const FontView &font = touchCanvas.font(kFontSmall);
@@ -403,9 +409,16 @@ namespace hlrt
     /// fire grey; risen out of the pad's bottom edge as far as it has slid.
     HL_ARM void BottomScreen::drawWeaponList()
     {
-        static const char *const kFull[kWeaponCount] = {"",         "CROWBAR",  "9MM PISTOL", "SHOTGUN",  "GRENADES",
+        static const char *const kFull[kWeaponRows] = {"",         "CROWBAR",  "9MM PISTOL", "SHOTGUN",  "GRENADES",
                                                         "MP5",      ".357",     "CROSSBOW",   "SATCHELS", "TRIPMINES",
-                                                        "SNARKS",   "RPG",      "TAU CANNON", "GLUON GUN", "HIVEHAND"};
+                                                        "SNARKS",   "RPG",      "TAU CANNON", "GLUON GUN", "HIVEHAND",
+#ifndef HLDS_CHILD
+                                                        // Opposing Force's.
+                                                        "KNIFE",    "PIPE WRENCH", "BARNACLE", "DESERT EAGLE", "M249",
+                                                        "DISPLACER", "SNIPER RIFLE", "SPORE LAUNCHER", "SHOCK ROACH",
+                                                        "PENGUINS",
+#endif
+        };
         const TouchLayout at = touchLayout(mirrored_, netGame.playing(), settings.jumpWalks, longJump_);
         const TouchRect r = weaponListRect(list_, at);
         const int drop = (256 - list_.slide) * (r.h + 4) / 256;

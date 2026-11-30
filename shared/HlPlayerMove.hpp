@@ -112,10 +112,51 @@ namespace hldata
     inline constexpr std::uint8_t kWeaponGauss = 12;
     inline constexpr std::uint8_t kWeaponEgon = 13;
     inline constexpr std::uint8_t kWeaponHornetgun = 14;
-    inline constexpr std::uint8_t kWeaponCount = 15;
+    // ... and Opposing Force's (Arsenal::haveOf):
+    inline constexpr std::uint8_t kWeaponKnife = 15;
+    inline constexpr std::uint8_t kWeaponPipeWrench = 16;
+    inline constexpr std::uint8_t kWeaponGrapple = 17;   ///< the barnacle
+    inline constexpr std::uint8_t kWeaponEagle = 18;     ///< the Desert Eagle: the .357's rounds, a laser
+    inline constexpr std::uint8_t kWeaponM249 = 19;      ///< 5.56 mm
+    inline constexpr std::uint8_t kWeaponDisplacer = 20; ///< the uranium of the gauss and the egon
+    inline constexpr std::uint8_t kWeaponSniper = 21;    ///< the M40A1: 7.62 mm
+    inline constexpr std::uint8_t kWeaponSpores = 22;    ///< the spore launcher
+    inline constexpr std::uint8_t kWeaponShock = 23;     ///< the shock roach: grows its own
+    inline constexpr std::uint8_t kWeaponPenguin = 24;
+    inline constexpr std::uint8_t kWeaponCount = 25;
     /// The first weapon Inventory::have has no bit for: from it on, they are
     /// the Arsenal's.
     inline constexpr std::uint8_t kWeaponFirstMore = 7;
+    /// ... and the first of Opposing Force's, which have bits of their own
+    /// there (Arsenal::haveOf).
+    inline constexpr std::uint8_t kWeaponFirstOpFor = 15;
+    /// How many weapons the tables of what each is (its models, its names)
+    /// have rows for: all of them, but in the Download Play child, which has
+    /// no Opposing Force to meet (its matches are Half-Life's), not
+    /// Opposing Force's. Read a row past it as none.
+#ifdef HLDS_CHILD
+    inline constexpr std::uint8_t kWeaponRows = kWeaponFirstOpFor;
+#else
+    inline constexpr std::uint8_t kWeaponRows = kWeaponCount;
+#endif
+
+    /// What Opposing Force's weapons hold and the player carries for them
+    /// (Arsenal::of), by place.
+    enum ArsenalOfAmmo : std::uint8_t
+    {
+        kOfEagleClip, ///< in the Desert Eagle (it takes Inventory::ammo357)
+        kOfM249Clip,  ///< in the M249
+        kOf556,       ///< carried for it
+        kOfSniperClip, ///< in the sniper rifle
+        kOf762,       ///< carried for it
+        kOfSporeClip, ///< in the spore launcher
+        kOfSpores,    ///< carried for it
+        kOfShocks,    ///< the shock roach's charge (it grows them)
+        kOfPenguins,
+        kOfAmmoCount
+    };
+    /// ... and the most of each.
+    inline constexpr std::int16_t kArsenalOfMost[kOfAmmoCount] = {7, 50, 200, 5, 15, 5, 20, 10, 9};
 
     struct Inventory
     {
@@ -172,22 +213,42 @@ namespace hldata
         /// The last move was a long jump: the view's kick is whoever looks's.
         /// (Not in a save.)
         bool longJumped = false;
+        // Opposing Force's weapons (kWeaponFirstOpFor on) and what they take:
+        // in a save from version 10, after all the rest (HlSave.hpp).
+        /// A bit per weapon: 1 << (kWeapon* - kWeaponFirstOpFor); and, at
+        /// the top, the state of some (kArsenalOf*).
+        std::uint16_t haveOf = 0;
+        /// What they hold and are carried for, by ArsenalOfAmmo.
+        std::int16_t of[kOfAmmoCount] = {};
 
         template <class Ar>
         void serialize(Ar &ar)
         {
             ar &have &boltsClip &bolts &satchels &tripmines &snarks &rockets &uranium &hornets &zoomed;
         }
+        /// Opposing Force's part, as a save has it.
+        template <class Ar>
+        void serializeOpFor(Ar &ar)
+        {
+            ar &haveOf;
+            for (std::int16_t &held : of)
+                ar &held;
+        }
     };
 
     /// Arsenal::have's weapon bits, and the state kept above them (in the
     /// same field, so that a save holds it as it always held `have`).
-    inline constexpr std::uint16_t kArsenalWeapons = (1u << (kWeaponCount - kWeaponFirstMore)) - 1u;
+    inline constexpr std::uint16_t kArsenalWeapons = (1u << (kWeaponFirstOpFor - kWeaponFirstMore)) - 1u;
     inline constexpr std::uint16_t kArsenalRpgLoaded = 1u << 15; ///< a rocket in the RPG
     inline constexpr std::uint16_t kArsenalLaserOff = 1u << 14;  ///< the RPG's laser is off
     inline constexpr std::uint16_t kArsenalLongJump = 1u << 13;  ///< the long jump module is worn
     inline constexpr std::uint16_t kArsenalKept =
         kArsenalWeapons | kArsenalRpgLoaded | kArsenalLaserOff | kArsenalLongJump;
+    /// Arsenal::haveOf's weapon bits, and the state kept above them.
+    inline constexpr std::uint16_t kArsenalOfWeapons = (1u << (kWeaponCount - kWeaponFirstOpFor)) - 1u;
+    inline constexpr std::uint16_t kArsenalOfEagleLaser = 1u << 15; ///< the Desert Eagle's laser is on
+    inline constexpr std::uint16_t kArsenalOfKept = kArsenalOfWeapons | kArsenalOfEagleLaser;
+    static_assert(kArsenalWeapons < kArsenalLongJump && kArsenalOfWeapons < kArsenalOfEagleLaser);
 
     /// The kinds of hurt the head-up display shows a picture of, as bits:
     /// the game's own (its health.cpp's giDmgFlags), in its order.
@@ -567,14 +628,20 @@ namespace hldata
     /// ... nor anything go for them (notarget).
     inline bool unseen(const PlayerState &player) { return player.cheats != nullptr && player.cheats->notarget; }
 
+    /// Every weapon the player has, a bit each (1 << kWeapon*): the first
+    /// six's, the Arsenal's, then Opposing Force's.
+    inline std::uint32_t weaponBits(const PlayerState &player)
+    {
+        std::uint32_t bits = player.inv.have & ~1u; // (bit 0 is the suit)
+        if (const Arsenal *more = player.arsenal)
+            bits |= static_cast<std::uint32_t>(more->have & kArsenalWeapons) << kWeaponFirstMore |
+                    static_cast<std::uint32_t>(more->haveOf & kArsenalOfWeapons) << kWeaponFirstOpFor;
+        return bits;
+    }
     /// Whether the player has weapon `which`.
     inline bool hasWeapon(const PlayerState &player, int which)
     {
-        if (which <= kWeaponNone || which >= kWeaponCount)
-            return false;
-        if (which < kWeaponFirstMore)
-            return (player.inv.have & (1u << which)) != 0;
-        return player.arsenal != nullptr && (player.arsenal->have & (1u << (which - kWeaponFirstMore))) != 0;
+        return static_cast<unsigned>(which) < kWeaponCount && ((weaponBits(player) >> which) & 1u) != 0;
     }
     /// The game's five kinds of weapon, as its slots 1 to 5 have them: the
     /// crowbar; the pistols; the rifles; the heavy ones (still to come); what
@@ -619,15 +686,21 @@ namespace hldata
     {
         if (which > kWeaponNone && which < kWeaponFirstMore)
             player.inv.have = static_cast<std::uint8_t>(player.inv.have | (1u << which));
-        else if (which >= kWeaponFirstMore && which < kWeaponCount && player.arsenal != nullptr)
+        else if (which >= kWeaponFirstMore && which < kWeaponFirstOpFor && player.arsenal != nullptr)
             player.arsenal->have = static_cast<std::uint16_t>(player.arsenal->have | (1u << (which - kWeaponFirstMore)));
+        else if (which >= kWeaponFirstOpFor && which < kWeaponCount && player.arsenal != nullptr)
+            player.arsenal->haveOf =
+                static_cast<std::uint16_t>(player.arsenal->haveOf | (1u << (which - kWeaponFirstOpFor)));
     }
     inline void takeWeapon(PlayerState &player, int which)
     {
         if (which > kWeaponNone && which < kWeaponFirstMore)
             player.inv.have = static_cast<std::uint8_t>(player.inv.have & ~(1u << which));
-        else if (which >= kWeaponFirstMore && which < kWeaponCount && player.arsenal != nullptr)
+        else if (which >= kWeaponFirstMore && which < kWeaponFirstOpFor && player.arsenal != nullptr)
             player.arsenal->have = static_cast<std::uint16_t>(player.arsenal->have & ~(1u << (which - kWeaponFirstMore)));
+        else if (which >= kWeaponFirstOpFor && which < kWeaponCount && player.arsenal != nullptr)
+            player.arsenal->haveOf =
+                static_cast<std::uint16_t>(player.arsenal->haveOf & ~(1u << (which - kWeaponFirstOpFor)));
     }
 
     /// What a touch of category `category`'s slot asks for: with one of its

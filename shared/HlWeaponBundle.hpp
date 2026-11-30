@@ -29,8 +29,8 @@ namespace hldata
         const char *models[3];
     };
 
-    /// By kWeapon*.
-    inline constexpr WeaponBundle kWeaponBundles[kWeaponCount] = {
+    /// By kWeapon*, to kWeaponRows.
+    inline constexpr WeaponBundle kWeaponBundles[kWeaponRows] = {
         {{nullptr, nullptr, nullptr}},
         {{"v_crowbar", nullptr, nullptr}},
         {{"v_9mmhandgun", "shell", nullptr}},
@@ -46,24 +46,47 @@ namespace hldata
         {{"v_gauss", nullptr, nullptr}},
         {{"v_egon", nullptr, nullptr}},
         {{"v_hgun", "hornet", nullptr}},
+#ifndef HLDS_CHILD
+        // Opposing Force's.
+        {{"v_knife", nullptr, nullptr}},
+        {{"v_pipe_wrench", nullptr, nullptr}},
+        {{"v_bgrap", "v_bgrap_tonguetip", nullptr}},
+        {{"v_desert_eagle", "shell", nullptr}},
+        {{"v_saw", "saw_shell", "saw_link"}},
+        {{"v_displacer", nullptr, nullptr}},
+        {{"v_m40a1", nullptr, nullptr}},
+        {{"v_spore_launcher", "spore", nullptr}},
+        {{"v_shock", "shock_effect", nullptr}},
+        {{"v_penguin", "w_penguin", nullptr}},
+#endif
     };
 
     /// What another player is seen holding, by kWeapon*. Cooked as one piece,
     /// relative to the hand it is in (the game's p_egon, its pack and all: the
     /// spine it is strapped to).
-    inline constexpr const char *kHeldModels[kWeaponCount] = {
+    inline constexpr const char *kHeldModels[kWeaponRows] = {
         nullptr,    "p_crowbar", "p_9mmhandgun", "p_shotgun", "p_grenade", "p_9mmar", "p_357", "p_crossbow",
-        "p_satchel", "p_tripmine", "p_squeak", "p_rpg",      "p_gauss",   "p_egon",  "p_hgun"};
+        "p_satchel", "p_tripmine", "p_squeak", "p_rpg",      "p_gauss",   "p_egon",  "p_hgun",
+#ifndef HLDS_CHILD
+        // Opposing Force's.
+        "p_knife", "p_pipe_wrench", "p_bgrap", "p_desert_eagle", "p_saw", "p_displacer", "p_m40a1",
+        "p_spore_launcher", "p_shock", "p_penguin",
+#endif
+    };
     /// How they stand holding it, by kWeapon*: the upper body of one of these
     /// clips (each cooked one frame, its two ends for how far up they look).
     inline constexpr const char *kAimClips[] = {"ref_aim_crowbar", "ref_aim_onehanded", "ref_aim_shotgun",
                                                 "ref_aim_mp5",     "ref_aim_rpg",       "ref_aim_gauss"};
-    inline constexpr std::uint8_t kAimOf[kWeaponCount] = {1, 0, 1, 2, 1, 3, 1, 4, 1, 1, 1, 4, 5, 5, 1};
+    inline constexpr std::uint8_t kAimOf[kWeaponRows] = {1, 0, 1, 2, 1, 3, 1, 4, 1, 1, 1, 4, 5, 5, 1,
+#ifndef HLDS_CHILD
+                                                         0, 0, 1, 1, 3, 5, 3, 4, 3, 1
+#endif
+    };
 
     /// The weapon whose held model this is; -1: not one.
     inline int heldWeaponOf(const char *model)
     {
-        for (int weapon = 0; weapon < kWeaponCount; ++weapon)
+        for (int weapon = 0; weapon < kWeaponRows; ++weapon)
         {
             if (kHeldModels[weapon] != nullptr && std::strcmp(kHeldModels[weapon], model) == 0)
                 return weapon;
@@ -72,15 +95,15 @@ namespace hldata
     }
 
     /// The weapons (a bit each, by kWeapon*) whose bundles have the model.
-    inline std::uint16_t bundlesOf(const char *model)
+    inline std::uint32_t bundlesOf(const char *model)
     {
-        std::uint16_t mask = 0;
-        for (int weapon = 0; weapon < kWeaponCount; ++weapon)
+        std::uint32_t mask = 0;
+        for (int weapon = 0; weapon < kWeaponRows; ++weapon)
         {
             for (const char *name : kWeaponBundles[weapon].models)
             {
                 if (name != nullptr && std::strcmp(name, model) == 0)
-                    mask = static_cast<std::uint16_t>(mask | 1u << weapon);
+                    mask |= 1u << weapon;
             }
         }
         return mask;

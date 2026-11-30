@@ -119,7 +119,10 @@ namespace
     constexpr const char *kWeaponClass[kWeaponCount] = {
         "-",          "weapon_crowbar", "weapon_9mmhandgun", "weapon_shotgun",  "weapon_handgrenade",
         "weapon_9mmAR", "weapon_357",   "weapon_crossbow",   "weapon_satchel",  "weapon_tripmine",
-        "weapon_snark", "weapon_rpg",   "weapon_gauss",      "weapon_egon",     "weapon_hornetgun"};
+        "weapon_snark", "weapon_rpg",   "weapon_gauss",      "weapon_egon",     "weapon_hornetgun",
+        // Opposing Force's.
+        "weapon_knife", "weapon_pipewrench", "weapon_grapple", "weapon_eagle", "weapon_m249", "weapon_displacer",
+        "weapon_sniperrifle", "weapon_sporelauncher", "weapon_shockrifle", "weapon_penguin"};
     std::string lower(std::string text)
     {
         for (char &c : text)

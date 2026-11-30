@@ -1804,8 +1804,10 @@ namespace
             inv.ammo357 = 36;
             inv.ammoAr = 10;
             inv.armor = 100;
-            // ... and the later weapons, with all they hold.
-            for (int w = hldata::kWeaponFirstMore; w < hldata::kWeaponCount; ++w)
+            // ... and the later weapons, with all they hold (Opposing
+            // Force's in its game only).
+            const int last = hldata::activeGame == hldata::kGameOpFor ? hldata::kWeaponCount : hldata::kWeaponFirstOpFor;
+            for (int w = hldata::kWeaponFirstMore; w < last; ++w)
                 hldata::giveWeapon(state, w);
             hldata::Arsenal &more = hlrt::player.arsenal;
             more.boltsClip = 5;
@@ -1817,6 +1819,11 @@ namespace
             more.rockets = 5;
             more.uranium = 100;
             more.hornets = 8;
+            if (last == hldata::kWeaponCount)
+            {
+                for (int i = 0; i < hldata::kOfAmmoCount; ++i)
+                    more.of[i] = hldata::kArsenalOfMost[i];
+            }
             return "given";
         }
         case Command::Give:

@@ -164,7 +164,7 @@ namespace hlrt
             std::uint32_t triedAt = 0; ///< ... and last failed to load, not to try every frame
             bool failed = false;
             bool skinWait = false; ///< its skin is not read yet (on its way, or no room): tried again
-            std::uint16_t bundles = 0; ///< hldata::bundlesOf
+            std::uint32_t bundles = 0; ///< hldata::bundlesOf
         };
         std::int16_t *heldRefs_ = nullptr;
         std::uint16_t *characterBases_ = nullptr; ///< 256 colours a slot, as its skin came
@@ -172,9 +172,9 @@ namespace hlrt
         int playerCharacter_[kPlayerColours] = {-1, -1, -1, -1, -1, -1, -1, -1};
         LazyState *lazy_ = nullptr;
         int aheadNext_ = 0;
-        std::uint16_t gunsAsked_ = 0; ///< whose sounds have been asked for
-        std::uint16_t lazyMask_ = 0;     ///< the weapons (bits) picked up just now, to load ahead
-        std::uint16_t haveSeen_ = 0;     ///< what the player had when last looked
+        std::uint32_t gunsAsked_ = 0; ///< whose sounds have been asked for
+        std::uint32_t lazyMask_ = 0;     ///< the weapons (bits) picked up just now, to load ahead
+        std::uint32_t haveSeen_ = 0;     ///< what the player had when last looked
         bool haveKnown_ = false;
 
         hldata::ModelView *views_ = nullptr;

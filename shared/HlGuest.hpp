@@ -185,7 +185,11 @@ namespace hldata
     // Raised 512 bytes, with the child 108 over after the player's Favour and
     // Decals/debris (29 Nov 2026): no map drops by the cook's last figures
     // (t0a0b1 had 74 KB to spare).
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 34 * 1024;
+    // Raised 1,024 bytes, with the child 100 over after Opposing Force's
+    // weapons (their ids, save v10; their table rows are left out of the
+    // child) (30 Nov 2026): the cook's last figures had t0a0b1 74 KB to
+    // spare, before the raises since; not re-cooked.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 35 * 1024;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's

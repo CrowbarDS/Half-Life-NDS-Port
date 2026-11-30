@@ -520,7 +520,10 @@ namespace
     /// What goes with each weapon.
     void testBundles()
     {
-        check(bundlesOf("shell") == (1u << kWeaponGlock | 1u << kWeaponMp5), "a casing goes with two guns");
+        check(bundlesOf("shell") == (1u << kWeaponGlock | 1u << kWeaponMp5 | 1u << kWeaponEagle),
+              "a casing goes with three guns (Opposing Force's Desert Eagle too)");
+        check(bundlesOf("saw_link") == 1u << kWeaponM249 && bundlesOf("v_penguin") == 1u << kWeaponPenguin,
+              "Opposing Force's weapons have bits of their own, past 16");
         check(bundlesOf("crossbow_bolt") == 1u << kWeaponCrossbow, "a bolt with the crossbow");
         check(bundlesOf("v_rpg") == 1u << kWeaponRpg && bundlesOf("rpgrocket") == 1u << kWeaponRpg, "a rocket with the RPG");
         check(bundlesOf("v_satchel_radio") == 1u << kWeaponSatchel, "the radio with the satchels");

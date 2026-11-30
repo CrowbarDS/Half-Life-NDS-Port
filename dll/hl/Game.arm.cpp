@@ -346,14 +346,32 @@ namespace hlrt
         static const char *const kModels[] = {nullptr,      "v_crowbar", "v_9mmhandgun", "v_shotgun",
                                               "v_grenade",  "v_9mmar",   "v_357",        "v_crossbow",
                                               "v_satchel",  "v_tripmine", "v_squeak",    "v_rpg",
-                                              "v_gauss",    "v_egon",    "v_hgun"};
+                                              "v_gauss",    "v_egon",    "v_hgun",
+#ifndef HLDS_CHILD
+                                              // Opposing Force's.
+                                              "v_knife", "v_pipe_wrench", "v_bgrap", "v_desert_eagle", "v_saw",
+                                              "v_displacer", "v_m40a1", "v_spore_launcher", "v_shock", "v_penguin",
+#endif
+        };
         static const char *const kIdle[] = {nullptr, "idle1", "idle1", "sm_idle", "idle", "longidle", "idle1",
-                                            "idle1", "idle1", "idle1", "idle1", "idle", "idle", "idle1", "idle1"};
-        // (How each comes out: most say "draw"; the crossbow and the RPG
-        // "draw1", the MP5 "deploy", a snark and the hornetgun "up".)
+                                            "idle1", "idle1", "idle1", "idle1", "idle", "idle", "idle1", "idle1",
+#ifndef HLDS_CHILD
+                                            "idle1", "idle1", "breathe", "idle1", "slowidle", "idle1", "slowidle",
+                                            "idle",  "idle1", "idle1",
+#endif
+        };
+        // (How each comes out: most say "draw"; the crossbow, the RPG and
+        // the spore launcher "draw1", the MP5 "deploy", a snark, the
+        // hornetgun, the barnacle and a penguin "up".)
         static const char *const kDraw[] = {nullptr, "draw", "draw", "draw", "draw", "deploy", "draw",
-                                            "draw1", "draw", "draw", "up",   "draw1", "draw", "draw", "up"};
-        static_assert(sizeof(kModels) / sizeof(kModels[0]) == kWeaponCount);
+                                            "draw1", "draw", "draw", "up",   "draw1", "draw", "draw", "up",
+#ifndef HLDS_CHILD
+                                            "draw",  "draw", "up",   "draw", "draw",  "draw", "draw", "draw1",
+                                            "draw",  "up",
+#endif
+        };
+        static_assert(sizeof(kIdle) / sizeof(kIdle[0]) == kWeaponRows && sizeof(kDraw) / sizeof(kDraw[0]) == kWeaponRows);
+        static_assert(sizeof(kModels) / sizeof(kModels[0]) == kWeaponRows);
         const LevelView &view = level.view;
         const int weapon = player.state.inv.current;
         inHand_ = weapon;
@@ -361,7 +379,7 @@ namespace hlrt
         radio_ = weapon == kWeaponSatchel && satchelsOut();
         held = ActorState();
         modelCache.wield(-1);
-        if (weapon <= kWeaponNone || weapon >= kWeaponCount)
+        if (weapon <= kWeaponNone || weapon >= kWeaponRows)
             return;
         // By name: a map has the models of what can be held in it.
         for (std::uint32_t m = 0; m < view.modelRefCount; ++m)
@@ -788,6 +806,10 @@ namespace hlrt
         player.arsenal.rockets = within(save.arsenal.rockets, 5);
         player.arsenal.uranium = within(save.arsenal.uranium, 100);
         player.arsenal.hornets = within(save.arsenal.hornets, 8);
+        // ... and Opposing Force's (none, from a save made before them).
+        player.arsenal.haveOf &= kArsenalOfKept;
+        for (int i = 0; i < kOfAmmoCount; ++i)
+            player.arsenal.of[i] = within(save.arsenal.of[i], kArsenalOfMost[i]);
         player.state.arsenal = &player.arsenal;
         player.state.cheats = &cheats;
         inv.clipGlock = within(save.clipGlock, 17);
@@ -1423,11 +1445,14 @@ namespace hlrt
                 first = (player.arsenal.have & kArsenalRpgLoaded) != 0 ? 1 : 0;
                 second = player.arsenal.rockets;
             }
-            // (Every weapon's bit: the first six's, then the Arsenal's.)
-            const unsigned have = inv.have | (static_cast<unsigned>(player.arsenal.have & kArsenalWeapons) << kWeaponFirstMore);
+            // (Every weapon's bit, and the suit's.)
+            const unsigned have = weaponBits(player.state) | (inv.have & 1u);
             unsigned dry = 0;
-            for (int w = 1; w < kWeaponCount; ++w)
-                dry |= (have & (1u << w)) && weaponDry(player.state, w) ? 1u << w : 0u;
+            for (unsigned rest = have & ~1u; rest != 0; rest &= rest - 1)
+            {
+                const int w = __builtin_ctz(rest);
+                dry |= weaponDry(player.state, w) ? 1u << w : 0u;
+            }
             bottomScreen.setStatus(inv.current, first, second, have, dry,
                                    clip != nullptr && spare != nullptr && *clip < gunKind(inv.current).holds &&
                                        *spare > 0);

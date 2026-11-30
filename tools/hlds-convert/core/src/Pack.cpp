@@ -946,9 +946,9 @@ namespace hlds
                        held.count(hldata::kWeaponBundles[weapon].models[0]) != 0;
             };
             // (With what they fire: a guest sees it fired, by anyone.)
-            std::uint16_t heldBundles = 0;
+            std::uint32_t heldBundles = 0;
             for (const std::string &gun : held)
-                heldBundles = static_cast<std::uint16_t>(heldBundles | hldata::bundlesOf(gun.c_str()));
+                heldBundles |= hldata::bundlesOf(gun.c_str());
             for (std::uint32_t i = 0; i < view.modelRefCount; ++i)
             {
                 const char *name = view.modelRefs[i].name;

@@ -107,7 +107,8 @@ namespace hlrt
                 state.inv.ammoAr = 3;
                 // ... and those that came later. (An eighth number: the one
                 // to have in hand.)
-                for (int w = kWeaponFirstMore; w < kWeaponCount; ++w)
+                // (Opposing Force's in its game only.)
+                for (int w = kWeaponFirstMore; w < (activeGame == kGameOpFor ? kWeaponCount : kWeaponFirstOpFor); ++w)
                     giveWeapon(state, w);
                 arsenal.boltsClip = 5;
                 arsenal.bolts = 25;

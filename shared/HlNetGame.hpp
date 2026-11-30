@@ -1656,10 +1656,15 @@ namespace hldata
     /// bytes. Each name is cut, not the words, so that it all fits a line.
     inline void netKillLine(char *line, int room, const char *killer, const char *victim, std::uint8_t weapon)
     {
-        static constexpr const char *const kNames[kWeaponCount] = {
+        static constexpr const char *const kNames[kWeaponRows] = {
             "",       "crowbar",  "9mm",      "shotgun", "grenade", "MP5",  ".357", "crossbow",
-            "satchel", "tripmine", "snark",   "RPG",     "gauss",   "egon", "hornet"};
-        const char *with = weapon < kWeaponCount ? kNames[weapon] : "";
+            "satchel", "tripmine", "snark",   "RPG",     "gauss",   "egon", "hornet",
+#ifndef HLDS_CHILD
+            // Opposing Force's.
+            "knife",   "wrench",   "barnacle", "eagle",  "M249",    "displacer", "sniper", "spore", "shock", "penguin",
+#endif
+        };
+        const char *with = weapon < kWeaponRows ? kNames[weapon] : "";
         if (with[0] != 0)
             std::snprintf(line, static_cast<std::size_t>(room), "%.10s killed %.10s (%s)", killer, victim, with);
         else

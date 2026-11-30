@@ -185,7 +185,7 @@ namespace hlrt
                 model.header->spineBone < 0)
                 return -1;
             const NetPlayer &player = netPlayer(match, p);
-            if ((player.flags & kNetAlive) == 0 || player.weapon >= kWeaponCount)
+            if ((player.flags & kNetAlive) == 0 || player.weapon >= kWeaponRows)
                 return -1;
             const int clip = model.findClip(nameHash(kAimClips[kAimOf[player.weapon]]));
             if (clip < 0)

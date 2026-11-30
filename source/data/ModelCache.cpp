@@ -516,7 +516,7 @@ namespace hlrt
 
     int ModelCache::lazyToDrop() const
     {
-        const std::uint16_t inHand = wanted_ >= 0 && lazy(wanted_) ? lazy_[wanted_].bundles : 0;
+        const std::uint32_t inHand = wanted_ >= 0 && lazy(wanted_) ? lazy_[wanted_].bundles : 0;
         int best = -1;
         for (int i = 0; i < count_; ++i)
         {
@@ -691,31 +691,31 @@ namespace hlrt
         const auto &actors = game.actors;
         // What was just picked up is likely taken in hand: read ahead, if
         // there is room for it without anything going.
-        std::uint16_t have = 0;
+        std::uint32_t have = 0;
         for (int weapon = hldata::kWeaponCrowbar; weapon < hldata::kWeaponCount; ++weapon)
-            have = static_cast<std::uint16_t>(have | (hldata::hasWeapon(player.state, weapon) ? 1u << weapon : 0u));
+            have |= hldata::hasWeapon(player.state, weapon) ? 1u << weapon : 0u;
         if (haveKnown_)
-            lazyMask_ = static_cast<std::uint16_t>(lazyMask_ | (have & ~haveSeen_));
+            lazyMask_ |= have & ~haveSeen_;
         haveSeen_ = have;
         haveKnown_ = true;
         // What is heard with a gun, once it is anyone's: asked for ahead.
         {
-            std::uint16_t guns = have;
+            std::uint32_t guns = have;
             const hldata::NetMatch &match = netGame.match();
             for (int p = 0; match.playing && p < hldata::kNetPlayers; ++p)
             {
                 const int weapon = hldata::netPlayer(match, p).weapon;
                 if (p != match.me && hldata::netHere(match, p) && weapon > 0 && weapon < hldata::kWeaponCount)
-                    guns = static_cast<std::uint16_t>(guns | 1u << weapon);
+                    guns |= 1u << weapon;
             }
-            for (int weapon = hldata::kWeaponCrowbar; weapon < hldata::kWeaponCount; ++weapon)
+            for (int weapon = hldata::kWeaponCrowbar; weapon < hldata::kWeaponRows; ++weapon)
             {
                 if (((guns & ~gunsAsked_) >> weapon) & 1)
                     sound.askGun(hldata::kWeaponBundles[weapon].models[0]);
             }
             gunsAsked_ = guns | gunsAsked_;
         }
-        const std::uint16_t inHand = wanted_ >= 0 && lazy(wanted_) ? lazy_[wanted_].bundles : 0;
+        const std::uint32_t inHand = wanted_ >= 0 && lazy(wanted_) ? lazy_[wanted_].bundles : 0;
         for (int i = 0; i < count_; ++i)
         {
             if (!lazy(i))
@@ -747,7 +747,7 @@ namespace hlrt
             if ((state.bundles & lazyMask_) != 0)
             {
                 loadLazy(i, false);
-                lazyMask_ = static_cast<std::uint16_t>(lazyMask_ & ~state.bundles);
+                lazyMask_ &= ~state.bundles;
                 return;
             }
         }
@@ -828,7 +828,7 @@ namespace hlrt
         for (int w = 0; heldRefs_ != nullptr && w < hldata::kWeaponCount; ++w)
         {
             heldRefs_[w] = -1;
-            for (int i = 0; hldata::kHeldModels[w] != nullptr && i < count; ++i)
+            for (int i = 0; w < hldata::kWeaponRows && hldata::kHeldModels[w] != nullptr && i < count; ++i)
             {
                 if (std::strcmp(level.view.modelRefs[i].name, hldata::kHeldModels[w]) == 0)
                     heldRefs_[w] = static_cast<std::int16_t>(i);
