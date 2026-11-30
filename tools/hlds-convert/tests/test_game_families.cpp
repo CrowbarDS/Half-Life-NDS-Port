@@ -148,6 +148,34 @@ namespace
               "a map with a soldier and a tentacle needs both families");
         check((kLevelFamiliesKnown & (familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyNet))) == 0,
               "the known bit is none of the families'");
+        for (int f = kFamilyCore; f < kFamilyCount; ++f)
+            check((familyBit(static_cast<GameFamily>(f)) & kLevelFamiliesKnown) == 0, "... nor any later family's");
+    }
+
+    /// A family made after the save's list (Opposing Force's) keeps its
+    /// schedules in a block of its own past it, at a place that stays.
+    void testLaterFamilyBlock()
+    {
+        static const AiSchedule first{}, second{};
+        static const AiSchedule *const theirs[] = {&first, &second};
+        int before = 0;
+        aiSchedules(before);
+        aiFamilySchedules[kFamilyOpfor] = theirs;
+        aiFamilyScheduleCount[kFamilyOpfor] = 2;
+        const int id = aiScheduleId(&second);
+        check(id == detail::kAiScheduleBlocksFirst + ((kFamilyOpfor - kFamilyShift) << detail::kAiScheduleBlockShift) + 1,
+              "a later family's schedule has its place in its block");
+        check(aiScheduleById(id) == &second && aiScheduleById(id - 1) == &first, "... and is found there again");
+        check(aiScheduleById(id + 1) == nullptr, "... none past its own");
+        int after = 0;
+        aiSchedules(after);
+        check(after == before, "... and the list itself is the one it was");
+        aiFamilySchedules[kFamilyOpfor] = nullptr;
+        aiFamilyScheduleCount[kFamilyOpfor] = 0;
+        check(aiScheduleById(id) == nullptr && aiScheduleId(&second) < 0, "... none of it once the family is gone");
+        check(aiScheduleById(detail::kAiScheduleBlocksFirst + ((kFamilyCount - kFamilyShift)
+                                                               << detail::kAiScheduleBlockShift)) == nullptr,
+              "a place past the last family's block is nothing");
     }
 } // namespace
 
@@ -158,6 +186,7 @@ int main()
     testFamilyAway(kFamilyMilitary, ActorKind::Grunt, &grunt::slTakeCover);
     testFamilyOfKind();
     testFamiliesOfActors();
+    testLaterFamilyBlock();
     std::printf("test_game_families: %s\n", failures == 0 ? "passed" : "FAILED");
     return failures == 0 ? 0 : 1;
 }

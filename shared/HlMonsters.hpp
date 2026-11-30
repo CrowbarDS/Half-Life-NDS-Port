@@ -7261,6 +7261,8 @@ namespace hldata
 #include "HlPeople.hpp"
 #include "HlXen.hpp"
 #include "HlShift.hpp"
+#include "HlOpfor.hpp"
+#include "HlOpforBoss.hpp"
 
 namespace hldata
 {
@@ -7274,6 +7276,8 @@ namespace hldata
         boss::familyRegister(true);
         military::familyRegister(true);
         shift::familyRegister(true);
+        opfor::familyRegister(true);
+        opforboss::familyRegister(true);
 #endif
     }
 } // namespace hldata

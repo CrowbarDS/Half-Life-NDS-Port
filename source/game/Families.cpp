@@ -33,6 +33,7 @@ namespace hlrt::families
         constexpr std::uint8_t kApart =
 #ifdef HL_FAMILIES_APART
             familyBit(hldata::kFamilyBoss) | familyBit(hldata::kFamilyMilitary) | familyBit(hldata::kFamilyShift) |
+            familyBit(hldata::kFamilyOpfor) | familyBit(hldata::kFamilyOpforBoss) |
 #endif
 #ifdef HL_NET_APART
             familyBit(hldata::kFamilyNet) |
@@ -60,14 +61,16 @@ namespace hlrt::families
     {
         static const char *const kPath[hldata::kFamilyCount] = {nullptr, "nitro:/dsl/boss.dsl",
                                                                 "nitro:/dsl/military.dsl", "nitro:/dsl/net.dsl",
-                                                                "nitro:/dsl/shift.dsl"};
+                                                                "nitro:/dsl/shift.dsl", "nitro:/dsl/opfor.dsl",
+                                                                "nitro:/dsl/opforboss.dsl"};
         return family < hldata::kFamilyCount ? kPath[family] : nullptr;
     }
 
     const char *sentPath(GameFamily family)
     {
         static const char *const kSent[hldata::kFamilyCount] = {nullptr, "nitro:/dlplay/boss.dsl",
-                                                                "nitro:/dlplay/military.dsl", nullptr};
+                                                                "nitro:/dlplay/military.dsl", nullptr, nullptr,
+                                                                nullptr, nullptr};
         return family < hldata::kFamilyCount ? kSent[family] : nullptr;
     }
 
@@ -211,7 +214,8 @@ namespace hlrt::families
             // whose place in the family's own ELF says the rest.)
             if (std::FILE *log = std::fopen(global.dataPath("perf.txt").c_str(), "a"))
             {
-                static const char *const kName[hldata::kFamilyCount] = {"", "boss", "military", "net", "shift"};
+                static const char *const kName[hldata::kFamilyCount] = {"",      "boss",  "military", "net",
+                                                                          "shift", "opfor", "opforboss"};
                 std::fprintf(log, "family: %s %08lx\n", kName[f], static_cast<unsigned long>(reinterpret_cast<std::uintptr_t>(api)));
                 std::fclose(log);
             }

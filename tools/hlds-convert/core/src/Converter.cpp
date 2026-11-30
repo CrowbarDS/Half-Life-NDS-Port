@@ -1238,9 +1238,10 @@ namespace hlds
             }
             record.extra[0] = which;
         }
-        // (Blue Shift's own family: every map of it.)
+        // (Blue Shift's and Opposing Force's own families: every map of each.)
         level.visitorFamilies = static_cast<std::uint8_t>(
-            visitorFamilies | (options_.game == hldata::kGameBlueShift ? hldata::familyBit(hldata::kFamilyShift) : 0));
+            visitorFamilies | (options_.game == hldata::kGameBlueShift ? hldata::familyBit(hldata::kFamilyShift) : 0) |
+            (options_.game == hldata::kGameOpFor ? hldata::familyBit(hldata::kFamilyOpfor) : 0));
 
         // Store color such that it can be properly drawn
         // even if the texture is not loaded yet.

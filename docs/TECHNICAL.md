@@ -1785,6 +1785,9 @@ has the heap for the rest:
 | `boss` | gargantua, baby crab, ichthyosaur, tentacle, big momma, nihilanth | 70 KB | 13 of 125 |
 | `military` | soldiers, assassins, osprey, apache | 60 KB | 37 of 125 |
 | `net` | the match's rules | 36 KB | multiplayer |
+| `shift` | Blue Shift's own | 5 KB | every Blue Shift map |
+| `opfor` | Opposing Force's own (DSi only) | none on a DS | every Opposing Force map |
+| `opforboss` | Opposing Force's great beasts (DSi only) | none on a DS | the maps with one |
 
 Each registers itself with the core when it is loaded (HlAi.hpp's family
 tables of kinds and schedules, HlMonsters.hpp's `FamilyHooks`; the net
@@ -1792,7 +1795,10 @@ family fills `GameFuncs`' `net*` entries), and lets go when it is not. The
 core never names a family's code: `tools/arm9-report.sh --check` fails the
 build if the program has any. Saves are as they were: the save's list of
 schedules keeps its order with the families' entries by (family, index),
-and a save written before the split loads.
+and a save written before the split loads. The families made after that
+list (`shift`, `opfor`, `opforboss`) are not in it: each has a block of
+128 places of its own past it, from 1024, which stays where it is however
+the list grows (`HlAiSave.hpp`).
 
 **Which are loaded.** A map's header says which families its actors need,
 and those of anyone who may follow the player in from a neighbouring map

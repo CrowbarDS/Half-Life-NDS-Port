@@ -116,6 +116,16 @@ namespace hldata
         };
         static_assert(sizeof(kAiScheduleFamily) == sizeof(kAiScheduleCore) / sizeof(kAiScheduleCore[0]));
         inline constexpr int kAiScheduleCount = static_cast<int>(sizeof(kAiScheduleFamily));
+
+        /// The families made after the list (Blue Shift's, Opposing Force's)
+        /// are not in it: each has a block of places of its own past it, at
+        /// a fixed place however the list grows (a save has them), its
+        /// schedules in the order it registers them. The list's codes keep
+        /// the family in two bits, which these would not fit.
+        inline constexpr int kAiScheduleBlocksFirst = 1024;
+        inline constexpr int kAiScheduleBlockShift = 7; ///< 128 places each
+        static_assert(kAiScheduleCount <= kAiScheduleBlocksFirst);
+        static_assert(kAiScheduleBlocksFirst + ((kFamilyCount - kFamilyShift) << kAiScheduleBlockShift) <= 32767);
     } // namespace detail
 
     /// The schedule at a place of the save's list; null if there is none, or
@@ -123,11 +133,25 @@ namespace hldata
     /// readings and writings.)
     [[gnu::noinline]] inline const AiSchedule *aiScheduleAt(int id)
     {
-        if (id < 0 || id >= detail::kAiScheduleCount)
-            return nullptr;
-        if (const AiSchedule *core = detail::kAiScheduleCore[id])
-            return core;
-        const int family = detail::kAiScheduleFamily[id] >> 6, index = detail::kAiScheduleFamily[id] & 63;
+        int family, index;
+        if (id >= detail::kAiScheduleBlocksFirst)
+        {
+            // (A later family's block.)
+            const int block = id - detail::kAiScheduleBlocksFirst;
+            family = kFamilyShift + (block >> detail::kAiScheduleBlockShift);
+            index = block & ((1 << detail::kAiScheduleBlockShift) - 1);
+            if (family >= kFamilyCount)
+                return nullptr;
+        }
+        else
+        {
+            if (id < 0 || id >= detail::kAiScheduleCount)
+                return nullptr;
+            if (const AiSchedule *core = detail::kAiScheduleCore[id])
+                return core;
+            family = detail::kAiScheduleFamily[id] >> 6;
+            index = detail::kAiScheduleFamily[id] & 63;
+        }
         aiFamiliesReady();
         const AiSchedule *const *theirs = aiFamilySchedules[family];
         return theirs != nullptr && index < aiFamilyScheduleCount[family] ? theirs[index] : nullptr;
@@ -143,9 +167,12 @@ namespace hldata
         return resolved;
     }
 
+    /// A schedule's place in the save's list, or in a later family's block;
+    /// -1 for none. (Only a save asks: the blocks are looked through whole.)
     [[gnu::noinline]] inline std::int16_t aiScheduleId(const AiSchedule *schedule)
     {
-        for (int i = 0; i < detail::kAiScheduleCount && schedule != nullptr; ++i)
+        constexpr int kEnd = detail::kAiScheduleBlocksFirst + ((kFamilyCount - kFamilyShift) << detail::kAiScheduleBlockShift);
+        for (int i = 0; i < kEnd && schedule != nullptr; i = i + 1 == detail::kAiScheduleCount ? detail::kAiScheduleBlocksFirst : i + 1)
         {
             if (aiScheduleAt(i) == schedule)
                 return static_cast<std::int16_t>(i);

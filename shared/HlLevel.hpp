@@ -1246,12 +1246,19 @@ namespace hldata
         /// Blue Shift's own (HlShift.hpp): its armour, its warp balls, its
         /// talking props. Every Blue Shift map has it.
         kFamilyShift = 4,
-        kFamilyCount = 5,
+        /// Opposing Force's own (HlOpfor.hpp): its people, Race X, its
+        /// weapons and map rules. Every Opposing Force map has it.
+        kFamilyOpfor = 5,
+        /// ... and its great beasts (HlOpforBoss.hpp): the pit worm, the gene
+        /// worm and the like, with only the maps that have one.
+        kFamilyOpforBoss = 6,
+        kFamilyCount = 7,
     };
     inline constexpr std::uint8_t familyBit(GameFamily f) { return static_cast<std::uint8_t>(1u << f); }
     /// Each family's name: its library's (dsl/<name>.dsl), and its stream's
     /// to a console sent the game (AirStream::Library).
-    inline constexpr const char *kFamilyNames[kFamilyCount] = {"core", "boss", "military", "net", "shift"};
+    inline constexpr const char *kFamilyNames[kFamilyCount] = {"core",   "boss",  "military", "net",
+                                                                "shift", "opfor", "opforboss"};
 
     /// Which family a kind's code is in.
     inline GameFamily familyOfKind(std::uint8_t kind)
