@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <string>
 
@@ -791,6 +792,57 @@ namespace
         run(2500);
         check(at(200, 200) && !g.logic.states[train].running, "... and stops where the route ends");
     }
+
+    /// Opposing Force's props and dead (gearbox beside the game): a prop
+    /// loops the sequence its map names if its model has one by that name,
+    /// and holds still if not; the dead lie in their poses, a grunt with
+    /// his head and no gun.
+    void testOpForProps(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its props were not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"item_generic\"\n\"targetname\" \"stretcher\"\n\"model\" \"models/stretcher.mdl\"\n"
+                   "\"sequencename\" \"null\"\n\"origin\" \"-60 0 0\"\n") +
+            entity("\"classname\" \"item_generic\"\n\"targetname\" \"egg\"\n\"model\" \"models/egg.mdl\"\n"
+                   "\"sequencename\" \"null\"\n\"origin\" \"0 60 0\"\n") +
+            entity("\"classname\" \"item_generic\"\n\"targetname\" \"box\"\n\"model\" \"models/tool_box.mdl\"\n"
+                   "\"sequencename\" \"idle\"\n\"origin\" \"0 -60 0\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally_dead\"\n\"targetname\" \"grunt\"\n\"pose\" \"1\"\n"
+                   "\"head\" \"3\"\n\"weapons\" \"0\"\n\"origin\" \"60 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of Opposing Force's props cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        auto actor = [&](const char *name) -> const ActorState *
+        {
+            const std::uint32_t hash = nameHash(name);
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const std::uint16_t id = g.actors.states[i].name;
+                if (g.actors.states[i].active && id != 0 && id < g.view.nameCount && g.view.nameHashes[id] == hash)
+                    return &g.actors.states[i];
+            }
+            return nullptr;
+        };
+        const ActorState *stretcher = actor("stretcher"), *egg = actor("egg"), *box = actor("box"), *grunt = actor("grunt");
+        check(stretcher != nullptr && egg != nullptr && box != nullptr && grunt != nullptr, "... each of them there");
+        if (stretcher == nullptr || egg == nullptr || box == nullptr || grunt == nullptr)
+            return;
+        check(stretcher->kind == static_cast<std::uint8_t>(ActorKind::Cycler) && !stretcher->frozen,
+              "a stretcher plays its sequence called null, which its model has");
+        check(egg->kind == static_cast<std::uint8_t>(ActorKind::Cycler) && egg->frozen,
+              "... an egg's null its model has not got: it holds still");
+        check(box->kind == static_cast<std::uint8_t>(ActorKind::Cycler) && !box->frozen, "... a tool box plays its idle");
+        check(grunt->kind == static_cast<std::uint8_t>(ActorKind::Pose) && grunt->body == 3 + 3 * 32,
+              "a dead grunt of the player's side lies with his head and no gun");
+    }
 } // namespace
 
 int main()
@@ -808,6 +860,7 @@ int main()
         testCameraOnMonster(valve);
         testWithTheGame(valve);
         testSpriteTrain(valve);
+        testOpForProps(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

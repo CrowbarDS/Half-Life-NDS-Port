@@ -66,6 +66,10 @@ namespace hlds
             static const char *const kClasses[] = {
                 "worldspawn", "info_player_start", "info_player_deathmatch", "light", "light_spot", "light_environment",
                 "func_wall", "func_illusionary", "func_ladder", "func_monsterclip", "infodecal", "info_null",
+                // Opposing Force's dead and props (actorOf).
+                "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",
+                "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
+                "monster_skeleton_dead", "item_generic",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -305,6 +309,44 @@ namespace hlds
                 return true;
             }
         }
+        /// Opposing Force's dead (their classes' m_szPoses: the map's "pose"
+        /// picks one), and whose model each lies in.
+        struct OpForPose
+        {
+            const char *cls;
+            const char *model;
+            const char *poses[9];
+            int count;
+        };
+        inline const OpForPose *opForPose(const std::string &cls)
+        {
+            static const OpForPose kPoses[] = {
+                {"monster_human_grunt_ally_dead", "models/hgrunt_opfor.mdl",
+                 {"deadstomach", "deadside", "deadsitting", "dead_on_back", "hgrunt_dead_stomach", "dead_headcrabed",
+                  "dead_canyon"},
+                 7},
+                {"monster_otis_dead", "models/otis.mdl",
+                 {"lying_on_back", "lying_on_side", "lying_on_stomach", "stuffed_in_vent", "dead_sitting"},
+                 5},
+                {"monster_cleansuit_scientist_dead", "models/cleansuit_scientist.mdl",
+                 {"lying_on_back", "lying_on_stomach", "dead_sitting", "dead_hang", "dead_table1", "dead_table2",
+                  "dead_table3", "scientist_deadpose1", "dead_against_wall"},
+                 9},
+                {"monster_zombie_soldier_dead", "models/zombie_soldier.mdl", {"dead_on_back", "dead_on_stomach"}, 2},
+                {"monster_alien_slave_dead", "models/islave.mdl", {"dead_on_stomach"}, 1},
+                {"monster_houndeye_dead", "models/houndeye_dead.mdl", {"dead"}, 1},
+                {"monster_skeleton_dead", "models/skeleton.mdl",
+                 {"s_onback", "s_sitting", "dead_against_wall", "dead_stomach"},
+                 4},
+            };
+            for (const OpForPose &pose : kPoses)
+            {
+                if (cls == pose.cls)
+                    return &pose;
+            }
+            return nullptr;
+        }
+
 
         ActorInfo actorOf(const Entity &entity)
         {
@@ -605,6 +647,37 @@ namespace hlds
                 const char *clip = kPoses[std::clamp(pose, 0, 2)];
                 info = {true, ActorKind::Pose, "models/barney.mdl", {clip}, clip};
                 info.solid = false;
+            }
+            else if (opForPose(cls) != nullptr)
+            {
+                // Opposing Force's dead, each in the pose its map says.
+                const OpForPose &dead = *opForPose(cls);
+                const char *clip = dead.poses[std::clamp(pose, 0, dead.count - 1)];
+                info = {true, ActorKind::Pose, dead.model, {clip}, clip};
+                info.solid = false;
+            }
+            else if (cls == "item_generic" && !entity.value("model").empty())
+            {
+                // Opposing Force's props (CItemGeneric): a model that plays
+                // the sequence its map names over and over -- or, with none,
+                // or one its model has not got (an egg's "null"; a
+                // stretcher's is a sequence of its own), holds still
+                // (HlActors' unknownClip); in nobody's way, hurt by nothing.
+                const std::string sequence = lowered(entity.value("sequencename"));
+                info.is = true;
+                info.file = lowered(entity.value("model"));
+                info.solid = false;
+                info.firstSequence = true;
+                if (sequence.empty())
+                {
+                    info.kind = ActorKind::Pose;
+                }
+                else
+                {
+                    info.kind = ActorKind::Cycler;
+                    info.clips = {sequence};
+                    info.startClip = sequence;
+                }
             }
             else if (cls.rfind("xen_", 0) == 0)
             {
@@ -4286,6 +4359,22 @@ namespace hlds
             else if (actorClass == "monster_hevsuit_dead")
             {
                 actor.body = 0; // (the suit's model has the one body)
+            }
+            else if (actorClass == "monster_human_grunt_ally_dead")
+            {
+                // Its head (the map's "head", 0..7), its torso and gun by
+                // hgrunt_opfor.mdl's groups: heads 1 each, torsos 8, guns 32.
+                // With no weapons (all of the game's maps): no gun ("blank",
+                // the fourth) and the plain torso.
+                const int head = std::clamp(static_cast<int>(numberKey(entity, "head")), 0, 7);
+                actor.body = static_cast<std::uint8_t>(head + 3 * 32);
+            }
+            else if (actorClass == "monster_cleansuit_scientist_dead")
+            {
+                // (Its head by "body", as a scientist's; Luther's darker.)
+                actor.body = static_cast<std::uint8_t>(actor.body % 4);
+                if (actor.body == 2)
+                    actor.item |= 1u << kActorSkinShift;
             }
             else if (info.kind == ActorKind::Tripmine)
             {

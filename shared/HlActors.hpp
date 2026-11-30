@@ -1290,9 +1290,13 @@ namespace hldata
         }
 
         const ModelView *model = actorModel(a, actor);
+        // (A clip named that the model has not got: Opposing Force's
+        // item_generic then holds its first, as the game's does.)
+        bool unknownClip = false;
         if (model != nullptr && model->header->clipCount != 0)
         {
             int clip = record.clip != 0 ? model->findClip(record.clip) : 0;
+            unknownClip = clip < 0;
             // (A monster_generic stands about as the game's does, in its
             // ACT_IDLE, if its model has one: not in its first sequence --
             // the hologram's is a walk.)
@@ -1312,7 +1316,7 @@ namespace hldata
         actorRest(actor);
         // A cycler runs its sequence; furniture and poses hold theirs.
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Cycler))
-            actor.frozen = false;
+            actor.frozen = unknownClip;
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Xen) && model != nullptr)
             xenStart(actor, *model, index);
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Item))
