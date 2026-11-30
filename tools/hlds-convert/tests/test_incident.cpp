@@ -1171,11 +1171,23 @@ namespace
                         break;
                     }
                 }
+                // (The one on the counter the player sees: a monster_generic
+                // named "pistol", shown by drop_gun.)
+                const int propName = nameOf(g, "pistol");
+                int prop = -1;
+                for (int i = 0; i < g.actors.count && prop < 0; ++i)
+                    prop = propName != 0 && g.actors.states[i].name == propName ? i : -1;
+                check(prop >= 0 && g.actors.states[prop].active, "... and the pistol shown on the counter is there");
                 for (int k = 0; k < 3; ++k)
                     g.player.origin[k] = best[k];
                 g.player.ducked = false;
                 itemsTouch(g.logic, g.player);
                 const bool taken = !g.actors.states[pistol].active;
+                // Taken, it takes away the one shown (its killtarget).
+                for (int n = 0; n < 3; ++n)
+                    g.frame();
+                check(prop >= 0 && !g.actors.states[prop].active,
+                      "... and, taken, the one shown on the counter goes (killtarget)");
                 std::printf("test_incident: ba_security2's pistol at %d %d %d; nearest a player stands: %d across (at "
                             "%d %d %d); %s\n",
                             fxToInt(gun.pos[0]), fxToInt(gun.pos[1]), fxToInt(gun.pos[2]), bestReach, fxToInt(best[0]),

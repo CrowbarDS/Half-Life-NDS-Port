@@ -3991,7 +3991,14 @@ namespace hlds
                     actor.item |= (static_cast<std::uint32_t>(line + 1) << kItemSuitLineShift) |
                                   (shortLogon ? kItemSuitShort : 0u);
             }
-            if (info.item != ItemKind::None && !entity.value("target").empty())
+            // (A weapon, as the game's CBasePlayerItem is a CBaseDelay, also
+            // takes away its "killtarget" as it is taken, after its "delay":
+            // ba_security2's pistol on the armoury counter, a monster_generic
+            // the one lying under it removes. An item or ammunition fires its
+            // target alone, at once.)
+            const bool delayed = itemIsWeapon(info.item);
+            if (info.item != ItemKind::None &&
+                (!entity.value("target").empty() || (delayed && !entity.value("killtarget").empty())))
             {
                 // What it fires when taken goes through a relay of its own:
                 // then a multisource it targets counts it among its inputs
@@ -4003,6 +4010,11 @@ namespace hlds
                 relay.brush = kNoBrush;
                 relay.name = nameId("\x01item" + std::to_string(e));
                 relay.target = nameId(entity.value("target"));
+                if (delayed)
+                {
+                    relay.killTarget = nameId(entity.value("killtarget"));
+                    relay.delayMs = static_cast<std::uint32_t>(std::max(0, millis(numberKey(entity, "delay"))));
+                }
                 out.records.push_back(relay);
                 heard.push_back(LogicSound{kNoSound, kNoSound, kNoSound, kNoSound, kNoSound, kNoSound});
                 managerOutputs.emplace_back();
