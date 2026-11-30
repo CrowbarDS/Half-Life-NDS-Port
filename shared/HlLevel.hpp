@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 84;
+    inline constexpr std::uint16_t kLevelVersion = 85;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -140,8 +140,10 @@ namespace hldata
     /// 81: a breakable's material shares extra[1] with the model of its
     /// pieces (breakGibRef), which a build before takes for its material.
     /// 83: the people's talk table says first how many voices it has
-    /// (Opposing Force's), which a build before takes for its heading.)
-    inline constexpr std::uint16_t kLevelMinReader = 83;
+    /// (Opposing Force's), which a build before takes for its heading.
+    /// 85: one common sound more (CommonSound::EagleShot), which a build
+    /// before takes for the map's first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 85;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1223,8 +1225,21 @@ namespace hldata
         /// in the top 16.
         Xen,
         Rat, ///< the hazard course's: stands about, looks round, dies (monster_rat)
+        // Opposing Force's (their families': HlOpfor.hpp).
+        Otis, ///< a guard of Black Mesa's with a Desert Eagle (monster_otis): Barney's ways
         Count
     };
+    /// Whether `kind` is Otis: never in the Download Play child, whose
+    /// matches are Half-Life's (its tests for him fold away there).
+    inline constexpr bool isOtis(std::uint8_t kind)
+    {
+#ifdef HLDS_CHILD
+        (void)kind;
+        return false;
+#else
+        return kind == static_cast<std::uint8_t>(ActorKind::Otis);
+#endif
+    }
 
     /// Which plant of Xen an ActorKind::Xen is (the low 8 bits of its
     /// ActorRecord::item).
@@ -1289,6 +1304,8 @@ namespace hldata
         case ActorKind::Assassin:
         case ActorKind::Apache:
             return kFamilyMilitary;
+        case ActorKind::Otis:
+            return kFamilyOpfor;
         default:
             return kFamilyCore;
         }
@@ -1334,6 +1351,9 @@ namespace hldata
         case ActorKind::Grunt:
         case ActorKind::Scientist:
         case ActorKind::Guard:
+#ifndef HLDS_CHILD
+        case ActorKind::Otis:
+#endif
         case ActorKind::Sitter:
         case ActorKind::Gman:
         case ActorKind::Generic:

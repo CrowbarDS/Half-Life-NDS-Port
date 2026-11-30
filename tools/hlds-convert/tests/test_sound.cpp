@@ -396,7 +396,11 @@ namespace
         double worst = 0;
         for (int c = 0; c < static_cast<int>(CommonSound::Count); ++c)
         {
-            const fs::path path = fs::path(dir) / "sound" / commonSoundPath(static_cast<CommonSound>(c));
+            // (An expansion's own -- Otis's Desert Eagle -- in its folder
+            // beside the game's.)
+            fs::path path = fs::path(dir) / "sound" / commonSoundPath(static_cast<CommonSound>(c));
+            if (c >= static_cast<int>(CommonSound::EagleShot))
+                path = fs::path(dir) / ".." / "gearbox" / "sound" / commonSoundPath(static_cast<CommonSound>(c));
             WavData wav;
             std::string error;
             if (!readWav(path, wav, error))

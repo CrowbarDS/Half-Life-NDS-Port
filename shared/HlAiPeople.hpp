@@ -675,7 +675,9 @@ namespace hldata
         }
 
         /// BarneyFirePistol: a round at his enemy, two degrees loose.
-        inline void firePistol(AiCtx &c)
+        /// (Otis's Desert Eagle, HlOpfor.hpp: its damage and sound for
+        /// the pistol's.)
+        inline void firePistol(AiCtx &c, int damage, CommonSound shot)
         {
             const fx gun[3] = {c.me.pos[0], c.me.pos[1], c.me.pos[2] + fxFromInt(55)};
             fx dir[3];
@@ -712,8 +714,8 @@ namespace hldata
             else
             {
                 if (hit >= 0)
-                    bleed(c.w, hit, end, aim, group == kHitHead ? skillOf(c.w).monster9mmBullet * 3 : skillOf(c.w).monster9mmBullet);
-                aiDamageTarget(c, hit, skillOf(c.w).monster9mmBullet, kDmgBullet | kDmgNeverGib, static_cast<std::uint8_t>(group)); // (BULLET_MONSTER_9MM)
+                    bleed(c.w, hit, end, aim, group == kHitHead ? damage * 3 : damage);
+                aiDamageTarget(c, hit, damage, kDmgBullet | kDmgNeverGib, static_cast<std::uint8_t>(group)); // (BULLET_MONSTER_9MM)
             }
             // The flash at his gun's muzzle, where his hand has it (the
             // clip's 5001 event: attachment 0); the round left from his
@@ -724,7 +726,7 @@ namespace hldata
             int shift = aiRandomLong(c.a, 0, 20);
             shift = shift > 10 ? 0 : shift - 5;
             if (c.w.heard != nullptr)
-                c.w.heard->add(CommonSound::GuardShot, c.me.pos, 127, kAttnNorm, 100 + shift);
+                c.w.heard->add(shot, c.me.pos, 127, kAttnNorm, 100 + shift);
             aiSound(c.a, kSoundCombat, c.me.pos, 384, 300);
         }
 
@@ -732,7 +734,7 @@ namespace hldata
         {
             switch (event)
             {
-            case kAeShoot: firePistol(c); break;
+            case kAeShoot: firePistol(c, skillOf(c.w).monster9mmBullet, CommonSound::GuardShot); break;
             case kAeDraw:
                 c.me.body = kBodyDrawn;
                 c.me.gun = 2;

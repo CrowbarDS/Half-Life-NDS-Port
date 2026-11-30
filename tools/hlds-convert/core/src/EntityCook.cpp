@@ -69,7 +69,7 @@ namespace hlds
                 // Opposing Force's dead and props (actorOf).
                 "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
-                "monster_skeleton_dead", "item_generic",
+                "monster_skeleton_dead", "item_generic", "monster_otis",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -276,7 +276,7 @@ namespace hlds
         bool isPersonKind(ActorKind kind)
         {
             return kind == ActorKind::Scientist || kind == ActorKind::Guard || kind == ActorKind::Sitter ||
-                   kind == ActorKind::Gman || kind == ActorKind::Generic;
+                   kind == ActorKind::Gman || kind == ActorKind::Generic || kind == ActorKind::Otis;
         }
 
         /// The most places a monstermaker keeps for what it makes (the
@@ -621,6 +621,15 @@ namespace hlds
                          "barnaclecrunch", "barnaclechew"},
                         "idle1"};
             }
+            else if (cls == "monster_otis")
+            {
+                // (Barney's clips: otis.mdl has them all.)
+                info = {true, ActorKind::Otis, "models/otis.mdl",
+                        {"idle1", "walk", "run", "diesimple", "diecrump", "dieforward", "diebackward", "diegutshot",
+                         "shootgun", "shootgun2", "draw", "disarm", "smlflinch", "barnaclehit", "barnaclepull",
+                         "barnaclecrunch", "barnaclechew"},
+                        "idle1"};
+            }
             else if (cls == "monster_gman")
             {
                 info = {true, ActorKind::Gman, "models/gman.mdl", {"idle01", "walk"}, "idle01"};
@@ -782,6 +791,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::Scientist);
             if (cls == "monster_barney")
                 return static_cast<int>(ActorKind::Guard);
+            if (cls == "monster_otis")
+                return static_cast<int>(ActorKind::Otis);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -1188,7 +1199,7 @@ namespace hlds
             const ActorInfo info = actorOf(entity);
             if (info.is && (info.kind == ActorKind::Grunt || info.kind == ActorKind::Scientist ||
                             info.kind == ActorKind::Guard || info.kind == ActorKind::Sitter ||
-                            info.kind == ActorKind::Assassin))
+                            info.kind == ActorKind::Assassin || info.kind == ActorKind::Otis))
                 people = true;
             else if (info.is && (info.kind == ActorKind::Headcrab || info.kind == ActorKind::BabyCrab ||
                                  info.kind == ActorKind::Zombie ||
@@ -1369,7 +1380,8 @@ namespace hlds
             // The same test the DS makes when the player crosses
             // (kVisitorRange) -- but one of the people may be following the
             // player, from anywhere in that map, named or not.
-            const bool follower = info.kind == ActorKind::Scientist || info.kind == ActorKind::Guard;
+            const bool follower =
+                info.kind == ActorKind::Scientist || info.kind == ActorKind::Guard || info.kind == ActorKind::Otis;
             if (!info.is || (!follower && (name.empty() || std::fabs(origin[0] - mark[0]) > 2048 ||
                                            std::fabs(origin[1] - mark[1]) > 2048 ||
                                            std::fabs(origin[2] - mark[2]) > 2048)))
@@ -4344,6 +4356,17 @@ namespace hlds
                 // (Luther's head is darker: the model's second skin.)
                 if (info.kind == ActorKind::Scientist && actor.body % 4 == 2)
                     actor.item |= 1u << kActorSkinShift;
+                // Otis: his head (the map's "head", -1 any: one picked, the
+                // same every cook) 3 a step, his gun ("bodystate": 0
+                // holstered, 1 drawn, 2 a donut; -1 holstered or drawn) 1.
+                if (info.kind == ActorKind::Otis)
+                {
+                    int head = static_cast<int>(numberKey(entity, "head", -1));
+                    int gun = static_cast<int>(numberKey(entity, "bodystate", -1));
+                    head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
+                    gun = gun < 0 ? static_cast<int>((e / 2) % 2) : std::clamp(gun, 0, 2);
+                    actor.body = static_cast<std::uint8_t>(head * 3 + gun);
+                }
             }
             else if (info.kind == ActorKind::Sitter && actor.body % 4 == 2)
             {
@@ -4862,6 +4885,13 @@ namespace hlds
             {
                 use(CommonSound::GuardPain, CommonSound::GuardDie);
                 use(CommonSound::GuardPain2, CommonSound::GuardShot);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Otis))
+            {
+                // (Barney's pain and death; his own gun.)
+                use(CommonSound::GuardPain, CommonSound::GuardDie);
+                use(CommonSound::GuardPain2, CommonSound::GuardDie3);
+                use(CommonSound::EagleShot, CommonSound::EagleShot);
             }
             if (actor.kind == static_cast<std::uint8_t>(ActorKind::Headcrab) ||
                 actor.kind == static_cast<std::uint8_t>(ActorKind::BabyCrab))

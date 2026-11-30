@@ -266,7 +266,8 @@ namespace hldata
                 // (One of the people who follows the player comes, name or
                 // none; anyone else by name.)
                 const bool person = (actor.kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
-                                     actor.kind == static_cast<std::uint8_t>(ActorKind::Guard)) &&
+                                     actor.kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
+                                     isOtis(actor.kind)) &&
                                     actor.ai < 5;
                 const bool follows = person && actor.ai == 1 && actor.script < 0;
                 // (Never one dead or dying: on the other side it would be

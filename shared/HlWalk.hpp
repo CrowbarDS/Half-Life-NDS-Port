@@ -1082,6 +1082,9 @@ namespace hldata
         {
         case ActorKind::Scientist:
         case ActorKind::Guard:
+#ifndef HLDS_CHILD
+        case ActorKind::Otis:
+#endif
         case ActorKind::Grunt:
         case ActorKind::Zombie:
         case ActorKind::Slave:

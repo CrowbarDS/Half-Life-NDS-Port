@@ -81,6 +81,9 @@ namespace hldata
         case ActorKind::Sitter:
             return kClassHumanPassive;
         case ActorKind::Guard:
+#ifndef HLDS_CHILD
+        case ActorKind::Otis:
+#endif
         case ActorKind::Generic: // (monster_generic: the game's PLAYER_ALLY)
             return kClassPlayerAlly;
         case ActorKind::Headcrab:

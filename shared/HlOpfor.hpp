@@ -169,6 +169,95 @@ namespace hldata::opfor
             spriteTrainNext(w, player, index);
         }
 
+    } // namespace detail
+
+    // ================================================================ Otis
+
+    /// Otis (monster_otis): a guard of Black Mesa's -- Barney's ways (his
+    /// schedules, his following, his talk: barney:: and talk::, core) in
+    /// otis.mdl, with a Desert Eagle (the game's BULLET_MONSTER_357: the
+    /// player's eagle's damage, sk_plr_eagle) and no helmet, in his own
+    /// voice (kVoiceOtis). His body: the gun group 1 a step (0 holstered, 1
+    /// drawn, 2 a donut), his head 3 (two heads).
+    namespace otis
+    {
+        inline void gunTo(AiCtx &c, int gun)
+        {
+            c.me.body = static_cast<std::uint8_t>((c.me.body >= 3 ? 3 : 0) + gun);
+        }
+        inline int gunOf(const AiCtx &c) { return c.me.body - (c.me.body >= 3 ? 3 : 0); }
+
+        inline void animEvent(AiCtx &c, int event)
+        {
+            switch (event)
+            {
+            case barney::kAeShoot:
+                barney::firePistol(c, skillOpfor(skillLevelOf(c.w)).plrEagle, CommonSound::EagleShot);
+                break;
+            case barney::kAeDraw:
+                gunTo(c, 1);
+                c.me.gun = 2;
+                break;
+            case barney::kAeHolster:
+                gunTo(c, 0);
+                c.me.gun = 0;
+                break;
+            default: break;
+            }
+        }
+
+        /// TraceAttack: a vest takes half of a bullet, a cut or a blast --
+        /// and there is no helmet: the head takes all.
+        inline void hit(AiDamage &d)
+        {
+            if ((d.group == 2 || d.group == kHitStomach) && (d.type & (kDmgBullet | kDmgSlash | kDmgBlast)))
+                d.amount /= 2;
+            else if (d.group == 10)
+                d.group = kHitHead;
+        }
+        inline bool traceAttack(AiCtx &, AiDamage &d)
+        {
+            hit(d);
+            return true;
+        }
+
+        /// Killed: his gun back in its holster (the game drops a
+        /// weapon_eagle, which is still to come).
+        inline bool killed(AiCtx &c)
+        {
+            if (gunOf(c) == 1)
+                gunTo(c, 0);
+            talk::killed(c);
+            return false;
+        }
+
+        inline void started(AiCtx &c)
+        {
+            c.m.talk.voicePitch = 100;
+            // (His gun as a save left it.)
+            if (gunOf(c) == 1)
+                c.me.gun = 2;
+            talk::started(c);
+        }
+
+        inline const AiKind &kind()
+        {
+            static const AiKind k = []
+            {
+                AiKind k = barney::kind();
+                k.kind = static_cast<std::uint8_t>(ActorKind::Otis);
+                k.animEvent = animEvent;
+                k.traceAttack = traceAttack;
+                k.killed = killed;
+                k.started = started;
+                return k;
+            }();
+            return k;
+        }
+    } // namespace otis
+
+    namespace detail
+    {
         // ------------------------------------------------------- the hooks
 
         // (What was set before: a build with every family linked in -- the
@@ -195,6 +284,7 @@ namespace hldata::opfor
     /// before back).
     inline void familyRegister(bool on)
     {
+        aiFamilyKind[static_cast<int>(ActorKind::Otis)] = on ? &otis::kind : nullptr;
         if (on && expansionHooks.logicUse != &detail::logicUseHook)
         {
             detail::before = expansionHooks;

@@ -391,6 +391,8 @@ namespace hldata
         BustConcrete1,
         BustConcrete2,
         BustCeiling,
+        // ... and Otis's Desert Eagle (from version 85: kCommonSoundsBefore85).
+        EagleShot,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -469,6 +471,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore55 = static_cast<std::uint16_t>(CommonSound::AirTank);
     inline constexpr std::uint16_t kCommonSoundsBefore73 = static_cast<std::uint16_t>(CommonSound::Ricochet3);
     inline constexpr std::uint16_t kCommonSoundsBefore74 = static_cast<std::uint16_t>(CommonSound::DebrisMetal1);
+    inline constexpr std::uint16_t kCommonSoundsBefore85 = static_cast<std::uint16_t>(CommonSound::EagleShot);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -485,6 +488,7 @@ namespace hldata
                : version < 55 ? kCommonSoundsBefore55
                : version < 73 ? kCommonSoundsBefore73
                : version < 74 ? kCommonSoundsBefore74
+               : version < 85 ? kCommonSoundsBefore85
                               : static_cast<std::uint16_t>(CommonSound::Count);
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
@@ -630,7 +634,8 @@ namespace hldata
             "debris/bustglass2.wav",    "debris/bustcrate1.wav",   "debris/bustcrate2.wav",
             "debris/bustmetal1.wav",    "debris/bustmetal2.wav",   "debris/bustflesh1.wav",
             "debris/bustflesh2.wav",    "debris/bustconcrete1.wav", "debris/bustconcrete2.wav",
-            "debris/bustceiling.wav"};
+            "debris/bustceiling.wav",
+            "weapons/desert_eagle_fire.wav"};
         static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == static_cast<std::size_t>(CommonSound::Count));
         return kPaths[static_cast<int>(sound)];
     }

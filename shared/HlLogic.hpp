@@ -4234,6 +4234,7 @@ namespace hldata
                 if (!actor.active || (actor.script >= 0 && actor.script != index) ||
                     ((actor.kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
                       actor.kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
+                      isOtis(actor.kind) ||
                       actor.kind == static_cast<std::uint8_t>(ActorKind::Sitter)) &&
                      actor.ai >= 5))
                     continue;
@@ -4274,6 +4275,7 @@ namespace hldata
                 const ActorState &actor = w.actors->states[i];
                 const bool person = actor.kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
                                     actor.kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
+                                    isOtis(actor.kind) ||
                                     actor.kind == static_cast<std::uint8_t>(ActorKind::Sitter);
                 if (!actor.active || (person && actor.ai >= 5))
                     continue;

@@ -90,7 +90,7 @@ namespace hldata
     {
         return kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
                kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
-               kind == static_cast<std::uint8_t>(ActorKind::Sitter);
+               kind == static_cast<std::uint8_t>(ActorKind::Sitter) || isOtis(kind);
     }
     /// The military's machines (HlMilitary.hpp): they fight, and do not
     /// bleed.
@@ -121,7 +121,9 @@ namespace hldata
     /// middle difficulty).
     inline int personHealth(std::uint8_t kind)
     {
-        return kind == static_cast<std::uint8_t>(ActorKind::Guard) ? 35 : 20;
+        return kind == static_cast<std::uint8_t>(ActorKind::Guard) || isOtis(kind)
+                   ? 35
+                   : 20;
     }
     /// How much health a monster of `kind` is made with, at the game's
     /// difficulty (its Spawn's gSkillData.*Health); `fallback` for a kind
@@ -148,6 +150,10 @@ namespace hldata
         case ActorKind::Snark:       return s.snarkHealth;
         case ActorKind::Scientist:   return s.scientistHealth;
         case ActorKind::Guard:       return s.barneyHealth;
+#ifndef HLDS_CHILD
+        // (Otis's sk_otis_health is 35 at every level: a guard's.)
+        case ActorKind::Otis:        return s.barneyHealth;
+#endif
         case ActorKind::BigMomma:    return 150 * s.bigmommaHealthFactorTenths / 10;
         case ActorKind::Miniturret:  return s.miniturretHealth;
         case ActorKind::Sentry:      return s.sentryHealth;

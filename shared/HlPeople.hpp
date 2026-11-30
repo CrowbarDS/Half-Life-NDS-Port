@@ -33,7 +33,8 @@ namespace hldata
             const ActorState &actor = a.states[i];
             if (!actor.active || actor.ai >= kAiDying ||
                 (actor.kind != static_cast<std::uint8_t>(ActorKind::Scientist) &&
-                 actor.kind != static_cast<std::uint8_t>(ActorKind::Guard)))
+                 actor.kind != static_cast<std::uint8_t>(ActorKind::Guard) &&
+                 !isOtis(actor.kind)))
                 continue;
             fx lo[3], hi[3];
             targetBox(actor, lo, hi);

@@ -168,11 +168,14 @@ namespace hldata
         {
             return kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
                    kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
+                   isOtis(kind) ||
                    kind == static_cast<std::uint8_t>(ActorKind::Sitter);
         }
         inline int voiceOf(std::uint8_t kind)
         {
-            return kind == static_cast<std::uint8_t>(ActorKind::Guard) ? kVoiceBarney : kVoiceScientist;
+            return kind == static_cast<std::uint8_t>(ActorKind::Guard)  ? kVoiceBarney
+                   : isOtis(kind)                                      ? kVoiceOtis
+                                                                       : kVoiceScientist;
         }
         inline bool preDisaster(const AiCtx &c)
         {

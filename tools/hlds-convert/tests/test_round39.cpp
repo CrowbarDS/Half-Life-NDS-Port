@@ -814,7 +814,9 @@ namespace
             entity("\"classname\" \"item_generic\"\n\"targetname\" \"box\"\n\"model\" \"models/tool_box.mdl\"\n"
                    "\"sequencename\" \"idle\"\n\"origin\" \"0 -60 0\"\n") +
             entity("\"classname\" \"monster_human_grunt_ally_dead\"\n\"targetname\" \"grunt\"\n\"pose\" \"1\"\n"
-                   "\"head\" \"3\"\n\"weapons\" \"0\"\n\"origin\" \"60 0 0\"\n");
+                   "\"head\" \"3\"\n\"weapons\" \"0\"\n\"origin\" \"60 0 0\"\n") +
+            entity("\"classname\" \"monster_otis\"\n\"targetname\" \"otis\"\n\"head\" \"1\"\n\"bodystate\" \"1\"\n"
+                   "\"origin\" \"-60 -60 0\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of Opposing Force's props cooks");
         if (!game->ok)
@@ -842,6 +844,28 @@ namespace
         check(box->kind == static_cast<std::uint8_t>(ActorKind::Cycler) && !box->frozen, "... a tool box plays its idle");
         check(grunt->kind == static_cast<std::uint8_t>(ActorKind::Pose) && grunt->body == 3 + 3 * 32,
               "a dead grunt of the player's side lies with his head and no gun");
+        const ActorState *otis = actor("otis");
+        check(otis != nullptr && otis->kind == static_cast<std::uint8_t>(ActorKind::Otis) && otis->body == 1 * 3 + 1,
+              "Otis is himself: his second head, his gun drawn");
+        const AiKind *kind = aiKindOf(static_cast<std::uint8_t>(ActorKind::Otis));
+        check(kind != nullptr && kind->kind == static_cast<std::uint8_t>(ActorKind::Otis) &&
+                  talk::isTalker(static_cast<std::uint8_t>(ActorKind::Otis)) &&
+                  talk::voiceOf(static_cast<std::uint8_t>(ActorKind::Otis)) == kVoiceOtis,
+              "... thinking as a guard does, with a voice of his own");
+        if (kind != nullptr && otis != nullptr)
+        {
+            // (No helmet: a blow to the head is the head's, all of it.)
+            AiDamage head{};
+            head.group = 10;
+            head.amount = 30;
+            head.type = kDmgBullet;
+            AiDamage chest = head;
+            chest.group = 2;
+            hldata::opfor::otis::hit(head);
+            hldata::opfor::otis::hit(chest);
+            check(head.group == kHitHead && head.amount == 30 && chest.amount == 15,
+                  "... no helmet to take a bullet to the head; his vest half of one to the chest");
+        }
     }
 } // namespace
 
