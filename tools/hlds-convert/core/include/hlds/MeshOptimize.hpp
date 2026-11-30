@@ -120,7 +120,12 @@ namespace hlds
     /// Step 3's grouping: lists of indices into `faces`, each one surface.
     std::vector<std::vector<int>> groupFaces(const std::vector<MeshFace> &faces);
 
-    /// Step 3's strips: the command run for one group.
+    class DrawnMeasure;
+
+    /// Step 3's strips: the command run for one group. With `light` (the
+    /// lightmap of the group's faces: DrawnLight.hpp), each face is cut
+    /// where its light is drawn nearest the lightmap.
     BuiltSurface buildGroupSurface(const std::vector<const MeshFace *> &group, TextureSize cooked,
-                                   std::uint32_t sourceWidth, std::uint32_t sourceHeight);
+                                   std::uint32_t sourceWidth, std::uint32_t sourceHeight,
+                                   const DrawnMeasure *light = nullptr);
 } // namespace hlds

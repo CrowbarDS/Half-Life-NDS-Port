@@ -45,9 +45,10 @@ Milestone 11, "levels of detail".
   the texture's axes; 32 or 64 where the light is smooth enough -- each
   point inside lit as the lightmap has it there, each point on a face's
   outline as the face's own corners have it, so the overlay ends without
-  a step. A square is a quad, which the hardware blends from corner to
-  corner as the game blends its lightmap between samples: no triangle's
-  crease. It is drawn solid where its surface is, as if it were the
+  a step. A square is a quad, which blends as the game blends its
+  lightmap between samples only while two of its sides lie level on the
+  screen (below); small squares keep the crease that leaves small. It is
+  drawn solid where its surface is, as if it were the
   surface, and the surface itself is drawn under it pushed an eighth of
   the way farther from the eye (by scaling the view before the projection:
   every vertex along its own line of sight, nothing moved on the screen),
@@ -75,6 +76,17 @@ Milestone 11, "levels of detail".
   Neighbouring faces share vertices in
   quad strips, and faces are merged only where that provably changes nothing
   on screen (about 12% fewer vertices over the campaign).
+  The hardware does not draw a quad as two triangles, nor blend it from
+  corner to corner: it walks the polygon's left and right sides down the
+  screen and blends along each line between them. A triangle, or a quad
+  whose four colours lie on one plane, comes out the same from any view;
+  any other quad blends evenly only while two of its sides lie level on
+  the screen, and seen as a diamond it is two triangles cut on its level
+  diagonal: the crease turns as the view turns. So where a face is cut
+  into quads and a triangle is chosen by its light: of the cuts fit to
+  send, the one whose pieces, filled that way from eight directions, come
+  nearest its lightmap (`DrawnLight`; c1a0 10.8 to 9.7 of 255, c2a5 8.9
+  to 8.0, ba_tram1 6.0 to 5.6, with no polygon more).
 - World textures in the DS's 4x4 compressed format; textures with holes
   (grates, fences) in A3I5, with soft edges. Both are sized per map to fit the
   texture and palette banks. Unless cooked with `--no-stream-textures`,

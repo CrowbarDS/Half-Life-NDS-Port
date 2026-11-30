@@ -1,4 +1,5 @@
 #include "hlds/MeshOptimize.hpp"
+#include "hlds/DrawnLight.hpp"
 
 #include <algorithm>
 #include <array>
@@ -648,7 +649,7 @@ namespace hlds
     }
 
     BuiltSurface buildGroupSurface(const std::vector<const MeshFace *> &group, TextureSize cooked,
-                                   std::uint32_t sourceWidth, std::uint32_t sourceHeight)
+                                   std::uint32_t sourceWidth, std::uint32_t sourceHeight, const DrawnMeasure *light)
     {
         BuiltSurface out;
 
@@ -756,7 +757,24 @@ namespace hlds
             std::vector<int> ids(n);
             for (int i = 0; i < n; ++i)
                 ids[i] = vertexId(polygon[i]);
-            for (const std::vector<int> &piece : decompose(polygon))
+            PieceScore score;
+            if (light != nullptr)
+                score = [&](const std::vector<std::vector<int>> &pieces)
+                {
+                    std::vector<std::vector<FacePoint>> polys;
+                    for (const std::vector<int> &piece : pieces)
+                    {
+                        std::vector<FacePoint> poly;
+                        for (const int i : piece)
+                            poly.push_back(polygon[static_cast<std::size_t>(i)]);
+                        polys.push_back(std::move(poly));
+                    }
+                    double sum, worst;
+                    int samples;
+                    light->cellError(polys, nullptr, sum, worst, samples);
+                    return sum;
+                };
+            for (const std::vector<int> &piece : decompose(polygon, score))
             {
                 if (piece.size() == 4)
                     quads.push_back({ids[piece[0]], ids[piece[1]], ids[piece[2]], ids[piece[3]]});

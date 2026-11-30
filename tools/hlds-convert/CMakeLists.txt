@@ -55,6 +55,7 @@ add_library(hlds_convert_core STATIC
     core/src/LightBake.cpp
     core/src/LightFit.cpp
     core/src/LightRefine.cpp
+    core/src/DrawnLight.cpp
     core/src/SystemMemory.cpp
     core/src/Lz77.cpp
     core/src/MdlFile.cpp
@@ -242,6 +243,7 @@ if(HLDS_BUILD_TESTS)
             test_mdl
             test_viewmodel
             test_mesh
+            test_drawnlight
             test_movers
             test_physics
             test_dsp

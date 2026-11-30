@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <cmath>
 
 #include "HlFixed.hpp"
@@ -176,6 +177,59 @@ namespace hlds
         return off2 <= 1.5 * 1.5 * length2;
     }
 
+    namespace
+    {
+        /// Whether a zig-zag's pieces are all fit to send (decompose): each
+        /// has area, no corner turning back, and no cut running past a vertex.
+        bool zigzagIsClean(const std::vector<Snap> &at, const Snap &whole, int n,
+                           const std::vector<std::vector<int>> &pieces)
+        {
+            bool clean = true;
+            for (const std::vector<int> &piece : pieces)
+            {
+                // A piece is clean when no three CONSECUTIVE corners of it
+                // are in line with a fourth polygon vertex skipped between
+                // them -- which for pieces cut from a convex polygon is:
+                // every edge of the piece that is not an edge of the
+                // polygon is a true chord (its ends are not in line with
+                // any other vertex of the piece).
+                const int k = static_cast<int>(piece.size());
+                Snap normal{0, 0, 0};
+                for (int i = 1; i + 1 < k; ++i)
+                {
+                    const Snap c = cross3(at[piece[0]], at[piece[i]], at[piece[i + 1]]);
+                    for (int a = 0; a < 3; ++a)
+                        normal[a] += c[a];
+                }
+                if (normal[0] == 0 && normal[1] == 0 && normal[2] == 0)
+                    clean = false; // no area at all
+                for (int i = 0; i < k && clean; ++i)
+                {
+                    const Snap turn = cross3(at[piece[i]], at[piece[(i + 1) % k]],
+                                             at[piece[(i + 2) % k]]);
+                    if (dot3(turn, whole) < 0 &&
+                        !onGridSide(at[piece[i]], at[piece[(i + 1) % k]], at[piece[(i + 2) % k]]))
+                        clean = false; // a reflex corner
+                }
+                for (int i = 0; i < k && clean; ++i)
+                {
+                    const int from = piece[i];
+                    const int to = piece[(i + 1) % k];
+                    if ((from + 1) % n == to)
+                        continue; // an edge of the polygon itself
+                    // A chord. It must not run along the polygon's
+                    // boundary past a vertex.
+                    for (int m = 0; m < n && clean; ++m)
+                    {
+                        if (m != from && m != to && onGridSide(at[from], at[m], at[to]))
+                            clean = false;
+                    }
+                }
+            }
+            return clean;
+        }
+    } // namespace
+
     std::vector<std::vector<int>> decompose(const std::vector<FacePoint> &polygon)
     {
         const int n = static_cast<int>(polygon.size());
@@ -204,48 +258,7 @@ namespace hlds
                 if (start < 0)
                     break;
                 const std::vector<std::vector<int>> pieces = zigzagPieces(n, start);
-                bool clean = true;
-                for (const std::vector<int> &piece : pieces)
-                {
-                    // A piece is clean when no three CONSECUTIVE corners of it
-                    // are in line with a fourth polygon vertex skipped between
-                    // them -- which for pieces cut from a convex polygon is:
-                    // every edge of the piece that is not an edge of the
-                    // polygon is a true chord (its ends are not in line with
-                    // any other vertex of the piece).
-                    const int k = static_cast<int>(piece.size());
-                    Snap normal{0, 0, 0};
-                    for (int i = 1; i + 1 < k; ++i)
-                    {
-                        const Snap c = cross3(at[piece[0]], at[piece[i]], at[piece[i + 1]]);
-                        for (int a = 0; a < 3; ++a)
-                            normal[a] += c[a];
-                    }
-                    if (normal[0] == 0 && normal[1] == 0 && normal[2] == 0)
-                        clean = false; // no area at all
-                    for (int i = 0; i < k && clean; ++i)
-                    {
-                        const Snap turn = cross3(at[piece[i]], at[piece[(i + 1) % k]],
-                                                 at[piece[(i + 2) % k]]);
-                        if (dot3(turn, whole) < 0 &&
-                            !onGridSide(at[piece[i]], at[piece[(i + 1) % k]], at[piece[(i + 2) % k]]))
-                            clean = false; // a reflex corner
-                    }
-                    for (int i = 0; i < k && clean; ++i)
-                    {
-                        const int from = piece[i];
-                        const int to = piece[(i + 1) % k];
-                        if ((from + 1) % n == to)
-                            continue; // an edge of the polygon itself
-                        // A chord. It must not run along the polygon's
-                        // boundary past a vertex.
-                        for (int m = 0; m < n && clean; ++m)
-                        {
-                            if (m != from && m != to && onGridSide(at[from], at[m], at[to]))
-                                clean = false;
-                        }
-                    }
-                }
+                const bool clean = zigzagIsClean(at, whole, n, pieces);
                 if (clean)
                     return pieces;
             }
@@ -385,6 +398,38 @@ namespace hlds
                 pieces.push_back({triangles[i][0], triangles[i][1], triangles[i][2]});
         }
         return pieces;
+    }
+
+    std::vector<std::vector<int>> decompose(const std::vector<FacePoint> &polygon, const PieceScore &score)
+    {
+        std::vector<std::vector<int>> chosen = decompose(polygon);
+        const int n = static_cast<int>(polygon.size());
+        if (!score || n < 4)
+            return chosen;
+        std::vector<Snap> at(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i)
+            at[static_cast<std::size_t>(i)] = snap(polygon[static_cast<std::size_t>(i)]);
+        Snap whole{0, 0, 0};
+        for (int i = 1; i + 1 < n; ++i)
+        {
+            const Snap c = cross3(at[0], at[static_cast<std::size_t>(i)], at[static_cast<std::size_t>(i + 1)]);
+            for (int a = 0; a < 3; ++a)
+                whole[a] += c[a];
+        }
+        double best = score(chosen);
+        for (int start = 0; start < n; ++start)
+        {
+            std::vector<std::vector<int>> pieces = zigzagPieces(n, start);
+            if (!zigzagIsClean(at, whole, n, pieces))
+                continue;
+            const double error = score(pieces);
+            if (error < best - 1e-6)
+            {
+                best = error;
+                chosen = std::move(pieces);
+            }
+        }
+        return chosen;
     }
 
     BuiltSurface buildSurface(const std::vector<FacePoint> &bspOrder, TextureSize cooked,

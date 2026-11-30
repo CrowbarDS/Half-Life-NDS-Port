@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <tuple>
 
@@ -20,6 +21,7 @@
 #include "hlds/EntityCook.hpp"
 #include "hlds/EntityParser.hpp"
 #include "hlds/FaceBuilder.hpp"
+#include "hlds/DrawnLight.hpp"
 #include "hlds/LightFit.hpp"
 #include "hlds/LightRefine.hpp"
 #include "hlds/MapStats.hpp"
@@ -944,8 +946,13 @@ namespace hlds
                 std::vector<const MeshFace *> members;
                 for (int index : group)
                     members.push_back(&meshFaces[index]);
+                // Each face cut where its light is drawn nearest the
+                // lightmap (DrawnLight.hpp), unless it is not lit.
+                std::unique_ptr<DrawnMeasure> drawn;
+                if (!flatColour && !fullBright)
+                    drawn = std::make_unique<DrawnMeasure>(members, bsp, light, placed);
                 BuiltSurface built = buildGroupSurface(
-                    members, sizeOf(bspTexture, form), tex.width, tex.height);
+                    members, sizeOf(bspTexture, form), tex.width, tex.height, drawn.get());
                 if (m == 0 && meshFaces[group[0]].normal[2] > 0.7)
                 {
                     std::vector<GxRun> runs;

@@ -30,6 +30,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include "hlds/GxStream.hpp"
@@ -84,6 +85,15 @@ namespace hlds
     /// polygon without stopping at it, because the face on the other side of
     /// that vertex does stop there, and the mismatch is a crack.
     std::vector<std::vector<int>> decompose(const std::vector<FacePoint> &polygon);
+
+    /// How far a cut of a polygon (pieces as decompose gives them) is drawn
+    /// from the light it should have: less is better.
+    using PieceScore = std::function<double(const std::vector<std::vector<int>> &)>;
+
+    /// The same, but of the zig-zags fit to send, the one `score` likes best
+    /// (decompose's own if none is better): the light, not only the shape,
+    /// chooses where the cuts run.
+    std::vector<std::vector<int>> decompose(const std::vector<FacePoint> &polygon, const PieceScore &score);
 
     /// Build the command run for one face. `polygon` is in the BSP's own
     /// (clockwise) order.
