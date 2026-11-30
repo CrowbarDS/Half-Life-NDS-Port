@@ -499,8 +499,9 @@ namespace hldata
 
     /// The list made again from the files themselves (each put right
     /// first), and written. (Only the files there are, if the card can say
-    /// which.)
-    inline void saveIndexRebuild(SaveCard &card, SaveIndex &index)
+    /// which.) `slow`, if given, is called once before the first file is
+    /// read: none, on a card without saves.
+    inline void saveIndexRebuild(SaveCard &card, SaveIndex &index, void (*slow)() = nullptr)
     {
         index.clear();
         std::vector<std::uint8_t> on;
@@ -508,7 +509,14 @@ namespace hldata
         for (int i = 0; i < kSlotCount; ++i)
         {
             if (!listed || on[i] != 0)
+            {
+                if (slow != nullptr)
+                {
+                    slow();
+                    slow = nullptr;
+                }
                 detail::relist(card, index, i);
+            }
         }
         saveIndexWrite(card, index);
     }
@@ -516,8 +524,10 @@ namespace hldata
     /// The list: from the index if it is there and whole, else from the
     /// files. (Once, at the start: whatever was left half-way is put right
     /// before the index is believed -- `recover` false to skip that, for a
-    /// list asked for again.)
-    inline void saveIndexLoad(SaveCard &card, SaveIndex &index, bool recover = true)
+    /// list asked for again.) `slow`, if given, is called once before any
+    /// save file is read to make the list again -- an index another version
+    /// wrote, or files it left -- for the player to be told.
+    inline void saveIndexLoad(SaveCard &card, SaveIndex &index, bool recover = true, void (*slow)() = nullptr)
     {
         std::vector<std::uint8_t> bytes;
         detail::IndexHead head{};
@@ -534,7 +544,7 @@ namespace hldata
         }
         if (!good)
         {
-            saveIndexRebuild(card, index);
+            saveIndexRebuild(card, index, slow);
             return;
         }
         index.clear();
@@ -580,6 +590,8 @@ namespace hldata
                 }
                 if (!fine)
                 {
+                    if (slow != nullptr && !changed)
+                        slow();
                     detail::relist(card, index, i);
                     changed = true;
                 }

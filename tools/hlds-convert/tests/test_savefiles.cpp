@@ -276,6 +276,39 @@ namespace
               "... the most recent known (the arrival only when asked for)");
     }
 
+    /// The player told the saves are being read to make the list again
+    /// (the touch screen's UPDATING SAVES): once, and only when they are --
+    /// not on a new card, not with the list as this version wrote it.
+    int slowSaid = 0;
+    void saySlow() { ++slowSaid; }
+    void testSlowSaid()
+    {
+        ListingCard card;
+        SaveIndex index;
+        saveIndexLoad(card, index, true, saySlow);
+        check(slowSaid == 0, "a new card's list is made without a word");
+        check(saveSlotWrite(card, index, kSlotManual, game("c1a1", 80), heading("c1a1", "UNFORESEEN", 100)) &&
+                  saveSlotWrite(card, index, kSlotArrival, game("c1a2", 70), heading("c1a2", "OFFICE", 200)),
+              "saves on it");
+        SaveIndex same;
+        saveIndexLoad(card, same, true, saySlow);
+        check(slowSaid == 0, "... and the list read back as this version wrote it: nothing said");
+        std::vector<std::uint8_t> &kept = card.files[kSaveIndexFile];
+        kept[4] ^= 0xFF; // (its version: another's)
+        SaveIndex remade;
+        saveIndexLoad(card, remade, true, saySlow);
+        check(slowSaid == 1 && remade.slots[kSlotManual].status == kSaveGood && remade.slots[kSlotArrival].status == kSaveGood,
+              "a list another version wrote: said once, its saves all read");
+        SaveIndex after;
+        saveIndexLoad(card, after, true, saySlow);
+        check(slowSaid == 1, "... and the next start reads the list made then, nothing said");
+        card.files["save1.sav.new"] = card.files["save1.sav"];
+        SaveIndex legacy;
+        saveIndexLoad(card, legacy, true, saySlow);
+        check(slowSaid == 2 && legacy.slots[kSlotManual].status == kSaveGood,
+              "a file an earlier version left beside a save: said too, as the save is read again");
+    }
+
     /// A session on a card that starts refusing: the game's three and one of
     /// the player's saved again and again, some refused. After it, and a
     /// start on the card refusing still, then on one that works: every slot
@@ -648,6 +681,7 @@ int main()
     testSplit();
     testMany();
     testOldCard();
+    testSlowSaid();
     testRefusingCard();
     testInTurn();
     // An empty card: an empty list, nothing most recent.

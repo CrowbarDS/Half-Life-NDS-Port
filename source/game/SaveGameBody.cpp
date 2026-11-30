@@ -23,6 +23,8 @@
 #include "audio/Sound.hpp"
 #include "game/Game.hpp"
 #include "game/SaveGameCard.hpp"
+#include "render/BottomScreen.hpp"
+#include "ui/TouchCanvas.hpp"
 
 namespace hlrt::SaveGame::work
 {
@@ -30,12 +32,35 @@ namespace hlrt::SaveGame::work
 
     namespace
     {
-        void need()
+        /// Whether the list being made has had to read the saves themselves:
+        /// said on the touch screen meanwhile.
+        bool told = false;
+
+        void tellUpdating()
+        {
+            told = true;
+            bottomScreen.showMessage("UPDATING SAVES", "Only this once, after an update");
+        }
+
+        /// The list, read if it is not yet. `tell`: from the menus, where
+        /// the player waits on it -- a card an earlier version wrote has its
+        /// saves read to make it again, a few seconds on a DSi's SD. (Not
+        /// from the save thread, which never draws.)
+        void need(bool tell = false)
         {
             if (listed || !global.hasFat)
                 return;
-            hldata::saveIndexLoad(card, list);
+            told = false;
+            hldata::saveIndexLoad(card, list, true, tell ? tellUpdating : nullptr);
             listed = true;
+            // (The screen as it was: the page asked for it next draws over it.)
+            if (told)
+            {
+                touchCanvas.pageOff();
+                touchCanvas.canvas().clear();
+                touchCanvas.pageOn();
+                bottomScreen.release();
+            }
         }
 
         void letGo()
@@ -248,7 +273,7 @@ namespace hlrt::SaveGame::work
 
     const hldata::SaveIndex &index()
     {
-        need();
+        need(true);
         return list;
     }
 
