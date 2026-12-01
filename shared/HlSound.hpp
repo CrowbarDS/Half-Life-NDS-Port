@@ -418,6 +418,19 @@ namespace hldata
         MedicShot,
         MedicComing,
         MedicCall,
+        // ... and Opposing Force's pipe wrench (from version 89:
+        // kCommonSoundsBefore89): its swings at the air, its ring off a
+        // wall, its blows to flesh, and its big swing's.
+        WrenchMiss1,
+        WrenchMiss2,
+        WrenchHit1,
+        WrenchHit2,
+        WrenchFlesh1,
+        WrenchFlesh2,
+        WrenchFlesh3,
+        WrenchBigMiss,
+        WrenchBigFlesh1,
+        WrenchBigFlesh2,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -453,6 +466,7 @@ namespace hldata
         {"v_gauss", ItemKind::Gauss, ItemKind::GaussClip, CommonSound::GaussFire, CommonSound::Electro6},
         {"v_egon", ItemKind::Egon, ItemKind::None, CommonSound::EgonWindup, CommonSound::EgonOff},
         {"v_hgun", ItemKind::Hornetgun, ItemKind::None, CommonSound::HornetFire1, CommonSound::HornetHit3},
+        {"v_pipe_wrench", ItemKind::PipeWrench, ItemKind::None, CommonSound::WrenchMiss1, CommonSound::WrenchBigFlesh2},
     };
 
     /// The model a weapon lying about is held as, once taken up (nothing for
@@ -475,6 +489,7 @@ namespace hldata
         case ItemKind::Gauss: return "v_gauss";
         case ItemKind::Egon: return "v_egon";
         case ItemKind::Hornetgun: return "v_hgun";
+        case ItemKind::PipeWrench: return "v_pipe_wrench";
         default: return nullptr;
         }
     }
@@ -499,6 +514,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore85 = static_cast<std::uint16_t>(CommonSound::EagleShot);
     inline constexpr std::uint16_t kCommonSoundsBefore87 = static_cast<std::uint16_t>(CommonSound::AllyPain1);
     inline constexpr std::uint16_t kCommonSoundsBefore88 = static_cast<std::uint16_t>(CommonSound::EagleReload);
+    inline constexpr std::uint16_t kCommonSoundsBefore89 = static_cast<std::uint16_t>(CommonSound::WrenchMiss1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -518,6 +534,7 @@ namespace hldata
                : version < 85 ? kCommonSoundsBefore85
                : version < 87 ? kCommonSoundsBefore87
                : version < 88 ? kCommonSoundsBefore88
+               : version < 89 ? kCommonSoundsBefore89
                               : static_cast<std::uint16_t>(CommonSound::Count);
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
@@ -676,6 +693,10 @@ namespace hldata
             "weapons/saw_reload.wav",
             "weapons/desert_eagle_reload.wav", "fgrunt/medic_give_shot.wav", "fgrunt/medical.wav",
             "fgrunt/medic.wav",
+            "weapons/pwrench_miss1.wav",      "weapons/pwrench_miss2.wav",   "weapons/pwrench_hit1.wav",
+            "weapons/pwrench_hit2.wav",       "weapons/pwrench_hitbod1.wav", "weapons/pwrench_hitbod2.wav",
+            "weapons/pwrench_hitbod3.wav",    "weapons/pwrench_big_miss.wav", "weapons/pwrench_big_hitbod1.wav",
+            "weapons/pwrench_big_hitbod2.wav",
 #endif
         };
 #ifdef HLDS_CHILD

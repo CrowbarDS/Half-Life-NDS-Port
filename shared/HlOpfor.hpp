@@ -283,6 +283,7 @@ namespace hldata::opfor
 
 #include "HlOpforAlly.hpp"
 #include "HlOpforMedic.hpp"
+#include "HlOpforWeapons.hpp"
 
 namespace hldata::opfor
 {
@@ -308,6 +309,7 @@ namespace hldata::opfor
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;
+        familyHooks.weaponTick = on ? &wrench::tick : nullptr;
         if (on && expansionHooks.logicUse != &detail::logicUseHook)
         {
             detail::before = expansionHooks;

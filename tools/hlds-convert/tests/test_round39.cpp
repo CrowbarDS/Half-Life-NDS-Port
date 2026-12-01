@@ -1021,6 +1021,80 @@ namespace
         check(g.player.health > 50 && g.player.health <= 60,
               "... held, he heals the player, about five a second");
     }
+
+    /// The pipe wrench: lying about, it is one; in hand, a rested swing is
+    /// the wrench's whole twenty; the big swing, wound a second and a half,
+    /// is (1.5 x 20 + 25) halved.
+    void testOpForWrench(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its wrench was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"targetname\" \"zed\"\n\"angles\" \"0 180 0\"\n"
+                   "\"origin\" \"60 0 0\"\n") +
+            entity("\"classname\" \"weapon_pipewrench\"\n\"origin\" \"-60 60 16\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the wrench cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1;
+        bool lying = false;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            lying = lying || (a.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                              (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::PipeWrench));
+        }
+        check(zed >= 0 && lying, "a zombie, and a wrench lying about as one");
+        if (zed < 0)
+            return;
+        // (Its health as it first thinks; then it thinks no more.)
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(36);
+        for (int i = 0; i < 3; ++i)
+            monstersTick(g.logic, g.player, 33);
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        giveWeapon(g.player, kWeaponPipeWrench);
+        g.player.inv.current = kWeaponPipeWrench;
+        g.player.origin[0] = fxFromInt(20);
+        // (At his chest: a blow to the head is three of one.)
+        const fx eye[3] = {g.player.origin[0], 0, g.player.origin[2] + fxFromInt(4)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        const int whole = g.actors.states[zed].health;
+        WeaponState weapon;
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33);
+        const int afterSwing = g.actors.states[zed].health;
+        check(whole - afterSwing == skillOpfor(skillLevelOf(g.logic)).plrPipewrench &&
+                  weapon.anim != nullptr && std::string(weapon.anim).find("hit") != std::string::npos,
+              "a rested swing of the wrench lands, for its whole twenty");
+        // The big swing: wound from the moment the hand is ready, held a
+        // second and a half, let go.
+        bool wound = false;
+        int held = 0;
+        std::string last;
+        for (int i = 0; i < 150 && last != "attackbighit" && last != "attackbigmiss"; ++i)
+        {
+            const bool hold = held < 45;
+            weapon.anim = nullptr;
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33, hold);
+            if (weapon.anim != nullptr)
+                last = weapon.anim;
+            wound = wound || last == "attackbigwind";
+            if (wound)
+                ++held;
+        }
+        check(wound && last == "attackbighit", "... the big swing winds up, and lands");
+        check(afterSwing - g.actors.states[zed].health == (45 * 33 * 20 / 1000 + 25) / 2,
+              "... for (seconds wound x 20 + 25), halved");
+    }
 } // namespace
 
 int main()
@@ -1040,6 +1114,7 @@ int main()
         testSpriteTrain(valve);
         testOpForProps(valve);
         testOpForMedic(valve);
+        testOpForWrench(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

@@ -1125,6 +1125,10 @@ namespace hldata
             };
             switch (static_cast<ItemKind>(item))
             {
+#ifndef HLDS_CHILD
+            case ItemKind::PipeWrench:
+                return later(kWeaponPipeWrench);
+#endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.
                 if (later(kWeaponCrossbow))
@@ -1563,6 +1567,7 @@ namespace hldata
     /// What the core asks of the families (HlLevel.hpp's GameFamily), set by
     /// each as it comes and cleared as it goes: null, not there -- what is
     /// theirs then does nothing (none of it is in a map without them).
+    struct WeaponState;
     struct FamilyHooks
     {
         /// A soldier on his rope (military: HlMilitary.hpp).
@@ -1574,6 +1579,10 @@ namespace hldata
         /// frame USE is held (opfor: its medic heals while it is). True: it
         /// was theirs, and nothing else is done with it.
         bool (*personUse)(LogicWorld &, PlayerState &, int actor, bool held) = nullptr;
+        /// One of its weapons in hand, a tick (opfor: from kWeaponFirstOpFor
+        /// on): what weaponsTick says it did (kWeapon*).
+        std::uint32_t (*weaponTick)(LogicWorld &, PlayerState &, WeaponState &, const fx *eye, const fx *forward,
+                                    bool attack, bool second, int ms) = nullptr;
     };
     inline FamilyHooks familyHooks;
 
@@ -5775,8 +5784,21 @@ namespace hldata
         /// meets by `damage`; sounds as what it met sounds; a wall's dent is
         /// left for a fifth of a second later (WeaponState::dentMs). Returns
         /// a kMet*.
+        /// What a blow sounds of: one of `flesh` on flesh, one of `ring` off
+        /// a wall (with the wall's own); and whether a wall keeps its mark.
+        struct MeleeSounds
+        {
+            CommonSound flesh[3];
+            std::uint8_t fleshCount;
+            CommonSound ring[2];
+            bool dent;
+        };
+        inline constexpr MeleeSounds kCrowbarSounds = {
+            {CommonSound::CrowbarFlesh, CommonSound::CrowbarFlesh2, CommonSound::CrowbarFlesh3}, 3,
+            {CommonSound::CrowbarHit, CommonSound::CrowbarHit2}, true};
+
         inline int crowbarBlow(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
-                               const fx *forward, int damage)
+                               const fx *forward, int damage, const MeleeSounds &sounds = kCrowbarSounds)
         {
             int met = kMetNothing;
             fireLine(w, player, eye, forward, kCrowbarReach, damage, false, false, &met, -1, nullptr, kDmgClub);
@@ -5859,10 +5881,8 @@ namespace hldata
 
             if (met == kMetFlesh || met == kMetKilled)
             {
-                // One of its three thuds.
-                static constexpr CommonSound kThuds[] = {CommonSound::CrowbarFlesh, CommonSound::CrowbarFlesh2,
-                                                         CommonSound::CrowbarFlesh3};
-                w.heard->add(kThuds[w.actors != nullptr ? chance(*w.actors) % 3 : 0], nullptr, 127, 0);
+                // One of its thuds.
+                w.heard->add(sounds.flesh[w.actors != nullptr ? chance(*w.actors) % sounds.fleshCount : 0], nullptr, 127, 0);
                 return met;
             }
             // A wall, or a thing: where, and what it is made of. Each
@@ -5884,12 +5904,12 @@ namespace hldata
             if (loud > 0)
                 w.heard->add(materialHitSound(struck, roll), at, loud, kRadiusLarge, 0, 96 + static_cast<int>((roll >> 8) & 15));
             if (ring > 0)
-                w.heard->add((roll >> 16) & 1 ? CommonSound::CrowbarHit : CommonSound::CrowbarHit2, nullptr, ring, 0);
+                w.heard->add(sounds.ring[(roll >> 16) & 1 ? 0 : 1], nullptr, ring, 0);
             if (ring > 0 && w.heard->count > 0)
                 w.heard->events[w.heard->count - 1].pitch = static_cast<std::uint8_t>(98 + ((roll >> 20) & 3));
             // The dent, a moment later -- on a wall; a thing that breaks has
             // its own marks.
-            if (found && met == kMetWall)
+            if (found && met == kMetWall && sounds.dent)
             {
                 state.dentMs = 200;
                 for (int k = 0; k < 3; ++k)
@@ -6258,6 +6278,13 @@ namespace hldata
             state.seed = state.seed * 1664525u + 1013904223u;
             return state.seed >> 8;
         };
+#ifndef HLDS_CHILD
+        // Opposing Force's weapons: their family's (none in hand without it).
+        if (inv.current >= kWeaponFirstOpFor)
+            return familyHooks.weaponTick != nullptr
+                       ? did | familyHooks.weaponTick(w, player, state, eye, forward, attack, second, ms)
+                       : did;
+#endif
         auto say = [&](CommonSound sound, int pitch = 100, int volume = 127)
         {
             if (w.heard != nullptr)

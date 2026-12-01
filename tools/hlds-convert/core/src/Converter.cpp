@@ -624,6 +624,10 @@ namespace hlds
                 {"v_hgun", from("c2a5d"), {"idle1", "fidgetsway", "fidgetshake", "up", "shoot"}},
                 {"v_egon", from("c3a2"),
                  {"idle1", "fidget1", "fire1", "fire2", "fire3", "fire4", "draw"}},
+                // (Opposing Force's, its maps only.)
+                {"v_pipe_wrench", options_.game == hldata::kGameOpFor,
+                 {"idle1", "idle2", "idle3", "draw", "holster", "attack1hit", "attack1miss", "attack2hit", "attack2miss",
+                  "attack3hit", "attack3miss", "attackbigwind", "attackbighit", "attackbigmiss"}},
             };
             auto hold = [&](const Held &one)
             {

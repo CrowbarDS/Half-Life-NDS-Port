@@ -238,6 +238,7 @@ namespace hlds
             {"ammo_egonclip", ItemKind::GaussClip, "models/w_gaussammo.mdl"},
             {"weapon_egon", ItemKind::Egon, "models/w_egon.mdl"},
             {"weapon_hornetgun", ItemKind::Hornetgun, "models/w_hgun.mdl"},
+            {"weapon_pipewrench", ItemKind::PipeWrench, "models/w_pipe_wrench.mdl"},
             {"weaponbox", ItemKind::Weaponbox, "models/w_weaponbox.mdl"},
             {"item_antidote", ItemKind::Antidote, "models/w_antidote.mdl"},
             {"item_security", ItemKind::Security, "models/w_security.mdl"},
