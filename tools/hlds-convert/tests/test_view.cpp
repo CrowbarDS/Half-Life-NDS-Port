@@ -504,8 +504,10 @@ namespace
         check(materialOfLetter('F') == Material::Flesh && materialOfLetter('Y') == Material::Glass,
               "the game's letters, and a mod's flesh");
         check(commonsOf(72) == kCommonSoundsBefore73 && commonsOf(73) == kCommonSoundsBefore74 &&
-                  commonsOf(74) == static_cast<std::uint16_t>(CommonSound::Count),
-              "a map of version 72 has the common sounds before the new whines; of 73, before what breaks");
+                  commonsOf(84) == kCommonSoundsBefore85 &&
+                  commonsOf(85) == static_cast<std::uint16_t>(CommonSound::Count),
+              "a map of version 72 has the common sounds before the new whines; of 73, before what breaks; "
+              "of 84, before Otis's gun");
         // The table: each of a material's sounds can be drawn, and only those.
         {
             const MaterialHit &grate = materialHit(Material::Grate);
