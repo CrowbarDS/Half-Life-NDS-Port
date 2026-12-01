@@ -2905,7 +2905,8 @@ namespace hlds
     int Converter::cookMaps(const std::vector<std::string> &names,
                             const std::function<void(std::size_t, const std::string &)> &progress,
                             const std::function<void(const MapResult &)> &done,
-                            const std::atomic<bool> *cancel, std::string &error)
+                            const std::atomic<bool> *cancel, std::string &error,
+                            const std::function<MapResult(const std::string &)> &cookOne)
     {
         int failed = 0;
         const auto say = [&](const char *what)
@@ -2964,7 +2965,7 @@ namespace hlds
                     const std::lock_guard<std::mutex> lock(callbacks);
                     progress(i, names[i]);
                 }
-                MapResult result = cookOneSafely(names[i]);
+                MapResult result = cookOne ? cookOne(names[i]) : cookOneSafely(names[i]);
                 if (!result.ok)
                     ++failedCount;
                 if (done)

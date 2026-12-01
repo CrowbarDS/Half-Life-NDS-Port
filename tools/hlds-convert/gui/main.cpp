@@ -1,14 +1,19 @@
 // hlds-convert-gui: the installer. See Installer.hpp.
 
 #include <cstdio>
+#include <cstring>
 
 #include <QApplication>
 
+#include "InstallWorker.hpp"
 #include "Installer.hpp"
 #include "hlds/Converter.hpp"
 
 int main(int argc, char *argv[])
 {
+    // (Started again by the installer to convert one map: no window.)
+    if (argc > 1 && std::strcmp(argv[1], InstallWorker::kCookOne) == 0)
+        return InstallWorker::cookOneMain(argc, argv);
     QApplication app(argc, argv);
     // Where QSettings keeps the folder last used, and the cache goes.
     QApplication::setOrganizationName(QStringLiteral("hlds"));

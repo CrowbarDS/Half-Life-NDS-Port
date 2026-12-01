@@ -281,12 +281,15 @@ namespace hlds
         /// `progress` is called before each map with its index; `cancel`, if
         /// given, is checked between maps and between a map's textures (a map
         /// stopped that way has failed), and a run cancelled leaves its
-        /// archives as they are, with no new manifest. Returns the number
-        /// that failed.
+        /// archives as they are, with no new manifest. `cookOne`, if given,
+        /// cooks a map and makes its archive in place of cookOneSafely (the
+        /// installer's, in a program of its own: a map that brings that down
+        /// takes nothing else with it). Returns the number that failed.
         int cookMaps(const std::vector<std::string> &names,
                      const std::function<void(std::size_t, const std::string &)> &progress,
                      const std::function<void(const MapResult &)> &done,
-                     const std::atomic<bool> *cancel, std::string &error);
+                     const std::atomic<bool> *cancel, std::string &error,
+                     const std::function<MapResult(const std::string &)> &cookOne = {});
 
     private:
         bool findMap(const std::string &name, std::filesystem::path &out) const;

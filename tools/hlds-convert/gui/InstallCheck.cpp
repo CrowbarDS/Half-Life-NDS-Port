@@ -9,10 +9,16 @@
 #include <QTimer>
 #include <QTextStream>
 
+#include <cstring>
+
+#include "InstallWorker.hpp"
 #include "Installer.hpp"
 
 int main(int argc, char *argv[])
 {
+    // (Started again by the installer to convert one map, as the installer is.)
+    if (argc > 1 && std::strcmp(argv[1], InstallWorker::kCookOne) == 0)
+        return InstallWorker::cookOneMain(argc, argv);
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("hlds-check"));
     QApplication::setApplicationName(QStringLiteral("hlds-check"));
