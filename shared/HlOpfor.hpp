@@ -173,6 +173,36 @@ namespace hldata::opfor
 
     // ================================================================ Otis
 
+    /// What one of the people of the family drops as he dies (DropItem):
+    /// the converter's dormant record of `kind` at his place in the map,
+    /// woken a little ahead of him and let fall.
+    inline void wakeDrop(AiCtx &c, ItemKind kind)
+    {
+        if (c.index >= c.a.recordCount || c.a.records == nullptr || c.w.world == nullptr)
+            return;
+        const ActorRecord &mine = c.a.records[c.index];
+        fx forward[3];
+        aiForward(c.me.yaw, forward);
+        for (int slot = 0; slot < c.a.recordCount && slot < c.a.count; ++slot)
+        {
+            const ActorRecord &record = c.a.records[slot];
+            if (record.kind != static_cast<std::uint8_t>(ActorKind::Item) || !(record.flags & kActorDormant) ||
+                (record.item & 0xFF) != static_cast<std::uint32_t>(kind) || c.a.states[slot].active ||
+                record.origin[0] != mine.origin[0] || record.origin[1] != mine.origin[1] ||
+                record.origin[2] != mine.origin[2])
+                continue;
+            actorSetup(c.a, slot, record, *c.w.world);
+            ActorState &item = c.a.states[slot];
+            item.flags &= static_cast<std::uint8_t>(~kActorDormant);
+            item.pos[0] = c.me.pos[0] + forward[0] * 24;
+            item.pos[1] = c.me.pos[1] + forward[1] * 24;
+            item.pos[2] = c.me.pos[2] + fxFromInt(36);
+            pointToFloor(*c.w.world, item.pos, fxFromInt(128));
+            actorPlaceBox(c.a, slot);
+            return;
+        }
+    }
+
     /// Otis (monster_otis): a guard of Black Mesa's -- Barney's ways (his
     /// schedules, his following, his talk: barney:: and talk::, core) in
     /// otis.mdl, with a Desert Eagle (the game's BULLET_MONSTER_357: the
@@ -223,10 +253,15 @@ namespace hldata::opfor
 
         /// Killed: his gun back in its holster (the game drops a
         /// weapon_eagle, which is still to come).
+        /// Killed: his Desert Eagle dropped (not with his donut in hand:
+        /// the game's gun group has no other), his holster seen empty-handed.
         inline bool killed(AiCtx &c)
         {
-            if (gunOf(c) == 1)
+            if (gunOf(c) != 2)
+            {
+                wakeDrop(c, ItemKind::Eagle);
                 gunTo(c, 0);
+            }
             talk::killed(c);
             return false;
         }

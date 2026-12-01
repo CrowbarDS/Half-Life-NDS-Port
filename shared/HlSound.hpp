@@ -440,6 +440,10 @@ namespace hldata
         KnifeFlesh2,
         KnifeWall1,
         KnifeWall2,
+        // ... and the Desert Eagle's laser sight, on and off (from version
+        // 91: kCommonSoundsBefore91).
+        EagleSight,
+        EagleSight2,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -475,8 +479,15 @@ namespace hldata
         {"v_gauss", ItemKind::Gauss, ItemKind::GaussClip, CommonSound::GaussFire, CommonSound::Electro6},
         {"v_egon", ItemKind::Egon, ItemKind::None, CommonSound::EgonWindup, CommonSound::EgonOff},
         {"v_hgun", ItemKind::Hornetgun, ItemKind::None, CommonSound::HornetFire1, CommonSound::HornetHit3},
+        // (Opposing Force's: not in the Download Play child, whose matches
+        // are Half-Life's.)
+#ifndef HLDS_CHILD
         {"v_pipe_wrench", ItemKind::PipeWrench, ItemKind::None, CommonSound::WrenchMiss1, CommonSound::WrenchBigFlesh2},
         {"v_knife", ItemKind::Knife, ItemKind::None, CommonSound::KnifeSwing1, CommonSound::KnifeWall2},
+        {"v_desert_eagle", ItemKind::Eagle, ItemKind::EagleClip, CommonSound::EagleShot, CommonSound::EagleShot},
+        {"v_desert_eagle", ItemKind::Eagle, ItemKind::EagleClip, CommonSound::EagleReload, CommonSound::EagleReload},
+        {"v_desert_eagle", ItemKind::Eagle, ItemKind::EagleClip, CommonSound::EagleSight, CommonSound::EagleSight2},
+#endif
     };
 
     /// The model a weapon lying about is held as, once taken up (nothing for
@@ -499,8 +510,11 @@ namespace hldata
         case ItemKind::Gauss: return "v_gauss";
         case ItemKind::Egon: return "v_egon";
         case ItemKind::Hornetgun: return "v_hgun";
+#ifndef HLDS_CHILD
         case ItemKind::PipeWrench: return "v_pipe_wrench";
         case ItemKind::Knife: return "v_knife";
+        case ItemKind::Eagle: return "v_desert_eagle";
+#endif
         default: return nullptr;
         }
     }
@@ -527,6 +541,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore88 = static_cast<std::uint16_t>(CommonSound::EagleReload);
     inline constexpr std::uint16_t kCommonSoundsBefore89 = static_cast<std::uint16_t>(CommonSound::WrenchMiss1);
     inline constexpr std::uint16_t kCommonSoundsBefore90 = static_cast<std::uint16_t>(CommonSound::KnifeSwing1);
+    inline constexpr std::uint16_t kCommonSoundsBefore91 = static_cast<std::uint16_t>(CommonSound::EagleSight);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -548,6 +563,7 @@ namespace hldata
                : version < 88 ? kCommonSoundsBefore88
                : version < 89 ? kCommonSoundsBefore89
                : version < 90 ? kCommonSoundsBefore90
+               : version < 91 ? kCommonSoundsBefore91
                               : static_cast<std::uint16_t>(CommonSound::Count);
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
@@ -713,6 +729,7 @@ namespace hldata
             "weapons/knife1.wav",             "weapons/knife2.wav",          "weapons/knife3.wav",
             "weapons/knife_hit_flesh1.wav",   "weapons/knife_hit_flesh2.wav", "weapons/knife_hit_wall1.wav",
             "weapons/knife_hit_wall2.wav",
+            "weapons/desert_eagle_sight.wav", "weapons/desert_eagle_sight2.wav",
 #endif
         };
 #ifdef HLDS_CHILD

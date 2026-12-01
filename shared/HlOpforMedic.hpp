@@ -384,33 +384,15 @@ namespace hldata::opfor::medic
         --c.me.ammo;
     }
 
-    /// His Glock where he fell (the converter's dormant record at his
-    /// place; none for the Desert Eagle, the player's later), his hand
-    /// empty.
+    /// His pistol where he fell (the converter's dormant record at his
+    /// place), his hand empty.
     inline void dropGun(AiCtx &c)
     {
-        if (handOf(c) == kHandNone)
+        const int held = handOf(c);
+        if (held != kHandEagle && held != kHandGlock)
             return;
-        const bool glock = handOf(c) == kHandGlock;
         hand(c, kHandNone);
-        if (!glock || c.index >= c.a.recordCount || c.a.records == nullptr)
-            return;
-        const ActorRecord &mine = c.a.records[c.index];
-        for (int slot = 0; slot < c.a.recordCount && slot < c.a.count; ++slot)
-        {
-            const ActorRecord &record = c.a.records[slot];
-            if (record.kind != static_cast<std::uint8_t>(ActorKind::Item) || !(record.flags & kActorDormant) ||
-                c.a.states[slot].active || record.origin[0] != mine.origin[0] || record.origin[1] != mine.origin[1] ||
-                record.origin[2] != mine.origin[2])
-                continue;
-            actorSetup(c.a, slot, record, *c.w.world);
-            ActorState &item = c.a.states[slot];
-            item.flags &= static_cast<std::uint8_t>(~kActorDormant);
-            item.pos[2] = c.me.pos[2] + fxFromInt(36);
-            pointToFloor(*c.w.world, item.pos, fxFromInt(128));
-            actorPlaceBox(c.a, slot);
-            break;
-        }
+        wakeDrop(c, held == kHandEagle ? ItemKind::Eagle : ItemKind::Glock);
     }
 
     inline constexpr int kHolsterGun = 15, kEquipNeedle = 16, kHolsterNeedle = 17, kEquipGun = 18;

@@ -1130,6 +1130,16 @@ namespace hldata
                 return later(kWeaponPipeWrench);
             case ItemKind::Knife:
                 return later(kWeaponKnife);
+            case ItemKind::Eagle:
+                // A new one comes loaded; another is its rounds.
+                if (later(kWeaponEagle))
+                {
+                    ars->of[kOfEagleClip] = 7;
+                    return true;
+                }
+                return add(inv.ammo357, 7, 36);
+            case ItemKind::EagleClip:
+                return add(inv.ammo357, 7, 36);
 #endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.
@@ -1584,7 +1594,8 @@ namespace hldata
         /// One of its weapons in hand, a tick (opfor: from kWeaponFirstOpFor
         /// on): what weaponsTick says it did (kWeapon*).
         std::uint32_t (*weaponTick)(LogicWorld &, PlayerState &, WeaponState &, const fx *eye, const fx *forward,
-                                    bool attack, bool second, int ms) = nullptr;
+                                    const fx *right, const fx *up, bool attack, bool second, bool reload,
+                                    int ms) = nullptr;
     };
     inline FamilyHooks familyHooks;
 
@@ -4668,17 +4679,27 @@ namespace hldata
                : inv.current == kWeaponShotgun ? &inv.ammoBuck
                : inv.current == kWeaponPython ? &inv.ammo357 : nullptr;
     }
-    /// The same, of all the guns: the crossbow's are the Arsenal's.
+    /// The same, of all the guns: the crossbow's are the Arsenal's, and
+    /// so are Opposing Force's (Arsenal::of: none in the Download Play
+    /// child), the Desert Eagle's spare the .357's rounds.
     inline std::int16_t *gunClip(PlayerState &player)
     {
         if (player.inv.current == kWeaponCrossbow)
             return player.arsenal != nullptr ? &player.arsenal->boltsClip : nullptr;
+#ifndef HLDS_CHILD
+        if (player.inv.current == kWeaponEagle)
+            return player.arsenal != nullptr ? &player.arsenal->of[kOfEagleClip] : nullptr;
+#endif
         return gunClip(player.inv);
     }
     inline std::int16_t *gunSpare(PlayerState &player)
     {
         if (player.inv.current == kWeaponCrossbow)
             return player.arsenal != nullptr ? &player.arsenal->bolts : nullptr;
+#ifndef HLDS_CHILD
+        if (player.inv.current == kWeaponEagle)
+            return player.arsenal != nullptr ? &player.inv.ammo357 : nullptr;
+#endif
         return gunSpare(player.inv);
     }
     /// Whether a weapon carried has nothing at all to fire (for the touch
@@ -4702,6 +4723,9 @@ namespace hldata
         case kWeaponSatchel: return ars != nullptr && ars->satchels <= 0;
         case kWeaponTripmine: return ars != nullptr && ars->tripmines <= 0;
         case kWeaponSnark: return ars != nullptr && ars->snarks <= 0;
+#ifndef HLDS_CHILD
+        case kWeaponEagle: return ars != nullptr && ars->of[kOfEagleClip] + inv.ammo357 <= 0;
+#endif
         default: return false;
         }
     }
@@ -6284,7 +6308,7 @@ namespace hldata
         // Opposing Force's weapons: their family's (none in hand without it).
         if (inv.current >= kWeaponFirstOpFor)
             return familyHooks.weaponTick != nullptr
-                       ? did | familyHooks.weaponTick(w, player, state, eye, forward, attack, second, ms)
+                       ? did | familyHooks.weaponTick(w, player, state, eye, forward, right, up, attack, second, reload, ms)
                        : did;
 #endif
         auto say = [&](CommonSound sound, int pitch = 100, int volume = 127)

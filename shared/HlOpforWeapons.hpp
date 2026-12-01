@@ -183,16 +183,169 @@ namespace hldata::opfor::knife
     }
 } // namespace hldata::opfor::knife
 
+namespace hldata::opfor::eagle
+{
+    // The Desert Eagle (the game's CEagle): seven of the .357's rounds a
+    // clip; its laser sight, on the other trigger, puts a dot where it
+    // points and makes it all but exact, and slower. Its state:
+    //   Arsenal::of[kOfEagleClip]   what is in it; Inventory::ammo357 the rest
+    //   kArsenalOfEagleLaser       the laser on (kept, as the game's is)
+    //   loading 2, loadMs           a reload under way, and how long it has
+    //   pumpMs                      the dot out of sight after a shot (ms)
+    //   pumpShells                  the dot has been seen (its sound heard)
+    inline constexpr int kHolds = 7;
+    inline constexpr int kConeLaser = 4, kConeLoose = 410; ///< the game's 0.001 and 0.1, in 4096ths
+
+    inline void say(LogicWorld &w, CommonSound sound, int pitch = 100)
+    {
+        if (w.heard != nullptr)
+            w.heard->add(sound, nullptr, 127, 0, pitch);
+    }
+
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                              const fx *right, const fx *up, bool attack, bool second, bool reload, int ms)
+    {
+        Arsenal *ars = player.arsenal;
+        if (ars == nullptr || w.world == nullptr)
+            return 0;
+        std::int16_t &clip = ars->of[kOfEagleClip];
+        std::int16_t &spare = player.inv.ammo357;
+        const bool laser = (ars->haveOf & kArsenalOfEagleLaser) != 0;
+        std::uint32_t did = 0;
+        auto chance = [&]() -> std::uint32_t
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            return state.seed >> 8;
+        };
+        if (!attack && !second)
+            state.clicked = false;
+        // A reload under way: the rounds go in when the hand has done.
+        if (state.loading == 2)
+        {
+            if ((state.loadMs -= ms) > 0)
+                return did;
+            const int take = kHolds - clip < spare ? kHolds - clip : spare;
+            clip = static_cast<std::int16_t>(clip + take);
+            spare = static_cast<std::int16_t>(spare - take);
+            state.loading = 0;
+        }
+        // The dot, where it points (not while it reloads, nor just after a
+        // shot); heard as it comes.
+        if (state.pumpMs > 0)
+            state.pumpMs -= ms;
+        if (laser && state.pumpMs <= 0)
+        {
+            w.laser.value.on = true;
+            laserDot(*w.world, eye, forward, w.laser.value.at);
+            if (!state.pumpShells)
+                say(w, CommonSound::EagleSight);
+            state.pumpShells = 1;
+        }
+        // The other trigger: the laser on, or off (heard going), half a
+        // second between.
+        if (second && state.secondMs <= 0)
+        {
+            ars->haveOf = static_cast<std::uint16_t>(ars->haveOf ^ kArsenalOfEagleLaser);
+            if (laser)
+            {
+                w.laser.value.on = false;
+                say(w, CommonSound::EagleSight2);
+            }
+            state.pumpShells = 0;
+            state.secondMs = 500;
+        }
+        auto startReload = [&]() -> bool
+        {
+            if (clip >= kHolds || spare <= 0 || state.cooldownMs > 0)
+                return false;
+            state.anim = clip > 0 ? "reload" : "reload_noshot";
+            state.loading = 2;
+            state.loadMs = 1500;
+            state.pumpMs = laser ? 1600 : 0;
+            state.idleMs = 10000 + static_cast<int>(chance() % 5000);
+            return true;
+        };
+        if (reload && startReload())
+            return did | kWeaponReload;
+        if (attack && state.cooldownMs <= 0)
+        {
+            // Under water, or empty: a click.
+            if (player.waterLevel == 3 || clip <= 0)
+            {
+                if (!state.clicked)
+                    say(w, CommonSound::Click);
+                state.clicked = true;
+                state.cooldownMs = player.waterLevel == 3 ? 150 : 200;
+                return did;
+            }
+            --clip;
+            say(w, CommonSound::EagleShot, 100);
+            if (w.actors != nullptr)
+            {
+                for (int i = 0; i < 3; ++i)
+                    w.actors->noise[i] = eye[i];
+                w.actors->noiseMs = 400;
+                fx at[3];
+                for (int i = 0; i < 3; ++i)
+                    at[i] = eye[i] + forward[i] * 30 + right[i] * 6 - up[i] * 5;
+                effectAdd(*w.actors, kEffectMuzzle, at, nullptr, 0, 50);
+            }
+            fx aimed[3];
+            autoaim(w, player, eye, forward, right, up, 711, aimed); // (AUTOAIM_10DEGREES)
+            const int cone = laser ? kConeLaser : kConeLoose;
+            const int x = (static_cast<int>(chance() % 65536) - 32768 + static_cast<int>(chance() % 65536) - 32768) * cone >> 16;
+            const int y = (static_cast<int>(chance() % 65536) - 32768 + static_cast<int>(chance() % 65536) - 32768) * cone >> 16;
+            fx dir[3];
+            for (int i = 0; i < 3; ++i)
+                dir[i] = aimed[i] + ((right[i] * x + up[i] * y) >> kFxShift);
+            const bool hit = fireLine(w, player, eye, dir, 8192, skillOpfor(skillLevelOf(w)).plrEagle, true, true,
+                                      nullptr, -1, nullptr, kDmgGeneric, false, true);
+            aiWeaponVolume(w, kNormalGunVolume);
+            state.cooldownMs = laser ? 500 : 220;
+            state.secondMs = state.cooldownMs;
+            state.anim = clip == 0 ? "shoot_empty" : "shoot";
+            state.idleMs = 10000 + static_cast<int>(chance() % 5000);
+            state.shells = 1;
+            if (laser)
+            {
+                state.pumpMs = 600; // (the dot back six tenths of a second on)
+                w.laser.value.on = false;
+            }
+            return did | kWeaponFired | kWeaponShell | (hit ? kWeaponHit : 0u);
+        }
+        // Empty, and the trigger let go: it reloads by itself.
+        if (!attack && clip == 0 && spare > 0 && startReload())
+            return did | kWeaponReload;
+        // Nothing doing: one of its idles -- with the laser on, its own two.
+        if (!attack && !second && state.cooldownMs <= 0 && clip != 0 && (state.idleMs -= ms) <= 0)
+        {
+            const int r = static_cast<int>(chance() % 100);
+            if (laser)
+            {
+                state.anim = r >= 50 ? "idle5" : "idle4";
+                state.idleMs = r >= 50 ? 2000 : 2500;
+            }
+            else
+            {
+                state.anim = r <= 30 ? "idle1" : (r > 60 ? "idle3" : "idle2");
+                state.idleMs = r > 60 ? 1633 : 2500;
+            }
+        }
+        return did;
+    }
+} // namespace hldata::opfor::eagle
+
 namespace hldata::opfor::weapons
 {
     /// familyHooks.weaponTick: the one of them in hand.
     inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
-                              bool attack, bool second, int ms)
+                              const fx *right, const fx *up, bool attack, bool second, bool reload, int ms)
     {
         switch (player.inv.current)
         {
         case kWeaponPipeWrench: return wrench::tick(w, player, state, eye, forward, attack, second, ms);
         case kWeaponKnife:      return knife::tick(w, player, state, eye, forward, attack, second, ms);
+        case kWeaponEagle:      return eagle::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         default:                return 0;
         }
     }

@@ -630,6 +630,9 @@ namespace hlds
                   "attack3hit", "attack3miss", "attackbigwind", "attackbighit", "attackbigmiss"}},
                 {"v_knife", options_.game == hldata::kGameOpFor,
                  {"idle1", "draw", "holster", "attack1", "attack1miss", "attack2", "attack2hit", "attack3", "attack3hit"}},
+                {"v_desert_eagle", options_.game == hldata::kGameOpFor,
+                 {"idle1", "idle2", "idle3", "idle4", "idle5", "shoot", "shoot_empty", "reload", "reload_noshot", "draw",
+                  "holster"}},
             };
             auto hold = [&](const Held &one)
             {

@@ -1147,6 +1147,84 @@ namespace
         check(blows == 2 && whole - g.actors.states[zed].health == 2 * ten,
               "two blows in four tenths of a second, a quarter of one apart, each the knife's whole ten");
     }
+
+    /// The Desert Eagle: lying about, it is one, and it comes loaded; a shot
+    /// is its .357's; the other trigger puts its laser on and off; empty, it
+    /// takes the .357's rounds. Otis has one to drop.
+    void testOpForEagle(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its Desert Eagle was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"60 0 0\"\n") +
+            entity("\"classname\" \"weapon_eagle\"\n\"origin\" \"-60 60 16\"\n") +
+            entity("\"classname\" \"monster_otis\"\n\"bodystate\" \"1\"\n\"origin\" \"-60 -60 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the Desert Eagle cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1, otis = -1, lying = -1, waiting = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            otis = a.kind == static_cast<std::uint8_t>(ActorKind::Otis) ? i : otis;
+            const bool eagle = a.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                               (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Eagle);
+            lying = eagle && !(a.flags & kActorDormant) ? i : lying;
+        }
+        for (int i = 0; otis >= 0 && i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            waiting += a.kind == static_cast<std::uint8_t>(ActorKind::Item) && (a.flags & kActorDormant) &&
+                       (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Eagle) &&
+                       a.pos[0] == g.actors.states[otis].pos[0] && a.pos[1] == g.actors.states[otis].pos[1];
+        }
+        check(zed >= 0 && lying >= 0 && waiting == 1, "a Desert Eagle lying about, and Otis's waiting where he stands");
+        if (zed < 0)
+            return;
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(36);
+        for (int i = 0; i < 3; ++i)
+            monstersTick(g.logic, g.player, 33);
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Eagle), got) &&
+                  hasWeapon(g.player, kWeaponEagle) && ars.of[kOfEagleClip] == 7 && g.player.inv.current == kWeaponEagle,
+              "... taken, it is in hand, its seven in it");
+        g.player.origin[0] = fxFromInt(20);
+        g.player.inv.ammo357 = 6;
+        const fx eye[3] = {g.player.origin[0], 0, g.player.origin[2] + fxFromInt(4)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        const int whole = g.actors.states[zed].health;
+        WeaponState weapon;
+        const std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33);
+        check((did & kWeaponFired) && ars.of[kOfEagleClip] == 6 &&
+                  whole - g.actors.states[zed].health == skillOpfor(skillLevelOf(g.logic)).plrEagle,
+              "... a shot: one fewer in it, the Desert Eagle's damage");
+        // Its laser: on, its dot out; off again. (Each a moment after the
+        // last use of the trigger: the shot's 0.22 s, the laser's half
+        // second.)
+        for (int i = 0; i < 20; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33, i == 10);
+        const bool on = (ars.haveOf & kArsenalOfEagleLaser) != 0 && g.logic.laser.value.on;
+        for (int i = 0; i < 20; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33, i == 10);
+        check(on && !(ars.haveOf & kArsenalOfEagleLaser) && !g.logic.laser.value.on,
+              "... the other trigger puts its laser on, its dot showing, and off");
+        // Empty: it reloads from the .357's rounds by itself.
+        ars.of[kOfEagleClip] = 0;
+        for (int i = 0; i < 60; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+        check(ars.of[kOfEagleClip] == 6 && g.player.inv.ammo357 == 0, "... empty, it takes what .357 rounds there are");
+    }
 } // namespace
 
 int main()
@@ -1168,6 +1246,7 @@ int main()
         testOpForMedic(valve);
         testOpForWrench(valve);
         testOpForKnife(valve);
+        testOpForEagle(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

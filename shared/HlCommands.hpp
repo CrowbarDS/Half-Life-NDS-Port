@@ -291,7 +291,10 @@ namespace hldata
         {"weapon_rpg", ItemKind::Rpg},               {"ammo_rpgclip", ItemKind::RpgClip},
         {"weapon_gauss", ItemKind::Gauss},           {"ammo_gaussclip", ItemKind::GaussClip},
         {"weapon_egon", ItemKind::Egon},             {"weapon_hornetgun", ItemKind::Hornetgun},
+#ifndef HLDS_CHILD
         {"weapon_pipewrench", ItemKind::PipeWrench},    {"weapon_knife", ItemKind::Knife},
+        {"weapon_eagle", ItemKind::Eagle},              {"ammo_eagleclip", ItemKind::EagleClip},
+#endif
         {"item_armorvest", ItemKind::ArmorVest},     {"item_helmet", ItemKind::Helmet},
     };
     /// ItemKind::None if there is no such thing.

@@ -240,6 +240,8 @@ namespace hlds
             {"weapon_hornetgun", ItemKind::Hornetgun, "models/w_hgun.mdl"},
             {"weapon_pipewrench", ItemKind::PipeWrench, "models/w_pipe_wrench.mdl"},
             {"weapon_knife", ItemKind::Knife, "models/w_knife.mdl"},
+            {"weapon_eagle", ItemKind::Eagle, "models/w_desert_eagle.mdl"},
+            {"ammo_eagleclip", ItemKind::EagleClip, "models/w_9mmclip.mdl"},
             {"weaponbox", ItemKind::Weaponbox, "models/w_weaponbox.mdl"},
             {"item_antidote", ItemKind::Antidote, "models/w_antidote.mdl"},
             {"item_security", ItemKind::Security, "models/w_security.mdl"},
@@ -1342,8 +1344,12 @@ namespace hlds
         {
             const std::string cls = lowered(entity.className());
             const int weapons = static_cast<int>(numberKey(entity, "weapons"));
-            if (cls == "monster_barney" || (cls == "monster_human_medic_ally" && (weapons == 0 || (weapons & 2))))
+            const bool medic = cls == "monster_human_medic_ally";
+            if (cls == "monster_barney" || (medic && (weapons == 0 || (weapons & 2))))
                 add(needOf("models/w_9mmhandgun.mdl"), "idle");
+            else if ((medic && (weapons & 1)) ||
+                     (cls == "monster_otis" && static_cast<int>(numberKey(entity, "bodystate", -1)) != 2))
+                add(needOf("models/w_desert_eagle.mdl"), "idle");
         }
         // ... and the cans a soda machine gives (env_beverage's
         // item_sodacan: models/can.mdl, a skin for each drink).
@@ -4807,16 +4813,21 @@ namespace hlds
                 out.actors.push_back(item);
             }
         }
-        // (... and their medic's Glock -- none for his Desert Eagle, the
-        // player's later.)
+        // (... and their medic's pistol, his Glock or his Desert Eagle; and
+        // Otis's Desert Eagle, unless he holds his donut.)
         for (const Entity &entity : entities)
         {
-            if (lowered(entity.className()) != "monster_human_medic_ally")
+            const std::string cls = lowered(entity.className());
+            const bool otis = cls == "monster_otis";
+            if (cls != "monster_human_medic_ally" && !otis)
                 continue;
             int weapons = static_cast<int>(numberKey(entity, "weapons"));
             weapons = weapons == 0 ? 2 : weapons;
-            const auto found = std::find(models.begin(), models.end(), std::string("w_9mmhandgun"));
-            if (!(weapons & 2) || found == models.end())
+            const bool glock = !otis && (weapons & 2) != 0;
+            const bool eagle = otis ? static_cast<int>(numberKey(entity, "bodystate", -1)) != 2 : !glock && (weapons & 1) != 0;
+            const auto found =
+                std::find(models.begin(), models.end(), std::string(glock ? "w_9mmhandgun" : "w_desert_eagle"));
+            if (!(glock || eagle) || found == models.end())
                 continue;
             double origin[3] = {0, 0, 0};
             entity.vec3("origin", origin);
@@ -4828,7 +4839,7 @@ namespace hlds
             item.clip = nameHash("idle");
             item.flags = kActorDormant;
             item.light = 24;
-            item.item = static_cast<std::uint32_t>(ItemKind::Glock);
+            item.item = static_cast<std::uint32_t>(glock ? ItemKind::Glock : ItemKind::Eagle);
             out.actors.push_back(item);
         }
         // (... and one of the player's side's, the same: none for a SAW.)
