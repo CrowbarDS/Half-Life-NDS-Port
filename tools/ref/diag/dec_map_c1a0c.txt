@@ -1,0 +1,7 @@
+# The map's own decals (infodecal) on c1a0c: what the game puts each on
+# (mapdecal rows), against the converter's choice (hlds-convert
+# decal-report). The player only stands.
+# map c1a0c
+# start 928 608 -296 0
+# keep func_.*|infodecal
+60 0 0 0 0

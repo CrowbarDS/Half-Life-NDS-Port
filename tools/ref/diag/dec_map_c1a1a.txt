@@ -1,0 +1,5 @@
+# The map's own decals on c1a1a (see dec_map_c1a0c).
+# map c1a1a
+# start -2272 -760 -220 0
+# keep func_.*|infodecal
+60 0 0 0 0
