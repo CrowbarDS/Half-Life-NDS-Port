@@ -73,6 +73,9 @@ namespace hlds
         const SentenceBook *sentences = nullptr;
         /// The game's titles.txt, parsed; null if it was not read.
         const TitlesBook *titles = nullptr;
+        /// The game's decals.wad, open; null: the map's decals are laid
+        /// where they are when the player comes near, as before.
+        const class WadFile *decals = nullptr;
         /// The name in titles.txt of the title of the chapter this map is
         /// part of; empty if it is not known.
         std::string chapter;
@@ -105,6 +108,9 @@ namespace hlds
         int brushes = 0;       ///< brush entities cooked
         int hiddenBrushes = 0; ///< of those, solid but never drawn
         int logicRecords = 0;  ///< entities that do something
+        /// The map's own decals (LogicCook): laid, on nothing, cut, pieces,
+        /// their polygons and bytes.
+        int marksLaid = 0, marksNowhere = 0, marksCut = 0, markPieces = 0, markPolygons = 0, markBytes = 0;
         /// Classes the port does not handle yet, with how many the map has.
         std::map<std::string, int> unsupported;
         int droppedClipNodes = 0;

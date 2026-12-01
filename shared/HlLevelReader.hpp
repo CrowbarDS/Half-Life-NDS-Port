@@ -647,6 +647,12 @@ namespace hldata
                         return LevelError::BadIndex;
                 }
             }
+            else if (r.kind == static_cast<std::uint8_t>(LogicKind::Mark))
+            {
+                // A mark's, its pieces' bytes: all of them inside it.
+                if (r.auxCount != 0 && !markPiecesFit(logicAux + r.firstAux, r.auxCount))
+                    return LevelError::BadIndex;
+            }
             else if (r.kind != static_cast<std::uint8_t>(LogicKind::Beam) &&
                      r.kind != static_cast<std::uint8_t>(LogicKind::Speaker))
             {

@@ -1192,6 +1192,15 @@ namespace hlds
                 titles = parseTitles(toCp1252(std::string(text.begin(), text.end())));
         }
         cookOptions.titles = &titles;
+        // The map's own decals are laid as the game lays them, by their
+        // pictures' sizes (MarkPieces).
+        WadFile decalPictures;
+        {
+            std::string ignored;
+            const fs::path file = findGameFile(options_, "decals.wad");
+            if (!file.empty() && decalPictures.open(file, ignored))
+                cookOptions.decals = &decalPictures;
+        }
         // The chapter this map is part of (asked of all the game's maps,
         // once: each chapter is named by the map that opens it).
         {
@@ -2325,6 +2334,12 @@ namespace hlds
         result.surfaces = report.surfaces;
         result.brushes = report.brushes;
         result.logicRecords = report.logicRecords;
+        result.marksLaid = report.marksLaid;
+        result.marksNowhere = report.marksNowhere;
+        result.marksCut = report.marksCut;
+        result.markPieces = report.markPieces;
+        result.markPolygons = report.markPolygons;
+        result.markBytes = report.markBytes;
         result.pathNodes = report.paths.nodes;
         result.pathLinks = report.paths.links;
         result.pathDoorLinks = report.paths.doorLinks;

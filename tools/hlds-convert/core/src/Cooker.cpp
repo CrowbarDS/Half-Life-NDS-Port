@@ -1462,7 +1462,13 @@ namespace hlds
         {
             LogicCook logic;
             cookLogic(bsp, entities, brushRecordOfEntity, options.models, logic, options.sentences, options.titles,
-                      options.chapter, options.lazyModels);
+                      options.chapter, options.lazyModels, options.decals);
+            report.marksLaid = logic.marksLaid;
+            report.marksNowhere = logic.marksNowhere;
+            report.marksCut = logic.marksCut;
+            report.markPieces = logic.markPieces;
+            report.markPolygons = logic.markPolygons;
+            report.markBytes = logic.markBytes;
             if (logic.records.size() > 0x7FFF || logic.aux.size() > 0xFFFF)
             {
                 error = "the map has more logic entities than the cooked format holds";

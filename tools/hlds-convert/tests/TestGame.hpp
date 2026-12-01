@@ -17,6 +17,7 @@
 #include "HlMonsters.hpp"
 #include "HlTransition.hpp"
 #include "TestBspBuilder.hpp"
+#include "hlds/WadFile.hpp"
 #include "hlds/NodGraph.hpp"
 #include "hlds/Cooker.hpp"
 #include "hlds/EntityCook.hpp"
@@ -271,6 +272,17 @@ namespace hldstest
             titles = parseTitles(text);
         }
         cookOptions.titles = modelsFrom != nullptr ? &titles : nullptr;
+        // ... and its decals laid as the game lays them, by decals.wad.
+        static WadFile decals;
+        static std::string decalsFrom;
+        static bool decalsOpen = false;
+        if (modelsFrom != nullptr && decalsFrom != modelsFrom)
+        {
+            decalsFrom = modelsFrom;
+            std::string ignored;
+            decalsOpen = decals.open(std::filesystem::path(modelsFrom) / "decals.wad", ignored);
+        }
+        cookOptions.decals = modelsFrom != nullptr && decalsOpen ? &decals : nullptr;
         g.ok = cookLevel(g.bsp, cookOptions, TexturePlan(), level, report, error) &&
                writeLevel(level, g.bytes, error) &&
                g.view.open(g.bytes.data(), static_cast<std::uint32_t>(g.bytes.size())) ==

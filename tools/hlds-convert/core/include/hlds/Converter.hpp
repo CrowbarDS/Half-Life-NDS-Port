@@ -131,6 +131,8 @@ namespace hlds
         int alphaTexelKb = 0; ///< A3I5 texels, a byte each
         int brushes = 0;
         int logicRecords = 0;
+        /// The map's own decals laid as the game lays them (CookReport).
+        int marksLaid = 0, marksNowhere = 0, marksCut = 0, markPieces = 0, markPolygons = 0, markBytes = 0;
         int unsupportedEntities = 0; ///< entities whose class the port does not handle yet
         int stoodIn = 0; ///< (a multiplayer map) pickups given as a weapon the port has, for one it has not
         int unsupportedClasses = 0;

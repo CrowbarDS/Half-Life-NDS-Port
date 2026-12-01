@@ -1250,6 +1250,59 @@ namespace hldata
                 if (slot >= 0 && slot < kMaxDecals)
                     a.decalRecord.value[slot] = static_cast<std::int16_t>(index + 1);
             };
+            // Into the store: a sign as one of the map's sprites, as large as
+            // its picture (a texel a unit), its colour its own, lying as the
+            // wall's texture lies (`turn`); a mark in the colour of its kind.
+            auto put = [&](const fx *at, const fx *normal, int brush, std::uint8_t turn) {
+                if (picture == kDecalSign)
+                {
+                    const std::uint32_t sprite = record.extra[2];
+                    if (w.level == nullptr || sprite >= w.level->spriteCount)
+                        return;
+                    const SpriteRef &ref = w.level->sprites[sprite];
+                    const int half = (ref.worldWidth > ref.worldHeight ? ref.worldWidth : ref.worldHeight) / 2;
+                    Decal &decal =
+                        decalAdd(*w.actors, picture, at, normal, half, static_cast<std::uint16_t>(sprite), brush, true);
+                    decal.turn = static_cast<std::uint8_t>(kDecalTheMaps | turn);
+                    placed(decal);
+                    return;
+                }
+                const int family = decalFamily(picture);
+                placed(decalAdd(*w.actors, picture, at, normal, static_cast<int>(record.extra[1]),
+                                family == 8 ? kMarkAlien
+                                            : (family == 5 ? kMarkBlood
+                                                           : (family == 10 ? kMarkSoot
+                                                                           : (family == 30 ? kMarkWall : kMarkShot))),
+                                brush, true));
+            };
+            const std::uint8_t cookedTurn =
+                static_cast<std::uint8_t>((record.extra[3] >> 1) & (kSignTurnMask | kSignMirror));
+            // Laid by the converter, as the game lays it (format 86): where,
+            // on what and which way are known, and nothing is looked for.
+            if (record.extra[3] & kMarkCooked)
+            {
+                if (record.extra[3] & kMarkNowhere)
+                    return;
+                const int brush = static_cast<int>(record.extra[3] >> kMarkBrushShift) - 1;
+                const fx normal[3] = {record.mins[0] >> 2, record.mins[1] >> 2, record.mins[2] >> 2};
+                fx at[3] = {record.move[0], record.move[1], record.move[2]};
+                if (brush >= 0)
+                {
+                    // On a brush: kept from where the brush began (its
+                    // record's origin), wherever it is now -- the way it is
+                    // drawn from where it is.
+                    // (Not while it is not there: broken or taken away, it
+                    // never is again; switched off, it is put back with it.)
+                    if (w.world->brushes == nullptr || brush >= w.world->moverCount ||
+                        (w.world->brushes[brush].flags & kBrushHasPivot) ||
+                        (w.brushStates != nullptr && !w.brushStates[brush].active))
+                        return;
+                    for (int k = 0; k < 3; ++k)
+                        at[k] -= w.world->brushes[brush].origin[k];
+                }
+                put(at, normal, brush, cookedTurn);
+                return;
+            }
             const bool known = (record.extra[3] & 1u) != 0;
             static constexpr std::int8_t kWays[7][3] = {{0, 0, 0},  {1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
                                                         {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
@@ -1275,31 +1328,9 @@ namespace hldata
                                      on < w.world->moverCount;
                 if (onBrush && !markLocal(*w.world, on, at, at))
                     continue;
-                const int brush = onBrush ? on : -1;
-                if (picture == kDecalSign)
-                {
-                    // A sign: one of the map's sprites, as large as its
-                    // picture (a texel a unit), its colour its own, lying
-                    // as the wall's texture lies (on the wall found).
-                    const std::uint32_t sprite = record.extra[2];
-                    if (w.level == nullptr || sprite >= w.level->spriteCount)
-                        return;
-                    const SpriteRef &ref = w.level->sprites[sprite];
-                    const int half = (ref.worldWidth > ref.worldHeight ? ref.worldWidth : ref.worldHeight) / 2;
-                    Decal &decal =
-                        decalAdd(*w.actors, picture, at, normal, half, static_cast<std::uint16_t>(sprite), brush, true);
-                    decal.turn = static_cast<std::uint8_t>(
-                        kDecalTheMaps | (k == 0 ? (record.extra[3] >> 1) & (kSignTurnMask | kSignMirror) : 0));
-                    placed(decal);
-                    return;
-                }
-                const int family = decalFamily(picture);
-                placed(decalAdd(*w.actors, picture, at, normal, static_cast<int>(record.extra[1]),
-                         family == 8 ? kMarkAlien
-                                     : (family == 5 ? kMarkBlood
-                                                    : (family == 10 ? kMarkSoot
-                                                                    : (family == 30 ? kMarkWall : kMarkShot))),
-                                brush, true));
+                // (A sign lies as its wall's texture does on the wall the
+                // converter found, and upright on any other.)
+                put(at, normal, onBrush ? on : -1, k == 0 ? cookedTurn : 0);
                 return;
             }
         }

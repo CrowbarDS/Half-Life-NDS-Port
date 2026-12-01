@@ -618,6 +618,93 @@ namespace hlrt
             shape.id = shapeId(a, slot);
             return true;
         }
+
+        /// A map's mark's pieces (its record's list, as the converter cut
+        /// it to the faces under it: HlLevel.hpp's MarkPiecesHead); null for
+        /// one in one square.
+        const std::uint8_t *markPiecesOf(const LogicWorld &logic, const ActorWorld &a, int slot)
+        {
+            if (!(a.decals[slot].turn & kDecalTheMaps) || logic.aux == nullptr)
+                return nullptr;
+            const int index = a.decalRecord.value[slot] - 1;
+            if (index < 0 || index >= logic.recordCount)
+                return nullptr;
+            const LogicRecord &record = logic.records[index];
+            if (record.kind != static_cast<std::uint8_t>(LogicKind::Mark) || !(record.extra[3] & kMarkPieces) ||
+                record.auxCount == 0)
+                return nullptr;
+            return reinterpret_cast<const std::uint8_t *>(logic.aux + record.firstAux);
+        }
+
+        /// Draw a mark's pieces: from `base` (its place, quarter units), its
+        /// picture from texel (s0, t0) to (s1, t1). Each piece facing the
+        /// eye, pulled towards it as its own wall is met (`cosine`, the
+        /// mark's, for those on its wall), with the depth test the same
+        /// as the mark's otherwise (drawDecals). The polygon format is set
+        /// here, as each piece's pull asks.
+        [[gnu::noinline]] void drawPieces(const std::uint8_t *bytes, const std::int32_t *base, const std::int32_t *eye,
+                                          const std::int32_t *toEye, std::int32_t distance, int cosine,
+                                          const fx *normal, int steep, bool isSign, int alpha, int id, int polyMode,
+                                          int s0, int t0, int s1, int t1)
+        {
+            const auto &head = *reinterpret_cast<const MarkPiecesHead *>(bytes);
+            const int shift = (head.flags & kMarkCoarse) ? 2 : 1;
+            // (Texel sixteenths per 255th of the picture, times 2^16.)
+            const std::int32_t across = (s1 - s0) * 16 * 257, down = (t1 - t0) * 16 * 257;
+            int lastPull = -1;
+            const std::uint8_t *at = bytes + sizeof(MarkPiecesHead);
+            for (int piece = 0; piece < head.pieces; ++piece)
+            {
+                const auto &one = *reinterpret_cast<const MarkPieceHead *>(at);
+                const auto *corners = reinterpret_cast<const MarkCorner *>(at + sizeof(MarkPieceHead));
+                const int count = one.corners;
+                at += sizeof(MarkPieceHead) + count * sizeof(MarkCorner);
+                const std::int32_t facing =
+                    toEye[0] * one.normal[0] + toEye[1] * one.normal[1] + toEye[2] * one.normal[2];
+                if (facing <= 0)
+                    continue;
+                // (On the mark's own wall: its look; round a corner, this
+                // wall's -- Q7 to 4096ths.)
+                const std::int32_t along = (one.normal[0] * normal[0] + one.normal[1] * normal[1] +
+                                            one.normal[2] * normal[2]) >> 7;
+                int look = cosine;
+                if (along < 4000)
+                {
+                    look = distance > 0 ? static_cast<int>(facing * 32 / distance) : 4096;
+                    look = look > 4096 ? 4096 : look;
+                }
+                const int pull = look < steep && !isSign ? markPull(look) : 0;
+                if (pull != lastPull)
+                {
+                    NEA_PolyFormat(alpha, id, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
+                                   static_cast<NEA_OtherFormatEnum>(polyMode | (pull == 0 ? NEA_DEPTH_TEST_EQUAL : 0)));
+                    lastPull = pull;
+                }
+                // Quads about its first corner, and a triangle if one is
+                // left over: corners 0, k, k + 1 (and k + 2).
+                for (int k = 1; k + 1 < count; k += 2)
+                {
+                    const int sides = k + 2 < count ? 4 : 3;
+                    GFX_BEGIN = sides == 4 ? GL_QUADS : GL_TRIANGLES;
+                    for (int j = 0; j < sides; ++j)
+                    {
+                        const MarkCorner &c = corners[j == 0 ? 0 : k + j - 1];
+                        std::int32_t q[3];
+                        for (int i = 0; i < 3; ++i)
+                        {
+                            q[i] = base[i] + (static_cast<std::int32_t>(c.at[i]) << shift);
+                            if (pull != 0)
+                                q[i] = eye[i] + (((q[i] - eye[i]) * (4096 - pull)) >> 12);
+                        }
+                        GFX_TEX_COORD =
+                            TEXTURE_PACK((s0 << 4) + ((c.u * across) >> 16), (t0 << 4) + ((c.v * down) >> 16));
+                        GFX_VERTEX16 = ((static_cast<std::uint32_t>(q[1]) & 0xFFFF) << 16) |
+                                       (static_cast<std::uint32_t>(q[0]) & 0xFFFF);
+                        GFX_VERTEX16 = static_cast<std::uint32_t>(q[2]) & 0xFFFF;
+                    }
+                }
+            }
+        }
     } // namespace
 
     void EffectDraw::glow(const fx *at, int alpha, std::uint16_t colour, int half)
@@ -1099,6 +1186,10 @@ namespace hlrt
             one.shown = shown;
             one.near = distance;
             one.area = markArea(decal.half, distance, cosine, share);
+            // (A mark cut to the faces under it costs its pieces' polygons.)
+            one.polygons = 1;
+            if (const std::uint8_t *pieces = markPiecesOf(game.logic, a, i))
+                one.polygons = reinterpret_cast<const MarkPiecesHead *>(pieces)->polygons;
             cosineOf[i] = static_cast<std::int16_t>(cosine > 4096 ? 4096 : cosine);
         }
         std::uint64_t chosen = 0;
@@ -1141,6 +1232,41 @@ namespace hlrt
             const int cosine = cosineOf[slot];
             // Its last three seconds it fades: nothing else thins it out.
             const int alpha = markAlpha(decal.leftMs);
+            // Cut to the faces under it (the converter's, as the game lays
+            // it): its pieces, each on its own face.
+            if (const std::uint8_t *pieces = markPiecesOf(game.logic, a, slot))
+            {
+                int s0, t0, s1, t1;
+                if (isSign)
+                {
+                    cell(*signRef, 0, s0, t0, s1, t1);
+                }
+                else
+                {
+                    const DecalCell *picture = hudDraw.decalCell(decal.picture);
+                    if (picture == nullptr)
+                        continue;
+                    s0 = picture->x, t0 = picture->y, s1 = picture->x + picture->size, t1 = picture->y + picture->size;
+                }
+                GFX_COLOR = 0x7FFF;
+                std::int32_t base[3] = {decal.at[0] >> 10, decal.at[1] >> 10, decal.at[2] >> 10};
+                fx place[3] = {decal.at[0], decal.at[1], decal.at[2]};
+                if (decal.brush >= 0)
+                {
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        base[i] += brushes[decal.brush].pos[i] >> 10;
+                        place[i] += brushes[decal.brush].pos[i];
+                    }
+                }
+                const std::int32_t toEye[3] = {fxToInt(camera.pos[0] - place[0]), fxToInt(camera.pos[1] - place[1]),
+                                               fxToInt(camera.pos[2] - place[2])};
+                drawPieces(pieces, base, eye, toEye, list[next].near, cosine, decal.normal, kMarkSteep, isSign, alpha,
+                           shape.id, static_cast<int>(worldDraw.polygonMode()), s0, t0, s1, t1);
+                shown |= std::uint64_t(1) << slot;
+                ++drawn;
+                continue;
+            }
             // Seen at a low angle (under 45 degrees to its wall), the "same
             // depth" test eats a mark in patches -- a pixel there spans more
             // depth than the test allows, and the wall's depth across a big

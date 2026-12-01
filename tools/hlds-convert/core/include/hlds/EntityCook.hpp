@@ -25,8 +25,15 @@
 
 namespace hlds
 {
+    class WadFile;
+
     struct LogicCook
     {
+        /// The map's own decals as the converter laid them (MarkPieces;
+        /// `decals` given to cookLogic): how many, how many the game puts
+        /// on nothing, how many are cut to the faces under them, into how
+        /// many pieces, what those cost drawn, and their bytes.
+        int marksLaid = 0, marksNowhere = 0, marksCut = 0, markPieces = 0, markPolygons = 0, markBytes = 0;
         std::vector<hldata::LogicRecord> records;
         std::vector<hldata::LogicAux> aux;
         std::vector<hldata::PathCorner> corners;
@@ -185,7 +192,7 @@ namespace hlds
                    const std::vector<std::string> &models, LogicCook &out,
                    const SentenceBook *book = nullptr, const TitlesBook *titles = nullptr,
                    const std::string &chapter = std::string(),
-                   const std::vector<std::string> &lazyModels = {});
+                   const std::vector<std::string> &lazyModels = {}, const WadFile *decals = nullptr);
 
     /// How far a door or button travels: the engine's formula, from the
     /// direction it moves in, the size of its brush and its "lip".

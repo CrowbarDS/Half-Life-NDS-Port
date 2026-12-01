@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 85;
+    inline constexpr std::uint16_t kLevelVersion = 86;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -142,8 +142,10 @@ namespace hldata
     /// 83: the people's talk table says first how many voices it has
     /// (Opposing Force's), which a build before takes for its heading.
     /// 85: one common sound more (CommonSound::EagleShot), which a build
-    /// before takes for the map's first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 85;
+    /// before takes for the map's first own. 86: a map's mark may own a
+    /// list (its pieces, MarkPieces), which a build before takes for names
+    /// and refuses the map for.)
+    inline constexpr std::uint16_t kLevelMinReader = 86;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -736,6 +738,13 @@ namespace hldata
         /// and extra[3] >> 1 is how the sign lies on it (kSignTurn*), as
         /// the wall's texture does in the game. 0 (a map cooked before):
         /// on whatever wall is near, upright.
+        /// From format 86, kMarkCooked in extra[3]: what it is on and where
+        /// were worked out by the converter, as the game does (MarkPieces):
+        /// `move` is where on its wall (in the world, its brush where it
+        /// begins), `mins` that wall's way (Q14), extra[3] >> 16 its brush +
+        /// 1 (0: the world); none is looked for. kMarkNowhere: the game
+        /// puts it on nothing. kMarkPieces: it is cut to the faces under
+        /// it, its pieces its list (LogicAux, read as MarkPieces bytes).
         Mark,
         /// A brush that swings about its origin: `move[0]` is how far
         /// (turns * 65536), `speed` how fast at most (the same a second),
@@ -1032,6 +1041,42 @@ namespace hldata
     };
     inline constexpr std::uint16_t kNoBrush = 0xFFFF;
 
+    /// A Mark's extra[3] (format 86): the converter laid it.
+    inline constexpr std::uint32_t kMarkCooked = 1u << 8;
+    /// ... and on nothing the game would put it on: it is never shown.
+    inline constexpr std::uint32_t kMarkNowhere = 1u << 9;
+    /// ... cut into pieces, its list.
+    inline constexpr std::uint32_t kMarkPieces = 1u << 10;
+    /// Its brush + 1 (0: the world), above these.
+    inline constexpr int kMarkBrushShift = 16;
+
+    /// A cut mark's pieces, as bytes in its LogicAux list: this head, then
+    /// each piece -- a MarkPieceHead and its corners, MarkCorner each --
+    /// one after another.
+    struct MarkPiecesHead
+    {
+        std::uint8_t pieces;   ///< how many
+        std::uint8_t flags;    ///< kMarkCoarse
+        std::uint8_t polygons; ///< what they cost drawn, in all
+        std::uint8_t pad;
+    };
+    /// Corners in whole units from the mark's place, not halves (a large
+    /// one).
+    inline constexpr std::uint8_t kMarkCoarse = 1;
+    struct MarkPieceHead
+    {
+        std::uint8_t corners;  ///< 3 or more: a convex outline, wound as its face
+        std::int8_t normal[3]; ///< the way its face looks, Q7
+    };
+    struct MarkCorner
+    {
+        std::int8_t at[3]; ///< from the mark's place, halves of a unit (kMarkCoarse: units)
+        std::uint8_t u, v; ///< across its picture, 0..255; v down it
+    };
+    static_assert(sizeof(MarkPiecesHead) == 4 && sizeof(MarkPieceHead) == 4 && sizeof(MarkCorner) == 5);
+    /// The polygons a piece of `corners` costs (quads, then a triangle).
+    constexpr int markPiecePolygons(int corners) { return corners < 3 ? 0 : (corners - 1) / 2; }
+
     /// How a sign lies on its wall (a Mark's extra[3] >> 1, and its
     /// Decal's turn): the low six bits turn it about the wall's normal, in
     /// sixty-fourths of a turn, from upright (on a wall: its top the
@@ -1082,6 +1127,26 @@ namespace hldata
         std::uint16_t pad;
         std::uint32_t delayMs;
     };
+
+    /// Whether a mark's pieces (its `count` LogicAux, as bytes) are all
+    /// there, each with three corners or more.
+    inline bool markPiecesFit(const LogicAux *list, std::uint32_t count)
+    {
+        const auto *bytes = reinterpret_cast<const std::uint8_t *>(list);
+        const std::uint32_t size = count * static_cast<std::uint32_t>(sizeof(LogicAux));
+        if (size < sizeof(MarkPiecesHead))
+            return false;
+        std::uint32_t at = sizeof(MarkPiecesHead);
+        for (int piece = 0; piece < bytes[0]; ++piece)
+        {
+            if (at + sizeof(MarkPieceHead) > size || bytes[at] < 3)
+                return false;
+            at += sizeof(MarkPieceHead) + bytes[at] * static_cast<std::uint32_t>(sizeof(MarkCorner));
+            if (at > size)
+                return false;
+        }
+        return true;
+    }
 
     /// One stop on a train's route.
     struct PathCorner

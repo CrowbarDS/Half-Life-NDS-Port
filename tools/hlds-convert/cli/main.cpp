@@ -2,6 +2,8 @@
 // reads. A thin driver -- everything it does is in hlds_convert_core.
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +29,8 @@
 #include "hlds/EntityParser.hpp"
 #include "hlds/GxStream.hpp"
 #include "hlds/MapStats.hpp"
+#include "hlds/MarkPieces.hpp"
+#include "hlds/BrushInfo.hpp"
 #include "hlds/Pack.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/WadFile.hpp"
@@ -123,7 +127,10 @@ namespace
                      "      --palette-csv writes it for every map to <file>.\n"
                      "  hlds-convert verify <level.hlm | map.npac> [--brushes]\n"
                      "      Open a cooked level with the DS's own reader, decode every\n"
-                     "      surface, and print what it costs.\n");
+                     "      surface, and print what it costs.\n"
+                     "  hlds-convert decal-report --valve <game folder> <map.bsp>... [--rows]\n"
+                     "      Where each of the maps' own decals (infodecal) lies by the game's\n"
+                     "      rule: on what, on which faces, in how many pieces, what they cost.\n");
         return 2;
     }
 
@@ -350,6 +357,10 @@ namespace
                     r.worstPolygons, r.worstVertices, r.brushes, r.logicRecords,
                     r.unsupportedEntities, r.unsupportedClasses, r.texturesUsed,
                     r.texturesEncoded, r.texelKb, r.alphaTexelKb);
+        if (r.marksLaid != 0)
+            std::printf("  decals: %d laid as the game does, %d on nothing, %d cut into %d pieces "
+                        "(%d polygons, %d bytes)\n",
+                        r.marksLaid, r.marksNowhere, r.marksCut, r.markPieces, r.markPolygons, r.markBytes);
         if (r.curveTextures != 0)
             std::printf("  colour curves: %d textures, %d points encoded, %d found in the stage, %.1f s (the "
                         "textures' own cook %.1f s); stage files %d KB, %d KB of them beyond the plan's colours\n",
@@ -957,6 +968,203 @@ namespace
         std::printf("  resident on the DS: about %zu KB\n", bytes.size() / 1024);
         return 0;
     }
+
+    /// decal-report: the maps' own decals laid as the game lays them
+    /// (MarkPieces), against the one square each is drawn as now.
+    int cmdDecalReport(const std::vector<std::string> &args)
+    {
+        fs::path valveDir;
+        std::vector<fs::path> maps;
+        bool rows = false, near = false;
+        double nearAt[3] = {0, 0, 0};
+        for (std::size_t i = 0; i < args.size(); ++i)
+        {
+            if (args[i] == "--valve" && i + 1 < args.size())
+                valveDir = args[++i];
+            else if (args[i] == "--rows")
+                rows = true;
+            else if (args[i] == "--near" && i + 1 < args.size())
+            {
+                near = std::sscanf(args[++i].c_str(), "%lf,%lf,%lf", &nearAt[0], &nearAt[1], &nearAt[2]) == 3;
+                rows = true;
+            }
+            else
+                maps.push_back(args[i]);
+        }
+        if (valveDir.empty() || maps.empty())
+            return usage();
+        WadFile decals;
+        std::string error;
+        if (!decals.open(valveDir / "decals.wad", error))
+        {
+            std::fprintf(stderr, "error: %s\n", error.c_str());
+            return 1;
+        }
+        struct Sum
+        {
+            int decals = 0, onBrush = 0, onPivot = 0, onOpenDoor = 0, none = 0, multi = 0, corner = 0, hanging = 0;
+            int piecesTotal = 0, pointsTotal = 0, polygonsBefore = 0, polygonsAfter = 0, bytes = 0, missing = 0;
+        } all;
+        if (rows)
+            std::printf("map,index,texture,x,y,z,w,h,owner,model,near,pieces,points,polys,cover,planes,bytes,nx,ny,nz\n");
+        for (const fs::path &path : maps)
+        {
+            BspFile bsp;
+            if (!bsp.load(path, error))
+            {
+                std::fprintf(stderr, "error: %s: %s\n", path.string().c_str(), error.c_str());
+                continue;
+            }
+            std::vector<Entity> entities;
+            if (!parseEntities(bsp.entities, entities, error))
+            {
+                std::fprintf(stderr, "error: %s: %s\n", path.string().c_str(), error.c_str());
+                continue;
+            }
+            const std::vector<BrushInfo> brushes = analyseBrushes(bsp, entities);
+            const std::vector<MarkOwner> owners = markOwners(brushes, entities);
+            const std::string map = path.stem().string();
+            Sum one;
+            for (std::size_t e = 0; e < entities.size(); ++e)
+            {
+                const Entity &entity = entities[e];
+                if (entity.className() != "infodecal")
+                    continue;
+                std::string texture(entity.value("texture"));
+                for (char &c : texture)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                double origin[3] = {0, 0, 0};
+                entity.vec3("origin", origin);
+                IndexedImage picture;
+                std::string why;
+                if (!decals.read(texture, picture, why))
+                {
+                    ++one.missing;
+                    continue;
+                }
+                const double w = picture.width, h = picture.height;
+                const MarkFit fit = fitMark(bsp, owners, origin, w, h);
+                ++one.decals;
+                one.polygonsBefore += 1;
+                int points = 0, polygons = 0, bytes = static_cast<int>(sizeof(hldata::MarkPiecesHead));
+                double cover = 0;
+                std::vector<std::array<double, 3>> planes;
+                for (const MarkPiece &piece : fit.pieces)
+                {
+                    const int n = static_cast<int>(piece.points.size());
+                    points += n;
+                    polygons += hldata::markPiecePolygons(n);
+                    bytes += static_cast<int>(sizeof(hldata::MarkPieceHead) + n * sizeof(hldata::MarkCorner));
+                    double area = 0;
+                    for (int i = 1; i + 1 < n; ++i)
+                    {
+                        double a[3], b[3];
+                        for (int k = 0; k < 3; ++k)
+                        {
+                            a[k] = piece.points[i].at[k] - piece.points[0].at[k];
+                            b[k] = piece.points[i + 1].at[k] - piece.points[0].at[k];
+                        }
+                        const double c[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+                                             a[0] * b[1] - a[1] * b[0]};
+                        area += 0.5 * std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+                    }
+                    cover += area;
+                    bool known = false;
+                    for (const auto &p : planes)
+                        known = known || (p[0] * piece.normal[0] + p[1] * piece.normal[1] + p[2] * piece.normal[2]) > 0.999;
+                    if (!known)
+                        planes.push_back({piece.normal[0], piece.normal[1], piece.normal[2]});
+                }
+                cover /= w * h;
+                // (What the cook keeps: a list only for one that is cut, in
+                // whole LogicAux.)
+                const bool whole = fit.pieces.size() == 1 && fit.pieces[0].points.size() == 4 && cover > 0.999;
+                bytes = fit.pieces.empty() || whole ? 0 : (bytes + 7) / 8 * 8;
+                one.piecesTotal += static_cast<int>(fit.pieces.size());
+                one.pointsTotal += points;
+                one.polygonsAfter += polygons;
+                one.bytes += bytes;
+                one.none += fit.pieces.empty() ? 1 : 0;
+                one.multi += fit.pieces.size() > 1 ? 1 : 0;
+                one.corner += planes.size() > 1 ? 1 : 0;
+                one.hanging += !fit.pieces.empty() && cover < 0.995 * static_cast<double>(planes.size()) ? 1 : 0;
+                std::string ownerName = "world";
+                int model = 0;
+                if (fit.owner >= 0)
+                {
+                    const MarkOwner &owner = owners[static_cast<std::size_t>(fit.owner)];
+                    ownerName = owner.className;
+                    model = owner.model;
+                    ++one.onBrush;
+                    for (const BrushInfo &info : brushes)
+                    {
+                        if (info.entity != owner.entity)
+                            continue;
+                        one.onPivot += info.hasPivot ? 1 : 0;
+                        const int flags = std::atoi(std::string(entities[static_cast<std::size_t>(owner.entity)].value("spawnflags")).c_str());
+                        one.onOpenDoor += (info.className == "func_door" || info.className == "func_door_rotating") && (flags & 1) ? 1 : 0;
+                    }
+                }
+                if (near && std::fabs(origin[0] - nearAt[0]) < 64 && std::fabs(origin[1] - nearAt[1]) < 64 &&
+                    std::fabs(origin[2] - nearAt[2]) < 64)
+                {
+                    std::printf("# %s %zu %s (%.0f %.0f %.0f) %dx%d\n", map.c_str(), e, texture.c_str(), origin[0], origin[1],
+                                origin[2], static_cast<int>(w), static_cast<int>(h));
+                    for (const MarkPiece &piece : fit.pieces)
+                    {
+                        const BspFace &face = bsp.faces[static_cast<std::size_t>(piece.face)];
+                        const BspTexInfo &info = bsp.texInfos[static_cast<std::size_t>(face.texInfo)];
+                        std::printf("#   face %d %s n (%.2f %.2f %.2f):", piece.face,
+                                    bsp.textures[static_cast<std::size_t>(info.miptex)].name.c_str(), piece.normal[0],
+                                    piece.normal[1], piece.normal[2]);
+                        for (const MarkPoint &q : piece.points)
+                            std::printf(" (%.1f %.1f %.1f | %.2f %.2f)", q.at[0], q.at[1], q.at[2], q.u, q.v);
+                        std::printf("\n");
+                    }
+                }
+                if (rows)
+                {
+                    std::string shape;
+                    for (const MarkPiece &piece : fit.pieces)
+                        shape += (shape.empty() ? "" : "+") + std::to_string(piece.points.size());
+                    const double *n = planes.empty() ? nullptr : planes[0].data();
+                    std::printf("%s,%zu,%s,%.1f,%.1f,%.1f,%d,%d,%s,%d,%d,%zu,%s,%d,%.3f,%zu,%d,%.2f,%.2f,%.2f\n", map.c_str(), e,
+                                texture.c_str(), origin[0], origin[1], origin[2], static_cast<int>(w),
+                                static_cast<int>(h), ownerName.c_str(), model, fit.nearFaces, fit.pieces.size(),
+                                shape.empty() ? "-" : shape.c_str(), polygons, cover, planes.size(), bytes,
+                                n ? n[0] : 0.0, n ? n[1] : 0.0, n ? n[2] : 0.0);
+                }
+            }
+            if (!rows && one.decals > 0)
+                std::printf("%-12s decals %3d on-brush %2d multi %3d corner %2d hanging %3d none %2d pieces %4d "
+                            "polygons %3d -> %3d  bytes %5d%s\n",
+                            map.c_str(), one.decals, one.onBrush, one.multi, one.corner, one.hanging, one.none,
+                            one.piecesTotal, one.polygonsBefore, one.polygonsAfter, one.bytes,
+                            one.missing ? " (pictures missing)" : "");
+            all.decals += one.decals;
+            all.onBrush += one.onBrush;
+            all.onPivot += one.onPivot;
+            all.onOpenDoor += one.onOpenDoor;
+            all.none += one.none;
+            all.multi += one.multi;
+            all.corner += one.corner;
+            all.hanging += one.hanging;
+            all.piecesTotal += one.piecesTotal;
+            all.pointsTotal += one.pointsTotal;
+            all.polygonsBefore += one.polygonsBefore;
+            all.polygonsAfter += one.polygonsAfter;
+            all.bytes += one.bytes;
+            all.missing += one.missing;
+        }
+        std::fprintf(rows ? stderr : stdout,
+                     "all: decals %d (pictures missing %d), on a brush %d (turning %d, door begun open %d), "
+                     "on nothing %d, in several pieces %d, round a corner %d, hanging over an edge now %d; "
+                     "pieces %d, corners %d, polygons %d -> %d, bytes %d\n",
+                     all.decals, all.missing, all.onBrush, all.onPivot, all.onOpenDoor, all.none, all.multi,
+                     all.corner, all.hanging, all.piecesTotal, all.pointsTotal, all.polygonsBefore,
+                     all.polygonsAfter, all.bytes);
+        return 0;
+    }
 } // namespace
 
 int main(int argc, char *argv[])
@@ -982,5 +1190,7 @@ int main(int argc, char *argv[])
         return cmdPutRom(args);
     if (command == "verify")
         return cmdVerify(args);
+    if (command == "decal-report")
+        return cmdDecalReport(args);
     return usage();
 }

@@ -1,6 +1,8 @@
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "hlds/EntityCook.hpp"
+#include "hlds/MarkPieces.hpp"
+#include "hlds/WadFile.hpp"
 #include "hlds/TalkVoices.hpp"
 #include "HlWeaponBundle.hpp"
 #include "hlds/MdlFile.hpp"
@@ -1460,6 +1462,8 @@ namespace hlds
                 static_cast<std::int32_t>(std::lround(std::remainder(degrees, 360.0) * 65536.0 / 360.0)) & 0xFFFF);
         }
 
+        bool faceTurn(const BspFile &bsp, int faceIndex, const double *n, double *normal, std::uint8_t &turn);
+
         /// The wall a sign (an infodecal of the map's own picture) is on:
         /// the world's face nearest `origin` that it lies on, as the game
         /// finds the surfaces under a decal. The way that face looks
@@ -1521,10 +1525,17 @@ namespace hlds
             }
             if (best < 0)
                 return false;
-            const BspFace &face = bsp.faces[static_cast<std::size_t>(best)];
+            return faceTurn(bsp, best, bestNormal, normal, turn);
+        }
+
+        /// How a sign lies on BSP face `faceIndex`, which faces `n` (kSignTurn*):
+        /// its right the face's texture's s axis, its down the t axis.
+        /// `normal` is given `n`. False if the face's axes are no help.
+        bool faceTurn(const BspFile &bsp, int faceIndex, const double *n, double *normal, std::uint8_t &turn)
+        {
+            const BspFace &face = bsp.faces[static_cast<std::size_t>(faceIndex)];
             if (face.texInfo < 0 || static_cast<std::size_t>(face.texInfo) >= bsp.texInfos.size())
                 return false;
-            const double *n = bestNormal;
             // The texture's axes, laid flat on the face.
             const BspTexInfo &info = bsp.texInfos[static_cast<std::size_t>(face.texInfo)];
             double axis[2][3];
@@ -1569,6 +1580,146 @@ namespace hlds
             for (int i = 0; i < 3; ++i)
                 normal[i] = n[i];
             return true;
+        }
+
+        /// A map's decal laid as the game lays it (MarkPieces), into its
+        /// Mark record: what it is on and where (kMarkCooked); on nothing
+        /// (kMarkNowhere); or cut to the faces under it, its pieces its list
+        /// (kMarkPieces). Left as before -- looked for where the player is
+        /// -- if its picture is not in decals.wad, or it is on a brush built
+        /// to turn.
+        void layMark(const BspFile &bsp, const std::vector<MarkOwner> &owners,
+                     const std::vector<int> &brushRecordOfEntity, const WadFile &decals, const std::string &picture,
+                     const double *origin, bool sign, hldata::LogicRecord &record, LogicCook &out,
+                     std::vector<std::uint8_t> &list)
+        {
+            IndexedImage image;
+            std::string why;
+            if (!decals.read(picture, image, why) || image.width == 0 || image.height == 0)
+                return;
+            const MarkFit fit = fitMark(bsp, owners, origin, image.width, image.height);
+            const MarkOwner *owner = fit.owner >= 0 ? &owners[static_cast<std::size_t>(fit.owner)] : nullptr;
+            if (owner != nullptr && owner->pivot)
+                return;
+            int brush = -1;
+            if (owner != nullptr)
+            {
+                brush = brushRecordOfEntity[static_cast<std::size_t>(owner->entity)];
+                if (brush < 0 || brush >= 0xFFFF)
+                    return;
+            }
+            ++out.marksLaid;
+            record.extra[3] = (record.extra[3] & 0xFFu) | kMarkCooked |
+                              static_cast<std::uint32_t>(brush + 1) << kMarkBrushShift;
+            // (On a brush that is never seen, it is never seen either.)
+            if (fit.pieces.empty() || (owner != nullptr && !owner->drawn))
+            {
+                record.extra[3] |= kMarkNowhere;
+                ++out.marksNowhere;
+                return;
+            }
+            // Its place: on the face most of it is on.
+            std::size_t main = 0;
+            double mainArea = -1;
+            for (std::size_t i = 0; i < fit.pieces.size(); ++i)
+            {
+                const auto &points = fit.pieces[i].points;
+                double area = 0;
+                for (std::size_t k = 1; k + 1 < points.size(); ++k)
+                {
+                    double a[3], b[3];
+                    for (int j = 0; j < 3; ++j)
+                    {
+                        a[j] = points[k].at[j] - points[0].at[j];
+                        b[j] = points[k + 1].at[j] - points[0].at[j];
+                    }
+                    const double c[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+                    area += std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+                }
+                if (area > mainArea)
+                {
+                    mainArea = area;
+                    main = i;
+                }
+            }
+            const MarkPiece &face = fit.pieces[main];
+            const double *n = face.normal;
+            const double off = (origin[0] - face.points[0].at[0]) * n[0] + (origin[1] - face.points[0].at[1]) * n[1] +
+                               (origin[2] - face.points[0].at[2]) * n[2];
+            double anchor[3];
+            for (int a = 0; a < 3; ++a)
+            {
+                anchor[a] = origin[a] - n[a] * off;
+                record.move[a] = fxFromDouble(anchor[a]);
+                record.mins[a] = static_cast<std::int16_t>(std::lround(n[a] * 16384.0));
+            }
+            if (sign)
+            {
+                double normal[3];
+                std::uint8_t turn = 0;
+                if (faceTurn(bsp, face.face, n, normal, turn))
+                    record.extra[3] = (record.extra[3] & ~0xFFu) | 1u | static_cast<std::uint32_t>(turn) << 1;
+            }
+            // Whole on one face: the one square, as before.
+            if (fit.pieces.size() == 1 && face.points.size() == 4)
+            {
+                double lo[2] = {1, 1}, hi[2] = {0, 0};
+                for (const MarkPoint &p : face.points)
+                {
+                    lo[0] = std::min(lo[0], p.u), hi[0] = std::max(hi[0], p.u);
+                    lo[1] = std::min(lo[1], p.v), hi[1] = std::max(hi[1], p.v);
+                }
+                if (lo[0] < 1e-3 && lo[1] < 1e-3 && hi[0] > 1 - 1e-3 && hi[1] > 1 - 1e-3)
+                    return;
+            }
+            // Cut: its pieces, from its place, in halves of a unit (whole
+            // units, a large one; as before, one too large for those).
+            double reach = 0;
+            for (const MarkPiece &piece : fit.pieces)
+                for (const MarkPoint &p : piece.points)
+                    for (int a = 0; a < 3; ++a)
+                        reach = std::max(reach, std::fabs(p.at[a] - anchor[a]));
+            const bool coarse = reach * 2 > 127.4;
+            if (reach > 127.4 || fit.pieces.size() > 255)
+                return;
+            const double scale = coarse ? 1.0 : 2.0;
+            std::vector<std::uint8_t> bytes(sizeof(MarkPiecesHead), 0);
+            int polygons = 0;
+            for (const MarkPiece &piece : fit.pieces)
+            {
+                if (piece.points.size() > 255)
+                    return;
+                MarkPieceHead head{};
+                head.corners = static_cast<std::uint8_t>(piece.points.size());
+                for (int a = 0; a < 3; ++a)
+                    head.normal[a] = static_cast<std::int8_t>(std::clamp(std::lround(piece.normal[a] * 127.0), -127L, 127L));
+                const auto *h = reinterpret_cast<const std::uint8_t *>(&head);
+                bytes.insert(bytes.end(), h, h + sizeof(head));
+                for (const MarkPoint &p : piece.points)
+                {
+                    MarkCorner corner{};
+                    for (int a = 0; a < 3; ++a)
+                        corner.at[a] = static_cast<std::int8_t>(std::clamp(std::lround((p.at[a] - anchor[a]) * scale), -127L, 127L));
+                    corner.u = static_cast<std::uint8_t>(std::lround(std::clamp(p.u, 0.0, 1.0) * 255.0));
+                    corner.v = static_cast<std::uint8_t>(std::lround(std::clamp(p.v, 0.0, 1.0) * 255.0));
+                    const auto *c = reinterpret_cast<const std::uint8_t *>(&corner);
+                    bytes.insert(bytes.end(), c, c + sizeof(corner));
+                }
+                polygons += markPiecePolygons(static_cast<int>(piece.points.size()));
+            }
+            MarkPiecesHead head{};
+            head.pieces = static_cast<std::uint8_t>(fit.pieces.size());
+            head.flags = coarse ? kMarkCoarse : 0;
+            head.polygons = static_cast<std::uint8_t>(std::min(polygons, 255));
+            std::memcpy(bytes.data(), &head, sizeof(head));
+            bytes.resize((bytes.size() + sizeof(LogicAux) - 1) / sizeof(LogicAux) * sizeof(LogicAux), 0);
+            // (Its list, made with the others' once every record is known.)
+            list = std::move(bytes);
+            record.extra[3] |= kMarkPieces;
+            ++out.marksCut;
+            out.markPieces += static_cast<int>(fit.pieces.size());
+            out.markPolygons += polygons;
+            out.markBytes += static_cast<int>(list.size());
         }
 
         void turnedFrom(const Entity &entity, hldata::LogicRecord &record)
@@ -1625,10 +1776,15 @@ namespace hlds
                    const std::vector<int> &brushRecordOfEntity,
                    const std::vector<std::string> &models, LogicCook &out, const SentenceBook *book,
                    const TitlesBook *titles, const std::string &chapterName,
-                   const std::vector<std::string> &lazyModels)
+                   const std::vector<std::string> &lazyModels, const WadFile *decals)
     {
         out = LogicCook();
         out.recordOfEntity.assign(entities.size(), -1);
+        // (What the map's decals may be on: MarkPieces.)
+        const std::vector<MarkOwner> markOwnerList =
+            decals != nullptr ? markOwners(analyseBrushes(bsp, entities), entities) : std::vector<MarkOwner>();
+        // (A cut mark's pieces, as bytes, by the record it will be: its list.)
+        std::map<std::size_t, std::vector<std::uint8_t>> markLists;
         // (A map with a nihilanth keeps its named info_targets: it goes by
         // them, and the map takes them away.)
         bool nihilanthMap = false;
@@ -2518,6 +2674,10 @@ namespace hlds
                             record.mins[a] = static_cast<std::int16_t>(std::lround(normal[a] * 16384.0));
                         record.extra[3] = 1u | static_cast<std::uint32_t>(turn) << 1;
                     }
+                    // What the game lays it on, and how (MarkPieces).
+                    if (decals != nullptr)
+                        layMark(bsp, markOwnerList, brushRecordOfEntity, *decals, picture, origin,
+                                which == kDecalSign, record, out, markLists[out.records.size()]);
                 }
             }
             else if (cls == "func_pendulum" && brushRecordOfEntity[e] >= 0)
@@ -4703,6 +4863,17 @@ namespace hlds
             {
                 for (const std::uint16_t line : speakerLinesOf[r])
                     out.aux.push_back(LogicAux{line, 0, 0});
+            }
+            else if (record.kind == static_cast<std::uint8_t>(LogicKind::Mark) && markLists.count(r) != 0)
+            {
+                // A cut mark's: its pieces, as bytes (MarkPiecesHead).
+                const std::vector<std::uint8_t> &bytes = markLists[r];
+                for (std::size_t at = 0; at + sizeof(LogicAux) <= bytes.size(); at += sizeof(LogicAux))
+                {
+                    LogicAux entry{};
+                    std::memcpy(&entry, bytes.data() + at, sizeof(entry));
+                    out.aux.push_back(entry);
+                }
             }
             else if (record.kind == static_cast<std::uint8_t>(LogicKind::Beam) && r < beamPlacesOf.size())
             {

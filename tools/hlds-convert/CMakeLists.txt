@@ -66,6 +66,7 @@ add_library(hlds_convert_core STATIC
     core/src/NpacWriter.cpp
     core/src/Pack.cpp
     core/src/MapStats.cpp
+    core/src/MarkPieces.cpp
     core/src/Materials.cpp
     core/src/MeshOptimize.cpp
     core/src/PathNodes.cpp
@@ -234,6 +235,7 @@ if(HLDS_BUILD_TESTS)
             test_lengthcmp
             test_sound
             test_sprite
+            test_markpieces
             test_effects
             test_manifest
             test_npac

@@ -98,10 +98,11 @@ namespace hldata
         bool shown = false;       ///< drawn the pass before
         std::int32_t near = 0;    ///< how near (any measure: the nearest first)
         int area = 0;             ///< markArea
+        int polygons = 1;         ///< what it costs drawn (a cut one: its pieces')
     };
 
     /// Of `count` candidates, which are drawn: the nearest first, no more
-    /// than `most` of them, while what they cover fits `share` -- one drawn
+    /// than `most` polygons of them, while what they cover fits `share` -- one drawn
     /// the pass before to the end of it, one new only with a tenth of it to
     /// spare (at the edge, a mark does not come and go as the view turns).
     /// One that does not fit leaves room for a smaller one after it.
@@ -121,14 +122,15 @@ namespace hldata
             list[at] = one;
         }
         drawn = 0;
-        int chosen = 0, covered = 0;
-        for (int i = 0; i < count && chosen < most; ++i)
+        int chosen = 0, covered = 0, polygons = 0;
+        for (int i = 0; i < count && polygons < most; ++i)
         {
             const MarkCandidate &one = list[i];
             const int room = one.shown ? share : share - share / 10;
-            if (covered + one.area > room)
+            if (covered + one.area > room || polygons + one.polygons > most)
                 continue;
             covered += one.area;
+            polygons += one.polygons;
             drawn |= std::uint64_t(1) << i;
             ++chosen;
         }
