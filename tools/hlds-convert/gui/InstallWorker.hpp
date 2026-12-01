@@ -10,6 +10,12 @@
 #include <QThread>
 
 #include <atomic>
+#include <string>
+
+namespace hlds
+{
+    struct MapResult;
+}
 
 class InstallWorker : public QThread
 {
@@ -36,6 +42,12 @@ public:
     /// How many maps could not be converted, as the run ended.
     int failedMaps() const { return failed_; }
 
+    /// The program started again to convert one map (its first argument
+    /// kCookOne): a map that crashes the converter takes that program down,
+    /// not the installer. Each of the installer's programs calls this first.
+    static constexpr const char *kCookOne = "--cook-one";
+    static int cookOneMain(int argc, char *argv[]);
+
 signals:
     void step(int step);                  ///< 0 checking, 1 converting, 2 copying, 3 done
     void progress(int permille, const QString &now);
@@ -49,6 +61,10 @@ private:
     bool convert(QString &why);
     /// One game's maps (`game`: its folder) into the card's cache.
     bool convertGame(const QString &game, const QStringList &maps, QString &why);
+    /// One map converted by a program of its own (cookOneMain), and what it
+    /// said; a program that ended without saying has failed on the map.
+    hlds::MapResult cookApart(const QString &game, const QString &cardCache, const QString &stage,
+                              const QString &results, int jobs, const std::string &map) const;
     bool copy(QString &why);
 
     Job job_;

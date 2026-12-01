@@ -5,7 +5,13 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
+#include <QSaveFile>
 #include <QStringList>
+#include <QTextStream>
+
+#include <algorithm>
+#include <thread>
 
 #include <set>
 #ifndef Q_OS_WIN
@@ -57,6 +63,127 @@ namespace
         }
         return {};
     }
+
+    /// A line of a map's result file: no line breaks of its own.
+    QString oneLine(const std::string &text)
+    {
+        QString line = QString::fromStdString(text);
+        line.replace(QLatin1Char('\n'), QLatin1Char(' ')).replace(QLatin1Char('\r'), QLatin1Char(' '));
+        return line;
+    }
+}
+
+int InstallWorker::cookOneMain(int argc, char *argv[])
+{
+    // (A QCoreApplication for the arguments as the system gave them: a
+    // folder's name in any language, on Windows too.)
+    QCoreApplication app(argc, argv);
+    const QStringList a = QCoreApplication::arguments();
+    // program, kCookOne, result, game, card, stage, map, textures, pak,
+    // jobs, language, ptexconv
+    if (a.size() < 12)
+        return 2;
+    hlds::ConvertOptions options;
+    options.gameDir = toPath(a[3]);
+    options.cardRoot = toPath(a[4]);
+    options.stageRoot = toPath(a[5]);
+    options.textures = a[7] == QLatin1String("1");
+    options.pakTier = a[8] == QLatin1String("1");
+    options.jobs = a[9].toInt();
+    hlds::MapResult result;
+    result.name = a[6].toStdString();
+    if (!a[10].isEmpty() && !hlds::chooseLanguage(options, a[10].toStdString()))
+        result.error = "the " + a[10].toStdString() + " translation is no longer beside the game";
+    else
+    {
+        if (!a[11].isEmpty())
+            options.ptexconv = toPath(a[11]);
+        hlds::Converter converter(options);
+        result = converter.cookOneSafely(result.name);
+    }
+    QSaveFile file(a[2]);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+        return 3;
+    QTextStream out(&file);
+    out << "ok " << (result.ok ? 1 : 0) << '\n';
+    if (!result.error.empty())
+        out << "error " << oneLine(result.error) << '\n';
+    for (const std::string &warning : result.warnings)
+        out << "warning " << oneLine(warning) << '\n';
+    out << "curve " << result.curveTextures << ' ' << result.curveMs << ' ' << result.curveEncoded << ' '
+        << result.textureMs << ' ' << result.curveExtraKb << '\n';
+    out << "colour " << (result.colourPlanApplied ? 1 : 0) << ' ' << result.coloursUp << ' ' << result.coloursDown << ' '
+        << result.colourPsnrBefore << ' ' << result.colourPsnrAfter << '\n';
+    out.flush();
+    if (!file.commit())
+        return 3;
+    return result.ok ? 0 : 1;
+}
+
+hlds::MapResult InstallWorker::cookApart(const QString &game, const QString &cardCache, const QString &stage,
+                                         const QString &results, int jobs, const std::string &map) const
+{
+    hlds::MapResult result;
+    result.name = map;
+    const QString file = results + QLatin1Char('/') + QString::fromStdString(map) + QStringLiteral(".txt");
+    QFile::remove(file);
+    QProcess child;
+    child.setProgram(QCoreApplication::applicationFilePath());
+    child.setArguments({QString::fromLatin1(kCookOne), file, game, cardCache, stage, QString::fromStdString(map),
+                        job_.textures ? QStringLiteral("1") : QStringLiteral("0"),
+                        job_.pakTier ? QStringLiteral("1") : QStringLiteral("0"), QString::number(jobs), job_.language,
+                        job_.ptexconv});
+    // (Nothing it prints is wanted; a pipe nobody reads would stop it once full.)
+    child.setStandardOutputFile(QProcess::nullDevice());
+    child.setStandardErrorFile(QProcess::nullDevice());
+    child.start();
+    if (!child.waitForStarted(-1))
+    {
+        result.error = "the converter could not be started for it: " + child.errorString().toStdString();
+        return result;
+    }
+    child.waitForFinished(-1);
+    QFile said(file);
+    if (!said.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        result.error = child.exitStatus() == QProcess::CrashExit
+                           ? std::string("the converter crashed on it")
+                           : "the converter stopped on it (" + std::to_string(child.exitCode()) + ")";
+        return result;
+    }
+    QTextStream in(&said);
+    while (!in.atEnd())
+    {
+        const QString line = in.readLine();
+        const QString key = line.section(QLatin1Char(' '), 0, 0);
+        const QString rest = line.section(QLatin1Char(' '), 1);
+        const QStringList n = rest.split(QLatin1Char(' '));
+        if (key == QLatin1String("ok"))
+            result.ok = rest == QLatin1String("1");
+        else if (key == QLatin1String("error"))
+            result.error = rest.toStdString();
+        else if (key == QLatin1String("warning"))
+            result.warnings.push_back(rest.toStdString());
+        else if (key == QLatin1String("curve") && n.size() == 5)
+        {
+            result.curveTextures = n[0].toInt();
+            result.curveMs = n[1].toInt();
+            result.curveEncoded = n[2].toInt();
+            result.textureMs = n[3].toInt();
+            result.curveExtraKb = n[4].toInt();
+        }
+        else if (key == QLatin1String("colour") && n.size() == 5)
+        {
+            result.colourPlanApplied = n[0] == QLatin1String("1");
+            result.coloursUp = n[1].toInt();
+            result.coloursDown = n[2].toInt();
+            result.colourPsnrBefore = n[3].toDouble();
+            result.colourPsnrAfter = n[4].toDouble();
+        }
+    }
+    said.close();
+    QFile::remove(file);
+    return result;
 }
 
 void InstallWorker::run()
@@ -182,6 +309,13 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
     std::string error;
     if (total > 0)
     {
+        // Each map by a program of its own, and what each said kept beside
+        // the stage until it is read. (The threads shared between the maps
+        // converted at once: each program encodes with its part of them.)
+        const QString results = job_.cache + QStringLiteral("/results");
+        QDir().mkpath(results);
+        const int threads = job_.threads > 0 ? job_.threads : static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+        const int childJobs = std::max(1, threads / std::max(1, std::min(total, 6)));
         std::atomic<int> done{0};
         failed_ += converter.cookMaps(
             names, [this](std::size_t, const std::string &name)
@@ -222,7 +356,8 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
                 const int now = ++done;
                 emit progress(kConvertShare * now / total, QStringLiteral("Converted %1 of %2 maps").arg(now).arg(total));
             },
-            &stop_, error);
+            &stop_, error,
+            [&](const std::string &map) { return cookApart(game, cardCache, stage, results, childJobs, map); });
         for (const std::string &warning : converter.common().warnings)
             emit logLine(QString::fromStdString(warning));
     }
