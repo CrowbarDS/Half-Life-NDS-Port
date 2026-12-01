@@ -89,10 +89,16 @@ namespace
     void testFamilyAway(GameFamily family, ActorKind kind, const AiSchedule *own)
     {
         check(aiKindOf(k(kind)) != nullptr, "a family's kind, while it is there");
+        // (Opposing Force's soldiers run the grunt's schedules: here, in one
+        // program, the same ones -- on the console, the family's own copies.
+        // Away with the soldiers' family, theirs too.)
         if (family == kFamilyBoss)
             boss::familyRegister(false);
         else
+        {
             military::familyRegister(false);
+            opfor::familyRegister(false);
+        }
         check(aiKindOf(k(kind)) == nullptr, "... none, once the family is gone");
         check(aiScheduleId(own) < 0, "... its schedules have no place in a save without it");
         int count = 0;
@@ -110,7 +116,10 @@ namespace
         if (family == kFamilyBoss)
             boss::familyRegister(true);
         else
+        {
             military::familyRegister(true);
+            opfor::familyRegister(true);
+        }
         check(aiKindOf(k(kind)) != nullptr && sameAsBefore(), "... and all back as it was once it comes again");
     }
 

@@ -816,7 +816,11 @@ namespace
             entity("\"classname\" \"monster_human_grunt_ally_dead\"\n\"targetname\" \"grunt\"\n\"pose\" \"1\"\n"
                    "\"head\" \"3\"\n\"weapons\" \"0\"\n\"origin\" \"60 0 0\"\n") +
             entity("\"classname\" \"monster_otis\"\n\"targetname\" \"otis\"\n\"head\" \"1\"\n\"bodystate\" \"1\"\n"
-                   "\"origin\" \"-60 -60 0\"\n");
+                   "\"origin\" \"-60 -60 0\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally\"\n\"targetname\" \"sawman\"\n\"head\" \"-1\"\n"
+                   "\"weapons\" \"18\"\n\"origin\" \"60 60 0\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally\"\n\"targetname\" \"shotman\"\n\"head\" \"6\"\n"
+                   "\"weapons\" \"12\"\n\"origin\" \"60 -60 0\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of Opposing Force's props cooks");
         if (!game->ok)
@@ -866,6 +870,53 @@ namespace
             check(head.group == kHitHead && head.amount == 30 && chest.amount == 15,
                   "... no helmet to take a bullet to the head; his vest half of one to the chest");
         }
+        // The soldiers of the player's side: a SAW and grenades, his head by
+        // his gun (a bandana); a shotgun and a launcher, the commander's head.
+        const ActorState *sawman = actor("sawman"), *shotman = actor("shotman");
+        check(sawman != nullptr && shotman != nullptr && sawman->kind == static_cast<std::uint8_t>(ActorKind::GruntAlly),
+              "two soldiers of the player's side are there, as such");
+        if (sawman == nullptr || shotman == nullptr)
+            return;
+        check(sawman->body / 32 == 3 && (sawman->body / 8) % 4 == 1 && (sawman->body % 8 == 3 || sawman->body % 8 == 4) &&
+                  (sawman->item & kGruntGrenades) && !(sawman->item & kGruntLauncher) && !(sawman->item & kPersonPreDisaster),
+              "... a SAW, its torso, a bandana, and grenades -- and his item says nothing of following");
+        check(shotman->body == 6 + 3 * 8 + 2 * 32 && (shotman->item & kGruntLauncher),
+              "... a shotgun, its torso, the head the map names, and a launcher");
+        int drops = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &item = g.actors.states[i];
+            if (item.kind == static_cast<std::uint8_t>(ActorKind::Item) && (item.flags & kActorDormant) &&
+                item.pos[0] == shotman->pos[0] && item.pos[1] == shotman->pos[1])
+                ++drops;
+            check(!(item.kind == static_cast<std::uint8_t>(ActorKind::Item) && (item.flags & kActorDormant) &&
+                    item.pos[0] == sawman->pos[0] && item.pos[1] == sawman->pos[1]),
+                  "... the SAW leaves nothing to pick up (not yet the player's)");
+        }
+        check(drops == 2, "... the shotgun's man has his gun and the launcher's grenades waiting where he stands");
+        const AiKind *allyKind = aiKindOf(static_cast<std::uint8_t>(ActorKind::GruntAlly));
+        check(allyKind != nullptr && allyKind->followers == 6 && allyKind->kind == static_cast<std::uint8_t>(ActorKind::GruntAlly) &&
+                  talk::voiceOf(static_cast<std::uint8_t>(ActorKind::GruntAlly)) == kVoiceAlly,
+              "... thinking as one of them: six may follow, in their own voice");
+        AiDamage helmet{};
+        helmet.group = kHitHelmet;
+        helmet.amount = 25;
+        helmet.type = kDmgBullet;
+        AiDamage blast = helmet;
+        blast.group = kHitStomach;
+        blast.type = kDmgBlast;
+        blast.amount = 40;
+        if (allyKind != nullptr)
+        {
+            // (traceAttack reads nothing of him but for a ricochet's sound.)
+            AiMonster mind{};
+            ActorState self = *shotman;
+            AiCtx c{g.logic, g.player, g.actors, g.ai, 0, self, mind, *allyKind};
+            allyKind->traceAttack(c, helmet);
+            allyKind->traceAttack(c, blast);
+        }
+        check(helmet.group == kHitHead && helmet.amount == 5 && blast.amount == 20,
+              "... his helmet takes twenty of a bullet, whatever his head; his vest half of a blast to the belly");
     }
 } // namespace
 

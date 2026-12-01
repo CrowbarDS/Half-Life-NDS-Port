@@ -22,7 +22,7 @@ namespace hlds
         // (The allies' cure is one group for all three of the player's hurts;
         // their NOSHOOT the game leaves out: its lines are not for that.)
         static const char *const kAlly[kTalkSlots] = {
-            "FG_ANSWER", "FG_QUESTION", "FG_IDLE", "FG_STARE", "FG_OK",     "FG_WAIT",  "FG_STOP",  nullptr,
+            "FG_ANSWER", "FG_QUESTION", "FG_IDLE", "FG_STARE", "FG_OK",     "FG_WAIT",  "FG_STOP",  "FG_SCARED",
             "FG_HELLO",  nullptr,       nullptr,   nullptr,    "FG_CURE",   "FG_CURE",  "FG_CURE",  "FG_SMELL",
             "FG_WOUND",  "FG_MORTAL",   "FG_POK",  "FG_ATTACK", "FG_MAD",   "FG_SHOT",  "FG_KILL"};
         // (Fighting: the soldiers' calls, by kSpeak*.)

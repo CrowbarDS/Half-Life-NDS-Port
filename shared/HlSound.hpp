@@ -393,6 +393,24 @@ namespace hldata
         BustCeiling,
         // ... and Otis's Desert Eagle (from version 85: kCommonSoundsBefore85).
         EagleShot,
+        // ... and the soldiers of the player's side, Opposing Force's (from
+        // version 87: kCommonSoundsBefore87): hurt, killed; their SAW.
+        AllyPain1,
+        AllyPain2,
+        AllyPain3,
+        AllyPain4,
+        AllyPain5,
+        AllyPain6,
+        AllyDie1,
+        AllyDie2,
+        AllyDie3,
+        AllyDie4,
+        AllyDie5,
+        AllyDie6,
+        SawFire1,
+        SawFire2,
+        SawFire3,
+        SawReload,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -472,6 +490,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore73 = static_cast<std::uint16_t>(CommonSound::Ricochet3);
     inline constexpr std::uint16_t kCommonSoundsBefore74 = static_cast<std::uint16_t>(CommonSound::DebrisMetal1);
     inline constexpr std::uint16_t kCommonSoundsBefore85 = static_cast<std::uint16_t>(CommonSound::EagleShot);
+    inline constexpr std::uint16_t kCommonSoundsBefore87 = static_cast<std::uint16_t>(CommonSound::AllyPain1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -489,6 +508,7 @@ namespace hldata
                : version < 73 ? kCommonSoundsBefore73
                : version < 74 ? kCommonSoundsBefore74
                : version < 85 ? kCommonSoundsBefore85
+               : version < 87 ? kCommonSoundsBefore87
                               : static_cast<std::uint16_t>(CommonSound::Count);
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
@@ -635,7 +655,13 @@ namespace hldata
             "debris/bustmetal1.wav",    "debris/bustmetal2.wav",   "debris/bustflesh1.wav",
             "debris/bustflesh2.wav",    "debris/bustconcrete1.wav", "debris/bustconcrete2.wav",
             "debris/bustceiling.wav",
-            "weapons/desert_eagle_fire.wav"};
+            "weapons/desert_eagle_fire.wav",
+            "fgrunt/pain1.wav",         "fgrunt/pain2.wav",        "fgrunt/pain3.wav",
+            "fgrunt/pain4.wav",         "fgrunt/pain5.wav",        "fgrunt/pain6.wav",
+            "fgrunt/death1.wav",        "fgrunt/death2.wav",       "fgrunt/death3.wav",
+            "fgrunt/death4.wav",        "fgrunt/death5.wav",       "fgrunt/death6.wav",
+            "weapons/saw_fire1.wav",    "weapons/saw_fire2.wav",   "weapons/saw_fire3.wav",
+            "weapons/saw_reload.wav"};
         static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == static_cast<std::size_t>(CommonSound::Count));
         return kPaths[static_cast<int>(sound)];
     }

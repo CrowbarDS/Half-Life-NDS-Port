@@ -71,7 +71,7 @@ namespace hlds
                 // Opposing Force's dead and props (actorOf).
                 "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
-                "monster_skeleton_dead", "item_generic", "monster_otis",
+                "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -632,6 +632,28 @@ namespace hlds
                          "barnaclecrunch", "barnaclechew"},
                         "idle1"};
             }
+            else if (cls == "monster_human_grunt_ally")
+            {
+                // A grunt's clips, his gun's (the first the map's "weapons"
+                // has of MP5, shotgun, SAW), and a grunt's grenades.
+                const int weapons = static_cast<int>(numberKey(entity, "weapons"));
+                std::vector<std::string> clips = {"idle1", "combatidle", "crouching_idle", "run", "limpingrun",
+                                                  "smflinch", "frontkick", "diesimple", "dieback1", "diebackwards",
+                                                  "dieforward", "dieheadshot", "diegutshot", "cower",
+                                                  "victorydance", "advance_signal", "flank_signal", "drop_grenade",
+                                                  "barnacled1", "barnacled2", "barnacled3", "barnacled4"};
+                if (weapons & 1)
+                    clips.insert(clips.end(), {"standing_mp5", "crouching_mp5", "reload_mp5"});
+                else if (weapons & 8)
+                    clips.insert(clips.end(), {"standing_shotgun", "crouching_shotgun", "reload_shotgun"});
+                else if (weapons & 16)
+                    clips.insert(clips.end(), {"standing_saw", "crouching_saw", "reload_saw"});
+                if (weapons & 2)
+                    clips.push_back("throwgrenade");
+                if (weapons & 4)
+                    clips.push_back("launchgrenade");
+                info = {true, ActorKind::GruntAlly, "models/hgrunt_opfor.mdl", clips, "idle1"};
+            }
             else if (cls == "monster_gman")
             {
                 info = {true, ActorKind::Gman, "models/gman.mdl", {"idle01", "walk"}, "idle01"};
@@ -795,6 +817,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::Guard);
             if (cls == "monster_otis")
                 return static_cast<int>(ActorKind::Otis);
+            if (cls == "monster_human_grunt_ally")
+                return static_cast<int>(ActorKind::GruntAlly);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -1201,7 +1225,8 @@ namespace hlds
             const ActorInfo info = actorOf(entity);
             if (info.is && (info.kind == ActorKind::Grunt || info.kind == ActorKind::Scientist ||
                             info.kind == ActorKind::Guard || info.kind == ActorKind::Sitter ||
-                            info.kind == ActorKind::Assassin || info.kind == ActorKind::Otis))
+                            info.kind == ActorKind::Assassin || info.kind == ActorKind::Otis ||
+                            info.kind == ActorKind::GruntAlly))
                 people = true;
             else if (info.is && (info.kind == ActorKind::Headcrab || info.kind == ActorKind::BabyCrab ||
                                  info.kind == ActorKind::Zombie ||
@@ -1223,6 +1248,20 @@ namespace hlds
                 continue;
             const int weapons = static_cast<int>(numberKey(entity, "weapons"));
             add(needOf((weapons & 8) ? "models/w_shotgun.mdl" : "models/w_9mmar.mdl"), "idle");
+            if (weapons & 4)
+                add(needOf("models/w_argrenade.mdl"), "idle");
+        }
+        // (... and one of the player's side: his MP5 or shotgun -- his SAW
+        // the player cannot carry yet -- and a launcher's grenades.)
+        for (const Entity &entity : entities)
+        {
+            if (lowered(entity.className()) != "monster_human_grunt_ally")
+                continue;
+            const int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            if (weapons & 1)
+                add(needOf("models/w_9mmar.mdl"), "idle");
+            else if (weapons & 8)
+                add(needOf("models/w_shotgun.mdl"), "idle");
             if (weapons & 4)
                 add(needOf("models/w_argrenade.mdl"), "idle");
         }
@@ -1382,8 +1421,8 @@ namespace hlds
             // The same test the DS makes when the player crosses
             // (kVisitorRange) -- but one of the people may be following the
             // player, from anywhere in that map, named or not.
-            const bool follower =
-                info.kind == ActorKind::Scientist || info.kind == ActorKind::Guard || info.kind == ActorKind::Otis;
+            const bool follower = info.kind == ActorKind::Scientist || info.kind == ActorKind::Guard ||
+                                  info.kind == ActorKind::Otis || info.kind == ActorKind::GruntAlly;
             if (!info.is || (!follower && (name.empty() || std::fabs(origin[0] - mark[0]) > 2048 ||
                                            std::fabs(origin[1] - mark[1]) > 2048 ||
                                            std::fabs(origin[2] - mark[2]) > 2048)))
@@ -4527,6 +4566,24 @@ namespace hlds
                     gun = gun < 0 ? static_cast<int>((e / 2) % 2) : std::clamp(gun, 0, 2);
                     actor.body = static_cast<std::uint8_t>(head * 3 + gun);
                 }
+                // A soldier of the player's side: hgrunt_opfor.mdl's head,
+                // torso and gun (1, 8 and 32 a step), from the map's "head"
+                // (-1: by his gun, as Spawn picks) and "weapons" (MP5 1,
+                // grenades 2, launcher 4, shotgun 8, SAW 16: the first gun
+                // of MP5, shotgun, SAW); his grenades in the item's bits, as
+                // a grunt's (its lowest is one of the people's, not the MP5).
+                if (info.kind == ActorKind::GruntAlly)
+                {
+                    const int weapons = static_cast<int>(numberKey(entity, "weapons"));
+                    const int gun = (weapons & 1) ? 1 : (weapons & 8) ? 2 : (weapons & 16) ? 3 : 0;
+                    const int torso = gun == 2 ? 3 : gun == 3 ? 1 : 0;
+                    int head = static_cast<int>(numberKey(entity, "head", 0));
+                    if (head < 0)
+                        head = (spawnflags & 32) ? 1 : gun == 2 ? 2 : gun == 3 ? 3 + static_cast<int>(e % 2) : gun == 0 ? 5 : 0;
+                    head = std::clamp(head, 0, 7);
+                    actor.body = static_cast<std::uint8_t>(head + torso * 8 + gun * 32);
+                    actor.item |= static_cast<std::uint32_t>(weapons) & (kGruntGrenades | kGruntLauncher);
+                }
             }
             else if (info.kind == ActorKind::Sitter && actor.body % 4 == 2)
             {
@@ -4699,6 +4756,39 @@ namespace hlds
                 const char *model;
                 ItemKind item;
             } kDrops[] = {{true, shotgun ? "w_shotgun" : "w_9mmar", shotgun ? ItemKind::Shotgun : ItemKind::Mp5},
+                          {(weapons & 4) != 0, "w_argrenade", ItemKind::ArGrenades}};
+            for (const auto &drop : kDrops)
+            {
+                const auto found = std::find(models.begin(), models.end(), std::string(drop.model));
+                if (!drop.wanted || found == models.end())
+                    continue;
+                ActorRecord item{};
+                item.model = static_cast<std::uint16_t>(found - models.begin());
+                for (int a = 0; a < 3; ++a)
+                    item.origin[a] = fxFromDouble(origin[a]);
+                item.kind = static_cast<std::uint8_t>(ActorKind::Item);
+                item.clip = nameHash("idle");
+                item.flags = kActorDormant;
+                item.light = 24;
+                item.item = static_cast<std::uint32_t>(drop.item);
+                out.actors.push_back(item);
+            }
+        }
+        // (... and one of the player's side's, the same: none for a SAW.)
+        for (const Entity &entity : entities)
+        {
+            if (lowered(entity.className()) != "monster_human_grunt_ally")
+                continue;
+            const int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            double origin[3] = {0, 0, 0};
+            entity.vec3("origin", origin);
+            const struct
+            {
+                bool wanted;
+                const char *model;
+                ItemKind item;
+            } kDrops[] = {{(weapons & 1) != 0, "w_9mmar", ItemKind::Mp5},
+                          {!(weapons & 1) && (weapons & 8) != 0, "w_shotgun", ItemKind::Shotgun},
                           {(weapons & 4) != 0, "w_argrenade", ItemKind::ArGrenades}};
             for (const auto &drop : kDrops)
             {
@@ -5024,6 +5114,7 @@ namespace hlds
         {
             const std::string_view cls = entity.value("classname");
             blasts = blasts || cls == "func_tankrocket" || cls == "monster_apache" || cls == "monster_human_grunt" ||
+                     cls == "monster_human_grunt_ally" ||
                      cls == "monster_tripmine" || cls == "monster_satchel";
         }
         if (blasts)
@@ -5095,6 +5186,17 @@ namespace hlds
                 if (actor.item & kGruntLauncher)
                     use(CommonSound::Launcher, CommonSound::Launcher);
                 soldiers = true;
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::GruntAlly))
+            {
+                // (A grunt's guns and reload; his own pain and death; the
+                // SAW's, if his is one.)
+                use(CommonSound::GruntFire1, CommonSound::GruntDie2);
+                use(CommonSound::AllyPain1, CommonSound::AllyDie6);
+                if (actor.item & kGruntLauncher)
+                    use(CommonSound::Launcher, CommonSound::Launcher);
+                if (actor.body / 32 == 3)
+                    use(CommonSound::SawFire1, CommonSound::SawReload);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Cockroach))
                 use(CommonSound::RoachWalk, CommonSound::RoachDie);

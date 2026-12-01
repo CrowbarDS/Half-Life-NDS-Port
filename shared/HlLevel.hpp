@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 86;
+    inline constexpr std::uint16_t kLevelVersion = 87;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -144,8 +144,9 @@ namespace hldata
     /// 85: one common sound more (CommonSound::EagleShot), which a build
     /// before takes for the map's first own. 86: a map's mark may own a
     /// list (its pieces, MarkPieces), which a build before takes for names
-    /// and refuses the map for.)
-    inline constexpr std::uint16_t kLevelMinReader = 86;
+    /// and refuses the map for. 87: sixteen common sounds more (Opposing
+    /// Force's soldiers: CommonSound::AllyPain1 on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 87;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1389,6 +1390,7 @@ namespace hldata
         case ActorKind::Apache:
             return kFamilyMilitary;
         case ActorKind::Otis:
+        case ActorKind::GruntAlly:
             return kFamilyOpfor;
         default:
             return kFamilyCore;
@@ -1437,6 +1439,7 @@ namespace hldata
         case ActorKind::Guard:
 #ifndef HLDS_CHILD
         case ActorKind::Otis:
+        case ActorKind::GruntAlly:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:
@@ -1621,7 +1624,7 @@ namespace hldata
     /// them, and a host test holds the two together).
     inline constexpr std::uint32_t kOpForVoiceSlots[kVoicesMost - kVoicesHalfLife] = {
         0x7BF1FFu, // Otis: all but PHELLO, PIDLE, PQUEST and DECLINE
-        0x7FF17Fu, // the allies: all but NOSHOOT, PHELLO, PIDLE, PQUEST
+        0x7FF1FFu, // the allies: all but PHELLO, PIDLE, PQUEST (NOSHOOT: FG_SCARED)
         0xFFFu,    // ... fighting: kSpeak*
         0x1Fu,     // the medic's and the engineer's
         0xFFFu,    // the shock troopers: kSpeak*

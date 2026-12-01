@@ -279,12 +279,22 @@ namespace hldata::opfor
                 before.logicTick(w, player, index, ms);
         }
     } // namespace detail
+} // namespace hldata::opfor
 
+#include "HlOpforAlly.hpp"
+
+namespace hldata::opfor
+{
     /// The family's tables and hooks set (or, gone, cleared: what was there
     /// before back).
     inline void familyRegister(bool on)
     {
         aiFamilyKind[static_cast<int>(ActorKind::Otis)] = on ? &otis::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::GruntAlly)] = on ? &ally::kind : nullptr;
+        // (Its schedules in the order the save's block has them: append only.)
+        aiFamilySchedules[kFamilyOpfor] = on ? ally::kSchedules : nullptr;
+        aiFamilyScheduleCount[kFamilyOpfor] =
+            on ? static_cast<int>(sizeof(ally::kSchedules) / sizeof(ally::kSchedules[0])) : 0;
         if (on && expansionHooks.logicUse != &detail::logicUseHook)
         {
             detail::before = expansionHooks;
