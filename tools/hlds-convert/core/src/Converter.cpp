@@ -2875,6 +2875,33 @@ namespace hlds
         return result;
     }
 
+    MapResult Converter::cookOneSafely(const std::string &name)
+    {
+        // (One map's failure is that map's: it is left out, and the others
+        // go on. What a map can throw -- a file too big for memory, a value
+        // out of range -- must not end the whole run, nor the installer.)
+        MapResult result;
+        try
+        {
+            result = cookMap(name);
+            if (result.ok)
+                packInto(result);
+        }
+        catch (const std::exception &e)
+        {
+            result = MapResult{};
+            result.name = name;
+            result.error = std::string("the converter failed on it: ") + e.what();
+        }
+        catch (...)
+        {
+            result = MapResult{};
+            result.name = name;
+            result.error = "the converter failed on it";
+        }
+        return result;
+    }
+
     int Converter::cookMaps(const std::vector<std::string> &names,
                             const std::function<void(std::size_t, const std::string &)> &progress,
                             const std::function<void(const MapResult &)> &done,
@@ -2937,9 +2964,7 @@ namespace hlds
                     const std::lock_guard<std::mutex> lock(callbacks);
                     progress(i, names[i]);
                 }
-                MapResult result = cookMap(names[i]);
-                if (result.ok)
-                    packInto(result);
+                MapResult result = cookOneSafely(names[i]);
                 if (!result.ok)
                     ++failedCount;
                 if (done)
