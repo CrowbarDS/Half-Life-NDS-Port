@@ -266,6 +266,9 @@ namespace hlds
         /// Cook one map and its textures into the stage. Does not make its
         /// archive, nor touch the manifest: cookMaps does both.
         MapResult cookMap(const std::string &name);
+        /// cookMap and the map's archive, with what either throws caught:
+        /// a map that fails that way has failed, and nothing else.
+        MapResult cookOneSafely(const std::string &name);
 
         /// Make the card's archives again from what is in the stage, cooking
         /// nothing, and write the manifest. Returns the number that failed.
