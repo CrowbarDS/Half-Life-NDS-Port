@@ -750,6 +750,10 @@ namespace hlds
         std::vector<std::array<int, 3>> triangles;
         for (const MeshFace *face : group)
         {
+            // (A face of fewer than three points has no area: nothing of it
+            // is drawn, and its points are not the surface's.)
+            if (face->points.size() < 3)
+                continue;
             faceBase(*face);
             const std::vector<FacePoint> polygon(face->points.rbegin(), face->points.rend());
             const int n = static_cast<int>(polygon.size());

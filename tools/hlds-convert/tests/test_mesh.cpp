@@ -24,6 +24,7 @@
 #include "HlLevelReader.hpp"
 #include "TestBspBuilder.hpp"
 #include "hlds/Cooker.hpp"
+#include "hlds/FaceBuilder.hpp"
 #include "hlds/GxStream.hpp"
 #include "hlds/MeshOptimize.hpp"
 
@@ -300,6 +301,22 @@ namespace
             }
         }
         check(same, "... and each vertex is the same place on the texture as before");
+    }
+
+    /// A face of two points (contamination, of the 25th anniversary's maps,
+    /// has one): no area, so no pieces and nothing drawn -- not a triangle
+    /// whose third corner is read from past its end -- and the rest of its
+    /// group cooked as ever.
+    void testTwoPointFace()
+    {
+        const MeshFace line = face({{0, 0, 20}, {16, 0, 20}});
+        check(decompose(line.points).empty(), "a face of two points is cut into no pieces");
+        const MeshFace square = face({{0, 0, 20}, {0, 16, 20}, {16, 16, 20}, {16, 0, 20}});
+        const BuiltSurface s = buildGroupSurface({&square, &line}, TextureSize{64, 64}, 64, 64);
+        std::vector<GxRun> runs;
+        std::string error;
+        check(decodeGxStream(s.words.data(), s.words.size(), runs, error), "... and a group holding one decodes");
+        check(std::fabs(s.area - 16.0 * 16.0) < 4.0, "... the square beside it drawn whole");
     }
 
     /// A vertex welded onto a side (a T-junction) and snapped a grid step
@@ -912,6 +929,7 @@ int main()
 {
     testRules();
     testNoProhibitedQuad();
+    testTwoPointFace();
     testFarApartTexture();
     testMaps();
     if (g_failures == 0)
