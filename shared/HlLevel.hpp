@@ -1292,19 +1292,38 @@ namespace hldata
         Rat, ///< the hazard course's: stands about, looks round, dies (monster_rat)
         // Opposing Force's (their families': HlOpfor.hpp).
         Otis, ///< a guard of Black Mesa's with a Desert Eagle (monster_otis): Barney's ways
+        GruntAlly, ///< a soldier of the player's side (monster_human_grunt_ally): a grunt who follows
+        MedicAlly, ///< ... the squad's medic (monster_human_medic_ally): heals, and follows
         Count
     };
-    /// Whether `kind` is Otis: never in the Download Play child, whose
-    /// matches are Half-Life's (its tests for him fold away there).
-    inline constexpr bool isOtis(std::uint8_t kind)
+
+    // Opposing Force's kinds, each a bit from the first of them: a test of
+    // the core's ("one of the people", "a soldier") is then one mask for all
+    // of them, however many come. Never in the Download Play child, whose
+    // matches are Half-Life's: its tests of them fold away there.
+    inline constexpr int kFirstOpForKind = static_cast<int>(ActorKind::Otis);
+    inline constexpr std::uint32_t opForBit(ActorKind kind)
+    {
+        return 1u << (static_cast<int>(kind) - kFirstOpForKind);
+    }
+    /// Whether `kind` is one of Opposing Force's in `mask` (opForBit).
+    inline constexpr bool isOpForIn(std::uint8_t kind, std::uint32_t mask)
     {
 #ifdef HLDS_CHILD
         (void)kind;
+        (void)mask;
         return false;
 #else
-        return kind == static_cast<std::uint8_t>(ActorKind::Otis);
+        const unsigned n = static_cast<unsigned>(kind) - static_cast<unsigned>(kFirstOpForKind);
+        return n < 32 && ((mask >> n) & 1u) != 0;
 #endif
     }
+    /// One of the people (HlMonsters.hpp's isPerson): a guard's ways.
+    inline constexpr std::uint32_t kOpForPeople = opForBit(ActorKind::Otis);
+    /// A soldier (isGrunt): bleeds, gibs and is shot at as a grunt is.
+    inline constexpr std::uint32_t kOpForSoldiers = opForBit(ActorKind::GruntAlly) | opForBit(ActorKind::MedicAlly);
+    /// One who talks (talk::isTalker), and follows the player when used.
+    inline constexpr std::uint32_t kOpForTalkers = kOpForPeople | kOpForSoldiers;
 
     /// Which plant of Xen an ActorKind::Xen is (the low 8 bits of its
     /// ActorRecord::item).

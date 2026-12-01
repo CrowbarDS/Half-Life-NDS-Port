@@ -489,10 +489,12 @@ namespace hldata
             tlAGruntThreatDisplay, 3, kCondNewEnemy | kCondLightDamage | kCondHeavyDamage,
             kSoundPlayer | kSoundCombat | kSoundWorld, "AGruntThreatDisplay"};
 
-        /// IRelationship: the soldiers are its nemesis.
+        /// IRelationship: the soldiers are its nemesis (the game's own, of
+        /// CLASS_HUMAN_MILITARY: not those on the player's side).
         inline int relationship(AiCtx &c, std::int16_t target, int base)
         {
-            if (target >= 0 && target < c.a.count && isGrunt(c.a.states[target].kind))
+            if (target >= 0 && target < c.a.count &&
+                c.a.states[target].kind == static_cast<std::uint8_t>(ActorKind::Grunt))
                 return kRelNemesis;
             return base;
         }

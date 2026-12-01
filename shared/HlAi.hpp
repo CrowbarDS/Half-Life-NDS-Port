@@ -585,6 +585,9 @@ namespace hldata
     struct AiKind
     {
         std::uint8_t kind = 0;
+        /// How many may follow the player, he among them, once he is used
+        /// (LimitFollowers: Opposing Force's soldiers 6).
+        std::uint8_t followers = 1;
         int health = 0;
         fx eye = 0;              ///< pev->view_ofs.z: the model's own eye position
         fx fov = 0;              ///< m_flFieldOfView (a dot product, Q12)

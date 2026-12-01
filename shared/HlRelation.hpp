@@ -29,6 +29,7 @@ namespace hldata
     inline constexpr std::uint8_t kClassPlayerAlly = 11;
     inline constexpr std::uint8_t kClassPlayerBioweapon = 12; ///< a snark the player let go
     inline constexpr std::uint8_t kClassAlienBioweapon = 13;  ///< a hornet
+    inline constexpr std::uint8_t kClassHumanMilitaryAlly = 14; ///< Opposing Force's soldiers of the player's side
     inline constexpr std::uint8_t kClassBarnacle = 99;        ///< (not in the table: special-cased)
 
     // How one feels about another (R_*): the higher, the more it wants it
@@ -40,31 +41,33 @@ namespace hldata
     inline constexpr int kRelHate = 2;     ///< R_HT
     inline constexpr int kRelNemesis = 3;  ///< R_NM
 
-    /// The game's table: [self][target], over the first fourteen classes.
+    /// The game's table: [self][target], over the first fourteen classes;
+    /// the fifteenth, its last row and column, Opposing Force's.
     inline int classRelationship(std::uint8_t self, std::uint8_t target)
     {
         constexpr int AL = kRelAlly, FR = kRelFear, NO = kRelNone, DL = kRelDislike, HT = kRelHate;
-        static const std::int8_t kTable[14][14] = {
-            //      NONE MACH PLYR HPASS HMIL AMIL APASS AMONST APREY APRED INSECT PLRALY PBWPN ABWPN
-            /*NONE*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
-            /*MACH*/ {NO, NO, DL, DL, NO, DL, DL, DL, DL, DL, NO, DL, DL, DL},
-            /*PLYR*/ {NO, DL, NO, NO, DL, DL, DL, DL, DL, DL, NO, NO, DL, DL},
-            /*HPAS*/ {NO, NO, AL, AL, HT, FR, NO, HT, DL, FR, NO, AL, NO, NO},
-            /*HMIL*/ {NO, NO, HT, DL, NO, HT, DL, DL, DL, DL, NO, HT, NO, NO},
-            /*AMIL*/ {NO, DL, HT, DL, HT, NO, NO, NO, NO, NO, NO, DL, NO, NO},
-            /*APAS*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
-            /*AMON*/ {NO, DL, DL, DL, DL, NO, NO, NO, NO, NO, NO, DL, NO, NO},
-            /*APRY*/ {NO, NO, DL, DL, DL, NO, NO, NO, NO, FR, NO, DL, NO, NO},
-            /*APRD*/ {NO, NO, DL, DL, DL, NO, NO, NO, HT, DL, NO, DL, NO, NO},
-            /*INSC*/ {FR, FR, FR, FR, FR, NO, FR, FR, FR, FR, NO, FR, NO, NO},
-            /*PALY*/ {NO, DL, AL, AL, DL, DL, DL, DL, DL, DL, NO, NO, NO, NO},
-            /*PBWP*/ {NO, NO, DL, DL, DL, DL, DL, DL, DL, DL, NO, DL, NO, DL},
-            /*ABWP*/ {NO, NO, DL, DL, DL, AL, NO, DL, DL, NO, NO, DL, DL, NO},
+        static const std::int8_t kTable[15][15] = {
+            //      NONE MACH PLYR HPASS HMIL AMIL APASS AMONST APREY APRED INSECT PLRALY PBWPN ABWPN HMALLY
+            /*NONE*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
+            /*MACH*/ {NO, NO, DL, DL, NO, DL, DL, DL, DL, DL, NO, DL, DL, DL, DL},
+            /*PLYR*/ {NO, DL, NO, NO, DL, DL, DL, DL, DL, DL, NO, NO, DL, DL, NO},
+            /*HPAS*/ {NO, NO, AL, AL, HT, FR, NO, HT, DL, FR, NO, AL, NO, NO, DL},
+            /*HMIL*/ {NO, NO, HT, DL, NO, HT, DL, DL, DL, DL, NO, HT, NO, NO, HT},
+            /*AMIL*/ {NO, DL, HT, DL, HT, NO, NO, NO, NO, NO, NO, DL, NO, NO, DL},
+            /*APAS*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
+            /*AMON*/ {NO, DL, DL, DL, DL, NO, NO, NO, NO, NO, NO, DL, NO, NO, DL},
+            /*APRY*/ {NO, NO, DL, DL, DL, NO, NO, NO, NO, FR, NO, DL, NO, NO, DL},
+            /*APRD*/ {NO, NO, DL, DL, DL, NO, NO, NO, HT, DL, NO, DL, NO, NO, DL},
+            /*INSC*/ {FR, FR, FR, FR, FR, NO, FR, FR, FR, FR, NO, FR, NO, NO, FR},
+            /*PALY*/ {NO, DL, AL, AL, DL, DL, DL, DL, DL, DL, NO, NO, NO, NO, DL},
+            /*PBWP*/ {NO, NO, DL, DL, DL, DL, DL, DL, DL, DL, NO, DL, NO, DL, DL},
+            /*ABWP*/ {NO, NO, DL, DL, DL, AL, NO, DL, DL, NO, NO, DL, DL, NO, DL},
+            /*HMAL*/ {NO, DL, AL, HT, DL, DL, DL, DL, DL, DL, NO, DL, NO, NO, AL},
         };
         // (The game reads the table with the barnacle's class too, past its
         // end: a barnacle looks to the table as nothing at all, and nothing
         // is anything to it -- what it eats it finds by its own rule.)
-        if (self >= 14 || target >= 14)
+        if (self >= 15 || target >= 15)
             return kRelNone;
         (void)FR;
         return kTable[self][target];
@@ -75,6 +78,9 @@ namespace hldata
     /// the barnacle's own: classOf in HlAi.hpp has those.
     inline std::uint8_t kindClass(std::uint8_t kind)
     {
+        // (Ahead of the switch, which their kinds' numbers would stretch.)
+        if (isOpForIn(kind, kOpForSoldiers))
+            return kClassHumanMilitaryAlly;
         switch (static_cast<ActorKind>(kind))
         {
         case ActorKind::Scientist:

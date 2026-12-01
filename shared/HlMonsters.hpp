@@ -82,7 +82,7 @@ namespace hldata
 
     inline bool isGrunt(std::uint8_t kind)
     {
-        return kind == static_cast<std::uint8_t>(ActorKind::Grunt);
+        return kind == static_cast<std::uint8_t>(ActorKind::Grunt) || isOpForIn(kind, kOpForSoldiers);
     }
     /// The people of the place, who can be hurt (the man in the suit
     /// cannot).
@@ -90,7 +90,7 @@ namespace hldata
     {
         return kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
                kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
-               kind == static_cast<std::uint8_t>(ActorKind::Sitter) || isOtis(kind);
+               kind == static_cast<std::uint8_t>(ActorKind::Sitter) || isOpForIn(kind, kOpForPeople);
     }
     /// The military's machines (HlMilitary.hpp): they fight, and do not
     /// bleed.
@@ -121,7 +121,7 @@ namespace hldata
     /// middle difficulty).
     inline int personHealth(std::uint8_t kind)
     {
-        return kind == static_cast<std::uint8_t>(ActorKind::Guard) || isOtis(kind)
+        return kind == static_cast<std::uint8_t>(ActorKind::Guard) || isOpForIn(kind, kOpForPeople)
                    ? 35
                    : 20;
     }

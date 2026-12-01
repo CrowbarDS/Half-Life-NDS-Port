@@ -1807,12 +1807,22 @@ namespace hldata
         AiTarget t;
         if (!aiTargetOf(c.w, c.player, enemy, t))
             return;
+        // (Opposing Force's soldiers: those who follow the player and those
+        // who do not are two squads in this. One whose following is not his
+        // leader's tells no one; the leader's enemy is only theirs whose
+        // following is his.)
+        const bool apart = isOpForIn(c.me.kind, kOpForSoldiers);
+        const bool leaderFollows = apart && aiSquadLeader(c)->targetEnt == kAiPlayer;
+        if (apart && (c.m.targetEnt == kAiPlayer) != leaderFollows)
+            return;
         for (int i = 0; i < kMaxSquadMembers; ++i)
         {
             const std::int16_t id = aiSquadMember(c, i);
             AiMonster *member = aiFind(c.a, id);
             if (member == nullptr || member->enemy == enemy || (member->conditions & kCondSeeEnemy) ||
                 member->schedule == nullptr || !(member->schedule->interruptMask & kCondNewEnemy))
+                continue;
+            if (apart && (member->targetEnt == kAiPlayer) != leaderFollows)
                 continue;
             const AiKind *kind = aiKindOf(c.a.states[id].kind);
             if (kind == nullptr)
@@ -4195,8 +4205,9 @@ namespace hldata
         {
             c.me.switched = 0;
             // (One of the people's Use is his FollowerUse: only the player's
-            // counts, and that is USE -- HlPeople.hpp.)
-            if (!isPerson(c.me.kind))
+            // counts, and that is USE -- HlPeople.hpp. So is a soldier's of
+            // the player's side.)
+            if (!isPerson(c.me.kind) && !isOpForIn(c.me.kind, kOpForSoldiers))
                 aiMonsterUse(c);
         }
         aiRunAI(c);

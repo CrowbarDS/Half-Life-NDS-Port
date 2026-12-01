@@ -771,7 +771,7 @@ namespace hldata
         // One of the people's head, turned to whom he talks to (HlAiTalk.hpp).
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
             actor.kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
-            isOtis(actor.kind) ||
+            isOpForIn(actor.kind, kOpForTalkers) ||
             actor.kind == static_cast<std::uint8_t>(ActorKind::Sitter) ||
             actor.kind == static_cast<std::uint8_t>(ActorKind::Gman) ||
             (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && (actor.flags & kActorHeadTurns)))

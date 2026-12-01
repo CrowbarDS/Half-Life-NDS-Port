@@ -168,13 +168,14 @@ namespace hldata
         {
             return kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
                    kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
-                   isOtis(kind) ||
+                   isOpForIn(kind, kOpForTalkers) ||
                    kind == static_cast<std::uint8_t>(ActorKind::Sitter);
         }
         inline int voiceOf(std::uint8_t kind)
         {
             return kind == static_cast<std::uint8_t>(ActorKind::Guard)  ? kVoiceBarney
-                   : isOtis(kind)                                      ? kVoiceOtis
+                   : isOpForIn(kind, kOpForPeople)                     ? kVoiceOtis
+                   : isOpForIn(kind, kOpForSoldiers)                   ? kVoiceAlly
                                                                        : kVoiceScientist;
         }
         inline bool preDisaster(const AiCtx &c)
@@ -615,7 +616,7 @@ namespace hldata
             }
             else if (canFollow(c))
             {
-                limitFollowers(c, 1);
+                limitFollowers(c, c.kind.followers);
                 if (!aiHasMemory(c, kMemoryProvoked))
                 {
                     startFollowing(c, kAiPlayer);

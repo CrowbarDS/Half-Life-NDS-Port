@@ -267,9 +267,16 @@ namespace hldata
                 // none; anyone else by name.)
                 const bool person = (actor.kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
                                      actor.kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
-                                     isOtis(actor.kind)) &&
+                                     isOpForIn(actor.kind, kOpForPeople)) &&
                                     actor.ai < 5;
-                const bool follows = person && actor.ai == 1 && actor.script < 0;
+                // (A soldier's `ai` is how he fights: whether he follows is
+                // his mind's.)
+                const AiMonster *soldier = isOpForIn(actor.kind, kOpForSoldiers) && actor.ai < kAiDying &&
+                                                   w.actors->ai != nullptr
+                                               ? aiFind(*w.actors, i)
+                                               : nullptr;
+                const bool follows = actor.script < 0 && ((person && actor.ai == 1) ||
+                                                          (soldier != nullptr && soldier->targetEnt == kAiPlayer));
                 // (Never one dead or dying: on the other side it would be
                 // made again whole, and stand up -- the zombie by c1a1's
                 // landmark.)

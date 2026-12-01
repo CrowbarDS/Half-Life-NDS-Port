@@ -55,6 +55,32 @@ namespace
                   kindClass(static_cast<std::uint8_t>(ActorKind::Osprey)) == kClassMachine &&
                   rel(ActorKind::Apache, ActorKind::Player) == kRelHate && rel(ActorKind::Apache, ActorKind::Grunt) == kRelNone,
               "the Apache is one of the soldiers (the Osprey a machine): it hates the player, and is their side's");
+        // Opposing Force's soldiers of the player's side: Opposing Force's
+        // table's row and column.
+        check(kindClass(static_cast<std::uint8_t>(ActorKind::GruntAlly)) == kClassHumanMilitaryAlly &&
+                  kindClass(static_cast<std::uint8_t>(ActorKind::MedicAlly)) == kClassHumanMilitaryAlly &&
+                  rel(ActorKind::GruntAlly, ActorKind::Player) == kRelAlly &&
+                  rel(ActorKind::GruntAlly, ActorKind::MedicAlly) == kRelAlly &&
+                  rel(ActorKind::Player, ActorKind::GruntAlly) == kRelNone,
+              "Opposing Force's soldiers are the player's, and each other's");
+        check(rel(ActorKind::Grunt, ActorKind::GruntAlly) == kRelHate && rel(ActorKind::GruntAlly, ActorKind::Grunt) == kRelDislike &&
+                  rel(ActorKind::GruntAlly, ActorKind::Scientist) == kRelHate &&
+                  rel(ActorKind::Scientist, ActorKind::GruntAlly) == kRelDislike &&
+                  rel(ActorKind::GruntAlly, ActorKind::Guard) == kRelDislike &&
+                  rel(ActorKind::Headcrab, ActorKind::GruntAlly) == kRelDislike &&
+                  rel(ActorKind::Cockroach, ActorKind::GruntAlly) == kRelFear,
+              "... the game's soldiers hate them; they hate the scientists, and fight guards and aliens");
+        // Which of the core's tests they pass.
+        const auto in = [](ActorKind k, std::uint32_t mask) { return isOpForIn(static_cast<std::uint8_t>(k), mask); };
+        check(in(ActorKind::Otis, kOpForPeople) && !in(ActorKind::GruntAlly, kOpForPeople) &&
+                  in(ActorKind::GruntAlly, kOpForSoldiers) && in(ActorKind::MedicAlly, kOpForTalkers) &&
+                  !in(ActorKind::Guard, kOpForTalkers) && !in(ActorKind::Rat, kOpForTalkers),
+              "Otis is one of the people; the soldiers are soldiers; all of them talk; no one of Half-Life's is");
+        check(isGrunt(static_cast<std::uint8_t>(ActorKind::GruntAlly)) && !isPerson(static_cast<std::uint8_t>(ActorKind::GruntAlly)) &&
+                  talk::isTalker(static_cast<std::uint8_t>(ActorKind::GruntAlly)) &&
+                  talk::voiceOf(static_cast<std::uint8_t>(ActorKind::GruntAlly)) == kVoiceAlly &&
+                  bloodOf(static_cast<std::uint8_t>(ActorKind::MedicAlly)) == kBloodRed,
+              "... a soldier of the player's side is a grunt who talks, in his own voice, and bleeds red");
     }
 
     void testSounds()
