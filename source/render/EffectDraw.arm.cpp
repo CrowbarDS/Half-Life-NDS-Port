@@ -1144,11 +1144,11 @@ namespace hlrt
             {
                 // On something that moves: where that is now. (Gone, if it
                 // is.)
+                // (Not there: switched off, it is unseen, and comes back
+                // with it -- broken or taken away, its marks went with it:
+                // decalsOffBrush.)
                 if (brushes == nullptr || !brushes[decal.brush].active)
-                {
-                    decal.active = false;
                     continue;
-                }
                 for (int k = 0; k < 3; ++k)
                     at[k] += brushes[decal.brush].pos[k];
             }
