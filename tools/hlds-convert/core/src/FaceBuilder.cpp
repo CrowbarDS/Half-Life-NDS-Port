@@ -233,6 +233,10 @@ namespace hlds
     std::vector<std::vector<int>> decompose(const std::vector<FacePoint> &polygon)
     {
         const int n = static_cast<int>(polygon.size());
+        // (Fewer than three corners: no area, nothing to draw. One of
+        // contamination's faces is two points.)
+        if (n < 3)
+            return {};
         std::vector<Snap> at(n);
         for (int i = 0; i < n; ++i)
             at[i] = snap(polygon[i]);
