@@ -132,3 +132,68 @@ namespace hldata::opfor::wrench
         return did;
     }
 } // namespace hldata::opfor::wrench
+
+namespace hldata::opfor::knife
+{
+    // The knife (the game's CKnife): the crowbar's blow without its rest --
+    // always the knife's whole ten -- quicker after a blow that lands. Its
+    // swing heard every time; the hand's three swings at the air in turn,
+    // one of its two that land in place of it when it does.
+    inline constexpr hldata::detail::MeleeSounds kSounds = {
+        {CommonSound::KnifeFlesh1, CommonSound::KnifeFlesh2, CommonSound::KnifeFlesh1}, 2,
+        {CommonSound::KnifeWall1, CommonSound::KnifeWall2}, true};
+    inline constexpr const char *kSwings[] = {"attack1miss", "attack2", "attack3"};
+    inline constexpr const char *kHits[] = {"attack2hit", "attack3hit"};
+
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                              bool attack, bool, int ms)
+    {
+        std::uint32_t did = 0;
+        const int whole = skillOpfor(skillLevelOf(w)).plrKnife;
+        // (A swing that met nothing, a tenth of a second on: it may land.)
+        if (state.loadMs > 0 && (state.loadMs -= ms) <= 0)
+        {
+            const int met = hldata::detail::crowbarBlow(w, player, state, eye, forward, whole, kSounds);
+            if (met != kMetNothing)
+            {
+                state.anim = kHits[state.swingHit++ % 2];
+                state.cooldownMs = 250;
+                wrench::heard(w, met);
+                did |= kWeaponHit;
+            }
+        }
+        if (!attack || state.cooldownMs > 0)
+            return did;
+        const int n = state.swingMiss++ % 3;
+        state.anim = kSwings[n];
+        if (w.heard != nullptr)
+            w.heard->add(static_cast<CommonSound>(static_cast<int>(CommonSound::KnifeSwing1) + n), nullptr, 127, 0);
+        did |= kWeaponFired;
+        const int met = hldata::detail::crowbarBlow(w, player, state, eye, forward, whole, kSounds);
+        if (met == kMetNothing)
+        {
+            state.cooldownMs = 500;
+            state.loadMs = 100;
+            return did;
+        }
+        state.anim = kHits[state.swingHit++ % 2];
+        state.cooldownMs = 250;
+        wrench::heard(w, met);
+        return did | kWeaponHit;
+    }
+} // namespace hldata::opfor::knife
+
+namespace hldata::opfor::weapons
+{
+    /// familyHooks.weaponTick: the one of them in hand.
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                              bool attack, bool second, int ms)
+    {
+        switch (player.inv.current)
+        {
+        case kWeaponPipeWrench: return wrench::tick(w, player, state, eye, forward, attack, second, ms);
+        case kWeaponKnife:      return knife::tick(w, player, state, eye, forward, attack, second, ms);
+        default:                return 0;
+        }
+    }
+} // namespace hldata::opfor::weapons

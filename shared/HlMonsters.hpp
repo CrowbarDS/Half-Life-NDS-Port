@@ -1128,6 +1128,8 @@ namespace hldata
 #ifndef HLDS_CHILD
             case ItemKind::PipeWrench:
                 return later(kWeaponPipeWrench);
+            case ItemKind::Knife:
+                return later(kWeaponKnife);
 #endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.

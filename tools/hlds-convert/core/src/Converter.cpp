@@ -628,6 +628,8 @@ namespace hlds
                 {"v_pipe_wrench", options_.game == hldata::kGameOpFor,
                  {"idle1", "idle2", "idle3", "draw", "holster", "attack1hit", "attack1miss", "attack2hit", "attack2miss",
                   "attack3hit", "attack3miss", "attackbigwind", "attackbighit", "attackbigmiss"}},
+                {"v_knife", options_.game == hldata::kGameOpFor,
+                 {"idle1", "draw", "holster", "attack1", "attack1miss", "attack2", "attack2hit", "attack3", "attack3hit"}},
             };
             auto hold = [&](const Held &one)
             {
