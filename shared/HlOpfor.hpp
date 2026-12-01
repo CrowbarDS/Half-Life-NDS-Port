@@ -282,19 +282,32 @@ namespace hldata::opfor
 } // namespace hldata::opfor
 
 #include "HlOpforAlly.hpp"
+#include "HlOpforMedic.hpp"
 
 namespace hldata::opfor
 {
+    /// The family's schedules, in the order the save's block has them:
+    /// append only.
+    inline const AiSchedule *const kSchedules[] = {
+        &grunt::slFail,          &grunt::slCombatFail,     &grunt::slVictoryDance,      &grunt::slEstablishLineOfFire,
+        &grunt::slFoundEnemy,    &grunt::slCombatFace,     &grunt::slSignalSuppress,    &grunt::slSuppress,
+        &grunt::slWaitInCover,   &grunt::slTakeCover,      &grunt::slGrenadeCover,      &grunt::slTossGrenadeCover,
+        &grunt::slTakeCoverFromBestSound, &grunt::slHideReload, &grunt::slSweep,        &grunt::slRangeAttack1A,
+        &grunt::slRangeAttack1B, &grunt::slRangeAttack2,   &grunt::slRepel,             &grunt::slRepelAttack,
+        &grunt::slRepelLand,
+        &medic::slDrawNeedle,    &medic::slNewHealTarget,  &medic::slDrawGun,           &medic::slHealTarget,
+    };
+
     /// The family's tables and hooks set (or, gone, cleared: what was there
     /// before back).
     inline void familyRegister(bool on)
     {
         aiFamilyKind[static_cast<int>(ActorKind::Otis)] = on ? &otis::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::GruntAlly)] = on ? &ally::kind : nullptr;
-        // (Its schedules in the order the save's block has them: append only.)
-        aiFamilySchedules[kFamilyOpfor] = on ? ally::kSchedules : nullptr;
-        aiFamilyScheduleCount[kFamilyOpfor] =
-            on ? static_cast<int>(sizeof(ally::kSchedules) / sizeof(ally::kSchedules[0])) : 0;
+        aiFamilyKind[static_cast<int>(ActorKind::MedicAlly)] = on ? &medic::kind : nullptr;
+        aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
+        aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
+        familyHooks.personUse = on ? &medic::personUse : nullptr;
         if (on && expansionHooks.logicUse != &detail::logicUseHook)
         {
             detail::before = expansionHooks;

@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 87;
+    inline constexpr std::uint16_t kLevelVersion = 88;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -145,8 +145,9 @@ namespace hldata
     /// before takes for the map's first own. 86: a map's mark may own a
     /// list (its pieces, MarkPieces), which a build before takes for names
     /// and refuses the map for. 87: sixteen common sounds more (Opposing
-    /// Force's soldiers: CommonSound::AllyPain1 on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 87;
+    /// Force's soldiers: CommonSound::AllyPain1 on), likewise. 88: four
+    /// more (their medic's: CommonSound::EagleReload on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 88;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1391,6 +1392,7 @@ namespace hldata
             return kFamilyMilitary;
         case ActorKind::Otis:
         case ActorKind::GruntAlly:
+        case ActorKind::MedicAlly:
             return kFamilyOpfor;
         default:
             return kFamilyCore;
@@ -1440,6 +1442,7 @@ namespace hldata
 #ifndef HLDS_CHILD
         case ActorKind::Otis:
         case ActorKind::GruntAlly:
+        case ActorKind::MedicAlly:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:

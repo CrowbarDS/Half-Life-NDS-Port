@@ -1032,6 +1032,8 @@ namespace hlrt
                     logicUse(logic, player.state, target, -1, kUseSet);
                 else if (target >= 0 && logic.useHeld.value && logic.records[target].kind == static_cast<std::uint8_t>(LogicKind::Pushable))
                     pulled = target;
+                else if (target < 0)
+                    personHeld(logic, player.state, eye, camera.forward); // (a medic, healing while it is held)
             }
         }
         // What fights, what lies about, and what is in hand.

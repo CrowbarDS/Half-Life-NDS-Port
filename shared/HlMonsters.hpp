@@ -275,7 +275,8 @@ namespace hldata
         case ActorKind::Rat:        return kRat;
         default:                    break;
         }
-        if (kind == static_cast<std::uint8_t>(ActorKind::Grunt))
+        // (Opposing Force's soldiers too: the same body.)
+        if (isGrunt(kind))
             return kGrunt;
         if (isPerson(kind) || kind == static_cast<std::uint8_t>(ActorKind::Gman) ||
             kind == static_cast<std::uint8_t>(ActorKind::Generic))
@@ -1569,6 +1570,10 @@ namespace hldata
         /// A gargantua's stomp, a big momma's spit (boss).
         void (*stompTick)(LogicWorld &, PlayerState &, Projectile &, int ms) = nullptr;
         void (*mommaSpitTick)(LogicWorld &, PlayerState &, Projectile &, int ms) = nullptr;
+        /// One of the people the player USEs -- pressed, or (`held`) each
+        /// frame USE is held (opfor: its medic heals while it is). True: it
+        /// was theirs, and nothing else is done with it.
+        bool (*personUse)(LogicWorld &, PlayerState &, int actor, bool held) = nullptr;
     };
     inline FamilyHooks familyHooks;
 

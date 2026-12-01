@@ -411,6 +411,13 @@ namespace hldata
         SawFire2,
         SawFire3,
         SawReload,
+        // ... and their medic (from version 88: kCommonSoundsBefore88): his
+        // Desert Eagle's reload, his needle, his "medical", and a soldier's
+        // call for him.
+        EagleReload,
+        MedicShot,
+        MedicComing,
+        MedicCall,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -491,6 +498,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore74 = static_cast<std::uint16_t>(CommonSound::DebrisMetal1);
     inline constexpr std::uint16_t kCommonSoundsBefore85 = static_cast<std::uint16_t>(CommonSound::EagleShot);
     inline constexpr std::uint16_t kCommonSoundsBefore87 = static_cast<std::uint16_t>(CommonSound::AllyPain1);
+    inline constexpr std::uint16_t kCommonSoundsBefore88 = static_cast<std::uint16_t>(CommonSound::EagleReload);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -509,6 +517,7 @@ namespace hldata
                : version < 74 ? kCommonSoundsBefore74
                : version < 85 ? kCommonSoundsBefore85
                : version < 87 ? kCommonSoundsBefore87
+               : version < 88 ? kCommonSoundsBefore88
                               : static_cast<std::uint16_t>(CommonSound::Count);
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
@@ -655,14 +664,27 @@ namespace hldata
             "debris/bustmetal1.wav",    "debris/bustmetal2.wav",   "debris/bustflesh1.wav",
             "debris/bustflesh2.wav",    "debris/bustconcrete1.wav", "debris/bustconcrete2.wav",
             "debris/bustceiling.wav",
+            // (Opposing Force's, after: not in the Download Play child, whose
+            // matches are Half-Life's -- it has no name for them.)
+#ifndef HLDS_CHILD
             "weapons/desert_eagle_fire.wav",
             "fgrunt/pain1.wav",         "fgrunt/pain2.wav",        "fgrunt/pain3.wav",
             "fgrunt/pain4.wav",         "fgrunt/pain5.wav",        "fgrunt/pain6.wav",
             "fgrunt/death1.wav",        "fgrunt/death2.wav",       "fgrunt/death3.wav",
             "fgrunt/death4.wav",        "fgrunt/death5.wav",       "fgrunt/death6.wav",
             "weapons/saw_fire1.wav",    "weapons/saw_fire2.wav",   "weapons/saw_fire3.wav",
-            "weapons/saw_reload.wav"};
+            "weapons/saw_reload.wav",
+            "weapons/desert_eagle_reload.wav", "fgrunt/medic_give_shot.wav", "fgrunt/medical.wav",
+            "fgrunt/medic.wav",
+#endif
+        };
+#ifdef HLDS_CHILD
+        static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == kCommonSoundsBefore85);
+        if (static_cast<int>(sound) >= kCommonSoundsBefore85)
+            return "";
+#else
         static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == static_cast<std::size_t>(CommonSound::Count));
+#endif
         return kPaths[static_cast<int>(sound)];
     }
 

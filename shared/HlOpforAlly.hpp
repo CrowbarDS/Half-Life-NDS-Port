@@ -12,6 +12,14 @@
 // his voice (FG_, the talk table's kVoiceAlly and kVoiceAllyCombat), his
 // heads, and how much the player must shoot him before he turns.
 
+namespace hldata::opfor::medic
+{
+    // (Their medic's, HlOpforMedic.hpp: a soldier hurt calls him, and in a
+    // fight or dead lets him go.)
+    inline void call(AiCtx &c);
+    inline bool release(AiCtx &c);
+}
+
 namespace hldata::opfor::ally
 {
     // hgrunt_opfor.mdl's body groups: eight heads a step of 1, four torsos
@@ -255,6 +263,7 @@ namespace hldata::opfor::ally
         }
         if (c.me.health < -30)
             dropGun(c);
+        medic::release(c);
         talk::killed(c);
         return false;
     }
@@ -521,6 +530,9 @@ namespace hldata::opfor::ally
                     talk::playSentence(c, kTalkKill, 4000, kAttnNorm);
                 return aiBaseGetSchedule(c);
             }
+            // (A medic on his way goes back: no healing in a fight.)
+            if (medic::release(c))
+                c.m.value2 = c.ai.now + 5000;
             // (A new enemy is fought once he is hurt: "do not fire until
             // fired upon".)
             if (aiHas(c, kCondNewEnemy) && aiHas(c, kCondLightDamage))
@@ -608,6 +620,8 @@ namespace hldata::opfor::ally
         case kStateIdle:
             if (aiHas(c, kCondLightDamage | kCondHeavyDamage))
                 return scheduleOfType(c, kSchedSmallFlinch);
+            // Hurt to 20 out of a fight: a medic called.
+            medic::call(c);
             if (c.m.enemy == kAiNone && talk::isFollowing(c))
             {
                 if (c.player.health <= 0)

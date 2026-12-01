@@ -71,7 +71,7 @@ namespace hlds
                 // Opposing Force's dead and props (actorOf).
                 "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
-                "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally",
+                "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally", "monster_human_medic_ally",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -654,6 +654,18 @@ namespace hlds
                     clips.push_back("launchgrenade");
                 info = {true, ActorKind::GruntAlly, "models/hgrunt_opfor.mdl", clips, "idle1"};
             }
+            else if (cls == "monster_human_medic_ally")
+            {
+                // A soldier's clips, his pistol's (the MP5's names), and his
+                // needle's.
+                info = {true, ActorKind::MedicAlly, "models/hgrunt_medic.mdl",
+                        {"idle1", "combatidle", "crouching_idle", "run", "limpingrun", "smflinch", "frontkick",
+                         "diesimple", "dieback1", "diebackwards", "dieforward", "dieheadshot", "diegutshot", "cower",
+                         "victorydance", "advance_signal", "flank_signal", "barnacled1", "barnacled2", "barnacled3",
+                         "barnacled4", "standing_mp5", "crouching_mp5", "reload_mp5", "pull_needle", "store_needle",
+                         "give_shot"},
+                        "idle1"};
+            }
             else if (cls == "monster_gman")
             {
                 info = {true, ActorKind::Gman, "models/gman.mdl", {"idle01", "walk"}, "idle01"};
@@ -819,6 +831,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::Otis);
             if (cls == "monster_human_grunt_ally")
                 return static_cast<int>(ActorKind::GruntAlly);
+            if (cls == "monster_human_medic_ally")
+                return static_cast<int>(ActorKind::MedicAlly);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -1226,7 +1240,7 @@ namespace hlds
             if (info.is && (info.kind == ActorKind::Grunt || info.kind == ActorKind::Scientist ||
                             info.kind == ActorKind::Guard || info.kind == ActorKind::Sitter ||
                             info.kind == ActorKind::Assassin || info.kind == ActorKind::Otis ||
-                            info.kind == ActorKind::GruntAlly))
+                            info.kind == ActorKind::GruntAlly || info.kind == ActorKind::MedicAlly))
                 people = true;
             else if (info.is && (info.kind == ActorKind::Headcrab || info.kind == ActorKind::BabyCrab ||
                                  info.kind == ActorKind::Zombie ||
@@ -1324,7 +1338,9 @@ namespace hlds
         // ... and what a guard drops: his pistol.
         for (const Entity &entity : entities)
         {
-            if (lowered(entity.className()) == "monster_barney")
+            const std::string cls = lowered(entity.className());
+            const int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            if (cls == "monster_barney" || (cls == "monster_human_medic_ally" && (weapons == 0 || (weapons & 2))))
                 add(needOf("models/w_9mmhandgun.mdl"), "idle");
         }
         // ... and the cans a soda machine gives (env_beverage's
@@ -1422,7 +1438,8 @@ namespace hlds
             // (kVisitorRange) -- but one of the people may be following the
             // player, from anywhere in that map, named or not.
             const bool follower = info.kind == ActorKind::Scientist || info.kind == ActorKind::Guard ||
-                                  info.kind == ActorKind::Otis || info.kind == ActorKind::GruntAlly;
+                                  info.kind == ActorKind::Otis || info.kind == ActorKind::GruntAlly ||
+                                  info.kind == ActorKind::MedicAlly;
             if (!info.is || (!follower && (name.empty() || std::fabs(origin[0] - mark[0]) > 2048 ||
                                            std::fabs(origin[1] - mark[1]) > 2048 ||
                                            std::fabs(origin[2] - mark[2]) > 2048)))
@@ -4584,6 +4601,20 @@ namespace hlds
                     actor.body = static_cast<std::uint8_t>(head + torso * 8 + gun * 32);
                     actor.item |= static_cast<std::uint32_t>(weapons) & (kGruntGrenades | kGruntLauncher);
                 }
+                // Their medic: hgrunt_medic.mdl's head (1 a step: the map's
+                // "head", -1 either) and what is in his hand (2 a step: his
+                // Desert Eagle, Glock, needle, nothing) -- the map's
+                // "weapons" (Desert Eagle 1, Glock 2, needle 4; none set, a
+                // Glock; the Glock over the Desert Eagle). No grenades.
+                if (info.kind == ActorKind::MedicAlly)
+                {
+                    int weapons = static_cast<int>(numberKey(entity, "weapons"));
+                    weapons = weapons == 0 ? 2 : weapons;
+                    const int hand = (weapons & 2) ? 1 : (weapons & 1) ? 0 : (weapons & 4) ? 2 : 3;
+                    int head = static_cast<int>(numberKey(entity, "head", 0));
+                    head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
+                    actor.body = static_cast<std::uint8_t>(head + hand * 2);
+                }
             }
             else if (info.kind == ActorKind::Sitter && actor.body % 4 == 2)
             {
@@ -4773,6 +4804,30 @@ namespace hlds
                 item.item = static_cast<std::uint32_t>(drop.item);
                 out.actors.push_back(item);
             }
+        }
+        // (... and their medic's Glock -- none for his Desert Eagle, the
+        // player's later.)
+        for (const Entity &entity : entities)
+        {
+            if (lowered(entity.className()) != "monster_human_medic_ally")
+                continue;
+            int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            weapons = weapons == 0 ? 2 : weapons;
+            const auto found = std::find(models.begin(), models.end(), std::string("w_9mmhandgun"));
+            if (!(weapons & 2) || found == models.end())
+                continue;
+            double origin[3] = {0, 0, 0};
+            entity.vec3("origin", origin);
+            ActorRecord item{};
+            item.model = static_cast<std::uint16_t>(found - models.begin());
+            for (int a = 0; a < 3; ++a)
+                item.origin[a] = fxFromDouble(origin[a]);
+            item.kind = static_cast<std::uint8_t>(ActorKind::Item);
+            item.clip = nameHash("idle");
+            item.flags = kActorDormant;
+            item.light = 24;
+            item.item = static_cast<std::uint32_t>(ItemKind::Glock);
+            out.actors.push_back(item);
         }
         // (... and one of the player's side's, the same: none for a SAW.)
         for (const Entity &entity : entities)
@@ -5197,6 +5252,16 @@ namespace hlds
                     use(CommonSound::Launcher, CommonSound::Launcher);
                 if (actor.body / 32 == 3)
                     use(CommonSound::SawFire1, CommonSound::SawReload);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::MedicAlly))
+            {
+                // (A soldier's pain and death, his pistols, his needle; and
+                // the call for him every soldier of the map may make.)
+                use(CommonSound::GruntFire1, CommonSound::GruntDie2);
+                use(CommonSound::AllyPain1, CommonSound::AllyDie6);
+                use(CommonSound::Pistol, CommonSound::Pistol);
+                use(CommonSound::EagleShot, CommonSound::EagleShot);
+                use(CommonSound::EagleReload, CommonSound::MedicCall);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Cockroach))
                 use(CommonSound::RoachWalk, CommonSound::RoachDie);

@@ -918,6 +918,109 @@ namespace
         check(helmet.group == kHitHead && helmet.amount == 5 && blast.amount == 20,
               "... his helmet takes twenty of a bullet, whatever his head; his vest half of a blast to the belly");
     }
+
+    /// Their medic: his head and his hand from the map; a soldier hurt to 20
+    /// calls him, and he walks over and heals him from what he carries; the
+    /// player, while USE is held on him -- a tap is no heal.
+    void testOpForMedic(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its medic was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"monster_human_medic_ally\"\n\"targetname\" \"doc\"\n\"head\" \"-1\"\n"
+                   "\"weapons\" \"5\"\n\"origin\" \"-80 0 0\"\n") +
+            entity("\"classname\" \"monster_human_medic_ally\"\n\"targetname\" \"doc2\"\n\"origin\" \"-80 80 0\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally\"\n\"targetname\" \"hurt\"\n\"weapons\" \"1\"\n"
+                   "\"origin\" \"80 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the medic cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        auto find = [&](const char *name) -> int
+        {
+            const std::uint32_t hash = nameHash(name);
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const std::uint16_t id = g.actors.states[i].name;
+                if (g.actors.states[i].active && id != 0 && id < g.view.nameCount && g.view.nameHashes[id] == hash)
+                    return i;
+            }
+            return -1;
+        };
+        const int doc = find("doc"), doc2 = find("doc2"), hurt = find("hurt");
+        check(doc >= 0 && doc2 >= 0 && hurt >= 0 && g.actors.states[doc].kind == static_cast<std::uint8_t>(ActorKind::MedicAlly),
+              "a medic is there, as such");
+        if (doc < 0 || doc2 < 0 || hurt < 0)
+            return;
+        check(g.actors.states[doc].body / 2 == 0 && g.actors.states[doc2].body == 2,
+              "... his Desert Eagle in his hand (needle and pistol, the pistol); none named, a Glock and the first head");
+        int glock = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &item = g.actors.states[i];
+            glock += item.kind == static_cast<std::uint8_t>(ActorKind::Item) && (item.flags & kActorDormant) &&
+                     item.pos[0] == g.actors.states[doc2].pos[0] && item.pos[1] == g.actors.states[doc2].pos[1];
+        }
+        check(glock == 1, "... the Glock's man has it waiting where he stands; the Desert Eagle's none");
+        // Out of the way: the player at the far corner, and still.
+        g.player.origin[0] = fxFromInt(100);
+        g.player.origin[1] = fxFromInt(100);
+        g.player.origin[2] = fxFromInt(36);
+        for (int i = 0; i < 15; ++i)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        const AiMonster *medicMind = aiFind(g.actors, doc);
+        const AiMonster *hurtMind = aiFind(g.actors, hurt);
+        check(medicMind != nullptr && hurtMind != nullptr && medicMind->vec1[0] > 0, "... and he has something to heal with");
+        if (medicMind == nullptr || hurtMind == nullptr)
+            return;
+        const fx before = medicMind->vec1[0];
+        g.actors.states[hurt].health = 15;
+        for (int i = 0; i < 30 * 30 && g.actors.states[hurt].health < hurtMind->maxHealth; ++i)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        const AiMonster *healer = aiFind(g.actors, doc)->vec1[0] < before ? aiFind(g.actors, doc) : aiFind(g.actors, doc2);
+        check(g.actors.states[hurt].health > 15 && healer->vec1[0] < before,
+              "a soldier hurt to 15 calls a medic, who comes and heals him from what he carries");
+        // The player: hurt, close, looking at him; a tap first, then USE held.
+        const ActorState &medic = g.actors.states[doc2];
+        g.player.health = 50;
+        g.player.origin[0] = medic.pos[0] + fxFromInt(40);
+        g.player.origin[1] = medic.pos[1];
+        g.player.origin[2] = medic.pos[2] + fxFromInt(36);
+        const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+        const fx toward[3] = {-kFxOne, 0, 0};
+        personUse(g.logic, g.player, eye, toward);
+        for (int i = 0; i < 30; ++i)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(g.player.health == 50, "... a tap on a medic heals nobody");
+        personUse(g.logic, g.player, eye, toward);
+        for (int i = 0; i < 60; ++i)
+        {
+            personHeld(g.logic, g.player, eye, toward);
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(g.player.health > 50 && g.player.health <= 60,
+              "... held, he heals the player, about five a second");
+    }
 } // namespace
 
 int main()
@@ -936,6 +1039,7 @@ int main()
         testWithTheGame(valve);
         testSpriteTrain(valve);
         testOpForProps(valve);
+        testOpForMedic(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

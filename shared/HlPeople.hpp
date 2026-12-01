@@ -21,10 +21,11 @@ namespace hldata
     /// (PLAYER_SEARCH_RADIUS), the line from the eye to its middle -- less
     /// its own half size, each way (UTIL_ClampVectorToBox) -- within the
     /// narrow view (0.7), and of those the most nearly ahead.
-    inline bool personUse(LogicWorld &w, PlayerState &player, const fx *eye, const fx *forward)
+    /// ... the one of them in view (personUse), or -1.
+    inline int personInView(LogicWorld &w, const PlayerState &player, const fx *eye, const fx *forward)
     {
         if (w.actors == nullptr)
-            return false;
+            return -1;
         ActorWorld &a = *w.actors;
         int best = -1;
         fx bestDot = fxFromDouble(0.7);
@@ -67,8 +68,19 @@ namespace hldata
                 bestDot = dot;
             }
         }
+        return best;
+    }
+
+    inline bool personUse(LogicWorld &w, PlayerState &player, const fx *eye, const fx *forward)
+    {
+        const int best = personInView(w, player, eye, forward);
         if (best < 0)
             return false;
+#ifndef HLDS_CHILD
+        if (familyHooks.personUse != nullptr && familyHooks.personUse(w, player, best, false))
+            return true;
+#endif
+        ActorWorld &a = *w.actors;
         AiMonster *m = aiOf(a, best);
         const AiKind *kind = aiKindOf(a.states[best].kind);
         if (m == nullptr || kind == nullptr || a.ai == nullptr)
@@ -78,5 +90,24 @@ namespace hldata
             aiInit(c);
         talk::followerUse(c);
         return true;
+    }
+
+    /// USE held, a frame of it: to one of the people in view whose family
+    /// has it go on (familyHooks.personUse). None in the Download Play
+    /// child.
+    inline void personHeld(LogicWorld &w, PlayerState &player, const fx *eye, const fx *forward)
+    {
+#ifndef HLDS_CHILD
+        if (familyHooks.personUse == nullptr)
+            return;
+        const int best = personInView(w, player, eye, forward);
+        if (best >= 0)
+            familyHooks.personUse(w, player, best, true);
+#else
+        (void)w;
+        (void)player;
+        (void)eye;
+        (void)forward;
+#endif
     }
 } // namespace hldata
