@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 94;
+    inline constexpr std::uint16_t kLevelVersion = 95;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -155,8 +155,9 @@ namespace hldata
     /// 93: one common sound more (a shock roach's bolt landing:
     /// CommonSound::ShockImpact), which a build before takes for the map's
     /// first own. 94: eight more (the shock trooper's: CommonSound::ShockFire
-    /// on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 94;
+    /// on), likewise. 95: one more (his roach's bite: CommonSound::RoachBite),
+    /// likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 95;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1336,6 +1337,7 @@ namespace hldata
         GruntAlly, ///< a soldier of the player's side (monster_human_grunt_ally): a grunt who follows
         MedicAlly, ///< ... the squad's medic (monster_human_medic_ally): heals, and follows
         ShockTrooper, ///< Race X's soldier (monster_shocktrooper): a grunt with a shock roach and spores
+        ShockRoach, ///< ... the roach off his arm (monster_shockroach): a headcrab's ways, for ten seconds
         Count
     };
 
@@ -1369,6 +1371,9 @@ namespace hldata
     /// Race X (isMonster: bleeds and gibs as an alien), whose soldier fights
     /// as a grunt does (HlGrunt.hpp, in his own voice).
     inline constexpr std::uint32_t kOpForRaceX = opForBit(ActorKind::ShockTrooper);
+    /// What bleeds and comes apart as an alien does (isMonster): Race X, and
+    /// the roach off a soldier's arm.
+    inline constexpr std::uint32_t kOpForAliens = kOpForRaceX | opForBit(ActorKind::ShockRoach);
 
     /// Which plant of Xen an ActorKind::Xen is (the low 8 bits of its
     /// ActorRecord::item).
@@ -1437,6 +1442,7 @@ namespace hldata
         case ActorKind::GruntAlly:
         case ActorKind::MedicAlly:
         case ActorKind::ShockTrooper:
+        case ActorKind::ShockRoach:
             return kFamilyOpfor;
         default:
             return kFamilyCore;
@@ -1488,6 +1494,7 @@ namespace hldata
         case ActorKind::GruntAlly:
         case ActorKind::MedicAlly:
         case ActorKind::ShockTrooper:
+        case ActorKind::ShockRoach:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:

@@ -77,7 +77,7 @@ namespace hldata
                kind == static_cast<std::uint8_t>(ActorKind::BigMomma) ||
                kind == static_cast<std::uint8_t>(ActorKind::Nihilanth) ||
                kind == static_cast<std::uint8_t>(ActorKind::Boid) ||
-               kind == static_cast<std::uint8_t>(ActorKind::Rat) || isOpForIn(kind, kOpForRaceX);
+               kind == static_cast<std::uint8_t>(ActorKind::Rat) || isOpForIn(kind, kOpForAliens);
     }
 
     inline bool isGrunt(std::uint8_t kind)
@@ -259,6 +259,8 @@ namespace hldata
         // Opposing Force's shock trooper: a grunt's clips, a box 48 across.
         static const MonsterKind kTrooper = {50, false, fxFromInt(24), fxFromInt(72), fxFromInt(170),
                                              "idle1", "run", "smflinch", "diesimple"};
+        // (His roach is a headcrab's, below: the game's is 4 high, too flat
+        // to be shot on a console's screen.)
 #endif
         switch (static_cast<ActorKind>(kind))
         {

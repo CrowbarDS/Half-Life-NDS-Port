@@ -73,7 +73,7 @@ namespace hlds
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
                 "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally", "monster_human_medic_ally",
                 "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
-                "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper",
+                "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper", "monster_shockroach",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -688,6 +688,14 @@ namespace hlds
                          "diesimple", "dieback1", "diebackwards", "dieforward", "dieheadshot", "diegutshot", "cower",
                          "victorydance", "advance_signal", "flank_signal", "standing_mp5", "crouching_mp5",
                          "reload_mp5", "throwgrenade"},
+                        "idle1"};
+            }
+            else if (cls == "monster_shockroach")
+            {
+                // The roach off a shock trooper's arm: a headcrab's clips,
+                // and its two other jumps.
+                info = {true, ActorKind::ShockRoach, "models/w_shock_rifle.mdl",
+                        {"idle1", "run", "walk", "jump", "jump_variation1", "jump_variation2", "flinch", "dieback"},
                         "idle1"};
             }
             else if (cls == "monster_human_medic_ally")
@@ -1415,6 +1423,20 @@ namespace hlds
             else if ((medic && (weapons & 1)) ||
                      (cls == "monster_otis" && static_cast<int>(numberKey(entity, "bodystate", -1)) != 2))
                 add(needOf("models/w_desert_eagle.mdl"), "idle");
+        }
+        // ... and the roaches the shock troopers drop (kept asleep: below).
+        for (const Entity &entity : entities)
+        {
+            if (actorOf(entity).kind != ActorKind::ShockTrooper || !actorOf(entity).is)
+                continue;
+            Entity roach;
+            roach.pairs.emplace_back("classname", "monster_shockroach");
+            const ActorInfo info = actorOf(roach);
+            ModelNeed &need = needOf(info.file);
+            for (const std::string &clip : info.clips)
+                add(need, clip);
+            need.activities = need.activities || info.activities;
+            break;
         }
         // ... and the cans a soda machine gives (env_beverage's
         // item_sodacan: models/can.mdl, a skin for each drink).
@@ -5119,6 +5141,39 @@ namespace hlds
                 item.item = static_cast<std::uint32_t>(ItemKind::SodaCan);
                 machine.extra[1] = static_cast<std::uint32_t>(out.actors.size()) + 1;
                 out.actors.push_back(item);
+            }
+        }
+
+        // (And last, the roaches a map's shock troopers drop, asleep till one
+        // falls -- roach::release: one for each placed, and up to three for
+        // each maker of them, eight at the most -- where the first of them
+        // stands.)
+        {
+            const auto roachModel = std::find(models.begin(), models.end(), std::string("w_shock_rifle"));
+            int roaches = 0;
+            const double *first = nullptr;
+            double firstAt[3] = {0, 0, 0};
+            for (const Entity &entity : entities)
+            {
+                const ActorInfo info = actorOf(entity);
+                if (!info.is || info.kind != ActorKind::ShockTrooper)
+                    continue;
+                roaches += info.spare != 0 ? std::min(info.spare, 3) : 1;
+                if (first == nullptr && entity.vec3("origin", firstAt))
+                    first = firstAt;
+            }
+            roaches = std::min(roaches, 8);
+            for (int n = 0; roachModel != models.end() && first != nullptr && n < roaches; ++n)
+            {
+                ActorRecord roach{};
+                roach.model = static_cast<std::uint16_t>(roachModel - models.begin());
+                for (int a = 0; a < 3; ++a)
+                    roach.origin[a] = fxFromDouble(first[a]);
+                roach.kind = static_cast<std::uint8_t>(ActorKind::ShockRoach);
+                roach.clip = nameHash("idle1");
+                roach.flags = kActorSolid | kActorDormant;
+                roach.light = 24;
+                out.actors.push_back(roach);
             }
         }
 

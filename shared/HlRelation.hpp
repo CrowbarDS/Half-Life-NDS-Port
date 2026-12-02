@@ -128,6 +128,9 @@ namespace hldata
             return kClassPlayerAlly;
         case ActorKind::Headcrab:
         case ActorKind::BabyCrab:
+#ifndef HLDS_CHILD
+        case ActorKind::ShockRoach: // (Opposing Force's: "alien_prey")
+#endif
             return kClassAlienPrey;
         case ActorKind::Zombie:
         case ActorKind::Houndeye:

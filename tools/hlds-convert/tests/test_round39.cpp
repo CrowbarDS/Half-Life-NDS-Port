@@ -1626,6 +1626,51 @@ namespace
               "... which come back, one a second");
         check(skins == 15, "his eyes blink, through his three other skins");
 
+        // Shot dead, his roach gets away where he falls -- one of the map's
+        // asleep -- and his arm is bare; nothing hurts it at first, and it
+        // dies of itself after ten seconds.
+        int sleeping = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+            sleeping += g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::ShockRoach) &&
+                        !g.actors.states[i].active;
+        check(sleeping == 1, "the map keeps a roach asleep for him");
+        monsterHurt(g.logic, st, 500, true);
+        int roach = -1;
+        for (int t = 0; t < 90 && roach < 0; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            for (int i = 0; i < g.actors.count; ++i)
+                roach = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::ShockRoach) &&
+                                g.actors.states[i].active
+                            ? i
+                            : roach;
+        }
+        check(roach >= 0 && trooper.body == opfor::trooper::kRoachGone, "dead, he lets his roach go, his arm bare");
+        if (roach >= 0)
+        {
+            const ActorState &it = g.actors.states[roach];
+            const fx d[2] = {it.pos[0] - trooper.pos[0], it.pos[1] - trooper.pos[1]};
+            check(std::abs(d[0]) < fxFromInt(64) && std::abs(d[1]) < fxFromInt(64), "... where he fell");
+            for (int t = 0; t < 10; ++t)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+            }
+            const int whole = it.health;
+            monsterHurt(g.logic, roach, 5, true);
+            check(it.health == whole && it.health > 0, "... and nothing hurts it at first");
+            bool died = false;
+            for (int t = 0; t < 400 && !died; ++t)
+            {
+                g.player.origin[0] = fxFromInt(-2000);
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+                died = it.ai >= kAiDying || !it.active;
+            }
+            check(died, "... and it dies of itself");
+        }
+
         // A spore thrown at the zombie's feet: bursts in four seconds, and
         // hurts him.
         for (Projectile &shot : g.actors.shots)

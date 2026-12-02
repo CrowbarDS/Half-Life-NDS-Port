@@ -132,6 +132,140 @@ namespace hldata::opfor::spore
     }
 } // namespace hldata::opfor::spore
 
+namespace hldata::opfor::roach
+{
+    // The roach off a shock trooper's arm (monster_shockroach,
+    // ActorKind::ShockRoach: COFShockRoach, a copy of the headcrab): it
+    // hops at what it hates as a crab does (HlAiMonsters.hpp's), silent but
+    // for its model's own sounds and its bite; nothing hurts it for its
+    // first two seconds, nothing tears it apart, and it dies of itself
+    // after its lifespan (sk_shockroach_lifespan: 10 s). A map with shock
+    // troopers keeps a few of them asleep (the converter's), and a trooper
+    // that falls wakes one where he falls (release).
+
+    // Its fields of AiMonster: a crab's, and -- as it is no talker --
+    // talk.fearTime when it was born.
+    inline std::int32_t &born(AiCtx &c) { return c.m.talk.fearTime; }
+
+    inline int yawSpeed(AiCtx &c)
+    {
+        switch (c.m.activity)
+        {
+        case kActIdle:
+        case kActLeap:
+        case kActFall:
+        case kActTurnLeft:
+        case kActTurnRight: return 90;
+        default: return 30;
+        }
+    }
+
+    inline void animEvent(AiCtx &c, int event)
+    {
+        if (event == headcrab::kJumpAttack)
+            headcrab::jumpAt(c, false);
+    }
+
+    /// LeapTouch: what it lands on, if not of its kind, is bitten while it
+    /// is in the air.
+    inline void touch(AiCtx &c, std::int16_t other)
+    {
+        AiTarget t;
+        if (!aiTargetOf(c.w, c.player, other, t) || t.cls == aiClassify(c))
+            return;
+        if (c.m.inAir)
+        {
+            hldata::detail::aiSayNear(c, CommonSound::RoachBite);
+            aiDamageTarget(c, other, skillOpfor(skillLevelOf(c.w)).shockroachDmgBite, kDmgSlash);
+        }
+        c.m.touchArmed = false;
+    }
+
+    inline bool startTask(AiCtx &c, const AiTask &task)
+    {
+        if (task.task != kTaskRangeAttack1)
+            return false;
+        c.m.idealActivity = kActRangeAttack1;
+        c.m.touchArmed = true;
+        return true;
+    }
+
+    /// Its lifespan up: it dies, whole.
+    inline void prescheduleThink(AiCtx &c)
+    {
+        if (c.ai.now - born(c) >= skillOpfor(skillLevelOf(c.w)).shockroachLifespan * 1000 && c.me.health > 0)
+            aiDamageTarget(c, c.index, c.me.health, kDmgNeverGib);
+    }
+
+    /// Nothing of acid, nothing for its first two seconds; never in pieces.
+    inline bool takeDamage(AiCtx &c, AiDamage &d)
+    {
+        if ((d.type & kDmgAcid) || c.ai.now - born(c) < 2000)
+            d.amount = 0;
+        d.type = (d.type & ~kDmgAlwaysGib) | kDmgNeverGib;
+        return true;
+    }
+
+    inline void started(AiCtx &c)
+    {
+        c.me.health = static_cast<std::int16_t>(skillOpfor(skillLevelOf(c.w)).shockroachHealth);
+        c.m.maxHealth = c.me.health;
+        born(c) = c.ai.now;
+    }
+
+    inline constexpr AiClipEvent kEvents[] = {{"jump", 0, headcrab::kJumpAttack},
+                                              {"jump_variation1", 0, headcrab::kJumpAttack},
+                                              {"jump_variation2", 0, headcrab::kJumpAttack},
+                                              {nullptr, 0, 0}};
+
+    inline const AiKind &kind()
+    {
+        static const AiKind k = []
+        {
+            AiKind k = headcrab::kind();
+            k.kind = static_cast<std::uint8_t>(ActorKind::ShockRoach);
+            k.health = skillOpfor(kSkillMedium).shockroachHealth;
+            k.yawSpeed = yawSpeed;
+            k.sound = nullptr; // (its model's clips are its voice)
+            k.animEvent = animEvent;
+            k.touch = touch;
+            k.startTask = startTask;
+            k.prescheduleThink = prescheduleThink;
+            k.takeDamage = takeDamage;
+            k.started = started;
+            k.clipEvents = kEvents;
+            return k;
+        }();
+        return k;
+    }
+
+    /// A sleeping roach woken at `at` (a fallen trooper's feet), facing
+    /// `yaw`: false if the map has none left asleep.
+    inline bool release(LogicWorld &w, const fx *at, std::uint16_t yaw)
+    {
+        ActorWorld &a = *w.actors;
+        if (a.records == nullptr || w.world == nullptr)
+            return false;
+        for (int slot = 0; slot < a.recordCount && slot < a.count; ++slot)
+        {
+            const ActorRecord &record = a.records[slot];
+            if (record.kind != static_cast<std::uint8_t>(ActorKind::ShockRoach) || !(record.flags & kActorDormant) ||
+                a.states[slot].active)
+                continue;
+            ActorRecord born = record;
+            for (int k = 0; k < 3; ++k)
+                born.origin[k] = at[k];
+            born.yaw = yaw;
+            actorSetup(a, slot, born, *w.world);
+            a.states[slot].flags &= static_cast<std::uint8_t>(~kActorDormant);
+            aiForget(a, slot);
+            actorPlaceBox(a, slot);
+            return true;
+        }
+        return false;
+    }
+} // namespace hldata::opfor::roach
+
 namespace hldata::opfor::trooper
 {
     // strooper.mdl's weapons group: the roach on his arm (0), or none (1).
@@ -206,6 +340,16 @@ namespace hldata::opfor::trooper
 
     inline constexpr int kShoot = grunt::kBurst1;
 
+    /// His roach off his arm (his death's event, or torn apart: GibMonster),
+    /// alive, where he falls -- if a sleeping one is left for it.
+    inline void dropRoach(AiCtx &c)
+    {
+        if (c.me.body == kRoachGone)
+            return;
+        c.me.body = kRoachGone;
+        roach::release(c.w, c.me.pos, c.me.yaw);
+    }
+
     inline void animEvent(AiCtx &c, int event)
     {
         switch (event)
@@ -250,10 +394,12 @@ namespace hldata::opfor::trooper
             if (okToSpeak(c))
                 say(c, kSpeakAlert);
             break;
+        case grunt::kDropGun:
+            dropRoach(c);
+            break;
         default:
             // (His reload's event is the game's and does nothing: his
-            // charges come back by themselves. His roach dropped: the next
-            // of his.)
+            // charges come back by themselves.)
             break;
         }
     }
@@ -347,7 +493,13 @@ namespace hldata::opfor::trooper
         c.m.talk.voicePitch = static_cast<std::uint8_t>((who >> 31) ? 109 + ((who >> 20) & 7) : 100);
     }
 
-    inline bool killed(AiCtx &) { return false; }
+    inline bool killed(AiCtx &c)
+    {
+        // (Torn apart, his roach still gets away: GibMonster.)
+        if (c.me.health < -30)
+            dropRoach(c);
+        return false;
+    }
 
     /// strooper.mdl's events, at its own frames.
     inline constexpr AiClipEvent kEvents[] = {

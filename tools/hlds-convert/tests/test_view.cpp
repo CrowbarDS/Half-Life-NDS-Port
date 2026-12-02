@@ -508,9 +508,10 @@ namespace
                   commonsOf(87) == kCommonSoundsBefore88 && commonsOf(88) == kCommonSoundsBefore89 &&
                   commonsOf(89) == kCommonSoundsBefore90 && commonsOf(90) == kCommonSoundsBefore91 &&
                   commonsOf(91) == kCommonSoundsBefore93 && commonsOf(92) == kCommonSoundsBefore93 &&
-                  commonsOf(93) == kCommonSoundsBefore94 && commonsOf(94) == static_cast<std::uint16_t>(CommonSound::Count),
+                  commonsOf(93) == kCommonSoundsBefore94 && commonsOf(94) == kCommonSoundsBefore95 &&
+                  commonsOf(95) == static_cast<std::uint16_t>(CommonSound::Count),
               "a map of version 72 has the common sounds before the new whines; of 73, before what breaks; "
-              "of 84, before Otis's gun; of 86, before the soldiers of the player's side; of 87, before their medic; of 88, before the pipe wrench; of 89, before the knife; of 90, before the Desert Eagle's sight; of 91 and 92, before the shock bolt's landing; of 93, before the shock trooper");
+              "of 84, before Otis's gun; of 86, before the soldiers of the player's side; of 87, before their medic; of 88, before the pipe wrench; of 89, before the knife; of 90, before the Desert Eagle's sight; of 91 and 92, before the shock bolt's landing; of 93, before the shock trooper; of 94, before his roach");
         // The table: each of a material's sounds can be drawn, and only those.
         {
             const MaterialHit &grate = materialHit(Material::Grate);

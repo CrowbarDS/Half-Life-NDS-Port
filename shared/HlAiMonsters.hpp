@@ -124,12 +124,12 @@ namespace hldata
             }
         }
 
-        inline void animEvent(AiCtx &c, int event)
+        /// HC_AE_JUMPATTACK: at its enemy's eyes (`voice`: and heard, two
+        /// times in three -- a crab's; Opposing Force's roach is silent).
+        inline void jumpAt(AiCtx &c, bool voice)
         {
-            if (event != kJumpAttack)
-                return;
             // (A unit up first, off the ground -- the jump is worked out from
-            // there: HC_AE_JUMPATTACK.)
+            // there.)
             c.me.pos[2] += kFxOne;
             fx jump[3];
             AiTarget t;
@@ -167,10 +167,16 @@ namespace hldata
                 jump[1] = forward[1] * 350;
                 jump[2] = fxFromInt(350);
             }
-            if (aiRandomLong(c.a, 0, 2) != 0)
+            if (voice && aiRandomLong(c.a, 0, 2) != 0)
                 detail::aiSayNear(c, CommonSound::HeadcrabAttack);
             aiLeap(c, jump);
             c.m.time1 = c.ai.now + 2000; // m_flNextAttack (read by nothing)
+        }
+
+        inline void animEvent(AiCtx &c, int event)
+        {
+            if (event == kJumpAttack)
+                jumpAt(c, true);
         }
 
         /// LeapTouch: what it lands on is bitten, if it is still in the air.
