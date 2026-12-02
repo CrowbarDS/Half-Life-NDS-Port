@@ -2,6 +2,7 @@
 #include "Overlay.hpp"
 
 #include "Achievements.hpp"
+#include "HlGameBuild.hpp"
 
 #include <cstdio>
 
@@ -18,10 +19,11 @@
 
 Achievements achievements;
 
-#ifdef HLDS_CHILD
+#if defined(HLDS_CHILD) || !HLDS_WITH(ACHIEVEMENTS)
 // A console that was sent the game plays matches between consoles only, where
-// there are none to earn, and has no card to keep them on: nothing is
-// tracked, nothing shown, and the game is given nowhere to report.
+// there are none to earn, and has no card to keep them on; an expansion has
+// none (HlGameBuild.hpp): nothing is tracked, nothing shown, and the game is
+// given nowhere to report.
 void Achievements::load() {}
 bool Achievements::save() { return false; }
 void Achievements::flush() {}
@@ -33,7 +35,6 @@ void Achievements::cheatsSwitched(bool) {}
 bool Achievements::held() const { return true; }
 void Achievements::started() {}
 bool Achievements::off() const { return true; }
-void Achievements::reload() {}
 #else
 namespace
 {
@@ -96,13 +97,6 @@ bool Achievements::off() const
     // earned there, and none are shown over it. Nor in a game they are not
     // of: an expansion -- they are Half-Life: Legacy's.)
     return hlrt::netGame.on() || hldata::activeGame != hldata::kGameHalfLife;
-}
-
-HL_OVL_CODE(front) void Achievements::reload()
-{
-    tracker = hldata::AchievementTracker();
-    if (hldata::activeGame == hldata::kGameHalfLife)
-        load();
 }
 
 void Achievements::attach(const std::string &map)

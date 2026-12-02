@@ -17,9 +17,6 @@ public:
 
     /// Read achievements.dat. Absent or unreadable: none earned yet.
     void load();
-    /// Another game chosen: its own, if it has any (Half-Life: Legacy's are
-    /// Half-Life's; the expansions have none).
-    void reload();
     /// Write achievements.dat. False if the card cannot be written.
     bool save();
     /// Write it if anything has been counted since it was last written.
@@ -43,7 +40,8 @@ public:
     /// The game has been started (the title).
     void started();
     /// None are earned or shown now: in a game between consoles, and ever
-    /// on a console that was sent the game.
+    /// on a console that was sent the game, or in an expansion's program
+    /// (Half-Life: Legacy's are Half-Life's).
     bool off() const;
 
 private:
