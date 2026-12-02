@@ -1216,11 +1216,18 @@ namespace hldata
                 k.soundMask = 0;
                 k.blood = kBloodRed;
                 k.takeDamage = takeDamage;
-                // (Blue Shift's that turns its head: its family's, HlShift.hpp.)
+                // (Blue Shift's that turns its head: its family's, HlShift.hpp,
+                // in Blue Shift's program only. Set, empty, in the others:
+                // without it the compiler guesses another kind's runAI in
+                // aiMonsterThink and copies it there, into the ITCM.)
                 k.runAI = [](AiCtx &c)
                 {
+#if HLDS_WITH(SHIFT)
                     if (expansionHooks.genericRunAI != nullptr)
                         expansionHooks.genericRunAI(c);
+#else
+                    (void)c;
+#endif
                 };
                 return k;
             }();

@@ -196,24 +196,33 @@ namespace hldata
     struct PlayerState;
     struct SkillData;
     struct AiCtx;
-    /// What an expansion's family (HlShift.hpp) does in the core's place:
-    /// set as it is loaded, cleared as it goes. (The core names none of
-    /// its code: none of it is in the program.)
+    /// What an expansion's family (HlShift.hpp, HlOpfor.hpp) does in the
+    /// core's place: set as it is loaded, cleared as it goes. (The core
+    /// names none of its code: none of it is in the program.) Each hook is
+    /// only in the programs of the games whose family sets it.
     struct ExpansionHooks
     {
+#if HLDS_WITH(SHIFT)
         /// An item it has (its armour; its batteries, by its numbers): true
         /// if it is one of its, `took` then whether it was taken.
         bool (*itemTake)(PlayerState &, std::uint8_t item, std::uint32_t &got, const SkillData &, bool &took) = nullptr;
+#endif
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
         /// Its logic kinds (the map rules, LogicKind::GameCounter on, and
         /// LogicKind::WarpBall): used, and each frame.
         void (*logicUse)(LogicWorld &, PlayerState &, int index, int useType, int depth) = nullptr;
         void (*logicTick)(LogicWorld &, PlayerState &, int index, int ms) = nullptr;
+#endif
+#if HLDS_WITH(SHIFT)
         /// A monster_generic of its (kActorHeadTurns), as it thinks.
         void (*genericRunAI)(AiCtx &) = nullptr;
+#endif
+#if HLDS_WITH(OPFOR)
         /// Where the points of a wire of its are (LogicKind::Wire): its
         /// segments + 1 of them, three each, top first; null if it has not
         /// been hung yet (it hangs straight down).
         const fx *(*wirePoints)(const LogicWorld &, int index) = nullptr;
+#endif
     };
     inline ExpansionHooks expansionHooks;
 
@@ -5985,9 +5994,11 @@ namespace hldata
         case LogicKind::Wire:
         case LogicKind::BlowerCannon:
             // (The expansions' map rules, warp balls, sprite trains, wires
-            // and cannons: their families'.)
+            // and cannons: their families', in their own programs only.)
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
             if (expansionHooks.logicUse != nullptr)
                 expansionHooks.logicUse(w, player, index, useType, depth);
+#endif
             break;
 
         case LogicKind::Counter:

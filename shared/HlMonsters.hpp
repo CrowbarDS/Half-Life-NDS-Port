@@ -1019,11 +1019,13 @@ namespace hldata
                              const SkillData &skill = skillData(kSkillMedium))
         {
             // (An expansion's own first: Blue Shift's armour and batteries.)
+#if HLDS_WITH(SHIFT)
             {
                 bool took = false;
                 if (expansionHooks.itemTake != nullptr && expansionHooks.itemTake(player, item, got, skill, took))
                     return took;
             }
+#endif
             Inventory &inv = player.inv;
             auto add = [](std::int16_t &what, int amount, int most)
             {
@@ -1607,6 +1609,7 @@ namespace hldata
         /// A gargantua's stomp, a big momma's spit (boss).
         void (*stompTick)(LogicWorld &, PlayerState &, Projectile &, int ms) = nullptr;
         void (*mommaSpitTick)(LogicWorld &, PlayerState &, Projectile &, int ms) = nullptr;
+#if HLDS_WITH(OPFOR)
         /// Opposing Force's (kShotFirstOpFor on).
         void (*shotTick)(LogicWorld &, PlayerState &, Projectile &, int ms) = nullptr;
         /// One of the people the player USEs -- pressed, or (`held`) each
@@ -1618,6 +1621,7 @@ namespace hldata
         std::uint32_t (*weaponTick)(LogicWorld &, PlayerState &, WeaponState &, const fx *eye, const fx *forward,
                                     const fx *right, const fx *up, bool attack, bool second, bool reload,
                                     int ms) = nullptr;
+#endif
     };
     inline FamilyHooks familyHooks;
 
@@ -7360,9 +7364,14 @@ namespace hldata
 #include "HlMilitary.hpp"
 #include "HlPeople.hpp"
 #include "HlXen.hpp"
+// (The expansions' families: only in their own games' programs.)
+#if HLDS_WITH(SHIFT)
 #include "HlShift.hpp"
+#endif
+#if HLDS_WITH(OPFOR)
 #include "HlOpfor.hpp"
 #include "HlOpforBoss.hpp"
+#endif
 
 namespace hldata
 {
@@ -7375,9 +7384,13 @@ namespace hldata
 #ifndef HL_FAMILIES_APART
         boss::familyRegister(true);
         military::familyRegister(true);
+#if HLDS_WITH(SHIFT)
         shift::familyRegister(true);
+#endif
+#if HLDS_WITH(OPFOR)
         opfor::familyRegister(true);
         opforboss::familyRegister(true);
+#endif
 #endif
     }
 } // namespace hldata

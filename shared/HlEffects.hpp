@@ -707,9 +707,11 @@ namespace hldata
             case LogicKind::Wire:
             case LogicKind::BlowerCannon:
                 // (Blue Shift's, Opposing Force's: their families',
-                // HlShift.hpp, HlOpfor.hpp.)
+                // HlShift.hpp, HlOpfor.hpp, in their own programs only.)
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
                 if (expansionHooks.logicTick != nullptr)
                     expansionHooks.logicTick(w, player, i, ms);
+#endif
                 break;
             case LogicKind::Spark:
                 if (!state.running || (state.phase -= ms) > 0)

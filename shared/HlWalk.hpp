@@ -16,6 +16,7 @@
 //
 // std-only and inline: the host tests run it.
 
+#include "HlGameBuild.hpp"
 #include "HlActors.hpp"
 #include "HlPlayerMove.hpp"
 #include "HlUi.hpp"
@@ -1082,7 +1083,7 @@ namespace hldata
         {
         case ActorKind::Scientist:
         case ActorKind::Guard:
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         case ActorKind::Otis:
 #endif
         case ActorKind::Grunt:

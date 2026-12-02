@@ -347,7 +347,9 @@ namespace hldata
         {"monster_nihilanth", ActorKind::Nihilanth},    {"nihilanth", ActorKind::Nihilanth},
         {"monster_flyer", ActorKind::Boid},             {"boid", ActorKind::Boid},
         {"monster_rat", ActorKind::Rat},                {"rat", ActorKind::Rat},
+#if HLDS_WITH(OPFOR)
         {"monster_otis", ActorKind::Otis},              {"otis", ActorKind::Otis},
+#endif
         {"monster_vortigaunt", ActorKind::Slave},       {"vortigaunt", ActorKind::Slave},
     };
     /// ActorKind::Count if there is no such monster.
