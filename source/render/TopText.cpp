@@ -178,14 +178,6 @@ namespace hlrt
         }
     }
 
-#ifndef HLDS_CHILD
-    HL_OVL_CODE(front) void TopText::forgetTitle()
-    {
-        titleTried = false;
-        title = IconsView();
-    }
-#endif
-
     HL_ARM void TopText::drawLogo(Slot &slot, int index)
     {
         loadTitle();

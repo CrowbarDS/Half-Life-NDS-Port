@@ -92,8 +92,10 @@ namespace hldata
     inline constexpr int kTouchPadTop = 24;
     inline constexpr int kTouchPadHeight = 132;
 
-    /// (`slots`: the game's slots of weapons, 5 or 7.)
-    inline constexpr TouchLayout touchLayout(bool mirrored, bool match = false, bool jumpWalks = false,
+    /// (`slots`: the game's slots of weapons, 5 or 7.) Not inlined: with the
+    /// game fixed in a console's program (HlGame.hpp), its slots are known,
+    /// and copied into each of its eight callers it costs 2.6 KB.
+    [[gnu::noinline]] inline constexpr TouchLayout touchLayout(bool mirrored, bool match = false, bool jumpWalks = false,
                                               bool longJump = false, int slots = activeGameInfo().weaponSlots)
     {
         TouchLayout at{};

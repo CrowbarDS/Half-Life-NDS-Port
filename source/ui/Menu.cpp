@@ -165,10 +165,6 @@ namespace hlrt
             kGameUplink,   ///< ... Half-Life: Uplink
             kNewSkill,     ///< ... and how hard (its value row)
             kQuit,         ///< the title's: back to whatever started the game
-            kChangeGame,   ///< the title's: another game on the card (CHOOSE GAME)
-            kChooseHalfLife, ///< CHOOSE GAME's: one a game (HlGame.hpp's order)
-            kChooseShift,
-            kChooseOpFor,
             kSendDemo,     ///< MULTIPLAYER's: a demo sent to a console without the game
             kDemoUplink,
             kDemoHazard,
@@ -256,15 +252,7 @@ namespace hlrt
                                   {Kind::Button, kMultiplayer, ui::txt::front::Multiplayer},
                                   {Kind::Button, kOptions, ui::txt::front::Options},
                                   {Kind::Button, kAchievementsOpen, ui::txt::front::Achievements},
-#ifndef HLDS_CHILD
-                                  {Kind::Button, kChangeGame, ui::txt::front::ChangeGame},
-#endif
                                   {Kind::Button, kQuit, ui::txt::front::Quit}};
-#ifndef HLDS_CHILD
-        // CHOOSE GAME (a DSi's): each game on the card, the one last played
-        // first.
-        Row gameRows[hldata::kGameCount];
-#endif
         // A game between consoles (source/net/NetGame.hpp).
         const Row kMultiRows[] = {{Kind::Button, kNetHost, ui::txt::front::Host},
                                   {Kind::Button, kNetJoin, ui::txt::front::Join},
@@ -407,22 +395,12 @@ namespace hlrt
         // ... whether there is a save to go on with, and somewhere to quit to.
         bool saveThere = false;
         bool quitThere = false;
-#ifndef HLDS_CHILD
-        // ... the games on it (a bit each, 1 << GameId): Half-Life alone
-        // until the card is looked at (choice::pickStart).
-        std::uint8_t gamesThere = 1u << hldata::kGameHalfLife;
-        bool severalGames() { return (gamesThere & (gamesThere - 1)) != 0; }
-#endif
 
         /// A row that is not shown at all: one that depends on what is not
         /// on the card (rule: nothing is offered that is not there).
         bool hiddenRow(Id id)
         {
 #ifndef HLDS_CHILD
-            if (id == kChangeGame)
-                return !severalGames();
-            if (id >= kChooseHalfLife && id <= kChooseOpFor)
-                return ((gamesThere >> (id - kChooseHalfLife)) & 1) == 0;
             // (An expansion is played alone: Half-Life's matches, its demos
             // and its achievements are Half-Life's.)
             if (activeGame != kGameHalfLife && (id == kMultiplayer || id == kAchievementsOpen))
@@ -521,9 +499,6 @@ namespace hlrt
             case 9: count = foundCount + 1; return foundRows;
             case 11: count = static_cast<int>(sizeof(kNetPauseRows) / sizeof(kNetPauseRows[0])); return kNetPauseRows;
             case 16: count = static_cast<int>(sizeof(kNewGameRows) / sizeof(kNewGameRows[0])); return kNewGameRows;
-#ifndef HLDS_CHILD
-            case 27: count = hldata::kGameCount; return gameRows;
-#endif
             default: return kMain;
             }
         }
@@ -553,48 +528,6 @@ namespace hlrt
         draw();
     }
 
-#ifndef HLDS_CHILD
-    void Menu::setGames(std::uint8_t present) { gamesThere = present; }
-    bool Menu::severalGames() const { return hlrt::severalGames(); }
-
-    HL_OVL_CODE(front) void Menu::openGames(int last)
-    {
-        open(false);
-        title_ = true;
-        page_ = Page::Game;
-        lastGame_ = last;
-        // (The one last played first, then the rest in their order.)
-        int n = 0;
-        auto put = [&](int g)
-        {
-            gameRows[n++] = Row{Kind::Button, static_cast<Id>(kChooseHalfLife + g),
-                                hldata::gameInfo(static_cast<hldata::GameId>(g)).heading};
-        };
-        if (last >= 0 && last < hldata::kGameCount)
-            put(last);
-        for (int g = 0; g < hldata::kGameCount; ++g)
-        {
-            if (g != last)
-                put(g);
-        }
-        // (In no game's colours: it is none of theirs.)
-        hldata::uiNeutral = true;
-        touchCanvas.recolour();
-        draw();
-    }
-
-    /// CHOOSE GAME, each frame: A for the one played last.
-    bool Menu::gamesKey()
-    {
-        if (!(keysDown() & KEY_A) || lastGame_ < 0 || lastGame_ >= hldata::kGameCount ||
-            ((gamesThere >> lastGame_) & 1) == 0)
-            return false;
-        sound.ui(kUiSoundPress);
-        chosenGame_ = lastGame_;
-        hldata::uiNeutral = false;
-        return true;
-    }
-#endif
 
     void Menu::openHand()
     {
@@ -674,7 +607,7 @@ namespace hlrt
         return page_ == Page::Main || page_ == Page::Title || page_ == Page::Confirm || page_ == Page::Multiplayer ||
                page_ == Page::NetPause || page_ == Page::NewGame || page_ == Page::Hand ||
                page_ == Page::NetDemo || page_ == Page::NetServe || page_ == Page::DemoChoice || page_ == Page::NetOnline ||
-               page_ == Page::NetConnecting || page_ == Page::Game || page_ == Page::NetWifi ||
+               page_ == Page::NetConnecting || page_ == Page::NetWifi ||
                page_ == Page::NetServer;
     }
 
@@ -841,7 +774,6 @@ namespace hlrt
                             page_ == Page::Main || page_ == Page::NetPause
                                 ? uiText(mtx::Paused)
                                 : (page_ == Page::Title       ? gameHeading()
-                                   : page_ == Page::Game        ? uiText(front::TitleChooseGame)
                                    : page_ == Page::Multiplayer ? uiText(front::TitleMultiplayer)
                                    : page_ == Page::NewGame     ? uiText(mtx::NewGameTitle)
                                    : page_ == Page::Hand        ? uiText(front::TitleHand)
@@ -4462,15 +4394,6 @@ namespace hlrt
         case kSave:    return Action::Save;
         case kCommand: return Action::Command;
         case kQuit:    return Action::Quit;
-#ifndef HLDS_CHILD
-        case kChangeGame: return Action::ChangeGame;
-        case kChooseHalfLife:
-        case kChooseShift:
-        case kChooseOpFor:
-            chosenGame_ = item.id - kChooseHalfLife;
-            hldata::uiNeutral = false;
-            return Action::ChooseGame;
-#endif
         case kNewGame:
             // (From the title there is nothing to lose: straight to which
             // game. No save is touched either way: a new game only begins.)
@@ -4728,11 +4651,6 @@ namespace hlrt
 
     Menu::Action Menu::frame()
     {
-#ifndef HLDS_CHILD
-        // CHOOSE GAME: A for the one played last.
-        if (page_ == Page::Game && gamesKey())
-            return Action::ChooseGame;
-#endif
         // (Nothing has come of it: the lobby after all.)
         if (nextHeld_ && (!netGame.on() || Global::vblanks() - nextHeldAt_ > 10 * 60))
         {

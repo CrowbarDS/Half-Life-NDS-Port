@@ -216,17 +216,6 @@ public:
     /// lets go of every archive when it is brought up again: InitVideo.)
     void mountCommon();
 #ifndef HLDS_CHILD
-    /// Another game chosen (hldata::activeGame set): its common archive in
-    /// place of the last one's. (The front end's overlay's.)
-    void remountCommon();
-#endif
-#ifndef HLDS_CHILD
-    /// The games the card holds, a bit each (1 << GameId): those with a
-    /// manifest in their folder, less those a DS cannot play on a DS. Only
-    /// the files' first bytes are read. (The front end's overlay's.)
-    std::uint8_t scanGames() const;
-#endif
-#ifndef HLDS_CHILD
     /// How the map's and the common archive's files seek, as each was last
     /// mounted (NEA_NpacSeekInfo): one in more pieces on the card than the
     /// fast-seek table may hold seeks the slow way. Said in perf.txt

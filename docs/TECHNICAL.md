@@ -1926,7 +1926,7 @@ begins. BlocksDS has no overlays; these are the port's own
 
 | Region | Overlay | What | Size (2026-11-29) |
 |---|---|---|---|
-| A | `front` | the front end's own: PROFILE's picture (`ProfileViewBody.cpp`), SEND THE GAME (`DlSendBody.cpp`), HOST's and the lobby's work and text, the lobby's map card (`MapCard::show`), the demo server's, ONLINE SETTINGS' pages and `wifi.ini`'s reading and writing, choosing and changing the game (`GameChoice.cpp`) (`HL_OVL_CODE(front)`) | 56,800 B |
+| A | `front` | the front end's own: PROFILE's picture (`ProfileViewBody.cpp`), SEND THE GAME (`DlSendBody.cpp`), HOST's and the lobby's work and text, the lobby's map card (`MapCard::show`), the demo server's, ONLINE SETTINGS' pages and `wifi.ini`'s reading and writing (`HL_OVL_CODE(front)`) | 56,800 B |
 | A | `map` (sizer) | the map's archive index (`Global.cpp`'s `mapIndex`) and the display's pictures (`HudDraw.arm.cpp`) | 57,344 B |
 | B | `save` | the saves' work (`SaveGameBody.cpp`, with the shared save files' code it brings) | 34,304 B |
 | B | `match` (sizer) | a match's scores, vote and end screens (`BottomScreen.cpp`), its vote and next map (`NetGame.cpp`), the host's map picture (`main.cpp`'s `previewPixels`, zeroed) | 38,080 B |
@@ -2169,15 +2169,14 @@ in `data/`. The stage has a folder for each game too, so that two games'
 files of the same name (each has its own `v_9mmhandgun.mdl`: its own hands)
 never take each other's place.
 
-**On the console**, a card with more than one game it can play shows CHOOSE
-GAME before the intro; the game last played is listed first (and A chooses
-it), and kept in the settings. What chooses and changes the game is the
-front end's overlay's (`front`); what play reads of it -- the game table,
-its colours on the display and the touch screen, its folders -- is the
-program's, 2 KB of a DS's heap. The title of a card of several games has
-CHANGE GAME, which lets go of what was
-read of the game's common archive -- the display's pictures, the weapons',
-the title -- mounts the other's and reads its manifest and saves. An
+**On the console**, each game is a ROM of its own (below), picked in the
+launcher: its program plays that game alone, fixed when it is built
+(`hldata::activeGame` is a constant there, a variable only in the converter
+and the host suites). There is no choosing on the console and no CHANGE
+GAME; QUIT goes back to the launcher. Opposing Force's ROM started on a DS
+stops at once and says it needs a DSi or a 3DS. The settings' `lastGame`,
+from when one ROM held every game, is still read and written back, so the
+file stays the same. An
 expansion has no matches between consoles, no demos and no achievements
 (Half-Life: Legacy's are Half-Life's), and its display and menus are in its
 own colour: Blue Shift's blue, Opposing Force's green.
@@ -2190,8 +2189,7 @@ tree's sources, so that each has a build tree of its own, as `child/` has.
 example, builds one), as `blue-shift-nds-port.nds` and
 `opposing-force-nds-port.nds` beside Half-Life's. Each is a program of its own (`HLDS_GAME`, its game's
 number), with its own families built against it, its own title and game
-code (`WHLB`, `WHLO`). It plays its own game alone: no choosing, no CHANGE
-GAME. The converter can carry all three (CMake's `HLDS_BUNDLED_ROM`,
+code (`WHLB`, `WHLO`). The converter can carry all three (CMake's `HLDS_BUNDLED_ROM`,
 `_BSHIFT`, `_GEARBOX`). It puts Half-Life's on every card, and an
 expansion's beside it only when that game's data is on the card. Opposing
 Force's is never put on a card for a DS. An expansion's ROM left on a card

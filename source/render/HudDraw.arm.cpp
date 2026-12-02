@@ -679,20 +679,6 @@ namespace hlrt
         }
     }
 
-#ifndef HLDS_CHILD
-    HL_OVL_CODE(front) void HudDraw::forgetGame()
-    {
-        if (decalMaterial_ != nullptr)
-            NEA_MaterialDelete(static_cast<NEA_Material *>(decalMaterial_));
-        if (decalPalette_ != nullptr)
-            NEA_PaletteDelete(static_cast<NEA_Palette *>(decalPalette_));
-        decalMaterial_ = decalPalette_ = nullptr;
-        atlas_ = false;
-        train_ = false;
-        sheetMade = false;
-    }
-#endif
-
     void HudDraw::forgetPictures()
     {
         atlas_ = false;
@@ -1276,9 +1262,8 @@ namespace hlrt
             std::fclose(file);
             return false;
         }
-        // (After CHANGE GAME the title's last picture is still held on the
-        // screen, and would hide the intro: black, then the live picture,
-        // raised again with the intro's first, as at the start.)
+        // (A picture still held on the screen would hide the intro: black,
+        // then the live picture, raised again with the intro's first.)
         if (frameFreeze.frozen())
         {
             screenFade.curtainDown();

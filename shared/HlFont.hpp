@@ -29,10 +29,6 @@ namespace hldata
     inline constexpr int kUiRed = 14;
     inline constexpr int kUiTrack = 15;    ///< what a slider slides in
 
-    /// The menus drawn in Half-Life's own colours whatever the game: the
-    /// page that chooses the game, which is none of theirs.
-    inline bool uiNeutral = false;
-
     /// Each as the DS has colours: five bits of red, green and blue.
     /// (Half-Life's: an expansion's accent is uiColourOfGame's.)
     inline constexpr std::uint16_t uiColour(int index)
@@ -48,12 +44,11 @@ namespace hldata
 
     /// The same as the palette is written with: the accent (kUiOrange's
     /// three) and a button pressed the game's (HlGame.hpp) -- Blue Shift's
-    /// blue, Opposing Force's green; Half-Life's orange, and on the page
-    /// that chooses the game (uiNeutral).
+    /// blue, Opposing Force's green; Half-Life's orange.
     inline std::uint16_t uiColourOfGame(int index)
     {
         index &= 15;
-        if (activeGame == kGameHalfLife || uiNeutral)
+        if (activeGame == kGameHalfLife)
             return uiColour(index);
         const GameInfo &game = gameInfo(activeGame);
         if (index >= kUiOrange && index < kUiOrange + 3)

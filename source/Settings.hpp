@@ -62,7 +62,8 @@ public:
     bool hideMapName = true;
     /// How hard a Rumble Pak's motor goes (hldata::RumbleSetting).
     std::uint8_t vibration = 1;
-    /// The game last chosen (hldata::GameId): offered first.
+    /// The game last chosen, from when one ROM held them all
+    /// (hldata::GameId): read and written back as it was, used for nothing.
     std::uint8_t lastGame = 0;
     /// Which CPU runs a flashcart's driver (kDldi*), from the next start;
     /// and the mode a write and its read back were last seen to work in

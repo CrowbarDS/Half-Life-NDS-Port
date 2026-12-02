@@ -45,8 +45,6 @@ namespace hlrt
             DemoRestart,  ///< ... from its start, its progress let go of
             StopDemo,   ///< the host's: no more of the demo being served
             SendDemo,   ///< the host's: all out for a moment, to give the game to more
-            ChangeGame, ///< the title's CHANGE GAME: the games on the card offered (openGames)
-            ChooseGame, ///< one chosen there: chosenGame()
         };
 
         /// Whether QUIT is offered: there is somewhere to go back to (the
@@ -66,17 +64,6 @@ namespace hlrt
         /// is in (a match over: back to it).
         /// A console sent the game, as it comes: which hand it is played with.
         void openHand();
-        /// The games on the card (a bit each, 1 << GameId): CHANGE GAME is
-        /// offered when there is more than one.
-#ifndef HLDS_CHILD
-        void setGames(std::uint8_t present);
-        /// ... and whether there is more than one.
-        bool severalGames() const;
-        /// CHOOSE GAME (a DSi's): the games on the card, the one played
-        /// `last` first (and A for it). Left with Action::ChooseGame.
-        void openGames(int last);
-        int chosenGame() const { return chosenGame_; }
-#endif
         void openLobby();
         void openLobbyBody(); ///< (its work, in the front end's overlay: Menu.cpp)
         /// The games near, to choose one: where a console out of a game lands
@@ -157,7 +144,6 @@ namespace hlrt
             NetOnline = 24,   ///< ONLINE: host or join a game through the relay
             NetConnecting = 25, ///< ... going online first: how far it has got, and CANCEL
             NetChat = 26,     ///< CHAT: a line typed for everyone in the game (the match goes on)
-            Game = 27,        ///< CHOOSE GAME: which of the games on the card
             NetWifi = 28,     ///< ONLINE SETTINGS: the game's own Wi-Fi connections
             NetWifiSlot = 29, ///< ... one of them
             NetWifiScan = 30, ///< ... the networks in range, to choose from
@@ -368,11 +354,6 @@ namespace hlrt
         unsigned netSignature() const;
         bool big() const;
         int active_ = -1; ///< the row the stylus went down on, or -1
-#ifndef HLDS_CHILD
-        int chosenGame_ = 0; ///< CHOOSE GAME's choice (a GameId)
-        int lastGame_ = 0;   ///< ... and the one played last, A's
-        bool gamesKey();     ///< its A, each frame: true if it chose
-#endif
         bool touching_ = false;
         int lastX_ = 0, lastY_ = 0;
         void draw();

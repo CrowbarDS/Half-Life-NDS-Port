@@ -22,11 +22,10 @@ namespace hlrt
             for (int i = from; i < 16; ++i)
                 BG_PALETTE_SUB[bank * 16 + i] = hldata::uiColourOfGame(i);
         }
-        /// ... if the game is another than Half-Life, and the page is not
-        /// the one that chooses it.
+        /// ... if the game is another than Half-Life.
         inline void accents(int bank, int from = 0)
         {
-            if (hldata::activeGame != hldata::kGameHalfLife && !hldata::uiNeutral)
+            if (hldata::activeGame != hldata::kGameHalfLife)
                 otherAccents(bank, from);
         }
 #endif
@@ -163,14 +162,6 @@ namespace hlrt
         }
         loadFonts();
     }
-
-#ifndef HLDS_CHILD
-    HL_OVL_CODE(front) void TouchCanvas::recolour()
-    {
-        for (int i = 0; i < 16; ++i)
-            BG_PALETTE_SUB[i] = hldata::uiColourOfGame(i);
-    }
-#endif
 
     void TouchCanvas::tint(int x, int y, int w, int h, const std::uint16_t *three, int bank)
     {

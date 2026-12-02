@@ -9,7 +9,6 @@ HazardCourse = HAZARD COURSE
 Multiplayer = MULTIPLAYER
 Options = OPTIONS
 Achievements = ACHIEVEMENTS
-ChangeGame = CHANGE GAME
 Quit = QUIT
 Host = HOST
 Join = JOIN
@@ -30,7 +29,6 @@ LookAgain = LOOK AGAIN
 
 # The pages' titles.
 Heading = HALF-LIFE
-TitleChooseGame = CHOOSE GAME
 TitleMultiplayer = MULTIPLAYER
 TitleHand = WHICH HAND?
 # Why a row can do nothing.

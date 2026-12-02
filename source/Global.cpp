@@ -513,18 +513,6 @@ void Global::mountCommon()
 }
 
 #ifndef HLDS_CHILD
-HL_OVL_CODE(front) void Global::remountCommon()
-{
-    if (NEA_NpacIsMounted("common"))
-        NEA_NpacUnmount("common");
-    mountCommon();
-}
-#endif
-
-#ifndef HLDS_CHILD
-#endif
-
-#ifndef HLDS_CHILD
 bool Global::cardOnArm9() const
 {
     return hasFat && fatDevice != nullptr && std::strncmp(fatDevice, "fat", 3) == 0 && dldiGetMode() == DLDI_MODE_ARM9;
@@ -540,28 +528,6 @@ bool Global::cardOnArm9() const
     return dataDir() + hldata::activeGameInfo().cardDir;
 }
 
-HL_OVL_CODE(front) std::uint8_t Global::scanGames() const
-{
-    std::uint8_t present = 0;
-    if (!hasFat)
-        return present;
-    for (int g = 0; g < hldata::kGameCount; ++g)
-    {
-        // (One a DSi's alone: not there, on a DS.)
-        if (hldata::gameInfo(static_cast<hldata::GameId>(g)).dsiOnly && !isDSi)
-            continue;
-        const std::string path = dataDir() + hldata::gameInfo(static_cast<hldata::GameId>(g)).cardDir + "manifest.bin";
-        std::FILE *file = std::fopen(path.c_str(), "rb");
-        if (file == nullptr)
-            continue;
-        char magic[4] = {};
-        if (std::fread(magic, 1, sizeof(magic), file) == sizeof(magic) &&
-            std::memcmp(magic, hldata::kManifestMagic, sizeof(magic)) == 0)
-            present |= static_cast<std::uint8_t>(1u << g);
-        std::fclose(file);
-    }
-    return present;
-}
 #endif
 
 std::size_t Global::heapHeadroom() const
@@ -607,7 +573,11 @@ const char *Global::DataStatusTitle(DataStatus s)
     switch (s)
     {
     case DataStatus::NoCard:       return "No SD card found.";
-    case DataStatus::NoData:       return "No Half-Life data on the card.";
+    // (The ROM's own game: each is a program of its own.)
+    case DataStatus::NoData:
+        return hldata::activeGame == hldata::kGameOpFor      ? "No Opposing Force data on the card."
+               : hldata::activeGame == hldata::kGameBlueShift ? "No Blue Shift data on the card."
+                                                              : "No Half-Life data on the card.";
     case DataStatus::OtherVersion: return "The data is from another version.";
     case DataStatus::Damaged:      return "The data on the card is damaged.";
     default:                       return "";

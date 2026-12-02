@@ -9,11 +9,13 @@
 // reads as Half-Life's.
 //
 // A DS plays Blue Shift as a DSi does; Opposing Force is a DSi's only
-// (dsiOnly) -- and not made yet. What the program needs of a game is
-// Half-Life's (its literals, as they always were) unless another is being
-// played; choosing one is the front end's (game/GameChoice.cpp).
+// (dsiOnly). Each game is a ROM of its own (build.py), so a console's
+// program plays one, fixed when it is built (HLDS_GAME: HlGameBuild.hpp);
+// the converter and the host suites play whichever they are given.
 
 #include <cstdint>
+
+#include "HlGameBuild.hpp"
 
 namespace hldata
 {
@@ -77,7 +79,7 @@ namespace hldata
     };
 
     /// A game's part of the table.
-    inline const GameInfo &gameInfo(GameId game)
+    inline constexpr const GameInfo &gameInfo(GameId game)
     {
         return game == kGameHalfLife || game >= kGameCount ? kHalfLifeInfo : kExpansionInfo[game - 1];
     }
@@ -101,9 +103,13 @@ namespace hldata
         return kGameCount;
     }
 
-    /// The game being played: the ROM sets it once the player has chosen,
-    /// the converter for the game it cooks. Half-Life until then.
+    /// The game being played: a console's program's own, the converter's
+    /// the one it cooks (Half-Life until it is told).
+#ifdef HLDS_GAME
+    inline constexpr GameId activeGame = static_cast<GameId>(HLDS_GAME);
+#else
     inline GameId activeGame = kGameHalfLife;
+#endif
 
     inline const GameInfo &activeGameInfo()
     {

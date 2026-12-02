@@ -112,9 +112,6 @@ int main()
         check(uiColourOfGame(kUiOrange + 2) == gameInfo(kGameBlueShift).accent[2] &&
                   uiColourOfGame(kUiWhite + 2) == kBefore[kUiWhite + 2] && uiColour(kUiOrange + 2) == kBefore[kUiOrange + 2],
               "Blue Shift's accent is its own; the rest is the same");
-        uiNeutral = true;
-        check(uiColourOfGame(kUiOrange + 2) == kBefore[kUiOrange + 2], "... and CHOOSE GAME's is no game's (Half-Life's)");
-        uiNeutral = false;
         activeGame = kGameHalfLife;
         // (Each accent brighter step by step: the three levels of a letter.)
         for (int g = 0; g < kGameCount; ++g)

@@ -41,7 +41,6 @@
 #include "game/Input.hpp"
 #include "game/Player.hpp"
 #include "game/Think.hpp"
-#include "game/GameChoice.hpp"
 #include "game/SaveGame.hpp"
 #include "render/BottomScreen.hpp"
 #include "render/Camera.hpp"
@@ -2202,6 +2201,12 @@ int main(int argc, char *argv[])
     // an exception nobody catches does.
     std::set_new_handler([] { haltWith("Cannot go on:", "Not enough memory for this map.", loadingMap); });
     global.Init(argc > 0 ? argv[0] : nullptr);
+#if HLDS_WITH(OPFOR)
+    // (Opposing Force is a DSi's: its maps, its people and its weapons do
+    // not fit a DS's memory.)
+    if (!isDSiMode())
+        haltWith("Cannot start:", "Opposing Force needs a DSi or a 3DS.", "");
+#endif
     // The lid: the game puts the console to sleep itself, when nothing is
     // half done (sleepUntilLidOpens), not libnds whenever it is shut.
     disableSleep();
@@ -2219,18 +2224,11 @@ int main(int argc, char *argv[])
     // maps more than eight are almost never in sight together anyway.
     hlrt::modelDraw.setLimit(isDSiMode() ? 12 : 8);
 
-    // (The console's own, whichever game: first, for the game last played.)
+    // (The console's own, whichever game: first.)
     settings.load();
 #ifndef HLDS_CHILD
     hlrt::SaveGame::chooseDldiMode();
 #endif
-    // The games on the card (HlGame.hpp): Half-Life and the expansions, each
-    // in a folder of its own -- the one played last is started with
-    // (game/GameChoice.hpp). (Those a DS cannot play are not seen on one.)
-#ifndef HLDS_CHILD
-    hlrt::choice::pickStart();
-#endif
-
     // The manifest says what the converter put on the card and which map to start in.
     std::string startMap;
     std::vector<hldata::NetMapInfo> multiplayerMaps;
@@ -2250,15 +2248,7 @@ int main(int argc, char *argv[])
     guestArrive(true);
 #endif
 
-    // (A card of several games: the one started with not playable is no
-    // reason not to offer the others -- CHOOSE GAME first, then its data
-    // judged. A card of one, or a test start: judged now.)
-#ifndef HLDS_CHILD
-    const bool judgeLater = !debugging && hlrt::menu.severalGames();
-#else
-    const bool judgeLater = false;
-#endif
-    if (status != Global::DataStatus::Ok && !judgeLater)
+    if (status != Global::DataStatus::Ok)
     {
         // (What did not match, if it is known, before what to do about it.)
         // (Without a card, what the console was like: which way it was
@@ -2607,28 +2597,6 @@ int main(int argc, char *argv[])
                 settings.save();
                 return false;
             }
-#ifndef HLDS_CHILD
-            else if (item == Menu::Action::ChangeGame)
-            {
-                // (The title's pictures let go of first: another game's in
-                // their place, and its intro, if it is another.)
-                leaving();
-                hlrt::choice::change(startMap, multiplayerMaps, haltWith);
-                back();
-                hlrt::menu.openTitle();
-                // (An intro that let the curtain down and could not play
-                // leaves it down: up again on the title, as it first came.)
-                if (hlrt::screenFade.curtained())
-                {
-                    if (moving)
-                    {
-                        Global::waitVBlank();
-                        hlrt::hudDraw.menuFrame();
-                    }
-                    hlrt::screenFade.curtainUp();
-                }
-            }
-#endif
             else if (item == Menu::Action::Quit)
             {
                 // Back to whatever started the game (TWiLight Menu++, the
@@ -2721,12 +2689,6 @@ int main(int argc, char *argv[])
     // At every start, as the game has it: the Valve intro (a button or the
     // stylus skips it). Not for a card set up to start somewhere for a test,
     // which goes straight there.
-#ifndef HLDS_CHILD
-    // More than one game on the card: which, before its intro (its data
-    // read again if it was the one started with and that did not read).
-    if (judgeLater)
-        hlrt::choice::atBoot(status == Global::DataStatus::Ok, startMap, multiplayerMaps, haltWith);
-#endif
     if (!debugging)
         hlrt::hudDraw.playIntro();
     if (debugging)
