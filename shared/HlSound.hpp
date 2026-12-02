@@ -565,6 +565,21 @@ namespace hldata
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
     {
+#ifdef ARM9
+        // (A console reads no level older than kLevelMinVersion: the steps
+        // before it are the host's, which reads and tests any.)
+        static_assert(kLevelMinVersion >= 74, "the console's steps start at 74");
+        return version < 85   ? kCommonSoundsBefore85
+               : version < 87 ? kCommonSoundsBefore87
+               : version < 88 ? kCommonSoundsBefore88
+               : version < 89 ? kCommonSoundsBefore89
+               : version < 90 ? kCommonSoundsBefore90
+               : version < 91 ? kCommonSoundsBefore91
+               : version < 93 ? kCommonSoundsBefore93
+               : version < 94 ? kCommonSoundsBefore94
+               : version < 95 ? kCommonSoundsBefore95
+                              : static_cast<std::uint16_t>(CommonSound::Count);
+#else
         return version < 30   ? kCommonSoundsBefore30
                : version < 31 ? kCommonSoundsBefore31
                : version < 32 ? kCommonSoundsBefore32
@@ -587,6 +602,7 @@ namespace hldata
                : version < 94 ? kCommonSoundsBefore94
                : version < 95 ? kCommonSoundsBefore95
                               : static_cast<std::uint16_t>(CommonSound::Count);
+#endif
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
 
