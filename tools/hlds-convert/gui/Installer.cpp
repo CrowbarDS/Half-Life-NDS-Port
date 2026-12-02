@@ -651,7 +651,8 @@ public:
         // (A DS's alone: a DSi or a 3DS has no GBA slot.)
         pak_->setVisible(owner_->device_ == hlds::install::Device::Ds);
         pak_->setChecked(QSettings().value(QStringLiteral("pakTier"), false).toBool());
-        // (Each expansion found beside the game: offered, ticked.)
+        // (Each expansion found beside the game: offered, ticked -- one a
+        // DSi's alone, Opposing Force, not ticked for a DS.)
         for (int g = 1; g < hldata::kGameCount; ++g)
         {
             expansionFolder_[g].clear();
@@ -661,9 +662,7 @@ public:
         for (const std::filesystem::path &folder : checkGame(owner_->game_.toStdWString()).expansions)
         {
             const hldata::GameId g = hlds::gameOfFolder(folder);
-            // (Opposing Force: not playable yet, so not offered. The command
-            // line still cooks it.)
-            if (g == hldata::kGameHalfLife || g == hldata::kGameOpFor)
+            if (g == hldata::kGameHalfLife)
                 continue;
             hlds::ConvertOptions look;
             look.gameDir = folder;
@@ -680,7 +679,7 @@ public:
                                                  .replace(QStringLiteral(" s"), QStringLiteral(" S")),
                                              sizeText(spaceFor(maps))));
             expansions_[g]->setVisible(true);
-            expansions_[g]->setChecked(true);
+            expansions_[g]->setChecked(!(hldata::gameInfo(g).dsiOnly && owner_->device_ == hlds::install::Device::Ds));
         }
         update();
     }

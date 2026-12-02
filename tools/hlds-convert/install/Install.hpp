@@ -42,8 +42,7 @@ namespace hlds::install
         int maps = 0;
         /// The expansions beside it (Blue Shift's "bshift", Opposing
         /// Force's "gearbox"), each with its first map and its training's.
-        /// (Opposing Force is a DSi's only, and not offered by the
-        /// installer yet: HlGame.hpp's dsiOnly.)
+        /// (Opposing Force is a DSi's only: HlGame.hpp's dsiOnly.)
         std::vector<std::filesystem::path> expansions;
         /// The disc image it was copied from, if it came from one: `valve`
         /// is then the copy's (DiscImage.hpp).
