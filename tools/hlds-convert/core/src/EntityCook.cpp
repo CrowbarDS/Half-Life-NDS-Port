@@ -3790,6 +3790,45 @@ namespace hlds
                                            std::lround(std::fabs(numberKey(entity, forces[a])) / 100), 0L, 1023L))
                                        << (10 * a);
             }
+            else if (cls == "env_blowercannon")
+            {
+                // Opposing Force's gun with no one at it (CBlowerCannon):
+                // what it fires, and whether once a use; how much higher
+                // than its target it aims; its time between shots (the
+                // game's own "delay", not a delay before its targets: 1 s
+                // if below nothing). An info_target or the like it aims at
+                // is a place, in `mins` (extra[2] bit 1); anything else is
+                // looked for by name as it goes.
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::BlowerCannon);
+                for (int a = 0; a < 3; ++a)
+                    record.move[a] = fxFromDouble(origin[a]);
+                record.extra[0] =
+                    static_cast<std::uint32_t>(std::clamp(std::lround(numberKey(entity, "weaptype")), 0L, 255L)) |
+                    (std::lround(numberKey(entity, "firetype")) == 2 ? kCannonOnce : 0u);
+                record.extra[1] = static_cast<std::uint32_t>(
+                    static_cast<std::int32_t>(std::clamp(std::lround(numberKey(entity, "zoffset")), -8192L, 8192L)));
+                const double delay = numberKey(entity, "delay");
+                record.extra[3] = static_cast<std::uint32_t>(delay < 0 ? 1000 : std::min(60000L, std::lround(delay * 1000)));
+                delayIsOwn = true;
+                const std::string_view aims = entity.value("target");
+                for (const Entity &other : entities)
+                {
+                    if (aims.empty() || other.value("targetname") != aims)
+                        continue;
+                    const std::string kind = lowered(other.className());
+                    double point[3];
+                    if ((kind == "info_target" || kind == "info_null" || kind == "info_landmark" ||
+                         kind == "path_corner" || kind == "path_track") &&
+                        other.vec3("origin", point))
+                    {
+                        for (int a = 0; a < 3; ++a)
+                            record.mins[a] = static_cast<std::int16_t>(std::lround(point[a]));
+                        record.extra[2] |= 2;
+                    }
+                    break;
+                }
+            }
             else if (cls == "env_beam" || cls == "env_laser")
             {
                 // An end of it: nothing (no name, or one nothing answers to);

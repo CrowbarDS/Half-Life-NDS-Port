@@ -261,6 +261,11 @@ namespace hldata
     inline constexpr std::uint8_t kShotNihilZap = 18;
     inline constexpr std::uint8_t kShotNihilPortal = 19;
     inline constexpr std::uint8_t kShotNihilGreen = 20;
+    /// Opposing Force's, from here: its family's to move (HlMonsters.hpp's
+    /// FamilyHooks::shotTick). A shock roach's bolt (CShockBeam): straight
+    /// and fast, a jolt to what it meets.
+    inline constexpr std::uint8_t kShotFirstOpFor = 21;
+    inline constexpr std::uint8_t kShotShockBeam = 21;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.

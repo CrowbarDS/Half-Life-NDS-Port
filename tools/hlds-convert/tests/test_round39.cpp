@@ -1457,6 +1457,102 @@ namespace
         }
     }
 
+    /// Opposing Force's blower cannon: cooked with what it fires and how it
+    /// aims; used, its shock roach's bolts fly -- at the height the game's
+    /// sends them, its offset's turned over -- and kill the guard it is set
+    /// at, each heard landing; used again, it stops. One that fires once a
+    /// use, at an info_target, fires once.
+    void testOpForCannon(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its blower cannon was not cooked\n");
+            return;
+        }
+        // (The cannon 100 up, the guard 200 away on the floor: aimed 164
+        // above his feet, the game's bolt goes as far below that line as it
+        // goes above, and meets him about his middle.)
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"env_blowercannon\"\n\"targetname\" \"guns\"\n\"target\" \"barn\"\n"
+                   "\"weaptype\" \"3\"\n\"firetype\" \"1\"\n\"zoffset\" \"164\"\n\"delay\" \"0.3\"\n"
+                   "\"origin\" \"-100 -40 100\"\n") +
+            entity("\"classname\" \"monster_barney\"\n\"targetname\" \"barn\"\n\"angle\" \"180\"\n"
+                   "\"origin\" \"100 -40 0\"\n") +
+            entity("\"classname\" \"env_blowercannon\"\n\"targetname\" \"once\"\n\"target\" \"spot\"\n"
+                   "\"weaptype\" \"3\"\n\"firetype\" \"2\"\n\"delay\" \"0.1\"\n\"origin\" \"-100 80 100\"\n") +
+            entity("\"classname\" \"info_target\"\n\"targetname\" \"spot\"\n\"origin\" \"100 80 100\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the blower cannons cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int guns = -1, once = -1, barney = -1;
+        for (int i = 0; i < g.logic.recordCount; ++i)
+        {
+            const LogicRecord &r = g.logic.records[i];
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
+                ((r.extra[0] & kCannonOnce) ? once : guns) = i;
+        }
+        for (int i = 0; i < g.actors.count; ++i)
+            barney = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Guard) ? i : barney;
+        check(guns >= 0 && once >= 0 && barney >= 0, "both cannons and the guard are cooked");
+        if (guns < 0 || once < 0 || barney < 0)
+            return;
+        const LogicRecord &gun = g.logic.records[guns], &single = g.logic.records[once];
+        check((gun.extra[0] & 0xFF) == kCannonShockBeam && static_cast<std::int32_t>(gun.extra[1]) == 164 &&
+                  gun.extra[3] == 300 && gun.delayMs == 0 && !(gun.extra[2] & 2) && (single.extra[2] & 2) &&
+                  single.mins[0] == 100 && single.mins[2] == 100,
+              "... what they fire, how high, how often, and the place one aims at");
+        auto bolts = [&]()
+        {
+            int n = 0;
+            for (const Projectile &shot : g.actors.shots)
+                n += shot.active && shot.kind == kShotShockBeam ? 1 : 0;
+            return n;
+        };
+        // Nothing till used.
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(36);
+        for (int t = 0; t < 20; ++t)
+            monstersTick(g.logic, g.player, 33);
+        check(bolts() == 0, "a cannon not used fires nothing");
+        logicUse(g.logic, g.player, guns, kUseToggle, 0);
+        int most = 0;
+        for (int t = 0; t < 90 && g.actors.states[barney].ai < kAiDying; ++t)
+        {
+            monstersTick(g.logic, g.player, 33);
+            most = std::max(most, bolts());
+            g.drain();
+        }
+        check(most > 0 && g.actors.states[barney].ai >= kAiDying, "used, its bolts kill the guard it is set at");
+        check(g.times(CommonSound::ShockImpact) > 0 && g.player.health == 100,
+              "... each heard landing, and the player beside it untouched");
+        logicUse(g.logic, g.player, guns, kUseToggle, 0);
+        for (int t = 0; t < 10; ++t)
+            monstersTick(g.logic, g.player, 33);
+        for (int t = 0; t < 30; ++t)
+        {
+            monstersTick(g.logic, g.player, 33);
+            check(bolts() == 0, "used again, it stops");
+            if (bolts() != 0)
+                break;
+        }
+        // The one that fires once: a single bolt, at the place.
+        logicUse(g.logic, g.player, once, kUseToggle, 0);
+        int fired = 0, before = 0;
+        for (int t = 0; t < 60; ++t)
+        {
+            monstersTick(g.logic, g.player, 33);
+            const int now = bolts();
+            fired += now > before ? now - before : 0;
+            before = now;
+        }
+        check(fired == 1, "one that fires once a use fires once");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -1613,6 +1709,7 @@ int main()
         testOpForEagle(valve);
         testOpForRepel(valve);
         testOpForWire(valve);
+        testOpForCannon(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

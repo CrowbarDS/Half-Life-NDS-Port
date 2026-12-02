@@ -1587,6 +1587,8 @@ namespace hldata
         /// A gargantua's stomp, a big momma's spit (boss).
         void (*stompTick)(LogicWorld &, PlayerState &, Projectile &, int ms) = nullptr;
         void (*mommaSpitTick)(LogicWorld &, PlayerState &, Projectile &, int ms) = nullptr;
+        /// Opposing Force's (kShotFirstOpFor on).
+        void (*shotTick)(LogicWorld &, PlayerState &, Projectile &, int ms) = nullptr;
         /// One of the people the player USEs -- pressed, or (`held`) each
         /// frame USE is held (opfor: its medic heals while it is). True: it
         /// was theirs, and nothing else is done with it.
@@ -1979,11 +1981,22 @@ namespace hldata
                 const int timed = a.ai != nullptr && (a.ai->shotsBorn & bit) ? 0 : ms;
                 if (a.ai != nullptr)
                     a.ai->shotsBorn &= ~bit;
+#ifndef HLDS_CHILD
+                if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit || shot.kind >= kShotFirstOpFor)
+#else
                 if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit)
+#endif
                 {
-                    // (The bosses': theirs to move. Without them, none is made.)
+                    // (The bosses', Opposing Force's: theirs to move. Without
+                    // them, none is made.)
                     aiFamiliesReady();
+#ifndef HLDS_CHILD
+                    auto tick = shot.kind == kShotStomp       ? familyHooks.stompTick
+                                : shot.kind == kShotMommaSpit ? familyHooks.mommaSpitTick
+                                                              : familyHooks.shotTick;
+#else
                     auto tick = shot.kind == kShotStomp ? familyHooks.stompTick : familyHooks.mommaSpitTick;
+#endif
                     if (tick != nullptr)
                         tick(w, player, shot, ms);
                     else

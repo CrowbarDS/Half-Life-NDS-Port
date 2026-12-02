@@ -17,6 +17,7 @@
 #include "HlGame.hpp"
 #include "HlSkillOpfor.hpp"
 #include "HlOpforWire.hpp"
+#include "HlOpforShock.hpp"
 
 namespace hldata::opfor
 {
@@ -306,8 +307,18 @@ namespace hldata::opfor
                 spriteTrainUse(w, player, index);
             else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::Wire))
                 wire::use(w, player, index);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
+                shock::cannonUse(w, player, index);
             else if (before.logicUse != nullptr)
                 before.logicUse(w, player, index, useType, depth);
+        }
+        /// Its projectiles (kShotFirstOpFor on).
+        inline void shotTickHook(LogicWorld &w, PlayerState &player, Projectile &shot, int ms)
+        {
+            if (shot.kind == kShotShockBeam)
+                shock::tick(w, player, shot, ms);
+            else
+                shot.active = false;
         }
         inline void logicTickHook(LogicWorld &w, PlayerState &player, int index, int ms)
         {
@@ -315,6 +326,8 @@ namespace hldata::opfor
                 spriteTrainTick(w, player, index, ms);
             else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::Wire))
                 wire::tick(w, player, index, ms);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
+                shock::cannonTick(w, player, index, ms);
             else if (before.logicTick != nullptr)
                 before.logicTick(w, player, index, ms);
         }
@@ -350,6 +363,7 @@ namespace hldata::opfor
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;
         familyHooks.weaponTick = on ? &weapons::tick : nullptr;
+        familyHooks.shotTick = on ? &detail::shotTickHook : nullptr;
         // (Its soldiers come down ropes too: the soldiers' family's rope, if
         // that is not here to give it. Let go of only if it is still ours.)
         if (on && familyHooks.repelTick == nullptr)

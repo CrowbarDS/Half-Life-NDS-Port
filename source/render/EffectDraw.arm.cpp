@@ -881,8 +881,14 @@ namespace hlrt
             const std::int16_t at[3] = {static_cast<std::int16_t>(fxToInt(a.shots[n].pos[0])),
                                         static_cast<std::int16_t>(fxToInt(a.shots[n].pos[1])),
                                         static_cast<std::int16_t>(fxToInt(a.shots[n].pos[2]))};
+#ifndef HLDS_CHILD
+            // (A shock roach's bolt: its glow and two beams.)
+            if (worldDraw.ballVisible(at, 16))
+                add(kShot, n, a.shots[n].pos, 8, a.shots[n].kind == kShotShockBeam ? 6 : 1);
+#else
             if (worldDraw.ballVisible(at, 16))
                 add(kShot, n, a.shots[n].pos, 8, 1);
+#endif
         }
         // The beams of the tripmines that are armed.
         for (int i = 0; i < a.count; ++i)
@@ -1087,6 +1093,30 @@ namespace hlrt
             return out[0];
         }
     } // namespace
+
+    /// A shock roach's bolt (kShotShockBeam), as the game's: a small glow,
+    /// and the shock_effect model's two beams, 80 units along its way about
+    /// it -- a bright cyan one, and a thin pale one that shakes about it.
+    HL_TWL_CODE void EffectDraw::shockBeam(const Projectile &shot)
+    {
+        const fx speed = fxLength(shot.velocity);
+        if (speed <= 0)
+            return;
+        fx ahead[3], behind[3];
+        for (int k = 0; k < 3; ++k)
+        {
+            const auto along = static_cast<fx>((static_cast<std::int64_t>(shot.velocity[k]) * fxFromInt(40)) / speed);
+            ahead[k] = shot.pos[k] + along;
+            behind[k] = shot.pos[k] - along;
+        }
+        if (const SpriteRef *ref = sprite(CommonSprite::Lightning, 22, RGB15(0, 31, 31)))
+            beam(*ref, static_cast<int>(Global::drawClock() / 3 % (ref->frames > 0 ? ref->frames : 1)), behind, ahead,
+                 3 * 16);
+        if (const SpriteRef *ref = sprite(CommonSprite::Lightning, 22, RGB15(31, 31, 19)))
+            lightning(*ref, behind, ahead, 16, 3);
+        if (const SpriteRef *ref = sprite(CommonSprite::Glow, 31, RGB15(16, 31, 31)))
+            picture(*ref, 0, shot.pos, camera.right, camera.up, 8, 8);
+    }
 
     HL_TWL_CODE int EffectDraw::wires(bool draw) const
     {
@@ -1884,6 +1914,13 @@ namespace hlrt
                     beam(*ref, 0, tail, shot.pos, 2);
             }
         }
+#ifndef HLDS_CHILD
+        else if (shot.kind == kShotShockBeam)
+        {
+            if (isDSiMode())
+                shockBeam(shot);
+        }
+#endif
         else if (shot.kind == kShotHeadBall || shot.kind == kShotZapBall)
         {
             // A controller's ball of energy: a glow, the head ball the

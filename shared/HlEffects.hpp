@@ -705,6 +705,7 @@ namespace hldata
             case LogicKind::WarpBall:
             case LogicKind::SpriteTrain:
             case LogicKind::Wire:
+            case LogicKind::BlowerCannon:
                 // (Blue Shift's, Opposing Force's: their families',
                 // HlShift.hpp, HlOpfor.hpp.)
                 if (expansionHooks.logicTick != nullptr)

@@ -444,6 +444,9 @@ namespace hldata
         // 91: kCommonSoundsBefore91).
         EagleSight,
         EagleSight2,
+        // ... and a shock roach's bolt landing (from version 93:
+        // kCommonSoundsBefore93).
+        ShockImpact,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -542,6 +545,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore89 = static_cast<std::uint16_t>(CommonSound::WrenchMiss1);
     inline constexpr std::uint16_t kCommonSoundsBefore90 = static_cast<std::uint16_t>(CommonSound::KnifeSwing1);
     inline constexpr std::uint16_t kCommonSoundsBefore91 = static_cast<std::uint16_t>(CommonSound::EagleSight);
+    inline constexpr std::uint16_t kCommonSoundsBefore93 = static_cast<std::uint16_t>(CommonSound::ShockImpact);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -564,6 +568,7 @@ namespace hldata
                : version < 89 ? kCommonSoundsBefore89
                : version < 90 ? kCommonSoundsBefore90
                : version < 91 ? kCommonSoundsBefore91
+               : version < 93 ? kCommonSoundsBefore93
                               : static_cast<std::uint16_t>(CommonSound::Count);
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
@@ -730,6 +735,7 @@ namespace hldata
             "weapons/knife_hit_flesh1.wav",   "weapons/knife_hit_flesh2.wav", "weapons/knife_hit_wall1.wav",
             "weapons/knife_hit_wall2.wav",
             "weapons/desert_eagle_sight.wav", "weapons/desert_eagle_sight2.wav",
+            "weapons/shock_impact.wav",
 #endif
         };
 #ifdef HLDS_CHILD

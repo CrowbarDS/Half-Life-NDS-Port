@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 92;
+    inline constexpr std::uint16_t kLevelVersion = 93;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -151,8 +151,11 @@ namespace hldata
     /// seven more (the knife's: CommonSound::KnifeSwing1 on), likewise. 91:
     /// two more (the Desert Eagle's sight: CommonSound::EagleSight on). 92:
     /// a monster_generic's low item bit says nothing hurts it
-    /// (kGenericUnhurt), which a map cooked before sets from spawnflag 256.)
-    inline constexpr std::uint16_t kLevelMinReader = 92;
+    /// (kGenericUnhurt), which a map cooked before sets from spawnflag 256.
+    /// 93: one common sound more (a shock roach's bolt landing:
+    /// CommonSound::ShockImpact), which a build before takes for the map's
+    /// first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 93;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -939,6 +942,14 @@ namespace hldata
         /// game's force on each axis (x, then y, then z, 10 bits each). The
         /// opfor family moves it and keeps where its points are (HlOpforWire.hpp).
         Wire,
+        /// Opposing Force's gun with no one at it (env_blowercannon): used,
+        /// it fires at what `target` names (an actor, where it stands; or,
+        /// with extra[2] bit 1, the place in `mins`) every extra[3] ms, till
+        /// used again -- or once, if it fires as it is used. extra[0]: what
+        /// it fires (kCannon* below), and how (above: kCannonOnce);
+        /// extra[1]: how much higher than the target it aims, in units
+        /// (signed). The opfor family's (HlOpforShock.hpp).
+        BlowerCannon,
         Count
     };
     // A wire's extra[1] (LogicKind::Wire): how many segments it has (2..62),
@@ -947,6 +958,12 @@ namespace hldata
     inline constexpr std::uint32_t kWireSegments = 0xFF;
     inline constexpr int kWireTipShift = 8, kWireBodyShift = 16, kWireLightningShift = 24;
     inline constexpr int kWireSegmentsMost = 62;
+    // A blower cannon's extra[0] (LogicKind::BlowerCannon): the game's
+    // numbers for what it fires (spores, a shock roach's bolt, a displacer's
+    // ball), and that it fires once each use.
+    inline constexpr std::uint32_t kCannonSporeRocket = 1, kCannonSporeGrenade = 2, kCannonShockBeam = 3,
+                                   kCannonDisplacer = 4;
+    inline constexpr std::uint32_t kCannonOnce = 1u << 8;
     // A tank's spawnflags (LogicKind::Tank, maxs[0]): the game's.
     inline constexpr int kTankActive = 0x0001;
     inline constexpr int kTankLineOfSight = 0x0010;
