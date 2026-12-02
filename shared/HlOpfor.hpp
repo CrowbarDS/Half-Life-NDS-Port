@@ -345,6 +345,7 @@ namespace hldata::opfor
 #include "HlOpforAlly.hpp"
 #include "HlOpforMedic.hpp"
 #include "HlOpforTorch.hpp"
+#include "HlOpforAssassin.hpp"
 #include "HlOpforTrooper.hpp"
 #include "HlOpforWeapons.hpp"
 
@@ -372,6 +373,7 @@ namespace hldata::opfor
         aiFamilyKind[static_cast<int>(ActorKind::ShockTrooper)] = on ? &trooper::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::ShockRoach)] = on ? &roach::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::TorchAlly)] = on ? &torch::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::MaleAssassin)] = on ? &massn::kind : nullptr;
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;

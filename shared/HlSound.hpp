@@ -464,6 +464,9 @@ namespace hldata
         // under water (from version 96: kCommonSoundsBefore96).
         ShockRecharge,
         ShockDischarge,
+        // ... and a sniper rifle's shot (a male assassin's: from version 97,
+        // kCommonSoundsBefore97).
+        SniperFire,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -570,6 +573,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore94 = static_cast<std::uint16_t>(CommonSound::ShockFire);
     inline constexpr std::uint16_t kCommonSoundsBefore95 = static_cast<std::uint16_t>(CommonSound::RoachBite);
     inline constexpr std::uint16_t kCommonSoundsBefore96 = static_cast<std::uint16_t>(CommonSound::ShockRecharge);
+    inline constexpr std::uint16_t kCommonSoundsBefore97 = static_cast<std::uint16_t>(CommonSound::SniperFire);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -588,6 +592,7 @@ namespace hldata
                : version < 94 ? kCommonSoundsBefore94
                : version < 95 ? kCommonSoundsBefore95
                : version < 96 ? kCommonSoundsBefore96
+               : version < 97 ? kCommonSoundsBefore97
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -612,6 +617,7 @@ namespace hldata
                : version < 94 ? kCommonSoundsBefore94
                : version < 95 ? kCommonSoundsBefore95
                : version < 96 ? kCommonSoundsBefore96
+               : version < 97 ? kCommonSoundsBefore97
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -787,6 +793,7 @@ namespace hldata
             "weapons/splauncher_bounce.wav",  "weapons/splauncher_impact.wav",
             "shockroach/shock_bite.wav",
             "weapons/shock_recharge.wav",     "weapons/shock_discharge.wav",
+            "weapons/sniper_fire.wav",
 #endif
         };
 #ifdef HLDS_CHILD

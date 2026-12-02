@@ -115,6 +115,8 @@ namespace hldata
             return kClassHumanMilitaryAlly;
         if (isOpForIn(kind, kOpForRaceX))
             return kClassRaceXShock;
+        if (isOpForIn(kind, kOpForMilitary))
+            return kClassHumanMilitary;
         switch (static_cast<ActorKind>(kind))
         {
         case ActorKind::Scientist:

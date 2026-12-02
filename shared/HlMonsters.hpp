@@ -82,7 +82,7 @@ namespace hldata
 
     inline bool isGrunt(std::uint8_t kind)
     {
-        return kind == static_cast<std::uint8_t>(ActorKind::Grunt) || isOpForIn(kind, kOpForSoldiers);
+        return kind == static_cast<std::uint8_t>(ActorKind::Grunt) || isOpForIn(kind, kOpForSoldiers | kOpForMilitary);
     }
     /// The people of the place, who can be hurt (the man in the suit
     /// cannot).

@@ -74,7 +74,8 @@ namespace hlds
                 "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally", "monster_human_medic_ally",
                 "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
                 "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper", "monster_shockroach",
-                "monster_human_torch_ally", "monster_torch_ally_repel",
+                "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
+                "monster_assassin_repel", "monster_massassin_dead",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -343,6 +344,7 @@ namespace hlds
                   "dead_table3", "scientist_deadpose1", "dead_against_wall"},
                  9},
                 {"monster_zombie_soldier_dead", "models/zombie_soldier.mdl", {"dead_on_back", "dead_on_stomach"}, 2},
+                {"monster_massassin_dead", "models/massn.mdl", {"deadstomach", "deadside", "deadsitting"}, 3},
                 {"monster_alien_slave_dead", "models/islave.mdl", {"dead_on_stomach"}, 1},
                 {"monster_houndeye_dead", "models/houndeye_dead.mdl", {"dead"}, 1},
                 {"monster_skeleton_dead", "models/skeleton.mdl",
@@ -382,7 +384,8 @@ namespace hlds
             // (Opposing Force's soldiers of the player's side, and their
             // medic, the same: CHGruntAllyRepel, CMedicAllyRepel.)
             const bool repel = cls == "monster_grunt_repel" || cls == "monster_grunt_ally_repel" ||
-                               cls == "monster_medic_ally_repel" || cls == "monster_torch_ally_repel";
+                               cls == "monster_medic_ally_repel" || cls == "monster_torch_ally_repel" ||
+                               cls == "monster_assassin_repel";
             if (cls == "monster_grunt_repel")
                 cls = "monster_human_grunt";
             else if (cls == "monster_grunt_ally_repel")
@@ -391,6 +394,8 @@ namespace hlds
                 cls = "monster_human_medic_ally";
             else if (cls == "monster_torch_ally_repel")
                 cls = "monster_human_torch_ally";
+            else if (cls == "monster_assassin_repel")
+                cls = "monster_male_assassin";
             // The game's other name for the alien slave (islave.cpp links
             // both to CISlave).
             if (cls == "monster_vortigaunt")
@@ -708,6 +713,29 @@ namespace hlds
                     clips.insert(clips.end(), {"repel_repel", "repel_shoot", "repel_land"});
                 info = {true, ActorKind::TorchAlly, "models/hgrunt_torch.mdl", clips, "idle1"};
             }
+            else if (cls == "monster_male_assassin")
+            {
+                // A grunt's clips, his gun's (the MP5's, or the sniper
+                // rifle's own: the map's "weapons" bit 8), his grenades'.
+                int weapons = static_cast<int>(numberKey(entity, "weapons"));
+                weapons = weapons == 0 ? 3 : weapons;
+                std::vector<std::string> clips = {"idle1", "combatidle", "crouching_idle", "crouching_wait", "run",
+                                                  "limpingrun", "smflinch", "frontkick", "diesimple", "dieback1",
+                                                  "diebackwards", "dieforward", "dieheadshot", "diegutshot", "cower",
+                                                  "victorydance", "advance_signal", "flank_signal", "drop_grenade",
+                                                  "barnacled1", "barnacled2", "barnacled3", "barnacled4"};
+                if (weapons & 8)
+                    clips.insert(clips.end(), {"standing_m40a1", "crouching_m40a1", "reload_m40a1"});
+                else
+                    clips.insert(clips.end(), {"standing_mp5", "crouching_mp5", "reload_mp5"});
+                if (weapons & 2)
+                    clips.push_back("throwgrenade");
+                if (weapons & 4)
+                    clips.push_back("launchgrenade");
+                if (repel)
+                    clips.insert(clips.end(), {"repel_repel", "repel_shoot", "repel_land"});
+                info = {true, ActorKind::MaleAssassin, "models/massn.mdl", clips, "idle1"};
+            }
             else if (cls == "monster_shockroach")
             {
                 // The roach off a shock trooper's arm: a headcrab's clips,
@@ -908,6 +936,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::MedicAlly);
             if (cls == "monster_human_torch_ally")
                 return static_cast<int>(ActorKind::TorchAlly);
+            if (cls == "monster_male_assassin")
+                return static_cast<int>(ActorKind::MaleAssassin);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -1337,7 +1367,7 @@ namespace hlds
                             info.kind == ActorKind::Guard || info.kind == ActorKind::Sitter ||
                             info.kind == ActorKind::Assassin || info.kind == ActorKind::Otis ||
                             info.kind == ActorKind::GruntAlly || info.kind == ActorKind::MedicAlly ||
-                            info.kind == ActorKind::TorchAlly))
+                            info.kind == ActorKind::TorchAlly || info.kind == ActorKind::MaleAssassin))
                 people = true;
             else if (info.is && (info.kind == ActorKind::Headcrab || info.kind == ActorKind::BabyCrab ||
                                  info.kind == ActorKind::Zombie ||
@@ -1354,6 +1384,20 @@ namespace hlds
                 needOf(thrown).firstSequence = true;
         }
         // What a soldier drops when he dies (his gun; a launcher's grenades).
+        // (A Black Ops' MP5 and grenades too: his sniper rifle the player
+        // cannot carry yet.)
+        for (const Entity &entity : entities)
+        {
+            const std::string cls = lowered(entity.className());
+            if (cls != "monster_male_assassin" && cls != "monster_assassin_repel")
+                continue;
+            int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            weapons = weapons == 0 ? 3 : weapons;
+            if (weapons & 1)
+                add(needOf("models/w_9mmar.mdl"), "idle");
+            if (weapons & 4)
+                add(needOf("models/w_argrenade.mdl"), "idle");
+        }
         for (const Entity &entity : entities)
         {
             if (lowered(entity.className()) != "monster_human_grunt")
@@ -4800,6 +4844,22 @@ namespace hlds
                 }
                 if (info.kind == ActorKind::Zombie && actorClass == "monster_zombie_soldier")
                     actor.item |= kZombieSoldier;
+                // A Black Ops: massn.mdl's head (the map's "head": 0 white,
+                // 1 black, 2 goggles; -1 any) and gun (3 a step: MP5,
+                // sniper rifle, none) by "weapons" (a grunt's bits, 8 the
+                // sniper rifle; none set: an MP5 and grenades).
+                if (info.kind == ActorKind::MaleAssassin)
+                {
+                    int weapons = static_cast<int>(numberKey(entity, "weapons"));
+                    weapons = weapons == 0 ? 3 : weapons;
+                    int head = static_cast<int>(numberKey(entity, "head", 0));
+                    head = head < 0 ? static_cast<int>(e % 3) : std::clamp(head, 0, 2);
+                    const int gun = (weapons & 1) ? 0 : (weapons & 8) ? 1 : 2;
+                    actor.body = static_cast<std::uint8_t>(head + gun * 3);
+                    actor.item |= static_cast<std::uint32_t>(weapons) & (kGruntMp5 | kGruntGrenades | kGruntLauncher);
+                    if (!(weapons & 1) && (weapons & 8))
+                        actor.item |= kMassnSniper;
+                }
                 // A torch ally: hgrunt_torch.mdl's one part of many is what
                 // is in his hands -- his Desert Eagle (0), his torch (1),
                 // nothing (2) -- by the map's "weapons" (Desert Eagle 1,
@@ -4851,6 +4911,14 @@ namespace hlds
             else if (actorClass == "monster_hevsuit_dead")
             {
                 actor.body = 0; // (the suit's model has the one body)
+            }
+            else if (actorClass == "monster_massassin_dead")
+            {
+                // The game's four, as a dead grunt's: with a gun, white or
+                // in goggles; without, black or in goggles (heads 1 a step,
+                // guns 3: the MP5 0, none 2).
+                static constexpr std::uint8_t kBodies[4] = {0, 2, 1 + 2 * 3, 2 + 2 * 3};
+                actor.body = kBodies[std::clamp(body, 0, 3)];
             }
             else if (actorClass == "monster_human_grunt_ally_dead")
             {
@@ -4996,19 +5064,25 @@ namespace hlds
         // that place.)
         for (const Entity &entity : entities)
         {
-            if (lowered(entity.className()) != "monster_human_grunt")
+            const std::string soldier = lowered(entity.className());
+            const bool massn = soldier == "monster_male_assassin" || soldier == "monster_assassin_repel";
+            if (soldier != "monster_human_grunt" && !massn)
                 continue;
             int weapons = static_cast<int>(numberKey(entity, "weapons"));
             weapons = weapons == 0 ? 3 : (weapons & 15);
+            // (A Black Ops' bit 8 is his sniper rifle: none to drop yet.)
+            if (massn && (weapons & 8))
+                weapons &= ~1;
             double origin[3] = {0, 0, 0};
             entity.vec3("origin", origin);
-            const bool shotgun = (weapons & 8) != 0;
+            const bool shotgun = !massn && (weapons & 8) != 0;
             const struct
             {
                 bool wanted;
                 const char *model;
                 ItemKind item;
-            } kDrops[] = {{true, shotgun ? "w_shotgun" : "w_9mmar", shotgun ? ItemKind::Shotgun : ItemKind::Mp5},
+            } kDrops[] = {{!massn || (weapons & 1) != 0, shotgun ? "w_shotgun" : "w_9mmar",
+                           shotgun ? ItemKind::Shotgun : ItemKind::Mp5},
                           {(weapons & 4) != 0, "w_argrenade", ItemKind::ArGrenades}};
             for (const auto &drop : kDrops)
             {
@@ -5526,6 +5600,16 @@ namespace hlds
                 use(CommonSound::Pistol, CommonSound::Pistol);
                 use(CommonSound::EagleShot, CommonSound::EagleShot);
                 use(CommonSound::EagleReload, CommonSound::MedicCall);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::MaleAssassin))
+            {
+                // (A grunt's guns, reload and death; his sniper rifle's; a
+                // launcher's.)
+                use(CommonSound::GruntFire1, CommonSound::GruntDie2);
+                use(CommonSound::SniperFire, CommonSound::SniperFire);
+                if (actor.item & kGruntLauncher)
+                    use(CommonSound::Launcher, CommonSound::Launcher);
+                // (No lines of a grunt's: he says nothing.)
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::TorchAlly))
             {

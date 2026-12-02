@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 96;
+    inline constexpr std::uint16_t kLevelVersion = 97;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -157,8 +157,9 @@ namespace hldata
     /// first own. 94: eight more (the shock trooper's: CommonSound::ShockFire
     /// on), likewise. 95: one more (his roach's bite: CommonSound::RoachBite),
     /// likewise. 96: two more (the shock rifle's charge, and its discharge
-    /// under water: CommonSound::ShockRecharge on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 96;
+    /// under water: CommonSound::ShockRecharge on), likewise. 97: one more
+    /// (a sniper rifle's shot: CommonSound::SniperFire), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 97;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1340,6 +1341,7 @@ namespace hldata
         ShockTrooper, ///< Race X's soldier (monster_shocktrooper): a grunt with a shock roach and spores
         ShockRoach, ///< ... the roach off his arm (monster_shockroach): a headcrab's ways, for ten seconds
         TorchAlly, ///< a soldier of the player's side with a blowtorch (monster_human_torch_ally)
+        MaleAssassin, ///< Black Ops (monster_male_assassin): a grunt who says nothing, with an MP5 or a sniper rifle
         Count
     };
 
@@ -1374,6 +1376,9 @@ namespace hldata
     /// Race X (isMonster: bleeds and gibs as an alien), whose soldier fights
     /// as a grunt does (HlGrunt.hpp, in his own voice).
     inline constexpr std::uint32_t kOpForRaceX = opForBit(ActorKind::ShockTrooper);
+    /// The Black Ops: soldiers of the other side (isGrunt; the game's
+    /// military class), a grunt's ways and no voice.
+    inline constexpr std::uint32_t kOpForMilitary = opForBit(ActorKind::MaleAssassin);
     /// What bleeds and comes apart as an alien does (isMonster): Race X, and
     /// the roach off a soldier's arm.
     inline constexpr std::uint32_t kOpForAliens = kOpForRaceX | opForBit(ActorKind::ShockRoach);
@@ -1447,6 +1452,7 @@ namespace hldata
         case ActorKind::ShockTrooper:
         case ActorKind::ShockRoach:
         case ActorKind::TorchAlly:
+        case ActorKind::MaleAssassin:
             return kFamilyOpfor;
         default:
             return kFamilyCore;
@@ -1500,6 +1506,7 @@ namespace hldata
         case ActorKind::ShockTrooper:
         case ActorKind::ShockRoach:
         case ActorKind::TorchAlly:
+        case ActorKind::MaleAssassin:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:
@@ -1593,6 +1600,9 @@ namespace hldata
     /// "weapons" bit 1): past a soldier's grenade bits (kGruntGrenades,
     /// kGruntLauncher) and the people's own lowest.
     inline constexpr std::uint32_t kTorchEagle = 16;
+    /// ... and a male assassin his sniper rifle (the map's "weapons" bit 8,
+    /// which is a grunt's shotgun's).
+    inline constexpr std::uint32_t kMassnSniper = 16;
     /// A monster_generic, in bits 1..3 of the same word (from level version
     /// 48): how it is drawn (the map's rendermode and renderamt). 0 solid;
     /// 1..6 see-through, that many sevenths of it there; kActorLookHologram

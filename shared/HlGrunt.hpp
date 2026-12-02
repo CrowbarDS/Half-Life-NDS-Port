@@ -334,6 +334,8 @@ namespace hldata
 #if !defined(HL_FAMILY_MILITARY) && !defined(HLDS_CHILD)
             if (isOpForIn(c.me.kind, kOpForRaceX))
                 return opfor::trooper::okToSpeak(c);
+            if (isOpForIn(c.me.kind, kOpForMilitary))
+                return false;
 #endif
             if (c.a.speakMs > 0)
                 return false;
@@ -353,6 +355,8 @@ namespace hldata
                 opfor::trooper::say(c, group);
                 return;
             }
+            if (isOpForIn(c.me.kind, kOpForMilitary))
+                return; // (Opposing Force's Black Ops say nothing)
 #endif
             ActorWorld &a = c.a;
             a.speakMs = 1500 + aiRandomLong(a, 0, 500);

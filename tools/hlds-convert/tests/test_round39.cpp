@@ -1862,6 +1862,68 @@ namespace
         (void)before;
     }
 
+    /// Opposing Force's Black Ops: cooked with the map's heads and guns
+    /// (an MP5 kept where he stands, to drop); the soldiers of the other
+    /// side; they fight the player as grunts do, the sniper rifle with its
+    /// own shot -- and say nothing. A dead one lies with the game's head
+    /// and gun.
+    void testOpForMaleAssassin(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its Black Ops were not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"monster_male_assassin\"\n\"head\" \"1\"\n\"angle\" \"180\"\n"
+                   "\"origin\" \"100 -60 0\"\n") +
+            entity("\"classname\" \"monster_male_assassin\"\n\"weapons\" \"8\"\n\"head\" \"2\"\n\"angle\" \"180\"\n"
+                   "\"origin\" \"100 60 0\"\n") +
+            entity("\"classname\" \"monster_massassin_dead\"\n\"body\" \"3\"\n\"pose\" \"1\"\n"
+                   "\"origin\" \"0 100 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the Black Ops cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int mp5 = -1, rifle = -1, dead = -1, kept = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            if (a.kind == static_cast<std::uint8_t>(ActorKind::MaleAssassin))
+                ((a.item & kMassnSniper) ? rifle : mp5) = i;
+            dead = a.kind == static_cast<std::uint8_t>(ActorKind::Pose) ? i : dead;
+            kept += a.kind == static_cast<std::uint8_t>(ActorKind::Item) && (a.flags & kActorDormant) &&
+                    (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Mp5);
+        }
+        check(mp5 >= 0 && rifle >= 0 && dead >= 0 && g.actors.states[mp5].body == 1 + 0 * 3 &&
+                  g.actors.states[rifle].body == 2 + 1 * 3 && (g.actors.states[mp5].item & kGruntGrenades) &&
+                  !(g.actors.states[rifle].item & kGruntMp5) && kept == 1 && g.actors.states[dead].body == 2 + 2 * 3,
+              "Black Ops, as such: their heads and guns, an MP5 kept to drop; a dead one in goggles, unarmed");
+        if (mp5 < 0 || rifle < 0)
+            return;
+        check(kindClass(g.actors.states[mp5].kind) == kClassHumanMilitary && bloodOf(g.actors.states[mp5].kind) == kBloodRed &&
+                  g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(CommonSound::SniperFire)].rate != 0,
+              "... soldiers of the other side, who bleed red; their map keeps the sniper rifle's shot");
+        // The player in front of them: they fight, and say nothing.
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        for (int t = 0; t < 300 && g.player.health > 30; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(g.player.health < 100 && g.times(CommonSound::SniperFire) > 0 &&
+                  (g.times(CommonSound::GruntFire1) + g.times(CommonSound::GruntFire2)) > 0,
+              "they shoot the player, the MP5 and the sniper rifle each heard");
+        check(g.sentencesHeard == 0, "... and say nothing");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -2022,6 +2084,7 @@ int main()
         testOpForTrooper(valve);
         testOpForShockRifle(valve);
         testOpForTorch(valve);
+        testOpForMaleAssassin(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");
