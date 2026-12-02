@@ -1553,6 +1553,99 @@ namespace
         check(fired == 1, "one that fires once a use fires once");
     }
 
+    /// Race X's soldier: cooked as one, with the roach on his arm; he
+    /// fights the player with his bolts, spending his charges and getting
+    /// them back; his eyes blink; he hates as Opposing Force has it. And
+    /// a spore thrown bursts in four seconds, hurting what is near.
+    void testOpForTrooper(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its shock trooper was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"monster_shocktrooper\"\n\"angle\" \"180\"\n\"origin\" \"100 0 0\"\n") +
+            entity("\"classname\" \"monster_zombie\"\n\"angle\" \"0\"\n\"origin\" \"-100 90 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the shock trooper cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int st = -1, zed = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            st = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::ShockTrooper) ? i : st;
+            zed = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+        }
+        check(st >= 0 && zed >= 0, "a shock trooper is there, as such");
+        if (st < 0 || zed < 0)
+            return;
+        const ActorState &trooper = g.actors.states[st];
+        check(std::string(g.view.modelRefs[trooper.model].name) == "strooper" && trooper.body == 0 &&
+                  (trooper.item & (kGruntMp5 | kGruntGrenades)) == (kGruntMp5 | kGruntGrenades),
+              "... in his own model, the roach on his arm, a grunt's gun and grenades");
+        check(kindClass(trooper.kind) == kClassRaceXShock &&
+                  classRelationship(kClassRaceXShock, kClassPlayer) == kRelHate &&
+                  classRelationship(kClassRaceXShock, kClassHumanMilitaryAlly) == kRelHate &&
+                  classRelationship(kClassHumanMilitaryAlly, kClassRaceXShock) == kRelHate &&
+                  classRelationship(kClassRaceXShock, kClassAlienMonster) == kRelNone &&
+                  classRelationship(kClassAlienPrey, kClassRaceXPredator) == kRelFear && bloodOf(trooper.kind) == kBloodYellow,
+              "... Race X, as Opposing Force's table has it; he bleeds an alien's blood");
+        // The player in front of him: he fights.
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        g.player.inv.armor = 0;
+        int bolts = 0, least = 99, skins = 0;
+        for (int t = 0; t < 300 && g.player.health > 40; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            for (const Projectile &shot : g.actors.shots)
+                bolts += shot.active && shot.kind == kShotShockBeam ? 1 : 0;
+            least = std::min(least, static_cast<int>(trooper.ammo));
+            skins |= 1 << (trooper.skin & 3);
+        }
+        check(bolts > 0 && g.player.health < 100 && g.times(CommonSound::ShockFire) > 0,
+              "he shoots the player with his roach's bolts, heard");
+        check(least < skillOpfor(kSkillMedium).shocktrooperMaxcharge, "... spending his charges");
+        const int spent = trooper.ammo;
+        g.player.origin[0] = fxFromInt(-2000); // (out of his sight)
+        for (int t = 0; t < 120; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            skins |= 1 << (trooper.skin & 3);
+        }
+        check(trooper.ammo > spent || trooper.ammo == skillOpfor(kSkillMedium).shocktrooperMaxcharge,
+              "... which come back, one a second");
+        check(skins == 15, "his eyes blink, through his three other skins");
+
+        // A spore thrown at the zombie's feet: bursts in four seconds, and
+        // hurts him.
+        for (Projectile &shot : g.actors.shots)
+            shot.active = false;
+        const int before = g.actors.states[zed].health;
+        const fx from[3] = {fxFromInt(-100), fxFromInt(60), fxFromInt(40)};
+        const fx still[3] = {0, 0, 0};
+        Projectile *spore = opfor::spore::toss(g.actors, from, still);
+        check(spore != nullptr, "a spore can be thrown");
+        int burst = 0;
+        for (int t = 1; t <= 150 && spore != nullptr && spore->active; ++t)
+        {
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            burst = spore->active ? 0 : t * 33;
+        }
+        check(burst >= 3900 && burst <= 4100 && g.actors.states[zed].health < before && g.times(CommonSound::SporeImpact) > 0,
+              "... bursts in four seconds, heard, and hurts what is near");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -1710,6 +1803,7 @@ int main()
         testOpForRepel(valve);
         testOpForWire(valve);
         testOpForCannon(valve);
+        testOpForTrooper(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

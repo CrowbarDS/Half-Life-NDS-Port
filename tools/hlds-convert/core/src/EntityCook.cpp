@@ -73,7 +73,7 @@ namespace hlds
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
                 "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally", "monster_human_medic_ally",
                 "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
-                "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader",
+                "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -677,6 +677,18 @@ namespace hlds
                 if (repel)
                     clips.insert(clips.end(), {"repel_repel", "repel_shoot", "repel_land"});
                 info = {true, ActorKind::GruntAlly, "models/hgrunt_opfor.mdl", clips, "idle1"};
+            }
+            else if (cls == "monster_shocktrooper")
+            {
+                // Race X's soldier: a grunt's clips, with his gun's names
+                // (the roach's), and his grenades'; his crouch is his own
+                // (ACT_CROUCH, which a grunt's model has on crouching_idle).
+                info = {true, ActorKind::ShockTrooper, "models/strooper.mdl",
+                        {"idle1", "combatidle", "crouching_idle", "crouching_wait", "run", "limpingrun", "smflinch", "frontkick",
+                         "diesimple", "dieback1", "diebackwards", "dieforward", "dieheadshot", "diegutshot", "cower",
+                         "victorydance", "advance_signal", "flank_signal", "standing_mp5", "crouching_mp5",
+                         "reload_mp5", "throwgrenade"},
+                        "idle1"};
             }
             else if (cls == "monster_human_medic_ally")
             {
@@ -1303,7 +1315,8 @@ namespace hlds
                                  info.kind == ActorKind::Barnacle || info.kind == ActorKind::Slave ||
                                  info.kind == ActorKind::Bullsquid || info.kind == ActorKind::Houndeye ||
                                  info.kind == ActorKind::AlienGrunt || info.kind == ActorKind::Controller ||
-                                 info.kind == ActorKind::Gargantua || info.kind == ActorKind::Ichthyosaur))
+                                 info.kind == ActorKind::Gargantua || info.kind == ActorKind::Ichthyosaur ||
+                                 info.kind == ActorKind::ShockTrooper))
                 aliens = true;
             const std::string cls(entity.className());
             const std::string thrown = cls == "gibshooter" ? "models/hgibs.mdl"
@@ -4743,6 +4756,13 @@ namespace hlds
                 }
                 if (info.kind == ActorKind::Zombie && actorClass == "monster_zombie_soldier")
                     actor.item |= kZombieSoldier;
+                // A shock trooper: a grunt's MP5 and grenades, whatever the
+                // map says (Spawn), and the roach on his arm.
+                if (info.kind == ActorKind::ShockTrooper)
+                {
+                    actor.item |= kGruntMp5 | kGruntGrenades;
+                    actor.body = 0;
+                }
                 if (actorClass == "monster_op4loader")
                     actor.item |= kGenericUnhurt;
                 // Their medic: hgrunt_medic.mdl's head (1 a step: the map's

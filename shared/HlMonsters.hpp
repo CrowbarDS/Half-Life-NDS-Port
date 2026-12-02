@@ -77,7 +77,7 @@ namespace hldata
                kind == static_cast<std::uint8_t>(ActorKind::BigMomma) ||
                kind == static_cast<std::uint8_t>(ActorKind::Nihilanth) ||
                kind == static_cast<std::uint8_t>(ActorKind::Boid) ||
-               kind == static_cast<std::uint8_t>(ActorKind::Rat);
+               kind == static_cast<std::uint8_t>(ActorKind::Rat) || isOpForIn(kind, kOpForRaceX);
     }
 
     inline bool isGrunt(std::uint8_t kind)
@@ -255,8 +255,16 @@ namespace hldata
         // (A boid is a few units across in the game: a little more here,
         // as the roach is.)
         static const MonsterKind kBoid = {10, true, fxFromInt(8), fxFromInt(8), fxFromInt(125), "idle", "idle", "idle", "idle"};
+#ifndef HLDS_CHILD
+        // Opposing Force's shock trooper: a grunt's clips, a box 48 across.
+        static const MonsterKind kTrooper = {50, false, fxFromInt(24), fxFromInt(72), fxFromInt(170),
+                                             "idle1", "run", "smflinch", "diesimple"};
+#endif
         switch (static_cast<ActorKind>(kind))
         {
+#ifndef HLDS_CHILD
+        case ActorKind::ShockTrooper: return kTrooper;
+#endif
         case ActorKind::Cockroach:  return kCockroach;
         case ActorKind::Leech:      return kLeech;
         case ActorKind::AlienGrunt: return kAlienGrunt;

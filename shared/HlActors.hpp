@@ -266,6 +266,10 @@ namespace hldata
     /// and fast, a jolt to what it meets.
     inline constexpr std::uint8_t kShotFirstOpFor = 21;
     inline constexpr std::uint8_t kShotShockBeam = 21;
+    /// A spore (CSpore): a shock trooper's is thrown, and bounces till it
+    /// bursts (HlOpforTrooper.hpp). `sprite`: its fuse when what was about
+    /// last heard it, in sixteenths of a second (0xFFFF: not yet).
+    inline constexpr std::uint8_t kShotSpore = 22;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.

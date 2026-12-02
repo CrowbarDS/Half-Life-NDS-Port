@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 93;
+    inline constexpr std::uint16_t kLevelVersion = 94;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -154,8 +154,9 @@ namespace hldata
     /// (kGenericUnhurt), which a map cooked before sets from spawnflag 256.
     /// 93: one common sound more (a shock roach's bolt landing:
     /// CommonSound::ShockImpact), which a build before takes for the map's
-    /// first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 93;
+    /// first own. 94: eight more (the shock trooper's: CommonSound::ShockFire
+    /// on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 94;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1334,6 +1335,7 @@ namespace hldata
         Otis, ///< a guard of Black Mesa's with a Desert Eagle (monster_otis): Barney's ways
         GruntAlly, ///< a soldier of the player's side (monster_human_grunt_ally): a grunt who follows
         MedicAlly, ///< ... the squad's medic (monster_human_medic_ally): heals, and follows
+        ShockTrooper, ///< Race X's soldier (monster_shocktrooper): a grunt with a shock roach and spores
         Count
     };
 
@@ -1364,6 +1366,9 @@ namespace hldata
     inline constexpr std::uint32_t kOpForSoldiers = opForBit(ActorKind::GruntAlly) | opForBit(ActorKind::MedicAlly);
     /// One who talks (talk::isTalker), and follows the player when used.
     inline constexpr std::uint32_t kOpForTalkers = kOpForPeople | kOpForSoldiers;
+    /// Race X (isMonster: bleeds and gibs as an alien), whose soldier fights
+    /// as a grunt does (HlGrunt.hpp, in his own voice).
+    inline constexpr std::uint32_t kOpForRaceX = opForBit(ActorKind::ShockTrooper);
 
     /// Which plant of Xen an ActorKind::Xen is (the low 8 bits of its
     /// ActorRecord::item).
@@ -1431,6 +1436,7 @@ namespace hldata
         case ActorKind::Otis:
         case ActorKind::GruntAlly:
         case ActorKind::MedicAlly:
+        case ActorKind::ShockTrooper:
             return kFamilyOpfor;
         default:
             return kFamilyCore;
@@ -1481,6 +1487,7 @@ namespace hldata
         case ActorKind::Otis:
         case ActorKind::GruntAlly:
         case ActorKind::MedicAlly:
+        case ActorKind::ShockTrooper:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:

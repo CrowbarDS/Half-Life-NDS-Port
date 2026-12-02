@@ -30,6 +30,8 @@ namespace hldata
     inline constexpr std::uint8_t kClassPlayerBioweapon = 12; ///< a snark the player let go
     inline constexpr std::uint8_t kClassAlienBioweapon = 13;  ///< a hornet
     inline constexpr std::uint8_t kClassHumanMilitaryAlly = 14; ///< Opposing Force's soldiers of the player's side
+    inline constexpr std::uint8_t kClassRaceXPredator = 15; ///< ... Race X's beasts
+    inline constexpr std::uint8_t kClassRaceXShock = 16;    ///< ... and its soldiers
     inline constexpr std::uint8_t kClassBarnacle = 99;        ///< (not in the table: special-cased)
 
     // How one feels about another (R_*): the higher, the more it wants it
@@ -42,10 +44,39 @@ namespace hldata
     inline constexpr int kRelNemesis = 3;  ///< R_NM
 
     /// The game's table: [self][target], over the first fourteen classes;
-    /// the fifteenth, its last row and column, Opposing Force's.
+    /// the fifteenth, its last row and column, Opposing Force's -- and, but
+    /// in the Download Play child, Race X's two after it.
     inline int classRelationship(std::uint8_t self, std::uint8_t target)
     {
         constexpr int AL = kRelAlly, FR = kRelFear, NO = kRelNone, DL = kRelDislike, HT = kRelHate;
+#ifndef HLDS_CHILD
+        // (Opposing Force's: Race X's two classes last, as its table has
+        // them -- after the soldiers of the player's side here.)
+        static const std::int8_t kTable[17][17] = {
+            //      NONE MACH PLYR HPASS HMIL AMIL APASS AMONST APREY APRED INSECT PLRALY PBWPN ABWPN HMALLY XPRED XSHOCK
+            /*NONE*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
+            /*MACH*/ {NO, NO, DL, DL, NO, DL, DL, DL, DL, DL, NO, DL, DL, DL, DL, DL, DL},
+            /*PLYR*/ {NO, DL, NO, NO, DL, DL, DL, DL, DL, DL, NO, NO, DL, DL, NO, DL, DL},
+            /*HPAS*/ {NO, NO, AL, AL, HT, FR, NO, HT, DL, FR, NO, AL, NO, NO, DL, DL, DL},
+            /*HMIL*/ {NO, NO, HT, DL, NO, HT, DL, DL, DL, DL, NO, HT, NO, NO, HT, HT, HT},
+            /*AMIL*/ {NO, DL, HT, DL, HT, NO, NO, NO, NO, NO, NO, DL, NO, NO, DL, NO, NO},
+            /*APAS*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
+            /*AMON*/ {NO, DL, DL, DL, DL, NO, NO, NO, NO, NO, NO, DL, NO, NO, DL, NO, NO},
+            /*APRY*/ {NO, NO, DL, DL, DL, NO, NO, NO, NO, FR, NO, DL, NO, NO, DL, FR, NO},
+            /*APRD*/ {NO, NO, DL, DL, DL, NO, NO, NO, HT, DL, NO, DL, NO, NO, DL, DL, NO},
+            /*INSC*/ {FR, FR, FR, FR, FR, NO, FR, FR, FR, FR, NO, FR, NO, NO, FR, NO, NO},
+            /*PALY*/ {NO, DL, AL, AL, DL, DL, DL, DL, DL, DL, NO, NO, NO, NO, DL, DL, DL},
+            /*PBWP*/ {NO, NO, DL, DL, DL, DL, DL, DL, DL, DL, NO, DL, NO, DL, DL, DL, DL},
+            /*ABWP*/ {NO, NO, DL, DL, DL, AL, NO, DL, DL, NO, NO, DL, DL, NO, DL, DL, DL},
+            /*HMAL*/ {NO, DL, AL, HT, DL, DL, DL, DL, DL, DL, NO, DL, NO, NO, AL, DL, HT},
+            /*XPRD*/ {NO, DL, DL, DL, DL, NO, NO, NO, DL, DL, NO, DL, NO, NO, DL, AL, AL},
+            /*XSHK*/ {NO, DL, HT, DL, HT, NO, NO, NO, NO, NO, NO, DL, NO, NO, HT, AL, AL},
+        };
+        if (self >= 17 || target >= 17)
+            return kRelNone;
+        (void)FR;
+        return kTable[self][target];
+#else
         static const std::int8_t kTable[15][15] = {
             //      NONE MACH PLYR HPASS HMIL AMIL APASS AMONST APREY APRED INSECT PLRALY PBWPN ABWPN HMALLY
             /*NONE*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
@@ -71,6 +102,7 @@ namespace hldata
             return kRelNone;
         (void)FR;
         return kTable[self][target];
+#endif
     }
 
     /// The class of each kind as its own code has it (Classify), before
@@ -81,6 +113,8 @@ namespace hldata
         // (Ahead of the switch, which their kinds' numbers would stretch.)
         if (isOpForIn(kind, kOpForSoldiers))
             return kClassHumanMilitaryAlly;
+        if (isOpForIn(kind, kOpForRaceX))
+            return kClassRaceXShock;
         switch (static_cast<ActorKind>(kind))
         {
         case ActorKind::Scientist:

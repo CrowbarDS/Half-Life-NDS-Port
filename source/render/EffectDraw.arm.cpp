@@ -884,7 +884,8 @@ namespace hlrt
 #ifndef HLDS_CHILD
             // (A shock roach's bolt: its glow and two beams.)
             if (worldDraw.ballVisible(at, 16))
-                add(kShot, n, a.shots[n].pos, 8, a.shots[n].kind == kShotShockBeam ? 6 : 1);
+                add(kShot, n, a.shots[n].pos, 8,
+                    a.shots[n].kind == kShotShockBeam ? 6 : (a.shots[n].kind == kShotSpore ? 2 : 1));
 #else
             if (worldDraw.ballVisible(at, 16))
                 add(kShot, n, a.shots[n].pos, 8, 1);
@@ -1094,11 +1095,22 @@ namespace hlrt
         }
     } // namespace
 
-    /// A shock roach's bolt (kShotShockBeam), as the game's: a small glow,
+    /// Opposing Force's in flight. A shock roach's bolt (kShotShockBeam), as
+    /// the game's: a small glow,
     /// and the shock_effect model's two beams, 80 units along its way about
     /// it -- a bright cyan one, and a thin pale one that shakes about it.
-    HL_TWL_CODE void EffectDraw::shockBeam(const Projectile &shot)
+    HL_TWL_CODE void EffectDraw::opforShot(const Projectile &shot)
     {
+        if (shot.kind == kShotSpore)
+        {
+            // A spore: its glow (glow01, yellow-green, about half as bright
+            // as it is big), a smaller one at its middle.
+            if (const SpriteRef *ref = sprite(CommonSprite::Glow, 12, RGB15(22, 22, 5)))
+                picture(*ref, 0, shot.pos, camera.right, camera.up, 12, 12);
+            if (const SpriteRef *ref = sprite(CommonSprite::Glow, 28, RGB15(12, 31, 6)))
+                picture(*ref, 0, shot.pos, camera.right, camera.up, 4, 4);
+            return;
+        }
         const fx speed = fxLength(shot.velocity);
         if (speed <= 0)
             return;
@@ -1915,10 +1927,10 @@ namespace hlrt
             }
         }
 #ifndef HLDS_CHILD
-        else if (shot.kind == kShotShockBeam)
+        else if (shot.kind >= kShotFirstOpFor)
         {
             if (isDSiMode())
-                shockBeam(shot);
+                opforShot(shot);
         }
 #endif
         else if (shot.kind == kShotHeadBall || shot.kind == kShotZapBall)

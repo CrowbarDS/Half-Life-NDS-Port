@@ -113,8 +113,9 @@ namespace hlrt
         /// Returns the triangles. A DSi's only (TWL code; not the child's).
 #ifndef HLDS_CHILD
         int wires(bool draw) const;
-        /// A shock roach's bolt (kShotShockBeam). A DSi's only (TWL code).
-        void shockBeam(const hldata::Projectile &shot);
+        /// Opposing Force's in flight (kShotFirstOpFor on): a shock roach's
+        /// bolt, a spore. A DSi's only (TWL code).
+        void opforShot(const hldata::Projectile &shot);
 #endif
         bool pieceSeen(const hldata::Piece &piece) const;
         void pieceCorners(const hldata::Piece &piece);

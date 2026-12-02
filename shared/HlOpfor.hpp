@@ -19,6 +19,12 @@
 #include "HlOpforWire.hpp"
 #include "HlOpforShock.hpp"
 
+namespace hldata::opfor::spore
+{
+    // (A shock trooper's spore: HlOpforTrooper.hpp, after the soldiers.)
+    inline void tick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
+}
+
 namespace hldata::opfor
 {
     namespace detail
@@ -317,6 +323,8 @@ namespace hldata::opfor
         {
             if (shot.kind == kShotShockBeam)
                 shock::tick(w, player, shot, ms);
+            else if (shot.kind == kShotSpore)
+                spore::tick(w, player, shot, ms);
             else
                 shot.active = false;
         }
@@ -336,6 +344,7 @@ namespace hldata::opfor
 
 #include "HlOpforAlly.hpp"
 #include "HlOpforMedic.hpp"
+#include "HlOpforTrooper.hpp"
 #include "HlOpforWeapons.hpp"
 
 namespace hldata::opfor
@@ -359,6 +368,7 @@ namespace hldata::opfor
         aiFamilyKind[static_cast<int>(ActorKind::Otis)] = on ? &otis::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::GruntAlly)] = on ? &ally::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::MedicAlly)] = on ? &medic::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::ShockTrooper)] = on ? &trooper::kind : nullptr;
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;

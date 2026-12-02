@@ -18,6 +18,16 @@
 //
 // Included at the end of HlMonsters.hpp. std-only and inline.
 
+#if !defined(HL_FAMILY_MILITARY) && !defined(HLDS_CHILD)
+namespace hldata::opfor::trooper
+{
+    // (Opposing Force's shock troopers fight as the grunts do, in their own
+    // voice: HlOpforTrooper.hpp. Not the military family's.)
+    inline bool okToSpeak(const AiCtx &c);
+    inline void say(AiCtx &c, int group);
+} // namespace hldata::opfor::trooper
+#endif
+
 namespace hldata
 {
     // The game's numbers. Those that go with how hard the game is are its
@@ -321,6 +331,10 @@ namespace hldata
         /// gagged speaks only in a fight.
         inline bool okToSpeak(const AiCtx &c)
         {
+#if !defined(HL_FAMILY_MILITARY) && !defined(HLDS_CHILD)
+            if (isOpForIn(c.me.kind, kOpForRaceX))
+                return opfor::trooper::okToSpeak(c);
+#endif
             if (c.a.speakMs > 0)
                 return false;
             if ((c.me.flags & kActorGag) && c.m.state != kStateCombat)
@@ -333,6 +347,13 @@ namespace hldata
         /// full (HGRUNT_SENTENCE_VOLUME): heard, not over the fight.
         inline void say(AiCtx &c, int group)
         {
+#if !defined(HL_FAMILY_MILITARY) && !defined(HLDS_CHILD)
+            if (isOpForIn(c.me.kind, kOpForRaceX))
+            {
+                opfor::trooper::say(c, group);
+                return;
+            }
+#endif
             ActorWorld &a = c.a;
             a.speakMs = 1500 + aiRandomLong(a, 0, 500);
             c.m.count1 = kSentenceNone;

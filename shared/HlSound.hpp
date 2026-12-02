@@ -447,6 +447,16 @@ namespace hldata
         // ... and a shock roach's bolt landing (from version 93:
         // kCommonSoundsBefore93).
         ShockImpact,
+        // ... and the shock trooper's: his shot, his pain, and his spore
+        // bouncing and bursting (from version 94: kCommonSoundsBefore94).
+        ShockFire,
+        TrooperPain1,
+        TrooperPain2,
+        TrooperPain3,
+        TrooperPain4,
+        TrooperPain5,
+        SporeBounce,
+        SporeImpact,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -546,6 +556,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore90 = static_cast<std::uint16_t>(CommonSound::KnifeSwing1);
     inline constexpr std::uint16_t kCommonSoundsBefore91 = static_cast<std::uint16_t>(CommonSound::EagleSight);
     inline constexpr std::uint16_t kCommonSoundsBefore93 = static_cast<std::uint16_t>(CommonSound::ShockImpact);
+    inline constexpr std::uint16_t kCommonSoundsBefore94 = static_cast<std::uint16_t>(CommonSound::ShockFire);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -569,6 +580,7 @@ namespace hldata
                : version < 90 ? kCommonSoundsBefore90
                : version < 91 ? kCommonSoundsBefore91
                : version < 93 ? kCommonSoundsBefore93
+               : version < 94 ? kCommonSoundsBefore94
                               : static_cast<std::uint16_t>(CommonSound::Count);
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
@@ -736,6 +748,11 @@ namespace hldata
             "weapons/knife_hit_wall2.wav",
             "weapons/desert_eagle_sight.wav", "weapons/desert_eagle_sight2.wav",
             "weapons/shock_impact.wav",
+            "weapons/shock_fire.wav",
+            "shocktrooper/shock_trooper_pain1.wav", "shocktrooper/shock_trooper_pain2.wav",
+            "shocktrooper/shock_trooper_pain3.wav", "shocktrooper/shock_trooper_pain4.wav",
+            "shocktrooper/shock_trooper_pain5.wav",
+            "weapons/splauncher_bounce.wav",  "weapons/splauncher_impact.wav",
 #endif
         };
 #ifdef HLDS_CHILD
