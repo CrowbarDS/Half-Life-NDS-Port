@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 95;
+    inline constexpr std::uint16_t kLevelVersion = 96;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -156,8 +156,9 @@ namespace hldata
     /// CommonSound::ShockImpact), which a build before takes for the map's
     /// first own. 94: eight more (the shock trooper's: CommonSound::ShockFire
     /// on), likewise. 95: one more (his roach's bite: CommonSound::RoachBite),
-    /// likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 95;
+    /// likewise. 96: two more (the shock rifle's charge, and its discharge
+    /// under water: CommonSound::ShockRecharge on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 96;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1773,6 +1774,7 @@ namespace hldata
         Knife,      ///< weapon_knife (kWeaponKnife)
         Eagle,      ///< weapon_eagle (kWeaponEagle)
         EagleClip,  ///< ammo_eagleclip: seven of the .357's rounds
+        ShockRifle, ///< weapon_shockrifle (kWeaponShock): a roach that grows its own charge
         Count
     };
     /// The first of those: an actor of one of these is cooked after every
@@ -1789,7 +1791,7 @@ namespace hldata
         case ItemKind::Mp5: case ItemKind::Python: case ItemKind::Crossbow: case ItemKind::Satchel:
         case ItemKind::Tripmine: case ItemKind::Snark: case ItemKind::Rpg: case ItemKind::Gauss:
         case ItemKind::Egon: case ItemKind::Hornetgun: case ItemKind::PipeWrench:
-        case ItemKind::Knife: case ItemKind::Eagle:
+        case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle:
             return true;
         default:
             return false;

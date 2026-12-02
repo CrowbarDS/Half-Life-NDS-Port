@@ -460,6 +460,10 @@ namespace hldata
         // ... and the bite of his roach (from version 95:
         // kCommonSoundsBefore95).
         RoachBite,
+        // ... and the shock rifle's charge coming back, and all of it let go
+        // under water (from version 96: kCommonSoundsBefore96).
+        ShockRecharge,
+        ShockDischarge,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -503,6 +507,9 @@ namespace hldata
         {"v_desert_eagle", ItemKind::Eagle, ItemKind::EagleClip, CommonSound::EagleShot, CommonSound::EagleShot},
         {"v_desert_eagle", ItemKind::Eagle, ItemKind::EagleClip, CommonSound::EagleReload, CommonSound::EagleReload},
         {"v_desert_eagle", ItemKind::Eagle, ItemKind::EagleClip, CommonSound::EagleSight, CommonSound::EagleSight2},
+        {"v_shock", ItemKind::ShockRifle, ItemKind::None, CommonSound::ShockFire, CommonSound::ShockFire},
+        {"v_shock", ItemKind::ShockRifle, ItemKind::None, CommonSound::ShockImpact, CommonSound::ShockImpact},
+        {"v_shock", ItemKind::ShockRifle, ItemKind::None, CommonSound::ShockRecharge, CommonSound::ShockDischarge},
 #endif
     };
 
@@ -530,6 +537,7 @@ namespace hldata
         case ItemKind::PipeWrench: return "v_pipe_wrench";
         case ItemKind::Knife: return "v_knife";
         case ItemKind::Eagle: return "v_desert_eagle";
+        case ItemKind::ShockRifle: return "v_shock";
 #endif
         default: return nullptr;
         }
@@ -561,6 +569,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore93 = static_cast<std::uint16_t>(CommonSound::ShockImpact);
     inline constexpr std::uint16_t kCommonSoundsBefore94 = static_cast<std::uint16_t>(CommonSound::ShockFire);
     inline constexpr std::uint16_t kCommonSoundsBefore95 = static_cast<std::uint16_t>(CommonSound::RoachBite);
+    inline constexpr std::uint16_t kCommonSoundsBefore96 = static_cast<std::uint16_t>(CommonSound::ShockRecharge);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -578,6 +587,7 @@ namespace hldata
                : version < 93 ? kCommonSoundsBefore93
                : version < 94 ? kCommonSoundsBefore94
                : version < 95 ? kCommonSoundsBefore95
+               : version < 96 ? kCommonSoundsBefore96
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -601,6 +611,7 @@ namespace hldata
                : version < 93 ? kCommonSoundsBefore93
                : version < 94 ? kCommonSoundsBefore94
                : version < 95 ? kCommonSoundsBefore95
+               : version < 96 ? kCommonSoundsBefore96
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -775,6 +786,7 @@ namespace hldata
             "shocktrooper/shock_trooper_pain5.wav",
             "weapons/splauncher_bounce.wav",  "weapons/splauncher_impact.wav",
             "shockroach/shock_bite.wav",
+            "weapons/shock_recharge.wav",     "weapons/shock_discharge.wav",
 #endif
         };
 #ifdef HLDS_CHILD

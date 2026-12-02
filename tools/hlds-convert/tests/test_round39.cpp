@@ -1691,6 +1691,87 @@ namespace
               "... bursts in four seconds, heard, and hurts what is near");
     }
 
+    /// The shock rifle: a roach jumping at a player with none becomes theirs;
+    /// it fires bolts, five a second at most, a charge each; its charge
+    /// comes back, heard, a second after the last; under water it all goes
+    /// at once.
+    void testOpForShockRifle(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its shock rifle was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"monster_shockroach\"\n\"angle\" \"180\"\n\"origin\" \"60 0 0\"\n") +
+            entity("\"classname\" \"monster_zombie\"\n\"angle\" \"180\"\n\"origin\" \"100 80 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the shock rifle cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int roach = -1, zed = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            roach = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::ShockRoach) ? i : roach;
+            zed = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+        }
+        check(roach >= 0 && zed >= 0, "a shock roach is there, as such");
+        if (roach < 0 || zed < 0)
+            return;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        g.player.origin[0] = fxFromInt(-60);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        for (int t = 0; t < 150 && g.actors.states[roach].active; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+        }
+        check(!g.actors.states[roach].active && hasWeapon(g.player, kWeaponShock) &&
+                  ars.of[kOfShocks] == kArsenalOfMost[kOfShocks] && g.player.health == 100,
+              "a roach that jumps at a player with no shock rifle is theirs, charged, and bites not");
+        // Fired at the zombie: a bolt, a charge spent; no more than five a
+        // second.
+        g.player.inv.current = kWeaponShock;
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = fxFromInt(80);
+        const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        const int whole = g.actors.states[zed].health;
+        WeaponState weapon;
+        int fired = 0;
+        for (int t = 0; t < 30; ++t) // (a second)
+        {
+            fired += (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33) & kWeaponFired) != 0;
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(fired == 5 && ars.of[kOfShocks] == kArsenalOfMost[kOfShocks] - 5 && g.actors.states[zed].health < whole &&
+                  g.times(CommonSound::ShockFire) > 0 && g.player.health == 100,
+              "... five bolts a second, a charge each, into what it is aimed at -- not its own player");
+        // Let go: a second, then a charge each half second, heard.
+        for (int t = 0; t < 60; ++t) // (two seconds)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            g.drain();
+        }
+        // (The last shot at 0.8 s: charges at 1.8, 2.3 and 2.8.)
+        check(ars.of[kOfShocks] == kArsenalOfMost[kOfShocks] - 2 && g.times(CommonSound::ShockRecharge) == 3,
+              "... its charge comes back, heard, from a second after the last shot");
+        // Under water: all at once. (Whom it reaches is the blast's: what
+        // is wet as it is -- this room has no water to be in.)
+        g.player.waterLevel = 3;
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33);
+        g.drain();
+        check(ars.of[kOfShocks] == 0 && g.times(CommonSound::ShockDischarge) == 1,
+              "... and under water lets it all go at once, heard");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -1849,6 +1930,7 @@ int main()
         testOpForWire(valve);
         testOpForCannon(valve);
         testOpForTrooper(valve);
+        testOpForShockRifle(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

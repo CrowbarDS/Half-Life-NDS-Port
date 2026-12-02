@@ -634,6 +634,7 @@ namespace hlds
                 {"v_desert_eagle", options_.game == hldata::kGameOpFor,
                  {"idle1", "idle2", "idle3", "idle4", "idle5", "shoot", "shoot_empty", "reload", "reload_noshot", "draw",
                   "holster"}},
+                {"v_shock", options_.game == hldata::kGameOpFor, {"idle1", "idle3", "fire", "draw", "holster"}},
             };
             auto hold = [&](const Held &one)
             {

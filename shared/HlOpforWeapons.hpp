@@ -335,6 +335,106 @@ namespace hldata::opfor::eagle
     }
 } // namespace hldata::opfor::eagle
 
+namespace hldata::opfor::rifle
+{
+    // The shock rifle (the game's CShockRifle): a roach that fires a bolt
+    // (HlOpforShock.hpp) five times a second, from up to ten charges it
+    // grows back, one each half second from a second after the last shot
+    // (heard), only while in hand; under water, a shot lets all of it go at
+    // once, 100 a charge to 150 units a charge round -- the player too. Put
+    // away empty, it is taken out with one. Its state:
+    //   Arsenal::of[kOfShocks]  its charge
+    //   loading                 1 once taken out (0: just in hand)
+    //   loadMs                  until the next charge comes back
+    inline constexpr int kChargeMs = 500, kAfterShotMs = 1000, kShotMs = 200;
+
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                              const fx *right, const fx *up, bool attack, int ms)
+    {
+        Arsenal *ars = player.arsenal;
+        if (ars == nullptr || w.world == nullptr)
+            return 0;
+        std::int16_t &charge = ars->of[kOfShocks];
+        const std::int16_t most = kArsenalOfMost[kOfShocks];
+        auto chance = [&]() -> std::uint32_t
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            return state.seed >> 8;
+        };
+        // Just taken out: never empty, and its charge comes back half a
+        // second on (Deploy, Holster).
+        if (state.loading == 0)
+        {
+            state.loading = 1;
+            state.loadMs = kChargeMs;
+            if (charge <= 0)
+                charge = 1;
+        }
+        // Its charge coming back (Reload: RechargeAmmo, loud).
+        state.loadMs -= ms;
+        while (charge < most && state.loadMs < 0)
+        {
+            ++charge;
+            if (w.heard != nullptr)
+                w.heard->add(CommonSound::ShockRecharge, nullptr, 127, 0);
+            state.loadMs += kChargeMs;
+        }
+        if (charge >= most && state.loadMs < 0)
+            state.loadMs = 0;
+        if (attack && state.cooldownMs <= 0)
+        {
+            // Under water: all of it at once, around the player.
+            if (player.waterLevel == 3)
+            {
+                if (charge <= 0)
+                    return 0;
+                if (w.heard != nullptr)
+                    w.heard->add(CommonSound::ShockDischarge, nullptr, 102 + static_cast<int>(chance() % 13), 0);
+                const int n = charge;
+                charge = 0;
+                radiusDamage(w, player, player.origin, n * 100, n * 150, -1, kDmgBlast | kDmgAlwaysGib, kAiPlayer);
+                state.cooldownMs = kShotMs;
+                return kWeaponFired;
+            }
+            if (charge <= 0)
+                return 0;
+            --charge;
+            state.loadMs = kAfterShotMs;
+            if (w.heard != nullptr)
+                w.heard->add(CommonSound::ShockFire, nullptr, 115, 0);
+            fx from[3];
+            for (int i = 0; i < 3; ++i)
+                from[i] = eye[i] + forward[i] * 16 + right[i] * 9 - up[i] * 7;
+            if (w.actors != nullptr)
+            {
+                for (int i = 0; i < 3; ++i)
+                    w.actors->noise[i] = eye[i];
+                w.actors->noiseMs = 400;
+                Effect &flash = effectAdd(*w.actors, kEffectSprite, from, nullptr, 12, 80);
+                flash.sprite = static_cast<std::uint16_t>(CommonSprite::Glow);
+                flash.colour = 0x7BC4; // (cyan: 4, 30, 30)
+                // (Straight along the view: the game's bolt is not aimed for
+                // the player. Its: it strikes not the one who fired it.)
+                if (Projectile *bolt = shock::fire(*w.actors, from, forward))
+                    bolt->sprite = shock::kThePlayers;
+            }
+            aiWeaponVolume(w, kLoudGunVolume);
+            state.cooldownMs = kShotMs;
+            state.anim = "fire";
+            state.idleMs = 330;
+            return kWeaponFired;
+        }
+        // Nothing doing: one of its two idles.
+        if (!attack && state.cooldownMs <= 0 && (state.idleMs -= ms) <= 0)
+        {
+            const bool third = chance() % 100 < 75;
+            state.anim = third ? "idle3" : "idle1";
+            state.idleMs = third ? 3400 : 3367;
+        }
+        return 0;
+    }
+} // namespace hldata::opfor::rifle
+
 namespace hldata::opfor::weapons
 {
     /// familyHooks.weaponTick: the one of them in hand.
@@ -346,6 +446,7 @@ namespace hldata::opfor::weapons
         case kWeaponPipeWrench: return wrench::tick(w, player, state, eye, forward, attack, second, ms);
         case kWeaponKnife:      return knife::tick(w, player, state, eye, forward, attack, second, ms);
         case kWeaponEagle:      return eagle::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
+        case kWeaponShock:      return rifle::tick(w, player, state, eye, forward, right, up, attack, ms);
         default:                return 0;
         }
     }

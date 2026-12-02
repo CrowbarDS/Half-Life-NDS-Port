@@ -141,7 +141,8 @@ namespace hldata::opfor::roach
     // first two seconds, nothing tears it apart, and it dies of itself
     // after its lifespan (sk_shockroach_lifespan: 10 s). A map with shock
     // troopers keeps a few of them asleep (the converter's), and a trooper
-    // that falls wakes one where he falls (release).
+    // that falls wakes one where he falls (release). One that jumps at a
+    // player with no shock rifle becomes theirs (touch).
 
     // Its fields of AiMonster: a crab's, and -- as it is no talker --
     // talk.fearTime when it was born.
@@ -167,12 +168,23 @@ namespace hldata::opfor::roach
     }
 
     /// LeapTouch: what it lands on, if not of its kind, is bitten while it
-    /// is in the air.
+    /// is in the air -- but a player who has no shock rifle has one now:
+    /// the roach itself (GiveNamedItem), gone into their hands.
     inline void touch(AiCtx &c, std::int16_t other)
     {
         AiTarget t;
         if (!aiTargetOf(c.w, c.player, other, t) || t.cls == aiClassify(c))
             return;
+        // On a player with no shock rifle: it is theirs, and gone into it.
+        if (t.isPlayer && !hasWeapon(c.player, kWeaponShock) &&
+            hldata::detail::itemTake(c.player, static_cast<std::uint8_t>(ItemKind::ShockRifle), c.a.got))
+        {
+            c.a.got |= kGotItem;
+            c.m.touchArmed = false;
+            c.me.active = false;
+            actorPlaceBox(c.a, c.index);
+            return;
+        }
         if (c.m.inAir)
         {
             hldata::detail::aiSayNear(c, CommonSound::RoachBite);

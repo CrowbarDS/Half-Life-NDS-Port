@@ -1150,6 +1150,15 @@ namespace hldata
                 return add(inv.ammo357, 7, 36);
             case ItemKind::EagleClip:
                 return add(inv.ammo357, 7, 36);
+            case ItemKind::ShockRifle:
+                // A new one comes charged; another is nothing (a roach the
+                // player has one of goes for them: HlOpforTrooper.hpp).
+                if (later(kWeaponShock))
+                {
+                    ars->of[kOfShocks] = kArsenalOfMost[kOfShocks];
+                    return true;
+                }
+                return false;
 #endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.
@@ -4722,6 +4731,9 @@ namespace hldata
 #ifndef HLDS_CHILD
         if (player.inv.current == kWeaponEagle)
             return player.arsenal != nullptr ? &player.inv.ammo357 : nullptr;
+        // (The shock rifle: its charge, and no clip.)
+        if (player.inv.current == kWeaponShock)
+            return player.arsenal != nullptr ? &player.arsenal->of[kOfShocks] : nullptr;
 #endif
         return gunSpare(player.inv);
     }

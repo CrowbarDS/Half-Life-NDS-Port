@@ -243,6 +243,7 @@ namespace hlds
             {"weapon_pipewrench", ItemKind::PipeWrench, "models/w_pipe_wrench.mdl"},
             {"weapon_knife", ItemKind::Knife, "models/w_knife.mdl"},
             {"weapon_eagle", ItemKind::Eagle, "models/w_desert_eagle.mdl"},
+            {"weapon_shockrifle", ItemKind::ShockRifle, "models/w_shock_rifle.mdl"},
             {"ammo_eagleclip", ItemKind::EagleClip, "models/w_9mmclip.mdl"},
             {"weaponbox", ItemKind::Weaponbox, "models/w_weaponbox.mdl"},
             {"item_antidote", ItemKind::Antidote, "models/w_antidote.mdl"},

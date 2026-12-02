@@ -23,6 +23,9 @@ namespace hldata::opfor::shock
     inline constexpr int kFlyMs = 5000;
     /// The bolt's box: 4 units each way.
     inline constexpr fx kHalf = fxFromInt(4);
+    /// A bolt's `sprite` when the player fired it (their shock rifle): it
+    /// does not strike them.
+    inline constexpr std::uint16_t kThePlayers = 1;
 
     /// A bolt from `from`, along `way` (any length, not 0).
     inline Projectile *fire(ActorWorld &a, const fx *from, const fx *way)
@@ -89,7 +92,7 @@ namespace hldata::opfor::shock
                 struck = i;
             }
         }
-        if (player.health > 0)
+        if (player.health > 0 && shot.sprite != kThePlayers)
         {
             const fx tall = (player.ducked ? kCrouchedFeet : kStandingFeet) + kHalf;
             const fx wide = fxFromInt(16) + kHalf;
@@ -112,7 +115,8 @@ namespace hldata::opfor::shock
         }
         else if (struck >= 0)
         {
-            monsterHurt(w, struck, damage, false, kHitBody, kDmgBlast, kAiNone, shot.pos);
+            monsterHurt(w, struck, damage, false, kHitBody, kDmgBlast,
+                        shot.sprite == kThePlayers ? kAiPlayer : kAiNone, shot.pos);
             land(w, shot, false);
         }
         else if (line.fraction < kFractionOne)
