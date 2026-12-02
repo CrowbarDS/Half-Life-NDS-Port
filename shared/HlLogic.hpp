@@ -27,6 +27,7 @@
 //
 // std-only and inline, like the collision it sits on: the host tests run it.
 
+#include "HlGameBuild.hpp"
 #include <cstring>
 
 #include "HlAchEvents.hpp"
@@ -6595,7 +6596,7 @@ namespace hldata
                 if (state.timer >= 0 && kind != LogicKind::Pushable && kind != LogicKind::Script &&
                     kind != LogicKind::Tank && kind != LogicKind::MortarField && kind != LogicKind::MomentaryDoor &&
                     kind != LogicKind::Speaker && kind != LogicKind::SpriteTrain && kind != LogicKind::Wire
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                     && kind != LogicKind::BlowerCannon
 #endif
                     )

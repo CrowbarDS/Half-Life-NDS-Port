@@ -1,0 +1,104 @@
+// The shared code as each game's console program compiles it (HLDS_GAME:
+// shared/HlGameBuild.hpp): this file is built once a game -- and once for all
+// of them, as the converter is -- with no converter linked in, so that no
+// function is had two ways in one program.
+//
+// Each build checks what its game has and has not, and writes a made-up save
+// and settings file, byte for byte, to the file it is given: CTest then holds
+// each game's against the one of all games (CMakeLists.txt), since a save
+// and the settings are the same files whichever game's program reads them.
+//
+//   test_gameflags_<game> <out file>
+
+#include "HlGameBuild.hpp"
+
+#include "HlCommands.hpp"
+#include "HlLogic.hpp"
+#include "HlMonsters.hpp"
+#include "HlNetGame.hpp"
+#include "HlRelation.hpp"
+#include "HlSave.hpp"
+#include "HlSettings.hpp"
+#include "HlSound.hpp"
+#include "HlView.hpp"
+#include "HlWeaponBundle.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <vector>
+
+using namespace hldata;
+
+namespace
+{
+    int failures = 0;
+
+    void check(bool ok, const char *what)
+    {
+        std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+        if (!ok)
+            ++failures;
+    }
+} // namespace
+
+int main(int argc, char **argv)
+{
+    if (argc != 2)
+    {
+        std::fprintf(stderr, "usage: test_gameflags_<game> <out file>\n");
+        return 2;
+    }
+#ifdef HLDS_GAME
+    check(HLDS_WITH(HALFLIFE) + HLDS_WITH(SHIFT) + HLDS_WITH(OPFOR) == 1, "a console's program is one game's");
+    check(HLDS_WITH(NET) == HLDS_WITH(HALFLIFE) && HLDS_WITH(ACHIEVEMENTS) == HLDS_WITH(HALFLIFE),
+          "matches and achievements are Half-Life's");
+#else
+    check(HLDS_WITH(HALFLIFE) && HLDS_WITH(SHIFT) && HLDS_WITH(OPFOR) && HLDS_WITH(NET) && HLDS_WITH(ACHIEVEMENTS),
+          "the converter's build has every game");
+#endif
+    constexpr bool opfor = HLDS_WITH(OPFOR);
+    check(kWeaponRows == (opfor ? kWeaponCount : kWeaponFirstOpFor), "weapon rows: Opposing Force's only in its own");
+    check(isOpForIn(static_cast<std::uint8_t>(ActorKind::Otis), kOpForPeople) == opfor &&
+              isOpForIn(static_cast<std::uint8_t>(ActorKind::ShockTrooper), kOpForRaceX) == opfor &&
+              !isOpForIn(static_cast<std::uint8_t>(ActorKind::Guard), kOpForPeople),
+          "Opposing Force's kinds are told apart in its own program alone");
+    check(commonSoundPath(CommonSound::Ricochet1)[0] != '\0' &&
+              (commonSoundPath(CommonSound::SniperFire)[0] != '\0') == opfor,
+          "common sounds: Half-Life's always named, Opposing Force's in its own program");
+    // Half-Life's people and monsters: the same sides in every program.
+    check(classRelationship(kindClass(static_cast<std::uint8_t>(ActorKind::Grunt)),
+                            kindClass(static_cast<std::uint8_t>(ActorKind::Guard))) == kRelHate &&
+              classRelationship(kindClass(static_cast<std::uint8_t>(ActorKind::Guard)),
+                                kindClass(static_cast<std::uint8_t>(ActorKind::Scientist))) == kRelAlly,
+          "Half-Life's sides the same in every program");
+
+    // A save with something in every part (Opposing Force's arsenal too,
+    // which every program carries), and settings: read back, and written out.
+    SaveData save;
+    save.map = "c1a0";
+    save.origin[0] = 123;
+    save.health = 77;
+    save.weapons = 5;
+    save.ammo357 = 12;
+    save.arsenal.bolts = 3;
+    save.arsenal.haveOf = 0x0009;
+    save.arsenal.of[0] = 4;
+    const std::vector<std::uint8_t> saveBytes = writeSave(save);
+    SaveData back;
+    check(readSave(saveBytes.data(), saveBytes.size(), back) && back.map == "c1a0" && back.health == 77 &&
+              back.arsenal.haveOf == 0x0009 && back.arsenal.of[0] == 4,
+          "a save read back as written, Opposing Force's arsenal with it");
+    SettingsData settings;
+    settings.lastGame = 1;
+    const std::vector<std::uint8_t> settingsBytes = writeSettings(settings);
+    SettingsData settingsBack;
+    check(readSettings(settingsBytes.data(), settingsBytes.size(), settingsBack) && settingsBack.lastGame == 1,
+          "settings read back as written, the game last played kept");
+
+    std::ofstream out(argv[1], std::ios::binary);
+    out.write(reinterpret_cast<const char *>(saveBytes.data()), static_cast<std::streamsize>(saveBytes.size()));
+    out.write(reinterpret_cast<const char *>(settingsBytes.data()), static_cast<std::streamsize>(settingsBytes.size()));
+    check(static_cast<bool>(out), "written out");
+    return failures == 0 ? 0 : 1;
+}

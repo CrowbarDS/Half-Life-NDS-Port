@@ -288,6 +288,29 @@ if(HLDS_BUILD_TESTS)
         set_tests_properties(${test_name} PROPERTIES SKIP_RETURN_CODE 77)
     endforeach()
 
+    # The shared code as each game's console program compiles it (HLDS_GAME:
+    # shared/HlGameBuild.hpp), and as the converter does: no converter linked
+    # in (its inline functions are the converter's way). Each writes a save
+    # and settings, which must be the same bytes as the converter's way's.
+    foreach(hlds_flag_game hl shift opfor all)
+        add_executable(test_gameflags_${hlds_flag_game} tests/test_gameflags.cpp)
+        target_include_directories(test_gameflags_${hlds_flag_game} PRIVATE "${REPO_ROOT}/shared" "${REPO_ROOT}/thirdparty")
+        target_compile_definitions(test_gameflags_${hlds_flag_game} PRIVATE _LITTLE_ENDIAN)
+        target_compile_features(test_gameflags_${hlds_flag_game} PRIVATE cxx_std_20)
+        add_test(NAME test_gameflags_${hlds_flag_game}
+                 COMMAND test_gameflags_${hlds_flag_game} ${CMAKE_CURRENT_BINARY_DIR}/gameflags_${hlds_flag_game}.bin)
+        set_tests_properties(test_gameflags_${hlds_flag_game} PROPERTIES FIXTURES_SETUP gameflags)
+    endforeach()
+    target_compile_definitions(test_gameflags_hl PRIVATE HLDS_GAME=0)
+    target_compile_definitions(test_gameflags_shift PRIVATE HLDS_GAME=1)
+    target_compile_definitions(test_gameflags_opfor PRIVATE HLDS_GAME=2)
+    foreach(hlds_flag_game hl shift opfor)
+        add_test(NAME test_gameflags_same_${hlds_flag_game}
+                 COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_CURRENT_BINARY_DIR}/gameflags_all.bin
+                         ${CMAKE_CURRENT_BINARY_DIR}/gameflags_${hlds_flag_game}.bin)
+        set_tests_properties(test_gameflags_same_${hlds_flag_game} PROPERTIES FIXTURES_REQUIRED gameflags)
+    endforeach()
+
     # Not a suite: the port's side of tools/ref/diag.sh, a scenario played
     # through the game's code and logged as the real game's diagnostic build
     # logs it.

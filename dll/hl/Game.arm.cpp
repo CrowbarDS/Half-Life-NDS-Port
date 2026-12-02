@@ -1,4 +1,5 @@
 #include "data/TextureStream.hpp"
+#include "HlGameBuild.hpp"
 #include "net/NetGame.hpp"
 #include "game/Think.hpp"
 #include "game/Game.hpp"
@@ -349,7 +350,7 @@ namespace hlrt
                                               "v_grenade",  "v_9mmar",   "v_357",        "v_crossbow",
                                               "v_satchel",  "v_tripmine", "v_squeak",    "v_rpg",
                                               "v_gauss",    "v_egon",    "v_hgun",
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                                               // Opposing Force's.
                                               "v_knife", "v_pipe_wrench", "v_bgrap", "v_desert_eagle", "v_saw",
                                               "v_displacer", "v_m40a1", "v_spore_launcher", "v_shock", "v_penguin",
@@ -357,7 +358,7 @@ namespace hlrt
         };
         static const char *const kIdle[] = {nullptr, "idle1", "idle1", "sm_idle", "idle", "longidle", "idle1",
                                             "idle1", "idle1", "idle1", "idle1", "idle", "idle", "idle1", "idle1",
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                                             "idle1", "idle1", "breathe", "idle1", "slowidle", "idle1", "slowidle",
                                             "idle",  "idle1", "idle1",
 #endif
@@ -367,7 +368,7 @@ namespace hlrt
         // hornetgun, the barnacle and a penguin "up".)
         static const char *const kDraw[] = {nullptr, "draw", "draw", "draw", "draw", "deploy", "draw",
                                             "draw1", "draw", "draw", "up",   "draw1", "draw", "draw", "up",
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                                             "draw",  "draw", "up",   "draw", "draw",  "draw", "draw", "draw1",
                                             "draw",  "up",
 #endif

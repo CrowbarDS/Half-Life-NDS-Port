@@ -43,6 +43,7 @@
 //
 // Formats named in comments (Q12, Q30, ...) are defined in HlFixed.hpp.
 
+#include "HlGameBuild.hpp"
 #include <array>
 #include <cstdint>
 
@@ -1347,8 +1348,8 @@ namespace hldata
 
     // Opposing Force's kinds, each a bit from the first of them: a test of
     // the core's ("one of the people", "a soldier") is then one mask for all
-    // of them, however many come. Never in the Download Play child, whose
-    // matches are Half-Life's: its tests of them fold away there.
+    // of them, however many come. Only in Opposing Force's program
+    // (HlGameBuild.hpp): the others' tests of them fold away.
     inline constexpr int kFirstOpForKind = static_cast<int>(ActorKind::Otis);
     inline constexpr std::uint32_t opForBit(ActorKind kind)
     {
@@ -1357,7 +1358,7 @@ namespace hldata
     /// Whether `kind` is one of Opposing Force's in `mask` (opForBit).
     inline constexpr bool isOpForIn(std::uint8_t kind, std::uint32_t mask)
     {
-#ifdef HLDS_CHILD
+#if !HLDS_WITH(OPFOR)
         (void)kind;
         (void)mask;
         return false;
@@ -1499,7 +1500,7 @@ namespace hldata
         case ActorKind::Grunt:
         case ActorKind::Scientist:
         case ActorKind::Guard:
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         case ActorKind::Otis:
         case ActorKind::GruntAlly:
         case ActorKind::MedicAlly:

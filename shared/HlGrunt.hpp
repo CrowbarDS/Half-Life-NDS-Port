@@ -1,4 +1,5 @@
 #pragma once
+#include "HlGameBuild.hpp"
 
 // Soldiers: the game's hgrunt.cpp on its monster mind (HlAiCore.hpp) --
 // CHGrunt's schedules, tasks, attacks and calls, as they shipped.
@@ -18,7 +19,7 @@
 //
 // Included at the end of HlMonsters.hpp. std-only and inline.
 
-#if !defined(HL_FAMILY_MILITARY) && !defined(HLDS_CHILD)
+#if !defined(HL_FAMILY_MILITARY) && HLDS_WITH(OPFOR)
 namespace hldata::opfor::trooper
 {
     // (Opposing Force's shock troopers fight as the grunts do, in their own
@@ -331,7 +332,7 @@ namespace hldata
         /// gagged speaks only in a fight.
         inline bool okToSpeak(const AiCtx &c)
         {
-#if !defined(HL_FAMILY_MILITARY) && !defined(HLDS_CHILD)
+#if !defined(HL_FAMILY_MILITARY) && HLDS_WITH(OPFOR)
             if (isOpForIn(c.me.kind, kOpForRaceX))
                 return opfor::trooper::okToSpeak(c);
             if (isOpForIn(c.me.kind, kOpForMilitary))
@@ -349,7 +350,7 @@ namespace hldata
         /// full (HGRUNT_SENTENCE_VOLUME): heard, not over the fight.
         inline void say(AiCtx &c, int group)
         {
-#if !defined(HL_FAMILY_MILITARY) && !defined(HLDS_CHILD)
+#if !defined(HL_FAMILY_MILITARY) && HLDS_WITH(OPFOR)
             if (isOpForIn(c.me.kind, kOpForRaceX))
             {
                 opfor::trooper::say(c, group);

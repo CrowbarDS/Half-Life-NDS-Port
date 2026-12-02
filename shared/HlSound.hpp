@@ -16,6 +16,7 @@
 //
 // std-only: shared with the converter and the tests.
 
+#include "HlGameBuild.hpp"
 #include <cstdint>
 #include <cstring>
 
@@ -502,9 +503,8 @@ namespace hldata
         {"v_gauss", ItemKind::Gauss, ItemKind::GaussClip, CommonSound::GaussFire, CommonSound::Electro6},
         {"v_egon", ItemKind::Egon, ItemKind::None, CommonSound::EgonWindup, CommonSound::EgonOff},
         {"v_hgun", ItemKind::Hornetgun, ItemKind::None, CommonSound::HornetFire1, CommonSound::HornetHit3},
-        // (Opposing Force's: not in the Download Play child, whose matches
-        // are Half-Life's.)
-#ifndef HLDS_CHILD
+        // (Opposing Force's: only in its own program, HlGameBuild.hpp.)
+#if HLDS_WITH(OPFOR)
         {"v_pipe_wrench", ItemKind::PipeWrench, ItemKind::None, CommonSound::WrenchMiss1, CommonSound::WrenchBigFlesh2},
         {"v_knife", ItemKind::Knife, ItemKind::None, CommonSound::KnifeSwing1, CommonSound::KnifeWall2},
         {"v_desert_eagle", ItemKind::Eagle, ItemKind::EagleClip, CommonSound::EagleShot, CommonSound::EagleShot},
@@ -536,7 +536,7 @@ namespace hldata
         case ItemKind::Gauss: return "v_gauss";
         case ItemKind::Egon: return "v_egon";
         case ItemKind::Hornetgun: return "v_hgun";
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         case ItemKind::PipeWrench: return "v_pipe_wrench";
         case ItemKind::Knife: return "v_knife";
         case ItemKind::Eagle: return "v_desert_eagle";
@@ -765,9 +765,9 @@ namespace hldata
             "debris/bustmetal1.wav",    "debris/bustmetal2.wav",   "debris/bustflesh1.wav",
             "debris/bustflesh2.wav",    "debris/bustconcrete1.wav", "debris/bustconcrete2.wav",
             "debris/bustceiling.wav",
-            // (Opposing Force's, after: not in the Download Play child, whose
-            // matches are Half-Life's -- it has no name for them.)
-#ifndef HLDS_CHILD
+            // (Opposing Force's, after: only in its own program -- the
+            // others have no name for them: HlGameBuild.hpp.)
+#if HLDS_WITH(OPFOR)
             "weapons/desert_eagle_fire.wav",
             "fgrunt/pain1.wav",         "fgrunt/pain2.wav",        "fgrunt/pain3.wav",
             "fgrunt/pain4.wav",         "fgrunt/pain5.wav",        "fgrunt/pain6.wav",
@@ -796,7 +796,7 @@ namespace hldata
             "weapons/sniper_fire.wav",
 #endif
         };
-#ifdef HLDS_CHILD
+#if !HLDS_WITH(OPFOR)
         static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == kCommonSoundsBefore85);
         if (static_cast<int>(sound) >= kCommonSoundsBefore85)
             return "";

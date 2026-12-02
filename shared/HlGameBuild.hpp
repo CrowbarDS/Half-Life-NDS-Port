@@ -1,0 +1,43 @@
+#pragma once
+
+// Which games a program is built for (build.py: one ROM a game).
+//
+// A console's program plays one game: HLDS_GAME, its GameId (HlGame.hpp:
+// 0 Half-Life, 1 Blue Shift, 2 Opposing Force), given by build.py to the
+// program, its families and its online library alike. The Download Play
+// child is Half-Life's. The converter and the host suites are built for
+// every game.
+//
+// Code of one game's only is under its flag:
+//
+//     #if HLDS_WITH(OPFOR)
+//     ...
+//     #endif
+//
+// Always so, as a call: a file that forgot this header fails to compile
+// ("missing binary operator") rather than reading the flag as 0.
+//
+// HALFLIFE, SHIFT, OPFOR: the game's own code. NET: matches between
+// consoles, Download Play, online play. ACHIEVEMENTS: Half-Life's.
+//
+// Preprocessor only, and includes nothing: any header may include it.
+
+#if defined(HLDS_CHILD) && !defined(HLDS_GAME)
+#define HLDS_GAME 0
+#endif
+
+#ifdef HLDS_GAME
+#define HLDS_WITH_HALFLIFE (HLDS_GAME == 0)
+#define HLDS_WITH_SHIFT (HLDS_GAME == 1)
+#define HLDS_WITH_OPFOR (HLDS_GAME == 2)
+#define HLDS_WITH_NET (HLDS_GAME == 0)
+#define HLDS_WITH_ACHIEVEMENTS (HLDS_GAME == 0)
+#else
+#define HLDS_WITH_HALFLIFE 1
+#define HLDS_WITH_SHIFT 1
+#define HLDS_WITH_OPFOR 1
+#define HLDS_WITH_NET 1
+#define HLDS_WITH_ACHIEVEMENTS 1
+#endif
+
+#define HLDS_WITH(f) HLDS_WITH_##f

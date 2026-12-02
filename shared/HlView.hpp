@@ -12,6 +12,7 @@
 //
 // Angles here are degrees in Q12. std-only and inline: the host tests run it.
 
+#include "HlGameBuild.hpp"
 #include "HlFixed.hpp"
 
 namespace hldata
@@ -227,7 +228,7 @@ namespace hldata
         case 11: return 5 * kViewDegree;  // the RPG
         case 12: return 2 * kViewDegree;  // the gauss
         case 14: return -static_cast<fx>(chance % 3) * kViewDegree; // the hornetgun: 0 to 2 down
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         case 18: return 4 * kViewDegree;  // the Desert Eagle
 #endif
         default: return 0;

@@ -24,6 +24,7 @@
 //
 // std-only: the host tests play matches with it (test_net).
 
+#include "HlGameBuild.hpp"
 #include <cstring>
 #include <cstdio>
 
@@ -1659,7 +1660,7 @@ namespace hldata
         static constexpr const char *const kNames[kWeaponRows] = {
             "",       "crowbar",  "9mm",      "shotgun", "grenade", "MP5",  ".357", "crossbow",
             "satchel", "tripmine", "snark",   "RPG",     "gauss",   "egon", "hornet",
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
             // Opposing Force's.
             "knife",   "wrench",   "barnacle", "eagle",  "M249",    "displacer", "sniper", "spore", "shock", "penguin",
 #endif

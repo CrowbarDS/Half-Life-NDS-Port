@@ -1,4 +1,5 @@
 #include "global_header.hpp"
+#include "HlGameBuild.hpp"
 
 #include "render/BottomScreen.hpp"
 
@@ -307,7 +308,7 @@ namespace hlrt
         static const char *const kNames[kWeaponRows] = {"",     "BAR",  "9MM",   "SHOT", "GREN", "MP5",
                                                          ".357", "XBOW", "SATCH", "MINE", "SNARK",
                                                          "RPG",  "TAU",  "EGON",  "HIVE",
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                                                          // Opposing Force's.
                                                          "KNIFE", "WRNCH", "BARN", "EAGLE", "M249",
                                                          "DISP", "M40A1", "SPORE", "SHOCK", "PENG",
@@ -441,7 +442,7 @@ namespace hlrt
         static const char *const kFull[kWeaponRows] = {"",         "CROWBAR",  "9MM PISTOL", "SHOTGUN",  "GRENADES",
                                                         "MP5",      ".357",     "CROSSBOW",   "SATCHELS", "TRIPMINES",
                                                         "SNARKS",   "RPG",      "TAU CANNON", "GLUON GUN", "HIVEHAND",
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                                                         // Opposing Force's.
                                                         "KNIFE",    "PIPE WRENCH", "BARNACLE", "DESERT EAGLE", "M249",
                                                         "DISPLACER", "SNIPER RIFLE", "SPORE LAUNCHER", "SHOCK ROACH",

@@ -1,4 +1,5 @@
 #include "global_header.hpp"
+#include "HlGameBuild.hpp"
 
 #include "render/HudDraw.hpp"
 #include "audio/Sound.hpp"
@@ -219,7 +220,7 @@ namespace hlrt
         /// Opposing Force's grain for its night vision (a DSi's).
         void makeWash()
         {
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
             if (hldata::activeGame == hldata::kGameOpFor)
             {
                 fillWash(0, 64, 64, 64);
@@ -369,7 +370,7 @@ namespace hlrt
         /// a green of the game's (0, 170, 0: up to 21 of 31) at a strength
         /// of its own, new each frame, added to it.
         std::uint32_t washSeed = 0x2545F491u;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         HL_TWL_CODE void nightWash(std::uint16_t colour)
         {
             for (int i = 0; i < 15; ++i)
@@ -389,7 +390,7 @@ namespace hlrt
 #endif
         [[gnu::noinline]] void washOf(std::uint16_t colour, bool nightVision)
         {
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
             if (nightVision)
             {
                 nightWash(colour);
@@ -846,7 +847,7 @@ namespace hlrt
             {
                 sprite(8 + k, (k % 4) * 64, (k / 4) * 64, 0, 3, 0, 64, kBankFlash);
             }
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
             if (nightVision_)
                 nightFlips(8);
 #endif
@@ -1054,7 +1055,7 @@ namespace hlrt
             {
                 sprite(18 + k, (k % 4) * 64, (k / 4) * 64, 0, 3, 0, 64, kBankFlash);
             }
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
             if (nightVision_)
                 nightFlips(18);
 #endif

@@ -1664,6 +1664,7 @@ namespace hldata
     inline void aiChangeSchedule(AiCtx &c, const AiSchedule *schedule);
 } // namespace hldata
 
+#include "HlGameBuild.hpp"
 #include "HlAiSchedules.hpp"
 
 namespace hldata
@@ -3197,7 +3198,7 @@ namespace hldata
                      (c.me.kind == static_cast<std::uint8_t>(ActorKind::Scientist) && (c.me.item & kPersonRosenberg)
                           ? 2
                           : 1);
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // (Opposing Force's zombie soldier has a fifth more than a zombie.)
         if (c.me.kind == static_cast<std::uint8_t>(ActorKind::Zombie) && (c.me.item & kZombieSoldier))
             health = health * 6 / 5;

@@ -2199,6 +2199,16 @@ without its game's data is removed. CI builds each game's ROM in a job of
 its own, and the converter it makes carries all three. Half-Life's ROM no
 longer has the expansions' families.
 
+Code of one game's only is compiled into that game's program alone:
+`#if HLDS_WITH(OPFOR)` (`shared/HlGameBuild.hpp`; also `HALFLIFE`, `SHIFT`,
+`NET`, `ACHIEVEMENTS`). The converter and the host suites are built with
+every game. The Download Play child counts as Half-Life's, so what it left
+out before -- Opposing Force's kinds, weapons, sounds and sides -- is what
+Half-Life's and Blue Shift's programs now leave out too. `HLDS_CHILD` is
+kept for what a console with no card lacks. A save and the settings are the
+same bytes in every program: `test_gameflags_*` builds the shared code each
+game's way and compares what each writes.
+
 **Blue Shift's own entities** are a family of the game's (`shift`,
 `shared/HlShift.hpp`), loaded with every Blue Shift map (5 KB of a DS's
 heap, counted in its maps' DS cost):

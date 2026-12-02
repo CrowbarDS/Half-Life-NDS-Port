@@ -8,6 +8,7 @@
 //
 // std-only and inline: the host tests run it.
 
+#include "HlGameBuild.hpp"
 #include <cstdint>
 
 #include "HlLevel.hpp"
@@ -44,12 +45,12 @@ namespace hldata
     inline constexpr int kRelNemesis = 3;  ///< R_NM
 
     /// The game's table: [self][target], over the first fourteen classes;
-    /// the fifteenth, its last row and column, Opposing Force's -- and, but
-    /// in the Download Play child, Race X's two after it.
+    /// the fifteenth, its last row and column, Opposing Force's -- and, in
+    /// Opposing Force's program (HlGameBuild.hpp), Race X's two after it.
     inline int classRelationship(std::uint8_t self, std::uint8_t target)
     {
         constexpr int AL = kRelAlly, FR = kRelFear, NO = kRelNone, DL = kRelDislike, HT = kRelHate;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // (Opposing Force's: Race X's two classes last, as its table has
         // them -- after the soldiers of the player's side here.)
         static const std::int8_t kTable[17][17] = {
@@ -123,14 +124,14 @@ namespace hldata
         case ActorKind::Sitter:
             return kClassHumanPassive;
         case ActorKind::Guard:
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         case ActorKind::Otis:
 #endif
         case ActorKind::Generic: // (monster_generic: the game's PLAYER_ALLY)
             return kClassPlayerAlly;
         case ActorKind::Headcrab:
         case ActorKind::BabyCrab:
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         case ActorKind::ShockRoach: // (Opposing Force's: "alien_prey")
 #endif
             return kClassAlienPrey;

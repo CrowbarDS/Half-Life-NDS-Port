@@ -1,4 +1,5 @@
 #include "Hot.hpp"
+#include "HlGameBuild.hpp"
 #include "HlDrawPlan.hpp"
 #include "HlDsp.hpp"
 #include "render/ModelDraw.hpp"
@@ -1378,7 +1379,7 @@ namespace hlrt
         return shade;
     }
 
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
     // Night vision on a model within 400 units of the player (the game's
     // EF_BRIGHTLIGHT, a light of radius 400 at the player): light everywhere
     // on it, more the nearer -- 31 at the player, none at 400 (a 1024th

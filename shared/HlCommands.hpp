@@ -7,6 +7,7 @@
 //
 // std-only and inline: the host tests run it (test_commands).
 
+#include "HlGameBuild.hpp"
 #include <cstdint>
 #include <cstring>
 
@@ -291,7 +292,7 @@ namespace hldata
         {"weapon_rpg", ItemKind::Rpg},               {"ammo_rpgclip", ItemKind::RpgClip},
         {"weapon_gauss", ItemKind::Gauss},           {"ammo_gaussclip", ItemKind::GaussClip},
         {"weapon_egon", ItemKind::Egon},             {"weapon_hornetgun", ItemKind::Hornetgun},
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         {"weapon_pipewrench", ItemKind::PipeWrench},    {"weapon_knife", ItemKind::Knife},
         {"weapon_eagle", ItemKind::Eagle},              {"ammo_eagleclip", ItemKind::EagleClip},
         {"weapon_shockrifle", ItemKind::ShockRifle},

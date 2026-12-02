@@ -25,6 +25,7 @@
 //
 // std-only and inline: the host tests run it.
 
+#include "HlGameBuild.hpp"
 #include <cstdlib>
 #include <cstring>
 
@@ -150,7 +151,7 @@ namespace hldata
         case ActorKind::Snark:       return s.snarkHealth;
         case ActorKind::Scientist:   return s.scientistHealth;
         case ActorKind::Guard:       return s.barneyHealth;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // (Otis's sk_otis_health is 35 at every level: a guard's.)
         case ActorKind::Otis:        return s.barneyHealth;
 #endif
@@ -255,7 +256,7 @@ namespace hldata
         // (A boid is a few units across in the game: a little more here,
         // as the roach is.)
         static const MonsterKind kBoid = {10, true, fxFromInt(8), fxFromInt(8), fxFromInt(125), "idle", "idle", "idle", "idle"};
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // Opposing Force's shock trooper: a grunt's clips, a box 48 across.
         static const MonsterKind kTrooper = {50, false, fxFromInt(24), fxFromInt(72), fxFromInt(170),
                                              "idle1", "run", "smflinch", "diesimple"};
@@ -264,7 +265,7 @@ namespace hldata
 #endif
         switch (static_cast<ActorKind>(kind))
         {
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         case ActorKind::ShockTrooper: return kTrooper;
 #endif
         case ActorKind::Cockroach:  return kCockroach;
@@ -1135,7 +1136,7 @@ namespace hldata
             };
             switch (static_cast<ItemKind>(item))
             {
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
             case ItemKind::PipeWrench:
                 return later(kWeaponPipeWrench);
             case ItemKind::Knife:
@@ -2000,7 +2001,7 @@ namespace hldata
                 const int timed = a.ai != nullptr && (a.ai->shotsBorn & bit) ? 0 : ms;
                 if (a.ai != nullptr)
                     a.ai->shotsBorn &= ~bit;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                 if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit || shot.kind >= kShotFirstOpFor)
 #else
                 if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit)
@@ -2009,7 +2010,7 @@ namespace hldata
                     // (The bosses', Opposing Force's: theirs to move. Without
                     // them, none is made.)
                     aiFamiliesReady();
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                     auto tick = shot.kind == kShotStomp       ? familyHooks.stompTick
                                 : shot.kind == kShotMommaSpit ? familyHooks.mommaSpitTick
                                                               : familyHooks.shotTick;
@@ -4712,13 +4713,13 @@ namespace hldata
                : inv.current == kWeaponPython ? &inv.ammo357 : nullptr;
     }
     /// The same, of all the guns: the crossbow's are the Arsenal's, and
-    /// so are Opposing Force's (Arsenal::of: none in the Download Play
-    /// child), the Desert Eagle's spare the .357's rounds.
+    /// so are Opposing Force's (Arsenal::of: none but in its own program),
+    /// the Desert Eagle's spare the .357's rounds.
     inline std::int16_t *gunClip(PlayerState &player)
     {
         if (player.inv.current == kWeaponCrossbow)
             return player.arsenal != nullptr ? &player.arsenal->boltsClip : nullptr;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         if (player.inv.current == kWeaponEagle)
             return player.arsenal != nullptr ? &player.arsenal->of[kOfEagleClip] : nullptr;
 #endif
@@ -4728,7 +4729,7 @@ namespace hldata
     {
         if (player.inv.current == kWeaponCrossbow)
             return player.arsenal != nullptr ? &player.arsenal->bolts : nullptr;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         if (player.inv.current == kWeaponEagle)
             return player.arsenal != nullptr ? &player.inv.ammo357 : nullptr;
         // (The shock rifle: its charge, and no clip.)
@@ -4758,7 +4759,7 @@ namespace hldata
         case kWeaponSatchel: return ars != nullptr && ars->satchels <= 0;
         case kWeaponTripmine: return ars != nullptr && ars->tripmines <= 0;
         case kWeaponSnark: return ars != nullptr && ars->snarks <= 0;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         case kWeaponEagle: return ars != nullptr && ars->of[kOfEagleClip] + inv.ammo357 <= 0;
 #endif
         default: return false;
@@ -6339,7 +6340,7 @@ namespace hldata
             state.seed = state.seed * 1664525u + 1013904223u;
             return state.seed >> 8;
         };
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // Opposing Force's weapons: their family's (none in hand without it).
         if (inv.current >= kWeaponFirstOpFor)
             return familyHooks.weaponTick != nullptr

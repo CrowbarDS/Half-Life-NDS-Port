@@ -1,4 +1,5 @@
 #pragma once
+#include "HlGameBuild.hpp"
 
 // The people, each from its own file of the game's: the scientist and the
 // one at his desk (dlls/scientist.cpp), the guard (barney.cpp), the man in
@@ -1192,7 +1193,7 @@ namespace hldata
         /// loader, which a shot rings off: kGenericUnhurt.)
         inline bool takeDamage(AiCtx &c, AiDamage &)
         {
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
             if (c.me.item & kGenericUnhurt)
             {
                 detail::aiSay(c, aiRandomLong(c.a, 0, 1) ? CommonSound::Ricochet1 : CommonSound::Ricochet2);

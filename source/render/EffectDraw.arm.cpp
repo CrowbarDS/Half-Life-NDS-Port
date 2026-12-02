@@ -1,4 +1,5 @@
 #include "render/ModelDraw.hpp"
+#include "HlGameBuild.hpp"
 #include "render/EffectDraw.hpp"
 
 #include <cstring>
@@ -881,7 +882,7 @@ namespace hlrt
             const std::int16_t at[3] = {static_cast<std::int16_t>(fxToInt(a.shots[n].pos[0])),
                                         static_cast<std::int16_t>(fxToInt(a.shots[n].pos[1])),
                                         static_cast<std::int16_t>(fxToInt(a.shots[n].pos[2]))};
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
             // (A shock roach's bolt: its glow and two beams.)
             if (worldDraw.ballVisible(at, 16))
                 add(kShot, n, a.shots[n].pos, 8,
@@ -1057,7 +1058,7 @@ namespace hlrt
             NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), WorldDraw::kCull, worldDraw.polygonMode());
             GFX_COLOR = 0x7FFF;
         }
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // (Opposing Force's wires: a DSi's.)
         if (isDSiMode())
             drawn += wires(true);
@@ -1065,7 +1066,7 @@ namespace hlrt
         return drawn;
     }
 
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
     namespace
     {
         /// Where a wire's points are: the opfor family's, or (before it has
@@ -1281,7 +1282,7 @@ namespace hlrt
         }
         polygons += marks + pieces;
         vertices += marks * 4 + pieces * 3;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // (And Opposing Force's wires in view: a DSi's.)
         if (isDSiMode())
         {
@@ -1926,7 +1927,7 @@ namespace hlrt
                     beam(*ref, 0, tail, shot.pos, 2);
             }
         }
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         else if (shot.kind >= kShotFirstOpFor)
         {
             if (isDSiMode())

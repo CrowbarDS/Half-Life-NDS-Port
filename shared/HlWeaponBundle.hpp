@@ -9,6 +9,7 @@
 // What lies about to be picked up (w_shotgun and so on) is not here: it has
 // to be seen before it is anyone's.
 
+#include "HlGameBuild.hpp"
 #include <cstdint>
 #include <cstring>
 
@@ -46,7 +47,7 @@ namespace hldata
         {{"v_gauss", nullptr, nullptr}},
         {{"v_egon", nullptr, nullptr}},
         {{"v_hgun", "hornet", nullptr}},
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // Opposing Force's.
         {{"v_knife", nullptr, nullptr}},
         {{"v_pipe_wrench", nullptr, nullptr}},
@@ -67,7 +68,7 @@ namespace hldata
     inline constexpr const char *kHeldModels[kWeaponRows] = {
         nullptr,    "p_crowbar", "p_9mmhandgun", "p_shotgun", "p_grenade", "p_9mmar", "p_357", "p_crossbow",
         "p_satchel", "p_tripmine", "p_squeak", "p_rpg",      "p_gauss",   "p_egon",  "p_hgun",
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         // Opposing Force's.
         "p_knife", "p_pipe_wrench", "p_bgrap", "p_desert_eagle", "p_saw", "p_displacer", "p_m40a1",
         "p_spore_launcher", "p_shock", "p_penguin",
@@ -78,7 +79,7 @@ namespace hldata
     inline constexpr const char *kAimClips[] = {"ref_aim_crowbar", "ref_aim_onehanded", "ref_aim_shotgun",
                                                 "ref_aim_mp5",     "ref_aim_rpg",       "ref_aim_gauss"};
     inline constexpr std::uint8_t kAimOf[kWeaponRows] = {1, 0, 1, 2, 1, 3, 1, 4, 1, 1, 1, 4, 5, 5, 1,
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
                                                          0, 0, 1, 1, 3, 5, 3, 4, 3, 1
 #endif
     };

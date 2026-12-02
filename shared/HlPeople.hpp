@@ -1,4 +1,5 @@
 #pragma once
+#include "HlGameBuild.hpp"
 
 // The people of the place: who the player USEs. What they do then -- and the
 // rest of what they do -- is the game's own talkmonster (HlAiTalk.hpp,
@@ -76,7 +77,7 @@ namespace hldata
         const int best = personInView(w, player, eye, forward);
         if (best < 0)
             return false;
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         if (familyHooks.personUse != nullptr && familyHooks.personUse(w, player, best, false))
             return true;
 #endif
@@ -97,7 +98,7 @@ namespace hldata
     /// child.
     inline void personHeld(LogicWorld &w, PlayerState &player, const fx *eye, const fx *forward)
     {
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         if (familyHooks.personUse == nullptr)
             return;
         const int best = personInView(w, player, eye, forward);

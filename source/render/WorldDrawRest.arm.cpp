@@ -1,4 +1,5 @@
 #include "render/WorldDraw.hpp"
+#include "HlGameBuild.hpp"
 #include "Hot.hpp"
 #include "HlBrushPlan.hpp"
 #include "HlDsp.hpp"
@@ -1139,7 +1140,7 @@ namespace hlrt
     }
 
 
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
     // Night vision's light (the game's EF_BRIGHTLIGHT round the player, which
     // the console has no light for on its walls): what is drawn has a grey
     // added to it -- highlight shading, the toon table by how lit it is --
@@ -1162,7 +1163,7 @@ namespace hlrt
 
     void WorldDraw::applyFog()
     {
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         nightMode_ = hudDraw.nightVision() ? NEA_TOON_HIGHLIGHT_SHADING : 0;
         if (nightMode_ != 0)
             nightVisionToon();

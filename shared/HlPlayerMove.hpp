@@ -24,6 +24,7 @@
 // code the console runs. Sine and cosine are not available here (the DS's
 // tables live in libnds), so the caller hands in the view's horizontal axes.
 
+#include "HlGameBuild.hpp"
 #include "HlDiag.hpp"
 #include "HlDsp.hpp"
 #include "HlFields.hpp"
@@ -132,10 +133,10 @@ namespace hldata
     /// there (Arsenal::haveOf).
     inline constexpr std::uint8_t kWeaponFirstOpFor = 15;
     /// How many weapons the tables of what each is (its models, its names)
-    /// have rows for: all of them, but in the Download Play child, which has
-    /// no Opposing Force to meet (its matches are Half-Life's), not
+    /// have rows for: all of them in Opposing Force's program; in the
+    /// others (HlGameBuild.hpp), which have no Opposing Force to meet, not
     /// Opposing Force's. Read a row past it as none.
-#ifdef HLDS_CHILD
+#if !HLDS_WITH(OPFOR)
     inline constexpr std::uint8_t kWeaponRows = kWeaponFirstOpFor;
 #else
     inline constexpr std::uint8_t kWeaponRows = kWeaponCount;
@@ -659,8 +660,8 @@ namespace hldata
             {kWeaponRpg, kWeaponGauss, kWeaponEgon, kWeaponHornetgun},
             {kWeaponGrenade, kWeaponSatchel, kWeaponTripmine, kWeaponSnark}};
         static const int kCounts[kWeaponCategories] = {1, 2, 3, 4, 4};
-#ifndef HLDS_CHILD
-        // (The child has no Opposing Force: kWeaponRows.)
+#if HLDS_WITH(OPFOR)
+        // (Only Opposing Force's program has its weapons: kWeaponRows.)
         static const std::uint8_t kOpFor[7][5] = {
             {kWeaponCrowbar, kWeaponPipeWrench, kWeaponKnife, kWeaponGrapple},
             {kWeaponGlock, kWeaponPython, kWeaponEagle},

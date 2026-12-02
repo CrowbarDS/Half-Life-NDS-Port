@@ -8,6 +8,7 @@
 // things themselves are the game's (ActorWorld::effects and ::shots, kept
 // by shared/HlMonsters.hpp); this only draws them.
 
+#include "HlGameBuild.hpp"
 #include <cstdint>
 
 #include "HlActors.hpp"
@@ -111,7 +112,7 @@ namespace hlrt
         /// Opposing Force's live wires in view (LogicKind::Wire): each
         /// segment a three-sided tube in its model's skin, drawn if `draw`.
         /// Returns the triangles. A DSi's only (TWL code; not the child's).
-#ifndef HLDS_CHILD
+#if HLDS_WITH(OPFOR)
         int wires(bool draw) const;
         /// Opposing Force's in flight (kShotFirstOpFor on): a shock roach's
         /// bolt, a spore. A DSi's only (TWL code).
