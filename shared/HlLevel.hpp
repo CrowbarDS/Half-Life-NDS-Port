@@ -1531,6 +1531,10 @@ namespace hldata
     /// monster_rosenberg): twice the health, and not to be provoked. (His
     /// voice is the converter's: in his map, the scientists' lines are his.)
     inline constexpr std::uint32_t kPersonRosenberg = 2;
+    /// ... and a zombie, there: Opposing Force's soldier (monster_zombie_
+    /// soldier) in his own model, a fifth more health than a zombie (his
+    /// 60, 60, 120 to its 50, 50, 100) and the same claws.
+    inline constexpr std::uint32_t kZombieSoldier = 2;
     /// A monster_generic, in bits 1..3 of the same word (from level version
     /// 48): how it is drawn (the map's rendermode and renderamt). 0 solid;
     /// 1..6 see-through, that many sevenths of it there; kActorLookHologram

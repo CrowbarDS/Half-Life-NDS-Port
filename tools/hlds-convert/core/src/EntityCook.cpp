@@ -73,6 +73,7 @@ namespace hlds
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
                 "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally", "monster_human_medic_ally",
                 "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
+                "monster_zombie_soldier", "monster_zombie_barney",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -425,9 +426,15 @@ namespace hlds
                 info = {true, ActorKind::Headcrab, "models/headcrab.mdl",
                         {"idle1", "run", "jump", "flinch", "dieback"}, "idle1"};
             }
-            else if (cls == "monster_zombie")
+            else if (cls == "monster_zombie" || cls == "monster_zombie_soldier" || cls == "monster_zombie_barney")
             {
-                info = {true, ActorKind::Zombie, "models/zombie.mdl",
+                // (Opposing Force's soldier and guard are zombies in their
+                // own models, which have a zombie's clips: the guard is one
+                // in all, the soldier a fifth tougher -- kZombieSoldier.)
+                info = {true, ActorKind::Zombie,
+                        cls == "monster_zombie_soldier"  ? "models/zombie_soldier.mdl"
+                        : cls == "monster_zombie_barney" ? "models/zombie_barney.mdl"
+                                                         : "models/zombie.mdl",
                         {"idle1", "walk", "attack1", "attack2", "flinchsmall", "diesimple"}, "idle1"};
             }
             else if (cls == "monster_barnacle")
@@ -860,7 +867,7 @@ namespace hlds
                 return static_cast<int>(ActorKind::Furniture);
             if (cls == "monster_headcrab")
                 return static_cast<int>(ActorKind::Headcrab);
-            if (cls == "monster_zombie")
+            if (cls == "monster_zombie" || cls == "monster_zombie_soldier" || cls == "monster_zombie_barney")
                 return static_cast<int>(ActorKind::Zombie);
             if (cls == "monster_barnacle")
                 return static_cast<int>(ActorKind::Barnacle);
@@ -4624,6 +4631,8 @@ namespace hlds
                     actor.body = static_cast<std::uint8_t>(head + torso * 8 + gun * 32);
                     actor.item |= static_cast<std::uint32_t>(weapons) & (kGruntGrenades | kGruntLauncher);
                 }
+                if (info.kind == ActorKind::Zombie && actorClass == "monster_zombie_soldier")
+                    actor.item |= kZombieSoldier;
                 // Their medic: hgrunt_medic.mdl's head (1 a step: the map's
                 // "head", -1 either) and what is in his hand (2 a step: his
                 // Desert Eagle, Glock, needle, nothing) -- the map's

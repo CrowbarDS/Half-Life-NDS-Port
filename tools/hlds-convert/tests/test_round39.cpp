@@ -822,7 +822,9 @@ namespace
             entity("\"classname\" \"monster_human_grunt_ally\"\n\"targetname\" \"shotman\"\n\"head\" \"6\"\n"
                    "\"weapons\" \"12\"\n\"origin\" \"60 -60 0\"\n") +
             entity("\"classname\" \"monster_cleansuit_scientist\"\n\"targetname\" \"clean\"\n\"body\" \"1\"\n"
-                   "\"origin\" \"0 0 0\"\n");
+                   "\"origin\" \"0 0 0\"\n") +
+            entity("\"classname\" \"monster_zombie_soldier\"\n\"targetname\" \"zsoldier\"\n\"origin\" \"100 0 0\"\n") +
+            entity("\"classname\" \"monster_zombie_barney\"\n\"targetname\" \"zbarney\"\n\"origin\" \"-100 0 0\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of Opposing Force's props cooks");
         if (!game->ok)
@@ -879,6 +881,16 @@ namespace
                   clean->model < g.view.modelRefCount &&
                   std::string(g.view.modelRefs[clean->model].name) == "cleansuit_scientist",
               "a scientist in his clean suit is a scientist, in his own model, his head the map's");
+        // The zombies of a soldier and a guard: zombies, in their own models;
+        // the soldier a fifth tougher, as he first thinks.
+        const ActorState *zsoldier = actor("zsoldier"), *zbarney = actor("zbarney");
+        check(zsoldier != nullptr && zbarney != nullptr &&
+                  zsoldier->kind == static_cast<std::uint8_t>(ActorKind::Zombie) &&
+                  zbarney->kind == static_cast<std::uint8_t>(ActorKind::Zombie) && (zsoldier->item & kZombieSoldier) &&
+                  !(zbarney->item & kZombieSoldier) &&
+                  std::string(g.view.modelRefs[zsoldier->model].name) == "zombie_soldier" &&
+                  std::string(g.view.modelRefs[zbarney->model].name) == "zombie_barney",
+              "a soldier's and a guard's zombies are zombies, in their own models");
         // The soldiers of the player's side: a SAW and grenades, his head by
         // his gun (a bandana); a shotgun and a launcher, the commander's head.
         const ActorState *sawman = actor("sawman"), *shotman = actor("shotman");
@@ -926,6 +938,14 @@ namespace
         }
         check(helmet.group == kHitHead && helmet.amount == 5 && blast.amount == 20,
               "... his helmet takes twenty of a bullet, whatever his head; his vest half of a blast to the belly");
+        // (Last: they think, and stir.)
+        if (zsoldier != nullptr && zbarney != nullptr)
+        {
+            g.player.origin[2] = fxFromInt(5000); // (out of their way)
+            for (int i = 0; i < 3; ++i)
+                monstersTick(g.logic, g.player, 33);
+            check(zsoldier->health * 5 == zbarney->health * 6, "... the soldier's with a fifth more health than the guard's");
+        }
     }
 
     /// Their medic: his head and his hand from the map; a soldier hurt to 20
