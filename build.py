@@ -50,9 +50,8 @@ ROOT = os.path.dirname(os.path.realpath(__file__))
 HERE = os.path.abspath('.')
 GAME = os.path.basename(HERE) if os.path.basename(os.path.dirname(HERE)) == 'roms' else 'hl'
 GAMES = {
-    # (Half-Life's: no HLDS_GAME yet -- it still offers every game on the card.)
-    'hl': {'id': None, 'rom': 'half-life-nds-port.nds', 'title': 'HALF-LIFE DS', 'code': 'WHLD',
-           'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net', 'shift', 'opfor', 'opforboss')},
+    'hl': {'id': 0, 'rom': 'half-life-nds-port.nds', 'title': 'HALF-LIFE DS', 'code': 'WHLD',
+           'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net')},
     'bshift': {'id': 1, 'rom': 'blue-shift-nds-port.nds', 'title': 'BLUE SHIFT DS', 'code': 'WHLB',
                'icon': 'LogoShift.bmp', 'families': ('boss', 'military', 'net', 'shift')},
     'gearbox': {'id': 2, 'rom': 'opposing-force-nds-port.nds', 'title': 'OPPOSING FORCE DS', 'code': 'WHLO',
@@ -412,6 +411,13 @@ arm7.generate_elf()
 nitrofs = NitroFS()
 for lib in families + [online]:
     nitrofs.add_arm9_dsl(lib)
+# (A family another game's -- or an older build's -- left there: ndstool takes
+# all it finds.)
+DSL_DIR = os.path.join('build', 'nitrofs', 'dsl')
+if os.path.isdir(DSL_DIR):
+    for name in os.listdir(DSL_DIR):
+        if name.endswith('.dsl') and name[:-4] not in THE_GAME['families'] + ('online',):
+            os.remove(os.path.join(DSL_DIR, name))
 # The program's overlays (above), read from here as each phase begins
 # (source/Overlay.arm.cpp) -- unless they are in the ROM's own table.
 if not OVL_ROM:

@@ -2186,18 +2186,18 @@ own colour: Blue Shift's blue, Opposing Force's green.
 Half-Life's program at the top of the tree, and Blue Shift's and Opposing
 Force's in `roms/bshift/` and `roms/gearbox/`: folders of links to the
 tree's sources, so that each has a build tree of its own, as `child/` has.
-`HLDS_GAMES="hl bshift gearbox" ./make.sh` builds all three, one after
-another, as `blue-shift-nds-port.nds` and `opposing-force-nds-port.nds`
-beside Half-Life's. Each is a program of its own (`HLDS_GAME`, its game's
+`./make.sh` builds all three, one after another (`HLDS_GAMES=bshift`, for
+example, builds one), as `blue-shift-nds-port.nds` and
+`opposing-force-nds-port.nds` beside Half-Life's. Each is a program of its own (`HLDS_GAME`, its game's
 number), with its own families built against it, its own title and game
 code (`WHLB`, `WHLO`). It plays its own game alone: no choosing, no CHANGE
 GAME. The converter can carry all three (CMake's `HLDS_BUNDLED_ROM`,
 `_BSHIFT`, `_GEARBOX`). It puts Half-Life's on every card, and an
 expansion's beside it only when that game's data is on the card. Opposing
 Force's is never put on a card for a DS. An expansion's ROM left on a card
-without its game's data is removed. Until the release build carries all
-three, Half-Life's is built without `HLDS_GAME` and still offers every game
-on the card.
+without its game's data is removed. CI builds each game's ROM in a job of
+its own, and the converter it makes carries all three. Half-Life's ROM no
+longer has the expansions' families.
 
 **Blue Shift's own entities** are a family of the game's (`shift`,
 `shared/HlShift.hpp`), loaded with every Blue Shift map (5 KB of a DS's

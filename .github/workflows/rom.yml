@@ -13,7 +13,109 @@ jobs:
       packages: write
     uses: ./.github/workflows/toolchain-image.yml
 
+  # One ROM a game (build.py), each game in a job of its own: Half-Life's
+  # with the Download Play child; Blue Shift's and Opposing Force's
+  # (roms/<game>/) without.
   rom:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - game: hl
+            dir: .
+            rom: half-life-nds-port.nds
+          - game: bshift
+            dir: roms/bshift
+            rom: blue-shift-nds-port.nds
+          - game: gearbox
+            dir: roms/gearbox
+            rom: opposing-force-nds-port.nds
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.image.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      HLDS_JOBS: 4
+      HLDS_GAMES: ${{ matrix.game }}
+      PYTHONPATH: ${{ github.workspace }}/architectds_nea_mod
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the version comes from the tags
+
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build the ROM
+        run: ./make.sh
+
+      - name: Check what the hot code and the library are made of
+        run: tools/arm9-report.sh --check "${{ matrix.dir }}/build/arm9/arm9.elf"
+
+      # (Its ROM, and Half-Life's the child it sends.)
+      - name: Gather the ROM
+        run: |
+          mkdir -p dist/rom
+          cp "${{ matrix.rom }}" dist/rom/
+          if [ "${{ matrix.game }}" = hl ]; then
+              mkdir -p dist/rom/child
+              cp child/out/hl-child-twl.nds dist/rom/child/
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rom-${{ matrix.game }}
+          if-no-files-found: error
+          path: dist/rom/
+
+      # The same ROM for whoever works on the port, built after the
+      # release's is taken: a development build (debug_start.txt and the
+      # readout: tools/emu/play.sh's EMU_START), and one with the frame-time
+      # readout besides (HLDS_PROFILE). Each is copied out as it is made --
+      # every variant writes the same files -- with its program's symbols,
+      # to read an address by.
+      - name: Build the development ROM
+        run: |
+          HLDS_DEV=1 ./make.sh
+          mkdir -p dist/dev
+          cp "${{ matrix.rom }}" "${{ matrix.dir }}/build/arm9/arm9.elf" dist/dev/
+          if [ "${{ matrix.game }}" = hl ]; then
+              mkdir -p dist/dev/child
+              cp child/out/hl-child-twl.nds dist/dev/child/
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dev-rom-${{ matrix.game }}
+          if-no-files-found: error
+          path: dist/dev/
+
+      - name: Build the profiling ROM
+        run: |
+          HLDS_DEV=1 HLDS_PROFILE=1 ./make.sh
+          mkdir -p dist/profile
+          cp "${{ matrix.rom }}" "${{ matrix.dir }}/build/arm9/arm9.elf" dist/profile/
+          if [ "${{ matrix.game }}" = hl ]; then
+              mkdir -p dist/profile/child
+              cp child/out/hl-child-twl.nds dist/profile/child/
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-rom-${{ matrix.game }}
+          if-no-files-found: error
+          path: dist/profile/
+
+  # The host suites: the converter and the console's shared code, on the
+  # computer -- no ROM needed.
+  host:
     needs: image
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -25,9 +127,6 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    env:
-      HLDS_JOBS: 4
-      PYTHONPATH: ${{ github.workspace }}/architectds_nea_mod
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,12 +135,6 @@ jobs:
       - name: Let git read the checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Build the ROMs
-        run: ./make.sh
-
-      - name: Check what the hot code and the library are made of
-        run: tools/arm9-report.sh --check
-
       - name: Build the host suites
         run: |
           cmake -S tools/hlds-convert -B build/convert -DHLDS_BUILD_GUI=OFF
@@ -49,44 +142,3 @@ jobs:
 
       - name: Run the host suites
         run: ctest --test-dir build/convert --output-on-failure
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rom
-          if-no-files-found: error
-          path: |
-            half-life-nds-port.nds
-            child/out/hl-child-twl.nds
-            build/hl/hl.dsl
-
-      # The same ROMs for whoever works on the port, built after the
-      # release's are taken: a development build (debug_start.txt and the
-      # readout: tools/emu/play.sh's EMU_START), and one with the frame-time
-      # readout besides (HLDS_PROFILE). Each is copied out as it is made --
-      # every variant writes the same files -- with its program's symbols,
-      # to read an address by.
-      - name: Build the development ROMs
-        run: |
-          HLDS_DEV=1 ./make.sh
-          mkdir -p dist/dev/child
-          cp half-life-nds-port.nds build/arm9/arm9.elf dist/dev/
-          cp child/out/hl-child-twl.nds dist/dev/child/
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rom-dev
-          if-no-files-found: error
-          path: dist/dev/
-
-      - name: Build the profiling ROMs
-        run: |
-          HLDS_DEV=1 HLDS_PROFILE=1 ./make.sh
-          mkdir -p dist/profile/child
-          cp half-life-nds-port.nds build/arm9/arm9.elf dist/profile/
-          cp child/out/hl-child-twl.nds dist/profile/child/
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rom-profile
-          if-no-files-found: error
-          path: dist/profile/

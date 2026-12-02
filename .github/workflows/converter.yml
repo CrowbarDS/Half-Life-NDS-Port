@@ -23,11 +23,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The console's program made in this run, built into the converter: a
-      # player needs only the converter, which puts it on the card.
+      # The console's programs made in this run (one a game), built into the
+      # converter: a player needs only the converter, which puts them on the
+      # card.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rom
+          pattern: rom-*
+          merge-multiple: true
           path: ${{ runner.temp }}/rom
 
       - name: Install what it needs
@@ -51,13 +53,13 @@ jobs:
 
       - name: Build the static command line
         run: |
-          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" \
             -DHLDS_BUILD_GUI=OFF -DHLDS_BUILD_TESTS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static
           cmake --build build/cli --target hlds-convert
 
       - name: Build the window and the tests
         run: |
-          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DCMAKE_PREFIX_PATH="$QT_DIR"
+          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" -DCMAKE_PREFIX_PATH="$QT_DIR"
           cmake --build build/convert
 
       - name: Test
@@ -136,11 +138,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The console's program made in this run, built into the converter: a
-      # player needs only the converter, which puts it on the card.
+      # The console's programs made in this run (one a game), built into the
+      # converter: a player needs only the converter, which puts them on the
+      # card.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rom
+          pattern: rom-*
+          merge-multiple: true
           path: ${{ runner.temp }}/rom
 
       - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
@@ -168,13 +172,13 @@ jobs:
 
       - name: Build the static command line
         run: |
-          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" \
             -DHLDS_BUILD_GUI=OFF -DHLDS_BUILD_TESTS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static
           cmake --build build/cli --target hlds-convert
 
       - name: Build the window and the tests
         run: |
-          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds"
+          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds"
           cmake --build build/convert
 
       - name: Test
@@ -225,11 +229,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The console's program made in this run, built into the converter: a
-      # player needs only the converter, which puts it on the card.
+      # The console's programs made in this run (one a game), built into the
+      # converter: a player needs only the converter, which puts them on the
+      # card.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rom
+          pattern: rom-*
+          merge-multiple: true
           path: ${{ runner.temp }}/rom
 
       # (MSYS2 no longer has a make for 32-bit: the 64-bit one runs the build
@@ -315,13 +321,13 @@ jobs:
 
       - name: Build the static command line
         run: |
-          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" \
             -DHLDS_BUILD_GUI=OFF -DHLDS_BUILD_TESTS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static
           cmake --build build/cli --target hlds-convert
 
       - name: Build the window and the tests
         run: |
-          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" \
             -DHLDS_QT5=ON -DCMAKE_PREFIX_PATH="$QT5_DIR"
           cmake --build build/convert
 
@@ -387,11 +393,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The console's program made in this run, built into the converter: a
-      # player needs only the converter, which puts it on the card.
+      # The console's programs made in this run (one a game), built into the
+      # converter: a player needs only the converter, which puts them on the
+      # card.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rom
+          pattern: rom-*
+          merge-multiple: true
           path: ${{ runner.temp }}/rom
 
       - name: Install Qt
@@ -410,7 +418,7 @@ jobs:
 
       - name: Build for both processors
         run: |
-          cmake -S tools/hlds-convert -B build/convert -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/convert -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" \
             -DCMAKE_PREFIX_PATH="$QT_DIR" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
           cmake --build build/convert -j4
 

@@ -58,8 +58,8 @@ python tools/uitext_check.py
 
 # THE GAMES, one ROM each (build.py: Half-Life's here, the others in
 # roms/<game>/), built one after another -- never two builds at once: the
-# memory. HLDS_GAMES="hl bshift gearbox" for all three.
-GAMES="${HLDS_GAMES:-hl}"
+# memory. HLDS_GAMES=hl (or bshift, gearbox) for one.
+GAMES="${HLDS_GAMES:-hl bshift gearbox}"
 ELFS=()
 for game in ${GAMES}; do
     case "${game}" in
