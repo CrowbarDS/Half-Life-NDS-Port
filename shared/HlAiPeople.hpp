@@ -1188,8 +1188,19 @@ namespace hldata
 
     namespace generic
     {
-        /// Spawnflag 4: not solid, and nothing hurts it.
-        inline bool takeDamage(AiCtx &c, AiDamage &) { return (c.me.flags & kActorSolid) != 0; }
+        /// Spawnflag 4: not solid, and nothing hurts it. (Nor Opposing Force's
+        /// loader, which a shot rings off: kGenericUnhurt.)
+        inline bool takeDamage(AiCtx &c, AiDamage &)
+        {
+#ifndef HLDS_CHILD
+            if (c.me.item & kGenericUnhurt)
+            {
+                detail::aiSay(c, aiRandomLong(c.a, 0, 1) ? CommonSound::Ricochet1 : CommonSound::Ricochet2);
+                return false;
+            }
+#endif
+            return (c.me.flags & kActorSolid) != 0;
+        }
 
 
         inline const AiKind &kind()

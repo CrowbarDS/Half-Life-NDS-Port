@@ -824,7 +824,11 @@ namespace
             entity("\"classname\" \"monster_cleansuit_scientist\"\n\"targetname\" \"clean\"\n\"body\" \"1\"\n"
                    "\"origin\" \"0 0 0\"\n") +
             entity("\"classname\" \"monster_zombie_soldier\"\n\"targetname\" \"zsoldier\"\n\"origin\" \"100 0 0\"\n") +
-            entity("\"classname\" \"monster_zombie_barney\"\n\"targetname\" \"zbarney\"\n\"origin\" \"-100 0 0\"\n");
+            entity("\"classname\" \"monster_zombie_barney\"\n\"targetname\" \"zbarney\"\n\"origin\" \"-100 0 0\"\n") +
+            entity("\"classname\" \"monster_op4loader\"\n\"targetname\" \"loader\"\n\"angle\" \"90\"\n"
+                   "\"origin\" \"0 100 0\"\n") +
+            entity("\"classname\" \"monster_generic\"\n\"targetname\" \"recruit\"\n\"model\" \"models/loader.mdl\"\n"
+                   "\"spawnflags\" \"256\"\n\"origin\" \"0 -100 0\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of Opposing Force's props cooks");
         if (!game->ok)
@@ -938,6 +942,18 @@ namespace
         }
         check(helmet.group == kHitHead && helmet.amount == 5 && blast.amount == 20,
               "... his helmet takes twenty of a bullet, whatever his head; his vest half of a blast to the belly");
+        // The loader: a generic in its own model, solid, that nothing hurts.
+        const ActorState *loaderState = actor("loader");
+        check(loaderState != nullptr && loaderState->kind == static_cast<std::uint8_t>(ActorKind::Generic) &&
+                  (loaderState->item & kGenericUnhurt) && (loaderState->flags & kActorSolid) &&
+                  std::string(g.view.modelRefs[loaderState->model].name) == "loader",
+              "the loader is a generic in its own model, solid, that nothing hurts");
+        // A monster_generic of the map's with spawnflag 256 (ofboot1's
+        // recruit, c0a0d's): not that mark.
+        const ActorState *recruit = actor("recruit");
+        check(recruit != nullptr && recruit->kind == static_cast<std::uint8_t>(ActorKind::Generic) &&
+                  !(recruit->item & kGenericUnhurt),
+              "... a monster_generic with spawnflag 256 is not");
         // (Last: they think, and stir.)
         if (zsoldier != nullptr && zbarney != nullptr)
         {
@@ -945,6 +961,19 @@ namespace
             for (int i = 0; i < 3; ++i)
                 monstersTick(g.logic, g.player, 33);
             check(zsoldier->health * 5 == zbarney->health * 6, "... the soldier's with a fifth more health than the guard's");
+        }
+        if (loaderState != nullptr)
+        {
+            const int loaderIndex = static_cast<int>(loaderState - g.actors.states);
+            const int before = loaderState->health;
+            monsterHurt(g.logic, loaderIndex, 500, false);
+            check(loaderState->health == before && loaderState->ai < kAiDying, "... a blow that would kill anything leaves it be");
+        }
+        if (recruit != nullptr)
+        {
+            const int before = recruit->health;
+            monsterHurt(g.logic, static_cast<int>(recruit - g.actors.states), 5, false);
+            check(recruit->health < before, "... the other generic is hurt");
         }
     }
 

@@ -52,7 +52,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 91;
+    inline constexpr std::uint16_t kLevelVersion = 92;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -149,8 +149,10 @@ namespace hldata
     /// more (their medic's: CommonSound::EagleReload on), likewise. 89: ten
     /// more (the pipe wrench's: CommonSound::WrenchMiss1 on), likewise. 90:
     /// seven more (the knife's: CommonSound::KnifeSwing1 on), likewise. 91:
-    /// two more (the Desert Eagle's sight: CommonSound::EagleSight on).)
-    inline constexpr std::uint16_t kLevelMinReader = 91;
+    /// two more (the Desert Eagle's sight: CommonSound::EagleSight on). 92:
+    /// a monster_generic's low item bit says nothing hurts it
+    /// (kGenericUnhurt), which a map cooked before sets from spawnflag 256.)
+    inline constexpr std::uint16_t kLevelMinReader = 92;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -2003,6 +2005,12 @@ namespace hldata
     };
     inline constexpr int kActorSkinShift = 8;
     inline constexpr int kActorSquadShift = 16;
+    /// A monster_generic nothing hurts, which a shot rings off (Opposing
+    /// Force's loader, monster_op4loader): in the low bit, one of the
+    /// people's (kPersonPreDisaster), which a generic, who follows no one,
+    /// never has (from level version 92 a map's spawnflag 256 no longer sets
+    /// it on one).
+    inline constexpr std::uint32_t kGenericUnhurt = 1;
     /// A roach's in the same top 16 bits (from level version 68): the
     /// light style that changes -- switched (32 on), and from version 69
     /// one that flickers by itself (1 to 12) too -- that lights its floor

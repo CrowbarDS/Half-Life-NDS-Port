@@ -73,7 +73,7 @@ namespace hlds
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
                 "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally", "monster_human_medic_ally",
                 "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
-                "monster_zombie_soldier", "monster_zombie_barney",
+                "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -790,6 +790,15 @@ namespace hlds
                         info.firstSequence = true;
                     }
                 }
+            }
+            else if (cls == "monster_op4loader")
+            {
+                // Opposing Force's loader: a monster_generic in its own
+                // model that scripts walk about -- its idle, its walk (with
+                // its steps), its turn; the rest its scripts' -- and that
+                // nothing hurts (kGenericUnhurt).
+                info = {true, ActorKind::Generic, "models/loader.mdl", {"idle", "boxwalk", "45_left"}, "idle"};
+                info.firstSequence = true;
             }
             else if ((cls == "monster_generic" || cls == "monster_furniture" || cls == "cycler") &&
                      !entity.value("model").empty())
@@ -4579,7 +4588,7 @@ namespace hlds
                 if (info.kind == ActorKind::Slave && (spawnflags & 64))
                     actor.flags |= kActorCeiling; // (HlAiMonsters.hpp: slave::kActorWaitProvoked)
                 // One of the people before the disaster: will not follow.
-                if (spawnflags & 256)
+                if ((spawnflags & 256) && info.kind != ActorKind::Generic)
                     actor.item |= kPersonPreDisaster;
                 // Blue Shift's Rosenberg: a scientist with a voice of his own.
                 if (lowered(entity.className()) == "monster_rosenberg")
@@ -4633,6 +4642,8 @@ namespace hlds
                 }
                 if (info.kind == ActorKind::Zombie && actorClass == "monster_zombie_soldier")
                     actor.item |= kZombieSoldier;
+                if (actorClass == "monster_op4loader")
+                    actor.item |= kGenericUnhurt;
                 // Their medic: hgrunt_medic.mdl's head (1 a step: the map's
                 // "head", -1 either) and what is in his hand (2 a step: his
                 // Desert Eagle, Glock, needle, nothing) -- the map's
