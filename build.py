@@ -30,12 +30,42 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
+# (realpath: from roms/<game>/, through its link, the tree's own tools.)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), 'tools'))
 import blocksds_pin
 # (Only the pinned BlocksDS: tools/blocksds_pin.py. Before architectds reads it.)
 blocksds_pin.check(os.environ.get('BLOCKSDS', '/opt/blocksds/core'))
 
 from architectds import *
+
+# ONE ROM A GAME: Half-Life's is built here; Blue Shift's and Opposing
+# Force's in roms/bshift/ and roms/gearbox/ -- folders of links to this one's
+# sources, so that each has its own build tree (architectds writes build/
+# where it is run, as child/ does). Which game is the folder's name. Each
+# program has its own families, built against it, and plays its own game
+# (shared/HlGame.hpp) -- HLDS_GAME, the game's GameId, in the program, its
+# families and its online library alike: what they share is the same only if
+# it is compiled the same.
+ROOT = os.path.dirname(os.path.realpath(__file__))
+HERE = os.path.abspath('.')
+GAME = os.path.basename(HERE) if os.path.basename(os.path.dirname(HERE)) == 'roms' else 'hl'
+GAMES = {
+    # (Half-Life's: no HLDS_GAME yet -- it still offers every game on the card.)
+    'hl': {'id': None, 'rom': 'half-life-nds-port.nds', 'title': 'HALF-LIFE DS', 'code': 'WHLD',
+           'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net', 'shift', 'opfor', 'opforboss')},
+    'bshift': {'id': 1, 'rom': 'blue-shift-nds-port.nds', 'title': 'BLUE SHIFT DS', 'code': 'WHLB',
+               'icon': 'LogoShift.bmp', 'families': ('boss', 'military', 'net', 'shift')},
+    'gearbox': {'id': 2, 'rom': 'opposing-force-nds-port.nds', 'title': 'OPPOSING FORCE DS', 'code': 'WHLO',
+                'icon': 'LogoOpFor.bmp', 'families': ('boss', 'military', 'net', 'opfor', 'opforboss')},
+}
+if GAME not in GAMES:
+    raise SystemExit('build.py: no game %r (roms/<game>: %s)' % (GAME, ', '.join(GAMES)))
+THE_GAME = GAMES[GAME]
+GAME_DEFINES = ['HLDS_GAME=%d' % THE_GAME['id']] if THE_GAME['id'] is not None else []
+# (Its own picture, once someone has drawn it: Half-Life's until then.)
+GAME_ICON = os.path.join(ROOT, THE_GAME['icon'])
+if not os.path.isfile(GAME_ICON):
+    GAME_ICON = os.path.join(ROOT, 'Logo.bmp')
 
 # HLDS_PROFILE=1 ./make.sh builds the frame-time readout in (see below).
 profile = ['HLDS_PROFILE=1'] if os.environ.get('HLDS_PROFILE') else []
@@ -208,7 +238,7 @@ arm9 = Arm9Binary(
     # its entry points is an empty inline (DebugLog.hpp), so the shipped
     # build carries none of it.
     # HL_FAMILIES_APART, HL_NET_APART: the families (below) are not linked in.
-    defines=['HL_HW_MATH', 'HL_STATIC_GAME', 'HL_FAMILIES_APART', 'HL_NET_APART'] + profile + guard,
+    defines=['HL_HW_MATH', 'HL_STATIC_GAME', 'HL_FAMILIES_APART', 'HL_NET_APART'] + GAME_DEFINES + profile + guard,
     # The wireless is the dswifi fork that also does DS Download Play
     # (github.com/Warioware64/dswifi, installed as "dswifi_dl" beside the
     # stock one). Its headers have the stock names (dswifi9.h), so
@@ -294,7 +324,7 @@ arm9.generate_elf()
 # loader would keep for nothing dropped, the program's ID stamped in.
 FAMILY_WRAPS = ['malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign'] + HW_MATH_WRAPS
 families = []
-for family in ('boss', 'military', 'net', 'shift', 'opfor', 'opforboss'):
+for family in THE_GAME['families']:
     lib = Arm9DynamicLibrary(
         name=family,
         main_binary=arm9,
@@ -306,7 +336,7 @@ for family in ('boss', 'military', 'net', 'shift', 'opfor', 'opforboss'):
         # program's own, all of them: the core's code it shares is the same
         # only if it is compiled the same.)
         defines=['__NDS__', '__BLOCKSDS__', 'ARM9', 'HL_HW_MATH', 'HL_STATIC_GAME', 'HL_FAMILIES_APART',
-                 'HL_NET_APART', 'HL_FAMILY_' + family.upper()] + profile + guard,
+                 'HL_NET_APART', 'HL_FAMILY_' + family.upper()] + GAME_DEFINES + profile + guard,
         # (Only their headers: a family links nothing of its own.)
         libdirs=[
             '${BLOCKSDS}/libs/libnds',
@@ -340,7 +370,7 @@ online = Arm9DynamicLibrary(
     sourcedirs=['dll/online'],
     includedirs=['source', 'shared', 'thirdparty', OVL_DIR],
     defines=['__NDS__', '__BLOCKSDS__', 'ARM9', 'HL_HW_MATH', 'HL_STATIC_GAME', 'HL_FAMILIES_APART',
-             'HL_NET_APART'] + profile + guard,
+             'HL_NET_APART'] + GAME_DEFINES + profile + guard,
     libs=['dswifi_dl9_lwip'],
     libdirs=[
         '${BLOCKSDS}/libs/libnds',
@@ -392,8 +422,9 @@ elif os.path.isfile(os.path.join('build', 'nitrofs', 'ovl', 'arm9.ovl')):
 # The program the host sends consoles without the game by Download Play
 # (child/build.py: built after this one, whose ARM7 program it uses -- so it
 # is here from make.sh's second pass of this file on).
+# (Half-Life's alone.)
 CHILD_ROM = os.path.join('child', 'out', 'hl-child-twl.nds')
-if os.path.isfile(CHILD_ROM):
+if GAME == 'hl' and os.path.isfile(CHILD_ROM):
     nitrofs.add_file(CHILD_ROM, 'dlplay/child.nds')
     # ... and the families built for it, sent to a demo's console that needs
     # one (source/net/NetGame.cpp: a family's stream).
@@ -405,9 +436,10 @@ nitrofs.generate_image()
 
 nds = NdsRom(
     binaries=[arm9, arm7] + families + [online, nitrofs],
-    nds_path='half-life-nds-port.nds',
-    game_icon="Logo.bmp",
-    game_title='HALF-LIFE DS',
+    # (Each at the top of the tree, beside the others.)
+    nds_path=os.path.join(ROOT, THE_GAME['rom']),
+    game_icon=GAME_ICON,
+    game_title=THE_GAME['title'],
     game_subtitle='Ported by CrowbarDS',
     game_author='github.com/CrowbarDS',
     # 2 = NDS + DSi hybrid: one ROM that runs on a DS and, booted in DSi mode,
@@ -416,7 +448,8 @@ nds = NdsRom(
     # The game code's W and the ROM version 0x57 ('W'): TWiLight Menu++ takes
     # a homebrew so marked as able to draw for a 3DS's wide screen, offers
     # 16:10 for it, and swaps the wide TwlBg in (settings: Screen).
-    game_info=('WHLD', '00', 'HOMEBREW', 0x57),
+    # (Each game its own code, W kept: WHLD, WHLB, WHLO.)
+    game_info=(THE_GAME['code'], '00', 'HOMEBREW', 0x57),
     # (The overlays as the ROM's own ARM9 overlay table: not HLDS_OVL_PACK.)
     arm9_overlay_table=OVL_TABLE if OVL_ROM else None,
     overlay_dir=OVL_FILES_DIR if OVL_ROM else None,

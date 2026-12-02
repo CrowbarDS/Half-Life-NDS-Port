@@ -56,45 +56,68 @@ BUILD_ID="$(python tools/buildid.py)"
 python tools/uitext.py
 python tools/uitext_check.py
 
-python build.py "$@"
-# The Download Play child (child/build.py): the same code built again for a
-# console that has no card. After the parent, whose ARM7 program it uses.
-(cd child && python build.py "$@")
-python tools/child_size.py
-# ... made into what can be sent: DSi mode where the console allows it, a plain
-# DS program where it does not (tools/dlp_twl_child.py).
-PATH="${WONDERFUL_TOOLCHAIN}/toolchain/gcc-arm-none-eabi/bin:${PATH}" python tools/dlp_twl_child.py child/out/hl-child.nds child/out/hl-child-twl.nds
-# ... and the parent again, now carrying the child to send (dlplay/child.nds).
-python build.py "$@"
-# Its ARM9 image without the overlays (tools/ovl.py): ndstool left them out.
-# And the ROM's own overlay table and files are the program's (HLDS_OVL_PACK:
-# there is none, the overlays being packed in NitroFS).
-if [ -f half-life-nds-port.nds ]; then
-    python tools/ovl.py romcheck --rom half-life-nds-port.nds --elf build/arm9/arm9.elf \
-        --manifest build/ld/overlays.json --mode "$([ -n "${HLDS_OVL_PACK:-}" ] && echo pack || echo rom)"
-fi
-# The ELFs of every build, by its name, for looking up a crash screen's
-# addresses afterwards (arm-none-eabi-addr2line -e build/elf/<name>/arm9.elf);
-# the last twelve kept. With the families' (build/<family>/<family>.elf): an
-# address in one is its ELF's at the offset from where it was loaded.
-if [ -f build/arm9/arm9.elf ]; then
-    mkdir -p "build/elf/${BUILD_ID}"
-    cp build/arm9/arm9.elf "build/elf/${BUILD_ID}/"
-    for family in boss military net; do
-        if [ -f "build/${family}/${family}.elf" ]; then
-            cp "build/${family}/${family}.elf" "build/elf/${BUILD_ID}/"
-        fi
-    done
-    ls -1t build/elf | tail -n +13 | while read -r old; do
-        rm -rf "build/elf/${old:?}"
-    done
-fi
-# What the fast memories hold and who still calls the library's arithmetic,
-# in a line (tools/arm9-report.sh for all of it).
-if [ -f build/arm9/arm9.elf ]; then
-    tools/arm9-report.sh --summary || true
-fi
-# The ARM7 program loaded where it runs, every section (tools/arm7_ld.py).
-python tools/arm7_ld.py check build/arm7/arm7.elf
+# THE GAMES, one ROM each (build.py: Half-Life's here, the others in
+# roms/<game>/), built one after another -- never two builds at once: the
+# memory. HLDS_GAMES="hl bshift gearbox" for all three.
+GAMES="${HLDS_GAMES:-hl}"
+ELFS=()
+for game in ${GAMES}; do
+    case "${game}" in
+        hl) dir=.; rom=half-life-nds-port.nds ;;
+        bshift) dir=roms/bshift; rom=blue-shift-nds-port.nds ;;
+        gearbox) dir=roms/gearbox; rom=opposing-force-nds-port.nds ;;
+        *) echo "ERROR: no game '${game}' (HLDS_GAMES: hl bshift gearbox)" >&2; exit 1 ;;
+    esac
+    (cd "${dir}" && python build.py "$@")
+    if [ "${game}" = hl ]; then
+        # The Download Play child (child/build.py): the same code built again
+        # for a console that has no card -- Half-Life's alone. After the
+        # parent, whose ARM7 program it uses.
+        (cd child && python build.py "$@")
+        python tools/child_size.py
+        # ... made into what can be sent: DSi mode where the console allows
+        # it, a plain DS program where it does not (tools/dlp_twl_child.py).
+        PATH="${WONDERFUL_TOOLCHAIN}/toolchain/gcc-arm-none-eabi/bin:${PATH}" python tools/dlp_twl_child.py child/out/hl-child.nds child/out/hl-child-twl.nds
+        # ... and the parent again, now carrying the child to send (dlplay/child.nds).
+        python build.py "$@"
+    fi
+    elf="${dir}/build/arm9/arm9.elf"
+    # Its ARM9 image without the overlays (tools/ovl.py): ndstool left them
+    # out. And the ROM's own overlay table and files are the program's
+    # (HLDS_OVL_PACK: there is none, the overlays being packed in NitroFS).
+    if [ -f "${rom}" ]; then
+        python tools/ovl.py romcheck --rom "${rom}" --elf "${elf}" \
+            --manifest "${dir}/build/ld/overlays.json" --mode "$([ -n "${HLDS_OVL_PACK:-}" ] && echo pack || echo rom)"
+    fi
+    # The ELFs of every build, by its name, for looking up a crash screen's
+    # addresses afterwards (arm-none-eabi-addr2line -e build/elf/<name>/arm9.elf;
+    # roms/<game>/build/elf/... for the other games); the last twelve kept.
+    # With the families' (build/<family>/<family>.elf): an address in one is
+    # its ELF's at the offset from where it was loaded.
+    if [ -f "${elf}" ]; then
+        ELFS+=("${elf}")
+        archive="${dir}/build/elf"
+        mkdir -p "${archive}/${BUILD_ID}"
+        cp "${elf}" "${archive}/${BUILD_ID}/"
+        for family in boss military net shift opfor opforboss; do
+            if [ -f "${dir}/build/${family}/${family}.elf" ]; then
+                cp "${dir}/build/${family}/${family}.elf" "${archive}/${BUILD_ID}/"
+            fi
+        done
+        ls -1t "${archive}" | tail -n +13 | while read -r old; do
+            rm -rf "${archive:?}/${old:?}"
+        done
+        # What the fast memories hold and who still calls the library's
+        # arithmetic, in a line (tools/arm9-report.sh for all of it).
+        tools/arm9-report.sh --summary "${elf}" || true
+    fi
+    # The ARM7 program loaded where it runs, every section (tools/arm7_ld.py).
+    python tools/arm7_ld.py check "${dir}/build/arm7/arm7.elf"
+done
 # No interrupt handler may reach the divider or the square-root unit (AGENTS.md).
-python tools/irq-divider.py build/arm9/arm9.elf child/build/arm9/arm9.elf
+if [ -f child/build/arm9/arm9.elf ]; then
+    ELFS+=(child/build/arm9/arm9.elf)
+fi
+if [ "${#ELFS[@]}" -gt 0 ]; then
+    python tools/irq-divider.py "${ELFS[@]}"
+fi

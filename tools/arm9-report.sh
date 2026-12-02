@@ -46,7 +46,7 @@ FAMILIES="boss military net shift opfor opforboss"
 # (KIND=dsl). (-r: in a family a branch to the program is a relocation, not
 # an address.)
 report() {
-"$BIN/arm-none-eabi-objdump" -dr -C "$3" | MODE="$1" KIND="$2" ROOT="$ROOT" python3 -c '
+"$BIN/arm-none-eabi-objdump" -dr -C "$3" | MODE="$1" KIND="$2" GAME="$GAME" ROOT="$ROOT" python3 -c '
 import os, re, subprocess, sys
 
 mode = os.environ["MODE"]
@@ -253,7 +253,9 @@ failed = []
 # there. (Code and static data only: room.sh measures the rest.) Only a
 # release is held to it (its hlReleaseBuild, source/Guard.arm.cpp): a build
 # that profiles, measures or debugs is bigger by what it does.
-if kind_of_elf == "main" and "__end__" in marks:
+if kind_of_elf == "main" and os.environ["GAME"] == "gearbox":
+    summary += "; no map heap margin (a DSi'"'"'s program only)"
+elif kind_of_elf == "main" and "__end__" in marks:
     room = open(os.path.join(os.environ["ROOT"], "shared", "HlDsRoom.hpp")).read()
     heap = re.search(r"kDsMapHeap = (\d+) - (\d+) \* 1024;", room)
     end = re.search(r"kDsMapHeapProgramEnd = (0x[0-9a-fA-F]+);", room)
@@ -383,9 +385,14 @@ if failed:
 ' "$3" "$BIN"
 }
 
-# (The child is told by where it was built.)
+# (The child is told by where it was built; and the game, by its folder:
+# roms/<game>/build/..., or Half-Life's at the top -- build.py.)
 KIND=main
-case "$(realpath "$ELF")" in */child/build/*) KIND=child ;; esac
+GAME=hl
+case "$(realpath "$ELF")" in
+    */child/build/*) KIND=child ;;
+    */roms/*/build/*) GAME="$(realpath "$ELF")"; GAME="${GAME%/build/*}"; GAME="${GAME##*/}" ;;
+esac
 
 status=0
 report "$MODE" "$KIND" "$ELF" || status=$?

@@ -2182,6 +2182,18 @@ expansion has no matches between consoles, no demos and no achievements
 (Half-Life: Legacy's are Half-Life's), and its display and menus are in its
 own colour: Blue Shift's blue, Opposing Force's green.
 
+**One ROM a game** (being made, December 2026). `build.py` builds
+Half-Life's program at the top of the tree, and Blue Shift's and Opposing
+Force's in `roms/bshift/` and `roms/gearbox/`: folders of links to the
+tree's sources, so that each has a build tree of its own, as `child/` has.
+`HLDS_GAMES="hl bshift gearbox" ./make.sh` builds all three, one after
+another, as `blue-shift-nds-port.nds` and `opposing-force-nds-port.nds`
+beside Half-Life's. Each is a program of its own (`HLDS_GAME`, its game's
+number), with its own families built against it, its own title and game
+code (`WHLB`, `WHLO`). It plays its own game alone: no choosing, no CHANGE
+GAME. Until the installer carries all three, Half-Life's is built without
+`HLDS_GAME` and still offers every game on the card.
+
 **Blue Shift's own entities** are a family of the game's (`shift`,
 `shared/HlShift.hpp`), loaded with every Blue Shift map (5 KB of a DS's
 heap, counted in its maps' DS cost):

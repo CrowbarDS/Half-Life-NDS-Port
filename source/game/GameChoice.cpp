@@ -21,7 +21,15 @@ namespace hlrt::choice
 {
     static HL_OVL_CODE(front) void pickStartBody()
     {
-        const std::uint8_t games = global.scanGames();
+        std::uint8_t games = global.scanGames();
+#ifdef HLDS_GAME
+        // (A program of one game -- build.py, roms/<game> -- plays it alone:
+        // no other offered, no choosing.)
+        games &= static_cast<std::uint8_t>(1u << HLDS_GAME);
+        menu.setGames(games);
+        hldata::activeGame = static_cast<hldata::GameId>(HLDS_GAME);
+        return;
+#endif
         menu.setGames(games);
         // (The one played last, if it is there.)
         int first = settings.lastGame;
