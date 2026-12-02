@@ -190,14 +190,14 @@ namespace
                 continue;
             hldata::CommonStemsHeader header{};
             const int count = static_cast<int>(hldata::CommonSound::Count);
-            stems = member.method == kNpacStored && member.data.size() == sizeof(header) + std::size_t(count) * 32;
+            stems = member.method == kNpacStored && member.data.size() == sizeof(header) + std::size_t(count) * hldata::kCommonStemBytes;
             if (stems)
                 std::memcpy(&header, member.data.data(), sizeof(header));
             stems = stems && std::memcmp(header.magic, hldata::kCommonStemsMagic, 4) == 0 && header.count == count &&
                     header.recordBytes == hldata::kCommonStemBytes;
             for (int c = 0; stems && c < count; ++c)
             {
-                const char *stem = reinterpret_cast<const char *>(member.data.data() + sizeof(header) + std::size_t(c) * 32);
+                const char *stem = reinterpret_cast<const char *>(member.data.data() + sizeof(header) + std::size_t(c) * hldata::kCommonStemBytes);
                 char made[48], cooked[48];
                 hldata::soundCardNameOfStem(stem, 11, c % 2 == 0, made);
                 hldata::soundCardName(hldata::commonSoundPath(static_cast<hldata::CommonSound>(c)), 11, c % 2 == 0, cooked);

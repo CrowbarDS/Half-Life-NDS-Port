@@ -307,7 +307,7 @@ namespace hlrt
         bool stemOf(int index, char *stem);
         void stemsOpen();
         void stemsClose();
-        static constexpr int kStemWindow = 10;
+        static constexpr int kStemWindow = 8; ///< (of 40 bytes: the 320 of ten of 32 before)
         std::FILE *stemsFile_ = nullptr;
         int stemsFirst_ = -1;
         int stemsHave_ = 0;

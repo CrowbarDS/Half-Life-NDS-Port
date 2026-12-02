@@ -834,8 +834,10 @@ namespace hldata
     /// compressed: one record is read at a time.
     inline constexpr char kCommonStemsFile[] = "snd/commons.hcs";
     inline constexpr char kCommonStemsMagic[4] = {'H', 'C', 'S', 'N'};
-    inline constexpr std::uint16_t kCommonStemsVersion = 1;
-    inline constexpr std::uint16_t kCommonStemBytes = 32;
+    /// (Version 2: records of 40 -- Opposing Force's shock trooper's pains,
+    /// "shocktrooper/shock_trooper_pain1", are 32 before their end.)
+    inline constexpr std::uint16_t kCommonStemsVersion = 2;
+    inline constexpr std::uint16_t kCommonStemBytes = 40;
     struct CommonStemsHeader
     {
         char magic[4];
