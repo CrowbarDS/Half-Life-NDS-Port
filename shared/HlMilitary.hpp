@@ -1552,7 +1552,12 @@ namespace hldata
             aiFamilySchedules[kFamilyMilitary] = on ? kSchedules : nullptr;
             aiFamilyScheduleCount[kFamilyMilitary] =
                 on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
-            familyHooks.repelTick = on ? &detail::repelTick : nullptr;
+            // (Opposing Force's family has the rope too: each lets go of it
+            // only if it is still its own.)
+            if (on)
+                familyHooks.repelTick = &detail::repelTick;
+            else if (familyHooks.repelTick == &detail::repelTick)
+                familyHooks.repelTick = nullptr;
         }
     } // namespace military
 } // namespace hldata

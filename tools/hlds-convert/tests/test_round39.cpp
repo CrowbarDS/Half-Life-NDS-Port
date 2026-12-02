@@ -1225,6 +1225,64 @@ namespace
             weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
         check(ars.of[kOfEagleClip] == 6 && g.player.inv.ammo357 == 0, "... empty, it takes what .357 rounds there are");
     }
+
+    /// A soldier of the player's side who comes down a rope when told
+    /// (monster_grunt_ally_repel): kept, not there until then; told, he
+    /// comes down -- with Opposing Force's family alone to give him his
+    /// rope, the soldiers' not there.
+    void testOpForRepel(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its rope was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.maxs[2] = 256;
+        room.extraEntities = entity("\"classname\" \"monster_grunt_ally_repel\"\n\"targetname\" \"rope\"\n"
+                                    "\"weapons\" \"1\"\n\"origin\" \"0 0 200\"\n\"angle\" \"90\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the soldier's rope cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int rope = -1;
+        for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+        {
+            if (g.view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Repel))
+                rope = static_cast<int>(i);
+        }
+        check(rope >= 0, "his rope is a record");
+        if (rope < 0)
+            return;
+        const int k = static_cast<int>(g.view.logic[rope].extra[0]);
+        check(k < g.actors.count && !g.actors.states[k].active &&
+                  g.actors.records[k].kind == static_cast<std::uint8_t>(ActorKind::GruntAlly),
+              "... and his place is kept for him, empty: one of the player's side");
+        military::familyRegister(false);
+        opfor::familyRegister(false);
+        opfor::familyRegister(true);
+        const bool own = familyHooks.repelTick != nullptr;
+        g.player.origin[0] = fxFromInt(100);
+        g.player.origin[1] = fxFromInt(100);
+        g.player.origin[2] = fxFromInt(1036);
+        logicUse(g.logic, g.player, rope, -1, kUseToggle);
+        bool roping = false;
+        fx highest = 0;
+        for (int t = 0; t < 30 * 4; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            roping = roping || (g.actors.ai != nullptr && (g.actors.ai->held[k] & kHeldRope));
+            highest = std::max(highest, g.actors.states[k].pos[2]);
+        }
+        const ActorState &ally = g.actors.states[k];
+        check(own && ally.active && roping && highest > fxFromInt(100) && ally.pos[2] < fxFromInt(8),
+              "told, he comes down his rope to the floor -- the soldiers' family not there");
+        military::familyRegister(true);
+    }
 } // namespace
 
 int main()
@@ -1247,6 +1305,7 @@ int main()
         testOpForWrench(valve);
         testOpForKnife(valve);
         testOpForEagle(valve);
+        testOpForRepel(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

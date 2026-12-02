@@ -72,6 +72,7 @@ namespace hlds
                 "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
                 "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally", "monster_human_medic_ally",
+                "monster_grunt_ally_repel", "monster_medic_ally_repel",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -375,9 +376,16 @@ namespace hlds
             }
             // A soldier who comes down a rope when told (CHGruntRepel): a
             // soldier, with his rope's clips (below), not there until then.
-            const bool repel = cls == "monster_grunt_repel";
-            if (repel)
+            // (Opposing Force's soldiers of the player's side, and their
+            // medic, the same: CHGruntAllyRepel, CMedicAllyRepel.)
+            const bool repel =
+                cls == "monster_grunt_repel" || cls == "monster_grunt_ally_repel" || cls == "monster_medic_ally_repel";
+            if (cls == "monster_grunt_repel")
                 cls = "monster_human_grunt";
+            else if (cls == "monster_grunt_ally_repel")
+                cls = "monster_human_grunt_ally";
+            else if (cls == "monster_medic_ally_repel")
+                cls = "monster_human_medic_ally";
             // The game's other name for the alien slave (islave.cpp links
             // both to CISlave).
             if (cls == "monster_vortigaunt")
@@ -656,6 +664,8 @@ namespace hlds
                     clips.push_back("throwgrenade");
                 if (weapons & 4)
                     clips.push_back("launchgrenade");
+                if (repel)
+                    clips.insert(clips.end(), {"repel_repel", "repel_shoot", "repel_land"});
                 info = {true, ActorKind::GruntAlly, "models/hgrunt_opfor.mdl", clips, "idle1"};
             }
             else if (cls == "monster_human_medic_ally")
@@ -669,6 +679,8 @@ namespace hlds
                          "barnacled4", "standing_mp5", "crouching_mp5", "reload_mp5", "pull_needle", "store_needle",
                          "give_shot"},
                         "idle1"};
+                if (repel)
+                    info.clips.insert(info.clips.end(), {"repel_repel", "repel_shoot", "repel_land"});
             }
             else if (cls == "monster_gman")
             {
@@ -2432,7 +2444,7 @@ namespace hlds
                 for (int a = 0; a < 3; ++a)
                     record.move[a] = fxFromDouble(origin[a]);
             }
-            else if (cls == "monster_grunt_repel")
+            else if (cls == "monster_grunt_repel" || cls == "monster_grunt_ally_repel" || cls == "monster_medic_ally_repel")
             {
                 // A soldier down a rope when told (LogicKind::Repel); his
                 // actor's place is filled in with the actors.
@@ -4701,7 +4713,8 @@ namespace hlds
                 for (int n = 1; n < here; ++n)
                     out.actors.push_back(actor);
             }
-            if (actorClass == "monster_grunt_repel")
+            if (actorClass == "monster_grunt_repel" || actorClass == "monster_grunt_ally_repel" ||
+                actorClass == "monster_medic_ally_repel")
             {
                 // Kept for him, not there until his rope is used: his record
                 // (LogicKind::Repel) knows the place.

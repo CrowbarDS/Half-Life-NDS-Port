@@ -345,6 +345,12 @@ namespace hldata::opfor
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;
         familyHooks.weaponTick = on ? &weapons::tick : nullptr;
+        // (Its soldiers come down ropes too: the soldiers' family's rope, if
+        // that is not here to give it. Let go of only if it is still ours.)
+        if (on && familyHooks.repelTick == nullptr)
+            familyHooks.repelTick = &hldata::detail::repelTick;
+        else if (!on && familyHooks.repelTick == &hldata::detail::repelTick)
+            familyHooks.repelTick = nullptr;
         if (on && expansionHooks.logicUse != &detail::logicUseHook)
         {
             detail::before = expansionHooks;
