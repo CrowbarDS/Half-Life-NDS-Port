@@ -952,6 +952,27 @@ namespace hlds
                 files.push_back(std::string("models/") + name + ".mdl");
             return files;
         }
+
+        /// An Opposing Force rope's models (env_electrified_wire's): its
+        /// segments', then its last one's -- the game's own rope16.mdl if it
+        /// names none. None for anything else.
+        std::vector<std::string> ropeModelFiles(const Entity &entity)
+        {
+            if (lowered(entity.className()) != "env_electrified_wire")
+                return {};
+            std::vector<std::string> files;
+            for (const char *key : {"bodymodel", "endingmodel"})
+            {
+                std::string file = lowered(entity.value(key));
+                for (char &c : file)
+                    c = c == '\\' ? '/' : c;
+                while (!file.empty() && file[0] == '/')
+                    file.erase(0, 1);
+                files.push_back(file.size() > 4 && file.substr(file.size() - 4) == ".mdl" ? file
+                                                                                          : "models/rope16.mdl");
+            }
+            return files;
+        }
     } // namespace
 
     void modelClips(const MdlFile &mdl, const ModelNeed &need, std::vector<std::string> &ds,
@@ -1394,6 +1415,17 @@ namespace hlds
         {
             if (const ItemClass *item = spawnObjectOf(entity))
                 add(needOf(item->file), item->kind == ItemKind::Tripmine ? "ground" : "idle");
+        }
+        // ... and an Opposing Force rope's models, how long each is read
+        // from it (ModelNeed::reach).
+        for (const Entity &entity : entities)
+        {
+            for (const std::string &file : ropeModelFiles(entity))
+            {
+                ModelNeed &need = needOf(file);
+                need.firstSequence = true;
+                need.reach = true;
+            }
         }
         // ... and the pieces of what breaks: its own model of them, or its
         // material's.
@@ -3727,6 +3759,36 @@ namespace hlds
                     if (!named)
                         record.flags |= kLogicStartOpen;
                 }
+            }
+            else if (cls == "env_electrified_wire")
+            {
+                // Opposing Force's live wire (CElectrifiedWire): hung from
+                // its place, a segment of its body model's after another and
+                // its ending model's last; how long those are, the converter
+                // fills in once the models are read (ModelNeed::reach).
+                const std::vector<std::string> files = ropeModelFiles(entity);
+                auto refOf = [&](const std::string &file) -> std::uint32_t
+                {
+                    const auto found = std::find(models.begin(), models.end(), modelNameOf(file));
+                    return found == models.end() ? 0u : static_cast<std::uint32_t>(found - models.begin() + 1);
+                };
+                auto often = [&](const char *key)
+                { return static_cast<std::uint32_t>(std::clamp(std::lround(numberKey(entity, key)), 0L, 255L)); };
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::Wire);
+                for (int a = 0; a < 3; ++a)
+                    record.move[a] = fxFromDouble(origin[a]);
+                record.extra[0] = refOf(files[0]) | refOf(files[1]) << 16;
+                record.extra[1] =
+                    static_cast<std::uint32_t>(std::clamp(std::lround(numberKey(entity, "segments")), 2L,
+                                                          static_cast<long>(kWireSegmentsMost))) |
+                    often("sparkfrequency") << kWireTipShift | often("bodysparkfrequency") << kWireBodyShift |
+                    often("lightningfrequency") << kWireLightningShift;
+                const char *forces[3] = {"xforce", "yforce", "zforce"};
+                for (int a = 0; a < 3; ++a)
+                    record.extra[3] |= static_cast<std::uint32_t>(std::clamp(
+                                           std::lround(std::fabs(numberKey(entity, forces[a])) / 100), 0L, 1023L))
+                                       << (10 * a);
             }
             else if (cls == "env_beam" || cls == "env_laser")
             {

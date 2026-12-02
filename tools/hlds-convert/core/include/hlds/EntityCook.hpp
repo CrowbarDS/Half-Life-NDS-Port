@@ -121,6 +121,10 @@ namespace hlds
         /// relative to the hand.
         bool held = false;
         bool firstSequence = false;     ///< ... and whichever its first sequence is
+        /// How far its first attachment is from its origin as its first
+        /// sequence begins is wanted (an Opposing Force rope's segment: how
+        /// long it is).
+        bool reach = false;
         /// ... and every sequence the game's code may choose by what it is for
         /// (its activity): a monster that thinks as the game's do. On a DSi
         /// only (a .dsi.hmd) when `dsActivities` says what the DS keeps.

@@ -929,8 +929,24 @@ namespace hldata
         /// speed -- by the opfor family (HlOpfor.hpp), which keeps where it
         /// is in its state (spriteTrainAt). Named, it waits to be used.
         SpriteTrain,
+        /// Opposing Force's live wire (env_electrified_wire): a rope hung
+        /// from `move` that swings, sparks at its end and shocks the player
+        /// who touches it, until used (each use turns it off or on again).
+        /// extra[0]: its models (body, then ending, above) as ModelRef + 1,
+        /// 0 none; extra[1]: kWire* below; extra[2]: how long a segment of
+        /// each is (body, then ending, above), in sixteenths of a unit;
+        /// extra[3]: the jolt a spark gives its end, in hundreds of the
+        /// game's force on each axis (x, then y, then z, 10 bits each). The
+        /// opfor family moves it and keeps where its points are (HlOpforWire.hpp).
+        Wire,
         Count
     };
+    // A wire's extra[1] (LogicKind::Wire): how many segments it has (2..62),
+    // and how often its end sparks, any segment sparks, and lightning runs
+    // along it (each tenth of a second, a chance of one in that; 0 never).
+    inline constexpr std::uint32_t kWireSegments = 0xFF;
+    inline constexpr int kWireTipShift = 8, kWireBodyShift = 16, kWireLightningShift = 24;
+    inline constexpr int kWireSegmentsMost = 62;
     // A tank's spawnflags (LogicKind::Tank, maxs[0]): the game's.
     inline constexpr int kTankActive = 0x0001;
     inline constexpr int kTankLineOfSight = 0x0010;

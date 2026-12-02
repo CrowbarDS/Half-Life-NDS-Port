@@ -1209,6 +1209,254 @@ namespace
     /// The Desert Eagle: lying about, it is one, and it comes loaded; a shot
     /// is its .357's; the other trigger puts its laser on and off; empty, it
     /// takes the .357's rounds. Otis has one to drop.
+    /// The game's rope, as its own maths has it, in doubles: a jolt on the
+    /// point above its end, and where its end is, across, each step of
+    /// play. Samples top first (the top fixed, the end five times as
+    /// heavy), springs of 2500 between them with a tenth of their closing
+    /// speed against them, a fall of 50, and a slowing of the whole speed
+    /// going up or a 25th of it going down. Each step is 0.025 of its own
+    /// time, its four slopes taken over 0.0125, 0.0125, 0.0125 and 0.025,
+    /// and 0.007 of a second of play.
+    std::vector<double> gameRopeSwing(const std::vector<double> &lengths, double force, double seconds)
+    {
+        struct Point
+        {
+            double p[3], v[3];
+        };
+        const std::size_t count = lengths.size() + 1;
+        std::vector<Point> now(count);
+        std::vector<double> light(count, 1.0); // (one over the mass)
+        light[0] = 0;
+        light[count - 1] = 0.2;
+        double z = 0;
+        for (std::size_t n = 0; n < count; ++n)
+        {
+            now[n] = Point{{0, 0, z}, {0, 0, 0}};
+            z -= n < lengths.size() ? lengths[n] : 0;
+        }
+        auto forces = [&](const std::vector<Point> &s, std::vector<std::array<double, 3>> &f, double push)
+        {
+            for (std::size_t n = 0; n < count; ++n)
+            {
+                f[n] = {0, 0, light[n] != 0 ? -50 / light[n] : 0};
+                const double against = s[n].v[2] <= 0 ? 0.04 : 1.0;
+                for (int k = 0; k < 3; ++k)
+                    f[n][k] -= s[n].v[k] * against;
+            }
+            f[count - 2][0] += push;
+            for (std::size_t n = 0; n + 1 < count; ++n)
+            {
+                double d[3], dv[3], length = 0, closing = 0;
+                for (int k = 0; k < 3; ++k)
+                {
+                    d[k] = s[n].p[k] - s[n + 1].p[k];
+                    dv[k] = s[n].v[k] - s[n + 1].v[k];
+                    length += d[k] * d[k];
+                }
+                length = std::sqrt(length);
+                for (int k = 0; k < 3; ++k)
+                    closing += dv[k] * d[k];
+                const double pull = -((closing * 0.1) / length + (length - lengths[n]) * 2500);
+                for (int k = 0; k < 3; ++k)
+                {
+                    f[n][k] += pull * d[k] / length;
+                    f[n + 1][k] -= pull * d[k] / length;
+                }
+            }
+        };
+        std::vector<double> across;
+        std::vector<std::array<double, 3>> f(count);
+        const double spans[4] = {0.0125, 0.0125, 0.0125, 0.025};
+        const double weights[4] = {1, 2, 2, 1};
+        for (int step = 0; step < static_cast<int>(seconds / 0.007); ++step)
+        {
+            std::vector<Point> trial = now, sumP(count, Point{{0, 0, 0}, {0, 0, 0}});
+            for (int stage = 0; stage < 4; ++stage)
+            {
+                forces(stage == 0 ? now : trial, f, stage == 0 && step == 0 ? force : 0);
+                const std::vector<Point> from = stage == 0 ? now : trial;
+                for (std::size_t n = 0; n < count; ++n)
+                {
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        const double dv = light[n] * f[n][k] * spans[stage], dp = from[n].v[k] * spans[stage];
+                        sumP[n].v[k] += dv * weights[stage] / 6;
+                        sumP[n].p[k] += dp * weights[stage] / 6;
+                        trial[n].v[k] = now[n].v[k] + dv;
+                        trial[n].p[k] = now[n].p[k] + dp;
+                    }
+                }
+            }
+            for (std::size_t n = 0; n < count; ++n)
+            {
+                for (int k = 0; k < 3; ++k)
+                {
+                    now[n].p[k] += sumP[n].p[k];
+                    now[n].v[k] += sumP[n].v[k];
+                }
+            }
+            across.push_back(now[count - 1].p[0]);
+        }
+        return across;
+    }
+
+    /// Opposing Force's live wire: cooked with its models and how long
+    /// their segments are; hung, swinging as the game's does when jolted,
+    /// sparking at its end, shocking the player there, and off when used.
+    void testOpForWire(const char *valve)
+    {
+        auto fxToDouble = [](fx v) { return static_cast<double>(v) / kFxOne; };
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its wire was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"env_electrified_wire\"\n\"targetname\" \"live\"\n\"segments\" \"8\"\n"
+                   "\"bodymodel\" \"models/wire_blue8.mdl\"\n\"endingmodel\" \"models/wire_copper8.mdl\"\n"
+                   "\"sparkfrequency\" \"3\"\n\"bodysparkfrequency\" \"0\"\n\"lightningfrequency\" \"0\"\n"
+                   "\"xforce\" \"25000\"\n\"yforce\" \"25000\"\n\"zforce\" \"25000\"\n\"origin\" \"-80 80 120\"\n") +
+            entity("\"classname\" \"env_electrified_wire\"\n\"segments\" \"8\"\n"
+                   "\"bodymodel\" \"models/wire_red16.mdl\"\n\"endingmodel\" \"models/wire_copper16.mdl\"\n"
+                   "\"sparkfrequency\" \"0\"\n\"origin\" \"80 -80 126\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the live wire cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int live = -1, still = -1;
+        for (int i = 0; i < g.logic.recordCount; ++i)
+        {
+            const LogicRecord &r = g.logic.records[i];
+            if (r.kind != static_cast<std::uint8_t>(LogicKind::Wire))
+                continue;
+            (((r.extra[1] >> kWireTipShift) & 0xFF) != 0 ? live : still) = i;
+        }
+        check(live >= 0 && still >= 0, "both wires are cooked");
+        if (live < 0 || still < 0)
+            return;
+        const LogicRecord &wire = g.logic.records[live];
+        auto modelName = [&](std::uint32_t ref)
+        { return ref > 0 && ref <= g.view.modelRefCount ? std::string(g.view.modelRefs[ref - 1].name) : std::string(); };
+        check((wire.extra[1] & kWireSegments) == 8 && ((wire.extra[1] >> kWireTipShift) & 0xFF) == 3 &&
+                  modelName(wire.extra[0] & 0xFFFF) == "wire_blue8" && modelName(wire.extra[0] >> 16) == "wire_copper8" &&
+                  wire.extra[3] == (250u | 250u << 10 | 250u << 20),
+              "... its segments, how often its end sparks, its models and its jolt");
+        // (A segment of the "8" models is 7.6 units: their bones'.)
+        const int body = static_cast<int>(wire.extra[2] & 0xFFFF), ending = static_cast<int>(wire.extra[2] >> 16);
+        const int red = static_cast<int>(g.logic.records[still].extra[2] & 0xFFFF);
+        check(body >= 120 && body <= 124 && ending >= 120 && ending <= 124 && red >= 244 && red <= 250,
+              "... and how long their segments are, by the models");
+
+        // Hung: the still one straight down, its end as far below its top
+        // as the game's springs let it down -- its segments, and what each
+        // holds of the points below it over their 2500 -- after a second and
+        // a half.
+        g.player.origin[0] = 0;
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        for (int t = 0; t < 45; ++t)
+            monstersTick(g.logic, g.player, 33);
+        const fx *still8 = expansionHooks.wirePoints != nullptr ? expansionHooks.wirePoints(g.logic, still) : nullptr;
+        check(still8 != nullptr, "the opfor family keeps the wire's points");
+        if (still8 == nullptr)
+            return;
+        double hangs = 7 * red / 16.0 + (g.logic.records[still].extra[2] >> 16) / 16.0;
+        for (int n = 0; n < 8; ++n)
+            hangs += (50.0 * (7 - n) + 250) / 2500;
+        const double drop = fxToDouble(g.logic.records[still].move[2] - still8[8 * 3 + 2]);
+        check(std::fabs(drop - hangs) < 0.5 && std::abs(still8[8 * 3] - g.logic.records[still].move[0]) < fxFromInt(1),
+              "... the still one hangs straight, as far down as the game's");
+        check(g.player.health == 100, "... the player, away from them, is not shocked");
+
+        // Its end sparks and is jolted: within five seconds it has swung out.
+        const fx *p = expansionHooks.wirePoints(g.logic, live);
+        double most = 0;
+        for (int t = 0; t < 150; ++t)
+        {
+            monstersTick(g.logic, g.player, 33);
+            const double out = std::hypot(fxToDouble(p[8 * 3] - wire.move[0]), fxToDouble(p[8 * 3 + 1] - wire.move[1]));
+            most = std::max(most, out);
+        }
+        check(most > 2.0 && most < 60.0, "the live one's end swings as it sparks");
+
+        // The player at its end is shocked: fifteen a half second.
+        for (int k = 0; k < 3; ++k)
+            g.player.origin[k] = p[7 * 3 + k];
+        g.player.origin[2] -= fxFromInt(20);
+        monstersTick(g.logic, g.player, 33);
+        const int once = g.player.health;
+        for (int t = 0; t < 10; ++t)
+            monstersTick(g.logic, g.player, 33);
+        const int still15 = g.player.health;
+        for (int t = 0; t < 6; ++t)
+        {
+            for (int k = 0; k < 2; ++k)
+                g.player.origin[k] = p[7 * 3 + k];
+            monstersTick(g.logic, g.player, 33);
+        }
+        check(once < 100 && still15 == once && g.player.health < once,
+              "the player at its end is shocked, again only after a half second");
+
+        // Used, it is off: no more shock.
+        g.player.health = 100;
+        logicUse(g.logic, g.player, live, kUseToggle, 0);
+        for (int t = 0; t < 30; ++t)
+        {
+            for (int k = 0; k < 2; ++k)
+                g.player.origin[k] = p[7 * 3 + k];
+            monstersTick(g.logic, g.player, 33);
+        }
+        check(g.player.health == 100, "... used, it is off");
+
+        // The swing a jolt gives, against the game's own maths: an 8-unit
+        // wire of eight, pushed across with 25000 at its point above its end.
+        {
+            const std::vector<double> lengths(8, 7.6);
+            const std::vector<double> game8 = gameRopeSwing(lengths, 25000, 3.0);
+            double gameMost = 0, gameAt = 0;
+            for (std::size_t s = 0; s < game8.size(); ++s)
+            {
+                if (std::fabs(game8[s]) > gameMost)
+                {
+                    gameMost = std::fabs(game8[s]);
+                    gameAt = (s + 1) * 0.007;
+                }
+            }
+            LogicRecord r{};
+            r.kind = static_cast<std::uint8_t>(LogicKind::Wire);
+            r.extra[1] = 8;
+            r.extra[2] = 122u | 122u << 16;
+            LogicState s{};
+            LogicWorld w;
+            w.records = &r;
+            w.states = &s;
+            w.recordCount = 1;
+            opfor::wire::hang(w, 0);
+            fx(*q)[3] = opfor::wire::points + s.bits;
+            fx(*was)[3] = opfor::wire::before + s.bits;
+            was[7][0] -= 250 * opfor::wire::kJolt;
+            double ourMost = 0, ourAt = 0;
+            for (int step = 0; step < 150; ++step)
+            {
+                opfor::wire::step(w, r, q, was);
+                const double out = std::fabs(fxToDouble(q[8][0]));
+                if (out > ourMost)
+                {
+                    ourMost = out;
+                    ourAt = (step + 1) * 0.02;
+                }
+            }
+            std::printf("test_round39: a jolt of 25000 swings the game's end %.1f units out at %.2f s, ours %.1f at %.2f s\n",
+                        gameMost, gameAt, ourMost, ourAt);
+            check(ourMost > gameMost * 0.7 && ourMost < gameMost * 1.3 && ourAt > gameAt * 0.65 && ourAt < gameAt * 1.35,
+                  "a jolt swings the wire's end about as far, and as soon, as the game's");
+        }
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -1364,6 +1612,7 @@ int main()
         testOpForKnife(valve);
         testOpForEagle(valve);
         testOpForRepel(valve);
+        testOpForWire(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

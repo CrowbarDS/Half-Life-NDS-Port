@@ -531,6 +531,7 @@ namespace hlds
             int triangles = 0, fullTriangles = 0; ///< body 0 at its finest, in each
             int far = 0;                          ///< ... and at its coarsest
             bool finer = false; ///< its finest and largest, for a DSi: staged beside the plain one (.dsi.hmd)
+            double reach = 0;   ///< ModelNeed::reach: units; 0 if not asked, or it has no attachment
             bool lazy = false; ///< a weapon the map has not: in the common archive (kModelRefLazy)
         };
         std::vector<ModelOut> models;
@@ -795,6 +796,10 @@ namespace hlds
                         result.warnings.push_back("model '" + need.file + "' has no clip '" + missing + "'");
                 }
             }
+            // How far its first attachment is from its origin as its first
+            // sequence begins (an Opposing Force rope's segment's length).
+            if (need.reach)
+                out.reach = mdlAttachmentReach(mdl);
             out.atlas = std::move(cooked.atlas);
             out.indexed = std::move(cooked.indexed);
             out.triangles = modelReport.triangles;
@@ -1104,7 +1109,10 @@ namespace hlds
         cookOptions.skyName = skyName;
         cookOptions.guestPlan = airMap && guestPlan.shrunk != 0 ? &guestPlan : nullptr;
         for (const auto &model : models)
+        {
             cookOptions.models.push_back(model.name);
+            cookOptions.modelReach.push_back(model.reach);
+        }
         // The weapons the map has not, cooked as any model is -- but staged
         // apart (wpn/), for the common archive: the same file whichever map
         // cooks it. Not in what the map's memory is reckoned at.

@@ -199,4 +199,9 @@ namespace hlds
     /// bone, three rows of rotation-then-place.
     void mdlBoneMatrices(const MdlFile &mdl, const MdlPose *poses,
                          std::vector<std::array<double, 12>> &out);
+
+    /// How far the model's first attachment is from its origin as its first
+    /// sequence begins, in units (ModelNeed::reach: an Opposing Force rope's
+    /// segment, how long it is); 0 if it has no attachment or sequence.
+    double mdlAttachmentReach(const MdlFile &mdl);
 } // namespace hlds

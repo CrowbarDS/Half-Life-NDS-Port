@@ -209,6 +209,10 @@ namespace hldata
         void (*logicTick)(LogicWorld &, PlayerState &, int index, int ms) = nullptr;
         /// A monster_generic of its (kActorHeadTurns), as it thinks.
         void (*genericRunAI)(AiCtx &) = nullptr;
+        /// Where the points of a wire of its are (LogicKind::Wire): its
+        /// segments + 1 of them, three each, top first; null if it has not
+        /// been hung yet (it hangs straight down).
+        const fx *(*wirePoints)(const LogicWorld &, int index) = nullptr;
     };
     inline ExpansionHooks expansionHooks;
 
@@ -5977,8 +5981,9 @@ namespace hldata
         case LogicKind::PlayerFreeze:
         case LogicKind::WarpBall:
         case LogicKind::SpriteTrain:
-            // (The expansions' map rules, warp balls and sprite trains:
-            // their families'.)
+        case LogicKind::Wire:
+            // (The expansions' map rules, warp balls, sprite trains and
+            // wires: their families'.)
             if (expansionHooks.logicUse != nullptr)
                 expansionHooks.logicUse(w, player, index, useType, depth);
             break;
@@ -6588,7 +6593,7 @@ namespace hldata
                 //    is to go, nor a speaker's, its next line.)
                 if (state.timer >= 0 && kind != LogicKind::Pushable && kind != LogicKind::Script &&
                     kind != LogicKind::Tank && kind != LogicKind::MortarField && kind != LogicKind::MomentaryDoor &&
-                    kind != LogicKind::Speaker && kind != LogicKind::SpriteTrain)
+                    kind != LogicKind::Speaker && kind != LogicKind::SpriteTrain && kind != LogicKind::Wire)
                 {
                     state.timer -= ms;
                     if (state.timer < 0)

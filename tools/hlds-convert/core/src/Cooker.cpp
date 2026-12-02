@@ -1480,6 +1480,20 @@ namespace hlds
                     level.brushes[brushRecordOfEntity[e]].logic =
                         static_cast<std::uint16_t>(logic.recordOfEntity[e]);
             }
+            // A wire's segments: as long as its models' (else eight units).
+            for (LogicRecord &rec : logic.records)
+            {
+                if (rec.kind != static_cast<std::uint8_t>(LogicKind::Wire))
+                    continue;
+                for (int end = 0; end < 2; ++end)
+                {
+                    const std::uint32_t ref = (rec.extra[0] >> (16 * end)) & 0xFFFF;
+                    const double reach = ref > 0 && ref <= options.modelReach.size() ? options.modelReach[ref - 1] : 0;
+                    const auto sixteenths = static_cast<std::uint32_t>(
+                        std::clamp(std::lround((reach > 0 ? reach : 8.0) * 16), 16L, 65535L));
+                    rec.extra[2] |= sixteenths << (16 * end);
+                }
+            }
             // A brush that turns about anything but the vertical is boxed as
             // a ball round its pivot, here and on the DS.
             for (const LogicRecord &rec : logic.records)

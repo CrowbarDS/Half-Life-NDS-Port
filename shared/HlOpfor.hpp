@@ -16,6 +16,7 @@
 
 #include "HlGame.hpp"
 #include "HlSkillOpfor.hpp"
+#include "HlOpforWire.hpp"
 
 namespace hldata::opfor
 {
@@ -303,6 +304,8 @@ namespace hldata::opfor
         {
             if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain))
                 spriteTrainUse(w, player, index);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::Wire))
+                wire::use(w, player, index);
             else if (before.logicUse != nullptr)
                 before.logicUse(w, player, index, useType, depth);
         }
@@ -310,6 +313,8 @@ namespace hldata::opfor
         {
             if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain))
                 spriteTrainTick(w, player, index, ms);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::Wire))
+                wire::tick(w, player, index, ms);
             else if (before.logicTick != nullptr)
                 before.logicTick(w, player, index, ms);
         }
@@ -356,11 +361,13 @@ namespace hldata::opfor
             detail::before = expansionHooks;
             expansionHooks.logicUse = &detail::logicUseHook;
             expansionHooks.logicTick = &detail::logicTickHook;
+            expansionHooks.wirePoints = &wire::pointsHook;
         }
         else if (!on && expansionHooks.logicUse == &detail::logicUseHook)
         {
             expansionHooks.logicUse = detail::before.logicUse;
             expansionHooks.logicTick = detail::before.logicTick;
+            expansionHooks.wirePoints = detail::before.wirePoints;
         }
     }
 } // namespace hldata::opfor

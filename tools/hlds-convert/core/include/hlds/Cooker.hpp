@@ -52,6 +52,10 @@ namespace hlds
         /// The models that were cooked for this map (ModelNeed::name): the
         /// actors made of them are in the level, the rest are left out.
         std::vector<std::string> models;
+        /// ... and how far each one's first attachment is from its origin,
+        /// in units, where asked (ModelNeed::reach), else 0: what an Opposing
+        /// Force rope's segment of it is long.
+        std::vector<double> modelReach;
         /// The game's own graph of the map's nodes (NodGraph.hpp); may be
         /// null, and then the ways between them are worked out.
         const NodGraph *nodGraph = nullptr;

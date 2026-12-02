@@ -1606,4 +1606,25 @@ namespace hlds
         }
         return true;
     }
+    double mdlAttachmentReach(const MdlFile &mdl)
+    {
+        if (mdl.attachments.empty() || mdl.sequences.empty())
+            return 0;
+        std::vector<MdlPose> poses;
+        std::vector<std::array<double, 12>> bones;
+        std::string ignored;
+        const MdlFile::Attachment &at = mdl.attachments[0];
+        if (!mdl.decode(0, poses, ignored) || poses.size() < mdl.bones.size() || at.bone < 0 ||
+            static_cast<std::size_t>(at.bone) >= mdl.bones.size())
+            return 0;
+        mdlBoneMatrices(mdl, poses.data(), bones);
+        const std::array<double, 12> &m = bones[static_cast<std::size_t>(at.bone)];
+        double square = 0;
+        for (int r = 0; r < 3; ++r)
+        {
+            const double c = m[r * 4] * at.at[0] + m[r * 4 + 1] * at.at[1] + m[r * 4 + 2] * at.at[2] + m[r * 4 + 3];
+            square += c * c;
+        }
+        return std::sqrt(square);
+    }
 } // namespace hlds

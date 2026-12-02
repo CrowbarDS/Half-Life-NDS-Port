@@ -18,6 +18,7 @@
 #include "data/TextureStream.hpp"
 #include "render/HudDraw.hpp"
 #include "data/SpriteCache.hpp"
+#include "data/ModelCache.hpp"
 #include "game/Game.hpp"
 #include "game/Player.hpp"
 #include "render/Camera.hpp"
@@ -1049,8 +1050,160 @@ namespace hlrt
             NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), WorldDraw::kCull, worldDraw.polygonMode());
             GFX_COLOR = 0x7FFF;
         }
+#ifndef HLDS_CHILD
+        // (Opposing Force's wires: a DSi's.)
+        if (isDSiMode())
+            drawn += wires(true);
+#endif
         return drawn;
     }
+
+#ifndef HLDS_CHILD
+    namespace
+    {
+        /// Where a wire's points are: the opfor family's, or (before it has
+        /// hung it) straight down from its top, the segments' lengths apart.
+        /// `out` has room for kWireSegmentsMost + 1.
+        HL_TWL_CODE const fx *wirePoints(const LogicWorld &logic, int index, fx (*out)[3])
+        {
+            if (expansionHooks.wirePoints != nullptr)
+            {
+                if (const fx *p = expansionHooks.wirePoints(logic, index))
+                    return p;
+            }
+            const LogicRecord &record = logic.records[index];
+            int segments = static_cast<int>(record.extra[1] & kWireSegments);
+            segments = segments < 2 ? 2 : (segments > kWireSegmentsMost ? kWireSegmentsMost : segments);
+            fx z = record.move[2];
+            for (int n = 0; n <= segments; ++n)
+            {
+                out[n][0] = record.move[0];
+                out[n][1] = record.move[1];
+                out[n][2] = z;
+                const auto sixteenths =
+                    static_cast<fx>(n + 1 < segments ? record.extra[2] & 0xFFFF : record.extra[2] >> 16);
+                z -= sixteenths > 0 ? sixteenths << 8 : fxFromInt(8);
+            }
+            return out[0];
+        }
+    } // namespace
+
+    HL_TWL_CODE int EffectDraw::wires(bool draw) const
+    {
+        const LogicWorld &logic = game.logic;
+        if (player.noclip || logic.records == nullptr)
+            return 0;
+        // A segment's three sides (Q12 offsets of its corners across it,
+        // a little over a unit from its middle, as the game's models are),
+        // their shades, and where each corner is across its skin (of 16:
+        // the models' 0, 13 and 7).
+        static constexpr fx kAcross[3][2] = {{0, 4710}, {-4079, -2355}, {4079, -2355}};
+        static constexpr std::uint8_t kShade[3] = {22, 17, 13};
+        static constexpr int kSkinAcross[3] = {0, 13, 7};
+        fx straight[kWireSegmentsMost + 1][3];
+        int quads = 0;
+        bool begun = false;
+        for (int i = 0; i < logic.recordCount; ++i)
+        {
+            const LogicRecord &record = logic.records[i];
+            if (record.kind != static_cast<std::uint8_t>(LogicKind::Wire) || logic.states[i].dead)
+                continue;
+            int segments = static_cast<int>(record.extra[1] & kWireSegments);
+            segments = segments < 2 ? 2 : (segments > kWireSegmentsMost ? kWireSegmentsMost : segments);
+            const fx(*p)[3] = reinterpret_cast<const fx(*)[3]>(wirePoints(logic, i, straight));
+            // Seen: the box round its points.
+            fx low[3] = {p[0][0], p[0][1], p[0][2]}, high[3] = {p[0][0], p[0][1], p[0][2]};
+            for (int n = 1; n <= segments; ++n)
+            {
+                for (int k = 0; k < 3; ++k)
+                {
+                    low[k] = p[n][k] < low[k] ? p[n][k] : low[k];
+                    high[k] = p[n][k] > high[k] ? p[n][k] : high[k];
+                }
+            }
+            std::int16_t middle[3];
+            int radius = 2;
+            for (int k = 0; k < 3; ++k)
+            {
+                middle[k] = static_cast<std::int16_t>(fxToInt((low[k] >> 1) + (high[k] >> 1)));
+                radius += fxToInt(high[k] - low[k]) >> 1;
+            }
+            if (!worldDraw.ballVisible(middle, radius))
+                continue;
+            quads += segments * 3;
+            if (!draw)
+                continue;
+            if (!begun)
+            {
+                begun = true;
+                camera.apply();
+                NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE, worldDraw.polygonMode());
+            }
+            int bound = -1;
+            int across = 16, along = 32;
+            for (int n = 0; n < segments; ++n)
+            {
+                // Its model's skin: the body's, the last the ending's.
+                const int ref = static_cast<int>((record.extra[0] >> (n + 1 < segments ? 0 : 16)) & 0xFFFF) - 1;
+                if (ref != bound)
+                {
+                    bound = ref;
+                    const NEA_Material *skin =
+                        ref >= 0 && ref < modelCache.count() ? modelCache.skin(static_cast<unsigned>(ref)) : nullptr;
+                    if (skin != nullptr)
+                    {
+                        NEA_MaterialUse(skin);
+                        across = NEA_TextureGetSizeX(skin);
+                        along = NEA_TextureGetSizeY(skin);
+                    }
+                    else
+                    {
+                        GFX_TEX_FORMAT = 0;
+                    }
+                }
+                // Its sides about the way it runs most: a horizontal
+                // triangle for one that hangs, upright for one swung out.
+                const fx *a = p[n], *b = p[n + 1];
+                const fx d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+                const fx ax = d[0] < 0 ? -d[0] : d[0], ay = d[1] < 0 ? -d[1] : d[1], az = d[2] < 0 ? -d[2] : d[2];
+                const int u = az >= ax && az >= ay ? 0 : (ax >= ay ? 1 : 2);
+                const int v = u == 2 ? 0 : (u == 0 ? 1 : 2);
+                fx top[3][3], bottom[3][3];
+                for (int c = 0; c < 3; ++c)
+                {
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        const fx off = (k == u ? kAcross[c][0] : 0) + (k == v ? kAcross[c][1] : 0);
+                        top[c][k] = a[k] + off;
+                        bottom[c][k] = b[k] + off;
+                    }
+                }
+                GFX_BEGIN = GL_QUADS;
+                for (int c = 0; c < 3; ++c)
+                {
+                    const int next = c == 2 ? 0 : c + 1;
+                    const int s0 = kSkinAcross[c] * across, s1 = kSkinAcross[next] * across; // (sixteenths)
+                    GFX_COLOR = RGB15(kShade[c], kShade[c], kShade[c]);
+                    GFX_TEX_COORD = TEXTURE_PACK(s0, 0);
+                    corner(top[c]);
+                    GFX_TEX_COORD = TEXTURE_PACK(s1, 0);
+                    corner(top[next]);
+                    GFX_TEX_COORD = TEXTURE_PACK(s1, along << 4);
+                    corner(bottom[next]);
+                    GFX_TEX_COORD = TEXTURE_PACK(s0, along << 4);
+                    corner(bottom[c]);
+                }
+            }
+        }
+        if (begun)
+        {
+            GFX_TEX_FORMAT = 0;
+            NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), WorldDraw::kCull, worldDraw.polygonMode());
+            GFX_COLOR = 0x7FFF;
+        }
+        return quads * 2;
+    }
+#endif
 
     /// What the marks and the solid small things may cost this pass: what
     /// there is of them, no more (and no more than the most ever drawn).
@@ -1086,6 +1239,15 @@ namespace hlrt
         }
         polygons += marks + pieces;
         vertices += marks * 4 + pieces * 3;
+#ifndef HLDS_CHILD
+        // (And Opposing Force's wires in view: a DSi's.)
+        if (isDSiMode())
+        {
+            const int quads = wires(false) / 2;
+            polygons += quads;
+            vertices += quads * 4;
+        }
+#endif
     }
 
     void EffectDraw::forgetMarks()
@@ -1790,7 +1952,13 @@ namespace hlrt
         switch (effect.kind)
         {
         case kEffectBolt:
+            // (A slave's is green; a live wire's, size 1, white.)
+#ifndef HLDS_CHILD
+            if (const SpriteRef *ref =
+                    sprite(CommonSprite::Lightning, 31, effect.size == 1 ? RGB15(31, 31, 31) : RGB15(14, 31, 14)))
+#else
             if (const SpriteRef *ref = sprite(CommonSprite::Lightning, 31, RGB15(14, 31, 14)))
+#endif
             {
                 lightning(*ref, effect.a, effect.b, 5 * 16, 6);
             }

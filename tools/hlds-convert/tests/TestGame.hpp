@@ -232,6 +232,7 @@ namespace hldstest
                       static_cast<std::uint32_t>(bytes.size()));
             g.modelViews.push_back(view);
             options.models.push_back(need.name);
+            options.modelReach.push_back(need.reach ? mdlAttachmentReach(mdl) : 0);
         }
     }
 

@@ -108,6 +108,12 @@ namespace hlrt
         void drawEffect(int index);
         void drawGlow(int index);
         void drawMine(int index);
+        /// Opposing Force's live wires in view (LogicKind::Wire): each
+        /// segment a three-sided tube in its model's skin, drawn if `draw`.
+        /// Returns the triangles. A DSi's only (TWL code; not the child's).
+#ifndef HLDS_CHILD
+        int wires(bool draw) const;
+#endif
         bool pieceSeen(const hldata::Piece &piece) const;
         void pieceCorners(const hldata::Piece &piece);
 
