@@ -1339,6 +1339,7 @@ namespace hldata
         MedicAlly, ///< ... the squad's medic (monster_human_medic_ally): heals, and follows
         ShockTrooper, ///< Race X's soldier (monster_shocktrooper): a grunt with a shock roach and spores
         ShockRoach, ///< ... the roach off his arm (monster_shockroach): a headcrab's ways, for ten seconds
+        TorchAlly, ///< a soldier of the player's side with a blowtorch (monster_human_torch_ally)
         Count
     };
 
@@ -1366,7 +1367,8 @@ namespace hldata
     /// One of the people (HlMonsters.hpp's isPerson): a guard's ways.
     inline constexpr std::uint32_t kOpForPeople = opForBit(ActorKind::Otis);
     /// A soldier (isGrunt): bleeds, gibs and is shot at as a grunt is.
-    inline constexpr std::uint32_t kOpForSoldiers = opForBit(ActorKind::GruntAlly) | opForBit(ActorKind::MedicAlly);
+    inline constexpr std::uint32_t kOpForSoldiers =
+        opForBit(ActorKind::GruntAlly) | opForBit(ActorKind::MedicAlly) | opForBit(ActorKind::TorchAlly);
     /// One who talks (talk::isTalker), and follows the player when used.
     inline constexpr std::uint32_t kOpForTalkers = kOpForPeople | kOpForSoldiers;
     /// Race X (isMonster: bleeds and gibs as an alien), whose soldier fights
@@ -1444,6 +1446,7 @@ namespace hldata
         case ActorKind::MedicAlly:
         case ActorKind::ShockTrooper:
         case ActorKind::ShockRoach:
+        case ActorKind::TorchAlly:
             return kFamilyOpfor;
         default:
             return kFamilyCore;
@@ -1496,6 +1499,7 @@ namespace hldata
         case ActorKind::MedicAlly:
         case ActorKind::ShockTrooper:
         case ActorKind::ShockRoach:
+        case ActorKind::TorchAlly:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:
@@ -1585,6 +1589,10 @@ namespace hldata
     /// soldier) in his own model, a fifth more health than a zombie (his
     /// 60, 60, 120 to its 50, 50, 100) and the same claws.
     inline constexpr std::uint32_t kZombieSoldier = 2;
+    /// Opposing Force's torch ally carries a Desert Eagle (the map's
+    /// "weapons" bit 1): past a soldier's grenade bits (kGruntGrenades,
+    /// kGruntLauncher) and the people's own lowest.
+    inline constexpr std::uint32_t kTorchEagle = 16;
     /// A monster_generic, in bits 1..3 of the same word (from level version
     /// 48): how it is drawn (the map's rendermode and renderamt). 0 solid;
     /// 1..6 see-through, that many sevenths of it there; kActorLookHologram

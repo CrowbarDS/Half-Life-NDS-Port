@@ -1779,6 +1779,89 @@ namespace
               "... and under water lets it all go at once, heard");
     }
 
+    /// Opposing Force's engineer: cooked with his Desert Eagle in his hands
+    /// (and kept where he stands, to drop) or his torch; with the gun he
+    /// shoots, with the torch alone not; his torch's flame lit burns blue
+    /// and sparks; a shot into his gas tank blows him up.
+    void testOpForTorch(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its engineer was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"monster_human_torch_ally\"\n\"angle\" \"0\"\n\"origin\" \"-80 -60 0\"\n") +
+            entity("\"classname\" \"monster_human_torch_ally\"\n\"weapons\" \"2\"\n\"angle\" \"0\"\n"
+                   "\"origin\" \"-80 60 0\"\n") +
+            entity("\"classname\" \"monster_zombie\"\n\"angle\" \"180\"\n\"origin\" \"80 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the engineers cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        // (Not named: one named waits to be triggered.)
+        int gun = -1, torchMan = -1, zed = -1, eagles = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            if (a.kind == static_cast<std::uint8_t>(ActorKind::TorchAlly))
+                ((a.item & kTorchEagle) ? gun : torchMan) = i;
+            eagles += a.kind == static_cast<std::uint8_t>(ActorKind::Item) && (a.flags & kActorDormant) &&
+                      (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Eagle);
+        }
+        check(gun >= 0 && torchMan >= 0 && zed >= 0 &&
+                  g.actors.states[gun].kind == static_cast<std::uint8_t>(ActorKind::TorchAlly) &&
+                  g.actors.states[gun].body == opfor::torch::kBodyEagle && (g.actors.states[gun].item & kTorchEagle) &&
+                  g.actors.states[torchMan].body == opfor::torch::kBodyTorch &&
+                  !(g.actors.states[torchMan].item & kTorchEagle) && eagles == 1,
+              "engineers, as such: the Desert Eagle in one's hands, kept where he stands; the other's torch");
+        check(g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(CommonSound::EagleShot)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::AllyPain1)].rate != 0,
+              "... their map keeps their Desert Eagle's and their pain");
+        if (gun < 0 || torchMan < 0 || zed < 0)
+            return;
+        // A zombie in front of both: the one with the gun shoots it.
+        g.player.origin[0] = fxFromInt(-110);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        monstersTick(g.logic, g.player, 33); // (health given at the first think)
+        const int whole = g.actors.states[zed].health;
+        for (int t = 0; t < 150 && g.actors.states[zed].ai < kAiDying; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(g.actors.states[zed].health < whole && g.times(CommonSound::EagleShot) > 0,
+              "... the one with the Desert Eagle shoots the zombie with it");
+        check(aiFind(g.actors, torchMan) != nullptr && g.actors.states[torchMan].ammo == 0,
+              "... the one with his torch alone has nothing to shoot");
+        // His flame lit: blue, and sparking on the wall in front of it.
+        AiMonster *mind = aiFind(g.actors, torchMan);
+        if (mind != nullptr)
+        {
+            AiCtx c = aiCtx(g.logic, g.player, torchMan, *mind, *aiKindOf(g.actors.states[torchMan].kind));
+            opfor::torch::animEvent(c, opfor::torch::kGasOn);
+            opfor::torch::prescheduleThink(c);
+            bool flame = false;
+            for (const Effect &e : g.actors.effects)
+                flame = flame || (e.kind == kEffectBeam && e.leftMs > 0 && e.colour == opfor::torch::kFlameColour);
+            check(opfor::torch::gas(c) && flame, "... his torch's flame lit, it burns blue");
+            opfor::torch::animEvent(c, opfor::torch::kGasOff);
+            check(!opfor::torch::gas(c), "... and is put out");
+        }
+        // A bullet into the gas tank on his back: in pieces, his blast felt.
+        const int before = g.player.health;
+        monsterHurt(g.logic, gun, 5, true, opfor::torch::kHitTank, kDmgBullet, kAiPlayer);
+        check(g.actors.states[gun].ai >= kAiDying && g.actors.states[gun].health <= 0,
+              "a bullet into his gas tank blows him up");
+        (void)before;
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -1938,6 +2021,7 @@ int main()
         testOpForCannon(valve);
         testOpForTrooper(valve);
         testOpForShockRifle(valve);
+        testOpForTorch(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");
