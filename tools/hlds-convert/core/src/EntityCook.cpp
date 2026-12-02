@@ -5325,6 +5325,9 @@ namespace hlds
             // (... and a track train's start, where there is one.)
             if (record.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain))
                 use(CommonSound::TrainStart, CommonSound::TrainStart);
+            // (... and Opposing Force's blower cannon's bolts landing.)
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
+                use(CommonSound::ShockImpact, CommonSound::ShockImpact);
             // (... and what breaks, by what it is made of: struck, breaking,
             // and its pieces landing. The glass that never breaks is none
             // of those; what only its name breaks is never struck, but its
@@ -5488,6 +5491,16 @@ namespace hlds
                 use(CommonSound::Pistol, CommonSound::Pistol);
                 use(CommonSound::EagleShot, CommonSound::EagleShot);
                 use(CommonSound::EagleReload, CommonSound::MedicCall);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::ShockTrooper) ||
+                     actor.kind == static_cast<std::uint8_t>(ActorKind::ShockRoach))
+            {
+                // (A shock trooper's roach, its bolts, his pain and his
+                // spores; and his roach's bite -- and, as that roach may
+                // give the player a shock rifle, the rifle's.)
+                use(CommonSound::ShockImpact, CommonSound::ShockImpact);
+                use(CommonSound::ShockFire, CommonSound::SporeImpact);
+                use(CommonSound::RoachBite, CommonSound::ShockDischarge);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Cockroach))
                 use(CommonSound::RoachWalk, CommonSound::RoachDie);

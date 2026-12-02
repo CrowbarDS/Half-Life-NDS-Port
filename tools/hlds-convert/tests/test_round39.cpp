@@ -1505,6 +1505,8 @@ namespace
                   gun.extra[3] == 300 && gun.delayMs == 0 && !(gun.extra[2] & 2) && (single.extra[2] & 2) &&
                   single.mins[0] == 100 && single.mins[2] == 100,
               "... what they fire, how high, how often, and the place one aims at");
+        check(g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(CommonSound::ShockImpact)].rate != 0,
+              "... their map keeps their bolts' landing");
         auto bolts = [&]()
         {
             int n = 0;
@@ -1594,6 +1596,11 @@ namespace
                   classRelationship(kClassRaceXShock, kClassAlienMonster) == kRelNone &&
                   classRelationship(kClassAlienPrey, kClassRaceXPredator) == kRelFear && bloodOf(trooper.kind) == kBloodYellow,
               "... Race X, as Opposing Force's table has it; he bleeds an alien's blood");
+        auto kept = [&](CommonSound sound)
+        { return g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(sound)].rate != 0; };
+        check(kept(CommonSound::ShockFire) && kept(CommonSound::TrooperPain5) && kept(CommonSound::SporeImpact) &&
+                  kept(CommonSound::ShockImpact) && kept(CommonSound::RoachBite) && kept(CommonSound::ShockRecharge),
+              "... his map keeps his sounds, his roach's, and the shock rifle's it may give");
         // The player in front of him: he fights.
         g.player.origin[0] = fxFromInt(-100);
         g.player.origin[1] = 0;
