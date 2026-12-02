@@ -59,6 +59,9 @@ HANDLER_PATTERN = re.compile(r"netlink::.*(fromClient|fromHost)\(|guest::.*sinkT
 # Handlers that only some programs have (the child sends nothing).
 OPTIONAL = {"Wifi_DlPlayFromClientHandler", "my_sys_counter",
             "hlrt::DebugLog::Perf::(anonymous namespace)::sample()", "(anonymous namespace)::profiledHblank()"}
+# The wireless library's, which a program without games between consoles
+# (Blue Shift's, Opposing Force's: shared/HlGameBuild.hpp) has none of.
+WIRELESS = {"wifiValue32Handler", "Wifi_Update_Thread"}
 # Who may install one. Anyone new may be installing a handler this cannot see:
 # it fails until that handler is in HANDLERS and its caller here.
 INSTALLERS = {
@@ -326,7 +329,7 @@ def check(elf):
                 print("  through a pointer, think worker: %s: %s" % (name, call))
     bad = 0
     for name in missing:
-        if name not in OPTIONAL:
+        if name not in OPTIONAL and not (name in WIRELESS and "Wifi_Update" not in names):
             print("%s: the handler %s is not there: has it a new name?" % (elf, name))
             bad += 1
     callers = collections.defaultdict(set)

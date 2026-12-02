@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 #include "net/OnlineDll.hpp"
 
 #include "net/OnlineApi.hpp"
@@ -132,3 +135,4 @@ namespace hlrt::online
     }
 #endif
 } // namespace hlrt::online
+#endif // HLDS_WITH(NET)

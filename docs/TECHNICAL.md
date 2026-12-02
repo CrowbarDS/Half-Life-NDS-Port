@@ -2212,6 +2212,21 @@ are not in this program, and is refused before anything of it is read
 ("Map made for another game."). `test_gameflags_*` checks that the kinds a
 program leaves out are exactly those of the families it refuses.
 
+Games between consoles are Half-Life's alone (`HLDS_WITH(NET)`). Blue
+Shift's and Opposing Force's programs have no matches, no Download Play and
+no online play: no `net` or `online` library, no `match` or `dlplay`
+overlay, and none of the radio library. Their `NetGame` is
+`net/NetGameOff.hpp`: the same calls, each question answered false when the
+program is compiled, so whatever asks -- the game, the display, the menus --
+leaves the rest out. It holds no match: a call for one outside
+`HLDS_WITH(NET)` fails at the link. `net/NetOff.cpp` answers the radio's,
+the voices' and SEND THE GAME's calls with nothing, and PROFILE's model and
+the lobby's map card (`ProfileView`, `MapCard`) are empty classes. The
+menu's pages of matches, the lobby, PROFILE and ONLINE are not built:
+`Menu::onPage` is false for a page its program has not (`Menu::built`),
+as for ACHIEVEMENTS without `HLDS_WITH(ACHIEVEMENTS)`. Blue Shift's DS has
+about 145 KB more for a map than when it carried them.
+
 **Blue Shift's own entities** are a family of the game's (`shift`,
 `shared/HlShift.hpp`), loaded with every Blue Shift map (5 KB of a DS's
 heap, counted in its maps' DS cost):

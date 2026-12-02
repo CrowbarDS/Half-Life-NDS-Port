@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 // SEND THE GAME's work: the program read in and offered, the sending
 // followed, a console's state put in words. In the front end's overlay
 // (source/Overlay.hpp, build.py's OVERLAYS), read in with it; reached only
@@ -201,3 +204,4 @@ namespace hlrt::dlsend::detail
     }
 } // namespace hlrt::dlsend::detail
 #endif
+#endif // HLDS_WITH(NET)

@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 #include "net/NetGame.hpp"
 #include "HlNetNext.hpp"
 #include "net/AirDevice.hpp"
@@ -4258,3 +4261,14 @@ namespace hlrt
                       match_.links == nullptr ? 0 : (isHost() ? match_.host().out.count : match_.client().out.count));
     }
 } // namespace hlrt
+#endif // HLDS_WITH(NET)
+
+#if !HLDS_WITH(NET)
+#include "net/NetGame.hpp"
+
+namespace hlrt
+{
+    // (The one there is, with nothing in it: net/NetGameOff.hpp.)
+    NetGame netGame;
+} // namespace hlrt
+#endif

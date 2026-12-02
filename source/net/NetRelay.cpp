@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 #include "net/NetRelay.hpp"
 
 #include <cstdio>
@@ -296,3 +299,4 @@ namespace hlrt::netrelay
             out[0] = 0;
     }
 } // namespace hlrt::netrelay
+#endif // HLDS_WITH(NET)

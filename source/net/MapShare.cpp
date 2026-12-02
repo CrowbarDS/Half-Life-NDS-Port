@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 #include "net/MapShare.hpp"
 
 #ifndef HLDS_CHILD
@@ -831,3 +834,4 @@ namespace hlrt
 } // namespace hlrt
 
 #endif
+#endif // HLDS_WITH(NET)

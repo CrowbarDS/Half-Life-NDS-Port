@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 #include "net/NetLink.hpp"
 
 #include <cstdio>
@@ -720,3 +723,4 @@ namespace hlrt::netlink
         return Wifi_DlPlayBootAll();
     }
 } // namespace hlrt::netlink
+#endif // HLDS_WITH(NET)

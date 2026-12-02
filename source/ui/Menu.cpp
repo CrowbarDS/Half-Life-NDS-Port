@@ -324,9 +324,12 @@ namespace hlrt
 #endif
         // The lobby's model of the player chosen: whether it could not be
         // read (not tried again), the colours it has, and whether it is up.
-        int lobbyModelTried = 0, lobbyModelColours = -1;
+        int lobbyModelColours = -1;
+#if HLDS_WITH(NET)
+        int lobbyModelTried = 0;
         bool lobbyWas = false;
         int lobbyCharacter = 0;
+#endif
         const Row kHandRows[] = {{Kind::Button, kHandLeft, ui::txt::front::LeftHand}, {Kind::Button, kHandRight, ui::txt::front::RightHand}};
         const Row kConfirmRows[] = {{Kind::Button, kYes, ui::txt::menu::Yes}, {Kind::Button, kNo, ui::txt::menu::No}};
         // NEW GAME, as the game's own dialog has it: how hard, then which
@@ -480,6 +483,7 @@ namespace hlrt
             case 0: count = static_cast<int>(sizeof(kMain) / sizeof(kMain[0])); return kMain;
             case 3: count = static_cast<int>(sizeof(kTitleRows) / sizeof(kTitleRows[0])); return kTitleRows;
             case 5: count = 2; return kConfirmRows;
+#if HLDS_WITH(NET)
             case 20: count = 2; return kHandRows;
             case 21: count = 3; return kDemoRows;
 #ifndef HLDS_CHILD
@@ -498,6 +502,7 @@ namespace hlrt
             case 7: count = static_cast<int>(sizeof(kMultiRows) / sizeof(kMultiRows[0])); return kMultiRows;
             case 9: count = foundCount + 1; return foundRows;
             case 11: count = static_cast<int>(sizeof(kNetPauseRows) / sizeof(kNetPauseRows[0])); return kNetPauseRows;
+#endif
             case 16: count = static_cast<int>(sizeof(kNewGameRows) / sizeof(kNewGameRows[0])); return kNewGameRows;
             default: return kMain;
             }
@@ -604,11 +609,11 @@ namespace hlrt
 
     bool Menu::big() const
     {
-        return page_ == Page::Main || page_ == Page::Title || page_ == Page::Confirm || page_ == Page::Multiplayer ||
-               page_ == Page::NetPause || page_ == Page::NewGame || page_ == Page::Hand ||
-               page_ == Page::NetDemo || page_ == Page::NetServe || page_ == Page::DemoChoice || page_ == Page::NetOnline ||
-               page_ == Page::NetConnecting || page_ == Page::NetWifi ||
-               page_ == Page::NetServer;
+        return onPage(Page::Main) || onPage(Page::Title) || onPage(Page::Confirm) || onPage(Page::Multiplayer) ||
+               onPage(Page::NetPause) || onPage(Page::NewGame) || onPage(Page::Hand) ||
+               onPage(Page::NetDemo) || onPage(Page::NetServe) || onPage(Page::DemoChoice) || onPage(Page::NetOnline) ||
+               onPage(Page::NetConnecting) || onPage(Page::NetWifi) ||
+               onPage(Page::NetServer);
     }
 
     /// What of the lobby is on the screen: who is there, what they are
@@ -741,7 +746,7 @@ namespace hlrt
         // (Whatever the last page coloured: a score table's, a lobby's.)
         touchCanvas.tint(1, 0, 2, 24, nullptr);
 #ifndef HLDS_CHILD
-        if (page_ == Page::NetChat)
+        if (onPage(Page::NetChat))
         {
             drawChat();
             return;
@@ -755,7 +760,7 @@ namespace hlrt
         // (The title with every button: its rows come down to the version's
         // line, which is then left off. A card whose data another version
         // made still says so, where the heading was.)
-        const bool crowded = page_ == Page::Title && kPauseLayout.top + (rowCount() - 1) * kPauseLayout.pitch +
+        const bool crowded = onPage(Page::Title) && kPauseLayout.top + (rowCount() - 1) * kPauseLayout.pitch +
                                                              kPauseLayout.height >
                                                          kVersionY;
 #ifndef HLDS_CHILD
@@ -769,30 +774,30 @@ namespace hlrt
 #endif
         if (big())
         {
-            const FontView &title = touchCanvas.font(page_ == Page::Confirm || page_ == Page::NetServe ? kFontMedium : kFontTitle);
-            drawTextCentred(canvas, title, 128, page_ == Page::Confirm ? 14 : 8,
-                            page_ == Page::Main || page_ == Page::NetPause
+            const FontView &title = touchCanvas.font(onPage(Page::Confirm) || onPage(Page::NetServe) ? kFontMedium : kFontTitle);
+            drawTextCentred(canvas, title, 128, onPage(Page::Confirm) ? 14 : 8,
+                            onPage(Page::Main) || onPage(Page::NetPause)
                                 ? uiText(mtx::Paused)
-                                : (page_ == Page::Title       ? gameHeading()
-                                   : page_ == Page::Multiplayer ? uiText(front::TitleMultiplayer)
-                                   : page_ == Page::NewGame     ? uiText(mtx::NewGameTitle)
-                                   : page_ == Page::Hand        ? uiText(front::TitleHand)
+                                : (onPage(Page::Title)       ? gameHeading()
+                                   : onPage(Page::Multiplayer) ? uiText(front::TitleMultiplayer)
+                                   : onPage(Page::NewGame)     ? uiText(mtx::NewGameTitle)
+                                   : onPage(Page::Hand)        ? uiText(front::TitleHand)
 #ifndef HLDS_CHILD
-                                   : page_ == Page::NetDemo     ? uiText(host::TitleSendDemo)
-                                   : page_ == Page::NetOnline   ? uiText(host::TitleOnline)
-                                   : page_ == Page::NetConnecting ? uiText(host::TitleConnecting)
-                                   : page_ == Page::NetServe    ? uiText(host::TitleServing)
+                                   : onPage(Page::NetDemo)     ? uiText(host::TitleSendDemo)
+                                   : onPage(Page::NetOnline)   ? uiText(host::TitleOnline)
+                                   : onPage(Page::NetConnecting) ? uiText(host::TitleConnecting)
+                                   : onPage(Page::NetServe)    ? uiText(host::TitleServing)
                                    : wifiPage()                 ? wifiTitle()
 #endif
-                                   : page_ == Page::DemoChoice  ? netDemoTitle(netGame.demo())
+                                   : onPage(Page::DemoChoice)  ? netDemoTitle(netGame.demo())
                                                                 : question),
                             inkFor(title, kUiOrange));
         }
         for (int row = 0; row < rowCount(); ++row)
             drawRow(row, false);
-        if (page_ == Page::Title && !crowded)
+        if (onPage(Page::Title) && !crowded)
             drawVersion(canvas);
-        if (page_ == Page::NetJoin)
+        if (onPage(Page::NetJoin))
         {
             const FontView &small = touchCanvas.font(kFontSmall);
             const int top = kOptionLayout.top + rowCount() * kOptionLayout.pitch + 4;
@@ -815,14 +820,14 @@ namespace hlrt
 #endif
         }
 #ifndef HLDS_CHILD
-        if (page_ == Page::NetConnecting)
+        if (onPage(Page::NetConnecting))
         {
             const FontView &small = touchCanvas.font(kFontSmall);
             const int top = kMainLayout.top + rowCount() * kMainLayout.pitch + 8;
             drawTextCentred(canvas, small, 128, top, connectShown_ != nullptr ? connectShown_ : "",
                             inkFor(small, kUiOrange));
         }
-        if (page_ == Page::NetOnline)
+        if (onPage(Page::NetOnline))
         {
             const FontView &small = touchCanvas.font(kFontSmall);
             const int top = kMainLayout.top + rowCount() * kMainLayout.pitch + 8;
@@ -831,14 +836,14 @@ namespace hlrt
         }
         if (wifiPage())
             wifiDraw();
-        if (page_ == Page::NetDemo)
+        if (onPage(Page::NetDemo))
         {
             const FontView &small = touchCanvas.font(kFontSmall);
             const int top = kMainLayout.top + rowCount() * kMainLayout.pitch + 8;
             drawTextCentred(canvas, small, 128, top, uiText(host::DemoNoData), inkFor(small, kUiGrey));
             drawTextCentred(canvas, small, 128, top + 12, uiText(host::DemoDsiOnly), inkFor(small, kUiGrey));
         }
-        if (page_ == Page::NetServe)
+        if (onPage(Page::NetServe))
         {
             const FontView &small = touchCanvas.font(kFontSmall);
             const int top = kMainLayout.top + rowCount() * kMainLayout.pitch + 6;
@@ -854,7 +859,7 @@ namespace hlrt
                 drawTextCentred(canvas, small, 128, top, uiText(host::ServeWaiting), inkFor(small, kUiGrey));
         }
 #endif
-        if (page_ == Page::NetPause && netGame.demo() == 0)
+        if (onPage(Page::NetPause) && netGame.demo() == 0)
         {
             bottomScreen.drawScores(kMainLayout.top + rowCount() * kMainLayout.pitch + 4);
             netShown_ = netSignature();
@@ -1318,7 +1323,9 @@ namespace hlrt
         /// The chapters of HOST.
         constexpr int kHostMatch = 0, kHostNext = 1, kHostPlayers = 2;
         /// NEXT MAP's: what follows a match; with Rotation, its list.
-        int rotChosen = 0, rotPick = 0;
+        int rotChosen = 0;
+#if HLDS_WITH(NET)
+        int rotPick = 0;
         const Row *nextRows(int &count)
         {
             static Row rows[8 + kRotationMost];
@@ -1345,6 +1352,7 @@ namespace hlrt
             }
             return rows;
         }
+#endif
         /// The name of the map with this hash, as the card has it.
         const char *rotName(std::uint32_t hash)
         {
@@ -1358,6 +1366,7 @@ namespace hlrt
 #else
         constexpr int kHostMatch = 0, kHostPlayers = 1;
 #endif
+#if HLDS_WITH(NET)
         /// PLAYERS (the host's second chapter, a client's lobby): the team
         /// asked for, in teamplay; then a row for each place the match has.
         const Row *seatRows(int &count)
@@ -1404,6 +1413,8 @@ namespace hlrt
         /// STARTING: a row for each player there.
         int startPlayer(int row)
         {
+            if (!HLDS_WITH(NET))
+                return -1;
             for (int p = 0; p < kNetPlayers; ++p)
             {
                 if (netHere(netGame.match(), p) && row-- == 0)
@@ -1419,10 +1430,12 @@ namespace hlrt
                 rows[count++] = Row{Kind::Value, kStartSeat, ""};
             return rows;
         }
+#endif
         /// A sheet's rows: OPTIONS' category `chapter`'s, PROFILE's, HOST's
         /// (MATCH, PLAYERS), the lobby's, SEND THE GAME's, STARTING's.
         const Row *sheetRows(int page, int chapter, int &count)
         {
+#if HLDS_WITH(NET)
             if (page == kPageSend)
                 return sendRows(count);
             if (page == kPageStarting)
@@ -1446,6 +1459,9 @@ namespace hlrt
 #endif
             if (page == kPageHost || page == kPageLobby)
                 return seatRows(count);
+#else
+            (void)page;
+#endif
             return settingsRows(chapter, count);
         }
 
@@ -1491,6 +1507,8 @@ namespace hlrt
         /// How many are in the game (the host among them).
         int playersHere()
         {
+            if (!HLDS_WITH(NET))
+                return 0;
             int here = 0;
             for (int p = 0; p < kNetPlayers; ++p)
                 here += netHere(netGame.match(), p) ? 1 : 0;
@@ -1500,6 +1518,8 @@ namespace hlrt
         /// -1, an open place.
         int seatPlayer(int n)
         {
+            if (!HLDS_WITH(NET))
+                return -1;
             for (int p = 0; p < kNetPlayers; ++p)
             {
                 if (netHere(netGame.match(), p) && n-- == 0)
@@ -1572,6 +1592,9 @@ namespace hlrt
 #endif
             switch (id)
             {
+#if HLDS_WITH(NET)
+            // (HOST's, the lobby's, PROFILE's: none in a program without
+            // games between consoles.)
             case kNetMode: ui::putText(out, size, settings.hostMode == kModeTeamplay ? lob::Teamplay : lob::Deathmatch); break;
             case kNetMap:
             {
@@ -1656,6 +1679,7 @@ namespace hlrt
                 std::snprintf(out, size, "%s", logos.count() == 0 ? uiText(lob::SprayNone) : logos.name(settings.spray % logos.count()));
                 break;
             case kProfSprayColour: ui::putText(out, size, kSprayColourName[settings.sprayColour % kSprayColours]); break;
+#endif
             case kDsp: ui::putText(out, size, kRoomName[settings.roomEffects]); break;
             case kOutput: ui::putText(out, size, kOutputName[settings.outputMode]); break;
             case kFocus: ui::putText(out, size, kFocusName[settings.dialogueFocus]); break;
@@ -1821,6 +1845,7 @@ namespace hlrt
             default: return kNoLine;
             }
         }
+#if HLDS_WITH(NET)
         /// What a row of MATCH, PLAYERS or PROFILE does: where its line of
         /// text/ui/lobby.txt begins, or kNoLine.
         std::uint16_t lobbyHelpLine(Id id)
@@ -1853,6 +1878,7 @@ namespace hlrt
             default: return kNoLine;
             }
         }
+#endif
         /// What a setting does, for the box under the list.
         const char *settingHelp(Id id)
         {
@@ -1863,7 +1889,7 @@ namespace hlrt
                 return uiText(opt::HelpQualityDsi);
             if (const std::uint16_t line = optionsHelpLine(id); line != kNoLine)
                 return uiText(TextRef{&ui::kTextOptions, line});
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
             switch (id)
             {
             case kNetChat: return uiText(host::HelpScores);
@@ -1888,8 +1914,10 @@ namespace hlrt
             default: break;
             }
 #endif
+#if HLDS_WITH(NET)
             if (const std::uint16_t line = lobbyHelpLine(id); line != kNoLine)
                 return uiText(TextRef{&ui::kTextLobby, line});
+#endif
             return "";
         }
         /// A setting changed by a step (a value to its next or last, a
@@ -2022,6 +2050,7 @@ namespace hlrt
                     return false;
                 cycle(settings.firmPress, kFirmActions);
                 return true;
+#if HLDS_WITH(NET)
             case kProfSpray:
                 if (logos.count() == 0)
                     return false;
@@ -2178,6 +2207,7 @@ namespace hlrt
                 profileView.setColours(settings.topColour, settings.bottomColour);
                 return true;
             }
+#endif
             case kMusic:
             case kEffects:
             case kVoices:
@@ -2272,23 +2302,23 @@ namespace hlrt
     {
         static int none = 0;
         none = 0;
-        return page_ == Page::Achievements ? achChapter_
-               : page_ == Page::Settings   ? settingsChapter_
-               : page_ == Page::NetHost    ? hostChapter_
+        return onPage(Page::Achievements) ? achChapter_
+               : onPage(Page::Settings)   ? settingsChapter_
+               : onPage(Page::NetHost)    ? hostChapter_
                                            : none;
     }
 
     int Menu::sheetChapters() const
     {
-        return page_ == Page::Achievements ? hldata::kAchChapterCount
-               : page_ == Page::Settings   ? kSettingsChapters
-               : page_ == Page::NetHost    ? kHostPlayers + 1
+        return onPage(Page::Achievements) ? hldata::kAchChapterCount
+               : onPage(Page::Settings)   ? kSettingsChapters
+               : onPage(Page::NetHost)    ? kHostPlayers + 1
                                            : 1;
     }
 
     int Menu::sheetCount(int chapter) const
     {
-        if (page_ == Page::Achievements)
+        if (onPage(Page::Achievements))
             return achCount(chapter);
         if (optionSheet())
         {
@@ -2320,15 +2350,15 @@ namespace hlrt
             drawSheetButton(kSheetRightBox, ">", sheetPressed_ == kSheetRight);
         }
         const int chapter = sheetChapter();
-        const char *name = page_ == Page::Achievements ? uiText(ui::txt::ach_chapters::line(static_cast<unsigned>(chapter)))
-                           : page_ == Page::Settings   ? uiText(kSettingsChapterNames[chapter])
-                           : page_ == Page::Profile    ? uiText(lob::TitleProfile)
-                           : page_ == Page::NetHost    ? uiText(chapter == kHostMatch     ? lob::TitleMatch
+        const char *name = onPage(Page::Achievements) ? uiText(ui::txt::ach_chapters::line(static_cast<unsigned>(chapter)))
+                           : onPage(Page::Settings)   ? uiText(kSettingsChapterNames[chapter])
+                           : onPage(Page::Profile)    ? uiText(lob::TitleProfile)
+                           : onPage(Page::NetHost)    ? uiText(chapter == kHostMatch     ? lob::TitleMatch
                                                                 : chapter == kHostPlayers ? lob::TitlePlayers
                                                                                           : lob::TitleNextMap)
-                           : page_ == Page::NetLobby   ? uiText(lob::TitleLobby)
-                           : page_ == Page::NetSend    ? uiText(lob::TitleSendGame)
-                           : page_ == Page::NetStarting ? uiText(lob::TitleStarting)
+                           : onPage(Page::NetLobby)   ? uiText(lob::TitleLobby)
+                           : onPage(Page::NetSend)    ? uiText(lob::TitleSendGame)
+                           : onPage(Page::NetStarting) ? uiText(lob::TitleStarting)
                            : saving_                   ? "SAVE GAME"
                                                        : "LOAD GAME";
         const int left = arrows ? kSheetLeftBox.x + kSheetLeftBox.w + 4 : 4;
@@ -2343,7 +2373,7 @@ namespace hlrt
     void Menu::drawSheetList()
     {
         // (The players' colours are drawn again where they are now.)
-        if (page_ == Page::NetHost || page_ == Page::NetLobby)
+        if (onPage(Page::NetHost) || onPage(Page::NetLobby))
             untintSeats();
         const SheetGeometry g = sheetGeometry();
         Canvas band = sheetBand(g);
@@ -2384,7 +2414,7 @@ namespace hlrt
             if (chosen)
                 band.frame(x + 2, y + 1, kSheetListWidth, g.row - 2, kUiOrange + 2);
             const int textY = y + (g.row - g.line) / 2;
-            if (page_ == Page::Achievements)
+            if (onPage(Page::Achievements))
             {
                 const hldata::AchievementTracker &tracker = achievements.tracker;
                 const int id = achOf(chapter, n);
@@ -2400,6 +2430,7 @@ namespace hlrt
             else if (optionSheet())
             {
                 const Row &item = rows[n];
+#if HLDS_WITH(NET)
                 if (item.id == kSeat)
                 {
                     drawSeat(band, x, y, textY, n - (rows[0].id == kNetTeam ? 1 : 0), x == 0 && current);
@@ -2432,6 +2463,7 @@ namespace hlrt
                              inkFor(small, std::strcmp(status, "failed") == 0 ? kUiGrey : kUiOrange));
                     continue;
                 }
+#endif
 #endif
 #ifdef HLDS_CHILD
                 const bool nameLocked = item.id == kProfName;
@@ -2578,7 +2610,7 @@ namespace hlrt
         const int x = 7, y = g.detailTop + 2;
         const int chapter = sheetChapter();
         const bool chosen = sheetSelected_ >= 0 && sheetSelected_ < sheetCount(chapter);
-        if (page_ == Page::Achievements)
+        if (onPage(Page::Achievements))
         {
             const hldata::AchievementTracker &tracker = achievements.tracker;
             if (chosen)
@@ -2612,7 +2644,7 @@ namespace hlrt
             return;
         }
 #ifndef HLDS_CHILD
-        if (page_ == Page::NetSend)
+        if (onPage(Page::NetSend))
         {
             char said[160];
             int here = 0;
@@ -2644,7 +2676,7 @@ namespace hlrt
             return;
         }
 #endif
-        if (page_ == Page::NetStarting)
+        if (onPage(Page::NetStarting))
         {
             char said[160];
             const char *what = "";
@@ -2662,13 +2694,13 @@ namespace hlrt
             drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, kUiGrey), kWidth);
             return;
         }
-        if (page_ == Page::NetHost || page_ == Page::NetLobby)
+        if (onPage(Page::NetHost) || onPage(Page::NetLobby))
         {
             const NetMatch &match = netGame.match();
             char said[160];
             const char *what = "";
             int consoles = 0, percent = 0;
-            if (!chosen && page_ == Page::NetHost && (sendWhy_[0] != 0 || netGame.sending(what, consoles, percent)))
+            if (!chosen && onPage(Page::NetHost) && (sendWhy_[0] != 0 || netGame.sending(what, consoles, percent)))
             {
                 // What is being sent to the consoles given the game (or why
                 // it could not be given).
@@ -2698,7 +2730,7 @@ namespace hlrt
             }
             if (!chosen)
             {
-                if (page_ == Page::NetHost)
+                if (onPage(Page::NetHost))
                     ui::putText(said, sizeof(said), chapter != kHostPlayers ? lob::HostHelpMatch
                                          : canSend()             ? lob::HostHelpPlayersSend
                                                                  : lob::HostHelpPlayers);
@@ -2741,7 +2773,7 @@ namespace hlrt
                                   static_cast<unsigned long>(free / 1024),
                                   static_cast<unsigned long>(free % 1024 * 10 / 1024));
                 }
-                if (page_ == Page::NetHost && p > 0)
+                if (onPage(Page::NetHost) && p > 0)
                     std::strncat(room, uiText(lob::SeatKick), sizeof(room) - std::strlen(room) - 1);
                 std::snprintf(said, sizeof(said), uiText(lob::SeatLine), match.names[p][0] ? match.names[p] : "...",
                               match.frags[p], match.deaths[p], bars >= 0 && p != match.me ? uiText(lob::SeatLink) : "",
@@ -2754,7 +2786,7 @@ namespace hlrt
                         inkFor(small, why != nullptr ? kUiGrey : kUiWhite), kWidth);
             return;
         }
-        if (page_ == Page::Profile)
+        if (onPage(Page::Profile))
         {
             if (!chosen)
             {
@@ -2793,7 +2825,7 @@ namespace hlrt
             }
             return;
         }
-        if (page_ == Page::Settings)
+        if (onPage(Page::Settings))
         {
             if (capturing_ >= 0)
             {
@@ -2877,7 +2909,7 @@ namespace hlrt
             drawSheetButton(kSheetNoBox, "NO", sheetPressed_ == kSheetNo);
             return;
         }
-        if (page_ == Page::Achievements)
+        if (onPage(Page::Achievements))
         {
             drawSheetButton(sheetBarBox(0, 2),
                             uiText(settings.achievementPopups ? ui::txt::ach_texts::PopUpsOn : ui::txt::ach_texts::PopUpsOff),
@@ -2885,7 +2917,7 @@ namespace hlrt
             drawSheetButton(sheetBarBox(1, 2), "BACK", sheetPressed_ == kSheetBar - 1);
             return;
         }
-        if (page_ == Page::NetHost)
+        if (onPage(Page::NetHost))
         {
             // (START waits while a match's map is being sent; SEND GAME is
             // before anyone has come: the host's game is closed meanwhile.)
@@ -2906,13 +2938,13 @@ namespace hlrt
             drawSheetButton(sheetBarBox(buttons - 1, buttons), "BACK", sheetPressed_ == kSheetBar - (buttons - 1));
             return;
         }
-        if (page_ == Page::NetStarting)
+        if (onPage(Page::NetStarting))
         {
             drawSheetButton(sheetBarBox(0, 1), uiText(lob::Cancel), sheetPressed_ == kSheetBar);
             return;
         }
 #ifndef HLDS_CHILD
-        if (page_ == Page::NetSend)
+        if (onPage(Page::NetSend))
         {
             // (START once a console has come, and before it is being sent.)
             drawSheetButton(sheetBarBox(0, 2), uiText(lob::Start), sheetPressed_ == kSheetBar,
@@ -2921,7 +2953,7 @@ namespace hlrt
             return;
         }
 #endif
-        if (page_ == Page::NetLobby)
+        if (onPage(Page::NetLobby))
         {
             // (PROFILE and OPTIONS without leaving: a console that was sent
             // the game has nowhere else to set them.)
@@ -3181,14 +3213,14 @@ namespace hlrt
         case kAskReset:
         {
             // This page's settings as they were at first.
-            settings.reset(page_ == Page::Profile ? Settings::kProfileCategory : settingsChapter_);
+            settings.reset(onPage(Page::Profile) ? Settings::kProfileCategory : settingsChapter_);
             profileView.setColours(settings.topColour, settings.bottomColour);
             if (settingsChapter_ == 0)
             {
                 sound.applySoundMode();
                 sound.applyVolumes();
             }
-            if (settingsChapter_ == 1 && page_ != Page::Profile)
+            if (settingsChapter_ == 1 && !onPage(Page::Profile))
                 camera.applyScreenShape();
             capturing_ = -1;
             settings.save();
@@ -3234,7 +3266,7 @@ namespace hlrt
         const int chapter = sheetChapter();
         const Row *rows = sheetRows(static_cast<int>(page_), chapter, count);
         const int p = seatPlayer(row - (rows[0].id == kNetTeam ? 1 : 0));
-        if (page_ != Page::NetHost || p <= 0)
+        if (!onPage(Page::NetHost) || p <= 0)
             return;
         kickWho = p;
         static char question[32];
@@ -3285,7 +3317,7 @@ namespace hlrt
                 sheetAdjust(row, 1);
             return Action::None;
         }
-        if (page_ != Page::Saves || row < 0)
+        if (!onPage(Page::Saves) || row < 0)
             return Action::None;
         const int k = row - (saving_ ? 1 : 0);
         if (k < 0)
@@ -3318,7 +3350,7 @@ namespace hlrt
 
     Menu::Action Menu::sheetBarPress(int button)
     {
-        if (page_ == Page::Achievements)
+        if (onPage(Page::Achievements))
         {
             if (button == 0)
             {
@@ -3328,7 +3360,7 @@ namespace hlrt
             }
             return sheetLeave();
         }
-        if (page_ == Page::NetHost && button == 0)
+        if (onPage(Page::NetHost) && button == 0)
         {
             // START: the match, on every console. (Whoever runs the screens
             // loads the map when the match says it has begun: main.cpp. A
@@ -3359,22 +3391,22 @@ namespace hlrt
         }
 #ifndef HLDS_CHILD
         // MIC: the player's own microphone, on or off (this game's alone).
-        if ((page_ == Page::NetHost || page_ == Page::NetLobby) && micShown() && button == sheetButtons() - 2)
+        if ((onPage(Page::NetHost) || onPage(Page::NetLobby)) && micShown() && button == sheetButtons() - 2)
         {
             sound.ui(kUiSoundPress);
             voice::setMuted(!voice::muted());
             drawSheetBar();
             return Action::None;
         }
-        if ((page_ == Page::NetHost || page_ == Page::NetLobby) && chatShown() && button == chatButton() &&
-            !(page_ == Page::NetHost && canSend() && button == 1))
+        if ((onPage(Page::NetHost) || onPage(Page::NetLobby)) && chatShown() && button == chatButton() &&
+            !(onPage(Page::NetHost) && canSend() && button == 1))
         {
             sound.ui(kUiSoundPress);
             chatWanted_ = true; // (opened next frame: this touch's page is still drawn after it)
             return Action::None;
         }
 #endif
-        if (page_ == Page::NetHost && button == 1 && canSend())
+        if (onPage(Page::NetHost) && button == 1 && canSend())
         {
             if (playersHere() <= 1)
                 sendBegin();
@@ -3383,7 +3415,7 @@ namespace hlrt
             return Action::None;
         }
 #ifndef HLDS_CHILD
-        if (page_ == Page::NetSend && button == 0)
+        if (onPage(Page::NetSend) && button == 0)
         {
             sound.ui(kUiSoundPress);
             dlsend::go();
@@ -3392,7 +3424,7 @@ namespace hlrt
             return Action::None;
         }
 #endif
-        if (page_ == Page::NetLobby && button < 2)
+        if (onPage(Page::NetLobby) && button < 2)
         {
             sound.ui(kUiSoundPress);
             untintSeats();
@@ -3401,7 +3433,7 @@ namespace hlrt
             openSheet(button == 0 ? Page::Profile : Page::Settings);
             return Action::None;
         }
-        if (page_ == Page::NetHost || page_ == Page::NetLobby || page_ == Page::NetSend)
+        if (onPage(Page::NetHost) || onPage(Page::NetLobby) || onPage(Page::NetSend))
             return sheetBack();
         if (optionSheet())
         {
@@ -3409,7 +3441,7 @@ namespace hlrt
             {
                 char question[40];
                 std::snprintf(question, sizeof(question), "RESET %s?",
-                              page_ == Page::Profile ? uiText(lob::TitleProfile) : uiText(kSettingsChapterNames[settingsChapter_]));
+                              onPage(Page::Profile) ? uiText(lob::TitleProfile) : uiText(kSettingsChapterNames[settingsChapter_]));
                 sheetAsk(kAskReset, question);
                 return Action::None;
             }
@@ -3437,11 +3469,11 @@ namespace hlrt
     {
         sound.ui(kUiSoundPress);
         // (What was changed on HOST is kept as it is left.)
-        if (page_ == Page::NetHost)
+        if (onPage(Page::NetHost))
             settings.save();
         capturing_ = -1;
         sheetUnask();
-        if (page_ == Page::Profile)
+        if (onPage(Page::Profile))
         {
             // (Back to the lobby, which shows it too.)
             if (sheetFrom_ != Page::NetLobby)
@@ -3455,16 +3487,16 @@ namespace hlrt
         // kept all the while -- and the others told of the profile as it is.
         const Page from = sheetFrom_;
         sheetFrom_ = Page::Main;
-        if ((page_ == Page::Settings || page_ == Page::Profile) && from == Page::NetLobby)
+        if ((onPage(Page::Settings) || onPage(Page::Profile)) && from == Page::NetLobby)
         {
-            if (page_ == Page::Profile)
+            if (onPage(Page::Profile))
                 netGame.sayProfile();
             settings.save();
             openSheet(Page::NetLobby);
             return Action::None;
         }
         // (Out of the game: the others are told, the radio is silent.)
-        const bool lobby = page_ == Page::NetHost || page_ == Page::NetLobby;
+        const bool lobby = onPage(Page::NetHost) || onPage(Page::NetLobby);
         if (lobby)
         {
             netGame.leave();
@@ -3477,9 +3509,9 @@ namespace hlrt
             return Action::None;
 #endif
         }
-        page_ = page_ == Page::Saves                  ? asker_
-                : page_ == Page::Profile || lobby ? Page::Multiplayer
-                : page_ == Page::Settings && from == Page::Multiplayer ? Page::Multiplayer
+        page_ = onPage(Page::Saves)                  ? asker_
+                : onPage(Page::Profile) || lobby ? Page::Multiplayer
+                : onPage(Page::Settings) && from == Page::Multiplayer ? Page::Multiplayer
                 : title_                 ? Page::Title
                 : netGame.playing() || netGame.demo() != 0 ? Page::NetPause
                                          : Page::Main;
@@ -3522,7 +3554,7 @@ namespace hlrt
         if (log == nullptr || log->stamp == 0)
             return;
         const NetChatLine &newest = log->lines[(log->next + NetChatLog::kLines - 1) % NetChatLog::kLines];
-        if ((page_ == Page::NetHost || page_ == Page::NetLobby) && newest.who != netGame.match().me)
+        if ((onPage(Page::NetHost) || onPage(Page::NetLobby)) && newest.who != netGame.match().me)
             sound.ui(kUiSoundHudOn);
     }
 
@@ -3533,7 +3565,7 @@ namespace hlrt
 
     HL_TWL_CODE void Menu::openChat()
     {
-        chatFrom_ = page_ == Page::NetPause ? Page::NetPause : page_;
+        chatFrom_ = onPage(Page::NetPause) ? Page::NetPause : page_;
         untintSeats();
         mapCard.hide();
         chatWhy_ = "";
@@ -3798,7 +3830,7 @@ namespace hlrt
     Menu::Action Menu::sheetBack()
     {
         // (STARTING: given up, everyone back to the lobby.)
-        if (page_ == Page::NetStarting)
+        if (onPage(Page::NetStarting))
         {
             sound.ui(kUiSoundPress);
             netGame.cancelStart();
@@ -3807,14 +3839,14 @@ namespace hlrt
             return Action::None;
         }
         // (SEND THE GAME: given up, and the host's game again.)
-        if (page_ == Page::NetSend)
+        if (onPage(Page::NetSend))
         {
             sound.ui(kUiSoundPress);
             sendEnd();
             return Action::None;
         }
         // (The host, with others in its game: they are let go too, so asked.)
-        if (page_ == Page::NetHost && playersHere() > 1 && sheetAsking_ == 0)
+        if (onPage(Page::NetHost) && playersHere() > 1 && sheetAsking_ == 0)
         {
             sound.ui(kUiSoundPress);
             sheetAsk(kAskLeave, "LEAVE THE GAME?");
@@ -4111,7 +4143,7 @@ namespace hlrt
                         return Action::None;
                     }
                 }
-                else if (again && page_ == Page::Saves)
+                else if (again && onPage(Page::Saves))
                     action = sheetAct(was);
                 else
                     sheetSelect(was);
@@ -4139,7 +4171,7 @@ namespace hlrt
         const bool main = big();
         int count = 0;
         const Row &item = rowsOf(static_cast<int>(page_), count)[row];
-        if (page_ == Page::Multiplayer)
+        if (onPage(Page::Multiplayer))
         {
             // A tile: its picture, its word under it.
             const TileBox box = multiTile(row);
@@ -4155,7 +4187,7 @@ namespace hlrt
                             item.label.text(), inkFor(font, dead ? kUiGrey : (down ? kUiWhite : kUiOrange)));
             return;
         }
-        if (page_ == Page::Hand)
+        if (onPage(Page::Hand))
         {
             const TileBox box = handTile(row);
             const FontView &font = touchCanvas.font(kFontMedium);
@@ -4164,7 +4196,7 @@ namespace hlrt
                             inkFor(font, down ? kUiWhite : kUiOrange));
             return;
         }
-        if (page_ == Page::NetJoin && item.id == kNetFound && row < foundCount)
+        if (onPage(Page::NetJoin) && item.id == kNetFound && row < foundCount)
         {
             // A room's card: the host, its match, how many, its signal.
             const NetGame::Found &found = foundList[row];
@@ -4192,7 +4224,7 @@ namespace hlrt
             drawBars(canvas, kOptionLayout.x + kOptionLayout.width - 18, y + (kOptionLayout.height - 10) / 2, found.bars);
             return;
         }
-        const Layout &at = main ? ((page_ == Page::Main || page_ == Page::Title) ? kPauseLayout : kMainLayout) : kOptionLayout;
+        const Layout &at = main ? ((onPage(Page::Main) || onPage(Page::Title)) ? kPauseLayout : kMainLayout) : kOptionLayout;
         const int y = at.top + row * at.pitch;
         const FontView &font = touchCanvas.font(main ? kFontMedium : kFontSmall);
         const int textY = y + (at.height - font.height()) / 2;
@@ -4225,7 +4257,7 @@ namespace hlrt
 
     int Menu::rowAt(int x, int y) const
     {
-        if (page_ == Page::Hand)
+        if (onPage(Page::Hand))
         {
             for (int row = 0; row < 2; ++row)
             {
@@ -4235,7 +4267,7 @@ namespace hlrt
             }
             return -1;
         }
-        if (page_ == Page::Multiplayer)
+        if (onPage(Page::Multiplayer))
         {
             for (int row = 0; row < rowCount(); ++row)
             {
@@ -4245,7 +4277,7 @@ namespace hlrt
             }
             return -1;
         }
-        const Layout &at = big() ? ((page_ == Page::Main || page_ == Page::Title) ? kPauseLayout : kMainLayout) : kOptionLayout;
+        const Layout &at = big() ? ((onPage(Page::Main) || onPage(Page::Title)) ? kPauseLayout : kMainLayout) : kOptionLayout;
         if (x < at.x || x >= at.x + at.width || y < at.top)
             return -1;
         const int row = (y - at.top) / at.pitch;
@@ -4365,6 +4397,7 @@ namespace hlrt
         switch (item.id)
         {
         case kResume:  return Action::Resume;
+#if HLDS_WITH(NET)
 #ifndef HLDS_CHILD
         case kSpray:
             // (Where the player is looking, as SPRAY on the touch screen; and
@@ -4391,6 +4424,7 @@ namespace hlrt
             asker_ = page_;
             ask(Action::EndMatch, "END THE MATCH?");
             break;
+#endif
         case kSave:    return Action::Save;
         case kCommand: return Action::Command;
         case kQuit:    return Action::Quit;
@@ -4471,11 +4505,13 @@ namespace hlrt
             draw();
             break;
         case kOptions:
-            sheetFrom_ = page_ == Page::Multiplayer ? page_ : Page::Main;
+            sheetFrom_ = onPage(Page::Multiplayer) ? page_ : Page::Main;
             openSheet(Page::Settings);
             break;
         case kAchievementsOpen:
+#if HLDS_WITH(ACHIEVEMENTS)
             openSheet(Page::Achievements);
+#endif
             break;
         case kBack:
 #ifndef HLDS_CHILD
@@ -4486,14 +4522,14 @@ namespace hlrt
             }
 #endif
             // (SEND DEMO's and ONLINE's: where they came from.)
-            if (page_ == Page::NetDemo || page_ == Page::NetOnline)
+            if (onPage(Page::NetDemo) || onPage(Page::NetOnline))
             {
                 page_ = Page::Multiplayer;
                 draw();
                 break;
             }
             // Out of a lobby: out of the game, and the radio silent.
-            if (page_ == Page::NetHost || page_ == Page::NetJoin || page_ == Page::NetLobby)
+            if (onPage(Page::NetHost) || onPage(Page::NetJoin) || onPage(Page::NetLobby))
             {
                 netGame.backSoonDone();
                 netGame.leave();
@@ -4504,6 +4540,7 @@ namespace hlrt
             page_ = title_ ? Page::Title : (netGame.playing() || netGame.demo() != 0 ? Page::NetPause : Page::Main);
             draw();
             break;
+#if HLDS_WITH(NET)
         case kMultiplayer:
             if (!netGame.maps().empty())
             {
@@ -4633,10 +4670,11 @@ namespace hlrt
             if (row < foundCount && netGame.join(foundList[row].index))
                 draw();
             break;
+#endif
         case kLeave:
             // (Out of a game alone, to the title: asked first, as NEW GAME
             // is -- what is not saved is lost.)
-            if (!netGame.playing() && !title_ && page_ == Page::Main)
+            if (!netGame.playing() && !title_ && onPage(Page::Main))
             {
                 asker_ = page_;
                 ask(Action::Leave, "QUIT TO MENU?");
@@ -4651,6 +4689,7 @@ namespace hlrt
 
     Menu::Action Menu::frame()
     {
+#if HLDS_WITH(NET)
         // (Nothing has come of it: the lobby after all.)
         if (nextHeld_ && (!netGame.on() || Global::vblanks() - nextHeldAt_ > 10 * 60))
         {
@@ -4660,7 +4699,8 @@ namespace hlrt
                 openLobby();
             return Action::None;
         }
-#ifndef HLDS_CHILD
+#endif
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
         // CHAT: its keyboard, and nothing else of the menu's (asked for last
         // frame, from a page that has now done with its touch).
         if (chatWanted_)
@@ -4670,10 +4710,10 @@ namespace hlrt
                 openChat();
             return Action::None;
         }
-        if (page_ == Page::NetChat)
+        if (onPage(Page::NetChat))
             return chatFrame();
         // ONLINE SETTINGS' networks heard, as more are.
-        if (page_ == Page::NetWifiScan)
+        if (onPage(Page::NetWifiScan))
             wifiFrame();
         // (Diagnostic) online: the ARM7 watched. (A DSi's: its code is in the
         // DSi's memory.)
@@ -4684,7 +4724,7 @@ namespace hlrt
         if (micShown() != micWas_)
         {
             micWas_ = micShown();
-            if (page_ == Page::NetHost || page_ == Page::NetLobby)
+            if (onPage(Page::NetHost) || onPage(Page::NetLobby))
                 drawSheetBar();
         }
         // Something said in the lobby: heard, and shown for a while.
@@ -4692,10 +4732,10 @@ namespace hlrt
             chatHeard();
         // Online: one asking to come in, and the host asked whether to let
         // them -- on its lobby's page, when nothing else is being asked.
-        if (page_ == Page::NetHost && sheetAsking_ == 0 && netGame.online())
+        if (onPage(Page::NetHost) && sheetAsking_ == 0 && netGame.online())
             admitFrame();
         // Back in the lobby with the next map chosen: on to it, for everyone.
-        if (page_ == Page::NetHost)
+        if (onPage(Page::NetHost))
         {
             std::string next;
             if (netGame.nextNone())
@@ -4729,17 +4769,18 @@ namespace hlrt
 #endif
         if (nextHeld_)
             return Action::None;
+#if HLDS_WITH(NET)
         // The map's card on the top screen: HOST's map, the host's in the
         // lobby, the touched room's while looking.
         {
             const std::vector<NetMapInfo> &maps = netGame.mapInfo();
             const NetMapInfo *card = nullptr;
             const char *elsewhere = nullptr;
-            if ((page_ == Page::NetHost || page_ == Page::NetStarting) && hostIndex() >= 0)
+            if ((onPage(Page::NetHost) || onPage(Page::NetStarting)) && hostIndex() >= 0)
                 card = &maps[static_cast<std::size_t>(hostIndex())];
-            else if (page_ == Page::NetLobby || page_ == Page::NetJoin)
+            else if (onPage(Page::NetLobby) || onPage(Page::NetJoin))
             {
-                const char *name = page_ == Page::NetLobby ? netGame.lobbyMap()
+                const char *name = onPage(Page::NetLobby) ? netGame.lobbyMap()
                                    : foundCount > 0       ? (foundList[active_ >= 0 && active_ < foundCount ? active_ : 0].map
                                                                  ? foundList[active_ >= 0 && active_ < foundCount ? active_ : 0].map
                                                                  : "")
@@ -4750,36 +4791,36 @@ namespace hlrt
                         card = &map;
                 }
 #ifndef HLDS_CHILD
-                if (card == nullptr && page_ == Page::NetJoin && foundCount > 0 && foundList[0].room.mode < kNetModeDemoBase)
+                if (card == nullptr && onPage(Page::NetJoin) && foundCount > 0 && foundList[0].room.mode < kNetModeDemoBase)
                     elsewhere = "?";
 #endif
                 // (The host's map, not on this card -- or no card: its name,
                 // and the host's picture of it, if it sent one.)
-                if (card == nullptr && page_ == Page::NetLobby && name[0] != 0)
+                if (card == nullptr && onPage(Page::NetLobby) && name[0] != 0)
                     elsewhere = name;
             }
             // (What fits is what fits the consoles sent the game that are
             // here, as the host has it.)
-            mapCard.setRoom(page_ == Page::NetHost || page_ == Page::NetStarting ? netGame.guestRoom() : 0);
+            mapCard.setRoom(onPage(Page::NetHost) || onPage(Page::NetStarting) ? netGame.guestRoom() : 0);
             // The lobbies' top screen: no moving title; the map and how the
             // match is set up on the left, the player chosen on the right.
-            const bool lobby = page_ == Page::NetHost || page_ == Page::NetLobby || page_ == Page::NetStarting;
-            hudDraw.setMenuLogo(!lobby && page_ != Page::NetJoin);
+            const bool lobby = onPage(Page::NetHost) || onPage(Page::NetLobby) || onPage(Page::NetStarting);
+            hudDraw.setMenuLogo(!lobby && !onPage(Page::NetJoin));
             const NetRules &rules = netGame.match().rules;
             mapCard.setRules(lobby, rules.mode * 31u + rules.flags * 131u + rules.most * 7u + rules.frags * 1009u +
                                         rules.minutes * 65537u);
             // PROFILE and OPTIONS from the lobby: its card and its model are
             // kept for coming back to, not made again.
-            const bool away = (page_ == Page::Profile || page_ == Page::Settings) && sheetFrom_ == Page::NetLobby;
+            const bool away = (onPage(Page::Profile) || onPage(Page::Settings)) && sheetFrom_ == Page::NetLobby;
             // STARTING, while the host sends the map and every console loads
             // it: the top screen is left bare of the card and the model
             // (kept, for CANCEL to show them again at once).
-            const bool hostStarting = page_ == Page::NetStarting && netGame.isHost();
+            const bool hostStarting = onPage(Page::NetStarting) && netGame.isHost();
             mapCard.setHidden(away || hostStarting);
             if (!away && !hostStarting)
                 mapCard.show(card, elsewhere);
             int seat = netGame.match().me;
-            if (lobby && (page_ == Page::NetHost ? hostChapter_ == kHostPlayers : true) && sheetSelected_ >= 0)
+            if (lobby && (onPage(Page::NetHost) ? hostChapter_ == kHostPlayers : true) && sheetSelected_ >= 0)
             {
                 int count = 0;
                 const Row *rows = sheetRows(static_cast<int>(page_), sheetChapter(), count);
@@ -4825,16 +4866,16 @@ namespace hlrt
             else if (lobbyWas)
             {
                 profileView.setPlace(0);
-                if (page_ == Page::Settings && away)
+                if (onPage(Page::Settings) && away)
                     profileView.setHidden(true);
-                else if (page_ != Page::Profile)
+                else if (!onPage(Page::Profile))
                     profileView.close();
             }
             lobbyWas = lobby;
 #ifdef HLDS_CHILD
             // PROFILE, with the host there to ask: who they choose, to see it
             // (the suit until it comes).
-            if (page_ == Page::Profile && netGame.on())
+            if (onPage(Page::Profile) && netGame.on())
             {
                 int who = settings.playerModel;
                 if (who > 0 && !netGame.personHere(who))
@@ -4850,10 +4891,14 @@ namespace hlrt
             }
 #endif
         }
+#else
+        // (No lobby's top screen: the title's moving picture.)
+        hudDraw.setMenuLogo(true);
+#endif
 #ifndef HLDS_CHILD
         // SEND THE GAME: the sending goes on, and is shown as it does; once
         // the consoles have been started, the host's game again.
-        if (page_ == Page::NetSend)
+        if (onPage(Page::NetSend))
         {
             dlsend::frame();
             if (dlsend::state() == dlsend::State::Done)
@@ -4890,7 +4935,7 @@ namespace hlrt
         }
 #endif
         // STARTING: who has got how far, as it goes; out of the game, back.
-        if (page_ == Page::NetStarting)
+        if (onPage(Page::NetStarting))
         {
             if (netGame.phase() == NetGame::Phase::Off)
             {
@@ -4922,7 +4967,7 @@ namespace hlrt
         }
         // HOST and the lobby change without being touched: who comes, how
         // they stand. Out of the game (the host gone, the link lost): back.
-        if (page_ == Page::NetHost || page_ == Page::NetLobby)
+        if (onPage(Page::NetHost) || onPage(Page::NetLobby))
         {
             if (netGame.phase() == NetGame::Phase::Off)
             {
@@ -4936,7 +4981,7 @@ namespace hlrt
                 netShown_ = netSignature();
                 // (A console sent the game come, gone, or said what it has
                 // room for: a map it cannot hold gives way to one it can.)
-                if (page_ == Page::NetHost && netGame.guestsOffered() && !hostMapFits())
+                if (onPage(Page::NetHost) && netGame.guestsOffered() && !hostMapFits())
                 {
                     const int kept = netMapKept(netGame.mapInfo(), hostIndex(), true, netGame.guestRoom());
                     if (kept >= 0)
@@ -4962,11 +5007,11 @@ namespace hlrt
 #ifndef HLDS_CHILD
         // Going online: a step a frame, and what it is doing said. (Else on
         // to the touch below: CANCEL.)
-        if (page_ == Page::NetConnecting && connectFrame())
+        if (onPage(Page::NetConnecting) && connectFrame())
             return Action::None;
 #endif
         // A game between consoles: the lobby changes without being touched.
-        if (page_ == Page::NetJoin)
+        if (onPage(Page::NetJoin))
         {
             // Let in: the host's lobby. Not let in, or the host gone: out.
             if (netGame.phase() == NetGame::Phase::Lobby)
@@ -5000,13 +5045,13 @@ namespace hlrt
                 }
             }
         }
-        else if (page_ == Page::NetPause)
+        else if (onPage(Page::NetPause))
         {
             if (netGame.demo() == 0 && netSignature() != netShown_ && active_ < 0)
                 draw();
         }
 #ifndef HLDS_CHILD
-        else if (page_ == Page::NetServe && active_ < 0 && Global::vblanks() - servedAt_ >= 30)
+        else if (onPage(Page::NetServe) && active_ < 0 && Global::vblanks() - servedAt_ >= 30)
         {
             servedAt_ = Global::vblanks();
             // (Drawn again only when it has changed: it would blink.)
@@ -5333,14 +5378,14 @@ namespace hlrt
 
     HL_OVL_CODE(front) HL_WIFI_NO_TABLES const char *Menu::wifiTitleBody()
     {
-        if (page_ == Page::NetWifiSlot && wifiState != nullptr)
+        if (onPage(Page::NetWifiSlot) && wifiState != nullptr)
         {
             std::snprintf(wifiState->title, sizeof(wifiState->title), uiText(wtx::TitleSlot), wifiState->slot + 1);
             return wifiState->title;
         }
-        return uiText(page_ == Page::NetWifiScan      ? wtx::TitleScan
-                      : page_ == Page::NetWifiConsole ? wtx::TitleConsole
-                      : page_ == Page::NetServer      ? wtx::TitleServer
+        return uiText(onPage(Page::NetWifiScan)      ? wtx::TitleScan
+                      : onPage(Page::NetWifiConsole) ? wtx::TitleConsole
+                      : onPage(Page::NetServer)      ? wtx::TitleServer
                                                       : wtx::TitleSettings);
     }
 
@@ -5789,19 +5834,19 @@ namespace hlrt
     {
         Canvas &canvas = touchCanvas.canvas();
         const FontView &small = touchCanvas.font(kFontSmall);
-        if (page_ == Page::NetWifi)
+        if (onPage(Page::NetWifi))
         {
             const int top = kMainLayout.top + rowCount() * kMainLayout.pitch + 8;
             drawTextCentred(canvas, small, 128, top, uiText(wtx::SettingsTried), inkFor(small, kUiGrey));
             drawTextCentred(canvas, small, 128, top + 12, uiText(wtx::SettingsPlain), inkFor(small, kUiGrey));
         }
-        else if (page_ == Page::NetServer)
+        else if (onPage(Page::NetServer))
         {
             const int top = kMainLayout.top + rowCount() * kMainLayout.pitch + 8;
             drawTextCentred(canvas, small, 128, top, uiText(wtx::ServerWhere), inkFor(small, kUiGrey));
             drawTextCentred(canvas, small, 128, top + 12, uiText(wtx::ServerNext), inkFor(small, kUiGrey));
         }
-        else if (page_ == Page::NetWifiScan && wifiState != nullptr && wifiState->apCount == 0)
+        else if (onPage(Page::NetWifiScan) && wifiState != nullptr && wifiState->apCount == 0)
         {
             const int top = kOptionLayout.top + rowCount() * kOptionLayout.pitch + 6;
             drawTextCentred(canvas, small, 128, top, uiText(wtx::ScanLooking), inkFor(small, kUiOrange));

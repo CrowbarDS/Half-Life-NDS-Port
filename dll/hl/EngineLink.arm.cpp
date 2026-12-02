@@ -68,12 +68,14 @@ namespace hlrt
     {
         hlEngine.hudSetStatus(*this, suit, health, armor, weapon, clip, spare, extra);
     }
+#if HLDS_WITH(NET)
     void NetGame::tick(std::uint16_t yaw, std::int32_t pitch, std::uint32_t did, bool lamp, int ms)
     {
         hlEngine.netTick(*this, yaw, pitch, did, lamp, ms);
     }
     void NetGame::used(int index) { hlEngine.netUsed(*this, index); }
     bool NetGame::spray() { return hlEngine.netSpray(*this); }
+#endif
     void Player::frame(int vblanks) { hlEngine.playerFrame(*this, vblanks); }
     void Player::turn() { hlEngine.playerTurn(*this); }
     void ScreenFade::setDim(bool under) { hlEngine.fadeSetDim(*this, under); }

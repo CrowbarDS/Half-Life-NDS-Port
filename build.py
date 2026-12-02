@@ -49,17 +49,20 @@ from architectds import *
 ROOT = os.path.dirname(os.path.realpath(__file__))
 HERE = os.path.abspath('.')
 GAME = os.path.basename(HERE) if os.path.basename(os.path.dirname(HERE)) == 'roms' else 'hl'
+# (net: games between consoles -- matches, Download Play, online play --
+# Half-Life's alone: shared/HlGameBuild.hpp's HLDS_WITH(NET).)
 GAMES = {
     'hl': {'id': 0, 'rom': 'half-life-nds-port.nds', 'title': 'HALF-LIFE DS', 'code': 'WHLD',
-           'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net')},
+           'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net'), 'net': True},
     'bshift': {'id': 1, 'rom': 'blue-shift-nds-port.nds', 'title': 'BLUE SHIFT DS', 'code': 'WHLB',
-               'icon': 'LogoShift.bmp', 'families': ('boss', 'military', 'net', 'shift')},
+               'icon': 'LogoShift.bmp', 'families': ('boss', 'military', 'shift'), 'net': False},
     'gearbox': {'id': 2, 'rom': 'opposing-force-nds-port.nds', 'title': 'OPPOSING FORCE DS', 'code': 'WHLO',
-                'icon': 'LogoOpFor.bmp', 'families': ('boss', 'military', 'net', 'opfor', 'opforboss')},
+                'icon': 'LogoOpFor.bmp', 'families': ('boss', 'military', 'opfor', 'opforboss'), 'net': False},
 }
 if GAME not in GAMES:
     raise SystemExit('build.py: no game %r (roms/<game>: %s)' % (GAME, ', '.join(GAMES)))
 THE_GAME = GAMES[GAME]
+NET = THE_GAME['net']
 GAME_DEFINES = ['HLDS_GAME=%d' % THE_GAME['id']] if THE_GAME['id'] is not None else []
 # (Its own picture, once someone has drawn it: Half-Life's until then.)
 GAME_ICON = os.path.join(ROOT, THE_GAME['icon'])
@@ -163,13 +166,15 @@ import ovl
 OVERLAYS = {'regions': [
     {'name': 'A', 'overlays': [
         {'name': 'front', 'id': 'Front', 'mode': 'code',
-         'files': ['*/source/render/ProfileViewBody.cpp.o', '*/source/net/DlSendBody.cpp.o']},
+         'files': ['*/source/render/ProfileViewBody.cpp.o', '*/source/net/DlSendBody.cpp.o'] if NET else []},
         {'name': 'map', 'id': 'Map', 'mode': 'bss', 'sizer': True},
     ]},
     # Region B: the saves' work (save: the front end's and single play's) and
     # what only a match between consoles uses (match) -- a match keeps no
-    # saves. The program reaches either only through their gates.
-    {'name': 'B', 'overlays': [
+    # saves. The program reaches either only through their gates. (A
+    # program with no matches, NET: no match nor Download Play, and the
+    # saves' work the larger.)
+    {'name': 'B', 'overlays': [o for o in [
         # (Its callbacks: the card's own calls, compared with as they are
         # called; what a save is streamed through, held by the writer only
         # while it is busy -- which the save's leave check keeps it; and the
@@ -178,12 +183,13 @@ OVERLAYS = {'regions': [
          'files': ['*/source/game/SaveGameBody.cpp.o'],
          'callbacks': ['_ZN6hldata8SaveCard*', '_ZN6hldata10SaveWriter*', '_ZN6hldata6detail*',
                        '_ZZN4hlrt8SaveGame4work*',
-                       '_ZN4hlrt8SaveGame4work12_GLOBAL__N_1L12tellUpdatingEv']},
+                       '_ZN4hlrt8SaveGame4work12_GLOBAL__N_1L12tellUpdatingEv'],
+         'sizer': not NET},
         # A match's scores, its vote and its end (HL_OVL_CODE(match)), and
         # the picture the host takes of its map: the larger, through the
         # gates of BottomScreen.cpp, NetGame.cpp and main.cpp. (The vote
         # before a first match is the lobby's: the saves' work gives way.)
-        {'name': 'match', 'id': 'Match', 'mode': 'code', 'sizer': True},
+        {'name': 'match', 'id': 'Match', 'mode': 'code', 'sizer': True} if NET else None,
         # What only start-up and a change of game do (HL_OVL_CODE(intro)):
         # the Valve intro, and the manifest's reading (ManifestBody.cpp),
         # through the gates of HudDraw.arm.cpp and Global.cpp. Never with a
@@ -200,8 +206,8 @@ OVERLAYS = {'regions': [
         {'name': 'dlplay', 'id': 'Dlplay', 'mode': 'full',
          'files': ['*libdswifi_dl9_hook.a:protocol.c.o', '*libdswifi_dl9_hook.a:rom.c.o',
                    '*libdswifi_dl9_hook.a:beacon_info.c.o'],
-         'callbacks': ['Wifi_DlPlayFromClientHandler']},
-    ]},
+         'callbacks': ['Wifi_DlPlayFromClientHandler']} if NET else None,
+    ] if o is not None]},
 ]}
 # (Their sources last on the link line: architectds's link_last.)
 OVL_SOURCES = ['source/render/ProfileViewBody.cpp', 'source/net/DlSendBody.cpp', 'source/game/SaveGameBody.cpp',
@@ -281,9 +287,10 @@ arm9 = Arm9Binary(
         (['-Wl,--wrap=Wifi_Update'] if os.environ.get('HLDS_PROFILE') else []) +
         ['-Wl,--undefined=calloc'] +
         # What the online library (below) calls of the program that nothing
-        # of the program's own calls: kept, or it would not load.
+        # of the program's own calls: kept, or it would not load. (None in a
+        # program without it.)
         ['-Wl,--undefined=' + f for f in ('Wifi_SetLwipOps', 'dswifi_set_errno', 'Wifi_Random', 'atoi', 'socket_fn_fcntl',
-                                          'socket_fn_ioctl', 'timerStart', 'timerStop')] +
+                                          'socket_fn_ioctl', 'timerStart', 'timerStop') if NET] +
         # (A release's mark, for tools/arm9-report.sh: source/Guard.arm.cpp.)
         ['-Wl,--undefined=hlReleaseBuild'] +
         # printf and scanf without floats or 64-bit numbers (picolibc's
@@ -363,29 +370,33 @@ for family in THE_GAME['families']:
 # (source/net/OnlineDll.cpp), on a DS as on a DSi. Linked against the
 # program's ELF as a family is, and made ready to load the same way
 # (tools/dsl_family.py), its entry GetOnlineAPI.
-online = Arm9DynamicLibrary(
-    name='online',
-    main_binary=arm9,
-    sourcedirs=['dll/online'],
-    includedirs=['source', 'shared', 'thirdparty', OVL_DIR],
-    defines=['__NDS__', '__BLOCKSDS__', 'ARM9', 'HL_HW_MATH', 'HL_STATIC_GAME', 'HL_FAMILIES_APART',
-             'HL_NET_APART'] + GAME_DEFINES + profile + guard,
-    libs=['dswifi_dl9_lwip'],
-    libdirs=[
-        '${BLOCKSDS}/libs/libnds',
-        '${BLOCKSDSEXT}/dswifi_dl',
-        '${BLOCKSDSEXT}/nitro-engine-advanced',
-    ],
-    cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
-             '-include yas/detail/config/endian.hpp',
-    ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
-    link_deps=[arm9.elf_path],
-    ldflags=' '.join(['-Wl,--wrap=' + f for f in FAMILY_WRAPS] +
-                     ['-Wl,--gc-sections', '-Wl,-u,GetOnlineAPI', '-Wl,-u,hlFamilyProgramId']),
-    post_tool=('python3 tools/dsl_family.py --api GetOnlineAPI ' + arm9.elf_path,
-               ['tools/dsl_family.py', 'tools/dsl_strip.py', 'tools/program_id.py', arm9.elf_path]),
-)
-online.generate_dsl()
+# (Only in a program with games between consoles: NET.)
+ONLINE = []
+if NET:
+    online = Arm9DynamicLibrary(
+        name='online',
+        main_binary=arm9,
+        sourcedirs=['dll/online'],
+        includedirs=['source', 'shared', 'thirdparty', OVL_DIR],
+        defines=['__NDS__', '__BLOCKSDS__', 'ARM9', 'HL_HW_MATH', 'HL_STATIC_GAME', 'HL_FAMILIES_APART',
+                 'HL_NET_APART'] + GAME_DEFINES + profile + guard,
+        libs=['dswifi_dl9_lwip'],
+        libdirs=[
+            '${BLOCKSDS}/libs/libnds',
+            '${BLOCKSDSEXT}/dswifi_dl',
+            '${BLOCKSDSEXT}/nitro-engine-advanced',
+        ],
+        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
+                 '-include yas/detail/config/endian.hpp',
+        ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
+        link_deps=[arm9.elf_path],
+        ldflags=' '.join(['-Wl,--wrap=' + f for f in FAMILY_WRAPS] +
+                         ['-Wl,--gc-sections', '-Wl,-u,GetOnlineAPI', '-Wl,-u,hlFamilyProgramId']),
+        post_tool=('python3 tools/dsl_family.py --api GetOnlineAPI ' + arm9.elf_path,
+                   ['tools/dsl_family.py', 'tools/dsl_strip.py', 'tools/program_id.py', arm9.elf_path]),
+    )
+    online.generate_dsl()
+    ONLINE = [online]
 
 # The other processor's program: the game's own (arm7/source) -- what
 # BlocksDS's default does, with the game's own sound core. It links
@@ -409,14 +420,14 @@ arm7.generate_elf()
 
 
 nitrofs = NitroFS()
-for lib in families + [online]:
+for lib in families + ONLINE:
     nitrofs.add_arm9_dsl(lib)
 # (A family another game's -- or an older build's -- left there: ndstool takes
 # all it finds.)
 DSL_DIR = os.path.join('build', 'nitrofs', 'dsl')
 if os.path.isdir(DSL_DIR):
     for name in os.listdir(DSL_DIR):
-        if name.endswith('.dsl') and name[:-4] not in THE_GAME['families'] + ('online',):
+        if name.endswith('.dsl') and name[:-4] not in THE_GAME['families'] + (('online',) if NET else ()):
             os.remove(os.path.join(DSL_DIR, name))
 # The program's overlays (above), read from here as each phase begins
 # (source/Overlay.arm.cpp) -- unless they are in the ROM's own table.
@@ -441,7 +452,7 @@ if GAME == 'hl' and os.path.isfile(CHILD_ROM):
 nitrofs.generate_image()
 
 nds = NdsRom(
-    binaries=[arm9, arm7] + families + [online, nitrofs],
+    binaries=[arm9, arm7] + families + ONLINE + [nitrofs],
     # (Each at the top of the tree, beside the others.)
     nds_path=os.path.join(ROOT, THE_GAME['rom']),
     game_icon=GAME_ICON,

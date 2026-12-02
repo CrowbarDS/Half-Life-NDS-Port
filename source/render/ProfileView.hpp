@@ -13,8 +13,26 @@
 
 #include <cstdint>
 
+#include "HlGameBuild.hpp"
+
 namespace hlrt
 {
+#if !HLDS_WITH(NET)
+    // (No PROFILE in a program without games between consoles,
+    // HlGameBuild.hpp: never shown.)
+    class ProfileView
+    {
+    public:
+        static bool open(int, int, int = 0) { return false; }
+        static void setColours(int, int) {}
+        static void close() {}
+        static constexpr bool shown() { return false; }
+        static constexpr int character() { return 0; }
+        static void setHidden(bool) {}
+        static void setPlace(int) {}
+        static void draw() {}
+    };
+#else
     class ProfileView
     {
     public:
@@ -69,5 +87,6 @@ namespace hlrt
 #endif
     };
 
+#endif
     extern ProfileView profileView;
 } // namespace hlrt

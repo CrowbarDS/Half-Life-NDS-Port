@@ -213,6 +213,7 @@ namespace hlrt
         });
         // (A save written a step at a time is the saves' work's to finish.)
         ovl::setLeaveCheck(ovl::Id::Save, []() { return !SaveGame::busy(); });
+#if HLDS_WITH(NET)
         // (Download Play's: an offer still going on ends -- the library's
         // handler of its guests' packets taken out with it.)
         ovl::setLeaveCheck(ovl::Id::Dlplay, []() {
@@ -220,6 +221,7 @@ namespace hlrt
                 dlsend::end();
             return true;
         });
+#endif
 #endif
 #endif
         if (!GetGameAPI(kGameApiVersion, gameLayout(), &hlEngine, &gameApi))

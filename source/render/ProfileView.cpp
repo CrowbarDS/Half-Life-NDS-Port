@@ -11,6 +11,7 @@
 namespace hlrt
 {
     ProfileView profileView;
+#if HLDS_WITH(NET)
 
     HL_OVL_GATED bool ProfileView::open(int top, int bottom, int character)
     {
@@ -51,4 +52,5 @@ namespace hlrt
         HL_OVL_GATE(Front);
         drawBody();
     }
+#endif
 } // namespace hlrt

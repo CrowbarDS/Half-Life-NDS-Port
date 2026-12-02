@@ -271,7 +271,7 @@ namespace
         hlrt::camera.apply();
         hlrt::worldDraw.draw();
     }
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
     /// takePreview's picture, as read off the screen: in the match overlay
     /// (build.py's OVERLAYS), the region's for as long as it is taken.
     alignas(4) std::uint16_t previewPixels[hldata::kPreviewWidth * hldata::kPreviewHeight] HL_OVL_BSS(match);
@@ -279,7 +279,8 @@ namespace
 
     HL_OVL_GATED void takePreview(const std::string &map)
     {
-#ifndef HLDS_CHILD
+        // (The host's lobby's map cards: none in a program with no matches.)
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
         if (!global.hasFat)
             return;
         const std::string folder = global.savesDir() + hldata::kPreviewFolder;
@@ -643,6 +644,7 @@ namespace
     /// (The gate of the match overlay's screens: BottomScreen.cpp.)
     HL_OVL_GATED void endScreens()
     {
+#if HLDS_WITH(NET)
 #if HL_OVL_COUNT > 0
         hlrt::ovl::load(hlrt::ovl::Id::Match);
 #endif
@@ -696,6 +698,7 @@ namespace
             voteWaitShown = true;
             hlrt::bottomScreen.showMessage("NEXT MAP", "The vote is about to open");
         }
+#endif
     }
 
     void drawScene()
@@ -2365,7 +2368,7 @@ int main(int argc, char *argv[])
                 sleepUntilLidOpens();
             hlrt::sound.frame();
             hlrt::netGame.frame();
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
             // Voice in the lobby and its votes too, online in a room whose
             // host lets them talk: what the others say heard, and with the
             // microphone open, what this one says sent (TALK is a match's
@@ -2910,7 +2913,7 @@ int main(int argc, char *argv[])
                         hlrt::topText.show(said, line);
                     }
                 }
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
                 // What is said (CHAT): low on the picture, apart from who
                 // killed whom (a DSi's).
                 if (inMatch && hlrt::netGame.chatStamp() != chatSeen)

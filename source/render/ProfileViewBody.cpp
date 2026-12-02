@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 // PROFILE's picture's work: in the front end's overlay (build.py's
 // OVERLAYS), so that none of it takes a map's memory. The program calls it
 // only through ProfileView.cpp's gates.
@@ -342,3 +345,4 @@ namespace hlrt
 #endif
     }
 } // namespace hlrt
+#endif // HLDS_WITH(NET)

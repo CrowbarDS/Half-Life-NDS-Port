@@ -401,6 +401,9 @@ if [ "$KIND" = main ] || [ "$KIND" = child ]; then
     for family in $FAMILIES; do
         DSL="$(dirname "$ELF")/../$family/$family.elf"
         [ -f "$DSL" ] || continue
+        # (A program's own, in its ROM: not one an older build left, of a
+        # family this game's program no longer has -- build.py's GAMES.)
+        [ "$KIND" = main ] && [ ! -f "$(dirname "$ELF")/../nitrofs/dsl/$family.dsl" ] && continue
         [ "$MODE" = full ] && echo
         report "$MODE" dsl "$DSL" || status=$?
     done

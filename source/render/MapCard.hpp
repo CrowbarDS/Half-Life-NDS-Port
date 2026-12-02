@@ -12,11 +12,36 @@
 
 #include <string>
 
+#include "HlGameBuild.hpp"
+
 #include "HlNetMaps.hpp"
 #include "HlPreview.hpp"
 
 namespace hlrt
 {
+#if !HLDS_WITH(NET)
+    // (No lobby in a program without games between consoles,
+    // HlGameBuild.hpp: never shown, and no map ever pictured.)
+    class MapCard
+    {
+    public:
+        static void show(const hldata::NetMapInfo *, const char * = nullptr) {}
+        static void hide() {}
+        static void setHidden(bool) {}
+        static constexpr bool hidden() { return true; }
+        static void givePicture(const char *, std::uint8_t *, std::size_t) {}
+        static void dropPicture() {}
+        static const char *pictureName(std::uint32_t) { return nullptr; }
+        static void setRoom(std::uint32_t) {}
+        static void setRules(bool, unsigned) {}
+        static constexpr bool shown() { return false; }
+        static void draw(void (*)(int, int, int, int)) {}
+    };
+    extern MapCard mapCard;
+    inline bool mapPictured(const std::string &) { return false; }
+    inline bool mapPictureCurrent(const std::string &, std::uint32_t) { return false; }
+    inline bool mapPictureCurrent(const std::string &) { return false; }
+#else
     class MapCard
     {
     public:
@@ -97,4 +122,5 @@ namespace hlrt
     /// checksum, or read off the card): a map cooked again has it taken again.
     bool mapPictureCurrent(const std::string &map, std::uint32_t levelCrc);
     bool mapPictureCurrent(const std::string &map);
+#endif
 } // namespace hlrt

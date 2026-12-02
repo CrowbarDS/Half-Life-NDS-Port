@@ -20,6 +20,7 @@
 namespace hlrt
 {
     MapCard mapCard;
+#if HLDS_WITH(NET)
 
     namespace
     {
@@ -342,4 +343,5 @@ namespace hlrt
         corner(kTextX + kTextW, kTextTop + kTextH, kTextW, kTextH);
         corner(kTextX + kTextW, kTextTop, kTextW, 0);
     }
+#endif
 } // namespace hlrt

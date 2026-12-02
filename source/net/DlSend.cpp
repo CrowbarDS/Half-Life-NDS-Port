@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 // (The host's only: a console that was sent the game sends it to nobody.)
 // What it knows, and the little that reads it; its work is in the front
 // end's overlay (DlSendBody.cpp), reached through the gates below.
@@ -128,3 +131,4 @@ namespace hlrt::dlsend
     }
 } // namespace hlrt::dlsend
 #endif
+#endif // HLDS_WITH(NET)

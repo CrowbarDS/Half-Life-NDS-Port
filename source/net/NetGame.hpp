@@ -22,7 +22,13 @@
 #include "HlNetGame.hpp"
 #include "HlNetMaps.hpp"
 #include "net/MapShare.hpp"
+#include "HlGameBuild.hpp"
 
+#if !HLDS_WITH(NET)
+// (A game's program with no games between consoles: the same interface,
+// nothing behind it.)
+#include "net/NetGameOff.hpp"
+#else
 namespace hlrt
 {
     class NetGame
@@ -603,6 +609,10 @@ namespace hlrt
         void lost(const char *why);
         void forgetGuest(); ///< out of a game: nothing kept of what the last host said
     };
+} // namespace hlrt
+#endif
 
+namespace hlrt
+{
     HL_ENGINE_OBJECT(NetGame, netGame);
 } // namespace hlrt

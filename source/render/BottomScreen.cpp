@@ -22,7 +22,13 @@
 // match overlay (build.py's OVERLAYS): reached through drawScores' gate, and
 // main.cpp's endScreens. The overlay keeps nothing from one frame to the
 // next: each gate reads it in again if the saves' work took its place.
-#if HL_OVL_COUNT > 0
+#if !HLDS_WITH(NET)
+// (No match in this program, nor its overlay: these are never shown, and the
+// link leaves them out.)
+#define HL_MATCH_CODE
+#define HL_MATCH_WORK() ((void)0)
+#elif HL_OVL_COUNT > 0
+#define HL_MATCH_CODE HL_OVL_CODE(match)
 #define HL_MATCH_WORK()                                                                                                \
     do                                                                                                                 \
     {                                                                                                                  \
@@ -30,6 +36,7 @@
         HL_OVL_GATE(Match);                                                                                            \
     } while (0)
 #else
+#define HL_MATCH_CODE HL_OVL_CODE(match)
 #define HL_MATCH_WORK() ((void)0)
 #endif
 
@@ -602,7 +609,7 @@ namespace hlrt
         drawScoresBody(top);
     }
 
-    HL_OVL_CODE(match) void BottomScreen::drawScoresBody(int top)
+    HL_MATCH_CODE void BottomScreen::drawScoresBody(int top)
     {
         Canvas &canvas = touchCanvas.canvas();
         const NetMatch &match = netGame.match();
@@ -667,7 +674,7 @@ namespace hlrt
         }
     }
 
-    HL_OVL_CODE(match) void BottomScreen::drawFinal(int top)
+    HL_MATCH_CODE void BottomScreen::drawFinal(int top)
     {
         Canvas &canvas = touchCanvas.canvas();
         const NetMatch &match = netGame.match();
@@ -780,7 +787,7 @@ namespace hlrt
 
     int BottomScreen::voteTop() const { return netVoteFirstShown(voteScroll_); }
 
-    HL_OVL_CODE(match) void BottomScreen::voteRowAt(int map, int y)
+    HL_MATCH_CODE void BottomScreen::voteRowAt(int map, int y)
     {
         Canvas &canvas = touchCanvas.canvas();
         const NetMatch &match = netGame.match();
@@ -803,7 +810,7 @@ namespace hlrt
         drawText(canvas, small, kVoteX + 72, y + 28, text, inkFor(small, mine ? kUiOrange : kUiGrey));
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteRow(int row)
+    HL_MATCH_CODE void BottomScreen::voteRow(int row)
     {
         voteRowAt(voteRowMap(row), voteRowY(row));
     }
@@ -814,7 +821,7 @@ namespace hlrt
         int voteSlotY(int slot) { return slot * kNetVoteRowPixels + 8; }
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteSlots()
+    HL_MATCH_CODE void BottomScreen::voteSlots()
     {
         // What is in sight, each in its slot: drawn as it comes in, where it
         // cannot be seen, and nothing else touched.
@@ -839,7 +846,7 @@ namespace hlrt
         }
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteMarker()
+    HL_MATCH_CODE void BottomScreen::voteMarker()
     {
         const NetVote &vote = netGame.match().vote;
         Canvas &marker = touchCanvas.marker();
@@ -852,7 +859,7 @@ namespace hlrt
         marker.fill(1, (marker.height - height) * voteScroll_ / last, 3, height, kUiOrange + 2);
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteList()
+    HL_MATCH_CODE void BottomScreen::voteList()
     {
         votePage_ = VotePage::List;
         stopShown = false;
@@ -881,7 +888,7 @@ namespace hlrt
         voteMarker();
     }
 
-    HL_OVL_CODE(match) void BottomScreen::showVote()
+    HL_MATCH_CODE void BottomScreen::showVote()
     {
         // (In an order of this console's own: no map first on every screen.
         // The same vote shown again -- after a pause -- keeps its order.)
@@ -895,7 +902,7 @@ namespace hlrt
         netGame.setVoteShown(true);
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteConfirm(int map)
+    HL_MATCH_CODE void BottomScreen::voteConfirm(int map)
     {
         votePage_ = VotePage::Confirm;
         voteAsked_ = map;
@@ -914,7 +921,7 @@ namespace hlrt
         netGame.voteRedrawn();
     }
 
-    HL_OVL_CODE(match) void BottomScreen::showVoteResult()
+    HL_MATCH_CODE void BottomScreen::showVoteResult()
     {
         votePage_ = VotePage::Result;
         touchCanvas.listOff();
@@ -942,7 +949,7 @@ namespace hlrt
         netGame.voteRedrawn();
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteUpdate()
+    HL_MATCH_CODE void BottomScreen::voteUpdate()
     {
         if (votePage_ != VotePage::List)
             return;
@@ -953,7 +960,7 @@ namespace hlrt
         }
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteClock(int seconds)
+    HL_MATCH_CODE void BottomScreen::voteClock(int seconds)
     {
         if (votePage_ != VotePage::List || seconds == voteClock_)
             return;
@@ -966,7 +973,7 @@ namespace hlrt
         drawTextCentred(canvas, small, 184, 5, text, inkFor(small, kUiGrey));
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteSlideTo(int scroll)
+    HL_MATCH_CODE void BottomScreen::voteSlideTo(int scroll)
     {
         const NetVote &vote = netGame.match().vote;
         scroll = netVoteClampScroll(scroll, vote.count);
@@ -978,7 +985,7 @@ namespace hlrt
         voteMarker();
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteTouch(bool down, int x, int y)
+    HL_MATCH_CODE void BottomScreen::voteTouch(bool down, int x, int y)
     {
         const NetMatch &match = netGame.match();
         const NetVote &vote = match.vote;
@@ -1055,7 +1062,7 @@ namespace hlrt
             voteSlideTo(voteScroll_ + (gap > 0 ? (gap + 3) / 4 : (gap - 3) / 4));
     }
 
-    HL_OVL_CODE(match) void BottomScreen::voteCard(int row, const std::uint8_t *file, std::size_t size)
+    HL_MATCH_CODE void BottomScreen::voteCard(int row, const std::uint8_t *file, std::size_t size)
     {
         if (row < 0 || row >= kNetVoteRows || previewWidthOf(file, size) != kPreviewSmallWidth)
             return;
@@ -1076,7 +1083,7 @@ namespace hlrt
             touchCanvas.tintWhole(1, y / 8, kPreviewSmallWidth / 8, kPreviewSmallHeight / 8, palette, 12 + row);
     }
 
-    HL_OVL_CODE(match) void BottomScreen::showScores()
+    HL_MATCH_CODE void BottomScreen::showScores()
     {
         stopShown = false;
         touchCanvas.listOff();

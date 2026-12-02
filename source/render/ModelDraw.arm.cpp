@@ -180,6 +180,9 @@ namespace hlrt
         /// by how far up they look (in `aim`: clip * 256 + blend). -1: not one.
         [[gnu::noinline]] int playerAim(const ActorState &actor, const ModelView &model, int id)
         {
+            // (Another player is a match's: none in a program without them.)
+            if (!HLDS_WITH(NET))
+                return -1;
             const NetMatch &match = netGame.match();
             const int p = id - match.firstActor;
             if (actor.kind != static_cast<std::uint8_t>(ActorKind::Player) || p < 0 || p >= kNetPlayers ||
@@ -295,6 +298,8 @@ namespace hlrt
 
     void ModelDraw::drawGun(const ActorState &actor, const ModelView &model, const fx *turn, int id)
     {
+        if (!HLDS_WITH(NET))
+            return;
         const NetMatch &match = netGame.match();
         const int p = id - match.firstActor;
         if (actor.kind != static_cast<std::uint8_t>(ActorKind::Player) || p < 0 || p >= kNetPlayers ||
@@ -386,8 +391,9 @@ namespace hlrt
         {
             NEA_MaterialUse(skin);
             // (Another player in a game between consoles: in their colours.)
-            if (const std::uint32_t palette = modelCache.playerPalette(modelIndex, id - netGame.match().firstActor))
-                GFX_PAL_FORMAT = palette;
+            if (HLDS_WITH(NET))
+                if (const std::uint32_t palette = modelCache.playerPalette(modelIndex, id - netGame.match().firstActor))
+                    GFX_PAL_FORMAT = palette;
         }
         else
         {
@@ -791,6 +797,7 @@ namespace hlrt
                 }
             }
             // (A player's: and the gun in their hand, drawn at its coarsest.)
+            if (HLDS_WITH(NET))
             {
                 const NetMatch &match = netGame.match();
                 const int player = seen[n] - match.firstActor;

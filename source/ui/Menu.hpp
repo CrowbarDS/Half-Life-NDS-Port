@@ -16,6 +16,7 @@
 #include <nds/system.h>
 
 #include "HlFont.hpp"
+#include "HlGameBuild.hpp"
 #include "HlSaveFiles.hpp"
 #include "HlUi.hpp"
 
@@ -70,11 +71,11 @@ namespace hlrt
         /// if it has nowhere else (one sent the game), and says why.
         void openJoin();
         void openJoinBody(); ///< (its work, in the front end's overlay: Menu.cpp)
-        bool onJoin() const { return page_ == Page::NetJoin; }
-        bool onHand() const { return page_ == Page::Hand; }
-        bool onDemoChoice() const { return page_ == Page::DemoChoice; }
+        bool onJoin() const { return onPage(Page::NetJoin); }
+        bool onHand() const { return onPage(Page::Hand); }
+        bool onDemoChoice() const { return onPage(Page::DemoChoice); }
         /// CHAT's keyboard is up (its START is its own: it closes it).
-        bool typing() const { return page_ == Page::NetChat; }
+        bool typing() const { return onPage(Page::NetChat); }
         void openDemoChoice();
         /// The list of saves that the load and save pages show (the
         /// caller's: SaveGame::index()).
@@ -151,6 +152,40 @@ namespace hlrt
             NetServer = 32,   ///< SERVER SETTINGS: where the relay is (server.ini)
         };
 
+        /// Whether a program has a page: not those of games between consoles
+        /// in one without them, nor the achievements' (HlGameBuild.hpp).
+        static constexpr bool built(Page p)
+        {
+            switch (p)
+            {
+            case Page::Achievements: return HLDS_WITH(ACHIEVEMENTS);
+            case Page::Multiplayer:
+            case Page::NetHost:
+            case Page::NetJoin:
+            case Page::NetLobby:
+            case Page::NetPause:
+            case Page::Profile:
+            case Page::NetSend:
+            case Page::NetStarting:
+            case Page::NetDemo:
+            case Page::DemoChoice:
+            case Page::NetServe:
+            case Page::Hand:
+            case Page::NetOnline:
+            case Page::NetConnecting:
+            case Page::NetChat:
+            case Page::NetWifi:
+            case Page::NetWifiSlot:
+            case Page::NetWifiScan:
+            case Page::NetWifiConsole:
+            case Page::NetServer: return HLDS_WITH(NET);
+            default: return true;
+            }
+        }
+        /// Whether page p is the one shown: never one the program has not,
+        /// so that all that draws or answers one falls away there.
+        bool onPage(Page p) const { return built(p) && page_ == p; }
+
         // A sheet: a page of its own, drawn and touched apart from the rows
         // (Menu.cpp) -- a chapter at a time between arrows, its rows to
         // touch in a list that is slid aside for another chapter and
@@ -160,15 +195,15 @@ namespace hlrt
         // of). The achievements, the settings and the saves are sheets.
         bool sheet() const
         {
-            return page_ == Page::Achievements || page_ == Page::Settings || page_ == Page::Saves ||
-                   page_ == Page::Profile || page_ == Page::NetHost || page_ == Page::NetLobby ||
-                   page_ == Page::NetSend || page_ == Page::NetStarting;
+            return onPage(Page::Achievements) || onPage(Page::Settings) || onPage(Page::Saves) ||
+                   onPage(Page::Profile) || onPage(Page::NetHost) || onPage(Page::NetLobby) ||
+                   onPage(Page::NetSend) || onPage(Page::NetStarting);
         }
         /// A sheet of settings' rows: OPTIONS, PROFILE, HOST, the lobby.
         bool optionSheet() const
         {
-            return page_ == Page::Settings || page_ == Page::Profile || page_ == Page::NetHost ||
-                   page_ == Page::NetLobby || page_ == Page::NetSend || page_ == Page::NetStarting;
+            return onPage(Page::Settings) || onPage(Page::Profile) || onPage(Page::NetHost) ||
+                   onPage(Page::NetLobby) || onPage(Page::NetSend) || onPage(Page::NetStarting);
         }
         /// How many buttons along a sheet's bottom: the last is BACK (LEAVE).
         int sheetButtons() const
@@ -177,13 +212,13 @@ namespace hlrt
             // (The lobbies' CHAT as well, online: START, SEND GAME, CHAT, BACK;
             // PROFILE, OPTIONS, CHAT, LEAVE -- chatShown.)
             // (And MIC before the last, the room's microphones open.)
-            if (page_ == Page::NetHost)
+            if (onPage(Page::NetHost))
                 return (canSend() ? 3 : 2) + (chatShown() ? 1 : 0) + (micShown() ? 1 : 0);
-            if (page_ == Page::NetLobby)
+            if (onPage(Page::NetLobby))
                 return (chatShown() ? 4 : 3) + (micShown() ? 1 : 0);
 #endif
-            return page_ == Page::Saves || page_ == Page::NetLobby || (page_ == Page::NetHost && canSend()) ? 3
-                   : page_ == Page::NetStarting                                                             ? 1
+            return onPage(Page::Saves) || onPage(Page::NetLobby) || (onPage(Page::NetHost) && canSend()) ? 3
+                   : onPage(Page::NetStarting)                                                             ? 1
                                                                                                             : 2;
         }
         /// HOST: whether it can give the game to consoles without it (they
@@ -247,8 +282,8 @@ namespace hlrt
         // end's overlay, as the rest of the front end.
         bool wifiPage() const
         {
-            return page_ == Page::NetWifi || page_ == Page::NetWifiSlot || page_ == Page::NetWifiScan ||
-                   page_ == Page::NetWifiConsole || page_ == Page::NetServer;
+            return onPage(Page::NetWifi) || onPage(Page::NetWifiSlot) || onPage(Page::NetWifiScan) ||
+                   onPage(Page::NetWifiConsole) || onPage(Page::NetServer);
         }
         void wifiOpenBody();
         void serverOpen(); ///< (SERVER SETTINGS, in the overlay: from wifiFireBody)

@@ -159,9 +159,9 @@ namespace hlrt
 
     void ModelCache::loadCharacters()
     {
-        const hldata::NetMatch &match = netGame.match();
         if (!netGame.on() || views_ == nullptr)
             return;
+        const hldata::NetMatch &match = netGame.match();
 #ifdef HLDS_CHILD
         constexpr std::size_t kSpare = hldata::kGuestPlayBytes / 2;
 #else
@@ -231,9 +231,9 @@ namespace hlrt
 
     std::uint32_t ModelCache::charactersAwaited() const
     {
-        const hldata::NetMatch &match = netGame.match();
         if (!netGame.on())
             return 0;
+        const hldata::NetMatch &match = netGame.match();
         int slot = 0;
         while (slot < hldata::kCharacterSlots && characterIds_[slot] != 0)
             ++slot;
@@ -503,6 +503,9 @@ namespace hlrt
 
     bool ModelCache::heldByAnother(int index) const
     {
+        // (The others are a match's: none in a program without them.)
+        if (!HLDS_WITH(NET))
+            return false;
         const hldata::NetMatch &match = netGame.match();
         for (int p = 0; match.playing && p < hldata::kNetPlayers; ++p)
         {
@@ -701,6 +704,7 @@ namespace hlrt
         // What is heard with a gun, once it is anyone's: asked for ahead.
         {
             std::uint32_t guns = have;
+#if HLDS_WITH(NET)
             const hldata::NetMatch &match = netGame.match();
             for (int p = 0; match.playing && p < hldata::kNetPlayers; ++p)
             {
@@ -708,6 +712,7 @@ namespace hlrt
                 if (p != match.me && hldata::netHere(match, p) && weapon > 0 && weapon < hldata::kWeaponCount)
                     guns |= 1u << weapon;
             }
+#endif
             for (int weapon = hldata::kWeaponCrowbar; weapon < hldata::kWeaponRows; ++weapon)
             {
                 if (((guns & ~gunsAsked_) >> weapon) & 1)

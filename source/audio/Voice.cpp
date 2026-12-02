@@ -1,3 +1,6 @@
+// (Games between consoles: only in a program that has them, HlGameBuild.hpp.)
+#include "HlGameBuild.hpp"
+#if HLDS_WITH(NET)
 #include "audio/Voice.hpp"
 
 #ifndef HLDS_CHILD
@@ -491,3 +494,4 @@ namespace hlrt::voice
 } // namespace hlrt::voice
 
 #endif
+#endif // HLDS_WITH(NET)
