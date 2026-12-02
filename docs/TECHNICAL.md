@@ -2205,7 +2205,12 @@ out before -- Opposing Force's kinds, weapons, sounds and sides -- is what
 Half-Life's and Blue Shift's programs now leave out too. `HLDS_CHILD` is
 kept for what a console with no card lacks. A save and the settings are the
 same bytes in every program: `test_gameflags_*` builds the shared code each
-game's way and compares what each writes.
+game's way and compares what each writes. Each game's program has the
+families of its own maps (`kGameFamilies`, `shared/HlLevel.hpp`, the same
+as `build.py`'s): a map that needs another is another game's, whose kinds
+are not in this program, and is refused before anything of it is read
+("Map made for another game."). `test_gameflags_*` checks that the kinds a
+program leaves out are exactly those of the families it refuses.
 
 **Blue Shift's own entities** are a family of the game's (`shift`,
 `shared/HlShift.hpp`), loaded with every Blue Shift map (5 KB of a DS's

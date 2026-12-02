@@ -935,6 +935,13 @@ namespace
             }
             if (hlrt::netGame.on())
                 families |= hldata::familyBit(hldata::kFamilyNet);
+            // (One this game's program has not: the map is another game's,
+            // whose people and rules are not in this program at all.)
+            if ((families & ~hldata::kGameFamilies[hldata::activeGame]) != 0)
+            {
+                error = "Map made for another game.";
+                return false;
+            }
             const char *why = nullptr;
             const bool had = hlrt::families::want(families, &why);
             if (!had)

@@ -44,6 +44,7 @@
 // Formats named in comments (Q12, Q30, ...) are defined in HlFixed.hpp.
 
 #include "HlGameBuild.hpp"
+#include "HlGame.hpp"
 #include <array>
 #include <cstdint>
 
@@ -1429,6 +1430,19 @@ namespace hldata
     /// to a console sent the game (AirStream::Library).
     inline constexpr const char *kFamilyNames[kFamilyCount] = {"core",   "boss",  "military", "net",
                                                                 "shift", "opfor", "opforboss"};
+
+    /// The families each game's program has (build.py's GAMES, by GameId):
+    /// what its maps may need, and Half-Life's matches. A map that needs
+    /// another is another game's, and is not loaded: what it needs of the
+    /// core is not in this program either (HlGameBuild.hpp).
+    inline constexpr std::uint8_t kGameFamilies[kGameCount] = {
+        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyNet),
+        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyShift),
+        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyOpfor) | familyBit(kFamilyOpforBoss),
+    };
+    /// The family every map of a game needs, its own (none: Half-Life's
+    /// maps need none of theirs alone).
+    inline constexpr GameFamily kGameOwnFamily[kGameCount] = {kFamilyCore, kFamilyShift, kFamilyOpfor};
 
     /// Which family a kind's code is in.
     inline GameFamily familyOfKind(std::uint8_t kind)

@@ -66,6 +66,41 @@ int main(int argc, char **argv)
     check(commonSoundPath(CommonSound::Ricochet1)[0] != '\0' &&
               (commonSoundPath(CommonSound::SniperFire)[0] != '\0') == opfor,
           "common sounds: Half-Life's always named, Opposing Force's in its own program");
+    // The kinds each game's program leaves out are those of the families it
+    // has not: a map with one is refused as another game's (main.cpp's
+    // takeFamilies) before any of it is met. And a game's own family, which
+    // the converter gives each of its maps, is one its program has.
+    for (int g = 0; g < kGameCount; ++g)
+    {
+#ifdef HLDS_GAME
+        if (g != HLDS_GAME)
+            continue;
+#endif
+        const std::uint8_t has = kGameFamilies[g];
+        const GameFamily own = kGameOwnFamily[g];
+        check(own == kFamilyCore || (has & familyBit(own)) != 0, "a game's own family is in its program");
+        bool kindsMatch = true;
+        for (int k = 0; k < static_cast<int>(ActorKind::Count); ++k)
+        {
+            const GameFamily f = familyOfKind(static_cast<std::uint8_t>(k));
+            const bool refused = f != kFamilyCore && (has & familyBit(f)) == 0;
+            // (What this program has of a kind: Opposing Force's are the only
+            // ones a program leaves out.)
+            const bool built = k < kFirstOpForKind || opfor;
+#ifdef HLDS_GAME
+            kindsMatch = kindsMatch && built != refused;
+#else
+            // (Every kind is built here: those another game's maps have are
+            // refused by this game's program alone.)
+            kindsMatch = kindsMatch && (built && (refused == (k >= kFirstOpForKind && g != kGameOpFor)));
+#endif
+        }
+        check(kindsMatch, "a kind is refused exactly where its game's program leaves it out");
+    }
+    check((kGameFamilies[kGameBlueShift] & familyBit(kFamilyNet)) == 0 &&
+              (kGameFamilies[kGameOpFor] & familyBit(kFamilyNet)) == 0,
+          "the expansions' maps never need the match's rules");
+
     // Half-Life's people and monsters: the same sides in every program.
     check(classRelationship(kindClass(static_cast<std::uint8_t>(ActorKind::Grunt)),
                             kindClass(static_cast<std::uint8_t>(ActorKind::Guard))) == kRelHate &&
