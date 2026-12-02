@@ -820,7 +820,9 @@ namespace
             entity("\"classname\" \"monster_human_grunt_ally\"\n\"targetname\" \"sawman\"\n\"head\" \"-1\"\n"
                    "\"weapons\" \"18\"\n\"origin\" \"60 60 0\"\n") +
             entity("\"classname\" \"monster_human_grunt_ally\"\n\"targetname\" \"shotman\"\n\"head\" \"6\"\n"
-                   "\"weapons\" \"12\"\n\"origin\" \"60 -60 0\"\n");
+                   "\"weapons\" \"12\"\n\"origin\" \"60 -60 0\"\n") +
+            entity("\"classname\" \"monster_cleansuit_scientist\"\n\"targetname\" \"clean\"\n\"body\" \"1\"\n"
+                   "\"origin\" \"0 0 0\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of Opposing Force's props cooks");
         if (!game->ok)
@@ -870,6 +872,13 @@ namespace
             check(head.group == kHitHead && head.amount == 30 && chest.amount == 15,
                   "... no helmet to take a bullet to the head; his vest half of one to the chest");
         }
+        // A scientist in his clean suit: one of the scientists, in his own
+        // model, his head the map's.
+        const ActorState *clean = actor("clean");
+        check(clean != nullptr && clean->kind == static_cast<std::uint8_t>(ActorKind::Scientist) && clean->body % 4 == 1 &&
+                  clean->model < g.view.modelRefCount &&
+                  std::string(g.view.modelRefs[clean->model].name) == "cleansuit_scientist",
+              "a scientist in his clean suit is a scientist, in his own model, his head the map's");
         // The soldiers of the player's side: a SAW and grenades, his head by
         // his gun (a bandana); a shotgun and a launcher, the commander's head.
         const ActorState *sawman = actor("sawman"), *shotman = actor("shotman");

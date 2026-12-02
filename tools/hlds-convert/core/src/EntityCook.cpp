@@ -72,7 +72,7 @@ namespace hlds
                 "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
                 "monster_skeleton_dead", "item_generic", "monster_otis", "monster_human_grunt_ally", "monster_human_medic_ally",
-                "monster_grunt_ally_repel", "monster_medic_ally_repel",
+                "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -613,14 +613,17 @@ namespace hlds
                 info = {true, ActorKind::Pose, "models/hgrunt.mdl", {clip}, clip};
                 info.solid = false;
             }
-            else if (cls == "monster_scientist" || cls == "monster_rosenberg")
+            else if (cls == "monster_scientist" || cls == "monster_rosenberg" || cls == "monster_cleansuit_scientist")
             {
                 // (What his schedules ask for, by what each clip is for:
                 // standing, going, going scared, flinching, crouching in
                 // fear, his panic, his needle and its shot, his deaths and
                 // the barnacle's -- not every one of his model's, which
-                // would be three times the memory.)
-                info = {true, ActorKind::Scientist, "models/scientist.mdl",
+                // would be three times the memory. Opposing Force's in his
+                // clean suit is one in another model, which has them all:
+                // the same health, the same heal.)
+                info = {true, ActorKind::Scientist,
+                        cls == "monster_cleansuit_scientist" ? "models/cleansuit_scientist.mdl" : "models/scientist.mdl",
                         {"idle1", "walk", "walk_scared", "run", "run1", "flinch", "flinch1", "crouchstand",
                          "crouch_idle", "panic", "pull_needle", "return_needle", "give_shot", "diesimple",
                          "dieforward1", "diebackward", "headshot", "gutshot", "barnacled1", "barnacled2",
@@ -839,7 +842,7 @@ namespace hlds
         /// actor's name, as the kind of actor it means; -1 if it is not one.
         int kindOfClass(const std::string &cls)
         {
-            if (cls == "monster_scientist" || cls == "monster_rosenberg")
+            if (cls == "monster_scientist" || cls == "monster_rosenberg" || cls == "monster_cleansuit_scientist")
                 return static_cast<int>(ActorKind::Scientist);
             if (cls == "monster_barney")
                 return static_cast<int>(ActorKind::Guard);
@@ -5348,7 +5351,8 @@ namespace hlds
         // from next door), a few of each group's lines.
         // (Opposing Force's, after Half-Life's: by its people's models.)
         bool voices[kVoicesMost] = {
-            std::find(models.begin(), models.end(), "scientist") != models.end(),
+            std::find(models.begin(), models.end(), "scientist") != models.end() ||
+                std::find(models.begin(), models.end(), "cleansuit_scientist") != models.end(),
             std::find(models.begin(), models.end(), "barney") != models.end()};
         int voiceCount = voices[kVoiceScientist] || voices[kVoiceBarney] ? kVoicesHalfLife : 0;
         for (int voice = kVoicesHalfLife; voice < kVoicesMost; ++voice)
@@ -5369,7 +5373,8 @@ namespace hlds
             const std::string cls = lowered(entity.className());
             if (cls == "monster_rosenberg")
                 rosenbergOnly = true;
-            else if (cls == "monster_scientist" || cls == "monster_sitting_scientist")
+            else if (cls == "monster_scientist" || cls == "monster_sitting_scientist" ||
+                     cls == "monster_cleansuit_scientist")
             {
                 rosenbergOnly = false;
                 break;
