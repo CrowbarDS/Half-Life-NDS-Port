@@ -1,10 +1,12 @@
 #pragma once
 
-// The console's program made for the console it is to run on. One ROM runs on
-// every DS, DSi and 3DS; what differs is who takes it for what it is, by the
-// game code in its header:
+// The console's program made for the console it is to run on. One ROM a game
+// (Half-Life's, Blue Shift's, Opposing Force's: build.py), and each runs on
+// every DS, DSi and 3DS it can; what differs is who takes it for what it is,
+// by the game code in its header:
 //
-//   WHLD  TWiLight Menu++ on a 3DS takes a homebrew whose code begins with W
+//   WHLD  (Blue Shift's WHLB, Opposing Force's WHLO)
+//         TWiLight Menu++ on a 3DS takes a homebrew whose code begins with W
 //         (and whose version is 0x57) as able to draw for the wide screen,
 //         and offers 16:10 for it. But melonDS, and the loaders of the older
 //         DS flashcards, take it for a game bought in a shop, and never give
@@ -44,8 +46,18 @@ namespace hlds::install
     inline constexpr std::size_t kHeaderCrcAt = 0x15E;
     inline constexpr std::size_t kGameCodeAt = 0x0C;
 
-    /// `rom` (this game's: its code WHLD or ####, its header's check right)
-    /// made for `device`, into `out`: its game code, and the check put
-    /// right. False, with `why`, for what is not this game's ROM.
-    bool romFor(std::span<const std::uint8_t> rom, Device device, std::vector<std::uint8_t> &out, std::string &why);
+    /// The games' programs, by the game's number (shared/HlGame.hpp's
+    /// GameId): each one's name at the card's root, and its game code.
+    inline constexpr int kRomGames = 3;
+    inline constexpr const char *kRomNames[kRomGames] = {"half-life-nds-port.nds", "blue-shift-nds-port.nds",
+                                                         "opposing-force-nds-port.nds"};
+    inline constexpr const char *kRomCodes[kRomGames] = {"WHLD", "WHLB", "WHLO"};
+    /// The game whose program has that name; -1 for another name.
+    int romGameOf(std::string_view name);
+
+    /// `rom` (game `game`'s: its code its own or ####, its header's check
+    /// right) made for `device`, into `out`: its game code, and the check
+    /// put right. False, with `why`, for what is not that game's ROM.
+    bool romFor(std::span<const std::uint8_t> rom, int game, Device device, std::vector<std::uint8_t> &out,
+                std::string &why);
 } // namespace hlds::install

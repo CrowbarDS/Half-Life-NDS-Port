@@ -475,7 +475,30 @@ namespace hlds::install
                              (!nds.empty() && !findNoCase(nds, "TWiLightMenu").empty());
     }
 
-    CopyPlan planCopy(const fs::path &data, const fs::path &rom, const fs::path &card)
+    static_assert(kRomGames == hldata::kGameCount, "a program for each game (RomHeader.hpp)");
+
+    bool gameDataIn(const fs::path &data, int game)
+    {
+        if (game < 0 || game >= hldata::kGameCount)
+            return false;
+        std::error_code ec;
+        return fs::is_regular_file(data / (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) +
+                                           "manifest.bin"),
+                                   ec);
+    }
+
+    bool romWanted(int game, Device device, bool dataThere)
+    {
+        if (game == hldata::kGameHalfLife)
+            return true;
+        if (game < 0 || game >= hldata::kGameCount)
+            return false;
+        if (hldata::gameInfo(static_cast<hldata::GameId>(game)).dsiOnly && device == Device::Ds)
+            return false;
+        return dataThere;
+    }
+
+    CopyPlan planCopy(const fs::path &data, const std::vector<fs::path> &roms, const fs::path &card)
     {
         CopyPlan plan;
         const fs::path target = card / "_nds" / "hl_nds" / "data";
@@ -495,8 +518,28 @@ namespace hlds::install
             wanted.push_back(relative);
             items.push_back({it->path(), target / relative, sizeOf(it->path())});
         }
-        if (!rom.empty() && fs::exists(rom, ec))
+        // The programs: an expansion's with its game's data.
+        std::vector<std::string> romsHere;
+        for (const fs::path &rom : roms)
+        {
+            if (rom.empty() || !fs::exists(rom, ec))
+                continue;
+            const int game = romGameOf(rom.filename().string());
+            if (game > 0 && !gameDataIn(data, game) && !gameDataIn(target, game))
+                continue;
+            romsHere.push_back(rom.filename().string());
             items.push_back({rom, card / rom.filename(), sizeOf(rom)});
+        }
+        // ... and one an earlier install put there for an expansion whose
+        // data is not there now goes.
+        for (int game = 1; game < kRomGames; ++game)
+        {
+            const fs::path there = card / kRomNames[game];
+            if (std::find(romsHere.begin(), romsHere.end(), kRomNames[game]) == romsHere.end() &&
+                fs::is_regular_file(there, ec) && !gameDataIn(data, game) && !gameDataIn(target, game))
+                plan.remove.push_back(there);
+            ec.clear();
+        }
         // The list of what is there goes last: until then, the last one holds.
         std::stable_partition(items.begin(), items.end(), [](const CopyPlan::Item &item)
                               { return item.to.filename() != "manifest.bin"; });

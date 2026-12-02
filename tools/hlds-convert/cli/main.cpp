@@ -452,32 +452,45 @@ namespace
                     options.stageRoot.string().c_str(), kept ? " (beside the card, as before)" : "");
     }
 
-    /// The console's program built into this converter, made for `device`,
-    /// at the card's root (if the one there is not that already). Nonzero
-    /// if it could not be.
+    /// The console's programs built into this converter, made for `device`,
+    /// at the card's root (each if the one there is not that already):
+    /// Half-Life's, and an expansion's whose data is on the card (Opposing
+    /// Force's not for a DS). Nonzero if one could not be.
     int putConsoleProgram(const std::filesystem::path &cardRoot, install::Device device, bool told)
     {
-        const std::span<const std::uint8_t> rom = install::bundledRom();
-        if (rom.empty())
+        if (install::bundledRom(hldata::kGameHalfLife).empty())
         {
-            std::printf("no console's program is built into this converter: copy half-life-nds-port.nds yourself\n");
+            std::printf("no console's program is built into this converter: copy %s yourself\n", install::kRomNames[0]);
             return 0;
         }
-        std::vector<std::uint8_t> made;
-        std::string why;
-        if (!install::romFor(rom, device, made, why))
+        const std::filesystem::path data = cardRoot / "_nds" / "hl_nds" / "data";
+        for (int game = 0; game < install::kRomGames; ++game)
         {
-            std::fprintf(stderr, "error: the console's program: %s\n", why.c_str());
-            return 1;
+            const std::span<const std::uint8_t> rom = install::bundledRom(game);
+            const bool there = install::gameDataIn(data, game);
+            if (rom.empty() || !install::romWanted(game, device, there))
+            {
+                if (!rom.empty() && there)
+                    std::printf("the console's program, %s: not for %s\n", install::kRomNames[game],
+                                install::deviceTitle(device));
+                continue;
+            }
+            std::vector<std::uint8_t> made;
+            std::string why;
+            if (!install::romFor(rom, game, device, made, why))
+            {
+                std::fprintf(stderr, "error: the console's program: %s\n", why.c_str());
+                return 1;
+            }
+            const install::RomPut put = install::putRom(made, cardRoot / install::kRomNames[game], why);
+            if (put == install::RomPut::Failed)
+            {
+                std::fprintf(stderr, "error: the console's program: %s\n", why.c_str());
+                return 1;
+            }
+            std::printf("the console's program, %s, for %s: %s\n", install::kRomNames[game], install::deviceTitle(device),
+                        put == install::RomPut::Same ? "already on the card" : "put on the card");
         }
-        const install::RomPut put = install::putRom(made, cardRoot / install::kRomName, why);
-        if (put == install::RomPut::Failed)
-        {
-            std::fprintf(stderr, "error: the console's program: %s\n", why.c_str());
-            return 1;
-        }
-        std::printf("the console's program, %s, for %s: %s\n", install::kRomName, install::deviceTitle(device),
-                    put == install::RomPut::Same ? "already on the card" : "put on the card");
         if (!told)
             std::printf("  (--device dsi, 3ds, ds or emulator says which; on a 3DS, --device 3ds lets TWiLight Menu++\n"
                         "   offer the wide screen)\n");
@@ -516,7 +529,7 @@ namespace
         }
         if (card.empty())
             return usage();
-        if (install::bundledRom().empty())
+        if (install::bundledRom(hldata::kGameHalfLife).empty())
         {
             std::fprintf(stderr, "error: no console's program is built into this converter\n");
             return 1;
@@ -750,7 +763,7 @@ namespace
         if (all)
             std::printf("%zu maps, %d failed\n", names.size(), failed);
         // The program the data is for, if one is built in, made for the console.
-        if (!install::bundledRom().empty() && putConsoleProgram(options.cardRoot, device, deviceTold) != 0)
+        if (!install::bundledRom(hldata::kGameHalfLife).empty() && putConsoleProgram(options.cardRoot, device, deviceTold) != 0)
             return 1;
         // Where the relay for online play is, unless the card says already.
         {

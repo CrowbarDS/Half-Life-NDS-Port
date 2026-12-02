@@ -18,7 +18,6 @@ namespace hlds::install
             {Device::Ds, "ds", "a DS, DS Lite or DS flashcard"},
             {Device::Emulator, "emulator", "an emulator"},
         };
-        constexpr char kWide[4] = {'W', 'H', 'L', 'D'};
         constexpr char kHomebrew[4] = {'#', '#', '#', '#'};
     } // namespace
 
@@ -63,17 +62,34 @@ namespace hlds::install
         return crc;
     }
 
-    bool romFor(std::span<const std::uint8_t> rom, Device device, std::vector<std::uint8_t> &out, std::string &why)
+    int romGameOf(std::string_view name)
     {
+        for (int g = 0; g < kRomGames; ++g)
+        {
+            if (name == kRomNames[g])
+                return g;
+        }
+        return -1;
+    }
+
+    bool romFor(std::span<const std::uint8_t> rom, int game, Device device, std::vector<std::uint8_t> &out,
+                std::string &why)
+    {
+        if (game < 0 || game >= kRomGames)
+        {
+            why = "no such game";
+            return false;
+        }
+        const char *wide = kRomCodes[game];
         if (rom.size() < 0x200)
         {
             why = "too short to be the console's program";
             return false;
         }
         const char *code = reinterpret_cast<const char *>(rom.data() + kGameCodeAt);
-        if (std::memcmp(code, kWide, 4) != 0 && std::memcmp(code, kHomebrew, 4) != 0)
+        if (std::memcmp(code, wide, 4) != 0 && std::memcmp(code, kHomebrew, 4) != 0)
         {
-            why = "not this game's program: its game code is \"" + std::string(code, 4) + "\"";
+            why = std::string("not ") + kRomNames[game] + ": its game code is \"" + std::string(code, 4) + "\"";
             return false;
         }
         const std::uint16_t had = static_cast<std::uint16_t>(rom[kHeaderCrcAt] | rom[kHeaderCrcAt + 1] << 8);
@@ -83,7 +99,7 @@ namespace hlds::install
             return false;
         }
         out.assign(rom.begin(), rom.end());
-        std::memcpy(out.data() + kGameCodeAt, device == Device::ThreeDs ? kWide : kHomebrew, 4);
+        std::memcpy(out.data() + kGameCodeAt, device == Device::ThreeDs ? wide : kHomebrew, 4);
         const std::uint16_t crc = headerCrc(std::span<const std::uint8_t>(out).first(kHeaderCrcAt));
         out[kHeaderCrcAt] = static_cast<std::uint8_t>(crc);
         out[kHeaderCrcAt + 1] = static_cast<std::uint8_t>(crc >> 8);

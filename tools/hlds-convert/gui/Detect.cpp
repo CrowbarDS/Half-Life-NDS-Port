@@ -141,14 +141,17 @@ namespace detect
         return fromInfo(QStorageInfo(path));
     }
 
-    QString findRom(Device device)
+    QString findRom(int game, Device device)
     {
+        if (game < 0 || game >= kRomGames || !romWanted(game, device, true))
+            return {};
+        const QString name = QString::fromLatin1(kRomNames[game]);
         // The one made with this converter: its data is what that program
         // reads. (Made for the console, and written to the cache folder, as
         // everything is, so that the card's is compared with it and left
         // alone if it is the same.)
         std::vector<std::uint8_t> source;
-        const std::span<const std::uint8_t> bundled = bundledRom();
+        const std::span<const std::uint8_t> bundled = bundledRom(game);
         if (!bundled.empty())
             source.assign(bundled.begin(), bundled.end());
         else
@@ -156,7 +159,7 @@ namespace detect
             QDir dir(QCoreApplication::applicationDirPath());
             for (int up = 0; up < 5 && source.empty(); ++up)
             {
-                QFile file(dir.filePath(QString::fromLatin1(kRomName)));
+                QFile file(dir.filePath(name));
                 if (file.open(QIODevice::ReadOnly))
                 {
                     const QByteArray bytes = file.readAll();
@@ -168,10 +171,10 @@ namespace detect
         }
         std::vector<std::uint8_t> made;
         std::string why;
-        if (source.empty() || !romFor(source, device, made, why))
+        if (source.empty() || !romFor(source, game, device, made, why))
             return {};
         const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-        const QString file = folder + QStringLiteral("/") + QString::fromLatin1(kRomName);
+        const QString file = folder + QStringLiteral("/") + name;
         if (putRom(made, toPath(file), why) == RomPut::Failed)
             return {};
         return file;

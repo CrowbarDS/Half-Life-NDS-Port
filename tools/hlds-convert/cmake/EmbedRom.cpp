@@ -1,9 +1,10 @@
 // Writes the C++ source that holds the console's program inside the converter
 // (HLDS_BUNDLED_ROM): its bytes as one string of octal escapes, which every
 // compiler takes far more cheaply than an array of as many numbers. Given "-"
-// for the program, a source that holds none.
+// for the program, a source that holds none. One source a game's program, its
+// function named for it (BundledRom.hpp: detail::bundledRom0, 1, 2).
 //
-//   hlds-embed-rom <program.nds | -> <out.cpp>
+//   hlds-embed-rom <program.nds | -> <out.cpp> <function>
 
 #include <cstdio>
 #include <fstream>
@@ -13,9 +14,9 @@
 
 int main(int argc, char **argv)
 {
-    if (argc != 3)
+    if (argc != 4)
     {
-        std::fprintf(stderr, "usage: hlds-embed-rom <program.nds | -> <out.cpp>\n");
+        std::fprintf(stderr, "usage: hlds-embed-rom <program.nds | -> <out.cpp> <function>\n");
         return 2;
     }
     std::vector<unsigned char> bytes;
@@ -61,8 +62,9 @@ int main(int argc, char **argv)
             file << "        ;\n";
         }
         file << "}\n\n"
-                "namespace hlds::install\n{\n"
-                "    std::span<const std::uint8_t> bundledRom()\n    {\n"
+                "namespace hlds::install::detail\n{\n"
+                "    std::span<const std::uint8_t> "
+             << argv[3] << "()\n    {\n"
                 "        return {reinterpret_cast<const std::uint8_t *>(kRom), "
              << bytes.size() << "u};\n    }\n}\n";
         if (!file)

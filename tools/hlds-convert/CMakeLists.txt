@@ -129,30 +129,40 @@ target_include_directories(hlds_install PUBLIC install
     PRIVATE "${REPO_ROOT}/shared") # (HlGame.hpp: which games, in which folders)
 target_compile_features(hlds_install PUBLIC cxx_std_20)
 
-# The console's program, built into the converter: a release's converter is
-# given the ROM made with it, and puts it on the card when the card has none,
-# or another. Empty (a build for working on the converter): none is built in,
-# and the window looks for one beside it.
-set(HLDS_BUNDLED_ROM "" CACHE FILEPATH "The console's program to build into the converter (empty: none)")
+# The console's programs, built into the converter: a release's converter is
+# given the ROMs made with it -- one a game: Half-Life's, Blue Shift's,
+# Opposing Force's -- and puts each on the card when the card has its game's
+# data and none, or another. Empty (a build for working on the converter):
+# none is built in, and the window looks for them beside it. (One source a
+# program: three in one would strain the compiler's memory.)
+set(HLDS_BUNDLED_ROM "" CACHE FILEPATH "Half-Life's console program to build into the converter (empty: none)")
+set(HLDS_BUNDLED_ROM_BSHIFT "" CACHE FILEPATH "Blue Shift's console program to build into the converter (empty: none)")
+set(HLDS_BUNDLED_ROM_GEARBOX "" CACHE FILEPATH "Opposing Force's console program to build into the converter (empty: none)")
 add_executable(hlds-embed-rom cmake/EmbedRom.cpp)
-set(HLDS_BUNDLED_ROM_FILE "${CMAKE_CURRENT_BINARY_DIR}/generated/BundledRom.gen.cpp")
-if(HLDS_BUNDLED_ROM)
-    if(NOT EXISTS "${HLDS_BUNDLED_ROM}")
-        message(FATAL_ERROR "HLDS_BUNDLED_ROM: ${HLDS_BUNDLED_ROM} not found")
+set(hlds_rom_sources "")
+set(hlds_rom_game 0)
+foreach(hlds_rom_var HLDS_BUNDLED_ROM HLDS_BUNDLED_ROM_BSHIFT HLDS_BUNDLED_ROM_GEARBOX)
+    set(hlds_rom_file "${CMAKE_CURRENT_BINARY_DIR}/generated/BundledRom${hlds_rom_game}.gen.cpp")
+    if(${hlds_rom_var})
+        if(NOT EXISTS "${${hlds_rom_var}}")
+            message(FATAL_ERROR "${hlds_rom_var}: ${${hlds_rom_var}} not found")
+        endif()
+        message(STATUS "hlds-convert: a console program built in, from ${${hlds_rom_var}}")
+        set(hlds_rom_input "${${hlds_rom_var}}")
+        set(hlds_rom_depends "${${hlds_rom_var}}")
+    else()
+        set(hlds_rom_input "-")
+        set(hlds_rom_depends "")
     endif()
-    message(STATUS "hlds-convert: the console's program built in, from ${HLDS_BUNDLED_ROM}")
-    set(hlds_rom_input "${HLDS_BUNDLED_ROM}")
-    set(hlds_rom_depends "${HLDS_BUNDLED_ROM}")
-else()
-    set(hlds_rom_input "-")
-    set(hlds_rom_depends "")
-endif()
-add_custom_command(OUTPUT ${HLDS_BUNDLED_ROM_FILE}
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
-    COMMAND hlds-embed-rom "${hlds_rom_input}" ${HLDS_BUNDLED_ROM_FILE}
-    DEPENDS hlds-embed-rom ${hlds_rom_depends}
-    VERBATIM)
-add_library(hlds_bundled_rom STATIC ${HLDS_BUNDLED_ROM_FILE})
+    add_custom_command(OUTPUT ${hlds_rom_file}
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
+        COMMAND hlds-embed-rom "${hlds_rom_input}" ${hlds_rom_file} bundledRom${hlds_rom_game}
+        DEPENDS hlds-embed-rom ${hlds_rom_depends}
+        VERBATIM)
+    list(APPEND hlds_rom_sources ${hlds_rom_file})
+    math(EXPR hlds_rom_game "${hlds_rom_game} + 1")
+endforeach()
+add_library(hlds_bundled_rom STATIC ${hlds_rom_sources})
 target_link_libraries(hlds_bundled_rom PUBLIC hlds_install)
 
 # ---------------------------------------------------------------------------

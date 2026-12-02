@@ -26,7 +26,7 @@ public:
         QString game;     ///< the valve folder
         QString card;     ///< the card's root
         QString cache;    ///< this computer's folder for the conversion
-        QString rom;      ///< empty: none to copy
+        QStringList roms; ///< each game's program, by its GameId (Detect.hpp's findRom); empty: none to copy
         QString ptexconv; ///< empty: look for it
         QStringList maps; ///< those to install
         bool textures = true;

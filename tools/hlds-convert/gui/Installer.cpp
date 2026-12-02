@@ -722,7 +722,7 @@ private:
             if (it->is_regular_file(ec))
                 ours += it->file_size(ec);
         }
-        const QString rom = detect::findRom(owner_->device_);
+        const QString rom = detect::findRom(hldata::kGameHalfLife, owner_->device_);
         summary_->setText(QStringLiteral(
             "<table cellspacing=6>"
             "<tr><td><b>From</b></td><td>%1</td></tr>"
@@ -905,7 +905,7 @@ public:
     void initializePage() override
     {
         setFinalPage(true);
-        const QString rom = detect::findRom(owner_->device_);
+        const QString rom = detect::findRom(hldata::kGameHalfLife, owner_->device_);
         if (owner_->succeeded_)
         {
             setTitle(QStringLiteral("Half-Life is on your card"));
@@ -915,7 +915,11 @@ public:
                             .arg(QLatin1String(kOrange)).arg(owner_->failed_);
             text += QStringLiteral("<p><b>What to do now:</b></p><ol><li>Eject the card, and put it in your console.</li>");
             text += rom.isEmpty() ? QStringLiteral("<li>Copy <b>half-life-nds-port.nds</b> to the root of the card; it was not found here.</li><li>Start it from your console's menu.</li>")
-                                  : QStringLiteral("<li>Start <b>half-life-nds-port.nds</b> from your console's menu.</li>");
+                                  : owner_->expansions_.isEmpty()
+                                        ? QStringLiteral("<li>Start <b>half-life-nds-port.nds</b> from your console's menu.</li>")
+                                        : QStringLiteral("<li>Start <b>half-life-nds-port.nds</b> from your console's menu. "
+                                                         "Each game has its own: <b>blue-shift-nds-port.nds</b>, "
+                                                         "<b>opposing-force-nds-port.nds</b>.</li>");
             text += QStringLiteral("</ol>");
             words_->setText(text);
         }
@@ -1014,7 +1018,10 @@ void Installer::start()
     job.game = game_;
     job.card = card_;
     job.cache = cacheFolder();
-    job.rom = detect::findRom(device_);
+    // (Every game's program there is: the copy takes an expansion's only
+    // with its data.)
+    for (int g = 0; g < hldata::kGameCount; ++g)
+        job.roms << detect::findRom(g, device_);
     job.ptexconv = ptexconv_;
     job.maps = chosenMaps();
     job.textures = textures_;

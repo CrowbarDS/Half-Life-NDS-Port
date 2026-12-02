@@ -2191,8 +2191,13 @@ another, as `blue-shift-nds-port.nds` and `opposing-force-nds-port.nds`
 beside Half-Life's. Each is a program of its own (`HLDS_GAME`, its game's
 number), with its own families built against it, its own title and game
 code (`WHLB`, `WHLO`). It plays its own game alone: no choosing, no CHANGE
-GAME. Until the installer carries all three, Half-Life's is built without
-`HLDS_GAME` and still offers every game on the card.
+GAME. The converter can carry all three (CMake's `HLDS_BUNDLED_ROM`,
+`_BSHIFT`, `_GEARBOX`). It puts Half-Life's on every card, and an
+expansion's beside it only when that game's data is on the card. Opposing
+Force's is never put on a card for a DS. An expansion's ROM left on a card
+without its game's data is removed. Until the release build carries all
+three, Half-Life's is built without `HLDS_GAME` and still offers every game
+on the card.
 
 **Blue Shift's own entities** are a family of the game's (`shift`,
 `shared/HlShift.hpp`), loaded with every Blue Shift map (5 KB of a DS's

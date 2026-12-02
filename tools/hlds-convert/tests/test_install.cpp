@@ -201,7 +201,7 @@ namespace
         put(out / "maps/old.npac", "old map");
         put(out / "common.npac", "common");
 
-        CopyPlan plan = planCopy(data, root / "half-life-nds-port.nds", card);
+        CopyPlan plan = planCopy(data, {root / "half-life-nds-port.nds"}, card);
         check(plan.same == 1, "what is there already is not copied");
         check(!plan.copy.empty() && plan.copy.back().to.filename() == "manifest.bin", "the list of maps last");
         check(plan.remove.size() == 1 && plan.remove[0].filename() == "old.npac", "a map no longer wanted goes");
@@ -212,7 +212,7 @@ namespace
         check(!runCopy(plan, nullptr, &stop, why), "a cancelled copy says so");
         check(read(out / "manifest.bin") == "old list", "... the old list still there");
 
-        plan = planCopy(data, root / "half-life-nds-port.nds", card);
+        plan = planCopy(data, {root / "half-life-nds-port.nds"}, card);
         std::uint64_t seen = 0;
         check(runCopy(plan, [&](std::uint64_t done, std::uint64_t, const std::string &) { seen = done; }, nullptr, why), "it finishes");
         check(seen == plan.bytes, "every byte said");
@@ -227,16 +227,36 @@ namespace
         check(!fs::exists(out / "manifest.bin.new"), "no temporary left");
         check(!fs::exists(out / "maps/b.npac.tmp12"), "nor one a run left behind");
 
-        plan = planCopy(data, root / "half-life-nds-port.nds", card);
+        plan = planCopy(data, {root / "half-life-nds-port.nds"}, card);
         check(plan.copy.empty() && plan.remove.empty(), "the same again: nothing to do");
 
         // No program to put there: the rest still goes.
-        plan = planCopy(data, root / "not-there.nds", root / "card2");
+        plan = planCopy(data, {root / "not-there.nds"}, root / "card2");
         check(runCopy(plan, nullptr, nullptr, why) && fs::exists(root / "card2/_nds/hl_nds/data/manifest.bin"), "without the program");
         // A card that takes nothing.
         put(root / "blocked", "a file, not a folder");
         plan = planCopy(data, {}, root / "blocked");
         check(!runCopy(plan, nullptr, nullptr, why) && !why.empty(), "a card that cannot be written says why");
+
+        // One program a game: an expansion's goes with its data only.
+        put(root / "blue-shift-nds-port.nds", "bs rom");
+        put(root / "opposing-force-nds-port.nds", "of rom");
+        const std::vector<fs::path> three = {root / "half-life-nds-port.nds", root / "blue-shift-nds-port.nds",
+                                             root / "opposing-force-nds-port.nds"};
+        plan = planCopy(data, three, card);
+        check(plan.copy.empty() && plan.remove.empty(), "an expansion's program without its data: not copied");
+        put(data / "bshift/manifest.bin", "bs list");
+        plan = planCopy(data, three, card);
+        check(runCopy(plan, nullptr, nullptr, why) && read(card / "blue-shift-nds-port.nds") == "bs rom" &&
+                  !fs::exists(card / "opposing-force-nds-port.nds"),
+              "... with it, copied beside Half-Life's; the other not");
+        put(card / "opposing-force-nds-port.nds", "an old one");
+        plan = planCopy(data, {root / "half-life-nds-port.nds"}, card);
+        check(plan.remove.size() == 1 && plan.remove[0].filename() == "opposing-force-nds-port.nds",
+              "an expansion's program left on a card without its data goes; one with it stays");
+        check(romWanted(0, Device::Ds, false) && !romWanted(1, Device::Dsi, false) && romWanted(1, Device::Ds, true) &&
+                  !romWanted(2, Device::Ds, true) && romWanted(2, Device::Dsi, true) && romWanted(2, Device::ThreeDs, true),
+              "Half-Life's program always; an expansion's with its data; Opposing Force's never for a DS");
     }
 
     /// The program built into the converter, put on a card: when it has
@@ -245,7 +265,7 @@ namespace
     {
         const std::uint8_t mine[] = {'r', 'o', 'm', 0, 255, 1};
         const std::uint8_t newer[] = {'r', 'o', 'm', 0, 255, 2};
-        const fs::path file = root / "card" / kRomName;
+        const fs::path file = root / "card" / kRomNames[0];
         std::string why;
         check(putRom(mine, file, why) == RomPut::Written && read(file) == std::string("rom\0\xff\1", 6),
               "a card with no program is given it");
@@ -256,9 +276,9 @@ namespace
               "another (an older one) is replaced");
         put(file, "short");
         check(putRom(mine, file, why) == RomPut::Written && read(file).size() == 6, "... whatever its size");
-        check(!fs::exists(root / "card" / (std::string(kRomName) + ".new")), "no temporary left");
+        check(!fs::exists(root / "card" / (std::string(kRomNames[0]) + ".new")), "no temporary left");
         put(root / "blocked", "a file, not a folder");
-        check(putRom(mine, root / "blocked" / kRomName, why) == RomPut::Failed && !why.empty(),
+        check(putRom(mine, root / "blocked" / kRomNames[0], why) == RomPut::Failed && !why.empty(),
               "a card that cannot be written says why");
     }
 
@@ -308,7 +328,7 @@ namespace
         for (const auto &want : kWant)
         {
             std::vector<std::uint8_t> made;
-            const bool ok = romFor(built, want.device, made, why);
+            const bool ok = romFor(built, 0, want.device, made, why);
             const std::uint16_t crc = static_cast<std::uint16_t>(made.size() > kHeaderCrcAt + 1
                                                                      ? made[kHeaderCrcAt] | made[kHeaderCrcAt + 1] << 8
                                                                      : 0);
@@ -324,20 +344,36 @@ namespace
         }
         // Back again: made from one already made for another.
         std::vector<std::uint8_t> homebrew, wide;
-        check(romFor(built, Device::Emulator, homebrew, why) && romFor(homebrew, Device::ThreeDs, wide, why) &&
+        check(romFor(built, 0, Device::Emulator, homebrew, why) && romFor(homebrew, 0, Device::ThreeDs, wide, why) &&
                   wide == built,
               "made for an emulator, then for a 3DS: the program as it was built");
 
         // Not this game's.
         std::vector<std::uint8_t> out;
         std::vector<std::uint8_t> other = madeUpRom("ABCD");
-        check(!romFor(other, Device::Ds, out, why) && why.find("ABCD") != std::string::npos,
+        check(!romFor(other, 0, Device::Ds, out, why) && why.find("ABCD") != std::string::npos,
               "another game's program is refused, saying its code");
         std::vector<std::uint8_t> broken = built;
         broken[0x20] ^= 1;
-        check(!romFor(broken, Device::Ds, out, why) && !why.empty(), "... and one whose header's check is wrong");
+        check(!romFor(broken, 0, Device::Ds, out, why) && !why.empty(), "... and one whose header's check is wrong");
         const std::vector<std::uint8_t> shortOne(0x100, 0);
-        check(!romFor(shortOne, Device::Ds, out, why) && !why.empty(), "... and one too short to be one");
+        check(!romFor(shortOne, 0, Device::Ds, out, why) && !why.empty(), "... and one too short to be one");
+
+        // Each game's program its own code.
+        {
+            std::vector<std::uint8_t> shift = madeUpRom("WHLB"), made3ds, madeDs, again;
+            check(romFor(shift, 1, Device::ThreeDs, made3ds, why) && std::memcmp(made3ds.data() + kGameCodeAt, "WHLB", 4) == 0 &&
+                      romFor(shift, 1, Device::Ds, madeDs, why) && std::memcmp(madeDs.data() + kGameCodeAt, "####", 4) == 0,
+                  "Blue Shift's program: WHLB for a 3DS, #### for the rest");
+            check(!romFor(shift, 0, Device::Ds, out, why) && why.find("WHLB") != std::string::npos &&
+                      !romFor(built, 1, Device::Ds, out, why),
+                  "... and not taken for Half-Life's, nor Half-Life's for it");
+            check(romFor(madeDs, 2, Device::ThreeDs, again, why) && std::memcmp(again.data() + kGameCodeAt, "WHLO", 4) == 0,
+                  "a #### program made for a 3DS takes the game it is given for (WHLO)");
+            check(romGameOf("half-life-nds-port.nds") == 0 && romGameOf("blue-shift-nds-port.nds") == 1 &&
+                      romGameOf("opposing-force-nds-port.nds") == 2 && romGameOf("other.nds") == -1,
+                  "each game's program by its name");
+        }
 
         // Names.
         bool names = true;
@@ -351,10 +387,10 @@ namespace
               "each console by its name (dsi, 3ds, ds, emulator), no other; ds when not told");
 
         // On the card: made for another console, it is written again.
-        const fs::path file = root / "card" / kRomName;
+        const fs::path file = root / "card" / kRomNames[0];
         std::vector<std::uint8_t> forDs, for3ds;
-        romFor(built, Device::Ds, forDs, why);
-        romFor(built, Device::ThreeDs, for3ds, why);
+        romFor(built, 0, Device::Ds, forDs, why);
+        romFor(built, 0, Device::ThreeDs, for3ds, why);
         check(putRom(forDs, file, why) == RomPut::Written && putRom(forDs, file, why) == RomPut::Same &&
                   putRom(for3ds, file, why) == RomPut::Written && read(file).compare(kGameCodeAt, 4, "WHLD") == 0,
               "a card's program made for another console is written again, not left as it was");

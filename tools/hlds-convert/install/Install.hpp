@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "GameSource.hpp"
+#include "RomHeader.hpp"
 
 namespace hlds::install
 {
@@ -139,11 +140,20 @@ namespace hlds::install
         std::uint64_t bytes = 0;
         int same = 0;              ///< files already there
     };
-    /// From `data` (a finished _nds/hl_nds/data), to `card`'s, the ROM (if any)
-    /// to its root. The player's saves, settings and achievements are never
-    /// part of it.
-    CopyPlan planCopy(const std::filesystem::path &data, const std::filesystem::path &rom,
+    /// From `data` (a finished _nds/hl_nds/data), to `card`'s, the ROMs (those
+    /// there are) to its root: Half-Life's always, an expansion's (by its name,
+    /// RomHeader.hpp's kRomNames) only if its game's data is on the card or
+    /// going there. An expansion's ROM whose game's data is on neither goes.
+    /// The player's saves, settings and achievements are never part of it.
+    CopyPlan planCopy(const std::filesystem::path &data, const std::vector<std::filesystem::path> &roms,
                       const std::filesystem::path &card);
+
+    /// Game `game`'s data (its manifest) in `data`, a _nds/hl_nds/data.
+    bool gameDataIn(const std::filesystem::path &data, int game);
+    /// Whether game `game`'s program goes on a card for `device`, its data
+    /// there or not: Half-Life's always; an expansion's with its data;
+    /// Opposing Force's never for a DS (a DSi's game only).
+    bool romWanted(int game, Device device, bool dataThere);
 
     /// bytes done, of all; the file now.
     using CopyProgress = std::function<void(std::uint64_t, std::uint64_t, const std::string &)>;

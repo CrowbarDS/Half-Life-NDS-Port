@@ -388,8 +388,13 @@ bool InstallWorker::copy(QString &why)
 {
     emit progress(kConvertShare, QStringLiteral("Comparing with what is on the card"));
     const auto data = toPath(job_.cache + QStringLiteral("/card")) / "_nds" / "hl_nds" / "data";
-    const hlds::install::CopyPlan plan =
-        hlds::install::planCopy(data, job_.rom.isEmpty() ? std::filesystem::path() : toPath(job_.rom), toPath(job_.card));
+    std::vector<std::filesystem::path> roms;
+    for (const QString &rom : job_.roms)
+    {
+        if (!rom.isEmpty())
+            roms.push_back(toPath(rom));
+    }
+    const hlds::install::CopyPlan plan = hlds::install::planCopy(data, roms, toPath(job_.card));
     emit logLine(QStringLiteral("%1 files to copy, %2 already on the card").arg(plan.copy.size()).arg(plan.same));
     std::string error;
     const bool ok = hlds::install::runCopy(

@@ -1,8 +1,9 @@
 #pragma once
 
-// The console's program, built into the converter (CMake's HLDS_BUNDLED_ROM),
-// so that a player needs only the converter: it puts the program on the card
-// when the card has none, or one that is not this one.
+// The console's programs, built into the converter (CMake's HLDS_BUNDLED_ROM,
+// _BSHIFT, _GEARBOX), so that a player needs only the converter: it puts a
+// game's program on the card when the card has none, or one that is not this
+// one. (Their names and codes: RomHeader.hpp.)
 
 #include <cstdint>
 #include <filesystem>
@@ -11,12 +12,30 @@
 
 namespace hlds::install
 {
-    /// The program this converter was built with; empty if none
-    /// (hlds_bundled_rom: a source made at build time).
-    std::span<const std::uint8_t> bundledRom();
+    namespace detail
+    {
+        // (hlds_bundled_rom: a source made at build time for each.)
+        std::span<const std::uint8_t> bundledRom0();
+        std::span<const std::uint8_t> bundledRom1();
+        std::span<const std::uint8_t> bundledRom2();
+    } // namespace detail
 
-    /// The name it has on the card, at its root.
-    inline constexpr const char *kRomName = "half-life-nds-port.nds";
+    /// Game `game`'s program (by HlGame.hpp's GameId) this converter was
+    /// built with; empty if none.
+    inline std::span<const std::uint8_t> bundledRom(int game)
+    {
+        switch (game)
+        {
+        case 0:
+            return detail::bundledRom0();
+        case 1:
+            return detail::bundledRom1();
+        case 2:
+            return detail::bundledRom2();
+        default:
+            return {};
+        }
+    }
 
     enum class RomPut
     {
