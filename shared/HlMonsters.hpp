@@ -1391,6 +1391,14 @@ namespace hldata
             // A place of its own that is free: never used, or whose last
             // tenant is dead and has lain a while.
             int slot = -1;
+            // (A maker of an item: c2a1's ammo in a crate, of3a2's displacer.
+            // Not on a console sent the game: no map of a match has one.)
+    #ifndef HLDS_CHILD
+            const bool made = count > 0 && makerPlace(record, 0) < a.recordCount &&
+                              a.records[makerPlace(record, 0)].kind == static_cast<std::uint8_t>(ActorKind::Item);
+    #else
+            constexpr bool made = false;
+    #endif
             for (int n = 0; n < count; ++n)
             {
                 const int place = makerPlace(record, n);
@@ -1398,6 +1406,10 @@ namespace hldata
                     continue;
                 const ActorState &there = a.states[place];
                 if (there.active && there.ai != kAiDead)
+                    continue;
+                // (An item made is never one of its children that died: the
+                // game counts it alive for good, taken or not.)
+                if (!there.active && made && !(there.flags & kActorDormant))
                     continue;
                 if (!there.active)
                 {
@@ -1451,6 +1463,14 @@ namespace hldata
             }
             actorSetup(a, slot, born, *w.world);
             a.states[slot].flags &= static_cast<std::uint8_t>(~kActorDormant);
+            if (made)
+            {
+                // (Tossed from where the maker is, as the game drops what it
+                // spawns: down to whatever is under it, however far.)
+                for (int k = 0; k < 3; ++k)
+                    a.states[slot].pos[k] = born.origin[k];
+                pointToFloor(*w.world, a.states[slot].pos, fxFromInt(2048));
+            }
             aiForget(a, slot); // (a new monster in the old one's place: it thinks afresh)
             actorPlaceBox(a, slot);
             if (state.phase > 0)

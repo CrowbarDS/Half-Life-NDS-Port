@@ -2193,6 +2193,97 @@ namespace
         check(makers == 3 && made == 3, "each is a maker of its kind, and used, makes one");
     }
 
+    /// A maker of a weapon (of3a2's, of the displacer, by a hole in the
+    /// ceiling): nothing there until it is used, then the weapon lies on the
+    /// floor under it, to be taken. One with no count of its own makes no
+    /// other once it is taken: the game counts it alive for good.
+    void testOpForDisplacerMaker(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its maker of the displacer was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.maxs[2] = 512;
+        room.extraEntities += entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"weapon_displacer\"\n"
+                                     "\"monstercount\" \"-1\"\n\"m_imaxlivechildren\" \"1\"\n\"delay\" \"0\"\n"
+                                     "\"targetname\" \"drop_weapon\"\n\"origin\" \"100 0 400\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the displacer's maker cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        g.player.origin[0] = fxFromInt(-100);
+        int maker = -1;
+        for (int r = 0; r < g.logic.recordCount; ++r)
+            if (g.view.logic[r].kind == static_cast<std::uint8_t>(LogicKind::Maker))
+                maker = r;
+        check(maker >= 0, "the displacer's maker is a maker");
+        if (maker < 0)
+            return;
+        const int place = static_cast<int>(g.view.logic[maker].extra[0]);
+        const auto lying = [&] {
+            int n = 0;
+            for (int i = 0; i < g.actors.count; ++i)
+                n += g.actors.states[i].active && g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                     g.actors.states[i].item == static_cast<std::uint8_t>(ItemKind::Displacer);
+            return n;
+        };
+        for (int t = 0; t < 30; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+        }
+        check(lying() == 0 && g.view.logic[maker].extra[1] == 1, "the displacer is not there until it is made");
+        logicUse(g.logic, g.player, maker, -1, kUseToggle);
+        for (int t = 0; t < 60; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+        }
+        const ActorState &made = g.actors.states[place];
+        check(lying() == 1 && made.active && made.pos[0] == fxFromInt(100) && made.pos[2] < fxFromInt(8),
+              "used, it drops the displacer to the floor under it");
+        check(itemPickUp(g.logic, g.player, place) && !g.actors.states[place].active &&
+                  hasWeapon(g.player, kWeaponDisplacer) && ars.uranium == 40,
+              "... and the player takes it");
+        for (int t = 0; t < 120; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+        }
+        check(lying() == 0, "... and it makes no other");
+        // of3a2's own, used by its name: the displacer under the hole.
+        auto real = map(gearbox.c_str(), "of3a2");
+        if (!real->ok)
+            return;
+        Game &r = *real;
+        const int drop = named(r, "drop_weapon", LogicKind::Maker);
+        const int at = drop >= 0 ? static_cast<int>(r.view.logic[drop].extra[0]) : -1;
+        const bool hidden = at >= 0 && !r.actors.states[at].active &&
+                            r.actors.records[at].kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                            (r.actors.records[at].item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Displacer);
+        check(hidden, "of3a2: its displacer is kept by the maker drop_weapon, not there yet");
+        if (!hidden)
+            return;
+        r.player.origin[2] = fxFromInt(-4000);
+        use(r, drop);
+        for (int t = 0; t < 60; ++t)
+        {
+            logicTick(r.logic, r.player, 33);
+            monstersTick(r.logic, r.player, 33);
+        }
+        const ActorState &there = r.actors.states[at];
+        std::printf("test_round39: of3a2's displacer made at z %d, the maker at %d\n", fxToInt(there.pos[2]),
+                    fxToInt(r.actors.records[at].origin[2]));
+        check(there.active && there.pos[2] < r.actors.records[at].origin[2],
+              "of3a2: used, the displacer drops under it");
+    }
+
     /// The displacer's ball, from a blower cannon of its type: it flies,
     /// throws its arcs, and takes away the guard it meets -- killed, then
     /// gone -- before it goes off; one that meets the player takes them to
@@ -2659,6 +2750,7 @@ int main()
         testOpForPitDrone(valve);
         testOpForGonome(valve);
         testOpForMakers(valve);
+        testOpForDisplacerMaker(valve);
         testOpForDisplacerBall(valve);
         testOpForDisplacer(valve);
         testOpForXen(valve);

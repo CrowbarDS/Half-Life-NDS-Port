@@ -431,6 +431,9 @@ namespace hlds
                 }
                 info.solid = false;
                 info.item = item.kind;
+                // (Made by a maker, as of3a2's displacer: kept, not there
+                // until it is made.)
+                info.spare = spare;
                 return info;
             }
             if (cls == "monster_headcrab")
