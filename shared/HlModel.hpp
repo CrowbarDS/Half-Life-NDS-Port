@@ -257,6 +257,12 @@ namespace hldata
     /// hitting the floor: bodydrop3 or 4, the heavy one lower. A build
     /// before skips it (no sound has its "name").
     inline constexpr std::uint16_t kEventBodyDrop = 5;
+    /// Opposing Force's 1011 and 1013 (a sound from where the actor is) and
+    /// 1012 (... from its mouth): heard further than the three above (the
+    /// game's ATTN_NORM, not ATTN_IDLE) -- a gonome's steps and swings, the
+    /// gene worm's cries. A build before plays them as a 1004's.
+    inline constexpr std::uint16_t kEventSoundFar = 6;
+    inline constexpr std::uint16_t kEventVoiceFar = 7;
 
     /// The most texels a weapon's skin has that is loaded when it is taken
     /// up (HlLevel.hpp's kModelRefLazy): one size, whichever map it is

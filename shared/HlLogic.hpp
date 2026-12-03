@@ -5082,7 +5082,8 @@ namespace hldata
                         // A sound of its own: a footstep in its walk, a
                         // word in its scene. From where it is -- its mouth,
                         // for what it says -- at full volume, heard only
-                        // near (the game's ATTN_IDLE).
+                        // near (the game's ATTN_IDLE; Opposing Force's own
+                        // further, ATTN_NORM).
                         if (w.heard == nullptr || w.modelSounds == nullptr)
                             continue;
                         int low = 0, high = w.modelSoundCount - 1, found = -1;
@@ -5098,9 +5099,10 @@ namespace hldata
                         }
                         if (found < 0)
                             continue;
-                        const bool voice = event.kind == kEventVoice;
+                        const bool voice = event.kind == kEventVoice || event.kind == kEventVoiceFar;
+                        const bool far = event.kind == kEventSoundFar || event.kind == kEventVoiceFar;
                         const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(voice ? 60 : 4)};
-                        w.heard->add(w.modelSounds[found].sound, from, 127, kRadiusSmall);
+                        w.heard->add(w.modelSounds[found].sound, from, 127, far ? kRadiusMedium : kRadiusSmall);
                     }
                 }
                 actorPlaceBox(*w.actors, i);

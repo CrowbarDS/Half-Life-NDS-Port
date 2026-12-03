@@ -1109,8 +1109,9 @@ namespace hlds
                 // 1000: the one playing it is dead from here on (a script's
                 // fall, a dying guard): said of the clip. 1003: fire the
                 // target named in the options. 1004 and 5004: a sound, 1008:
-                // a sound from the mouth -- all three name a file. The rest
-                // are for the monster's own code.
+                // a sound from the mouth -- all three name a file, as do
+                // Opposing Force's 1011 to 1013, heard further. The rest are
+                // for the monster's own code.
                 if (event.event == 1000)
                 {
                     clip.flags |= kClipDies;
@@ -1150,12 +1151,16 @@ namespace hlds
                     record.kind = kEventFire;
                     record.target = nameHash(lower(event.options).c_str());
                 }
-                else if (event.event == 1004 || event.event == 5004 || event.event == 1008)
+                else if (event.event == 1004 || event.event == 5004 || event.event == 1008 ||
+                         (event.event >= 1011 && event.event <= 1013))
                 {
                     const std::string sound = eventSoundName(event.options);
                     if (sound.empty())
                         continue;
-                    record.kind = event.event == 1008 ? kEventVoice : kEventSound;
+                    record.kind = event.event == 1008   ? kEventVoice
+                                  : event.event == 1012 ? kEventVoiceFar
+                                  : event.event >= 1011 ? kEventSoundFar
+                                                        : kEventSound;
                     record.target = nameHash(sound.c_str());
                     if (std::find(out.eventSounds.begin(), out.eventSounds.end(), sound) == out.eventSounds.end())
                         out.eventSounds.push_back(sound);

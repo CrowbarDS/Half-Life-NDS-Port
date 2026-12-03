@@ -661,6 +661,34 @@ int main()
         check(drops, "a body falling is kept, as its own kind of event");
     }
 
+    // Opposing Force's sounds heard further (its 1011 to 1013): a gonome's
+    // steps, swings and dying -- each kept with the file it names, which the
+    // map's sounds then hold.
+    {
+        MdlFile mdl;
+        std::string error;
+        if (!mdl.load(std::string(dir) + "/../gearbox/models/gonome.mdl", error))
+            std::printf("test_anim: no gearbox beside the game, gonome.mdl not read\n");
+        else
+        {
+            std::vector<std::string> all;
+            for (const MdlSequence &seq : mdl.sequences)
+                all.push_back(seq.label);
+            CookedModel cooked;
+            ModelCookReport report;
+            int far = 0;
+            if (cookModel(mdl, all, cooked, report, error))
+            {
+                for (const ModelEvent &event : cooked.events)
+                    far += event.kind == kEventSoundFar ? 1 : 0;
+            }
+            check(far >= 10 &&
+                      std::find(cooked.eventSounds.begin(), cooked.eventSounds.end(), "gonome/gonome_melee1.wav") !=
+                          cooked.eventSounds.end(),
+                  "Opposing Force's sounds heard further are kept, with the files they name");
+        }
+    }
+
     // What the game sets by hand: a turret's aim (round, and up and down),
     // a barnacle's tongue.
     const std::vector<std::string> turretClips = {"idle_off", "fire", "spin", "deploy", "retire", "die"};
