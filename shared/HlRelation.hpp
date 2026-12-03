@@ -136,6 +136,9 @@ namespace hldata
 #endif
             return kClassAlienPrey;
         case ActorKind::Zombie:
+#if HLDS_WITH(OPFOR)
+        case ActorKind::Gonome: // (Opposing Force's: a zombie's "alien_monster")
+#endif
         case ActorKind::Houndeye:
         case ActorKind::Barnacle:
         case ActorKind::Gargantua:

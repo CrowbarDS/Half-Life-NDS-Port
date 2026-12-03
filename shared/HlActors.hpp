@@ -276,6 +276,10 @@ namespace hldata
     /// the wall.
     inline constexpr std::uint8_t kShotPitSpike = 23;
     inline constexpr std::uint16_t kSpikeStuck = 0x8000;
+    /// A gonome's guts (COFGonomeGuts): straight at 900 units a second, as
+    /// a bullsquid's spit, into what they meet (HlOpforGonome.hpp).
+    /// `sprite`: the gonome that threw them.
+    inline constexpr std::uint8_t kShotGuts = 24;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.

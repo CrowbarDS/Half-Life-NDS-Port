@@ -574,6 +574,12 @@ namespace hldata
         /// it, their fuses and thinks counted from the next (the game's
         /// nextthink = time + ...). Not saved: each frame's.
         std::uint32_t shotsBorn = 0;
+#if HLDS_WITH(OPFOR)
+        /// A gonome's bite holds the player this frame: the game takes their
+        /// walking from them (FL_FROZEN) for the next, and clears this. Not
+        /// saved: the gonome sets it each frame it holds them.
+        bool playerHeld = false;
+#endif
     };
     static_assert(kMaxProjectiles <= 32, "AiWorld::shotsBorn has a bit for each projectile");
     inline void aiShotBorn(AiWorld &ai, int slot) { ai.shotsBorn |= 1u << slot; }

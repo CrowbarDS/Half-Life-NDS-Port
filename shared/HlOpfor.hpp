@@ -29,6 +29,11 @@ namespace hldata::opfor::pitdrone
     // (A pit drone's spike: HlOpforDrone.hpp.)
     inline void spikeTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
 }
+namespace hldata::opfor::gonome
+{
+    // (A gonome's guts: HlOpforGonome.hpp.)
+    inline void gutsTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
+}
 
 namespace hldata::opfor
 {
@@ -332,6 +337,8 @@ namespace hldata::opfor
                 spore::tick(w, player, shot, ms);
             else if (shot.kind == kShotPitSpike)
                 pitdrone::spikeTick(w, player, shot, ms);
+            else if (shot.kind == kShotGuts)
+                gonome::gutsTick(w, player, shot, ms);
             else
                 shot.active = false;
         }
@@ -355,6 +362,7 @@ namespace hldata::opfor
 #include "HlOpforAssassin.hpp"
 #include "HlOpforTrooper.hpp"
 #include "HlOpforDrone.hpp"
+#include "HlOpforGonome.hpp"
 #include "HlOpforWeapons.hpp"
 
 namespace hldata::opfor
@@ -370,6 +378,7 @@ namespace hldata::opfor
         &grunt::slRepelLand,
         &medic::slDrawNeedle,    &medic::slNewHealTarget,  &medic::slDrawGun,           &medic::slHealTarget,
         &pitdrone::slHideReload,
+        &gonome::slVictoryDance,
     };
 
     /// The family's tables and hooks set (or, gone, cleared: what was there
@@ -384,6 +393,7 @@ namespace hldata::opfor
         aiFamilyKind[static_cast<int>(ActorKind::TorchAlly)] = on ? &torch::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::MaleAssassin)] = on ? &massn::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::PitDrone)] = on ? &pitdrone::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::Gonome)] = on ? &gonome::kind : nullptr;
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;

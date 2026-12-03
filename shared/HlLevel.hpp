@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 98;
+    inline constexpr std::uint16_t kLevelVersion = 99;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -162,8 +162,9 @@ namespace hldata
     /// under water: CommonSound::ShockRecharge on), likewise. 97: one more
     /// (a sniper rifle's shot: CommonSound::SniperFire), likewise. 98: seven
     /// more (a pit drone's alerts and pains: CommonSound::DroneAlert1 on),
-    /// likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 98;
+    /// likewise. 99: seven more (a gonome's idles and pains:
+    /// CommonSound::GonomeIdle1 on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 99;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1347,6 +1348,7 @@ namespace hldata
         TorchAlly, ///< a soldier of the player's side with a blowtorch (monster_human_torch_ally)
         MaleAssassin, ///< Black Ops (monster_male_assassin): a grunt who says nothing, with an MP5 or a sniper rifle
         PitDrone, ///< Race X's beast (monster_pitdrone): a bullsquid's ways, with spikes in place of spit
+        Gonome, ///< a zombie grown worse (monster_gonome): throws its guts, and bites
         Count
     };
 
@@ -1385,9 +1387,9 @@ namespace hldata
     /// military class), a grunt's ways and no voice.
     inline constexpr std::uint32_t kOpForMilitary = opForBit(ActorKind::MaleAssassin);
     /// What bleeds and comes apart as an alien does (isMonster): Race X, the
-    /// roach off a soldier's arm, and the pit drone.
-    inline constexpr std::uint32_t kOpForAliens =
-        kOpForRaceX | opForBit(ActorKind::ShockRoach) | opForBit(ActorKind::PitDrone);
+    /// roach off a soldier's arm, the pit drone and the gonome.
+    inline constexpr std::uint32_t kOpForAliens = kOpForRaceX | opForBit(ActorKind::ShockRoach) |
+                                                  opForBit(ActorKind::PitDrone) | opForBit(ActorKind::Gonome);
 
     /// Which plant of Xen an ActorKind::Xen is (the low 8 bits of its
     /// ActorRecord::item).
@@ -1473,6 +1475,7 @@ namespace hldata
         case ActorKind::TorchAlly:
         case ActorKind::MaleAssassin:
         case ActorKind::PitDrone:
+        case ActorKind::Gonome:
             return kFamilyOpfor;
         default:
             return kFamilyCore;
@@ -1528,6 +1531,7 @@ namespace hldata
         case ActorKind::TorchAlly:
         case ActorKind::MaleAssassin:
         case ActorKind::PitDrone:
+        case ActorKind::Gonome:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:

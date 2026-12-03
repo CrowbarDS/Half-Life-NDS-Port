@@ -76,7 +76,7 @@ namespace hlds
                 "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper", "monster_shockroach",
                 "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
-                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "monster_pitdrone",
+                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "monster_pitdrone", "monster_gonome",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -752,6 +752,16 @@ namespace hlds
                 info = {true, ActorKind::PitDrone, "models/pit_drone.mdl",
                         {"idle", "run", "range", "bite", "whip", "reload", "jump", "flinchs", "die2"}, "idle"};
             }
+            else if (cls == "monster_gonome")
+            {
+                // The gonome: a zombie's clips, its two runs, its bite, its
+                // throw and its meal, all chosen by name or by what they are
+                // for.
+                info = {true, ActorKind::Gonome, "models/gonome.mdl",
+                        {"idle1", "walk", "runshort", "runlong", "attack1", "attack2", "attack3", "small_flinch",
+                         "diesimple", "victoryeat1"},
+                        "idle1"};
+            }
             else if (cls == "monster_human_medic_ally")
             {
                 // A soldier's clips, his pistol's (the MP5's names), and his
@@ -948,6 +958,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::MaleAssassin);
             if (cls == "monster_pitdrone")
                 return static_cast<int>(ActorKind::PitDrone);
+            if (cls == "monster_gonome")
+                return static_cast<int>(ActorKind::Gonome);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -5596,6 +5608,14 @@ namespace hlds
                 use(CommonSound::DroneAlert1, CommonSound::DronePain4);
                 use(CommonSound::XbowHit, CommonSound::XbowHitBody);
                 use(CommonSound::SquidBite, CommonSound::SquidBite);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Gonome))
+            {
+                // (A zombie's alert and claws, its own idles and pains, and
+                // its guts landing: a bullsquid's spit.)
+                use(CommonSound::ZombieAlert, CommonSound::ClawMiss);
+                use(CommonSound::GonomeIdle1, CommonSound::GonomePain4);
+                use(CommonSound::SpitHit, CommonSound::SpitHit);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Houndeye))
                 use(CommonSound::HoundAlert, CommonSound::HoundDie);

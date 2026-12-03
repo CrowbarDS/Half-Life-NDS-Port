@@ -265,12 +265,16 @@ namespace hldata
         // Its pit drone: 32 across and 48 high, a bullsquid's clips.
         static const MonsterKind kDrone = {40, false, fxFromInt(16), fxFromInt(48), fxFromInt(110),
                                            "idle", "run", "flinchs", "die2"};
+        // Its gonome: a zombie's box, its own clips.
+        static const MonsterKind kGonome = {85, false, fxFromInt(16), fxFromInt(72), fxFromInt(45),
+                                            "idle1", "walk", "small_flinch", "diesimple"};
 #endif
         switch (static_cast<ActorKind>(kind))
         {
 #if HLDS_WITH(OPFOR)
         case ActorKind::ShockTrooper: return kTrooper;
         case ActorKind::PitDrone:   return kDrone;
+        case ActorKind::Gonome:     return kGonome;
 #endif
         case ActorKind::Cockroach:  return kCockroach;
         case ActorKind::Leech:      return kLeech;

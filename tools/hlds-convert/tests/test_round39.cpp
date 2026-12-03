@@ -2030,6 +2030,116 @@ namespace
               "spikes in the wall stay there, a little way in -- four at the most");
     }
 
+    void testOpForGonome(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its gonome was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -768;
+        room.maxs[0] = 768;
+        room.mins[1] = -256;
+        room.maxs[1] = 256;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"monster_gonome\"\n\"angle\" \"180\"\n\"origin\" \"400 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the gonome cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int at = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            at = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Gonome) ? i : at;
+        check(at >= 0, "a gonome is there, as such");
+        if (at < 0)
+            return;
+        const ActorState &me = g.actors.states[at];
+        g.player.origin[0] = fxFromInt(-3000);
+        for (int t = 0; t < 2; ++t)
+            monstersTick(g.logic, g.player, 33);
+        check(std::string(g.view.modelRefs[me.model].name) == "gonome" && kindClass(me.kind) == kClassAlienMonster &&
+                  bloodOf(me.kind) == kBloodYellow && me.health == skillOpfor(kSkillMedium).gonomeHealth,
+              "... in its model, a monster of the aliens', bleeding an alien's blood, with the game's health");
+        auto kept = [&](CommonSound sound)
+        { return g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(sound)].rate != 0; };
+        bool alienGibs = false;
+        for (std::uint32_t m = 0; m < g.view.modelRefCount; ++m)
+            alienGibs = alienGibs || std::string(g.view.modelRefs[m].name) == "agibs";
+        check(kept(CommonSound::GonomeIdle1) && kept(CommonSound::GonomePain4) && kept(CommonSound::ZombieAlert) &&
+                  kept(CommonSound::ClawStrike) && kept(CommonSound::SpitHit) && alienGibs,
+              "... its map keeps its sounds, its guts landing, and an alien's pieces");
+        // The player well in front of it: it throws its guts at them.
+        g.player.origin[0] = fxFromInt(-150);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        g.player.inv.armor = 0;
+        int guts = 0;
+        for (int t = 0; t < 300 && g.times(CommonSound::SpitHit) == 0; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            for (const Projectile &shot : g.actors.shots)
+                guts += shot.active && shot.kind == kShotGuts ? 1 : 0;
+        }
+        check(guts > 0 && g.times(CommonSound::SpitHit) > 0,
+              "from far off it throws its guts at the player, heard landing");
+        // Guts that meet the player hurt them as much as the game's.
+        {
+            for (Projectile &shot : g.actors.shots)
+                shot.active = false;
+            g.player.health = 100;
+            const fx from[3] = {fxFromInt(100), 0, fxFromInt(40)};
+            const fx velocity[3] = {-fxFromInt(900), 0, 0};
+            if (Projectile *shot = projectileAdd(g.actors, kShotGuts, from, velocity, opfor::gonome::kGutsFlyMs))
+                shot->sprite = static_cast<std::uint16_t>(at);
+            for (int t = 0; t < 20 && g.player.health == 100; ++t)
+                monstersTick(g.logic, g.player, 33);
+            check(g.player.health == 100 - skillOpfor(kSkillMedium).gonomeDmgGuts,
+                  "... and they do the game's harm to whoever they meet");
+        }
+        // Close to it: it claws or bites; its bite holds them where they
+        // stand.
+        // (Under 48 from its feet to their middle: the game's bite, not its
+        // claws.)
+        g.player.origin[0] = me.pos[0] - fxFromInt(30);
+        g.player.origin[1] = me.pos[1];
+        g.player.onGround = true; // (what it bites stands)
+        g.player.health = 100;
+        bool held = false;
+        int least = 100;
+        for (int t = 0; t < 300 && !held; ++t)
+        {
+            g.ai.playerHeld = false;
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            held = held || g.ai.playerHeld;
+            least = std::min(least, g.player.health);
+            if (g.player.health < 50)
+                g.player.health = 100;
+        }
+        check(held && least < 100, "close by it bites the player, and holds them while it does");
+        // Gone from its bite: it lets them go.
+        g.player.origin[0] = fxFromInt(-3000);
+        g.player.health = 100;
+        bool released = false;
+        for (int t = 0; t < 200 && !released; ++t)
+        {
+            g.ai.playerHeld = false;
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            released = !g.ai.playerHeld;
+        }
+        check(released, "... and lets them go when it stops");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -2192,6 +2302,7 @@ int main()
         testOpForTorch(valve);
         testOpForMaleAssassin(valve);
         testOpForPitDrone(valve);
+        testOpForGonome(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

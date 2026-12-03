@@ -1919,7 +1919,12 @@ namespace hlrt
         // ModelDraw. A tripmine's beam is drawn here all the same.)
         const int model = game.thrownModel(shot.kind);
         const bool modelled = model >= 0 && model < game.actors.modelCount && game.actors.models[model].header != nullptr;
+#if HLDS_WITH(OPFOR)
+        // (A gonome's guts: a bullsquid's spit to look at.)
+        if (shot.kind == kShotSpit || shot.kind == kShotMommaSpit || shot.kind == kShotGuts)
+#else
         if (shot.kind == kShotSpit || shot.kind == kShotMommaSpit)
+#endif
         {
             // (Big momma's is a glob of it, five times the size.)
             const int size = shot.kind == kShotMommaSpit ? 24 : 7;

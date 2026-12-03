@@ -477,6 +477,15 @@ namespace hldata
         DronePain2,
         DronePain3,
         DronePain4,
+        // ... and a gonome's idles and pains (from version 99:
+        // kCommonSoundsBefore99).
+        GonomeIdle1,
+        GonomeIdle2,
+        GonomeIdle3,
+        GonomePain1,
+        GonomePain2,
+        GonomePain3,
+        GonomePain4,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -584,6 +593,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore96 = static_cast<std::uint16_t>(CommonSound::ShockRecharge);
     inline constexpr std::uint16_t kCommonSoundsBefore97 = static_cast<std::uint16_t>(CommonSound::SniperFire);
     inline constexpr std::uint16_t kCommonSoundsBefore98 = static_cast<std::uint16_t>(CommonSound::DroneAlert1);
+    inline constexpr std::uint16_t kCommonSoundsBefore99 = static_cast<std::uint16_t>(CommonSound::GonomeIdle1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -604,6 +614,7 @@ namespace hldata
                : version < 96 ? kCommonSoundsBefore96
                : version < 97 ? kCommonSoundsBefore97
                : version < 98 ? kCommonSoundsBefore98
+               : version < 99 ? kCommonSoundsBefore99
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -630,6 +641,7 @@ namespace hldata
                : version < 96 ? kCommonSoundsBefore96
                : version < 97 ? kCommonSoundsBefore97
                : version < 98 ? kCommonSoundsBefore98
+               : version < 99 ? kCommonSoundsBefore99
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -810,6 +822,10 @@ namespace hldata
             "pitdrone/pit_drone_alert3.wav",  "pitdrone/pit_drone_pain1.wav",
             "pitdrone/pit_drone_pain2.wav",   "pitdrone/pit_drone_pain3.wav",
             "pitdrone/pit_drone_pain4.wav",
+            "gonome/gonome_idle1.wav",        "gonome/gonome_idle2.wav",
+            "gonome/gonome_idle3.wav",        "gonome/gonome_pain1.wav",
+            "gonome/gonome_pain2.wav",        "gonome/gonome_pain3.wav",
+            "gonome/gonome_pain4.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

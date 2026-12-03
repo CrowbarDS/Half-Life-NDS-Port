@@ -949,6 +949,14 @@ namespace hlrt
             input.weaponPick = input.weaponStep = input.weaponChoose = 0;
             input.lookDx = input.lookDy = input.lookFineX = input.lookFineY = 0;
         }
+#if HLDS_WITH(OPFOR)
+        // (Or a gonome's bite, which only stops them walking: FL_FROZEN.)
+        if (ai_.playerHeld)
+        {
+            input.moveForward = input.moveSide = 0;
+            ai_.playerHeld = false;
+        }
+#endif
         std::uint32_t netDid = 0; // what the weapon did this frame, for a game between consoles
         int pulled = -1;          // a box pulled with USE held: after the move (below)
         // (A development aid: debug_start.txt's sixth number, the seconds
