@@ -1924,6 +1924,108 @@ namespace
         check(g.sentencesHeard == 0, "... and say nothing");
     }
 
+    void testOpForPitDrone(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its pit drones were not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.mins[1] = -256;
+        room.maxs[1] = 256;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"monster_pitdrone\"\n\"initammo\" \"6\"\n\"angle\" \"180\"\n"
+                   "\"origin\" \"250 -60 0\"\n") +
+            entity("\"classname\" \"monster_pitdrone\"\n\"noshoot\" \"1\"\n\"angle\" \"180\"\n"
+                   "\"origin\" \"250 60 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the pit drones cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int full = -1, bare = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            if (a.kind == static_cast<std::uint8_t>(ActorKind::PitDrone))
+                (a.pos[1] < 0 ? full : bare) = i;
+        }
+        check(full >= 0 && bare >= 0, "two pit drones are there, as such");
+        if (full < 0 || bare < 0)
+            return;
+        const ActorState &armed = g.actors.states[full];
+        const ActorState &empty = g.actors.states[bare];
+        check(std::string(g.view.modelRefs[armed.model].name) == "pit_drone" &&
+                  armed.body == opfor::pitdrone::kSpikesAll && empty.body == opfor::pitdrone::kSpikesNone,
+              "... in their model: all six spikes on the one the map gives six, none on the other");
+        // (Their health is theirs once they have first thought.)
+        g.player.origin[0] = fxFromInt(-2000);
+        for (int t = 0; t < 2; ++t)
+            monstersTick(g.logic, g.player, 33);
+        check(kindClass(armed.kind) == kClassAlienPredator && bloodOf(armed.kind) == kBloodYellow &&
+                  armed.health == skillOpfor(kSkillMedium).pitdroneHealth,
+              "... predators of Race X, who bleed an alien's blood, with the game's health");
+        auto kept = [&](CommonSound sound)
+        { return g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(sound)].rate != 0; };
+        check(kept(CommonSound::DroneAlert1) && kept(CommonSound::DronePain4) && kept(CommonSound::XbowHit) &&
+                  kept(CommonSound::XbowHitBody),
+              "... their map keeps their alerts and pains, and their spikes landing");
+        // The player in front of them, out of reach of a bite: the one with
+        // spikes spits them; the other grows its own first.
+        g.player.origin[0] = fxFromInt(-150);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        g.player.inv.armor = 0;
+        int spikes = 0, least = 100, spent = 0;
+        bool grew = false;
+        for (int t = 0; t < 450; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            for (const Projectile &shot : g.actors.shots)
+                spikes += shot.active && shot.kind == kShotPitSpike && !(shot.sprite & kSpikeStuck) ? 1 : 0;
+            spent = std::max(spent, armed.body == opfor::pitdrone::kSpikesNone ? 6 : armed.body - 1);
+            grew = grew || empty.body == opfor::pitdrone::kSpikesAll;
+            least = std::min(least, g.player.health);
+            if (g.player.health < 50)
+                g.player.health = 100;
+        }
+        check(spikes > 0 && spent > 0 && least < 100 && g.times(CommonSound::XbowHitBody) > 0,
+              "the one with spikes spits them at the player, one fewer on its head each time, heard landing");
+        check(grew, "the one without grows its six");
+        // A spike into the wall stays there, 6 back along its way -- four at
+        // the most.
+        for (Projectile &shot : g.actors.shots)
+            shot.active = false;
+        g.player.origin[0] = fxFromInt(-2000);
+        for (int n = 0; n < 6; ++n)
+        {
+            const fx from[3] = {fxFromInt(-300 + 40 * n), 0, fxFromInt(64)};
+            const fx velocity[3] = {0, fxFromInt(900), 0};
+            opfor::pitdrone::spike(g.actors, from, velocity, static_cast<std::int16_t>(bare));
+            for (int t = 0; t < 20; ++t)
+                monstersTick(g.logic, g.player, 33);
+        }
+        int stuck = 0;
+        bool back = true;
+        for (const Projectile &shot : g.actors.shots)
+        {
+            if (!shot.active || shot.kind != kShotPitSpike)
+                continue;
+            stuck += (shot.sprite & kSpikeStuck) ? 1 : 0;
+            back = back && std::abs(shot.pos[1] - fxFromInt(256 - 6)) < fxFromInt(2);
+        }
+        check(stuck == opfor::pitdrone::kSpikesStuckMost && back,
+              "spikes in the wall stay there, a little way in -- four at the most");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -2085,6 +2187,7 @@ int main()
         testOpForShockRifle(valve);
         testOpForTorch(valve);
         testOpForMaleAssassin(valve);
+        testOpForPitDrone(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

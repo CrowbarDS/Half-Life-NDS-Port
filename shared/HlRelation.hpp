@@ -156,6 +156,9 @@ namespace hldata
         case ActorKind::Snark: // (a maker's: the player's own is a shot, not an actor)
             return kClassAlienBioweapon;
         case ActorKind::Bullsquid:
+#if HLDS_WITH(OPFOR)
+        case ActorKind::PitDrone: // (Opposing Force's: "alien_predator")
+#endif
             return kClassAlienPredator;
         case ActorKind::Grunt:
         case ActorKind::Assassin:

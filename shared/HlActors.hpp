@@ -270,6 +270,12 @@ namespace hldata
     /// bursts (HlOpforTrooper.hpp). `sprite`: its fuse when what was about
     /// last heard it, in sixteenths of a second (0xFFFF: not yet).
     inline constexpr std::uint8_t kShotSpore = 22;
+    /// A pit drone's spike (CPitdroneSpike): straight at 900 units a second,
+    /// into what it meets; in the world it stays a while (HlOpforDrone.hpp).
+    /// `sprite`: the drone that let it go, with kSpikeStuck once it is in
+    /// the wall.
+    inline constexpr std::uint8_t kShotPitSpike = 23;
+    inline constexpr std::uint16_t kSpikeStuck = 0x8000;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.

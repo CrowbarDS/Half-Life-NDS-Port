@@ -24,6 +24,11 @@ namespace hldata::opfor::spore
     // (A shock trooper's spore: HlOpforTrooper.hpp, after the soldiers.)
     inline void tick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
 }
+namespace hldata::opfor::pitdrone
+{
+    // (A pit drone's spike: HlOpforDrone.hpp.)
+    inline void spikeTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
+}
 
 namespace hldata::opfor
 {
@@ -325,6 +330,8 @@ namespace hldata::opfor
                 shock::tick(w, player, shot, ms);
             else if (shot.kind == kShotSpore)
                 spore::tick(w, player, shot, ms);
+            else if (shot.kind == kShotPitSpike)
+                pitdrone::spikeTick(w, player, shot, ms);
             else
                 shot.active = false;
         }
@@ -347,6 +354,7 @@ namespace hldata::opfor
 #include "HlOpforTorch.hpp"
 #include "HlOpforAssassin.hpp"
 #include "HlOpforTrooper.hpp"
+#include "HlOpforDrone.hpp"
 #include "HlOpforWeapons.hpp"
 
 namespace hldata::opfor
@@ -361,6 +369,7 @@ namespace hldata::opfor
         &grunt::slRangeAttack1B, &grunt::slRangeAttack2,   &grunt::slRepel,             &grunt::slRepelAttack,
         &grunt::slRepelLand,
         &medic::slDrawNeedle,    &medic::slNewHealTarget,  &medic::slDrawGun,           &medic::slHealTarget,
+        &pitdrone::slHideReload,
     };
 
     /// The family's tables and hooks set (or, gone, cleared: what was there
@@ -374,6 +383,7 @@ namespace hldata::opfor
         aiFamilyKind[static_cast<int>(ActorKind::ShockRoach)] = on ? &roach::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::TorchAlly)] = on ? &torch::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::MaleAssassin)] = on ? &massn::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::PitDrone)] = on ? &pitdrone::kind : nullptr;
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;

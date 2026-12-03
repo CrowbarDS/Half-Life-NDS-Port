@@ -262,11 +262,15 @@ namespace hldata
                                              "idle1", "run", "smflinch", "diesimple"};
         // (His roach is a headcrab's, below: the game's is 4 high, too flat
         // to be shot on a console's screen.)
+        // Its pit drone: 32 across and 48 high, a bullsquid's clips.
+        static const MonsterKind kDrone = {40, false, fxFromInt(16), fxFromInt(48), fxFromInt(110),
+                                           "idle", "run", "flinchs", "die2"};
 #endif
         switch (static_cast<ActorKind>(kind))
         {
 #if HLDS_WITH(OPFOR)
         case ActorKind::ShockTrooper: return kTrooper;
+        case ActorKind::PitDrone:   return kDrone;
 #endif
         case ActorKind::Cockroach:  return kCockroach;
         case ActorKind::Leech:      return kLeech;

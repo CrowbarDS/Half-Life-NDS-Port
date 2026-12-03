@@ -883,10 +883,16 @@ namespace hlrt
                                         static_cast<std::int16_t>(fxToInt(a.shots[n].pos[1])),
                                         static_cast<std::int16_t>(fxToInt(a.shots[n].pos[2]))};
 #if HLDS_WITH(OPFOR)
-            // (A shock roach's bolt: its glow and two beams.)
+            // (A shock roach's bolt: its glow and two beams. A spore, a pit
+            // drone's spike in flight: two.)
             if (worldDraw.ballVisible(at, 16))
                 add(kShot, n, a.shots[n].pos, 8,
-                    a.shots[n].kind == kShotShockBeam ? 6 : (a.shots[n].kind == kShotSpore ? 2 : 1));
+                    a.shots[n].kind == kShotShockBeam
+                        ? 6
+                        : (a.shots[n].kind == kShotSpore ||
+                                   (a.shots[n].kind == kShotPitSpike && !(a.shots[n].sprite & kSpikeStuck))
+                               ? 2
+                               : 1));
 #else
             if (worldDraw.ballVisible(at, 16))
                 add(kShot, n, a.shots[n].pos, 8, 1);
@@ -1110,6 +1116,30 @@ namespace hlrt
                 picture(*ref, 0, shot.pos, camera.right, camera.up, 12, 12);
             if (const SpriteRef *ref = sprite(CommonSprite::Glow, 28, RGB15(12, 31, 6)))
                 picture(*ref, 0, shot.pos, camera.right, camera.up, 4, 4);
+            return;
+        }
+        if (shot.kind == kShotPitSpike)
+        {
+            // A pit drone's spike: a short dark line along its way (its
+            // model, at the game's half size, is about that); in flight its
+            // trail behind it, yellow (spike_trail, 197 194 11).
+            const fx speed = fxLength(shot.velocity);
+            if (speed <= 0)
+                return;
+            fx tail[3], trail[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                const auto unit = static_cast<fx>((static_cast<std::int64_t>(shot.velocity[k]) << kFxShift) / speed);
+                tail[k] = shot.pos[k] - unit * 10;
+                trail[k] = shot.pos[k] - unit * 48;
+            }
+            if (!(shot.sprite & kSpikeStuck))
+            {
+                if (const SpriteRef *ref = sprite(CommonSprite::Beam, 16, RGB15(24, 24, 1)))
+                    beam(*ref, 0, trail, tail, 2);
+            }
+            if (const SpriteRef *ref = sprite(CommonSprite::Beam, 31, RGB15(10, 8, 6)))
+                beam(*ref, 0, tail, shot.pos, 2);
             return;
         }
         const fx speed = fxLength(shot.velocity);

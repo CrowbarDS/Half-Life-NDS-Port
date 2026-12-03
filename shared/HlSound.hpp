@@ -468,6 +468,15 @@ namespace hldata
         // ... and a sniper rifle's shot (a male assassin's: from version 97,
         // kCommonSoundsBefore97).
         SniperFire,
+        // ... and a pit drone's alerts and pains (from version 98:
+        // kCommonSoundsBefore98).
+        DroneAlert1,
+        DroneAlert2,
+        DroneAlert3,
+        DronePain1,
+        DronePain2,
+        DronePain3,
+        DronePain4,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -574,6 +583,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore95 = static_cast<std::uint16_t>(CommonSound::RoachBite);
     inline constexpr std::uint16_t kCommonSoundsBefore96 = static_cast<std::uint16_t>(CommonSound::ShockRecharge);
     inline constexpr std::uint16_t kCommonSoundsBefore97 = static_cast<std::uint16_t>(CommonSound::SniperFire);
+    inline constexpr std::uint16_t kCommonSoundsBefore98 = static_cast<std::uint16_t>(CommonSound::DroneAlert1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -593,6 +603,7 @@ namespace hldata
                : version < 95 ? kCommonSoundsBefore95
                : version < 96 ? kCommonSoundsBefore96
                : version < 97 ? kCommonSoundsBefore97
+               : version < 98 ? kCommonSoundsBefore98
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -618,6 +629,7 @@ namespace hldata
                : version < 95 ? kCommonSoundsBefore95
                : version < 96 ? kCommonSoundsBefore96
                : version < 97 ? kCommonSoundsBefore97
+               : version < 98 ? kCommonSoundsBefore98
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -794,6 +806,10 @@ namespace hldata
             "shockroach/shock_bite.wav",
             "weapons/shock_recharge.wav",     "weapons/shock_discharge.wav",
             "weapons/sniper_fire.wav",
+            "pitdrone/pit_drone_alert1.wav",  "pitdrone/pit_drone_alert2.wav",
+            "pitdrone/pit_drone_alert3.wav",  "pitdrone/pit_drone_pain1.wav",
+            "pitdrone/pit_drone_pain2.wav",   "pitdrone/pit_drone_pain3.wav",
+            "pitdrone/pit_drone_pain4.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

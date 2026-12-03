@@ -76,7 +76,7 @@ namespace hlds
                 "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper", "monster_shockroach",
                 "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
-                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle",
+                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "monster_pitdrone",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -745,6 +745,13 @@ namespace hlds
                         {"idle1", "run", "walk", "jump", "jump_variation1", "jump_variation2", "flinch", "dieback"},
                         "idle1"};
             }
+            else if (cls == "monster_pitdrone")
+            {
+                // Race X's pit drone: a bullsquid's clips, its spikes grown
+                // again, and its hop.
+                info = {true, ActorKind::PitDrone, "models/pit_drone.mdl",
+                        {"idle", "run", "range", "bite", "whip", "reload", "jump", "flinchs", "die2"}, "idle"};
+            }
             else if (cls == "monster_human_medic_ally")
             {
                 // A soldier's clips, his pistol's (the MP5's names), and his
@@ -939,6 +946,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::TorchAlly);
             if (cls == "monster_male_assassin")
                 return static_cast<int>(ActorKind::MaleAssassin);
+            if (cls == "monster_pitdrone")
+                return static_cast<int>(ActorKind::PitDrone);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -4891,6 +4900,15 @@ namespace hlds
                 }
                 if (actorClass == "monster_op4loader")
                     actor.item |= kGenericUnhurt;
+                // A pit drone: the spikes on its head (pit_drone.mdl's second
+                // group: 1 all six, one more for each fewer, 0 none) as
+                // many as the map's "initammo" (the Unified SDK's: none set,
+                // none -- it grows them when it first fights).
+                if (info.kind == ActorKind::PitDrone)
+                {
+                    const int spikes = std::clamp(static_cast<int>(numberKey(entity, "initammo")), 0, 6);
+                    actor.body = static_cast<std::uint8_t>(spikes == 0 ? 0 : 7 - spikes);
+                }
                 // Their medic: hgrunt_medic.mdl's head (1 a step: the map's
                 // "head", -1 either) and what is in his hand (2 a step: his
                 // Desert Eagle, Glock, needle, nothing) -- the map's
@@ -5571,6 +5589,14 @@ namespace hlds
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid))
                 use(CommonSound::SquidAlert, CommonSound::SpitHit);
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::PitDrone))
+            {
+                // (Its alerts and pains, its spikes landing, and the crunch
+                // of what it throws: a bullsquid's bite.)
+                use(CommonSound::DroneAlert1, CommonSound::DronePain4);
+                use(CommonSound::XbowHit, CommonSound::XbowHitBody);
+                use(CommonSound::SquidBite, CommonSound::SquidBite);
+            }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Houndeye))
                 use(CommonSound::HoundAlert, CommonSound::HoundDie);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Turret))
