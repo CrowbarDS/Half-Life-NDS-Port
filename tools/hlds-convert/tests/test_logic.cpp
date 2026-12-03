@@ -520,7 +520,11 @@ namespace
             "\"triggerstate\" \"1\"\n\"spawnflags\" \"1\"\n}\n"
             "{\n\"classname\" \"trigger_auto\"\n\"target\" \"door1\"\n\"triggerstate\" \"0\"\n}\n"
             "{\n\"classname\" \"monster_scientist\"\n}\n{\n\"classname\" \"monster_scientist\"\n}\n"
-            "{\n\"classname\" \"env_beam\"\n}\n";
+            "{\n\"classname\" \"env_beam\"\n}\n"
+            // (A beam between ends the map has not got: the game draws
+            // nothing, so it is not missing either -- of2a2 has fifteen.)
+            "{\n\"classname\" \"env_beam\"\n\"texture\" \"sprites/laserbeam.spr\"\n"
+            "\"LightningStart\" \"gone_a\"\n\"LightningEnd\" \"gone_b\"\n}\n";
         Game g;
         build(g, room);
         check(g.ok, "the records room cooks");
@@ -597,7 +601,7 @@ namespace
         check(report.unsupported.size() == 3 && report.unsupported["monster_scientist"] == 2 &&
                   report.unsupported["env_beam"] == 1 &&
                   report.unsupported["trigger_multiple"] == 1,
-              "classes with no handling are counted, by class");
+              "classes with no handling are counted, by class (not a beam whose ends are gone)");
         check(report.logicRecords == static_cast<int>(v.logicCount), "and the records are counted");
     }
 

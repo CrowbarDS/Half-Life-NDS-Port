@@ -75,7 +75,8 @@ namespace hlds
                 "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
                 "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper", "monster_shockroach",
                 "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
-                "monster_assassin_repel", "monster_massassin_dead",
+                "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
+                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -2409,6 +2410,9 @@ namespace hlds
             std::vector<std::array<double, 3>> beamPlaces;
             std::vector<std::uint16_t> speakerLines;
             bool isBeam = false;
+            // Left out because the game itself would do nothing with it,
+            // so not reported as missing.
+            bool inertInGame = false;
             bool delayIsOwn = false, renderTarget = false;
             (void)renderTarget;
 
@@ -3999,6 +4003,9 @@ namespace hlds
                 const bool lost = (!entity.value(laser ? "LaserTarget" : "LightningEnd").empty() && finish.kind == 0 &&
                                    !(start.kind != 0 && entity.value("LightningStart").empty())) ||
                                   (!laser && !entity.value("LightningStart").empty() && start.kind == 0);
+                // (The game strikes only between ends it finds: of2a2 has
+                // beams whose named ends it does not have.)
+                inertInGame = lost;
                 if (start.kind != 0 && !lost && sprite != kNoSprite)
                 {
                     make = true;
@@ -4249,6 +4256,8 @@ namespace hlds
 
             if (!make)
             {
+                if (inertInGame)
+                    continue;
                 if (!isAccountedFor(cls) && brushRecordOfEntity[e] < 0)
                     ++out.unsupported[cls];
                 else if (!isAccountedFor(cls) && cls.rfind("func_", 0) == 0)
