@@ -1975,6 +1975,10 @@ namespace
         check(kept(CommonSound::DroneAlert1) && kept(CommonSound::DronePain4) && kept(CommonSound::XbowHit) &&
                   kept(CommonSound::XbowHitBody),
               "... their map keeps their alerts and pains, and their spikes landing");
+        bool alienGibs = false;
+        for (std::uint32_t m = 0; m < g.view.modelRefCount; ++m)
+            alienGibs = alienGibs || std::string(g.view.modelRefs[m].name) == "agibs";
+        check(alienGibs, "... and an alien's pieces, for them to come apart into");
         // The player in front of them, out of reach of a bite: the one with
         // spikes spits them; the other grows its own first.
         g.player.origin[0] = fxFromInt(-150);

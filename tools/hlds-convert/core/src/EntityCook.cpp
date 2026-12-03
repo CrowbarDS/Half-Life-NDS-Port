@@ -1385,7 +1385,7 @@ namespace hlds
                                  info.kind == ActorKind::Bullsquid || info.kind == ActorKind::Houndeye ||
                                  info.kind == ActorKind::AlienGrunt || info.kind == ActorKind::Controller ||
                                  info.kind == ActorKind::Gargantua || info.kind == ActorKind::Ichthyosaur ||
-                                 info.kind == ActorKind::ShockTrooper))
+                                 isOpForIn(static_cast<std::uint8_t>(info.kind), kOpForAliens)))
                 aliens = true;
             const std::string cls(entity.className());
             const std::string thrown = cls == "gibshooter" ? "models/hgibs.mdl"
