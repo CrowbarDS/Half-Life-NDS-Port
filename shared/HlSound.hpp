@@ -486,6 +486,12 @@ namespace hldata
         GonomePain2,
         GonomePain3,
         GonomePain4,
+        // ... and the displacer's ball: where it lands, its going off, and
+        // the player taken away by it (from version 100:
+        // kCommonSoundsBefore100).
+        DisplacerImpact,
+        DisplacerTeleport,
+        DisplacerSelf,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -594,6 +600,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore97 = static_cast<std::uint16_t>(CommonSound::SniperFire);
     inline constexpr std::uint16_t kCommonSoundsBefore98 = static_cast<std::uint16_t>(CommonSound::DroneAlert1);
     inline constexpr std::uint16_t kCommonSoundsBefore99 = static_cast<std::uint16_t>(CommonSound::GonomeIdle1);
+    inline constexpr std::uint16_t kCommonSoundsBefore100 = static_cast<std::uint16_t>(CommonSound::DisplacerImpact);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -615,6 +622,7 @@ namespace hldata
                : version < 97 ? kCommonSoundsBefore97
                : version < 98 ? kCommonSoundsBefore98
                : version < 99 ? kCommonSoundsBefore99
+               : version < 100 ? kCommonSoundsBefore100
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -642,6 +650,7 @@ namespace hldata
                : version < 97 ? kCommonSoundsBefore97
                : version < 98 ? kCommonSoundsBefore98
                : version < 99 ? kCommonSoundsBefore99
+               : version < 100 ? kCommonSoundsBefore100
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -826,6 +835,8 @@ namespace hldata
             "gonome/gonome_idle3.wav",        "gonome/gonome_pain1.wav",
             "gonome/gonome_pain2.wav",        "gonome/gonome_pain3.wav",
             "gonome/gonome_pain4.wav",
+            "weapons/displacer_impact.wav",   "weapons/displacer_teleport.wav",
+            "weapons/displacer_self.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

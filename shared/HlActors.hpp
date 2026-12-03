@@ -280,6 +280,10 @@ namespace hldata
     /// a bullsquid's spit, into what they meet (HlOpforGonome.hpp).
     /// `sprite`: the gonome that threw them.
     inline constexpr std::uint8_t kShotGuts = 24;
+    /// The displacer's ball (CDisplacerBall): at 500 units a second, arcs
+    /// thrown about it, until it meets something -- which it may take away
+    /// -- and then goes off (HlOpforDisplacer.hpp). `sprite`: its state.
+    inline constexpr std::uint8_t kShotDisplacer = 25;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.

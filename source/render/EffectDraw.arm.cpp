@@ -1108,6 +1108,19 @@ namespace hlrt
     /// it -- a bright cyan one, and a thin pale one that shakes about it.
     HL_TWL_CODE void EffectDraw::opforShot(const Projectile &shot)
     {
+        if (shot.kind == kShotDisplacer)
+        {
+            // The displacer's ball: a green portal (exit1, at three
+            // quarters of its size), turning, its middle bright; met, it
+            // swells as it waits to go off.
+            const int half = (shot.sprite & opfor::displacer::kLanded) ? 30 - ((shot.leftMs * 15) >> 10) : 20;
+            if (const SpriteRef *ref = sprite(CommonSprite::Glow, 24, RGB15(10, 31, 8)))
+                picture(*ref, static_cast<int>(Global::drawClock() / 3 % (ref->frames > 0 ? ref->frames : 1)), shot.pos,
+                        camera.right, camera.up, half, half);
+            if (const SpriteRef *ref = sprite(CommonSprite::Glow, 31, RGB15(24, 31, 20)))
+                picture(*ref, 0, shot.pos, camera.right, camera.up, 7, 7);
+            return;
+        }
         if (shot.kind == kShotSpore)
         {
             // A spore: its glow (glow01, yellow-green, about half as bright
@@ -2037,8 +2050,15 @@ namespace hlrt
         switch (effect.kind)
         {
         case kEffectBolt:
-            // (A slave's is green; a live wire's, size 1, white.)
-#ifndef HLDS_CHILD
+            // (A slave's is green; a live wire's, size 1, white; the
+            // displacer's ball's, its own.)
+#if HLDS_WITH(OPFOR)
+            if (const SpriteRef *ref =
+                    sprite(CommonSprite::Lightning, 31,
+                           effect.colour != 0x7FFF ? effect.colour
+                           : effect.size == 1      ? RGB15(31, 31, 31)
+                                                   : RGB15(14, 31, 14)))
+#elif !defined(HLDS_CHILD)
             if (const SpriteRef *ref =
                     sprite(CommonSprite::Lightning, 31, effect.size == 1 ? RGB15(31, 31, 31) : RGB15(14, 31, 14)))
 #else
@@ -2130,8 +2150,14 @@ namespace hlrt
             }
             break;
         case kEffectRing:
-            // Flat on the ground, spreading.
+            // Flat on the ground, spreading. (The displacer's ball's in
+            // its own colour.)
+#if HLDS_WITH(OPFOR)
+            if (const SpriteRef *ref =
+                    sprite(CommonSprite::Shock, left, effect.colour != 0x7FFF ? effect.colour : RGB15(18, 24, 31)))
+#else
             if (const SpriteRef *ref = sprite(CommonSprite::Shock, left, RGB15(18, 24, 31)))
+#endif
             {
                 const int half = 16 + (effect.size * gone) / 32;
                 picture(*ref, 0, effect.a, kEast, kNorth, half, half);

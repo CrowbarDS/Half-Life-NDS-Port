@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 99;
+    inline constexpr std::uint16_t kLevelVersion = 100;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -163,8 +163,9 @@ namespace hldata
     /// (a sniper rifle's shot: CommonSound::SniperFire), likewise. 98: seven
     /// more (a pit drone's alerts and pains: CommonSound::DroneAlert1 on),
     /// likewise. 99: seven more (a gonome's idles and pains:
-    /// CommonSound::GonomeIdle1 on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 99;
+    /// CommonSound::GonomeIdle1 on), likewise. 100: three more (the
+    /// displacer's ball: CommonSound::DisplacerImpact on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 100;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as

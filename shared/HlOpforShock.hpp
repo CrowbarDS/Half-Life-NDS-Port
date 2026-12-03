@@ -1,9 +1,9 @@
 #pragma once
 
 // A shock roach's bolt (kShotShockBeam: the game's CShockBeam) and Opposing
-// Force's gun with no one at it that fires them (env_blowercannon,
-// LogicKind::BlowerCannon: CBlowerCannon). The opfor family's: included by
-// HlOpfor.hpp.
+// Force's gun with no one at it that fires them, or the displacer's balls
+// (env_blowercannon, LogicKind::BlowerCannon: CBlowerCannon). The opfor
+// family's: included by HlOpfor.hpp.
 //
 // The bolt flies straight at 2000 units a second until it meets something:
 // what can be hurt takes the shock roach's damage (a monster as a blast, the
@@ -162,10 +162,11 @@ namespace hldata::opfor::shock
         // (The height of the way turned over: see above.)
         const auto rise = static_cast<fx>(static_cast<std::int32_t>(record.extra[1]) * kFxOne);
         const fx way[3] = {at[0] - record.move[0], at[1] - record.move[1], -(at[2] + rise - record.move[2])};
-        // (Only its bolts for now: the spores and the displacer's ball come
-        // with their weapons.)
+        // (Not yet its spores: they come with their weapon.)
         if ((record.extra[0] & 0xFF) == kCannonShockBeam)
             fire(*w.actors, record.move, way);
+        else if ((record.extra[0] & 0xFF) == kCannonDisplacer)
+            displacer::fire(*w.actors, record.move, way, false);
     }
 
     inline void cannonTick(LogicWorld &w, PlayerState &, int index, int ms)

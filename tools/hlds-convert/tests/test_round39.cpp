@@ -2193,6 +2193,114 @@ namespace
         check(makers == 3 && made == 3, "each is a maker of its kind, and used, makes one");
     }
 
+    /// The displacer's ball, from a blower cannon of its type: it flies,
+    /// throws its arcs, and takes away the guard it meets -- killed, then
+    /// gone -- before it goes off; one that meets the player takes them to
+    /// where the map starts them.
+    void testOpForDisplacerBall(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, the displacer's ball was not cooked\n");
+            return;
+        }
+        // (The cannon at the guard aims "zoffset" over his feet, the
+        // height of its way turned over as the game's is: level.)
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.mins[1] = -256;
+        room.maxs[1] = 256;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"env_blowercannon\"\n\"targetname\" \"guns\"\n\"target\" \"barn\"\n"
+                   "\"weaptype\" \"4\"\n\"firetype\" \"2\"\n\"zoffset\" \"40\"\n\"delay\" \"0.1\"\n"
+                   "\"origin\" \"-300 -100 40\"\n") +
+            entity("\"classname\" \"monster_barney\"\n\"targetname\" \"barn\"\n\"angle\" \"180\"\n"
+                   "\"origin\" \"-100 -100 0\"\n") +
+            entity("\"classname\" \"env_blowercannon\"\n\"targetname\" \"atme\"\n\"target\" \"spot\"\n"
+                   "\"weaptype\" \"4\"\n\"firetype\" \"2\"\n\"delay\" \"0.1\"\n\"origin\" \"-300 150 40\"\n") +
+            entity("\"classname\" \"info_target\"\n\"targetname\" \"spot\"\n\"origin\" \"300 150 40\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the displacer's cannons cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int guns = -1, atMe = -1, barney = -1;
+        for (int i = 0; i < g.logic.recordCount; ++i)
+        {
+            const LogicRecord &r = g.logic.records[i];
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
+                ((r.extra[2] & 2) ? atMe : guns) = i;
+        }
+        for (int i = 0; i < g.actors.count; ++i)
+            barney = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Guard) ? i : barney;
+        check(guns >= 0 && atMe >= 0 && barney >= 0 && (g.logic.records[guns].extra[0] & 0xFF) == kCannonDisplacer,
+              "both displacer cannons and the guard are cooked");
+        if (guns < 0 || atMe < 0 || barney < 0)
+            return;
+        check(g.view.commonSounds != nullptr &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::DisplacerTeleport)].rate != 0,
+              "... their map keeps the ball's sounds");
+        auto balls = [&]()
+        {
+            int n = 0;
+            for (const Projectile &shot : g.actors.shots)
+                n += shot.active && shot.kind == kShotDisplacer ? 1 : 0;
+            return n;
+        };
+        auto effects = [&](std::uint8_t kind)
+        {
+            int n = 0;
+            for (const Effect &effect : g.actors.effects)
+                n += effect.kind == kind ? 1 : 0;
+            return n;
+        };
+        g.player.origin[0] = fxFromInt(300);
+        g.player.origin[1] = fxFromInt(-200);
+        g.player.origin[2] = fxFromInt(36);
+        logicUse(g.logic, g.player, guns, kUseToggle, 0);
+        int flying = 0, arcs = 0, rings = 0, deadAt = -1, goneAt = -1, offAt = -1;
+        for (int t = 0; t < 90; ++t)
+        {
+            monstersTick(g.logic, g.player, 33);
+            flying = std::max(flying, balls());
+            arcs = std::max(arcs, effects(kEffectBolt));
+            rings = std::max(rings, effects(kEffectRing));
+            const ActorState &guard = g.actors.states[barney];
+            deadAt = deadAt < 0 && guard.ai >= kAiDying ? t : deadAt;
+            goneAt = goneAt < 0 && !guard.active ? t : goneAt;
+            g.drain();
+            if (offAt < 0 && g.times(CommonSound::DisplacerTeleport) > 0)
+                offAt = t;
+        }
+        check(flying == 1 && arcs > 0, "used, the cannon lets go a ball, arcs thrown about it");
+        check(deadAt >= 0 && rings > 0 && g.times(CommonSound::DisplacerImpact) > 0,
+              "... which meets the guard it is set at, rings, and kills him");
+        check(goneAt > deadAt + 10 && goneAt <= deadAt + 17 && offAt > goneAt && offAt <= goneAt + 8 && balls() == 0,
+              "... half a second on he is gone, and a little after it goes off");
+        bool gibs = false;
+        for (const Projectile &shot : g.actors.shots)
+            gibs = gibs || (shot.active && shot.kind == kShotGib);
+        check(!gibs, "... leaving nothing of him");
+        // One that meets the player: away to the map's start.
+        g.player.origin[0] = fxFromInt(100);
+        g.player.origin[1] = fxFromInt(150);
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        logicUse(g.logic, g.player, atMe, kUseToggle, 0);
+        bool away = false;
+        for (int t = 0; t < 60 && !away; ++t)
+        {
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            away = g.player.origin[0] == 0 && g.player.origin[1] == 0;
+        }
+        check(away && g.logic.faceSet && g.logic.faceYaw == 0x4000 && g.times(CommonSound::DisplacerSelf) > 0,
+              "the player it meets is taken to where the map starts them, facing as that does");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -2357,6 +2465,7 @@ int main()
         testOpForPitDrone(valve);
         testOpForGonome(valve);
         testOpForMakers(valve);
+        testOpForDisplacerBall(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

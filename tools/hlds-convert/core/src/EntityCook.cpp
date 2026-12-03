@@ -5476,9 +5476,15 @@ namespace hlds
             // (... and a track train's start, where there is one.)
             if (record.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain))
                 use(CommonSound::TrainStart, CommonSound::TrainStart);
-            // (... and Opposing Force's blower cannon's bolts landing.)
+            // (... and Opposing Force's blower cannon's bolts landing, or
+            // the displacer's balls.)
             if (record.kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
-                use(CommonSound::ShockImpact, CommonSound::ShockImpact);
+            {
+                if ((record.extra[0] & 0xFF) == kCannonDisplacer)
+                    use(CommonSound::DisplacerImpact, CommonSound::DisplacerSelf);
+                else
+                    use(CommonSound::ShockImpact, CommonSound::ShockImpact);
+            }
             // (... and what breaks, by what it is made of: struck, breaking,
             // and its pieces landing. The glass that never breaks is none
             // of those; what only its name breaks is never struck, but its

@@ -17,6 +17,7 @@
 #include "HlGame.hpp"
 #include "HlSkillOpfor.hpp"
 #include "HlOpforWire.hpp"
+#include "HlOpforDisplacer.hpp"
 #include "HlOpforShock.hpp"
 
 namespace hldata::opfor::spore
@@ -339,6 +340,8 @@ namespace hldata::opfor
                 pitdrone::spikeTick(w, player, shot, ms);
             else if (shot.kind == kShotGuts)
                 gonome::gutsTick(w, player, shot, ms);
+            else if (shot.kind == kShotDisplacer)
+                displacer::tick(w, player, shot, ms);
             else
                 shot.active = false;
         }
