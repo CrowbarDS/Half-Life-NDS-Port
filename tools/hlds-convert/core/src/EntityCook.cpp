@@ -609,7 +609,10 @@ namespace hlds
                 info = {true, ActorKind::BabyCrab, "models/baby_headcrab.mdl",
                         {"idle1", "run", "jump", "flinch", "dieback"}, "idle1"};
             }
-            else if (spare != 0)
+            // (Opposing Force's monsters, below, its makers make too: its
+            // shock troopers, Black Ops and pit drones -- not its people.)
+            else if (spare != 0 && cls != "monster_shocktrooper" && cls != "monster_male_assassin" &&
+                     cls != "monster_shockroach" && cls != "monster_pitdrone" && cls != "monster_gonome")
             {
                 return info; // a maker of something there is not
             }

@@ -2140,6 +2140,59 @@ namespace
         check(released, "... and lets them go when it stops");
     }
 
+    /// Opposing Force's makers of its monsters (of3a6's pit drones and
+    /// shock trooper, of5a1's Black Ops): each a maker, its place kept, and
+    /// used, it makes one.
+    void testOpForMakers(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its makers were not cooked\n");
+            return;
+        }
+        static const char *const kTypes[] = {"monster_pitdrone", "monster_shocktrooper", "monster_male_assassin"};
+        static const ActorKind kKinds[] = {ActorKind::PitDrone, ActorKind::ShockTrooper, ActorKind::MaleAssassin};
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.mins[1] = -512;
+        room.maxs[1] = 512;
+        room.maxs[2] = 192;
+        for (int n = 0; n < 3; ++n)
+            room.extraEntities += entity(std::string("\"classname\" \"monstermaker\"\n\"monstertype\" \"") + kTypes[n] +
+                                         "\"\n\"monstercount\" \"1\"\n\"m_imaxlivechildren\" \"1\"\n\"targetname\" \"make" +
+                                         std::to_string(n) + "\"\n\"origin\" \"" + std::to_string(-200 + 200 * n) +
+                                         " 300 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of Opposing Force's makers cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        g.player.origin[0] = fxFromInt(-400);
+        g.player.origin[1] = fxFromInt(-400);
+        int makers = 0, made = 0;
+        for (int r = 0; r < g.logic.recordCount; ++r)
+        {
+            if (g.view.logic[r].kind != static_cast<std::uint8_t>(LogicKind::Maker))
+                continue;
+            ++makers;
+            const int first = static_cast<int>(g.view.logic[r].extra[0]);
+            const std::uint8_t kind = g.actors.states[first].kind;
+            const bool known = std::find(std::begin(kKinds), std::end(kKinds), static_cast<ActorKind>(kind)) !=
+                               std::end(kKinds);
+            const bool empty = !g.actors.states[first].active;
+            logicUse(g.logic, g.player, r, -1, kUseToggle);
+            for (int t = 0; t < 90; ++t)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+            }
+            made += known && empty && g.actors.states[first].active ? 1 : 0;
+        }
+        check(makers == 3 && made == 3, "each is a maker of its kind, and used, makes one");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -2303,6 +2356,7 @@ int main()
         testOpForMaleAssassin(valve);
         testOpForPitDrone(valve);
         testOpForGonome(valve);
+        testOpForMakers(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");
