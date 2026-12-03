@@ -295,7 +295,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         {"weapon_pipewrench", ItemKind::PipeWrench},    {"weapon_knife", ItemKind::Knife},
         {"weapon_eagle", ItemKind::Eagle},              {"ammo_eagleclip", ItemKind::EagleClip},
-        {"weapon_shockrifle", ItemKind::ShockRifle},
+        {"weapon_shockrifle", ItemKind::ShockRifle},    {"weapon_displacer", ItemKind::Displacer},
 #endif
         {"item_armorvest", ItemKind::ArmorVest},     {"item_helmet", ItemKind::Helmet},
     };

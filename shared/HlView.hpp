@@ -230,6 +230,7 @@ namespace hldata
         case 14: return -static_cast<fx>(chance % 3) * kViewDegree; // the hornetgun: 0 to 2 down
 #if HLDS_WITH(OPFOR)
         case 18: return 4 * kViewDegree;  // the Desert Eagle
+        case 20: return 2 * kViewDegree;  // the displacer
 #endif
         default: return 0;
         }

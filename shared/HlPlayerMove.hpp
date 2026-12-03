@@ -126,6 +126,16 @@ namespace hldata
     inline constexpr std::uint8_t kWeaponShock = 23;     ///< the shock roach: grows its own
     inline constexpr std::uint8_t kWeaponPenguin = 24;
     inline constexpr std::uint8_t kWeaponCount = 25;
+    /// Whether weapon `which` is fed from the uranium (Arsenal::uranium): the
+    /// gauss, the egon -- and in Opposing Force the displacer.
+    inline constexpr bool fedUranium(int which)
+    {
+#if HLDS_WITH(OPFOR)
+        return which == kWeaponGauss || which == kWeaponEgon || which == kWeaponDisplacer;
+#else
+        return which == kWeaponGauss || which == kWeaponEgon;
+#endif
+    }
     /// The first weapon Inventory::have has no bit for: from it on, they are
     /// the Arsenal's.
     inline constexpr std::uint8_t kWeaponFirstMore = 7;

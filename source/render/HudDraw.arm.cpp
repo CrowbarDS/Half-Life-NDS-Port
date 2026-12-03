@@ -430,7 +430,7 @@ namespace hlrt
         bool counted(int weapon)
         {
             return weapon == kWeaponGrenade || weapon == kWeaponSatchel || weapon == kWeaponTripmine ||
-                   weapon == kWeaponSnark || weapon == kWeaponGauss || weapon == kWeaponEgon || weapon == kWeaponHornetgun;
+                   weapon == kWeaponSnark || fedUranium(weapon) || weapon == kWeaponHornetgun;
         }
         /// Its ammunition's picture in the 640 set (the game's weapon_*.txt).
         UiRect ammo640(int weapon)
@@ -442,7 +442,11 @@ namespace hlrt
             case kWeaponCrossbow: return hud640Ammo(kHudAmmo640Bolt);
             case kWeaponRpg: return hud640Ammo(kHudAmmo640Rocket);
             case kWeaponGauss:
-            case kWeaponEgon: return hud640Ammo(kHudAmmo640Uranium);
+            case kWeaponEgon:
+#if HLDS_WITH(OPFOR)
+            case kWeaponDisplacer:
+#endif
+                return hud640Ammo(kHudAmmo640Uranium);
             case kWeaponHornetgun: return hud640Ammo(kHudAmmo640Hornet);
             case kWeaponGrenade: return hud640Ammo(kHudAmmo640Grenade);
             case kWeaponSatchel: return hud640Ammo(kHudAmmo640Satchel);
@@ -865,7 +869,7 @@ namespace hlrt
         // (What is thrown or put down, and what is fed from one store: a
         // count of itself.)
         const bool counted = weapon_ == kWeaponGrenade || weapon_ == kWeaponSatchel || weapon_ == kWeaponTripmine ||
-                             weapon_ == kWeaponSnark || weapon_ == kWeaponGauss || weapon_ == kWeaponEgon ||
+                             weapon_ == kWeaponSnark || fedUranium(weapon_) ||
                              weapon_ == kWeaponHornetgun;
         // The bottom row, drawn again when what it says has changed.
         const int healthShown = health_ < 25 ? -1000 - health_ : health_;
@@ -896,7 +900,7 @@ namespace hlrt
                                     : weapon_ == kWeaponTripmine ? kHudAmmoTripmine
                                     : weapon_ == kWeaponSnark    ? kHudAmmoSnark
                                     : weapon_ == kWeaponRpg      ? kHudAmmoRocket
-                                    : weapon_ == kWeaponGauss || weapon_ == kWeaponEgon ? kHudAmmoUranium
+                                    : fedUranium(weapon_)         ? kHudAmmoUranium
                                     : weapon_ == kWeaponHornetgun ? kHudAmmoHornet
                                                                  : kHudAmmo9mm;
                 blit(236, 169 - 160, icon);

@@ -383,7 +383,7 @@ namespace hlrt
             char text[16];
             std::snprintf(text, sizeof(text), "%d/%d", clip_, spare_);
             const bool counted = weapon == kWeaponGrenade || weapon == kWeaponSatchel || weapon == kWeaponTripmine ||
-                                 weapon == kWeaponSnark || weapon == kWeaponGauss || weapon == kWeaponEgon ||
+                                 weapon == kWeaponSnark || fedUranium(weapon) ||
                                  weapon == kWeaponHornetgun;
             if (counted || textWidth(font, text) > r.w - 6)
                 std::snprintf(text, sizeof(text), "%d", clip_);

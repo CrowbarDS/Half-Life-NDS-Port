@@ -2301,6 +2301,115 @@ namespace
               "the player it meets is taken to where the map starts them, facing as that does");
     }
 
+    /// The displacer: lying about, taken with 40 uranium; wound up, its
+    /// ball goes after most of a second, 20 of it spent, and takes away
+    /// the zombie it meets; short of uranium, refused once a pull; on the
+    /// other trigger, with nowhere to go, refused too, nothing spent.
+    void testOpForDisplacer(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its displacer was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"100 0 0\"\n") +
+            entity("\"classname\" \"weapon_displacer\"\n\"origin\" \"-60 60 16\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the displacer cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1, lying = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            lying = a.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                            (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Displacer)
+                        ? i
+                        : lying;
+        }
+        check(zed >= 0 && lying >= 0, "a displacer lying about");
+        check(g.view.commonSounds != nullptr &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::DisplacerSpin)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::DisplacerTeleport)].rate != 0,
+              "... its map keeps its sounds, and its ball's");
+        if (zed < 0)
+            return;
+        g.player.origin[0] = fxFromInt(-300);
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        for (int i = 0; i < 3; ++i)
+            monstersTick(g.logic, g.player, 33);
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Displacer), got) &&
+                  hasWeapon(g.player, kWeaponDisplacer) && ars.uranium == 40 &&
+                  g.player.inv.current == kWeaponDisplacer,
+              "... taken, it is in hand, with 40 uranium");
+        const fx eye[3] = {g.player.origin[0], 0, g.player.origin[2] + fxFromInt(28)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        WeaponState weapon;
+        auto ball = [&]()
+        {
+            for (const Projectile &shot : g.actors.shots)
+                if (shot.active && shot.kind == kShotDisplacer)
+                    return true;
+            return false;
+        };
+        // The trigger: wound up, the ball most of a second on.
+        int firedAt = -1;
+        for (int t = 0; t < 40 && firedAt < 0; ++t)
+        {
+            const std::uint32_t did =
+                weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, t == 0, false, 33);
+            firedAt = (did & kWeaponFired) ? t : -1;
+            g.drain();
+        }
+        check(g.times(CommonSound::DisplacerSpin) == 1 && firedAt >= 26 && firedAt <= 28 && ball() &&
+                  ars.uranium == 20 && g.times(CommonSound::DisplacerFire) == 1,
+              "... the trigger winds it up, and 0.9 s on its ball goes, 20 uranium spent");
+        for (int t = 0; t < 90 && g.actors.states[zed].active; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(!g.actors.states[zed].active && g.player.health == 100, "... its ball takes the zombie away");
+        // The other trigger, with nowhere to go: refused, nothing spent.
+        // (2.5 s after the first, at the least.)
+        for (int t = 0; t < 80; ++t)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+        ars.uranium = 60;
+        for (int t = 0; t < 150; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33, t < 2);
+            g.drain();
+        }
+        check(g.times(CommonSound::DisplacerSpin2) == 1 && g.times(CommonSound::DisplacerDeny) == 1 &&
+                  ars.uranium == 60 && g.player.origin[0] == fxFromInt(-300),
+              "... wound up to take the player away, with nowhere to go it refuses, nothing spent");
+        // Short of uranium: refused, once a pull.
+        ars.uranium = 19;
+        for (int t = 0; t < 60; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, t < 40, false, 33);
+            g.drain();
+        }
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33);
+        g.drain();
+        check(g.times(CommonSound::DisplacerDeny) == 3 && g.times(CommonSound::DisplacerSpin) == 1 && ars.uranium == 19 &&
+                  weaponDry(g.player, kWeaponDisplacer),
+              "... short of uranium it refuses, once a pull of the trigger");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -2466,6 +2575,7 @@ int main()
         testOpForGonome(valve);
         testOpForMakers(valve);
         testOpForDisplacerBall(valve);
+        testOpForDisplacer(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

@@ -435,6 +435,99 @@ namespace hldata::opfor::rifle
     }
 } // namespace hldata::opfor::rifle
 
+namespace hldata::opfor::displacer
+{
+    // The displacer (the game's CDisplacer), fed from the uranium of the
+    // gauss and the egon: wound up for most of a second, then a ball
+    // (HlOpforDisplacer.hpp) for 20 of it; on the other trigger, wound up
+    // as long to take the player away, for 60 -- where there is nowhere to
+    // go, refused. Short of what it takes, refused. Its state:
+    //   loading   2 while wound up for the ball, 3 to take the player away
+    //   loadMs    ... until it is done
+    inline constexpr int kBallUranium = 20, kAwayUranium = 60;
+    inline constexpr int kWindMs = 900, kRefusedMs = 500;
+    inline constexpr int kBallAgainMs = 2500, kAwayAgainMs = 2000, kNowhereMs = 3000;
+    inline constexpr int kIdleMs = 3000;
+
+    inline std::uint32_t gunTick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
+                                 const fx *forward, const fx *right, const fx *up, bool attack, bool second, int ms)
+    {
+        Arsenal *ars = player.arsenal;
+        if (ars == nullptr || w.world == nullptr)
+            return 0;
+        std::int16_t &uranium = ars->uranium;
+        auto chance = [&]() -> std::uint32_t
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            return state.seed >> 8;
+        };
+        auto heard = [&](CommonSound sound, int volume)
+        {
+            if (w.heard != nullptr)
+                w.heard->add(sound, nullptr, volume, 0);
+        };
+        if (!attack && !second)
+            state.clicked = false;
+        // Wound up: done.
+        if (state.loading >= 2)
+        {
+            if ((state.loadMs -= ms) > 0)
+                return 0;
+            const bool away = state.loading == 3;
+            state.loading = 0;
+            if (!away)
+            {
+                // Displace: its ball, from the gun along the view.
+                if (uranium < kBallUranium)
+                    return 0;
+                uranium = static_cast<std::int16_t>(uranium - kBallUranium);
+                heard(CommonSound::DisplacerFire, 127);
+                state.anim = "fire";
+                state.idleMs = 1600;
+                fx from[3];
+                for (int i = 0; i < 3; ++i)
+                    from[i] = eye[i] + forward[i] * 22 + right[i] * 8 - up[i] * 12;
+                if (w.actors != nullptr)
+                    fire(*w.actors, from, forward, true);
+                return kWeaponFired;
+            }
+            // Teleport: nowhere to go (Xen's and Earth's places come later).
+            heard(CommonSound::DisplacerDeny, 115);
+            state.cooldownMs = kNowhereMs;
+            state.idleMs = kWindMs;
+            return 0;
+        }
+        // A trigger: wound up for what it does, or refused.
+        if ((attack || second) && state.cooldownMs <= 0)
+        {
+            const bool away = !attack;
+            if (uranium < (away ? kAwayUranium : kBallUranium))
+            {
+                // (Once a pull of the trigger, as the game's empty sound.)
+                if (!state.clicked)
+                    heard(CommonSound::DisplacerDeny, 115);
+                state.clicked = true;
+                state.cooldownMs = kRefusedMs;
+                return 0;
+            }
+            state.loading = away ? 3 : 2;
+            state.loadMs = kWindMs;
+            state.cooldownMs = away ? kAwayAgainMs : kBallAgainMs;
+            state.anim = "spinup";
+            state.idleMs = 1300;
+            heard(away ? CommonSound::DisplacerSpin2 : CommonSound::DisplacerSpin, 127);
+            return 0;
+        }
+        // Nothing doing: one of its two idles, every three seconds.
+        if (state.cooldownMs <= 0 && (state.idleMs -= ms) <= 0)
+        {
+            state.anim = chance() % 2 == 0 ? "idle1" : "idle2";
+            state.idleMs = kIdleMs;
+        }
+        return 0;
+    }
+} // namespace hldata::opfor::displacer
+
 namespace hldata::opfor::weapons
 {
     /// familyHooks.weaponTick: the one of them in hand.
@@ -447,6 +540,7 @@ namespace hldata::opfor::weapons
         case kWeaponKnife:      return knife::tick(w, player, state, eye, forward, attack, second, ms);
         case kWeaponEagle:      return eagle::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         case kWeaponShock:      return rifle::tick(w, player, state, eye, forward, right, up, attack, ms);
+        case kWeaponDisplacer:  return displacer::gunTick(w, player, state, eye, forward, right, up, attack, second, ms);
         default:                return 0;
         }
     }

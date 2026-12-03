@@ -1170,6 +1170,13 @@ namespace hldata
                     return true;
                 }
                 return false;
+            case ItemKind::Displacer:
+            {
+                // (The uranium of the gauss and the egon: a new one comes
+                // with 40, another is 40 more.)
+                const bool fresh = later(kWeaponDisplacer);
+                return add(ars->uranium, 40, 100) || fresh;
+            }
 #endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.
@@ -4773,6 +4780,7 @@ namespace hldata
         case kWeaponSnark: return ars != nullptr && ars->snarks <= 0;
 #if HLDS_WITH(OPFOR)
         case kWeaponEagle: return ars != nullptr && ars->of[kOfEagleClip] + inv.ammo357 <= 0;
+        case kWeaponDisplacer: return ars != nullptr && ars->uranium < 20;
 #endif
         default: return false;
         }
@@ -4795,6 +4803,9 @@ namespace hldata
             return ars != nullptr ? &ars->snarks : nullptr;
         case kWeaponGauss:
         case kWeaponEgon:
+#if HLDS_WITH(OPFOR)
+        case kWeaponDisplacer:
+#endif
             return ars != nullptr ? &ars->uranium : nullptr;
         case kWeaponHornetgun:
             return ars != nullptr ? &ars->hornets : nullptr;
