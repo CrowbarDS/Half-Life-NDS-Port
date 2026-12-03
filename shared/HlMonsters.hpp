@@ -4077,7 +4077,7 @@ namespace hldata
             }
         }
 
-        inline void hurtPlaces(LogicWorld &w)
+        inline void hurtPlaces(LogicWorld &w, PlayerState &player)
         {
             ActorWorld &a = *w.actors;
             for (int r = 0; r < w.recordCount; ++r)
@@ -4085,7 +4085,7 @@ namespace hldata
                 const LogicRecord &record = w.records[r];
                 if (record.kind != static_cast<std::uint8_t>(LogicKind::TriggerHurt))
                     continue;
-                const LogicState &state = w.states[r];
+                LogicState &state = w.states[r];
                 if (state.dead || state.running || !logicMasterAllows(w, r))
                     continue;
                 const int damage = static_cast<std::int32_t>(record.extra[0]) / 2;
@@ -4104,6 +4104,14 @@ namespace hldata
                         continue;
                     actor.hurtMs = 500;
                     monsterHurt(w, i, damage, false);
+                    // (What it sets off, they set off too -- of3a2's thump of
+                    // the scientist landing -- unless it is the player's alone,
+                    // the game's SF_TRIGGER_HURT_CLIENTONLYFIRE.)
+                    if (record.target != 0 && !(record.flags & kLogicNoMonsters) && !(state.bits & 1))
+                    {
+                        state.bits |= 1;
+                        logicUseTargets(w, player, r, kUseToggle, 0);
+                    }
                 }
             }
         }
@@ -4517,7 +4525,7 @@ namespace hldata
             if (a.hurtLookMs <= 0 && w.records != nullptr && w.states != nullptr)
             {
                 a.hurtLookMs = 125;
-                detail::hurtPlaces(w);
+                detail::hurtPlaces(w, player);
                 detail::monsterJumps(w);
             }
             // (Each frame: a door can be through someone in less than an

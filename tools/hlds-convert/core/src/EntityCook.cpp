@@ -3142,15 +3142,14 @@ namespace hlds
             else if ((cls == "trigger_hurt" || cls == "trigger_push" || cls == "trigger_teleport" ||
                       cls == "trigger_gravity" || cls == "trigger_xen_return") &&
                      model != nullptr &&
-                     (!(spawnflags & (cls == "trigger_hurt"                                          ? 8
-                                      : cls == "trigger_teleport" || cls == "trigger_xen_return" ? 2
-                                                                                                  : 0)) ||
+                     (!(spawnflags & (cls == "trigger_teleport" || cls == "trigger_xen_return" ? 2 : 0)) ||
                       (cls == "trigger_teleport" && (spawnflags & 1))))
             {
-                // (Flag 8 on a trigger_hurt and 2 on a teleport: not for the
-                // player. On a trigger_push 2 is something else: it starts
-                // switched off. A teleport with flag 1 is for the monsters
-                // too: c1a0e's sends the slaves of the cascade away.)
+                // (Flag 2 on a teleport: not for the player. On a
+                // trigger_push 2 is something else: it starts switched off.
+                // A teleport with flag 1 is for the monsters too: c1a0e's
+                // sends the slaves of the cascade away. A trigger_hurt with
+                // flag 8 is the monsters' alone: below.)
                 if (cls == "trigger_teleport")
                 {
                     if (spawnflags & 1)
@@ -3178,6 +3177,13 @@ namespace hlds
                     record.extra[1] = static_cast<std::uint32_t>(std::lround(numberKey(entity, "damagetype")));
                     if (spawnflags & 2)
                         record.flags |= kLogicStartOpen; // starts off
+                    // (The monsters' alone -- of3a2's at the foot of the shaft
+                    // the scientist falls down -- and one whose target only
+                    // the player sets off.)
+                    if (spawnflags & 8)
+                        record.flags |= kLogicNoPlayer;
+                    if (spawnflags & 16)
+                        record.flags |= kLogicNoMonsters;
                 }
                 else if (cls == "trigger_xen_return")
                 {

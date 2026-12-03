@@ -6746,7 +6746,8 @@ namespace hldata
                          kind == LogicKind::TriggerTeleport || kind == LogicKind::TriggerGravity ||
                          kind == LogicKind::Friction)
                 {
-                    const bool inside = detail::playerInVolume(w, player, record) && logicMasterAllows(w, i);
+                    const bool inside = detail::playerInVolume(w, player, record) && logicMasterAllows(w, i) &&
+                                        !(kind == LogicKind::TriggerHurt && (record.flags & kLogicNoPlayer));
                     if (kind == LogicKind::TriggerHurt)
                     {
                         // Half a second's worth every half second. state.phase

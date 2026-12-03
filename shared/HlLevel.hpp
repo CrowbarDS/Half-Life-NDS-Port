@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 101;
+    inline constexpr std::uint16_t kLevelVersion = 102;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -166,8 +166,9 @@ namespace hldata
     /// CommonSound::GonomeIdle1 on), likewise. 100: three more (the
     /// displacer's ball: CommonSound::DisplacerImpact on), likewise. 101:
     /// four more (the displacer's: CommonSound::DisplacerSpin on),
-    /// likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 101;
+    /// likewise. 102: a place that hurts may be the monsters' alone
+    /// (kLogicNoPlayer), which a build before would hurt the player in.)
+    inline constexpr std::uint16_t kLevelMinReader = 102;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1022,6 +1023,8 @@ namespace hldata
     /// (The same bit on a door: the monsters may not open it -- the game's
     /// SF_DOOR_NOMONSTERS. Their ways still go through it, as the game's
     /// routing tables do; one that comes up to it finds it shut.)
+    /// (On a place that hurts: the monsters it hurts do not set off what
+    /// it sets off -- the game's SF_TRIGGER_HURT_CLIENTONLYFIRE.)
     inline constexpr std::uint16_t kLogicNoMonsters = 16;
     inline constexpr std::uint16_t kLogicThread = 32;   ///< a multi_manager that can overlap itself
     /// (The same bit on a Breakable, or a Pushable that breaks: its pieces
@@ -1045,7 +1048,8 @@ namespace hldata
     inline constexpr std::uint16_t kLogicBreaks = 2048;
     /// A trigger volume that a pushed box sets off as the player does...
     inline constexpr std::uint16_t kLogicPushables = 4096;
-    /// ... and one that the player does not.
+    /// ... and one that the player does not. (A place that hurts with it
+    /// hurts the monsters only: the game's SF_TRIGGER_HURT_NO_CLIENTS.)
     inline constexpr std::uint16_t kLogicNoPlayer = 8192;
     /// A button that TURNS when it is pressed (a valve's wheel) instead of
     /// going in: its travel is an angle, as a door on hinges' is -- which

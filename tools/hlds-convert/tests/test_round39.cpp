@@ -2284,6 +2284,43 @@ namespace
               "of3a2: used, the displacer drops under it");
     }
 
+    /// A place that hurts the monsters alone (the game's trigger_hurt flag
+    /// 8: of3a2's at the foot of the shaft the scientist falls down, c2a4c's):
+    /// the zombie in it is hurt, the player in it is not, and what it sets
+    /// off the zombie sets off.
+    void testHurtForMonsters(const char *valve)
+    {
+        BoxRoom room;
+        room.mins[0] = -256, room.maxs[0] = 256;
+        room.brushes.push_back(volume("trigger_hurt", -256, -64, 0, 256, 64, 80,
+                                      "\"dmg\" \"20\"\n\"spawnflags\" \"8\"\n\"target\" \"lamp\"\n"));
+        room.brushes.push_back(volume("func_wall_toggle", 200, 100, 0, 210, 110, 20, "\"targetname\" \"lamp\"\n"));
+        room.extraEntities = entity("\"classname\" \"monster_zombie\"\n\"angle\" \"180\"\n\"origin\" \"150 0 0\"\n");
+        auto game = cook(room, valve);
+        check(game->ok, "the room of the monsters' hurt cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int hurt = -1, zed = -1;
+        for (int r = 0; r < g.logic.recordCount; ++r)
+            if (g.view.logic[r].kind == static_cast<std::uint8_t>(LogicKind::TriggerHurt))
+                hurt = r;
+        for (int i = 0; i < g.actors.count; ++i)
+            zed = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+        const int wall = named(g, "lamp", LogicKind::WallToggle);
+        check(hurt >= 0 && zed >= 0 && wall >= 0 && (g.view.logic[hurt].flags & kLogicNoPlayer),
+              "a trigger_hurt for the monsters alone is cooked, as theirs");
+        if (hurt < 0 || zed < 0 || wall < 0)
+            return;
+        standAt(g, -150, 0);
+        g.player.health = 100;
+        const bool lampWas = g.brushStates[g.view.logic[wall].brush].active;
+        ticks(g, 31);
+        check(g.player.health == 100, "... the player in it is not hurt");
+        check(g.actors.states[zed].health == 50 - 20, "... the zombie in it is, ten every half second");
+        check(g.brushStates[g.view.logic[wall].brush].active != lampWas, "... and sets off what it sets off");
+    }
+
     /// The displacer's ball, from a blower cannon of its type: it flies,
     /// throws its arcs, and takes away the guard it meets -- killed, then
     /// gone -- before it goes off; one that meets the player takes them to
@@ -2733,6 +2770,7 @@ int main()
     if (valve != nullptr && *valve != '\0')
     {
         testCameraOnMonster(valve);
+        testHurtForMonsters(valve);
         testWithTheGame(valve);
         testSpriteTrain(valve);
         testOpForProps(valve);
