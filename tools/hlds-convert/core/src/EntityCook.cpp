@@ -76,7 +76,8 @@ namespace hlds
                 "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper", "monster_shockroach",
                 "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
-                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "monster_pitdrone", "monster_gonome",
+                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer",
+                "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -3136,9 +3137,11 @@ namespace hlds
                 }
             }
             else if ((cls == "trigger_hurt" || cls == "trigger_push" || cls == "trigger_teleport" ||
-                      cls == "trigger_gravity") &&
+                      cls == "trigger_gravity" || cls == "trigger_xen_return") &&
                      model != nullptr &&
-                     (!(spawnflags & (cls == "trigger_hurt" ? 8 : (cls == "trigger_teleport" ? 2 : 0))) ||
+                     (!(spawnflags & (cls == "trigger_hurt"                                          ? 8
+                                      : cls == "trigger_teleport" || cls == "trigger_xen_return" ? 2
+                                                                                                  : 0)) ||
                       (cls == "trigger_teleport" && (spawnflags & 1))))
             {
                 // (Flag 8 on a trigger_hurt and 2 on a teleport: not for the
@@ -3172,6 +3175,12 @@ namespace hlds
                     record.extra[1] = static_cast<std::uint32_t>(std::lround(numberKey(entity, "damagetype")));
                     if (spawnflags & 2)
                         record.flags |= kLogicStartOpen; // starts off
+                }
+                else if (cls == "trigger_xen_return")
+                {
+                    // (Opposing Force's way back from Xen: the player's.)
+                    make = true;
+                    record.kind = static_cast<std::uint8_t>(LogicKind::XenReturn);
                 }
                 else if (cls == "trigger_gravity")
                 {

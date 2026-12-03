@@ -163,6 +163,10 @@ namespace hlds
                     record.classId = static_cast<std::uint16_t>(EntityClass::InfoPlayerDeathmatch);
                 else if (cls == "info_intermission")
                     record.classId = static_cast<std::uint16_t>(EntityClass::InfoIntermission);
+                else if (cls == "info_displacer_xen_target")
+                    record.classId = static_cast<std::uint16_t>(EntityClass::DisplacerXenTarget);
+                else if (cls == "info_displacer_earth_target")
+                    record.classId = static_cast<std::uint16_t>(EntityClass::DisplacerEarthTarget);
                 else
                     continue; // everything else arrives with the milestone that runs it
 

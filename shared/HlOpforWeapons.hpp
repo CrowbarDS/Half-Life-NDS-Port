@@ -440,8 +440,8 @@ namespace hldata::opfor::displacer
     // The displacer (the game's CDisplacer), fed from the uranium of the
     // gauss and the egon: wound up for most of a second, then a ball
     // (HlOpforDisplacer.hpp) for 20 of it; on the other trigger, wound up
-    // as long to take the player away, for 60 -- where there is nowhere to
-    // go, refused. Short of what it takes, refused. Its state:
+    // as long to take the player to Xen or back, for 60 -- where there is
+    // nowhere to go, refused. Short of what it takes, refused. Its state:
     //   loading   2 while wound up for the ball, 3 to take the player away
     //   loadMs    ... until it is done
     inline constexpr int kBallUranium = 20, kAwayUranium = 60;
@@ -491,7 +491,13 @@ namespace hldata::opfor::displacer
                     fire(*w.actors, from, forward, true);
                 return kWeaponFired;
             }
-            // Teleport: nowhere to go (Xen's and Earth's places come later).
+            // Teleport: to Xen or back, 60 of it; nowhere to go, refused.
+            if (uranium >= kAwayUranium && displacer::away(w, player))
+            {
+                uranium = static_cast<std::int16_t>(uranium - kAwayUranium);
+                state.idleMs = 0;
+                return 0;
+            }
             heard(CommonSound::DisplacerDeny, 115);
             state.cooldownMs = kNowhereMs;
             state.idleMs = kWindMs;

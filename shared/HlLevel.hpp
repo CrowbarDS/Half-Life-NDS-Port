@@ -962,6 +962,12 @@ namespace hldata
         /// extra[1]: how much higher than the target it aims, in units
         /// (signed). The opfor family's (HlOpforShock.hpp).
         BlowerCannon,
+        /// Opposing Force's way back from Xen (trigger_xen_return): the
+        /// player who comes into its box (`mins`..`maxs`, `pad` a shaped
+        /// brush's model, as a teleport's) is taken to the place on Earth
+        /// they left from, as the game has it, and the world pulls as it
+        /// does again (HlOpforDisplacer.hpp).
+        XenReturn,
         Count
     };
     // A wire's extra[1] (LogicKind::Wire): how many segments it has (2..62),
@@ -2140,6 +2146,11 @@ namespace hldata
         /// info_intermission), facing as it does: what the map's preview is
         /// taken from. Pitch as an entity's angles have it: down is more.
         InfoIntermission,
+        /// Opposing Force's places the displacer takes the player to: in
+        /// Xen (info_displacer_xen_target), and back on Earth
+        /// (info_displacer_earth_target), facing as they do.
+        DisplacerXenTarget,
+        DisplacerEarthTarget,
     };
 
     struct EntityRecord

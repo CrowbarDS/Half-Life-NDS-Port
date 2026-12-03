@@ -16,6 +16,10 @@
 // them; a monster of the kinds it takes, killed where it stands and gone
 // half a second later. Then it goes off, all round: the displacer's damage,
 // as far as its radius.
+//
+// Its other fire takes the player to Xen, where the world pulls less, and
+// back; and a trigger_xen_return (LogicKind::XenReturn) back from Xen to
+// where they left (below).
 
 namespace hldata::opfor::displacer
 {
@@ -247,6 +251,133 @@ namespace hldata::opfor::displacer
             }
         }
     } // namespace detail
+
+    // ------------------------------------------------- Xen and back
+
+    // Where the player is, for the displacer: on Earth or in Xen (the
+    // game's m_fInXen); and the place on Earth they will be taken back to,
+    // one more than which of the map's Earth targets it is (0: none yet).
+    // The game keeps the spot they left from and finds the target nearest
+    // it on the way back; the targets do not move, so that one is found as
+    // they leave. Kept with the map's switches, which a save keeps.
+    inline constexpr std::uint32_t kGlobalInXen = nameHash("!displacer_xen");
+    inline constexpr std::uint32_t kGlobalEarthTarget = nameHash("!displacer_earth");
+    /// The farthest an Earth target is looked for from (the game's 8192).
+    inline constexpr std::int64_t kEarthReach = 8192;
+
+    inline bool inXen(const LogicWorld &w) { return w.globals != nullptr && w.globals->get(kGlobalInXen) == 1; }
+
+    /// The `nth` of the map's targets of `kind`, or null.
+    inline const EntityRecord *targetOf(const LogicWorld &w, EntityClass kind, int nth)
+    {
+        for (std::uint32_t i = 0; w.level != nullptr && i < w.level->entityCount; ++i)
+        {
+            const EntityRecord &entity = w.level->entities[i];
+            if (entity.classId == static_cast<std::uint16_t>(kind) && nth-- == 0)
+                return &entity;
+        }
+        return nullptr;
+    }
+
+    /// One more than which Earth target is nearest `at`, within reach; 0
+    /// for none. (Of those as near, the last: the game's <=.)
+    inline int nearestEarth(const LogicWorld &w, const fx *at)
+    {
+        int best = 0, n = 0;
+        std::int64_t nearest = kEarthReach * kEarthReach;
+        for (const EntityRecord *t; (t = targetOf(w, EntityClass::DisplacerEarthTarget, n)) != nullptr; ++n)
+        {
+            std::int64_t square = 0;
+            for (int k = 0; k < 3; ++k)
+            {
+                const std::int64_t d = (static_cast<std::int64_t>(t->origin[k]) - at[k]) >> kFxShift;
+                square += d * d;
+            }
+            if (square <= nearest)
+            {
+                nearest = square;
+                best = n + 1;
+            }
+        }
+        return best;
+    }
+
+    /// The player on `to`, their feet a unit over it, facing as it does,
+    /// still; and the world pulling as it does there (Xen's, 0.6).
+    inline void playerTo(LogicWorld &w, PlayerState &player, const EntityRecord &to, bool xen)
+    {
+        const fx feet = player.ducked ? kCrouchedFeet : kStandingFeet;
+        for (int k = 0; k < 3; ++k)
+        {
+            player.origin[k] = to.origin[k];
+            player.velocity[k] = 0;
+        }
+        player.origin[2] += feet + kFxOne;
+        player.onGround = false;
+        player.groundMover = -1;
+        w.faceSet = true;
+        w.faceYaw = to.angles[1];
+        const int percent = xen ? 60 : 100;
+        player.gravityPercent.value = static_cast<std::uint8_t>(percent == 100 ? 0 : percent);
+        if (w.globals != nullptr)
+        {
+            w.globals->set(kGlobalPlayerGravity, static_cast<std::uint8_t>(percent));
+            w.globals->set(kGlobalInXen, xen ? 1 : 0);
+        }
+    }
+
+    /// The displacer's other fire (its Teleport): from Earth to the map's
+    /// Xen target, or from Xen to its first Earth target; a ball left where
+    /// they were, which goes off. False, nothing done, if there is no such
+    /// place.
+    inline bool away(LogicWorld &w, PlayerState &player)
+    {
+        const bool xen = !inXen(w);
+        const EntityRecord *to =
+            targetOf(w, xen ? EntityClass::DisplacerXenTarget : EntityClass::DisplacerEarthTarget, 0);
+        if (to == nullptr)
+            return false;
+        if (w.actors != nullptr)
+        {
+            static constexpr fx kStill[3] = {0, 0, 0};
+            if (Projectile *left = projectileAdd(*w.actors, kShotDisplacer, player.origin, kStill, kLandedMs))
+                left->sprite = kThePlayers | kLanded;
+            effectAdd(*w.actors, kEffectRing, player.origin, nullptr, 284, 300).colour = kRingColour;
+        }
+        if (xen && w.globals != nullptr)
+            w.globals->set(kGlobalEarthTarget, static_cast<std::uint8_t>(nearestEarth(w, player.origin)));
+        if (w.heard != nullptr)
+            w.heard->add(CommonSound::DisplacerSelf, nullptr, 127, 0);
+        playerTo(w, player, *to, xen);
+        return true;
+    }
+
+    /// trigger_xen_return, each frame: the player in it is taken back to
+    /// the Earth target nearest where they left from (one who never left,
+    /// nearest the world's middle), on Earth again.
+    inline void xenReturnTick(LogicWorld &w, PlayerState &player, int index)
+    {
+        const LogicRecord &record = w.records[index];
+        if (player.health <= 0 || (record.flags & kLogicNoPlayer) || !logicMasterAllows(w, index))
+            return;
+        const fx mins[3] = {fxFromInt(record.mins[0]), fxFromInt(record.mins[1]), fxFromInt(record.mins[2])};
+        const fx maxs[3] = {fxFromInt(record.maxs[0]), fxFromInt(record.maxs[1]), fxFromInt(record.maxs[2])};
+        if (!hldata::detail::playerTouchesBox(player, mins, maxs, 0))
+            return;
+        int earth = w.globals != nullptr ? w.globals->get(kGlobalEarthTarget) : -1;
+        if (earth <= 0)
+        {
+            static constexpr fx kMiddle[3] = {0, 0, 0};
+            earth = nearestEarth(w, kMiddle);
+        }
+        const EntityRecord *to = earth > 0 ? targetOf(w, EntityClass::DisplacerEarthTarget, earth - 1) : nullptr;
+        if (to == nullptr)
+            return;
+        playerTo(w, player, *to, false);
+        if (w.heard != nullptr)
+            w.heard->add(CommonSound::DisplacerSelf, nullptr, 102 + static_cast<int>(hldata::detail::effectChance(w) % 13),
+                         0);
+    }
 
     /// Each frame: on its way, its arcs, into what it meets; met, what it
     /// took gone, then off it goes.

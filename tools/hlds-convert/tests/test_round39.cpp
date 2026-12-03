@@ -2410,6 +2410,91 @@ namespace
               "... short of uranium it refuses, once a pull of the trigger");
     }
 
+    /// The displacer's other fire: from Earth to the map's Xen target,
+    /// where the world pulls at 0.6, a ball left behind that goes off; a
+    /// trigger_xen_return takes them back to the Earth target nearest where
+    /// they left, the world pulling as before.
+    void testOpForXen(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its Xen targets were not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.mins[1] = -256;
+        room.maxs[1] = 256;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"info_displacer_xen_target\"\n\"angle\" \"90\"\n\"origin\" \"300 150 0\"\n") +
+            entity("\"classname\" \"info_displacer_earth_target\"\n\"angle\" \"180\"\n\"origin\" \"-300 150 0\"\n") +
+            entity("\"classname\" \"info_displacer_earth_target\"\n\"angle\" \"0\"\n\"origin\" \"-300 -150 0\"\n");
+        BrushBox back;
+        back.className = "trigger_xen_return";
+        back.mins[0] = 400, back.mins[1] = -50, back.mins[2] = 0;
+        back.maxs[0] = 500, back.maxs[1] = 50, back.maxs[2] = 100;
+        room.brushes.push_back(back);
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the Xen targets cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int xen = 0, earth = 0;
+        for (std::uint32_t e = 0; e < g.view.entityCount; ++e)
+        {
+            xen += g.view.entities[e].classId == static_cast<std::uint16_t>(EntityClass::DisplacerXenTarget);
+            earth += g.view.entities[e].classId == static_cast<std::uint16_t>(EntityClass::DisplacerEarthTarget);
+        }
+        const int way = g.recordOfKind(LogicKind::XenReturn);
+        check(xen == 1 && earth == 2 && way >= 0, "its Xen target, its two Earth targets and its way back are cooked");
+        if (way < 0 || g.logic.globals == nullptr)
+            return;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        giveWeapon(g.player, kWeaponDisplacer);
+        g.player.inv.current = kWeaponDisplacer;
+        ars.uranium = 100;
+        g.player.health = 100;
+        g.player.origin[0] = fxFromInt(-250);
+        g.player.origin[1] = fxFromInt(-120);
+        g.player.origin[2] = fxFromInt(36);
+        const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        WeaponState weapon;
+        bool left = false;
+        for (int t = 0; t < 40 && !left; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33, t == 0);
+            g.drain();
+            left = g.player.origin[0] != fxFromInt(-250);
+        }
+        bool ball = false;
+        for (const Projectile &shot : g.actors.shots)
+            ball = ball || (shot.active && shot.kind == kShotDisplacer && shot.pos[0] == fxFromInt(-250));
+        check(left && g.player.origin[0] == fxFromInt(300) && g.player.origin[1] == fxFromInt(150) &&
+                  g.player.origin[2] == fxFromInt(37) && g.logic.faceSet && g.logic.faceYaw == 0x4000,
+              "the other trigger takes the player to the Xen target, facing as it does");
+        check(ars.uranium == 40 && g.player.gravityPercent.value == 60 && opfor::displacer::inXen(g.logic) &&
+                  ball && g.times(CommonSound::DisplacerSelf) == 1,
+              "... for 60 uranium, the world pulling at 0.6, a ball left where they were");
+        // Into the way back: to the Earth target nearest where they left.
+        g.logic.faceSet = false;
+        g.player.origin[0] = fxFromInt(450);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        monstersTick(g.logic, g.player, 33);
+        g.drain();
+        check(g.player.origin[0] == fxFromInt(-300) && g.player.origin[1] == fxFromInt(-150) &&
+                  g.player.origin[2] == fxFromInt(37) && g.logic.faceSet && g.logic.faceYaw == 0,
+              "a trigger_xen_return takes them to the Earth target nearest where they left");
+        check(g.player.gravityPercent.value == 0 && !opfor::displacer::inXen(g.logic) &&
+                  g.times(CommonSound::DisplacerSelf) == 2,
+              "... on Earth again, the world pulling as it does");
+    }
+
     void testOpForEagle(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -2576,6 +2661,7 @@ int main()
         testOpForMakers(valve);
         testOpForDisplacerBall(valve);
         testOpForDisplacer(valve);
+        testOpForXen(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

@@ -353,6 +353,8 @@ namespace hldata::opfor
                 wire::tick(w, player, index, ms);
             else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
                 shock::cannonTick(w, player, index, ms);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::XenReturn))
+                displacer::xenReturnTick(w, player, index);
             else if (before.logicTick != nullptr)
                 before.logicTick(w, player, index, ms);
         }
