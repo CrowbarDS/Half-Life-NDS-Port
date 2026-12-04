@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
+#include <set>
+#include <array>
 
 #include "TestGame.hpp"
 #include "hlds/AtomicWrite.hpp"
@@ -199,6 +201,70 @@ namespace
             shutNow += a.links[l].brush != kNoBrush && a.linkShut[l] != kLinkOpen;
         check(shutNow > 0, "the game's logic says which ways are shut just now");
     }
+    /// A map whose nodes are all in the air (Opposing Force's of3a1, for its
+    /// alien controllers), cooked without the game's graph -- an install
+    /// that has never played it -- has them all the same, joined much as the
+    /// game's own graph joins them.
+    void testAirWithoutGraph(const char *valve)
+    {
+        const fs::path gearbox = fs::path(valve) / ".." / "gearbox";
+        const fs::path nod = gearbox / "maps" / "graphs" / "of3a1.nod";
+        if (!fs::exists(gearbox / "maps" / "of3a1.bsp") || !fs::exists(nod))
+        {
+            std::printf("test_graph: no of3a1 or its graph beside the game, its air nodes were not tried\n");
+            return;
+        }
+        auto withGraph = std::make_unique<Game>();
+        auto without = std::make_unique<Game>();
+        std::string error;
+        std::vector<std::uint8_t> bytes;
+        const std::string bsp = (gearbox / "maps" / "of3a1.bsp").string();
+        const bool read = withGraph->bsp.load(bsp, error) && without->bsp.load(bsp, error) &&
+                          hlds::readFile(nod, bytes, error) && hlds::parseNodGraph(bytes, withGraph->nodGraph, error);
+        if (read)
+        {
+            finish(*withGraph, nullptr, gearbox.string().c_str());
+            finish(*without, nullptr, gearbox.string().c_str());
+        }
+        check(read && withGraph->ok && without->ok, "of3a1 cooks, with its graph and without");
+        if (!read || !withGraph->ok || !without->ok)
+            return;
+        const LevelView &g = withGraph->view;
+        const LevelView &f = without->view;
+        int air = 0;
+        for (std::uint32_t n = 0; n < f.pathNodeCount; ++n)
+            air += (f.pathNodes[n].flags & kPathNodeAir) != 0;
+        check(f.pathNodeCount == g.pathNodeCount && air == static_cast<int>(f.pathNodeCount) && air == 41,
+              "without the graph, its 41 nodes in the air are there all the same");
+        // The fly links of each, by where they go from and to.
+        auto flights = [](const LevelView &v)
+        {
+            std::set<std::array<fx, 6>> out;
+            for (std::uint32_t n = 0; n < v.pathNodeCount; ++n)
+            {
+                const PathNode &from = v.pathNodes[n];
+                for (int l = 0; l < from.linkCount; ++l)
+                {
+                    const PathLink &link = v.pathLinks[from.firstLink + l];
+                    if (!(link.flags & kPathLinkFly))
+                        continue;
+                    const PathNode &to = v.pathNodes[link.to];
+                    out.insert({from.pos[0], from.pos[1], from.pos[2], to.pos[0], to.pos[1], to.pos[2]});
+                }
+            }
+            return out;
+        };
+        const auto game = flights(g), ours = flights(f);
+        int both = 0;
+        for (const auto &way : game)
+            both += ours.count(way) != 0;
+        std::printf("test_graph: of3a1's ways through the air: the game's %zu, worked out %zu, %d of them the same\n",
+                    game.size(), ours.size(), both);
+        check(!game.empty() && both * 100 >= static_cast<int>(game.size()) * 97 &&
+                  (static_cast<int>(ours.size()) - both) * 50 <= static_cast<int>(game.size()),
+              "... joined as the game's graph joins them: nearly all its ways through the air, and few others");
+    }
+
     /// One of the people, taken along: he follows by the map's nodes, and
     /// stays when he is told to.
     void testFollow(const char *valve)
@@ -334,6 +400,7 @@ int main()
         testNodFile(valve);
         testCooked(valve);
         testFollow(valve);
+        testAirWithoutGraph(valve);
     }
     if (g_failures == 0)
         std::printf("test_graph: ok\n");

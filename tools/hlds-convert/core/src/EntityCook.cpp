@@ -83,7 +83,7 @@ namespace hlds
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
                 "monster_miniturret", "monster_sentry", "monster_turret",
                 "monster_generic", "monster_furniture", "cycler", "monster_headcrab",
-                "monster_zombie", "monster_barnacle", "info_node", "weapon_crowbar", "weapon_glock",
+                "monster_zombie", "monster_barnacle", "info_node", "info_node_air", "weapon_crowbar", "weapon_glock",
                 "weapon_9mmhandgun", "weapon_shotgun", "ammo_glockclip", "ammo_9mmclip",
                 "ammo_buckshot", "item_healthkit", "item_battery", "item_suit", "world_items",
                 "ambient_generic", "trigger_cdaudio", "target_cdaudio", "env_sound",

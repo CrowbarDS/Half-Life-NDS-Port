@@ -1,6 +1,7 @@
 #include "hlds/PathNodes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 
@@ -33,6 +34,109 @@ namespace hlds
         bool walks(const MoveWorld &world, int hull, const PathNode &a, const PathNode &b)
         {
             return walkClear(world, nullptr, -1, hull, a.pos, b.pos, static_cast<int>(distance(a, b) / 16) + 4);
+        }
+        /// Whether a box 64 across, its middle going from `start` to `end`,
+        /// meets a brush entity that is solid as the map starts (a wall, a
+        /// grate, a door as its logic first places it: of3a1's petals start
+        /// open, turned out of the way). By the brush's own shape: the box's
+        /// middle and its eight corners, each a line through the brush's
+        /// tree. (Not one that starts switched off, nor a monster clip: the
+        /// box the game's graph is tried with goes through those.)
+        bool brushInWay(const CookedLevel &level, const MoveWorld &sight, const fx *start, const fx *end)
+        {
+            for (const Brush &brush : level.brushes)
+            {
+                if (!(brush.flags & kBrushSolid) || (brush.flags & (kBrushStartsOff | kBrushMonsterClip)) ||
+                    brush.model >= level.models.size())
+                    continue;
+                // Where it is, and how it is turned, when the map starts.
+                double origin[3];
+                std::uint16_t angles[3] = {0, 0, 0};
+                for (int k = 0; k < 3; ++k)
+                    origin[k] = brush.origin[k] / 4096.0;
+                if (brush.logic < level.logic.size())
+                {
+                    const LogicRecord &record = level.logic[brush.logic];
+                    const auto kind = static_cast<LogicKind>(record.kind);
+                    const bool open = (record.flags & kLogicStartOpen) != 0;
+                    if (kind == LogicKind::Door && open)
+                    {
+                        for (int k = 0; k < 3; ++k)
+                            origin[k] += record.move[k] / 4096.0;
+                    }
+                    else if (kind == LogicKind::DoorRotating)
+                    {
+                        for (int k = 0; k < 3; ++k)
+                            angles[k] = static_cast<std::uint16_t>(record.extra[1 + k]);
+                        if (open)
+                            angles[record.extra[0] % 3] =
+                                static_cast<std::uint16_t>(angles[record.extra[0] % 3] + record.move[0]);
+                    }
+                }
+                std::int32_t m[9];
+                anglesToAxes(angles, m);
+                double axes[9];
+                for (int i = 0; i < 9; ++i)
+                    axes[i] = m[i] / static_cast<double>(1 << kNormalShift);
+                // (First by its box, turned: nowhere near, and it is not in
+                // the way.)
+                const Model &model = level.models[brush.model];
+                double lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9};
+                for (int corner = 0; corner < 8; ++corner)
+                {
+                    const double local[3] = {static_cast<double>((corner & 1) ? model.maxs[0] : model.mins[0]),
+                                             static_cast<double>((corner & 2) ? model.maxs[1] : model.mins[1]),
+                                             static_cast<double>((corner & 4) ? model.maxs[2] : model.mins[2])};
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        const double at = origin[k] + axes[k * 3] * local[0] + axes[k * 3 + 1] * local[1] +
+                                          axes[k * 3 + 2] * local[2];
+                        lo[k] = std::min(lo[k], at);
+                        hi[k] = std::max(hi[k], at);
+                    }
+                }
+                double t0 = 0, t1 = 1;
+                bool near = true;
+                for (int k = 0; k < 3 && near; ++k)
+                {
+                    const double from = start[k] / 4096.0, d = end[k] / 4096.0 - from;
+                    const double low = lo[k] - 33.0, high = hi[k] + 33.0;
+                    if (d == 0)
+                    {
+                        near = from > low && from < high;
+                        continue;
+                    }
+                    double in = (low - from) / d, out = (high - from) / d;
+                    if (in > out)
+                        std::swap(in, out);
+                    t0 = std::max(t0, in);
+                    t1 = std::min(t1, out);
+                    near = t0 < t1;
+                }
+                if (!near)
+                    continue;
+                // Then the lines, in its own space.
+                for (int line = 0; line < 9; ++line)
+                {
+                    const double offset[3] = {line == 0 ? 0.0 : ((line & 1) ? 32.0 : -32.0),
+                                              line == 0 ? 0.0 : ((line & 2) ? 32.0 : -32.0),
+                                              line == 0 ? 0.0 : ((line & 4) ? 32.0 : -32.0)};
+                    fx ends[2][3];
+                    for (int e = 0; e < 2; ++e)
+                    {
+                        const fx *p = e == 0 ? start : end;
+                        double rel[3];
+                        for (int k = 0; k < 3; ++k)
+                            rel[k] = p[k] / 4096.0 + offset[k] - origin[k];
+                        for (int k = 0; k < 3; ++k)
+                            ends[e][k] = fxFromDouble(axes[k] * rel[0] + axes[3 + k] * rel[1] + axes[6 + k] * rel[2]);
+                    }
+                    std::int32_t hit = kFractionOne;
+                    if (!detail::lineThrough(sight, model.headNode, 0, kFractionOne, ends[0], ends[1], hit, 0))
+                        return true;
+                }
+            }
+            return false;
         }
     } // namespace
 
@@ -196,6 +300,103 @@ namespace hlds
                     ways.push_back(way);
                 }
             }
+            // For what flies, its nodes in the air (info_node_air): where
+            // the map has them, not on any floor, and joined only to each
+            // other -- as the game builds its graph: where the line from one
+            // to the other is clear, and a box 64 across goes from 32 over
+            // the one to 32 over the other. (of3a1 has no other nodes.)
+            if (fliers)
+            {
+                MoveWorld sight = world;
+                sight.nodes = level.nodes.data();
+                sight.leaves = level.leaves.data();
+                sight.headNode = level.models[0].headNode;
+                const int first = static_cast<int>(level.pathNodes.size());
+                for (const Entity &entity : entities)
+                {
+                    if (entity.className() != "info_node_air")
+                        continue;
+                    if (level.pathNodes.size() >= static_cast<std::size_t>(kMaxPathNodes))
+                    {
+                        ++report.nodesLeftOut;
+                        continue;
+                    }
+                    double origin[3] = {0, 0, 0};
+                    entity.vec3("origin", origin);
+                    PathNode node{};
+                    for (int a = 0; a < 3; ++a)
+                        node.pos[a] = fxFromDouble(origin[a]);
+                    node.flags = kPathNodeAir;
+                    level.pathNodes.push_back(node);
+                }
+                const int last = static_cast<int>(level.pathNodes.size());
+                for (int a = first; a < last; ++a)
+                {
+                    std::vector<Way> out;
+                    for (int b = first; b < last; ++b)
+                    {
+                        const PathNode &from = level.pathNodes[a];
+                        const PathNode &to = level.pathNodes[b];
+                        if (a == b)
+                            continue;
+                        const Trace line = tracePoint(sight, from.pos, to.pos);
+                        if (line.startSolid || line.fraction < kFractionOne)
+                            continue;
+                        Way way;
+                        way.from = a;
+                        way.to = b;
+                        way.length = distance(from, to);
+                        way.flags = kPathLinkFly;
+                        out.push_back(way);
+                    }
+                    // (Those a box cannot fly taken out one at a time, the
+                    // last put in the place of each: the order the game's
+                    // thinning, below, then goes in.)
+                    for (std::size_t j = 0; j < out.size(); ++j)
+                    {
+                        const PathNode &from = level.pathNodes[out[j].from];
+                        const PathNode &to = level.pathNodes[out[j].to];
+                        const fx up = fxFromInt(32);
+                        const fx start[3] = {from.pos[0], from.pos[1], from.pos[2] + up};
+                        const fx end[3] = {to.pos[0], to.pos[1], to.pos[2] + up};
+                        const Trace box = traceHull(world.large, start, end);
+                        if (!box.startSolid && box.fraction >= kFractionOne && !brushInWay(level, sight, start, end))
+                            continue;
+                        out[j] = out.back();
+                        out.pop_back();
+                        --j;
+                    }
+                    // (Then, as the game's graph is thinned: not to one that
+                    // another of its ways, seen from above, heads for within
+                    // a few degrees and stops short of -- in its order, one
+                    // taken out at a time, the last put in its place.)
+                    const PathNode &here = level.pathNodes[a];
+                    std::vector<std::array<double, 3>> flat;
+                    for (const Way &way : out)
+                    {
+                        const PathNode &there = level.pathNodes[way.to];
+                        const double d[2] = {(there.pos[0] - here.pos[0]) / 4096.0, (there.pos[1] - here.pos[1]) / 4096.0};
+                        const double length = std::sqrt(d[0] * d[0] + d[1] * d[1]);
+                        flat.push_back({length > 0 ? d[0] / length : 0, length > 0 ? d[1] / length : 0, length});
+                    }
+                    for (std::size_t j = 0; j < out.size(); ++j)
+                    {
+                        for (std::size_t k = 0; k < out.size(); ++k)
+                        {
+                            if (k == j || flat[j][0] * flat[k][0] + flat[j][1] * flat[k][1] < 0.998 ||
+                                flat[k][2] >= flat[j][2])
+                                continue;
+                            out[j] = out.back();
+                            flat[j] = flat.back();
+                            out.pop_back();
+                            flat.pop_back();
+                            --j;
+                            break;
+                        }
+                    }
+                    ways.insert(ways.end(), out.begin(), out.end());
+                }
+            }
         }
 
         // Ways down. From a node to one below it and not far off, where
@@ -212,7 +413,7 @@ namespace hlds
                 const PathNode &foot = level.pathNodes[b];
                 const fx fall = top.pos[2] - foot.pos[2];
                 if (a == b || fall < fxFromInt(40) || fall > fxFromInt(280) ||
-                    ((top.flags | foot.flags) & kPathNodeWater))
+                    ((top.flags | foot.flags) & (kPathNodeWater | kPathNodeAir)))
                     continue;
                 const fx d[3] = {foot.pos[0] - top.pos[0], foot.pos[1] - top.pos[1], 0};
                 if (fxLength(d) > fxFromInt(224))
