@@ -889,7 +889,8 @@ namespace hlrt
                 add(kShot, n, a.shots[n].pos, 8,
                     a.shots[n].kind == kShotShockBeam
                         ? 6
-                        : (a.shots[n].kind == kShotSpore ||
+                        : (a.shots[n].kind == kShotSpore || a.shots[n].kind == kShotSporeRocket ||
+                                   a.shots[n].kind == kShotSporeThrown ||
                                    (a.shots[n].kind == kShotPitSpike && !(a.shots[n].sprite & kSpikeStuck))
                                ? 2
                                : 1));
@@ -1121,7 +1122,7 @@ namespace hlrt
                 picture(*ref, 0, shot.pos, camera.right, camera.up, 7, 7);
             return;
         }
-        if (shot.kind == kShotSpore)
+        if (shot.kind == kShotSpore || shot.kind == kShotSporeRocket || shot.kind == kShotSporeThrown)
         {
             // A spore: its glow (glow01, yellow-green, about half as bright
             // as it is big), a smaller one at its middle.

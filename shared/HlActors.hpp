@@ -284,6 +284,13 @@ namespace hldata
     /// thrown about it, until it meets something -- which it may take away
     /// -- and then goes off (HlOpforDisplacer.hpp). `sprite`: its state.
     inline constexpr std::uint8_t kShotDisplacer = 25;
+    /// The spore launcher's (CSpore): its rocket, straight on at 2,400 units
+    /// a second until it meets anything, and bursts; and its grenade, a
+    /// spore as the shock trooper's but at the world's whole pull, bouncing
+    /// back as fast as it came, for 2 s (HlOpforTrooper.hpp). `sprite` as
+    /// a kShotSpore's.
+    inline constexpr std::uint8_t kShotSporeRocket = 26;
+    inline constexpr std::uint8_t kShotSporeThrown = 27;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.

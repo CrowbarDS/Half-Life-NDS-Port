@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 102;
+    inline constexpr std::uint16_t kLevelVersion = 103;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -167,8 +167,11 @@ namespace hldata
     /// displacer's ball: CommonSound::DisplacerImpact on), likewise. 101:
     /// four more (the displacer's: CommonSound::DisplacerSpin on),
     /// likewise. 102: a place that hurts may be the monsters' alone
-    /// (kLogicNoPlayer), which a build before would hurt the player in.)
-    inline constexpr std::uint16_t kLevelMinReader = 102;
+    /// (kLogicNoPlayer), which a build before would hurt the player in.
+    /// 103: four more common sounds (the spore launcher's:
+    /// CommonSound::SporeFire on), which a build before takes for the
+    /// map's first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 103;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1832,6 +1835,7 @@ namespace hldata
         EagleClip,  ///< ammo_eagleclip: seven of the .357's rounds
         ShockRifle, ///< weapon_shockrifle (kWeaponShock): a roach that grows its own charge
         Displacer,  ///< weapon_displacer (kWeaponDisplacer): 40 uranium
+        SporeLauncher, ///< weapon_sporelauncher (kWeaponSpores): five spores in it
         Count
     };
     /// The first of those: an actor of one of these is cooked after every
@@ -1848,7 +1852,7 @@ namespace hldata
         case ItemKind::Mp5: case ItemKind::Python: case ItemKind::Crossbow: case ItemKind::Satchel:
         case ItemKind::Tripmine: case ItemKind::Snark: case ItemKind::Rpg: case ItemKind::Gauss:
         case ItemKind::Egon: case ItemKind::Hornetgun: case ItemKind::PipeWrench:
-        case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle:
+        case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle: case ItemKind::SporeLauncher:
             return true;
         default:
             return false;

@@ -636,6 +636,8 @@ namespace hlds
                   "holster"}},
                 {"v_shock", options_.game == hldata::kGameOpFor, {"idle1", "idle3", "fire", "draw", "holster"}},
                 {"v_displacer", options_.game == hldata::kGameOpFor, {"idle1", "idle2", "spinup", "fire", "draw"}},
+                {"v_spore_launcher", options_.game == hldata::kGameOpFor,
+                 {"idle", "idle2", "fidget", "fire", "draw1", "reload_reach", "reload_load", "reload_aim"}},
             };
             auto hold = [&](const Held &one)
             {

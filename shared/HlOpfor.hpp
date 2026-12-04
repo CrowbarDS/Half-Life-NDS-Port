@@ -22,8 +22,10 @@
 
 namespace hldata::opfor::spore
 {
-    // (A shock trooper's spore: HlOpforTrooper.hpp, after the soldiers.)
+    // (A shock trooper's spore, and the launcher's: HlOpforTrooper.hpp,
+    // after the soldiers.)
     inline void tick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
+    inline void rocketTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
 }
 namespace hldata::opfor::pitdrone
 {
@@ -334,8 +336,10 @@ namespace hldata::opfor
         {
             if (shot.kind == kShotShockBeam)
                 shock::tick(w, player, shot, ms);
-            else if (shot.kind == kShotSpore)
+            else if (shot.kind == kShotSpore || shot.kind == kShotSporeThrown)
                 spore::tick(w, player, shot, ms);
+            else if (shot.kind == kShotSporeRocket)
+                spore::rocketTick(w, player, shot, ms);
             else if (shot.kind == kShotPitSpike)
                 pitdrone::spikeTick(w, player, shot, ms);
             else if (shot.kind == kShotGuts)

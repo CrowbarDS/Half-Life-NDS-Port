@@ -499,6 +499,13 @@ namespace hldata
         DisplacerSpin2,
         DisplacerFire,
         DisplacerDeny,
+        // The spore launcher's: its rocket, its grenade, a spore loaded,
+        // and the pet in its fidget (from version 103:
+        // kCommonSoundsBefore103).
+        SporeFire,
+        SporeAltFire,
+        SporeReload,
+        SporePet,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -546,6 +553,8 @@ namespace hldata
         {"v_shock", ItemKind::ShockRifle, ItemKind::None, CommonSound::ShockRecharge, CommonSound::ShockDischarge},
         {"v_displacer", ItemKind::Displacer, ItemKind::GaussClip, CommonSound::DisplacerImpact,
          CommonSound::DisplacerDeny},
+        {"v_spore_launcher", ItemKind::SporeLauncher, ItemKind::None, CommonSound::SporeFire, CommonSound::SporePet},
+        {"v_spore_launcher", ItemKind::SporeLauncher, ItemKind::None, CommonSound::SporeBounce, CommonSound::SporeImpact},
 #endif
     };
 
@@ -575,6 +584,7 @@ namespace hldata
         case ItemKind::Eagle: return "v_desert_eagle";
         case ItemKind::ShockRifle: return "v_shock";
         case ItemKind::Displacer: return "v_displacer";
+        case ItemKind::SporeLauncher: return "v_spore_launcher";
 #endif
         default: return nullptr;
         }
@@ -612,6 +622,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore99 = static_cast<std::uint16_t>(CommonSound::GonomeIdle1);
     inline constexpr std::uint16_t kCommonSoundsBefore100 = static_cast<std::uint16_t>(CommonSound::DisplacerImpact);
     inline constexpr std::uint16_t kCommonSoundsBefore101 = static_cast<std::uint16_t>(CommonSound::DisplacerSpin);
+    inline constexpr std::uint16_t kCommonSoundsBefore103 = static_cast<std::uint16_t>(CommonSound::SporeFire);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -635,6 +646,7 @@ namespace hldata
                : version < 99 ? kCommonSoundsBefore99
                : version < 100 ? kCommonSoundsBefore100
                : version < 101 ? kCommonSoundsBefore101
+               : version < 103 ? kCommonSoundsBefore103
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -664,6 +676,7 @@ namespace hldata
                : version < 99 ? kCommonSoundsBefore99
                : version < 100 ? kCommonSoundsBefore100
                : version < 101 ? kCommonSoundsBefore101
+               : version < 103 ? kCommonSoundsBefore103
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -852,6 +865,8 @@ namespace hldata
             "weapons/displacer_self.wav",
             "weapons/displacer_spin.wav",     "weapons/displacer_spin2.wav",
             "weapons/displacer_fire.wav",     "buttons/button11.wav",
+            "weapons/splauncher_fire.wav",    "weapons/splauncher_altfire.wav",
+            "weapons/splauncher_reload.wav",  "weapons/splauncher_pet.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

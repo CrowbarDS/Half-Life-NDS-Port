@@ -1177,6 +1177,15 @@ namespace hldata
                 const bool fresh = later(kWeaponDisplacer);
                 return add(ars->uranium, 40, 100) || fresh;
             }
+            case ItemKind::SporeLauncher:
+                // A new one comes with its five in it; another is five more
+                // to carry (20 at most).
+                if (later(kWeaponSpores))
+                {
+                    ars->of[kOfSporeClip] = 5;
+                    return true;
+                }
+                return add(ars->of[kOfSpores], 5, 20);
 #endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.
@@ -4769,6 +4778,8 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         if (player.inv.current == kWeaponEagle)
             return player.arsenal != nullptr ? &player.arsenal->of[kOfEagleClip] : nullptr;
+        if (player.inv.current == kWeaponSpores)
+            return player.arsenal != nullptr ? &player.arsenal->of[kOfSporeClip] : nullptr;
 #endif
         return gunClip(player.inv);
     }
@@ -4782,6 +4793,8 @@ namespace hldata
         // (The shock rifle: its charge, and no clip.)
         if (player.inv.current == kWeaponShock)
             return player.arsenal != nullptr ? &player.arsenal->of[kOfShocks] : nullptr;
+        if (player.inv.current == kWeaponSpores)
+            return player.arsenal != nullptr ? &player.arsenal->of[kOfSpores] : nullptr;
 #endif
         return gunSpare(player.inv);
     }
@@ -4809,6 +4822,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         case kWeaponEagle: return ars != nullptr && ars->of[kOfEagleClip] + inv.ammo357 <= 0;
         case kWeaponDisplacer: return ars != nullptr && ars->uranium < 20;
+        case kWeaponSpores: return ars != nullptr && ars->of[kOfSporeClip] + ars->of[kOfSpores] <= 0;
 #endif
         default: return false;
         }

@@ -2538,6 +2538,138 @@ namespace
               "... short of uranium it refuses, once a pull of the trigger");
     }
 
+    /// The spore launcher: five in it, five more for another; its rocket
+    /// straight into a zombie, its grenade thrown and falling; empty, it
+    /// loads itself one at a time, heard each; a shot stops a load.
+    void testOpForSporeLauncher(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its spore launcher was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"100 0 0\"\n") +
+            entity("\"classname\" \"weapon_sporelauncher\"\n\"origin\" \"-60 60 16\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the spore launcher cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1, lying = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            lying = a.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                            (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::SporeLauncher)
+                        ? i
+                        : lying;
+        }
+        check(zed >= 0 && lying >= 0, "a spore launcher lying about");
+        check(g.view.commonSounds != nullptr &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::SporeFire)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::SporePet)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::SporeImpact)].rate != 0,
+              "... its map keeps its sounds, and its spores'");
+        if (zed < 0)
+            return;
+        g.player.origin[0] = fxFromInt(-300);
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        for (int i = 0; i < 3; ++i)
+            monstersTick(g.logic, g.player, 33);
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        const auto launcher = static_cast<std::uint8_t>(ItemKind::SporeLauncher);
+        check(hldata::detail::itemTake(g.player, launcher, got) && hasWeapon(g.player, kWeaponSpores) &&
+                  ars.of[kOfSporeClip] == 5 && ars.of[kOfSpores] == 0 && g.player.inv.current == kWeaponSpores,
+              "... taken, it is in hand with five in it");
+        check(hldata::detail::itemTake(g.player, launcher, got) && ars.of[kOfSporeClip] == 5 && ars.of[kOfSpores] == 5,
+              "... another is five more to carry");
+        const fx eye[3] = {g.player.origin[0], 0, g.player.origin[2] + fxFromInt(28)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        WeaponState weapon;
+        auto shotOf = [&](std::uint8_t kind) -> const Projectile *
+        {
+            for (const Projectile &shot : g.actors.shots)
+                if (shot.active && shot.kind == kind)
+                    return &shot;
+            return nullptr;
+        };
+        // Its rocket: straight on at 2,400, into the zombie.
+        const std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33);
+        g.drain();
+        const Projectile *rocket = shotOf(kShotSporeRocket);
+        check((did & kWeaponFired) && rocket != nullptr && rocket->velocity[0] == fxFromInt(2400) &&
+                  rocket->velocity[2] == 0 && ars.of[kOfSporeClip] == 4 && g.times(CommonSound::SporeFire) == 1,
+              "... the trigger lets a rocket go straight on at 2,400, one spore spent");
+        for (int t = 0; t < 30 && shotOf(kShotSporeRocket) != nullptr; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(shotOf(kShotSporeRocket) == nullptr && g.actors.states[zed].health <= 0 &&
+                  g.times(CommonSound::SporeImpact) == 1 && g.player.health == 100,
+              "... it bursts on the zombie, which it kills");
+        // Its grenade: thrown at 800, and falling.
+        for (int t = 0; t < 20; ++t)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33, true);
+        g.drain();
+        const Projectile *thrown = shotOf(kShotSporeThrown);
+        check(thrown != nullptr && thrown->velocity[0] == fxFromInt(800) && ars.of[kOfSporeClip] == 3 &&
+                  g.times(CommonSound::SporeAltFire) == 1,
+              "... the other trigger throws one at 800");
+        monstersTick(g.logic, g.player, 33);
+        thrown = shotOf(kShotSporeThrown);
+        check(thrown != nullptr && thrown->velocity[2] < 0, "... and it falls");
+        // Empty: it loads itself, a spore a second after reaching for one.
+        for (int t = 0; t < 120; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            monstersTick(g.logic, g.player, 33);
+        }
+        g.drain();
+        ars.of[kOfSporeClip] = 0;
+        ars.of[kOfSpores] = 3;
+        weapon.idleMs = 0;
+        int firstAt = -1;
+        for (int t = 0; t < 200; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            firstAt = firstAt < 0 && ars.of[kOfSporeClip] == 1 ? t : firstAt;
+            g.drain();
+        }
+        check(ars.of[kOfSporeClip] == 3 && ars.of[kOfSpores] == 0 && g.times(CommonSound::SporeReload) == 3 &&
+                  firstAt * 33 >= 1600 && firstAt * 33 <= 1760,
+              "... empty, it loads itself one at a time, the first in 1.66 s on");
+        // A shot stops a load: one going in when it is fired is not.
+        ars.of[kOfSpores] = 2;
+        for (int t = 0; t < 60; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, t == 40, false, 33, false, 0, t == 0);
+            g.drain();
+        }
+        check(ars.of[kOfSporeClip] == 2 && ars.of[kOfSpores] == 2 && g.times(CommonSound::SporeReload) == 4,
+              "... reloading, a shot stops it");
+        for (int t = 0; t < 90; ++t)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            g.drain();
+        }
+        check(ars.of[kOfSporeClip] == 2 && ars.of[kOfSpores] == 2 && g.times(CommonSound::SporeReload) == 4 &&
+                  !weaponDry(g.player, kWeaponSpores),
+              "... and it does not go on by itself while there is one in it");
+    }
+
     /// The displacer's other fire: from Earth to the map's Xen target,
     /// where the world pulls at 0.6, a ball left behind that goes off; a
     /// trigger_xen_return takes them back to the Earth target nearest where
@@ -2792,6 +2924,7 @@ int main()
         testOpForDisplacerBall(valve);
         testOpForDisplacer(valve);
         testOpForXen(valve);
+        testOpForSporeLauncher(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

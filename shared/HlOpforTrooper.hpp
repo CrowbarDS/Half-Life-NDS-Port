@@ -28,10 +28,24 @@ namespace hldata::opfor::spore
     /// goes into a wall taken off), and half its speed lost each touch of
     /// the floor (a hundred a second: 0.5 to the tenth a millisecond, Q30).
     inline constexpr hldata::detail::Toss kToss = {5325, 1001836546};
+    /// The spore launcher's grenade (kShotSporeThrown): its fuse; it comes
+    /// back off a wall as fast as it went in (no friction: 2 of it taken
+    /// off), and loses half its speed on the floor as the soldier's.
+    inline constexpr int kThrownFuseMs = 2000;
+    inline constexpr hldata::detail::Toss kTossThrown = {8192, 1001836546};
+    /// Its rocket (kShotSporeRocket): how long it may fly before it is let go.
+    inline constexpr int kRocketMs = 6000;
 
     inline Projectile *toss(ActorWorld &a, const fx *from, const fx *velocity)
     {
         return projectileAdd(a, kShotSpore, from, velocity, kFuseMs);
+    }
+
+    /// Whose it is, to those it hurts: the player's (the launcher's), or no
+    /// one's (a soldier's).
+    inline std::int16_t by(const Projectile &shot)
+    {
+        return shot.kind == kShotSpore ? kAiNone : kAiPlayer;
     }
 
     /// It bursts: heard, a green splash and glow, and its blast.
@@ -47,25 +61,18 @@ namespace hldata::opfor::spore
             glow.sprite = static_cast<std::uint16_t>(CommonSprite::Glow);
             glow.colour = 0x1388; // (green: 8, 28, 4)
         }
-        radiusDamage(w, player, shot.pos, skillOpfor(skillLevelOf(w)).plrSpore, kRadius, -1, kDmgBlast, kAiNone);
+        radiusDamage(w, player, shot.pos, skillOpfor(skillLevelOf(w)).plrSpore, kRadius, -1, kDmgBlast, by(shot));
     }
 
-    inline void tick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms)
+    /// The first thing a spore going from its place to `to` meets that can
+    /// be hurt: an actor's index, a.count for the player (not the player's
+    /// own spores: the game's never touch who let them go), or -1; and how
+    /// far along (Q30) in `reach`.
+    inline int struckOn(LogicWorld &w, const PlayerState &player, const Projectile &shot, const fx *to,
+                        std::int64_t &reach)
     {
         ActorWorld &a = *w.actors;
-        if ((shot.leftMs -= ms) <= 0 || w.world == nullptr)
-        {
-            burst(w, player, shot);
-            return;
-        }
-        shot.velocity[2] -= fxTimesMs(gravityOf(player) / 2, ms);
-        fx to[3];
-        for (int k = 0; k < 3; ++k)
-            to[k] = shot.pos[k] + fxTimesMs(shot.velocity[k], ms);
-        // Against what can be hurt: it takes the spore's damage, and the
-        // spore bursts.
-        const int damage = skillOpfor(skillLevelOf(w)).plrSpore;
-        std::int64_t reach = kFractionOne;
+        reach = kFractionOne;
         int struck = -1;
         for (int i = 0; i < a.count; ++i)
         {
@@ -81,7 +88,7 @@ namespace hldata::opfor::spore
                 struck = i;
             }
         }
-        if (player.health > 0)
+        if (player.health > 0 && shot.kind == kShotSpore)
         {
             const fx tall = player.ducked ? kCrouchedFeet : kStandingFeet;
             const fx lo[3] = {player.origin[0] - fxFromInt(16), player.origin[1] - fxFromInt(16), player.origin[2] - tall};
@@ -93,28 +100,93 @@ namespace hldata::opfor::spore
                 struck = a.count;
             }
         }
+        return struck;
+    }
+
+    /// What it met, `reach` along: taken there, its damage to that, and it
+    /// bursts.
+    inline void strike(LogicWorld &w, PlayerState &player, Projectile &shot, const fx *to, int struck,
+                       std::int64_t reach)
+    {
+        ActorWorld &a = *w.actors;
+        const int damage = skillOpfor(skillLevelOf(w)).plrSpore;
+        for (int k = 0; k < 3; ++k)
+            shot.pos[k] += static_cast<fx>((static_cast<std::int64_t>(to[k] - shot.pos[k]) * reach) >> kFractionShift);
+        if (struck == a.count)
+        {
+            playerHurt(player, damage, shot.pos, kDmgGeneric);
+            a.got |= kGotHurt;
+        }
+        else if (struck >= 0)
+        {
+            monsterHurt(w, struck, damage, false, kHitGeneric, kDmgGeneric, by(shot), shot.pos);
+        }
+        burst(w, player, shot);
+    }
+
+    /// The launcher's rocket: straight on, and it bursts at the first thing
+    /// it meets, the world too.
+    inline void rocketTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms)
+    {
+        if ((shot.leftMs -= ms) <= 0 || w.world == nullptr)
+        {
+            shot.active = false;
+            return;
+        }
+        fx to[3];
+        for (int k = 0; k < 3; ++k)
+            to[k] = shot.pos[k] + fxTimesMs(shot.velocity[k], ms);
+        std::int64_t reach;
+        const int struck = struckOn(w, player, shot, to, reach);
         const Trace t = tracePoint(*w.world, shot.pos, to);
         if (struck >= 0 && (t.startSolid || reach <= t.fraction))
         {
+            strike(w, player, shot, to, struck, reach);
+            return;
+        }
+        if (t.startSolid || t.fraction < kFractionOne)
+        {
             for (int k = 0; k < 3; ++k)
-                shot.pos[k] += static_cast<fx>((static_cast<std::int64_t>(to[k] - shot.pos[k]) * reach) >> kFractionShift);
-            if (struck == a.count)
-            {
-                playerHurt(player, damage, shot.pos, kDmgGeneric);
-                a.got |= kGotHurt;
-            }
-            else
-            {
-                monsterHurt(w, struck, damage, false, kHitGeneric, kDmgGeneric, kAiNone, shot.pos);
-            }
+                shot.pos[k] = t.startSolid ? shot.pos[k] : t.endPos[k];
             burst(w, player, shot);
+            return;
+        }
+        for (int k = 0; k < 3; ++k)
+            shot.pos[k] = to[k];
+    }
+
+    inline void tick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms)
+    {
+        ActorWorld &a = *w.actors;
+        if ((shot.leftMs -= ms) <= 0 || w.world == nullptr)
+        {
+            burst(w, player, shot);
+            return;
+        }
+        // (The soldier's at half the world's pull; the launcher's at all of
+        // it.)
+        const bool thrown = shot.kind == kShotSporeThrown;
+        shot.velocity[2] -= fxTimesMs(thrown ? gravityOf(player) : gravityOf(player) / 2, ms);
+        fx to[3];
+        for (int k = 0; k < 3; ++k)
+            to[k] = shot.pos[k] + fxTimesMs(shot.velocity[k], ms);
+        // Against what can be hurt: it takes the spore's damage, and the
+        // spore bursts.
+        const int damage = skillOpfor(skillLevelOf(w)).plrSpore;
+        std::int64_t reach;
+        const int struck = struckOn(w, player, shot, to, reach);
+        const Trace t = tracePoint(*w.world, shot.pos, to);
+        if (struck >= 0 && (t.startSolid || reach <= t.fraction))
+        {
+            strike(w, player, shot, to, struck, reach);
             return;
         }
         // Off the world: it bounces (heard faintly while in the air), and
         // what is about hears the danger, at most once a second.
         if (!t.startSolid && t.fraction < kFractionOne)
         {
-            const int met = hldata::detail::tossBounce(shot.velocity, t, kToss, ms, gravityOf(player));
+            const int met = hldata::detail::tossBounce(shot.velocity, t, thrown ? kTossThrown : kToss, ms,
+                                                       gravityOf(player));
             hldata::detail::tossOn(*w.world, t, shot.velocity, ms, to, true);
             if (met == hldata::detail::kTossBounced && w.heard != nullptr &&
                 !fxLengthAtMost(shot.velocity, fxFromInt(60)))

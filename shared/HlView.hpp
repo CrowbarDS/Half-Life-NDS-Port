@@ -231,6 +231,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         case 18: return 4 * kViewDegree;  // the Desert Eagle
         case 20: return 2 * kViewDegree;  // the displacer
+        case 22: return 5 * kViewDegree;  // the spore launcher
 #endif
         default: return 0;
         }

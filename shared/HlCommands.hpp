@@ -296,6 +296,7 @@ namespace hldata
         {"weapon_pipewrench", ItemKind::PipeWrench},    {"weapon_knife", ItemKind::Knife},
         {"weapon_eagle", ItemKind::Eagle},              {"ammo_eagleclip", ItemKind::EagleClip},
         {"weapon_shockrifle", ItemKind::ShockRifle},    {"weapon_displacer", ItemKind::Displacer},
+        {"weapon_sporelauncher", ItemKind::SporeLauncher},
 #endif
         {"item_armorvest", ItemKind::ArmorVest},     {"item_helmet", ItemKind::Helmet},
     };

@@ -534,6 +534,133 @@ namespace hldata::opfor::displacer
     }
 } // namespace hldata::opfor::displacer
 
+namespace hldata::opfor::spores
+{
+    // The spore launcher (the game's CSporeLauncher): five spores in it,
+    // twenty more carried, loaded one at a time. Its rocket (HlOpforTrooper
+    // .hpp, kShotSporeRocket) goes straight on at 2,400 units a second and
+    // bursts at what it meets; on the other trigger its grenade
+    // (kShotSporeThrown) is thrown at 800, bounces, and bursts at what can
+    // be hurt or two seconds on. Empty and idle, it loads itself; a shot
+    // stops a load. Its state:
+    //   Arsenal::of[kOfSporeClip]  what is in it; of[kOfSpores] the rest
+    //   loading                    1 reached for one (or one just in), 2 one
+    //                              going in, 3 aimed again
+    //   loadMs                     ... until that is done
+    inline constexpr int kHolds = 5;
+    inline constexpr int kReachMs = 660, kLoadMs = 1000, kAimMs = 830, kShotMs = 500;
+    inline constexpr int kRocketSpeed = 2400, kThrowSpeed = 800;
+
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                              const fx *right, const fx *up, bool attack, bool second, bool reload, int ms)
+    {
+        Arsenal *ars = player.arsenal;
+        if (ars == nullptr || w.world == nullptr)
+            return 0;
+        std::int16_t &clip = ars->of[kOfSporeClip];
+        std::int16_t &spare = ars->of[kOfSpores];
+        auto chance = [&]() -> std::uint32_t
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            return state.seed >> 8;
+        };
+        auto heard = [&](CommonSound sound, int volume)
+        {
+            if (w.heard != nullptr)
+                w.heard->add(sound, nullptr, volume, 0);
+        };
+        // A trigger: a spore out, if there is one in it (none: nothing, as
+        // the game's). Either stops a load (not while reaching for one).
+        if ((attack || second) && state.cooldownMs <= 0)
+        {
+            state.loading = 0;
+            state.cooldownMs = kShotMs;
+            state.secondMs = kShotMs;
+            state.idleMs = kShotMs;
+            if (clip <= 0)
+                return 0;
+            --clip;
+            heard(attack ? CommonSound::SporeFire : CommonSound::SporeAltFire, 127);
+            fx from[3];
+            for (int i = 0; i < 3; ++i)
+                from[i] = eye[i] + forward[i] * 16 + right[i] * 8 - up[i] * 8;
+            fx aimed[3];
+            autoaim(w, player, eye, forward, right, up, 711, aimed); // (AUTOAIM_10DEGREES)
+            if (w.actors != nullptr)
+            {
+                for (int i = 0; i < 3; ++i)
+                    w.actors->noise[i] = eye[i];
+                w.actors->noiseMs = 400;
+                fx velocity[3];
+                for (int i = 0; i < 3; ++i)
+                    velocity[i] = attack ? aimed[i] * kRocketSpeed : player.velocity[i] + aimed[i] * kThrowSpeed;
+                if (Projectile *shot = projectileAdd(*w.actors, attack ? kShotSporeRocket : kShotSporeThrown, from,
+                                                     velocity, attack ? spore::kRocketMs : spore::kThrownFuseMs))
+                    shot->sprite = 0xFFFF;
+            }
+            aiWeaponVolume(w, kLoudGunVolume);
+            state.anim = "fire";
+            return kWeaponFired;
+        }
+        // A load under way: reached for one, one goes in (heard), a second
+        // on it is in -- and the next, while there is room and spores; then
+        // aimed again.
+        if (state.loading != 0)
+        {
+            if ((state.loadMs -= ms) > 0)
+                return 0;
+            if (state.loading == 2)
+            {
+                ++clip;
+                --spare;
+                state.loading = 1;
+            }
+            if (state.loading == 1 && clip < kHolds && spare > 0)
+            {
+                state.loading = 2;
+                state.loadMs += kLoadMs;
+                state.anim = "reload_load";
+                heard(CommonSound::SporeReload, 89);
+                return 0;
+            }
+            if (state.loading != 3)
+            {
+                state.loading = 3;
+                state.loadMs += kAimMs;
+                state.anim = "reload_aim";
+                return 0;
+            }
+            state.loading = 0;
+            state.idleMs = 0;
+            return 0;
+        }
+        if (state.cooldownMs > 0)
+            return 0;
+        // The reload button, or empty and nothing doing: it reaches for one
+        // (no shot until it has).
+        state.idleMs -= ms;
+        if ((reload || (clip == 0 && !attack && !second && state.idleMs <= 0)) && clip < kHolds && spare > 0)
+        {
+            state.loading = 1;
+            state.loadMs = kReachMs;
+            state.cooldownMs = kReachMs;
+            state.secondMs = kReachMs;
+            state.anim = "reload_reach";
+            return kWeaponReload;
+        }
+        // Nothing doing: one of its idles; the fidget pets it.
+        if (!attack && !second && state.idleMs <= 0)
+        {
+            const int r = static_cast<int>(chance() % 100);
+            state.anim = r < 75 ? "idle" : (r < 95 ? "idle2" : "fidget");
+            state.idleMs = r < 75 ? 2000 : 4000;
+            if (r >= 95)
+                heard(CommonSound::SporePet, 89);
+        }
+        return 0;
+    }
+} // namespace hldata::opfor::spores
+
 namespace hldata::opfor::weapons
 {
     /// familyHooks.weaponTick: the one of them in hand.
@@ -547,6 +674,7 @@ namespace hldata::opfor::weapons
         case kWeaponEagle:      return eagle::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         case kWeaponShock:      return rifle::tick(w, player, state, eye, forward, right, up, attack, ms);
         case kWeaponDisplacer:  return displacer::gunTick(w, player, state, eye, forward, right, up, attack, second, ms);
+        case kWeaponSpores:     return spores::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         default:                return 0;
         }
     }
