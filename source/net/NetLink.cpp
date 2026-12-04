@@ -15,6 +15,7 @@
 #include "DebugLog.hpp"
 #include "Global.hpp"
 #include "Overlay.hpp"
+#include "HlIcon.hpp"
 #include "HlNet.hpp"
 #include "net/NetRelay.hpp"
 
@@ -534,7 +535,8 @@ namespace hlrt::netlink
     // ends one, GameDll.arm.cpp -- so each call below that reaches it does so
     // only while offering, checked.)
 
-    HL_OVL_GATED bool dlStart(const void *rom, std::size_t size, const char *description, const void *param)
+    HL_OVL_GATED bool dlStart(const void *rom, std::size_t size, const char *description, const void *param,
+                              const void *icon)
     {
         if (!start())
             return false;
@@ -553,6 +555,9 @@ namespace hlrt::netlink
         info.description_len = static_cast<u8>(length);
         info.max_players = kNetPlayers;
         info.user_param = dlParam;
+        // (Copied as it starts: `icon` need only last the call.)
+        info.icon_bitmap = icon;
+        info.icon_palette = icon != nullptr ? static_cast<const std::uint8_t *>(icon) + hldata::kIconPixelBytes : nullptr;
         if (Wifi_DlPlayStart(rom, size, &info) != 0)
             return false;
         // (After the start, which sets both back.) Nobody is started until

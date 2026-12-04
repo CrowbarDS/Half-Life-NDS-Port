@@ -2884,7 +2884,9 @@ Shift's has some 200). When the installer, or `put-rom`, puts a game's ROM
 on the card, it puts that icon in the ROM's banner and puts the banner's
 checks right, so each game shows its own in a launcher. The DSi's hash of
 the banner (header 0x33C) is left as it was: no launcher of a homebrew
-reads it. Without the file a ROM keeps its own icon.
+reads it. Without the file a ROM keeps its own icon. A host offering the
+game by Download Play sends the same icon in its beacons, in place of the
+guest program's.
 
 Inside an archive, what shrinks well is LZ77-compressed (the DS's own BIOS
 format, undone by the engine as the member is read): levels and models

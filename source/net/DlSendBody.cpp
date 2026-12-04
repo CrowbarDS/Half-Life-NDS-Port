@@ -16,6 +16,7 @@
 #include <nds.h>
 
 #include "Global.hpp"
+#include "HlIcon.hpp"
 #include "HlNetAir.hpp"
 #include "net/NetLink.hpp"
 
@@ -90,7 +91,14 @@ namespace hlrt::dlsend::detail
         netlink::address(param.host);
         std::uint8_t bytes[hldata::kNetDlParamBytes];
         hldata::netDlWrite(param, bytes);
-        if (!netlink::dlStart(rom, romSize, description, bytes))
+        // What their menu shows for it: the game's own icon, if the converter
+        // made one from the player's game.ico; the program's otherwise.
+        std::uint8_t icon[hldata::kIconBytes];
+        std::FILE *iconFile = std::fopen(global.gamePath(hldata::kIconFile).c_str(), "rb");
+        const bool ownIcon = iconFile != nullptr && std::fread(icon, 1, sizeof(icon), iconFile) == sizeof(icon);
+        if (iconFile != nullptr)
+            std::fclose(iconFile);
+        if (!netlink::dlStart(rom, romSize, description, bytes, ownIcon ? icon : nullptr))
         {
             end();
             why = "The radio would not start.";

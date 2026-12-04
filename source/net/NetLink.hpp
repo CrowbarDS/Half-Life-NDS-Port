@@ -121,7 +121,10 @@ namespace hlrt::netlink
     /// 32 bytes handed to the program when it starts. The consoles that
     /// come are held (gathered) until dlGather(false): then all of them are
     /// sent it at once -- a console will not join a host already sending.
-    bool dlStart(const void *rom, std::size_t size, const char *description, const void *param);
+    /// `icon`, if not null, is what their menu shows for it instead of
+    /// `rom`'s own (shared/HlIcon.hpp's: pixels, then colours).
+    bool dlStart(const void *rom, std::size_t size, const char *description, const void *param,
+                 const void *icon = nullptr);
     void dlGather(bool hold);
     void dlUpdate();      ///< once a frame while offering
     void dlStop();
