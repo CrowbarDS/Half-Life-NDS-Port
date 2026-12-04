@@ -506,6 +506,8 @@ namespace hldata
         SporeAltFire,
         SporeReload,
         SporePet,
+        // A spore plant's, taken (from version 104: kCommonSoundsBefore104).
+        SporeAmmo,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -623,6 +625,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore100 = static_cast<std::uint16_t>(CommonSound::DisplacerImpact);
     inline constexpr std::uint16_t kCommonSoundsBefore101 = static_cast<std::uint16_t>(CommonSound::DisplacerSpin);
     inline constexpr std::uint16_t kCommonSoundsBefore103 = static_cast<std::uint16_t>(CommonSound::SporeFire);
+    inline constexpr std::uint16_t kCommonSoundsBefore104 = static_cast<std::uint16_t>(CommonSound::SporeAmmo);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -647,6 +650,7 @@ namespace hldata
                : version < 100 ? kCommonSoundsBefore100
                : version < 101 ? kCommonSoundsBefore101
                : version < 103 ? kCommonSoundsBefore103
+               : version < 104 ? kCommonSoundsBefore104
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -677,6 +681,7 @@ namespace hldata
                : version < 100 ? kCommonSoundsBefore100
                : version < 101 ? kCommonSoundsBefore101
                : version < 103 ? kCommonSoundsBefore103
+               : version < 104 ? kCommonSoundsBefore104
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -867,6 +872,7 @@ namespace hldata
             "weapons/displacer_fire.wav",     "buttons/button11.wav",
             "weapons/splauncher_fire.wav",    "weapons/splauncher_altfire.wav",
             "weapons/splauncher_reload.wav",  "weapons/splauncher_pet.wav",
+            "weapons/spore_ammo.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

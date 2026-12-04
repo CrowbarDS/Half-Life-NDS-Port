@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 103;
+    inline constexpr std::uint16_t kLevelVersion = 104;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -170,8 +170,9 @@ namespace hldata
     /// (kLogicNoPlayer), which a build before would hurt the player in.
     /// 103: four more common sounds (the spore launcher's:
     /// CommonSound::SporeFire on), which a build before takes for the
-    /// map's first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 103;
+    /// map's first own. 104: one more (a spore plant's: CommonSound::
+    /// SporeAmmo), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 104;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1365,6 +1366,10 @@ namespace hldata
         MaleAssassin, ///< Black Ops (monster_male_assassin): a grunt who says nothing, with an MP5 or a sniper rifle
         PitDrone, ///< Race X's beast (monster_pitdrone): a bullsquid's ways, with spikes in place of spit
         Gonome, ///< a zombie grown worse (monster_gonome): throws its guts, and bites
+        /// A pod of spores on a floor, wall or ceiling (ammo_spore): one to
+        /// the player who touches it, and one thrown when it is shot; grows
+        /// again. ActorRecord::item's low 8: how it is tipped (kSporePlantTilt).
+        SporePlant,
         Count
     };
 
@@ -1406,6 +1411,14 @@ namespace hldata
     /// roach off a soldier's arm, the pit drone and the gonome.
     inline constexpr std::uint32_t kOpForAliens = kOpForRaceX | opForBit(ActorKind::ShockRoach) |
                                                   opForBit(ActorKind::PitDrone) | opForBit(ActorKind::Gonome);
+    /// The spore plant (HlMonsters.hpp's sporePlantTick): shot as a mine is,
+    /// thinks not.
+    inline constexpr std::uint32_t kOpForPlants = opForBit(ActorKind::SporePlant);
+    /// ... how it is tipped, as an ActorRecord::item's low 8 have it: nose
+    /// up, in 256ths of a turn (as a tripmine's), from standing on a floor:
+    /// on a wall -64, under a ceiling -128. What grows from it, and what it
+    /// throws, go the way its model's up then points.
+    inline constexpr std::uint32_t kSporePlantTilt = 0xFF;
 
     /// Which plant of Xen an ActorKind::Xen is (the low 8 bits of its
     /// ActorRecord::item).
@@ -1492,6 +1505,7 @@ namespace hldata
         case ActorKind::MaleAssassin:
         case ActorKind::PitDrone:
         case ActorKind::Gonome:
+        case ActorKind::SporePlant: // (its spores are the family's)
             return kFamilyOpfor;
         default:
             return kFamilyCore;

@@ -684,6 +684,13 @@ namespace hldata
     {
         inline void mineTick(LogicWorld &w, PlayerState &player, int index, int ms);
     }
+#if HLDS_WITH(OPFOR)
+    inline void sporePlantHurt(LogicWorld &w, int index);
+    namespace detail
+    {
+        inline void sporePlantTick(LogicWorld &w, PlayerState &player, int index, int ms);
+    }
+#endif
     inline bool fights(std::uint8_t kind);
     /// What a shot, a blow or a blast can hurt: what fights, and people.
     inline bool canBeHurt(std::uint8_t kind);
@@ -953,6 +960,13 @@ namespace hldata
             mineHurt(w, index);
             return;
         }
+#if HLDS_WITH(OPFOR)
+        if (isOpForIn(actor.kind, kOpForPlants))
+        {
+            sporePlantHurt(w, index);
+            return;
+        }
+#endif
         if (!actor.active || !actorThinks(actor.kind))
             return;
         // The monsters that think as the game's do: its TakeDamage. (A shot
@@ -3548,6 +3562,111 @@ namespace hldata
         mine.thinkMs = 100 + static_cast<int>(detail::chance(a) % 200);
     }
 
+#if HLDS_WITH(OPFOR)
+    // A spore plant (ammo_spore: the game's CSporeAmmo). Grown (`body` 1),
+    // it gives the player who touches it a spore, as long as they have room
+    // for one; shot, it throws one off -- either way it is snatched, rests
+    // ten seconds bare, then grows again for four. ActorState::attack is its
+    // stage, `cooldownMs` the time left in it, `health` 1 once started.
+    namespace detail
+    {
+        enum : std::uint8_t
+        {
+            kPlantFull = 0,  ///< grown, still (idle1)
+            kPlantGrowing,   ///< growing again (spawndn): grown already
+            kPlantSnatched,  ///< its pod just gone (snatchdn)
+            kPlantBare,      ///< resting bare (idle)
+        };
+        inline constexpr int kPlantGrowMs = 4000, kPlantSnatchMs = 660, kPlantBareMs = 10000;
+
+        inline void sporePlantSnatched(ActorWorld &a, ActorState &plant)
+        {
+            plant.body = 0;
+            plant.attack = kPlantSnatched;
+            plant.cooldownMs = kPlantSnatchMs;
+            actorPlay(a, plant, nameHash("snatchdn"), true);
+        }
+
+        inline void sporePlantTick(LogicWorld &w, PlayerState &player, int index, int ms)
+        {
+            ActorWorld &a = *w.actors;
+            ActorState &plant = a.states[index];
+            if (plant.health == 0)
+            {
+                plant.health = 1;
+                plant.body = 1;
+                plant.attack = kPlantGrowing;
+                plant.cooldownMs = kPlantGrowMs;
+            }
+            if (plant.cooldownMs > 0 && (plant.cooldownMs -= ms) <= 0)
+            {
+                if (plant.attack == kPlantGrowing)
+                {
+                    plant.attack = kPlantFull;
+                    actorPlay(a, plant, nameHash("idle1"), false);
+                }
+                else if (plant.attack == kPlantSnatched)
+                {
+                    plant.attack = kPlantBare;
+                    plant.cooldownMs = kPlantBareMs;
+                    actorPlay(a, plant, nameHash("idle"), false);
+                }
+                else if (plant.attack == kPlantBare)
+                {
+                    plant.body = 1;
+                    plant.attack = kPlantGrowing;
+                    plant.cooldownMs = kPlantGrowMs;
+                    actorPlay(a, plant, nameHash("spawndn"), true);
+                }
+            }
+            // Touched, grown, by a player with room for a spore: theirs.
+            Arsenal *ars = player.arsenal;
+            if (plant.body == 0 || player.health <= 0 || ars == nullptr || ars->of[kOfSpores] >= kArsenalOfMost[kOfSpores])
+                return;
+            fx mins[3], maxs[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                mins[k] = plant.pos[k] - fxFromInt(16);
+                maxs[k] = plant.pos[k] + fxFromInt(16);
+            }
+            if (!playerTouchesBox(player, mins, maxs, fxFromInt(1)))
+                return;
+            ++ars->of[kOfSpores];
+            if (w.heard != nullptr)
+                w.heard->add(CommonSound::SporeAmmo, plant.pos, 127, kRadiusLarge);
+            sporePlantSnatched(a, plant);
+        }
+    } // namespace detail
+
+    /// A spore plant shot (or struck, or caught in a blast): grown, it
+    /// throws its spore off the way it grows, give or take 20 degrees each
+    /// way, at 800 units a second.
+    inline void sporePlantHurt(LogicWorld &w, int index)
+    {
+        ActorWorld &a = *w.actors;
+        ActorState &plant = a.states[index];
+        if (!plant.active || plant.body == 0)
+            return;
+        detail::sporePlantSnatched(a, plant);
+        constexpr int kTwenty = 3641; // (20 degrees, in 65536ths of a turn)
+        const int tip = plant.aimPitch + static_cast<int>(detail::chance(a) % (2 * kTwenty + 1)) - kTwenty;
+        const int turn = plant.yaw + static_cast<int>(detail::chance(a) % (2 * kTwenty + 1)) - kTwenty;
+        fx sp, cp, sy, cy;
+        fxSinCos(static_cast<std::uint16_t>(tip), sp, cp);
+        fxSinCos(static_cast<std::uint16_t>(turn), sy, cy);
+        // (Its model's up: out of the floor, the wall, the ceiling.)
+        const fx way[3] = {-fxMulShort(sp, cy), -fxMulShort(sp, sy), cp};
+        fx from[3], velocity[3];
+        for (int k = 0; k < 3; ++k)
+        {
+            // (Begun out of its own box, which it never strikes.)
+            from[k] = plant.pos[k] + way[k] * 20;
+            velocity[k] = way[k] * 800;
+        }
+        projectileAdd(a, kShotSporePlant, from, velocity, 2000); // (the launcher's grenade's fuse)
+    }
+#endif
+
     /// What can be shot, and stays destroyed: the monsters, the turrets,
     /// the soldiers and the mines.
     inline bool fights(std::uint8_t kind)
@@ -3559,8 +3678,10 @@ namespace hldata
     {
         // (The man in the suit takes a shot, and shrugs it off; whatever a
         // map makes of a monster_generic dies of a few.)
+        // (A spore plant throws its spore.)
         return fights(kind) || isPerson(kind) || kind == static_cast<std::uint8_t>(ActorKind::Player) ||
-               kind == static_cast<std::uint8_t>(ActorKind::Gman) || kind == static_cast<std::uint8_t>(ActorKind::Generic);
+               kind == static_cast<std::uint8_t>(ActorKind::Gman) || kind == static_cast<std::uint8_t>(ActorKind::Generic) ||
+               isOpForIn(kind, kOpForPlants);
     }
 
     /// The lamp's line (CL_UpdateFlashlight's) is stopped by the monsters
@@ -3640,12 +3761,14 @@ namespace hldata
             turretBox(actor, mins, maxs);
             return;
         }
-        if (isMine(actor.kind))
+        if (isMine(actor.kind) || isOpForIn(actor.kind, kOpForPlants))
         {
+            // (A mine 16 across; a spore plant 32, the game's.)
+            const fx half = fxFromInt(isMine(actor.kind) ? 8 : 16);
             for (int i = 0; i < 3; ++i)
             {
-                mins[i] = actor.pos[i] - fxFromInt(8);
-                maxs[i] = actor.pos[i] + fxFromInt(8);
+                mins[i] = actor.pos[i] - half;
+                maxs[i] = actor.pos[i] + half;
             }
             return;
         }
@@ -4655,6 +4778,13 @@ namespace hldata
                     detail::mineTick(w, player, i, ms);
                     continue;
                 }
+#if HLDS_WITH(OPFOR)
+                if (isOpForIn(actor.kind, kOpForPlants))
+                {
+                    detail::sporePlantTick(w, player, i, ms);
+                    continue;
+                }
+#endif
                 // (Whoever a barnacle has hold of is where it has them.)
                 if (aiHeld(a, i) && !actorThinks(actor.kind))
                 {

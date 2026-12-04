@@ -336,7 +336,7 @@ namespace hldata::opfor
         {
             if (shot.kind == kShotShockBeam)
                 shock::tick(w, player, shot, ms);
-            else if (shot.kind == kShotSpore || shot.kind == kShotSporeThrown)
+            else if (shot.kind == kShotSpore || shot.kind == kShotSporeThrown || shot.kind == kShotSporePlant)
                 spore::tick(w, player, shot, ms);
             else if (shot.kind == kShotSporeRocket)
                 spore::rocketTick(w, player, shot, ms);

@@ -76,7 +76,7 @@ namespace hlds
                 "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper", "monster_shockroach",
                 "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
-                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher",
+                "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher", "ammo_spore",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
@@ -883,6 +883,13 @@ namespace hlds
                         info.firstSequence = true;
                     }
                 }
+            }
+            else if (cls == "ammo_spore")
+            {
+                // Opposing Force's spore plant: grows, is snatched, rests
+                // bare, grows again (HlMonsters.hpp's sporePlantTick).
+                info = {true, ActorKind::SporePlant, "models/spore_ammo.mdl", {"idle", "idle1", "spawndn", "snatchdn"},
+                        "spawndn"};
             }
             else if (cls == "monster_op4loader")
             {
@@ -4664,6 +4671,27 @@ namespace hlds
             actor.body = static_cast<std::uint8_t>(std::clamp(body, 0, 255));
             if (info.item == ItemKind::Tripmine)
                 actor.body = 3; // (the mine alone)
+            if (info.kind == ActorKind::SporePlant)
+            {
+                // Its pitch: the map's, "angle" -1 up and -2 down as the
+                // engine reads them (and then no yaw); turned a quarter more
+                // nose down, its pod points the way the map's pitch looks up
+                // (CSporeAmmo::Spawn). Its middle 16 over where it was put.
+                double pitch = angles[0];
+                if (entity.value("angles").empty())
+                {
+                    const long angle = std::lround(numberKey(entity, "angle"));
+                    if (angle == -1 || angle == -2)
+                    {
+                        pitch = angle == -1 ? -90.0 : 90.0;
+                        actor.yaw = 0;
+                    }
+                }
+                const long tilt = std::lround((pitch - 90.0) * 256.0 / 360.0);
+                actor.item = static_cast<std::uint32_t>(((tilt % 256) + 256) % 256);
+                actor.origin[2] += fxFromInt(16);
+                actor.body = 1;
+            }
             actor.kind = static_cast<std::uint8_t>(info.kind);
             actor.clip = info.startClip.empty() ? 0 : nameHash(info.startClip.c_str());
             actor.flags = info.solid ? kActorSolid : 0;
@@ -5712,6 +5740,12 @@ namespace hlds
                 use(CommonSound::ShockImpact, CommonSound::ShockImpact);
                 use(CommonSound::ShockFire, CommonSound::SporeImpact);
                 use(CommonSound::RoachBite, CommonSound::ShockDischarge);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::SporePlant))
+            {
+                // (Taken; and the spore it throws, shot.)
+                use(CommonSound::SporeAmmo, CommonSound::SporeAmmo);
+                use(CommonSound::SporeBounce, CommonSound::SporeImpact);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Cockroach))
                 use(CommonSound::RoachWalk, CommonSound::RoachDie);

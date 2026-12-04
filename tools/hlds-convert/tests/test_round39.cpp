@@ -2670,6 +2670,136 @@ namespace
               "... and it does not go on by itself while there is one in it");
     }
 
+    /// A spore plant (ammo_spore): a spore to the player who touches it,
+    /// once, then bare ten seconds and grown again; shot, it throws one off
+    /// the way it grows -- which strikes the player as a soldier's does.
+    /// of4a3's grow out of their floors, walls and ceilings.
+    void testOpForSporePlant(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its spore plants were not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.mins[1] = -256;
+        room.maxs[1] = 256;
+        room.maxs[2] = 192;
+        room.extraEntities = entity("\"classname\" \"ammo_spore\"\n\"angle\" \"-2\"\n\"origin\" \"0 100 0\"\n") +
+                             entity("\"classname\" \"ammo_spore\"\n\"angle\" \"90\"\n\"origin\" \"-200 -100 40\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the spore plants cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int floor = -1, wall = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            if (g.actors.states[i].kind != static_cast<std::uint8_t>(ActorKind::SporePlant))
+                continue;
+            (g.actors.states[i].pos[0] == 0 ? floor : wall) = i;
+        }
+        check(floor >= 0 && wall >= 0, "two spore plants");
+        if (floor < 0 || wall < 0)
+            return;
+        check(g.actors.states[floor].pos[2] == fxFromInt(16) && g.actors.states[floor].aimPitch == 0 &&
+                  g.actors.states[wall].aimPitch == -64 * 256 && g.actors.states[wall].yaw == 0x4000 &&
+                  g.actors.boxes[floor].active && g.actors.boxes[floor].mins[2] == 0 &&
+                  g.actors.boxes[floor].maxs[2] == fxFromInt(32),
+              "... one on the floor, up; one on a wall, out of it; each 32 across, solid");
+        check(g.view.commonSounds != nullptr &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::SporeAmmo)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::SporeImpact)].rate != 0,
+              "... its map keeps its sound, and its spore's");
+        g.player.origin[0] = fxFromInt(300);
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        auto tick = [&](int n)
+        {
+            for (int t = 0; t < n; ++t)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+                g.drain();
+            }
+        };
+        tick(3);
+        // Against it: one spore, heard; the pod gone.
+        g.player.origin[0] = 0;
+        g.player.origin[1] = fxFromInt(100 - 32);
+        tick(1);
+        check(ars.of[kOfSpores] == 1 && g.times(CommonSound::SporeAmmo) == 1 && g.actors.states[floor].body == 0,
+              "... touched, the floor's gives a spore, heard, and is bare");
+        tick(300);
+        check(ars.of[kOfSpores] == 1 && g.actors.states[floor].body == 0, "... bare ten seconds, it gives no more");
+        tick(30);
+        check(ars.of[kOfSpores] == 2 && g.times(CommonSound::SporeAmmo) == 2,
+              "... and grown again, a second (as the game's, once it begins to grow)");
+        // Full up: nothing taken.
+        g.player.origin[0] = fxFromInt(300);
+        tick(500);
+        ars.of[kOfSpores] = 20;
+        g.player.origin[0] = 0;
+        tick(2);
+        check(ars.of[kOfSpores] == 20 && g.actors.states[floor].body == 1, "... with twenty, the player takes none");
+        // Shot: its spore thrown up, at 800 give or take 20 degrees.
+        g.player.origin[0] = fxFromInt(300);
+        g.player.origin[1] = 0;
+        monsterHurt(g.logic, floor, 5, true);
+        const Projectile *thrown = nullptr;
+        for (const Projectile &shot : g.actors.shots)
+            thrown = shot.active && shot.kind == kShotSporePlant ? &shot : thrown;
+        check(thrown != nullptr && thrown->velocity[2] >= fxFromInt(751) && g.actors.states[floor].body == 0,
+              "... shot, it throws its spore up, and is bare");
+        int shots = 0;
+        monsterHurt(g.logic, floor, 5, true);
+        for (const Projectile &shot : g.actors.shots)
+            shots += shot.active && shot.kind == kShotSporePlant ? 1 : 0;
+        check(shots == 1, "... shot bare, nothing");
+        tick(120);
+        // The wall's, out of the wall at the player before it.
+        g.player.origin[0] = fxFromInt(-200);
+        g.player.origin[1] = fxFromInt(-40);
+        g.player.origin[2] = fxFromInt(56);
+        monsterHurt(g.logic, wall, 5, true);
+        thrown = nullptr;
+        for (const Projectile &shot : g.actors.shots)
+            thrown = shot.active && shot.kind == kShotSporePlant ? &shot : thrown;
+        check(thrown != nullptr && thrown->velocity[1] >= fxFromInt(751), "... the wall's throws its spore out of it");
+        tick(10);
+        check(g.player.health < 100 && g.times(CommonSound::SporeImpact) >= 2,
+              "... where it strikes the player, and bursts");
+        // of4a3's own: each against what it grows from.
+        auto real = map(gearbox.c_str(), "of4a3");
+        if (!real->ok)
+            return;
+        Game &r = *real;
+        int plants = 0, rooted = 0;
+        for (int i = 0; i < r.actors.count; ++i)
+        {
+            const ActorState &plant = r.actors.states[i];
+            if (plant.kind != static_cast<std::uint8_t>(ActorKind::SporePlant))
+                continue;
+            ++plants;
+            fx sp, cp, sy, cy;
+            fxSinCos(static_cast<std::uint16_t>(plant.aimPitch), sp, cp);
+            fxSinCos(plant.yaw, sy, cy);
+            const fx up[3] = {-fxMulShort(sp, cy), -fxMulShort(sp, sy), cp};
+            // (Within 48: under a ceiling, the game's 16 up takes its middle
+            // that much further from it.)
+            const fx to[3] = {plant.pos[0] - up[0] * 48, plant.pos[1] - up[1] * 48, plant.pos[2] - up[2] * 48};
+            const Trace t = tracePoint(*r.logic.world, plant.pos, to);
+            rooted += t.fraction < kFractionOne ? 1 : 0;
+        }
+        std::printf("test_round39: of4a3's spore plants: %d, %d against what they grow from\n", plants, rooted);
+        check(plants == 14 && rooted == plants, "of4a3: its fourteen spore plants each grow out of the world");
+    }
+
     /// The displacer's other fire: from Earth to the map's Xen target,
     /// where the world pulls at 0.6, a ball left behind that goes off; a
     /// trigger_xen_return takes them back to the Earth target nearest where
@@ -2925,6 +3055,7 @@ int main()
         testOpForDisplacer(valve);
         testOpForXen(valve);
         testOpForSporeLauncher(valve);
+        testOpForSporePlant(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

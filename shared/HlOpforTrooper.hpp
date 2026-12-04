@@ -42,10 +42,14 @@ namespace hldata::opfor::spore
     }
 
     /// Whose it is, to those it hurts: the player's (the launcher's), or no
-    /// one's (a soldier's).
+    /// one's (a soldier's, a spore plant's) -- which may strike the player.
+    inline bool noOnes(const Projectile &shot)
+    {
+        return shot.kind == kShotSpore || shot.kind == kShotSporePlant;
+    }
     inline std::int16_t by(const Projectile &shot)
     {
-        return shot.kind == kShotSpore ? kAiNone : kAiPlayer;
+        return noOnes(shot) ? kAiNone : kAiPlayer;
     }
 
     /// It bursts: heard, a green splash and glow, and its blast.
@@ -88,7 +92,7 @@ namespace hldata::opfor::spore
                 struck = i;
             }
         }
-        if (player.health > 0 && shot.kind == kShotSpore)
+        if (player.health > 0 && noOnes(shot))
         {
             const fx tall = player.ducked ? kCrouchedFeet : kStandingFeet;
             const fx lo[3] = {player.origin[0] - fxFromInt(16), player.origin[1] - fxFromInt(16), player.origin[2] - tall};
@@ -163,9 +167,9 @@ namespace hldata::opfor::spore
             burst(w, player, shot);
             return;
         }
-        // (The soldier's at half the world's pull; the launcher's at all of
-        // it.)
-        const bool thrown = shot.kind == kShotSporeThrown;
+        // (The soldier's at half the world's pull; the launcher's and a
+        // spore plant's at all of it.)
+        const bool thrown = shot.kind != kShotSpore;
         shot.velocity[2] -= fxTimesMs(thrown ? gravityOf(player) : gravityOf(player) / 2, ms);
         fx to[3];
         for (int k = 0; k < 3; ++k)

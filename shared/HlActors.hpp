@@ -291,6 +291,9 @@ namespace hldata
     /// a kShotSpore's.
     inline constexpr std::uint8_t kShotSporeRocket = 26;
     inline constexpr std::uint8_t kShotSporeThrown = 27;
+    /// ... and the one a spore plant throws when it is shot: the launcher's
+    /// grenade, but no one's -- it may strike the player.
+    inline constexpr std::uint8_t kShotSporePlant = 28;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.
@@ -876,6 +879,14 @@ namespace hldata
             roll = actor.wantYaw;
             return true;
         }
+        if (isOpForIn(actor.kind, kOpForPlants))
+        {
+            // (On a wall, or under a ceiling: its spawn's 90 degrees off the
+            // map's pitch.)
+            pitch = actor.aimPitch;
+            roll = 0;
+            return true;
+        }
         return false;
     }
 
@@ -1020,6 +1031,19 @@ namespace hldata
         // A person's width and height; a prop's from its model, within
         // reason (a forklift is not a pillar 16 units wide, nor a wall).
         fx half = fxFromInt(16), height = fxFromInt(72);
+#if HLDS_WITH(OPFOR)
+        // (A spore plant's is the game's 32 each way about where it is,
+        // whichever way it grows.)
+        if (isOpForIn(actor.kind, kOpForPlants))
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                box.mins[i] = actor.pos[i] - half;
+                box.maxs[i] = actor.pos[i] + half;
+            }
+            return;
+        }
+#endif
         const ModelView *model = actorModel(a, actor);
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Xen))
         {
@@ -1121,7 +1145,7 @@ namespace hldata
         case ActorKind::Boid:
             return true;
         default:
-            return isTurret(kind);
+            return isTurret(kind) || isOpForIn(kind, kOpForPlants);
         }
     }
 
@@ -1234,7 +1258,8 @@ namespace hldata
                              (actorThinks(record.kind) && !flies)
                          ? static_cast<std::uint8_t>(record.item)
                          : std::uint8_t(0);
-        if (record.kind == static_cast<std::uint8_t>(ActorKind::Tripmine))
+        // (... and a spore plant how it is tipped, the same way.)
+        if (record.kind == static_cast<std::uint8_t>(ActorKind::Tripmine) || isOpForIn(record.kind, kOpForPlants))
         {
             // Which way it points (as a turret's gun: up is positive).
             actor.aimYaw = record.yaw;
