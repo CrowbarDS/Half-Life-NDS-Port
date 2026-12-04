@@ -20,6 +20,9 @@
 
 #include "TestBspBuilder.hpp"
 #include "TestGame.hpp"
+#include "hlds/SpriteCook.hpp"
+#include "hlds/TextureCook.hpp"
+#include "hlds/UiCook.hpp"
 
 using namespace hlds;
 using namespace hldata;
@@ -3633,6 +3636,52 @@ namespace
               "... empty, it reloads by itself: the next shot 4.1 s on, the bolt worked when the trigger is let go");
     }
 
+    /// The sniper rifle's sight up (ofch2.spr, the "zoom" crosshair of its
+    /// script): its quarter at the size it is shown, no line of it lost --
+    /// every pixel of a line is under a texel that is one -- in its own
+    /// colour, packed as a two-bit texture the console reads.
+    void testOpForScope(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        SprFile spr;
+        std::string error;
+        if (!spr.load(gearbox + "/sprites/ofch2.spr", error) || spr.frames.empty())
+        {
+            std::printf("test_round39: no gearbox beside the game, its sniper rifle's sight was not made\n");
+            return;
+        }
+        const RgbaImage sheet = spriteFrameImage(spr, 0, false);
+        std::vector<std::uint8_t> texels, palette;
+        const bool made = scopeQuarter(sheet, 0, 0, 256, texels, palette);
+        auto set = [&](int x, int y)
+        { return ((texels[static_cast<std::size_t>(y * kScopeSize + x) / 4] >> ((x % 4) * 2)) & 3) == 1; };
+        int lines = 0, lost = 0, stray = 0;
+        for (int y = 0; made && y < 128; ++y)
+        {
+            for (int x = 0; x < 128; ++x)
+            {
+                if (sheet.at(x, y)[3] < 128)
+                    continue;
+                ++lines;
+                lost += !set(x * kScopeQuarter / 128, y * kScopeQuarter / 128);
+            }
+        }
+        for (int y = 0; made && y < kScopeSize; ++y)
+            for (int x = 0; x < kScopeSize; ++x)
+                stray += (x >= kScopeQuarter || y >= kScopeQuarter) && set(x, y);
+        CookedTexture scope;
+        scope.width = scope.height = kScopeSize;
+        scope.texels = texels;
+        scope.palette = palette;
+        const std::vector<std::uint8_t> packed = packTexture(scope, kTexturePal4, 1);
+        TextureHeader header;
+        std::memcpy(&header, packed.data(), sizeof(header));
+        check(made && lines > 500 && lost == 0 && stray == 0 && palette.size() == 8 && palette[2] == 0 &&
+                  palette[3] == 0 && textureHeaderValid(header, static_cast<std::uint32_t>(packed.size())) &&
+                  header.flags == kTexturePal4 && header.texelBytes == 128 * 128 / 4,
+              "the sniper rifle's sight: its quarter at its shown size, every line kept, black, a two-bit texture");
+    }
+
     /// A soldier of the player's side who comes down a rope when told
     /// (monster_grunt_ally_repel): kept, not there until then; told, he
     /// comes down -- with Opposing Force's family alone to give him his
@@ -3975,6 +4024,7 @@ int main()
         testOpForTankAllies(valve);
         testOpForM249(valve);
         testOpForSniper(valve);
+        testOpForScope(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

@@ -715,6 +715,11 @@ namespace
             hlrt::game.held.active = false;
         hlrt::worldDraw.draw();
         hlrt::game.held.active = held;
+#if HLDS_WITH(OPFOR)
+        // The sniper rifle's sight, up: over all that, in place of the
+        // crosshair.
+        hlrt::hudDraw.drawScope();
+#endif
         // A fade's colour, over all of it.
         hlrt::screenFade.drawQuad();
         // (Nor the display: the map, and the scores below it.)

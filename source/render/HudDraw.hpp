@@ -123,6 +123,12 @@ namespace hlrt
         /// The marks' sheet (an NEA_Material: HlUi.hpp, kDecalSheetTexture),
         /// or null for a map that has not got one.
         void *decalMaterial() const { return decalMaterial_; }
+#if HLDS_WITH(OPFOR)
+        /// The sniper rifle's sight, while it is up (HlUi.hpp: kScopeFile):
+        /// over the picture, in its middle, in place of the crosshair. In the
+        /// 3D pass, after the world.
+        void drawScope();
+#endif
         /// Where picture `picture` is in it, and its colour; null if it has
         /// not got that one.
         const hldata::DecalCell *decalCell(std::uint8_t picture) const
@@ -167,6 +173,12 @@ namespace hlrt
         bool train_ = false; ///< the pictures of a driven train's speed are read (kHudTrainFile)
         void *decalMaterial_ = nullptr;
         void *decalPalette_ = nullptr;
+#if HLDS_WITH(OPFOR)
+        void *scopeMaterial_ = nullptr; ///< its sight's picture (kScopeFile), in Bank D with the marks
+        void *scopePalette_ = nullptr;
+        /// The sight is shown this frame: the crosshair is not.
+        bool scopeShown() const;
+#endif
         /// The sheet's cells, and by picture which (0xFF: none).
         static constexpr int kDecalCellsMost = hldata::kDecalSheetMostCells;
         hldata::DecalCell decalCells_[kDecalCellsMost] = {};

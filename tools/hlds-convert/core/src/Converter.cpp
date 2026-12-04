@@ -2594,6 +2594,35 @@ namespace hlds
                 result.warnings.push_back("the weapons' pictures were not made" +
                                           (why.empty() ? std::string() : ": " + why));
         }
+        if (options_.game == hldata::kGameOpFor)
+        {
+            // The sniper rifle's sight up: its script's "zoom" crosshair
+            // (sprites/ofch2.spr), a quarter of it as big as it is shown.
+            std::vector<std::uint8_t> text;
+            std::string ignored;
+            const fs::path script = findGameFile(options_, kWeaponScripts[hldata::kWeaponSniper]);
+            const HudPiece *piece = nullptr;
+            std::vector<HudPiece> pieces;
+            if (!script.empty() && readFile(script, text, ignored))
+            {
+                pieces = parseHudScript(std::string(text.begin(), text.end()));
+                piece = hudPiece(pieces, "zoom", 320);
+            }
+            SprFile spr;
+            const fs::path file = piece != nullptr ? findGameFile(options_, "sprites/" + piece->sprite + ".spr") : fs::path();
+            CookedTexture scope;
+            scope.width = scope.height = hldata::kScopeSize;
+            if (!file.empty() && spr.load(file, why) && !spr.frames.empty() && piece->w == piece->h &&
+                scopeQuarter(spriteFrameImage(spr, 0, false), piece->x, piece->y, piece->w, scope.texels, scope.palette))
+            {
+                const std::uint32_t hash = hldata::crc32(scope.texels.data(), static_cast<std::uint32_t>(scope.texels.size()));
+                if (!put(ui / hldata::kScopeFile, packTexture(scope, hldata::kTexturePal4, hash)))
+                    result.warnings.push_back("the sniper rifle's sight was not made: " + why);
+            }
+            else
+                result.warnings.push_back("the sniper rifle's sight was not made" +
+                                          (why.empty() ? std::string() : ": " + why));
+        }
         // (The marks shots and blood leave: each map's own sheet, with it.)
         {
             // The game's title, for the first map: the pieces its

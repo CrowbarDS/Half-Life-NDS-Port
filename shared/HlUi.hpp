@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include "HlGameBuild.hpp"
 
 namespace hldata
 {
@@ -227,6 +228,17 @@ namespace hldata
     inline constexpr int kHudTrainWidth = 256;
     inline constexpr int kHudTrainHeight = 32;
     inline constexpr int kHudTrainSide = 29;
+#if HLDS_WITH(OPFOR)
+    // The sniper rifle's sight, its sight up (the game's "zoom" crosshair,
+    // sprites/ofch2.spr: 256 square at the 320 display's size, a circle and
+    // a cross): its top left quarter, made as big as it is on the screen --
+    // kScopeQuarter pixels, the 256 at 4/5, as the 320 display is shown in
+    // 256 -- and drawn four times about the middle, turned over each way.
+    // (Two bits a texel: kTexturePal4.)
+    inline constexpr const char *kScopeFile = "ui/scope.128x128.htx";
+    inline constexpr int kScopeSize = 128;
+    inline constexpr int kScopeQuarter = 102;
+#endif
     inline constexpr UiRect hudTrain(int n)
     {
         return UiRect{static_cast<std::uint8_t>(kHudTrainSide * n), 0, kHudTrainSide, kHudTrainSide};

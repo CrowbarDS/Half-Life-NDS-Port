@@ -26,6 +26,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include "HlGameBuild.hpp"
 
 namespace hldata
 {
@@ -69,6 +70,9 @@ namespace hldata
     /// a soft glow or puff wants, whose colours are few and whose edge is all
     /// alpha (the converter takes whichever of the two is nearer the picture).
     inline constexpr std::uint32_t kTextureA5I3 = 1u << 13;
+    /// Four colours, two bits a texel, colour 0 see-through: the sniper
+    /// rifle's sight (Opposing Force's: HlUi.hpp, kScopeFile).
+    inline constexpr std::uint32_t kTexturePal4 = 1u << 14;
     enum class Material : std::uint8_t
     {
         Concrete, ///< and whatever the game's list does not name
@@ -158,6 +162,11 @@ namespace hldata
         const std::uint32_t texels = static_cast<std::uint32_t>(h.width) * h.height;
         const bool a3i5 = (h.flags & kTextureA3I5) != 0;
         const bool pal256 = (h.flags & kTexturePal256) != 0;
+#if HLDS_WITH(OPFOR)
+        if (h.flags & kTexturePal4)
+            return h.texelBytes == texels / 4 && h.indexBytes == 0 && h.paletteColours == 4 && h.paletteBytes == 8 &&
+                   fileSize == sizeof(TextureHeader) + h.texelBytes + h.paletteBytes;
+#endif
         const bool pieces = pal256 ? (h.texelBytes == texels && h.indexBytes == 0 && h.paletteColours == 256)
                             : a3i5 ? (h.texelBytes == texels && h.indexBytes == 0 &&
                                       h.paletteColours <= kA3I5Colours)

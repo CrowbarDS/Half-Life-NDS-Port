@@ -310,7 +310,12 @@ namespace hlrt
             std::free(data);
             // (One that is not 4x4, in Bank D: where it is read again from,
             // after the bank has held a picture -- BankD.)
-            if (ok && !ramBacked && (header.flags & (hldata::kTexturePal256 | hldata::kTextureA3I5)))
+#if HLDS_WITH(OPFOR)
+            constexpr std::uint32_t kNotFourByFour = hldata::kTexturePal256 | hldata::kTextureA3I5 | hldata::kTexturePal4;
+#else
+            constexpr std::uint32_t kNotFourByFour = hldata::kTexturePal256 | hldata::kTextureA3I5;
+#endif
+            if (ok && !ramBacked && (header.flags & kNotFourByFour))
                 bankD.noteFile(outMaterial, member, sizeof(header), header.texelBytes);
             return ok;
         }
@@ -381,6 +386,15 @@ namespace hlrt
                 remapReady_ = true;
             }
         }
+#if HLDS_WITH(OPFOR)
+        else if (ok && (header.flags & hldata::kTexturePal4))
+        {
+            // (Two bits a texel, colour 0 nothing: the sniper rifle's sight.)
+            ok = NEA_MaterialTexLoad(material, NEA_PAL4, header.width, header.height,
+                                     static_cast<NEA_TextureFlags>(flags | NEA_TEXTURE_COLOR0_TRANSPARENT), data) == 1 &&
+                 NEA_PaletteLoad(palette, paletteData, 4, NEA_PAL4) == 1;
+        }
+#endif
         else if (ok && a3i5)
         {
             // (A5I3 is laid out alike: a byte a texel, then the palette.)

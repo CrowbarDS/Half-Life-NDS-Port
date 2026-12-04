@@ -304,6 +304,48 @@ namespace hlds
         return atlas;
     }
 
+    bool scopeQuarter(const RgbaImage &sheet, int x, int y, int side, std::vector<std::uint8_t> &texels,
+                      std::vector<std::uint8_t> &palette)
+    {
+        constexpr int kSize = hldata::kScopeSize, kQuarter = hldata::kScopeQuarter;
+        const int half = side / 2;
+        if (half < 1 || x < 0 || y < 0 || x + side > sheet.width || y + side > sheet.height)
+            return false;
+        texels.assign(kSize * kSize / 4, 0);
+        palette.assign(8, 0);
+        std::uint64_t r = 0, g = 0, b = 0, lines = 0;
+        for (int ty = 0; ty < kQuarter; ++ty)
+        {
+            // (What of the sheet falls in this texel, at its new size.)
+            const int y0 = ty * half / kQuarter, y1 = ((ty + 1) * half + kQuarter - 1) / kQuarter;
+            for (int tx = 0; tx < kQuarter; ++tx)
+            {
+                const int x0 = tx * half / kQuarter, x1 = ((tx + 1) * half + kQuarter - 1) / kQuarter;
+                bool line = false;
+                for (int sy = y0; sy < y1; ++sy)
+                {
+                    for (int sx = x0; sx < x1; ++sx)
+                    {
+                        const std::uint8_t *p = sheet.at(x + sx, y + sy);
+                        if (p[3] < 128)
+                            continue;
+                        line = true;
+                        r += p[0], g += p[1], b += p[2], ++lines;
+                    }
+                }
+                if (line)
+                    texels[static_cast<std::size_t>(ty * kSize + tx) / 4] |=
+                        static_cast<std::uint8_t>(1u << ((tx % 4) * 2));
+            }
+        }
+        if (lines == 0)
+            return false;
+        const auto colour = static_cast<std::uint16_t>((r / lines >> 3) | (g / lines >> 3) << 5 | (b / lines >> 3) << 10);
+        palette[2] = static_cast<std::uint8_t>(colour & 0xFF);
+        palette[3] = static_cast<std::uint8_t>(colour >> 8);
+        return true;
+    }
+
     RgbaImage hudTrainPictures(const SprFile &train)
     {
         RgbaImage atlas;

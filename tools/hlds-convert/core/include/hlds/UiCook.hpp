@@ -64,6 +64,15 @@ namespace hlds
     /// kHudTrainFile), from sprites/640_train.spr.
     RgbaImage hudTrainPictures(const SprFile &train);
 
+    /// The sniper rifle's sight (HlUi.hpp: kScopeFile): the top left quarter
+    /// of the `side` square at (x, y) of `sheet` -- the "zoom" crosshair's --
+    /// made kScopeQuarter square, a texel there set where any of the lines
+    /// under it is, so that no thin line is lost; in a kScopeSize square of
+    /// two bits a texel (colour 1 the lines', in their colour; 0 nothing).
+    /// False if the square is not in the sheet or has no lines.
+    bool scopeQuarter(const RgbaImage &sheet, int x, int y, int side, std::vector<std::uint8_t> &texels,
+                      std::vector<std::uint8_t> &palette);
+
     /// The weapons' pictures for the touch screen's slots (HlUi.hpp:
     /// IconsHeader and what follows), from the game's 320-wide set
     /// (sprites/320hud1.spr): what each picture fills of its box, fitted

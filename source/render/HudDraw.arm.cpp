@@ -589,6 +589,26 @@ namespace hlrt
             NEA_PaletteDelete(static_cast<NEA_Palette *>(decalPalette_));
         decalMaterial_ = decalPalette_ = nullptr;
         std::memset(decalCellOf_, 0xFF, sizeof(decalCellOf_));
+#if HLDS_WITH(OPFOR)
+        // (The sniper rifle's sight, with them in Bank D: read again with
+        // each map, as they are.)
+        if (scopeMaterial_ != nullptr)
+            NEA_MaterialDelete(static_cast<NEA_Material *>(scopeMaterial_));
+        if (scopePalette_ != nullptr)
+            NEA_PaletteDelete(static_cast<NEA_Palette *>(scopePalette_));
+        scopeMaterial_ = scopePalette_ = nullptr;
+        if (global.hasData)
+        {
+            NEA_Material *material = nullptr;
+            NEA_Palette *palette = nullptr;
+            if (TextureCache::loadFile(global.commonPath(kScopeFile).c_str(), false, kScopeSize, kScopeSize, 0,
+                                       material, palette))
+            {
+                scopeMaterial_ = material;
+                scopePalette_ = palette;
+            }
+        }
+#endif
         if (!global.hasData)
             return;
         // Its cells first: which pictures, where, how high the sheet is.
@@ -698,10 +718,77 @@ namespace hlrt
     {
         // (NEA has let go of them itself, with everything else.)
         decalMaterial_ = decalPalette_ = nullptr;
+#if HLDS_WITH(OPFOR)
+        scopeMaterial_ = scopePalette_ = nullptr;
+#endif
         loadingMaterial_ = loadingPalette_ = nullptr;
         loadingShown = nullptr;
         hurts = HudHurts();
     }
+
+#if HLDS_WITH(OPFOR)
+    bool HudDraw::scopeShown() const
+    {
+        return scopeMaterial_ != nullptr && camera.zoomed && player.state.inv.current == kWeaponSniper &&
+               game.crosshair && game.logic.camera < 0;
+    }
+
+    void HudDraw::drawScope()
+    {
+        if (!scopeShown())
+            return;
+        // The quarter four times about the middle, each turned over the
+        // ways it is from there: its outer corner is the texture's top
+        // left, the middle its kScopeQuarter.
+        // Through a projection of its own, pixels straight to the screen:
+        // through the camera's, at a sight's narrow angle, a pixel this near
+        // is a twentieth of a unit, and its corners land pixels off.
+        // Its depth is kW: nearer than the near plane (128, four units), so
+        // in front of any wall; further than a fade's quad (ScreenFade), so
+        // under that. A vertex's unit is a 256th of a pixel, as 15 and 20
+        // make it 120 / 128 and 120 / 96 of one in the clip's.
+        constexpr int kW = 120;
+        m4x4 flat = {};
+        flat.m[0] = 15;
+        flat.m[5] = 20;
+        flat.m[15] = kW;
+        glMatrixMode(GL_PROJECTION);
+        glPushMatrix();
+        glLoadMatrix4x4(&flat);
+        MATRIX_CONTROL = GL_MODELVIEW;
+        MATRIX_IDENTITY = 0;
+        NEA_MaterialUse(static_cast<NEA_Material *>(scopeMaterial_));
+        NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE, static_cast<NEA_OtherFormatEnum>(0));
+        GFX_COLOR = 0x7FFF;
+        auto at = [](int dx, int dy, int s, int t)
+        {
+            GFX_TEX_COORD = TEXTURE_PACK(s << 4, t << 4);
+            GFX_VERTEX16 = (static_cast<std::uint32_t>(-dy * 256) << 16) | (static_cast<std::uint32_t>(dx * 256) & 0xFFFF);
+            GFX_VERTEX16 = 0;
+        };
+        constexpr int q = kScopeQuarter;
+        static_assert(q * 256 <= 32767, "a vertex's 16 bits");
+        GFX_BEGIN = GL_QUADS;
+        for (int hy = -1; hy <= 1; hy += 2)
+        {
+            for (int hx = -1; hx <= 1; hx += 2)
+            {
+                // (A pixel takes the texel at its left and top edge, not its
+                // middle: right of the middle and below it, the first pixel
+                // would take the one past the middle. Those end a texel short
+                // there, and the two sides show the same.)
+                const int ms = hx > 0 ? q - 1 : q, mt = hy > 0 ? q - 1 : q;
+                at(hx * q, hy * q, 0, 0);
+                at(hx * q, 0, 0, mt);
+                at(0, 0, ms, mt);
+                at(0, hy * q, ms, 0);
+            }
+        }
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix(1);
+        glMatrixMode(GL_MODELVIEW);
+    }
+#endif
 
     void HudDraw::setStatus(bool suit, int health, int armor, int weapon, int clip, int spare, int extra)
     {
@@ -948,7 +1035,11 @@ namespace hlrt
         }
         // The crosshair, for what is aimed (unless the COMMAND line's
         // crosshair 0 took it away).
+#if HLDS_WITH(OPFOR)
+        if ((gun || tankManned(game.logic) >= 0) && game.crosshair && !scopeShown())
+#else
         if ((gun || tankManned(game.logic) >= 0) && game.crosshair)
+#endif
         {
             int dx, dy;
             crosshairShift(dx, dy);
@@ -1150,7 +1241,11 @@ namespace hlrt
         }
         // The crosshair, for what is aimed (unless the COMMAND line's
         // crosshair 0 took it away).
+#if HLDS_WITH(OPFOR)
+        if ((gun || tankManned(game.logic) >= 0) && game.crosshair && !scopeShown())
+#else
         if ((gun || tankManned(game.logic) >= 0) && game.crosshair)
+#endif
         {
             int dx, dy;
             crosshairShift(dx, dy);
