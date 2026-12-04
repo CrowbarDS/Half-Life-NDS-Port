@@ -5269,6 +5269,13 @@ namespace hldata
             reached[i] = eye[i] + static_cast<fx>((static_cast<std::int64_t>(end[i] - eye[i]) * nearest) >> kFractionShift);
     }
 
+#if HLDS_WITH(OPFOR)
+    /// fireLine's `from` for a shot that is nobody's: a gun on a mount's
+    /// that goes for the player's allies (kTankAllies), which would turn
+    /// them on the player if it were taken for his.
+    inline constexpr int kFireNobody = -3;
+#endif
+
     /// What a shot along `dir` (Q12, unit) from `eye` lands on within
     /// `range` units, and hurts: a monster, or something that breaks. True
     /// if it hurt anything. `pellet`: one of a shotgun's (bulletImpact).
@@ -5319,6 +5326,12 @@ namespace hldata
             reached[i] = eye[i] + static_cast<fx>((static_cast<std::int64_t>(end[i] - eye[i]) * nearest) >> kFractionShift);
         if (struck >= 0)
         {
+            // (Whose shot it was, to what it hurt.)
+#if HLDS_WITH(OPFOR)
+            const std::int16_t by = from >= 0 ? static_cast<std::int16_t>(from) : from == kFireNobody ? kAiNone : kAiPlayer;
+#else
+            const std::int16_t by = from >= 0 ? static_cast<std::int16_t>(from) : kAiPlayer;
+#endif
             // Where it landed, what bleeds bleeds (people red, the aliens
             // yellow) -- and on the wall or the floor behind it, if there
             // is one near: more of it for the blow that kills.
@@ -5332,9 +5345,7 @@ namespace hldata
                 if (bullet && w.heard != nullptr)
                     w.heard->add(CommonSound::BulletFlesh, at, 127, 1000); // (attn 1)
                 const int group = bullet ? struckGroup : hitGroup(*a, a->states[struck], eye, end);
-                monsterHurt(w, struck, damage, bullet, group, kDmgUnset,
-                            from >= 0 ? static_cast<std::int16_t>(from) : kAiPlayer,
-                            from >= 0 ? a->states[from].pos : nullptr);
+                monsterHurt(w, struck, damage, bullet, group, kDmgUnset, by, from >= 0 ? a->states[from].pos : nullptr);
                 const bool killed = a->states[struck].ai >= kAiDying || !a->states[struck].active;
                 if (met != nullptr)
                     *met = killed ? kMetKilled : kMetFlesh;
@@ -5343,8 +5354,7 @@ namespace hldata
                 return true;
             }
             monsterHurt(w, struck, damage, bullet, bullet ? struckGroup : hitGroup(*a, a->states[struck], eye, end), kDmgUnset,
-                        from >= 0 ? static_cast<std::int16_t>(from) : kAiPlayer,
-                        from >= 0 ? a->states[from].pos : nullptr);
+                        by, from >= 0 ? a->states[from].pos : nullptr);
             if (met != nullptr)
                 *met = kMetThing;
             return true;
@@ -5496,6 +5506,21 @@ namespace hldata
             }
         }
 
+#if HLDS_WITH(OPFOR)
+        /// Who a tank that goes for the player's allies (kTankAllies) has
+        /// in its sights, as its state keeps it (`hurt`: 0 nobody yet, 1 the
+        /// player, 2 on an actor's index): kAiNone, kAiPlayer or the index.
+        inline std::int16_t tankFoeId(const LogicState &state)
+        {
+            return state.hurt == 1 ? kAiPlayer : state.hurt >= 2 ? static_cast<std::int16_t>(state.hurt - 2) : kAiNone;
+        }
+        /// Its TrackTarget and FindTarget (HlAiCore.hpp): false if it has
+        /// nobody to aim at, or they are out of its reach; else `seen` says
+        /// whether it sees them now -- and its `travel` is then where they
+        /// are.
+        inline bool tankFoe(LogicWorld &w, PlayerState &player, int index, const fx *barrel, bool &seen);
+#endif
+
         /// TankTrace's spread: the game's cones (none, then 0.025, 0.05,
         /// 0.1 and 0.25), two throws added either way. A throw is -1024 to
         /// 1024 for -0.5 to 0.5, so the two together reach the cone itself.
@@ -5601,8 +5626,14 @@ namespace hldata
                 return;
             }
             // Short of the player: whatever is in the way, or the wall.
+#if HLDS_WITH(OPFOR)
+            // (One that goes for the player's allies shoots for nobody.)
+            const int from = (record.maxs[0] & kTankAllies) != 0 && !manned ? kFireNobody : -1;
+#else
+            const int from = -1;
+#endif
             if (damage > 0)
-                fireLine(w, player, barrel, dir, range + 8, damage, variant == kTankGun);
+                fireLine(w, player, barrel, dir, range + 8, damage, variant == kTankGun, true, nullptr, from);
         }
 
         /// Fire: the rounds its rate has gathered since it began, each the
@@ -5723,6 +5754,28 @@ namespace hldata
                 wantYaw = static_cast<std::uint16_t>(state.travel[0]);
                 wantPitch = static_cast<std::int16_t>(state.travel[1]);
             }
+#if HLDS_WITH(OPFOR)
+            else if (record.maxs[0] & kTankAllies)
+            {
+                // Its own target, the player or one of his allies (where it
+                // last saw them in `travel`).
+                bool seen = false;
+                if (!tankFoe(w, player, index, barrel, seen))
+                {
+                    rotSound(false);
+                    return;
+                }
+                updateTime = seen;
+                const fx d[3] = {state.travel[0] - state.base[0], state.travel[1] - state.base[1],
+                                 state.travel[2] - state.base[2]};
+                const fx flat[3] = {d[0], d[1], 0};
+                distance = fxLength(d);
+                wantYaw = fxAtan2Turns(d[1], d[0]);
+                int pitchUp = static_cast<std::int16_t>(fxAtan2Turns(d[2], fxLength(flat)));
+                tankBarrelAdjust(record, distance, wantYaw, pitchUp);
+                wantPitch = -pitchUp;
+            }
+#endif
             else
             {
                 if (player.health <= 0 || unseen(player))
@@ -5809,8 +5862,14 @@ namespace hldata
                 const fx to[3] = {barrel[0] + fxMul(forward[0], reach), barrel[1] + fxMul(forward[1], reach),
                                   barrel[2] + fxMul(forward[2], reach)};
                 const fx tall = player.ducked ? kCrouchedFeet : kStandingFeet;
-                const fx lo[3] = {player.origin[0] - fxFromInt(16), player.origin[1] - fxFromInt(16), player.origin[2] - tall};
-                const fx hi[3] = {player.origin[0] + fxFromInt(16), player.origin[1] + fxFromInt(16), player.origin[2] + tall};
+                fx lo[3] = {player.origin[0] - fxFromInt(16), player.origin[1] - fxFromInt(16), player.origin[2] - tall};
+                fx hi[3] = {player.origin[0] + fxFromInt(16), player.origin[1] + fxFromInt(16), player.origin[2] + tall};
+#if HLDS_WITH(OPFOR)
+                // (Or whichever of his allies it has in its sights.)
+                const std::int16_t foe = (record.maxs[0] & kTankAllies) ? tankFoeId(state) : kAiPlayer;
+                if (foe >= 0)
+                    targetBox(w.actors->states[foe], lo, hi);
+#endif
                 std::int64_t enter;
                 const Shot wall = traceShot(*w.world, barrel, to);
                 fire = lineEntersBox(barrel, to, lo, hi, enter) && enter <= wall.fraction;

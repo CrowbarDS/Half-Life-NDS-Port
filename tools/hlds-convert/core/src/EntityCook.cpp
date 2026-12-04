@@ -1231,6 +1231,31 @@ namespace hlds
 
     int standInEntities(std::vector<Entity> &entities)
     {
+        // Opposing Force's guns on mounts are Half-Life's under other names
+        // (the Unified SDK merges them so): renamed in every map, and not
+        // counted.
+        static const char *const kSameAs[][2] = {
+            {"func_tank_of", "func_tank"},
+            {"func_tanklaser_of", "func_tanklaser"},
+            {"func_tankrocket_of", "func_tankrocket"},
+            {"func_tankmortar_of", "func_tankmortar"},
+            {"func_tankcontrols_of", "func_tankcontrols"},
+        };
+        for (Entity &entity : entities)
+        {
+            const std::string cls = lowered(entity.className());
+            for (const auto &pair : kSameAs)
+            {
+                if (cls != pair[0])
+                    continue;
+                for (auto &keyValue : entity.pairs)
+                {
+                    if (keyValue.first == "classname")
+                        keyValue.second = pair[1];
+                }
+                break;
+            }
+        }
         if (!isMultiplayerMap(entities))
             return 0;
         // What stands in for what. As near in kind as the port's six
@@ -2646,7 +2671,8 @@ namespace hlds
                 record.mins[0] = static_cast<std::int16_t>(std::clamp(numberKey(entity, "minRange"), 0.0, 32767.0));
                 record.mins[1] = static_cast<std::int16_t>(std::clamp(numberKey(entity, "maxRange"), 0.0, 32767.0));
                 record.mins[2] = static_cast<std::int16_t>(std::clamp(numberKey(entity, "iMagnitude"), 0.0, 32767.0));
-                record.maxs[0] = static_cast<std::int16_t>(spawnflags & 0x7FFF);
+                record.maxs[0] = static_cast<std::int16_t>((spawnflags & 0x3FFF) |
+                                                           (numberKey(entity, "enemytype") != 0 ? kTankAllies : 0));
                 record.damage = static_cast<std::uint16_t>(std::clamp(numberKey(entity, "bullet_damage"), 0.0, 65535.0));
                 record.netName = nameId(entity.value("laserentity"));
                 if (spawnflags & kTankActive)

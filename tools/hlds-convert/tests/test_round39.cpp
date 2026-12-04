@@ -3415,6 +3415,82 @@ namespace
     // the player stands on, it rises to them, swipes or blasts its beam at
     // them, is hurt only in the eye, is held down by the steam, dies only
     // when told, and sinks away; its gib shooter throws a piece of it.
+    void testOpForTankAllies(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its func_tank_of was not cooked\n");
+            return;
+        }
+        // of5a1's sniper's gun, as Opposing Force has it (func_tank_of,
+        // "enemytype" 2): the nearest of the player and his allies.
+        BoxRoom room;
+        room.mins[0] = room.mins[1] = -1024;
+        room.maxs[0] = room.maxs[1] = 1024;
+        room.maxs[2] = 512;
+        BrushBox gun;
+        gun.mins[0] = -8, gun.mins[1] = -8, gun.mins[2] = 56;
+        gun.maxs[0] = 8, gun.maxs[1] = 8, gun.maxs[2] = 72;
+        gun.className = "func_tank_of";
+        gun.keys = "\"targetname\" \"sniper_gun\"\n\"origin\" \"0 0 64\"\n\"spawnflags\" \"1\"\n"
+                   "\"enemytype\" \"2\"\n\"bullet\" \"3\"\n\"bullet_damage\" \"40\"\n\"firerate\" \"1\"\n"
+                   "\"firespread\" \"0\"\n\"persistence\" \"1\"\n\"barrel\" \"32\"\n\"yawrate\" \"900\"\n"
+                   "\"pitchrate\" \"900\"\n\"yawrange\" \"180\"\n\"pitchrange\" \"45\"\n"
+                   "\"yawtolerance\" \"5\"\n\"pitchtolerance\" \"5\"\n";
+        room.brushes.push_back(gun);
+        room.extraEntities = entity("\"classname\" \"monster_human_grunt_ally\"\n\"angle\" \"180\"\n"
+                                    "\"origin\" \"300 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "a room with a func_tank_of cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int tank = g.recordOfKind(LogicKind::Tank);
+        check(tank >= 0 && (g.view.logic[tank].maxs[0] & kTankAllies) != 0,
+              "... its gun is a func_tank's, that goes for the player's allies");
+        int ally = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            ally = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::GruntAlly) ? i : ally;
+        check(ally >= 0, "... and a grunt ally stands before it");
+        if (tank < 0 || ally < 0)
+            return;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        // The ally nearer than the player: it is the one shot -- and does
+        // not take it for the player's doing. (The player turned away: an
+        // ally killed while he looks on turns on him, as the game's do.)
+        const int allyHealth = g.actors.states[ally].health;
+        int playerHurt = 0;
+        for (int t = 0; t < 30 * 4; ++t)
+        {
+            g.player.health = 100;
+            standAt(g, -800, 0);
+            g.player.facingXY[0] = -kFxOne;
+            g.player.facingXY[1] = 0;
+            g.frame();
+            playerHurt += 100 - g.player.health;
+        }
+        const AiMonster *m = aiOf(g.actors, ally);
+        check(g.actors.states[ally].health < allyHealth || !g.actors.states[ally].active ||
+                  g.actors.states[ally].ai >= kAiDying,
+              "... the gun shoots the ally, the nearer");
+        check(playerHurt == 0, "... and not the player, further off");
+        check(m == nullptr || (m->enemy != kAiPlayer && (m->memory & kMemoryProvoked) == 0),
+              "... who does not turn on the player for it");
+        // With the ally gone, the player.
+        g.actors.states[ally].active = false;
+        int hurt = 0;
+        for (int t = 0; t < 30 * 4; ++t)
+        {
+            g.player.health = 100;
+            standAt(g, -800, 0);
+            g.frame();
+            hurt += 100 - g.player.health;
+        }
+        check(hurt >= 40, "... then the player, with nobody nearer");
+    }
+
     void testOpForPitWorm(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -3613,6 +3689,7 @@ int main()
         testOpForVoltigore(valve);
         testOpForGrapple(valve);
         testOpForPitWorm(valve);
+        testOpForTankAllies(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

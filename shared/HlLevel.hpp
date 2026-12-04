@@ -1003,6 +1003,10 @@ namespace hldata
     inline constexpr int kTankActive = 0x0001;
     inline constexpr int kTankLineOfSight = 0x0010;
     inline constexpr int kTankCanControl = 0x0020;
+    /// Not the game's flag but its "enemytype" (Opposing Force's
+    /// func_tank_of, not 0): it goes for the player's allies as well as the
+    /// player, the nearest it sees.
+    inline constexpr int kTankAllies = 0x4000;
     // ... its bullet, and what it fires.
     inline constexpr int kTankBulletNone = 0, kTankBullet9mm = 1, kTankBulletMp5 = 2, kTankBullet12mm = 3;
     inline constexpr int kTankGun = 0, kTankLaser = 1, kTankRocket = 2, kTankMortar = 3;

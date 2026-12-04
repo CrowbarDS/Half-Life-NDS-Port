@@ -180,6 +180,7 @@ namespace hldata
         return aiRelationship(c, t);
     }
 
+
     // ------------------------------------------------------------ geometry
 
     inline fx aiDist2D(const fx *a, const fx *b)
@@ -4397,4 +4398,114 @@ namespace hldata
         if (player.landed > fxFromInt(64) && player.health > 0 && !unseen(player))
             soundInsert(ai.sounds, ai.now, kSoundPlayer, player.origin, fxToInt(player.landed), 200);
     }
+#if HLDS_WITH(OPFOR)
+    namespace detail
+    {
+        /// Whom a gun on a mount that goes for the player's allies
+        /// (kTankAllies) picks (FindTarget, as the Unified SDK has
+        /// Opposing Force's): the player if it sees him from its barrel and
+        /// he is within its reach (measured flat); then whichever of the
+        /// allies about it -- living, no prisoner, that it sees -- is
+        /// nearer still. kAiNone if nobody.
+        inline std::int16_t tankFind(LogicWorld &w, PlayerState &player, int index, const fx *barrel)
+        {
+            const LogicRecord &record = w.records[index];
+            const LogicState &state = w.states[index];
+            auto inReach = [&](fx range)
+            { return range >= fxFromInt(record.mins[0]) && (record.mins[1] <= 0 || range <= fxFromInt(record.mins[1])); };
+            auto clear = [&](const fx *from, const fx *to) { return traceShot(*w.world, from, to).fraction >= kFractionOne; };
+            std::int16_t best = kAiNone;
+            fx bestRange = 0;
+            AiTarget t;
+            if (player.health > 0 && !unseen(player) && aiTargetOf(w, player, kAiPlayer, t))
+            {
+                const fx range = aiDist2D(t.origin, state.base);
+                if (inReach(range) && clear(barrel, t.eye))
+                {
+                    best = kAiPlayer;
+                    bestRange = range;
+                }
+            }
+            ActorWorld *a = w.actors;
+            if (a == nullptr || a->ai == nullptr)
+                return best;
+            const fx most = record.mins[1] > 0 ? fxFromInt(record.mins[1]) : fxFromInt(2048);
+            for (int i = 0; i < a->count; ++i)
+            {
+                const ActorState &actor = a->states[i];
+                if (!actor.active || std::abs(actor.pos[0] - state.base[0]) > most ||
+                    std::abs(actor.pos[1] - state.base[1]) > most || std::abs(actor.pos[2] - state.base[2]) > most)
+                    continue;
+                // (Alive as aiAlive has it: one not yet started has no
+                // health yet, but the game's would.)
+                if (!aiTargetOf(w, player, static_cast<std::int16_t>(i), t) || !t.monster || t.prisoner || !t.alive ||
+                    t.notarget)
+                    continue;
+                // (What it feels for the player: an ally, it is fair game.)
+                AiMonster *m = aiOf(*a, i);
+                const AiKind *kind = aiKindOf(actor.kind);
+                const int feels = m != nullptr && kind != nullptr
+                                      ? [&] {
+                                            AiCtx c{w, player, *a, *a->ai, i, a->states[i], *m, *kind};
+                                            return aiRelationship(c, kAiPlayer);
+                                        }()
+                                      : classRelationship(t.cls, kClassPlayer);
+                // (Seen from its barrel: from its middle, the line would
+                // meet its own brush, which the game's leaves out.)
+                if (feels != kRelAlly || !clear(barrel, t.eye))
+                    continue;
+                const fx range = aiDist(t.origin, state.base);
+                if (!inReach(range) || (best != kAiNone && range >= bestRange))
+                    continue;
+                best = static_cast<std::int16_t>(i);
+                bestRange = range;
+            }
+            return best;
+        }
+
+        // (Declared in HlMonsters.hpp, beside the rest of the tank.)
+        inline bool tankFoe(LogicWorld &w, PlayerState &player, int index, const fx *barrel, bool &seen)
+        {
+            const LogicRecord &record = w.records[index];
+            LogicState &state = w.states[index];
+            seen = false;
+            auto clear = [&](const fx *from, const fx *to) { return traceShot(*w.world, from, to).fraction >= kFractionOne; };
+            // The one it has, kept unless it is gone, or it cannot see them
+            // now, or they are dead: then another, if it finds one.
+            std::int16_t kept = tankFoeId(state);
+            AiTarget t;
+            if (kept != kAiNone && (!aiTargetOf(w, player, kept, t) || t.notarget))
+            {
+                kept = kAiNone;
+                state.hurt = 0;
+            }
+            std::int16_t foe = kept;
+            if (foe != kAiNone && !clear(barrel, t.eye))
+                foe = kAiNone;
+            if (foe == kAiNone || !t.alive)
+            {
+                foe = tankFind(w, player, index, barrel);
+                // (None: still the last, if any.)
+                if (foe == kAiNone)
+                    foe = kept;
+                if (foe == kAiNone || !aiTargetOf(w, player, foe, t))
+                    return false;
+                state.hurt = foe == kAiPlayer ? 1 : foe + 2;
+            }
+            const fx apart[3] = {t.eye[0] - barrel[0], t.eye[1] - barrel[1], t.eye[2] - barrel[2]};
+            const fx range = fxLength(apart);
+            if (range < fxFromInt(record.mins[0]) || (record.mins[1] > 0 && range > fxFromInt(record.mins[1])))
+                return false;
+            // Seen: where it aims (BodyTarget -- the player's middle, as
+            // the player's own tank has it).
+            if (clear(barrel, t.eye) && t.alive)
+            {
+                seen = true;
+                for (int k = 0; k < 3; ++k)
+                    state.travel[k] = t.center[k];
+            }
+            return true;
+        }
+    } // namespace detail
+#endif
 } // namespace hldata

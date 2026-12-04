@@ -101,7 +101,9 @@ namespace hlds
     /// and of their ammunition is made into something it has, so that the
     /// map has its full count of things to pick up: the entity's class is
     /// changed, here, before anything is cooked from it. Returns how many
-    /// were. Other maps are left as they are.
+    /// were. Other maps are left as they are -- but in every map, Opposing
+    /// Force's guns on mounts (func_tank_of...) become Half-Life's, which
+    /// they are (not counted).
     int standInEntities(std::vector<Entity> &entities);
     /// A map that begins in the dark (worldspawn's "startdark") is given
     /// what makes it so: a fade from black, held first, set off once as the
