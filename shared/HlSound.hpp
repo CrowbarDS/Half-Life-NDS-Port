@@ -553,6 +553,12 @@ namespace hldata
         SniperReload1,
         SniperReload2,
         SniperZoom,
+        // A baby voltigore's call as it strikes and its grunts as it runs
+        // (from version 110: kCommonSoundsBefore110).
+        VoltigoreAttack1,
+        VoltigoreAttack2,
+        VoltigoreRun1,
+        VoltigoreRun2,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -684,6 +690,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore107 = static_cast<std::uint16_t>(CommonSound::PitWormAlert);
     inline constexpr std::uint16_t kCommonSoundsBefore108 = static_cast<std::uint16_t>(CommonSound::SawReload2);
     inline constexpr std::uint16_t kCommonSoundsBefore109 = static_cast<std::uint16_t>(CommonSound::SniperBolt1);
+    inline constexpr std::uint16_t kCommonSoundsBefore110 = static_cast<std::uint16_t>(CommonSound::VoltigoreAttack1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -714,6 +721,7 @@ namespace hldata
                : version < 107 ? kCommonSoundsBefore107
                : version < 108 ? kCommonSoundsBefore108
                : version < 109 ? kCommonSoundsBefore109
+               : version < 110 ? kCommonSoundsBefore110
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -750,6 +758,7 @@ namespace hldata
                : version < 107 ? kCommonSoundsBefore107
                : version < 108 ? kCommonSoundsBefore108
                : version < 109 ? kCommonSoundsBefore109
+               : version < 110 ? kCommonSoundsBefore110
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -960,6 +969,8 @@ namespace hldata
             "weapons/sniper_bolt1.wav",       "weapons/sniper_bolt2.wav",
             "weapons/sniper_reload_first_seq.wav", "weapons/sniper_reload_second_seq.wav",
             "weapons/sniper_zoom.wav",
+            "voltigore/voltigore_attack_melee1.wav", "voltigore/voltigore_attack_melee2.wav",
+            "voltigore/voltigore_run_grunt1.wav",    "voltigore/voltigore_run_grunt2.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

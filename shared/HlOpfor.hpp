@@ -414,6 +414,7 @@ namespace hldata::opfor
         aiFamilyKind[static_cast<int>(ActorKind::PitDrone)] = on ? &pitdrone::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::Gonome)] = on ? &gonome::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::Voltigore)] = on ? &voltigore::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::BabyVoltigore)] = on ? &babyvoltigore::kind : nullptr;
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;

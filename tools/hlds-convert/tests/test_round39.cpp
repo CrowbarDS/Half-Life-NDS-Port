@@ -2951,6 +2951,105 @@ namespace
         check(!me.active && burst == 12, "... and when it is down it bursts into its twelve pieces");
     }
 
+    void testOpForBabyVoltigore(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its baby voltigore was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -768;
+        room.maxs[0] = 768;
+        room.mins[1] = -256;
+        room.maxs[1] = 256;
+        room.maxs[2] = 256;
+        room.extraEntities =
+            entity("\"classname\" \"monster_alien_babyvoltigore\"\n\"angle\" \"180\"\n\"origin\" \"400 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the baby voltigore cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int at = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            at = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::BabyVoltigore) ? i : at;
+        check(at >= 0, "a baby voltigore is there, as such");
+        if (at < 0)
+            return;
+        ActorState &me = g.actors.states[at];
+        const SkillOpfor &skill = skillOpfor(kSkillMedium);
+        g.player.origin[0] = fxFromInt(-3000);
+        for (int t = 0; t < 2; ++t)
+            monstersTick(g.logic, g.player, 33);
+        check(std::string(g.view.modelRefs[me.model].name) == "baby_voltigore" &&
+                  kindClass(me.kind) == kClassAlienMilitary && bloodOf(me.kind) == kBloodYellow &&
+                  me.health == skill.babyvoltigoreHealth && monsterHull(me.kind) == kWalkCrouched &&
+                  opfor::grapple::sizeOf(me.kind) == opfor::grapple::kSmall,
+              "... in its model, of the aliens' military, bleeding an alien's blood, with the game's health, "
+              "walking as something small, and small to the grapple");
+        auto kept = [&](CommonSound sound)
+        { return g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(sound)].rate != 0; };
+        check(kept(CommonSound::VoltigoreAlert1) && kept(CommonSound::VoltigorePain4) &&
+                  kept(CommonSound::VoltigoreAttack1) && kept(CommonSound::VoltigoreRun2) &&
+                  kept(CommonSound::ClawStrike) && kept(CommonSound::ClawMiss) && !kept(CommonSound::VoltigoreCharge) &&
+                  g.actors.alienGibs >= 0 && g.actors.voltigoreGibs.value < 0,
+              "... its map keeps its sounds and an alien's pieces, not its parent's charge nor pieces");
+        // Shocks do it nothing.
+        monsterHurt(g.logic, at, 100, false, kHitBody, kDmgShock, kAiPlayer, nullptr);
+        check(me.health == skill.babyvoltigoreHealth, "a shock does it no harm");
+        // The player well in front of it: it runs at them, no bolt ever,
+        // and strikes, calling (its voice high) as it does.
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 1000;
+        g.player.inv.armor = 0;
+        const fx startX = me.pos[0];
+        bool bolt = false, highCall = false;
+        int fists = 0;
+        auto voice = [&](CommonSound first, CommonSound last)
+        {
+            for (int i = 0; i < g.heard.count; ++i)
+            {
+                const SoundEvent &event = g.heard.events[i];
+                if (!(event.flags & kSoundSentence) && event.sound >= static_cast<std::uint16_t>(first) &&
+                    event.sound <= static_cast<std::uint16_t>(last) && event.pitch == opfor::babyvoltigore::kPitch)
+                    return true;
+            }
+            return false;
+        };
+        for (int t = 0; t < 600 && fists == 0; ++t)
+        {
+            const int before = g.player.health;
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            highCall = highCall || voice(CommonSound::VoltigoreAttack1, CommonSound::VoltigoreAttack2);
+            g.drain();
+            fists += before - g.player.health == skill.babyvoltigoreDmgPunch ? 1 : 0;
+            for (const Projectile &shot : g.actors.shots)
+                bolt = bolt || (shot.active && shot.kind == kShotVoltigoreBolt);
+            g.player.velocity[0] = g.player.velocity[1] = 0;
+        }
+        check(!bolt && me.pos[0] < startX - fxFromInt(200), "it runs at the player, and never gathers a bolt");
+        check(fists > 0 && g.times(CommonSound::ClawStrike) > 0, "close by it strikes, as hard as the game's");
+        check(highCall, "... calling as it does, high");
+        // Killed: it falls as any alien, no discharge about it.
+        g.player.origin[0] = me.pos[0] - fxFromInt(60);
+        g.player.origin[1] = me.pos[1];
+        g.player.health = 1000;
+        monsterHurt(g.logic, at, me.health, false, kHitBody, kDmgBullet, kAiPlayer, nullptr);
+        const bool dying = me.active && me.ai >= kAiDying;
+        for (int t = 0; t < 200; ++t)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(dying && g.player.health == 1000, "killed, it falls, and nothing about it is hurt");
+    }
+
     void testOpFor556(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -4019,6 +4118,7 @@ int main()
         testOpForSporePlant(valve);
         testOpFor556(valve);
         testOpForVoltigore(valve);
+        testOpForBabyVoltigore(valve);
         testOpForGrapple(valve);
         testOpForPitWorm(valve);
         testOpForTankAllies(valve);

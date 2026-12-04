@@ -168,15 +168,18 @@ namespace hldata::opfor::voltigore
         at[2] = c.me.pos[2] + fxFromInt(32);
     }
 
-    /// A fist (12 its left, 13 its right): what is 128 ahead takes it, the
-    /// view jolted and the player thrown across -- by the left to its right,
-    /// by the right to its left; its hand bloodied with what it struck.
-    inline void punch(AiCtx &c, int side)
+    /// A fist (12 its left, 13 its right): what is `reach` ahead takes
+    /// `damage`, the view jolted and the player thrown across -- by the left
+    /// to its right, by the right to its left; its hand bloodied with what
+    /// it struck. Its claw heard at `pitch` (0: 95 to 105).
+    inline void punch(AiCtx &c, int side, int reach, int damage, int pitch)
     {
-        const std::int16_t hit = aiHullAttack(c, kMeleeDist, skillOpfor(skillLevelOf(c.w)).voltigoreDmgPunch, kDmgClub);
+        const std::int16_t hit = aiHullAttack(c, reach, damage, kDmgClub);
+        if (pitch == 0)
+            pitch = aiRandomLong(c.a, 95, 105);
         if (hit == kAiNone)
         {
-            hldata::detail::aiSay(c, CommonSound::ClawMiss, aiRandomLong(c.a, 95, 105));
+            hldata::detail::aiSay(c, CommonSound::ClawMiss, pitch);
             return;
         }
         hldata::detail::aiPunch(c, hit, fxFromInt(8), fxFromInt(25) * side);
@@ -184,7 +187,7 @@ namespace hldata::opfor::voltigore
         aiRight(c.me.yaw, right);
         const fx shove[3] = {-right[0] * 250 * side, -right[1] * 250 * side, 0};
         hldata::detail::aiShove(c, hit, shove);
-        hldata::detail::aiSay(c, CommonSound::ClawStrike, aiRandomLong(c.a, 95, 105));
+        hldata::detail::aiSay(c, CommonSound::ClawStrike, pitch);
         const int blood = hit == kAiPlayer ? kBloodRed : bloodOf(c.a.states[hit].kind);
         fx hand[3];
         if (blood != kBloodNone && actorAttachment(c.a, c.me, 0, hand))
@@ -207,13 +210,9 @@ namespace hldata::opfor::voltigore
             bolt->sprite = static_cast<std::uint16_t>(c.index);
             bolt->leftMs = kBoltFlyMs;
         }
-        else if (event == kLeftPunch)
+        else if (event == kLeftPunch || event == kRightPunch)
         {
-            punch(c, -1);
-        }
-        else if (event == kRightPunch)
-        {
-            punch(c, 1);
+            punch(c, event == kLeftPunch ? -1 : 1, kMeleeDist, skillOpfor(skillLevelOf(c.w)).voltigoreDmgPunch, 0);
         }
     }
 
@@ -585,3 +584,123 @@ namespace hldata::opfor::voltigore
         shot.leftMs = kBoltLandedMs;
     }
 } // namespace hldata::opfor::voltigore
+
+// A voltigore's young (monster_alien_babyvoltigore, ActorKind::BabyVoltigore:
+// the game's COFBabyVoltigore). Its parent's ways and squad, but no bolt:
+// it runs at its enemy and strikes from 64 off, calling as it does; its
+// voice is its parent's, higher. Dying, it neither discharges nor bursts
+// into its parent's pieces: it falls, or comes apart, as any alien.
+namespace hldata::opfor::babyvoltigore
+{
+    inline constexpr int kRun = 14; ///< its run's grunt
+    inline constexpr int kMeleeDist = 64;
+    inline constexpr int kPitch = 180; ///< its voice's (its parent's at 100)
+    inline constexpr int kClawPitch = 130;
+
+    /// Its alerts, and its pains (one in 0.6 s at most), its parent's high.
+    inline void sound(AiCtx &c, int which)
+    {
+        if (which == kAiSoundAlert)
+        {
+            const auto alert =
+                static_cast<CommonSound>(static_cast<int>(CommonSound::VoltigoreAlert1) + aiRandomLong(c.a, 0, 2));
+            hldata::detail::aiSay(c, alert, kPitch);
+        }
+        else if (which == kAiSoundPain)
+        {
+            if (c.m.value2 > c.ai.now)
+                return;
+            c.m.value2 = c.ai.now + 600;
+            const auto pain =
+                static_cast<CommonSound>(static_cast<int>(CommonSound::VoltigorePain1) + aiRandomLong(c.a, 0, 3));
+            hldata::detail::aiSay(c, pain, kPitch);
+        }
+    }
+
+    inline void animEvent(AiCtx &c, int event)
+    {
+        if (event == voltigore::kLeftPunch || event == voltigore::kRightPunch)
+        {
+            voltigore::punch(c, event == voltigore::kLeftPunch ? -1 : 1, kMeleeDist,
+                             skillOpfor(skillLevelOf(c.w)).babyvoltigoreDmgPunch, kClawPitch);
+        }
+        else if (event == kRun)
+        {
+            const auto grunt =
+                static_cast<CommonSound>(static_cast<int>(CommonSound::VoltigoreRun1) + aiRandomLong(c.a, 0, 1));
+            hldata::detail::aiSay(c, grunt, kPitch);
+        }
+    }
+
+    inline bool checkMelee1(AiCtx &c, fx dot, fx dist)
+    {
+        return aiHas(c, kCondSeeEnemy) && dist <= fxFromInt(kMeleeDist) && dot >= fxDot(0.6) && c.m.enemy != kAiNone;
+    }
+
+    /// (No bolt: none to throw.)
+    inline bool checkRange1(AiCtx &, fx, fx)
+    {
+        return false;
+    }
+
+    /// Its parent's choice; going to strike, it calls (the game's
+    /// AttackSound, as it chooses).
+    inline const AiSchedule *getSchedule(AiCtx &c)
+    {
+        const AiSchedule *chosen = voltigore::getSchedule(c);
+        if (c.m.state == kStateCombat && chosen == aiScheduleOfType(c, kSchedMeleeAttack1))
+        {
+            const auto call =
+                static_cast<CommonSound>(static_cast<int>(CommonSound::VoltigoreAttack1) + aiRandomLong(c.a, 0, 1));
+            hldata::detail::aiSay(c, call, kPitch);
+        }
+        return chosen;
+    }
+
+    /// Its parent's, but where that would charge a bolt -- its chase lost
+    /// -- it waits, facing its enemy, and chooses again.
+    inline const AiSchedule *scheduleOfType(AiCtx &c, int type)
+    {
+        if (type == kSchedRangeAttack1 || type == kSchedChaseEnemyFailed)
+            return &voltigore::slCombatFail;
+        return voltigore::scheduleOfType(c, type);
+    }
+
+    inline void started(AiCtx &c)
+    {
+        c.me.health = static_cast<std::int16_t>(skillOpfor(skillLevelOf(c.w)).babyvoltigoreHealth);
+        c.m.maxHealth = c.me.health;
+    }
+
+    inline const AiKind &kind()
+    {
+        static const AiKind k = []
+        {
+            AiKind k;
+            k.kind = static_cast<std::uint8_t>(ActorKind::BabyVoltigore);
+            k.health = skillOpfor(kSkillMedium).babyvoltigoreHealth;
+            // (At its top, 32: its model's is its parent's, 95, three times
+            // its height.)
+            k.eye = fxFromInt(32);
+            k.fov = fxDot(0.2);
+            k.capability = kCapSquad;
+            k.soundMask = kSoundWorld | kSoundCombat | kSoundPlayer | kSoundDanger;
+            k.blood = kBloodYellow;
+            k.squadMonster = true;
+            k.relationship = agrunt::relationship;
+            k.traceAttack = voltigore::traceAttack; // (shocks do it nothing either)
+            k.sound = sound;
+            k.yawSpeed = voltigore::yawSpeed;
+            k.canCheckAttacks = voltigore::canCheckAttacks;
+            k.checkMelee1 = checkMelee1;
+            k.checkRange1 = checkRange1;
+            k.animEvent = animEvent;
+            k.getSchedule = getSchedule;
+            k.scheduleOfType = scheduleOfType;
+            k.setActivity = voltigore::setActivity;
+            k.started = started;
+            return k;
+        }();
+        return k;
+    }
+} // namespace hldata::opfor::babyvoltigore

@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 109;
+    inline constexpr std::uint16_t kLevelVersion = 110;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -180,8 +180,9 @@ namespace hldata
     /// worm's: CommonSound::PitWormAlert on), which a build before takes
     /// for the map's first own. 108: one more (the M249's reload:
     /// CommonSound::SawReload2), likewise. 109: five more (the sniper
-    /// rifle's: CommonSound::SniperBolt1 on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 109;
+    /// rifle's: CommonSound::SniperBolt1 on), likewise. 110: four more (a
+    /// baby voltigore's: CommonSound::VoltigoreAttack1 on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 110;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1396,6 +1397,10 @@ namespace hldata
         /// level of the player's platform, swipes at it and blasts from its
         /// eye; hurt only in the eye, and killed only by the map.
         PitWorm,
+        /// A voltigore's young (monster_alien_babyvoltigore): its ways, but
+        /// no bolt -- it runs at its enemy and strikes -- and dying, it
+        /// falls as any alien does.
+        BabyVoltigore,
         Count
     };
 
@@ -1435,10 +1440,10 @@ namespace hldata
     inline constexpr std::uint32_t kOpForMilitary = opForBit(ActorKind::MaleAssassin);
     /// What bleeds and comes apart as an alien does (isMonster): Race X, the
     /// roach off a soldier's arm, the pit drone, the gonome and the
-    /// voltigore.
+    /// voltigores.
     inline constexpr std::uint32_t kOpForAliens = kOpForRaceX | opForBit(ActorKind::ShockRoach) |
                                                   opForBit(ActorKind::PitDrone) | opForBit(ActorKind::Gonome) |
-                                                  opForBit(ActorKind::Voltigore);
+                                                  opForBit(ActorKind::Voltigore) | opForBit(ActorKind::BabyVoltigore);
     /// The spore plant (HlMonsters.hpp's sporePlantTick): shot as a mine is,
     /// thinks not.
     inline constexpr std::uint32_t kOpForPlants = opForBit(ActorKind::SporePlant);
@@ -1538,6 +1543,7 @@ namespace hldata
         case ActorKind::Gonome:
         case ActorKind::SporePlant: // (its spores are the family's)
         case ActorKind::Voltigore:
+        case ActorKind::BabyVoltigore:
             return kFamilyOpfor;
         case ActorKind::PitWorm:
             return kFamilyOpforBoss;
@@ -1598,6 +1604,7 @@ namespace hldata
         case ActorKind::Gonome:
         case ActorKind::Voltigore:
         case ActorKind::PitWorm:
+        case ActorKind::BabyVoltigore:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:

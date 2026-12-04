@@ -850,7 +850,7 @@ namespace hldata::opfor::grapple
         switch (static_cast<ActorKind>(kind))
         {
         case ActorKind::Headcrab: case ActorKind::BabyCrab: case ActorKind::Cockroach: case ActorKind::Rat:
-        case ActorKind::Leech: case ActorKind::Snark: case ActorKind::ShockRoach:
+        case ActorKind::Leech: case ActorKind::Snark: case ActorKind::ShockRoach: case ActorKind::BabyVoltigore:
             return kSmall;
         case ActorKind::Controller: case ActorKind::Slave: case ActorKind::Guard: case ActorKind::Bullsquid:
         case ActorKind::Scientist: case ActorKind::Houndeye: case ActorKind::Assassin: case ActorKind::Grunt:

@@ -79,7 +79,7 @@ namespace hlds
                 "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher",
                 "weapon_grapple", "ammo_spore", "ammo_556", "weapon_m249", "weapon_sniperrifle", "ammo_762",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
-                "monster_alien_voltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
+                "monster_alien_voltigore", "monster_alien_babyvoltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -784,6 +784,12 @@ namespace hlds
                 info = {true, ActorKind::Voltigore, "models/voltigore.mdl", {"idle1", "walk", "run", "diesimple"},
                         "idle1"};
             }
+            else if (cls == "monster_alien_babyvoltigore")
+            {
+                // ... and its young, likewise.
+                info = {true, ActorKind::BabyVoltigore, "models/baby_voltigore.mdl",
+                        {"idle1", "walk", "run", "diesimple"}, "idle1"};
+            }
             else if (cls == "monster_pitworm_up")
             {
                 // The pit worm: every clip its think plays by name
@@ -1000,6 +1006,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::Gonome);
             if (cls == "monster_alien_voltigore")
                 return static_cast<int>(ActorKind::Voltigore);
+            if (cls == "monster_alien_babyvoltigore")
+                return static_cast<int>(ActorKind::BabyVoltigore);
             if (cls == "monster_pitworm_up")
                 return static_cast<int>(ActorKind::PitWorm);
             if (cls == "monster_gman")
@@ -5783,6 +5791,14 @@ namespace hlds
             {
                 // (Its alerts, pains and charge; an alien grunt's fists.)
                 use(CommonSound::VoltigoreAlert1, CommonSound::VoltigoreCharge);
+                use(CommonSound::ClawStrike, CommonSound::ClawMiss);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::BabyVoltigore))
+            {
+                // (Its parent's alerts and pains, its call as it strikes and
+                // its grunts as it runs; an alien grunt's fists.)
+                use(CommonSound::VoltigoreAlert1, CommonSound::VoltigorePain4);
+                use(CommonSound::VoltigoreAttack1, CommonSound::VoltigoreRun2);
                 use(CommonSound::ClawStrike, CommonSound::ClawMiss);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::PitWorm))

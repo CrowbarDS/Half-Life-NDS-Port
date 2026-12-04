@@ -278,6 +278,10 @@ namespace hldata
         // (its hit boxes then say where); never walks.
         static const MonsterKind kPitWorm = {100, false, fxFromInt(400), fxFromInt(850), 0,
                                              "idle", "idle", "flinch1", "death"};
+        // A voltigore's young: the game's box, 32 across and 32 high; it
+        // walks as the crouched hull.
+        static const MonsterKind kBabyVoltigore = {60, true, fxFromInt(16), fxFromInt(32), fxFromInt(150),
+                                                   "idle1", "walk", "flinch", "diesimple"};
 #endif
         switch (static_cast<ActorKind>(kind))
         {
@@ -287,6 +291,7 @@ namespace hldata
         case ActorKind::Gonome:     return kGonome;
         case ActorKind::Voltigore:  return kVoltigore;
         case ActorKind::PitWorm:    return kPitWorm;
+        case ActorKind::BabyVoltigore: return kBabyVoltigore;
 #endif
         case ActorKind::Cockroach:  return kCockroach;
         case ActorKind::Leech:      return kLeech;
