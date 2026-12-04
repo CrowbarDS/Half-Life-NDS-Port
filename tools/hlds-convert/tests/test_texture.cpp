@@ -444,6 +444,32 @@ namespace
         check(plan.fits && plan.colours == 768 && plan.paletteColours[0] == 512 &&
                   plan.paletteColours[1] == 256,
               "a tight palette budget scales every texture, the bigger keeping more");
+
+        // Streamed, both are cooked at 128 x 128 and 256 x 128 (the game's own
+        // size, 128 at most): 16384 and 16384 texels. The room left for them
+        // (a tenth kept back) holds one and not both.
+        const TextureNeeds needs = textureNeeds(bsp, {}, {});
+        StreamOptions stream;
+        stream.enabled = true;
+        const int budget = 24000;
+        plan = planTextures(bsp, needs, budget, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        check(plan.streamedTextures == 2 && plan.shrunk >= 1 && plan.worstViewTexels <= plan.regionTexels,
+              "streamed by the PVS: the leaf lists both, and one is made smaller");
+        // Its one leaf sees only the first all round (as seenAllRound would
+        // say were the second behind it): that fits the room less the margin,
+        // and nothing is made smaller -- though its PVS still lists both.
+        const std::vector<std::vector<int>> seen = {{}, {0}};
+        stream.seenRound = &seen;
+        plan = planTextures(bsp, needs, budget, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        check(plan.fits && plan.shrunk == 0 && plan.sizes[1].width == 128 && plan.sizes[1].height == 128,
+              "sized by what is seen all round: nothing is made smaller");
+        check(plan.worstViewTexels == 128 * 128 && plan.pvsWorstViewTexels == 2 * 128 * 128,
+              "the worst view is what is seen all round; the PVS's is told beside it");
+        // A margin that leaves less than one: it is made smaller after all.
+        stream.roundMarginPercent = 30;
+        plan = planTextures(bsp, needs, budget, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        check(plan.shrunk >= 1 && plan.worstViewTexels <= plan.regionTexels * 70 / 100,
+              "the margin is kept");
     }
 
     /// A texture that is all holes is left out of the plan, and with it the

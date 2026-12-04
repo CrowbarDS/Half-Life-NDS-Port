@@ -66,4 +66,23 @@ namespace hlds
         std::vector<Hotspot> hotspots; ///< the worst leaves, worst first (at most 10)
     };
     SeenWorst seenWorst(const BspFile &bsp, const CookedLevel &level, const CookedPortals &portals);
+
+    /// A brush entity's model and where it stands (its "origin").
+    struct SeenBrush
+    {
+        int model = 0;
+        double origin[3] = {0, 0, 0};
+    };
+
+    /// For each leaf a view has (1..visLeafCount; [0] unused): the textures
+    /// (lump indices, each once) of what can be seen from it all round --
+    /// every way, straight up and down too -- from points spread across it
+    /// where a player's eye can be (placed as seenWorst places one): the
+    /// faces of the leaves the portal flood reaches, drawn six ways round
+    /// into a depth buffer (128 pixels a quarter turn), and what shows on a
+    /// pixel. The brushes' faces stand in the leaf they are in and are drawn
+    /// both sides (a door turns). A leaf no eye can be in lists nothing;
+    /// from a point where the flood gives up, its PVS's leaves are drawn.
+    /// Empty if the portals cannot be made.
+    std::vector<std::vector<int>> seenAllRound(const BspFile &bsp, const std::vector<SeenBrush> &brushes);
 } // namespace hlds

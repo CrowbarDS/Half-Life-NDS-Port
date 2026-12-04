@@ -383,8 +383,10 @@ namespace
             std::printf("\n");
         }
         if (r.streamedTextures != 0)
-            std::printf("  %d streamed: %d KB texels total; single view up to %d KB (%d KB free), %d KB resident\n",
-                        r.streamedTextures, r.streamTotalKb, r.streamWorstViewKb, r.streamRegionKb, r.streamResidentKb);
+            std::printf("  %d streamed: %d KB texels total; one place all round up to %d KB (its PVS %d KB; %d KB free), "
+                        "%d KB resident\n",
+                        r.streamedTextures, r.streamTotalKb, r.streamWorstViewKb, r.streamPvsViewKb, r.streamRegionKb,
+                        r.streamResidentKb);
         // What can be seen, as the portals have it: the worst a view asks
         // for (and the PVS's figure it replaced), how far it reaches, and
         // whether that makes the map heavy (its fog always on).

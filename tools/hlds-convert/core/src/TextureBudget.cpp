@@ -98,6 +98,32 @@ namespace hlds
             return views;
         }
 
+        /// The same for what each leaf sees all round (seenAllRound): its
+        /// streamed textures, as streamedViews counts them.
+        std::vector<std::vector<int>> roundViews(const std::vector<std::vector<int>> &seen, const std::vector<char> &streamed,
+                                                 const std::vector<int> &canon, const std::vector<int> &otherOf)
+        {
+            std::vector<std::vector<int>> views(seen.size());
+            std::vector<int> stamp(streamed.size(), -1);
+            for (std::size_t l = 1; l < seen.size(); ++l)
+            {
+                for (const int worn : seen[l])
+                {
+                    if (worn < 0 || static_cast<std::size_t>(worn) >= streamed.size() || !streamed[worn])
+                        continue;
+                    for (const int t : {canon[worn], otherOf[worn]})
+                    {
+                        if (t >= 0 && stamp[t] != static_cast<int>(l))
+                        {
+                            stamp[t] = static_cast<int>(l);
+                            views[l].push_back(t);
+                        }
+                    }
+                }
+            }
+            return views;
+        }
+
         /// The most, over every view, of `value(texture)` summed over the
         /// textures the view lists; and which view that is.
         template <class F>
@@ -447,6 +473,13 @@ namespace hlds
             // view's count.)
             plan.regionTexels = std::max((texelBudget - plan.residentTexels) * 9 / 10, 16 * 1024);
             views = streamedViews(bsp, streamed, canon, otherOf);
+            // What is sized by: what each leaf sees all round, if that is
+            // known (with a margin, the brushes in it now), or its PVS.
+            const bool round = stream.seenRound != nullptr && !stream.seenRound->empty();
+            const std::vector<std::vector<int>> sizing =
+                round ? roundViews(*stream.seenRound, streamed, canon, otherOf) : views;
+            const long target = round ? static_cast<long>(plan.regionTexels) * (100 - stream.roundMarginPercent) / 100
+                                      : plan.regionTexels;
             auto texelsOf = [&](int t) { return static_cast<long>(plan.sizes[t].width) * plan.sizes[t].height; };
             // The worst view must fit what is left of the budget: halve,
             // in that view, whatever does the least with its memory -- but
@@ -459,12 +492,12 @@ namespace hlds
             for (;;)
             {
                 int which = 0;
-                const long worst = worstView(views, texelsOf, &which);
-                if (worst <= plan.regionTexels || which == 0)
+                const long worst = worstView(sizing, texelsOf, &which);
+                if (worst <= target || which == 0)
                     break;
                 int pick = -1;
                 double least = 0;
-                for (const int t : views[which])
+                for (const int t : sizing[which])
                 {
                     const TextureSize &size = plan.sizes[t];
                     if (size.width <= kMinTextureSide && size.height <= kMinTextureSide)
@@ -497,7 +530,8 @@ namespace hlds
                     shrunk[member] = 1;
                 }
             }
-            plan.worstViewTexels = static_cast<int>(worstView(views, texelsOf));
+            plan.worstViewTexels = static_cast<int>(worstView(sizing, texelsOf));
+            plan.pvsWorstViewTexels = static_cast<int>(worstView(views, texelsOf));
             plan.shrunk = static_cast<int>(std::count(shrunk.begin(), shrunk.end(), 1));
             // (What the report calls the map's texels: all that is ever in
             // video memory at once, at the most.)

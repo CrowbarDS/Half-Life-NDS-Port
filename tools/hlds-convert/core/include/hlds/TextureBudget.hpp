@@ -86,6 +86,15 @@ namespace hlds
         bool enabled = false;
         int residentPercent = 40; //how much of the budget resident textures get
         bool families = true;
+        /// For each leaf (from 1), the textures seen from it all round
+        /// (Portals.hpp's seenAllRound): the streamed ones are sized so that
+        /// the most any leaf lists fits, less the margin below. Null or
+        /// empty: what its PVS lists, as before.
+        const std::vector<std::vector<int>> *seenRound = nullptr;
+        /// What of the room the textures seen all round leave over, in
+        /// percent: for what the points across a leaf did not see, a brush
+        /// that moves, and the gaps between what is in video memory.
+        int roundMarginPercent = 12;
     };
 
     /// `hidden` (findHiddenTextures) may be empty.
@@ -112,7 +121,8 @@ namespace hlds
         int streamedTextures = 0;
         int residentTexels = 0;   ///< of the 4x4 textures that are not streamed
         int regionTexels = 0;     ///< what the streamed ones may take of one view
-        int worstViewTexels = 0;  ///< what the worst view lists of them
+        int worstViewTexels = 0;  ///< what the worst view lists of them (as they were sized by)
+        int pvsWorstViewTexels = 0; ///< ... what the worst PVS lists of them
         /// What `colours` was checked against, and its parts beside the 4x4
         /// palettes (the A3I5 ones); for each view (by leaf, from 1), the
         /// streamed textures it lists: what rebalanceColours checks again.

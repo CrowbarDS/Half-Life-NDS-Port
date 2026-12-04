@@ -316,6 +316,64 @@ namespace hlds
         return true;
     }
 
+    namespace
+    {
+        /// The leaf of the world's tree (hull 0) that `p` is in.
+        int leafAtPoint(const BspFile &bsp, const double *p)
+        {
+            int child = bsp.models[0].headNode[0];
+            while (child >= 0)
+            {
+                const BspNode &node = bsp.nodes[child];
+                const BspPlane &plane = bsp.planes[node.plane];
+                child = node.children[plane.normal[0] * p[0] + plane.normal[1] * p[1] + plane.normal[2] * p[2] -
+                                                  plane.dist >=
+                                              0
+                                          ? 0
+                                          : 1];
+            }
+            return -(child + 1);
+        }
+
+        bool liquidContents(int contents)
+        {
+            return contents == hldata::kContentsWater || contents == hldata::kContentsSlime ||
+                   contents == hldata::kContentsLava;
+        }
+
+        /// Where a player's eye can be in a leaf, from `eye` in it: there, if
+        /// that is no higher above the floor below than a jump takes them; or
+        /// else a standing eye's height above that floor, if that is still in
+        /// it. Open air nobody reaches -- high over an outdoor map -- is not
+        /// looked from: from there the whole map is in view at once, and a
+        /// map was taken as heavier than it is as it is played. False: no eye
+        /// is there.
+        bool placeEyeIn(const BspFile &bsp, double *eye, int leaf)
+        {
+            constexpr double kReach = 256.0, kEyeAboveFloor = 64.0;
+            if (liquidContents(bsp.leaves[leaf].contents))
+                return true; // (swum in, at any depth)
+            double p[3] = {eye[0], eye[1], eye[2]};
+            for (int step = 0; step < 1024; ++step)
+            {
+                p[2] -= 8.0;
+                const int contents = bsp.leaves[leafAtPoint(bsp, p)].contents;
+                if (contents == hldata::kContentsSky)
+                    return false; // (nothing to stand on, all the way down)
+                if (contents != hldata::kContentsSolid && !liquidContents(contents))
+                    continue;
+                if (eye[2] - p[2] <= kReach)
+                    return true;
+                const double at[3] = {eye[0], eye[1], p[2] + 8.0 + kEyeAboveFloor};
+                if (leafAtPoint(bsp, at) != leaf)
+                    return false;
+                eye[2] = at[2];
+                return true;
+            }
+            return false;
+        }
+    } // namespace
+
     SeenWorst seenWorst(const BspFile &bsp, const CookedLevel &level, const CookedPortals &portals)
     {
         SeenWorst out;
@@ -337,56 +395,8 @@ namespace hlds
         const double h = 47.0 * M_PI / 180.0, v = 39.0 * M_PI / 180.0;
         const double far = 8192.0;
         std::vector<double> leafFar;
-        auto leafAt = [&](const double *p)
-        {
-            int child = bsp.models[0].headNode[0];
-            while (child >= 0)
-            {
-                const BspNode &node = bsp.nodes[child];
-                const BspPlane &plane = bsp.planes[node.plane];
-                child = node.children[plane.normal[0] * p[0] + plane.normal[1] * p[1] + plane.normal[2] * p[2] -
-                                                  plane.dist >=
-                                              0
-                                          ? 0
-                                          : 1];
-            }
-            return -(child + 1);
-        };
-        // Where a player's eye can be in a leaf: its middle, if that is no
-        // higher above the floor below than a jump takes them; or else a
-        // standing eye's height above that floor, if that is still in it.
-        // Open air nobody reaches -- high over an outdoor map -- is not
-        // looked from: from there the whole map is in view at once, and a
-        // map was taken as heavier than it is as it is played.
-        constexpr double kReach = 256.0, kEyeAboveFloor = 64.0;
-        auto liquid = [](int contents)
-        {
-            return contents == hldata::kContentsWater || contents == hldata::kContentsSlime ||
-                   contents == hldata::kContentsLava;
-        };
-        auto placeEye = [&](double *eye, int leaf) -> bool
-        {
-            if (liquid(bsp.leaves[leaf].contents))
-                return true; // (swum in, at any depth)
-            double p[3] = {eye[0], eye[1], eye[2]};
-            for (int step = 0; step < 1024; ++step)
-            {
-                p[2] -= 8.0;
-                const int contents = bsp.leaves[leafAt(p)].contents;
-                if (contents == hldata::kContentsSky)
-                    return false; // (nothing to stand on, all the way down)
-                if (contents != hldata::kContentsSolid && !liquid(contents))
-                    continue;
-                if (eye[2] - p[2] <= kReach)
-                    return true;
-                const double at[3] = {eye[0], eye[1], p[2] + 8.0 + kEyeAboveFloor};
-                if (leafAt(at) != leaf)
-                    return false;
-                eye[2] = at[2];
-                return true;
-            }
-            return false;
-        };
+        auto leafAt = [&](const double *p) { return leafAtPoint(bsp, p); };
+        auto placeEye = [&](double *eye, int leaf) { return placeEyeIn(bsp, eye, leaf); };
         for (int leaf = 1; leaf <= visLeaves && leaf < leafCount; ++leaf)
         {
             const hldata::Leaf &l = level.leaves[leaf];
@@ -531,5 +541,359 @@ namespace hlds
             out.farUnits = std::clamp(units, hldata::kLevelFarLeast, hldata::kLevelFarMost);
         }
         return out;
+    }
+    std::vector<std::vector<int>> seenAllRound(const BspFile &bsp, const std::vector<SeenBrush> &brushes)
+    {
+        const int leafCount = static_cast<int>(bsp.leaves.size());
+        const int visLeaves = std::min(bsp.visLeafCount(), leafCount - 1);
+        CookedPortals portals;
+        std::string error;
+        if (bsp.models.empty() || !cookPortals(buildPortals(bsp), bsp.leaves.size(), portals, error))
+            return {};
+        hldata::PortalSet set;
+        set.portals = portals.portals.data();
+        set.refs = portals.refs.data();
+        set.leaves = portals.leaves.data();
+        set.leafCount = leafCount;
+        std::vector<hldata::PortalRect> rects;
+        std::vector<std::uint16_t> slotLeaf, queue, leafMark, leafSlot;
+        std::vector<std::uint8_t> queued;
+        hldata::PortalSpace space =
+            hldata::portalSpaceOf(rects, slotLeaf, queue, queued, leafMark, leafSlot, 768, leafCount);
+
+        // Every face that may be seen, where it is: the world's, and the
+        // brushes' where they stand; and what each leaf holds of them (a
+        // brush by its middle, or a corner of it that is not in a wall).
+        struct Shape
+        {
+            std::vector<Point> points;
+            double normal[3];
+            double dist;
+            int texture;
+            bool bothSides; ///< a brush's: a door turns
+        };
+        std::vector<Shape> shapes;
+        std::vector<std::vector<int>> held(leafCount);
+        auto addShape = [&](const BspFace &face, const double *origin, bool bothSides) -> int
+        {
+            const int info = face.texInfo;
+            if (info < 0 || info >= static_cast<int>(bsp.texInfos.size()) || face.edgeCount < 3)
+                return -1;
+            const int t = bsp.texInfos[info].miptex;
+            if (t < 0 || t >= static_cast<int>(bsp.textures.size()))
+                return -1;
+            Shape shape;
+            const BspPlane &plane = bsp.planes[face.plane];
+            const double sign = face.side ? -1.0 : 1.0;
+            for (int a = 0; a < 3; ++a)
+                shape.normal[a] = plane.normal[a] * sign;
+            shape.dist = plane.dist * sign + shape.normal[0] * origin[0] + shape.normal[1] * origin[1] +
+                         shape.normal[2] * origin[2];
+            for (int i = 0; i < face.edgeCount; ++i)
+            {
+                const BspVertex &v = bsp.faceVertex(face, i);
+                shape.points.push_back({v.point[0] + origin[0], v.point[1] + origin[1], v.point[2] + origin[2]});
+            }
+            shape.texture = t;
+            shape.bothSides = bothSides;
+            shapes.push_back(std::move(shape));
+            return static_cast<int>(shapes.size()) - 1;
+        };
+        {
+            const double none[3] = {0, 0, 0};
+            std::vector<int> worldShape(bsp.faces.size(), -1);
+            const BspModel &world = bsp.models[0];
+            for (int f = 0; f < world.faceCount; ++f)
+                worldShape[world.firstFace + f] = addShape(bsp.faces[world.firstFace + f], none, false);
+            for (int l = 1; l < leafCount; ++l)
+            {
+                const BspLeaf &leaf = bsp.leaves[l];
+                for (int k = 0; k < leaf.markSurfaceCount; ++k)
+                {
+                    const int f = bsp.markSurfaces[leaf.firstMarkSurface + k];
+                    if (f < static_cast<int>(worldShape.size()) && worldShape[f] >= 0)
+                        held[l].push_back(worldShape[f]);
+                }
+            }
+        }
+        for (const SeenBrush &brush : brushes)
+        {
+            if (brush.model <= 0 || brush.model >= static_cast<int>(bsp.models.size()))
+                continue;
+            const BspModel &model = bsp.models[brush.model];
+            auto open = [&](int l) { return l > 0 && l < leafCount && bsp.leaves[l].contents != hldata::kContentsSolid; };
+            double mid[3];
+            for (int a = 0; a < 3; ++a)
+                mid[a] = (model.mins[a] + model.maxs[a]) * 0.5 + brush.origin[a];
+            int in = leafAtPoint(bsp, mid);
+            for (int c = 0; c < 8 && !open(in); ++c)
+            {
+                const double corner[3] = {((c & 1) ? model.maxs[0] - 1 : model.mins[0] + 1) + brush.origin[0],
+                                          ((c & 2) ? model.maxs[1] - 1 : model.mins[1] + 1) + brush.origin[1],
+                                          ((c & 4) ? model.maxs[2] - 1 : model.mins[2] + 1) + brush.origin[2]};
+                in = leafAtPoint(bsp, corner);
+            }
+            if (!open(in))
+                continue;
+            for (int f = 0; f < model.faceCount; ++f)
+            {
+                const int shape = addShape(bsp.faces[model.firstFace + f], brush.origin, true);
+                if (shape >= 0)
+                    held[in].push_back(shape);
+            }
+        }
+
+        // The six ways round (a cube's faces), a quarter turn each: drawn
+        // into a depth buffer each, kSide pixels a side, nearer what hides
+        // what is farther. A texture is seen if a pixel shows it.
+        static const double kWays[6][3][3] = {
+            // forward, right, up
+            {{1, 0, 0}, {0, -1, 0}, {0, 0, 1}},  {{-1, 0, 0}, {0, 1, 0}, {0, 0, 1}},
+            {{0, 1, 0}, {1, 0, 0}, {0, 0, 1}},   {{0, -1, 0}, {-1, 0, 0}, {0, 0, 1}},
+            {{0, 0, 1}, {0, -1, 0}, {-1, 0, 0}}, {{0, 0, -1}, {0, -1, 0}, {1, 0, 0}}};
+        constexpr int kSide = 128;
+        constexpr double kFocal = kSide / 2.0; // (a quarter turn across)
+        constexpr double kNear = 1.0;
+        // The flood's own edges: a degree wider, nothing between two missed.
+        const double edge = 46.0 * M_PI / 180.0;
+        const std::int32_t se = static_cast<std::int32_t>(std::lround(std::sin(edge) * 4096)),
+                           ce = static_cast<std::int32_t>(std::lround(std::cos(edge) * 4096));
+        std::vector<float> depth(kSide * kSide);
+        std::vector<int> shown(kSide * kSide);
+        std::vector<Point> camera, clipped;
+
+        std::vector<std::vector<int>> seen(visLeaves + 1);
+        std::vector<int> leafStamp(leafCount, 0), shapeStamp(shapes.size(), 0), textureStamp(bsp.textures.size(), 0);
+        int pointNow = 0;
+        std::vector<int> reached, candidates;
+        // Where a player's eye is: standing on the floor below a point of
+        // the leaf, and at the top of a jump; under water, anywhere. One
+        // place is looked from once, whichever leaf above it found it: what
+        // matters is that every place's view fits, not which leaf lists it.
+        constexpr double kSpacing = 96.0; ///< between the points across a leaf
+        constexpr int kMostAcross = 6;    ///< points along each side, at the most
+        constexpr double kStanding = 64.0, kJumping = 112.0;
+        std::vector<std::array<std::int32_t, 3>> lookedFrom;
+        auto lookedAlready = [&](const double *eye)
+        {
+            const std::array<std::int32_t, 3> key = {static_cast<std::int32_t>(std::lround(eye[0] / 8)),
+                                                     static_cast<std::int32_t>(std::lround(eye[1] / 8)),
+                                                     static_cast<std::int32_t>(std::lround(eye[2] / 8))};
+            const auto at = std::lower_bound(lookedFrom.begin(), lookedFrom.end(), key);
+            if (at != lookedFrom.end() && *at == key)
+                return true;
+            lookedFrom.insert(at, key);
+            return false;
+        };
+        for (int leaf = 1; leaf <= visLeaves; ++leaf)
+        {
+            const BspLeaf &l = bsp.leaves[leaf];
+            if (l.contents == hldata::kContentsSolid || l.contents == hldata::kContentsSky)
+                continue;
+            const double extent[2] = {double(l.maxs[0] - l.mins[0]), double(l.maxs[1] - l.mins[1])};
+            const int across[2] = {std::clamp(static_cast<int>(std::ceil(extent[0] / kSpacing)), 1, kMostAcross),
+                                   std::clamp(static_cast<int>(std::ceil(extent[1] / kSpacing)), 1, kMostAcross)};
+            for (int i = 0; i < across[0] * across[1]; ++i)
+            {
+                const double start[3] = {l.mins[0] + extent[0] * (i % across[0] + 0.5) / across[0],
+                                         l.mins[1] + extent[1] * (i / across[0] + 0.5) / across[1],
+                                         (l.mins[2] + l.maxs[2]) * 0.5};
+                if (leafAtPoint(bsp, start) != leaf)
+                    continue;
+                double eyes[2][3];
+                int eyeCount = 0;
+                if (liquidContents(l.contents))
+                {
+                    std::copy(start, start + 3, eyes[0]);
+                    eyeCount = 1;
+                }
+                else
+                {
+                    double p[3] = {start[0], start[1], start[2]};
+                    int floorContents = hldata::kContentsEmpty;
+                    for (int step = 0; step < 1024; ++step)
+                    {
+                        p[2] -= 8.0;
+                        floorContents = bsp.leaves[leafAtPoint(bsp, p)].contents;
+                        if (floorContents == hldata::kContentsSolid || floorContents == hldata::kContentsSky ||
+                            liquidContents(floorContents))
+                            break;
+                    }
+                    if (floorContents != hldata::kContentsSolid)
+                        continue; // (nothing to stand on below)
+                    for (const double height : {kStanding, kJumping})
+                    {
+                        double *eye = eyes[eyeCount];
+                        eye[0] = p[0], eye[1] = p[1], eye[2] = p[2] + 8.0 + height;
+                        const int in = leafAtPoint(bsp, eye);
+                        if (in > 0 && in <= visLeaves && bsp.leaves[in].contents != hldata::kContentsSolid &&
+                            bsp.leaves[in].contents != hldata::kContentsSky)
+                            ++eyeCount;
+                    }
+                }
+                for (int e = 0; e < eyeCount; ++e)
+                {
+                    const double *eye = eyes[e];
+                    if (lookedAlready(eye))
+                        continue;
+                    const int eyeLeaf = leafAtPoint(bsp, eye);
+                    const std::vector<std::uint8_t> row = bsp.decompressVis(eyeLeaf);
+                    auto inPvs = [&](int other)
+                    {
+                        return other >= 1 && static_cast<std::size_t>((other - 1) >> 3) < row.size() &&
+                               (row[(other - 1) >> 3] & (1 << ((other - 1) & 7))) != 0;
+                    };
+                    if (++pointNow == 0)
+                    {
+                        std::fill(leafStamp.begin(), leafStamp.end(), 0);
+                        std::fill(shapeStamp.begin(), shapeStamp.end(), 0);
+                        pointNow = 1;
+                    }
+                    // The leaves seen from here, every way; their faces that
+                    // may face the eye.
+                    reached.clear();
+                    auto reach = [&](int other)
+                    {
+                        if (leafStamp[other] != pointNow)
+                        {
+                            leafStamp[other] = pointNow;
+                            reached.push_back(other);
+                        }
+                    };
+                    for (const auto &way : kWays)
+                    {
+                        hldata::PortalEye pe{};
+                        for (int a = 0; a < 3; ++a)
+                        {
+                            pe.at[a] = static_cast<std::int32_t>(std::lround(eye[a]));
+                            pe.forward[a] = static_cast<std::int32_t>(std::lround(way[0][a] * 4096));
+                            pe.right[a] = static_cast<std::int32_t>(std::lround(way[1][a] * 4096));
+                            pe.up[a] = static_cast<std::int32_t>(std::lround(way[2][a] * 4096));
+                        }
+                        pe.left[0] = -se, pe.left[1] = ce, pe.rightEdge[0] = se, pe.rightEdge[1] = ce;
+                        pe.bottom[0] = -se, pe.bottom[1] = ce, pe.top[0] = se, pe.top[1] = ce;
+                        if (hldata::portalFlood(set, space, eyeLeaf, pe, inPvs, reach) < 0)
+                        {
+                            // (Given up: its PVS stands for it.)
+                            reach(eyeLeaf);
+                            for (int other = 1; other <= visLeaves; ++other)
+                                if (inPvs(other))
+                                    reach(other);
+                        }
+                    }
+                    candidates.clear();
+                    for (const int other : reached)
+                    {
+                        for (const int k : held[other])
+                        {
+                            if (shapeStamp[k] == pointNow)
+                                continue;
+                            shapeStamp[k] = pointNow;
+                            const Shape &shape = shapes[k];
+                            const double side = shape.normal[0] * eye[0] + shape.normal[1] * eye[1] +
+                                                shape.normal[2] * eye[2] - shape.dist;
+                            if (!shape.bothSides && side <= 0)
+                                continue; // (its back is to the eye)
+                            candidates.push_back(k);
+                        }
+                    }
+                    for (const auto &way : kWays)
+                    {
+                        const double *f = way[0], *r = way[1], *u = way[2];
+                        std::fill(depth.begin(), depth.end(), 0.0f);
+                        std::fill(shown.begin(), shown.end(), -1);
+                        for (const int k : candidates)
+                        {
+                            const Shape &shape = shapes[k];
+                            camera.clear();
+                            for (const Point &p : shape.points)
+                            {
+                                const double q[3] = {p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]};
+                                camera.push_back({q[0] * r[0] + q[1] * r[1] + q[2] * r[2],
+                                                  q[0] * u[0] + q[1] * u[1] + q[2] * u[2],
+                                                  q[0] * f[0] + q[1] * f[1] + q[2] * f[2]});
+                            }
+                            clipped.clear();
+                            for (std::size_t n = 0; n < camera.size(); ++n)
+                            {
+                                const Point &a = camera[n], &b = camera[(n + 1) % camera.size()];
+                                const bool aIn = a[2] >= kNear, bIn = b[2] >= kNear;
+                                if (aIn)
+                                    clipped.push_back(a);
+                                if (aIn != bIn)
+                                {
+                                    const double t = (kNear - a[2]) / (b[2] - a[2]);
+                                    clipped.push_back({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, kNear});
+                                }
+                            }
+                            if (clipped.size() < 3)
+                                continue;
+                            const int count = static_cast<int>(clipped.size());
+                            std::vector<double> sx(count), sy(count);
+                            double minX = 1e30, maxX = -1e30, minY = 1e30, maxY = -1e30;
+                            for (int n = 0; n < count; ++n)
+                            {
+                                sx[n] = kSide / 2.0 + kFocal * clipped[n][0] / clipped[n][2];
+                                sy[n] = kSide / 2.0 - kFocal * clipped[n][1] / clipped[n][2];
+                                minX = std::min(minX, sx[n]), maxX = std::max(maxX, sx[n]);
+                                minY = std::min(minY, sy[n]), maxY = std::max(maxY, sy[n]);
+                            }
+                            if (maxX < 0 || minX > kSide || maxY < 0 || minY > kSide)
+                                continue;
+                            // One over the depth is a plane on the screen:
+                            // from the face's plane, in the camera's frame.
+                            const double nc[3] = {shape.normal[0] * r[0] + shape.normal[1] * r[1] + shape.normal[2] * r[2],
+                                                  shape.normal[0] * u[0] + shape.normal[1] * u[1] + shape.normal[2] * u[2],
+                                                  shape.normal[0] * f[0] + shape.normal[1] * f[1] + shape.normal[2] * f[2]};
+                            const double dc = shape.dist - (shape.normal[0] * eye[0] + shape.normal[1] * eye[1] +
+                                                            shape.normal[2] * eye[2]);
+                            if (std::fabs(dc) < 1e-6)
+                                continue; // (seen edge on)
+                            const double ia = nc[0] / kFocal / dc, ib = -nc[1] / kFocal / dc,
+                                         ic = (nc[2] - nc[0] * (kSide / 2.0) / kFocal + nc[1] * (kSide / 2.0) / kFocal) / dc;
+                            const int y0 = std::max(0, static_cast<int>(std::ceil(minY - 0.5)));
+                            const int y1 = std::min(kSide - 1, static_cast<int>(std::floor(maxY - 0.5)));
+                            for (int y = y0; y <= y1; ++y)
+                            {
+                                const double yc = y + 0.5;
+                                double xl = 1e30, xr = -1e30;
+                                for (int n = 0; n < count; ++n)
+                                {
+                                    const int m = (n + 1) % count;
+                                    if ((yc >= sy[n] && yc < sy[m]) || (yc >= sy[m] && yc < sy[n]))
+                                    {
+                                        const double x = sx[n] + (sx[m] - sx[n]) * (yc - sy[n]) / (sy[m] - sy[n]);
+                                        xl = std::min(xl, x), xr = std::max(xr, x);
+                                    }
+                                }
+                                if (xl > xr)
+                                    continue;
+                                const int x0 = std::max(0, static_cast<int>(std::ceil(xl - 0.5)));
+                                const int x1 = std::min(kSide - 1, static_cast<int>(std::floor(xr - 0.5)));
+                                for (int x = x0; x <= x1; ++x)
+                                {
+                                    const float near = static_cast<float>(std::fabs(ia * (x + 0.5) + ib * yc + ic));
+                                    float &d = depth[y * kSide + x];
+                                    if (near > d)
+                                    {
+                                        d = near;
+                                        shown[y * kSide + x] = shape.texture;
+                                    }
+                                }
+                            }
+                        }
+                        for (const int t : shown)
+                        {
+                            if (t >= 0 && textureStamp[t] != leaf)
+                            {
+                                textureStamp[t] = leaf;
+                                seen[leaf].push_back(t);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return seen;
     }
 } // namespace hlds

@@ -124,7 +124,8 @@ namespace hlds
         int colourPaletteBefore = 0, colourPaletteAfter = 0;
         int texelKb = 0;
         int streamedTextures = 0;   ///< (0 when the map's textures are not streamed)
-        int streamWorstViewKb = 0;  ///< texels the worst view lists of them
+        int streamWorstViewKb = 0;  ///< texels the worst view lists of them (seen all round)
+        int streamPvsViewKb = 0;    ///< ... the worst PVS lists of them
         int streamRegionKb = 0;     ///< what they may take of one view
         int streamResidentKb = 0;   ///< and what the rest of its 4x4 textures take for good
         int streamTotalKb = 0;      ///< all the streamed textures together

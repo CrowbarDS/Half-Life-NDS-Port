@@ -41,6 +41,7 @@
 #include "hlds/Materials.hpp"
 #include "hlds/LevelReport.hpp"
 #include "hlds/Pack.hpp"
+#include "hlds/Portals.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/TextureVariants.hpp"
 
@@ -1015,6 +1016,26 @@ namespace hlds
         StreamOptions streamOptions;
         streamOptions.enabled = options_.streamTextures;
         const TextureNeeds textureWants = textureNeeds(bsp, brushes, findHiddenTextures(bsp, wads));
+        // What each leaf sees all round, the streamed textures' sizes are
+        // planned by (planTextures): what one place asks for, not all its
+        // PVS lists, which an open map's is many times.
+        std::vector<std::vector<int>> seenRound;
+        if (streamOptions.enabled)
+        {
+            std::vector<SeenBrush> seenBrushes;
+            for (const BrushInfo &brush : brushes)
+            {
+                if (!brush.drawn())
+                    continue;
+                SeenBrush seen;
+                seen.model = brush.model;
+                for (int a = 0; a < 3; ++a)
+                    seen.origin[a] = brush.origin[a];
+                seenBrushes.push_back(seen);
+            }
+            seenRound = seenAllRound(bsp, seenBrushes);
+            streamOptions.seenRound = &seenRound;
+        }
         // (... and a palette for a weapon loaded when it is taken up.)
         // The colours each model's skin is made with: fewer on a map whose
         // textures have no room otherwise (one crowded with models).
@@ -1053,16 +1074,18 @@ namespace hlds
             setSkinColours(kModelSkinColours);
         // With streaming, what the worst view leaves of the room for the
         // streamed textures goes to the skins: larger ones, as long as the
-        // textures are no smaller for it.
+        // textures are no smaller for it. (The worst PVS's view: what
+        // streaming keeps in reach as the player moves about is not given
+        // away.)
         if (streamOptions.enabled && plan.streamedTextures != 0 && plan.fits)
         {
-            const int spare = plan.regionTexels - plan.worstViewTexels - kSkinSpareMargin;
+            const int spare = plan.regionTexels - plan.pvsWorstViewTexels - kSkinSpareMargin;
             int extra = spare < kMaxExtraSkinTexels ? spare : kMaxExtraSkinTexels;
             for (int attempt = 0; attempt < 3 && extra >= kMinExtraSkinTexels; ++attempt, extra /= 2)
             {
                 fitSkins(mapSkinTexels + extra);
                 const TexturePlan larger = planFor(passBudget);
-                if (larger.fits && larger.worstViewTexels >= plan.worstViewTexels && larger.shrunk <= plan.shrunk)
+                if (larger.fits && larger.pvsWorstViewTexels >= plan.pvsWorstViewTexels && larger.shrunk <= plan.shrunk)
                 {
                     plan = larger;
                     break;
@@ -1108,6 +1131,7 @@ namespace hlds
                 }
                 result.streamedTextures = plan.streamedTextures;
                 result.streamWorstViewKb = plan.worstViewTexels / 1024;
+                result.streamPvsViewKb = plan.pvsWorstViewTexels / 1024;
                 result.streamRegionKb = plan.regionTexels / 1024;
                 result.streamResidentKb = plan.residentTexels / 1024;
                 result.streamTotalKb = static_cast<int>(total / 1024);
