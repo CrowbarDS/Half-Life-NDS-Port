@@ -78,7 +78,7 @@ namespace hldata
                kind == static_cast<std::uint8_t>(ActorKind::BigMomma) ||
                kind == static_cast<std::uint8_t>(ActorKind::Nihilanth) ||
                kind == static_cast<std::uint8_t>(ActorKind::Boid) ||
-               kind == static_cast<std::uint8_t>(ActorKind::Rat) || isOpForIn(kind, kOpForAliens);
+               kind == static_cast<std::uint8_t>(ActorKind::Rat) || isOpForIn(kind, kOpForAliens | kOpForBeasts);
     }
 
     inline bool isGrunt(std::uint8_t kind)
@@ -116,7 +116,8 @@ namespace hldata
         if (isGrunt(kind) || isPerson(kind) || isAssassin(kind) || kind == static_cast<std::uint8_t>(ActorKind::Barnacle) ||
             kind == static_cast<std::uint8_t>(ActorKind::Player))
             return kBloodRed;
-        return isMonster(kind) ? kBloodYellow : kBloodNone;
+        // (Opposing Force's pit worm bleeds only from its eye: its own.)
+        return isMonster(kind) && !isOpForIn(kind, kOpForBeasts) ? kBloodYellow : kBloodNone;
     }
     /// How much a person takes before they are dead (the game's, at its
     /// middle difficulty).
@@ -273,6 +274,10 @@ namespace hldata
         // walks as something 64 across (monsterHull).
         static const MonsterKind kVoltigore = {320, false, fxFromInt(40), fxFromInt(90), fxFromInt(150),
                                                "idle1", "walk", "flinch", "diesimple"};
+        // Its pit worm: shot at as the game's box, 400 about and 850 high
+        // (its hit boxes then say where); never walks.
+        static const MonsterKind kPitWorm = {100, false, fxFromInt(400), fxFromInt(850), 0,
+                                             "idle", "idle", "flinch1", "death"};
 #endif
         switch (static_cast<ActorKind>(kind))
         {
@@ -281,6 +286,7 @@ namespace hldata
         case ActorKind::PitDrone:   return kDrone;
         case ActorKind::Gonome:     return kGonome;
         case ActorKind::Voltigore:  return kVoltigore;
+        case ActorKind::PitWorm:    return kPitWorm;
 #endif
         case ActorKind::Cockroach:  return kCockroach;
         case ActorKind::Leech:      return kLeech;
@@ -1704,6 +1710,9 @@ namespace hldata
         std::uint32_t (*weaponTick)(LogicWorld &, PlayerState &, WeaponState &, const fx *eye, const fx *forward,
                                     const fx *right, const fx *up, bool attack, bool second, bool reload,
                                     int ms) = nullptr;
+        /// The steam that keeps the pit worm down used (LogicKind::
+        /// PitWormLock: opforboss, HlOpforBoss.hpp).
+        void (*lockUse)(LogicWorld &, PlayerState &, int index) = nullptr;
 #endif
     };
     inline FamilyHooks familyHooks;

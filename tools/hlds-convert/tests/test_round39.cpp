@@ -3409,6 +3409,169 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    // Opposing Force's pit worm (HlOpforBoss.hpp): in a pit under a ledge
+    // the player stands on, it rises to them, swipes or blasts its beam at
+    // them, is hurt only in the eye, is held down by the steam, dies only
+    // when told, and sinks away; its gib shooter throws a piece of it.
+    void testOpForPitWorm(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its pit worm was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = room.mins[1] = -1024;
+        room.maxs[0] = room.maxs[1] = 1024;
+        room.maxs[2] = 1600;
+        BrushBox ledge;
+        ledge.mins[0] = 200, ledge.mins[1] = -300, ledge.mins[2] = 500;
+        ledge.maxs[0] = 900, ledge.maxs[1] = 300, ledge.maxs[2] = 520;
+        room.brushes.push_back(ledge);
+        auto target = [](const char *name, int z)
+        {
+            return entity(std::string("\"classname\" \"info_target\"\n\"targetname\" \"") + name +
+                          "\"\n\"origin\" \"0 0 " + std::to_string(z) + "\"\n");
+        };
+        room.extraEntities =
+            entity("\"classname\" \"monster_pitworm_up\"\n\"targetname\" \"worm\"\n\"angle\" \"0\"\n\"origin\" \"0 0 0\"\n") +
+            target("pw_tleveldead", 100) + target("pw_tlevel1", 500) + target("pw_tlevel2", 700) +
+            target("pw_tlevel3", 900) +
+            entity("\"classname\" \"info_pitworm_steam_lock\"\n\"targetname\" \"steam\"\n\"origin\" \"0 0 800\"\n") +
+            entity("\"classname\" \"trigger_relay\"\n\"targetname\" \"kill\"\n\"target\" \"worm\"\n"
+                   "\"triggerstate\" \"2\"\n\"origin\" \"0 0 800\"\n") +
+            entity("\"classname\" \"pitworm_gibshooter\"\n\"targetname\" \"gibs\"\n\"angles\" \"-45 0 0\"\n"
+                   "\"m_iGibs\" \"3\"\n\"m_flVelocity\" \"200\"\n\"origin\" \"0 0 800\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the pit of the pit worm cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int worm = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            worm = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::PitWorm) ? i : worm;
+        check(worm >= 0 && std::string(g.view.modelRefs[g.actors.states[worm].model].name) == "pit_worm_up",
+              "a pit worm in it, as pit_worm_up");
+        if (worm < 0)
+            return;
+        check(g.view.commonSounds != nullptr &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::PitWormAlert)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::BeamStart8)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::TentacleStrike)].rate != 0,
+              "... its map keeps its sounds");
+        const int lock = g.recordOfKind(LogicKind::PitWormLock);
+        const int kill = named(g, "kill", LogicKind::TriggerRelay);
+        const int shooter = g.recordOfKind(LogicKind::Shooter);
+        check(lock >= 0 && kill >= 0 && shooter >= 0 && g.view.logic[shooter].extra[0] == 1,
+              "... its steam is a lock, and its shooter throws one piece");
+        const ActorState &w = g.actors.states[worm];
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        g.player.health = 100;
+        // (Kept alive, where it is put, a frame on.)
+        auto hold = [&](int x, int z, bool hurts = false)
+        {
+            if (!hurts)
+                g.player.health = 100;
+            standAt(g, x, 0, z);
+            g.frame();
+        };
+        // Seen on the ledge (once its long idle is through), it cries out,
+        // screams and rises to them.
+        for (int t = 0; t < 30 * 15; ++t)
+            hold(300, 520);
+        const AiMonster *m = aiOf(g.actors, worm);
+        check(m != nullptr && m->squadMember[0] >= 0 && m->squadMember[3] >= 0 && m->enemy == kAiPlayer,
+              "... it finds its levels, and sees the player");
+        check(g.times(CommonSound::PitWormAlert) >= 1 && w.pos[2] == fxFromInt(500 - 300),
+              "... cries out, and rises to the level of their ledge");
+        // Near, it swipes; its swipe lands with a shake.
+        const int swipes = g.times(CommonSound::PitWormSwipe1) + g.times(CommonSound::PitWormSwipe2) +
+                           g.times(CommonSound::PitWormSwipe3);
+        const int lands = g.times(CommonSound::TentacleStrike) + g.times(CommonSound::TentacleStrike2);
+        check(swipes >= 1 && lands >= 1, "... near, it swipes at the ledge, and it lands");
+        // Far along the ledge, its eye's beam.
+        for (int t = 0; t < 30 * 8 && g.times(CommonSound::BeamStart3) + g.times(CommonSound::BeamStart8) == 0; ++t)
+            hold(800, 520);
+        check(g.times(CommonSound::PitWormEyeblast) >= 1 &&
+                  g.times(CommonSound::BeamStart3) + g.times(CommonSound::BeamStart8) == 1,
+              "... far, it blasts its beam from its eye");
+        bool burnt = false;
+        for (int t = 0; t < 30; ++t)
+        {
+            const int before = g.player.health;
+            hold(800, 520, true);
+            burnt = burnt || g.player.health < before;
+        }
+        check(burnt, "... which burns them");
+        // Shot in the body, nothing; in the eye, it is hurt, and flinches
+        // whole again once what it had is gone.
+        g.player.health = 100;
+        const int whole = w.health;
+        fx eyeAt[3];
+        check(actorAttachment(g.actors, w, 0, eyeAt), "... its eye is where its model says");
+        const fx from[3] = {fxFromInt(300), 0, fxFromInt(600)};
+        auto aimAt = [&](const fx *to, fx *dir)
+        {
+            fx d[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
+            const double len = std::sqrt(static_cast<double>(d[0]) * d[0] + static_cast<double>(d[1]) * d[1] +
+                                         static_cast<double>(d[2]) * d[2]);
+            for (int k = 0; k < 3; ++k)
+                dir[k] = static_cast<fx>(std::lround(d[k] * static_cast<double>(kFxOne) / len));
+        };
+        fx dir[3];
+        const fx body[3] = {w.pos[0], w.pos[1], w.pos[2] + fxFromInt(60)};
+        aimAt(body, dir);
+        fireLine(g.logic, g.player, from, dir, 2048, 10, true);
+        check(w.health == whole, "... shot in the body, it is not hurt");
+        actorAttachment(g.actors, w, 0, eyeAt);
+        aimAt(eyeAt, dir);
+        fireLine(g.logic, g.player, from, dir, 2048, 10, true);
+        check(w.health == whole - 10, "... in the eye, it is");
+        actorAttachment(g.actors, w, 0, eyeAt);
+        aimAt(eyeAt, dir);
+        fireLine(g.logic, g.player, from, dir, 2048, 500, true);
+        check(w.health == m->maxHealth && w.active, "... and all it had gone, it has it back");
+        bool flinched = false;
+        const ModelView *model = actorModel(g.actors, w);
+        for (int t = 0; t < 6 && model != nullptr; ++t)
+        {
+            hold(300, 520);
+            flinched = flinched || w.clip == model->findClip(nameHash("flinch1")) ||
+                       w.clip == model->findClip(nameHash("flinch2"));
+        }
+        check(flinched, "... with a flinch");
+        // High above it, it rises to its top; the steam brings it down a
+        // level, and keeps it there.
+        for (int t = 0; t < 30 * 12; ++t)
+            hold(300, 1000);
+        check(w.pos[2] == fxFromInt(900 - 350), "... it rises to its top level for them up high");
+        use(g, lock);
+        for (int t = 0; t < 30 * 6; ++t)
+            hold(300, 1000);
+        check(w.pos[2] == fxFromInt(700 - 300), "... the steam on it, it sinks to the next, and stays");
+        // Told, it dies: its cry, then it sinks to the bottom and is gone.
+        use(g, kill);
+        for (int t = 0; t < 30 * 2; ++t)
+            hold(300, 520);
+        check(g.times(CommonSound::PitWormDeath) == 1 && w.active && w.pos[2] == fxFromInt(700 - 300),
+              "... told to die, it cries, and waits");
+        for (int t = 0; t < 30 * 16 && w.active; ++t)
+            hold(300, 520);
+        check(!w.active, "... then sinks away, and is gone");
+        // Its gib shooter: one piece of it.
+        int pieces = 0;
+        use(g, shooter);
+        hold(300, 520);
+        for (const Gib &gib : g.actors.gibs)
+            pieces += gib.active ? 1 : 0;
+        check(pieces == 1, "its gib shooter throws one piece of it");
+    }
+} // namespace
+
 int main()
 {
     testCounterAndChange();
@@ -3449,6 +3612,7 @@ int main()
         testOpFor556(valve);
         testOpForVoltigore(valve);
         testOpForGrapple(valve);
+        testOpForPitWorm(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 106;
+    inline constexpr std::uint16_t kLevelVersion = 107;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -176,8 +176,10 @@ namespace hldata
     /// more (the barnacle grapple's, and a barnacle's other two chews:
     /// CommonSound::GrappleFire on), likewise; and one more common sprite
     /// (its tongue: CommonSprite::Tongue), which a build before takes for
-    /// the map's first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 106;
+    /// the map's first own. 107: thirteen more common sounds (the pit
+    /// worm's: CommonSound::PitWormAlert on), which a build before takes
+    /// for the map's first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 107;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -978,6 +980,11 @@ namespace hldata
         /// they left from, as the game has it, and the world pulls as it
         /// does again (HlOpforDisplacer.hpp).
         XenReturn,
+        /// Opposing Force's steam on the pit worm (info_pitworm_steam_lock):
+        /// used, the worm can no longer rise to its highest level -- and,
+        /// up there, it flinches back down. The opforboss family's
+        /// (HlOpforBoss.hpp).
+        PitWormLock,
         Count
     };
     // A wire's extra[1] (LogicKind::Wire): how many segments it has (2..62),
@@ -1379,6 +1386,10 @@ namespace hldata
         /// ways, a charged bolt for its hornets, and dying it discharges and
         /// bursts.
         Voltigore,
+        /// The great worm of the pit (monster_pitworm_up): rises to the
+        /// level of the player's platform, swipes at it and blasts from its
+        /// eye; hurt only in the eye, and killed only by the map.
+        PitWorm,
         Count
     };
 
@@ -1425,6 +1436,9 @@ namespace hldata
     /// The spore plant (HlMonsters.hpp's sporePlantTick): shot as a mine is,
     /// thinks not.
     inline constexpr std::uint32_t kOpForPlants = opForBit(ActorKind::SporePlant);
+    /// The great beasts (HlOpforBoss.hpp): fight as monsters do (isMonster),
+    /// bleed not where they are shot (bloodOf) and never come apart.
+    inline constexpr std::uint32_t kOpForBeasts = opForBit(ActorKind::PitWorm);
     /// ... how it is tipped, as an ActorRecord::item's low 8 have it: nose
     /// up, in 256ths of a turn (as a tripmine's), from standing on a floor:
     /// on a wall -64, under a ceiling -128. What grows from it, and what it
@@ -1519,6 +1533,8 @@ namespace hldata
         case ActorKind::SporePlant: // (its spores are the family's)
         case ActorKind::Voltigore:
             return kFamilyOpfor;
+        case ActorKind::PitWorm:
+            return kFamilyOpforBoss;
         default:
             return kFamilyCore;
         }
@@ -1575,6 +1591,7 @@ namespace hldata
         case ActorKind::PitDrone:
         case ActorKind::Gonome:
         case ActorKind::Voltigore:
+        case ActorKind::PitWorm:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:

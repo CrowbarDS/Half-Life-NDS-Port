@@ -710,7 +710,7 @@ namespace hldata::opfor::grapple
             return kMedium;
         case ActorKind::AlienGrunt: case ActorKind::Voltigore: case ActorKind::BigMomma: case ActorKind::Gargantua:
         case ActorKind::Gonome: case ActorKind::Ichthyosaur: case ActorKind::Nihilanth:
-        case ActorKind::ShockTrooper:
+        case ActorKind::ShockTrooper: case ActorKind::PitWorm:
             return kLarge;
         case ActorKind::Barnacle: case ActorKind::Sitter: case ActorKind::Tentacle: case ActorKind::SporePlant:
             return kFixed;
@@ -841,11 +841,17 @@ namespace hldata::opfor::grapple
             fx mins[3], maxs[3];
             targetBox(actor, mins, maxs);
             std::int64_t enter;
-            if (lineEntersBox(state.dentAt, to, mins, maxs, enter) && enter < reach)
-            {
-                reach = enter;
-                met = i;
-            }
+            if (!lineEntersBox(state.dentAt, to, mins, maxs, enter) || enter >= reach)
+                continue;
+            // (A great beast's box is the room it moves in: the tip sticks
+            // to its body, its hit boxes as it is posed -- the game's
+            // STUDIO_TRACE_HITBOX.)
+            int group;
+            if (isOpForIn(actor.kind, kOpForBeasts) &&
+                (!lineHitsHitbox(a, actor, state.dentAt, to, enter, group) || enter >= reach))
+                continue;
+            reach = enter;
+            met = i;
         }
         for (int k = 0; k < 3; ++k)
             state.dentAt[k] += static_cast<fx>((static_cast<std::int64_t>(to[k] - state.dentAt[k]) * reach) >> kFractionShift);
@@ -960,6 +966,18 @@ namespace hldata::opfor::grapple
             const ActorState &actor = a.states[i];
             if (!actor.active || sizeOf(actor.kind) == kNone)
                 continue;
+            std::int64_t enter;
+            if (isOpForIn(actor.kind, kOpForBeasts))
+            {
+                // (A great beast is bitten where its body is, as it is
+                // posed, within the reach and the player's half again.)
+                const fx far[3] = {eye[0] + forward[0] * (kBiteReach + 16), eye[1] + forward[1] * (kBiteReach + 16),
+                                   eye[2] + forward[2] * (kBiteReach + 16)};
+                int group;
+                if (bit < 0 && lineHitsHitbox(a, actor, eye, far, enter, group))
+                    bit = i;
+                continue;
+            }
             fx mins[3], maxs[3];
             targetBox(actor, mins, maxs);
             // (Or the box the player is stopped by, where that is bigger --
@@ -975,7 +993,6 @@ namespace hldata::opfor::grapple
                 mins[k] -= fxFromInt(k == 2 ? 18 : 16);
                 maxs[k] += fxFromInt(k == 2 ? 18 : 16);
             }
-            std::int64_t enter;
             if (lineEntersBox(eye, end, mins, maxs, enter) && enter <= nearest)
             {
                 nearest = enter;

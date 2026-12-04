@@ -152,6 +152,7 @@ namespace hldata
         case ActorKind::Nihilanth:
 #if HLDS_WITH(OPFOR)
         case ActorKind::Voltigore: // (Opposing Force's: "alien_military")
+        case ActorKind::PitWorm:   // (... and its pit worm's)
 #endif
             return kClassAlienMilitary;
         case ActorKind::Cockroach:

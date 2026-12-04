@@ -528,6 +528,21 @@ namespace hldata
         GrappleCough,
         BarnacleChew2,
         BarnacleChew3,
+        // The pit worm's: its cries, its swipes and their landing, its
+        // eye's beam (from version 107: kCommonSoundsBefore107).
+        PitWormAlert,
+        PitWormEyeblast,
+        PitWormSwipe1,
+        PitWormSwipe2,
+        PitWormSwipe3,
+        PitWormFlinch1,
+        PitWormFlinch2,
+        PitWormDeath,
+        ClawStrike2,
+        ClawStrike3,
+        TentacleStrike2,
+        BeamStart3,
+        BeamStart8,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -650,6 +665,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore104 = static_cast<std::uint16_t>(CommonSound::SporeAmmo);
     inline constexpr std::uint16_t kCommonSoundsBefore105 = static_cast<std::uint16_t>(CommonSound::VoltigoreAlert1);
     inline constexpr std::uint16_t kCommonSoundsBefore106 = static_cast<std::uint16_t>(CommonSound::GrappleFire);
+    inline constexpr std::uint16_t kCommonSoundsBefore107 = static_cast<std::uint16_t>(CommonSound::PitWormAlert);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -677,6 +693,7 @@ namespace hldata
                : version < 104 ? kCommonSoundsBefore104
                : version < 105 ? kCommonSoundsBefore105
                : version < 106 ? kCommonSoundsBefore106
+               : version < 107 ? kCommonSoundsBefore107
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -710,6 +727,7 @@ namespace hldata
                : version < 104 ? kCommonSoundsBefore104
                : version < 105 ? kCommonSoundsBefore105
                : version < 106 ? kCommonSoundsBefore106
+               : version < 107 ? kCommonSoundsBefore107
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -909,6 +927,13 @@ namespace hldata
             "weapons/bgrapple_pull.wav",      "weapons/bgrapple_release.wav",
             "weapons/bgrapple_cough.wav",     "barnacle/bcl_chew2.wav",
             "barnacle/bcl_chew3.wav",
+            "pitworm/pit_worm_alert.wav",     "pitworm/pit_worm_attack_eyeblast.wav",
+            "pitworm/pit_worm_attack_swipe1.wav", "pitworm/pit_worm_attack_swipe2.wav",
+            "pitworm/pit_worm_attack_swipe3.wav", "pitworm/pit_worm_flinch1.wav",
+            "pitworm/pit_worm_flinch2.wav",   "pitworm/pit_worm_death.wav",
+            "zombie/claw_strike2.wav",        "zombie/claw_strike3.wav",
+            "tentacle/te_strike2.wav",        "debris/beamstart3.wav",
+            "debris/beamstart8.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

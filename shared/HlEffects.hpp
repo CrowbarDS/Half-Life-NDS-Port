@@ -416,6 +416,12 @@ namespace hldata
             state.bits = record.extra[0];
             state.phase = 0;
             break;
+#if HLDS_WITH(OPFOR)
+        case LogicKind::PitWormLock:
+            if (familyHooks.lockUse != nullptr)
+                familyHooks.lockUse(w, player, index);
+            break;
+#endif
         case LogicKind::Render:
         {
             // How solid what it names is drawn from now on: not at all, a

@@ -5841,6 +5841,7 @@ namespace hldata
         case LogicKind::Shake:
         case LogicKind::Spark:
         case LogicKind::Shooter:
+        case LogicKind::PitWormLock: // (its family's: HlEffects.hpp hands it on)
         case LogicKind::Render:
         case LogicKind::Fade:
             effectUse(w, player, index, useType);

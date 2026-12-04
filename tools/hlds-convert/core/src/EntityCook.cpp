@@ -79,7 +79,7 @@ namespace hlds
                 "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher",
                 "weapon_grapple", "ammo_spore", "ammo_556",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
-                "monster_alien_voltigore",
+                "monster_alien_voltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -781,6 +781,15 @@ namespace hlds
                 info = {true, ActorKind::Voltigore, "models/voltigore.mdl", {"idle1", "walk", "run", "diesimple"},
                         "idle1"};
             }
+            else if (cls == "monster_pitworm_up")
+            {
+                // The pit worm: every clip its think plays by name
+                // (HlOpforBoss.hpp's kSeqNames).
+                info = {true, ActorKind::PitWorm, "models/pit_worm_up.mdl",
+                        {"idle", "idle2", "attack", "scream", "attacklow", "doorclaw1", "doorclaw2", "doorclaw3",
+                         "eyeblast", "platclaw1", "platclaw2", "flinch1", "flinch2", "death"},
+                        "idle"};
+            }
             else if (cls == "monster_human_medic_ally")
             {
                 // A soldier's clips, his pistol's (the MP5's names), and his
@@ -988,6 +997,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::Gonome);
             if (cls == "monster_alien_voltigore")
                 return static_cast<int>(ActorKind::Voltigore);
+            if (cls == "monster_pitworm_up")
+                return static_cast<int>(ActorKind::PitWorm);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -1428,8 +1439,9 @@ namespace hlds
                                  isOpForIn(static_cast<std::uint8_t>(info.kind), kOpForAliens)))
                 aliens = true;
             const std::string cls(entity.className());
-            const std::string thrown = cls == "gibshooter" ? "models/hgibs.mdl"
-                                                           : (cls == "env_shooter" ? shootModel(entity) : "");
+            const std::string thrown = cls == "gibshooter"           ? "models/hgibs.mdl"
+                                       : cls == "pitworm_gibshooter" ? "models/pit_worm_gibs.mdl"
+                                                                     : (cls == "env_shooter" ? shootModel(entity) : "");
             if (thrown.size() > 4 && thrown.substr(thrown.size() - 4) == ".mdl")
                 needOf(thrown).firstSequence = true;
         }
@@ -2075,9 +2087,11 @@ namespace hlds
         std::map<std::size_t, std::vector<std::uint8_t>> markLists;
         // (A map with a nihilanth keeps its named info_targets: it goes by
         // them, and the map takes them away.)
+        // (... as a map with a pit worm keeps them: its levels.)
         bool nihilanthMap = false;
         for (const Entity &entity : entities)
-            nihilanthMap = nihilanthMap || entity.className() == "monster_nihilanth";
+            nihilanthMap = nihilanthMap || entity.className() == "monster_nihilanth" ||
+                           entity.className() == "monster_pitworm_up";
 
         // The sounds: the common ones first, at their fixed places, then
         // whatever the map names. A sound that loops and the same one played
@@ -2653,7 +2667,8 @@ namespace hlds
             }
             else if (cls == "info_target" && named && nihilanthMap)
             {
-                // A place the nihilanth goes by (LogicKind::Target).
+                // A place the nihilanth goes by, or a pit worm's level
+                // (LogicKind::Target).
                 make = true;
                 record.kind = static_cast<std::uint8_t>(LogicKind::Target);
                 for (int a = 0; a < 3; ++a)
@@ -4188,7 +4203,14 @@ namespace hlds
                 record.extra[3] = 6;
                 heardSpark = soundIndex("buttons/spark5.wav", false);
             }
-            else if (cls == "env_shooter" || cls == "gibshooter")
+            else if (cls == "info_pitworm_steam_lock")
+            {
+                // Opposing Force's steam on the pit worm: used, it keeps it
+                // down (LogicKind::PitWormLock).
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::PitWormLock);
+            }
+            else if (cls == "env_shooter" || cls == "gibshooter" || cls == "pitworm_gibshooter")
             {
                 make = true;
                 record.kind = static_cast<std::uint8_t>(LogicKind::Shooter);
@@ -4213,20 +4235,28 @@ namespace hlds
                     record.move[a] = fxFromDouble(origin[a]);
                     record.mins[a] = static_cast<std::int16_t>(std::lround(way[a] * 1000));
                 }
-                record.extra[0] = static_cast<std::uint32_t>(
-                    std::clamp(std::lround(numberKey(entity, "m_iGibs", 3)), 1L, 32L));
-                record.extra[1] = static_cast<std::uint32_t>(
-                    std::clamp(std::lround(numberKey(entity, "delay") * 1000), 0L, 10000L));
+                // (Opposing Force's pit worm's throws one piece of it, used,
+                // and is gone; the piece floats on as long as it may.)
+                const bool worm = cls == "pitworm_gibshooter";
+                record.extra[0] = worm ? 1u
+                                       : static_cast<std::uint32_t>(
+                                             std::clamp(std::lround(numberKey(entity, "m_iGibs", 3)), 1L, 32L));
+                record.extra[1] = worm ? 0u
+                                       : static_cast<std::uint32_t>(
+                                             std::clamp(std::lround(numberKey(entity, "delay") * 1000), 0L, 10000L));
                 record.extra[2] = static_cast<std::uint32_t>(
                     std::clamp(std::lround(numberKey(entity, "m_flVelocity", 200)), 0L, 2000L));
-                record.extra[3] = static_cast<std::uint32_t>(
-                    std::clamp(std::lround(numberKey(entity, "m_flGibLife", 4) * 1000), 500L, 8000L));
+                record.extra[3] = worm ? 8000u
+                                       : static_cast<std::uint32_t>(std::clamp(
+                                             std::lround(numberKey(entity, "m_flGibLife", 4) * 1000), 500L, 8000L));
                 if (spawnflags & 1)
                     record.flags |= kLogicToggle;
                 delayIsOwn = true;
                 // What it throws: pieces of a model the map has had cooked,
                 // or a sprite.
-                const std::string thrown = cls == "gibshooter" ? "models/hgibs.mdl" : shootModel(entity);
+                const std::string thrown = cls == "gibshooter"           ? "models/hgibs.mdl"
+                                           : cls == "pitworm_gibshooter" ? "models/pit_worm_gibs.mdl"
+                                                                         : shootModel(entity);
                 if (thrown.size() > 4 && thrown.substr(thrown.size() - 4) == ".mdl")
                 {
                     const auto found = std::find(models.begin(), models.end(), modelNameOf(thrown));
@@ -4713,6 +4743,17 @@ namespace hlds
                 actor.item = static_cast<std::uint32_t>(((tilt % 256) + 256) % 256);
                 actor.origin[2] += fxFromInt(16);
                 actor.body = 1;
+            }
+            if (info.kind == ActorKind::PitWorm)
+            {
+                // The level its target names it to start at, plus one (0:
+                // where it was put). Its skins are its blink's: its own.
+                const std::string target = lowered(std::string(entity.value("target")));
+                actor.item = target == "pw_leveldead" ? 1u
+                             : target == "pw_level1"  ? 2u
+                             : target == "pw_level2"  ? 3u
+                             : target == "pw_level3"  ? 4u
+                                                      : 0u;
             }
             actor.kind = static_cast<std::uint8_t>(info.kind);
             actor.clip = info.startClip.empty() ? 0 : nameHash(info.startClip.c_str());
@@ -5701,6 +5742,14 @@ namespace hlds
                 // (Its alerts, pains and charge; an alien grunt's fists.)
                 use(CommonSound::VoltigoreAlert1, CommonSound::VoltigoreCharge);
                 use(CommonSound::ClawStrike, CommonSound::ClawMiss);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::PitWorm))
+            {
+                // (Its cries, swipes and beam; and the first of its claws'
+                // and of their landing's sounds, a zombie's and a tentacle's.)
+                use(CommonSound::PitWormAlert, CommonSound::BeamStart8);
+                use(CommonSound::ClawStrike, CommonSound::ClawStrike);
+                use(CommonSound::TentacleStrike, CommonSound::TentacleStrike);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Houndeye))
                 use(CommonSound::HoundAlert, CommonSound::HoundDie);

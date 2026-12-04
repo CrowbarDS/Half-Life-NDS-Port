@@ -862,6 +862,17 @@ namespace hldata
             controls[0] = actor.aimPitch;
             return controls[0] != 0;
         }
+#if HLDS_WITH(OPFOR)
+        if (isOpForIn(actor.kind, kOpForBeasts))
+        {
+            // The pit worm's head turned (the game's controller 0 the other
+            // way) and tipped, and its body turned (HlOpforBoss.hpp).
+            controls[0] = -actor.wantYaw;
+            controls[1] = actor.aimPitch;
+            controls[2] = actor.aimYaw;
+            return controls[0] != 0 || controls[1] != 0 || controls[2] != 0;
+        }
+#endif
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Barnacle))
         {
             // Its tongue let down to `reach`: the slide is what is added to
