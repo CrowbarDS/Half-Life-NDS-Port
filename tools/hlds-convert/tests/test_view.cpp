@@ -515,12 +515,12 @@ namespace
                   commonsOf(101) == kCommonSoundsBefore103 && commonsOf(102) == kCommonSoundsBefore103 &&
                   commonsOf(103) == kCommonSoundsBefore104 && commonsOf(104) == kCommonSoundsBefore105 &&
                   commonsOf(105) == kCommonSoundsBefore106 && commonsOf(106) == kCommonSoundsBefore107 &&
-                  commonsOf(107) == kCommonSoundsBefore108 &&
-                  commonsOf(108) == static_cast<std::uint16_t>(CommonSound::Count) &&
+                  commonsOf(107) == kCommonSoundsBefore108 && commonsOf(108) == kCommonSoundsBefore109 &&
+                  commonsOf(109) == static_cast<std::uint16_t>(CommonSound::Count) &&
                   commonSpritesOf(105) == static_cast<unsigned>(CommonSprite::Tongue) &&
                   commonSpritesOf(106) == static_cast<unsigned>(CommonSprite::Count),
               "a map of version 72 has the common sounds before the new whines; of 73, before what breaks; "
-              "of 84, before Otis's gun; of 86, before the soldiers of the player's side; of 87, before their medic; of 88, before the pipe wrench; of 89, before the knife; of 90, before the Desert Eagle's sight; of 91 and 92, before the shock bolt's landing; of 93, before the shock trooper; of 94, before his roach; of 95, before the shock rifle's charge; of 96, before the sniper rifle's shot; of 97, before the pit drone's; of 98, before the gonome's; of 99, before the displacer's ball; of 100, before the displacer's own; of 101 and 102, before the spore launcher's; of 103, before the spore plant's; of 104, before the voltigore's; of 105, before the grapple's, and the tongue's picture; of 106, before the pit worm's; of 107, before the M249's reload");
+              "of 84, before Otis's gun; of 86, before the soldiers of the player's side; of 87, before their medic; of 88, before the pipe wrench; of 89, before the knife; of 90, before the Desert Eagle's sight; of 91 and 92, before the shock bolt's landing; of 93, before the shock trooper; of 94, before his roach; of 95, before the shock rifle's charge; of 96, before the sniper rifle's shot; of 97, before the pit drone's; of 98, before the gonome's; of 99, before the displacer's ball; of 100, before the displacer's own; of 101 and 102, before the spore launcher's; of 103, before the spore plant's; of 104, before the voltigore's; of 105, before the grapple's, and the tongue's picture; of 106, before the pit worm's; of 107, before the M249's reload; of 108, before the sniper rifle's bolt");
         // The table: each of a material's sounds can be drawn, and only those.
         {
             const MaterialHit &grate = materialHit(Material::Grate);

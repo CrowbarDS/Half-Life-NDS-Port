@@ -645,6 +645,8 @@ namespace hlds
                 {"v_saw", options_.game == hldata::kGameOpFor,
                  {"slowidle", "idle2", "@2:reload_start", "@3:reload_end", "draw", "holster", "@6:shoot1", "@7:shoot2",
                   "@8:shoot3"}},
+                {"v_m40a1", options_.game == hldata::kGameOpFor,
+                 {"slowidle", "slowidle2", "fire", "firelastround", "reload1", "reload2", "reload3", "draw", "holster"}},
             };
             auto hold = [&](const Held &one)
             {

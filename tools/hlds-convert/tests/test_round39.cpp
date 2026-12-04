@@ -3485,6 +3485,154 @@ namespace
               "... empty, it reloads by itself: fifty in, twenty left, the belt full");
     }
 
+    /// Opposing Force's sniper rifle (weapon_sniperrifle) and its rounds
+    /// (ammo_762): taken, five in it; a round each two seconds, true, the
+    /// 7.62's damage; its sight up and down on the other trigger; a reload
+    /// takes the sight down -- from five 2.3 s, from empty the bolt worked
+    /// after, the next shot 4.1 s on. A Black Ops with one leaves it.
+    void testOpForSniper(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its sniper rifle was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -256;
+        room.maxs[0] = 1024;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"700 0 0\"\n") +
+            entity("\"classname\" \"weapon_sniperrifle\"\n\"origin\" \"-60 60 16\"\n") +
+            entity("\"classname\" \"ammo_762\"\n\"origin\" \"-120 60 16\"\n") +
+            entity("\"classname\" \"monster_male_assassin\"\n\"weapons\" \"8\"\n\"origin\" \"-60 -60 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the sniper rifle cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1, massn = -1, lying = -1, box = -1, waiting = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            massn = a.kind == static_cast<std::uint8_t>(ActorKind::MaleAssassin) ? i : massn;
+            const bool item = a.kind == static_cast<std::uint8_t>(ActorKind::Item) && !(a.flags & kActorDormant);
+            lying = item && (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Sniper) ? i : lying;
+            box = item && (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Ammo762) ? i : box;
+        }
+        for (int i = 0; massn >= 0 && i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            waiting += a.kind == static_cast<std::uint8_t>(ActorKind::Item) && (a.flags & kActorDormant) &&
+                       a.pos[0] == g.actors.states[massn].pos[0] && a.pos[1] == g.actors.states[massn].pos[1]
+                           ? ((a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Sniper) ? 1 : 100)
+                           : 0;
+        }
+        check(zed >= 0 && lying >= 0 && box >= 0 &&
+                  std::string(g.view.modelRefs[g.actors.states[lying].model].name) == "w_m40a1" &&
+                  std::string(g.view.modelRefs[g.actors.states[box].model].name) == "w_m40a1clip" && waiting == 1,
+              "a sniper rifle and its rounds lying about, as w_m40a1 and w_m40a1clip; the Black Ops' rifle waiting where he stands");
+        {
+            MdlFile mdl;
+            CookedModel cooked;
+            ModelCookReport report;
+            std::string error;
+            const bool made = mdl.load(gearbox + "/models/v_m40a1.mdl", error) &&
+                              cookModel(mdl, {"slowidle", "slowidle2", "fire", "firelastround", "reload1", "reload2",
+                                              "reload3", "draw", "holster"},
+                                        cooked, report, error);
+            check(made && cooked.clips.size() == 9 && report.missingClips.empty(), "... its model's nine clips");
+        }
+        if (zed < 0 || lying < 0)
+            return;
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(36);
+        for (int i = 0; i < 3; ++i)
+            monstersTick(g.logic, g.player, 33);
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Sniper), got) &&
+                  hasWeapon(g.player, kWeaponSniper) && ars.of[kOfSniperClip] == 5 && g.player.inv.current == kWeaponSniper,
+              "... taken, it is in hand, five in it");
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Sniper), got) &&
+                  hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Ammo762), got) &&
+                  hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Ammo762), got) &&
+                  !hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Ammo762), got) &&
+                  ars.of[kOf762] == 15,
+              "... another, and its rounds: five more each, fifteen carried at most");
+        g.player.origin[0] = fxFromInt(20);
+        g.player.origin[1] = 0;
+        const fx eye[3] = {g.player.origin[0], 0, g.player.origin[2] + fxFromInt(4)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        const int whole = g.actors.states[zed].health;
+        WeaponState weapon;
+        g.drain();
+        std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16);
+        g.drain();
+        const int damage = skillOpfor(skillLevelOf(g.logic)).plr762Bullet;
+        check((did & kWeaponFired) && !(did & kWeaponShell) && ars.of[kOfSniperClip] == 4 &&
+                  whole <= damage && g.actors.states[zed].ai >= kAiDying && g.times(CommonSound::SniperFire) == 1 &&
+                  weapon.anim != nullptr && std::string(weapon.anim) == "fire",
+              "... a round, 680 units off: one fewer, the 7.62's damage (a zombie dead of it), its sound, no case");
+        // Held down for three seconds: one more, two seconds after.
+        int shots = 1, at = -1;
+        for (int i = 1; i < 188; ++i)
+        {
+            if (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16) & kWeaponFired)
+            {
+                ++shots;
+                at = i * 16;
+            }
+        }
+        check(shots == 2 && at >= 1984 && at <= 2016, "... held down, the next two seconds on");
+        // The sight: up, heard; down again half a second on.
+        g.drain();
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16, true);
+        const bool upped = ars.zoomed != 0;
+        for (int i = 0; i < 40; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16, i == 35);
+        g.drain();
+        check(upped && ars.zoomed == 0 && g.times(CommonSound::SniperZoom) == 2, "... its sight up, and down, heard each way");
+        // A reload with rounds in it: the sight down, the rounds in 2.3 s on.
+        for (int i = 0; i < 300; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16, true);
+        const int spare = ars.of[kOf762];
+        const bool wasUp = ars.zoomed != 0;
+        did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16, false, 0, true);
+        const bool down = wasUp && ars.zoomed == 0 && weapon.anim != nullptr && std::string(weapon.anim) == "reload3";
+        int in = -1;
+        for (int i = 0; i < 200 && in < 0; ++i)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+            in = ars.of[kOfSniperClip] == 5 ? (i + 1) * 16 : -1;
+        }
+        check((did & kWeaponReload) && down && in >= 2300 && in <= 2340 && ars.of[kOf762] == spare - 2 &&
+                  weapon.loading == 0,
+              "... a reload: its sight down, the rounds in 2.3 s on");
+        // Empty: it reloads by itself; the next shot 4.1 s on, and the bolt
+        // worked only once the trigger is let go.
+        for (int i = 0; i < 10; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        ars.of[kOfSniperClip] = 0;
+        did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        const bool first = (did & kWeaponReload) && weapon.anim != nullptr && std::string(weapon.anim) == "reload1";
+        int next = -1;
+        for (int i = 1; i < 300; ++i)
+        {
+            if ((weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16) & kWeaponFired) &&
+                next < 0)
+                next = i * 16;
+        }
+        const bool held = weapon.loading == 3;
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        check(first && next >= 4096 && next <= 4128 && held && weapon.loading == 0 && weapon.anim != nullptr &&
+                  std::string(weapon.anim) == "reload2" && ars.of[kOfSniperClip] == 4,
+              "... empty, it reloads by itself: the next shot 4.1 s on, the bolt worked when the trigger is let go");
+    }
+
     /// A soldier of the player's side who comes down a rope when told
     /// (monster_grunt_ally_repel): kept, not there until then; told, he
     /// comes down -- with Opposing Force's family alone to give him his
@@ -3826,6 +3974,7 @@ int main()
         testOpForPitWorm(valve);
         testOpForTankAllies(valve);
         testOpForM249(valve);
+        testOpForSniper(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

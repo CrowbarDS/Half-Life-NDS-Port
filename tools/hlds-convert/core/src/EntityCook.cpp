@@ -77,7 +77,7 @@ namespace hlds
                 "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
                 "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher",
-                "weapon_grapple", "ammo_spore", "ammo_556", "weapon_m249",
+                "weapon_grapple", "ammo_spore", "ammo_556", "weapon_m249", "weapon_sniperrifle", "ammo_762",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "monster_alien_voltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
                 "info_target", "path_corner", "info_landmark", "path_track",
@@ -255,6 +255,8 @@ namespace hlds
             {"ammo_556", ItemKind::Ammo556, "models/w_saw_clip.mdl"},
             {"weapon_grapple", ItemKind::Grapple, "models/w_bgrap.mdl"},
             {"weapon_m249", ItemKind::M249, "models/w_saw.mdl"},
+            {"weapon_sniperrifle", ItemKind::Sniper, "models/w_m40a1.mdl"},
+            {"ammo_762", ItemKind::Ammo762, "models/w_m40a1clip.mdl"},
             {"ammo_eagleclip", ItemKind::EagleClip, "models/w_9mmclip.mdl"},
             {"weaponbox", ItemKind::Weaponbox, "models/w_weaponbox.mdl"},
             {"item_antidote", ItemKind::Antidote, "models/w_antidote.mdl"},
@@ -1480,8 +1482,7 @@ namespace hlds
                 needOf(thrown).firstSequence = true;
         }
         // What a soldier drops when he dies (his gun; a launcher's grenades).
-        // (A Black Ops' MP5 and grenades too: his sniper rifle the player
-        // cannot carry yet.)
+        // (A Black Ops' too: his MP5, or else his sniper rifle.)
         for (const Entity &entity : entities)
         {
             const std::string cls = lowered(entity.className());
@@ -1491,6 +1492,8 @@ namespace hlds
             weapons = weapons == 0 ? 3 : weapons;
             if (weapons & 1)
                 add(needOf("models/w_9mmar.mdl"), "idle");
+            else if (weapons & 8)
+                add(needOf("models/w_m40a1.mdl"), "idle");
             if (weapons & 4)
                 add(needOf("models/w_argrenade.mdl"), "idle");
         }
@@ -5260,9 +5263,9 @@ namespace hlds
                 continue;
             int weapons = static_cast<int>(numberKey(entity, "weapons"));
             weapons = weapons == 0 ? 3 : (weapons & 15);
-            // (A Black Ops' bit 8 is his sniper rifle: none to drop yet.)
-            if (massn && (weapons & 8))
-                weapons &= ~1;
+            // (A Black Ops' bit 8 is his sniper rifle, held if he has no
+            // MP5.)
+            const bool sniper = massn && !(weapons & 1) && (weapons & 8) != 0;
             double origin[3] = {0, 0, 0};
             entity.vec3("origin", origin);
             const bool shotgun = !massn && (weapons & 8) != 0;
@@ -5273,6 +5276,7 @@ namespace hlds
                 ItemKind item;
             } kDrops[] = {{!massn || (weapons & 1) != 0, shotgun ? "w_shotgun" : "w_9mmar",
                            shotgun ? ItemKind::Shotgun : ItemKind::Mp5},
+                          {sniper, "w_m40a1", ItemKind::Sniper},
                           {(weapons & 4) != 0, "w_argrenade", ItemKind::ArGrenades}};
             for (const auto &drop : kDrops)
             {

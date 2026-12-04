@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 108;
+    inline constexpr std::uint16_t kLevelVersion = 109;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -179,8 +179,9 @@ namespace hldata
     /// the map's first own. 107: thirteen more common sounds (the pit
     /// worm's: CommonSound::PitWormAlert on), which a build before takes
     /// for the map's first own. 108: one more (the M249's reload:
-    /// CommonSound::SawReload2), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 108;
+    /// CommonSound::SawReload2), likewise. 109: five more (the sniper
+    /// rifle's: CommonSound::SniperBolt1 on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 109;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1888,6 +1889,8 @@ namespace hldata
         Ammo556,    ///< ammo_556: 50 of the M249's rounds (kOf556)
         Grapple,    ///< weapon_grapple (kWeaponGrapple): the barnacle
         M249,       ///< weapon_m249 (kWeaponM249): 50 rounds in its belt
+        Sniper,     ///< weapon_sniperrifle (kWeaponSniper): five 7.62 rounds in it
+        Ammo762,    ///< ammo_762: five of the sniper rifle's rounds (kOf762)
         Count
     };
     /// The first of those: an actor of one of these is cooked after every
@@ -1905,7 +1908,7 @@ namespace hldata
         case ItemKind::Tripmine: case ItemKind::Snark: case ItemKind::Rpg: case ItemKind::Gauss:
         case ItemKind::Egon: case ItemKind::Hornetgun: case ItemKind::PipeWrench:
         case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle: case ItemKind::SporeLauncher:
-        case ItemKind::Grapple: case ItemKind::M249:
+        case ItemKind::Grapple: case ItemKind::M249: case ItemKind::Sniper:
             return true;
         default:
             return false;

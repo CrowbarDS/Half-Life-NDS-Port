@@ -1168,9 +1168,15 @@ namespace hlrt
             const fx eye[3] = {player.state.origin[0], player.state.origin[1],
                                player.state.origin[2] + player.state.viewHeight};
             const bool alive = player.state.health > 0;
-            // The crossbow's sight: the picture narrows while it is up.
+            // The crossbow's sight (and the sniper rifle's): the picture
+            // narrows while it is up.
             {
+#if HLDS_WITH(OPFOR)
+                const bool zoom = player.arsenal.zoomed != 0 && (player.state.inv.current == kWeaponCrossbow ||
+                                                                 player.state.inv.current == kWeaponSniper);
+#else
                 const bool zoom = player.arsenal.zoomed != 0 && player.state.inv.current == kWeaponCrossbow;
+#endif
                 if (zoom != camera.zoomed)
                 {
                     camera.zoomed = zoom;

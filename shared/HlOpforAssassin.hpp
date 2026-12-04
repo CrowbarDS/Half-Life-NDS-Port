@@ -10,8 +10,7 @@
 // black, night-vision goggles -- and guns 3 a step: an MP5, an M40A1 sniper
 // rifle, nothing); the sniper rifle's one round, fired with its own clips;
 // no helmet (a shot there is his head's); his kick; his health; and what he
-// drops -- the MP5, a launcher's grenades (his sniper rifle the player cannot
-// carry yet).
+// drops -- the MP5 or the sniper rifle, and a launcher's grenades.
 
 namespace hldata::opfor::massn
 {
@@ -67,14 +66,17 @@ namespace hldata::opfor::massn
         aiSound(c.a, kSoundCombat, c.me.pos, 384, 300);
     }
 
-    /// His gun where he fell -- the MP5, and a launcher's grenades (the
-    /// converter's dormant records at his place) -- his hands empty.
+    /// His gun where he fell -- the MP5 or the sniper rifle, and a
+    /// launcher's grenades (the converter's dormant records at his place) --
+    /// his hands empty.
     inline void dropGun(AiCtx &c)
     {
         if (gunOf(c) == kGunNone)
             return;
         c.me.body = static_cast<std::uint8_t>(c.me.body % kGunStep + kGunNone * kGunStep);
-        if (grunt::has(c, kGruntMp5))
+        if (sniper(c))
+            wakeDrop(c, ItemKind::Sniper);
+        else if (grunt::has(c, kGruntMp5))
             wakeDrop(c, ItemKind::Mp5);
         if (grunt::has(c, kGruntLauncher))
             wakeDrop(c, ItemKind::ArGrenades);

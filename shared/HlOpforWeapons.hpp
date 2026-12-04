@@ -1252,6 +1252,127 @@ namespace hldata::opfor::grapple
     }
 } // namespace hldata::opfor::grapple
 
+namespace hldata::opfor::sniper
+{
+    // The sniper rifle (the game's CSniperRifle, the M40A1): five 7.62
+    // rounds, one each two seconds, true where it is aimed; its sight on the
+    // other trigger. Its state:
+    //   Arsenal::of[kOfSniperClip]  what is in it; of[kOf762] the rest
+    //   Arsenal::zoomed             its sight is up (as the crossbow's)
+    //   loading 2, loadMs           a reload: the rounds in 2.324 s on
+    //   loading 3                   ... from empty: the bolt worked once the
+    //                               triggers are let go (the game's
+    //                               WeaponIdle, m_bReloading)
+    inline constexpr int kHolds = 5;
+
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                              const fx *right, const fx *up, bool attack, bool second, bool reload, int ms)
+    {
+        Arsenal *ars = player.arsenal;
+        if (ars == nullptr || w.world == nullptr)
+            return 0;
+        std::int16_t &clip = ars->of[kOfSniperClip];
+        std::int16_t &spare = ars->of[kOf762];
+        std::uint32_t did = 0;
+        auto chance = [&]() -> std::uint32_t
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            return state.seed >> 8;
+        };
+        if (!attack)
+            state.clicked = false;
+        // A reload under way: nothing else till the rounds are in.
+        if (state.loading == 2)
+        {
+            if ((state.loadMs -= ms) > 0)
+                return did;
+            const int take = kHolds - clip < spare ? kHolds - clip : spare;
+            const bool empty = clip == 0;
+            clip = static_cast<std::int16_t>(clip + take);
+            spare = static_cast<std::int16_t>(spare - take);
+            state.loading = empty ? 3 : 0;
+        }
+        // ... from empty, the bolt worked, the triggers let go.
+        if (state.loading == 3 && !attack && !second)
+        {
+            state.loading = 0;
+            state.anim = "reload2";
+        }
+        // The other trigger: the sight up, or down, heard; half a second
+        // between.
+        if (second && state.secondMs <= 0)
+        {
+            ars->zoomed = ars->zoomed ? 0 : 1;
+            eagle::say(w, CommonSound::SniperZoom);
+            state.secondMs = 500;
+        }
+        // A reload takes the sight down: from empty its first half, the
+        // rounds in, and the bolt; else the other, the rounds in and done.
+        auto startReload = [&]() -> bool
+        {
+            if (clip >= kHolds || spare <= 0)
+                return false;
+            ars->zoomed = 0;
+            state.anim = clip > 0 ? "reload3" : "reload1";
+            state.loading = 2;
+            state.loadMs = 2324;
+            state.cooldownMs = clip > 0 ? 2324 : 4102;
+            state.secondMs = 2324;
+            state.idleMs = 4102;
+            return true;
+        };
+        if (reload && state.loading == 0 && startReload())
+            return did | kWeaponReload;
+        if (attack && state.cooldownMs <= 0)
+        {
+            // Under water: a click, and a second's wait. Empty: a click.
+            if (player.waterLevel == 3 || clip <= 0)
+            {
+                if (!state.clicked)
+                    eagle::say(w, CommonSound::Click);
+                state.clicked = true;
+                if (player.waterLevel == 3)
+                    state.cooldownMs = 1000;
+                return did;
+            }
+            --clip;
+            if (w.heard != nullptr)
+                w.heard->add(CommonSound::SniperFire, nullptr, 115 + static_cast<int>(chance() % 13), 0,
+                             98 + static_cast<int>(chance() % 4));
+            if (w.actors != nullptr)
+            {
+                for (int i = 0; i < 3; ++i)
+                    w.actors->noise[i] = eye[i];
+                w.actors->noiseMs = 400;
+                fx at[3];
+                for (int i = 0; i < 3; ++i)
+                    at[i] = eye[i] + forward[i] * 30 + right[i] * 6 - up[i] * 5;
+                effectAdd(*w.actors, kEffectMuzzle, at, nullptr, 0, 50);
+            }
+            // (No spread: where the autoaim's two degrees put it.)
+            fx aimed[3];
+            autoaim(w, player, eye, forward, right, up, 143, aimed); // (AUTOAIM_2DEGREES)
+            const bool hit = fireLine(w, player, eye, aimed, 8192, skillOpfor(skillLevelOf(w)).plr762Bullet, true, true,
+                                      nullptr, -1, nullptr, kDmgGeneric, false, true);
+            aiWeaponVolume(w, kQuietGunVolume);
+            state.cooldownMs = 2000;
+            state.idleMs = 2000;
+            state.anim = clip > 0 ? "fire" : "firelastround";
+            return did | kWeaponFired | (hit ? kWeaponHit : 0u);
+        }
+        // Empty, the triggers let go and the bolt done: it reloads by itself.
+        if (!attack && !second && clip == 0 && state.loading == 0 && state.cooldownMs <= 0 && startReload())
+            return did | kWeaponReload;
+        // Nothing doing: its slow idle, the other with none in it.
+        if (!attack && !second && state.loading == 0 && (state.idleMs -= ms) <= 0)
+        {
+            state.anim = clip != 0 ? "slowidle" : "slowidle2";
+            state.idleMs = 4348;
+        }
+        return did;
+    }
+} // namespace hldata::opfor::sniper
+
 namespace hldata::opfor::weapons
 {
     /// familyHooks.weaponTick: the one of them in hand.
@@ -1264,6 +1385,7 @@ namespace hldata::opfor::weapons
         case kWeaponKnife:      return knife::tick(w, player, state, eye, forward, attack, second, ms);
         case kWeaponEagle:      return eagle::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         case kWeaponM249:       return m249::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
+        case kWeaponSniper:     return sniper::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         case kWeaponShock:      return rifle::tick(w, player, state, eye, forward, right, up, attack, ms);
         case kWeaponDisplacer:  return displacer::gunTick(w, player, state, eye, forward, right, up, attack, second, ms);
         case kWeaponSpores:     return spores::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);

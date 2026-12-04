@@ -1215,6 +1215,17 @@ namespace hldata
                     return true;
                 }
                 return add(ars->of[kOf556], 50, kArsenalOfMost[kOf556]);
+            case ItemKind::Sniper:
+                // A new one comes with its five in it; another is five more
+                // to carry (15 at most).
+                if (later(kWeaponSniper))
+                {
+                    ars->of[kOfSniperClip] = kArsenalOfMost[kOfSniperClip];
+                    return true;
+                }
+                return add(ars->of[kOf762], 5, kArsenalOfMost[kOf762]);
+            case ItemKind::Ammo762:
+                return add(ars->of[kOf762], 5, kArsenalOfMost[kOf762]);
             case ItemKind::ShockRifle:
                 // A new one comes charged; another is nothing (a roach the
                 // player has one of goes for them: HlOpforTrooper.hpp).
@@ -4961,6 +4972,8 @@ namespace hldata
             return player.arsenal != nullptr ? &player.arsenal->of[kOfSporeClip] : nullptr;
         if (player.inv.current == kWeaponM249)
             return player.arsenal != nullptr ? &player.arsenal->of[kOfM249Clip] : nullptr;
+        if (player.inv.current == kWeaponSniper)
+            return player.arsenal != nullptr ? &player.arsenal->of[kOfSniperClip] : nullptr;
 #endif
         return gunClip(player.inv);
     }
@@ -4978,6 +4991,8 @@ namespace hldata
             return player.arsenal != nullptr ? &player.arsenal->of[kOfSpores] : nullptr;
         if (player.inv.current == kWeaponM249)
             return player.arsenal != nullptr ? &player.arsenal->of[kOf556] : nullptr;
+        if (player.inv.current == kWeaponSniper)
+            return player.arsenal != nullptr ? &player.arsenal->of[kOf762] : nullptr;
 #endif
         return gunSpare(player.inv);
     }
@@ -5007,6 +5022,7 @@ namespace hldata
         case kWeaponDisplacer: return ars != nullptr && ars->uranium < 20;
         case kWeaponSpores: return ars != nullptr && ars->of[kOfSporeClip] + ars->of[kOfSpores] <= 0;
         case kWeaponM249: return ars != nullptr && ars->of[kOfM249Clip] + ars->of[kOf556] <= 0;
+        case kWeaponSniper: return ars != nullptr && ars->of[kOfSniperClip] + ars->of[kOf762] <= 0;
 #endif
         default: return false;
         }
