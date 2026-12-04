@@ -704,3 +704,40 @@ palette colour 0, and nothing changes from frame to frame. On the owner's
 console (2026-11-22): the same. So the frame a freeze captures needs nothing
 done to it: what is textured from D is simply missing from it (or drawn in
 its palette's colour 0). Results go to slot3.txt at the root of the card.
+
+## nwram/ — NWRAM B and C as fast data memory (DSi only)
+
+The DSi's NWRAM is uncached on the ARM9 (MPU region 3) and has a 32-bit bus.
+Could the world's display list, built there, skip its cache flush before the
+DMA? And could the traces read the map's clip nodes and planes faster from
+there than from main RAM? The probe prints SCFG_EXT and MBK1-9 against the
+ROM's header, takes slots B1-B7 and C1-C7, and checks it can read back what
+it writes. B0 and C0 are left alone because the DSP program uses them. It then
+times a 1500-triangle list (46 KB, built 60 times):
+
+- first in main RAM, then in NWRAM;
+- each built by memcpy or by single word stores;
+- each flushed (main RAM only) and sent to the geometry FIFO by NDMA.
+
+It also times cold main-RAM reads by the CPU, both alone and while a list is
+being sent. The hull test needs a map's hull on the card as `nwram_hull.bin`.
+Make it with `host/dumphull.cpp` from a cooked `.hlm`.
+
+Results on a DSi launched from SD, 2026-12-04 (60 frames, µs):
+
+| List | build | flush | sent |
+|---|---|---|---|
+| main RAM, memcpy | 126411 | 7467 | 104998 |
+| NWRAM, memcpy | 91497 | 37 | 105024 |
+| main RAM, stores | 258006 | 7467 | 104997 |
+| NWRAM, stores | 147892 | 38 | 105024 |
+
+4096 cold reads of main RAM take 169105 µs alone. They take 227351 µs while a
+list is sent from main RAM, and 212052 µs while one is sent from NWRAM.
+
+The header's MBK settings were applied, and the slots could be taken. The
+list builds faster in NWRAM and needs no flush. The send takes the same time
+from either memory, because the geometry engine sets its pace. The owner
+stopped the study there (2026-12-04): problems showed up on the console, and
+the gain was not worth them. Results go to nwram_probe.txt at the root of the
+card.
