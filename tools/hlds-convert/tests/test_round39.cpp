@@ -2800,6 +2800,59 @@ namespace
         check(plants == 14 && rooted == plants, "of4a3: its fourteen spore plants each grow out of the world");
     }
 
+    /// A box of the M249's rounds (ammo_556): 50 of them, heard as ammunition,
+    /// carried before the gun is had; 200 at the most.
+    void testOpFor556(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its 5.56 rounds were not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -256;
+        room.maxs[0] = 256;
+        room.maxs[2] = 192;
+        room.extraEntities = entity("\"classname\" \"ammo_556\"\n\"origin\" \"0 0 16\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the 5.56 rounds cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int box = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            box = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                          g.actors.states[i].item == static_cast<std::uint8_t>(ItemKind::Ammo556)
+                      ? i
+                      : box;
+        check(box >= 0 && std::string(g.view.modelRefs[g.actors.states[box].model].name) == "w_saw_clip",
+              "a box of 5.56 rounds lying about, as w_saw_clip");
+        if (box < 0)
+            return;
+        g.player.origin[0] = fxFromInt(200);
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        for (int t = 0; t < 3; ++t)
+            monstersTick(g.logic, g.player, 33);
+        g.drain();
+        g.player.origin[0] = 0;
+        for (int t = 0; t < 3; ++t)
+            monstersTick(g.logic, g.player, 33);
+        g.drain();
+        check(ars.of[kOf556] == 50 && !g.actors.states[box].active && g.times(CommonSound::AmmoPickup) == 1 &&
+                  g.times(CommonSound::GunPickup) == 0,
+              "... walked over, 50 rounds, heard as ammunition");
+        std::uint32_t got = 0;
+        const auto rounds = static_cast<std::uint8_t>(ItemKind::Ammo556);
+        ars.of[kOf556] = 170;
+        check(hldata::detail::itemTake(g.player, rounds, got) && ars.of[kOf556] == 200,
+              "... another tops them up to 200");
+        check(!hldata::detail::itemTake(g.player, rounds, got) && ars.of[kOf556] == 200, "... with 200, none taken");
+    }
+
     /// The displacer's other fire: from Earth to the map's Xen target,
     /// where the world pulls at 0.6, a ball left behind that goes off; a
     /// trigger_xen_return takes them back to the Earth target nearest where
@@ -3056,6 +3109,7 @@ int main()
         testOpForXen(valve);
         testOpForSporeLauncher(valve);
         testOpForSporePlant(valve);
+        testOpFor556(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

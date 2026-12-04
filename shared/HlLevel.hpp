@@ -1850,6 +1850,7 @@ namespace hldata
         ShockRifle, ///< weapon_shockrifle (kWeaponShock): a roach that grows its own charge
         Displacer,  ///< weapon_displacer (kWeaponDisplacer): 40 uranium
         SporeLauncher, ///< weapon_sporelauncher (kWeaponSpores): five spores in it
+        Ammo556,    ///< ammo_556: 50 of the M249's rounds (kOf556)
         Count
     };
     /// The first of those: an actor of one of these is cooked after every

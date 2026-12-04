@@ -1175,6 +1175,9 @@ namespace hldata
                 return add(inv.ammo357, 7, 36);
             case ItemKind::EagleClip:
                 return add(inv.ammo357, 7, 36);
+            case ItemKind::Ammo556:
+                // (Taken before the M249 is: carried for it.)
+                return add(ars->of[kOf556], 50, kArsenalOfMost[kOf556]);
             case ItemKind::ShockRifle:
                 // A new one comes charged; another is nothing (a roach the
                 // player has one of goes for them: HlOpforTrooper.hpp).
@@ -4412,7 +4415,8 @@ namespace hldata
                          : (item == ItemKind::GlockClip || item == ItemKind::Buckshot ||
                             item == ItemKind::Mp5Clip || item == ItemKind::AmmoBox ||
                             item == ItemKind::ArGrenades || item == ItemKind::Ammo357 || item == ItemKind::Bolts ||
-                            item == ItemKind::RpgClip || item == ItemKind::GaussClip || item == ItemKind::Weaponbox)
+                            item == ItemKind::RpgClip || item == ItemKind::GaussClip || item == ItemKind::Weaponbox ||
+                            (HLDS_WITH(OPFOR) && item == ItemKind::Ammo556))
                              ? CommonSound::AmmoPickup
                              : CommonSound::GunPickup,
                          nullptr);
