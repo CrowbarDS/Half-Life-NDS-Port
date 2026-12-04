@@ -508,6 +508,16 @@ namespace hldata
         SporePet,
         // A spore plant's, taken (from version 104: kCommonSoundsBefore104).
         SporeAmmo,
+        // A voltigore's alerts and pains, and its bolt charging (from
+        // version 105: kCommonSoundsBefore105).
+        VoltigoreAlert1,
+        VoltigoreAlert2,
+        VoltigoreAlert3,
+        VoltigorePain1,
+        VoltigorePain2,
+        VoltigorePain3,
+        VoltigorePain4,
+        VoltigoreCharge,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -626,6 +636,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore101 = static_cast<std::uint16_t>(CommonSound::DisplacerSpin);
     inline constexpr std::uint16_t kCommonSoundsBefore103 = static_cast<std::uint16_t>(CommonSound::SporeFire);
     inline constexpr std::uint16_t kCommonSoundsBefore104 = static_cast<std::uint16_t>(CommonSound::SporeAmmo);
+    inline constexpr std::uint16_t kCommonSoundsBefore105 = static_cast<std::uint16_t>(CommonSound::VoltigoreAlert1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -651,6 +662,7 @@ namespace hldata
                : version < 101 ? kCommonSoundsBefore101
                : version < 103 ? kCommonSoundsBefore103
                : version < 104 ? kCommonSoundsBefore104
+               : version < 105 ? kCommonSoundsBefore105
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -682,6 +694,7 @@ namespace hldata
                : version < 101 ? kCommonSoundsBefore101
                : version < 103 ? kCommonSoundsBefore103
                : version < 104 ? kCommonSoundsBefore104
+               : version < 105 ? kCommonSoundsBefore105
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -873,6 +886,10 @@ namespace hldata
             "weapons/splauncher_fire.wav",    "weapons/splauncher_altfire.wav",
             "weapons/splauncher_reload.wav",  "weapons/splauncher_pet.wav",
             "weapons/spore_ammo.wav",
+            "voltigore/voltigore_alert1.wav", "voltigore/voltigore_alert2.wav",
+            "voltigore/voltigore_alert3.wav", "voltigore/voltigore_pain1.wav",
+            "voltigore/voltigore_pain2.wav",  "voltigore/voltigore_pain3.wav",
+            "voltigore/voltigore_pain4.wav",  "debris/beamstart2.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

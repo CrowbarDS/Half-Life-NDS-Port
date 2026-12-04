@@ -294,6 +294,11 @@ namespace hldata
     /// ... and the one a spore plant throws when it is shot: the launcher's
     /// grenade, but no one's -- it may strike the player.
     inline constexpr std::uint8_t kShotSporePlant = 28;
+    /// A voltigore's charged bolt (COFChargedBolt): held before it while
+    /// it charges, then straight on at 1,000 units a second into what it
+    /// meets, a jolt there and about it (HlOpforVoltigore.hpp). `sprite`:
+    /// the voltigore's index, and whether it is held or has met something.
+    inline constexpr std::uint8_t kShotVoltigoreBolt = 29;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.
@@ -755,6 +760,11 @@ namespace hldata
         /// The models a person and an alien come apart into (into `models`),
         /// or -1 where the map has not got them: then they do not come apart.
         std::int16_t humanGibs = -1, alienGibs = -1;
+#if HLDS_WITH(OPFOR)
+        /// ... and those a voltigore bursts into (vgibs): found again with
+        /// the map, so no part of a save (one from before reads the same).
+        Unsaved<std::int16_t> voltigoreGibs{-1};
+#endif
         /// ... and those of what breaks (not saved: a pointer). Null: none.
         const BreakGibs *breakGibs = nullptr;
     };
@@ -1983,16 +1993,24 @@ namespace hldata
     }
 
     /// Find, among the map's models, the two that things come apart into
-    /// (by their names: the game's hgibs and agibs).
+    /// (by their names: the game's hgibs and agibs; and Opposing Force's
+    /// voltigore's, vgibs).
     inline void gibModelsFind(ActorWorld &a, const ModelRef *refs, int count)
     {
         a.humanGibs = a.alienGibs = -1;
+#if HLDS_WITH(OPFOR)
+        a.voltigoreGibs.value = -1;
+#endif
         for (int i = 0; i < count; ++i)
         {
             if (std::strcmp(refs[i].name, "hgibs") == 0)
                 a.humanGibs = static_cast<std::int16_t>(i);
             else if (std::strcmp(refs[i].name, "agibs") == 0)
                 a.alienGibs = static_cast<std::int16_t>(i);
+#if HLDS_WITH(OPFOR)
+            else if (std::strcmp(refs[i].name, "vgibs") == 0)
+                a.voltigoreGibs.value = static_cast<std::int16_t>(i);
+#endif
         }
     }
 

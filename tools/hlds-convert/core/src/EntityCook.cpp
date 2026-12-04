@@ -78,6 +78,7 @@ namespace hlds
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
                 "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher", "ammo_spore", "ammo_556",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
+                "monster_alien_voltigore",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -772,6 +773,12 @@ namespace hlds
                          "diesimple", "victoryeat1"},
                         "idle1"};
             }
+            else if (cls == "monster_alien_voltigore")
+            {
+                // Race X's voltigore: its clips chosen by what they are for.
+                info = {true, ActorKind::Voltigore, "models/voltigore.mdl", {"idle1", "walk", "run", "diesimple"},
+                        "idle1"};
+            }
             else if (cls == "monster_human_medic_ally")
             {
                 // A soldier's clips, his pistol's (the MP5's names), and his
@@ -977,6 +984,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::PitDrone);
             if (cls == "monster_gonome")
                 return static_cast<int>(ActorKind::Gonome);
+            if (cls == "monster_alien_voltigore")
+                return static_cast<int>(ActorKind::Voltigore);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -1577,6 +1586,16 @@ namespace hlds
         }
         if (aliens)
             needOf("models/agibs.mdl").firstSequence = true;
+        // (What a voltigore bursts into: its own.)
+        for (const Entity &entity : entities)
+        {
+            const ActorInfo info = actorOf(entity);
+            if (info.is && info.kind == ActorKind::Voltigore)
+            {
+                needOf("models/vgibs.mdl").firstSequence = true;
+                break;
+            }
+        }
         // (What an alien grunt's gun sends, and a monstermaker's snark --
         // the player's to look at: HlAliens.hpp.)
         for (const Entity &entity : entities)
@@ -5674,6 +5693,12 @@ namespace hlds
                 use(CommonSound::ZombieAlert, CommonSound::ClawMiss);
                 use(CommonSound::GonomeIdle1, CommonSound::GonomePain4);
                 use(CommonSound::SpitHit, CommonSound::SpitHit);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Voltigore))
+            {
+                // (Its alerts, pains and charge; an alien grunt's fists.)
+                use(CommonSound::VoltigoreAlert1, CommonSound::VoltigoreCharge);
+                use(CommonSound::ClawStrike, CommonSound::ClawMiss);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Houndeye))
                 use(CommonSound::HoundAlert, CommonSound::HoundDie);

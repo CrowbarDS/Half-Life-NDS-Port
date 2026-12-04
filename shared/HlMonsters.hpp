@@ -268,6 +268,11 @@ namespace hldata
         // Its gonome: a zombie's box, its own clips.
         static const MonsterKind kGonome = {85, false, fxFromInt(16), fxFromInt(72), fxFromInt(45),
                                             "idle1", "walk", "small_flinch", "diesimple"};
+        // Its voltigore: as high as the game's box, 90; shot at across 80
+        // of its 160 (its body, not the reach of its arms and legs). It
+        // walks as something 64 across (monsterHull).
+        static const MonsterKind kVoltigore = {320, false, fxFromInt(40), fxFromInt(90), fxFromInt(150),
+                                               "idle1", "walk", "flinch", "diesimple"};
 #endif
         switch (static_cast<ActorKind>(kind))
         {
@@ -275,6 +280,7 @@ namespace hldata
         case ActorKind::ShockTrooper: return kTrooper;
         case ActorKind::PitDrone:   return kDrone;
         case ActorKind::Gonome:     return kGonome;
+        case ActorKind::Voltigore:  return kVoltigore;
 #endif
         case ActorKind::Cockroach:  return kCockroach;
         case ActorKind::Leech:      return kLeech;
@@ -337,6 +343,10 @@ namespace hldata
             kind == static_cast<std::uint8_t>(ActorKind::Gargantua) ||
             kind == static_cast<std::uint8_t>(ActorKind::BigMomma))
             return kWalkLarge;
+#if HLDS_WITH(OPFOR)
+        if (kind == static_cast<std::uint8_t>(ActorKind::Voltigore))
+            return kWalkLarge;
+#endif
         return monsterKind(kind).small ? kWalkCrouched : kWalkStanding;
     }
 
@@ -876,7 +886,13 @@ namespace hldata
         ActorWorld &a = *w.actors;
         ActorState &actor = a.states[index];
         const bool human = isGrunt(actor.kind) || isPerson(actor.kind) || isAssassin(actor.kind);
+#if HLDS_WITH(OPFOR)
+        // (A voltigore: twelve of its own, where the map has them.)
+        const bool voltigore = actor.kind == static_cast<std::uint8_t>(ActorKind::Voltigore) && a.voltigoreGibs.value >= 0;
+        const int model = voltigore ? a.voltigoreGibs.value : (human ? a.humanGibs : a.alienGibs);
+#else
         const int model = human ? a.humanGibs : a.alienGibs;
+#endif
         const int pieces = gibPieces(a, model);
         if (pieces == 0)
             return false;
@@ -885,7 +901,11 @@ namespace hldata
         // (The game's: seven tenths as fast for something only just far
         // enough gone, twice for something well past, four times beyond.)
         const int scale = actor.health > -50 ? 7 : (actor.health > -200 ? 20 : 40);
+#if HLDS_WITH(OPFOR)
+        const int count = voltigore ? 12 : (human ? 5 : 4);
+#else
         const int count = human ? 5 : 4;
+#endif
         for (int n = 0; n < count; ++n)
         {
             // A person's first piece is the skull, from where the head was.
@@ -2027,7 +2047,12 @@ namespace hldata
                     const int met = tossBounce(gib.velocity, t, kTossGib, ms, gravityOf(player));
                     tossOn(*w.world, t, gib.velocity, ms, to, true);
                     gib.spin = static_cast<std::int16_t>(gib.spin / 2);
+#if HLDS_WITH(OPFOR)
+                    const bool alien = static_cast<int>(gib.model) == a.alienGibs ||
+                                       static_cast<int>(gib.model) == a.voltigoreGibs.value;
+#else
                     const bool alien = static_cast<int>(gib.model) == a.alienGibs;
+#endif
                     const bool meat = static_cast<int>(gib.model) == a.humanGibs || alien;
                     // On something flat enough to lie on, and slow: it lies.
                     if (met == kTossResting)

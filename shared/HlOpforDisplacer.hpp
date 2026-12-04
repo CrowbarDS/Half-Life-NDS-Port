@@ -68,6 +68,7 @@ namespace hldata::opfor::displacer
         case ActorKind::Zombie:
         case ActorKind::AlienGrunt:
         case ActorKind::Gonome:
+        case ActorKind::Voltigore:
         case ActorKind::Ichthyosaur:
         case ActorKind::ShockTrooper:
         case ActorKind::ShockRoach:

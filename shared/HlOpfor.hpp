@@ -37,6 +37,11 @@ namespace hldata::opfor::gonome
     // (A gonome's guts: HlOpforGonome.hpp.)
     inline void gutsTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
 }
+namespace hldata::opfor::voltigore
+{
+    // (A voltigore's bolt: HlOpforVoltigore.hpp.)
+    inline void boltTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
+}
 
 namespace hldata::opfor
 {
@@ -346,6 +351,8 @@ namespace hldata::opfor
                 gonome::gutsTick(w, player, shot, ms);
             else if (shot.kind == kShotDisplacer)
                 displacer::tick(w, player, shot, ms);
+            else if (shot.kind == kShotVoltigoreBolt)
+                voltigore::boltTick(w, player, shot, ms);
             else
                 shot.active = false;
         }
@@ -372,6 +379,7 @@ namespace hldata::opfor
 #include "HlOpforTrooper.hpp"
 #include "HlOpforDrone.hpp"
 #include "HlOpforGonome.hpp"
+#include "HlOpforVoltigore.hpp"
 #include "HlOpforWeapons.hpp"
 
 namespace hldata::opfor
@@ -388,6 +396,8 @@ namespace hldata::opfor
         &medic::slDrawNeedle,    &medic::slNewHealTarget,  &medic::slDrawGun,           &medic::slHealTarget,
         &pitdrone::slHideReload,
         &gonome::slVictoryDance,
+        &voltigore::slFail,      &voltigore::slCombatFail, &voltigore::slStandoff,      &voltigore::slRangeAttack1,
+        &voltigore::slTakeCoverFromEnemy, &voltigore::slVictoryDance, &voltigore::slThreatDisplay,
     };
 
     /// The family's tables and hooks set (or, gone, cleared: what was there
@@ -403,6 +413,7 @@ namespace hldata::opfor
         aiFamilyKind[static_cast<int>(ActorKind::MaleAssassin)] = on ? &massn::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::PitDrone)] = on ? &pitdrone::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::Gonome)] = on ? &gonome::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::Voltigore)] = on ? &voltigore::kind : nullptr;
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;

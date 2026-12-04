@@ -884,13 +884,14 @@ namespace hlrt
                                         static_cast<std::int16_t>(fxToInt(a.shots[n].pos[2]))};
 #if HLDS_WITH(OPFOR)
             // (A shock roach's bolt: its glow and two beams. A spore, a pit
-            // drone's spike in flight: two.)
+            // drone's spike in flight, a voltigore's bolt: two.)
             if (worldDraw.ballVisible(at, 16))
                 add(kShot, n, a.shots[n].pos, 8,
                     a.shots[n].kind == kShotShockBeam
                         ? 6
                         : (a.shots[n].kind == kShotSpore || a.shots[n].kind == kShotSporeRocket ||
                                    a.shots[n].kind == kShotSporeThrown || a.shots[n].kind == kShotSporePlant ||
+                                   a.shots[n].kind == kShotVoltigoreBolt ||
                                    (a.shots[n].kind == kShotPitSpike && !(a.shots[n].sprite & kSpikeStuck))
                                ? 2
                                : 1));
@@ -1131,6 +1132,16 @@ namespace hlrt
                 picture(*ref, 0, shot.pos, camera.right, camera.up, 12, 12);
             if (const SpriteRef *ref = sprite(CommonSprite::Glow, 28, RGB15(12, 31, 6)))
                 picture(*ref, 0, shot.pos, camera.right, camera.up, 4, 4);
+            return;
+        }
+        if (shot.kind == kShotVoltigoreBolt)
+        {
+            // A voltigore's bolt: its flare (blueflare2, at three quarters
+            // of its size, violet), a smaller white one at its middle.
+            if (const SpriteRef *ref = sprite(CommonSprite::Glow, 26, RGB15(20, 10, 31)))
+                picture(*ref, 0, shot.pos, camera.right, camera.up, 16, 16);
+            if (const SpriteRef *ref = sprite(CommonSprite::Glow, 31, RGB15(28, 24, 31)))
+                picture(*ref, 0, shot.pos, camera.right, camera.up, 6, 6);
             return;
         }
         if (shot.kind == kShotPitSpike)

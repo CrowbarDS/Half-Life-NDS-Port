@@ -58,7 +58,11 @@ namespace hldata
     HL_FIELDS(Gib, 10);
     HL_FIELDS(Decal, 9);
     HL_FIELDS(Piece, 14);
+#if HLDS_WITH(OPFOR)
+    HL_FIELDS(ActorWorld, 45); // (its voltigores' pieces: Unsaved)
+#else
     HL_FIELDS(ActorWorld, 44);
+#endif
     HL_FIELDS(Inventory, 12);
     HL_FIELDS(PlayerState, 42);
     HL_FIELDS(ViewState, 8);

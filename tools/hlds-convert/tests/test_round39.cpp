@@ -2802,6 +2802,151 @@ namespace
 
     /// A box of the M249's rounds (ammo_556): 50 of them, heard as ammunition,
     /// carried before the gun is had; 200 at the most.
+    void testOpForVoltigore(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its voltigore was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -768;
+        room.maxs[0] = 768;
+        room.mins[1] = -256;
+        room.maxs[1] = 256;
+        room.maxs[2] = 256;
+        room.extraEntities =
+            entity("\"classname\" \"monster_alien_voltigore\"\n\"angle\" \"180\"\n\"origin\" \"400 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the voltigore cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int at = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            at = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Voltigore) ? i : at;
+        check(at >= 0, "a voltigore is there, as such");
+        if (at < 0)
+            return;
+        ActorState &me = g.actors.states[at];
+        const SkillOpfor &skill = skillOpfor(kSkillMedium);
+        g.player.origin[0] = fxFromInt(-3000);
+        for (int t = 0; t < 2; ++t)
+            monstersTick(g.logic, g.player, 33);
+        check(std::string(g.view.modelRefs[me.model].name) == "voltigore" &&
+                  kindClass(me.kind) == kClassAlienMilitary && bloodOf(me.kind) == kBloodYellow &&
+                  me.health == skill.voltigoreHealth && monsterHull(me.kind) == kWalkLarge,
+              "... in its model, of the aliens' military, bleeding an alien's blood, with the game's health, "
+              "walking as something large");
+        auto kept = [&](CommonSound sound)
+        { return g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(sound)].rate != 0; };
+        check(kept(CommonSound::VoltigoreAlert1) && kept(CommonSound::VoltigorePain4) &&
+                  kept(CommonSound::VoltigoreCharge) && kept(CommonSound::ClawStrike) && kept(CommonSound::ClawMiss) &&
+                  g.actors.voltigoreGibs.value >= 0 &&
+                  std::string(g.view.modelRefs[g.actors.voltigoreGibs.value].name) == "vgibs",
+              "... its map keeps its sounds, an alien grunt's fists, and its own pieces");
+        // Shocks do it nothing.
+        monsterHurt(g.logic, at, 100, false, kHitBody, kDmgShock, kAiPlayer, nullptr);
+        check(me.health == skill.voltigoreHealth, "a shock does it no harm");
+        // The player well in front of it: it gathers a bolt, holds it, and
+        // lets it go at them. (Its first look on seeing them comes as it
+        // wakes to them, and is lost, as the game's is: its next, twenty
+        // seconds on and more, brought forward.)
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 1000;
+        g.player.inv.armor = 0;
+        AiMonster *mind = nullptr;
+        for (AiMonster &m : g.aiMonsters)
+            mind = m.actor == at ? &m : mind;
+        bool held = false, flew = false;
+        for (int t = 0; t < 300 && g.player.health == 1000 && mind != nullptr; ++t)
+        {
+            if (t >= 30 && !held)
+                mind->time1 = 0;
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            for (const Projectile &shot : g.actors.shots)
+            {
+                if (!shot.active || shot.kind != kShotVoltigoreBolt)
+                    continue;
+                held = held || (shot.sprite & opfor::voltigore::kBoltHeld) != 0;
+                flew = flew || ((shot.sprite & (opfor::voltigore::kBoltHeld | opfor::voltigore::kBoltLanded)) == 0 &&
+                                shot.velocity[0] < 0);
+            }
+        }
+        check(held && flew && g.times(CommonSound::VoltigoreCharge) > 0,
+              "from far off it gathers a bolt, heard charging, holds it, and lets it go at the player");
+        // A bolt that meets the player: the game's jolt, and that again
+        // about where it met them.
+        {
+            for (Projectile &shot : g.actors.shots)
+                shot.active = false;
+            g.player.health = 1000;
+            const fx from[3] = {fxFromInt(100), 0, fxFromInt(40)};
+            const fx velocity[3] = {-fxFromInt(1000), 0, 0};
+            if (Projectile *shot = projectileAdd(g.actors, kShotVoltigoreBolt, from, velocity,
+                                                 opfor::voltigore::kBoltFlyMs))
+                shot->sprite = static_cast<std::uint16_t>(at);
+            for (int t = 0; t < 20 && g.player.health == 1000; ++t)
+            {
+                for (Projectile &shot : g.actors.shots)
+                {
+                    if (shot.active && shot.kind == kShotVoltigoreBolt)
+                        opfor::voltigore::boltTick(g.logic, g.player, shot, 33);
+                }
+            }
+            const int lost = 1000 - g.player.health;
+            check(lost > skill.voltigoreDmgBeam && lost <= 2 * skill.voltigoreDmgBeam,
+                  "... a bolt that meets the player does the game's harm, and more of it about them");
+            bool landed = false;
+            for (const Projectile &shot : g.actors.shots)
+                landed = landed || (shot.active && shot.kind == kShotVoltigoreBolt &&
+                                    (shot.sprite & opfor::voltigore::kBoltLanded));
+            check(landed, "... and it is seen where it met them a moment");
+        }
+        // Close to it: its fists.
+        for (Projectile &shot : g.actors.shots)
+            shot.active = false;
+        g.player.origin[0] = me.pos[0] - fxFromInt(100);
+        g.player.origin[1] = me.pos[1];
+        g.player.health = 1000;
+        int fists = 0;
+        for (int t = 0; t < 300 && fists == 0; ++t)
+        {
+            const int before = g.player.health;
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+            fists += before - g.player.health == skill.voltigoreDmgPunch ? 1 : 0;
+            g.player.origin[0] = me.pos[0] - fxFromInt(100); // (not thrown away)
+            g.player.origin[1] = me.pos[1];
+            g.player.velocity[0] = g.player.velocity[1] = 0;
+        }
+        check(fists > 0 && g.times(CommonSound::ClawStrike) > 0, "close by it punches the player, as hard as the game's");
+        // Killed: it discharges as it falls -- the player beside it hurt --
+        // and bursts into its own pieces.
+        g.player.origin[0] = me.pos[0] - fxFromInt(120);
+        g.player.health = 1000;
+        monsterHurt(g.logic, at, me.health, false, kHitBody, kDmgBullet, kAiPlayer, nullptr);
+        bool dying = me.active && me.ai >= kAiDying;
+        int burst = 0;
+        for (int t = 0; t < 200 && me.active; ++t)
+        {
+            g.player.origin[0] = me.pos[0] - fxFromInt(120);
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        for (const Gib &gib : g.actors.gibs)
+            burst += gib.active && static_cast<int>(gib.model) == g.actors.voltigoreGibs.value ? 1 : 0;
+        check(dying && g.player.health < 1000, "killed, it falls discharging, and hurts the player by it");
+        check(!me.active && burst == 12, "... and when it is down it bursts into its twelve pieces");
+    }
+
     void testOpFor556(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -3110,6 +3255,7 @@ int main()
         testOpForSporeLauncher(valve);
         testOpForSporePlant(valve);
         testOpFor556(valve);
+        testOpForVoltigore(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 104;
+    inline constexpr std::uint16_t kLevelVersion = 105;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -171,8 +171,9 @@ namespace hldata
     /// 103: four more common sounds (the spore launcher's:
     /// CommonSound::SporeFire on), which a build before takes for the
     /// map's first own. 104: one more (a spore plant's: CommonSound::
-    /// SporeAmmo), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 104;
+    /// SporeAmmo), likewise. 105: eight more (a voltigore's alerts, pains
+    /// and charge: CommonSound::VoltigoreAlert1 on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 105;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1370,6 +1371,10 @@ namespace hldata
         /// the player who touches it, and one thrown when it is shot; grows
         /// again. ActorRecord::item's low 8: how it is tipped (kSporePlantTilt).
         SporePlant,
+        /// Race X's great beast (monster_alien_voltigore): an alien grunt's
+        /// ways, a charged bolt for its hornets, and dying it discharges and
+        /// bursts.
+        Voltigore,
         Count
     };
 
@@ -1408,9 +1413,11 @@ namespace hldata
     /// military class), a grunt's ways and no voice.
     inline constexpr std::uint32_t kOpForMilitary = opForBit(ActorKind::MaleAssassin);
     /// What bleeds and comes apart as an alien does (isMonster): Race X, the
-    /// roach off a soldier's arm, the pit drone and the gonome.
+    /// roach off a soldier's arm, the pit drone, the gonome and the
+    /// voltigore.
     inline constexpr std::uint32_t kOpForAliens = kOpForRaceX | opForBit(ActorKind::ShockRoach) |
-                                                  opForBit(ActorKind::PitDrone) | opForBit(ActorKind::Gonome);
+                                                  opForBit(ActorKind::PitDrone) | opForBit(ActorKind::Gonome) |
+                                                  opForBit(ActorKind::Voltigore);
     /// The spore plant (HlMonsters.hpp's sporePlantTick): shot as a mine is,
     /// thinks not.
     inline constexpr std::uint32_t kOpForPlants = opForBit(ActorKind::SporePlant);
@@ -1506,6 +1513,7 @@ namespace hldata
         case ActorKind::PitDrone:
         case ActorKind::Gonome:
         case ActorKind::SporePlant: // (its spores are the family's)
+        case ActorKind::Voltigore:
             return kFamilyOpfor;
         default:
             return kFamilyCore;
@@ -1562,6 +1570,7 @@ namespace hldata
         case ActorKind::MaleAssassin:
         case ActorKind::PitDrone:
         case ActorKind::Gonome:
+        case ActorKind::Voltigore:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:
