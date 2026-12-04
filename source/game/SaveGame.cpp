@@ -732,12 +732,6 @@ namespace hlrt::SaveGame
     }
 
 #ifndef HLDS_CHILD
-    HL_OVL_GATED void chooseDldiMode()
-    {
-        HL_SAVE_WORK();
-        work::chooseDldiMode();
-    }
-
     void forget()
     {
         // (Both read whole when next asked for: runIndexRead starts afresh.)
