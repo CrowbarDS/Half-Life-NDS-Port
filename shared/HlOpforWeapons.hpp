@@ -661,6 +661,431 @@ namespace hldata::opfor::spores
     }
 } // namespace hldata::opfor::spores
 
+namespace hldata::opfor::grapple
+{
+    // The barnacle grapple (the game's CBarnacleGrapple and its tongue's tip,
+    // CBarnacleGrappleTip). Held down, it coughs its tongue out a third of a
+    // second on; the tip goes straight on, faster each fiftieth of a second
+    // up to 1,600 units a second, until it meets something. What it can hold
+    // (sizeOf): a small thing is pulled in to the player; a bigger one, or
+    // what is fixed -- a barnacle, the walls made to be held
+    // (kGrippyTexture) -- pulls the player to it, weightless, until the
+    // trigger is let go. Whatever it holds that is not fixed is bitten
+    // when the player comes up against it. Its state:
+    //   loading      kOff, kCharge (the tongue on its way out), kFlying, kStuck
+    //   loadMs       kCharge: until the tip goes; kFlying: how long it has flown
+    //   dentAt       where the tip is
+    //   dentNormal   ... and the way it flies (Q12, unit)
+    //   swingMiss    what it holds (kSmall ...)
+    //   retryMs      ... which: an actor, kOnWorld, or a brush (onMover)
+    //   swingHit     kNew: just stuck; kPulling: the pull is heard
+    //   pumpMs       since the last bite
+    //   idleMs       the hand's clip, played again when it runs out
+    inline constexpr std::uint8_t kOff = 0, kCharge = 1, kFlying = 2, kStuck = 3;
+    inline constexpr std::uint8_t kNone = 0, kSmall = 1, kMedium = 2, kLarge = 3, kFixed = 4;
+    inline constexpr std::uint8_t kNew = 1, kPulling = 2;
+    inline constexpr int kOnWorld = -1;
+    inline constexpr int onMover(int mover) { return -2 - mover; }
+    inline constexpr int kShootMs = 350;
+    /// (The game's tip flies until it meets something: past this, it has
+    /// met nothing and is let go, as one that met what it cannot hold.)
+    inline constexpr int kFlyMostMs = 3000;
+    inline constexpr int kTopSpeed = 1600, kPullMost = 450, kBiteMs = 500, kBiteReach = 16;
+    inline constexpr int kWaitingMs = 567, kTravelMs = 689; // (their clips' lengths)
+    inline constexpr int kPitch = 125, kVolume = 124;
+    inline constexpr char kGrippyTexture[] = "xeno_grapple";
+
+    /// How big a thing is to it (the game's lists, by what the port has).
+    inline std::uint8_t sizeOf(std::uint8_t kind)
+    {
+        switch (static_cast<ActorKind>(kind))
+        {
+        case ActorKind::Headcrab: case ActorKind::BabyCrab: case ActorKind::Cockroach: case ActorKind::Rat:
+        case ActorKind::Leech: case ActorKind::Snark: case ActorKind::ShockRoach:
+            return kSmall;
+        case ActorKind::Controller: case ActorKind::Slave: case ActorKind::Guard: case ActorKind::Bullsquid:
+        case ActorKind::Scientist: case ActorKind::Houndeye: case ActorKind::Assassin: case ActorKind::Grunt:
+        case ActorKind::GruntAlly: case ActorKind::MedicAlly: case ActorKind::TorchAlly:
+        case ActorKind::MaleAssassin: case ActorKind::Otis: case ActorKind::PitDrone: case ActorKind::Zombie:
+            return kMedium;
+        case ActorKind::AlienGrunt: case ActorKind::Voltigore: case ActorKind::BigMomma: case ActorKind::Gargantua:
+        case ActorKind::Gonome: case ActorKind::Ichthyosaur: case ActorKind::Nihilanth:
+        case ActorKind::ShockTrooper:
+            return kLarge;
+        case ActorKind::Barnacle: case ActorKind::Sitter: case ActorKind::Tentacle: case ActorKind::SporePlant:
+            return kFixed;
+        default:
+            return kNone;
+        }
+    }
+
+    /// Whether the wall the tip met at `at`, facing `normal` (Q12), is one
+    /// made to be held: drawn with one of the xeno_grapple textures (of
+    /// the world, or of brush `mover`).
+    inline bool grippy(const LogicWorld &w, const fx *at, const fx *normal, int mover)
+    {
+        if (w.level == nullptr)
+            return false;
+        const LevelView &view = *w.level;
+        int surface = -1;
+        if (mover >= 0 && w.world != nullptr && mover < w.world->moverCount)
+        {
+            // (Its surfaces are where it was built: the point and the way
+            // it faces go there, as surfaceMaterial has it.)
+            const MoverHull &hull = w.world->movers[mover];
+            const fx out[3] = {at[0] + normal[0], at[1] + normal[1], at[2] + normal[2]};
+            fx local[3], ahead[3], facing[3];
+            hldata::detail::toMoverSpace(hull, at, local);
+            hldata::detail::toMoverSpace(hull, out, ahead);
+            for (int k = 0; k < 3; ++k)
+                facing[k] = ahead[k] - local[k];
+            surface = brushSurface(view, mover, local, facing);
+        }
+        if (surface < 0)
+            surface = wallSurface(view, at, normal);
+        if (surface < 0)
+            return false;
+        const char *name = view.textures[view.surfaces[surface].texture].name;
+        for (int i = 0; kGrippyTexture[i] != 0; ++i)
+        {
+            if (name[i] != kGrippyTexture[i])
+                return false;
+        }
+        return true;
+    }
+
+    /// The middle of actor `index`'s box (the game's Center).
+    inline void centreOf(const ActorState &actor, fx *out)
+    {
+        fx mins[3], maxs[3];
+        targetBox(actor, mins, maxs);
+        for (int k = 0; k < 3; ++k)
+            out[k] = mins[k] + ((maxs[k] - mins[k]) >> 1);
+    }
+
+    /// `v` no faster than kPullMost: whether it was.
+    inline bool capped(fx *v)
+    {
+        constexpr std::int64_t most = static_cast<std::int64_t>(fxFromInt(kPullMost));
+        const std::int64_t length = fxLength(v);
+        if (length <= most)
+            return false;
+        for (int k = 0; k < 3; ++k)
+            v[k] = static_cast<fx>(static_cast<std::int64_t>(v[k]) * most / length);
+        return true;
+    }
+
+    /// The tongue (kEffectTongue): kept up while it is out, from `eye` to
+    /// the tip; let go (`out` false), gone.
+    inline void tongue(ActorWorld &a, const fx *tip, const fx *eye, bool out)
+    {
+        for (Effect &effect : a.effects)
+        {
+            if (effect.kind != kEffectTongue)
+                continue;
+            if (!out)
+            {
+                effect.kind = 0;
+                return;
+            }
+            for (int k = 0; k < 3; ++k)
+            {
+                effect.a[k] = tip[k];
+                effect.b[k] = eye[k];
+            }
+            effect.leftMs = effect.wholeMs = static_cast<std::int16_t>(kEgonLingerMs);
+            return;
+        }
+        if (out)
+            effectAdd(a, kEffectTongue, tip, eye, 0, kEgonLingerMs);
+    }
+
+    inline void heard(LogicWorld &w, CommonSound sound, int volume = kVolume, int pitch = kPitch)
+    {
+        if (w.heard != nullptr)
+            w.heard->add(sound, nullptr, volume, kRadiusLarge, pitch);
+    }
+
+    /// EndAttack: let go; the hand reaches back, and a second before it is
+    /// shot again.
+    inline void letGo(LogicWorld &w, WeaponState &state)
+    {
+        state.loading = kOff;
+        state.anim = "firereached";
+        heard(w, CommonSound::GrappleRelease);
+        state.cooldownMs = 1000;
+        state.idleMs = 900;
+        if (w.actors != nullptr)
+            tongue(*w.actors, state.dentAt, state.dentAt, false);
+    }
+
+    /// The tip, a frame on: what it meets, it holds or is let go at.
+    inline void fly(LogicWorld &w, WeaponState &state, int ms)
+    {
+        ActorWorld &a = *w.actors;
+        // (400 units a second faster each fiftieth, from 400, to the most.)
+        const int flown = state.loadMs;
+        state.loadMs += ms;
+        const int speed = flown < 20 ? 400 : (flown < 40 ? 800 : (flown < 60 ? 1200 : kTopSpeed));
+        fx to[3];
+        for (int k = 0; k < 3; ++k)
+            to[k] = state.dentAt[k] + fxTimesMs(state.dentNormal[k] * speed, ms);
+        const Trace line = tracePoint(*w.world, state.dentAt, to);
+        std::int64_t reach = line.startSolid ? 0 : line.fraction;
+        int met = -1;
+        for (int i = 0; i < a.count; ++i)
+        {
+            const ActorState &actor = a.states[i];
+            if (!actor.active || actor.ai >= kAiDying || (!(actor.flags & kActorSolid) && sizeOf(actor.kind) == kNone))
+                continue;
+            fx mins[3], maxs[3];
+            targetBox(actor, mins, maxs);
+            std::int64_t enter;
+            if (lineEntersBox(state.dentAt, to, mins, maxs, enter) && enter < reach)
+            {
+                reach = enter;
+                met = i;
+            }
+        }
+        for (int k = 0; k < 3; ++k)
+            state.dentAt[k] += static_cast<fx>((static_cast<std::int64_t>(to[k] - state.dentAt[k]) * reach) >> kFractionShift);
+        if (met < 0 && reach >= kFractionOne)
+        {
+            if (state.loadMs >= kFlyMostMs)
+                letGo(w, state);
+            return;
+        }
+        std::uint8_t size = kNone;
+        if (met >= 0)
+        {
+            size = sizeOf(a.states[met].kind);
+            state.retryMs = met;
+        }
+        else
+        {
+            const fx normal[3] = {line.normal[0] >> (kNormalShift - kFxShift), line.normal[1] >> (kNormalShift - kFxShift),
+                                  line.normal[2] >> (kNormalShift - kFxShift)};
+            if (grippy(w, state.dentAt, normal, line.mover))
+            {
+                size = kFixed;
+                state.retryMs = line.mover >= 0 ? onMover(line.mover) : kOnWorld;
+            }
+        }
+        if (size == kNone)
+        {
+            letGo(w, state);
+            return;
+        }
+        state.swingMiss = size;
+        state.swingHit = kNew;
+        state.loading = kStuck;
+        state.idleMs = 0;
+    }
+
+    /// Held fast: what it holds is pulled in, or pulls the player; and
+    /// bitten, if it is not fixed and the player is up against it.
+    inline void hold(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                     bool attack, int ms)
+    {
+        ActorWorld &a = *w.actors;
+        const int target = state.retryMs;
+        if (target >= 0 && (target >= a.count || !a.states[target].active))
+        {
+            letGo(w, state);
+            return;
+        }
+        if (state.swingHit & kNew)
+        {
+            state.swingHit &= static_cast<std::uint8_t>(~kNew);
+            state.anim = "firetravel";
+            state.idleMs = kTravelMs;
+            heard(w, CommonSound::GrappleImpact);
+        }
+        // (The other trigger alone: it holds on, and neither pulls nor
+        // bites -- the player hangs on it, as they weigh.)
+        if (!attack)
+            return;
+        if (target >= 0)
+        {
+            ActorState &held = a.states[target];
+            if (state.swingMiss != kFixed)
+                centreOf(held, state.dentAt);
+            if (state.swingMiss == kSmall)
+            {
+                for (int k = 0; k < 3; ++k)
+                    held.velocity[k] += player.origin[k] - held.pos[k];
+                capped(held.velocity);
+                if (AiMonster *m = aiFind(a, target); m != nullptr && held.kind != static_cast<std::uint8_t>(ActorKind::Leech))
+                    m->inAir = true;
+            }
+        }
+        if (state.swingMiss != kSmall)
+        {
+            player.grappled.value = 1;
+            for (int k = 0; k < 3; ++k)
+                player.velocity[k] += state.dentAt[k] - player.origin[k];
+            // (Pulled at its fastest, and not steeply up or down -- within
+            // 55 degrees of level -- the pull is heard, once.)
+            if (capped(player.velocity))
+            {
+                const std::int64_t length = fxLength(player.velocity);
+                const std::int64_t up = player.velocity[2] < 0 ? -player.velocity[2] : player.velocity[2];
+                if (up * kFxOne > length * 3355) // (sin 55 degrees, Q12)
+                {
+                    state.swingHit &= static_cast<std::uint8_t>(~kPulling);
+                }
+                else if (!(state.swingHit & kPulling))
+                {
+                    state.swingHit |= kPulling;
+                    heard(w, CommonSound::GrapplePull);
+                }
+            }
+            else
+            {
+                state.swingHit &= static_cast<std::uint8_t>(~kPulling);
+            }
+        }
+        // The bite: what can be held, there in front of the player's face
+        // (a line, then the head's box), every half a second.
+        state.pumpMs += ms;
+        if (state.swingMiss == kFixed || state.pumpMs < kBiteMs)
+            return;
+        const fx end[3] = {eye[0] + forward[0] * kBiteReach, eye[1] + forward[1] * kBiteReach,
+                           eye[2] + forward[2] * kBiteReach};
+        const Trace wall = tracePoint(*w.world, eye, end);
+        std::int64_t nearest = wall.startSolid ? 0 : wall.fraction;
+        int bit = -1;
+        for (int i = 0; i < a.count; ++i)
+        {
+            const ActorState &actor = a.states[i];
+            if (!actor.active || sizeOf(actor.kind) == kNone)
+                continue;
+            fx mins[3], maxs[3];
+            targetBox(actor, mins, maxs);
+            // (Or the box the player is stopped by, where that is bigger --
+            // the port's, from its model: they are up against it there.)
+            const SolidBox *solid = a.boxes != nullptr && a.boxes[i].active ? &a.boxes[i] : nullptr;
+            for (int k = 0; k < 3; ++k)
+            {
+                if (solid != nullptr)
+                {
+                    mins[k] = solid->mins[k] < mins[k] ? solid->mins[k] : mins[k];
+                    maxs[k] = solid->maxs[k] > maxs[k] ? solid->maxs[k] : maxs[k];
+                }
+                mins[k] -= fxFromInt(k == 2 ? 18 : 16);
+                maxs[k] += fxFromInt(k == 2 ? 18 : 16);
+            }
+            std::int64_t enter;
+            if (lineEntersBox(eye, end, mins, maxs, enter) && enter <= nearest)
+            {
+                nearest = enter;
+                bit = i;
+            }
+        }
+        if (bit < 0)
+            return;
+        state.pumpMs = 0;
+        const int damage = skillOpfor(skillLevelOf(w)).plrGrapple;
+        fx at[3];
+        centreOf(a.states[bit], at);
+        monsterHurt(w, bit, damage, false, kHitBody, kDmgClub | kDmgAlwaysGib, kAiPlayer, eye);
+        bleed(w, bit, at, forward, damage);
+        state.seed = state.seed * 1664525u + 1013904223u;
+        const std::uint32_t r = (state.seed >> 8) % 3;
+        heard(w, r == 0 ? CommonSound::BarnacleChew : (r == 1 ? CommonSound::BarnacleChew2 : CommonSound::BarnacleChew3),
+              127);
+    }
+
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                              const fx *right, const fx *up, bool attack, bool second, int ms)
+    {
+        if (w.actors == nullptr || w.world == nullptr)
+            return 0;
+        std::uint32_t did = 0;
+        if (state.loading != kOff)
+        {
+            // Let go of both triggers, it is let go.
+            if (!attack && !second)
+            {
+                letGo(w, state);
+                return 0;
+            }
+            aiWeaponVolume(w, 450);
+            if (state.loading == kCharge && attack && (state.loadMs -= ms) <= 0)
+            {
+                // Out it goes, from beside the gun, along the view (unless
+                // the eyes are in a wall: then it waits to be let go).
+                state.loadMs = 1 << 30;
+                if (tracePoint(*w.world, eye, eye).startSolid)
+                    return 0;
+                for (int k = 0; k < 3; ++k)
+                {
+                    state.dentAt[k] = eye[k] + forward[k] * 16 + right[k] * 8 - up[k] * 8;
+                    state.dentNormal[k] = forward[k];
+                }
+                state.loading = kFlying;
+                state.loadMs = 0;
+                state.pumpMs = 0;
+                state.dentMs = 0;
+                state.anim = "firewaiting";
+                state.idleMs = kWaitingMs;
+                heard(w, CommonSound::GrapplePull);
+                did = kWeaponFired;
+            }
+            if (state.loading == kFlying && attack)
+                fly(w, state, ms);
+            if (state.loading == kStuck)
+                hold(w, player, state, eye, forward, attack, ms);
+            if (state.loading == kFlying || state.loading == kStuck)
+            {
+                tongue(*w.actors, state.dentAt, eye, true);
+                // (Its clip kept up: waiting while the tip flies, the pull
+                // once stuck.)
+                if ((state.idleMs -= ms) <= 0)
+                {
+                    state.anim = state.loading == kFlying ? "firewaiting" : "firetravel";
+                    state.idleMs = state.loading == kFlying ? kWaitingMs : kTravelMs;
+                }
+            }
+            return did;
+        }
+        if (attack && state.cooldownMs <= 0)
+        {
+            state.loading = kCharge;
+            state.loadMs = kShootMs;
+            state.swingHit = 0;
+            state.anim = "fire";
+            state.idleMs = 0;
+            heard(w, CommonSound::GrappleFire);
+            aiWeaponVolume(w, 450);
+            return 0;
+        }
+        // Nothing doing: one of its idles, now and then the cough.
+        if (!attack && !second && (state.idleMs -= ms) <= 0)
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            const std::uint32_t r = (state.seed >> 8) % 100;
+            if (r < 50)
+            {
+                state.anim = "longidle";
+                state.idleMs = 10000;
+            }
+            else if (r >= 95)
+            {
+                state.anim = "cough";
+                state.idleMs = 4600;
+                heard(w, CommonSound::GrappleCough, 127, 100);
+            }
+            else
+            {
+                state.anim = "breathe";
+                state.idleMs = 2566;
+            }
+        }
+        return 0;
+    }
+} // namespace hldata::opfor::grapple
+
 namespace hldata::opfor::weapons
 {
     /// familyHooks.weaponTick: the one of them in hand.
@@ -675,6 +1100,7 @@ namespace hldata::opfor::weapons
         case kWeaponShock:      return rifle::tick(w, player, state, eye, forward, right, up, attack, ms);
         case kWeaponDisplacer:  return displacer::gunTick(w, player, state, eye, forward, right, up, attack, second, ms);
         case kWeaponSpores:     return spores::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
+        case kWeaponGrapple:    return grapple::tick(w, player, state, eye, forward, right, up, attack, second, ms);
         default:                return 0;
         }
     }

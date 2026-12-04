@@ -44,18 +44,21 @@ namespace hldata
         EgonBeam,  ///< the egon's beam (from level version 61)
         EgonFlare, ///< ... and where it lands
         Smoke,     ///< what an explosion leaves (from level version 79)
+        Tongue,    ///< the barnacle grapple's (from 106: Opposing Force's own)
         Count
     };
 
     /// How many of those a level of `version` has before its own sprites:
     /// in one cooked before the egon's (61), its own come straight after
     /// the shockwave, and are not the egon's; in one cooked before the
-    /// smoke (79), straight after the egon's.
+    /// smoke (79), straight after the egon's; before the tongue (106),
+    /// straight after the smoke.
     inline constexpr unsigned commonSpritesOf(std::uint16_t version)
     {
-        return version < 61   ? static_cast<unsigned>(CommonSprite::EgonBeam)
-               : version < 79 ? static_cast<unsigned>(CommonSprite::Smoke)
-                              : static_cast<unsigned>(CommonSprite::Count);
+        return version < 61    ? static_cast<unsigned>(CommonSprite::EgonBeam)
+               : version < 79  ? static_cast<unsigned>(CommonSprite::Smoke)
+               : version < 106 ? static_cast<unsigned>(CommonSprite::Tongue)
+                               : static_cast<unsigned>(CommonSprite::Count);
     }
 
     /// Where each is in the game's folder, and whether it is drawn as light
@@ -67,7 +70,7 @@ namespace hldata
                                              "sprites/laserbeam.spr",   "sprites/lgtning.spr",
                                              "sprites/bigspit.spr",     "sprites/shockwave.spr",
                                              "sprites/xbeam1.spr",      "sprites/xspark1.spr",
-                                             "sprites/steam1.spr"};
+                                             "sprites/steam1.spr",      "sprites/tongue.spr"};
         static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == static_cast<std::size_t>(CommonSprite::Count));
         return kPaths[static_cast<int>(sprite)];
     }

@@ -2998,6 +2998,198 @@ namespace
         check(!hldata::detail::itemTake(g.player, rounds, got) && ars.of[kOf556] == 200, "... with 200, none taken");
     }
 
+    /// The barnacle grapple: taken up, it is in hand. Held, its tongue goes
+    /// a third of a second on, and flies to the wall: a wall made to be
+    /// held pulls the player to it, weightless, until it is let go; any
+    /// other wall lets it go. A zombie it holds pulls the player to it and
+    /// is bitten; a headcrab is pulled in.
+    void testOpForGrapple(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its barnacle grapple was not cooked\n");
+            return;
+        }
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        const fx side[3] = {0, kFxOne, 0}, sideRight[3] = {kFxOne, 0, 0};
+        auto tongueOut = [](const Game &g)
+        {
+            for (const Effect &effect : g.actors.effects)
+                if (effect.kind == kEffectTongue && effect.leftMs > 0)
+                    return true;
+            return false;
+        };
+        // A room of walls made to be held.
+        {
+            BoxRoom room;
+            room.mins[0] = -512;
+            room.maxs[0] = 512;
+            room.maxs[2] = 256;
+            room.textureName = "xeno_grapple";
+            room.extraEntities = entity("\"classname\" \"weapon_grapple\"\n\"origin\" \"-60 60 16\"\n");
+            auto game = cook(room, gearbox.c_str());
+            check(game->ok, "the room of the barnacle grapple cooks");
+            if (!game->ok)
+                return;
+            Game &g = *game;
+            int lying = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+                lying = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                                (g.actors.states[i].item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Grapple)
+                            ? i
+                            : lying;
+            check(lying >= 0 && std::string(g.view.modelRefs[g.actors.states[lying].model].name) == "w_bgrap",
+                  "a barnacle grapple lying about, as w_bgrap");
+            check(g.view.commonSounds != nullptr &&
+                      g.view.commonSounds[static_cast<int>(CommonSound::GrappleFire)].rate != 0 &&
+                      g.view.commonSounds[static_cast<int>(CommonSound::BarnacleChew3)].rate != 0 &&
+                      g.view.spriteCount > static_cast<std::uint32_t>(CommonSprite::Tongue),
+                  "... its map keeps its sounds, and the tongue's picture");
+            g.player.origin[0] = fxFromInt(-300);
+            g.player.origin[2] = fxFromInt(100);
+            g.player.health = 100;
+            Arsenal ars{};
+            g.player.arsenal = &ars;
+            std::uint32_t got = 0;
+            check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Grapple), got) &&
+                      hasWeapon(g.player, kWeaponGrapple) && g.player.inv.current == kWeaponGrapple,
+                  "... taken, it is in hand");
+            WeaponState weapon;
+            auto step = [&](bool attack, bool second = false)
+            {
+                const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+                const std::uint32_t did =
+                    weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, attack, false, 33, second);
+                g.frame();
+                return did;
+            };
+            std::uint32_t did = step(true);
+            check(g.times(CommonSound::GrappleFire) == 1 && g.times(CommonSound::GrapplePull) == 0,
+                  "... held, it coughs its tongue up");
+            int shotAt = -1;
+            for (int t = 1; t < 20 && shotAt < 0; ++t)
+            {
+                did = step(true);
+                shotAt = (did & kWeaponFired) ? t : -1;
+            }
+            check(shotAt * 33 >= 330 && shotAt * 33 <= 400 && g.times(CommonSound::GrapplePull) == 1 && tongueOut(g),
+                  "... and a third of a second on, out it goes");
+            int stuckAt = -1;
+            for (int t = 0; t < 40 && stuckAt < 0; ++t)
+            {
+                step(true);
+                stuckAt = g.times(CommonSound::GrappleImpact) == 1 ? t : -1;
+            }
+            // (About 800 units at up to 1,600 a second.)
+            check(stuckAt >= 12 && stuckAt <= 20 && tongueOut(g), "... it flies to the wall, and holds on to it");
+            const fx before = g.player.origin[0];
+            const fx startZ = g.player.origin[2];
+            for (int t = 0; t < 30; ++t)
+                step(true);
+            check(g.player.origin[0] - before > fxFromInt(300) && g.player.origin[2] >= startZ - fxFromInt(4) &&
+                      g.player.velocity[0] <= fxFromInt(450) && g.player.velocity[0] > fxFromInt(400),
+                  "... pulling the player to it at 450, weightless");
+            for (int t = 0; t < 60; ++t)
+                step(true);
+            check(g.player.origin[0] > fxFromInt(470), "... up to the wall, where they hang");
+            const fx hung = g.player.origin[2];
+            step(false);
+            for (int t = 0; t < 5; ++t)
+                step(false);
+            check(g.times(CommonSound::GrappleRelease) == 1 && !tongueOut(g) && g.player.origin[2] < hung &&
+                      weapon.cooldownMs > 0,
+                  "... let go, it is heard, the tongue is in, and they fall");
+        }
+        // A plain wall it cannot hold; a zombie it can, and bites; a
+        // headcrab, which it pulls in.
+        {
+            BoxRoom room;
+            room.mins[0] = -512;
+            room.maxs[0] = 512;
+            room.maxs[2] = 192;
+            room.extraEntities =
+                entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"200 0 0\"\n") +
+                entity("\"classname\" \"monster_headcrab\"\n\"angles\" \"0 0 0\"\n\"origin\" \"-300 -100 0\"\n");
+            auto game = cook(room, gearbox.c_str());
+            check(game->ok, "the room of the zombie and the grapple cooks");
+            if (!game->ok)
+                return;
+            Game &g = *game;
+            int zed = -1, crab = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                zed = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+                crab = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Headcrab) ? i : crab;
+            }
+            check(zed >= 0 && crab >= 0, "... a zombie and a headcrab in it");
+            if (zed < 0 || crab < 0)
+                return;
+            g.player.origin[0] = fxFromInt(-300);
+            g.player.origin[2] = fxFromInt(36);
+            g.player.health = 100;
+            Cheats unseen;
+            unseen.notarget = true;
+            g.player.cheats = &unseen;
+            Arsenal ars{};
+            g.player.arsenal = &ars;
+            std::uint32_t got = 0;
+            hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Grapple), got);
+            WeaponState weapon;
+            auto step = [&](const fx *ahead, const fx *toRight, bool attack)
+            {
+                const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+                weaponsTick(g.logic, g.player, weapon, eye, ahead, toRight, up, attack, false, 33);
+                g.frame();
+            };
+            // The wall to the north: let go.
+            for (int t = 0; t < 40 && g.times(CommonSound::GrappleRelease) == 0; ++t)
+                step(side, sideRight, true);
+            check(g.times(CommonSound::GrappleRelease) == 1 && g.times(CommonSound::GrappleImpact) == 0 &&
+                      weapon.loading == 0 && !tongueOut(g),
+                  "a wall not made to be held: it is let go");
+            for (int t = 0; t < 40; ++t)
+                step(side, sideRight, false);
+            // The zombie: the player pulled to it, and it bitten.
+            const int health = g.actors.states[zed].health;
+            int stuck = -1;
+            for (int t = 0; t < 120; ++t)
+            {
+                step(forward, right, true);
+                stuck = stuck < 0 && g.times(CommonSound::GrappleImpact) == 1 ? t : stuck;
+            }
+            const int chews = g.times(CommonSound::BarnacleChew) + g.times(CommonSound::BarnacleChew2) +
+                              g.times(CommonSound::BarnacleChew3);
+            check(stuck >= 0 && weapon.swingMiss == 2 && g.player.origin[0] > fxFromInt(100) && chews >= 2 &&
+                      (g.actors.states[zed].health < health || !g.actors.states[zed].active),
+                  "a zombie: the player is pulled to it, and it is bitten");
+            for (int t = 0; t < 40; ++t)
+                step(forward, right, false);
+            // The headcrab, behind: pulled in.
+            g.player.origin[0] = fxFromInt(100);
+            g.player.origin[1] = fxFromInt(-100);
+            g.player.origin[2] = fxFromInt(36);
+            g.player.velocity[0] = g.player.velocity[1] = g.player.velocity[2] = 0;
+            const fx crabWas = g.actors.states[crab].pos[0];
+            // (Down at it, from the eyes: it is a hand high.)
+            fx crabAt[3];
+            hldata::opfor::grapple::centreOf(g.actors.states[crab], crabAt);
+            const double dx = (crabAt[0] - g.player.origin[0]) / 4096.0, dy = (crabAt[1] - g.player.origin[1]) / 4096.0,
+                         dz = (crabAt[2] - g.player.origin[2]) / 4096.0 - 28 + 8;
+            const double length = std::sqrt(dx * dx + dy * dy + dz * dz);
+            const fx behind[3] = {static_cast<fx>(dx / length * 4096), static_cast<fx>(dy / length * 4096),
+                                  static_cast<fx>(dz / length * 4096)};
+            const fx behindRight[3] = {0, kFxOne, 0};
+            for (int t = 0; t < 40 && weapon.swingMiss != 1; ++t)
+                step(behind, behindRight, true);
+            check(weapon.swingMiss == 1, "a headcrab is held, as a small thing");
+            for (int t = 0; t < 10; ++t)
+                step(behind, behindRight, true);
+            check(!g.actors.states[crab].active || g.actors.states[crab].pos[0] - crabWas > fxFromInt(40),
+                  "... and pulled in");
+        }
+    }
+
     /// The displacer's other fire: from Earth to the map's Xen target,
     /// where the world pulls at 0.6, a ball left behind that goes off; a
     /// trigger_xen_return takes them back to the Earth target nearest where
@@ -3256,6 +3448,7 @@ int main()
         testOpForSporePlant(valve);
         testOpFor556(valve);
         testOpForVoltigore(valve);
+        testOpForGrapple(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

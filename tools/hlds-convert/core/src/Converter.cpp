@@ -638,6 +638,8 @@ namespace hlds
                 {"v_displacer", options_.game == hldata::kGameOpFor, {"idle1", "idle2", "spinup", "fire", "draw"}},
                 {"v_spore_launcher", options_.game == hldata::kGameOpFor,
                  {"idle", "idle2", "fidget", "fire", "draw1", "reload_reach", "reload_load", "reload_aim"}},
+                {"v_bgrap", options_.game == hldata::kGameOpFor,
+                 {"breathe", "longidle", "cough", "up", "fire", "firewaiting", "firereached", "firetravel"}},
             };
             auto hold = [&](const Held &one)
             {
@@ -1874,7 +1876,7 @@ namespace hlds
         };
         std::vector<SpriteOut> sprites;
         {
-            static const int kCommon[][2] = {{32, 8}, {32, 2}, {16, 6}, {32, 1}, {32, 1}, {32, 3}, {16, 4}, {32, 1}, {32, 1}, {16, 4}, {32, 8}};
+            static const int kCommon[][2] = {{32, 8}, {32, 2}, {16, 6}, {32, 1}, {32, 1}, {32, 3}, {16, 4}, {32, 1}, {32, 1}, {16, 4}, {32, 8}, {32, 1}};
             static_assert(sizeof(kCommon) / sizeof(kCommon[0]) == static_cast<std::size_t>(hldata::CommonSprite::Count));
             int texels = 0;
             // (The map's signs are pictures of decals.wad, made sprites.)
@@ -1918,7 +1920,10 @@ namespace hlds
                 const fs::path file = findGameFile(options_, path);
                 if (file.empty() || !readFile(file, source, why) || !one.spr.parse(source, why))
                 {
-                    ++result.spritesMissing;
+                    // (The grapple's tongue is Opposing Force's: the other
+                    // games have none, and miss nothing.)
+                    if (n != static_cast<std::size_t>(hldata::CommonSprite::Tongue) || options_.game == hldata::kGameOpFor)
+                        ++result.spritesMissing;
                     continue;
                 }
                 if (n < static_cast<std::size_t>(hldata::CommonSprite::Count))

@@ -780,7 +780,12 @@ namespace hlrt
             const Effect &effect = a.effects[n];
             if (effect.kind == 0 || effect.wholeMs <= 0 || (effect.kind == kEffectGlow && glowLayer.takenEffect(n)))
                 continue;
+#if HLDS_WITH(OPFOR)
+            const bool line = effect.kind == kEffectBolt || effect.kind == kEffectTracer || effect.kind == kEffectEgon ||
+                              effect.kind == kEffectTongue;
+#else
             const bool line = effect.kind == kEffectBolt || effect.kind == kEffectTracer || effect.kind == kEffectEgon;
+#endif
             const bool smoke = effect.kind == kEffectSmoke;
             // (Smoke is not seen while it waits; then it is about the middle
             // of its rise, its tenths a little under half its height.)
@@ -2144,6 +2149,22 @@ namespace hlrt
         case kEffectEgon:
             egon(effect);
             break;
+#if HLDS_WITH(OPFOR)
+        case kEffectTongue:
+        {
+            // The barnacle grapple's tongue: out of the hand that holds it
+            // (its first attachment) to its tip, drawn as it is (the game's
+            // beam of tongue.spr, 16 tenths wide, solid). A map cooked
+            // before it had the picture: the beam's, in its pink.
+            fx from[3] = {effect.b[0], effect.b[1], effect.b[2]};
+            modelDraw.heldMuzzle(0, from);
+            const bool own = commonSpriteHere(CommonSprite::Tongue);
+            if (const SpriteRef *ref = sprite(own ? CommonSprite::Tongue : CommonSprite::Beam, own ? 31 : 20,
+                                              own ? 0x7FFF : RGB15(25, 12, 14)))
+                beam(*ref, 0, from, effect.a, 16 * 16 / 20);
+            break;
+        }
+#endif
         case kEffectMuzzle:
             if (const SpriteRef *ref = sprite(CommonSprite::Muzzle, 31))
                 picture(*ref, jitter(8) & 1, effect.a, camera.right, camera.up, 9, 9);

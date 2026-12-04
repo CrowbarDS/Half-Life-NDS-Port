@@ -229,6 +229,7 @@ namespace hldata
         case 12: return 2 * kViewDegree;  // the gauss
         case 14: return -static_cast<fx>(chance % 3) * kViewDegree; // the hornetgun: 0 to 2 down
 #if HLDS_WITH(OPFOR)
+        case 17: return 2 * kViewDegree;  // the barnacle grapple, as its tongue goes
         case 18: return 4 * kViewDegree;  // the Desert Eagle
         case 20: return 2 * kViewDegree;  // the displacer
         case 22: return 5 * kViewDegree;  // the spore launcher

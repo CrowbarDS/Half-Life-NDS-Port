@@ -1185,6 +1185,8 @@ namespace hldata
                 return later(kWeaponPipeWrench);
             case ItemKind::Knife:
                 return later(kWeaponKnife);
+            case ItemKind::Grapple:
+                return later(kWeaponGrapple);
             case ItemKind::Eagle:
                 // A new one comes loaded; another is its rounds.
                 if (later(kWeaponEagle))

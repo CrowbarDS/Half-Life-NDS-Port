@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 
 #include <memory>
 
@@ -128,10 +129,17 @@ namespace
         for (int c = 0; c < static_cast<int>(CommonSprite::Count); ++c)
         {
             const char *path = commonSpritePath(static_cast<CommonSprite>(c));
+            // (The grapple's tongue is Opposing Force's, beside the game.)
+            const std::string folder = static_cast<CommonSprite>(c) == CommonSprite::Tongue
+                                           ? std::string(dir) + "/../gearbox"
+                                           : std::string(dir);
+            if (static_cast<CommonSprite>(c) == CommonSprite::Tongue &&
+                !std::filesystem::exists(folder + "/" + path))
+                continue;
             SprFile spr;
             std::string error;
             CookedSprite cooked;
-            const bool ok = spr.load(std::string(dir) + "/" + path, error) &&
+            const bool ok = spr.load(folder + "/" + path, error) &&
                             cookSprite(spr, 32, 8, false, cooked, error);
             if (!ok)
                 std::printf("test_sprite: %s: %s\n", path, error.c_str());

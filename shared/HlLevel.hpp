@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 105;
+    inline constexpr std::uint16_t kLevelVersion = 106;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -172,8 +172,12 @@ namespace hldata
     /// CommonSound::SporeFire on), which a build before takes for the
     /// map's first own. 104: one more (a spore plant's: CommonSound::
     /// SporeAmmo), likewise. 105: eight more (a voltigore's alerts, pains
-    /// and charge: CommonSound::VoltigoreAlert1 on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 105;
+    /// and charge: CommonSound::VoltigoreAlert1 on), likewise. 106: seven
+    /// more (the barnacle grapple's, and a barnacle's other two chews:
+    /// CommonSound::GrappleFire on), likewise; and one more common sprite
+    /// (its tongue: CommonSprite::Tongue), which a build before takes for
+    /// the map's first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 106;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1860,6 +1864,7 @@ namespace hldata
         Displacer,  ///< weapon_displacer (kWeaponDisplacer): 40 uranium
         SporeLauncher, ///< weapon_sporelauncher (kWeaponSpores): five spores in it
         Ammo556,    ///< ammo_556: 50 of the M249's rounds (kOf556)
+        Grapple,    ///< weapon_grapple (kWeaponGrapple): the barnacle
         Count
     };
     /// The first of those: an actor of one of these is cooked after every
@@ -1877,6 +1882,7 @@ namespace hldata
         case ItemKind::Tripmine: case ItemKind::Snark: case ItemKind::Rpg: case ItemKind::Gauss:
         case ItemKind::Egon: case ItemKind::Hornetgun: case ItemKind::PipeWrench:
         case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle: case ItemKind::SporeLauncher:
+        case ItemKind::Grapple:
             return true;
         default:
             return false;

@@ -518,6 +518,16 @@ namespace hldata
         VoltigorePain3,
         VoltigorePain4,
         VoltigoreCharge,
+        // The barnacle grapple's: shot out, stuck, pulling, let go, and its
+        // cough; and a barnacle's other two chews, the grapple's bite
+        // (from version 106: kCommonSoundsBefore106).
+        GrappleFire,
+        GrappleImpact,
+        GrapplePull,
+        GrappleRelease,
+        GrappleCough,
+        BarnacleChew2,
+        BarnacleChew3,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -567,6 +577,7 @@ namespace hldata
          CommonSound::DisplacerDeny},
         {"v_spore_launcher", ItemKind::SporeLauncher, ItemKind::None, CommonSound::SporeFire, CommonSound::SporePet},
         {"v_spore_launcher", ItemKind::SporeLauncher, ItemKind::None, CommonSound::SporeBounce, CommonSound::SporeImpact},
+        {"v_bgrap", ItemKind::Grapple, ItemKind::None, CommonSound::GrappleFire, CommonSound::BarnacleChew3},
 #endif
     };
 
@@ -597,6 +608,7 @@ namespace hldata
         case ItemKind::ShockRifle: return "v_shock";
         case ItemKind::Displacer: return "v_displacer";
         case ItemKind::SporeLauncher: return "v_spore_launcher";
+        case ItemKind::Grapple: return "v_bgrap";
 #endif
         default: return nullptr;
         }
@@ -637,6 +649,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore103 = static_cast<std::uint16_t>(CommonSound::SporeFire);
     inline constexpr std::uint16_t kCommonSoundsBefore104 = static_cast<std::uint16_t>(CommonSound::SporeAmmo);
     inline constexpr std::uint16_t kCommonSoundsBefore105 = static_cast<std::uint16_t>(CommonSound::VoltigoreAlert1);
+    inline constexpr std::uint16_t kCommonSoundsBefore106 = static_cast<std::uint16_t>(CommonSound::GrappleFire);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -663,6 +676,7 @@ namespace hldata
                : version < 103 ? kCommonSoundsBefore103
                : version < 104 ? kCommonSoundsBefore104
                : version < 105 ? kCommonSoundsBefore105
+               : version < 106 ? kCommonSoundsBefore106
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -695,6 +709,7 @@ namespace hldata
                : version < 103 ? kCommonSoundsBefore103
                : version < 104 ? kCommonSoundsBefore104
                : version < 105 ? kCommonSoundsBefore105
+               : version < 106 ? kCommonSoundsBefore106
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -890,6 +905,10 @@ namespace hldata
             "voltigore/voltigore_alert3.wav", "voltigore/voltigore_pain1.wav",
             "voltigore/voltigore_pain2.wav",  "voltigore/voltigore_pain3.wav",
             "voltigore/voltigore_pain4.wav",  "debris/beamstart2.wav",
+            "weapons/bgrapple_fire.wav",      "weapons/bgrapple_impact.wav",
+            "weapons/bgrapple_pull.wav",      "weapons/bgrapple_release.wav",
+            "weapons/bgrapple_cough.wav",     "barnacle/bcl_chew2.wav",
+            "barnacle/bcl_chew3.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

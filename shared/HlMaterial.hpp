@@ -127,20 +127,26 @@ namespace hldata
         }
     } // namespace detail
 
-    /// What the wall at `at` is made of, which faces `normal` (Q12): the
-    /// surface of the leaf in front of it that lies in that plane and
-    /// passes nearest. Concrete if none is found. (What a blow of the
-    /// crowbar, or a round, sounds like.)
-    inline Material wallMaterial(const LevelView &view, const fx *at, const fx *normal)
+    /// The world's surface at `at` that faces `normal` (Q12), or -1.
+    inline int wallSurface(const LevelView &view, const fx *at, const fx *normal)
     {
         // (A little out from the wall: the point itself is on the fence
         // between two leaves.)
         const fx out[3] = {at[0] + normal[0] * 2, at[1] + normal[1] * 2, at[2] + normal[2] * 2};
         const int leaf = levelLeafAt(view, out);
         if (leaf < 0 || static_cast<std::uint32_t>(leaf) >= view.leafCount)
-            return Material::Concrete;
+            return -1;
         const Leaf &l = view.leaves[leaf];
-        const int best = detail::wallAmong(view, view.marks, l.firstMark, l.markCount, at, normal);
+        return detail::wallAmong(view, view.marks, l.firstMark, l.markCount, at, normal);
+    }
+
+    /// What the wall at `at` is made of, which faces `normal` (Q12): the
+    /// surface of the leaf in front of it that lies in that plane and
+    /// passes nearest. Concrete if none is found. (What a blow of the
+    /// crowbar, or a round, sounds like.)
+    inline Material wallMaterial(const LevelView &view, const fx *at, const fx *normal)
+    {
+        const int best = wallSurface(view, at, normal);
         return best < 0 ? Material::Concrete : textureMaterial(view.textures[view.surfaces[best].texture].flags);
     }
 
@@ -149,14 +155,19 @@ namespace hldata
     /// a crate: what it is drawn with, as the game looks it up). What it
     /// is met by may stand a little out from what is drawn (a clip brush
     /// in front of a pane): its faces are looked for further from the
-    /// point -- there are few of them. Material::Count if none is there:
-    /// what was met is in front of something else.
-    inline Material brushMaterial(const LevelView &view, int brush, const fx *at, const fx *normal)
+    /// point -- there are few of them. Its surface there (-1 if none);
+    /// Material::Count if none is there: what was met is in front of
+    /// something else.
+    inline int brushSurface(const LevelView &view, int brush, const fx *at, const fx *normal)
     {
         if (brush < 0 || static_cast<std::uint32_t>(brush) >= view.brushCount)
-            return Material::Count;
+            return -1;
         const Model &model = view.models[view.brushes[brush].model];
-        const int best = detail::wallAmong(view, nullptr, model.firstSurface, model.surfaceCount, at, normal, 20);
+        return detail::wallAmong(view, nullptr, model.firstSurface, model.surfaceCount, at, normal, 20);
+    }
+    inline Material brushMaterial(const LevelView &view, int brush, const fx *at, const fx *normal)
+    {
+        const int best = brushSurface(view, brush, at, normal);
         return best < 0 ? Material::Count : textureMaterial(view.textures[view.surfaces[best].texture].flags);
     }
 

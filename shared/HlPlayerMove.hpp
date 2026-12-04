@@ -460,6 +460,13 @@ namespace hldata
         /// the next of it is. (Not saved: a game loaded is owed none.)
         Unsaved<int> drownOwed;
         Unsaved<int> drownBackMs{2000};
+#if HLDS_WITH(OPFOR)
+        /// The barnacle grapple has hold of something the player is pulled
+        /// to: their next move is the game's fly move (MOVETYPE_FLY) -- no
+        /// weight, no keys, no ground to rub on -- and it takes this back.
+        /// The grapple sets it again each frame it pulls.
+        Unsaved<std::uint8_t> grappled;
+#endif
     };
 
     /// Whether the player is in the air, for the controls' crouch jump
@@ -1895,7 +1902,13 @@ namespace hldata
         m.duck(cmd, ms);
 
         state.onLadder = ladder >= 0 && m.ladderMove(cmd, ladder);
+#if HLDS_WITH(OPFOR)
+        const bool grappled = state.grappled.value != 0 && !state.onLadder;
+        state.grappled.value = 0;
+        if (state.onLadder || grappled)
+#else
         if (state.onLadder)
+#endif
         {
             // The game's fly move (PM_PlayerMove's MOVETYPE_FLY): the water
             // seen, what carries the player taken along for the move and

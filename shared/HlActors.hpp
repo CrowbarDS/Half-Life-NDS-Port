@@ -496,6 +496,10 @@ namespace hldata
     inline constexpr std::uint8_t kEffectSparks = 13;
     inline constexpr int kSparkStreakMs = 500;
     inline constexpr std::int16_t kSparksLoose = -1, kSparksShower = -2;
+    /// The barnacle grapple's tongue (Opposing Force's), from the hand that
+    /// holds it to its tip at `a` (`b`: the eyes it went from, for whether
+    /// it is seen), kept for as long as it is out (grappleTongue).
+    inline constexpr std::uint8_t kEffectTongue = 14;
     inline constexpr int kEgonMine = 0;
     /// How long a beam is still seen once nothing keeps it.
     inline constexpr int kEgonLingerMs = 80;
