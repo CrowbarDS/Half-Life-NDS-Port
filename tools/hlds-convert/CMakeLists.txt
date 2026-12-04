@@ -49,6 +49,7 @@ add_library(hlds_convert_core STATIC
     core/src/EntityCook.cpp
     core/src/EntityParser.cpp
     core/src/FaceBuilder.cpp
+    core/src/GameIcon.cpp
     core/src/GxStream.cpp
     core/src/LevelReport.cpp
     core/src/LevelWriter.cpp
@@ -182,6 +183,7 @@ if(HLDS_BUILD_TESTS)
     add_executable(test_install tests/test_install.cpp)
     target_compile_options(test_install PRIVATE ${HLDS_TEST_OPTIMISE})
     target_link_libraries(test_install PRIVATE hlds_install)
+    target_include_directories(test_install PRIVATE "${REPO_ROOT}/shared") # (HlIcon.hpp)
     add_test(NAME test_install COMMAND test_install)
     # The game on a disc image; and, where a tool that makes them is found, an
     # image of that tool's read too.
@@ -213,6 +215,7 @@ if(HLDS_BUILD_TESTS)
             test_lod
             test_titles
             test_view
+            test_icon
             test_drawplan
             test_controls
             test_commands

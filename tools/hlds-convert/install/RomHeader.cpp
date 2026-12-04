@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "HlIcon.hpp"
+
 namespace hlds::install
 {
     namespace
@@ -103,6 +105,48 @@ namespace hlds::install
         const std::uint16_t crc = headerCrc(std::span<const std::uint8_t>(out).first(kHeaderCrcAt));
         out[kHeaderCrcAt] = static_cast<std::uint8_t>(crc);
         out[kHeaderCrcAt + 1] = static_cast<std::uint8_t>(crc >> 8);
+        return true;
+    }
+
+    bool putIcon(std::vector<std::uint8_t> &rom, std::span<const std::uint8_t> icon, std::string &why)
+    {
+        if (icon.size() != hldata::kIconBytes)
+        {
+            why = "the icon is not a banner's";
+            return false;
+        }
+        if (rom.size() < 0x200)
+        {
+            why = "too short to be the console's program";
+            return false;
+        }
+        const std::size_t banner = rom[kBannerOffsetAt] | rom[kBannerOffsetAt + 1] << 8 |
+                                   rom[kBannerOffsetAt + 2] << 16 | static_cast<std::size_t>(rom[kBannerOffsetAt + 3]) << 24;
+        // (Each version of the banner adds titles, each with a check of
+        // its own from the icon on: 0x840 bytes the first, then 0x940,
+        // 0xA40. The DSi's moving icon, 0x103's fourth, does not cover it.)
+        constexpr std::size_t kIconAt = 0x20;
+        constexpr std::size_t kChecked[] = {0x840, 0x940, 0xA40};
+        if (banner == 0 || banner > rom.size() || rom.size() - banner < kChecked[0])
+        {
+            why = "it has no banner";
+            return false;
+        }
+        const int version = rom[banner] | rom[banner + 1] << 8;
+        const int checks = (version & 0xFF) < 1 ? 0 : (version & 0xFF) > 3 ? 3 : version & 0xFF;
+        if (checks == 0 || rom.size() - banner < kChecked[checks - 1])
+        {
+            why = "its banner is of no version this knows";
+            return false;
+        }
+        std::memcpy(rom.data() + banner + kIconAt, icon.data(), icon.size());
+        for (int c = 0; c < checks; ++c)
+        {
+            const std::uint16_t crc =
+                headerCrc(std::span<const std::uint8_t>(rom).subspan(banner + kIconAt, kChecked[c] - kIconAt));
+            rom[banner + 2 + c * 2] = static_cast<std::uint8_t>(crc);
+            rom[banner + 3 + c * 2] = static_cast<std::uint8_t>(crc >> 8);
+        }
         return true;
     }
 } // namespace hlds::install

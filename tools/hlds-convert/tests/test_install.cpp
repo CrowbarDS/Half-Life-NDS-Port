@@ -7,6 +7,7 @@
 #include <string>
 
 #include "BundledRom.hpp"
+#include "HlIcon.hpp"
 #include "Install.hpp"
 #include "RomHeader.hpp"
 #include <cstring>
@@ -398,6 +399,65 @@ namespace
 
     /// Where the relay is: written when the card has nothing, never over
     /// what it has.
+    /// The game's icon from the card into its program's banner: the icon,
+    /// and each check the banner's version has, right; nothing else changed.
+    void testIcon(const fs::path &root)
+    {
+        constexpr std::size_t kBanner = 0x1000;
+        auto withBanner = [](int version)
+        {
+            std::vector<std::uint8_t> rom = madeUpRom("WHLD");
+            rom[kBannerOffsetAt] = 0x00;
+            rom[kBannerOffsetAt + 1] = 0x10;
+            rom[kBannerOffsetAt + 2] = rom[kBannerOffsetAt + 3] = 0;
+            rom[kBanner] = static_cast<std::uint8_t>(version);
+            rom[kBanner + 1] = static_cast<std::uint8_t>(version >> 8);
+            return rom;
+        };
+        std::vector<std::uint8_t> icon(hldata::kIconBytes);
+        for (std::size_t i = 0; i < icon.size(); ++i)
+            icon[i] = static_cast<std::uint8_t>(i * 13 + 5);
+        std::string why;
+        for (const int version : {1, 2, 3, 0x103})
+        {
+            const std::vector<std::uint8_t> built = withBanner(version);
+            std::vector<std::uint8_t> rom = built;
+            const int checks = version & 0xFF;
+            bool ok = putIcon(rom, icon, why) && std::memcmp(rom.data() + kBanner + 0x20, icon.data(), icon.size()) == 0;
+            const std::size_t covered[] = {0x840, 0x940, 0xA40};
+            for (int c = 0; c < 3; ++c)
+            {
+                const std::uint16_t crc = static_cast<std::uint16_t>(rom[kBanner + 2 + c * 2] | rom[kBanner + 3 + c * 2] << 8);
+                if (c < checks)
+                    ok = ok && crc == crcHere(rom.data() + kBanner + 0x20, covered[c] - 0x20);
+            }
+            for (std::size_t i = 0; ok && i < rom.size(); ++i)
+            {
+                const bool iconBytes = i >= kBanner + 0x20 && i < kBanner + 0x20 + icon.size();
+                const bool checkBytes = i >= kBanner + 2 && i < kBanner + 2 + static_cast<std::size_t>(checks) * 2;
+                ok = iconBytes || checkBytes || rom[i] == built[i];
+            }
+            const std::string message = "a banner of version " + std::to_string(version) + " takes the icon, its checks right";
+            check(ok, message.c_str());
+        }
+        {
+            std::vector<std::uint8_t> none = madeUpRom("WHLD"), old = withBanner(0), outside = withBanner(1);
+            none[kBannerOffsetAt] = none[kBannerOffsetAt + 1] = none[kBannerOffsetAt + 2] = none[kBannerOffsetAt + 3] = 0;
+            outside[kBannerOffsetAt + 1] = 0x3F;
+            check(!putIcon(none, icon, why) && !putIcon(old, icon, why) && !putIcon(outside, icon, why) &&
+                      !putIcon(old, std::vector<std::uint8_t>(16), why),
+                  "no icon into a program with no banner, or one of no version known, or out of it; nor a part of one");
+        }
+        // On the card: each game's, in its own folder; only a whole one.
+        const fs::path data = root / "_nds" / "hl_nds" / "data";
+        put(data / hldata::kIconFile, std::string(icon.begin(), icon.end()));
+        put(data / "gearbox" / hldata::kIconFile, std::string(10, 'x'));
+        std::vector<std::uint8_t> got;
+        check(iconIn(data, 0, got) && got == icon, "Half-Life's icon read from the card");
+        check(!iconIn(data, 2, got) && got.empty() && !iconIn(data, 1, got) && !iconIn(data, 7, got),
+              "... and none for a game whose is cut short, or not there, or no game");
+    }
+
     void testServerIni(const fs::path &root)
     {
         const fs::path file = root / "card" / "_nds" / "hl_nds" / "data" / "server.ini";
@@ -464,6 +524,7 @@ int main()
     testCopy(root / "c");
     testRomPut(root / "r");
     testRomFor(root / "h");
+    testIcon(root / "i");
     testServerIni(root / "s");
     testStage(root / "st");
     testParts();

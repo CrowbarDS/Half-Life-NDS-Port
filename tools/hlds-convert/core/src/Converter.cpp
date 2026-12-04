@@ -32,6 +32,7 @@
 #include "HlDsRoom.hpp"
 #include "HlLevelReader.hpp"
 #include "hlds/AtomicWrite.hpp"
+#include "hlds/GameIcon.hpp"
 #include "hlds/SystemMemory.hpp"
 #include "hlds/BrushInfo.hpp"
 #include "hlds/BspFile.hpp"
@@ -3064,6 +3065,7 @@ namespace hlds
         say("Packing the maps for Download Play");
         if (hldata::gameInfo(options_.game).multiplayer)
             packAirGroups();
+        writeIcon();
         say("Writing the list of maps");
         // (Nothing after this reads them again.)
         forgetReadFiles();
@@ -3101,9 +3103,30 @@ namespace hlds
         }
         if (hldata::gameInfo(options_.game).multiplayer)
             packAirGroups();
+        writeIcon();
         if (!writeManifest(error))
             return failed + 1;
         return failed;
+    }
+
+    void Converter::writeIcon()
+    {
+        const fs::path to = cardDir() / hldata::kIconFile;
+        std::error_code ec;
+        const fs::path from = findNoCase(options_.gameDir, "game.ico");
+        std::vector<std::uint8_t> ico;
+        std::string why;
+        DsIcon icon;
+        if (from.empty() || !readFile(from, ico, why) || !iconFromIco(ico, icon, why))
+        {
+            // (None: the ROM keeps its own. One an earlier run left goes.)
+            if (!from.empty())
+                common_.warnings.push_back("the game's icon was not used: " + why);
+            fs::remove(to, ec);
+            return;
+        }
+        if (!writeFileAtomic(to, std::vector<std::uint8_t>(icon.begin(), icon.end()), why))
+            common_.warnings.push_back("the game's icon was not written: " + why);
     }
 
     bool Converter::writeManifest(std::string &error) const

@@ -60,4 +60,12 @@ namespace hlds::install
     /// put right. False, with `why`, for what is not that game's ROM.
     bool romFor(std::span<const std::uint8_t> rom, int game, Device device, std::vector<std::uint8_t> &out,
                 std::string &why);
+
+    /// Where the header says the banner is.
+    inline constexpr std::size_t kBannerOffsetAt = 0x68;
+    /// `icon` (shared/HlIcon.hpp's: the game's own, from its game.ico) as
+    /// `rom`'s banner's icon, the banner's checks put right. Its DSi hash
+    /// is left as it was: no launcher of a homebrew reads it. False, with
+    /// `why`, if `rom` has no banner to take it.
+    bool putIcon(std::vector<std::uint8_t> &rom, std::span<const std::uint8_t> icon, std::string &why);
 } // namespace hlds::install

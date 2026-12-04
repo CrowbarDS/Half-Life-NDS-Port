@@ -18,6 +18,7 @@
 #include <unistd.h>
 #endif
 
+#include "BundledRom.hpp"
 #include "Install.hpp"
 #include "hlds/Converter.hpp"
 
@@ -391,8 +392,23 @@ bool InstallWorker::copy(QString &why)
     std::vector<std::filesystem::path> roms;
     for (const QString &rom : job_.roms)
     {
-        if (!rom.isEmpty())
-            roms.push_back(toPath(rom));
+        if (rom.isEmpty())
+            continue;
+        roms.push_back(toPath(rom));
+        // Each with its game's own icon, if the converter made one (the
+        // copy made for this card: its own otherwise).
+        const int game = hlds::install::romGameOf(roms.back().filename().string());
+        std::vector<std::uint8_t> icon;
+        QFile file(rom);
+        if (game < 0 || !hlds::install::iconIn(data, game, icon) || !file.open(QIODevice::ReadOnly))
+            continue;
+        const QByteArray bytes = file.readAll();
+        file.close();
+        std::vector<std::uint8_t> made(bytes.begin(), bytes.end());
+        std::string iconWhy;
+        if (!hlds::install::putIcon(made, icon, iconWhy) ||
+            hlds::install::putRom(made, roms.back(), iconWhy) == hlds::install::RomPut::Failed)
+            emit logLine(QStringLiteral("%1 keeps its own icon: %2").arg(QFileInfo(rom).fileName(), QString::fromStdString(iconWhy)));
     }
     const hlds::install::CopyPlan plan = hlds::install::planCopy(data, roms, toPath(job_.card));
     emit logLine(QStringLiteral("%1 files to copy, %2 already on the card").arg(plan.copy.size()).arg(plan.same));

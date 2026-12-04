@@ -2876,6 +2876,16 @@ what belongs to no map (the letters, the head-up display, the menu's
 sounds, the weapons some map has not and their sounds). Loose beside them: the music, which is played off the card as it
 goes, the manifest, and what the game itself writes.
 
+**The game's icon.** Beside the manifest the converter writes `icon.bin`:
+the 32x32 picture of the player's own `game.ico` (of those it has, the one
+of most colours) as a ROM's banner holds an icon (`shared/HlIcon.hpp`),
+cut down to 15 colours and a see-through one when it has more (Blue
+Shift's has some 200). When the installer, or `put-rom`, puts a game's ROM
+on the card, it puts that icon in the ROM's banner and puts the banner's
+checks right, so each game shows its own in a launcher. The DSi's hash of
+the banner (header 0x33C) is left as it was: no launcher of a homebrew
+reads it. Without the file a ROM keeps its own icon.
+
 Inside an archive, what shrinks well is LZ77-compressed (the DS's own BIOS
 format, undone by the engine as the member is read): levels and models
 come to about half. A member is compressed only if it is a kilobyte or more

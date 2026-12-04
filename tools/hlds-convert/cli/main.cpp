@@ -118,7 +118,9 @@ namespace
                      "      --start <map>      the map a new game starts in (c0a0)\n"
                      "  hlds-convert put-rom -o <card root> [--device <console>]\n"
                      "      Only the console's program, made for that console, at the card's\n"
-                     "      root: for a card whose game is converted already.\n"
+                     "      root: for a card whose game is converted already. Each game's\n"
+                     "      program shows the icon of the player's own game.ico, which the\n"
+                     "      conversion keeps on the card.\n"
                      "  hlds-convert pack -o <card root> [--stage <folder>] [--no-compress]\n"
                      "                   [--game valve|bshift|gearbox] [--palettes] [--palette-csv <file>]\n"
                      "      Make the card's archives again from the stage, cooking nothing\n"
@@ -482,6 +484,11 @@ namespace
                 std::fprintf(stderr, "error: the console's program: %s\n", why.c_str());
                 return 1;
             }
+            // (With its game's own icon, if the converter made one: the
+            // ROM's own otherwise.)
+            std::vector<std::uint8_t> icon;
+            if (install::iconIn(data, game, icon) && !install::putIcon(made, icon, why))
+                std::printf("the console's program, %s: its own icon kept (%s)\n", install::kRomNames[game], why.c_str());
             const install::RomPut put = install::putRom(made, cardRoot / install::kRomNames[game], why);
             if (put == install::RomPut::Failed)
             {

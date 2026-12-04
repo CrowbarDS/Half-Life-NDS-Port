@@ -295,6 +295,9 @@ namespace hlds
         bool findMap(const std::string &name, std::filesystem::path &out) const;
         void packInto(MapResult &result) const;
         bool writeManifest(std::string &error) const;
+        /// The game's game.ico as its icon on the card (HlIcon.hpp); none if
+        /// it has none to use.
+        void writeIcon();
         /// The air archives (Pack.hpp, packAir) of the staged maps, by group.
         void packAirGroups();
 

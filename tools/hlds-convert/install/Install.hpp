@@ -150,6 +150,9 @@ namespace hlds::install
 
     /// Game `game`'s data (its manifest) in `data`, a _nds/hl_nds/data.
     bool gameDataIn(const std::filesystem::path &data, int game);
+    /// Game `game`'s icon in `data` (the converter's, shared/HlIcon.hpp),
+    /// into `out`; false if there is none whole.
+    bool iconIn(const std::filesystem::path &data, int game, std::vector<std::uint8_t> &out);
     /// Whether game `game`'s program goes on a card for `device`, its data
     /// there or not: Half-Life's always; an expansion's with its data;
     /// Opposing Force's never for a DS (a DSi's game only).

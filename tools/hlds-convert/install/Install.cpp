@@ -1,6 +1,7 @@
 #include "Install.hpp"
 #include "BundledRom.hpp"
 #include "HlGame.hpp"
+#include "HlIcon.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -485,6 +486,23 @@ namespace hlds::install
         return fs::is_regular_file(data / (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) +
                                            "manifest.bin"),
                                    ec);
+    }
+
+    bool iconIn(const fs::path &data, int game, std::vector<std::uint8_t> &out)
+    {
+        out.clear();
+        if (game < 0 || game >= hldata::kGameCount)
+            return false;
+        const fs::path file =
+            data / (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) + hldata::kIconFile);
+        std::ifstream in(file, std::ios::binary);
+        if (!in)
+            return false;
+        out.resize(hldata::kIconBytes + 1);
+        in.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(out.size()));
+        const bool whole = in.gcount() == static_cast<std::streamsize>(hldata::kIconBytes);
+        out.resize(whole ? hldata::kIconBytes : 0);
+        return whole;
     }
 
     bool romWanted(int game, Device device, bool dataThere)
