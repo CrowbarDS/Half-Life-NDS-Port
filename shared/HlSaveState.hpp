@@ -65,9 +65,9 @@ namespace hldata
 #endif
     HL_FIELDS(Inventory, 12);
 #if HLDS_WITH(OPFOR)
-    HL_FIELDS(PlayerState, 43); // (the grapple's hold: Unsaved)
+    HL_FIELDS(PlayerState, 44); // (the grapple's hold: Unsaved)
 #else
-    HL_FIELDS(PlayerState, 42);
+    HL_FIELDS(PlayerState, 43);
 #endif
     HL_FIELDS(ViewState, 8);
     HL_FIELDS(WeaponState, 26);

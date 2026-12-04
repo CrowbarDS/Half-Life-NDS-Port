@@ -2350,6 +2350,7 @@ namespace hlds
         // found by its own name; "target" is the name of the next.
         constexpr int kCornerFlagWait = 1;
         constexpr int kCornerFlagTeleport = 2;
+        constexpr int kCornerFlagFireOnce = 4;
         std::map<std::string, std::uint16_t> cornerOfName;
         std::vector<std::string> cornerNext;
         for (const Entity &entity : entities)
@@ -2366,7 +2367,8 @@ namespace hlds
             corner.fireTarget = nameId(entity.value("message"));
             const int flags = static_cast<int>(numberKey(entity, "spawnflags"));
             corner.flags = static_cast<std::uint16_t>((flags & kCornerFlagWait ? kCornerWaitForUse : 0) |
-                                                      (flags & kCornerFlagTeleport ? kCornerTeleport : 0));
+                                                      (flags & kCornerFlagTeleport ? kCornerTeleport : 0) |
+                                                      (flags & kCornerFlagFireOnce ? kCornerFireOnce : 0));
             corner.next = kNoCorner;
             corner.alt = kNoCorner;
             const std::string name(entity.value("targetname"));
@@ -3491,6 +3493,23 @@ namespace hlds
                 make = true;
                 record.kind = static_cast<std::uint8_t>(LogicKind::ChangeTarget);
                 record.extra[0] = nameId(entity.value("m_iszNewTarget"));
+                // A path_corner's next, changed: the new one is the corner's
+                // branch, and this switches it onto that or back. (A corner
+                // given two new ways keeps the first: it has one branch.)
+                const auto corner = cornerOfName.find(std::string(entity.value("target")));
+                const auto onto = cornerOfName.find(std::string(entity.value("m_iszNewTarget")));
+                if (corner != cornerOfName.end() && onto != cornerOfName.end())
+                {
+                    PathCorner &changed = out.corners[corner->second];
+                    if (onto->second == changed.next)
+                        record.extra[1] = corner->second + 1u;
+                    else if (changed.alt == kNoCorner || changed.alt == onto->second)
+                    {
+                        changed.alt = onto->second;
+                        record.extra[1] = corner->second + 1u;
+                        record.extra[2] = 1;
+                    }
+                }
             }
             else if (cls == "player_weaponstrip")
             {

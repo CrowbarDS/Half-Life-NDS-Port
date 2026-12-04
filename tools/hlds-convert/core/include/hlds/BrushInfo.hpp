@@ -57,6 +57,11 @@ namespace hlds
         /// the opening's camera follows): kept as a brush, seen or not, so
         /// that it moves and the camera finds where it is.
         bool looked = false;
+        /// A train (func_train, func_tracktrain): kept as a brush, seen or
+        /// not, in the way or not, so that it goes round its corners and
+        /// they fire what they name (of0a0's cnt_next_peak, an unseen
+        /// train whose corners send the mountains past the Osprey).
+        bool rides = false;
         /// The game adds it to what is behind it (rendermode 3 or 5): its
         /// textures are cooked as light (kTextureLight), so that its black
         /// shows nothing rather than darkening what it covers.

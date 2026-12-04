@@ -884,6 +884,11 @@ namespace hldata
         /// Gives another record a target of its own (trigger_changetarget):
         /// used, every record named `target` fires extra[0] (a name id) from
         /// then on, in place of what the map gave it (LogicState::target).
+        /// Where `target` names a path_corner, extra[1] is that corner + 1
+        /// (0: none), and the corner's `alt` the new way on from it: used,
+        /// it switches the corner onto that way (extra[2] 1) or back onto
+        /// its own `next` (extra[2] 0) -- of0a0's mountains, sent round to
+        /// the cliff and back.
         ChangeTarget,
         /// Takes every weapon and all ammunition from the player, not the
         /// suit (player_weaponstrip).
@@ -1261,7 +1266,8 @@ namespace hldata
     inline constexpr std::uint16_t kCornerTeleport = 2;
     // On a track (path_track):
     inline constexpr std::uint16_t kCornerDisabled = 4;     ///< the track ends before it
-    inline constexpr std::uint16_t kCornerFireOnce = 8;     ///< its fireTarget fires once only
+    /// Its fireTarget fires once only (a path_track's, and a path_corner's).
+    inline constexpr std::uint16_t kCornerFireOnce = 8;
     inline constexpr std::uint16_t kCornerDisableTrain = 16; ///< the train stops being drivable
     /// Its branch is the way back from it, not on: path_track's "branch reverse".
     inline constexpr std::uint16_t kCornerAltReverse = 32;

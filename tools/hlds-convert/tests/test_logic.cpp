@@ -46,6 +46,7 @@ namespace
         std::vector<BrushState> brushStates;
         std::vector<LogicState> states;
         std::vector<LadderVolume> ladders;
+        std::vector<std::uint8_t> cornerState; ///< LogicWorld::cornerState
         LogicWorld logic;
         PlayerState player;
         bool ok = false;
@@ -143,6 +144,9 @@ namespace
         g.move.ladders = g.ladders.data();
         g.move.ladderCount = ladderCount;
         g.logic.ladders = g.ladders.data();
+        g.cornerState.assign(v.cornerCount + 1, 0);
+        g.logic.cornerState = g.cornerState.data();
+        g.logic.cornerCount = static_cast<int>(v.cornerCount);
         logicInit(g.logic);
 
         g.player = PlayerState();
@@ -1422,6 +1426,100 @@ namespace
             reachedFloor = h.brushOfModel(1).pos[2] == fxFromInt(-100);
         }
         check(reachedFloor, "out of the way, it finishes its trip");
+    }
+
+    /// What of0a0's ride needs of trains and corners: a train nobody sees
+    /// or bumps into still goes round its corners, firing what they name; a
+    /// corner's message can be fired once only; and a trigger_changetarget
+    /// gives a corner another way on, and back.
+    void testUnseenTrainCorners()
+    {
+        BoxRoom room;
+        room.brushes = {
+            // 1: the counter: passable, and nothing of it is drawn.
+            brush("func_train",
+                  "\"targetname\" \"counter\"\n\"target\" \"p1\"\n\"speed\" \"64\"\n\"spawnflags\" \"8\"\n"
+                  "\"rendermode\" \"2\"\n\"renderamt\" \"0\"\n",
+                  100, 100, 100, 108, 108, 108),
+            brush("func_wall_toggle", "\"targetname\" \"lampA\"\n", -120, 100, 0, -112, 108, 16),
+            brush("func_wall_toggle", "\"targetname\" \"lampB\"\n", -100, 100, 0, -92, 108, 16),
+            brush("func_wall_toggle", "\"targetname\" \"lampC\"\n", -80, 100, 0, -72, 108, 16),
+        };
+        // Each corner holds the train (1) and it is put on it (2); p2 fires
+        // once (4).
+        auto corner = [](const char *name, const char *next, int x, int flags, const char *message)
+        {
+            return std::string("{\n\"classname\" \"path_corner\"\n\"targetname\" \"") + name + "\"\n\"target\" \"" +
+                   next + "\"\n\"origin\" \"" + std::to_string(x) + " -100 50\"\n\"spawnflags\" \"" +
+                   std::to_string(flags) + "\"\n" + (message[0] ? std::string("\"message\" \"") + message + "\"\n" : "") +
+                   "}\n";
+        };
+        room.extraEntities = corner("p1", "p2", -60, 3, "") + corner("p2", "p3", -40, 7, "lampA") +
+                             corner("p3", "p1", -20, 3, "lampB") + corner("p4", "p1", 0, 3, "lampC") +
+                             "{\n\"classname\" \"trigger_changetarget\"\n\"targetname\" \"switch\"\n"
+                             "\"target\" \"p3\"\n\"m_iszNewTarget\" \"p4\"\n}\n"
+                             "{\n\"classname\" \"trigger_changetarget\"\n\"targetname\" \"back\"\n"
+                             "\"target\" \"p3\"\n\"m_iszNewTarget\" \"p1\"\n}\n";
+        Game g;
+        build(g, room);
+        check(g.ok, "the unseen train's room");
+        if (!g.ok)
+            return;
+        const LevelView &v = g.view;
+        const int counter = g.recordOfModel(1);
+        check(counter >= 0 && v.logic[counter].kind == static_cast<std::uint8_t>(LogicKind::Train),
+              "a train nobody sees or bumps into is kept, with its brush");
+        if (counter < 0)
+            return;
+        const BrushState &lampA = g.brushOfModel(2), &lampB = g.brushOfModel(3), &lampC = g.brushOfModel(4);
+        const std::uint16_t p1 = v.logic[counter].firstAux, p2 = v.corners[p1].next, p3 = v.corners[p2].next;
+        auto at = [&] { return static_cast<std::uint16_t>(g.states[counter].bits); };
+        auto go = [&] { logicFire(g.logic, g.player, v.logic[counter].name, -1, kUseToggle, 0); };
+        go();
+        check(at() == p2 && !lampA.active, "used, it is put on its next corner, which fires what it names");
+        go();
+        check(at() == p3 && !lampB.active, "and on, corner by corner");
+        go();
+        go();
+        check(at() == p2 && !lampA.active, "a corner that fires once does not fire again");
+        go();
+        check(at() == p3 && lampB.active, "one that does not, does");
+        logicFire(g.logic, g.player, v.logic[g.recordOfKind(LogicKind::ChangeTarget, 0)].name, -1, kUseToggle, 0);
+        go();
+        check(at() != p1 && !lampC.active, "a corner given another way on takes it");
+        go();
+        check(at() == p1, "from where it goes on as that corner says");
+        logicFire(g.logic, g.player, v.logic[g.recordOfKind(LogicKind::ChangeTarget, 1)].name, -1, kUseToggle, 0);
+        go();
+        go();
+        go();
+        check(at() == p1 && !lampC.active, "and given its own way back, goes that way again");
+    }
+
+    /// The player the map puts inside solid stays there, as the game's
+    /// does (of0a0's, boxed in the Osprey for its teleports to take); one
+    /// who has been free and is stuck is got out.
+    void testStuckWherePut()
+    {
+        BoxRoom room;
+        Game g;
+        build(g, room);
+        check(g.ok, "the stuck room");
+        if (!g.ok)
+            return;
+        MoveCommand idle;
+        g.player = PlayerState();
+        g.player.origin[2] = fxFromInt(-60);
+        g.frame(idle, 45);
+        check(g.player.origin[0] == 0 && g.player.origin[1] == 0 && g.player.origin[2] == fxFromInt(-60) &&
+                  g.player.stuck,
+              "put inside solid, the player is left there");
+        g.player.origin[2] = fxFromInt(40);
+        g.frame(idle, 10);
+        check(!g.player.stuck && g.player.onGround, "put somewhere free, they stand");
+        g.player.origin[2] = fxFromInt(6);
+        g.frame(idle, 45);
+        check(!g.player.stuck && toUnits(g.player.origin[2]) >= 36, "sunk into the floor after that, they are got out");
     }
 
     /// Ladders: a volume in which forward is up.
@@ -3176,6 +3274,8 @@ int main()
     testDoorsOnTheWays();
     testTriggersAndWiring();
     testTrains();
+    testUnseenTrainCorners();
+    testStuckWherePut();
     testLadders();
     testMoversCrush();
     testRotatingDoors();

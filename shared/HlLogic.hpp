@@ -1856,6 +1856,16 @@ namespace hldata
 
         inline void trainArrived(LogicWorld &w, PlayerState &player, int index, std::uint16_t corner);
 
+        /// The corner a train goes on to from `corner`: its branch, if a
+        /// trigger_changetarget has switched it there, else its next.
+        inline std::uint16_t cornerNext(const LogicWorld &w, std::uint16_t corner)
+        {
+            const PathCorner &here = w.corners[corner];
+            return here.alt != kNoCorner && w.cornerState != nullptr && (w.cornerState[corner] & kNodeAlt)
+                       ? here.alt
+                       : here.next;
+        }
+
         /// Set off for the corner after the one the train is at.
         inline void trainNext(LogicWorld &w, PlayerState &player, int index)
         {
@@ -1886,7 +1896,8 @@ namespace hldata
                 return;
             }
             const PathCorner &here = w.corners[at];
-            if (here.next == kNoCorner)
+            const std::uint16_t next = cornerNext(w, at);
+            if (next == kNoCorner)
             {
                 state.running = false; // the end of the line
                 return;
@@ -1896,18 +1907,18 @@ namespace hldata
                 state.speed = here.speed;
 
             fx target[3];
-            trainPosAt(w, index, here.next, target);
+            trainPosAt(w, index, next, target);
             // A corner it is put on, not taken to (the game's
             // SF_CORNER_TELEPORT, which is the flag of the corner it goes TO:
             // CFuncTrain::Next) -- ba_elevator's lift into its shaft from
             // where it waits across the map, a loop's way back to its start.
-            if (w.corners[here.next].flags & kCornerTeleport)
+            if (w.corners[next].flags & kCornerTeleport)
             {
                 // (Put there, as the game's UTIL_SetOrigin: nobody on it is
                 // taken along -- ba_elevator's scientists stay in the shaft as
                 // the stand-in lift goes, and the real one comes under them.)
                 logicMoveBrushTo(w, record.brush, target);
-                trainArrived(w, player, index, here.next);
+                trainArrived(w, player, index, next);
                 // (Put there from a stop: what comes after is setting off.)
                 if (!passing)
                     state.bits &= ~kTrainPassing;
@@ -1938,7 +1949,14 @@ namespace hldata
             // (... and stopping, where it stops.)
             if (here.waitMs > 0 || (here.flags & kCornerWaitForUse) || here.next == kNoCorner)
                 recordSound(w, index, true);
-            logicFire(w, player, here.fireTarget, index, kUseToggle, 0);
+            // (A corner that says what it fires once: the first train past
+            // it, as the game clears its message -- of0a0's go_cliff.)
+            if (!(here.flags & kCornerFireOnce) || w.cornerState == nullptr || !(w.cornerState[corner] & kNodeSpent))
+            {
+                if ((here.flags & kCornerFireOnce) && w.cornerState != nullptr)
+                    w.cornerState[corner] |= kNodeSpent;
+                logicFire(w, player, here.fireTarget, index, kUseToggle, 0);
+            }
             if (here.flags & kCornerWaitForUse)
             {
                 state.running = false;
@@ -1991,7 +2009,7 @@ namespace hldata
             if (phase == kFractionOne)
                 trainArrived(w, player, index,
                              (state.bits & kTrainHeading) ? static_cast<std::uint16_t>(state.bits)
-                                                         : w.corners[static_cast<std::uint16_t>(state.bits)].next);
+                                                         : cornerNext(w, static_cast<std::uint16_t>(state.bits)));
         }
     } // namespace detail
 
@@ -6019,6 +6037,13 @@ namespace hldata
             {
                 if (w.records[i].name == record.target)
                     w.states[i].target = static_cast<std::uint16_t>(record.extra[0]);
+            }
+            // ... or a path_corner's: onto its branch, or back.
+            if (record.extra[1] != 0 && record.extra[1] <= static_cast<std::uint32_t>(w.cornerCount) &&
+                w.cornerState != nullptr)
+            {
+                std::uint8_t &corner = w.cornerState[record.extra[1] - 1];
+                corner = static_cast<std::uint8_t>(record.extra[2] != 0 ? corner | kNodeAlt : corner & ~kNodeAlt);
             }
             break;
 

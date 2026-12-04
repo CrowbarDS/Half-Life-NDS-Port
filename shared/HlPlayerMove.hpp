@@ -396,6 +396,13 @@ namespace hldata
         int duckMs = 0;        ///< time since the crouch began
         bool stuck = false;    ///< the last move started inside solid and stayed there
         int stuckMs = 0;       ///< ... and for how long now
+        /// Out of solid at some move since they were put where they are
+        /// (spawned, loaded). Only such a player is got out from far off
+        /// (unstickFar): one the map puts inside solid stays there, as the
+        /// game's does -- of0a0 keeps the player in a clip box in the
+        /// Osprey all through the ride, and its teleports take them from
+        /// there.
+        Unsaved<std::uint8_t> freeSincePlaced;
         /// Set by the move that lands: how fast the player was falling
         /// (Q12 units a second); 0 otherwise. Whoever hurts for a fall reads
         /// it.
@@ -1885,7 +1892,7 @@ namespace hldata
         if (!hullPositionFree(m.hull(), state.origin) && !m.unstick())
         {
             state.stuckMs += ms;
-            if (state.stuckMs < 500 || !m.unstickFar())
+            if (state.stuckMs < 500 || !state.freeSincePlaced.value || !m.unstickFar())
             {
                 state.stuck = true;
                 state.velocity[0] = state.velocity[1] = state.velocity[2] = 0;
@@ -1893,6 +1900,7 @@ namespace hldata
             }
         }
         state.stuckMs = 0;
+        state.freeSincePlaced.value = 1;
 
         m.nudgeOutOfMovers();
         m.categorizePosition();

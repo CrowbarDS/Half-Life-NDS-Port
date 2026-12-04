@@ -128,6 +128,7 @@ namespace hlds
             info.solid = !isPassable(info.className, spawnflags);
             info.usable = isUsable(info.className, spawnflags);
             info.startsOff = info.className == "func_wall_toggle" && (spawnflags & 1);
+            info.rides = info.className == "func_train" || info.className == "func_tracktrain";
             info.looked = !entity.value("targetname").empty() &&
                           std::find(looked.begin(), looked.end(), std::string(entity.value("targetname"))) !=
                               looked.end();
