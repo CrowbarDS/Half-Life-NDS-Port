@@ -221,8 +221,8 @@ namespace hldata::opfor::ally
     }
 
     /// His gun and a launcher's grenades where he fell (the converter's
-    /// dormant records at his place, as a grunt's: none for a SAW, which
-    /// the player cannot carry yet); his gun gone from his hands.
+    /// dormant records at his place, as a grunt's, his SAW's too); his gun
+    /// gone from his hands.
     inline void dropGun(AiCtx &c)
     {
         if (!armed(c) || c.index >= c.a.recordCount || c.a.records == nullptr)
@@ -312,6 +312,21 @@ namespace hldata::opfor::ally
         fx flash[3] = {gun[0] + dir[0] * 24, gun[1] + dir[1] * 24, gun[2] + dir[2] * 24};
         actorAttachment(c.a, c.me, 0, flash);
         effectAdd(c.a, kEffectMuzzle, flash, nullptr, 0, 50);
+        if (saw(c))
+        {
+            // (The SAW's: a link or a case, either, just behind the muzzle,
+            // flung right and up -- a link the further up, a case aside.)
+            const bool link = aiRandomLong(c.a, 0, 1) != 0;
+            const fx from[3] = {gun[0] - dir[0] * 6, gun[1] - dir[1] * 6, gun[2] - dir[2] * 6};
+            fx forward[3];
+            aiForward(c.me.yaw, forward);
+            const int out = link ? aiRandomLong(c.a, 75, 200) : aiRandomLong(c.a, 100, 250);
+            const int up = link ? aiRandomLong(c.a, 150, 200) : aiRandomLong(c.a, 100, 150);
+            const fx velocity[3] = {forward[1] * out + forward[0] * 25, -forward[0] * out + forward[1] * 25,
+                                    fxFromInt(up)};
+            shellEject(c.a, link ? kPieceSawLink : kPieceSawShell, from, velocity);
+            return;
+        }
         const fx breech[3] = {gun[0] - dir[0] * 24, gun[1] - dir[1] * 24, gun[2] - dir[2] * 24};
         aiEjectBrass(c, shotgun(c) ? kPieceShotShell : kPieceShell, breech);
     }

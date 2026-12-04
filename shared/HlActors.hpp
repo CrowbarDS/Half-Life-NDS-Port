@@ -411,6 +411,12 @@ namespace hldata
     inline constexpr std::uint8_t kPieceShell = 3; ///< brass (models/shell.mdl); it rings once as it lands
     inline constexpr std::uint8_t kPieceShotShell = 4; ///< a shotgun's (models/shotgunshell.mdl); it rings too
     inline constexpr std::uint8_t kPieceCan = 5;       ///< a soda can out of its machine (plain, in `colour`)
+#if HLDS_WITH(OPFOR)
+    /// Opposing Force's M249's: its case and its belt's link, by turns
+    /// (models/saw_shell.mdl, saw_link.mdl); each rings as brass does.
+    inline constexpr std::uint8_t kPieceSawShell = 6;
+    inline constexpr std::uint8_t kPieceSawLink = 7;
+#endif
     inline constexpr int kMaxPieces = 64;
 
     /// What something breaks into looks like, by what it is made of (the
@@ -1829,7 +1835,8 @@ namespace hldata
     }
 
     /// A spent casing out of a gun (the game's EjectBrass): `kind` is
-    /// kPieceShell or kPieceShotShell. It is drawn as the game's model of it
+    /// kPieceShell or kPieceShotShell (or the M249's kPieceSawShell and
+    /// kPieceSawLink). It is drawn as the game's model of it
     /// where the map has it and there is room (ModelDraw.arm.cpp), and as a
     /// small triangle in its colour where not.
     inline Piece &shellEject(ActorWorld &a, std::uint8_t kind, const fx *from, const fx *velocity)

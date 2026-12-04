@@ -543,6 +543,9 @@ namespace hldata
         TentacleStrike2,
         BeamStart3,
         BeamStart8,
+        // The M249 closed on its belt (from version 108:
+        // kCommonSoundsBefore108).
+        SawReload2,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -593,6 +596,8 @@ namespace hldata
         {"v_spore_launcher", ItemKind::SporeLauncher, ItemKind::None, CommonSound::SporeFire, CommonSound::SporePet},
         {"v_spore_launcher", ItemKind::SporeLauncher, ItemKind::None, CommonSound::SporeBounce, CommonSound::SporeImpact},
         {"v_bgrap", ItemKind::Grapple, ItemKind::None, CommonSound::GrappleFire, CommonSound::BarnacleChew3},
+        {"v_saw", ItemKind::M249, ItemKind::Ammo556, CommonSound::SawFire1, CommonSound::SawReload},
+        {"v_saw", ItemKind::M249, ItemKind::Ammo556, CommonSound::SawReload2, CommonSound::SawReload2},
 #endif
     };
 
@@ -624,6 +629,7 @@ namespace hldata
         case ItemKind::Displacer: return "v_displacer";
         case ItemKind::SporeLauncher: return "v_spore_launcher";
         case ItemKind::Grapple: return "v_bgrap";
+        case ItemKind::M249: return "v_saw";
 #endif
         default: return nullptr;
         }
@@ -666,6 +672,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore105 = static_cast<std::uint16_t>(CommonSound::VoltigoreAlert1);
     inline constexpr std::uint16_t kCommonSoundsBefore106 = static_cast<std::uint16_t>(CommonSound::GrappleFire);
     inline constexpr std::uint16_t kCommonSoundsBefore107 = static_cast<std::uint16_t>(CommonSound::PitWormAlert);
+    inline constexpr std::uint16_t kCommonSoundsBefore108 = static_cast<std::uint16_t>(CommonSound::SawReload2);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -694,6 +701,7 @@ namespace hldata
                : version < 105 ? kCommonSoundsBefore105
                : version < 106 ? kCommonSoundsBefore106
                : version < 107 ? kCommonSoundsBefore107
+               : version < 108 ? kCommonSoundsBefore108
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -728,6 +736,7 @@ namespace hldata
                : version < 105 ? kCommonSoundsBefore105
                : version < 106 ? kCommonSoundsBefore106
                : version < 107 ? kCommonSoundsBefore107
+               : version < 108 ? kCommonSoundsBefore108
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -934,6 +943,7 @@ namespace hldata
             "zombie/claw_strike2.wav",        "zombie/claw_strike3.wav",
             "tentacle/te_strike2.wav",        "debris/beamstart3.wav",
             "debris/beamstart8.wav",
+            "weapons/saw_reload2.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

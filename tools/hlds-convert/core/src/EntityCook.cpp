@@ -77,7 +77,7 @@ namespace hlds
                 "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
                 "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher",
-                "weapon_grapple", "ammo_spore", "ammo_556",
+                "weapon_grapple", "ammo_spore", "ammo_556", "weapon_m249",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "monster_alien_voltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
                 "info_target", "path_corner", "info_landmark", "path_track",
@@ -254,6 +254,7 @@ namespace hlds
             {"weapon_sporelauncher", ItemKind::SporeLauncher, "models/w_spore_launcher.mdl"},
             {"ammo_556", ItemKind::Ammo556, "models/w_saw_clip.mdl"},
             {"weapon_grapple", ItemKind::Grapple, "models/w_bgrap.mdl"},
+            {"weapon_m249", ItemKind::M249, "models/w_saw.mdl"},
             {"ammo_eagleclip", ItemKind::EagleClip, "models/w_9mmclip.mdl"},
             {"weaponbox", ItemKind::Weaponbox, "models/w_weaponbox.mdl"},
             {"item_antidote", ItemKind::Antidote, "models/w_antidote.mdl"},
@@ -1336,13 +1337,21 @@ namespace hlds
 
     void addCasingNeeds(bool playerArmed, std::vector<ModelNeed> &needs)
     {
-        bool brass = playerArmed;
+        bool brass = playerArmed, saw = false;
         for (const ModelNeed &need : needs)
-            brass = brass || need.name == "hgrunt" || need.name == "hassassin";
-        if (!brass)
-            return;
-        for (const char *casing : {"shell", "shotgunshell"})
         {
+            brass = brass || need.name == "hgrunt" || need.name == "hassassin";
+            // (The M249's case and link: where the player may hold it --
+            // and a SAW grunt is only where he may.)
+            saw = saw || need.name == "v_saw";
+        }
+        if (!brass && !saw)
+            return;
+        for (const char *casing : {"shell", "shotgunshell", "saw_shell", "saw_link"})
+        {
+            const bool sawPiece = casing[0] == 's' && casing[1] == 'a';
+            if (sawPiece ? !saw : !brass)
+                continue;
             bool had = false;
             for (ModelNeed &need : needs)
             {
@@ -1494,8 +1503,8 @@ namespace hlds
             if (weapons & 4)
                 add(needOf("models/w_argrenade.mdl"), "idle");
         }
-        // (... and one of the player's side: his MP5 or shotgun -- his SAW
-        // the player cannot carry yet -- and a launcher's grenades.)
+        // (... and one of the player's side: his MP5, shotgun or SAW, and a
+        // launcher's grenades.)
         for (const Entity &entity : entities)
         {
             if (lowered(entity.className()) != "monster_human_grunt_ally")
@@ -1505,6 +1514,8 @@ namespace hlds
                 add(needOf("models/w_9mmar.mdl"), "idle");
             else if (weapons & 8)
                 add(needOf("models/w_shotgun.mdl"), "idle");
+            else if (weapons & 16)
+                add(needOf("models/w_saw.mdl"), "idle");
             if (weapons & 4)
                 add(needOf("models/w_argrenade.mdl"), "idle");
         }
@@ -5310,7 +5321,7 @@ namespace hlds
             item.item = static_cast<std::uint32_t>(glock ? ItemKind::Glock : ItemKind::Eagle);
             out.actors.push_back(item);
         }
-        // (... and one of the player's side's, the same: none for a SAW.)
+        // (... and one of the player's side's, the same, his SAW too.)
         for (const Entity &entity : entities)
         {
             if (lowered(entity.className()) != "monster_human_grunt_ally")
@@ -5325,6 +5336,7 @@ namespace hlds
                 ItemKind item;
             } kDrops[] = {{(weapons & 1) != 0, "w_9mmar", ItemKind::Mp5},
                           {!(weapons & 1) && (weapons & 8) != 0, "w_shotgun", ItemKind::Shotgun},
+                          {!(weapons & 1) && !(weapons & 8) && (weapons & 16) != 0, "w_saw", ItemKind::M249},
                           {(weapons & 4) != 0, "w_argrenade", ItemKind::ArGrenades}};
             for (const auto &drop : kDrops)
             {

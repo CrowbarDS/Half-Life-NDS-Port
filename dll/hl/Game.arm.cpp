@@ -289,6 +289,19 @@ namespace hlrt
                         grenade_[k] = static_cast<std::int16_t>(i);
                 }
             }
+#if HLDS_WITH(OPFOR)
+            // (... and the M249's case and link.)
+            static const char *const kSaw[2] = {"saw_shell", "saw_link"};
+            for (int k = 0; k < 2; ++k)
+            {
+                shell_[2 + k] = -1;
+                for (std::uint32_t i = 0; i < view.modelRefCount; ++i)
+                {
+                    if (std::strcmp(view.modelRefs[i].name, kSaw[k]) == 0)
+                        shell_[2 + k] = static_cast<std::int16_t>(i);
+                }
+            }
+#endif
         }
         // (A DSi has the memory for twice as much lying about, and going on.)
         consoleLimits(actors, logic, isDSiMode());
@@ -1255,15 +1268,29 @@ namespace hlrt
             {
                 static std::uint32_t toss = 3;
                 toss = toss * 1664525u + 1013904223u;
-                const int ahead = shotgun ? 32 : 20, aside = shotgun ? 6 : 4;
+#if HLDS_WITH(OPFOR)
+                int ahead = shotgun ? 32 : 20, down = 12;
+                std::uint8_t kind = shotgun ? kPieceShotShell : kPieceShell;
+                // (The M249's from over the gun -- 28 back, 24 up -- a
+                // link and a case by turns.)
+                if (inHand_ == kWeaponM249)
+                {
+                    ahead = -28, down = -24;
+                    kind = (weapon_.swingMiss & 1) ? kPieceSawLink : kPieceSawShell;
+                }
+#else
+                const int ahead = shotgun ? 32 : 20, down = 12;
+                const std::uint8_t kind = shotgun ? kPieceShotShell : kPieceShell;
+#endif
+                const int aside = shotgun ? 6 : 4;
                 fx from[3], velocity[3];
                 for (int a = 0; a < 3; ++a)
                 {
-                    from[a] = eye[a] + camera.forward[a] * ahead + camera.right[a] * aside - camera.up[a] * 12;
+                    from[a] = eye[a] + camera.forward[a] * ahead + camera.right[a] * aside - camera.up[a] * down;
                     velocity[a] = player.state.velocity[a] + camera.right[a] * (50 + static_cast<int>((toss >> 9) % 21)) +
                                   camera.up[a] * (100 + static_cast<int>((toss >> 15) % 51)) + camera.forward[a] * 25;
                 }
-                shellEject(actors, shotgun ? kPieceShotShell : kPieceShell, from, velocity);
+                shellEject(actors, kind, from, velocity);
             }
             // A shot kicks the view, each weapon its own way.
             if (did & (kWeaponFired | kWeaponSecondary))
@@ -1298,6 +1325,12 @@ namespace hlrt
                         held.restClip = static_cast<std::int16_t>(idle);
                 }
             }
+#if HLDS_WITH(OPFOR)
+            // The M249 shows the last of its belt (its body: the weapon's
+            // own code keeps which).
+            if (inHand_ == kWeaponM249 && held.active)
+                held.body = weapon_.pumpShells;
+#endif
             if (held.active)
             {
                 // What the weapon's own code says the hand does.

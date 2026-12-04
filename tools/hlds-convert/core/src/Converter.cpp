@@ -640,6 +640,11 @@ namespace hlds
                  {"idle", "idle2", "fidget", "fire", "draw1", "reload_reach", "reload_load", "reload_aim"}},
                 {"v_bgrap", options_.game == hldata::kGameOpFor,
                  {"breathe", "longidle", "cough", "up", "fire", "firewaiting", "firereached", "firetravel"}},
+                // (The M249's two reloads are both "reload1", its three
+                // shots "shoot": each is cooked under its own name.)
+                {"v_saw", options_.game == hldata::kGameOpFor,
+                 {"slowidle", "idle2", "@2:reload_start", "@3:reload_end", "draw", "holster", "@6:shoot1", "@7:shoot2",
+                  "@8:shoot3"}},
             };
             auto hold = [&](const Held &one)
             {

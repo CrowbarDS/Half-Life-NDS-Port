@@ -1031,7 +1031,8 @@ namespace hlds
         // its name, what it is for, how often it is chosen -- played with
         // the frames of the clip `base`, which is cooked too: a DS without
         // room for a turn's own frames still turns as the game does,
-        // looking as it stands meanwhile.)
+        // looking as it stands meanwhile. And "@n:name": the n-th sequence,
+        // cooked as the clip `name` -- a gun's three "shoot" each its own.)
         auto sequenceOf = [&](const std::string &label) {
             if (label.size() > 1 && label[0] == '@')
             {
@@ -1042,6 +1043,7 @@ namespace hlds
         };
         std::vector<std::pair<std::string, std::string>> aliases;
         std::vector<int> wanted;
+        std::vector<std::string> wantedAs; ///< each wanted clip's own name, or "" for its label
         for (const std::string &name : clipNames)
         {
             const std::string::size_type to = name.find('>');
@@ -1050,10 +1052,16 @@ namespace hlds
                 aliases.emplace_back(lower(name.substr(0, to)), lower(name.substr(to + 1)));
                 continue;
             }
-            const std::string label = lower(name);
+            std::string label = lower(name), as;
             int index = -1;
             if (label.size() > 1 && label[0] == '@')
             {
+                const std::string::size_type colon = label.find(':');
+                if (colon != std::string::npos)
+                {
+                    as = label.substr(colon + 1);
+                    label.resize(colon);
+                }
                 index = std::atoi(label.c_str() + 1);
                 if (index < 0 || index >= static_cast<int>(mdl.sequences.size()))
                     index = -1;
@@ -1069,12 +1077,16 @@ namespace hlds
                 continue;
             }
             if (std::find(wanted.begin(), wanted.end(), index) == wanted.end())
+            {
                 wanted.push_back(index);
+                wantedAs.push_back(as);
+            }
         }
         std::vector<std::vector<double>> clipFirstZ;
         std::vector<int> clipSequence; ///< each clip's sequence, whose frames it plays
-        for (const int index : wanted)
+        for (std::size_t w = 0; w < wanted.size(); ++w)
         {
+            const int index = wanted[w];
             const MdlSequence &seq = mdl.sequences[index];
             const std::string label = lower(seq.label);
             std::vector<MdlPose> poses;
@@ -1091,7 +1103,7 @@ namespace hlds
             const int frameCount = label.rfind("ref_aim_", 0) == 0 ? 1 : seq.frameCount;
 
             ModelClip clip{};
-            clip.name = nameHash(label.c_str());
+            clip.name = nameHash(wantedAs[w].empty() ? label.c_str() : wantedAs[w].c_str());
             clip.frameCount = static_cast<std::uint16_t>(frameCount);
             clip.fps = static_cast<std::uint16_t>(
                 std::clamp(std::lround(std::max(0.01f, seq.fps) * 256), 1L, 65535L));

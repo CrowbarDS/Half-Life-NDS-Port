@@ -335,6 +335,155 @@ namespace hldata::opfor::eagle
     }
 } // namespace hldata::opfor::eagle
 
+namespace hldata::opfor::m249
+{
+    // The M249 (the game's CM249): 50 rounds in its belt, as fast as it
+    // can, its cone tighter crouched and wider on the move; every round
+    // pushes the player back. Its state:
+    //   Arsenal::of[kOfM249Clip]   what is in it; of[kOf556] the rest
+    //   loading 2, loadMs          the belt going in: the rounds are in a
+    //                              second after the reload starts
+    //   loading 3, pumpMs          ... then the gun closes on it, 1.33 s
+    //                              after the start, once the trigger is let
+    //                              go (the game's WeaponIdle: m_bReloading)
+    //   pumpShells                 the belt the hand shows (the model's body:
+    //                              its last eight rounds), read by the game
+    //   swingMiss                  a link or a case out next, by turns
+    inline constexpr int kHolds = 50;
+    /// The game's cones (m249_wide_spread 0): 2 degrees crouched, 10 on the
+    /// move, 4 else -- in 4096ths.
+    inline constexpr int kConeDucked = 71, kConeMoving = 357, kConeStill = 143;
+
+    /// RecalculateBody: the belt's last eight rounds, as the game shows
+    /// them (one fewer than are left, but none at none).
+    inline constexpr std::uint8_t belt(int clip)
+    {
+        return static_cast<std::uint8_t>(clip == 0 ? 8 : (clip > 0 && clip <= 7 ? 9 - clip : 0));
+    }
+
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                              const fx *right, const fx *up, bool attack, bool second, bool reload, int ms)
+    {
+        Arsenal *ars = player.arsenal;
+        if (ars == nullptr || w.world == nullptr)
+            return 0;
+        std::int16_t &clip = ars->of[kOfM249Clip];
+        std::int16_t &spare = ars->of[kOf556];
+        std::uint32_t did = 0;
+        auto chance = [&]() -> std::uint32_t
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            return state.seed >> 8;
+        };
+        if (!attack)
+            state.clicked = false;
+        // The belt going in: nothing else for a second; then the rounds.
+        if (state.loading == 2)
+        {
+            if (state.pumpMs > 0)
+                state.pumpMs -= ms;
+            if ((state.loadMs -= ms) > 0)
+                return did;
+            const int take = kHolds - clip < spare ? kHolds - clip : spare;
+            clip = static_cast<std::int16_t>(clip + take);
+            spare = static_cast<std::int16_t>(spare - take);
+            state.loading = 3;
+        }
+        // ... and the gun closed on it, the trigger let go.
+        if (state.loading == 3)
+        {
+            if (state.pumpMs > 0)
+                state.pumpMs -= ms;
+            if (state.pumpMs <= 0 && !attack && !second)
+            {
+                state.loading = 0;
+                state.anim = "reload_end";
+            }
+        }
+        if (state.loading != 3)
+            state.pumpShells = belt(clip);
+        auto startReload = [&]() -> bool
+        {
+            if (clip >= kHolds || spare <= 0)
+                return false;
+            state.anim = "reload_start";
+            state.loading = 2;
+            state.loadMs = 1000;
+            state.pumpMs = 1330;
+            state.cooldownMs = 3780;
+            state.idleMs = 3780;
+            return true;
+        };
+        if (reload && state.loading != 2 && startReload())
+            return did | kWeaponReload;
+        if (attack && state.cooldownMs <= 0)
+        {
+            // Under water, or empty: a click (none while it reloads).
+            if (player.waterLevel == 3 || clip <= 0)
+            {
+                if (!state.clicked && state.loading == 0)
+                {
+                    if (w.heard != nullptr)
+                        w.heard->add(CommonSound::Click, nullptr, 127, 0);
+                    state.clicked = true;
+                }
+                state.cooldownMs = 150;
+                return did;
+            }
+            --clip;
+            state.pumpShells = belt(clip);
+            ++state.swingMiss;
+            if (w.heard != nullptr)
+                w.heard->add(CommonSound::SawFire1, nullptr, 127, 0, 94 + static_cast<int>(chance() % 16));
+            if (w.actors != nullptr)
+            {
+                for (int i = 0; i < 3; ++i)
+                    w.actors->noise[i] = eye[i];
+                w.actors->noiseMs = 400;
+                fx at[3];
+                for (int i = 0; i < 3; ++i)
+                    at[i] = eye[i] + forward[i] * 30 + right[i] * 6 - up[i] * 5;
+                effectAdd(*w.actors, kEffectMuzzle, at, nullptr, 0, 50);
+            }
+            fx aimed[3];
+            autoaim(w, player, eye, forward, right, up, 357, aimed); // (AUTOAIM_5DEGREES)
+            // (On the move: the keys that move them, as the game asks --
+            // here, that they are moving along the ground.)
+            const bool moving = player.velocity[0] != 0 || player.velocity[1] != 0;
+            const int cone = player.ducked ? kConeDucked : (moving ? kConeMoving : kConeStill);
+            const int x = (static_cast<int>(chance() % 65536) - 32768 + static_cast<int>(chance() % 65536) - 32768) * cone >> 16;
+            const int y = (static_cast<int>(chance() % 65536) - 32768 + static_cast<int>(chance() % 65536) - 32768) * cone >> 16;
+            fx dir[3];
+            for (int i = 0; i < 3; ++i)
+                dir[i] = aimed[i] + ((right[i] * x + up[i] * y) >> kFxShift);
+            const bool hit = fireLine(w, player, eye, dir, 8192, skillOpfor(skillLevelOf(w)).plr556Bullet, true, true,
+                                      nullptr, -1, nullptr, kDmgGeneric, false, true);
+            aiWeaponVolume(w, kNormalGunVolume);
+            // Each round pushes them back along the way they look (not up
+            // or down: the game keeps their fall as it was).
+            player.velocity[0] -= forward[0] * 35;
+            player.velocity[1] -= forward[1] * 35;
+            state.cooldownMs = 67 + (state.cooldownMs > -ms ? state.cooldownMs : -ms);
+            state.idleMs = 200;
+            static constexpr const char *kShoot[] = {"shoot1", "shoot2", "shoot3"};
+            state.anim = kShoot[chance() % 3];
+            state.shells = 1;
+            return did | kWeaponFired | kWeaponShell | (hit ? kWeaponHit : 0u);
+        }
+        // Empty, the trigger let go and ready: it reloads by itself.
+        if (!attack && !second && clip == 0 && state.loading == 0 && state.cooldownMs <= 0 && startReload())
+            return did | kWeaponReload;
+        // Nothing doing: mostly its slow idle, now and then the other.
+        if (!attack && !second && state.loading == 0 && (state.idleMs -= ms) <= 0)
+        {
+            const bool slow = chance() % 100 < 95;
+            state.anim = slow ? "slowidle" : "idle2";
+            state.idleMs = slow ? 5000 : 6160;
+        }
+        return did;
+    }
+} // namespace hldata::opfor::m249
+
 namespace hldata::opfor::rifle
 {
     // The shock rifle (the game's CShockRifle): a roach that fires a bolt
@@ -1114,6 +1263,7 @@ namespace hldata::opfor::weapons
         case kWeaponPipeWrench: return wrench::tick(w, player, state, eye, forward, attack, second, ms);
         case kWeaponKnife:      return knife::tick(w, player, state, eye, forward, attack, second, ms);
         case kWeaponEagle:      return eagle::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
+        case kWeaponM249:       return m249::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         case kWeaponShock:      return rifle::tick(w, player, state, eye, forward, right, up, attack, ms);
         case kWeaponDisplacer:  return displacer::gunTick(w, player, state, eye, forward, right, up, attack, second, ms);
         case kWeaponSpores:     return spores::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);

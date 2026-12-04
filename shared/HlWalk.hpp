@@ -366,7 +366,14 @@ namespace hldata
             // speed, then it lies. (Which way the thing faces is not asked:
             // what a shard lands on is nearly always a floor.)
             ++piece.bounces;
+#if HLDS_WITH(OPFOR)
+            // (The M249's case and link ring as brass.)
+            if ((piece.kind == kPieceShell || piece.kind == kPieceCan || piece.kind == kPieceSawShell ||
+                 piece.kind == kPieceSawLink) &&
+                pieceLanded(piece) == 1)
+#else
             if ((piece.kind == kPieceShell || piece.kind == kPieceCan) && pieceLanded(piece) == 1)
+#endif
                 rang |= 1;
             else if (piece.kind == kPieceShotShell && pieceLanded(piece) == 1)
                 rang |= 2;

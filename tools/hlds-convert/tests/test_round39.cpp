@@ -907,18 +907,19 @@ namespace
               "... a SAW, its torso, a bandana, and grenades -- and his item says nothing of following");
         check(shotman->body == 6 + 3 * 8 + 2 * 32 && (shotman->item & kGruntLauncher),
               "... a shotgun, its torso, the head the map names, and a launcher");
-        int drops = 0;
+        int drops = 0, saws = 0;
         for (int i = 0; i < g.actors.count; ++i)
         {
             const ActorState &item = g.actors.states[i];
             if (item.kind == static_cast<std::uint8_t>(ActorKind::Item) && (item.flags & kActorDormant) &&
                 item.pos[0] == shotman->pos[0] && item.pos[1] == shotman->pos[1])
                 ++drops;
-            check(!(item.kind == static_cast<std::uint8_t>(ActorKind::Item) && (item.flags & kActorDormant) &&
-                    item.pos[0] == sawman->pos[0] && item.pos[1] == sawman->pos[1]),
-                  "... the SAW leaves nothing to pick up (not yet the player's)");
+            if (item.kind == static_cast<std::uint8_t>(ActorKind::Item) && (item.flags & kActorDormant) &&
+                item.pos[0] == sawman->pos[0] && item.pos[1] == sawman->pos[1])
+                saws += (item.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::M249) ? 1 : 100;
         }
         check(drops == 2, "... the shotgun's man has his gun and the launcher's grenades waiting where he stands");
+        check(saws == 1, "... the SAW's, his M249 alone");
         const AiKind *allyKind = aiKindOf(static_cast<std::uint8_t>(ActorKind::GruntAlly));
         check(allyKind != nullptr && allyKind->followers == 6 && allyKind->kind == static_cast<std::uint8_t>(ActorKind::GruntAlly) &&
                   talk::voiceOf(static_cast<std::uint8_t>(ActorKind::GruntAlly)) == kVoiceAlly,
@@ -3350,6 +3351,140 @@ namespace
         check(ars.of[kOfEagleClip] == 6 && g.player.inv.ammo357 == 0, "... empty, it takes what .357 rounds there are");
     }
 
+    /// Opposing Force's M249 (weapon_m249): taken, 50 rounds in its belt;
+    /// fired, a round each 67 ms or so, each pushing the player back, its
+    /// belt shown running out; empty, it reloads by itself, the rounds in a
+    /// second on and the gun closed once the trigger is let go. The model's
+    /// two reloads and three shots each under their own name; a SAW
+    /// soldier of the player's side leaves his.
+    void testOpForM249(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its M249 was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -256;
+        room.maxs[0] = 512;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"150 0 0\"\n") +
+            entity("\"classname\" \"weapon_m249\"\n\"origin\" \"-60 60 16\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally\"\n\"weapons\" \"16\"\n\"origin\" \"-60 -60 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the M249 cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1, ally = -1, lying = -1, waiting = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            ally = a.kind == static_cast<std::uint8_t>(ActorKind::GruntAlly) ? i : ally;
+            const bool saw = a.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                             (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::M249);
+            lying = saw && !(a.flags & kActorDormant) ? i : lying;
+        }
+        for (int i = 0; ally >= 0 && i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            waiting += a.kind == static_cast<std::uint8_t>(ActorKind::Item) && (a.flags & kActorDormant) &&
+                       (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::M249) &&
+                       a.pos[0] == g.actors.states[ally].pos[0] && a.pos[1] == g.actors.states[ally].pos[1];
+        }
+        check(zed >= 0 && lying >= 0 && std::string(g.view.modelRefs[g.actors.states[lying].model].name) == "w_saw" &&
+                  waiting == 1,
+              "an M249 lying about, as w_saw, and the SAW soldier's waiting where he stands");
+        // The held model's clips, each its own, and the case and the link
+        // wherever it is held.
+        {
+            MdlFile mdl;
+            CookedModel cooked;
+            ModelCookReport report;
+            std::string error;
+            const bool made = mdl.load(gearbox + "/models/v_saw.mdl", error) &&
+                              cookModel(mdl, {"slowidle", "@2:reload_start", "@3:reload_end", "@6:shoot1", "@7:shoot2", "@8:shoot3"},
+                                        cooked, report, error);
+            int named = 0;
+            for (const char *name : {"slowidle", "reload_start", "reload_end", "shoot1", "shoot2", "shoot3"})
+            {
+                for (const ModelClip &clip : cooked.clips)
+                    named += clip.name == nameHash(name);
+            }
+            std::vector<ModelNeed> needs(1);
+            needs[0].name = "v_saw";
+            addCasingNeeds(false, needs);
+            int pieces = 0;
+            for (const ModelNeed &need : needs)
+                pieces += need.name == "saw_shell" || need.name == "saw_link" ? 1 : (need.name == "shell" ? 100 : 0);
+            check(made && cooked.clips.size() == 6 && named == 6 && report.missingClips.empty() && pieces == 2,
+                  "... its model's two reloads and three shots each its own; its case and link where it is held");
+        }
+        if (zed < 0 || lying < 0)
+            return;
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(36);
+        for (int i = 0; i < 3; ++i)
+            monstersTick(g.logic, g.player, 33);
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::M249), got) &&
+                  hasWeapon(g.player, kWeaponM249) && ars.of[kOfM249Clip] == 50 && g.player.inv.current == kWeaponM249,
+              "... taken, it is in hand, fifty in its belt");
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::M249), got) &&
+                  ars.of[kOfM249Clip] == 50 && ars.of[kOf556] == 50,
+              "... another: fifty more carried");
+        g.player.origin[0] = fxFromInt(20);
+        g.player.origin[1] = 0;
+        const fx eye[3] = {g.player.origin[0], 0, g.player.origin[2] + fxFromInt(4)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        const int whole = g.actors.states[zed].health;
+        WeaponState weapon;
+        for (int k = 0; k < 3; ++k)
+            g.player.velocity[k] = 0;
+        g.drain();
+        std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16);
+        g.drain();
+        check((did & kWeaponFired) && (did & kWeaponShell) && ars.of[kOfM249Clip] == 49 &&
+                  whole - g.actors.states[zed].health == skillOpfor(skillLevelOf(g.logic)).plr556Bullet &&
+                  g.player.velocity[0] == -fxFromInt(35) && g.player.velocity[1] == 0 && g.player.velocity[2] == 0 &&
+                  g.times(CommonSound::SawFire1) == 1,
+              "... a round: one fewer, the 5.56's damage, its sound, the player pushed back along the floor");
+        // A second's fire, in frames of 16 ms: about fifteen rounds.
+        int shots = 1;
+        for (int i = 1; i < 62; ++i)
+        {
+            g.player.velocity[0] = g.player.velocity[1] = 0;
+            shots += (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16) & kWeaponFired) != 0;
+        }
+        check(shots >= 14 && shots <= 16 && ars.of[kOfM249Clip] == 50 - shots,
+              "... held down for a second, about fifteen rounds");
+        // Its belt, its last eight shown: none at none, and the gun shows
+        // one fewer than are left.
+        check(opfor::m249::belt(0) == 8 && opfor::m249::belt(1) == 8 && opfor::m249::belt(7) == 2 &&
+                  opfor::m249::belt(8) == 0 && opfor::m249::belt(50) == 0,
+              "... its belt as the game shows it");
+        // Empty, the trigger let go: it reloads by itself -- the rounds in
+        // a second on, the gun closed after 1.33 s.
+        ars.of[kOfM249Clip] = 0;
+        ars.of[kOf556] = 70;
+        for (int i = 0; i < 20; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        const bool started = weapon.loading == 2 && ars.of[kOfM249Clip] == 0 && weapon.pumpShells == 8;
+        int in = -1, closed = -1;
+        for (int i = 0; i < 200 && closed < 0; ++i)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+            in = in < 0 && ars.of[kOfM249Clip] == 50 ? i : in;
+            closed = weapon.loading == 0 ? i : closed;
+        }
+        check(started && in >= 0 && closed > in && ars.of[kOf556] == 20 && weapon.pumpShells == 0,
+              "... empty, it reloads by itself: fifty in, twenty left, the belt full");
+    }
+
     /// A soldier of the player's side who comes down a rope when told
     /// (monster_grunt_ally_repel): kept, not there until then; told, he
     /// comes down -- with Opposing Force's family alone to give him his
@@ -3690,6 +3825,7 @@ int main()
         testOpForGrapple(valve);
         testOpForPitWorm(valve);
         testOpForTankAllies(valve);
+        testOpForM249(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

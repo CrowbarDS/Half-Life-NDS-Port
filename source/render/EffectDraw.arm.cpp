@@ -1005,7 +1005,12 @@ namespace hlrt
         // face by turns.)
         fxSinCos(static_cast<std::uint16_t>(piece.spin * 3), unused, tip);
         // (Sixteenths of a unit. A casing is smaller than a unit.)
+#if HLDS_WITH(OPFOR)
+        const bool casing = piece.kind == kPieceShell || piece.kind == kPieceShotShell || piece.kind == kPieceCan ||
+                            piece.kind == kPieceSawShell || piece.kind == kPieceSawLink;
+#else
         const bool casing = piece.kind == kPieceShell || piece.kind == kPieceShotShell || piece.kind == kPieceCan;
+#endif
         const int wide = casing ? 6 : piece.half * 16;
         int high = pieceLanded(piece) >= 2 ? wide : fxMulShort(wide, tip < 0 ? -tip : tip); // (both 16-bit)
         if (casing)
@@ -1054,6 +1059,10 @@ namespace hlrt
             if (piece.kind == 0 || piece.kind == kPieceShell || piece.kind == kPieceShotShell ||
                 piece.kind == kPieceShard || !pieceSeen(piece))
                 continue;
+#if HLDS_WITH(OPFOR)
+            if (piece.kind == kPieceSawShell || piece.kind == kPieceSawLink)
+                continue;
+#endif
             if (!plain)
             {
                 plain = true;

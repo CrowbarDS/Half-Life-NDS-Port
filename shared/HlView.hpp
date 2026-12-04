@@ -231,6 +231,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         case 17: return 2 * kViewDegree;  // the barnacle grapple, as its tongue goes
         case 18: return 4 * kViewDegree;  // the Desert Eagle
+        case 19: return static_cast<fx>(static_cast<int>(chance % (4 * 4096 + 1)) - 2 * 4096); // the M249: two either way
         case 20: return 2 * kViewDegree;  // the displacer
         case 22: return 5 * kViewDegree;  // the spore launcher
 #endif

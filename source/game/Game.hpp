@@ -94,6 +94,11 @@ namespace hlrt
         /// another kind, or a map that has not got it (it is a triangle).
         int shellModel(int kind) const
         {
+#if HLDS_WITH(OPFOR)
+            // (... saw_shell.mdl and saw_link.mdl: the M249's.)
+            if (kind == hldata::kPieceSawShell || kind == hldata::kPieceSawLink)
+                return shell_[2 + kind - hldata::kPieceSawShell];
+#endif
             return kind == hldata::kPieceShell ? shell_[0] : (kind == hldata::kPieceShotShell ? shell_[1] : -1);
         }
         bool lampLit = false;
@@ -223,7 +228,11 @@ namespace hlrt
         int inHand_ = -1; ///< the weapon `held` is the model of
         bool radio_ = false; ///< ... and it is the satchels' radio
         std::int16_t thrown_[6] = {-1, -1, -1, -1, -1, -1}; ///< thrownModel
+#if HLDS_WITH(OPFOR)
+        std::int16_t shell_[4] = {-1, -1, -1, -1};            ///< shellModel
+#else
         std::int16_t shell_[2] = {-1, -1};                    ///< shellModel
+#endif
         hldata::BreakGibs breakGibs_;                          ///< ActorWorld::breakGibs
         std::int16_t grenade_[2] = {-1, -1};                  ///< thrownModel: w_grenade, grenade
         /// Whether any satchel charge is out (and so the radio in hand).

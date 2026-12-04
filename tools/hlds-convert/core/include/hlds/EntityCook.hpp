@@ -173,7 +173,8 @@ namespace hlds
     /// EjectBrass: models/shell.mdl and shotgunshell.mdl), where something
     /// fires them: the player, if `playerArmed` (the pistol, the MP5 or the
     /// shotgun may be in hand), or a soldier or an assassin among `needs`
-    /// (the map's own, or one come from next door).
+    /// (the map's own, or one come from next door). And the M249's case and
+    /// link (saw_shell.mdl, saw_link.mdl) where v_saw is among `needs`.
     void addCasingNeeds(bool playerArmed, std::vector<ModelNeed> &needs);
 
     /// ... and the grenades in flight, as the game's models of them: a hand
