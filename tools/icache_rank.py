@@ -2,7 +2,8 @@
 """Which functions to put in ITCM, by what the instruction cache misses.
 
 usage: icache_rank.py <measuring elf> <current elf> <from> <to> [<from> <to>...]
-                      [--families=<file>[,<file>...]] [--family-elfs=<dir>] [--budget N] [--top N]
+                      [--families=<file>[,<file>...]] [--family-elfs=<dir>[,<dir>...]]
+                      [--elfs=<elf>,<elf>...] [--budget N] [--top N]
                       [--by-phase --frames=N[,N...] --miss-cycles=C --copy-cycles=B --swaps=S --hz=F
                        --groups=name:phase,phase...;name:...] [--exclude=word,word...]
 
@@ -316,12 +317,27 @@ def main(argv):
     lookups, misses = collections.Counter(), collections.Counter()
     lost = 0
     family = set()
+    # (--elfs: a scene of another game's ROM -- Blue Shift's, Opposing
+    # Force's -- read with that ROM's measuring ELF, a family's code with
+    # that ROM's --family-elfs; functions are added up by name, the game's
+    # own code having the same names in each.)
+    scene_elfs = opts['elfs'].split(',') if opts.get('elfs') else []
+    fam_dirs = family_elfs.split(',')
     for k, (start, end) in enumerate(pairs):
-        theirs = family_functions(family_files[k] if k < len(family_files) else '', family_elfs)
+        elf = scene_elfs[k] if k < len(scene_elfs) and scene_elfs[k] else measuring
+        fam_dir = fam_dirs[k] if len(fam_dirs) > 1 else fam_dirs[0]
+        theirs = family_functions(family_files[k] if k < len(family_files) else '', fam_dir)
         for _, s, name in theirs:
             size[name] = s
             family.add(name)
-        table = sorted(program + theirs)
+        own = program
+        if elf != measuring:
+            own = [(a, s, n) for a, s, n in functions(elf) if not any(w in n for w in excluded)]
+            for _, s, name in own:
+                if ITCM_LOW <= _ < ITCM_HIGH:
+                    continue
+                size[name] = max(size.get(name, 0), s)
+        table = sorted(own + theirs)
         lost += attribute(table, snapshot(start), snapshot(end), lookups, misses)
 
     # What stays in ITCM in the measuring build, whatever: taken off the budget.
