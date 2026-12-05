@@ -121,6 +121,25 @@ namespace
               "a colour at amount 0 is hidden");
         check(classOf("\"rendermode\" \"2\" \"renderamt\" \"3\"").renderClass == RenderClass::Hidden,
               "an amount too small to be one step of alpha is hidden");
+        // Made unseen as added light, and shown later by an env_render: in
+        // the normal mode it is solid (ba_canal2's lift); as light, light.
+        auto shownBy = [&](const char *render)
+        {
+            std::vector<Entity> e;
+            std::string err;
+            parseEntities(std::string("{\"classname\" \"func_wall\" \"model\" \"*1\" \"targetname\" \"lift\" "
+                                      "\"rendermode\" \"5\" \"renderamt\" \"0\"}"
+                                      "{\"classname\" \"env_render\" \"target\" \"lift\" ") +
+                              render + "}",
+                          e, err);
+            return analyseBrushes(bsp, e)[0];
+        };
+        const BrushInfo solid = shownBy("\"rendermode\" \"0\" \"renderamt\" \"0\"");
+        check(solid.renderClass == RenderClass::Opaque && solid.startsUnseen && !solid.additive && !solid.asLight(),
+              "added light shown in the normal mode: solid, unseen until then");
+        const BrushInfo light = shownBy("\"rendermode\" \"5\" \"renderamt\" \"200\"");
+        check(light.renderClass == RenderClass::Blend && light.startsUnseen && light.asLight(),
+              "... shown as added light: still light");
         std::vector<Entity> bad;
         parseEntities("{\"classname\" \"func_wall\" \"model\" \"*99\"}"
                       "{\"classname\" \"light\" \"model\" \"sprites/x.spr\"}",

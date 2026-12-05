@@ -80,14 +80,20 @@ namespace hlds
         // as it is: flag 4): c1a0d's burst stew, unseen until its microwave
         // goes off.
         std::vector<std::string> shown;
+        // ... and those of them it shows in the normal render mode, whatever
+        // its amount: the game draws those as they were made, solid -- Blue
+        // Shift's, ba_canal2's lift and its box, made unseen as added light.
+        std::vector<std::string> shownSolid;
         for (const Entity &entity : entities)
         {
-            // (Or one of the normal render mode, whatever its amount: the
-            // game draws that as it was made -- Blue Shift's.)
             const int flags = intKey(entity, "spawnflags");
-            if (entity.className() == "env_render" && !entity.value("target").empty() &&
-                ((!(flags & 2) && intKey(entity, "renderamt") > 0) || (!(flags & 4) && intKey(entity, "rendermode") == 0)))
+            if (entity.className() != "env_render" || entity.value("target").empty())
+                continue;
+            const bool normal = !(flags & 4) && intKey(entity, "rendermode") == 0;
+            if ((!(flags & 2) && intKey(entity, "renderamt") > 0) || normal)
                 shown.emplace_back(entity.value("target"));
+            if (normal)
+                shownSolid.emplace_back(entity.value("target"));
         }
         // The names a trigger_camera looks at.
         std::vector<std::string> looked;
@@ -174,7 +180,11 @@ namespace hlds
             if (info.renderClass == RenderClass::Hidden && !entity.value("targetname").empty() &&
                 std::find(shown.begin(), shown.end(), std::string(entity.value("targetname"))) != shown.end())
             {
-                // (Added light stays see-through: its texture says how much.)
+                // (Added light stays see-through: its texture says how much
+                // -- unless it is shown in the normal mode, which is solid.)
+                if (std::find(shownSolid.begin(), shownSolid.end(), std::string(entity.value("targetname"))) !=
+                    shownSolid.end())
+                    info.additive = false;
                 info.renderClass = info.additive ? RenderClass::Blend : RenderClass::Opaque;
                 info.alpha = 31;
                 info.startsUnseen = true;
