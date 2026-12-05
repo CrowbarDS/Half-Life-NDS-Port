@@ -37,7 +37,16 @@ namespace hlrt
         static constexpr int kLampVerticesDsi = 600;
         static constexpr int kLampPolygonsDs = 80;
         static constexpr int kLampVerticesDs = 240;
-        bool lampAlight() const { return lampOn_; }
+        /// Its beam is out: lit, and not Opposing Force's night vision,
+        /// whose lamp has no beam (the world keeps the room for it then).
+        bool lampAlight() const
+        {
+#if HLDS_WITH(OPFOR)
+            return lampOn_ && !nightVision_;
+#else
+            return lampOn_;
+#endif
+        }
 
         /// Load what the display keeps. After the 3D engine is brought up
         /// (and again each time it is: forget() first).
