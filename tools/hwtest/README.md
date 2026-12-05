@@ -741,3 +741,52 @@ from either memory, because the geometry engine sets its pace. The owner
 stopped the study there (2026-12-04): problems showed up on the console, and
 the gain was not worth them. Results go to nwram_probe.txt at the root of the
 card.
+
+## dsplamp/ — could the DSi's DSP make the lamp's light? (DSi only)
+
+The lamp's light is made on the ARM9 (`shared/HlLampGrid.hpp`): on a DSi in
+c1a2, 9.7 ms a pass while the view moves. The probe times what a DSP job
+would have to do against the ARM9 doing it. Its DSP program is its own
+(`teak/`, Teak assembly, no sound), built and embedded by the Makefile.
+
+- The ARM9's whole builder over `test_ui`'s 3000 random surfaces, by kind
+  and grid, and `test_ui`'s hash of everything made: it must be the host's.
+- The light at a 13x13 grid's crossings (`lampAdd`), on both.
+- Where a side crosses a grid line (`SideCut::run`: a multiply and a
+  rounded divide): the ARM9 in 32 bits and in 64 (the game's, through
+  `HwMath.s`), the DSP in 16 by sixteen of its divide steps (`divs`, which
+  the Teak assembler has not got: written as its word).
+- PDATA, the only way the game gives the DSP data (`dsp_bus/`), 1000 words
+  each way: what it costs the ARM9.
+
+Every DSP answer is compared word for word with the ARM9's. A DSP time is
+the command's round trip less a ping's. `sim/run.sh` runs the DSP program in
+teakra on the host against the same arithmetic (all words the same; 20
+cycles a grid crossing, 39 a side crossing, by teakra's count). The ARM9's
+builder takes about two minutes over the 3000 surfaces.
+
+On the owner's DSi, 2026-12-05 (run 1 and run 12 the same to a few tenths):
+
+| | ARM9 | DSP |
+|---|---|---|
+| Hash of the 3000 surfaces | `ef1cd9fb8a5cd938`, the host's | |
+| Grid light, 13x13 | 39.5 µs | 34.2 µs, same words |
+| A side's crossing | 937 ns (64-bit), 675 ns (32-bit) | 340 ns (16-bit), same words |
+| PDATA, 1000 words | write 402 µs, read 449 µs of the ARM9's | |
+| A ping's round trip | | 6.2 µs |
+
+The ARM9's builder took 12.8 to 19.9 ms a surface on the DSi's grid and 8.3
+to 11.1 on a DS's. These random surfaces are far heavier than a map's: 468
+words in, about 1000 out each.
+
+What it says. The DSP is no quicker at the light itself, and 2.8 times as
+quick at a crossing, but only in 16 bits, where the lamp works in 64. The
+data is the cost. Each word to the DSP or back takes 0.4 to 0.45 µs of the
+ARM9's. One c1a2 pass reads back about 3000 halfwords (346 corners, four
+words each) and sends the surfaces' streams. That is about 2.5 to 3 ms of
+the ARM9's every pass, and the ARM9 waits a frame for the light. It would
+save perhaps 3 to 7 ms of a moving pass. Standing still, the ARM9 sends its
+kept light again in 0.8 ms (`WorldDraw::lampPass`), less than the transfer
+alone. For that it would need the whole builder written again in Teak
+assembly, in 16 bits, cut into pieces small enough for the speakers' 1.3 ms
+of slack, and the DSP running whatever the room effects are set to.

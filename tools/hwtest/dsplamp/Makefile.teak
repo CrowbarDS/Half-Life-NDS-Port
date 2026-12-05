@@ -1,0 +1,9 @@
+# The probe's DSP program: make -f Makefile.teak builds build/teak.elf and
+# build/teak.tlf (the probe's Makefile runs it).
+
+BLOCKSDSEXT	?= /opt/wonderful/thirdparty/blocksds/external
+
+SOURCEDIRS	:= teak
+INCLUDEDIRS	:= teak
+
+include $(BLOCKSDSEXT)/libteak/mk/Makefile.teak
