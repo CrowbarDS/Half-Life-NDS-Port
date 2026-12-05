@@ -2729,7 +2729,12 @@ samples the mouths' meter decodes a pass, and what a thousand of them
 cost. `movers by kind:` splits the movers' part by the kind of record,
 the costliest ten: each one's mean over every pass, then over the slow and
 the quick given no more than the pace; and the one record that took
-longest. The worker's answers are given by kind of question too (`plan`,
+longest. `fires:` counts what was fired by name: how many in the window,
+the most in one pass, how deep the uses went and how many were turned
+away for going too deep, the rounds the due fires took, and the worst
+pass's names fired most, each with who fired it. Names are written as
+the map's name hashes: `tools/firenames.py <perf.txt> <map.bsp>` puts the
+entities' names back. The worker's answers are given by kind of question too (`plan`,
 `detour`, `look`, `cover`, `route`): how many were taken up, their mean and
 longest wait, and the oldest still waiting, in passes. `world back` is
 how long the frame, woken by the screen, waited for the worker's next

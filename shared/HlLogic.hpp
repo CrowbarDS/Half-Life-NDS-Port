@@ -944,8 +944,14 @@ namespace hldata
     inline void logicFire(LogicWorld &w, PlayerState &player, std::uint16_t name, int caller,
                           int useType, int depth)
     {
-        if (name == 0 || depth > kMaxFireDepth)
+        if (name == 0)
             return;
+        if (depth > kMaxFireDepth)
+        {
+            HL_FIRE_TOO_DEEP();
+            return;
+        }
+        HL_FIRE_NOTED(name, caller, depth);
         bool answered = false;
         for (int i = 0; i < w.recordCount; ++i)
         {
@@ -6715,6 +6721,7 @@ namespace hldata
                         !detail::managerPending(w, due.caller))
                         w.states[due.caller].running = false;
                 }
+                HL_FIRE_ROUNDS(1);
                 if (!fired)
                     break;
             }

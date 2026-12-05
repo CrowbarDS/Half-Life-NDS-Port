@@ -1383,6 +1383,32 @@ namespace hlrt
                 spent = 0;
             hldata::recordWorst = 0;
             hldata::recordWorstIndex = -1;
+            {
+                // What was fired by name, its names put as the map's hashes.
+                hldata::FireSeen seen[hldata::kFireTallies];
+                int count = 0;
+                auto hashOf = [&](int name) -> std::uint32_t
+                {
+                    return logic.nameHashes != nullptr && name > 0 && name < logic.nameCount ? logic.nameHashes[name]
+                                                                                                : 0u;
+                };
+                for (const hldata::FireTally &t : hldata::fireCounts.tally)
+                {
+                    if (t.count == 0)
+                        continue;
+                    hldata::FireSeen &s = seen[count++];
+                    s.name = hashOf(t.name);
+                    s.count = t.count;
+                    s.caller = t.caller;
+                    if (t.caller >= 0 && t.caller < logic.recordCount)
+                    {
+                        s.callerKind = logic.records[t.caller].kind;
+                        s.callerName = hashOf(logic.records[t.caller].name);
+                    }
+                }
+                DebugLog::Perf::noteFires(hldata::fireCounts, seen, count);
+                hldata::fireCounts = hldata::FireCounts{};
+            }
 #endif
             // A monster's blow to the player's view (its punchangle: the
             // game's pitch is down, the view's up).

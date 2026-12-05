@@ -78,6 +78,53 @@ namespace hldata
         LogicRecordScope(const LogicRecordScope &) = delete;
         LogicRecordScope &operator=(const LogicRecordScope &) = delete;
     };
+
+    /// What was fired by name in the frame (logicFire), read and cleared by
+    /// the game each frame as partSpent is: how many, how deep the uses went,
+    /// how many were turned away for going too deep, how many rounds the due
+    /// fires took, and the names fired most with who fired them (a record's
+    /// index, or -1).
+    struct FireTally
+    {
+        std::uint16_t name;
+        std::int16_t caller;
+        std::uint32_t count;
+    };
+    inline constexpr int kFireTallies = 16;
+    struct FireCounts
+    {
+        std::uint32_t fires = 0, deepest = 0, tooDeep = 0, rounds = 0, untallied = 0;
+        FireTally tally[kFireTallies] = {};
+    };
+    inline FireCounts fireCounts{};
+
+    /// A tally put in the map's own terms for perf.txt: the name and the
+    /// caller's name as their hashes (nameHash), the caller's kind
+    /// (LogicKind, 255 for none).
+    struct FireSeen
+    {
+        std::uint32_t name = 0, callerName = 0, count = 0;
+        std::int16_t caller = -1;
+        std::uint8_t callerKind = 255;
+    };
+
+    inline void fireNoted(std::uint16_t name, int caller, int depth)
+    {
+        FireCounts &f = fireCounts;
+        ++f.fires;
+        if (static_cast<std::uint32_t>(depth) > f.deepest)
+            f.deepest = static_cast<std::uint32_t>(depth);
+        for (FireTally &t : f.tally)
+        {
+            if (t.count != 0 && (t.name != name || t.caller != caller))
+                continue;
+            t.name = name;
+            t.caller = static_cast<std::int16_t>(caller);
+            ++t.count;
+            return;
+        }
+        ++f.untallied;
+    }
 } // namespace hldata
 
 #define HL_LOGIC_PART_NAME2(line) hlLogicPart##line
@@ -87,7 +134,15 @@ namespace hldata
 #define HL_LOGIC_PART(p) const ::hldata::LogicPartScope HL_LOGIC_PART_NAME(__LINE__)(::hldata::LogicPart::p)
 /// Times the rest of the enclosing block as record `i`'s, of kind `k`.
 #define HL_LOGIC_RECORD(i, k) const ::hldata::LogicRecordScope HL_LOGIC_PART_NAME(__LINE__)((i), (k))
+/// A fire by name (logicFire), noted; one turned away for going too deep; the
+/// rounds the due fires took this frame.
+#define HL_FIRE_NOTED(name, caller, depth) ::hldata::fireNoted((name), (caller), (depth))
+#define HL_FIRE_TOO_DEEP() (++::hldata::fireCounts.tooDeep)
+#define HL_FIRE_ROUNDS(n) (::hldata::fireCounts.rounds += static_cast<std::uint32_t>(n))
 #else
 #define HL_LOGIC_PART(p) ((void)0)
 #define HL_LOGIC_RECORD(i, k) ((void)0)
+#define HL_FIRE_NOTED(name, caller, depth) ((void)0)
+#define HL_FIRE_TOO_DEEP() ((void)0)
+#define HL_FIRE_ROUNDS(n) ((void)0)
 #endif

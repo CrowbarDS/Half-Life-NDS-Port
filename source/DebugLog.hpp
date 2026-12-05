@@ -13,6 +13,8 @@
 
 #include <cstdint>
 
+#include "HlProfileParts.hpp"
+
 namespace hlrt::DebugLog
 {
     enum class Section
@@ -104,6 +106,10 @@ namespace hlrt::DebugLog
         /// (hldata::LogicKind, `kinds` of them), and its longest record:
         /// perf.txt's "movers by kind". Before endFrame.
         void noteKinds(const std::uint32_t *spent, int kinds, int worstRecord, int worstKind, std::uint32_t worstTicks);
+        /// What was fired by name this frame (hldata::FireCounts), its tally
+        /// put in the map's terms (`seen`, `count` of them): perf.txt's
+        /// "fires", its worst frame told whole. Before endFrame.
+        void noteFires(const hldata::FireCounts &frame, const hldata::FireSeen *seen, int count);
         /// A line in perf.txt of what the sections took since the last one
         /// (each one's mean and its worst frame, in microseconds, and how
         /// deep the stack has been), once every so many frames. The emulator
@@ -207,6 +213,7 @@ namespace hlrt::DebugLog
         inline void notePace(int, bool) {}
         inline void noteSpeechSamples(std::uint32_t) {}
         inline void noteKinds(const std::uint32_t *, int, int, int, std::uint32_t) {}
+        inline void noteFires(const hldata::FireCounts &, const hldata::FireSeen *, int) {}
         inline void logEvery(const char *, int) {}
         inline void markStack() {}
         inline void noteLibrary(const void *, std::uint32_t) {}

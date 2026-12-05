@@ -55,6 +55,13 @@ namespace hlrt::DebugLog::Perf
         std::uint64_t kindAll[kKinds], kindPace[2][kKinds];
         std::uint32_t recordLongest = 0;
         int recordLongestIndex = -1, recordLongestKind = 0;
+        // noteFires: since the last line, all the fires and the frames with
+        // any; and the frame with the most, told whole.
+        std::uint64_t firesAll = 0;
+        std::uint32_t firesFrames = 0;
+        hldata::FireCounts firesWorst{};
+        hldata::FireSeen firesWorstSeen[hldata::kFireTallies];
+        int firesWorstSeenCount = 0;
         constexpr const char *kKindNames[] = {
                 "static", "door", "button", "breakable", "wall_toggle", "trigger_once", "trigger_multiple", "trigger_auto",
                 "trigger_relay", "multi_manager", "multi_source", "train", "ladder", "door_rotating", "change_level", "env_global",
@@ -592,6 +599,34 @@ namespace hlrt::DebugLog::Perf
                                  static_cast<unsigned long>(toMicros(recordLongest)));
                 std::fprintf(log, "\n");
             }
+            // What was fired by name: in all, and the frame with the most --
+            // how deep its uses went, how many it turned away for going too
+            // deep, the rounds its due fires took, and what it fired most,
+            // by whom (names as their hashes: tools/firenames.py).
+            if (firesFrames != 0)
+            {
+                const hldata::FireCounts &w = firesWorst;
+                std::fprintf(log, "fires: %s %s %lu in %lu frames; most %lu, deepest %lu, too deep %lu, rounds %lu, "
+                                  "untallied %lu",
+                             map, global.isDSi ? "DSi" : "DS", static_cast<unsigned long>(firesAll),
+                             static_cast<unsigned long>(firesFrames), static_cast<unsigned long>(w.fires),
+                             static_cast<unsigned long>(w.deepest), static_cast<unsigned long>(w.tooDeep),
+                             static_cast<unsigned long>(w.rounds), static_cast<unsigned long>(w.untallied));
+                for (int i = 0; i < firesWorstSeenCount; ++i)
+                {
+                    const hldata::FireSeen &s = firesWorstSeen[i];
+                    const int named = static_cast<int>(sizeof(kKindNames) / sizeof(kKindNames[0]));
+                    std::fprintf(log, ", %lu x %08lx by #%d %s %08lx", static_cast<unsigned long>(s.count),
+                                 static_cast<unsigned long>(s.name), s.caller,
+                                 s.callerKind < named ? kKindNames[s.callerKind] : "-",
+                                 static_cast<unsigned long>(s.callerName));
+                }
+                std::fprintf(log, "\n");
+            }
+            firesAll = 0;
+            firesFrames = 0;
+            firesWorst = hldata::FireCounts{};
+            firesWorstSeenCount = 0;
             if (speechSamples != 0)
                 std::fprintf(log, "speech: %s %s %lu samples a pass, %lu us a thousand\n", map,
                              global.isDSi ? "DSi" : "DS", static_cast<unsigned long>(speechSamples / framesIn),
@@ -783,6 +818,20 @@ namespace hlrt::DebugLog::Perf
     }
 
     void noteSpeechSamples(std::uint32_t samples) { speechSamples += samples; }
+
+    void noteFires(const hldata::FireCounts &frame, const hldata::FireSeen *seen, int count)
+    {
+        if (frame.fires == 0 && frame.tooDeep == 0)
+            return;
+        firesAll += frame.fires;
+        ++firesFrames;
+        if (frame.fires + frame.tooDeep <= firesWorst.fires + firesWorst.tooDeep)
+            return;
+        firesWorst = frame;
+        firesWorstSeenCount = count < hldata::kFireTallies ? count : hldata::kFireTallies;
+        for (int i = 0; i < firesWorstSeenCount; ++i)
+            firesWorstSeen[i] = seen[i];
+    }
 
     void noteKinds(const std::uint32_t *spent, int kinds, int worstRecord, int worstKind, std::uint32_t worstTicks)
     {
