@@ -62,6 +62,9 @@ public:
     bool twlChild = false;
     /// The ARM9 is running at 134 MHz. Only ever true when isDSi is.
     bool fastClock = false;
+    /// SCFG_EXT as the loader left it, before Init set the mended circuits'
+    /// bits (HLDS_SCFG_REV9): 0 in DS mode, or if the loader locked SCFG.
+    std::uint32_t scfgBefore = 0;
     /// The console shows the top screen at 16:10: a 3DS whose TwlBg is
     /// TWPatch's wide one (stretching 256 by 192 to 384 by 240). What the
     /// screen setting's auto follows.

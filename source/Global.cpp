@@ -33,6 +33,15 @@ extern "C" {
 
 #include <vector>
 
+// The DSi's mended circuits turned on at the start (Global::Init): DMA,
+// geometry, renderer, 2D, divider, card. HLDS_SCFG_REV=<arm9>,<arm7> at the
+// build sets others, for a test on the console (docs/TECHNICAL.md, "The
+// DSi's mended circuits"); 0 sets none.
+#ifndef HLDS_SCFG_REV9
+#define HLDS_SCFG_REV9                                                                                                 \
+    (SCFG_EXT_DMA | SCFG_EXT_GEOMETRY | SCFG_EXT_RENDERER | SCFG_EXT_2D | SCFG_EXT_DIVIDER | SCFG_EXT_CARD)
+#endif
+
 // (Growing a list of words: kept in the program, not in an overlay -- the
 // saves' work and the manifest's reading both do it, and an overlay may not
 // call into another of its region: the program's own copy, linked first, is
@@ -261,6 +270,17 @@ void Global::Init(const char *launchedFrom)
     #endif
     if (isDSi)
     {
+        // The DSi's mended circuits : the
+        // DS's DMA, geometry, renderer, 2D, divider and card bugs, kept as
+        // they were unless these bits are set -- and no loader sets them.
+        // Among them: a clipped vertex that turns red, a box test wrong with
+        // the view inside its box, 4x4 texels drawn darker, strips that
+        // stop sharing corners, two DMAs at once running away. Set before
+        // any of those blocks is working (none is yet), and only if SCFG is
+        // still open: a loader that locked it reads 0 here.
+        scfgBefore = REG_SCFG_EXT;
+        if ((scfgBefore & SCFG_EXT_SCFG_MBK_REG) != 0)
+            REG_SCFG_EXT = scfgBefore | HLDS_SCFG_REV9;
         setCpuClock(true);
         fastClock = true;
     }
@@ -349,7 +369,8 @@ void Global::Init(const char *launchedFrom)
         // loader's DLDI driver reaches -- none, if it put none in.
         char text[160];
         const DLDI_INTERFACE *dldi = io_dldi_data;
-        std::snprintf(text, sizeof(text), "%s mode, SCFG %08lX, DLDI \"%.24s\", from %.60s", isDSi ? "DSi" : "DS",
+        std::snprintf(text, sizeof(text), "%s mode, SCFG %08lX>%08lX, DLDI \"%.24s\", from %.60s",
+                      isDSi ? "DSi" : "DS", static_cast<unsigned long>(scfgBefore),
                       isDSi ? static_cast<unsigned long>(REG_SCFG_EXT) : 0ul,
                       dldi != nullptr ? dldi->friendlyName : "none",
                       launchedFrom != nullptr && launchedFrom[0] != '\0' ? launchedFrom : "(no path)");

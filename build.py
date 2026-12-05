@@ -74,6 +74,26 @@ profile = ['HLDS_PROFILE=1'] if os.environ.get('HLDS_PROFILE') else []
 # HLDS_BOX_TEST=1 ./make.sh builds the world's box test in (an experiment:
 # WorldDraw.hpp, THE BOX TEST).
 profile += ['HLDS_BOX_TEST=1'] if os.environ.get('HLDS_BOX_TEST') else []
+# HLDS_SCFG_REV: the DSi's mended circuits turned on at the start (TWL
+#  source/Global.cpp, arm7/source/main.cpp). Unset,
+# all of them: on the ARM9 DMA, geometry, renderer, 2D, divider and card; on
+# the ARM7 DMA, sound DMA, sound and card. 0: none, as before. Or the two
+# masks, HLDS_SCFG_REV=<arm9>,<arm7> in hex (bits 0-7 of each SCFG_EXT), to
+# tell on the console which one a change comes from.
+SCFG_REV = []
+_scfg = os.environ.get('HLDS_SCFG_REV', '').strip()
+if _scfg:
+    _masks = ['0', '0'] if _scfg == '0' else _scfg.split(',')
+    if len(_masks) != 2:
+        raise SystemExit('HLDS_SCFG_REV: 0, or <arm9>,<arm7> in hex (e.g. 9f,87)')
+    try:
+        _rev9, _rev7 = (int(m, 16) for m in _masks)
+    except ValueError:
+        raise SystemExit('HLDS_SCFG_REV: 0, or <arm9>,<arm7> in hex (e.g. 9f,87)')
+    if (_rev9 | _rev7) & ~0xFF:
+        raise SystemExit('HLDS_SCFG_REV: only bits 0-7 are circuit revisions')
+    SCFG_REV = ['HLDS_SCFG_REV9=0x%X' % _rev9, 'HLDS_SCFG_REV7=0x%X' % _rev7]
+profile += SCFG_REV
 # HLDS_VOICE_DUMP=1 ./make.sh: each talk (TALK held, online) written to the
 # card's data/voice.wav as it is let go -- heard (left) and as sent (right);
 # and the first 8 s of what others said, as it came, to data/heard.wav (with
@@ -410,6 +430,7 @@ arm7_ld.write(os.path.expandvars('${BLOCKSDS}'), OVL_DIR)
 arm7 = Arm7Binary(
     sourcedirs=['arm7/source'],
     includedirs=['shared'],
+    defines=SCFG_REV,
     libs=['nds7', 'dswifi_dl7'],
     libdirs=['${BLOCKSDS}/libs/libnds', '${BLOCKSDSEXT}/dswifi_dl'],
     cxxflags='-Wall -O2 -std=gnu++20 -fno-exceptions -fno-rtti',

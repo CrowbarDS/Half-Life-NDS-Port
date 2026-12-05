@@ -2488,6 +2488,45 @@ in cover on the floor below, even a little behind, is in the way. In
 `mon_squad` that keeps the game's grunt running in to kick the player,
 rather than stopping to fire as soon as it has passed its squadmate.
 
+## The DSi's mended circuits
+
+A DSi keeps the DS's hardware bugs unless told otherwise. `SCFG_EXT` bits
+0-7 are the circuit revisions , and no
+loader sets them: as the launcher leaves the ARM9's register (`8307F100`),
+every one is off. The game sets them at its start, in DSi mode and only
+while SCFG is open (a loader that locked it reads 0):
+
+- **ARM9** (`Global::Init`, before the clock, the divider, the 3D or any DMA
+  start): DMA, geometry, renderer, 2D, divider, card.
+- **ARM7** (`main`, before the sound starts): DMA, sound DMA, sound, card.
+  libnds's `irqInit` sets its DMA bit as well, later.
+
+What the ARM9's mend, from the manual:
+
+- **Geometry.** A clipped polygon whose vertex colour comes to 31 no longer
+  loses its green and blue (the reddish edges near the camera: our effects
+  are sent at full white). The box test is right when the view is inside
+  the box. TexImageParam between Begin and End no longer changes the polygon
+  before. Packed FIFO commands no longer gain stray ones. Leaving out 1-dot
+  polygons no longer stops a strip sharing its corners.
+- **Renderer.** 4x4 texels with their colours interpolated are no longer a
+  little darker than the same colour plain (our world and skins: a DSi now
+  shows them a shade lighter, as the converter made them). Shadow polygons
+  for masks and for drawing match.
+- **DMA.** Two DMAs started at once on the ARM9's bus (the geometry FIFO's,
+  an HBlank one) no longer run away; DMA 0 may read an I/O register.
+- **2D.** A window starting at line 6 or above no longer grows down; a
+  window may cover the screen's whole width.
+- **Divider.** Its divide-by-zero flag works for any zero divisor (nothing
+  here reads it).
+- **Card.** Writing several pages, or 32-bit data of unknown length.
+
+`HLDS_SCFG_REV=0 ./make.sh` builds a ROM that sets none, as before;
+`HLDS_SCFG_REV=<arm9>,<arm7>` (hex) sets those, to tell on a DSi which bit a
+difference comes from (all: `9f,87`). The card screen ("DSi mode, SCFG
+before>after") shows what the loader left and what the game made of it.
+melonDS does not emulate the revisions: only a DSi tells.
+
 ## The pass's budget
 
 The hardware holds 2048 polygons and 6144 vertices a frame, counted after

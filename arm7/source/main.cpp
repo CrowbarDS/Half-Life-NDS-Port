@@ -14,6 +14,11 @@
 #include "Audio.hpp"
 #include "Rtcom.hpp"
 
+// What the ARM9's HLDS_SCFG_REV9 is to its side (source/Global.cpp).
+#ifndef HLDS_SCFG_REV7
+#define HLDS_SCFG_REV7 (SCFG_EXT_DMA | SCFG_EXT_SOUND_DMA | SCFG_EXT_SOUND | SCFG_EXT_CARD)
+#endif
+
 // libnds's tables of what each interrupt calls, by its bit (the
 // dispatcher's: interruptDispatcher.s); not in its headers.
 extern "C" VoidFn irqTable[];
@@ -149,6 +154,11 @@ namespace
 
 int main()
 {
+    // The DSi's mended circuits on this side (as the ARM9's, Global::Init):
+    // its DMA, the sound's DMA, the sound, the card -- before any of them
+    // starts, and only if the loader left SCFG open.
+    if (isDSiMode() && (REG_SCFG_EXT & SCFG_EXT_SCFG_MBK_REG) != 0)
+        REG_SCFG_EXT |= HLDS_SCFG_REV7;
     enableSound();
     // The speakers' resting level, brought up to the middle if it is not
     // there (a little at a time: at once, it pops). Started from a card, the

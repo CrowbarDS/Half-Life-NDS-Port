@@ -62,6 +62,12 @@ if os.environ.get('HLDS_DEV'):
 # HLDS_DEBUG=1: the full heap guard, as the parent's (../build.py).
 if os.environ.get('HLDS_DEBUG'):
     extra.append('HLDS_GUARD_FULL')
+# HLDS_SCFG_REV: the DSi's mended circuits, as the parent's (../build.py) --
+# for a child running in DSi mode with SCFG open (its ARM7 is BlocksDS's).
+_scfg = os.environ.get('HLDS_SCFG_REV', '').strip()
+if _scfg:
+    _masks = ['0', '0'] if _scfg == '0' else _scfg.split(',')
+    extra.append('HLDS_SCFG_REV9=0x%X' % int(_masks[0], 16))
 
 arm9 = Arm9Binary(
     sourcedirs=['engine', 'game'],
