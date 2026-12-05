@@ -3399,6 +3399,28 @@ int main(int argc, char *argv[])
 #endif
                 hlrt::gpuStats.held(stats.heldCounted, stats.hwHeldPolygons);
                 hlrt::gpuStats.parts(stats.modelsCounted, stats.hwModelsPolygons, stats.restCounted, stats.hwRestPolygons);
+#ifndef HLDS_CHILD
+                {
+                    hlrt::GpuStats::OverflowPass pass;
+                    pass.hwPolygons = stats.hwPolygons;
+                    pass.hwVertices = stats.hwVertices;
+                    pass.polygons = stats.polygons;
+                    pass.vertices = stats.vertices;
+                    pass.world = stats.worldPolygons;
+                    pass.models = stats.modelsCounted;
+                    pass.rest = stats.restCounted;
+                    pass.held = stats.heldCounted;
+                    pass.hwWorld = stats.hwWorldPolygons;
+                    pass.hwModels = stats.hwModelsPolygons;
+                    pass.hwRest = stats.hwRestPolygons;
+                    pass.hwHeld = stats.hwHeldPolygons;
+                    pass.items = hlrt::effectDraw.items();
+                    pass.lateGlows = hlrt::effectDraw.lateGlows();
+                    pass.nearPieces = hlrt::effectDraw.nearPieces();
+                    pass.spare = -hlrt::worldDraw.heldBack();
+                    hlrt::gpuStats.overflowPass(pass);
+                }
+#endif
                 hlrt::gpuStats.world(stats.polygons, stats.surfacesCut, stats.dropped, stats.brushesDropped, stats.brushesOverflow,
                                      static_cast<std::uint32_t>(global.heapHeadroom()));
                 lastPass = now;

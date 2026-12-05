@@ -110,6 +110,13 @@ namespace hlrt
 
     bool GpuStats::writeLog(const char *map, const char *mode) const
     {
+#ifdef HLDS_CHILD
+        // (A child has no card to write it to: measured, a console sent
+        // the game has no SD mounted.)
+        (void)map;
+        (void)mode;
+        return false;
+#else
         if (!global.hasFat || map_.frames == 0)
             return false;
         const std::uint32_t full = map_.fullPasses, held = map_.heldPasses, part = map_.partPasses;
@@ -182,6 +189,18 @@ namespace hlrt
                      static_cast<unsigned long>((map_.marksCutSum % map_.frames) * 100 / map_.frames));
 #endif
         std::fputc('\n', file);
+        // (The pass that ran out of room holding least: what filled it.)
+        if (map_.overflowSeen != 0)
+        {
+            const OverflowPass &o = map_.worstOverflow;
+            std::fprintf(file,
+                         "%s overflow-pass of %lu: held %d/%d counted %d/%d world %d/%d models %d/%d rest %d/%d "
+                         "held-model %d/%d items %d late-glows %d near-pieces %d spare %d\n",
+                         map, static_cast<unsigned long>(map_.overflowSeen), o.hwPolygons, o.hwVertices, o.polygons,
+                         o.vertices, o.world, o.hwWorld, o.models, o.hwModels, o.rest, o.hwRest, o.held, o.hwHeld,
+                         o.items, o.lateGlows, o.nearPieces, o.spare);
+        }
         return std::fclose(file) == 0;
+#endif
     }
 } // namespace hlrt

@@ -2595,7 +2595,10 @@ every pass, and the glows models add once the pass is costed, are counted
 now too. A beam is cut where it comes within 6 units of the eye, before it
 is sent (`EffectDraw` `ribbon`): the hardware would cut it at the near plane
 on every pass, a polygon list entry's worth more each time; and its pieces
-are one quad strip, sharing their joints.
+are one quad strip, sharing their joints. In a profiling build
+`perf.txt`'s `overflow-pass` line says, for the pass that ran out holding
+fewest, what it held and counted, by part, and how many see-through things,
+late glows and near beam pieces it had.
 
 **The weapon in hand.** Most of that gap, measured, was not the world's at
 all: in melonDS at c1a0 the world's share was 12 to 46 polygons a pass,

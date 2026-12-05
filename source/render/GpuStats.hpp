@@ -152,6 +152,35 @@ namespace hlrt
                 map_.heldOverMost = kept - counted > map_.heldOverMost ? kept - counted : map_.heldOverMost;
             }
         }
+        /// A pass the hardware ran out of room in (DISP3DCNT bit 13): what it
+        /// held, what was counted and of what, and what the effects were.
+        /// The one that held the fewest polygons is kept for perf.txt's
+        /// "overflow-pass": the polygon list is 40 KB, 24 bytes a quad and 4
+        /// more a clip, so it fills before 2048 when
+        /// the pass is mostly quads, or much is clipped.
+        struct OverflowPass
+        {
+            int hwPolygons = 0, hwVertices = 0;   ///< what it held (the registers stop at the overflow)
+            int polygons = 0, vertices = 0;       ///< what was counted
+            int world = 0, models = 0, rest = 0, held = 0; ///< counted, by part
+            int hwWorld = -1, hwModels = -1, hwRest = -1, hwHeld = -1; ///< held, by part (profiling build)
+            int items = 0;     ///< the effects' list: see-through things sent, each its own polygon ID
+            int lateGlows = 0; ///< glows the models added after the pass was costed
+            int nearPieces = 0; ///< beam pieces with an end nearer than a few units
+            int spare = 0;     ///< what the budget took on beyond its own (WorldDraw::heldBack, negated)
+        };
+        void overflowPass(const OverflowPass &pass)
+        {
+#ifdef HLDS_CHILD
+            (void)pass; // (nothing to write it to)
+#else
+            if (!last_.overflow)
+                return;
+            if (map_.overflowSeen == 0 || pass.hwPolygons < map_.worstOverflow.hwPolygons)
+                map_.worstOverflow = pass;
+            ++map_.overflowSeen;
+#endif
+        }
         /// The other models, and the rest (brushes, the lamp's light,
         /// effects): as counted, and as kept (-1: not known).
         void parts(int models, int modelsKept, int rest, int restKept)
@@ -280,6 +309,11 @@ namespace hlrt
             int heldOverMost = 0;
             // (parts().)
             std::uint32_t partPasses = 0, modelsCountedSum = 0, modelsKeptSum = 0, restCountedSum = 0, restKeptSum = 0;
+#ifndef HLDS_CHILD
+            // (overflowPass().)
+            std::uint32_t overflowSeen = 0;
+            OverflowPass worstOverflow;
+#endif
         };
         Frame last_;
         Totals map_;

@@ -103,6 +103,13 @@ namespace hlrt
         int refused() const { return refused_; }
         /// The marks this pass had in view and did not draw (no room).
         int marksCut() const { return marksCut_; }
+        /// This pass's see-through things (each its own polygon ID), and of
+        /// those the glows models asked for once it was costed.
+        int items() const { return count_; }
+        int lateGlows() const { return lateGlows_; }
+        /// Beam pieces drawn this pass with an end within 6 units of the eye
+        /// (a profiling build's count; 0 otherwise).
+        int nearPieces() const;
 
     private:
         void drawRecord(int index);

@@ -1046,6 +1046,11 @@ namespace hlrt
         }
     }
 
+    int EffectDraw::nearPieces() const
+    {
+        return nearBeamPieces;
+    }
+
     int EffectDraw::begin()
     {
         if (player.noclip)
