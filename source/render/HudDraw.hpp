@@ -89,7 +89,14 @@ namespace hlrt
         /// one's only): the screen washed in a green that flickers, and the
         /// world lifted out of the dark (WorldDraw, ModelDraw).
         void setNightVision(bool on) { nightVision_ = on; }
-        bool nightVision() const { return nightVision_; }
+        bool nightVision() const
+        {
+#if HLDS_WITH(OPFOR)
+            return nightVision_;
+#else
+            return false;
+#endif
+        }
         /// Hurt by these kinds (HlPlayerMove.hpp's kHurt* bits): each one's
         /// picture shown at the left for a while, as the game shows them.
         void addHurt(unsigned kinds) { hurtKinds_ |= kinds; }

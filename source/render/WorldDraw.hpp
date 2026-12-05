@@ -269,11 +269,22 @@ namespace hlrt
         /// the fog on them while there is fog.
         NEA_OtherFormatEnum polygonMode() const
         {
-            return static_cast<NEA_OtherFormatEnum>(kPolygonMode | (fogOn_ ? NEA_FOG_ENABLE : 0) | nightMode_);
+#if HLDS_WITH(OPFOR)
+            return static_cast<NEA_OtherFormatEnum>(kPolygonMode | (fogOn_ || nightFog_ ? NEA_FOG_ENABLE : 0) | nightMode_);
+#else
+            return static_cast<NEA_OtherFormatEnum>(kPolygonMode | (fogOn_ ? NEA_FOG_ENABLE : 0));
+#endif
         }
         /// Opposing Force's night vision is on this pass (HudDraw's): what is
-        /// drawn has the toon table's lift added (nightVisionToon).
-        bool nightVision() const { return nightMode_ != 0; }
+        /// drawn goes through the toon table's green (nightVisionToon).
+        bool nightVision() const
+        {
+#if HLDS_WITH(OPFOR)
+            return nightMode_ != 0;
+#else
+            return false;
+#endif
+        }
         /// Set the hardware's fog for the pass about to be drawn.
         void applyFog();
         int polygonBudget() const { return kPolygonBudget + budget_.extra; }
@@ -423,9 +434,12 @@ namespace hlrt
         int fogEnd_ = kNoFog;
         bool fogSolid_ = false; ///< it hides an edge: whole at its end (fogTable)
         bool fogOn_ = false;
-        /// (Night vision's bit of polygonMode: highlight shading, or none.)
+        /// (Night vision's bit of polygonMode: toon shading, or none.)
         int nightMode_ = 0;
+        /// Night vision's fog is the hardware's this pass (not the map's).
+        bool nightFog_ = false;
         void nightVisionToon();
+        void nightFog();
         bool fogCut_ = false;  ///< it is there for a cut (and the sky is fogged too)
         int fogStrength_ = 0;  ///< how solid at its end (FogWant::strength)
         int fogSolidHold_ = 0; ///< passes it stays solid at its end after the last cut

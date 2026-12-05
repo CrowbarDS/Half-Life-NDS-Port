@@ -7,6 +7,7 @@
 #include "HlMonsters.hpp"
 #include "HlLevel.hpp"
 #include "HlMovers.hpp"
+#include "HlNightVision.hpp"
 #include "HlSprite.hpp"
 #include "data/LevelFile.hpp"
 #include "data/SpriteCache.hpp"
@@ -475,11 +476,16 @@ namespace hlrt
                 continue;
             // A palette: one of the same colour and nearly the same
             // brightness, or a new one.
+#if HLDS_WITH(OPFOR)
+            const std::uint16_t colour = hudDraw.nightVision() ? hldata::nightGlow(c.colour) : c.colour;
+#else
+            const std::uint16_t colour = c.colour;
+#endif
             int bank = -1;
             for (int b = 0; b < banks && bank < 0; ++b)
             {
                 const int apart = bankAlpha[b] > c.alpha ? bankAlpha[b] - c.alpha : c.alpha - bankAlpha[b];
-                if (bankColour[b] == c.colour && apart <= 2)
+                if (bankColour[b] == colour && apart <= 2)
                     bank = b;
             }
             if (bank < 0)
@@ -487,7 +493,7 @@ namespace hlrt
                 if (banks == kBanks)
                     continue;
                 bank = banks++;
-                bankColour[bank] = c.colour;
+                bankColour[bank] = colour;
                 bankAlpha[bank] = c.alpha;
                 for (int step = 1; step <= 15; ++step)
                 {
@@ -495,7 +501,7 @@ namespace hlrt
                     for (int k = 0; k < 3; ++k)
                     {
                         // (channel * alpha / 31 * step / 15: 141 / 65536 is 1 / 465.)
-                        int v = (((c.colour >> (5 * k)) & 31) * c.alpha * step * 141) >> 16;
+                        int v = (((colour >> (5 * k)) & 31) * c.alpha * step * 141) >> 16;
                         v = v > 31 ? 31 : v;
                         out = static_cast<std::uint16_t>(out | (v << (5 * k)));
                     }

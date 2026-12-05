@@ -367,8 +367,10 @@ namespace hlrt
         }
 
         /// The wash's fifteen colours: all `colour`; with night vision, each
-        /// a green of the game's (0, 170, 0: up to 21 of 31) at a strength
-        /// of its own, new each frame, added to it.
+        /// a green at a strength of its own, new each frame, added to it:
+        /// kNightGreen and up to kNightGrain more. Less than the game's
+        /// overlay (0, 170, 0: up to 21 of 31), as the 3D picture is a green
+        /// already (WorldDraw::nightVisionToon).
         std::uint32_t washSeed = 0x2545F491u;
 #if HLDS_WITH(OPFOR)
         HL_TWL_CODE void nightWash(std::uint16_t colour)
@@ -376,7 +378,10 @@ namespace hlrt
             for (int i = 0; i < 15; ++i)
             {
                 washSeed = washSeed * 1664525u + 1013904223u;
-                const int g = ((colour >> 5) & 31) + 4 + static_cast<int>(((washSeed >> 24) * 18u) >> 8);
+                constexpr int kNightGreen = 6;
+                constexpr unsigned kNightGrain = 5;
+                const int g = ((colour >> 5) & 31) + kNightGreen +
+                              static_cast<int>(((washSeed >> 24) * (kNightGrain + 1)) >> 8);
                 washRamp[i] = static_cast<std::uint16_t>((colour & ~(31 << 5)) | (g > 31 ? 31 : g) << 5);
             }
         }

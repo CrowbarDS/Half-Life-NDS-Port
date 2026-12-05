@@ -2223,6 +2223,35 @@ are not in this program, and is refused before anything of it is read
 ("Map made for another game."). `test_gameflags_*` checks that the kinds a
 program leaves out are exactly those of the families it refuses.
 
+**Opposing Force's night vision** takes the lamp's place: the same switch,
+battery and sound, and no beam (the world keeps the lamp's room for itself
+then: `HudDraw::lampAlight`). The game lights everything within 400 units of
+the player (`EF_BRIGHTLIGHT`, added to what is lit already) and adds a green
+over the whole screen: a pale green picture, near walls washed out bright.
+The console has no light for its walls; three things of its own do it
+(`shared/HlNightVision.hpp`):
+
+- Toon shading (`WorldDraw::nightVisionToon`): a texel is drawn times the
+  toon table's entry at its vertex's red, how lit it is. The entries are
+  green, with half as much red and blue, rising with the light: the world
+  in pale green, as lit as it is. Everything drawn with `polygonMode()`,
+  and the sky, goes through it; a hologram's own table waits.
+  Highlight shading was the first way: its entry is both multiplied and
+  added, so an entry of 0 draws black on a console (melonDS does it
+  otherwise and shows no fault: tools/hwtest P7).
+- The fog, the other way round (`WorldDraw::nightFog`): a pale green, most
+  at the eye and falling to none at 400 units: the light the game adds,
+  less with distance. A fog the player has chosen keeps the hardware's fog,
+  without it.
+- HudDraw's wash: twelve sprites of a green grain added over the screen,
+  their fifteen colours new each frame, and turned another way each frame.
+
+The display's glows, which are 2D sprites the table never reaches, take
+the same green (`hldata::nightGlow`). Models near the player are lit by
+emission (`ModelDraw::nightShade`), which raises their red and so their
+entry. None of it costs a polygon or a CPU pass over the picture; the DSi's
+DSP has nothing to do in it.
+
 Games between consoles are Half-Life's alone (`HLDS_WITH(NET)`). Blue
 Shift's and Opposing Force's programs have no matches, no Download Play and
 no online play: no `net` or `online` library, no `match` or `dlplay`

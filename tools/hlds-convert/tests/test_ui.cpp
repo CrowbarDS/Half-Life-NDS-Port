@@ -18,6 +18,7 @@
 #include "HlLamp.hpp"
 #include "HlLampPatch.hpp"
 #include "HlLampGrid.hpp"
+#include "HlNightVision.hpp"
 #include "HlTopLayout.hpp"
 #include "HlKeyWords.hpp"
 #include "HlSettings.hpp"
@@ -2183,6 +2184,36 @@ namespace
         check(!icons.open(bytes, cooked.size()), "nor is it taken for the HUD's icons, which are smaller");
     }
 
+    /// Night vision's toon table: green that never falls as the light
+    /// rises, from kNightGainDark in the dark to whole; red and blue equal,
+    /// half of it (a pale green). Its light near by (the fog): most at the
+    /// eye, never rising with distance, none from the light's reach on. A
+    /// glow: its brightness in that green.
+    void testNightVision()
+    {
+        constexpr hldata::NightGainTable table;
+        bool rising = true, pale = true;
+        int last = 0;
+        for (int i = 0; i < 32; ++i)
+        {
+            const int r = table.entry[i] & 31, g = (table.entry[i] >> 5) & 31, b = (table.entry[i] >> 10) & 31;
+            rising = rising && g >= last;
+            pale = pale && r == b && r == g / 2;
+            last = g;
+        }
+        check(rising && (table.entry[0] >> 5 & 31) == hldata::kNightGainDark && (table.entry[31] >> 5 & 31) == 31,
+              "night vision's green rises with the light, from its dark gain to whole");
+        check(pale, "... with half as much red and blue: a pale green");
+        std::uint8_t fog[32];
+        hldata::nightFogTable(512, fog);
+        bool falls = fog[0] > 0 && fog[0] <= hldata::kNightLiftMost;
+        for (int i = 1; i < 32; ++i)
+            falls = falls && fog[i] <= fog[i - 1] && (512 * (i + 1) / 32 < hldata::kNightReach || fog[i] == 0);
+        check(falls, "its light near by is most at the eye and none past the game's light's reach");
+        check(hldata::nightGlow(31 | 4 << 5 | 2 << 10) == (15 | 31 << 5 | 15 << 10) && hldata::nightGlow(0) == 0,
+              "a glow keeps its brightness, in green");
+    }
+
     /// A slider slid: heard once where it rests, not at each step; let go
     /// before it rests, heard then; let go where it was heard, not again.
     void testSettle()
@@ -2312,6 +2343,7 @@ int main()
     testLampPull();
     testLampStream();
     testLogos();
+    testNightVision();
     testHudScript();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir != nullptr && dir[0] != '\0')

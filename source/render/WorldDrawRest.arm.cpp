@@ -21,6 +21,7 @@
 #include "HlLamp.hpp"
 #include "HlLampGrid.hpp"
 #include "HlLampPatch.hpp"
+#include "HlNightVision.hpp"
 #include "HlTexture.hpp"
 #include "HlPlaneMath.hpp"
 #include "game/Game.hpp"
@@ -1091,7 +1092,12 @@ namespace hlrt
         // (While a cut is fogged, the sky is too: where the world's far end
         // is left out, what shows is the fog, not the sky behind it.)
         NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
-                       fogOn_ && fogCut_ ? polygonMode() : kPolygonMode);
+                       fogOn_ && fogCut_ ? polygonMode()
+#if HLDS_WITH(OPFOR)
+                                         : static_cast<NEA_OtherFormatEnum>(kPolygonMode | nightMode_));
+#else
+                                         : kPolygonMode);
+#endif
 
         // The game's own table of which way each side faces: for a point
         // (s, t) of a side's picture, each of x, y, z is plus or minus one of
@@ -1142,22 +1148,32 @@ namespace hlrt
 
 #if HLDS_WITH(OPFOR)
     // Night vision's light (the game's EF_BRIGHTLIGHT round the player, which
-    // the console has no light for on its walls): what is drawn has a grey
-    // added to it -- highlight shading, the toon table by how lit it is --
-    // much where it is dark, none where it is lit already. The green is
-    // HudDraw's wash over it all. (One table for the frame: a hologram's
-    // pale grey, ModelDraw::lightOn's, waits until it is off.)
+    // the console has no light for on its walls): a green light amplifier
+    // (shared/HlNightVision.hpp). In toon shading a texel is drawn times the
+    // table's entry at its vertex's red: entries of green only keep the
+    // texel's green, brighter where it is dark. One table for the frame: a
+    // hologram's pale grey (ModelDraw::lightOn) waits until it is off, and
+    // is drawn green through this one meanwhile.
     HL_TWL_CODE void WorldDraw::nightVisionToon()
     {
-        static TWL_DATA const std::uint16_t kLift[32] = {
-            RGB15(10, 10, 10), RGB15(9, 9, 9), RGB15(9, 9, 9), RGB15(8, 8, 8), RGB15(8, 8, 8), RGB15(7, 7, 7),
-            RGB15(7, 7, 7),    RGB15(6, 6, 6), RGB15(6, 6, 6), RGB15(5, 5, 5), RGB15(5, 5, 5), RGB15(4, 4, 4),
-            RGB15(4, 4, 4),    RGB15(3, 3, 3), RGB15(3, 3, 3), RGB15(2, 2, 2), RGB15(2, 2, 2), RGB15(1, 1, 1),
-            RGB15(1, 1, 1),    0,              0,              0,              0,              0,
-            0,                 0,              0,              0,              0,              0,
-            0,                 0};
-        NEA_ToonHighlightEnable(true);
-        NEA_ToonTableSet(kLift);
+        static constinit TWL_DATA const hldata::NightGainTable kGain;
+        NEA_ToonHighlightEnable(false);
+        NEA_ToonTableSet(kGain.entry);
+    }
+
+    // ... and its fog: the light the game adds near the player, a pale
+    // green most at the eye and none from 400 units on (a band of 512 units
+    // from the eye: applyFog's narrowest).
+    HL_TWL_CODE void WorldDraw::nightFog()
+    {
+        constexpr int kBand = 512, kShift = 10;
+        GFX_CONTROL = (GFX_CONTROL & ~(15 << 8)) | GL_FOG | (kShift << 8);
+        GFX_FOG_COLOR = hldata::kNightLiftColour | (31 << 16);
+        GFX_FOG_OFFSET = 0;
+        std::uint8_t table[32];
+        hldata::nightFogTable(kBand, table);
+        for (int i = 0; i < 32; ++i)
+            GFX_FOG_TABLE[i] = table[i];
     }
 #endif
 
@@ -1165,8 +1181,16 @@ namespace hlrt
     {
 #if HLDS_WITH(OPFOR)
         nightMode_ = hudDraw.nightVision() ? NEA_TOON_HIGHLIGHT_SHADING : 0;
+        // (Night vision's light near by is the hardware's fog: none of it
+        // while the player has a fog.)
+        nightFog_ = nightMode_ != 0 && !fogOn_;
         if (nightMode_ != 0)
             nightVisionToon();
+        if (nightFog_)
+        {
+            nightFog();
+            return;
+        }
 #endif
         if (!fogOn_)
         {
