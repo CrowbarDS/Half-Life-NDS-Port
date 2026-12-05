@@ -39,6 +39,12 @@ Example:
 - No runtime division in hot paths. `tools/arm9-report.sh` lists what the hot list calls.
 - Nothing in a DS guest's match peak that a menu uses.
 - No interrupt handler may use the divider or the square-root unit, directly or through any call: that covers our root, and libnds's `div32`, `sqrt32`, `normalizef32` and the like. Each unit holds one sum, and libnds's routines don't hold interrupts off. Our 64-bit divide (`source/HwMath.s`, Kuratius's) uses neither unit and may be used anywhere. `tools/irq-divider.py` fails the build otherwise; a new handler goes in its list.
+- Inline asm tells the compiler all it reads and writes. Each register goes in as an operand or a clobber, and `"cc"` goes in if it changes the flags. Each piece of memory goes in as a memory operand of its exact size: `"m"(*(const std::uint32_t (*)[8])from)`, or `(*(const char (*)[])p)` when the size is not known.
+  - With that done, the block needs no `volatile` and no `"memory"` clobber. A block that only works with them has wrong constraints.
+  - `volatile` is for an effect no operand can state: a system register (`mrs`/`msr`), a delay, a compiler barrier. For a barrier, prefer `std::atomic_signal_fence`.
+  - Put one step in asm and the loop in C++, so the compiler can unroll it.
+  - GCC sizes a block by its lines. Keep labels on an instruction's line, and don't end the string with a newline.
+- `volatile` data is for hardware registers, memory another processor or DMA uses, a variable shared with an interrupt handler, or keeping a benchmark's work from being removed. Anywhere else it hides a bug: find the real one.
 - Settings are written when leaving a page, not on every change.
 - Check integer maths with integers: a root by `r*r <= v < (r+1)*(r+1)`, a quotient by Python's `//` or `math.isqrt`, never through a double. melonDS is not the reference for the console's divider and root units: `tools/hwtest/` probes are.
 - A product of two 16-bit values in ARM code: `shared/HlDsp.hpp` (SMULxy, SMULWy, SMLAxy). A 64-bit divide by a constant whose numerator fits 32 bits: divide in 32 bits, which is a multiply.
