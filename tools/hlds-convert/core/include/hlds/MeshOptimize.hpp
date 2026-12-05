@@ -34,6 +34,7 @@
 // Steps 1 and 2 are "guarded": they can be switched off (--geometry lossless),
 // leaving only step 3, which never removes a vertex.
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -85,8 +86,15 @@ namespace hlds
     /// culled as a whole, so a small one culls better.
     inline constexpr double kGroupCell = 256.0;
 
-    /// Steps 1 and 2, in place. Faces that were merged away are removed.
-/// Give every side the vertices that lie on it.
+    /// A place in the map, in units; and a side from one to another.
+    using MeshPlace = std::array<double, 3>;
+    struct MeshEdge
+    {
+        MeshPlace from, to;
+        MeshPlace facing; ///< its face's normal, towards the viewer
+    };
+
+    /// Give every side the vertices that lie on it.
     ///
     /// Half-Life's maps are full of T-junctions: a face's side runs straight
     /// past the corner where two of its neighbours meet. The PC's rasteriser
@@ -98,9 +106,21 @@ namespace hlds
     /// its neighbours do. Returns the number of vertices added.
     ///
     /// Call with all the drawn faces of ONE model, before anything else.
-    int weldTJunctions(std::vector<MeshFace> &faces);
+    /// `others`: the sides of other models round this one -- a func_wall
+    /// set flush in a wall -- each from the corner it may give: a side here
+    /// is given that corner only when the other side runs along it from
+    /// there, and its face is in this face's plane, facing the same way
+    /// (two surfaces seen as one, where a crack would show). `taken`, if
+    /// given: the corners given so.
+    int weldTJunctions(std::vector<MeshFace> &faces, const std::vector<MeshEdge> &others = {},
+                       std::vector<MeshPlace> *taken = nullptr);
 
-        void optimizeFaces(std::vector<MeshFace> &faces, OptimizeReport &report);
+    /// Steps 1 and 2, in place. Faces that were merged away are removed.
+    /// `kept`: places no vertex is dropped from (step 2), whatever this
+    /// model's own faces say -- another model's corners, which a side was
+    /// given by weldTJunctions and which are mid-edge in every face here.
+    void optimizeFaces(std::vector<MeshFace> &faces, OptimizeReport &report,
+                       const std::vector<MeshPlace> &kept = {});
 
     /// A see-through sheet just over a floor (ba_canal1's puddle, two units
     /// over it): `face` cut along the outlines of the `floors` under it --

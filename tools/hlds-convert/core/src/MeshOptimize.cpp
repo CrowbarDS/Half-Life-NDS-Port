@@ -22,6 +22,12 @@ namespace hlds
                        static_cast<std::int32_t>(std::lround(p.pos[1] * 4)),
                        static_cast<std::int32_t>(std::lround(p.pos[2] * 4))};
         }
+        Key keyOf(const MeshPlace &place)
+        {
+            return Key{static_cast<std::int32_t>(std::lround(place[0] * 4)),
+                       static_cast<std::int32_t>(std::lround(place[1] * 4)),
+                       static_cast<std::int32_t>(std::lround(place[2] * 4))};
+        }
 
         /// (b - a) x (c - b), in integers: zero exactly when b is on the line
         /// through a and c.
@@ -385,7 +391,7 @@ namespace hlds
         }
     } // namespace
 
-    void optimizeFaces(std::vector<MeshFace> &faces, OptimizeReport &report)
+    void optimizeFaces(std::vector<MeshFace> &faces, OptimizeReport &report, const std::vector<MeshPlace> &kept)
     {
         // Whether a merge pays cannot be judged one merge at a time. Four
         // squares round a point become one quad -- sixteen vertices to four --
@@ -399,6 +405,8 @@ namespace hlds
         const std::vector<MeshFace> originals = faces;
         std::vector<char> frozen(originals.size(), 0);
         std::map<Key, char> pinned;
+        for (const MeshPlace &place : kept)
+            pinned.insert({keyOf(place), 1});
 
         for (int attempt = 0; attempt < 12; ++attempt)
         {
@@ -544,7 +552,8 @@ namespace hlds
         return groups;
     }
 
-    int weldTJunctions(std::vector<MeshFace> &faces)
+    int weldTJunctions(std::vector<MeshFace> &faces, const std::vector<MeshEdge> &others,
+                       std::vector<MeshPlace> *taken)
     {
         // Every place a vertex is, in cells, so that a side only looks at the
         // vertices around it.
@@ -564,86 +573,152 @@ namespace hlds
                     cell.push_back(k);
             }
         }
+        // The other models' corners, with where each of their sides from
+        // there goes. (One that is a corner of this model's too is its own.)
+        std::map<Key, std::vector<std::pair<Key, const MeshEdge *>>> otherSides;
+        for (const MeshEdge &edge : others)
+        {
+            const Key k = keyOf(edge.from), to = keyOf(edge.to);
+            if (k == to)
+                continue;
+            otherSides[k].push_back({to, &edge});
+            std::vector<Key> &cell = cells[Key{cellOf(k[0]), cellOf(k[1]), cellOf(k[2])}];
+            if (std::find(cell.begin(), cell.end(), k) == cell.end())
+                cell.push_back(k);
+        }
+        constexpr double kSamePlane = 0.999; // cosine
+        std::map<Key, char> ownCorner;
+        for (const MeshFace &face : faces)
+        {
+            for (const FacePoint &p : face.points)
+                ownCorner[keyOf(p)] = 1;
+        }
         auto grid = [](const Key &k)
         {
             return GridPoint{k[0], k[1], k[2]};
         };
 
+        // Twice round: first to choose which of the other models' corners
+        // are taken (by a side that one goes on from in its plane), then to
+        // give each taken corner to EVERY side here it lies on -- the floor
+        // that meets a wall at the side the wall took it on as well, or the
+        // floor's side would now run past the wall's new vertex.
+        std::map<Key, char> accepted;
         int added = 0;
-        for (MeshFace &face : faces)
+        for (const bool choosing : {true, false})
         {
-            std::vector<FacePoint> out;
-            const std::size_t n = face.points.size();
-            // A face's own corners are never given to another of its sides:
-            // on a face a fraction of a unit wide, the far side's corners are
-            // "on" the near side as far as the grid can tell, and taking them
-            // folds the face over itself.
-            std::vector<Key> own;
-            for (const FacePoint &p : face.points)
-                own.push_back(keyOf(p));
-            for (std::size_t i = 0; i < n; ++i)
+            for (MeshFace &face : faces)
             {
-                const FacePoint &from = face.points[i];
-                const FacePoint &to = face.points[(i + 1) % n];
-                out.push_back(from);
-                const Key a = keyOf(from), b = keyOf(to);
-                if (a == b)
-                    continue;
+                std::vector<FacePoint> out;
+                const std::size_t n = face.points.size();
+                // A face's own corners are never given to another of its sides:
+                // on a face a fraction of a unit wide, the far side's corners are
+                // "on" the near side as far as the grid can tell, and taking them
+                // folds the face over itself.
+                std::vector<Key> own;
+                for (const FacePoint &p : face.points)
+                    own.push_back(keyOf(p));
+                for (std::size_t i = 0; i < n; ++i)
+                {
+                    const FacePoint &from = face.points[i];
+                    const FacePoint &to = face.points[(i + 1) % n];
+                    out.push_back(from);
+                    const Key a = keyOf(from), b = keyOf(to);
+                    if (a == b)
+                        continue;
 
-                std::vector<std::pair<double, Key>> between; // how far along, and where
-                Key lo, hi;
-                for (int c = 0; c < 3; ++c)
-                {
-                    lo[c] = cellOf(std::min(a[c], b[c]) - 2);
-                    hi[c] = cellOf(std::max(a[c], b[c]) + 2);
-                }
-                const double d[3] = {double(b[0] - a[0]), double(b[1] - a[1]),
-                                     double(b[2] - a[2])};
-                const double length2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                for (std::int32_t x = lo[0]; x <= hi[0]; ++x)
-                {
-                    for (std::int32_t y = lo[1]; y <= hi[1]; ++y)
+                    std::vector<std::pair<double, Key>> between; // how far along, and where
+                    Key lo, hi;
+                    for (int c = 0; c < 3; ++c)
                     {
-                        for (std::int32_t z = lo[2]; z <= hi[2]; ++z)
+                        lo[c] = cellOf(std::min(a[c], b[c]) - 2);
+                        hi[c] = cellOf(std::max(a[c], b[c]) + 2);
+                    }
+                    const double d[3] = {double(b[0] - a[0]), double(b[1] - a[1]),
+                                         double(b[2] - a[2])};
+                    const double length2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                    for (std::int32_t x = lo[0]; x <= hi[0]; ++x)
+                    {
+                        for (std::int32_t y = lo[1]; y <= hi[1]; ++y)
                         {
-                            const auto cell = cells.find(Key{x, y, z});
-                            if (cell == cells.end())
-                                continue;
-                            for (const Key &v : cell->second)
+                            for (std::int32_t z = lo[2]; z <= hi[2]; ++z)
                             {
-                                if (std::find(own.begin(), own.end(), v) != own.end() ||
-                                    !onGridSide(grid(a), grid(v), grid(b)))
+                                const auto cell = cells.find(Key{x, y, z});
+                                if (cell == cells.end())
                                     continue;
-                                const double along = ((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1] +
-                                                      (v[2] - a[2]) * d[2]) / length2;
-                                between.push_back({along, v});
+                                for (const Key &v : cell->second)
+                                {
+                                    if (std::find(own.begin(), own.end(), v) != own.end() ||
+                                        !onGridSide(grid(a), grid(v), grid(b)))
+                                        continue;
+                                    // Another model's corner: only if a side of
+                                    // its runs along this one from there, of a
+                                    // face in this face's plane, facing as it
+                                    // does -- the one join where the two are
+                                    // seen side by side as one surface.
+                                    if (ownCorner.count(v) == 0 && !choosing)
+                                    {
+                                        if (accepted.count(v) == 0)
+                                            continue;
+                                    }
+                                    else if (ownCorner.count(v) == 0)
+                                    {
+                                        bool runs = false;
+                                        const auto sides = otherSides.find(v);
+                                        for (const auto &[w, edge] : sides->second)
+                                        {
+                                            const double facing = face.normal[0] * edge->facing[0] +
+                                                                  face.normal[1] * edge->facing[1] +
+                                                                  face.normal[2] * edge->facing[2];
+                                            if (facing < kSamePlane)
+                                                continue;
+                                            runs = runs || w == a || w == b || onGridSide(grid(a), grid(w), grid(b)) ||
+                                                   onGridSide(grid(v), grid(a), grid(w)) ||
+                                                   onGridSide(grid(v), grid(b), grid(w));
+                                        }
+                                        if (runs)
+                                            accepted[v] = 1;
+                                        continue;
+                                    }
+                                    if (choosing)
+                                        continue;
+                                    const double along = ((v[0] - a[0]) * d[0] + (v[1] - a[1]) * d[1] +
+                                                          (v[2] - a[2]) * d[2]) / length2;
+                                    between.push_back({along, v});
+                                }
                             }
                         }
                     }
-                }
-                std::sort(between.begin(), between.end());
-                for (const auto &[along, v] : between)
-                {
-                    FacePoint p;
-                    for (int c = 0; c < 3; ++c)
-                        p.pos[c] = v[c] / 4.0;
-                    p.s = from.s + (to.s - from.s) * along;
-                    p.t = from.t + (to.t - from.t) * along;
-                    // The colour the side has there: what the hardware would
-                    // have blended to at that point anyway.
-                    p.colour = 0;
-                    for (int ch = 0; ch < 3; ++ch)
+                    std::sort(between.begin(), between.end());
+                    for (const auto &[along, v] : between)
                     {
-                        const double c0 = (from.colour >> (5 * ch)) & 31;
-                        const double c1 = (to.colour >> (5 * ch)) & 31;
-                        const int c = static_cast<int>(std::lround(c0 + (c1 - c0) * along));
-                        p.colour |= static_cast<std::uint16_t>(std::clamp(c, 0, 31) << (5 * ch));
+                        FacePoint p;
+                        for (int c = 0; c < 3; ++c)
+                            p.pos[c] = v[c] / 4.0;
+                        p.s = from.s + (to.s - from.s) * along;
+                        p.t = from.t + (to.t - from.t) * along;
+                        // The colour the side has there: what the hardware would
+                        // have blended to at that point anyway.
+                        p.colour = 0;
+                        for (int ch = 0; ch < 3; ++ch)
+                        {
+                            const double c0 = (from.colour >> (5 * ch)) & 31;
+                            const double c1 = (to.colour >> (5 * ch)) & 31;
+                            const int c = static_cast<int>(std::lround(c0 + (c1 - c0) * along));
+                            p.colour |= static_cast<std::uint16_t>(std::clamp(c, 0, 31) << (5 * ch));
+                        }
+                        out.push_back(p);
+                        ++added;
                     }
-                    out.push_back(p);
-                    ++added;
                 }
+                if (!choosing)
+                    face.points = std::move(out);
             }
-            face.points = std::move(out);
+        }
+        if (taken != nullptr)
+        {
+            for (const auto &entry : accepted)
+                taken->push_back({entry.first[0] / 4.0, entry.first[1] / 4.0, entry.first[2] / 4.0});
         }
         return added;
     }

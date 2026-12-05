@@ -764,6 +764,55 @@ namespace hlds
         // after the strips are made -- for a see-through sheet over them to
         // be cut along (cutOverFloors). (The world is first.)
         std::vector<MeshFace> worldFaces;
+
+        // Where one model goes on from another in the same plane, each side
+        // is given the other's corners on it (weldTJunctions), as the
+        // world's sides are given each other's: a func_wall or a breakable
+        // panel set flush in a wall, a window's frame -- else a crack of
+        // background shows along the join. (Not where they meet at an
+        // angle: a door in its frame, a box against a wall. Measured, that
+        // cost 3 to 7% more of a map's polygons; in the same plane, 0.3 to
+        // 2.6%.) For the brush entities that
+        // stand where they were built: not one built to turn (its corners
+        // are round its pivot) nor a train (it starts anywhere). One that
+        // moves later only has a corner or two on a straight side then,
+        // which draws the same.
+        auto stands = [&](std::size_t m)
+        {
+            const BrushInfo *b = brushOwner[m];
+            return m != 0 && b != nullptr && b->drawn() && !b->hasPivot && !b->rides && b->origin[0] == 0 &&
+                   b->origin[1] == 0 && b->origin[2] == 0;
+        };
+        std::vector<MeshEdge> entitySides;        // of every brush that stands, each way round
+        std::vector<std::size_t> entitySideModel; // ... whose they are
+        for (std::size_t m = 1; m < bsp.models.size(); ++m)
+        {
+            if (!stands(m))
+                continue;
+            const BspModel &src = bsp.models[m];
+            for (int f = src.firstFace; f < src.firstFace + src.faceCount; ++f)
+            {
+                const BspFace &face = bsp.faces[f];
+                const BspTexture &tex = bsp.textures[wornTexture(bsp, face)];
+                if (tex.missing || isUndrawnTexture(tex.name))
+                    continue;
+                for (int i = 0; i < face.edgeCount; ++i)
+                {
+                    const float *p = bsp.faceVertex(face, i).point;
+                    const float *q = bsp.faceVertex(face, (i + 1) % face.edgeCount).point;
+                    const MeshPlace a{p[0], p[1], p[2]}, b{q[0], q[1], q[2]};
+                    const BspPlane &plane = bsp.planes[face.plane];
+                    const double sign = face.side != 0 ? -1 : 1;
+                    const MeshPlace facing{sign * plane.normal[0], sign * plane.normal[1], sign * plane.normal[2]};
+                    entitySides.push_back({a, b, facing});
+                    entitySides.push_back({b, a, facing});
+                    entitySideModel.push_back(m);
+                    entitySideModel.push_back(m);
+                }
+            }
+        }
+        std::vector<MeshEdge> worldSides; // as the world was cooked (it is first), each way round
+
         for (std::size_t m = 0; m < bsp.models.size(); ++m)
         {
             const BspModel &src = bsp.models[m];
@@ -898,14 +947,57 @@ namespace hlds
                 meshFaces.swap(cut);
             }
 
-            report.weldedVertices += weldTJunctions(meshFaces);
+            // (The sides of what it meets: of the brushes for the world;
+            // for a brush, the world's and the other brushes', round it.)
+            std::vector<MeshEdge> meets;
+            if (m == 0)
+                meets = entitySides;
+            else if (stands(m))
+            {
+                auto near = [&](const MeshEdge &e)
+                {
+                    for (int a = 0; a < 3; ++a)
+                    {
+                        if (e.from[a] < src.mins[a] - 1 || e.from[a] > src.maxs[a] + 1)
+                            return false;
+                    }
+                    return true;
+                };
+                for (const MeshEdge &e : worldSides)
+                {
+                    if (near(e))
+                        meets.push_back(e);
+                }
+                for (std::size_t i = 0; i < entitySides.size(); ++i)
+                {
+                    if (entitySideModel[i] != m && near(entitySides[i]))
+                        meets.push_back(entitySides[i]);
+                }
+            }
+            std::vector<MeshPlace> taken;
+            report.weldedVertices += weldTJunctions(meshFaces, meets, &taken);
 
             if (options.guardedMerges)
             {
                 OptimizeReport optimized;
-                optimizeFaces(meshFaces, optimized);
+                optimizeFaces(meshFaces, optimized, taken);
                 report.merges += optimized.merges;
                 report.removedVertices += optimized.removedVertices;
+            }
+            if (m == 0)
+            {
+                for (const MeshFace &face : meshFaces)
+                {
+                    const std::size_t n = face.points.size();
+                    for (std::size_t i = 0; i < n; ++i)
+                    {
+                        const double *p = face.points[i].pos, *q = face.points[(i + 1) % n].pos;
+                        const MeshPlace a{p[0], p[1], p[2]}, b{q[0], q[1], q[2]};
+                        const MeshPlace facing{face.normal[0], face.normal[1], face.normal[2]};
+                        worldSides.push_back({a, b, facing});
+                        worldSides.push_back({b, a, facing});
+                    }
+                }
             }
 
             std::vector<std::vector<int>> groups = groupFaces(meshFaces);

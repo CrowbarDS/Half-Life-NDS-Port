@@ -76,6 +76,19 @@ Milestone 11, "levels of detail".
   Neighbouring faces share vertices in
   quad strips, and faces are merged only where that provably changes nothing
   on screen (about 12% fewer vertices over the campaign).
+  A side that runs past the corner where two of its neighbours meet (a
+  T-junction) is given that corner (`weldTJunctions`): the DS fills one
+  long side and two short ones differently, and a line of background
+  shows along the join. Within a model that is every such corner; between
+  models, a corner of a brush entity that stands where it was built (not
+  one built to turn, nor a train) where it goes on from the world, or
+  from another, in the same plane, facing the same way -- a func_wall or
+  a breakable panel flush in a wall -- and, once taken, every side of the
+  model it lies on is given it, or the face that meets that side at an
+  angle would now run past it. Where two models meet at an angle (a door
+  in its frame, a box against a wall) the corners are not given:
+  measured, that cost 3 to 7% more of a map's polygons, or more, against
+  0.3 to 2.6% in the plane (and 9 to 67 polygons on a map's worst view).
   The hardware does not draw a quad as two triangles, nor blend it from
   corner to corner: it walks the polygon's left and right sides down the
   screen and blends along each line between them. A triangle, or a quad

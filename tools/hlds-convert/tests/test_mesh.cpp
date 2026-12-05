@@ -307,6 +307,69 @@ namespace
     /// has one): no area, so no pieces and nothing drawn -- not a triangle
     /// whose third corner is read from past its end -- and the rest of its
     /// group cooked as ever.
+    /// Another model's corners on a side (weldTJunctions' `others`): given
+    /// where that model goes on from this one in its plane, and nowhere
+    /// else; and kept by the optimiser, though mid-edge in every face here.
+    void testWeldOtherModels()
+    {
+        // A wall, 64 square; a panel flush above it, from 16 to 48 along
+        // its top side (clockwise seen from +z, as face() takes them).
+        auto wall = []
+        {
+            std::vector<MeshFace> faces;
+            faces.push_back(face({{0, 0, 200}, {0, 64, 200}, {64, 64, 200}, {64, 0, 200}}));
+            return faces;
+        };
+        auto panel = [](MeshPlace facing)
+        {
+            const MeshPlace corners[4] = {{16, 64, 0}, {16, 96, 0}, {48, 96, 0}, {48, 64, 0}};
+            std::vector<MeshEdge> sides;
+            for (int i = 0; i < 4; ++i)
+            {
+                sides.push_back({corners[i], corners[(i + 1) % 4], facing});
+                sides.push_back({corners[(i + 1) % 4], corners[i], facing});
+            }
+            return sides;
+        };
+
+        std::vector<MeshFace> flush = wall();
+        std::vector<MeshPlace> taken;
+        const int given = weldTJunctions(flush, panel({0, 0, 1}), &taken);
+        check(given == 2 && taken.size() == 2 && flush[0].points.size() == 6,
+              "a panel flush beside a wall gives the wall's side its two corners");
+
+        std::vector<MeshFace> back = wall();
+        check(weldTJunctions(back, panel({0, 0, -1})) == 0 && back[0].points.size() == 4,
+              "... not one facing the other way (back to back: never seen together)");
+        std::vector<MeshFace> across = wall();
+        check(weldTJunctions(across, panel({0, 1, 0})) == 0,
+              "... nor one at an angle to it");
+        // Only a corner whose side runs along: the panel's two sides
+        // leaving the wall, alone, give nothing.
+        std::vector<MeshEdge> leaving;
+        for (const MeshEdge &e : panel({0, 0, 1}))
+        {
+            if (e.from[0] == e.to[0])
+                leaving.push_back(e);
+        }
+        std::vector<MeshFace> touched = wall();
+        check(weldTJunctions(touched, leaving) == 0, "... nor a corner that only touches the side");
+
+        // The optimiser would drop them (mid-edge here, the light a blend):
+        // told to keep them, it does.
+        std::vector<MeshFace> kept = flush;
+        OptimizeReport report;
+        optimizeFaces(kept, report, taken);
+        std::size_t points = 0;
+        for (const MeshFace &f : kept)
+            points += f.points.size();
+        check(points == 6, "... and the optimiser keeps them");
+        std::vector<MeshFace> dropped = flush;
+        OptimizeReport report2;
+        optimizeFaces(dropped, report2);
+        check(report2.removedVertices > 0, "(which, not told, it drops)");
+    }
+
     void testTwoPointFace()
     {
         const MeshFace line = face({{0, 0, 20}, {16, 0, 20}});
@@ -601,8 +664,8 @@ namespace
                     ++badPlanes;
             }
 
-            // CRACKS: the map as compiled has some of its own (and snapping
-            // makes a few more); merging must not add any.
+            // CRACKS: welded (weldTJunctions), the map has none of its own;
+            // merging must not add any.
             const int before = countCracks(pm.bySurface);
             const int after = countCracks(gm.bySurface);
             cracksBefore += before;
@@ -701,6 +764,9 @@ namespace
         }
         check(badPlanes == 0, "every plane is covered by the same area");
         check(wrong == 0, "the light at every original vertex is what it was");
+        // (Welded, none is left: a corner another model gave one side and
+        // not the side that meets it would be one.)
+        check(cracksBefore == 0, "no model's side runs past a vertex of its own, once welded");
         std::printf("test_mesh: %s: %d -> %d vertices, %d vertex colours re-derived, "
                     "cracks %d -> %d, planes off %d, light off %d\n",
                     name, plain.vertices, guarded.vertices, dropped, cracksBefore, cracksAfter,
@@ -930,6 +996,7 @@ int main()
     testRules();
     testNoProhibitedQuad();
     testTwoPointFace();
+    testWeldOtherModels();
     testFarApartTexture();
     testMaps();
     if (g_failures == 0)
