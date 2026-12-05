@@ -546,6 +546,7 @@ namespace hlds
             bool finer = false; ///< its finest and largest, for a DSi: staged beside the plain one (.dsi.hmd)
             double reach = 0;   ///< ModelNeed::reach: units; 0 if not asked, or it has no attachment
             bool lazy = false; ///< a weapon the map has not: in the common archive (kModelRefLazy)
+            int size = 0;      ///< the longest side of its box at rest (whole units)
         };
         std::vector<ModelOut> models;
         // The weapons the player cannot have by now in this map: named in it
@@ -828,6 +829,8 @@ namespace hlds
                 out.reach = mdlAttachmentReach(mdl);
             out.atlas = std::move(cooked.atlas);
             out.indexed = std::move(cooked.indexed);
+            for (int i = 0; i < 3; ++i)
+                out.size = std::max(out.size, cooked.header.maxs[i] - cooked.header.mins[i]);
             out.triangles = modelReport.triangles;
             out.fullTriangles = modelReport.sourceTriangles;
             out.far = modelReport.levels.empty() ? modelReport.triangles : modelReport.levels.back().triangles;
@@ -910,38 +913,62 @@ namespace hlds
         // As cooked at their full size, before any is made smaller: what fitSkins starts from.
         const std::vector<ModelOut> fullModels = models;
         const std::vector<int> fullSkinOf = skinOf;
-        // Too much between them for the map's own textures to have room: the
-        // largest skin is halved, again and again, until it is not.
+        // Too much between them for the map's own textures to have room: a
+        // skin is halved, again and again, until it is not. Which one: the
+        // one with the most texels for how big the model is -- a casing's or
+        // a rocket's skin goes long before a person's (it is a few pixels on
+        // the screen). The weapon in hand fills a corner of the screen: it
+        // counts as big as a person. A skin that cannot be made smaller (its
+        // textures would no longer fit its atlas: a model of many heads) is
+        // kept as it is, and the others go on being halved -- it is never
+        // left with no skin at all.
+        std::vector<std::string> skinsAtFloor;
         auto fitSkins = [&](int budget)
         {
             models = fullModels;
             skinOf = fullSkinOf;
+            skinsAtFloor.clear();
             modelTexels = residentTexels();
+            std::vector<bool> floor(models.size(), false);
+            constexpr std::int64_t kPersonSize = 72, kLeastSize = 8;
             while (modelTexels > budget)
             {
                 std::size_t largest = models.size();
-                int most = 64 * 64;
+                std::int64_t densest = 0;
                 const std::size_t held = largestHeld();
                 for (std::size_t m = 0; m < models.size(); ++m)
                 {
                     // (Making a weapon's smaller that is not the largest gives nothing back.)
-                    if (heldModel(m) && m != held)
+                    if (floor[m] || (heldModel(m) && m != held))
                         continue;
                     const int texels = models[m].atlas.width * models[m].atlas.height;
-                    if (texels > most)
+                    if (texels <= 64 * 64)
+                        continue;
+                    const std::int64_t size =
+                        heldModel(m) ? kPersonSize : std::max<std::int64_t>(models[m].size, kLeastSize);
+                    const std::int64_t density = static_cast<std::int64_t>(texels) * 4096 / (size * size);
+                    if (density > densest)
                     {
-                        most = texels;
+                        densest = density;
                         largest = m;
                     }
                 }
                 if (largest == models.size())
                     break; // nothing left to take from
+                const int most = models[largest].atlas.width * models[largest].atlas.height;
                 ModelOut smaller;
-                if (!cookOne(needs[needOf[largest]], most / 2, smaller, true) ||
-                    smaller.atlas.width * smaller.atlas.height >= most)
+                if (!cookOne(needs[needOf[largest]], most / 2, smaller, true))
                 {
                     skinOf[largest] = 0;
-                    break;
+                    floor[largest] = true;
+                    continue;
+                }
+                const int texels = smaller.atlas.width * smaller.atlas.height;
+                if (texels == 0 || texels >= most)
+                {
+                    floor[largest] = true;
+                    skinsAtFloor.push_back(needs[needOf[largest]].name);
+                    continue;
                 }
                 models[largest] = std::move(smaller);
                 modelTexels = residentTexels();
@@ -1112,6 +1139,12 @@ namespace hlds
             }
         }
         result.modelTexelKb = modelTexels / 1024;
+        // A skin kept larger than its share because its textures fit no
+        // smaller atlas: said, with what the skins came to.
+        for (const std::string &name : skinsAtFloor)
+            result.warnings.push_back("model '" + name + "': its skin cannot be made smaller (skins " +
+                                      std::to_string(modelTexels / 1024) + "K texels of " +
+                                      std::to_string(mapSkinTexels / 1024) + "K)");
         TexturePlan guestPlan;
         if (airMap)
         {

@@ -892,6 +892,58 @@ namespace
                      true);
         fs::remove_all(root);
     }
+
+    /// of1a1's models' skins come to more than their share: halved, the
+    /// casings' and the rockets' first, and none left without one -- the
+    /// allied grunts and the G-Man (two dozen textures each, which fit no
+    /// atlas under 128 by 128) came out with no skin at all.
+    void testSkinsKept()
+    {
+        const char *valve = std::getenv("HLDS_VALVE_DIR");
+        const fs::path gearbox = valve != nullptr && *valve != '\0' ? fs::path(valve) / ".." / "gearbox" : fs::path();
+        if (gearbox.empty() || !fs::exists(gearbox / "maps" / "of1a1.bsp"))
+        {
+            std::printf("test_pack: HLDS_VALVE_DIR not set or no gearbox beside it, of1a1's skins not checked\n");
+            return;
+        }
+        const fs::path root = fs::temp_directory_path() / "hlds_test_pack_skins";
+        fs::remove_all(root);
+        fs::create_directories(root / "card");
+        hlds::ConvertOptions options;
+        options.gameDir = gearbox;
+        options.baseDir = valve;
+        options.cardRoot = root / "card";
+        options.textures = false;
+        hlds::Converter converter(options);
+        std::string error;
+        hlds::MapResult result;
+        check(converter.cookMaps({"of1a1"}, nullptr, [&](const hlds::MapResult &r) { result = r; }, nullptr,
+                                 error) == 0,
+              "of1a1 cooks and packs");
+        std::map<std::string, int> skins;
+        std::error_code ec;
+        for (const auto &entry : fs::recursive_directory_iterator(root / "card-stage", ec))
+        {
+            const std::string name = entry.path().filename().string();
+            if (name.size() < 5 || name.compare(name.size() - 4, 4, ".hmd") != 0 ||
+                name.find(".dsi.") != std::string::npos)
+                continue;
+            std::vector<std::uint8_t> bytes;
+            std::string why;
+            if (!hlds::readFile(entry.path(), bytes, why) || bytes.size() < sizeof(hldata::ModelHeader))
+                continue;
+            hldata::ModelHeader header;
+            std::memcpy(&header, bytes.data(), sizeof(header));
+            skins[name.substr(0, name.size() - 4)] = header.atlasWidth * header.atlasHeight;
+        }
+        const auto skinOf = [&](const char *name) { return skins.count(name) != 0 ? skins[name] : -1; };
+        check(skinOf("hgrunt_opfor") > 0 && skinOf("gman") > 0 && skinOf("cleansuit_scientist") > 0,
+              "the grunts, the G-Man and the clean-suit scientist have their skins");
+        check(skinOf("shell") >= 0 && skinOf("shell") <= skinOf("hgrunt_opfor"),
+              "a casing's skin is no larger than a grunt's");
+        check(result.modelTexelKb <= hlds::kMapSkinTexels / 1024 + 64, "the skins keep near their share");
+        fs::remove_all(root);
+    }
 } // namespace
 
 int main()
@@ -903,6 +955,7 @@ int main()
     testRealMap();
     testPakTier();
     testCrowdedMap();
+    testSkinsKept();
     testPaletteColours();
     testTextureVariants();
     if (g_failures == 0)
