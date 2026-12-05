@@ -1,7 +1,7 @@
 #pragma once
 
 // The installer: a few pages, each with one thing to confirm. It finds
-// Half-Life and the card by itself, and the player only has to look.
+// the games and the card by itself, and the player only has to look.
 
 #include <QWizard>
 
@@ -25,8 +25,9 @@ public:
     {
         Welcome,
         Game,
-        Card,
         Console,
+        Choose,
+        Card,
         Ready,
         Installing,
         Finished,
@@ -44,14 +45,46 @@ public:
         device_ = device;
         deviceChosen_ = true;
     }
-    /// The maps to install, as Advanced has them.
-    QStringList chosenMaps() const;
+    /// How many maps are to be installed, of every game chosen.
+    int chosenMapCount() const;
+    /// About how much they come to on the card.
+    std::uint64_t neededSpace() const;
     /// (hlds-install-check) these maps alone; and its cache elsewhere.
     void limitMaps(const QStringList &maps) { limit_ = maps; }
+    /// (hlds-install-check) these games alone, by their folders' names
+    /// (valve, bshift, gearbox), whatever was chosen last.
+    void presetGames(const QStringList &games) { preset_ = games; }
     void setCacheFolder(const QString &folder) { cache_ = folder; }
     QString cacheFolder() const;
     void start();
+    /// The run going on stopped, without asking (the Cancel button asks).
+    void stopRun();
     bool succeeded() const { return succeeded_; }
+    /// What the Installing page's details say.
+    QString logText() const;
+
+    /// An installation that did not finish, as its cache says (install.ini,
+    /// written as it starts and removed once it has finished).
+    struct Unfinished
+    {
+        bool found = false;
+        QString version;  ///< the converter's that started it
+        QString valve, card, language, ptexconv, stage; ///< stage: convert, copy
+        hlds::install::Device device = hlds::install::kDefaultDevice;
+        bool textures = true, pakTier = false;
+        QStringList maps[hldata::kGameCount]; ///< each game's to install; empty: not one
+        int done = 0, total = 0; ///< maps converted, as their stamps say, of all
+        std::uint64_t cacheBytes = 0;
+    };
+    Unfinished unfinished() const;
+    /// The pages filled in as it was, then gone through up to Ready, or the
+    /// first that needs the player (a card not plugged in).
+    void carryOn(const Unfinished &was);
+    /// Asks about one, if there is: carry on, start over, or later.
+    void askAboutUnfinished();
+    /// What was converted gone (a disc image's copy kept: the game, not
+    /// what was made of it), and with it the note of an unfinished run.
+    void clearConverted();
 
 signals:
     void installDone(bool ok);
@@ -63,13 +96,22 @@ private:
     friend class GamePage;
     friend class CardPage;
     friend class ConsolePage;
+    friend class ChoosePage;
     friend class ReadyPage;
     friend class InstallingPage;
     friend class FinishedPage;
     void showStep(int id);
+    QString markerFile() const;
+    void writeMarker(const QString &stage) const;
 
-    QString game_, card_, ptexconv_, why_;
-    QStringList expansions_; ///< the expansions' folders ticked (ReadyPage)
+    QString game_, card_, ptexconv_, why_; ///< game_: the valve folder (an expansion needs it too)
+    /// Each game's folder (GameId's order; empty: not there), and its maps
+    /// to install (ChoosePage; empty: the game is not installed).
+    QString gameFolders_[hldata::kGameCount];
+    QStringList gameMaps_[hldata::kGameCount];
+    QStringList preset_;
+    int presetParts_ = -1;      ///< Half-Life's parts (bits of Part) to tick; -1: as chosen last
+    QString presetLanguage_;    ///< the language to pick once the game is (carryOn)
     QString language_; ///< a translation beside the game (french); empty: English
     QStringList limit_;
     QString cache_;

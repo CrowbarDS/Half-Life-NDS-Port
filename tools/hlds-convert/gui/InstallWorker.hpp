@@ -23,17 +23,20 @@ class InstallWorker : public QThread
 public:
     struct Job
     {
-        QString game;     ///< the valve folder
+        struct Game
+        {
+            QString folder;   ///< its folder: valve, bshift, gearbox
+            QStringList maps; ///< those to install
+        };
+        QList<Game> games; ///< those to install, Half-Life first if it is one
         QString card;     ///< the card's root
         QString cache;    ///< this computer's folder for the conversion
         QStringList roms; ///< each game's program, by its GameId (Detect.hpp's findRom); empty: none to copy
         QString ptexconv; ///< empty: look for it
-        QStringList maps; ///< those to install
         bool textures = true;
         bool pakTier = false; ///< ConvertOptions::pakTier
         int threads = 0;  ///< threads the conversion keeps busy (ConvertOptions::jobs); 0: all
         QString language; ///< a translation beside the game (french); empty: the game's own
-        QStringList expansions; ///< folders of the expansions to install too (bshift; gearbox, DSi only)
     };
 
     explicit InstallWorker(Job job, QObject *parent = nullptr) : QThread(parent), job_(std::move(job)) {}
@@ -46,7 +49,14 @@ public:
     /// kCookOne): a map that crashes the converter takes that program down,
     /// not the installer. Each of the installer's programs calls this first.
     static constexpr const char *kCookOne = "--cook-one";
+    /// How long a map's program is given to stop once told, before it is ended.
+    static constexpr int kStopWaitMs = 10000;
     static int cookOneMain(int argc, char *argv[]);
+
+    /// Of `maps` of the game at `folder`, how many a past run in `cache`
+    /// converted that this program would keep (their stamps).
+    static int mapsDone(const QString &cache, const QString &folder, const QStringList &maps, bool textures,
+                        const QString &language, bool pakTier);
 
 signals:
     void step(int step);                  ///< 0 checking, 1 converting, 2 copying, 3 done

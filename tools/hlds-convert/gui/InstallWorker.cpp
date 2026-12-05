@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -11,10 +12,16 @@
 #include <QTextStream>
 
 #include <algorithm>
+#include <chrono>
 #include <thread>
 
 #include <set>
-#ifndef Q_OS_WIN
+#ifdef Q_OS_WIN
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <cerrno>
 #include <unistd.h>
 #endif
 
@@ -65,6 +72,30 @@ namespace
         return {};
     }
 
+    /// Waits for 'q' on what this program reads, or for that to close; read
+    /// below the C library's stdin, whose lock a thread blocked in it would
+    /// hold as the program ends (Windows' exit takes every stream's).
+    void waitToBeStopped()
+    {
+        char c = 0;
+        for (;;)
+        {
+#ifdef Q_OS_WIN
+            DWORD got = 0;
+            if (!ReadFile(GetStdHandle(STD_INPUT_HANDLE), &c, 1, &got, nullptr) || got == 0)
+                return;
+#else
+            const ssize_t got = ::read(0, &c, 1);
+            if (got < 0 && errno == EINTR)
+                continue;
+            if (got <= 0)
+                return;
+#endif
+            if (c == 'q')
+                return;
+        }
+    }
+
     /// A line of a map's result file: no line breaks of its own.
     QString oneLine(const std::string &text)
     {
@@ -93,6 +124,17 @@ int InstallWorker::cookOneMain(int argc, char *argv[])
     options.jobs = a[9].toInt();
     hlds::MapResult result;
     result.name = a[6].toStdString();
+    // Stopped by the installer: a line on what it reads of this program, or
+    // that closed -- as it is when the installer itself has gone, so a map
+    // left converting does not go on alone. (static: the thread may outlive
+    // main's return, blocked in its read.)
+    static std::atomic<bool> stop{false};
+    std::thread([]
+                {
+                    waitToBeStopped();
+                    stop.store(true);
+                })
+        .detach();
     if (!a[10].isEmpty() && !hlds::chooseLanguage(options, a[10].toStdString()))
         result.error = "the " + a[10].toStdString() + " translation is no longer beside the game";
     else
@@ -100,7 +142,7 @@ int InstallWorker::cookOneMain(int argc, char *argv[])
         if (!a[11].isEmpty())
             options.ptexconv = toPath(a[11]);
         hlds::Converter converter(options);
-        result = converter.cookOneSafely(result.name);
+        result = converter.cookOneSafely(result.name, &stop);
     }
     QSaveFile file(a[2]);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
@@ -143,7 +185,26 @@ hlds::MapResult InstallWorker::cookApart(const QString &game, const QString &car
         result.error = "the converter could not be started for it: " + child.errorString().toStdString();
         return result;
     }
-    child.waitForFinished(-1);
+    // Stopped: it is told (what it reads closes), and it stops between two
+    // textures or two stages of the map; one that has not within a while is
+    // ended.
+    QElapsedTimer told;
+    while (!child.waitForFinished(250) && child.state() != QProcess::NotRunning)
+    {
+        if (!told.isValid() && stop_.load())
+        {
+            child.write("q\n");
+            child.waitForBytesWritten(1000);
+            child.closeWriteChannel();
+            told.start();
+        }
+        else if (told.isValid() && told.elapsed() > kStopWaitMs)
+        {
+            child.kill();
+            child.waitForFinished(5000);
+            break;
+        }
+    }
     QFile said(file);
     if (!said.open(QIODevice::ReadOnly | QIODevice::Text))
     {
@@ -189,6 +250,22 @@ hlds::MapResult InstallWorker::cookApart(const QString &game, const QString &car
 
 void InstallWorker::run()
 {
+    // What the programs of maps that were ended left in the system's
+    // temporary folder (Converter.cpp's hlds-convert-<process>-<map>): of
+    // half a day ago or more, none still in use.
+    {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const auto now = fs::file_time_type::clock::now();
+        const fs::path temp = fs::temp_directory_path(ec);
+        for (auto it = fs::directory_iterator(temp, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+        {
+            std::error_code one;
+            if (it->path().filename().string().rfind("hlds-convert-", 0) == 0 && it->is_directory(one) &&
+                now - fs::last_write_time(it->path(), one) > std::chrono::hours(12) && !one)
+                fs::remove_all(it->path(), one);
+        }
+    }
     QString why;
     emit step(1);
     if (!convert(why))
@@ -209,28 +286,46 @@ void InstallWorker::run()
 bool InstallWorker::convert(QString &why)
 {
     failed_ = 0;
-    if (!convertGame(job_.game, job_.maps, why))
-        return false;
-    // The expansions ticked: every map of each (but Opposing Force's
-    // matches, not played yet), into the folder of its own on the card.
-    for (const QString &expansion : job_.expansions)
+    // Each game chosen, into the folder of its own on the card. (An
+    // expansion takes what it lacks from the valve folder beside it, not
+    // from Half-Life converted: it needs none of that.)
+    for (const Job::Game &game : job_.games)
     {
-        hlds::ConvertOptions look;
-        look.gameDir = toPath(expansion);
-        QStringList all;
-        for (const std::string &map : hlds::Converter(look).listMaps())
-        {
-            if (hlds::install::expansionMap(map))
-                all << QString::fromStdString(map);
-        }
-        emit logLine(QStringLiteral("%1: %2 maps").arg(expansion).arg(all.size()));
-        if (!convertGame(expansion, all, why))
+        emit logLine(QStringLiteral("%1: %2 maps").arg(game.folder).arg(game.maps.size()));
+        if (!convertGame(game.folder, game.maps, why))
             return false;
     }
     // (The last conversion said which game the shared code asks after:
     // Half-Life's again, for what comes next.)
     hldata::activeGame = hldata::kGameHalfLife;
     return true;
+}
+
+namespace
+{
+    /// Where a game's stamps are kept in the cache (an expansion's in a
+    /// folder of its own).
+    QString stampsOf(const QString &cache, const QString &game)
+    {
+        const hldata::GameId id = hlds::gameOfFolder(toPath(game));
+        const QString own = QString::fromLatin1(hldata::gameInfo(id).cardDir);
+        return cache + QStringLiteral("/stamps") +
+               (own.isEmpty() ? QString() : QLatin1Char('/') + QString::fromLatin1(hldata::gameInfo(id).steamDir));
+    }
+}
+
+int InstallWorker::mapsDone(const QString &cache, const QString &folder, const QStringList &maps, bool textures,
+                            const QString &language, bool pakTier)
+{
+    const QString stamps = stampsOf(cache, folder);
+    int done = 0;
+    for (const QString &map : maps)
+    {
+        QFile stamp(stamps + QLatin1Char('/') + map);
+        done += stamp.open(QIODevice::ReadOnly) &&
+                QString::fromUtf8(stamp.readAll()) == stampOf(bspOf(folder, map), textures, language, pakTier);
+    }
+    return done;
 }
 
 bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QString &why)
@@ -241,8 +336,7 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
     // (An expansion's in a folder of its own, as on the card: HlGame.hpp.)
     const hldata::GameId id = hlds::gameOfFolder(toPath(game));
     const QString own = QString::fromLatin1(hldata::gameInfo(id).cardDir);
-    const QString stamps = job_.cache + QStringLiteral("/stamps") +
-                           (own.isEmpty() ? QString() : QLatin1Char('/') + QString::fromLatin1(hldata::gameInfo(id).steamDir));
+    const QString stamps = stampsOf(job_.cache, game);
     QDir().mkpath(cardCache);
     QDir().mkpath(stamps);
 
@@ -410,7 +504,11 @@ bool InstallWorker::copy(QString &why)
             hlds::install::putRom(made, roms.back(), iconWhy) == hlds::install::RomPut::Failed)
             emit logLine(QStringLiteral("%1 keeps its own icon: %2").arg(QFileInfo(rom).fileName(), QString::fromStdString(iconWhy)));
     }
-    const hlds::install::CopyPlan plan = hlds::install::planCopy(data, roms, toPath(job_.card));
+    // (Only the games chosen: what another has on the card stays as it is.)
+    unsigned games = 0;
+    for (const Job::Game &game : job_.games)
+        games |= 1u << hlds::gameOfFolder(toPath(game.folder));
+    const hlds::install::CopyPlan plan = hlds::install::planCopy(data, roms, toPath(job_.card), games);
     emit logLine(QStringLiteral("%1 files to copy, %2 already on the card").arg(plan.copy.size()).arg(plan.same));
     std::string error;
     const bool ok = hlds::install::runCopy(

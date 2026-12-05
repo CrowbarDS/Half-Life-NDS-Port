@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include <QApplication>
+#include <QTimer>
 
 #include "InstallWorker.hpp"
 #include "Installer.hpp"
@@ -33,5 +34,7 @@ int main(int argc, char *argv[])
 
     Installer window;
     window.show();
+    // (One left unfinished: carry on, start over, or later.)
+    QTimer::singleShot(0, &window, &Installer::askAboutUnfinished);
     return app.exec();
 }

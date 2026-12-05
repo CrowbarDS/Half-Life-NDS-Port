@@ -8,6 +8,7 @@
 #include <QCheckBox>
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
@@ -74,16 +75,39 @@ namespace
         label->setStyleSheet(colour != nullptr ? QStringLiteral("color: %1; font-weight: 600;").arg(QLatin1String(colour)) : QString());
     }
 
-    QString partsOf(const GameFolder &game)
+    /// A game's name, as a sentence has it.
+    QString gameTitle(int game)
     {
-        QStringList parts;
+        static const char *const kTitles[hldata::kGameCount] = {"Half-Life", "Blue Shift", "Opposing Force"};
+        return QLatin1String(game >= 0 && game < hldata::kGameCount ? kTitles[game] : kTitles[0]);
+    }
+
+    /// "a", "a and b", "a, b and c".
+    QString listed(const QStringList &items)
+    {
+        if (items.size() <= 1)
+            return items.join(QString());
+        return items.mid(0, items.size() - 1).join(QStringLiteral(", ")) + QStringLiteral(" and ") + items.back();
+    }
+
+    /// The games a folder has.
+    QStringList gamesOf(const GameFolder &game)
+    {
+        QStringList games;
         if (game.campaign)
-            parts << QStringLiteral("the full game");
-        if (game.hazardCourse)
-            parts << QStringLiteral("Hazard Course");
-        if (game.uplink)
-            parts << QStringLiteral("Uplink");
-        return QStringLiteral("%1 (%2 maps)").arg(parts.join(QStringLiteral(", "))).arg(game.maps);
+            games << gameTitle(hldata::kGameHalfLife);
+        else if (game.halfLife)
+        {
+            QStringList parts;
+            if (game.hazardCourse)
+                parts << QStringLiteral("Hazard Course");
+            if (game.uplink)
+                parts << QStringLiteral("Uplink");
+            games << QStringLiteral("Half-Life's %1").arg(listed(parts));
+        }
+        for (const std::filesystem::path &expansion : game.expansions)
+            games << gameTitle(hlds::gameOfFolder(expansion));
+        return games;
     }
 
     QStringList allMaps(const QString &game)
@@ -107,10 +131,12 @@ namespace
             setTitle(QStringLiteral("Half-Life on your DS"));
             auto *layout = new QVBoxLayout(this);
             layout->addWidget(wrapped(QStringLiteral(
-                "This puts Half-Life on your console's SD card, using your own copy of the game.")));
+                "This puts Half-Life, Blue Shift or Opposing Force on your console's SD card, using your own copy of "
+                "the games.")));
             layout->addSpacing(10);
             layout->addWidget(wrapped(QStringLiteral("<b>You will need:</b>")));
-            layout->addWidget(wrapped(QStringLiteral(u"\u2022 Half-Life: installed on this computer, or on a disc or in a disc image")));
+            layout->addWidget(wrapped(QStringLiteral(
+                u"\u2022 Half-Life, or one of its expansions: installed on this computer, or on a disc or in a disc image")));
             layout->addWidget(wrapped(QStringLiteral(u"\u2022 Your console's SD card, plugged in")));
             layout->addWidget(wrapped(QStringLiteral(u"\u2022 About 1 GB free on this computer, for a while")));
             layout->addSpacing(10);
@@ -126,7 +152,7 @@ class GamePage : public QWizardPage
 public:
     explicit GamePage(Installer *owner) : owner_(owner)
     {
-        setTitle(QStringLiteral("Your copy of Half-Life"));
+        setTitle(QStringLiteral("Your games"));
         auto *layout = new QVBoxLayout(this);
         status_ = wrapped();
         layout->addWidget(status_);
@@ -188,12 +214,12 @@ private:
         const QSignalBlocker quiet(list_);
         list_->clear();
         for (const GameFolder &game : found_)
-            list_->addItem(QStringLiteral("%1\n%2").arg(partsOf(game), whereOf(game)));
+            list_->addItem(QStringLiteral("%1\n%2").arg(gamesOf(game).join(QStringLiteral(", ")), whereOf(game)));
         list_->setVisible(!found_.empty());
         if (found_.empty())
         {
             owner_->game_.clear();
-            say(status_, QStringLiteral("Half-Life was not found on this computer."), kBad);
+            say(status_, QStringLiteral("Neither Half-Life nor its expansions were found on this computer."), kBad);
             emit completeChanged();
             return;
         }
@@ -208,9 +234,10 @@ private:
         const GameFolder &game = found_[static_cast<std::size_t>(row)];
         owner_->game_ = fromPath(game.valve);
         fillLanguages();
-        say(status_, game.campaign ? QStringLiteral("Found Half-Life.")
-                                   : QStringLiteral("Found part of Half-Life: only what is there can be installed."),
-            game.campaign ? kGood : kOrange);
+        const bool partial = game.halfLife && !game.campaign && game.expansions.empty();
+        say(status_, partial ? QStringLiteral("Found part of Half-Life: only what is there can be installed.")
+                             : QStringLiteral("Found %1.").arg(listed(gamesOf(game))),
+            partial ? kOrange : kGood);
         emit completeChanged();
     }
     void fillLanguages()
@@ -225,15 +252,18 @@ private:
                 name[0] = name[0].toUpper();
             language_->addItem(name, QString::fromStdString(found));
         }
-        language_->setCurrentIndex(0);
-        owner_->language_.clear();
+        // (Carrying on a run: its language, if it is still there.)
+        const int wanted = owner_->presetLanguage_.isEmpty() ? -1 : language_->findData(owner_->presetLanguage_);
+        owner_->presetLanguage_.clear();
+        language_->setCurrentIndex(std::max(0, wanted));
+        owner_->language_ = language_->currentData().toString();
         // (Only the game's own: nothing to choose.)
         languageLabel_->setVisible(language_->count() > 1);
         language_->setVisible(language_->count() > 1);
     }
     void browse()
     {
-        const QString folder = QFileDialog::getExistingDirectory(this, QStringLiteral("Where is Half-Life?"), QDir::homePath());
+        const QString folder = QFileDialog::getExistingDirectory(this, QStringLiteral("Where are your games?"), QDir::homePath());
         if (folder.isEmpty())
             return;
         const GameFolder game = checkGame(folder.toStdWString());
@@ -261,7 +291,7 @@ private:
         QSettings settings;
         const QString last = settings.value(QStringLiteral("gameImage")).toString();
         const QString file = QFileDialog::getOpenFileName(
-            this, QStringLiteral("Choose a disc image of Half-Life"),
+            this, QStringLiteral("Choose a disc image of Half-Life or an expansion"),
             last.isEmpty() ? QDir::homePath() : QFileInfo(last).absolutePath(),
             QStringLiteral("Disc images (*.iso *.ISO *.img *.IMG *.bin *.BIN);;All files (*)"));
         if (file.isEmpty())
@@ -347,9 +377,15 @@ public:
 
     void initializePage() override
     {
-        needed_ = spaceFor(static_cast<int>(owner_->chosenMaps().size()));
+        needed_ = owner_->neededSpace();
+        // (A folder chosen before -- by hand, or by a run carried on -- stays
+        // the one, a whole volume or not.)
         if (!owner_->card_.isEmpty())
+        {
             chosen_ = detect::volumeOf(owner_->card_);
+            chosen_.root = owner_->card_.toStdWString();
+            haveChosen_ = true;
+        }
         refresh();
         timer_->start();
     }
@@ -372,7 +408,7 @@ public:
     }
     bool isComplete() const override
     {
-        return !owner_->card_.isEmpty() && !chosen_.readOnly;
+        return !owner_->card_.isEmpty() && !chosen_.readOnly && QDir(owner_->card_).exists();
     }
 
 private:
@@ -405,6 +441,13 @@ private:
                 select = static_cast<int>(n);
         }
         list_->setVisible(!ranked_.empty());
+        // A folder chosen that is none of these: it, not the first of them.
+        if (select >= 0 && !was.isEmpty() && fromPath(ranked_[static_cast<std::size_t>(select)].root) != was && haveChosen_)
+        {
+            list_->clearSelection();
+            describe();
+            return;
+        }
         if (select >= 0)
         {
             list_->setCurrentRow(select);
@@ -535,6 +578,187 @@ private:
     QButtonGroup *group_ = nullptr;
 };
 
+/// What goes on the card: any of the games found, Half-Life's in its parts.
+/// A game left out is left as it is on the card (planCopy).
+class ChoosePage : public QWizardPage
+{
+public:
+    explicit ChoosePage(Installer *owner) : owner_(owner)
+    {
+        setTitle(QStringLiteral("What to install"));
+        setSubTitle(QStringLiteral("Each game has its own program and its own folder on the card. "
+                                   "A game left out here is left as it is on the card."));
+        auto *layout = new QVBoxLayout(this);
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            games_[g] = new QCheckBox;
+            QFont bold = games_[g]->font();
+            bold.setBold(true);
+            games_[g]->setFont(bold);
+            layout->addWidget(games_[g]);
+            connect(games_[g], &QCheckBox::toggled, this, &ChoosePage::update);
+            notes_[g] = wrapped();
+            notes_[g]->setContentsMargins(24, 0, 0, 0);
+            layout->addWidget(notes_[g]);
+            if (g == hldata::kGameHalfLife)
+            {
+                auto *inner = new QVBoxLayout;
+                inner->setContentsMargins(24, 0, 0, 0);
+                for (int part = 0; part < 4; ++part)
+                {
+                    parts_[part] = new QCheckBox;
+                    inner->addWidget(parts_[part]);
+                    connect(parts_[part], &QCheckBox::toggled, this, &ChoosePage::update);
+                }
+                layout->addLayout(inner);
+            }
+            layout->addSpacing(8);
+        }
+        layout->addStretch();
+        total_ = wrapped();
+        layout->addWidget(total_);
+    }
+
+    void initializePage() override
+    {
+        const GameFolder found = checkGame(owner_->game_.toStdWString());
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            folders_[g].clear();
+            maps_[g].clear();
+        }
+        if (found.halfLife)
+        {
+            folders_[hldata::kGameHalfLife] = owner_->game_;
+            maps_[hldata::kGameHalfLife] = limited(allMaps(owner_->game_));
+        }
+        for (const std::filesystem::path &folder : found.expansions)
+        {
+            const hldata::GameId g = hlds::gameOfFolder(folder);
+            if (g == hldata::kGameHalfLife || g >= hldata::kGameCount)
+                continue;
+            hlds::ConvertOptions look;
+            look.gameDir = folder;
+            QStringList maps;
+            for (const std::string &map : hlds::Converter(look).listMaps())
+            {
+                if (hlds::install::expansionMap(map))
+                    maps << QString::fromStdString(map);
+            }
+            hldata::activeGame = hldata::kGameHalfLife; // (as the look left it)
+            folders_[g] = fromPath(folder);
+            maps_[g] = limited(maps);
+        }
+
+        const QSettings settings;
+        int counts[4] = {};
+        for (const QString &map : maps_[hldata::kGameHalfLife])
+            ++counts[static_cast<int>(partOfMap(map.toStdString()))];
+        static const char *const kNames[4] = {"The full game", "Hazard Course", "Uplink", "Multiplayer maps"};
+        const int parts = owner_->presetParts_ >= 0 ? owner_->presetParts_ : settings.value(QStringLiteral("choice/parts"), 15).toInt();
+        for (int part = 0; part < 4; ++part)
+        {
+            parts_[part]->setText(QStringLiteral("%1 (about %2)").arg(QLatin1String(kNames[part]),
+                                                                      sizeText(spaceFor(counts[part]) - spaceFor(0))));
+            parts_[part]->setVisible(counts[part] > 0);
+            const QSignalBlocker quiet(parts_[part]);
+            parts_[part]->setChecked(counts[part] > 0 && (parts >> part & 1) != 0);
+        }
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
+            const bool there = !maps_[g].isEmpty();
+            const bool fits = !(info.dsiOnly && owner_->device_ == hlds::install::Device::Ds);
+            bool wanted = settings.value(QStringLiteral("choice/%1").arg(QLatin1String(info.steamDir)), true).toBool();
+            if (!owner_->preset_.isEmpty())
+                wanted = owner_->preset_.contains(QLatin1String(info.steamDir));
+            const QSignalBlocker quiet(games_[g]);
+            games_[g]->setText(there && g != hldata::kGameHalfLife
+                                   ? QStringLiteral("%1   (about %2)").arg(gameTitle(g), sizeText(spaceFor(static_cast<int>(maps_[g].size()))))
+                                   : gameTitle(g));
+            games_[g]->setEnabled(there && fits);
+            games_[g]->setChecked(there && fits && wanted);
+            const QString note = !there ? (g == hldata::kGameHalfLife ? QStringLiteral("Its maps are not in this folder.")
+                                                                      : QStringLiteral("Not found beside Half-Life."))
+                                 : !fits ? QStringLiteral("For a DSi or a 3DS: a DS has not the memory for it.")
+                                         : QString();
+            notes_[g]->setText(note);
+            notes_[g]->setStyleSheet(QStringLiteral("color: gray;"));
+            notes_[g]->setVisible(!note.isEmpty());
+        }
+        update();
+    }
+    bool validatePage() override
+    {
+        // The choice is remembered, for the next time.
+        QSettings settings;
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            if (games_[g]->isEnabled())
+                settings.setValue(QStringLiteral("choice/%1").arg(QLatin1String(hldata::gameInfo(static_cast<hldata::GameId>(g)).steamDir)),
+                                  games_[g]->isChecked());
+        }
+        if (games_[hldata::kGameHalfLife]->isEnabled())
+        {
+            int parts = settings.value(QStringLiteral("choice/parts"), 15).toInt();
+            for (int part = 0; part < 4; ++part)
+            {
+                if (parts_[part]->isVisible())
+                    parts = parts_[part]->isChecked() ? parts | (1 << part) : parts & ~(1 << part);
+            }
+            settings.setValue(QStringLiteral("choice/parts"), parts);
+        }
+        return true;
+    }
+    bool isComplete() const override { return owner_->chosenMapCount() > 0; }
+
+private:
+    void update()
+    {
+        const bool halfLife = games_[hldata::kGameHalfLife]->isEnabled() && games_[hldata::kGameHalfLife]->isChecked();
+        for (QCheckBox *part : parts_)
+            part->setEnabled(halfLife);
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            owner_->gameFolders_[g] = folders_[g];
+            owner_->gameMaps_[g].clear();
+            if (!games_[g]->isEnabled() || !games_[g]->isChecked())
+                continue;
+            for (const QString &map : maps_[g])
+            {
+                if (g != hldata::kGameHalfLife || parts_[static_cast<int>(partOfMap(map.toStdString()))]->isChecked())
+                    owner_->gameMaps_[g] << map;
+            }
+        }
+        if (owner_->chosenMapCount() == 0)
+            say(total_, QStringLiteral("Choose at least one game."), kOrange);
+        else
+            say(total_, QStringLiteral("About %1 on the card.").arg(sizeText(owner_->neededSpace())));
+        emit completeChanged();
+    }
+    /// (hlds-install-check) those of `maps` it is limited to.
+    QStringList limited(const QStringList &maps) const
+    {
+        if (owner_->limit_.isEmpty())
+            return maps;
+        QStringList out;
+        for (const QString &map : maps)
+        {
+            if (owner_->limit_.contains(map))
+                out << map;
+        }
+        return out;
+    }
+
+    Installer *owner_;
+    QCheckBox *games_[hldata::kGameCount] = {};
+    QLabel *notes_[hldata::kGameCount] = {};
+    QCheckBox *parts_[4] = {};
+    QLabel *total_ = nullptr;
+    QString folders_[hldata::kGameCount];
+    QStringList maps_[hldata::kGameCount];
+};
+
 class ReadyPage : public QWizardPage
 {
 public:
@@ -548,14 +772,6 @@ public:
         layout->addWidget(summary_);
         problem_ = wrapped();
         layout->addWidget(problem_);
-        // The expansions beside the game, if there are: each its own choice.
-        for (int g = 1; g < hldata::kGameCount; ++g)
-        {
-            expansions_[g] = new QCheckBox;
-            expansions_[g]->setVisible(false);
-            layout->addWidget(expansions_[g]);
-            connect(expansions_[g], &QCheckBox::toggled, this, &ReadyPage::update);
-        }
         // A DS's: a lighter cut of its heaviest maps for one with an
         // Expansion Pak in its GBA slot (ConvertOptions::pakTier). The
         // choice is remembered.
@@ -579,13 +795,6 @@ public:
         advanced_ = new QWidget;
         auto *inner = new QVBoxLayout(advanced_);
         inner->setContentsMargins(16, 0, 0, 0);
-        for (int part = 0; part < 4; ++part)
-        {
-            parts_[part] = new QCheckBox;
-            parts_[part]->setChecked(true);
-            inner->addWidget(parts_[part]);
-            connect(parts_[part], &QCheckBox::toggled, this, &ReadyPage::update);
-        }
         textures_ = new QCheckBox(QStringLiteral("Convert the textures (without them the world is plain colours)"));
         textures_->setChecked(true);
         inner->addWidget(textures_);
@@ -636,82 +845,19 @@ public:
 
     void initializePage() override
     {
-        maps_ = owner_->limit_.isEmpty() ? allMaps(owner_->game_) : owner_->limit_;
-        int counts[4] = {};
-        for (const QString &map : maps_)
-            ++counts[static_cast<int>(partOfMap(map.toStdString()))];
-        static const char *const kNames[4] = {"The full game", "Hazard Course", "Uplink", "Multiplayer maps"};
-        for (int part = 0; part < 4; ++part)
-        {
-            parts_[part]->setText(QStringLiteral("%1 (about %2)").arg(QLatin1String(kNames[part]),
-                                                                      sizeText(spaceFor(counts[part]) - spaceFor(0))));
-            parts_[part]->setVisible(counts[part] > 0);
-            parts_[part]->setChecked(counts[part] > 0);
-        }
         // (A DS's alone: a DSi or a 3DS has no GBA slot.)
         pak_->setVisible(owner_->device_ == hlds::install::Device::Ds);
         pak_->setChecked(QSettings().value(QStringLiteral("pakTier"), false).toBool());
-        // (Each expansion found beside the game: offered, ticked -- one a
-        // DSi's alone, Opposing Force, not ticked for a DS.)
-        for (int g = 1; g < hldata::kGameCount; ++g)
-        {
-            expansionFolder_[g].clear();
-            expansionMaps_[g] = 0;
-            expansions_[g]->setVisible(false);
-        }
-        for (const std::filesystem::path &folder : checkGame(owner_->game_.toStdWString()).expansions)
-        {
-            const hldata::GameId g = hlds::gameOfFolder(folder);
-            if (g == hldata::kGameHalfLife)
-                continue;
-            hlds::ConvertOptions look;
-            look.gameDir = folder;
-            int maps = 0;
-            for (const std::string &map : hlds::Converter(look).listMaps())
-                maps += hlds::install::expansionMap(map) ? 1 : 0;
-            hldata::activeGame = hldata::kGameHalfLife; // (as the look left it)
-            expansionFolder_[g] = fromPath(folder);
-            expansionMaps_[g] = maps;
-            const QString name = QString::fromLatin1(hldata::gameInfo(g).heading).toLower();
-            expansions_[g]->setText((hldata::gameInfo(g).dsiOnly ? QStringLiteral("Also %1, DSi only (about %2)")
-                                                                 : QStringLiteral("Also %1 (about %2)"))
-                                        .arg(name.left(1).toUpper() + name.mid(1).replace(QStringLiteral(" f"), QStringLiteral(" F"))
-                                                 .replace(QStringLiteral(" s"), QStringLiteral(" S")),
-                                             sizeText(spaceFor(maps))));
-            expansions_[g]->setVisible(true);
-            expansions_[g]->setChecked(!(hldata::gameInfo(g).dsiOnly && owner_->device_ == hlds::install::Device::Ds));
-        }
         update();
     }
-    bool isComplete() const override { return problem_->text().isEmpty() && !chosen().isEmpty(); }
-
-    QStringList chosen() const
-    {
-        QStringList out;
-        for (const QString &map : maps_)
-        {
-            if (parts_[static_cast<int>(partOfMap(map.toStdString()))]->isChecked())
-                out << map;
-        }
-        return out;
-    }
+    bool isComplete() const override { return problem_->text().isEmpty(); }
 
 private:
     void update()
     {
         owner_->textures_ = textures_->isChecked();
         owner_->pakTier_ = pak_->isVisible() && pak_->isChecked();
-        std::uint64_t needed = spaceFor(static_cast<int>(chosen().size()));
-        owner_->expansions_.clear();
-        for (int g = 1; g < hldata::kGameCount; ++g)
-        {
-            if (expansions_[g] != nullptr && expansions_[g]->isVisible() && expansions_[g]->isChecked() &&
-                !expansionFolder_[g].isEmpty())
-            {
-                owner_->expansions_ << expansionFolder_[g];
-                needed += spaceFor(expansionMaps_[g]);
-            }
-        }
+        const std::uint64_t needed = owner_->neededSpace();
         const Volume card = detect::volumeOf(owner_->card_);
         // What is on the card of ours is replaced, not added to.
         std::uint64_t ours = 0;
@@ -722,20 +868,31 @@ private:
             if (it->is_regular_file(ec))
                 ours += it->file_size(ec);
         }
-        const QString rom = detect::findRom(hldata::kGameHalfLife, owner_->device_);
+        // The games, and their programs this converter has for the console.
+        QStringList games, missing;
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            if (owner_->gameMaps_[g].isEmpty())
+                continue;
+            games << QStringLiteral("%1 (%2 maps)").arg(gameTitle(g)).arg(owner_->gameMaps_[g].size());
+            if (detect::findRom(g, owner_->device_).isEmpty())
+                missing << QStringLiteral("<b>%1</b>").arg(QLatin1String(hlds::install::kRomNames[g]));
+        }
         summary_->setText(QStringLiteral(
             "<table cellspacing=6>"
+            "<tr><td><b>Games</b></td><td>%7</td></tr>"
             "<tr><td><b>From</b></td><td>%1</td></tr>"
             "<tr><td><b>To</b></td><td>%2</td></tr>"
             "<tr><td><b>For</b></td><td>%6</td></tr>"
             "<tr><td><b>On the card</b></td><td>about %3 (%4 free)</td></tr>"
-            "<tr><td><b>Time</b></td><td>around half an hour; less if some was done before</td></tr>"
+            "<tr><td><b>Time</b></td><td>around half an hour a game; less if some was done before</td></tr>"
             "</table><p>Your saved games and settings on the card are kept.</p>%5")
             .arg(owner_->game_.toHtmlEscaped(), owner_->card_.toHtmlEscaped(), sizeText(needed), sizeText(card.free),
-                 rom.isEmpty() ? QStringLiteral("<p>The console's program, half-life-nds-port.nds, was not found beside this "
-                                                "application: you will have to copy it to the card yourself.</p>")
-                               : QString(),
-                 QString::fromLatin1(hlds::install::deviceTitle(owner_->device_))));
+                 missing.isEmpty() ? QString()
+                                   : QStringLiteral("<p>The console's program, %1, was not found beside this "
+                                                    "application: you will have to copy it to the card yourself.</p>")
+                                         .arg(listed(missing)),
+                 QString::fromLatin1(hlds::install::deviceTitle(owner_->device_)), listed(games).toHtmlEscaped()));
 
         const QString cache = owner_->cacheFolder();
         QDir().mkpath(cache);
@@ -750,7 +907,7 @@ private:
         encoder_->setText(owner_->ptexconv_.isEmpty() ? (encoderFound ? QStringLiteral("Texture converter found.") : QStringLiteral("Texture converter not found."))
                                                       : owner_->ptexconv_);
         QString problem;
-        if (chosen().isEmpty())
+        if (owner_->chosenMapCount() == 0)
             problem = QStringLiteral("Nothing is chosen to install.");
         else if (card.free + ours < needed)
             problem = QStringLiteral("The card is too small: about %1 is needed, and it has %2 free.").arg(sizeText(needed), sizeText(card.free + ours));
@@ -763,13 +920,8 @@ private:
     }
 
     Installer *owner_;
-    QStringList maps_;
     QLabel *summary_ = nullptr, *problem_ = nullptr, *encoder_ = nullptr;
     QWidget *advanced_ = nullptr;
-    QCheckBox *parts_[4] = {};
-    QCheckBox *expansions_[hldata::kGameCount] = {};
-    QString expansionFolder_[hldata::kGameCount];
-    int expansionMaps_[hldata::kGameCount] = {};
     QCheckBox *textures_ = nullptr;
     QCheckBox *pak_ = nullptr;
     QSpinBox *threads_ = nullptr;
@@ -857,6 +1009,7 @@ public:
         now_->setText(now);
     }
     void addLog(const QString &line) { log_->appendPlainText(line); }
+    QString logText() const { return log_->toPlainText(); }
     void setFinished()
     {
         finished_ = true;
@@ -890,6 +1043,17 @@ public:
         layout->addWidget(ejected_);
         free_ = new QPushButton(QStringLiteral("Free up this computer's disk space"));
         layout->addWidget(free_, 0, Qt::AlignLeft);
+        // (Not finished: what was converted for it, kept to carry on from.)
+        clear_ = new QPushButton(QStringLiteral("Delete the converted files"));
+        layout->addWidget(clear_, 0, Qt::AlignLeft);
+        cleared_ = wrapped();
+        layout->addWidget(cleared_);
+        connect(clear_, &QPushButton::clicked, this, [this]()
+                {
+                    owner_->clearConverted();
+                    clear_->setEnabled(false);
+                    say(cleared_, QStringLiteral("Deleted. The next run starts from the beginning."));
+                });
         connect(eject_, &QPushButton::clicked, this, [this]()
                 {
                     say(ejected_, detect::eject(owner_->card_) ? QStringLiteral("You can take the card out now.")
@@ -905,23 +1069,39 @@ public:
     void initializePage() override
     {
         setFinalPage(true);
-        const QString rom = detect::findRom(hldata::kGameHalfLife, owner_->device_);
+        QStringList titles, start, missing;
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            if (owner_->gameMaps_[g].isEmpty())
+                continue;
+            titles << gameTitle(g);
+            const QString rom = QStringLiteral("<b>%1</b>").arg(QLatin1String(hlds::install::kRomNames[g]));
+            (detect::findRom(g, owner_->device_).isEmpty() ? missing : start) << rom;
+        }
         if (owner_->succeeded_)
         {
-            setTitle(QStringLiteral("Half-Life is on your card"));
+            setTitle(QStringLiteral("%1 %2 on your card").arg(listed(titles), titles.size() > 1 ? QStringLiteral("are") : QStringLiteral("is")));
             QString text;
             if (owner_->failed_ > 0)
                 text += QStringLiteral("<p style='color:%1'><b>%2 maps could not be converted</b>, and are left out. Show details on the last page says which.</p>")
                             .arg(QLatin1String(kOrange)).arg(owner_->failed_);
             text += QStringLiteral("<p><b>What to do now:</b></p><ol><li>Eject the card, and put it in your console.</li>");
-            text += rom.isEmpty() ? QStringLiteral("<li>Copy <b>half-life-nds-port.nds</b> to the root of the card; it was not found here.</li><li>Start it from your console's menu.</li>")
-                                  : owner_->expansions_.isEmpty()
-                                        ? QStringLiteral("<li>Start <b>half-life-nds-port.nds</b> from your console's menu.</li>")
-                                        : QStringLiteral("<li>Start <b>half-life-nds-port.nds</b> from your console's menu. "
-                                                         "Each game has its own: <b>blue-shift-nds-port.nds</b>, "
-                                                         "<b>opposing-force-nds-port.nds</b>.</li>");
+            if (!missing.isEmpty())
+                text += QStringLiteral("<li>Copy %1 to the root of the card; %2 not found here.</li>")
+                            .arg(listed(missing), missing.size() > 1 ? QStringLiteral("they were") : QStringLiteral("it was"));
+            start << missing;
+            text += start.size() > 1 ? QStringLiteral("<li>Start a game from your console's menu: each has its own "
+                                                      "program, %1.</li>").arg(listed(start))
+                                     : QStringLiteral("<li>Start %1 from your console's menu.</li>").arg(listed(start));
             text += QStringLiteral("</ol>");
             words_->setText(text);
+        }
+        else if (owner_->stopping_)
+        {
+            setTitle(QStringLiteral("Stopped"));
+            words_->setText(QStringLiteral("<p>The installation was stopped before it finished.</p>"
+                                           "<p>What was converted is kept on this computer: run this again to carry on "
+                                           "from there, or delete it below. Your card still works as it did.</p>"));
         }
         else
         {
@@ -931,12 +1111,13 @@ public:
         }
         eject_->setVisible(owner_->succeeded_);
         free_->setVisible(owner_->succeeded_);
+        clear_->setVisible(!owner_->succeeded_);
     }
 
 private:
     Installer *owner_;
-    QLabel *words_ = nullptr, *ejected_ = nullptr;
-    QPushButton *eject_ = nullptr, *free_ = nullptr;
+    QLabel *words_ = nullptr, *ejected_ = nullptr, *cleared_ = nullptr;
+    QPushButton *eject_ = nullptr, *free_ = nullptr, *clear_ = nullptr;
 };
 
 Installer::Installer(QWidget *parent) : QWizard(parent)
@@ -948,8 +1129,9 @@ Installer::Installer(QWidget *parent) : QWizard(parent)
     resize(720, 500);
     setPage(Welcome, new WelcomePage);
     setPage(Game, new GamePage(this));
-    setPage(Card, new CardPage(this));
     setPage(Console, new ConsolePage(this));
+    setPage(Choose, new ChoosePage(this));
+    setPage(Card, new CardPage(this));
     setPage(Ready, new ReadyPage(this));
     setPage(Installing, new InstallingPage(this));
     setPage(Finished, new FinishedPage(this));
@@ -966,7 +1148,7 @@ Installer::Installer(QWidget *parent) : QWizard(parent)
     title->setStyleSheet(QStringLiteral("color: %1; font-size: 16pt; font-weight: 700;").arg(QLatin1String(kOrange)));
     column->addWidget(title);
     column->addSpacing(10);
-    for (const char *word : {"Welcome", "Half-Life", "SD card", "Console", "Ready", "Installing", "Finished"})
+    for (const char *word : {"Welcome", "Your games", "Console", "What to install", "SD card", "Ready", "Installing", "Finished"})
     {
         auto *label = new QLabel(QLatin1String(word));
         steps_.push_back(label);
@@ -997,15 +1179,24 @@ QString Installer::cacheFolder() const
     return cache_.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/install") : cache_;
 }
 
-QStringList Installer::chosenMaps() const
+int Installer::chosenMapCount() const
 {
-    if (const auto *ready = static_cast<const ReadyPage *>(page(Ready)))
+    int count = 0;
+    for (const QStringList &maps : gameMaps_)
+        count += static_cast<int>(maps.size());
+    return count;
+}
+
+std::uint64_t Installer::neededSpace() const
+{
+    // (Each game has its own shared archive: spaceFor counts it.)
+    std::uint64_t needed = 0;
+    for (const QStringList &maps : gameMaps_)
     {
-        const QStringList maps = ready->chosen();
         if (!maps.isEmpty())
-            return maps;
+            needed += spaceFor(static_cast<int>(maps.size()));
     }
-    return limit_.isEmpty() ? allMaps(game_) : limit_;
+    return needed;
 }
 
 void Installer::start()
@@ -1015,7 +1206,11 @@ void Installer::start()
     QSettings().setValue(QStringLiteral("game"), game_);
     auto *page = static_cast<InstallingPage *>(this->page(Installing));
     InstallWorker::Job job;
-    job.game = game_;
+    for (int g = 0; g < hldata::kGameCount; ++g)
+    {
+        if (!gameMaps_[g].isEmpty())
+            job.games.push_back({gameFolders_[g], gameMaps_[g]});
+    }
     job.card = card_;
     job.cache = cacheFolder();
     // (Every game's program there is: the copy takes an expansion's only
@@ -1023,14 +1218,20 @@ void Installer::start()
     for (int g = 0; g < hldata::kGameCount; ++g)
         job.roms << detect::findRom(g, device_);
     job.ptexconv = ptexconv_;
-    job.maps = chosenMaps();
     job.textures = textures_;
     job.pakTier = pakTier_;
     job.threads = threads_;
     job.language = language_;
-    job.expansions = expansions_;
+    // A note of what this run is, for the next to offer to carry on if it
+    // does not finish (unfinished()).
+    writeMarker(QStringLiteral("convert"));
     worker_ = new InstallWorker(std::move(job), this);
-    connect(worker_, &InstallWorker::step, this, [page](int step) { page->showLines(step - 1); });
+    connect(worker_, &InstallWorker::step, this, [this, page](int step)
+            {
+                page->showLines(step - 1);
+                if (step == 2)
+                    writeMarker(QStringLiteral("copy"));
+            });
     connect(worker_, &InstallWorker::progress, this, [page](int permille, const QString &now) { page->setProgress(permille, now); });
     connect(worker_, &InstallWorker::logLine, this, [page](const QString &line) { page->addLog(line); });
     connect(worker_, &InstallWorker::finishedRun, this, [this, page](bool ok, const QString &why)
@@ -1039,12 +1240,10 @@ void Installer::start()
                 why_ = why;
                 failed_ = worker_->failedMaps();
                 worker_->wait();
+                if (ok)
+                    QFile::remove(markerFile());
                 page->setFinished();
-                if (stopping_)
-                {
-                    QWizard::reject();
-                    return;
-                }
+                button(QWizard::CancelButton)->setEnabled(true);
                 emit installDone(ok);
                 next();
             });
@@ -1062,11 +1261,168 @@ void Installer::reject()
                                                   QStringLiteral("What is done so far is kept, and running this again carries on from there."));
         if (answer != QMessageBox::Yes)
             return;
-        stopping_ = true;
-        worker_->stop();
-        static_cast<InstallingPage *>(page(Installing))->setProgress(-1, QStringLiteral("Stopping, once the maps being converted are done..."));
-        button(QWizard::CancelButton)->setEnabled(false);
+        stopRun();
         return;
     }
     QWizard::reject();
+}
+
+void Installer::stopRun()
+{
+    if (worker_ == nullptr || !worker_->isRunning() || stopping_)
+        return;
+    stopping_ = true;
+    worker_->stop();
+    static_cast<InstallingPage *>(page(Installing))->setProgress(-1, QStringLiteral("Stopping..."));
+    button(QWizard::CancelButton)->setEnabled(false);
+}
+
+QString Installer::logText() const
+{
+    return static_cast<const InstallingPage *>(page(Installing))->logText();
+}
+
+QString Installer::markerFile() const
+{
+    return cacheFolder() + QStringLiteral("/install.ini");
+}
+
+void Installer::writeMarker(const QString &stage) const
+{
+    QDir().mkpath(cacheFolder());
+    QSettings note(markerFile(), QSettings::IniFormat);
+    note.clear();
+    note.setValue(QStringLiteral("version"), QString::fromLatin1(hlds::kConverterVersion));
+    note.setValue(QStringLiteral("started"), QDateTime::currentDateTime().toString(Qt::ISODate));
+    note.setValue(QStringLiteral("stage"), stage);
+    note.setValue(QStringLiteral("valve"), game_);
+    note.setValue(QStringLiteral("card"), card_);
+    note.setValue(QStringLiteral("device"), QString::fromLatin1(hlds::install::deviceName(device_)));
+    note.setValue(QStringLiteral("textures"), textures_);
+    note.setValue(QStringLiteral("pakTier"), pakTier_);
+    note.setValue(QStringLiteral("language"), language_);
+    note.setValue(QStringLiteral("ptexconv"), ptexconv_);
+    for (int g = 0; g < hldata::kGameCount; ++g)
+    {
+        const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
+        note.setValue(QStringLiteral("folders/%1").arg(QLatin1String(info.steamDir)), gameFolders_[g]);
+        note.setValue(QStringLiteral("maps/%1").arg(QLatin1String(info.steamDir)), gameMaps_[g]);
+    }
+    note.sync();
+}
+
+Installer::Unfinished Installer::unfinished() const
+{
+    Unfinished was;
+    if (!QFileInfo::exists(markerFile()))
+        return was;
+    const QSettings note(markerFile(), QSettings::IniFormat);
+    was.found = true;
+    was.version = note.value(QStringLiteral("version")).toString();
+    was.stage = note.value(QStringLiteral("stage")).toString();
+    was.valve = note.value(QStringLiteral("valve")).toString();
+    was.card = note.value(QStringLiteral("card")).toString();
+    hlds::install::deviceFromName(note.value(QStringLiteral("device")).toString().toStdString(), was.device);
+    was.textures = note.value(QStringLiteral("textures"), true).toBool();
+    was.pakTier = note.value(QStringLiteral("pakTier"), false).toBool();
+    was.language = note.value(QStringLiteral("language")).toString();
+    was.ptexconv = note.value(QStringLiteral("ptexconv")).toString();
+    for (int g = 0; g < hldata::kGameCount; ++g)
+    {
+        const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
+        was.maps[g] = note.value(QStringLiteral("maps/%1").arg(QLatin1String(info.steamDir))).toStringList();
+        const QString folder = note.value(QStringLiteral("folders/%1").arg(QLatin1String(info.steamDir))).toString();
+        was.total += static_cast<int>(was.maps[g].size());
+        if (!was.maps[g].isEmpty() && !folder.isEmpty())
+            was.done += InstallWorker::mapsDone(cacheFolder(), folder, was.maps[g], was.textures, was.language, was.pakTier);
+    }
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(cacheFolder().toStdWString(), ec);
+         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+    {
+        std::error_code one;
+        if (it->is_regular_file(one))
+            was.cacheBytes += it->file_size(one);
+    }
+    return was;
+}
+
+void Installer::carryOn(const Unfinished &was)
+{
+    game_ = was.valve;
+    card_ = was.card;
+    setDevice(was.device);
+    textures_ = was.textures;
+    pakTier_ = was.pakTier;
+    QSettings().setValue(QStringLiteral("pakTier"), was.pakTier);
+    presetLanguage_ = was.language;
+    ptexconv_ = was.ptexconv;
+    preset_.clear();
+    presetParts_ = 0;
+    for (int g = 0; g < hldata::kGameCount; ++g)
+    {
+        if (was.maps[g].isEmpty())
+            continue;
+        preset_ << QLatin1String(hldata::gameInfo(static_cast<hldata::GameId>(g)).steamDir);
+        if (g == hldata::kGameHalfLife)
+        {
+            for (const QString &map : was.maps[g])
+                presetParts_ |= 1 << static_cast<int>(partOfMap(map.toStdString()));
+        }
+    }
+    // Each page as it was, up to Ready, unless one needs the player.
+    if (currentId() == -1)
+        restart();
+    while (currentId() < Ready && currentPage() != nullptr && currentPage()->isComplete())
+    {
+        const int at = currentId();
+        next();
+        if (currentId() == at)
+            break;
+    }
+}
+
+void Installer::askAboutUnfinished()
+{
+    const Unfinished was = unfinished();
+    if (!was.found)
+        return;
+    QStringList games;
+    for (int g = 0; g < hldata::kGameCount; ++g)
+    {
+        if (!was.maps[g].isEmpty())
+            games << gameTitle(g);
+    }
+    QString text = QStringLiteral("<p>An installation was stopped before it finished.</p><table cellspacing=4>"
+                                  "<tr><td><b>Games</b></td><td>%1</td></tr>"
+                                  "<tr><td><b>To</b></td><td>%2</td></tr>"
+                                  "<tr><td><b>Done</b></td><td>%3 of %4 maps converted</td></tr>"
+                                  "<tr><td><b>On this computer</b></td><td>%5</td></tr></table>")
+                       .arg(listed(games).toHtmlEscaped(), was.card.toHtmlEscaped())
+                       .arg(was.done)
+                       .arg(was.total)
+                       .arg(sizeText(was.cacheBytes));
+    if (was.stage == QLatin1String("copy"))
+        text += QStringLiteral("<p>It had begun copying to the card: the card may lack some maps until you carry on.</p>");
+    if (was.version != QLatin1String(hlds::kConverterVersion))
+        text += QStringLiteral("<p>It was started by another version of this installer: this one converts every map "
+                               "again.</p>");
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Carry on where you stopped?"), text, QMessageBox::NoButton, this);
+    QPushButton *carry = box.addButton(QStringLiteral("Carry on"), QMessageBox::AcceptRole);
+    QPushButton *over = box.addButton(QStringLiteral("Start over"), QMessageBox::DestructiveRole);
+    box.addButton(QStringLiteral("Decide later"), QMessageBox::RejectRole);
+    box.setDefaultButton(carry);
+    box.exec();
+    if (box.clickedButton() == carry)
+        carryOn(was);
+    else if (box.clickedButton() == over)
+        clearConverted();
+}
+
+void Installer::clearConverted()
+{
+    const QString cache = cacheFolder();
+    for (const char *folder : {"card", "stage", "stamps", "results"})
+        QDir(cache + QLatin1Char('/') + QLatin1String(folder)).removeRecursively();
+    QFile::remove(markerFile());
 }

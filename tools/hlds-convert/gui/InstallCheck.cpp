@@ -1,11 +1,19 @@
 // hlds-install-check: the installer's own pages, driven with no display, for a
 // test: each page's picture taken, and a real installation of the maps named.
 //
-//   QT_QPA_PLATFORM=offscreen hlds-install-check <shots> <card> <cache> [map,map,...]
+//   QT_QPA_PLATFORM=offscreen hlds-install-check <shots> <card> <cache> [map,map,... [game,game,...]]
+//
+// The games by their folders' names (valve, bshift, gearbox); without, those
+// chosen last.
+//
+// HLDS_CHECK_UNFINISHED=carry|over: an unfinished run in the cache carried
+// on (the pages as it had them) or cleared, as its dialog would.
+// HLDS_CHECK_STOP_AFTER=<seconds>: the run stopped that long after it starts.
 
 #include <QApplication>
 #include <QDir>
 #include <QPixmap>
+#include <QTime>
 #include <QTimer>
 #include <QTextStream>
 
@@ -34,7 +42,41 @@ int main(int argc, char *argv[])
     wizard.setCacheFolder(QString::fromLocal8Bit(argv[3]));
     if (argc > 4)
         wizard.limitMaps(QString::fromLocal8Bit(argv[4]).split(QLatin1Char(',')));
+    if (argc > 5)
+        wizard.presetGames(QString::fromLocal8Bit(argv[5]).split(QLatin1Char(',')));
     wizard.show();
+    const QByteArray unfinished = qgetenv("HLDS_CHECK_UNFINISHED");
+    if (!unfinished.isEmpty())
+    {
+        const Installer::Unfinished was = wizard.unfinished();
+        out << "unfinished: " << (was.found ? 1 : 0) << ", " << was.done << " of " << was.total << " maps done, stage "
+            << was.stage << Qt::endl;
+        if (was.found && unfinished == "carry")
+        {
+            wizard.carryOn(was);
+            QApplication::processEvents();
+            wizard.grab().save(QStringLiteral("%1/0-carried-on.png").arg(shots));
+            out << "carried on to page " << wizard.currentId() << " (Ready is " << Installer::Ready << "), maps "
+                << wizard.chosenMapCount() << ", card " << wizard.cardFolder() << Qt::endl;
+            // (Never onto another card than the run's: a test must not write
+            // to a card that happens to be plugged in.)
+            if (wizard.currentId() != Installer::Ready || wizard.cardFolder() != was.card)
+                return 1;
+            QObject::connect(&wizard, &Installer::installDone, &app, [&](bool ok)
+                             {
+                                 out << "done: " << ok << Qt::endl << wizard.logText() << Qt::endl;
+                                 QApplication::exit(wizard.succeeded() ? 0 : 1);
+                             });
+            wizard.next();
+            return app.exec();
+        }
+        if (was.found && unfinished == "over")
+        {
+            wizard.clearConverted();
+            out << "cleared: " << (wizard.unfinished().found ? 0 : 1) << Qt::endl;
+        }
+        return 0;
+    }
     const auto shot = [&](const char *name)
     {
         QApplication::processEvents();
@@ -45,26 +87,42 @@ int main(int argc, char *argv[])
     shot("2-game");
     out << "game: " << wizard.gameFolder() << Qt::endl;
     wizard.next();
-    shot("3-card-as-found");
+    wizard.setDevice(hlds::install::Device::Emulator);
+    shot("3-console");
+    wizard.next();
+    shot("4-choose");
+    out << "maps chosen: " << wizard.chosenMapCount() << Qt::endl;
+    wizard.next();
+    shot("5-card-as-found");
     out << "card found: " << wizard.cardFolder() << Qt::endl;
     wizard.setCardFolder(card);
     wizard.next();
-    shot("4-console");
-    wizard.setDevice(hlds::install::Device::Emulator);
-    wizard.next();
-    shot("5-ready");
+    shot("6-ready");
     QObject::connect(&wizard, &Installer::installDone, &app, [&](bool ok)
                      {
-                         out << "done: " << ok << Qt::endl;
+                         out << "done: " << ok << " at " << QTime::currentTime().toString(Qt::ISODateWithMs) << Qt::endl
+                             << wizard.logText() << Qt::endl;
                          QTimer::singleShot(200, &app, [&]()
                                             {
-                                                shot("7-finished");
+                                                shot("8-finished");
                                                 QApplication::exit(wizard.succeeded() ? 0 : 1);
                                             });
                      });
     if (argc <= 4)
         return 0; // (the pages alone)
+    if (wizard.cardFolder() != card)
+    {
+        out << "the card is not the one given: " << wizard.cardFolder() << Qt::endl;
+        return 1;
+    }
     wizard.next();
-    QTimer::singleShot(4000, &app, [&]() { shot("6-installing"); });
+    QTimer::singleShot(4000, &app, [&]() { shot("7-installing"); });
+    const int stopAfter = qEnvironmentVariableIntValue("HLDS_CHECK_STOP_AFTER");
+    if (stopAfter > 0)
+        QTimer::singleShot(stopAfter * 1000, &app, [&]()
+                           {
+                               out << "stopping at " << QTime::currentTime().toString(Qt::ISODateWithMs) << Qt::endl;
+                               wizard.stopRun();
+                           });
     return app.exec();
 }

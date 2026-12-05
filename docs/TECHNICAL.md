@@ -2967,6 +2967,34 @@ a card has one there already from before; the installer's window keeps its
 own in its cache folder): a texture or a sound shared by fifty maps is made
 once there and found again by the next run.
 
+**The installer** (`tools/hlds-convert/gui/`) asks which games to install
+after the console: Half-Life in its four parts, Blue Shift, Opposing Force
+(not for a DS), in any mix. An expansion needs Half-Life's `valve` folder
+beside it, for what it has not got of its own, but not Half-Life converted:
+a `valve` folder without Half-Life's maps will do. Each game is converted
+into the cache's card folder, then copied (`planCopy`, `install/`) game by
+game: only the games chosen are copied, and only their files no longer
+wanted are removed, after the new manifests are in place (before, only
+when the card would not have the room otherwise), so a copy stopped part
+way leaves each old manifest with every map it lists.
+
+Each map is converted by the installer's program started again for it
+(`--cook-one`), so a map that brings the converter down takes nothing else
+with it. **Stop** tells each of those programs, by closing what it reads
+(as also happens when the installer itself is gone, so none is left
+converting alone); a map stops between two of its textures or two stages
+of its cook, and its files are whole files or none (`writeFileAtomic`). One
+that has not stopped ten seconds later is ended. The run ends on a page that
+says it stopped, with a button to delete what was converted.
+
+A run in progress is noted in the cache (`install.ini`: the games, their
+maps, the card, the console, the options), and the note goes once the run
+has finished. Started with one there, the installer says what it was, how
+far it got (the maps whose stamps this program would keep) and how much it
+holds on the computer, and offers to carry on (its pages filled in, up to
+Ready), to start over (the converted files deleted, a disc image's copy
+kept), or to decide later.
+
 `build/convert/hlds-testmap <folder>` writes a small synthetic map -- one room
 with a door, a button, a lift and one brush of each drawing class -- that can
 be cooked and booted in seconds and contains no game data. It is the quickest
