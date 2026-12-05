@@ -761,6 +761,36 @@ namespace
     /// no achievement's journey, nothing stored to come back to, no save.
     bool consoleJump = false;
 
+#ifdef HLDS_DEV
+    /// (HLDS_DEV) debug_start.txt's twelfth number: so many KB of the heap
+    /// held from the end of a map's load, as play takes them (lazy models,
+    /// late sounds, speech), and let go with the map. A death tried on a
+    /// heap as full as play leaves it, without playing. 0: let go.
+    void devSqueeze(int kb)
+    {
+        static void *held[64];
+        static int count = 0;
+        while (count > 0)
+            std::free(held[--count]);
+        if (kb <= 0)
+            return;
+        // (In 8 KB pieces, as play's are: not past what is free, which would
+        // take the last room the Guard keeps.)
+        const hlrt::guard::HeapRoom room = hlrt::guard::heapRoom();
+        const std::uint32_t spare = room.top + room.inHoles;
+        std::uint32_t want = static_cast<std::uint32_t>(kb) * 1024u;
+        if (want + 16u * 1024u > spare)
+            want = spare > 16u * 1024u ? spare - 16u * 1024u : 0;
+        for (; want >= 1024 && count < 64; want = want > 8192 ? want - 8192 : 0)
+        {
+            void *block = std::malloc(want > 8192 ? 8192 : want);
+            if (block == nullptr)
+                break;
+            held[count++] = block;
+        }
+    }
+#endif
+
     /// Everything of the map being played let go: its sounds, its game, and
     /// what it has in video memory.
     void dropMap()
@@ -780,6 +810,9 @@ namespace
         hlrt::effectDraw.forgetMarks();
         // (What the map kept in the Expansion Pak: its textures, its sounds.)
         hlrt::slot2::reset();
+#ifdef HLDS_DEV
+        devSqueeze(0);
+#endif
         // (All of the map gone: anything that wrote where it should not
         // while it was played is found now, by its block.)
         hlrt::guard::check("map left");
@@ -1093,6 +1126,16 @@ namespace
         // picture still and no sound yet: play and the music begin once the
         // card has done.
         const bool arrivalSaved = !changing || hlrt::netGame.playing() || saveOnArrival();
+#ifdef HLDS_DEV
+        // (HLDS_DEV) A death tried again and again (debug_start.txt) goes
+        // back to a save, as in a game: the map begun first has one.
+        if (!changing && hlrt::player.debugDieMs > 0 && !hlrt::netGame.playing())
+        {
+            static bool devSaved = false;
+            if (!devSaved)
+                devSaved = saveOnArrival();
+        }
+#endif
         clock.mark("save");
 #endif
         // Only a way out takes the music along. (A save puts back its own,
@@ -1109,6 +1152,9 @@ namespace
         // is measured.
         hlrt::textureStream.makeCopies(kPlayReserve);
         hlrt::guard::markPlay();
+#ifdef HLDS_DEV
+        devSqueeze(hlrt::player.debugSqueezeKb);
+#endif
         clock.write(name.c_str());
         if (perfLogging())
             writeLoadRoom(name.c_str());

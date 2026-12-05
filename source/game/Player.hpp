@@ -41,6 +41,9 @@ namespace hlrt
         /// A development aid: the track of music debug_start.txt asks for, or -1.
         int debugTrack = -1;
         int debugDieMs = -1; ///< debug_start.txt: until the player dies of it (ms); -1: they do not
+        /// debug_start.txt: how much of play's room (KB) to hold once the map
+        /// is up, as play would take it; 0: none. (A development build's.)
+        int debugSqueezeKb = 0;
 
         /// Turn the view, move (against Game::world), and put the camera at the
         /// eyes. `vblanks` is how many sixtieths of a second this frame covers.

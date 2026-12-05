@@ -68,9 +68,9 @@ namespace hlrt
 #ifdef HLDS_DEV
         if (std::FILE *file = std::fopen(global.dataPath("debug_start.txt").c_str(), "r"))
         {
-            int x, y, z, yaw, track = -1, die = 0, models = 0, weapon = 0, god = 0;
-            if (std::fscanf(file, "%d %d %d %d %d %d %d %d %d", &x, &y, &z, &yaw, &track, &die, &models, &weapon,
-                            &god) >= 4)
+            int x, y, z, yaw, track = -1, die = 0, models = 0, weapon = 0, god = 0, skill = 0, deaths = 0, squeeze = 0;
+            if (std::fscanf(file, "%d %d %d %d %d %d %d %d %d %d %d %d", &x, &y, &z, &yaw, &track, &die, &models,
+                            &weapon, &god, &skill, &deaths, &squeeze) >= 4)
             {
                 // (A ninth: god mode, for a measure the player must live
                 // through.)
@@ -78,12 +78,20 @@ namespace hlrt
                     game.cheats.god = true;
                 // (A fifth number is a track of music to start with; a
                 // sixth, the seconds until the player dies -- once: not
-                // again when they are back.)
+                // again when they are back. Unless an eleventh says how
+                // many times: so long after each time they are back, until
+                // it is done. A twelfth, the KB of play's room held once the
+                // map is up, as play takes it: main.cpp, devSqueeze. The
+                // tenth, how hard the game is, is main.cpp's.)
                 debugTrack = track;
-                static bool died = false;
-                if (die > 0 && !died)
+                (void)skill;
+                debugSqueezeKb = squeeze > 0 ? squeeze : 0;
+                static int deathsLeft = -1;
+                if (deathsLeft < 0)
+                    deathsLeft = die > 0 ? (deaths > 0 ? deaths : 1) : 0;
+                if (die > 0 && deathsLeft > 0)
                 {
-                    died = true;
+                    --deathsLeft;
                     debugDieMs = die * 1000;
                 }
                 state.origin[0] = fxFromInt(x);

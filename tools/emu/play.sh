@@ -4,7 +4,10 @@
 # a fifth number starts that track of the music (-1: none); a sixth is the
 # seconds until the player dies, once; a seventh how many
 # models may be drawn at once (up to 12); an eighth a weapon, a ninth god
-# mode; a tenth how hard the game is (1 easy, 2 medium, 3 difficult).
+# mode; a tenth how hard the game is (1 easy, 2 medium, 3 difficult); an
+# eleventh how many times the player dies (the sixth number's seconds after
+# each time back); a twelfth the KB of heap held once a map is up, as play
+# would hold them.
 # EMU_FADE="r g b amount duration-ms hold-ms from after-ms" (with EMU_START)
 # puts a fade on the screen as an env_fade would, after-ms into the game
 # (from: 1 a fade from the colour, 0 into it).

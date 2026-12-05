@@ -66,6 +66,10 @@ screen at about y = 247.
 `EMU_START` may have a fifth number (a music track to start with; -1 for
 none) and a sixth: the seconds after which the player dies, once -- for
 seeing which save dying goes back to (`EMU_START="1120 2112 836 180 -1 50"`).
+An eleventh number makes that death come again, that many times, the sixth
+number's seconds after each time back; a twelfth holds that many KB of the
+heap once each map is up, as play would (`... -1 20 0 0 0 2 20 120`: twenty
+deaths, each on a heap 120 KB fuller): how a DS fares going back to a save.
 
 ## Two consoles
 
