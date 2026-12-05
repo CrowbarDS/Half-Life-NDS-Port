@@ -855,6 +855,18 @@ Milestone 11, "levels of detail".
   the screen's fade, the clocks the frame reads, and the work of the
   vertical blank's interrupt; what went out: the models' draw, a walk's tick,
   the box traces and `aiTargetOf`.
+  An ITCM run as a heap was weighed on 2026-12-05 and not built: all but the
+  fixed core's 3.6 KB as slots of fixed sizes, code copied in when a sampler
+  (timer interrupts, the console having no miss counter) found it busy and
+  let go when it went quiet. The profiling melonDS writes its counts every
+  k frames with `HLDS_ICACHE_FRAMES=k`, and `tools/icache_dyn.py` plays the
+  heap against them, choosing only from what came before. The copies cost
+  next to nothing (about 3 us a frame); the choosing is what fails. A sampler
+  sees time, and the code that takes the time is the loops that stay in the
+  cache, which ITCM helps least: over four scenes the heap kept -0.06 to
+  +0.15 ms a frame more than the fixed set then in use, where the same budget
+  filled once from the other scenes' misses kept +0.11 to +0.30. Even told
+  each function's misses, the heap only drew level with that fixed set.
   `HL_HOT` (shared code) and `HL_ITCM` put a function there; a file named
   `.itcm` is there whole. `HL_ARM` builds one function of a Thumb file as ARM
   (the effects, the head-up display and the other things drawn every frame
