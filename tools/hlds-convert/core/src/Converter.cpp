@@ -453,6 +453,16 @@ namespace hlds
     {
         MapResult result;
         result.name = lower(name);
+        // Stopped part way (cancel_): between its long stages, and between
+        // its textures. What it wrote is whole files (writeFileAtomic), the
+        // level last: a map stopped is not one that passes for finished.
+        const auto stopped = [&]
+        {
+            if (cancel_ == nullptr || !cancel_->load())
+                return false;
+            result.error = "stopped";
+            return true;
+        };
 
         fs::path bspPath;
         if (!findMap(name, bspPath))
@@ -466,7 +476,7 @@ namespace hlds
         if (!bsp.load(bspPath, result.error))
             return result;
         std::vector<Entity> entities;
-        if (!parseEntities(bsp.entities, entities, result.error))
+        if (!parseEntities(bsp.entities, entities, result.error) || stopped())
             return result;
         // (A multiplayer map: what it has of weapons the port has not got
         // yet is given as ones it has.)
@@ -2016,6 +2026,8 @@ namespace hlds
             return result;
         result.warnings.insert(result.warnings.end(), report.warnings.begin(),
                                report.warnings.end());
+        if (stopped())
+            return result;
 
         if (options_.textures)
         {
@@ -2290,7 +2302,7 @@ namespace hlds
             const std::uint32_t need = static_cast<std::uint32_t>(result.dsNeedBeforeSounds);
             std::vector<std::uint8_t> word(4);
             std::memcpy(word.data(), &need, 4);
-            if (!writeFileAtomic(stageDir() / "maps" / (result.name + ".dsneed"), word, result.error))
+            if (!writeFileAtomic(stageDir() / "maps" / (result.name + ".dsneed"), word, result.error) || stopped())
                 return result;
         }
         // What a DS leaves out of it (HlDsCut.hpp), before it -- and none left
@@ -2380,7 +2392,7 @@ namespace hlds
         // (Beside it, the map's entity text as the game had it: for whoever
         // reads the stage, not for the console.)
         const std::vector<std::uint8_t> text(level.entityText.begin(), level.entityText.end());
-        if (!writeFileAtomic(stageDir() / "maps" / (result.name + ".ent"), text, result.error) ||
+        if (stopped() || !writeFileAtomic(stageDir() / "maps" / (result.name + ".ent"), text, result.error) ||
             !writeFileAtomic(outPath, bytes, result.error))
             return result;
 
@@ -2964,8 +2976,18 @@ namespace hlds
         return result;
     }
 
-    MapResult Converter::cookOneSafely(const std::string &name)
+    MapResult Converter::cookOneSafely(const std::string &name, const std::atomic<bool> *cancel)
     {
+        // (Given one, this map's own stop: a program that cooks it alone.
+        // Not given, cookMaps' holds, as it was.)
+        struct Holding
+        {
+            const std::atomic<bool> *&held;
+            const std::atomic<bool> *was;
+            ~Holding() { held = was; }
+        } holding{cancel_, cancel_};
+        if (cancel != nullptr)
+            cancel_ = cancel;
         // (One map's failure is that map's: it is left out, and the others
         // go on. What a map can throw -- a file too big for memory, a value
         // out of range -- must not end the whole run, nor the installer.)
@@ -2973,6 +2995,11 @@ namespace hlds
         try
         {
             result = cookMap(name);
+            if (result.ok && cancel_ != nullptr && cancel_->load())
+            {
+                result.ok = false;
+                result.error = "stopped";
+            }
             if (result.ok)
                 packInto(result);
         }

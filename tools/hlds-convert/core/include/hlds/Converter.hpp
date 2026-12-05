@@ -270,8 +270,10 @@ namespace hlds
         /// archive, nor touch the manifest: cookMaps does both.
         MapResult cookMap(const std::string &name);
         /// cookMap and the map's archive, with what either throws caught:
-        /// a map that fails that way has failed, and nothing else.
-        MapResult cookOneSafely(const std::string &name);
+        /// a map that fails that way has failed, and nothing else. `cancel`,
+        /// if given, stops it part way (between its stages and its
+        /// textures): it has then failed, with the error "stopped".
+        MapResult cookOneSafely(const std::string &name, const std::atomic<bool> *cancel = nullptr);
 
         /// Make the card's archives again from what is in the stage, cooking
         /// nothing, and write the manifest. Returns the number that failed.
@@ -304,7 +306,7 @@ namespace hlds
 
         ConvertOptions options_;
         CommonResult common_;
-        const std::atomic<bool> *cancel_ = nullptr; ///< only during cookMaps
+        const std::atomic<bool> *cancel_ = nullptr; ///< only during cookMaps, or cookOneSafely given one
     };
     /// Which chapter `map` is part of: the name, in the game's titles.txt,
     /// of that chapter's title. A map that opens a chapter says so itself
