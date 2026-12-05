@@ -681,6 +681,41 @@ namespace
         check(g.logic.eventsDropped == 0, "no event was lost");
     }
 
+    /// c1a1b's airlock: two managers that set each other off for ever, the
+    /// second with no delay (airamm fires its doors and, at half a second,
+    /// airamm2; airamm2 fires airamm at once). The first is usable again as
+    /// soon as it has fired its last -- in frames that add up to its half
+    /// second exactly, too, or the loop stops and the doors stay shut.
+    void testManagerLoop()
+    {
+        for (const int ms : {20, 25, 33, 50})
+        {
+            BoxRoom room;
+            room.brushes = {brush("func_wall_toggle", "\"targetname\" \"lamp\"\n", 0, 100, 0, 8, 108, 64)};
+            room.extraEntities =
+                "{\n\"classname\" \"multi_manager\"\n\"targetname\" \"airamm\"\n\"lamp\" \"0\"\n"
+                "\"airamm2\" \".5\"\n}\n"
+                "{\n\"classname\" \"multi_manager\"\n\"targetname\" \"airamm2\"\n\"airamm\" \"0\"\n}\n";
+            Game g;
+            build(g, room);
+            check(g.ok, "manager loop room");
+            if (!g.ok)
+                return;
+            g.use(g.recordOfKind(LogicKind::MultiManager));
+            int flips = 0;
+            bool was = g.brushOfModel(1).active;
+            for (int t = 0; t < 5000; t += ms)
+            {
+                g.tick(ms);
+                flips += g.brushOfModel(1).active != was;
+                was = g.brushOfModel(1).active;
+            }
+            std::printf("test_logic: a manager loop in %d ms frames: %d goes in 5 s\n", ms, flips);
+            check(flips >= 9, "two managers setting each other off keep going, whatever the frame");
+            check(g.logic.eventsDropped == 0, "... and lose nothing");
+        }
+    }
+
     /// A door that opens and shuts in frames where the queue of what is
     /// heard is already full: its move sound is still started, and still
     /// stopped -- lost, the stop would leave it going round until the map
@@ -3267,6 +3302,7 @@ int main()
     testLockedLines();
     testMoverVolumes();
     testButtonManagerDoor();
+    testManagerLoop();
     testMoverLoopFullQueue();
     testMoverSounding();
     testTrainSetsOffHeard();

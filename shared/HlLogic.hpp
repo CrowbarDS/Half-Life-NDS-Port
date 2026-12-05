@@ -1039,6 +1039,17 @@ namespace hldata
                 return caller;
             return static_cast<int>(w.states[caller].bits) - 1;
         }
+
+        /// Has multi_manager `index` still something queued to fire?
+        inline bool managerPending(const LogicWorld &w, int index)
+        {
+            for (const LogicEvent &event : w.events)
+            {
+                if (event.active && event.caller == index)
+                    return true;
+            }
+            return false;
+        }
     } // namespace detail
 
     inline void logicEnqueue(LogicWorld &w, std::uint16_t target, std::uint16_t killTarget,
@@ -5572,18 +5583,15 @@ namespace hldata
             // and a train passing a corner can set it off through a chain of
             // these (ba_tram3's change_mm2 -> change_mm3 -> goingdown).
             state.bits = static_cast<std::uint32_t>(detail::activatorOf(w, caller) + 1);
+            for (int a = 0; a < record.auxCount; ++a)
             {
-                std::int32_t longest = 0;
-                for (int a = 0; a < record.auxCount; ++a)
-                {
-                    const LogicAux &out = w.aux[record.firstAux + a];
-                    logicEnqueue(w, out.target, 0, kUseToggle, index,
-                                 static_cast<std::int32_t>(out.delayMs));
-                    if (static_cast<std::int32_t>(out.delayMs) > longest)
-                        longest = static_cast<std::int32_t>(out.delayMs);
-                }
-                state.timer = longest; // usable again once the last one has gone
+                const LogicAux &out = w.aux[record.firstAux + a];
+                logicEnqueue(w, out.target, 0, kUseToggle, index, static_cast<std::int32_t>(out.delayMs));
             }
+            // Usable again once its last has gone off (logicTick), as the
+            // game's think gives its use back; with nothing queued, at once.
+            state.timer = -1;
+            state.running = detail::managerPending(w, index);
             break;
 
         case LogicKind::MultiSource:
@@ -6606,6 +6614,17 @@ namespace hldata
                     logicKill(w, due.killTarget);
                     logicFire(w, player, due.target, due.caller, due.useType, 0);
                     fired = true;
+                    // A multi_manager whose last has gone is usable again
+                    // now, in this pass: what it set going with no delay may
+                    // use it straight back (c1a1b's airlock, airamm and
+                    // airamm2). Left for its timer, the use was lost in
+                    // frames that came to its time exactly, and the doors
+                    // stopped. (Used by what it fired, it was still busy, as
+                    // in the game.)
+                    if (due.caller >= 0 && due.caller < w.recordCount &&
+                        w.records[due.caller].kind == static_cast<std::uint8_t>(LogicKind::MultiManager) &&
+                        !detail::managerPending(w, due.caller))
+                        w.states[due.caller].running = false;
                 }
                 if (!fired)
                     break;
@@ -6666,6 +6685,8 @@ namespace hldata
                             }
                             break;
                         case LogicKind::MultiManager:
+                            // (Only from a save made while it timed itself:
+                            // it is freed by its last fire now.)
                             state.running = false;
                             break;
                         case LogicKind::Rotating:
