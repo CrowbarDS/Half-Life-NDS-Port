@@ -13,8 +13,10 @@
 # copies the source to build/tools/melonds-icache, applies
 # tools/icache/melonds-icache.patch and builds build/tools/melonds-icache/build/melonDS.
 # Run with HLDS_ICACHE_OUT=<prefix> (tools/icache/scenes.sh does): every 2^26
-# lookups it writes the counts so far to <prefix>.<n>. The melonDS the
-# emulator scripts use otherwise is left as it is.
+# lookups it writes the counts so far to <prefix>.<n>; with
+# HLDS_ICACHE_FRAMES=<k> as well, every k frames instead, for the counts over
+# time (tools/icache_dyn.py). The melonDS the emulator scripts use otherwise
+# is left as it is.
 set -eu
 SRC=${1:?usage: tools/icache/setup.sh <melonDS source folder>}
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

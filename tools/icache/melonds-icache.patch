@@ -1,6 +1,6 @@
 --- a/src/CP15.cpp
 +++ b/src/CP15.cpp
-@@ -38,6 +38,76 @@
+@@ -38,6 +38,90 @@
  const int kDataCacheTiming = 3;//2;
  const int kCodeCacheTiming = 3;//5;
  
@@ -13,7 +13,9 @@
 +// lookups to $HLDS_ICACHE_OUT.<n> ("addr phase lookups misses" in hex, lines
 +// with any; its head says how many frames had begun: a write of phase 8, the
 +// game's Frame, straight after 0), so that a scene is the difference of two
-+// snapshots.
++// snapshots. With HLDS_ICACHE_FRAMES=<k> as well, a snapshot is written as
++// every k-th frame begins instead, for counts over time (a window of k frames
++// is the difference of two neighbours: tools/icache_dyn.py).
 +namespace
 +{
 +constexpr u32 kHlLines = 0x1000000 >> 5; // 16 MB of main RAM
@@ -27,6 +29,7 @@
 +int hlSnapshot = 0;
 +const char* hlOut = nullptr;
 +bool hlChecked = false;
++u32 hlEveryFrames = 0;
 +
 +void hlWriteSnapshot()
 +{
@@ -45,25 +48,31 @@
 +    fclose(f);
 +}
 +
++void hlCheck()
++{
++    if (hlChecked)
++        return;
++    hlChecked = true;
++    hlOut = getenv("HLDS_ICACHE_OUT");
++    if (hlOut)
++    {
++        hlLookups = (u32*)calloc((size_t)kHlPhases * kHlLines, sizeof(u32));
++        hlMisses = (u32*)calloc((size_t)kHlPhases * kHlLines, sizeof(u32));
++        if (!hlLookups || !hlMisses) hlOut = nullptr;
++        const char* every = getenv("HLDS_ICACHE_FRAMES");
++        hlEveryFrames = every ? (u32)strtoul(every, nullptr, 10) : 0;
++    }
++}
++
 +inline void hlCount(u32 addr, bool miss, u32 cpsr)
 +{
-+    if (!hlChecked)
-+    {
-+        hlChecked = true;
-+        hlOut = getenv("HLDS_ICACHE_OUT");
-+        if (hlOut)
-+        {
-+            hlLookups = (u32*)calloc((size_t)kHlPhases * kHlLines, sizeof(u32));
-+            hlMisses = (u32*)calloc((size_t)kHlPhases * kHlLines, sizeof(u32));
-+            if (!hlLookups || !hlMisses) hlOut = nullptr;
-+        }
-+    }
++    hlCheck();
 +    if (!hlOut || (addr & 0xFF000000) != 0x02000000) return;
 +    const u32 phase = (cpsr & 0x1F) == 0x12 ? kHlIrqPhase : hlPhase;
 +    const u32 i = phase * kHlLines + ((addr & 0xFFFFFF) >> 5);
 +    if (miss) { hlMisses[i]++; return; }
 +    hlLookups[i]++;
-+    if ((++hlTotal & ((1u << 26) - 1)) == 0) hlWriteSnapshot();
++    if ((++hlTotal & ((1u << 26) - 1)) == 0 && hlEveryFrames == 0) hlWriteSnapshot();
 +}
 +}
 +
@@ -71,13 +80,18 @@
 +void HlSetIcachePhase(u32 phase)
 +{
 +    if (phase == 8 && hlPhase == 0)
++    {
 +        hlFrames++;
++        hlCheck();
++        if (hlOut && hlEveryFrames && hlFrames % hlEveryFrames == 0)
++            hlWriteSnapshot();
++    }
 +    hlPhase = phase < kHlPhases ? phase : 0;
 +}
  
  void ARMv5::CP15Reset()
  {
-@@ -384,6 +454,7 @@
+@@ -384,6 +468,7 @@
      line += id;
  
      addr &= ~0x1F;
@@ -85,7 +99,7 @@
      u8* ptr = &ICache[line << 5];
  
      if (CodeMem.Mem)
-@@ -802,7 +873,10 @@
+@@ -802,7 +887,10 @@
      if (CodeCycles == 0xFF) // cached memory. hax
      {
          if (branch || !(addr & 0x1F))
