@@ -261,6 +261,22 @@ namespace hldata
         /// a target only by hash, finds it. May be null.
         const std::uint32_t *nameHashes = nullptr;
         int nameCount = 0;
+        /// The records by name, so that what is fired by name is found
+        /// without looking at every record (logicIndexNames fills it, at
+        /// logicInit): for each name id, its first record + 1 (0: none), with
+        /// kNamedCorner if a track corner has it too; for each record, the
+        /// next of its name + 1 (0: the last); and the multisources, whose
+        /// latch is let go each tick. Room given by whoever made the world:
+        /// nameCount, recordCount and recordCount of each. Null: every
+        /// record is looked at, as before.
+        struct NameIndex
+        {
+            std::uint16_t *first = nullptr;
+            std::uint16_t *next = nullptr;
+            std::uint16_t *sources = nullptr;
+            int sourceCount = 0;
+        };
+        Unsaved<NameIndex> byName;
 
         /// What each record sounds like (the level's LogicSounds), and where
         /// what is heard is put for the caller to play. Either may be null:
@@ -927,6 +943,86 @@ namespace hldata
 
     // ------------------------------------------------------------------ firing
 
+    /// In LogicWorld::NameIndex's `first`: a track corner has the name too.
+    inline constexpr std::uint16_t kNamedCorner = 0x8000;
+
+    /// LogicWorld::byName filled from the records and the corners, if it
+    /// has its room. (Left empty -- every record looked at -- if the map has
+    /// more records than it can count, or a name past its names.)
+    inline void logicIndexNames(LogicWorld &w)
+    {
+        LogicWorld::NameIndex &n = w.byName.value;
+        n.sourceCount = 0;
+        if (n.first == nullptr || n.next == nullptr || n.sources == nullptr)
+            return;
+        bool fits = w.recordCount < static_cast<int>(kNamedCorner) && w.nameCount > 0;
+        for (int i = 0; i < w.recordCount && fits; ++i)
+            fits = w.records[i].name < w.nameCount;
+        for (int c = 0; c < w.cornerCount && fits; ++c)
+            fits = w.corners[c].name < w.nameCount;
+        if (!fits)
+        {
+            n = LogicWorld::NameIndex();
+            return;
+        }
+        for (int k = 0; k < w.nameCount; ++k)
+            n.first[k] = 0;
+        // (Backwards, each put in front: each name's records in their order.)
+        for (int i = w.recordCount - 1; i >= 0; --i)
+        {
+            const std::uint16_t name = w.records[i].name;
+            n.next[i] = name != 0 ? static_cast<std::uint16_t>(n.first[name] & ~kNamedCorner) : 0;
+            if (name != 0)
+                n.first[name] = static_cast<std::uint16_t>((n.first[name] & kNamedCorner) | (i + 1));
+        }
+        for (int c = 0; c < w.cornerCount; ++c)
+        {
+            if (w.corners[c].name != 0)
+                n.first[w.corners[c].name] |= kNamedCorner;
+        }
+        for (int i = 0; i < w.recordCount; ++i)
+        {
+            if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::MultiSource))
+                n.sources[n.sourceCount++] = static_cast<std::uint16_t>(i);
+        }
+    }
+
+    /// The first record called `name` (not 0), or -1; and the one after
+    /// `index` called what it is, or -1. In record order.
+    inline int logicFirstNamed(const LogicWorld &w, std::uint16_t name)
+    {
+        const LogicWorld::NameIndex &n = w.byName.value;
+        if (n.first != nullptr)
+            return name < w.nameCount ? static_cast<int>(n.first[name] & ~kNamedCorner) - 1 : -1;
+        for (int i = 0; i < w.recordCount; ++i)
+        {
+            if (w.records[i].name == name)
+                return i;
+        }
+        return -1;
+    }
+    inline int logicNextNamed(const LogicWorld &w, int index)
+    {
+        const LogicWorld::NameIndex &n = w.byName.value;
+        if (n.next != nullptr)
+            return static_cast<int>(n.next[index]) - 1;
+        const std::uint16_t name = w.records[index].name;
+        for (int i = index + 1; i < w.recordCount; ++i)
+        {
+            if (w.records[i].name == name)
+                return i;
+        }
+        return -1;
+    }
+    /// Whether a track corner may be called `name`.
+    inline bool logicCornerNamed(const LogicWorld &w, std::uint16_t name)
+    {
+        const LogicWorld::NameIndex &n = w.byName.value;
+        if (n.first == nullptr)
+            return w.cornerState != nullptr;
+        return w.cornerState != nullptr && name < w.nameCount && (n.first[name] & kNamedCorner) != 0;
+    }
+
     inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType,
                          int depth = 0);
     namespace detail
@@ -953,9 +1049,9 @@ namespace hldata
         }
         HL_FIRE_NOTED(name, caller, depth);
         bool answered = false;
-        for (int i = 0; i < w.recordCount; ++i)
+        for (int i = logicFirstNamed(w, name); i >= 0; i = logicNextNamed(w, i))
         {
-            if (w.records[i].name == name && !w.states[i].dead)
+            if (!w.states[i].dead)
             {
                 answered = true;
                 logicUse(w, player, i, caller, useType, depth + 1);
@@ -965,7 +1061,7 @@ namespace hldata
         // branch, onto it or back (CPathTrack::Use). "On" is a node that is
         // open, or one that goes the usual way; ON and OFF only ever switch
         // it to that, the rest always switch it.
-        for (int c = 0; w.cornerState != nullptr && c < w.cornerCount; ++c)
+        for (int c = 0; logicCornerNamed(w, name) && c < w.cornerCount; ++c)
         {
             if (w.corners[c].name != name)
                 continue;
@@ -1016,10 +1112,8 @@ namespace hldata
             actor.active = false;
             actorPlaceBox(*w.actors, i);
         }
-        for (int i = 0; i < w.recordCount; ++i)
+        for (int i = logicFirstNamed(w, name); i >= 0; i = logicNextNamed(w, i))
         {
-            if (w.records[i].name != name)
-                continue;
             w.states[i].dead = true;
             w.states[i].timer = -1;
             // A multi_manager taken away fires nothing more: what it has
@@ -1468,9 +1562,9 @@ namespace hldata
                     doorActivate(w, player, index);
                 if (wanted.name == 0)
                     continue;
-                for (int i = 0; i < w.recordCount; ++i)
+                for (int i = logicFirstNamed(w, wanted.name); i >= 0; i = logicNextNamed(w, i))
                 {
-                    if (i != index && w.records[i].name == wanted.name && w.records[i].kind == wanted.kind &&
+                    if (i != index && w.records[i].kind == wanted.kind &&
                         !w.states[i].dead && w.states[i].move == MoveState::AtBottom)
                         doorActivate(w, player, i);
                 }
@@ -1692,9 +1786,9 @@ namespace hldata
                 logicUseTargets(w, player, index, kUseToggle, 0);
             if (record.target != 0)
             {
-                for (int i = 0; i < w.recordCount; ++i)
+                for (int i = logicFirstNamed(w, record.target); i >= 0; i = logicNextNamed(w, i))
                 {
-                    if (w.records[i].name == record.target && !w.states[i].dead &&
+                    if (!w.states[i].dead &&
                         w.records[i].kind == static_cast<std::uint8_t>(LogicKind::MultiSource))
                         logicUse(w, player, i, index, kUseToggle, 1);
                 }
@@ -4142,10 +4236,12 @@ namespace hldata
 
         inline int trackChangeTrain(const LogicWorld &w, const LogicRecord &record)
         {
-            for (int i = 0; i < w.recordCount && record.extra[3] != 0; ++i)
+            if (record.extra[3] == 0 || record.extra[3] > 0xFFFFu)
+                return -1;
+            for (int i = logicFirstNamed(w, static_cast<std::uint16_t>(record.extra[3])); i >= 0;
+                 i = logicNextNamed(w, i))
             {
-                if (w.records[i].name == record.extra[3] &&
-                    w.records[i].kind == static_cast<std::uint8_t>(LogicKind::TrackTrain))
+                if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::TrackTrain))
                     return i;
             }
             return -1;
@@ -4375,10 +4471,10 @@ namespace hldata
             const std::uint16_t name = w.records[index].name;
             if (name == 0)
                 return false;
-            for (int i = 0; i < w.recordCount; ++i)
+            for (int i = logicFirstNamed(w, name); i >= 0; i = logicNextNamed(w, i))
             {
                 if (i != index && w.records[i].kind == static_cast<std::uint8_t>(LogicKind::Script) &&
-                    w.records[i].name == name && w.states[i].phase == kScriptHolding && w.states[i].timer > 0)
+                    w.states[i].phase == kScriptHolding && w.states[i].timer > 0)
                     return true;
             }
             return false;
@@ -5085,9 +5181,9 @@ namespace hldata
                 scriptEntityCancel(w, index);
                 return;
             }
-            for (int i = 0; i < w.recordCount; ++i)
+            for (int i = logicFirstNamed(w, name); i >= 0; i = logicNextNamed(w, i))
             {
-                if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::Script) && w.records[i].name == name)
+                if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::Script))
                     scriptEntityCancel(w, i);
             }
         }
@@ -6136,11 +6232,9 @@ namespace hldata
 
         case LogicKind::ChangeTarget:
             // (Its `target` names whose target is changed, not what it fires.)
-            for (int i = 0; i < w.recordCount && record.target != 0; ++i)
-            {
-                if (w.records[i].name == record.target)
-                    w.states[i].target = static_cast<std::uint16_t>(record.extra[0]);
-            }
+            for (int i = record.target != 0 ? logicFirstNamed(w, record.target) : -1; i >= 0;
+                 i = logicNextNamed(w, i))
+                w.states[i].target = static_cast<std::uint16_t>(record.extra[0]);
             // ... or a path_corner's: onto its branch, or back.
             if (record.extra[1] != 0 && record.extra[1] <= static_cast<std::uint32_t>(w.cornerCount) &&
                 w.cornerState != nullptr)
@@ -6244,6 +6338,7 @@ namespace hldata
 
     inline void logicInit(LogicWorld &w)
     {
+        logicIndexNames(w);
         for (LogicEvent &event : w.events)
             event = LogicEvent();
         w.eventsDropped = 0;
@@ -6687,10 +6782,19 @@ namespace hldata
             // 1. Fires that have come due. A fire can queue more with no delay, so
             //    go round until nothing is due. (A multisource's latch is for
             //    the tick it was on in: logicUse.)
-            for (int i = 0; i < w.recordCount; ++i)
+            if (w.byName.value.sources != nullptr)
             {
-                if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::MultiSource))
-                    w.states[i].hurt = 0;
+                const LogicWorld::NameIndex &n = w.byName.value;
+                for (int k = 0; k < n.sourceCount; ++k)
+                    w.states[n.sources[k]].hurt = 0;
+            }
+            else
+            {
+                for (int i = 0; i < w.recordCount; ++i)
+                {
+                    if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::MultiSource))
+                        w.states[i].hurt = 0;
+                }
             }
             for (LogicEvent &event : w.events)
             {

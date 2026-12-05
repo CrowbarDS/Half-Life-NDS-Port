@@ -48,6 +48,7 @@ namespace hldstest
         std::vector<LadderVolume> ladders;
         std::vector<std::uint16_t> ladderModels;
         std::vector<std::uint8_t> cornerState;
+        std::vector<std::uint16_t> nameFirst, nameNext, nameSources; ///< LogicWorld::byName
         // The map's models, cooked as the converter cooks them, and its actors.
         std::vector<std::vector<std::uint32_t>> modelBlocks;
         /// Models to cook as if they had been, with no file behind them: what
@@ -391,6 +392,17 @@ namespace hldstest
         g.logic.speech = v.speechCount != 0 ? v.speech : nullptr;
         g.logic.spriteCount = static_cast<int>(v.spriteCount);
         g.logic.nameCount = static_cast<int>(v.nameCount);
+        // (The records by name, as the console has them -- unless
+        // HLDS_TEST_NO_NAME_INDEX: every record looked at, to compare.)
+        if (std::getenv("HLDS_TEST_NO_NAME_INDEX") == nullptr)
+        {
+            g.nameFirst.assign(v.nameCount + 1, 0);
+            g.nameNext.assign(v.logicCount + 1, 0);
+            g.nameSources.assign(v.logicCount + 1, 0);
+            g.logic.byName.value.first = g.nameFirst.data();
+            g.logic.byName.value.next = g.nameNext.data();
+            g.logic.byName.value.sources = g.nameSources.data();
+        }
         logicInit(g.logic);
         moverReachAll(g.move);
         actorsInit(g.actors, v.actors, static_cast<int>(v.actorCount), v.nameHashes, g.move);

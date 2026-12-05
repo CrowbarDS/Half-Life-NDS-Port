@@ -50,16 +50,20 @@ namespace hlrt
         struct ArrayPlan
         {
             std::uint32_t brushStates, movers, reach, moverOrder, moverSlot, groupReach, states, ladders, ladderModels, corners, actorStates, actorBoxes,
-                linkShut, aiSlots, aiHeld, boxPlanes, thrown, total;
-            int ladderCount, actorCount;
+                linkShut, aiSlots, aiHeld, boxPlanes, thrown, nameFirst, nameNext, sources, total;
+            int ladderCount, actorCount, sourceCount;
         };
 
         ArrayPlan planArrays(const LevelView &view)
         {
             ArrayPlan plan{};
             plan.ladderCount = 0;
+            plan.sourceCount = 0;
             for (std::uint32_t i = 0; i < view.logicCount; ++i)
+            {
                 plan.ladderCount += view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Ladder);
+                plan.sourceCount += view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::MultiSource);
+            }
             // (On a multiplayer map, room for a match's players instead.)
             plan.actorCount = static_cast<int>(view.actorCount) + spareActorsOf(view);
             const std::uint32_t actors = static_cast<std::uint32_t>(plan.actorCount > 0 ? plan.actorCount : 1);
@@ -85,6 +89,10 @@ namespace hlrt
             take(plan.aiSlots, actors * sizeof(std::int16_t));
             take(plan.aiHeld, actors);
             take(plan.thrown, (view.logicCount + 8) / 8); // (a bit a record: Game::frame's breaks)
+            // (The records by name: LogicWorld::byName.)
+            take(plan.nameFirst, (view.nameCount + 1) * sizeof(std::uint16_t));
+            take(plan.nameNext, (view.logicCount + 1) * sizeof(std::uint16_t));
+            take(plan.sources, (plan.sourceCount + 1) * sizeof(std::uint16_t));
             // (Its boxes' hulls: the planes of each size of box.)
             static_assert(kDsBoxSizeBytes == kBoxPlanes * sizeof(Plane), "HlDsRoom.hpp counts them so");
             take(plan.boxPlanes,
@@ -324,6 +332,9 @@ namespace hlrt
         heard.commons = commonsOf(view.header->version);
         logic.cornerState = cornerState_;
         logic.cornerCount = static_cast<int>(view.cornerCount);
+        logic.byName.value.first = reinterpret_cast<std::uint16_t *>(arrays_ + plan.nameFirst);
+        logic.byName.value.next = reinterpret_cast<std::uint16_t *>(arrays_ + plan.nameNext);
+        logic.byName.value.sources = reinterpret_cast<std::uint16_t *>(arrays_ + plan.sources);
         // Places every brush where the map starts it, for the renderer and
         // the collision alike.
         logicInit(logic);

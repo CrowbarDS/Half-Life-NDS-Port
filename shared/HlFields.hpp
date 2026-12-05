@@ -21,7 +21,7 @@ namespace hldata
     /// How many fields a structure has: said for each by HL_FIELDS.
     template <class T>
     struct FieldCount;
-    inline constexpr int kFieldsMost = 80;
+    inline constexpr int kFieldsMost = 84;
 
     /// A field kept with a structure that is no part of its saved state --
     /// what is only of the moment, read and cleared the same frame. A save
@@ -845,6 +845,46 @@ namespace hldata
             {
                 auto &[f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59, f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77, f78, f79] = s;
                 visit(f0); visit(f1); visit(f2); visit(f3); visit(f4); visit(f5); visit(f6); visit(f7); visit(f8); visit(f9); visit(f10); visit(f11); visit(f12); visit(f13); visit(f14); visit(f15); visit(f16); visit(f17); visit(f18); visit(f19); visit(f20); visit(f21); visit(f22); visit(f23); visit(f24); visit(f25); visit(f26); visit(f27); visit(f28); visit(f29); visit(f30); visit(f31); visit(f32); visit(f33); visit(f34); visit(f35); visit(f36); visit(f37); visit(f38); visit(f39); visit(f40); visit(f41); visit(f42); visit(f43); visit(f44); visit(f45); visit(f46); visit(f47); visit(f48); visit(f49); visit(f50); visit(f51); visit(f52); visit(f53); visit(f54); visit(f55); visit(f56); visit(f57); visit(f58); visit(f59); visit(f60); visit(f61); visit(f62); visit(f63); visit(f64); visit(f65); visit(f66); visit(f67); visit(f68); visit(f69); visit(f70); visit(f71); visit(f72); visit(f73); visit(f74); visit(f75); visit(f76); visit(f77); visit(f78); visit(f79);
+            }
+        };
+        template <>
+        struct EachField<81>
+        {
+            template <class T, class V>
+            static void in(T &s, V &&visit)
+            {
+                auto &[f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59, f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77, f78, f79, f80] = s;
+                visit(f0); visit(f1); visit(f2); visit(f3); visit(f4); visit(f5); visit(f6); visit(f7); visit(f8); visit(f9); visit(f10); visit(f11); visit(f12); visit(f13); visit(f14); visit(f15); visit(f16); visit(f17); visit(f18); visit(f19); visit(f20); visit(f21); visit(f22); visit(f23); visit(f24); visit(f25); visit(f26); visit(f27); visit(f28); visit(f29); visit(f30); visit(f31); visit(f32); visit(f33); visit(f34); visit(f35); visit(f36); visit(f37); visit(f38); visit(f39); visit(f40); visit(f41); visit(f42); visit(f43); visit(f44); visit(f45); visit(f46); visit(f47); visit(f48); visit(f49); visit(f50); visit(f51); visit(f52); visit(f53); visit(f54); visit(f55); visit(f56); visit(f57); visit(f58); visit(f59); visit(f60); visit(f61); visit(f62); visit(f63); visit(f64); visit(f65); visit(f66); visit(f67); visit(f68); visit(f69); visit(f70); visit(f71); visit(f72); visit(f73); visit(f74); visit(f75); visit(f76); visit(f77); visit(f78); visit(f79); visit(f80);
+            }
+        };
+        template <>
+        struct EachField<82>
+        {
+            template <class T, class V>
+            static void in(T &s, V &&visit)
+            {
+                auto &[f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59, f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77, f78, f79, f80, f81] = s;
+                visit(f0); visit(f1); visit(f2); visit(f3); visit(f4); visit(f5); visit(f6); visit(f7); visit(f8); visit(f9); visit(f10); visit(f11); visit(f12); visit(f13); visit(f14); visit(f15); visit(f16); visit(f17); visit(f18); visit(f19); visit(f20); visit(f21); visit(f22); visit(f23); visit(f24); visit(f25); visit(f26); visit(f27); visit(f28); visit(f29); visit(f30); visit(f31); visit(f32); visit(f33); visit(f34); visit(f35); visit(f36); visit(f37); visit(f38); visit(f39); visit(f40); visit(f41); visit(f42); visit(f43); visit(f44); visit(f45); visit(f46); visit(f47); visit(f48); visit(f49); visit(f50); visit(f51); visit(f52); visit(f53); visit(f54); visit(f55); visit(f56); visit(f57); visit(f58); visit(f59); visit(f60); visit(f61); visit(f62); visit(f63); visit(f64); visit(f65); visit(f66); visit(f67); visit(f68); visit(f69); visit(f70); visit(f71); visit(f72); visit(f73); visit(f74); visit(f75); visit(f76); visit(f77); visit(f78); visit(f79); visit(f80); visit(f81);
+            }
+        };
+        template <>
+        struct EachField<83>
+        {
+            template <class T, class V>
+            static void in(T &s, V &&visit)
+            {
+                auto &[f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59, f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77, f78, f79, f80, f81, f82] = s;
+                visit(f0); visit(f1); visit(f2); visit(f3); visit(f4); visit(f5); visit(f6); visit(f7); visit(f8); visit(f9); visit(f10); visit(f11); visit(f12); visit(f13); visit(f14); visit(f15); visit(f16); visit(f17); visit(f18); visit(f19); visit(f20); visit(f21); visit(f22); visit(f23); visit(f24); visit(f25); visit(f26); visit(f27); visit(f28); visit(f29); visit(f30); visit(f31); visit(f32); visit(f33); visit(f34); visit(f35); visit(f36); visit(f37); visit(f38); visit(f39); visit(f40); visit(f41); visit(f42); visit(f43); visit(f44); visit(f45); visit(f46); visit(f47); visit(f48); visit(f49); visit(f50); visit(f51); visit(f52); visit(f53); visit(f54); visit(f55); visit(f56); visit(f57); visit(f58); visit(f59); visit(f60); visit(f61); visit(f62); visit(f63); visit(f64); visit(f65); visit(f66); visit(f67); visit(f68); visit(f69); visit(f70); visit(f71); visit(f72); visit(f73); visit(f74); visit(f75); visit(f76); visit(f77); visit(f78); visit(f79); visit(f80); visit(f81); visit(f82);
+            }
+        };
+        template <>
+        struct EachField<84>
+        {
+            template <class T, class V>
+            static void in(T &s, V &&visit)
+            {
+                auto &[f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, f56, f57, f58, f59, f60, f61, f62, f63, f64, f65, f66, f67, f68, f69, f70, f71, f72, f73, f74, f75, f76, f77, f78, f79, f80, f81, f82, f83] = s;
+                visit(f0); visit(f1); visit(f2); visit(f3); visit(f4); visit(f5); visit(f6); visit(f7); visit(f8); visit(f9); visit(f10); visit(f11); visit(f12); visit(f13); visit(f14); visit(f15); visit(f16); visit(f17); visit(f18); visit(f19); visit(f20); visit(f21); visit(f22); visit(f23); visit(f24); visit(f25); visit(f26); visit(f27); visit(f28); visit(f29); visit(f30); visit(f31); visit(f32); visit(f33); visit(f34); visit(f35); visit(f36); visit(f37); visit(f38); visit(f39); visit(f40); visit(f41); visit(f42); visit(f43); visit(f44); visit(f45); visit(f46); visit(f47); visit(f48); visit(f49); visit(f50); visit(f51); visit(f52); visit(f53); visit(f54); visit(f55); visit(f56); visit(f57); visit(f58); visit(f59); visit(f60); visit(f61); visit(f62); visit(f63); visit(f64); visit(f65); visit(f66); visit(f67); visit(f68); visit(f69); visit(f70); visit(f71); visit(f72); visit(f73); visit(f74); visit(f75); visit(f76); visit(f77); visit(f78); visit(f79); visit(f80); visit(f81); visit(f82); visit(f83);
             }
         };
     } // namespace detail

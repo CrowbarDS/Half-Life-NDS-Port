@@ -167,6 +167,12 @@ Milestone 11, "levels of detail".
   ladders, walls that switch on and off, and the wiring between them:
   triggers, relays, multi_managers, multisources, delays and killtargets.
   Moving brushes carry and push the player, and turn back when blocked.
+  What is fired or taken away by name goes straight to the records of that
+  name, in their order (`LogicWorld::byName`, made as the map is loaded:
+  two bytes a name and a record). Each fire used to read every record, one
+  memory line apiece; in Blue Shift's ba_elevator, during the guard's fight
+  by the tram, firing took up to 105 ms of a DSi's frame. A track
+  corner is looked for only under a name a corner has.
 - Maps chain: level changes with landmarks carry the player (and the tram
   or lift they are riding) into the next map. The opening tram ride runs from c0a0 to
   the station in c0a0e by itself, platforms that lower the tram included.
