@@ -16,8 +16,9 @@
 // It is on DMA 1. While the geometry FIFO is fed by a DMA that holds the bus,
 // DMA 1 misses its line: on a DSi the feed goes 16 words at a time for that
 // (WorldDrawEmit, NEA's NEA_NDMA_GFX_FIFO_BLOCK; measured on the console by
-// tools/hwtest/fxprobe). A DSi's only: a DS feeds by DMA 0 in its FIFO mode,
-// always 112 words at a time, which in the emulator holds DMA 1 back.
+// tools/hwtest/fxprobe). A DSi's only for now: a DS writes its lists into the
+// FIFO by the CPU, and tools/hwtest/ndma's run on a DS will say whether DMA 1
+// keeps its lines there.
 
 // The same lines, through a security monitor's camera (Blue Shift's, by the
 // scan lines its map hangs before it): a picture that is not quite steady --

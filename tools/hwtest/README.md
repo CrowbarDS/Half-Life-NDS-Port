@@ -742,6 +742,92 @@ stopped the study there (2026-12-04): problems showed up on the console, and
 the gain was not worth them. Results go to nwram_probe.txt at the root of the
 card.
 
+## ndma/ — feeding the geometry engine and writing video memory by NDMA (DSi)
+
+How should the DSi's own DMA feed the world's list, and would it beat the CPU
+at VramWriter's copies? The probe sends a list like the world's every frame
+for 60 frames: 1200 quads, each vertex a colour, a texture coordinate and a
+position, 89 KB. It tries each of these ways:
+
+- `cpu`: written by the CPU, as a DS sends the world and the models;
+- `dma0`: DMA 0 in its FIFO mode, 112 words a request;
+- `nN bB`: NDMA 0 in its FIFO mode, N words a request (the game: 16), the bus
+  held 2^B words at a time;
+- `rrC`: round robin, C bus cycles for the CPU in each round.
+
+While a feed runs, the CPU reads main RAM a cache line at a time. DMA 1,
+started by each horizontal blank, writes the 3D layer's scroll (the
+underwater wobble's way), and one frame is captured to count the lines that
+moved by their own amount.
+
+Then come two more parts:
+
+- The DSi's mended DMA circuit (SCFG_EXT bit 0) is turned off for `dma0`,
+  `n112` and `n16`, then on again.
+- 32 KB is written into video memory in 256-byte pieces, as VramWriter writes
+  them: by the CPU, eight registers at a time (NEA_VramWrite's way), and by
+  NDMA 1, a piece at a time (each flushed from the data cache first) or all
+  at once.
+
+The results go to ndma_probe.txt at the card's root, after each part.
+
+Results on the owner's DSi, 2026-12-05. The revision bits were all set
+(8307B100 → 8307B19F). Each figure is per frame: µs until the feed was done,
+then until the geometry engine was. CPU is the CPU's reads while the feed
+ran, against the reads with nothing else on the bus. Lines is the lines
+right of 192.
+
+| Way | Feed | Engine | CPU | Lines |
+|---|---|---|---|---|
+| `cpu` | 4645 | 4647 | — | 190 |
+| `dma0` | 1491 | 1492 | 6% | 190 |
+| `n112 b1` | 1487 | 1488 | 6% | 190 |
+| `n64 b1` | 1589 | 1591 | 8% | 190 |
+| `n32 b1` | 1825 | 1827 | 12% | 190 |
+| `n16 b1` (the game's) | 2297 | 2298 | 19% | 190 |
+| `n16 b16` | 2297 | 2299 | 19% | 190 |
+| `n112 b16` | 1486 | 1487 | 6% | 190 |
+| `n16 rr0` | 2298 | 2299 | 19% | 190 |
+| `n16 rr16` | 2855 | 2857 | 30% | 190 |
+| `n16 rr64` | 4686 | 4687 | 57% | 190 |
+| `n16 rr256` | 12977 | 12979 | 84% | 190 |
+| `n16 rr1k` | 45434 | 45435 | 95% | 190 |
+| `n112 rr256` | 3030 | 3032 | 51% | 190 |
+| `n112 b16r` | 3029 | 3031 | 51% | 190 |
+
+No frame lost a polygon. The two lines not counted right are the bar's last
+rows, as in fxprobe.
+
+- At 112 words a request the feed is as fast as the geometry engine takes
+  the list. At 16 it is 54% slower. For CPU work that misses the cache, 112
+  is still ahead over the same 2.3 ms: about 900 µs of reads against 440.
+- The burst length (`b16`) changes nothing. Round robin only trades feed
+  time for CPU time, at a worse rate than 112 words and then the CPU alone.
+- The scroll kept every line at every setting, 112 words included. fxprobe
+  kept 11 to 19 lines at 112, but it fed packed matrix commands that the
+  engine takes at once, so its DMA held the bus all the time. A vertex list
+  sets the pace from the engine and leaves room between requests.
+- With the DMA revision off, `dma0`, `n112` and `n16` gave the same figures
+  and the same 190 lines, with no run-away in 60 frames.
+
+Video memory, 32 KB in 256-byte pieces (µs, all checked):
+
+| Way | µs |
+|---|---|
+| CPU, eight registers at a time | 1151 |
+| Data cache flush alone | 126 |
+| NDMA, a piece at a time, flush included | 823 |
+| ... the bus held 64 words at a time | 825 |
+| NDMA, all at once, range flush included | 688 |
+| NDMA, all at once, after a whole-cache flush | 634 |
+
+That is 6.4 µs a piece against the CPU's 9.0. VramWriter is left as it is,
+since the gain shows only while textures stream.
+
+melonDS runs it through (the code path only: its bus is not the console's).
+Not yet run on a DS, whose `cpu` and `dma0` rows would say whether the
+wobble can work there.
+
 ## dsplamp/ — could the DSi's DSP make the lamp's light? (DSi only)
 
 The lamp's light is made on the ARM9 (`shared/HlLampGrid.hpp`): on a DSi in
