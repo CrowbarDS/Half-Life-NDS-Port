@@ -80,11 +80,28 @@ namespace hlrt
                 corner(point);
         }
 
+        /// A colour as far as a clipped polygon keeps it: on a DS (and a DSi
+        /// without its mended geometry circuit) a vertex the hardware makes
+        /// where it clips a polygon loses its green and blue if they are at
+        /// 31 -- the polygon turns red at the screen's edge and near the eye.
+        /// At 30 they are kept.
+        constexpr std::uint16_t clipSafeAlways(std::uint16_t colour)
+        {
+            return static_cast<std::uint16_t>(colour - (((colour >> 5) & 31) == 31 ? 1 << 5 : 0) -
+                                              (((colour >> 10) & 31) == 31 ? 1 << 10 : 0));
+        }
+        static_assert(clipSafeAlways(0x7FFF) == RGB15(31, 30, 30) &&
+                      clipSafeAlways(RGB15(31, 31, 2)) == RGB15(31, 30, 2));
+        std::uint16_t clipSafe(std::uint16_t colour)
+        {
+            return global.geometryMended ? colour : clipSafeAlways(colour);
+        }
+
         void look(int alpha, int id, std::uint16_t colour)
         {
             NEA_PolyFormat(alpha, id, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
                            worldDraw.polygonMode());
-            GFX_COLOR = colour;
+            GFX_COLOR = clipSafe(colour);
         }
 
         /// The number the thing being drawn is drawn under: two see-through
@@ -1070,7 +1087,7 @@ namespace hlrt
                 GFX_TEX_FORMAT = 0;
                 GFX_BEGIN = GL_TRIANGLES;
             }
-            GFX_COLOR = piece.colour;
+            GFX_COLOR = clipSafe(piece.colour);
             pieceCorners(piece);
             ++drawn;
         }
@@ -1078,7 +1095,7 @@ namespace hlrt
         {
             GFX_TEX_FORMAT = 0;
             NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), WorldDraw::kCull, worldDraw.polygonMode());
-            GFX_COLOR = 0x7FFF;
+            GFX_COLOR = global.clipWhite;
         }
 #if HLDS_WITH(OPFOR)
         // (Opposing Force's wires: a DSi's.)
@@ -1296,7 +1313,7 @@ namespace hlrt
                 {
                     const int next = c == 2 ? 0 : c + 1;
                     const int s0 = kSkinAcross[c] * across, s1 = kSkinAcross[next] * across; // (sixteenths)
-                    GFX_COLOR = RGB15(kShade[c], kShade[c], kShade[c]);
+                    GFX_COLOR = clipSafe(RGB15(kShade[c], kShade[c], kShade[c]));
                     GFX_TEX_COORD = TEXTURE_PACK(s0, 0);
                     corner(top[c]);
                     GFX_TEX_COORD = TEXTURE_PACK(s1, 0);
@@ -1312,7 +1329,7 @@ namespace hlrt
         {
             GFX_TEX_FORMAT = 0;
             NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), WorldDraw::kCull, worldDraw.polygonMode());
-            GFX_COLOR = 0x7FFF;
+            GFX_COLOR = global.clipWhite;
         }
         return quads * 2;
     }
@@ -1523,7 +1540,7 @@ namespace hlrt
                         continue;
                     s0 = picture->x, t0 = picture->y, s1 = picture->x + picture->size, t1 = picture->y + picture->size;
                 }
-                GFX_COLOR = 0x7FFF;
+                GFX_COLOR = global.clipWhite;
                 std::int32_t base[3] = {decal.at[0] >> 10, decal.at[1] >> 10, decal.at[2] >> 10};
                 fx place[3] = {decal.at[0], decal.at[1], decal.at[2]};
                 if (decal.brush >= 0)
@@ -1579,7 +1596,7 @@ namespace hlrt
                 }
                 const int corners[4][2] = {{s0, t1}, {s1, t1}, {s1, t0}, {s0, t0}};
                 std::memcpy(st, corners, sizeof(st));
-                GFX_COLOR = 0x7FFF;
+                GFX_COLOR = global.clipWhite;
             }
             else
             {
@@ -1593,7 +1610,7 @@ namespace hlrt
                 const int bottom = shape.flip ? cell->y : cell->y + cell->size;
                 const int corners[4][2] = {{x0, bottom}, {x1, bottom}, {x1, top}, {x0, top}};
                 std::memcpy(st, corners, sizeof(st));
-                GFX_COLOR = 0x7FFF;
+                GFX_COLOR = global.clipWhite;
             }
             // (On a brush: from where that is now.)
             std::int32_t base[3] = {0, 0, 0};
@@ -1627,7 +1644,7 @@ namespace hlrt
         {
             GFX_TEX_FORMAT = 0;
             NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), WorldDraw::kCull, worldDraw.polygonMode());
-            GFX_COLOR = 0x7FFF;
+            GFX_COLOR = global.clipWhite;
         }
         return drawn;
     }
@@ -1757,7 +1774,7 @@ namespace hlrt
             NEA_MaterialUse(static_cast<NEA_Material *>(sprayMaterials_[p]));
             NEA_PolyFormat(31, kIdMarks, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
                            static_cast<NEA_OtherFormatEnum>(static_cast<int>(worldDraw.polygonMode()) | kDepthEqual));
-            GFX_COLOR = 0x7FFF;
+            GFX_COLOR = global.clipWhite;
             static constexpr int kSign[4][2] = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
             static constexpr int kTexel[4][2] = {{0, 0}, {32, 0}, {32, 32}, {0, 32}};
             GFX_BEGIN = GL_QUADS;
@@ -1785,7 +1802,7 @@ namespace hlrt
         count_ = 0;
         GFX_TEX_FORMAT = 0;
         NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), WorldDraw::kCull, worldDraw.polygonMode());
-        GFX_COLOR = 0x7FFF;
+        GFX_COLOR = global.clipWhite;
     }
 
     /// One of the map's own: a sprite or a glow, a beam or a laser

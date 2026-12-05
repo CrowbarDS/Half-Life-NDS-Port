@@ -2491,7 +2491,7 @@ rather than stopping to fire as soon as it has passed its squadmate.
 ## The DSi's mended circuits
 
 A DSi keeps the DS's hardware bugs unless told otherwise. `SCFG_EXT` bits
-0-7 are the circuit revisions , and no
+0-7 are the circuit revisions, and no
 loader sets them: as the launcher leaves the ARM9's register (`8307F100`),
 every one is off. The game sets them at its start, in DSi mode and only
 while SCFG is open (a loader that locked it reads 0):
@@ -2501,11 +2501,13 @@ while SCFG is open (a loader that locked it reads 0):
 - **ARM7** (`main`, before the sound starts): DMA, sound DMA, sound, card.
   libnds's `irqInit` sets its DMA bit as well, later.
 
-What the ARM9's mend, from the manual:
+What the ARM9's mend:
 
 - **Geometry.** A clipped polygon whose vertex colour comes to 31 no longer
-  loses its green and blue (the reddish edges near the camera: our effects
-  are sent at full white). The box test is right when the view is inside
+  loses its green and blue (the reddish edges near the camera). Without
+  the mend -- a DS, or a loader that locked SCFG -- the effects and the sky
+  are sent at (31, 30, 30) instead of full white (`Global::clipWhite`),
+  which a clip keeps. The box test is right when the view is inside
   the box. TexImageParam between Begin and End no longer changes the polygon
   before. Packed FIFO commands no longer gain stray ones. Leaving out 1-dot
   polygons no longer stops a strip sharing its corners.

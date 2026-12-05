@@ -281,6 +281,8 @@ void Global::Init(const char *launchedFrom)
         scfgBefore = REG_SCFG_EXT;
         if ((scfgBefore & SCFG_EXT_SCFG_MBK_REG) != 0)
             REG_SCFG_EXT = scfgBefore | HLDS_SCFG_REV9;
+        geometryMended = (REG_SCFG_EXT & SCFG_EXT_GEOMETRY) != 0;
+        clipWhite = geometryMended ? 0x7FFF : clipWhite;
         setCpuClock(true);
         fastClock = true;
     }

@@ -1279,7 +1279,8 @@ namespace hlrt
             if (material == nullptr)
                 continue;
             NEA_MaterialUse(material);
-            GFX_COLOR = 0x7FFF;
+            // (Cut by every side of the screen: white as a clip keeps it.)
+            GFX_COLOR = global.clipWhite;
             glBegin(GL_QUADS);
             for (int corner = 0; corner < 4; ++corner)
             {

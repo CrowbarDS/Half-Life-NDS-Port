@@ -65,6 +65,12 @@ public:
     /// SCFG_EXT as the loader left it, before Init set the mended circuits'
     /// bits (HLDS_SCFG_REV9): 0 in DS mode, or if the loader locked SCFG.
     std::uint32_t scfgBefore = 0;
+    /// The DSi's mended geometry circuit is on (SCFG_EXT bit 1): a vertex
+    /// made where a polygon is clipped keeps its colour. Without it (a DS, or
+    /// a DSi whose loader locked SCFG) a green or blue of 31 is lost there,
+    /// and what is drawn white is sent as clipWhite (31, 30, 30) instead.
+    bool geometryMended = false;
+    std::uint16_t clipWhite = RGB15(31, 30, 30);
     /// The console shows the top screen at 16:10: a 3DS whose TwlBg is
     /// TWPatch's wide one (stretching 256 by 192 to 384 by 240). What the
     /// screen setting's auto follows.
