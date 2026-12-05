@@ -1046,7 +1046,7 @@ namespace hlrt
         }
     }
 
-    int EffectDraw::nearPieces() const
+    HL_ITCM int EffectDraw::nearPieces() const
     {
         return nearBeamPieces;
     }

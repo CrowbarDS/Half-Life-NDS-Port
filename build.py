@@ -242,6 +242,16 @@ OVL_FILES_DIR = os.path.join(OVL_DIR, 'ovl')
 OVL_FILES = [os.path.join(OVL_FILES_DIR, ovl.OVERLAY_FILE % i) for _o, i in ovl.files_of(ovl.Manifest(OVERLAYS))]
 os.makedirs(OVL_DIR, exist_ok=True)
 ovl._write_if_changed(OVL_MANIFEST, json.dumps(OVERLAYS, indent=1) + '\n')
+# Library code in ITCM (tools/itcm_libs.py): copies of libnds, NEA and
+# libgcc with the chosen functions' sections renamed for ITCM, found before
+# the stock ones. Not in a measuring build (HLDS_ITCM_OFF): there, the
+# libraries' code is measured from main memory like the rest.
+ITCM_LIBS_DIR = os.path.join('build', 'libitcm')
+ITCM_LIBS = [] if os.environ.get('HLDS_ITCM_OFF') else [ITCM_LIBS_DIR]
+if ITCM_LIBS:
+    import itcm_libs
+    itcm_libs.make(ITCM_LIBS_DIR, os.path.join(os.environ.get('WONDERFUL_TOOLCHAIN', '/opt/wonderful'),
+                                               'toolchain', 'gcc-arm-none-eabi'))
 ovl.cmd_ld({'template': os.path.join(os.path.expandvars('${BLOCKSDS}'), 'sys', 'crts', 'ds_arm9.ld'),
             'specs': os.path.join(os.path.expandvars('${BLOCKSDS}'), 'sys', 'crts', 'ds_arm9.specs'),
             'manifest': OVL_MANIFEST, 'out-dir': OVL_DIR})
@@ -272,7 +282,7 @@ arm9 = Arm9Binary(
     # without the IP stack in it (dswifi_lwip.h): the online library (below)
     # brings the stack, and hands it over as it is loaded.
     libs=['NEA', 'nds9', 'dswifi_dl9_hook'],
-    libdirs=[
+    libdirs=ITCM_LIBS + [
         '${BLOCKSDS}/libs/libnds',
         '${BLOCKSDSEXT}/dswifi_dl',
         '${BLOCKSDSEXT}/nitro-engine-advanced',

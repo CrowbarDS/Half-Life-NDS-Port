@@ -83,6 +83,19 @@ extern "C" std::uint32_t hlHwSqrt64(std::uint64_t value) __attribute__((const));
 #define HL_WARM inline
 #endif
 #endif
+// HL_WARM_HOST: HL_WARM in the program, HL_HOT in the Download Play child.
+// What left the program's ITCM for hotter code stays in the child's, which
+// has the room; and there ITCM costs no main memory, which the child is
+// short of: its copy in the image lies under the zeroed data once the child
+// has started (the linker script's), so code moved out of ITCM would add
+// that much to the child's image.
+#ifndef HL_WARM_HOST
+#ifdef HLDS_CHILD
+#define HL_WARM_HOST HL_HOT
+#else
+#define HL_WARM_HOST HL_WARM
+#endif
+#endif
 // HL_COLD: Thumb code in main memory, a third smaller than ARM: what runs
 // seldom and for few (a monster in the air), in a file built as ARM.
 #ifndef HL_COLD
@@ -126,7 +139,7 @@ namespace hldata
     /// multiply, not a trip to the divider; else in 64. The same answer
     /// either way (test_divfree). One copy, out of line: inline at each of
     /// its forty-odd places it cost the program more than the divide's call.
-    HL_HOT __attribute__((noinline)) constexpr fx fxTimesMs32(std::int32_t perSecond, int ms)
+    HL_WARM_HOST __attribute__((noinline)) constexpr fx fxTimesMs32(std::int32_t perSecond, int ms)
     {
         const std::int64_t product = static_cast<std::int64_t>(perSecond) * ms;
         if (product >= INT32_MIN && product <= INT32_MAX)

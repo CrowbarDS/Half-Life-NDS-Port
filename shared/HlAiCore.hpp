@@ -628,7 +628,7 @@ namespace hldata
     /// `distance` (m_flDistLook), sets SEE_* (and remembers what it saw for
     /// BestVisibleEnemy). (In ITCM again since round three: by the clean
     /// counts it misses more for its size than what made room for it.)
-    HL_HOT void aiLook(AiCtx &c, int distance)
+    HL_WARM_HOST void aiLook(AiCtx &c, int distance)
     {
         aiClear(c, kCondSeeHate | kCondSeeDislike | kCondSeeEnemy | kCondSeeFear | kCondSeeNemesis | kCondSeeClient);
         c.m.seenCount = 0;

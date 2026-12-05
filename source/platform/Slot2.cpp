@@ -95,7 +95,7 @@ namespace hlrt::slot2
 
     std::size_t pakBytes() { return pak ? pakSize : 0; }
     HL_ITCM bool hasRumble() { return motor; }
-    HL_ITCM bool rumbleEdge() { return motorEdge; }
+    bool rumbleEdge() { return motorEdge; }
     std::uint8_t rumbleMost() { return motorMost; }
 
     std::uint8_t *take(std::size_t bytes)

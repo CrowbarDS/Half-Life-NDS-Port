@@ -251,7 +251,7 @@ namespace hlrt
 #endif
     }
 
-    void Think::waitForScreen(void (*wait)())
+    HL_ITCM void Think::waitForScreen(void (*wait)())
     {
 #ifndef HLDS_CHILD
         if (!started_)

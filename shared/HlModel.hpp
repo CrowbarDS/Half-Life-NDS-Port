@@ -518,7 +518,7 @@ namespace hldata
         /// change the answer: most parts have one choice, most bodies are
         /// under the part's base or within its count of it. (One copy: it is
         /// called from many places.)
-        __attribute__((noinline)) static int bodyChoice(const ModelBodyPart &part, int body)
+        HL_HOT __attribute__((noinline)) static int bodyChoice(const ModelBodyPart &part, int body)
         {
             if (part.count <= 1 || body < static_cast<int>(part.base))
                 return 0;

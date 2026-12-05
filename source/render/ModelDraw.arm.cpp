@@ -1299,7 +1299,7 @@ namespace hlrt
         lightOff();
     }
 
-    HL_ITCM void ModelDraw::lightOn()
+    void ModelDraw::lightOn()
     {
         // One light, set in view space: with the direction matrix at identity
         // the hardware takes the vector as it is given.

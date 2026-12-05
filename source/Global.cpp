@@ -93,7 +93,7 @@ HL_ITCM std::uint32_t Global::vblanks()
     return vblankCount;
 }
 
-HL_ITCM bool Global::hasRoom()
+bool Global::hasRoom()
 {
     return global.isDSi || hlrt::slot2::pakBytes() != 0;
 }

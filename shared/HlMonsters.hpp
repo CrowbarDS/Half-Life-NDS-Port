@@ -3818,7 +3818,7 @@ namespace hldata
     }
 
     /// The box a shot at the actor is first tried against.
-    HL_HOT void targetBox(const ActorState &actor, fx *mins, fx *maxs)
+    HL_WARM_HOST void targetBox(const ActorState &actor, fx *mins, fx *maxs)
     {
         if (isTurret(actor.kind))
         {

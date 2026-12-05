@@ -867,6 +867,26 @@ Milestone 11, "levels of detail".
   +0.15 ms a frame more than the fixed set then in use, where the same budget
   filled once from the other scenes' misses kept +0.11 to +0.30. Even told
   each function's misses, the heap only drew level with that fixed set.
+  Round four (2026-12-05) counted six scenes, Blue Shift's ba_elevator and
+  Opposing Force's of1a1 among them (`scenes.sh` takes those games' ROMs,
+  and `icache_rank.py --elfs` reads each scene with its own game's
+  measuring build), and let the libraries' code compete: `tools/
+  itcm_libs.py` copies libnds, NEA and libgcc at build time with the chosen
+  functions' sections renamed for ITCM, and the build links those copies
+  first (not in a measuring build, nor in the child, whose ITCM has no
+  room). With the required list kept, the fill keeps 26.0% of the six
+  scenes' misses where the layout of before kept 22.1%: 0.03 to 0.14 ms a
+  frame by the model, each scene held out. With the list freed as well it
+  keeps 30.5%, but of three measuring ROMs (the layout of before, and the
+  fill with and without the list) the one that kept the list did best on
+  the owner's console, and is the layout since. What came in: the sine
+  table's look-ups, the keys, the threads' switch, the FIFO's interrupt,
+  NEA's polygon formats and its frame's work, libgcc's divides, a body
+  part's choice, the wait for the screen and the effects' count of pieces
+  near; what went out: `aiLook`, `targetBox`, `fxTimesMs32`, the heap's
+  room check, a sprite's look-up, the rumble's edge and the models' light.
+  The child keeps the first three in its own ITCM (`HL_WARM_HOST`): its
+  ITCM has the room, and costs it no main memory.
   `HL_HOT` (shared code) and `HL_ITCM` put a function there; a file named
   `.itcm` is there whole. `HL_ARM` builds one function of a Thumb file as ARM
   (the effects, the head-up display and the other things drawn every frame
