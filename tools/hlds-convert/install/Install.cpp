@@ -230,10 +230,23 @@ namespace hlds::install
             game.why = "That folder does not exist.";
             return game;
         }
+        // An expansion's own folder ("bshift"): the valve folder beside it,
+        // which has what the expansion lacks.
+        const std::string name = lowerName(folder.filename());
+        for (int g = 1; g < hldata::kGameCount; ++g)
+        {
+            if (name != hldata::gameInfo(static_cast<hldata::GameId>(g)).steamDir)
+                continue;
+            if (fs::path valve = findIn(source, folder.parent_path(), "valve", true); !valve.empty())
+                return checkGameIn(source, valve);
+        }
+        // (Half-Life's mark on a folder: a mod's has its own wads.)
+        const bool isHalfLife =
+            !findIn(source, folder, "liblist.gam").empty() || !findIn(source, folder, "halflife.wad").empty();
         // Its maps here? Else the game's own folder, with "valve" in it; or
         // Steam's "steamapps/common" style, a level above that.
         const fs::path maps = findIn(source, folder, "maps", true);
-        if (maps.empty())
+        if (maps.empty() && !isHalfLife)
         {
             if (fs::path valve = findIn(source, folder, "valve", true); !valve.empty())
                 return checkGameIn(source, valve);
@@ -244,13 +257,14 @@ namespace hlds::install
         }
         std::map<std::string, bool> have;
         std::vector<SourceEntry> mapFiles;
-        source.list(maps, mapFiles);
+        if (!maps.empty())
+            source.list(maps, mapFiles);
         for (const SourceEntry &entry : mapFiles)
         {
-            const std::string name = lowerName(entry.name);
-            if (!entry.dir && name.size() > 4 && name.compare(name.size() - 4, 4, ".bsp") == 0)
+            const std::string file = lowerName(entry.name);
+            if (!entry.dir && file.size() > 4 && file.compare(file.size() - 4, 4, ".bsp") == 0)
             {
-                have[name.substr(0, name.size() - 4)] = true;
+                have[file.substr(0, file.size() - 4)] = true;
                 ++game.maps;
             }
         }
@@ -266,19 +280,12 @@ namespace hlds::install
         game.campaign = all(kCampaignMarks);
         game.hazardCourse = all(kHazardMarks);
         game.uplink = all(kUplinkMarks);
-        // (Half-Life's mark on a folder of maps: a mod's has its own wads.)
-        const bool isHalfLife =
-            !findIn(source, folder, "liblist.gam").empty() || !findIn(source, folder, "halflife.wad").empty();
-        if (game.maps == 0)
-            game.why = "This looks like Half-Life, but its maps folder is empty.";
-        else if (!game.campaign && !game.hazardCourse && !game.uplink)
-            game.why = "This folder has maps, but not Half-Life's.";
-        else if (!isHalfLife)
-            game.why = "This folder has Half-Life's maps, but not the rest of the game.";
-        game.ok = game.why.empty();
+        game.halfLife = isHalfLife && (game.campaign || game.hazardCourse || game.uplink);
         // The expansions beside it: each a folder named as the game has it,
-        // with its first map and its training's.
-        if (game.ok)
+        // with its first map and its training's. (Beside a valve folder
+        // without Half-Life's maps too: Blue Shift's own, or a Steam
+        // library with an expansion alone.)
+        if (isHalfLife)
         {
             for (int g = 1; g < hldata::kGameCount; ++g)
             {
@@ -290,12 +297,22 @@ namespace hlds::install
                     game.expansions.push_back(beside);
             }
         }
+        if (game.halfLife || !game.expansions.empty())
+            game.why.clear();
+        else if (game.maps == 0)
+            game.why = "This looks like Half-Life, but its maps folder is empty.";
+        else if (!game.campaign && !game.hazardCourse && !game.uplink)
+            game.why = "This folder has maps, but not Half-Life's.";
+        else
+            game.why = "This folder has Half-Life's maps, but not the rest of the game.";
+        game.ok = game.why.empty();
         return game;
     }
 
     int gameWorth(const GameFolder &game)
     {
-        return (game.campaign ? 4 : 0) + (game.hazardCourse ? 2 : 0) + (game.uplink ? 1 : 0);
+        return (game.campaign ? 16 : 0) + (game.hazardCourse ? 8 : 0) + (game.uplink ? 4 : 0) +
+               static_cast<int>(game.expansions.size());
     }
 
     std::vector<GameFolder> searchTree(const GameSource &source, const fs::path &root, int depth, int budget)
@@ -507,8 +524,6 @@ namespace hlds::install
 
     bool romWanted(int game, Device device, bool dataThere)
     {
-        if (game == hldata::kGameHalfLife)
-            return true;
         if (game < 0 || game >= hldata::kGameCount)
             return false;
         if (hldata::gameInfo(static_cast<hldata::GameId>(game)).dsiOnly && device == Device::Ds)
@@ -516,10 +531,23 @@ namespace hlds::install
         return dataThere;
     }
 
-    CopyPlan planCopy(const fs::path &data, const std::vector<fs::path> &roms, const fs::path &card)
+    int gameOfDataFile(const std::string &relative)
+    {
+        for (int g = 1; g < hldata::kGameCount; ++g)
+        {
+            const std::string folder = hldata::gameInfo(static_cast<hldata::GameId>(g)).cardDir;
+            if (relative.rfind(folder, 0) == 0)
+                return g;
+        }
+        return hldata::kGameHalfLife;
+    }
+
+    CopyPlan planCopy(const fs::path &data, const std::vector<fs::path> &roms, const fs::path &card, unsigned games)
     {
         CopyPlan plan;
+        plan.card = card;
         const fs::path target = card / "_nds" / "hl_nds" / "data";
+        const auto installing = [games](int game) { return game >= 0 && game < 32 && (games >> game & 1u) != 0; };
         std::vector<CopyPlan::Item> items;
         std::vector<std::string> wanted;
         std::error_code ec;
@@ -528,7 +556,7 @@ namespace hlds::install
             if (!it->is_regular_file(ec))
                 continue;
             const std::string relative = fs::relative(it->path(), data, ec).generic_string();
-            if (playersOwn(relative))
+            if (playersOwn(relative) || !installing(gameOfDataFile(relative)))
                 continue;
             // (A file half written when the computer was turned off.)
             if (it->path().extension().string().rfind(".tmp", 0) == 0)
@@ -536,14 +564,14 @@ namespace hlds::install
             wanted.push_back(relative);
             items.push_back({it->path(), target / relative, sizeOf(it->path())});
         }
-        // The programs: an expansion's with its game's data.
+        // The programs: each with its game's data.
         std::vector<std::string> romsHere;
         for (const fs::path &rom : roms)
         {
             if (rom.empty() || !fs::exists(rom, ec))
                 continue;
             const int game = romGameOf(rom.filename().string());
-            if (game > 0 && !gameDataIn(data, game) && !gameDataIn(target, game))
+            if (game < 0 || !installing(game) || (!gameDataIn(data, game) && !gameDataIn(target, game)))
                 continue;
             romsHere.push_back(rom.filename().string());
             items.push_back({rom, card / rom.filename(), sizeOf(rom)});
@@ -553,7 +581,7 @@ namespace hlds::install
         for (int game = 1; game < kRomGames; ++game)
         {
             const fs::path there = card / kRomNames[game];
-            if (std::find(romsHere.begin(), romsHere.end(), kRomNames[game]) == romsHere.end() &&
+            if (installing(game) && std::find(romsHere.begin(), romsHere.end(), kRomNames[game]) == romsHere.end() &&
                 fs::is_regular_file(there, ec) && !gameDataIn(data, game) && !gameDataIn(target, game))
                 plan.remove.push_back(there);
             ec.clear();
@@ -572,17 +600,13 @@ namespace hlds::install
             plan.copy.push_back(std::move(item));
         }
         // Of ours, on the card, and no longer in what is being installed:
-        // of each game being installed, in its own folder (Half-Life's own
-        // folders only, not an expansion's under it).
+        // of each game being installed and whole here, in its own folder
+        // (Half-Life's own folders only, not an expansion's under it).
         for (int g = 0; g < hldata::kGameCount; ++g)
         {
-            const hldata::GameInfo &game = hldata::gameInfo(static_cast<hldata::GameId>(g));
-            const std::string own = game.cardDir;
-            if (!own.empty() && !fs::is_directory(data / own, ec))
-            {
-                ec.clear();
+            if (!installing(g) || !gameDataIn(data, g))
                 continue;
-            }
+            const std::string own = hldata::gameInfo(static_cast<hldata::GameId>(g)).cardDir;
             for (const char *folder : {"maps", "air", "music"})
             {
                 for (auto it = fs::recursive_directory_iterator(target / own / folder, ec);
@@ -597,6 +621,22 @@ namespace hlds::install
                 ec.clear();
             }
         }
+        // (What a copy that was stopped left half made.)
+        for (auto it = fs::recursive_directory_iterator(target, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        {
+            if (it->is_regular_file(ec) && it->path().extension() == ".new" &&
+                std::find(plan.remove.begin(), plan.remove.end(), it->path()) == plan.remove.end())
+                plan.remove.push_back(it->path());
+        }
+        ec.clear();
+        for (int game = 0; game < kRomGames; ++game)
+        {
+            fs::path stray = card / kRomNames[game];
+            stray += ".new";
+            if (fs::is_regular_file(stray, ec))
+                plan.remove.push_back(stray);
+            ec.clear();
+        }
         return plan;
     }
 
@@ -605,8 +645,20 @@ namespace hlds::install
         auto buffer = std::make_unique<char[]>(256 * 1024);
         std::uint64_t done = 0;
         std::error_code ec;
-        for (const fs::path &gone : plan.remove)
-            fs::remove(gone, ec);
+        // What is no longer wanted goes once the new manifests are in place:
+        // till then the old ones may list it. First only when the card has
+        // not the room for the copy without it (a little over, for FAT's own).
+        const fs::space_info room = fs::space(plan.card.empty() ? fs::path(".") : plan.card, ec);
+        const bool removeFirst = !ec && room.available < plan.bytes + plan.bytes / 16 + 4 * 1024 * 1024;
+        ec.clear();
+        const auto removeOld = [&]
+        {
+            for (const fs::path &gone : plan.remove)
+                fs::remove(gone, ec);
+            ec.clear();
+        };
+        if (removeFirst)
+            removeOld();
         for (const CopyPlan::Item &item : plan.copy)
         {
             if (cancel != nullptr && cancel->load())
@@ -674,6 +726,8 @@ namespace hlds::install
                 return false;
             }
         }
+        if (!removeFirst)
+            removeOld();
         return true;
     }
     RomPut putRom(std::span<const std::uint8_t> bytes, const fs::path &file, std::string &why)

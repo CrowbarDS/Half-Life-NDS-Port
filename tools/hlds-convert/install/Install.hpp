@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "GameSource.hpp"
+#include "HlGame.hpp"
 #include "RomHeader.hpp"
 
 namespace hlds::install
@@ -35,8 +36,9 @@ namespace hlds::install
     struct GameFolder
     {
         std::filesystem::path valve; ///< the "valve" folder, whichever way it was reached
-        bool ok = false;             ///< it is Half-Life
+        bool ok = false;             ///< a game can be installed from it: Half-Life, an expansion, or both
         std::string why;             ///< if not, a sentence for the player
+        bool halfLife = false;       ///< Half-Life's own maps are there (some part of them)
         bool campaign = false;       ///< the whole game, c0a0 to the end
         bool hazardCourse = false;
         bool uplink = false;
@@ -50,12 +52,16 @@ namespace hlds::install
         std::filesystem::path image;
     };
     /// What is at `folder`: the valve folder itself, the game's folder above it
-    /// ("Half-Life"), or something else. Names are compared without case.
+    /// ("Half-Life"), an expansion's folder (the valve folder beside it is
+    /// looked at), or something else. A valve folder without Half-Life's maps
+    /// will do with an expansion beside it: what the expansion lacks is in
+    /// it. Names are compared without case.
     GameFolder checkGame(const std::filesystem::path &folder);
     /// ... the same, of a folder in `source` (a disc image's).
     GameFolder checkGameIn(const GameSource &source, const std::filesystem::path &folder);
-    /// How much of the game a folder has: the campaign counts most, then the
-    /// Hazard Course, then Uplink. (The order findGames gives.)
+    /// How much of the games a folder has: the campaign counts most, then the
+    /// Hazard Course, then Uplink, then each expansion. (The order findGames
+    /// gives.)
     int gameWorth(const GameFolder &game);
 
     /// Every Half-Life under `root` in `source`, at most `depth` folders
@@ -139,14 +145,23 @@ namespace hlds::install
         std::vector<std::filesystem::path> remove; ///< of ours, no longer wanted
         std::uint64_t bytes = 0;
         int same = 0;              ///< files already there
+        std::filesystem::path card; ///< its root: how much room it has decides when what goes, goes
     };
+    /// A bit for each game (1 << GameId): those being installed.
+    inline constexpr unsigned kAllGames = (1u << hldata::kGameCount) - 1;
+    /// The game a file of a _nds/hl_nds/data is of, by its folder (an
+    /// expansion's cardDir; Half-Life's, the rest).
+    int gameOfDataFile(const std::string &relative);
     /// From `data` (a finished _nds/hl_nds/data), to `card`'s, the ROMs (those
-    /// there are) to its root: Half-Life's always, an expansion's (by its name,
-    /// RomHeader.hpp's kRomNames) only if its game's data is on the card or
-    /// going there. An expansion's ROM whose game's data is on neither goes.
-    /// The player's saves, settings and achievements are never part of it.
+    /// there are) to its root, of the `games` being installed only: what
+    /// another game has on the card is left as it is. A game's ROM (by its
+    /// name, RomHeader.hpp's kRomNames) goes only if its game's data is on
+    /// the card or going there; one whose game's data is on neither goes. A
+    /// game's files no longer in `data` go only if `data` has that game
+    /// whole (its manifest). The player's saves, settings and achievements
+    /// are never part of it.
     CopyPlan planCopy(const std::filesystem::path &data, const std::vector<std::filesystem::path> &roms,
-                      const std::filesystem::path &card);
+                      const std::filesystem::path &card, unsigned games = kAllGames);
 
     /// Game `game`'s data (its manifest) in `data`, a _nds/hl_nds/data.
     bool gameDataIn(const std::filesystem::path &data, int game);
@@ -154,15 +169,18 @@ namespace hlds::install
     /// into `out`; false if there is none whole.
     bool iconIn(const std::filesystem::path &data, int game, std::vector<std::uint8_t> &out);
     /// Whether game `game`'s program goes on a card for `device`, its data
-    /// there or not: Half-Life's always; an expansion's with its data;
-    /// Opposing Force's never for a DS (a DSi's game only).
+    /// there or not: each with its data; Opposing Force's never for a DS (a
+    /// DSi's game only).
     bool romWanted(int game, Device device, bool dataThere);
 
     /// bytes done, of all; the file now.
     using CopyProgress = std::function<void(std::uint64_t, std::uint64_t, const std::string &)>;
-    /// Each file to a temporary name, read back, then into place; so a card
-    /// pulled out or a run cancelled leaves the last manifest in charge, and
-    /// the next run carries on. False, and why, if it did not finish.
+    /// Each file to a temporary name, read back, then into place, the
+    /// manifests last; what is no longer wanted goes after them (before, only
+    /// when the card would not have the room otherwise). So a card pulled out
+    /// or a run cancelled leaves the last manifest in charge, with every map
+    /// it lists, and the next run carries on. False, and why, if it did not
+    /// finish.
     bool runCopy(const CopyPlan &plan, const CopyProgress &progress, const std::atomic<bool> *cancel,
                  std::string &why);
     // ------------------------------------------------------------- online

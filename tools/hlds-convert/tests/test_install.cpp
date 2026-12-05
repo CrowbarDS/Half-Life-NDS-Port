@@ -1,5 +1,6 @@
 // The installer's decisions, on folders made up for the purpose.
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
@@ -98,6 +99,23 @@ namespace
         put(root / "partial/liblist.gam");
         game = checkGame(root / "partial");
         check(game.ok && !game.campaign && game.hazardCourse, "what is there, of what is not whole");
+
+        // An expansion beside a valve folder without Half-Life's maps (Blue
+        // Shift's own install): that will do, for the expansion.
+        put(root / "bs/valve/liblist.gam");
+        put(root / "bs/valve/halflife.wad");
+        put(root / "bs/bshift/maps/ba_tram1.bsp");
+        put(root / "bs/bshift/maps/ba_hazard1.bsp");
+        game = checkGame(root / "bs/valve");
+        check(game.ok && !game.halfLife && game.expansions.size() == 1, "a valve folder with an expansion alone");
+        game = checkGame(root / "bs/bshift");
+        check(game.ok && game.valve.filename() == "valve" && game.expansions.size() == 1,
+              "the expansion's folder chosen: the valve folder beside it");
+        check(!checkGame(root / "bs/valve").why.size(), "... and no reason against it");
+        put(root / "lone/valve/liblist.gam");
+        check(!checkGame(root / "lone/valve").ok, "a valve folder with nothing to install from it");
+        game = checkGame(valve);
+        check(game.halfLife && game.expansions.empty(), "Half-Life alone");
     }
 
     void testFind(const fs::path &root)
@@ -207,11 +225,13 @@ namespace
         check(!plan.copy.empty() && plan.copy.back().to.filename() == "manifest.bin", "the list of maps last");
         check(plan.remove.size() == 1 && plan.remove[0].filename() == "old.npac", "a map no longer wanted goes");
 
-        // Cancelled at once: nothing in place, and the old list still rules.
+        // Cancelled at once: nothing in place, and the old list still rules,
+        // with every map it lists.
         std::atomic<bool> stop{true};
         std::string why;
         check(!runCopy(plan, nullptr, &stop, why), "a cancelled copy says so");
         check(read(out / "manifest.bin") == "old list", "... the old list still there");
+        check(fs::exists(out / "maps/old.npac"), "... and its maps");
 
         plan = planCopy(data, {root / "half-life-nds-port.nds"}, card);
         std::uint64_t seen = 0;
@@ -255,9 +275,54 @@ namespace
         plan = planCopy(data, {root / "half-life-nds-port.nds"}, card);
         check(plan.remove.size() == 1 && plan.remove[0].filename() == "opposing-force-nds-port.nds",
               "an expansion's program left on a card without its data goes; one with it stays");
-        check(romWanted(0, Device::Ds, false) && !romWanted(1, Device::Dsi, false) && romWanted(1, Device::Ds, true) &&
-                  !romWanted(2, Device::Ds, true) && romWanted(2, Device::Dsi, true) && romWanted(2, Device::ThreeDs, true),
-              "Half-Life's program always; an expansion's with its data; Opposing Force's never for a DS");
+        check(romWanted(0, Device::Ds, true) && !romWanted(0, Device::Ds, false) && !romWanted(1, Device::Dsi, false) &&
+                  romWanted(1, Device::Ds, true) && !romWanted(2, Device::Ds, true) && romWanted(2, Device::Dsi, true) &&
+                  romWanted(2, Device::ThreeDs, true),
+              "each game's program with its data; Opposing Force's never for a DS");
+    }
+
+    /// One game installed: the others on the card are left as they are.
+    void testOneGame(const fs::path &root)
+    {
+        const fs::path data = root / "cache/_nds/hl_nds/data";
+        const fs::path card = root / "card";
+        const fs::path out = card / "_nds/hl_nds/data";
+        // The cache: Half-Life from an earlier run (other maps), and Blue Shift.
+        put(data / "manifest.bin", "hl list, other maps");
+        put(data / "maps/c9.npac", "a map not chosen now");
+        put(data / "bshift/manifest.bin", "bs list");
+        put(data / "bshift/maps/ba_tram1.npac", "bs map");
+        // The card: Half-Life as the player had it.
+        put(out / "manifest.bin", "hl list");
+        put(out / "maps/c1.npac", "hl map");
+        put(card / "half-life-nds-port.nds", "old hl rom");
+        put(out / "bshift/maps/gone.npac", "an old bs map");
+        put(out / "maps/c2.npac.new", "half copied");
+        put(root / "half-life-nds-port.nds", "hl rom");
+        put(root / "blue-shift-nds-port.nds", "bs rom");
+        const std::vector<fs::path> roms = {root / "half-life-nds-port.nds", root / "blue-shift-nds-port.nds"};
+        CopyPlan plan = planCopy(data, roms, card, 1u << hldata::kGameBlueShift);
+        std::string why;
+        check(runCopy(plan, nullptr, nullptr, why), "Blue Shift alone: it finishes");
+        check(read(out / "bshift/manifest.bin") == "bs list" && read(out / "bshift/maps/ba_tram1.npac") == "bs map",
+              "... Blue Shift's files there");
+        check(read(card / "blue-shift-nds-port.nds") == "bs rom", "... and its program");
+        check(!fs::exists(out / "bshift/maps/gone.npac"), "... its old map gone");
+        check(read(out / "manifest.bin") == "hl list" && read(out / "maps/c1.npac") == "hl map" &&
+                  !fs::exists(out / "maps/c9.npac"),
+              "Half-Life's on the card left as it was");
+        check(read(card / "half-life-nds-port.nds") == "old hl rom", "... its program too");
+        check(!fs::exists(out / "maps/c2.npac.new"), "what a stopped copy left half made goes");
+
+        // A game being installed whose data the cache has not whole: none of
+        // its files on the card go.
+        fs::remove(data / "manifest.bin");
+        plan = planCopy(data, roms, card, kAllGames);
+        check(std::find(plan.remove.begin(), plan.remove.end(), out / "maps/c1.npac") == plan.remove.end(),
+              "nothing of a game the cache has not whole is removed");
+        check(gameOfDataFile("bshift/maps/a.npac") == hldata::kGameBlueShift && gameOfDataFile("maps/a.npac") == 0 &&
+                  gameOfDataFile("gearbox/common.npac") == hldata::kGameOpFor,
+              "the game of a file by its folder");
     }
 
     /// The program built into the converter, put on a card: when it has
@@ -522,6 +587,7 @@ int main()
     testVolumes();
     testLook(root);
     testCopy(root / "c");
+    testOneGame(root / "o");
     testRomPut(root / "r");
     testRomFor(root / "h");
     testIcon(root / "i");

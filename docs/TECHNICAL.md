@@ -2142,8 +2142,8 @@ read on hardware; the 384 comes from TWPatch's source.
 
 A card may hold Half-Life's two expansions beside it (`shared/HlGame.hpp`
 lists the three games: their folders, their first maps, their colours, and
-which is a DSi's only). Blue Shift is played on a DS too; Opposing Force,
-not playable yet, is a DSi's only, and the installer does not offer it.
+which is a DSi's only). Blue Shift is played on a DS too; Opposing Force
+is a DSi's only, and the installer does not offer it for a DS.
 
 **The converter** is given the expansion's own folder (`bshift`,
 `gearbox`) and reads it as the game does: a file the expansion has is its
@@ -2185,8 +2185,9 @@ example, builds one), as `blue-shift-nds-port.nds` and
 `opposing-force-nds-port.nds` beside Half-Life's. Each is a program of its own (`HLDS_GAME`, its game's
 number), with its own families built against it, its own title and game
 code (`WHLB`, `WHLO`). The converter can carry all three (CMake's `HLDS_BUNDLED_ROM`,
-`_BSHIFT`, `_GEARBOX`). It puts Half-Life's on every card, and an
-expansion's beside it only when that game's data is on the card. Opposing
+`_BSHIFT`, `_GEARBOX`). It puts a game's ROM on the card with that
+game's data, and only for a game being installed: Half-Life is not needed
+for an expansion, and a game left out is left as it is on the card. Opposing
 Force's is never put on a card for a DS. An expansion's ROM left on a card
 without its game's data is removed. CI builds each game's ROM in a job of
 its own, and the converter it makes carries all three. Half-Life's ROM no
