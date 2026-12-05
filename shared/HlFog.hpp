@@ -237,12 +237,30 @@ namespace hldata
     /// times as many vertices).
     inline constexpr int kBudgetMostSparePolygons = 600, kBudgetMostSpareVertices = 1500;
     inline constexpr int kBudgetClimb = 10;
+    /// What the hardware's polygon list holds. It is 40 KB: 20 bytes a
+    /// triangle, 24 a quad, and 4 more for each clip -- so 2048 triangles,
+    /// but only 1706 quads, fewer still when much is clipped, and the walk's
+    /// surfaces are mostly quads. Where a
+    /// pass ran out of it is where it holds no more, for what that pass was
+    /// made of: there the most the hardware is let hold is set, a little
+    /// under, and from there it creeps back up a polygon every so many
+    /// passes, to the 2048 the list holds at best.
+    inline constexpr int kListMostPolygons = 2040;
+    inline constexpr int kListQuadPolygons = 1706 - 16; ///< where it starts: a pass of quads
+    inline constexpr int kListUnder = 16;    ///< how far under where it ran out
+    inline constexpr int kListLeast = 1200;  ///< ... never lower than this
+    inline constexpr int kListCreepPasses = 64;
+    /// A pass out of vertices, not polygons: the vertex RAM near full.
+    inline constexpr int kVerticesFull = 6000;
     struct BudgetState
     {
         int extra = 0, extraVertices = 0;        ///< added to the budget (less than 0: held back)
         /// Where it last strained: not gone past at once.
         int ceiling = kBudgetMostSparePolygons, ceilingVertices = kBudgetMostSpareVertices;
         int unusedPolygons = 0, unusedVertices = 0; ///< what the pass before did not use
+        /// The most polygons the hardware is let hold (kListQuadPolygons).
+        int listMost = kListQuadPolygons;
+        int creep = 0; ///< passes towards listMost's next step up
     };
     /// What the hardware said of a pass, and what was counted for it.
     struct BudgetReport
@@ -268,7 +286,26 @@ namespace hldata
         constexpr int kLowLines = 6, kEasyLines = 14;
         constexpr int kClimb = kBudgetClimb;
         int drop = 0;
-        if (r.overflow || r.hwPolygons > 2040 || r.hwVertices > 6100)
+        // Out of polygon room: the registers stopped where the list was full,
+        // and the hardware holds no more than that for a pass like it.
+        if (r.overflow && r.hwVertices < kVerticesFull)
+        {
+            const int most = r.hwPolygons - kListUnder;
+            s.listMost = most < kListLeast ? kListLeast : (most < s.listMost ? most : s.listMost);
+            s.creep = 0;
+        }
+        // Held more than that without running out: it holds that much.
+        else if (!r.overflow && r.hwPolygons > s.listMost)
+        {
+            s.listMost = r.hwPolygons < kListMostPolygons ? r.hwPolygons : kListMostPolygons;
+            s.creep = 0;
+        }
+        else if (s.listMost < kListMostPolygons && ++s.creep >= kListCreepPasses)
+        {
+            s.creep = 0;
+            ++s.listMost;
+        }
+        if (r.overflow || r.hwPolygons > kListMostPolygons || r.hwVertices > 6100)
             drop = 240;
         else if (r.underflow)
             drop = 120;
@@ -305,7 +342,7 @@ namespace hldata
         s.ceilingVertices += s.ceilingVertices < kMostSpareVertices ? 3 : 0;
         const int aim = targetPolygons < s.ceiling ? targetPolygons : s.ceiling;
         const int aimVertices = targetVertices < s.ceilingVertices ? targetVertices : s.ceilingVertices;
-        const bool easy = r.lines >= kEasyLines && r.hwPolygons < 1900;
+        const bool easy = r.lines >= kEasyLines && r.hwPolygons < s.listMost - 140;
         // (Less off the screen now: down to it at once -- what was counted
         // away is not there to be counted. More: climbed to, a little a pass.)
         if (s.extra > aim)

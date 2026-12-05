@@ -96,6 +96,7 @@ namespace hlrt
         void *sprayMaterials_[kMaxSprays] = {};
         void *sprayPalettes_[kMaxSprays] = {};
         int refused_ = 0; ///< this pass: what was in view and found the list full
+        int lateGlows_ = 0; ///< this pass: begin()'s glows from the models
 
     public:
         /// What this pass had in view and could not take (the list was full).

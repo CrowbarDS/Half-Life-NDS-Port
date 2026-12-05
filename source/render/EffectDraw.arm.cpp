@@ -46,6 +46,10 @@ namespace hlrt
             GFX_VERTEX16 = static_cast<std::uint32_t>(p[2] >> 10) & 0xFFFF;
         }
 
+        /// Beam pieces drawn with an end within 6 units of the eye (a
+        /// profiling build's count).
+        [[maybe_unused]] int nearBeamPieces = 0;
+
         /// A square of half-width `r` units at `c`, across the directions
         /// `u` and `v` (Q12, unit).
         void square(const fx *c, const std::int32_t *u, const std::int32_t *v, int r)
@@ -192,59 +196,155 @@ namespace hlrt
                 out[i] = static_cast<std::int32_t>((static_cast<std::int64_t>(n[i]) << 12) / length);
         }
 
+        /// How far in front of the eye `p` is, along the view (Q12 units).
+        fx depthOf(const fx *p)
+        {
+            return static_cast<fx>((static_cast<std::int64_t>(p[0] - camera.pos[0]) * camera.forward[0] +
+                                    static_cast<std::int64_t>(p[1] - camera.pos[1]) * camera.forward[1] +
+                                    static_cast<std::int64_t>(p[2] - camera.pos[2]) * camera.forward[2]) >>
+                                   12);
+        }
+
+        /// How near the eye a beam is drawn: two units past the near plane
+        /// (Camera::kNearClip, 4 units). What comes nearer is cut off here,
+        /// not by the hardware: a polygon it clips takes a vertex and 4
+        /// bytes of the polygon list more for each edge it cuts, and a beam
+        /// out of the gun or into the eye is cut at every pass.
+        constexpr fx kBeamNearest = fxFromInt(6);
+        constexpr int kMostJoints = 10;
+
+        /// A joint of a ribbon: its two corners, `w` sixteenths of a unit
+        /// along `side` either way from `at`, at the picture's row `t`.
+        __attribute__((noinline)) void ribbonJoint(const fx *at, const std::int32_t *side, int w, int s0, int s1,
+                                                   int t)
+        {
+            fx q[3];
+            for (int i = 0; i < 3; ++i)
+                q[i] = at[i] - ((side[i] * w) >> 4);
+            GFX_TEX_COORD = TEXTURE_PACK(s0 << 4, t << 4);
+            corner(q);
+            for (int i = 0; i < 3; ++i)
+                q[i] = at[i] + ((side[i] * w) >> 4);
+            GFX_TEX_COORD = TEXTURE_PACK(s1 << 4, t << 4);
+            corner(q);
+        }
+
+        /// Where along the piece from `a` (depth da) to `b` (db) the depth is
+        /// kBeamNearest. (A divide only for a piece that crosses it: a
+        /// handful a pass.)
+        __attribute__((noinline)) void nearCut(const fx *a, const fx *b, fx da, fx db, fx *out)
+        {
+            const std::int64_t t = (static_cast<std::int64_t>(kBeamNearest - da) << 12) / (db - da);
+            for (int i = 0; i < 3; ++i)
+                out[i] = a[i] + static_cast<fx>((static_cast<std::int64_t>(b[i] - a[i]) * t) >> 12);
+        }
+
+        /// The bound sprite's frame `frame` as one strip through the `n`
+        /// points `p` (2..kMostJoints), `w` sixteenths of a unit either side,
+        /// turned to the eye: its picture runs along each piece, mirrored
+        /// from one piece to the next. A quad strip: the pieces share their
+        /// joints, so there is neither a gap nor an overlap where they meet,
+        /// and a joint is sent once. `straight`: the side direction is the
+        /// whole strip's, the same at every joint (lightning, whose joints
+        /// are only thrown a little off its line); otherwise each joint's is
+        /// the mean of its two pieces' (the egon's bow).
+        void ribbon(const SpriteRef &ref, int frame, const fx (*p)[3], int n, int w, bool straight)
+        {
+            int s0, t0, s1, t1;
+            cell(ref, frame, s0, t0, s1, t1);
+            std::int32_t u[kMostJoints][3];
+            if (straight)
+            {
+                across(p[0], p[n - 1], u[0]);
+                for (int j = 1; j < n; ++j)
+                    for (int i = 0; i < 3; ++i)
+                        u[j][i] = u[0][i];
+            }
+            else
+            {
+                std::int32_t piece[kMostJoints - 1][3];
+                for (int k = 0; k + 1 < n; ++k)
+                    across(p[k], p[k + 1], piece[k]);
+                for (int i = 0; i < 3; ++i)
+                {
+                    u[0][i] = piece[0][i];
+                    u[n - 1][i] = piece[n - 2][i];
+                    // (Not made a unit again: a little narrower where it
+                    // bends, by the cosine of half the bend.)
+                    for (int j = 1; j + 1 < n; ++j)
+                        u[j][i] = (piece[j - 1][i] + piece[j][i]) >> 1;
+                }
+            }
+            fx depth[kMostJoints];
+            for (int j = 0; j < n; ++j)
+                depth[j] = depthOf(p[j]);
+            int joint = 0;
+            bool open = false;
+            for (int k = 0; k + 1 < n; ++k)
+            {
+                const fx da = depth[k], db = depth[k + 1];
+#ifdef HLDS_PROFILE
+                nearBeamPieces += (da < fxFromInt(8) || db < fxFromInt(8)) ? 1 : 0;
+#endif
+                if (da < kBeamNearest && db < kBeamNearest)
+                {
+                    open = false; // (all of it nearer: not drawn)
+                    continue;
+                }
+                fx from[3], to[3];
+                if (da < kBeamNearest)
+                    nearCut(p[k], p[k + 1], da, db, from);
+                if (db < kBeamNearest)
+                    nearCut(p[k], p[k + 1], da, db, to);
+                if (!open || da < kBeamNearest)
+                {
+                    GFX_BEGIN = GL_QUAD_STRIP;
+                    open = true;
+                    joint = 0;
+                    ribbonJoint(da < kBeamNearest ? from : p[k], u[k], w, s0, s1, (joint++ & 1) != 0 ? t1 : t0);
+                }
+                ribbonJoint(db < kBeamNearest ? to : p[k + 1], u[k + 1], w, s0, s1, (joint++ & 1) != 0 ? t1 : t0);
+                open = db >= kBeamNearest;
+            }
+        }
+
         /// The bound sprite's frame `frame` as a strip from `a` to `b`, `w`
         /// sixteenths of a unit either side, turned to the eye: its picture
         /// runs along the strip.
         void beam(const SpriteRef &ref, int frame, const fx *a, const fx *b, int w)
         {
-            std::int32_t u[3];
-            across(a, b, u);
-            int s0, t0, s1, t1;
-            cell(ref, frame, s0, t0, s1, t1);
-            fx p[4][3];
-            for (int i = 0; i < 3; ++i)
-            {
-                const fx side = (u[i] * w) >> 4;
-                p[0][i] = a[i] - side;
-                p[1][i] = a[i] + side;
-                p[2][i] = b[i] + side;
-                p[3][i] = b[i] - side;
-            }
-            const int st[4][2] = {{s0, t0}, {s1, t0}, {s1, t1}, {s0, t1}};
-            GFX_BEGIN = GL_QUADS;
-            for (int k = 0; k < 4; ++k)
-            {
-                GFX_TEX_COORD = TEXTURE_PACK(st[k][0] << 4, st[k][1] << 4);
-                corner(p[k]);
-            }
+            const fx p[2][3] = {{a[0], a[1], a[2]}, {b[0], b[1], b[2]}};
+            ribbon(ref, frame, p, 2, w, true);
         }
 
         std::uint32_t jitterSeed = 1;
+        /// -range..range, a different one each call. (Out of the seed's top
+        /// sixteen bits by a multiply, not a remainder: no divide.)
         int jitter(int range)
         {
             jitterSeed = jitterSeed * 1664525u + 1013904223u;
-            return static_cast<int>((jitterSeed >> 16) % (2 * range + 1)) - range;
+            return static_cast<int>(((jitterSeed >> 16) * static_cast<std::uint32_t>(2 * range + 1)) >> 16) - range;
         }
 
         /// A strip that is not straight: lightning, in four pieces, each
         /// joint thrown `noise` units off the line, differently every frame.
         void lightning(const SpriteRef &ref, const fx *a, const fx *b, int w, int noise)
         {
-            fx from[3] = {a[0], a[1], a[2]};
             const int frame = ref.frames > 1 ? static_cast<int>(Global::drawClock() / 3 % ref.frames) : 0;
-            for (int piece = 1; piece <= 4; ++piece)
+            fx p[5][3];
+            for (int joint = 0; joint <= 4; ++joint)
             {
-                fx to[3];
                 for (int i = 0; i < 3; ++i)
                 {
-                    to[i] = a[i] + ((b[i] - a[i]) >> 2) * piece;
-                    if (piece < 4)
-                        to[i] += fxFromInt(jitter(noise));
+                    p[joint][i] = a[i] + ((b[i] - a[i]) >> 2) * joint;
+                    if (joint != 0 && joint != 4)
+                        p[joint][i] += fxFromInt(jitter(noise));
                 }
-                beam(ref, frame, from, to, w);
-                for (int i = 0; i < 3; ++i)
-                    from[i] = to[i];
             }
+            // (Its end where it was asked for, not where four quarters come to.)
+            for (int i = 0; i < 3; ++i)
+                p[4][i] = b[i];
+            ribbon(ref, frame, p, 5, w, true);
         }
 
         /// The egon's beam's pieces: its core in two, the beam about it in
@@ -436,7 +536,6 @@ namespace hlrt
             std::int32_t u[3];
             across(a, b, u);
             static constexpr std::int32_t kBow[kEgonPieces + 1] = {0, 1567, 2896, 3784, 4096, 3784, 2896, 1567, 0};
-            fx from[3] = {a[0], a[1], a[2]};
             const std::uint16_t outer = mixColour(RGB15(20, 8, 31), RGB15(10, 20, 31), pulse);
             const SpriteRef *ref = sprite(beamSprite, (24 * fade) >> 5, outer);
             if (ref != nullptr)
@@ -444,20 +543,20 @@ namespace hlrt
                 // (Under the next number: blended over the core, not cut by it.)
                 look((24 * fade) >> 5, nextId(currentId), outer);
                 extraIds = 1;
+                fx joints[kEgonPieces + 1][3];
+                for (int i = 0; i < 3; ++i)
+                    joints[0][i] = a[i];
                 for (int k = 1; k <= kEgonPieces; ++k)
                 {
                     fx wave, unused;
                     fxSinCos(static_cast<std::uint16_t>(k * 8192 + clock * 2900), wave, unused);
                     (void)unused;
                     const fx off = fxMul(sway, kBow[k]) + fxMul(fxMul(ripple, wave), kBow[k]);
-                    fx to[3];
                     for (int i = 0; i < 3; ++i)
-                        to[i] = a[i] + static_cast<fx>((static_cast<std::int64_t>(d[i]) * k) >> 3) +
-                                static_cast<fx>((static_cast<std::int64_t>(u[i]) * off) >> 12);
-                    beam(*ref, 0, from, to, 14);
-                    for (int i = 0; i < 3; ++i)
-                        from[i] = to[i];
+                        joints[k][i] = a[i] + static_cast<fx>((static_cast<std::int64_t>(d[i]) * k) >> 3) +
+                                       static_cast<fx>((static_cast<std::int64_t>(u[i]) * off) >> 12);
                 }
+                ribbon(*ref, 0, joints, kEgonPieces + 1, 14, false);
             }
 
             // The flare where it lands.
@@ -752,6 +851,10 @@ namespace hlrt
         refused_ = 0;
         if (player.noclip)
             return;
+        // The glows the models will ask for once this is costed (a turret's
+        // eye; begin()): as many as the pass before had.
+        polygons += lateGlows_;
+        vertices += lateGlows_ * 4;
         // The glows the 2D engine shows (or knows are hidden) first: those
         // are not the 3D picture's.
         glowLayer.choose();
@@ -951,6 +1054,8 @@ namespace hlrt
             count_ = 0;
             return 0;
         }
+        lateGlows_ = glowCount_;
+        nearBeamPieces = 0;
         // What the models drawn since gather() said glows (a turret's eye)
         // joins the list, each in its place.
         for (int n = 0; n < glowCount_ && count_ < kMaxItems; ++n)

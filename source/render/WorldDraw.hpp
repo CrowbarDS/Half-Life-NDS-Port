@@ -361,6 +361,9 @@ namespace hlrt
         std::uint16_t lampBrushes_[kMaxLampBrushes];
         int lampBrushCount_ = 0;
         void drawSky();
+        /// What the sky costs a pass: its six sides, each cut by the screen's
+        /// sides (a polygon list entry's worth more, and four corners, each).
+        static constexpr int kSkyPolygons = 12, kSkyVertices = 48;
 
         std::uint16_t *nodeFrame_ = nullptr; ///< vis stamp per node
         std::uint16_t *leafFrame_ = nullptr; ///< vis stamp per leaf

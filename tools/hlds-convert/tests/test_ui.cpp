@@ -1671,6 +1671,49 @@ namespace
             check(state.extra == 60 && state.ceiling == 60, "an overflow takes a step off at once, and marks a ceiling");
         }
         {
+            // A pass of quads fills the polygon list at 1706, well before
+            // 2048, and a pass sends a little more than was counted (what
+            // clipping adds): the budget used to drop, climb back, run out
+            // again -- and each time what was sent last (the weapon, the
+            // effects) was not drawn. Taught where it ran out, it stays
+            // under. (Started at the list's best, not where quads stop.)
+            BudgetState state;
+            state.listMost = kListMostPolygons;
+            int overflows = 0, late = 0;
+            for (int pass = 0; pass < 3000; ++pass)
+            {
+                const int budget = 1700 + state.extra;
+                const int used = budget + 100;
+                BudgetReport report;
+                report.polygons = budget;
+                report.vertices = budget * 3;
+                report.overflow = used > 1706;
+                report.hwPolygons = used > 1706 ? 1706 : used;
+                report.hwVertices = report.hwPolygons * 2;
+                budgetStep(state, report);
+                overflows += report.overflow ? 1 : 0;
+                late += report.overflow && pass >= 600 ? 1 : 0;
+            }
+            check(overflows >= 1 && late <= 1, "a pass of quads stops running out of polygon room once it has");
+            // A pass of triangles holds more: one that held 1900 lets the
+            // budget have that.
+            BudgetState triangles;
+            BudgetReport full;
+            full.polygons = 2300;
+            full.vertices = 6000;
+            full.hwPolygons = 1900;
+            full.hwVertices = 5000;
+            budgetStep(triangles, full);
+            check(triangles.listMost == 1900, "... and a pass that held more without running out raises it");
+            BudgetState vertices;
+            BudgetReport outOfVertices;
+            outOfVertices.overflow = true;
+            outOfVertices.hwPolygons = 1300;
+            outOfVertices.hwVertices = 6144;
+            budgetStep(vertices, outOfVertices);
+            check(vertices.listMost == kListQuadPolygons, "... and one out of vertices, not polygons, leaves it");
+        }
+        {
             // Room to spare, a great deal of it off the screen: the budget
             // climbs a step a pass, and no further than the most spare.
             BudgetState state;

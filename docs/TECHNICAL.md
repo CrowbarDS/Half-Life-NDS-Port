@@ -2577,6 +2577,26 @@ any finer test of a whole surface could save. `perf.txt`'s `time:` line
 has `tree`, the walk of the tree alone, without the planning of models,
 effects and brushes that `walk` also holds.
 
+**Full is not 2048.** The polygon list is 40 KB: 20 bytes a triangle, 24 a
+quad, and 4 more for each clip. A pass
+of quads -- most of the world -- fills it at 1706, fewer when much is
+clipped; and once it is full, the polygon that did not fit and every one
+sent after it are dropped. Those are the last sent: the see-through
+brushes, the effects, the weapon in hand -- what vanished when lightning
+or a beam came on. The governor (`budgetStep`) took 2040 for full and
+climbed while the hardware held under 1900, so with much counted off the
+screen it climbed until the list ran out, dropped, and climbed again. Now
+the most the hardware is let hold starts at a pass of quads' (1690), is
+set 16 under wherever a pass ran out of polygon room (the registers stop
+where the list was full), rises to what a pass held without running out,
+and creeps up a polygon every 64 passes; the budget climbs only while the
+hardware holds 140 under it. The sky's six sides, cut by the screen on
+every pass, and the glows models add once the pass is costed, are counted
+now too. A beam is cut where it comes within 6 units of the eye, before it
+is sent (`EffectDraw` `ribbon`): the hardware would cut it at the near plane
+on every pass, a polygon list entry's worth more each time; and its pieces
+are one quad strip, sharing their joints.
+
 **The weapon in hand.** Most of that gap, measured, was not the world's at
 all: in melonDS at c1a0 the world's share was 12 to 46 polygons a pass,
 and the crowbar in hand sent 329 polygons of which the hardware kept 48.
