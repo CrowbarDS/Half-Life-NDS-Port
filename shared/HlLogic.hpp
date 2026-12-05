@@ -869,6 +869,25 @@ namespace hldata
             return hullPointContents(shape, shape.root, player.origin) == kContentsSolid;
         }
 
+        /// Whether box `box` (a Pushable record), where it is now, is in the
+        /// bounds of volume `record`.
+        inline bool boxInVolume(const LogicWorld &w, int box, const LogicRecord &record)
+        {
+            const LogicRecord &other = w.records[box];
+            if (other.brush == kNoBrush || w.states[box].dead || !w.brushStates[other.brush].active)
+                return false;
+            const Brush &brush = w.brushes[other.brush];
+            const BrushState &at = w.brushStates[other.brush];
+            for (int k = 0; k < 3; ++k)
+            {
+                const fx lo = fxFromInt(brush.mins[k]) + at.pos[k] - brush.origin[k];
+                const fx hi = fxFromInt(brush.maxs[k]) + at.pos[k] - brush.origin[k];
+                if (lo > fxFromInt(record.maxs[k]) || hi < fxFromInt(record.mins[k]))
+                    return false;
+            }
+            return true;
+        }
+
         /// The ladders' models, in the order of their records (the order the
         /// ladders are made in, logicInit): MoveWorld::ladderModels. One the
         /// level has no such model of is a box.
@@ -3184,6 +3203,27 @@ namespace hldata
         /// ms, so that a map's boxes do not all look on one frame.
         constexpr std::int32_t boxLookOffset(int index) { return 1 + ((index * 7) & 15) * 31; }
 
+        /// What brush `brush` carries whatever stands on it at, if it is a
+        /// conveyor that runs (units a second, Q12): into `out`. False, and
+        /// `out` untouched, if it carries nothing.
+        inline bool conveyorCarry(const LogicWorld &w, int brush, fx *out)
+        {
+            if (brush < 0 || brush >= w.brushCount)
+                return false;
+            const std::uint16_t r = w.brushes[brush].logic;
+            if (r == kNoLogic || r >= w.recordCount)
+                return false;
+            const LogicRecord &record = w.records[r];
+            const LogicState &state = w.states[r];
+            if (record.kind != static_cast<std::uint8_t>(LogicKind::Conveyor) || (record.extra[0] & 1) || state.dead ||
+                !w.brushStates[brush].active)
+                return false;
+            const int way = (state.bits & 1) ? -1 : 1;
+            for (int a = 0; a < 3; ++a)
+                out[a] = record.move[a] * way;
+            return true;
+        }
+
         inline void pushableTick(LogicWorld &w, PlayerState &player, int index, int ms)
         {
             const LogicRecord &record = w.records[index];
@@ -3397,8 +3437,19 @@ namespace hldata
                 if (depth < fxFromInt(built.maxs[2] - built.mins[2]))
                     v[2] -= static_cast<fx>((static_cast<std::int64_t>(v[2]) * 4 * ms) / 1000);
             }
-            if (v[0] == 0 && v[1] == 0 && v[2] == 0 && !raised)
+            // On a conveyor that runs, it is carried along as the player is:
+            // the engine's base velocity, which is not its own speed and is
+            // not slowed by friction (ba_canal2's canal floor takes the
+            // crates that drop into it down the canal).
+            fx carry[3] = {0, 0, 0};
+#ifndef HLDS_CHILD
+            if (resting && !byCorner && floor.mover >= 0)
+                conveyorCarry(w, floor.mover, carry);
+#endif
+            if (v[0] == 0 && v[1] == 0 && v[2] == 0 && !raised && carry[0] == 0 && carry[1] == 0 && carry[2] == 0)
                 return;
+            for (int a = 0; a < 3; ++a)
+                v[a] += carry[a];
 
             // The move, sliding along what it meets: twice is enough for a
             // box on a floor against a wall.
@@ -3469,6 +3520,8 @@ namespace hldata
                 left = static_cast<std::int32_t>(
                     (static_cast<std::int64_t>(left) * (kFractionOne - tr.fraction)) >> kFractionShift);
             }
+            for (int a = 0; a < 3; ++a)
+                v[a] -= carry[a];
             // (Where it has come to is somewhere it can be -- or, having
             // been somewhere it could, it stays there.)
             if (!boxFits(w, brush, crouched, at) && boxFits(w, brush, crouched, was))
@@ -3509,6 +3562,42 @@ namespace hldata
                 return false;
             w.states[record].bits = 0; // (its footing is looked at again)
             return moveBrush(w, player, brush, moved);
+        }
+
+        /// trigger_push `index`, for the boxes in it (CTriggerPush::Touch is
+        /// anyone's): once, its speed added to theirs; otherwise their base
+        /// velocity while they are in it -- here, moved by it this frame, as
+        /// far as they can go. (ba_canal2's canal: pushes off its walls and
+        /// down onto its conveyors.)
+        inline void pushBoxes(LogicWorld &w, PlayerState &player, int index, int ms)
+        {
+            const LogicRecord &record = w.records[index];
+            pushableList(w);
+            if (w.pushableCount <= 0 || !logicMasterAllows(w, index))
+                return;
+            for (int n = 0; n < w.pushableCount; ++n)
+            {
+                const int box = w.pushables[n];
+                if (!boxInVolume(w, box, record))
+                    continue;
+                // (Pushed down while at rest on its floor, it goes nowhere:
+                // not traced for it. The shaft over ba_canal2's canal holds
+                // seven crates in such a push.)
+                if (record.move[0] == 0 && record.move[1] == 0 && record.move[2] <= 0 && w.states[box].bits != 0 &&
+                    !(record.flags & kLogicFireOnce))
+                    continue;
+                if (record.flags & kLogicFireOnce)
+                {
+                    for (int a = 0; a < 3; ++a)
+                        w.states[box].travel[a] += record.move[a];
+                    w.states[box].bits = 0;
+                    continue;
+                }
+                const fx delta[3] = {static_cast<fx>((static_cast<std::int64_t>(record.move[0]) * ms) / 1000),
+                                     static_cast<fx>((static_cast<std::int64_t>(record.move[1]) * ms) / 1000),
+                                     static_cast<fx>((static_cast<std::int64_t>(record.move[2]) * ms) / 1000)};
+                boxShove(w, player, box, delta);
+            }
         }
     } // namespace detail
 
@@ -6800,6 +6889,29 @@ namespace hldata
                         // Half a second's worth every half second. state.phase
                         // counts the milliseconds to the next.
                         state.phase -= ms;
+#ifndef HLDS_CHILD // (boxes in a canal: the campaign's, not a match's)
+                        if (!state.running && state.phase <= 0)
+                            detail::pushableList(w);
+                        if (!state.running && state.phase <= 0 && w.pushableCount > 0 && logicMasterAllows(w, i))
+                        {
+                            // ... to whatever is in it that can be hurt: a box
+                            // that breaks, too (ba_canal2's mixer shreds the
+                            // crates the canal brings it; CTriggerHurt's touch
+                            // is anyone's).
+                            bool struck = false;
+                            for (int n = 0; n < w.pushableCount; ++n)
+                            {
+                                const int box = w.pushables[n];
+                                if (!detail::isBreakable(w.records[box]) || !detail::boxInVolume(w, box, record))
+                                    continue;
+                                logicStrike(w, player, box, static_cast<std::int32_t>(record.extra[0]) / 2,
+                                            hurtKindsOf(record.extra[1]));
+                                struck = true;
+                            }
+                            if (struck && !inside)
+                                state.phase = 500;
+                        }
+#endif
                         if (inside && !state.running && state.phase <= 0)
                         {
                             logicHurt(player, static_cast<std::int32_t>(record.extra[0]) / 2, hurtKindsOf(record.extra[1]),
@@ -6814,8 +6926,15 @@ namespace hldata
                         if (state.phase < 0)
                             state.phase = 0;
                     }
+#ifndef HLDS_CHILD
+                    else if (kind == LogicKind::TriggerPush && !inside && !state.running && !state.dead)
+                        detail::pushBoxes(w, player, i, ms);
+#endif
                     else if (kind == LogicKind::TriggerPush && inside && !state.running && !state.dead)
                     {
+#ifndef HLDS_CHILD
+                        detail::pushBoxes(w, player, i, ms);
+#endif
                         // CTriggerPush::Touch. Once: its speed added to theirs, and
                         // it is gone. Otherwise their base velocity for as long
                         // as they are in it (the player's move makes of it a push

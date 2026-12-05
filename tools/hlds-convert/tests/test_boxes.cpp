@@ -1164,6 +1164,153 @@ namespace
         std::printf("test_boxes: saves made mid-push, after boxes were boxes and before: crate at %.2f\n",
                     hull.mins[0] / 4096.0);
     }
+    /// Blue Shift's ba_canal2: seven crates stacked in a shaft, each on a
+    /// func_wall_toggle. Stood in box1_trigger, every 15 s it opens the next
+    /// wall (a trigger_changetarget moves it on) and a crate drops into the
+    /// canal, whose floor is conveyors: they carry it down to the mixer,
+    /// whose trigger_hurts shred it, as the game's do (tools/ref/diag
+    /// bs_canal2_crates). The explosive box, which does not break, is
+    /// carried through them into the trigger that blows the mixer up -- the
+    /// way on. Saved and loaded at any point, it all plays on as if never
+    /// saved.
+    void testCanal2Crates(const std::string &bshift)
+    {
+        const GameId was = activeGame;
+        activeGame = kGameBlueShift;
+        std::unique_ptr<Game> a = load(bshift.c_str(), "ba_canal2");
+        check(a != nullptr, "ba_canal2 cooks");
+        if (a == nullptr)
+        {
+            activeGame = was;
+            return;
+        }
+        const std::uint32_t level = a->view.header->crc32;
+        // The stack: the boxes in the shaft, x -616..-552, y 288..352.
+        std::vector<int> stack;
+        for (const int box : boxesOf(*a))
+        {
+            const MoverHull &hull = a->movers[a->view.logic[box].brush];
+            if (hull.mins[0] > fxFromInt(-624) && hull.maxs[0] < fxFromInt(-544) && hull.mins[1] > fxFromInt(280) &&
+                hull.maxs[1] < fxFromInt(360) && hull.mins[2] > fxFromInt(480))
+                stack.push_back(box);
+        }
+        check(stack.size() == 7, "ba_canal2's seven stacked crates");
+        // Stood in box1_trigger (x -1344..-576, y 176..832, z -176..336).
+        auto step = [](Game &g)
+        {
+            g.player.origin[0] = fxFromInt(-700);
+            g.player.origin[1] = fxFromInt(500);
+            g.player.origin[2] = fxFromInt(200);
+            for (fx &c : g.player.velocity)
+                c = 0;
+            g.player.health = 100;
+            g.frame();
+        };
+        // Saved: before the first drop is done; with one shredded and the
+        // next resting on its wall; with the fourth on its way down the canal.
+        const int saveAt[3] = {30 * 1, 30 * 20, 30 * 52};
+        const int frames = 30 * 115;
+        std::vector<std::vector<std::uint8_t>> saves;
+        std::vector<int> shredded(stack.size(), -1);
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            for (const int at : saveAt)
+            {
+                if (frame == at)
+                {
+                    saves.push_back(takeMapState(a->logic, a->player, level));
+                    aiAppendState(saves.back(), a->actors); // (what the monsters think)
+                }
+            }
+            step(*a);
+            for (std::size_t k = 0; k < stack.size(); ++k)
+            {
+                if (shredded[k] < 0 && a->states[stack[k]].dead)
+                    shredded[k] = frame;
+            }
+        }
+        bool inTurn = true, all = true;
+        for (std::size_t k = 0; k < stack.size(); ++k)
+        {
+            all = all && shredded[k] >= 0;
+            inTurn = inTurn && (k == 0 || shredded[k] > shredded[k - 1] + 30 * 10);
+            std::printf("test_boxes: ba_canal2: crate %zu shredded at the mixer at %.1f s\n", k + 1,
+                        shredded[k] / 30.0);
+        }
+        check(all, "the canal carries each crate down to the mixer, which shreds it");
+        check(inTurn, "... one at a time, as the trigger lets them fall");
+
+        // Each save, laid over the map begun afresh and played on, ends
+        // exactly where the game that was not saved does.
+        std::vector<std::uint8_t> end = takeMapState(a->logic, a->player, level);
+        aiAppendState(end, a->actors);
+        for (std::size_t s = 0; s < saves.size(); ++s)
+        {
+            std::unique_ptr<Game> b = load(bshift.c_str(), "ba_canal2");
+            check(b != nullptr, "ba_canal2 cooks again");
+            if (b == nullptr)
+                break;
+            const std::size_t mapBytes = mapStateLength(saves[s].data(), saves[s].size());
+            const bool laid = layMapState(saves[s].data(), mapBytes, b->logic, b->player, level) &&
+                              aiLayState(saves[s].data() + mapBytes, saves[s].size() - mapBytes, b->actors);
+            check(laid, "a ba_canal2 save lays back");
+            if (!laid)
+                continue;
+            for (int frame = saveAt[s]; frame < frames; ++frame)
+                step(*b);
+            int dead = 0;
+            for (const int box : stack)
+                dead += b->states[box].dead;
+            std::printf("test_boxes: ba_canal2: saved at %.0f s, loaded: %d crates shredded at the end\n",
+                        saveAt[s] / 30.0, dead);
+            std::vector<std::uint8_t> got = takeMapState(b->logic, b->player, level);
+            aiAppendState(got, b->actors);
+            check(got == end,
+                  "saved and loaded, the crates go on as if never saved, byte for byte");
+        }
+
+        // The explosive box, pushed into the canal: carried to the mixer
+        // through its hurts, unharmed, and into the trigger that breaks it.
+        std::unique_ptr<Game> c = load(bshift.c_str(), "ba_canal2");
+        check(c != nullptr, "ba_canal2 cooks once more");
+        if (c != nullptr)
+        {
+            auto named = [&](const char *name)
+            {
+                const std::uint32_t hash = nameHash(name);
+                for (std::uint32_t i = 0; i < c->view.logicCount; ++i)
+                {
+                    const std::uint16_t id = c->view.logic[i].name;
+                    if (id != 0 && id < c->view.nameCount && c->view.nameHashes[id] == hash)
+                        return static_cast<int>(i);
+                }
+                return -1;
+            };
+            const int box = named("exp_box"), mixer = named("mixer1");
+            check(box >= 0 && mixer >= 0, "ba_canal2's explosive box and mixer");
+            if (box >= 0 && mixer >= 0)
+            {
+                // (Built at -1184 -104 584; set down in the canal at -900 300.)
+                const fx to[3] = {fxFromInt(-900 + 1184), fxFromInt(300 + 104), fxFromInt(-160 - 584)};
+                logicMoveBrushTo(c->logic, c->view.logic[box].brush, to);
+                int broke = -1;
+                for (int frame = 0; frame < 30 * 40 && broke < 0; ++frame)
+                {
+                    c->player.origin[0] = fxFromInt(-300);
+                    c->player.origin[1] = fxFromInt(-300);
+                    c->player.origin[2] = fxFromInt(200);
+                    c->player.health = 100;
+                    c->frame();
+                    if (c->states[mixer].dead)
+                        broke = frame;
+                }
+                std::printf("test_boxes: ba_canal2: the explosive box breaks the mixer %.1f s after it is in the canal\n",
+                            broke / 30.0);
+                check(broke >= 0, "the canal takes the explosive box to the mixer, and the mixer is blown up");
+            }
+        }
+        activeGame = was;
+    }
 } // namespace
 
 int main()
@@ -1190,6 +1337,15 @@ int main()
     pushedAbout(dir, "c1a1c");
     pushedAbout(dir, "c0a0a");
     playerAndBox(dir);
+    // (Blue Shift, where it is installed beside Half-Life.)
+    const std::string bshift = std::string(dir) + "/../bshift";
+    if (std::FILE *f = std::fopen((bshift + "/maps/ba_canal2.bsp").c_str(), "rb"))
+    {
+        std::fclose(f);
+        testCanal2Crates(bshift);
+    }
+    else
+        std::printf("test_boxes: no Blue Shift beside Half-Life, ba_canal2 was not tried\n");
     if (g_failures == 0)
         std::printf("test_boxes: ok\n");
     return g_failures == 0 ? 0 : 1;

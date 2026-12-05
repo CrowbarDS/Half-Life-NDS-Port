@@ -1,0 +1,11 @@
+# Blue Shift's ba_canal2: the crate stack. Seven func_pushable crates rest
+# in a shaft, each on a func_wall_toggle; box1_trigger (wait 15) opens the
+# next wall each time it fires, so a crate drops into the canal every 15 s
+# while the player stands in it. Where do they come to rest, and do any
+# break? The player stands in the shallow canal facing the shaft's foot.
+# game bshift
+# map ba_canal2
+# start -800 400 -160 333
+# keep .*
+# unarmed
+3000 0 0 333 20
