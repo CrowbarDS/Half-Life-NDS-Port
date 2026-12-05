@@ -27,6 +27,7 @@
 #include "hlds/MapStats.hpp"
 #include "hlds/MeshOptimize.hpp"
 #include "hlds/TextureCook.hpp"
+#include "hlds/Stop.hpp"
 
 namespace hlds
 {
@@ -569,6 +570,15 @@ namespace hlds
     {
         level = CookedLevel();
         report = CookReport();
+        // Stopped (Stop.hpp): between two faces as they are lit, and between
+        // the long steps after. What it leaves half done is not a level.
+        const auto stopped = [&]
+        {
+            if (!stopAsked())
+                return false;
+            error = "stopped";
+            return true;
+        };
 
         std::vector<Entity> entities;
         if (!parseEntities(bsp.entities, entities, error))
@@ -777,6 +787,8 @@ namespace hlds
             std::vector<char> keyForm;
             for (int f = src.firstFace; f < src.firstFace + src.faceCount; ++f)
             {
+                if (stopped())
+                    return false;
                 const BspFace &face = bsp.faces[f];
                 // (What it wears: one of a '-' texture's variants, by where
                 // the face is.)
@@ -1387,7 +1399,7 @@ namespace hlds
         // view and the far distance are worked out by, as they are seen
         // (seenWorst, below). Not in the level.
         CookedPortals portals;
-        if (!cookPortals(buildPortals(bsp), level.leaves.size(), portals, error))
+        if (stopped() || !cookPortals(buildPortals(bsp), level.leaves.size(), portals, error))
             return false;
         report.portals = static_cast<int>(portals.portals.size());
         level.vis = bsp.visibility;
@@ -1869,6 +1881,8 @@ namespace hlds
             report.brushesReachingFar += reach != 0 ? 1 : 0;
         }
         // (Now that the planes are the level's: the walk test reads them.)
+        if (stopped())
+            return false;
         report.paths = cookPathNodes(entities, level, options.nodGraph);
         report.droppedPlanes = static_cast<int>(bsp.planes.size() - level.planes.size());
 
@@ -1966,6 +1980,9 @@ namespace hlds
             report.pvsWorstPolygons = worstPolygons;
             report.pvsWorstVertices = worstVertices;
             const SeenWorst seen = seenWorst(bsp, level, portals);
+            // (Given up part way if stopped: not to be used.)
+            if (stopped())
+                return false;
             level.worstPolygons = static_cast<std::uint16_t>(std::min(seen.polygons, 0xFFFF));
             level.worstVertices = static_cast<std::uint16_t>(std::min(seen.vertices, 0xFFFF));
             level.farUnits = static_cast<std::uint32_t>(seen.farUnits);
@@ -1993,6 +2010,8 @@ namespace hlds
                             static_cast<std::uint16_t>(level.surfaces[entry.surface].vertices + entry.vertices);
                     }
                     const SeenWorst seenFine = seenWorst(bsp, fine, portals);
+                    if (stopped())
+                        return false;
                     report.dsiWorstPolygons = seenFine.polygons;
                     report.dsiWorstVertices = seenFine.vertices;
                     if (seenFine.polygons <= seen.polygons + kDsiFineMore || level.dsiFine.empty())

@@ -5,6 +5,7 @@
 #include <map>
 
 #include "HlPortals.hpp"
+#include "hlds/Stop.hpp"
 
 namespace hlds
 {
@@ -397,7 +398,9 @@ namespace hlds
         std::vector<double> leafFar;
         auto leafAt = [&](const double *p) { return leafAtPoint(bsp, p); };
         auto placeEye = [&](double *eye, int leaf) { return placeEyeIn(bsp, eye, leaf); };
-        for (int leaf = 1; leaf <= visLeaves && leaf < leafCount; ++leaf)
+        // (Stopped, it gives up: Stop.hpp. Its caller does not use what it
+        // gives then.)
+        for (int leaf = 1; leaf <= visLeaves && leaf < leafCount && !stopAsked(); ++leaf)
         {
             const hldata::Leaf &l = level.leaves[leaf];
             if (l.contents == hldata::kContentsSolid || l.contents == hldata::kContentsSky)
@@ -685,7 +688,8 @@ namespace hlds
             lookedFrom.insert(at, key);
             return false;
         };
-        for (int leaf = 1; leaf <= visLeaves; ++leaf)
+        // (Stopped, it gives up as seenWorst does.)
+        for (int leaf = 1; leaf <= visLeaves && !stopAsked(); ++leaf)
         {
             const BspLeaf &l = bsp.leaves[leaf];
             if (l.contents == hldata::kContentsSolid || l.contents == hldata::kContentsSky)

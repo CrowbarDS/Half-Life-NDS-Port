@@ -5,6 +5,7 @@
 #include "hlds/SoundCook.hpp"
 #include "hlds/SpriteCook.hpp"
 #include "hlds/Converter.hpp"
+#include "hlds/Stop.hpp"
 #include "HlWeaponBundle.hpp"
 #include "HlCharacters.hpp"
 
@@ -865,6 +866,10 @@ namespace hlds
                                      need.name == "v_tripmine"
                                  ? 64 * 64
                                  : kModelSkinTexels;
+            // (Stopped: between two models, the map's longest steps after
+            // its lighting.)
+            if (stopped())
+                return result;
             ModelOut out;
             if (!cookOne(need, skin, out, false))
                 continue;
@@ -1044,6 +1049,9 @@ namespace hlds
                 seenBrushes.push_back(seen);
             }
             seenRound = seenAllRound(bsp, seenBrushes);
+            // (Given up part way if stopped: not to be used.)
+            if (stopped())
+                return result;
             streamOptions.seenRound = &seenRound;
         }
         // (... and a palette for a weapon loaded when it is taken up.)
@@ -2984,10 +2992,17 @@ namespace hlds
         {
             const std::atomic<bool> *&held;
             const std::atomic<bool> *was;
-            ~Holding() { held = was; }
-        } holding{cancel_, cancel_};
+            const std::atomic<bool> *wasFlag;
+            ~Holding()
+            {
+                held = was;
+                stopFlag().store(wasFlag, std::memory_order_release);
+            }
+        } holding{cancel_, cancel_, stopFlag().load(std::memory_order_acquire)};
         if (cancel != nullptr)
             cancel_ = cancel;
+        // (And for the long loops inside the cook: Stop.hpp.)
+        stopFlag().store(cancel_, std::memory_order_release);
         // (One map's failure is that map's: it is left out, and the others
         // go on. What a map can throw -- a file too big for memory, a value
         // out of range -- must not end the whole run, nor the installer.)
@@ -3034,9 +3049,14 @@ namespace hlds
         struct Holding
         {
             const std::atomic<bool> *&held;
-            ~Holding() { held = nullptr; }
+            ~Holding()
+            {
+                held = nullptr;
+                stopFlag().store(nullptr, std::memory_order_release);
+            }
         } holding{cancel_};
         cancel_ = cancel;
+        stopFlag().store(cancel, std::memory_order_release);
         say("Preparing what all the maps share");
         common_ = cookCommon();
         // (What it read is not what the maps read: let go.)
