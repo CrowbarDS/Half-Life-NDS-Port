@@ -169,6 +169,19 @@ namespace hldata
     inline constexpr UiRect kHudAmmoRocket = {72, 64, 18, 18};
     inline constexpr UiRect kHudAmmoUranium = {90, 64, 18, 18};
     inline constexpr UiRect kHudAmmoHornet = {108, 64, 18, 18};
+    /// Opposing Force's own kinds of ammunition (cooked from its weapons'
+    /// scripts, and only for it), in a row of their own under the rest --
+    /// and in the 640 set, beside the lamp: hud640AmmoMore.
+    enum HudAmmoMore : int
+    {
+        kHudAmmoMoreSpore, ///< the spore launcher's
+        kHudAmmoMoreShock, ///< the shock rifle's charge
+        kHudAmmoMoreCount
+    };
+    inline constexpr UiRect hudAmmoMore(int kind)
+    {
+        return UiRect{static_cast<std::uint8_t>(18 * kind), 82, 18, 18};
+    }
 
     // ... and as the game draws it at 640 by 480: its 640 set (sprites/
     // 640hud7..9, 640_pain, crosshairs), each piece made 0.4 of its size --
@@ -218,6 +231,11 @@ namespace hldata
     inline constexpr UiRect hud640Ammo(int kind)
     {
         return UiRect{static_cast<std::uint8_t>(10 * kind), 113, 10, 10};
+    }
+    /// ... and Opposing Force's own (kHudAmmoMore*).
+    inline constexpr UiRect hud640AmmoMore(int kind)
+    {
+        return UiRect{static_cast<std::uint8_t>(70 + 10 * kind), 81, 10, 10};
     }
 
     // ... and how a train the player drives is going (the game's

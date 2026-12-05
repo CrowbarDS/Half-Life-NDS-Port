@@ -5034,7 +5034,8 @@ namespace hldata
     }
 
     /// What the weapon in hand that is not a gun has left: the grenades,
-    /// satchels, tripmines, snarks (null: nothing counted).
+    /// satchels, tripmines, snarks, the uranium, the hornets, the shock
+    /// rifle's charge (null: nothing counted).
     inline std::int16_t *weaponStock(PlayerState &player)
     {
         Arsenal *ars = player.arsenal;
@@ -5056,6 +5057,10 @@ namespace hldata
             return ars != nullptr ? &ars->uranium : nullptr;
         case kWeaponHornetgun:
             return ars != nullptr ? &ars->hornets : nullptr;
+#if HLDS_WITH(OPFOR)
+        case kWeaponShock: // (its charge: it grows its own, as the hivehand)
+            return ars != nullptr ? &ars->of[kOfShocks] : nullptr;
+#endif
         default:
             return nullptr;
         }

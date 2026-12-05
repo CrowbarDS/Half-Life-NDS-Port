@@ -2035,6 +2035,8 @@ namespace
                     all.push_back(hud640Digit(n));
                 for (int n = 0; n < kHudAmmo640Count; ++n)
                     all.push_back(hud640Ammo(n));
+                for (int n = 0; n < kHudAmmoMoreCount; ++n)
+                    all.push_back(hud640AmmoMore(n));
                 for (int n = 0; n < 8; ++n)
                     all.push_back(hud640Hurt(n));
                 for (const UiRect &r : kHud640Pain)
@@ -2068,7 +2070,68 @@ namespace
                           solid(kHud640Crosshair) > 4 && solid(kHud640Solid) == 64,
                       "... and each kind of ammunition, of hurt, the marks of where from, the suit, the lamp, "
                       "the crosshair");
+                bool blank = true;
+                for (int n = 0; n < kHudAmmoMoreCount; ++n)
+                    blank = blank && solid(hud640AmmoMore(n)) == 0;
+                check(blank, "Half-Life's leaves Opposing Force's own kinds of ammunition out");
             }
+            if (read)
+            {
+                // (The 320 set: Opposing Force's own kinds in a row of their
+                // own, under the rest, and nothing there in Half-Life's.)
+                const UiRect rest[] = {kHudCross,        kHudSuitFull,     kHudSuitEmpty, kHudAmmo9mm,     kHudAmmo357,
+                                       kHudAmmoBuck,     kHudAmmoGrenade,  kHudAmmoAr,    kHudCrosshair,   kHudLampEmpty,
+                                       kHudLampFull,     kHudLampBeam,     kHudAmmoBolt,  kHudAmmoSatchel, kHudAmmoTripmine,
+                                       kHudAmmoSnark,    kHudAmmoRocket,   kHudAmmoUranium, kHudAmmoHornet};
+                const RgbaImage atlas = hudAtlas(hud, crosshairs);
+                bool apart = true, blank = true;
+                for (int n = 0; n < kHudAmmoMoreCount; ++n)
+                {
+                    const UiRect a = hudAmmoMore(n);
+                    apart = apart && a.x + a.w <= kHudAtlasWidth && a.y + a.h <= kHudAtlasHeight;
+                    for (const UiRect &b : rest)
+                        apart = apart && (a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+                    for (int y = a.y; y < a.y + a.h; ++y)
+                    {
+                        for (int x = a.x; x < a.x + a.w; ++x)
+                            blank = blank && atlas.at(x, y)[3] == 0;
+                    }
+                }
+                check(apart && blank, "the 320 set has room of its own for Opposing Force's kinds, empty in Half-Life's");
+            }
+            // Opposing Force's own kinds (spores, the shock rifle's charge),
+            // from its sheets where its weapons' scripts say.
+            const std::string gearbox = valve + "/../gearbox";
+            SprFile of320, of7, of8, of9, ofPain;
+            if (read && of320.load(gearbox + "/sprites/320hud2.spr", error) &&
+                of7.load(gearbox + "/sprites/640hud7.spr", error) && of8.load(valve + "/sprites/640hud8.spr", error) &&
+                of9.load(valve + "/sprites/640hud9.spr", error) && ofPain.load(valve + "/sprites/640_pain.spr", error))
+            {
+                const std::vector<HudAmmoPiece> more320 = {{&of320, 0, 86, 18}, {&of320, 18, 86, 18}};
+                const std::vector<HudAmmoPiece> more640 = {{&of7, 200, 48, 24}, {&of7, 224, 48, 24}};
+                const RgbaImage at320 = hudAtlas(of320, crosshairs, more320);
+                const RgbaImage at640 = hudAtlas640(of7, of8, of9, ofPain, crosshairs, more640);
+                auto ink = [](const RgbaImage &atlas, UiRect r)
+                {
+                    int count = 0;
+                    for (int y = r.y; y < r.y + r.h; ++y)
+                    {
+                        for (int x = r.x; x < r.x + r.w; ++x)
+                            count += atlas.at(x, y)[3] > 64;
+                    }
+                    return count;
+                };
+                bool drawn = true;
+                for (int n = 0; n < kHudAmmoMoreCount; ++n)
+                {
+                    std::printf("test_ui: Opposing Force ammo %d: %d of 324 at 320, %d of 100 at 640\n", n,
+                                ink(at320, hudAmmoMore(n)), ink(at640, hud640AmmoMore(n)));
+                    drawn = drawn && ink(at320, hudAmmoMore(n)) > 20 && ink(at640, hud640AmmoMore(n)) > 8;
+                }
+                check(drawn, "Opposing Force's spores and shock charge are drawn in both sets");
+            }
+            else
+                std::printf("test_ui: no gearbox folder beside the valve one: Opposing Force's ammunition not checked\n");
         }
     }
 

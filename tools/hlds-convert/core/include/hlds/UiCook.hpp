@@ -50,15 +50,25 @@ namespace hlds
     /// A plain picture lump (the game's "qpic").
     bool parseQPic(const std::vector<std::uint8_t> &lump, IndexedImage &out, std::string &error);
 
+    /// Where a weapon's script (its "ammo" row) says a picture of its
+    /// ammunition is: in `sprite`, the square at (x, y), `side` wide. No
+    /// sprite: none.
+    struct HudAmmoPiece
+    {
+        const SprFile *sprite = nullptr;
+        int x = 0, y = 0, side = 0;
+    };
+
     /// The head-up display's texture, laid out as HlUi.hpp says, from the
-    /// game's 320-wide set (sprites/320hud2.spr and crosshairs.spr).
-    RgbaImage hudAtlas(const SprFile &hud, const SprFile &crosshairs);
+    /// game's 320-wide set (sprites/320hud2.spr and crosshairs.spr); `more`,
+    /// Opposing Force's own kinds of ammunition in kHudAmmoMore* order.
+    RgbaImage hudAtlas(const SprFile &hud, const SprFile &crosshairs, const std::vector<HudAmmoPiece> &more = {});
 
     /// ... and the one of the 640-wide set (HlUi.hpp: kHud640File), each
     /// piece averaged down to 0.4 of its size: `hud7` .. `hud9` are
     /// sprites/640hud7..9.spr, `pain` 640_pain.spr.
     RgbaImage hudAtlas640(const SprFile &hud7, const SprFile &hud8, const SprFile &hud9, const SprFile &pain,
-                          const SprFile &crosshairs);
+                          const SprFile &crosshairs, const std::vector<HudAmmoPiece> &more = {});
 
     /// The pictures of how a train the player drives is going (HlUi.hpp:
     /// kHudTrainFile), from sprites/640_train.spr.

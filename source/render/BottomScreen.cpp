@@ -384,7 +384,11 @@ namespace hlrt
             std::snprintf(text, sizeof(text), "%d/%d", clip_, spare_);
             const bool counted = weapon == kWeaponGrenade || weapon == kWeaponSatchel || weapon == kWeaponTripmine ||
                                  weapon == kWeaponSnark || fedUranium(weapon) ||
-                                 weapon == kWeaponHornetgun;
+                                 weapon == kWeaponHornetgun
+#if HLDS_WITH(OPFOR)
+                                 || weapon == kWeaponShock
+#endif
+                ;
             if (counted || textWidth(font, text) > r.w - 6)
                 std::snprintf(text, sizeof(text), "%d", clip_);
             drawTextCentred(canvas, font, cx, r.y + r.h - font.height() - 1, text, inkFor(font, kUiWhite));

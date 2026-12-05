@@ -425,19 +425,65 @@ namespace hlrt
         bool clipped(int weapon)
         {
             return weapon == kWeaponGlock || weapon == kWeaponShotgun || weapon == kWeaponMp5 || weapon == kWeaponPython ||
-                   weapon == kWeaponCrossbow || weapon == kWeaponRpg;
+                   weapon == kWeaponCrossbow || weapon == kWeaponRpg
+#if HLDS_WITH(OPFOR)
+                   || weapon == kWeaponEagle || weapon == kWeaponM249 || weapon == kWeaponSniper ||
+                   weapon == kWeaponSpores
+#endif
+                ;
         }
         bool counted(int weapon)
         {
             return weapon == kWeaponGrenade || weapon == kWeaponSatchel || weapon == kWeaponTripmine ||
-                   weapon == kWeaponSnark || fedUranium(weapon) || weapon == kWeaponHornetgun;
+                   weapon == kWeaponSnark || fedUranium(weapon) || weapon == kWeaponHornetgun
+#if HLDS_WITH(OPFOR)
+                   || weapon == kWeaponShock
+#endif
+                ;
+        }
+        /// Its ammunition's picture in the 320 set (the game's weapon_*.txt).
+        UiRect ammo320(int weapon)
+        {
+            switch (weapon)
+            {
+            case kWeaponShotgun: return kHudAmmoBuck;
+            case kWeaponPython:
+#if HLDS_WITH(OPFOR)
+            case kWeaponEagle:
+            case kWeaponM249:
+            case kWeaponSniper:
+#endif
+                return kHudAmmo357;
+            case kWeaponGrenade: return kHudAmmoGrenade;
+            case kWeaponCrossbow: return kHudAmmoBolt;
+            case kWeaponSatchel: return kHudAmmoSatchel;
+            case kWeaponTripmine: return kHudAmmoTripmine;
+            case kWeaponSnark: return kHudAmmoSnark;
+            case kWeaponRpg: return kHudAmmoRocket;
+            case kWeaponHornetgun: return kHudAmmoHornet;
+#if HLDS_WITH(OPFOR)
+            case kWeaponSpores: return hudAmmoMore(kHudAmmoMoreSpore);
+            case kWeaponShock: return hudAmmoMore(kHudAmmoMoreShock);
+#endif
+            default: return fedUranium(weapon) ? kHudAmmoUranium : kHudAmmo9mm;
+            }
         }
         /// Its ammunition's picture in the 640 set (the game's weapon_*.txt).
         UiRect ammo640(int weapon)
         {
             switch (weapon)
             {
-            case kWeaponPython: return hud640Ammo(kHudAmmo640_357);
+            case kWeaponPython:
+#if HLDS_WITH(OPFOR)
+            case kWeaponEagle:
+            case kWeaponM249:
+            case kWeaponSniper:
+#endif
+                return hud640Ammo(kHudAmmo640_357);
+#if HLDS_WITH(OPFOR)
+            case kWeaponSpores: return hud640AmmoMore(kHudAmmoMoreSpore);
+            case kWeaponShock: return hud640AmmoMore(kHudAmmoMoreShock);
+#endif
             case kWeaponShotgun: return hud640Ammo(kHudAmmo640Buckshot);
             case kWeaponCrossbow: return hud640Ammo(kHudAmmo640Bolt);
             case kWeaponRpg: return hud640Ammo(kHudAmmo640Rocket);
@@ -951,13 +997,10 @@ namespace hlrt
         if (!suit_)
             return;
 
-        const bool gun = weapon_ == kWeaponGlock || weapon_ == kWeaponShotgun || weapon_ == kWeaponMp5 ||
-                         weapon_ == kWeaponPython || weapon_ == kWeaponCrossbow || weapon_ == kWeaponRpg;
+        const bool gun = clipped(weapon_);
         // (What is thrown or put down, and what is fed from one store: a
         // count of itself.)
-        const bool counted = weapon_ == kWeaponGrenade || weapon_ == kWeaponSatchel || weapon_ == kWeaponTripmine ||
-                             weapon_ == kWeaponSnark || fedUranium(weapon_) ||
-                             weapon_ == kWeaponHornetgun;
+        const bool count = counted(weapon_);
         // The bottom row, drawn again when what it says has changed.
         const int healthShown = health_ < 25 ? -1000 - health_ : health_;
         if (healthShown != shownHealth || armor_ != shownArmor || weapon_ != shownWeapon || clip_ != shownClip ||
@@ -977,20 +1020,9 @@ namespace hlrt
             digits(62, 170 - 160, health_, red);
             blit(70, 168 - 160, armor_ > 0 ? kHudSuitFull : kHudSuitEmpty);
             digits(128, 170 - 160, armor_, 0);
-            if (gun || counted)
+            if (gun || count)
             {
-                const UiRect icon = weapon_ == kWeaponShotgun    ? kHudAmmoBuck
-                                    : weapon_ == kWeaponPython   ? kHudAmmo357
-                                    : weapon_ == kWeaponGrenade  ? kHudAmmoGrenade
-                                    : weapon_ == kWeaponCrossbow ? kHudAmmoBolt
-                                    : weapon_ == kWeaponSatchel  ? kHudAmmoSatchel
-                                    : weapon_ == kWeaponTripmine ? kHudAmmoTripmine
-                                    : weapon_ == kWeaponSnark    ? kHudAmmoSnark
-                                    : weapon_ == kWeaponRpg      ? kHudAmmoRocket
-                                    : fedUranium(weapon_)         ? kHudAmmoUranium
-                                    : weapon_ == kWeaponHornetgun ? kHudAmmoHornet
-                                                                 : kHudAmmo9mm;
-                blit(236, 169 - 160, icon);
+                blit(236, 169 - 160, ammo320(weapon_));
                 if (gun)
                 {
                     const int at = digits(232, 170 - 160, spare_, 0);
@@ -1010,7 +1042,7 @@ namespace hlrt
         }
         for (int k = 0; k < 4; ++k)
             sprite(k, k * 64, 160, 1, 3, k * 64, 0, kBankHud);
-        if ((gun || counted) && extra_ >= 0)
+        if ((gun || count) && extra_ >= 0)
             sprite(4, 192, 144, 1, 3, 192, 32, kBankHud);
 
         // The lamp, at the top right as the game has it: its outline, as

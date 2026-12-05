@@ -258,7 +258,7 @@ namespace hlds
         return true;
     }
 
-    RgbaImage hudAtlas(const SprFile &hud, const SprFile &crosshairs)
+    RgbaImage hudAtlas(const SprFile &hud, const SprFile &crosshairs, const std::vector<HudAmmoPiece> &more)
     {
         RgbaImage atlas;
         atlas.width = hldata::kHudAtlasWidth;
@@ -301,6 +301,12 @@ namespace hlds
         copy(sheet, 90, 16, hldata::kHudAmmoRocket);
         copy(sheet, 0, 34, hldata::kHudAmmoUranium);
         copy(sheet, 16, 36, hldata::kHudAmmoHornet);
+        for (std::size_t n = 0; n < more.size() && n < hldata::kHudAmmoMoreCount; ++n)
+        {
+            if (more[n].sprite != nullptr && !more[n].sprite->frames.empty())
+                copy(more[n].sprite == &hud ? sheet : spriteFrameImage(*more[n].sprite, 0, false), more[n].x, more[n].y,
+                     hldata::hudAmmoMore(static_cast<int>(n)));
+        }
         return atlas;
     }
 
@@ -364,7 +370,7 @@ namespace hlds
     }
 
     RgbaImage hudAtlas640(const SprFile &hud7, const SprFile &hud8, const SprFile &hud9, const SprFile &pain,
-                          const SprFile &crosshairs)
+                          const SprFile &crosshairs, const std::vector<HudAmmoPiece> &more)
     {
         RgbaImage atlas;
         atlas.width = hldata::kHudAtlasWidth;
@@ -386,6 +392,12 @@ namespace hlds
         shrink(sheet7, 144, 24, 16, 32, hldata::kHud640LampBeam);
         for (int n = 0; n < hldata::kHudAmmo640Count; ++n)
             shrink(sheet7, 24 * (n % 6), 72 + 24 * (n / 6), 24, 24, hldata::hud640Ammo(n));
+        for (std::size_t n = 0; n < more.size() && n < hldata::kHudAmmoMoreCount; ++n)
+        {
+            if (more[n].sprite != nullptr && !more[n].sprite->frames.empty())
+                shrink(more[n].sprite == &hud7 ? sheet7 : frame(*more[n].sprite, 0), more[n].x, more[n].y, more[n].side,
+                       more[n].side, hldata::hud640AmmoMore(static_cast<int>(n)));
+        }
         shrink(cross, 24, 0, 24, 24, hldata::kHud640Crosshair, true);
         // The kinds of hurt, in kHurt* order: the pictures the game shows for
         // them (health.cpp's, one along from "dmg_bio" in hud.txt).

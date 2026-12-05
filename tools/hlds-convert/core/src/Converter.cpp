@@ -2564,11 +2564,44 @@ namespace hlds
                    writeFileAtomic(ui / name, packTexture(encoded, flags, hash), why);
         };
         {
+            // Opposing Force's own kinds of ammunition, where its weapons'
+            // scripts (their "ammo" rows) say their pictures are: in
+            // kHudAmmoMore* order, at 320 and at 640.
+            std::map<std::string, SprFile> ammoSheets;
+            std::vector<HudAmmoPiece> ammo320, ammo640;
+            if (options_.game == hldata::kGameOpFor)
+            {
+                for (const int weapon : {static_cast<int>(hldata::kWeaponSpores), static_cast<int>(hldata::kWeaponShock)})
+                {
+                    std::vector<std::uint8_t> text;
+                    std::string ignored;
+                    const fs::path script = findGameFile(options_, kWeaponScripts[weapon]);
+                    std::vector<HudPiece> pieces;
+                    if (!script.empty() && readFile(script, text, ignored))
+                        pieces = parseHudScript(std::string(text.begin(), text.end()));
+                    for (auto [resolution, into] : {std::pair{320, &ammo320}, std::pair{640, &ammo640}})
+                    {
+                        const HudPiece *piece = hudPiece(pieces, "ammo", resolution);
+                        HudAmmoPiece found;
+                        if (piece != nullptr && piece->w == piece->h)
+                        {
+                            if (ammoSheets.count(piece->sprite) == 0)
+                            {
+                                const fs::path file = findGameFile(options_, "sprites/" + piece->sprite + ".spr");
+                                if (file.empty() || !ammoSheets[piece->sprite].load(file, ignored))
+                                    ammoSheets[piece->sprite] = SprFile();
+                            }
+                            found = HudAmmoPiece{&ammoSheets[piece->sprite], piece->x, piece->y, piece->w};
+                        }
+                        into->push_back(found);
+                    }
+                }
+            }
             SprFile hud, crosshairs;
             const fs::path hudFile = findGameFile(options_, "sprites/320hud2.spr");
             const fs::path crossFile = findGameFile(options_, "sprites/crosshairs.spr");
             if (!hudFile.empty() && hud.load(hudFile, why) && !crossFile.empty() && crosshairs.load(crossFile, why) &&
-                texture(hudAtlas(hud, crosshairs), TextureFormat::A3I5, hldata::kA3I5Colours, hldata::kTextureA3I5,
+                texture(hudAtlas(hud, crosshairs, ammo320), TextureFormat::A3I5, hldata::kA3I5Colours, hldata::kTextureA3I5,
                         hldata::kHudAtlasFile))
                 result.hud = true;
             else
@@ -2584,7 +2617,7 @@ namespace hlds
                 const fs::path file = findGameFile(options_, name);
                 loaded = loaded && !file.empty() && sprite->load(file, why);
             }
-            if (!loaded || !texture(hudAtlas640(hud7, hud8, hud9, pain, crosshairs), TextureFormat::A3I5,
+            if (!loaded || !texture(hudAtlas640(hud7, hud8, hud9, pain, crosshairs, ammo640), TextureFormat::A3I5,
                                     hldata::kA3I5Colours, hldata::kTextureA3I5, hldata::kHud640File))
                 result.warnings.push_back("the head-up display's 640 pictures were not made" +
                                           (why.empty() ? std::string() : ": " + why));
