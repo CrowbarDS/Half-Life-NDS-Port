@@ -630,6 +630,18 @@ namespace hldata
             LampGridCorner poly[4];
             while (const int n = reader.next(poly))
             {
+                // (Wholly off the grid: none of its corners nor of its
+                // sides' crossings would be kept.)
+                std::int32_t lo[2] = {poly[0].s, poly[0].t}, hi[2] = {poly[0].s, poly[0].t};
+                for (int i = 1; i < n; ++i)
+                {
+                    lo[0] = poly[i].s < lo[0] ? poly[i].s : lo[0];
+                    hi[0] = poly[i].s > hi[0] ? poly[i].s : hi[0];
+                    lo[1] = poly[i].t < lo[1] ? poly[i].t : lo[1];
+                    hi[1] = poly[i].t > hi[1] ? poly[i].t : hi[1];
+                }
+                if (hi[0] < lineS_[0] || lo[0] > lineS_[columns_ - 1] || hi[1] < lineT_[0] || lo[1] > lineT_[rows_ - 1])
+                    continue;
                 for (int i = 0; i < n && cornerCount_ < kCorners; ++i)
                 {
                     const LampGridCorner &x = poly[i];
@@ -663,9 +675,9 @@ namespace hldata
                             const std::int32_t line = onS ? lineS_[l] : lineT_[l];
                             if (line <= lo || line >= hi)
                                 continue;
+                            const SideCut cut(a, b, onS, line);
                             LampVertex v;
-                            std::int32_t colour[3];
-                            crossingOf(a, b, onS, line, v, colour);
+                            cut.place(onS, line, v.s, v.t);
                             const std::int32_t other = onS ? v.t : v.s;
                             const std::int32_t *otherLines = onS ? lineT_ : lineS_;
                             const int otherCount = onS ? rows_ : columns_;
@@ -679,6 +691,8 @@ namespace hldata
                                 known = crossed_[j].s == v.s && crossed_[j].t == v.t;
                             if (!grid && !known)
                             {
+                                std::int32_t colour[3];
+                                cut.rest(v, colour);
                                 Crossed &c = crossed_[crossedCount_++];
                                 c.s = v.s;
                                 c.t = v.t;
@@ -814,35 +828,71 @@ namespace hldata
             crossingOf(p.corner[e], p.corner[ring(e + 1, p.n)], onS, x, out, colour256);
         }
 
+        /// A side from `first` to `second` and the line `s` = x (`onS`) or
+        /// `t` = x it crosses: its ends taken in one order whichever polygon
+        /// asks, so that its neighbour makes the same point, and how far
+        /// along it the line is.
+        struct SideCut
+        {
+            const LampGridCorner *a, *b;
+            std::int64_t along, whole;
+            SideCut(const LampGridCorner &first, const LampGridCorner &second, bool onS, std::int32_t x)
+                : a(&first), b(&second)
+            {
+                if (b->s < a->s || (b->s == a->s && b->t < a->t))
+                {
+                    const LampGridCorner *swap = a;
+                    a = b;
+                    b = swap;
+                }
+                along = onS ? x - a->s : x - a->t;
+                whole = onS ? b->s - a->s : b->t - a->t;
+                if (whole < 0)
+                {
+                    // (Ends the other way along this axis: both signs turned.)
+                    along = -along;
+                    whole = -whole;
+                }
+            }
+            // (In the Download Play child neither this nor rest is inlined:
+            // each run is a 64-bit divide, and it has no room for a dozen
+            // copies. Inlined, a DS's lamp is 2% quicker.)
+#ifdef HLDS_CHILD
+            [[gnu::noinline]]
+#endif
+            std::int32_t run(std::int64_t from, std::int64_t to) const
+            {
+                const std::int64_t d = (to - from) * along;
+                return static_cast<std::int32_t>(from + (d >= 0 ? (d + whole / 2) / whole : -((-d + whole / 2) / whole)));
+            }
+            /// Where on the grid: the line's own coordinate, and the other
+            /// one run along the side (one divide).
+            void place(bool onS, std::int32_t x, std::int32_t &s, std::int32_t &t) const
+            {
+                s = onS ? x : run(a->s, b->s);
+                t = onS ? run(a->t, b->t) : x;
+            }
+            /// ... and the rest of the point: where in the world, and the
+            /// wall's colour there (six more).
+#ifdef HLDS_CHILD
+            [[gnu::noinline]]
+#endif
+            void rest(LampVertex &out, std::int32_t *colour256) const
+            {
+                for (int k = 0; k < 3; ++k)
+                    out.pos[k] = run(a->pos[k], b->pos[k]);
+                for (int ch = 0; ch < 3; ++ch)
+                    colour256[ch] = run(((a->colour >> (5 * ch)) & 31) * 256, ((b->colour >> (5 * ch)) & 31) * 256);
+            }
+        };
+
         /// The same, of the side from `first` to `second`.
         static void crossingOf(const LampGridCorner &first, const LampGridCorner &second, bool onS, std::int32_t x,
                                LampVertex &out, std::int32_t *colour256)
         {
-            const LampGridCorner *a = &first, *b = &second;
-            if (b->s < a->s || (b->s == a->s && b->t < a->t))
-            {
-                const LampGridCorner *swap = a;
-                a = b;
-                b = swap;
-            }
-            std::int64_t along = onS ? x - a->s : x - a->t;
-            std::int64_t whole = onS ? b->s - a->s : b->t - a->t;
-            if (whole < 0)
-            {
-                // (Ends the other way along this axis: both signs turned.)
-                along = -along;
-                whole = -whole;
-            }
-            auto run = [&](std::int64_t from, std::int64_t to) {
-                const std::int64_t d = (to - from) * along;
-                return static_cast<std::int32_t>(from + (d >= 0 ? (d + whole / 2) / whole : -((-d + whole / 2) / whole)));
-            };
-            out.s = onS ? x : run(a->s, b->s);
-            out.t = onS ? run(a->t, b->t) : x;
-            for (int k = 0; k < 3; ++k)
-                out.pos[k] = run(a->pos[k], b->pos[k]);
-            for (int ch = 0; ch < 3; ++ch)
-                colour256[ch] = run(((a->colour >> (5 * ch)) & 31) * 256, ((b->colour >> (5 * ch)) & 31) * 256);
+            const SideCut cut(first, second, onS, x);
+            cut.place(onS, x, out.s, out.t);
+            cut.rest(out, colour256);
         }
 
         /// The square (m, n)'s side `l` (0 left s = S[m], 1 right, 2 bottom
@@ -895,11 +945,9 @@ namespace hldata
                         {
                             x.kind = kEdge;
                             x.which = c.along;
-                            LampVertex v;
-                            std::int32_t colour[3];
-                            crossing(p, c.along, onS, line, v, colour);
-                            x.s = v.s;
-                            x.t = v.t;
+                            // (Only where: the rest when it is sent.)
+                            SideCut(p.corner[c.along], p.corner[ring(c.along + 1, p.n)], onS, line)
+                                .place(onS, line, x.s, x.t);
                         }
                         made[k++] = x;
                     }

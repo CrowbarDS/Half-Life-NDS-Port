@@ -1338,11 +1338,17 @@ Milestone 11, "levels of detail".
   every unit out, by a distance that is not round but an octagon's
   (max + min/2 of the offsets along the texture). The world's light is
   baked into its vertices and the DS cannot add one picture to another,
-  so the lit part of each wall is drawn again, in its own texture, as a
-  patch: the octagon, in rings, cut to the surface's own triangles, each
-  corner made given its colour and texture place from its triangle and
-  the light added through the converter's own curve
-  (`shared/HlLampPatch.hpp`, `WorldDraw::lampPass`). So the wall is seen
+  so the lit part of each wall is drawn again, in its own texture, on the
+  game's own grid: the lines of its light map, every 16 texels (32 on a
+  DS, and coarser still while the pass is short of room: `HlYield.hpp`),
+  cut to the surface's own polygons -- a square of the grid wholly in one
+  is sent whole, in strips; one a side crosses is cut to the side. Each
+  point is given its colour and texture place from its polygon, and the
+  light the game adds there through the converter's own curve
+  (`shared/HlLampGrid.hpp`, `WorldDraw::lampPass`). The light is worked
+  out only where it is sent: a polygon wholly off the grid is passed
+  over, and where a side crosses a line is found by one divide, the rest
+  of the point only if it is kept. So the wall is seen
   brighter and its texture as it is (measured beside the game with
   `tools/ref/measure.py --delta`: the game adds 42.6 a patch of picture
   where the light is, the port 42.1; the old way, which blended towards
