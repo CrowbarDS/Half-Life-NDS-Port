@@ -98,6 +98,19 @@ namespace hlrt::guard
         std::uint32_t inHoles = 0;
     };
     HeapRoom heapRoom();
+    /// The most a file read whole and taken apart can be now: once in one
+    /// block, and about as much again in the many it is made into, with
+    /// some room left over. (A save: read only if it fits, or it is the
+    /// new_handler's halt, where a save before it could have been read.)
+    inline std::uint32_t roomToRead()
+    {
+        const HeapRoom room = heapRoom();
+        const std::uint32_t largest = room.top > room.largestHole ? room.top : room.largestHole;
+        const std::uint32_t free = room.top + room.inHoles;
+        const std::uint32_t inOne = largest > 4096 ? largest - 4096 : 0;
+        const std::uint32_t inAll = free > 16384 ? (free - 16384) / 5 * 2 : 0; // (2.5 times it)
+        return inOne < inAll ? inOne : inAll;
+    }
 } // namespace hlrt::guard
 
 extern "C"

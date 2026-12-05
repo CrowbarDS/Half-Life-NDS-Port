@@ -1501,7 +1501,22 @@ Milestone 11, "levels of detail".
   `trigger_autosave`) is written a step at a time, holding the whole save
   twice over while it is; a DS does that only when the heap's top has three
   times the map's state to spare, and otherwise writes it at once, streamed.
-  A save loaded is let go of while its map loads, and read again after.
+  A save loaded in play -- on a death, or a `player_loadsaved` -- first
+  lets the map in play go, all of it, and only then reads the save: read
+  beside it, with play's 160 KB already taken by what play reads late
+  (characters, sounds, speech), its file and what is made of it ran a DS
+  out of memory, and the game stopped where the save before it would have
+  done. Only the list of saves, in memory, says first that the save and
+  its map are there. Then the save is let go of while its map loads, and
+  read again once the game is made, before the sounds and the texture
+  copies take the rest; its music waits for the end of the load. A save is
+  read only if the heap has room to read and take it apart
+  (`guard::roomToRead`); a save that cannot be is passed over, as a missing
+  one is, for the next way back (the arrival save, then the map's start).
+  To try it, a development build's `debug_start.txt` takes an eleventh
+  number, how many times the player dies (each so many seconds, the sixth
+  number, after being back), and a twelfth, the KB of heap held once a map
+  is up, as play would.
 - The controls (`shared/HlControls.hpp`). What is held this frame goes in
   and what the player is doing comes out, by one function for both layouts,
   either hand and the two swaps of pad and stylus; the console's part

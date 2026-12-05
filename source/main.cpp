@@ -9,6 +9,7 @@
 #include "global_header.hpp"
 
 #include <cstdlib>
+#include <cstring>
 #include <malloc.h>
 #include <new>
 
@@ -855,42 +856,44 @@ namespace
     bool debugGoNow = false; ///< (the walk's next way, at once: a LOOP)
 #endif
 
-    LoadResult loadLevel(const std::string &name, const hldata::Arrival *arrival,
-                         std::string &error)
+    /// The name of the map coming, on the bottom screen as it loads.
+    void sayLoading(const char *name)
     {
-        hldata::LevelHeader header{};
-        LoadClock clock;
-        std::snprintf(loadingMap, sizeof(loadingMap), "%s", name.c_str());
-        // (A save still being written is of the map being left: finished
-        // first, at once.)
-        hlrt::SaveGame::finish();
-        // (A trace build: what this load takes is a generation of its own.)
-        const bool wasLoaded = hlrt::level.loaded();
-        hlrt::guard::traceGeneration();
-        hlrt::guard::traceLoadBegin();
-        if (!hlrt::Level::peekHeader(name, header))
-        {
-            leavingAbandoned = false;
-            error = "Map not on the card:";
-            return LoadResult::NotOnCard;
-        }
-        clock.mark("peek");
 #ifdef HLDS_CHILD
         // (Sent the game: the map comes as it is read -- how far, as it does.)
+        (void)name;
         guestMapProgress(0);
 #else
         // (The map's name, unless the player would rather not know it: a
         // match's always, everyone has to know where they are.)
         if (!quietLoad)
-            hlrt::bottomScreen.showMessage("LOADING",
-                                           settings.hideMapName && !hlrt::netGame.on() ? "" : name.c_str());
+            hlrt::bottomScreen.showMessage("LOADING", settings.hideMapName && !hlrt::netGame.on() ? "" : name);
 #endif
+    }
+
+    /// leaveLevel has let the map go and no map has been loaded since; and
+    /// whether the last picture of it was kept on the screen.
+    bool mapLeft = false;
+    bool leftKept = false;
+
+    /// The map in play let go, all of it, and the heap made ready for
+    /// `name`, the map coming: the first half of loadLevel's work, done by
+    /// itself where something must be read with the old map gone first --
+    /// a save, on a death (loadSave). `changing`: left by a way out (kept,
+    /// to come back to). True if the map left was so kept.
+    bool leaveLevel(const char *name, bool changing)
+    {
+        std::snprintf(loadingMap, sizeof(loadingMap), "%s", name);
+        // (A save still being written is of the map being left: finished
+        // first, at once.)
+        hlrt::SaveGame::finish();
+        const bool wasLoaded = hlrt::level.loaded();
         // The last picture of the map being left stays on the screen while
         // this one loads, if there is one (FrameFreeze). Otherwise nothing of
         // the old picture is seen from here on: the hardware would go on
         // drawing it out of video memory, which is about to be written over.
-        const bool kept = hlrt::level.loaded() && !hlrt::screenFade.curtained() && hlrt::frameFreeze.freeze();
-        if (!kept)
+        leftKept = wasLoaded && !hlrt::screenFade.curtained() && hlrt::frameFreeze.freeze();
+        if (!leftKept)
             hlrt::screenFade.curtainDown();
 
         // What is broken in the map being left is noted first: it is still
@@ -898,11 +901,8 @@ namespace
         // And by a way out of it, all of it is kept, as it is, to come back
         // to (HlMapStore.hpp) -- not in a game between consoles, whose maps
         // begin afresh.
-        const bool changing = hlrt::level.loaded() && !leavingAbandoned && arrival != nullptr && !consoleJump;
-        consoleJump = false;
-        const std::string left = currentMap;
         bool stored = false;
-        if (hlrt::level.loaded())
+        if (wasLoaded)
         {
             if (!leavingAbandoned)
                 hlrt::game.rememberMap(hldata::nameHash(currentMap.c_str()));
@@ -930,13 +930,50 @@ namespace
                                    changing ? "level change, the old map gone"
                                    : wasLoaded ? "a map begun again, the old one gone"
                                                : "the first map since the title",
-                                   name.c_str());
+                                   name);
         });
         if (perfLogging())
         {
             const hlrt::guard::HeapRoom room = hlrt::guard::heapRoom();
             beforeMap = {hlrt::guard::liveBytes(), room.top + room.inHoles};
         }
+        mapLeft = true;
+        return stored;
+    }
+
+    /// Run by loadLevel with the game made and the player in it, before the
+    /// sounds and the texture copies take what is left: a save's state laid
+    /// over the map (loadSave). Null: none.
+    using LayStep = void (*)();
+
+    LoadResult loadLevel(const std::string &name, const hldata::Arrival *arrival, std::string &error,
+                         LayStep lay = nullptr)
+    {
+        hldata::LevelHeader header{};
+        LoadClock clock;
+        std::snprintf(loadingMap, sizeof(loadingMap), "%s", name.c_str());
+        // (A save still being written is of the map being left: finished
+        // first, at once.)
+        hlrt::SaveGame::finish();
+        // (A trace build: what this load takes is a generation of its own.)
+        hlrt::guard::traceGeneration();
+        hlrt::guard::traceLoadBegin();
+        if (!hlrt::Level::peekHeader(name, header))
+        {
+            leavingAbandoned = false;
+            error = "Map not on the card:";
+            return LoadResult::NotOnCard;
+        }
+        clock.mark("peek");
+        sayLoading(name.c_str());
+        const bool changing = hlrt::level.loaded() && !leavingAbandoned && arrival != nullptr && !consoleJump;
+        consoleJump = false;
+        const std::string left = currentMap;
+        // (Let go already if a save was read first: loadSave.)
+        const bool stored = !mapLeft && leaveLevel(name.c_str(), changing);
+        mapLeft = false;
+        const bool kept = leftKept;
+        leavingAbandoned = false;
         // With no picture kept: the game's loading picture, on the screen
         // and left there while the map is read (video memory is empty just
         // now: there is room). That is the first load, and little else.
@@ -1139,9 +1176,18 @@ namespace
         clock.mark("save");
 #endif
         // Only a way out takes the music along. (A save puts back its own,
-        // after this.)
+        // next.)
         if (!changing)
             hlrt::sound.setMusic(-1, 0);
+        // A save's state, while what play is kept for is free: the save is
+        // read whole to be laid, and for a moment held twice. (Its music
+        // held until the load is done, not begun under its card reads.)
+        if (lay != nullptr)
+        {
+            hlrt::sound.holdMusic(true);
+            lay();
+            clock.mark("laid");
+        }
         hlrt::sound.load(kPlayReserve);
         clock.mark("snd");
 #ifndef HLDS_CHILD
@@ -1151,6 +1197,7 @@ namespace
         // of the pictures that change often. Then what play takes from here
         // is measured.
         hlrt::textureStream.makeCopies(kPlayReserve);
+        hlrt::sound.holdMusic(false);
         hlrt::guard::markPlay();
 #ifdef HLDS_DEV
         devSqueeze(hlrt::player.debugSqueezeKb);
@@ -1684,12 +1731,64 @@ namespace
         hlrt::bottomScreen.forgetStatus();
     }
 
-    /// Go to where the save in `slot` says: its map begun, and the whole of
-    /// its state laid over it. False -- with nothing changed -- if there is
-    /// none, or its map is not on the card.
-    bool loadSave(std::string &error, int slot)
+    /// How loadSave went.
+    enum class SaveLoad
     {
-        static hldata::SaveData save; // not on the stack: it holds vectors of vectors
+        Loaded,
+        NotThere,   ///< no such save, or its map is not on the card: nothing touched
+        Unreadable, ///< the map in play was let go (mapLeft), but the save would not read
+    };
+
+    /// (loadSave's: the save read again to be laid, in loadLevel.)
+    hldata::SaveData saveBeingLaid; // not on the stack: it holds vectors of vectors
+    /// (Its tens of kilobytes let go. Once, not at each place: a DS guest's
+    /// program has not the room for the copies.)
+    [[gnu::noinline]] void dropSaveBeingLaid() { saveBeingLaid = hldata::SaveData(); }
+    int slotBeingLaid = -1;
+    char mapBeingLaid[32] = {};
+
+    /// Every door, trigger and actor as it was -- or, from a save that has
+    /// not that (or not for this map as it is cooked now), the map as it
+    /// begins with the player put back.
+    void layBeingLaid()
+    {
+        hldata::SaveData &save = saveBeingLaid; // (empty: loadSave let it go)
+        const bool again = hlrt::SaveGame::read(save, slotBeingLaid) && save.map == mapBeingLaid;
+        if (again)
+            hlrt::game.placeFromSave(save);
+        if (!again || !hlrt::game.layState(save))
+            say("LOADED", "the map from its beginning");
+        dropSaveBeingLaid(); // (tens of kilobytes: not kept)
+    }
+
+    /// Go to where the save in `slot` says: its map begun, and the whole of
+    /// its state laid over it. NotThere -- with nothing changed -- if there
+    /// is none, or its map is not on the card.
+    ///
+    /// The map in play is let go before the save is read: read beside it
+    /// (twice its size for a moment, the file and what is made of it), it
+    /// took the last of a DS's heap, which play had filled -- a death there
+    /// ended in "Not enough memory for this map" (2026-12-05).
+    SaveLoad loadSave(std::string &error, int slot)
+    {
+        hldata::SaveData &save = saveBeingLaid;
+        hldata::LevelHeader header{};
+        // Known to be there, and its map, from the list of saves (in memory)
+        // before anything is touched. (A console sent the game has no list:
+        // its saves are the host's, fetched whole.)
+#ifndef HLDS_CHILD
+        if (slot < 0 || slot >= hldata::kSlotCount)
+            return SaveLoad::NotThere;
+        const hldata::SaveSlot &listed = hlrt::SaveGame::index().slots[slot];
+        char named[sizeof(listed.heading.map) + 1] = {};
+        std::memcpy(named, listed.heading.map, sizeof(listed.heading.map));
+        if (listed.status != hldata::kSaveGood || !hlrt::Level::peekHeader(named, header))
+            return SaveLoad::NotThere;
+#else
+        if (slot < 0)
+            return SaveLoad::NotThere;
+        const char *named = "";
+#endif
         // (A trace build: what is held as a save is begun -- from the title,
         // or in play.)
         traceWrite([&](std::FILE *out) {
@@ -1697,11 +1796,21 @@ namespace
                                                              : "a save from the title, before it is read",
                                    "-");
         });
-        save = hldata::SaveData();
-        hldata::LevelHeader header{};
-        if (slot < 0 || !hlrt::SaveGame::read(save, slot) ||
-            !hlrt::Level::peekHeader(save.map, header))
-            return false;
+        // The map in play let go, all of it: not a way out, nothing of it
+        // kept. (Let go already by a save before this one that would not
+        // read. From the title there is none, and loadLevel does it all.)
+        if (!mapLeft && hlrt::level.loaded())
+        {
+            sayLoading(named);
+            leavingAbandoned = true;
+            leaveLevel(named, false);
+        }
+        dropSaveBeingLaid();
+        if (!hlrt::SaveGame::read(save, slot) || !hlrt::Level::peekHeader(save.map, header))
+        {
+            dropSaveBeingLaid();
+            return SaveLoad::Unreadable;
+        }
         hlrt::game.adoptProgress(save);
         // (The maps left on the way, as the save had them.)
         const bool folderChanged = hlrt::SaveGame::fromSave(slot, save, Global::vblanks() * 2654435761u + 1u);
@@ -1711,20 +1820,16 @@ namespace
         static hldata::Arrival came;
         const bool arrived = hlrt::Game::arrivalOf(save, came);
         // (Not held while the map loads -- tens of kilobytes of a DS's heap,
-        // which the map is counted on having -- but read again once it is
-        // up: the load writes no save, so the slot is as it was.)
-        save = hldata::SaveData();
-        if (loadLevel(map, arrived ? &came : nullptr, error) != LoadResult::Ok)
+        // which the map is counted on having -- but read again once the game
+        // is made, before play's room is taken: the load writes no save, so
+        // the slot is as it was.)
+        dropSaveBeingLaid();
+        // (The maps' table, made where the save was read: settled low again.)
+        hlrt::game.settleVisited();
+        slotBeingLaid = slot;
+        std::snprintf(mapBeingLaid, sizeof(mapBeingLaid), "%s", map.c_str());
+        if (loadLevel(map, arrived ? &came : nullptr, error, layBeingLaid) != LoadResult::Ok)
             haltWith("Cannot go on:", error.c_str(), map.c_str());
-        // Every door, trigger and actor as it was -- or, from a save that
-        // has not that (or not for this map as it is cooked now), the map
-        // as it begins with the player put back.
-        const bool again = hlrt::SaveGame::read(save, slot) && save.map == map;
-        if (again)
-            hlrt::game.placeFromSave(save);
-        if (!again || !hlrt::game.layState(save))
-            say("LOADED", "the map from its beginning");
-        save = hldata::SaveData(); // (tens of kilobytes: not kept)
 #ifndef HLDS_CHILD
         // (The saves that only name the folder named the one that was there.)
         if (folderChanged && !hlrt::netGame.playing())
@@ -1732,8 +1837,24 @@ namespace
 #else
         (void)folderChanged;
 #endif
-        return true;
+        return SaveLoad::Loaded;
     }
+
+    /// A save loaded in play by the player's asking (the pause menu, the
+    /// console): false if there is none, the game going on as it was; a
+    /// save that would not read once the map was let go begins the map again.
+    bool loadSaveAsked(std::string &error, int slot)
+    {
+        const SaveLoad how = loadSave(error, slot);
+        if (how == SaveLoad::Unreadable)
+        {
+            const std::string again = currentMap;
+            if (loadLevel(again, nullptr, error) != LoadResult::Ok)
+                haltWith("Cannot go on:", error.c_str(), again.c_str());
+        }
+        return how == SaveLoad::Loaded;
+    }
+
     /// The most recent save of those the player is shown; -1: none.
     int latestSave()
     {
@@ -1933,7 +2054,7 @@ namespace
         case Command::Load:
         {
             std::string error;
-            return loadSave(error, hldata::kSlotQuick) ? "" : "no quick save";
+            return loadSaveAsked(error, hldata::kSlotQuick) ? "" : "no quick save";
         }
         case Command::Spray:
             if (!hlrt::netGame.playing())
@@ -2473,7 +2594,7 @@ int main(int argc, char *argv[])
                         guestMapName = first;
                         hlrt::guest::onMapProgress(guestMapProgress);
                         holdLoad = true;
-                        started = again && loadSave(error, hldata::kSlotAuto);
+                        started = again && loadSave(error, hldata::kSlotAuto) == SaveLoad::Loaded;
                         if (!started)
                             started = loadLevel(first, nullptr, error) == LoadResult::Ok;
                         holdLoad = false;
@@ -2613,7 +2734,7 @@ int main(int argc, char *argv[])
             if (item == Menu::Action::Continue || item == Menu::Action::Load)
             {
                 leaving();
-                if (loadSave(error, hlrt::menu.slot()))
+                if (loadSave(error, hlrt::menu.slot()) == SaveLoad::Loaded)
                     break;
                 back();
                 hlrt::menu.openTitle(); // (it could not be: the title again)
@@ -3036,7 +3157,7 @@ int main(int argc, char *argv[])
                         // (The sound stands still until it is done: what was
                         // playing is not heard again on the way.)
                         paused = false;
-                        if (!loadSave(error, hlrt::menu.slot()))
+                        if (!loadSaveAsked(error, hlrt::menu.slot()))
                         {
                             hlrt::bottomScreen.showPad();
                             say("COULD NOT LOAD", "that save cannot be read");
@@ -3114,8 +3235,10 @@ int main(int argc, char *argv[])
                     const bool went =
                         back == hldata::kBackStart
                             ? false
-                            : (back == hldata::kBackArrival && loadSave(error, hldata::kSlotArrival)) ||
-                                  loadSave(error, latestSave()) || loadSave(error, hldata::kSlotArrival);
+                            : (back == hldata::kBackArrival &&
+                                 loadSave(error, hldata::kSlotArrival) == SaveLoad::Loaded) ||
+                                  loadSave(error, latestSave()) == SaveLoad::Loaded ||
+                                  loadSave(error, hldata::kSlotArrival) == SaveLoad::Loaded;
                     if (!went)
                     {
                         const std::string again = currentMap;
@@ -3130,8 +3253,8 @@ int main(int argc, char *argv[])
                 if (hlrt::game.logic.reloadMs == 0)
                 {
                     hlrt::game.logic.reloadMs = -1;
-                    if (!hlrt::netGame.playing() && !loadSave(error, latestSave()) &&
-                        !loadSave(error, hldata::kSlotArrival))
+                    if (!hlrt::netGame.playing() && loadSave(error, latestSave()) != SaveLoad::Loaded &&
+                        loadSave(error, hldata::kSlotArrival) != SaveLoad::Loaded)
                     {
                         const std::string again = currentMap;
                         if (loadLevel(again, nullptr, error) != LoadResult::Ok)

@@ -1070,14 +1070,16 @@ namespace hldata
 
     namespace detail
     {
-        inline bool readSaveFile(SaveCard &card, const char *name, SaveData &out, SaveHeading *heading)
+        inline bool readSaveFile(SaveCard &card, const char *name, SaveData &out, SaveHeading *heading,
+                                 std::uint32_t most)
         {
             std::vector<std::uint8_t> bytes;
             if (!card.read(name, bytes, kSaveHeadBytes) || bytes.size() != kSaveHeadBytes)
                 return false;
             SaveHeader header;
             std::memcpy(&header, bytes.data(), sizeof(header));
-            if (header.payloadBytes > kSaveMaxBytes || !card.read(name, bytes, kSaveHeadBytes + header.payloadBytes) ||
+            if (header.payloadBytes > kSaveMaxBytes || kSaveHeadBytes + header.payloadBytes > most ||
+                !card.read(name, bytes, kSaveHeadBytes + header.payloadBytes) ||
                 !readSave(bytes.data(), bytes.size(), out, heading))
                 return false;
             VisitedHead head;
@@ -1098,8 +1100,10 @@ namespace hldata
     /// The save in `slot`: its payload read and checked; and of its trailer,
     /// the table of the maps left it holds (their files stay on the card,
     /// for runFromSave: HlMapStore.hpp). From the file of its two `half` (the
-    /// list's: SaveIndex::half); -1, the newer of them that reads.
-    inline bool saveSlotRead(SaveCard &card, int slot, SaveData &out, SaveHeading *heading = nullptr, int half = -1)
+    /// list's: SaveIndex::half); -1, the newer of them that reads. `most`:
+    /// a file larger is not read (there is not the memory to: false).
+    inline bool saveSlotRead(SaveCard &card, int slot, SaveData &out, SaveHeading *heading = nullptr, int half = -1,
+                             std::uint32_t most = 0xffffffffu)
     {
         if (slot < 0 || slot >= kSlotCount)
             return false;
@@ -1110,11 +1114,11 @@ namespace hldata
             half = second.status == kSaveGood && (first.status != kSaveGood || second.heading.serial > first.heading.serial)
                        ? 1
                        : 0;
-            if (saveSlotRead(card, slot, out, heading, half))
+            if (saveSlotRead(card, slot, out, heading, half, most))
                 return true;
             half = 1 - half;
         }
-        if (!detail::readSaveFile(card, saveHalfFile(slot, half).c_str(), out, heading))
+        if (!detail::readSaveFile(card, saveHalfFile(slot, half).c_str(), out, heading, most))
             return false;
         out.half = static_cast<std::uint8_t>(half);
         return true;

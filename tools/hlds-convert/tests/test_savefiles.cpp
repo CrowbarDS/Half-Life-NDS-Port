@@ -731,6 +731,14 @@ int main()
                   back.state.size() == 3000 && h.playSeconds == 3725,
               "a save read back is what was written, its map's state with it");
         check(!saveSlotRead(card, kSlotManual, back), "an empty slot reads as nothing");
+        // (A console reads a save only if it has the memory to take it apart:
+        // one larger than it can is passed over, not halted on.)
+        const std::uint32_t whole = static_cast<std::uint32_t>(card.files["save3.sav"].size());
+        SaveData tight;
+        check(!saveSlotRead(card, kSlotManual + 2, tight, nullptr, -1, kSaveHeadBytes + 16) && tight.map.empty(),
+              "a save larger than there is room to read is not read");
+        check(saveSlotRead(card, kSlotManual + 2, tight, nullptr, -1, whole) && tight.map == "c1a1",
+              "... and one that fits is");
     }
     // The save on coming into a map is there to go back to, and not shown.
     check(saveSlotWrite(card, index, kSlotArrival, game("c1a2", 77), heading("c1a2", "OFFICE COMPLEX", 4100)) &&

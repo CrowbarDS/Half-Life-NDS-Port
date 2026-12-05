@@ -200,7 +200,10 @@ namespace hlrt::SaveGame::work
         const int half = slot >= 0 && slot < hldata::kSlotCount && list.slots[slot].status != hldata::kSaveNone
                              ? list.half[slot]
                              : -1;
-        return hldata::saveSlotRead(card, slot, out, nullptr, half);
+        // (Only what there is the memory to read and take apart: a save
+        // larger is not there, and the game goes back further -- a halt in
+        // the new_handler would not.)
+        return hldata::saveSlotRead(card, slot, out, nullptr, half, guard::roomToRead());
     }
 
     bool write(const hldata::SaveData &save, int slot, const hldata::SaveHeading &heading)

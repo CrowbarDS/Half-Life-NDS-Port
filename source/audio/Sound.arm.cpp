@@ -600,7 +600,7 @@ namespace hlrt
     {
         // (With the game standing still it stays put down: setPaused takes
         // it up again.)
-        if (!musicHeld_ || paused_)
+        if (!musicHeld_ || paused_ || musicWaits_)
             return;
         musicHeld_ = false;
         const int track = musicTrack_;

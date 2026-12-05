@@ -62,6 +62,8 @@ namespace hlrt::SaveGame
         std::uint32_t size = 0;
         if (!guest::demoPlaying() || slotFile(slot) == 0 || !guest::demoFetch(slotFile(slot), data, size))
             return false;
+        // (No room check, as a card's read has: the map is let go before a
+        // save is read, and a guest's program has not the room for it.)
         const bool good = hldata::readSave(data, size, out, nullptr);
         std::free(data);
         return good;

@@ -85,6 +85,14 @@ namespace hlrt
         /// The music put at `ms` into `track` (a save's: what was playing,
         /// from where it was); -1 for none.
         void setMusic(int track, std::uint32_t ms);
+        /// While a map loads: music set now is only held, and taken up when
+        /// this is let go (not begun under the load's card reads).
+        void holdMusic(bool hold)
+        {
+            musicWaits_ = hold;
+            if (!hold)
+                resumeMusic();
+        }
 
         /// On a DSi: the DSP is in use (the room, Enhanced).
         /// Whether the ARM7 took the sound on at the start (none plays if not).
@@ -381,6 +389,7 @@ namespace hlrt
         std::uint32_t musicHeldMs_ = 0;  ///< how far in it was when it was put down
         std::uint32_t musicSkipped_ = 0; ///< pairs of the track before where it was taken up
         bool musicHeld_ = false;
+        bool musicWaits_ = false; ///< holdMusic
     };
 
     HL_ENGINE_OBJECT(Sound, sound);
