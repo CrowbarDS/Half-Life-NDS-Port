@@ -24,6 +24,7 @@
 #include "data/TextureCache.hpp"
 #include "data/TextureStream.hpp"
 #include "render/Camera.hpp"
+#include "render/WaterWobble.hpp"
 #include "render/WorldDrawParts.hpp"
 
 namespace hlrt
@@ -37,17 +38,14 @@ namespace hlrt
         /// Start the DSi's own DMA feeding `words` words to the geometry
         /// engine, as fast as it asks for them, and come straight back. (As
         /// NEA's NEA_DisplayListDrawNDMA_GFX_FIFO does it, which waits.)
-        /// Sixteen words at a time: in blocks of 112 it holds the bus long
-        /// enough that a DMA started by a horizontal blank (WaterWobble's)
-        /// misses its line -- on a DSi, 11 to 19 lines of 192 right; in 16,
-        /// all of them, and as many words fed (tools/hwtest/fxprobe).
-        inline void feed(const std::uint32_t *from, std::uint32_t words)
+        /// `block` words a request (emitList's choice).
+        inline void feed(const std::uint32_t *from, std::uint32_t words, std::uint32_t block)
         {
             DC_FlushRange(from, words * 4);
             REG_NDMA_SRC(0) = reinterpret_cast<std::uint32_t>(from);
             REG_NDMA_DEST(0) = reinterpret_cast<std::uint32_t>(&GFX_FIFO);
             REG_NDMA_LENGTH(0) = words;
-            REG_NDMA_BLENGTH(0) = 16;
+            REG_NDMA_BLENGTH(0) = block;
             REG_NDMA_CR(0) = NDMA_ENABLE | NDMA_START_FIFO | NDMA_SRC_INC | NDMA_DST_FIX;
         }
 
@@ -82,6 +80,13 @@ namespace hlrt
         const std::uint32_t *sent = list_;
         const std::uint32_t *const end = list_ + kListWords;
         constexpr int kPiece = 512; // words worth starting the DMA for
+        // Words a request. 112: as fast as the geometry engine takes a list
+        // like this one; 16 feeds it 54% slower (tools/hwtest/ndma, on a
+        // DSi). While the picture wobbles, 16: commands the engine takes at
+        // once, fed 112 at a time, held the bus so long that the wobble's
+        // DMA missed most lines (tools/hwtest/fxprobe); 16 kept them all.
+        constexpr std::uint32_t kFastBlock = 112, kWobbleBlock = 16;
+        const std::uint32_t block = waterWobble.scrolling() ? kWobbleBlock : kFastBlock;
 
         // The near surfaces, then the far (THE ORDER, WorldDraw.hpp).
         for (int tier = 0; tier < 2; ++tier)
@@ -108,7 +113,7 @@ namespace hlrt
                         return;
                     }
                     if (at != sent)
-                        feed(sent, static_cast<std::uint32_t>(at - sent));
+                        feed(sent, static_cast<std::uint32_t>(at - sent), block);
                     if (!listDone())
                     {
                         listStuck_ = true;
@@ -143,7 +148,7 @@ namespace hlrt
                 }
                 if (at - sent >= kPiece && !ndmaBusy(0))
                 {
-                    feed(sent, static_cast<std::uint32_t>(at - sent));
+                    feed(sent, static_cast<std::uint32_t>(at - sent), block);
                     sent = at;
                 }
             }
@@ -155,7 +160,7 @@ namespace hlrt
                 listStuck_ = true;
                 return;
             }
-            feed(sent, static_cast<std::uint32_t>(at - sent));
+            feed(sent, static_cast<std::uint32_t>(at - sent), block);
         }
         listSent_ = true;
     }

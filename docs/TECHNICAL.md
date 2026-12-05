@@ -631,10 +631,11 @@ Milestone 11, "levels of detail".
   makes DMA 1 miss its line: on a DSi, NDMA 0 in blocks of 112 words of
   commands the engine takes at once kept only 11 to 19 lines of 192 in
   step; in blocks of 16 all of them (tools/hwtest/fxprobe, on the owner's
-  DSi). So the world's feed (WorldDrawEmit) and NEA's display lists (its
-  NEA_NDMA_GFX_FIFO_BLOCK) move 16 words at a time. A list of vertices like
-  the world's kept all its lines even in blocks of 112, which the engine
-  takes as fast as it can, while 16 feed it 54% slower (tools/hwtest/ndma).
+  DSi). A list of vertices like the world's kept all its lines even in
+  blocks of 112, which the engine takes as fast as it can, while 16 feed
+  it 54% slower (tools/hwtest/ndma). So the world's feed (WorldDrawEmit)
+  moves 112 words at a time, and 16 while the picture wobbles; NEA's
+  display lists (its NEA_NDMA_GFX_FIFO_BLOCK) move 16 always.
   Not on a DS yet. There the CPU writes the world and the models into the
   FIFO, and nothing in play draws an NEA list by DMA. Whether DMA 1 keeps
   its lines there waits on the ndma probe's run on a DS. The tables are in
