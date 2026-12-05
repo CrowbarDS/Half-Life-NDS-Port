@@ -393,7 +393,9 @@ public:
     bool validatePage() override
     {
         timer_->stop();
-        if (haveChosen_ && chosen_.system)
+        // (Not asked again of a folder the player said yes to: a run carried
+        // on was begun there.)
+        if (haveChosen_ && chosen_.system && owner_->confirmedCard_ != owner_->card_)
         {
             const auto answer = QMessageBox::warning(this, QStringLiteral("This is not a removable card"),
                                                      QStringLiteral("This is the disk your computer runs from. Install here anyway?"),
@@ -403,6 +405,7 @@ public:
                 timer_->start();
                 return false;
             }
+            owner_->confirmedCard_ = owner_->card_;
         }
         return true;
     }
@@ -1351,6 +1354,7 @@ void Installer::carryOn(const Unfinished &was)
 {
     game_ = was.valve;
     card_ = was.card;
+    confirmedCard_ = was.card;
     setDevice(was.device);
     textures_ = was.textures;
     pakTier_ = was.pakTier;

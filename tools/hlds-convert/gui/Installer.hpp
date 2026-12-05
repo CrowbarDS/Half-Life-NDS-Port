@@ -105,6 +105,7 @@ private:
     void writeMarker(const QString &stage) const;
 
     QString game_, card_, ptexconv_, why_; ///< game_: the valve folder (an expansion needs it too)
+    QString confirmedCard_; ///< a folder on the computer's own disk the player said to install to anyway
     /// Each game's folder (GameId's order; empty: not there), and its maps
     /// to install (ChoosePage; empty: the game is not installed).
     QString gameFolders_[hldata::kGameCount];
