@@ -302,7 +302,10 @@ arm9 = Arm9Binary(
     # in the hottest loops too); nothing here reads one before it is set
     # (the host's builds, C++20, never filled them), so as before C++26. The
     # game library and the child are built the same.
-    cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-threadsafe-statics -D_LITTLE_ENDIAN '
+    # -fno-tree-loop-distribute-patterns: a short loop that copies or fills
+    # (three coordinates) stays a loop; GCC made each a call to memcpy or
+    # memset, whose checks cost more than the few words they move.
+    cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -D_LITTLE_ENDIAN '
              '-include yas/detail/config/endian.hpp',
     # Every malloc, free and the rest goes through the guarded heap
     # (source/Guard.hpp), which finds a write past a block or into one given
@@ -384,7 +387,7 @@ for family in THE_GAME['families']:
             '${BLOCKSDSEXT}/dswifi_dl',
             '${BLOCKSDSEXT}/nitro-engine-advanced',
         ],
-        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
+        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
                  '-include yas/detail/config/endian.hpp',
         ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
         link_deps=[arm9.elf_path],
@@ -421,7 +424,7 @@ if NET:
             '${BLOCKSDSEXT}/dswifi_dl',
             '${BLOCKSDSEXT}/nitro-engine-advanced',
         ],
-        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
+        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
                  '-include yas/detail/config/endian.hpp',
         ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
         link_deps=[arm9.elf_path],
