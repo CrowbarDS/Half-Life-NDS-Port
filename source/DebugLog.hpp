@@ -75,6 +75,7 @@ namespace hlrt::DebugLog
             int triangles = 0; ///< of theirs read
             int pieces = 0;    ///< made (a cell, a strip's quad, a piece cut to a triangle)
             std::uint32_t divides = 0; ///< hardware divides and roots (dividesSoFar's difference)
+            int reused = 0;    ///< surfaces sent as the pass before made them (a DSi's)
         };
         void noteLamp(const LampCounts &counts);
         /// The hardware divides and roots so far (source/HwMath.s's count):
@@ -214,6 +215,7 @@ namespace hlrt::DebugLog
         {
             int polygons = 0, vertices = 0, surfaces = 0, triangles = 0, pieces = 0;
             std::uint32_t divides = 0;
+            int reused = 0;
         };
         inline void noteLamp(const LampCounts &) {}
         inline std::uint32_t dividesSoFar() { return 0; }

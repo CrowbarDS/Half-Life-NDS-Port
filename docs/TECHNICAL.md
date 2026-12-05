@@ -1348,7 +1348,12 @@ Milestone 11, "levels of detail".
   (`shared/HlLampGrid.hpp`, `WorldDraw::lampPass`). The light is worked
   out only where it is sent: a polygon wholly off the grid is passed
   over, and where a side crosses a line is found by one divide, the rest
-  of the point only if it is kept. So the wall is seen
+  of the point only if it is kept. A DSi keeps what it sent, surface by
+  surface (12 KB of its own memory): a surface whose light has not moved
+  -- the same point, as strong, on the same grid -- is sent again as it
+  was, not made again, so a player standing still with the lamp on pays
+  for the sending alone (in melonDS, c1a2: 9.7 ms a pass made, 0.8 ms
+  sent again). So the wall is seen
   brighter and its texture as it is (measured beside the game with
   `tools/ref/measure.py --delta`: the game adds 42.6 a patch of picture
   where the light is, the port 42.1; the old way, which blended towards

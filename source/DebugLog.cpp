@@ -125,7 +125,7 @@ namespace hlrt::DebugLog::Perf
         WhoWrote whoWrote[kWhoWrote];
         // The lamp's counts since the last line (noteLamp): summed and most,
         // and in how many passes; the divides it made.
-        constexpr int kLampCounts = 6;
+        constexpr int kLampCounts = 7;
         std::uint32_t lampSum[kLampCounts], lampMost[kLampCounts], lampPasses = 0;
         // The sampler: timer 2 (0 and 1 are the clock above; 3 the
         // wireless's), kSampleHz times a second, adds one to the 256-byte
@@ -600,7 +600,7 @@ namespace hlrt::DebugLog::Perf
             if (lampPasses != 0)
             {
                 static const char *const kLampNames[kLampCounts] = {"polygons", "vertices", "surfaces",
-                                                                    "triangles", "pieces", "divides"};
+                                                                    "triangles", "pieces", "divides", "reused"};
                 std::fprintf(log, "lamp: %lu passes", static_cast<unsigned long>(lampPasses));
                 for (int i = 0; i < kLampCounts; ++i)
                     std::fprintf(log, ", %s %lu/%lu", kLampNames[i],
@@ -717,7 +717,7 @@ namespace hlrt::DebugLog::Perf
         const std::uint32_t values[kLampCounts] = {
             static_cast<std::uint32_t>(counts.polygons), static_cast<std::uint32_t>(counts.vertices),
             static_cast<std::uint32_t>(counts.surfaces), static_cast<std::uint32_t>(counts.triangles),
-            static_cast<std::uint32_t>(counts.pieces), counts.divides};
+            static_cast<std::uint32_t>(counts.pieces), counts.divides, static_cast<std::uint32_t>(counts.reused)};
         for (int i = 0; i < kLampCounts; ++i)
         {
             lampSum[i] += values[i];

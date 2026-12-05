@@ -47,6 +47,11 @@ namespace hlrt
     using namespace hldata;
     using namespace worldparts;
 
+    namespace
+    {
+        void lampForget();
+    } // namespace
+
 
 #ifdef HLDS_BOX_TEST
     // (The box test's parts, out of the walk's ITCM: the test waits for the
@@ -85,6 +90,7 @@ namespace hlrt
     bool WorldDraw::create()
     {
         destroy();
+        lampForget();
         const LevelView &view = level.view;
         chosenWords_ = (view.surfaceCount + 31) / 32;
         // calloc: a zero stamp never matches visFrame_, which starts at 1.
@@ -719,12 +725,61 @@ namespace hlrt
         /// The lamp's light being built (HlLampGrid.hpp): one surface's at a
         /// time.
         LampGrid lampGrid;
+
+#ifndef HLDS_CHILD
+        /// A DSi's lamp light of the pass before, surface by surface, as it
+        /// was sent: a surface whose light has not moved (the same light on
+        /// the same place, as strong, on the same grid) is sent again from
+        /// here, not made again -- the making is most of the pass. In the
+        /// order the pass lights them: the first that differs, and all after
+        /// it, are made again and kept in their place. In the DSi's own
+        /// memory: a DS makes its light every pass.
+        struct LampReuse
+        {
+            static constexpr int kRecords = 64;
+            /// Each primitive: a word of what it is, four for each corner
+            /// (colour, texture place, two of position) -- room for the
+            /// most a pass sends (HudDraw::kLampVerticesDsi, a primitive at
+            /// most for each polygon).
+            static constexpr int kWords = 4 * HudDraw::kLampVerticesDsi + HudDraw::kLampPolygonsDsi;
+            struct Record
+            {
+                const Surface *surface;
+                fx at[3];
+                std::int32_t strength, step;
+                std::uint32_t end; ///< its words end here (they start where the one before ends)
+            };
+            Record record[kRecords];
+            int records; ///< kept, made whole (none cut short for room)
+            std::uint32_t word[kWords];
+
+            std::uint32_t start(int k) const { return k > 0 ? record[k - 1].end : 0; }
+            bool same(int k, const Surface *surface, const fx *at, int strength, int step) const
+            {
+                const Record &r = record[k];
+                return r.surface == surface && r.at[0] == at[0] && r.at[1] == at[1] && r.at[2] == at[2] &&
+                       r.strength == strength && r.step == step;
+            }
+        };
+        TWL_BSS LampReuse lampReuse;
+#endif
+
+        /// Forget the light kept: a new level, or the lamp put out.
+        void lampForget()
+        {
+#ifndef HLDS_CHILD
+            if (isDSiMode())
+                lampReuse.records = 0;
+#endif
+        }
     } // namespace
 
     void WorldDraw::lampPass()
     {
         if (!game.lampLit)
         {
+            if (lampLastPolygons_ >= 0)
+                lampForget();
             lampLastPolygons_ = -1;
             return;
         }
@@ -755,6 +810,12 @@ namespace hlrt
             WorldDraw *self;
             int most, mostVertices;
             int polygons, vertices;
+#ifndef HLDS_CHILD
+            /// Where what is sent is kept as well (a DSi's: LampReuse), and
+            /// whether it ran out of room there.
+            std::uint32_t *keep = nullptr, *keepEnd = nullptr;
+            bool spilt = false;
+#endif
 
             bool fits(int p, int v)
             {
@@ -767,36 +828,92 @@ namespace hlrt
                 self->stats_.vertices += v;
                 return true;
             }
-            void vertex(const LampVertex &c, std::int32_t ds, std::int32_t dt) const
+            void vertex(const LampVertex &c, std::int32_t ds, std::int32_t dt)
             {
                 const fx *p = c.pos;
-                GFX_COLOR = c.colour;
-                GFX_TEX_COORD = (static_cast<std::uint32_t>(c.s + ds) & 0xFFFF) | (static_cast<std::uint32_t>(c.t + dt) << 16);
+                const std::uint32_t place =
+                    (static_cast<std::uint32_t>(c.s + ds) & 0xFFFF) | (static_cast<std::uint32_t>(c.t + dt) << 16);
                 // (Rounded to the nearest quarter unit, not down: a wall's
                 // own points are whole quarters, and on a slanted one a point
                 // rounded down is off it.)
-                GFX_VERTEX16 = ((static_cast<std::uint32_t>((p[1] + 512) >> 10) & 0xFFFF) << 16) |
-                               (static_cast<std::uint32_t>((p[0] + 512) >> 10) & 0xFFFF);
-                GFX_VERTEX16 = static_cast<std::uint32_t>((p[2] + 512) >> 10) & 0xFFFF;
+                const std::uint32_t xy = ((static_cast<std::uint32_t>((p[1] + 512) >> 10) & 0xFFFF) << 16) |
+                                         (static_cast<std::uint32_t>((p[0] + 512) >> 10) & 0xFFFF);
+                const std::uint32_t z = static_cast<std::uint32_t>((p[2] + 512) >> 10) & 0xFFFF;
+                GFX_COLOR = c.colour;
+                GFX_TEX_COORD = place;
+                GFX_VERTEX16 = xy;
+                GFX_VERTEX16 = z;
+#ifndef HLDS_CHILD
+                if (keep != nullptr)
+                {
+                    keep[0] = c.colour;
+                    keep[1] = place;
+                    keep[2] = xy;
+                    keep[3] = z;
+                    keep += 4;
+                }
+#endif
             }
-            bool strip(const LampVertex *const *v, int n, std::int32_t ds, std::int32_t dt)
+            /// A primitive of `n` corners begun, `cost` polygons.
+            void open(int kind, int n, int cost)
+            {
+                GFX_BEGIN = kind;
+#ifndef HLDS_CHILD
+                if (keep != nullptr)
+                {
+                    if (keepEnd - keep < 1 + 4 * n)
+                    {
+                        keep = nullptr;
+                        spilt = true;
+                    }
+                    else
+                        *keep++ = static_cast<std::uint32_t>(kind | n << 8 | cost << 16);
+                }
+#endif
+            }
+            // (Neither inlined: the grid sends from many places, and a
+            // copy each is a DS's memory for a DSi's keeping.)
+            [[gnu::noinline]] bool strip(const LampVertex *const *v, int n, std::int32_t ds, std::int32_t dt)
             {
                 if (!fits(n / 2 - 1, n))
                     return false;
-                GFX_BEGIN = GL_QUAD_STRIP;
+                open(GL_QUAD_STRIP, n, n / 2 - 1);
                 for (int i = 0; i < n; ++i)
                     vertex(*v[i], ds, dt);
                 return true;
             }
-            bool polygon(const LampVertex *const *v, int n, std::int32_t ds, std::int32_t dt)
+            [[gnu::noinline]] bool polygon(const LampVertex *const *v, int n, std::int32_t ds, std::int32_t dt)
             {
                 if (!fits(1, n))
                     return false;
-                GFX_BEGIN = n == 4 ? GL_QUADS : GL_TRIANGLES;
+                open(n == 4 ? GL_QUADS : GL_TRIANGLES, n, 1);
                 for (int i = 0; i < n; ++i)
                     vertex(*v[i], ds, dt);
                 return true;
             }
+#ifndef HLDS_CHILD
+            /// What was kept, sent again (as strip and polygon would, room
+            /// and all).
+            HL_TWL_CODE bool replay(const std::uint32_t *w, const std::uint32_t *end)
+            {
+                while (w < end)
+                {
+                    const std::uint32_t head = *w++;
+                    const int n = static_cast<int>((head >> 8) & 0xFF);
+                    if (!fits(static_cast<int>(head >> 16), n))
+                        return false;
+                    GFX_BEGIN = head & 0xFF;
+                    for (int i = 0; i < n; ++i, w += 4)
+                    {
+                        GFX_COLOR = w[0];
+                        GFX_TEX_COORD = w[1];
+                        GFX_VERTEX16 = w[2];
+                        GFX_VERTEX16 = w[3];
+                    }
+                }
+                return true;
+            }
+#endif
         };
         const int lampMost = (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0);
         Sender sender{this, hldata::yieldLampRoom(lampMost, yield_.level),
@@ -804,6 +921,7 @@ namespace hlrt
                       0, 0};
         bool room = true;
         unsigned bound = ~0u;
+        int lit = 0; ///< surfaces lit so far this pass (LampReuse's order)
 
         // One surface, in a space where the light is at `at` and the eye at
         // `eye` (Q12 units).
@@ -862,9 +980,54 @@ namespace hlrt
             LampGridCounts made;
             ++counts.surfaces;
             projectionPull(lampPull(cosine));
-            room = over != nullptr
-                       ? lampGrid.build(over, overWords, normal, light, texture, step, sender, &made)
-                       : lampGrid.build(level.gxAt(surface), surface.gxWords, normal, light, texture, step, sender, &made);
+            const std::uint32_t *stream = over != nullptr ? over : level.gxAt(surface);
+            const int streamWords = over != nullptr ? overWords : surface.gxWords;
+            const int k = lit++;
+#ifndef HLDS_CHILD
+            // (One call of the builder: it is long, and each call is a copy
+            // of it in a DS's memory as well.)
+            LampReuse &reuse = lampReuse;
+            bool keeping = false;
+            if (dsi && k < reuse.records && reuse.same(k, &surface, at, strength, step))
+            {
+                // As the pass before made it.
+                room = sender.replay(reuse.word + reuse.start(k), reuse.word + reuse.record[k].end);
+                ++counts.reused;
+            }
+            else
+            {
+                if (dsi && k <= reuse.records && k < LampReuse::kRecords)
+                {
+                    // Made again, and kept in its place: what came after it
+                    // is forgotten (it is in the order of the pass before).
+                    keeping = true;
+                    reuse.records = k;
+                    sender.keep = reuse.word + reuse.start(k);
+                    sender.keepEnd = reuse.word + LampReuse::kWords;
+                    sender.spilt = false;
+                }
+#endif
+                room = lampGrid.build(stream, streamWords, normal, light, texture, step, sender, &made);
+#ifndef HLDS_CHILD
+            }
+            if (keeping)
+            {
+                if (room && !sender.spilt)
+                {
+                    LampReuse::Record &r = reuse.record[k];
+                    r.surface = &surface;
+                    r.at[0] = at[0];
+                    r.at[1] = at[1];
+                    r.at[2] = at[2];
+                    r.strength = strength;
+                    r.step = step;
+                    r.end = static_cast<std::uint32_t>(sender.keep - reuse.word);
+                    reuse.records = k + 1;
+                }
+                sender.keep = nullptr;
+            }
+#endif
+            (void)k;
             projectionBack();
             counts.triangles += made.polygons;
             counts.pieces += made.cells + made.pieces;
