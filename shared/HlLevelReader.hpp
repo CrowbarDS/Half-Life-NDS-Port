@@ -542,7 +542,8 @@ namespace hldata
         for (std::uint32_t i = 0; i < sentenceCount; ++i)
         {
             if (static_cast<std::uint32_t>(sentences[i].firstWord) + sentences[i].wordCount >
-                sentenceWordCount)
+                    sentenceWordCount ||
+                i + sentences[i].kin >= sentenceCount)
                 return LevelError::BadIndex;
         }
         for (std::uint32_t i = 0; i < sentenceWordCount; ++i)

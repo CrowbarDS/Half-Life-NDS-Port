@@ -445,6 +445,21 @@ namespace
         check(markedWordPath("vox/access.wav", 0, 80, 0) == "vox/access.wav", "without a start or a squeeze, no marks");
         splitWordMarks("vox/access.wav", path, start, end, squeeze);
         check(path == "vox/access.wav" && start == 0 && end == 100 && squeeze == 0, "a plain path has none");
+        // A group's line: every one of them comes up, and none past them.
+        bool inside = true;
+        int seen[19] = {};
+        std::uint32_t draw = 1;
+        for (int n = 0; n < 2000; ++n)
+        {
+            draw = draw * 1664525u + 1013904223u;
+            const int line = hldata::sentenceOfGroup(40, 18, draw);
+            inside = inside && line >= 40 && line <= 58;
+            if (line >= 40 && line <= 58)
+                ++seen[line - 40];
+        }
+        check(inside && *std::min_element(seen, seen + 19) > 0 && hldata::sentenceOfGroup(7, 0, 0xFFFFFFFFu) == 7 &&
+                  hldata::sentenceOfGroup(7, 3, 0xFFFFFFFFu) == 10,
+              "a group's line is any of its lines, and only those");
         check(soundCardName(marked, 22050, false) != soundCardName("hgrunt/cover!.wav", 22050, false) &&
                   soundCardName(marked, 22050, false).size() < sizeof(hldata::SoundRef::name),
               "a squeezed word has its own name on the card");

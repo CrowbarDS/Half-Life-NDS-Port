@@ -2070,7 +2070,12 @@ namespace hldata
         std::uint16_t firstWord;
         std::uint8_t wordCount;
         std::uint8_t volume; ///< 0..127
-        std::uint8_t pitch;  ///< (not used: each word has its own)
+        /// How many lines of its group come straight after it, of which it
+        /// is the first: asked for, any of them is said, at random
+        /// (sentenceOfGroup) -- a panel's "access denied" and its like. 0:
+        /// it is said itself (every line of a map cooked before it, where
+        /// this was an unused pitch).
+        std::uint8_t kin;
         std::uint8_t pad[3];
     };
     static_assert(sizeof(SentenceRecord) == 8);

@@ -376,6 +376,7 @@ namespace hlrt
         Fading fading_[kFading];
         Speech speech_[kSpeakers];
         std::uint32_t speechClock_ = 0;
+        std::uint32_t lineDraw_ = 0; ///< which line of a group is said (sentenceOfGroup)
         /// A bit a logic record: a sound that is switched on but does not go
         /// round has been played, and is not played again until it has been
         /// switched off.

@@ -2201,18 +2201,13 @@ namespace hlds
         // A spoken line, as an index into out.sentences; -1 if the book has
         // none of that name.
         std::map<std::string, int> sentenceIds;
-        auto sentenceIndex = [&](const std::string &name) -> int
+        // (A line's record and words, at the end of out.sentences.)
+        auto addLine = [&](const Sentence *sentence)
         {
-            const Sentence *sentence = book != nullptr ? book->find(name) : nullptr;
-            if (sentence == nullptr || sentence->words.size() > 255)
-                return -1;
-            const auto known = sentenceIds.find(name);
-            if (known != sentenceIds.end())
-                return known->second;
             SentenceRecord record{};
             record.firstWord = static_cast<std::uint16_t>(out.sentenceWords.size());
             record.volume = static_cast<std::uint8_t>(std::clamp(sentence->volume, 0, 127));
-            record.pitch = 0;
+            record.kin = 0;
             for (std::size_t w = 0; w < sentence->words.size(); ++w)
             {
                 const WordSaid said = w < sentence->said.size() ? sentence->said[w] : WordSaid();
@@ -2237,8 +2232,43 @@ namespace hlds
             }
             record.wordCount = static_cast<std::uint8_t>(out.sentenceWords.size() - record.firstWord);
             out.sentences.push_back(record);
-            sentenceIds[name] = static_cast<int>(out.sentences.size() - 1);
+            return static_cast<int>(out.sentences.size() - 1);
+        };
+        auto sentenceIndex = [&](const std::string &name) -> int
+        {
+            const Sentence *sentence = book != nullptr ? book->find(name) : nullptr;
+            if (sentence == nullptr || sentence->words.size() > 255)
+                return -1;
+            const auto known = sentenceIds.find(name);
+            if (known != sentenceIds.end())
+                return known->second;
+            sentenceIds[name] = addLine(sentence);
             return sentenceIds[name];
+        };
+        // All the lines of a group (NAME0, NAME1...), one after another, the
+        // first saying how many follow it (SentenceRecord::kin): any of them
+        // is said when it is asked for. -1 if the book has none.
+        std::map<std::string, int> groupIds;
+        auto groupIndex = [&](const std::string &prefix) -> int
+        {
+            const auto known = groupIds.find(prefix);
+            if (known != groupIds.end())
+                return known->second;
+            int first = -1;
+            for (int n = 0; n < 64 && book != nullptr; ++n)
+            {
+                // (By its whole name: find() would take NA10 for a missing NA1.)
+                const auto line = book->lines.find(prefix + std::to_string(n));
+                if (line == book->lines.end() || line->second.words.size() > 255)
+                    continue;
+                const int index = addLine(&line->second);
+                first = first < 0 ? index : first;
+            }
+            if (first >= 0)
+                out.sentences[static_cast<std::size_t>(first)].kin =
+                    static_cast<std::uint8_t>(out.sentences.size() - 1 - static_cast<std::size_t>(first));
+            groupIds[prefix] = first;
+            return first;
         };
         // The suit's lines first, in SuitLine's order, so that each is its
         // own sentence number (a book without one: an empty line kept in its
@@ -4505,20 +4535,20 @@ namespace hlds
                 sound.locked = lockSound("locked_sound");
                 sound.unlocked = lockSound("unlocked_sound");
                 // "Access denied" and "access granted" and their like: the
-                // first line of the game's group for the number.
+                // game's group for the number, any line of it.
                 static const char *const kLockedLines[] = {"", "NA", "ND", "NF", "NFIRE", "NCHEM", "NRAD", "NCON", "NH", "NG"};
                 static const char *const kUnlockedLines[] = {"", "EA", "ED", "EF", "EFIRE", "ECHEM", "ERAD", "ECON", "EH"};
                 const int line = static_cast<int>(numberKey(entity, "locked_sentence"));
                 if (line >= 1 && line <= 9)
                 {
-                    const int index = sentenceIndex(std::string(kLockedLines[line]) + "0");
+                    const int index = groupIndex(kLockedLines[line]);
                     if (index >= 0)
                         sound.lockedLine = static_cast<std::uint16_t>(index);
                 }
                 const int open = static_cast<int>(numberKey(entity, "unlocked_sentence"));
                 if (open >= 1 && open <= 8)
                 {
-                    const int index = sentenceIndex(std::string(kUnlockedLines[open]) + "0");
+                    const int index = groupIndex(kUnlockedLines[open]);
                     if (index >= 0)
                         sound.unlockedLine = static_cast<std::uint16_t>(index);
                 }

@@ -1139,9 +1139,16 @@ namespace hlrt
     void Sound::say(const SoundEvent &event)
     {
         const LevelView &view = level.view;
-        const int sentence = event.sound;
+        int sentence = event.sound;
         if (sentence < 0 || sentence >= static_cast<int>(view.sentenceCount))
             return;
+        // A line of a group (a panel's "access denied"): any of them, as
+        // the game picks one at random -- here by when it is asked for.
+        if (view.sentences[sentence].kin != 0)
+        {
+            lineDraw_ = (lineDraw_ + Global::vblanks()) * 1664525u + 1013904223u;
+            sentence = sentenceOfGroup(sentence, view.sentences[sentence].kin, lineDraw_);
+        }
         // Whose voice (hldata::speechSlotFor): this speaker's own, as each
         // of the game's has its own voice channel -- a new line cuts in on
         // their last, and on nobody else's; else a silent one; else the

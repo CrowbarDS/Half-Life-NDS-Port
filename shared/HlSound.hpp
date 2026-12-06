@@ -1170,6 +1170,13 @@ namespace hldata
     };
     inline constexpr std::uint8_t kSoundHere = 1;     ///< at the listener: no place, no fading
     inline constexpr std::uint8_t kSoundSentence = 2; ///< `sound` is an index into Sentences
+    /// Of the group of `kin + 1` lines that starts at line `first`
+    /// (SentenceRecord::kin), the one `draw` picks: its top 16 bits spread
+    /// evenly over them, by a multiply.
+    inline constexpr int sentenceOfGroup(int first, int kin, std::uint32_t draw)
+    {
+        return first + static_cast<int>(((draw >> 16) * static_cast<std::uint32_t>(kin + 1)) >> 16);
+    }
     /// What something makes for as long as it moves: goes round (if the
     /// sound is one that does) until kSoundLoopOff is heard with its tag.
     inline constexpr std::uint8_t kSoundLoopOn = 4;
