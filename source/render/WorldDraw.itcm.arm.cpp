@@ -81,6 +81,10 @@ namespace hlrt
         // where the fog was whole last pass, or with no fog, the map's own
         // farthest (THE ORDER, WorldDraw.hpp).
         const std::int32_t nearLimit = (fogEnd_ < kNoFog ? fogEnd_ : camera.mapFarUnits) >> kNearShift;
+        // What of the close zone was had, and what there was no room for
+        // (nearNeed); and what it needed last pass.
+        int closeTaken = 0, closeCut = 0;
+        const int closeNeed = nearNeed_;
         // How far in front of the eye a surface's middle is (whole units).
         auto depthOf = [&](const Surface &surface) -> std::int32_t
         {
@@ -180,20 +184,32 @@ namespace hlrt
                 }
             }
 
-            if (polygons + surface.polygons > polygonBudget ||
+            // (Its nearest point along the view: in the close zone, or in
+            // the world's far half, sent last.)
+            const std::int32_t front = depthOf(surface) - surface.radius;
+            const bool close = front < kCloseZone;
+            // What the close zone needed last pass and has not had yet is
+            // not the rest's to take: it is reached later in the walk.
+            const int owed = close || closeNeed <= closeTaken ? 0 : closeNeed - closeTaken;
+            if (polygons + surface.polygons > polygonBudget - owed ||
                 vertices + surface.vertices > vertexBudget)
             {
                 // Out of room: everything still on the stack is farther
-                // away than this. The first one marks where the view is
-                // cut (where the fog has to be whole); after it, only what
-                // still fits.
+                // away than this -- or is close, and has its room still.
+                // The first one marks where the view is cut (where the fog
+                // has to be whole); after it, only what still fits.
                 if (!stats_.budgetHit)
                 {
                     stats_.budgetHit = true;
-                    stats_.cutDistance = depthOf(surface) - surface.radius;
+                    stats_.cutDistance = front;
                 }
                 ++stats_.surfacesCut;
                 stats_.cutPolygons += surface.polygons;
+                if (close)
+                    closeCut += surface.polygons;
+                // (Left out for the close zone's sake: the walk goes on to it.)
+                if (owed != 0 && polygons + surface.polygons <= polygonBudget)
+                    return true;
                 if (++misses >= kMissesMost || polygonBudget - polygons < kRoomLeast ||
                     vertexBudget - vertices < kRoomLeast * 3)
                 {
@@ -203,11 +219,12 @@ namespace hlrt
             }
             misses = 0;
             word |= bit;
-            if (depthOf(surface) - surface.radius >= nearLimit)
+            if (front >= nearLimit)
             {
                 far_[s >> 5] |= bit;
                 farPolygons += surface.polygons;
             }
+            closeTaken += close ? surface.polygons : 0;
             polygons += surface.polygons;
             vertices += surface.vertices;
             ++surfaces;
@@ -275,6 +292,7 @@ namespace hlrt
         stats_.polygons = polygons;
         stats_.vertices = vertices;
         stats_.farPolygons = farPolygons;
+        nearNeed_ = closeTaken + closeCut;
 #ifdef HLDS_BOX_TEST
         stats_.sphereOut = sphereOut;
         stats_.boxOut = boxOut;

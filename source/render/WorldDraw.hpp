@@ -174,6 +174,13 @@ namespace hlrt
         /// Near is nearer than the view's reach shifted down by this (1: a
         /// half): what is sent first (THE ORDER, above).
         static constexpr int kNearShift = 1;
+        /// THE CLOSE ZONE: what is nearer than this (whole units, its
+        /// nearest point along the view) is what the eye is among -- the
+        /// room it is in, the Osprey's cabin round the player. Its world
+        /// surfaces and its brushes have their room first: the models do
+        /// not grow into it, and the walk leaves out what is farther rather
+        /// than spend what the close zone needed the pass before.
+        static constexpr int kCloseZone = 512;
         /// Nearer than this (whole units, along the view), nothing is left
         /// out for being small: under pressure, only what is farther goes.
         static constexpr int kDetailNearest = hldata::kDetailNearest;
@@ -291,6 +298,12 @@ namespace hlrt
         int vertexBudget() const { return kVertexBudget + budget_.extraVertices; }
         /// For the overlay: what is being held back (negative: added).
         int heldBack() const { return -budget_.extra; }
+        /// What the close zone (kCloseZone) needed last pass: the world's
+        /// surfaces in it, had or left out for want of room, and the brushes
+        /// in it (planBrushes). The models may not grow into it
+        /// (ModelDraw::plan). A little short when the walk gave up early;
+        /// right a pass or two later, when there is room for it.
+        int nearNeed() const { return nearNeed_ + brushNear_; }
 
         /// Where the brush entities are: one hldata::BrushState per Brush
         /// record, owned and moved by the game (Game::brushStates). Null
@@ -339,7 +352,9 @@ namespace hlrt
         /// a turn takes a plane past what the test multiplies
         /// (kCullNormalMost): then all of it is kept.
         bool brushPlanes(std::uint32_t index, bool turned, const std::int32_t *axes, hldata::CullPlane *out) const;
-        int brushPolygons_ = 0; ///< what the world leaves for the brushes this pass
+        /// What the world leaves for the brushes this pass: those in the
+        /// close zone (planBrushes); the rest have what is left after it.
+        int brushPolygons_ = 0;
         int brushVertices_ = 0;
         /// What the world leaves for the lamp's light this pass: what it
         /// lit the pass before, and a little (it is counted as it is drawn,
@@ -348,6 +363,8 @@ namespace hlrt
         int lampVertices_ = 0;
         int lampLastPolygons_ = -1; ///< what it lit last pass; -1: it was not lit
         int lampLastVertices_ = 0;
+        int nearNeed_ = 0;  ///< what the close zone's world surfaces needed last pass (nearNeed)
+        int brushNear_ = 0; ///< ... and its brushes (planBrushes)
         /// The texture matrix as liquids want it (it is also what slides a
         /// conveyor's belt, which puts this back when it has done).
         void sway();

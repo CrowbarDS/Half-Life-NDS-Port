@@ -502,7 +502,8 @@ namespace hlrt
         const std::uint16_t frame = visFrame_;
         solid.clear();
         later.clear();
-        int polygons = 0, vertices = 0;
+        // (What those in the close zone cost.)
+        int closePolygons = 0, closeVertices = 0;
 
         for (std::uint32_t i = 0; i < view.brushCount; ++i)
         {
@@ -601,27 +602,39 @@ namespace hlrt
             const std::int32_t distance = (centre[0] >> 1) * (centre[0] >> 1) +
                                           (centre[1] >> 1) * (centre[1] >> 1) +
                                           (centre[2] >> 1) * (centre[2] >> 1);
-            polygons += costPolygons;
-            vertices += costVertices;
+            // (In the close zone, if its box's nearest point along the view
+            // is: how far its middle is, less how far the box reaches that
+            // way. Q12 by whole units.)
+            std::int32_t ahead = 0, half = 0;
+            for (int a = 0; a < 3; ++a)
+            {
+                const std::int32_t f = camera.forward[a];
+                ahead += centre[a] * f;
+                half += (f < 0 ? -f : f) * ((maxs[a] - mins[a]) >> 1);
+            }
+            const bool close = (ahead - half) >> 12 < kCloseZone;
+            closePolygons += close ? costPolygons : 0;
+            closeVertices += close ? costVertices : 0;
             // In its list, by distance. When the list is full, the farthest
             // is what is left out (and counted).
             const auto out = opaque ? solid.add(static_cast<std::uint16_t>(i), distance, costPolygons, costVertices)
                                     : later.add(static_cast<std::uint16_t>(i), distance, costPolygons, costVertices);
             if (out.index != 0xFFFF)
             {
-                polygons -= out.polygons;
-                vertices -= out.vertices;
                 ++stats_.brushesOverflow;
                 ++stats_.brushesDropped;
             }
         }
 
-        // Set aside for them, out of what the world would have: all they
-        // cost, up to a third of the pass -- the world is never left with
-        // nothing (what does not fit of them is left out, nearest first kept:
-        // drawBrushes).
-        brushPolygons_ = polygons < polygonBudget() / 3 ? polygons : polygonBudget() / 3;
-        brushVertices_ = vertices < vertexBudget() / 3 ? vertices : vertexBudget() / 3;
+        // Set aside for them, out of what the world would have: what those
+        // in the close zone cost, up to a third of the pass -- the world is
+        // never left with nothing. The rest have what the world leaves:
+        // scenery far off gives way before the room the eye is in. (What
+        // does not fit of them is left out, nearest first kept:
+        // drawBrushes.)
+        brushPolygons_ = closePolygons < polygonBudget() / 3 ? closePolygons : polygonBudget() / 3;
+        brushVertices_ = closeVertices < vertexBudget() / 3 ? closeVertices : vertexBudget() / 3;
+        brushNear_ = brushPolygons_;
     }
 
     bool WorldDraw::brushSeeThrough(int i) const

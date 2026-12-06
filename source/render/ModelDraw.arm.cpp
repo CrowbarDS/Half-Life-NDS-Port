@@ -844,7 +844,12 @@ namespace hlrt
         const int passPolygons = worldDraw.polygonBudget(), passVertices = worldDraw.vertexBudget();
         const int sharePolygons = kMaxPolygons < passPolygons * 7 / 10 ? kMaxPolygons : passPolygons * 7 / 10;
         const int shareVertices = kMaxVertices < passVertices * 13 / 20 ? kMaxVertices : passVertices * 13 / 20;
-        const int growPolygons = passPolygons * 9 / 10 - sharePolygons;
+        // (... and never into what the close zone needed last pass: the room
+        // the eye is in is drawn before anyone is grown for. Short of it,
+        // whoever is close goes a level coarser: HlDrawPlan's step 4.)
+        const int growMost = passPolygons * 9 / 10 - sharePolygons;
+        const int growRoom = passPolygons - sharePolygons - worldDraw.nearNeed();
+        const int growPolygons = growRoom < growMost ? growRoom : growMost;
         const int growVertices = passVertices * 9 / 10 - shareVertices;
         const DrawPlan chosen = planModels(candidates, looked, limit, inHand, pressure, sharePolygons, shareVertices,
                                            kWholeModel, isDSiMode() ? kDrawMost : 12, growPolygons > 0 ? growPolygons : 0,
