@@ -2301,6 +2301,9 @@ namespace hlds
         // first saying how many follow it (SentenceRecord::kin): any of them
         // is said when it is asked for. -1 if the book has none.
         std::map<std::string, int> groupIds;
+        // Who has lines of their own when asked to follow and to stop
+        // (kOwnLineWords each): Section::Speech's last.
+        std::vector<std::uint16_t> ownLines;
         auto groupIndex = [&](const std::string &prefix) -> int
         {
             const auto known = groupIds.find(prefix);
@@ -5327,6 +5330,25 @@ namespace hlds
                 }
                 continue;
             }
+            {
+                // What it says when asked to follow, and to stop, if the map
+                // gives it lines of its own (a group, or one line after a '!').
+                const std::string use(entity.value("UseSentence")), unuse(entity.value("UnUseSentence"));
+                if (!use.empty() || !unuse.empty())
+                {
+                    auto lineOf = [&](const std::string &said) -> std::uint16_t
+                    {
+                        if (said.empty())
+                            return kOwnLineNone;
+                        const int index = said[0] == '!' ? sentenceIndex(said.substr(1)) : groupIndex(said);
+                        return index < 0 ? kOwnLineNone : static_cast<std::uint16_t>(index);
+                    };
+                    const std::uint16_t lines[2] = {lineOf(use), lineOf(unuse)};
+                    if (lines[0] != kOwnLineNone || lines[1] != kOwnLineNone)
+                        ownLines.insert(ownLines.end(),
+                                        {static_cast<std::uint16_t>(out.actors.size()), lines[0], lines[1]});
+                }
+            }
             out.actors.push_back(actor);
             if (info.kind == ActorKind::Nihilanth)
             {
@@ -6144,6 +6166,15 @@ namespace hlds
                         out.speech[g * kSpeechLines + kept++] = static_cast<std::uint16_t>(index);
                 }
             }
+        }
+        // Last, who says lines of their own (kOwnLineWords), and how many:
+        // after the soldiers' table at least.
+        if (!ownLines.empty() && out.speech.empty())
+            out.speech.assign(kSpeechGroups * kSpeechLines, 0xFFFF);
+        if (!out.speech.empty())
+        {
+            out.speech.insert(out.speech.end(), ownLines.begin(), ownLines.end());
+            out.speech.push_back(static_cast<std::uint16_t>(ownLines.size() / kOwnLineWords));
         }
         for (int c = 0; c < commonCount; ++c)
         {

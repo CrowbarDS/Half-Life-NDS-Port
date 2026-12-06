@@ -367,6 +367,57 @@ namespace
         check(saidOf(g, kVoiceScientist, kTalkDecline, from) == 1, "... and says not now");
     }
 
+    /// The Hazard Course's guards say the map's own lines when asked to
+    /// follow and to stop (its UseSentence, UnUseSentence: BA_HAZ_OK and
+    /// BA_HAZ_WAIT), not their voice's.
+    void testOwnLines(const char *dir)
+    {
+        auto game = load(dir, "t0a0d");
+        if (!game)
+        {
+            check(false, "t0a0d cooks");
+            return;
+        }
+        Game &g = *game;
+        check(g.ai.ownLines == 3, "t0a0d: two guards and a scientist have lines of their own");
+        const int guard = findPerson(g, ActorKind::Guard, false);
+        check(guard >= 0, "t0a0d has a guard, free");
+        if (guard < 0 || !standBefore(g, guard, 60))
+            return;
+        int own[2] = {-1, -1};
+        for (int i = 0; i < g.ai.ownLines; ++i)
+        {
+            const std::uint16_t *line = g.logic.speech + g.ai.speechCount + i * kOwnLineWords;
+            if (line[0] == guard)
+                own[0] = line[1], own[1] = line[2];
+        }
+        // (Each a group of the game's, of one line: BA_HAZ_OK0, BA_HAZ_WAIT0.)
+        check(own[0] >= 0 && own[1] >= 0 && own[0] != own[1], "... his own two lines");
+        for (int t = 0; t < 30 * 8; ++t)
+            tick(g);
+        std::size_t from = g.said.size();
+        g.actors.ai->talkWait = 0;
+        aiOf(g.actors, guard)->talk.useTime = 0;
+        check(use(g, guard), "USE reaches him");
+        tick(g);
+        check(aiFind(g.actors, guard)->targetEnt == kAiPlayer, "... and he follows");
+        check(std::find(g.said.begin() + static_cast<long>(from), g.said.end(), own[0]) != g.said.end() &&
+                  saidOf(g, kVoiceBarney, kTalkUse, from) == 0,
+              "... saying the map's line, not his voice's");
+        for (int t = 0; t < 30 * 5; ++t)
+            tick(g);
+        from = g.said.size();
+        g.actors.ai->talkWait = 0;
+        aiOf(g.actors, guard)->talk.useTime = 0;
+        standBefore(g, guard, 60);
+        check(use(g, guard), "USE again");
+        tick(g);
+        check(aiFind(g.actors, guard)->targetEnt == kAiNone, "... and he stays");
+        check(std::find(g.said.begin() + static_cast<long>(from), g.said.end(), own[1]) != g.said.end() &&
+                  saidOf(g, kVoiceBarney, kTalkUnuse, from) == 0,
+              "... saying the map's other line");
+    }
+
     /// c1a0d's 'coffee', held at the coffee machine by a script: USE from in
     /// front of him gets "not now", as from any scientist of before.
     void testBusy(const char *dir)
@@ -1897,6 +1948,7 @@ int main()
     {
         testTable(valve);
         testDecline(valve);
+        testOwnLines(valve);
         testBusy(valve);
         testTramGuard(valve, 0);
         testTramGuard(valve, 12000);

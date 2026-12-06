@@ -362,6 +362,7 @@ namespace hlrt
             ai_.speechCount = static_cast<int>(view.speechCount);
             ai_.talkAt = static_cast<int>(view.talkAt);
             ai_.talkVoices = static_cast<int>(view.talkVoices);
+            ai_.ownLines = static_cast<int>(view.ownLineCount);
         }
         // (Their long thinking, outside the frame: game/Think.cpp.)
         hlrt::think.attach(logic);

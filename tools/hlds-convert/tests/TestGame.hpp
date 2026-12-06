@@ -411,6 +411,7 @@ namespace hldstest
         g.ai.speechCount = static_cast<int>(v.speechCount);
         g.ai.talkAt = static_cast<int>(v.talkAt);
         g.ai.talkVoices = static_cast<int>(v.talkVoices);
+        g.ai.ownLines = static_cast<int>(v.ownLineCount);
 
         g.player = PlayerState();
         for (std::uint32_t i = 0; i < v.entityCount; ++i)

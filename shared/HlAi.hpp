@@ -570,6 +570,9 @@ namespace hldata
         /// and how many voices it has (LevelView::talkVoices).
         int talkAt = kTalkTableAt;
         int talkVoices = kVoicesHalfLife;
+        /// ... and who has lines of their own (LevelView::ownLineCount),
+        /// right after it.
+        int ownLines = 0;
         /// The projectiles let go this frame, a bit for each slot: moved by
         /// it, their fuses and thinks counted from the next (the game's
         /// nextthink = time + ...). Not saved: each frame's.

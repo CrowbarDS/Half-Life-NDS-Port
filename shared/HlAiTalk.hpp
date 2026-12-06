@@ -244,6 +244,32 @@ namespace hldata
             c.m.talk.said |= kSaidHelloPlayer;
         }
 
+        /// The map's own line for it when it is asked to follow (UseSentence)
+        /// or, `stop`, to stop (UnUseSentence): a Sentence, or -1 for its
+        /// voice's.
+        inline int ownLine(const AiCtx &c, bool stop)
+        {
+            if (c.w.speech == nullptr)
+                return -1;
+            const std::uint16_t *own = c.w.speech + c.ai.speechCount;
+            for (int i = 0; i < c.ai.ownLines; ++i, own += kOwnLineWords)
+            {
+                if (own[0] == static_cast<std::uint16_t>(c.index))
+                    return own[stop ? 2 : 1] == kOwnLineNone ? -1 : own[stop ? 2 : 1];
+            }
+            return -1;
+        }
+        /// ... said, or else its voice's.
+        inline void playFollowLine(AiCtx &c, bool stop)
+        {
+            const int own = ownLine(c, stop);
+            const int ms = aiRandomMs(c.a, 2800, 3200);
+            if (own >= 0)
+                playSentenceLine(c, own, ms, kAttnIdle, 127);
+            else
+                playSentence(c, stop ? kTalkUnuse : kTalkUse, ms, kAttnIdle);
+        }
+
         /// The player in what it can see of the map (FIND_CLIENT_IN_PVS).
         inline bool clientInPvs(const AiCtx &c)
         {
@@ -544,7 +570,7 @@ namespace hldata
                 return;
             if (!aiHasMemory(c, kMemoryProvoked))
             {
-                playSentence(c, kTalkUnuse, aiRandomMs(c.a, 2800, 3200), kAttnIdle);
+                playFollowLine(c, true);
                 c.m.talk.target = c.m.targetEnt;
             }
             if (c.m.movementGoal == kMoveGoalTarget)
@@ -578,7 +604,7 @@ namespace hldata
             c.m.targetEnt = leader;
             if (c.me.ai < kAiDying)
                 c.me.ai = 1; // (kPersonFollow)
-            playSentence(c, kTalkUse, aiRandomMs(c.a, 2800, 3200), kAttnIdle);
+            playFollowLine(c, false);
             c.m.talk.target = c.m.targetEnt;
             aiClear(c, kCondClientPush);
             aiClearSchedule(c);

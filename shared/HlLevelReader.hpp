@@ -102,6 +102,9 @@ namespace hldata
         /// ... how many (Half-Life's two before version 83; none in a map
         /// without a talk table).
         std::uint32_t talkVoices = kVoicesHalfLife;
+        /// The people's own lines (kOwnLineWords): right after `speech`'s
+        /// speechCount words, which do not count them.
+        std::uint32_t ownLineCount = 0;
         const MessageRecord *messages = nullptr;
         std::uint32_t messageCount = 0;
         const LightPatch *lightPatches = nullptr;
@@ -295,6 +298,17 @@ namespace hldata
         rooms = section<RoomRecord>(data, dir, Section::Rooms, roomCount);
         sprites = section<SpriteRef>(data, dir, Section::Sprites, spriteCount);
         speech = section<std::uint16_t>(data, dir, Section::Speech, speechCount);
+        ownLineCount = 0;
+        if (h->version >= 111 && speech != nullptr && speechCount != 0)
+        {
+            // (Too many for the section: what validate() refuses.)
+            ownLineCount = speech[speechCount - 1];
+            const std::uint32_t words = ownLineCount * kOwnLineWords + 1;
+            if (words <= speechCount)
+                speechCount -= words;
+            else
+                ownLineCount = ~0u;
+        }
         talkAt = static_cast<std::uint32_t>(talkTableAt(h->version));
         talkVoices = kVoicesHalfLife;
         if (h->version >= 83)
@@ -462,6 +476,15 @@ namespace hldata
         for (std::uint32_t i = 0; i < speechCount && i < soldiers; ++i)
         {
             if (speech[i] != 0xFFFF && speech[i] >= sentenceCount)
+                return LevelError::BadIndex;
+        }
+        if (ownLineCount == ~0u)
+            return LevelError::BadIndex;
+        for (std::uint32_t i = 0; i < ownLineCount; ++i)
+        {
+            const std::uint16_t *own = speech + speechCount + i * kOwnLineWords;
+            if (own[0] >= actorCount || (own[1] != kOwnLineNone && own[1] >= sentenceCount) ||
+                (own[2] != kOwnLineNone && own[2] >= sentenceCount))
                 return LevelError::BadIndex;
         }
         if (speechCount >= talkStart)

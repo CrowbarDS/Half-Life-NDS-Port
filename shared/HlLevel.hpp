@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 110;
+    inline constexpr std::uint16_t kLevelVersion = 111;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -181,8 +181,11 @@ namespace hldata
     /// for the map's first own. 108: one more (the M249's reload:
     /// CommonSound::SawReload2), likewise. 109: five more (the sniper
     /// rifle's: CommonSound::SniperBolt1 on), likewise. 110: four more (a
-    /// baby voltigore's: CommonSound::VoltigoreAttack1 on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 110;
+    /// baby voltigore's: CommonSound::VoltigoreAttack1 on), likewise. 111:
+    /// Section::Speech ends with the people's own lines (kOwnLineWords),
+    /// which a build before takes for lines of the talk table and refuses
+    /// the map for.)
+    inline constexpr std::uint16_t kLevelMinReader = 111;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -270,7 +273,8 @@ namespace hldata
         Sprites,    ///< SpriteRef: the sprites the map draws (HlSprite.hpp); the common ones first
         /// u16, kSpeechGroups * kSpeechLines of them (or none): for each
         /// thing a soldier may call out, the Sentences that say it; 0xFFFF
-        /// where there are fewer.
+        /// where there are fewer. Then the people's talk table (kVoice*),
+        /// and from version 111 their own lines (kOwnLineWords).
         Speech,
         Messages,   ///< MessageRecord: what the map writes on the screen (env_message)
         ModelSounds, ///< ModelSound: the sounds the map's models make as they move, by name
@@ -1800,6 +1804,15 @@ namespace hldata
     /// The most lines of a group a map is given (all of the game's would be
     /// several hundred, and each a sound the map must name).
     inline constexpr int kTalkLines = 8;
+    /// Who says lines of their own when asked to follow and to stop (the
+    /// map's UseSentence and UnUseSentence, in place of their voice's
+    /// kTalkUse and kTalkUnuse): from version 111, at the end of
+    /// Section::Speech, kOwnLineWords words each -- the actor, then the two
+    /// lines (Sentences: a group's first stands for any of the group;
+    /// kOwnLineNone, their voice's own) -- then how many there are (0: the
+    /// count alone, after a map's soldiers' or talk table).
+    inline constexpr int kOwnLineWords = 3;
+    inline constexpr std::uint16_t kOwnLineNone = 0xFFFF;
 
     /// Which slots Opposing Force's voices have (a bit each), from Otis's
     /// on: the console's, which has none of their names (the converter has
