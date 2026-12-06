@@ -496,8 +496,9 @@ nds = NdsRom(
     nds_path=os.path.join(ROOT, THE_GAME['rom']),
     game_icon=GAME_ICON,
     game_title=THE_GAME['title'],
-    game_subtitle='Ported by CrowbarDS',
-    game_author='github.com/CrowbarDS',
+    # (Two lines, as a retail banner: the title, then who made it.)
+    game_subtitle=None,
+    game_author='CrowbarDS',
     # 2 = NDS + DSi hybrid: one ROM that runs on a DS and, booted in DSi mode,
     # gets the 16 MB of RAM and the 134 MHz clock (Global::Init).
     unit_code=2,
