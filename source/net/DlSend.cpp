@@ -48,13 +48,13 @@ namespace hlrt::dlsend
 
     // (The gates: the overlay read in -- a halt naming it if a map holds
     // its memory -- then its work.)
-    HL_OVL_GATED bool begin(const char *description, int most, std::string &why)
+    HL_OVL_GATED bool begin(const char *title, const char *description, int most, std::string &why)
     {
 #if HL_OVL_COUNT > 0
         ovl::load(ovl::Id::Front);
 #endif
         HL_OVL_GATE(Front);
-        return beginBody(description, most, why);
+        return beginBody(title, description, most, why);
     }
 
     HL_OVL_GATED void frame()

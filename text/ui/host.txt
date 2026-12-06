@@ -95,10 +95,11 @@ NoWirelessDemo = The wireless would not start
 NoNextMap = No map could come next: choose one.
 NextDoesNotFit = The next map does not fit a console here.
 # What the other consoles' DS Download Play shows of what is sent.
-SendDemoAbout = %s demo: DSi or 3DS
-SendUplink = Uplink
-SendHazard = Hazard Course
-SendMatchAbout = %s on %s
-SendTeamplay = Teamplay
-SendDeathmatch = Deathmatch
-SendHostMap = the host's map
+# (Its name, then a line under it.)
+SendTitle = HALF-LIFE DS
+SendDemoTitle = HALF-LIFE DS: %s
+SendUplink = UPLINK
+SendHazard = HAZARD COURSE
+SendDemoAbout = Play the demo! For DSi and 3DS.
+SendDeathmatch = Fight your friends in deathmatch!
+SendTeamplay = Team up against your friends!

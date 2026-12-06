@@ -34,7 +34,7 @@ namespace hlrt::dlsend::detail
         constexpr std::uint32_t kQuietVblanks = 4 * 60, kMostVblanks = 12 * 60;
     } // namespace
 
-    bool beginBody(const char *description, int most, std::string &why)
+    bool beginBody(const char *title, const char *description, int most, std::string &why)
     {
         end();
         // (All of it read before the radio is: the card read while the
@@ -98,7 +98,7 @@ namespace hlrt::dlsend::detail
         const bool ownIcon = iconFile != nullptr && std::fread(icon, 1, sizeof(icon), iconFile) == sizeof(icon);
         if (iconFile != nullptr)
             std::fclose(iconFile);
-        if (!netlink::dlStart(rom, romSize, description, bytes, ownIcon ? icon : nullptr))
+        if (!netlink::dlStart(rom, romSize, title, description, bytes, ownIcon ? icon : nullptr))
         {
             end();
             why = "The radio would not start.";

@@ -28,7 +28,7 @@ namespace hlrt::dlsend::detail
     extern char rateLine[48];
 
     // The overlay's (DlSendBody.cpp).
-    bool beginBody(const char *description, int most, std::string &why);
+    bool beginBody(const char *title, const char *description, int most, std::string &why);
     void frameBody();
     void describeBody(int n, char *status, int room, const char *&name);
 } // namespace hlrt::dlsend::detail

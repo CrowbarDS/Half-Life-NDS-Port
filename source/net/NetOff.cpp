@@ -43,7 +43,7 @@ namespace hlrt
     namespace dlsend
     {
         bool available() { return false; }
-        bool begin(const char *, int, std::string &why)
+        bool begin(const char *, const char *, int, std::string &why)
         {
             why = "";
             return false;

@@ -34,10 +34,10 @@ namespace hlrt::dlsend
 
     /// Whether this program carries one to send.
     bool available();
-    /// Offer it, `description` under its name in the consoles' menus, for
-    /// up to `most` players (this one among them). False, and why, if it
-    /// cannot be (the radio, the memory).
-    bool begin(const char *description, int most, std::string &why);
+    /// Offer it, as `title` with `description` under it in the consoles'
+    /// menus, for up to `most` players (this one among them). False, and
+    /// why, if it cannot be (the radio, the memory).
+    bool begin(const char *title, const char *description, int most, std::string &why);
     /// Once a frame while it is going on.
     void frame();
     /// Those who have come are sent it now (Gathering).

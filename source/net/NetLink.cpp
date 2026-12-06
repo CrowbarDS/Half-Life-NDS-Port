@@ -155,6 +155,7 @@ namespace hlrt::netlink
             return ap;
         }
 
+        u16 dlTitle[DSWIFI_DLPLAY_TITLE_LEN];
         u16 dlDescription[DSWIFI_DLPLAY_DESC_LEN];
         std::uint8_t dlParam[DSWIFI_DLPLAY_USER_PARAM_SIZE];
     } // namespace
@@ -535,8 +536,18 @@ namespace hlrt::netlink
     // ends one, GameDll.arm.cpp -- so each call below that reaches it does so
     // only while offering, checked.)
 
-    HL_OVL_GATED bool dlStart(const void *rom, std::size_t size, const char *description, const void *param,
-                              const void *icon)
+    /// `text`'s plain letters into `out`, a field of `room` the menus read
+    /// as UTF-16, the rest of it zeros; how many it took.
+    static u8 dlText(u16 *out, std::size_t room, const char *text)
+    {
+        const std::size_t length = std::strlen(text) > room ? room : std::strlen(text);
+        for (std::size_t i = 0; i < room; ++i)
+            out[i] = i < length ? static_cast<u16>(static_cast<unsigned char>(text[i])) : 0;
+        return static_cast<u8>(length);
+    }
+
+    HL_OVL_GATED bool dlStart(const void *rom, std::size_t size, const char *title, const char *description,
+                              const void *param, const void *icon)
     {
         if (!start())
             return false;
@@ -545,14 +556,14 @@ namespace hlrt::netlink
         shutdown();
         HL_OVL_BRING(Dlplay);
         Wifi_DlPlaySetSmallFrame(false);
-        const std::size_t length = std::strlen(description) > DSWIFI_DLPLAY_DESC_LEN ? DSWIFI_DLPLAY_DESC_LEN
-                                                                                    : std::strlen(description);
-        for (std::size_t i = 0; i < DSWIFI_DLPLAY_DESC_LEN; ++i)
-            dlDescription[i] = i < length ? static_cast<u16>(description[i]) : 0;
         std::memcpy(dlParam, param, sizeof(dlParam));
         Wifi_DlPlayInfo info = {};
+        // (Its title given, or the menus show none: with `info`, the
+        // library takes nothing from the program's banner.)
+        info.title = dlTitle;
+        info.title_len = dlText(dlTitle, DSWIFI_DLPLAY_TITLE_LEN, title);
         info.description = dlDescription;
-        info.description_len = static_cast<u8>(length);
+        info.description_len = dlText(dlDescription, DSWIFI_DLPLAY_DESC_LEN, description);
         info.max_players = kNetPlayers;
         info.user_param = dlParam;
         // (Copied as it starts: `icon` need only last the call.)

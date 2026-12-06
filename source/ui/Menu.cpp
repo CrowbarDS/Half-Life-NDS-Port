@@ -3746,17 +3746,23 @@ namespace hlrt
         sendDemo_ = netGame.demo();
         netGame.leave();
         hudDraw.hideMenu();
-        const int at = hostIndex();
-        char description[64];
+        // (What their menu shows: the game, and a line for the players; a
+        // demo by its own name.)
+        char title[48], description[64];
         if (sendDemo_ != 0)
-            std::snprintf(description, sizeof(description), uiText(host::SendDemoAbout),
+        {
+            std::snprintf(title, sizeof(title), uiText(host::SendDemoTitle),
                           uiText(sendDemo_ == hldata::kDemoUplink ? host::SendUplink : host::SendHazard));
+            std::snprintf(description, sizeof(description), "%s", uiText(host::SendDemoAbout));
+        }
         else
-        std::snprintf(description, sizeof(description), uiText(host::SendMatchAbout),
-                      uiText(settings.hostMode == kModeTeamplay ? host::SendTeamplay : host::SendDeathmatch),
-                      at >= 0 ? netGame.mapInfo()[static_cast<std::size_t>(at)].name.c_str() : uiText(host::SendHostMap));
+        {
+            std::snprintf(title, sizeof(title), "%s", uiText(host::SendTitle));
+            std::snprintf(description, sizeof(description), "%s",
+                          uiText(settings.hostMode == kModeTeamplay ? host::SendTeamplay : host::SendDeathmatch));
+        }
         std::string why;
-        if (!dlsend::begin(description, sendDemo_ != 0 ? kNetPlayers : settings.maxPlayers, why))
+        if (!dlsend::begin(title, description, sendDemo_ != 0 ? kNetPlayers : settings.maxPlayers, why))
         {
             std::snprintf(sendWhy_, sizeof(sendWhy_), "%s", why.c_str());
             if (sendDemo_ != 0)
