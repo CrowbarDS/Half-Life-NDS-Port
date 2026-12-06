@@ -156,6 +156,7 @@ namespace hldata
         // (Otis's sk_otis_health is 35 at every level: a guard's.)
         case ActorKind::Otis:        return s.barneyHealth;
         case ActorKind::DrillSergeant: return s.barneyHealth; // (barney_health)
+        case ActorKind::Recruit:       return s.barneyHealth;
 #endif
         case ActorKind::BigMomma:    return 150 * s.bigmommaHealthFactorTenths / 10;
         case ActorKind::Miniturret:  return s.miniturretHealth;

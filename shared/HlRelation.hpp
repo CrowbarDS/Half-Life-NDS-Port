@@ -112,8 +112,8 @@ namespace hldata
     inline std::uint8_t kindClass(std::uint8_t kind)
     {
         // (Ahead of the switch, which their kinds' numbers would stretch.)
-        // (The drill sergeant too: a guard's ways, but the soldiers' side.)
-        if (isOpForIn(kind, kOpForSoldiers | opForBit(ActorKind::DrillSergeant)))
+        // (The boot camp's too: a guard's ways, but the soldiers' side.)
+        if (isOpForIn(kind, kOpForSoldiers | opForBit(ActorKind::DrillSergeant) | opForBit(ActorKind::Recruit)))
             return kClassHumanMilitaryAlly;
         if (isOpForIn(kind, kOpForRaceX))
             return kClassRaceXShock;

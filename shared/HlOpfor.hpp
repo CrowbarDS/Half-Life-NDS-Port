@@ -354,6 +354,22 @@ namespace hldata::opfor
         }
     } // namespace drill
 
+    /// The boot camp's recruits (monster_recruit): the drill sergeant's
+    /// ways, in recruit.mdl, in their own voice (kVoiceRecruit).
+    namespace recruit
+    {
+        inline const AiKind &kind()
+        {
+            static const AiKind k = []
+            {
+                AiKind k = drill::kind();
+                k.kind = static_cast<std::uint8_t>(ActorKind::Recruit);
+                return k;
+            }();
+            return k;
+        }
+    } // namespace recruit
+
     namespace detail
     {
         // ------------------------------------------------------- the hooks
@@ -453,6 +469,7 @@ namespace hldata::opfor
         aiFamilyKind[static_cast<int>(ActorKind::Voltigore)] = on ? &voltigore::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::BabyVoltigore)] = on ? &babyvoltigore::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::DrillSergeant)] = on ? &drill::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::Recruit)] = on ? &recruit::kind : nullptr;
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;

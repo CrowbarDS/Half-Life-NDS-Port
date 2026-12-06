@@ -71,7 +71,7 @@ namespace hlds
                 // Opposing Force's dead and props (actorOf).
                 "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",
                 "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
-                "monster_skeleton_dead", "item_generic", "monster_otis", "monster_drillsergeant",
+                "monster_skeleton_dead", "item_generic", "monster_otis", "monster_drillsergeant", "monster_recruit",
                 "monster_human_grunt_ally", "monster_human_medic_ally",
                 "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
                 "monster_zombie_soldier", "monster_zombie_barney", "monster_op4loader", "monster_shocktrooper", "monster_shockroach",
@@ -300,7 +300,7 @@ namespace hlds
         {
             return kind == ActorKind::Scientist || kind == ActorKind::Guard || kind == ActorKind::Sitter ||
                    kind == ActorKind::Gman || kind == ActorKind::Generic || kind == ActorKind::Otis ||
-                   kind == ActorKind::DrillSergeant;
+                   kind == ActorKind::DrillSergeant || kind == ActorKind::Recruit;
         }
 
         /// The most places a monstermaker keeps for what it makes (the
@@ -689,6 +689,12 @@ namespace hlds
                         {"idle1", "walk", "run", "diesimple", "dieforward", "diebackward", "smlflinch"},
                         "idle1"};
             }
+            else if (cls == "monster_recruit")
+            {
+                // (recruit.mdl has no flinch nor death: the rest of his
+                // clips are the scripts'.)
+                info = {true, ActorKind::Recruit, "models/recruit.mdl", {"idle1", "walk", "run"}, "idle1"};
+            }
             else if (cls == "monster_human_grunt_ally")
             {
                 // A grunt's clips, his gun's (the first the map's "weapons"
@@ -1003,6 +1009,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::Otis);
             if (cls == "monster_drillsergeant")
                 return static_cast<int>(ActorKind::DrillSergeant);
+            if (cls == "monster_recruit")
+                return static_cast<int>(ActorKind::Recruit);
             if (cls == "monster_human_grunt_ally")
                 return static_cast<int>(ActorKind::GruntAlly);
             if (cls == "monster_human_medic_ally")
@@ -1482,7 +1490,7 @@ namespace hlds
             if (info.is && (info.kind == ActorKind::Grunt || info.kind == ActorKind::Scientist ||
                             info.kind == ActorKind::Guard || info.kind == ActorKind::Sitter ||
                             info.kind == ActorKind::Assassin || info.kind == ActorKind::Otis ||
-                            info.kind == ActorKind::DrillSergeant ||
+                            info.kind == ActorKind::DrillSergeant || info.kind == ActorKind::Recruit ||
                             info.kind == ActorKind::GruntAlly || info.kind == ActorKind::MedicAlly ||
                             info.kind == ActorKind::TorchAlly || info.kind == ActorKind::MaleAssassin))
                 people = true;
@@ -1795,7 +1803,7 @@ namespace hlds
             const bool follower = info.kind == ActorKind::Scientist || info.kind == ActorKind::Guard ||
                                   info.kind == ActorKind::Otis || info.kind == ActorKind::GruntAlly ||
                                   info.kind == ActorKind::MedicAlly || info.kind == ActorKind::TorchAlly ||
-                                  info.kind == ActorKind::DrillSergeant;
+                                  info.kind == ActorKind::DrillSergeant || info.kind == ActorKind::Recruit;
             if (!info.is || (!follower && (name.empty() || std::fabs(origin[0] - mark[0]) > 2048 ||
                                            std::fabs(origin[1] - mark[1]) > 2048 ||
                                            std::fabs(origin[2] - mark[2]) > 2048)))
@@ -5902,7 +5910,8 @@ namespace hlds
                 use(CommonSound::GuardPain2, CommonSound::GuardDie3);
                 use(CommonSound::EagleShot, CommonSound::EagleShot);
             }
-            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::DrillSergeant))
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::DrillSergeant) ||
+                     actor.kind == static_cast<std::uint8_t>(ActorKind::Recruit))
             {
                 // (Barney's pain and death.)
                 use(CommonSound::GuardPain, CommonSound::GuardDie);

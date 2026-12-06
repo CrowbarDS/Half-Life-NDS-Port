@@ -3833,6 +3833,95 @@ namespace
         check(reached == 3, "... and is taken from mark to mark by his scripted lines");
     }
 
+    /// ofboot0's recruits: seven, each himself in the map's skin; told to
+    /// at once, they all say "Yes sir" together; and one killed, with no
+    /// clip to die by, is dead all the same.
+    void testOpForRecruits(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/ofboot0.bsp"))
+        {
+            std::printf("test_round39: no ofboot0 beside the game, its recruits were not tried\n");
+            return;
+        }
+        auto game = map(gearbox.c_str(), "ofboot0");
+        check(game->ok, "ofboot0 cooks with its recruits");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int recruits[7];
+        bool all = true;
+        for (int n = 0; n < 7; ++n)
+        {
+            const std::uint32_t hash = nameHash(("recruit_" + std::to_string(n + 1)).c_str());
+            recruits[n] = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const std::uint16_t id = g.actors.states[i].name;
+                if (id != 0 && id < g.view.nameCount && g.view.nameHashes[id] == hash)
+                    recruits[n] = i;
+            }
+            all = all && recruits[n] >= 0;
+        }
+        check(all, "ofboot0's seven recruits are there");
+        if (!all)
+            return;
+        auto skin = [&](int n) { return g.actors.states[recruits[n]].skin; };
+        bool selves = true;
+        for (int n = 0; n < 7; ++n)
+            selves = selves && g.actors.states[recruits[n]].kind == static_cast<std::uint8_t>(ActorKind::Recruit) &&
+                     aiKindOf(g.actors.states[recruits[n]].kind) != nullptr &&
+                     std::string(g.view.modelRefs[g.actors.states[recruits[n]].model].name) == "recruit";
+        check(selves && skin(0) == 0 && skin(1) == 1 && skin(4) == 2 && skin(6) == 1,
+              "... each as himself, in the map's skin");
+        // (recruits_response_1_mm, sixteen seconds in: each says his line.)
+        bool spoke[7] = {};
+        for (int frame = 0; frame < 30 * 25; ++frame)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            for (std::size_t i = 0; i < g.heard.count; ++i)
+                for (int n = 0; n < 7; ++n)
+                    spoke[n] = spoke[n] || ((g.heard.events[i].flags & kSoundSentence) &&
+                                            g.heard.events[i].tag == (kSoundTagActor | recruits[n]));
+            g.drain();
+        }
+        int spoken = 0;
+        for (bool s : spoke)
+            spoken += s ? 1 : 0;
+        std::printf("test_round39: %d of ofboot0's recruits answered\n", spoken);
+        check(spoken == 7, "... and all of them answer the drill sergeant");
+        // (They are held in their idle scenes, which may not be broken off:
+        // shot, they die when the scene is over, as the game's do. One of
+        // his own in a room, then.)
+        BoxRoom room;
+        room.extraEntities = entity("\"classname\" \"monster_recruit\"\n\"origin\" \"0 0 0\"\n");
+        auto alone = cook(room, gearbox.c_str());
+        check(alone->ok, "a room with a recruit cooks");
+        if (!alone->ok)
+            return;
+        Game &r = *alone;
+        int at = -1;
+        for (int i = 0; i < r.actors.count; ++i)
+            at = r.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Recruit) ? i : at;
+        check(at >= 0, "... and he is there");
+        if (at < 0)
+            return;
+        r.player.origin[0] = fxFromInt(-3000);
+        for (int frame = 0; frame < 30; ++frame)
+            monstersTick(r.logic, r.player, 33);
+        // (Enough to kill him, not to tear him apart.)
+        monsterHurt(r.logic, at, 40, false, kHitBody, kDmgBullet, kAiPlayer, nullptr);
+        for (int frame = 0; frame < 30 * 10; ++frame)
+        {
+            logicTick(r.logic, r.player, 33);
+            monstersTick(r.logic, r.player, 33);
+            r.drain();
+        }
+        const ActorState &dead = r.actors.states[at];
+        check(dead.active && dead.ai == kAiDead, "one killed is dead, with no clip of it");
+    }
+
     /// A soldier of the player's side who comes down a rope when told
     /// (monster_grunt_ally_repel): kept, not there until then; told, he
     /// comes down -- with Opposing Force's family alone to give him his
@@ -4178,6 +4267,7 @@ int main()
         testOpForSniper(valve);
         testOpForScope(valve);
         testOpForDrillSergeant(valve);
+        testOpForRecruits(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

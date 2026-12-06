@@ -36,6 +36,12 @@ namespace hlds
             "DR_ANSWER", "DR_QUESTION", "DR_IDLE", "DR_STARE",  "DR_OK",     "DR_WAIT",   "DR_STOP",   "DR_SCARED",
             "DR_HELLO",  nullptr,       nullptr,   "DR_PQUEST", "!DR_CUREA", "!DR_CUREB", "!DR_CUREC", "DR_SMELL",
             "DR_WOUND",  "DR_MORTAL",   "DR_POK",  "DR_ATTACK", "DR_MAD",    "DR_SHOT",   "DR_KILL"};
+        // (The recruits': likewise RC_, of which the game's sentences have
+        // none at all.)
+        static const char *const kRecruit[kTalkSlots] = {
+            "RC_ANSWER", "RC_QUESTION", "RC_IDLE", "RC_STARE",  "RC_OK",     "RC_WAIT",   "RC_STOP",   "RC_SCARED",
+            "RC_HELLO",  nullptr,       nullptr,   "RC_PQUEST", "!RC_CUREA", "!RC_CUREB", "!RC_CUREC", "RC_SMELL",
+            "RC_WOUND",  "RC_MORTAL",   "RC_POK",  "RC_ATTACK", "RC_MAD",    "RC_SHOT",   "RC_KILL"};
         static const char *const kTrooper[kSpeechGroups] = {"ST_GREN",  "ST_ALERT", "ST_COVER", "ST_THROW",
                                                             "ST_TAUNT", "ST_CHARGE", "ST_IDLE", "ST_QUEST",
                                                             "ST_ANSWER", "ST_CLEAR", "ST_CHECK", "ST_MONST"};
@@ -49,6 +55,7 @@ namespace hlds
         case kVoiceAllyCalls: return slot < 5 ? kAllyCalls[slot] : nullptr;
         case kVoiceTrooper: return slot < kSpeechGroups ? kTrooper[slot] : nullptr;
         case kVoiceDrill: return kDrill[slot];
+        case kVoiceRecruit: return kRecruit[slot];
         default: return nullptr;
         }
     }
@@ -68,6 +75,7 @@ namespace hlds
         case kVoiceAllyCalls: return model.rfind("hgrunt_medic", 0) == 0 || model.rfind("hgrunt_torch", 0) == 0;
         case kVoiceTrooper: return model.rfind("strooper", 0) == 0;
         case kVoiceDrill: return model == "drill";
+        case kVoiceRecruit: return model == "recruit";
         default: return false;
         }
     }

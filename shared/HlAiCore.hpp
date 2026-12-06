@@ -2488,6 +2488,11 @@ namespace hldata
             aiRouteClear(c);
             c.m.idealActivity = aiDeathActivity(c);
             c.m.deadflag = 1; // DEAD_DYING
+            // (A model with no clip to die by -- Opposing Force's recruit's:
+            // the clip it has goes on to its end, and then it is dead, as the
+            // game's that goes round is when it comes round.)
+            if (aiLookupActivity(c, c.m.idealActivity, true) < 0)
+                c.me.once = true;
             break;
         case kTaskSoundWake:
             aiSound(c, kAiSoundAlert);

@@ -1093,6 +1093,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         case ActorKind::Otis:
         case ActorKind::DrillSergeant:
+        case ActorKind::Recruit:
 #endif
         case ActorKind::Grunt:
         case ActorKind::Zombie:

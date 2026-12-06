@@ -86,6 +86,10 @@ namespace
         check(isPerson(drill) && !isGrunt(drill) && talk::isTalker(drill) && talk::voiceOf(drill) == kVoiceDrill &&
                   kindClass(drill) == kClassHumanMilitaryAlly && personHealth(drill) == 35,
               "the drill sergeant is one of the people, in his own voice, on the soldiers' side");
+        const auto recruit = static_cast<std::uint8_t>(ActorKind::Recruit);
+        check(isPerson(recruit) && talk::isTalker(recruit) && talk::voiceOf(recruit) == kVoiceRecruit &&
+                  kindClass(recruit) == kClassHumanMilitaryAlly,
+              "... and so is a recruit, in a voice of his own");
     }
 
     void testSounds()

@@ -175,6 +175,7 @@ namespace hldata
         {
             return kind == static_cast<std::uint8_t>(ActorKind::Guard)  ? kVoiceBarney
                    : isOpForIn(kind, opForBit(ActorKind::DrillSergeant)) ? kVoiceDrill
+                   : isOpForIn(kind, opForBit(ActorKind::Recruit))       ? kVoiceRecruit
                    : isOpForIn(kind, kOpForPeople)                     ? kVoiceOtis
                    : isOpForIn(kind, kOpForSoldiers)                   ? kVoiceAlly
                                                                        : kVoiceScientist;

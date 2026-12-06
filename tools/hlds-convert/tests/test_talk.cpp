@@ -255,7 +255,7 @@ namespace
             FakeGame of("opfor", sentences + "OT_HELLO0 otis/hello\nFG_HELLO0 fgrunt/hello\nFG_GREN0 fgrunt/gren\n"
                                              "MG_HEAL0 fgrunt/heal\nST_ALERT0 strooper/alert\nDR_POK0 drill/pok\n",
                         "");
-            std::unique_ptr<Game> people = cookRoom({"scientist", "otis", "hgrunt_medic", "strooper", "drill"}, of.dir.c_str());
+            std::unique_ptr<Game> people = cookRoom({"scientist", "otis", "hgrunt_medic", "strooper", "drill", "recruit"}, of.dir.c_str());
             check(people != nullptr && people->ai.talkVoices == kVoicesMost &&
                       linesOf(*people, kVoiceScientist, kTalkHello).size() == kTalkLines &&
                       linesOf(*people, kVoiceOtis, kTalkHello).size() == 1 &&
@@ -265,6 +265,7 @@ namespace
                       linesOf(*people, kVoiceTrooper, kSpeakAlert).size() == 1 &&
                       linesOf(*people, kVoiceDrill, kTalkDecline).size() == 1 &&
                       linesOf(*people, kVoiceDrill, kTalkHello).empty() &&
+                      linesOf(*people, kVoiceRecruit, kTalkDecline).empty() &&
                       linesOf(*people, kVoiceBarney, kTalkHello).empty(),
                   "Opposing Force's people have their voices' lines, the table saying how many voices");
             check(game->ai.talkVoices == kVoicesHalfLife, "... and a map of Half-Life's people has its two");
