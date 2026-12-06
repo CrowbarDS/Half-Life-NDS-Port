@@ -43,6 +43,7 @@ Example:
   - With that done, the block needs no `volatile` and no `"memory"` clobber. A block that only works with them has wrong constraints.
   - `volatile` is for an effect no operand can state: a system register (`mrs`/`msr`), a delay, a compiler barrier. For a barrier, prefer `std::atomic_signal_fence`.
   - Put one step in asm and the loop in C++, so the compiler can unroll it.
+  - An address the step moves on goes in as `"+r"`, and the instruction moves it: `ldmia %[in]!, {...}`. That spares the compiler an add, and is right in Thumb too, where the assembler gives an LDM without `!` its writeback anyway.
   - GCC sizes a block by its lines. Keep labels on an instruction's line, and don't end the string with a newline.
 - `volatile` data is for hardware registers, memory another processor or DMA uses, a variable shared with an interrupt handler, or keeping a benchmark's work from being removed. Anywhere else it hides a bug: find the real one.
 - Settings are written when leaving a page, not on every change.
