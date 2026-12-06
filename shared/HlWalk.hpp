@@ -1112,6 +1112,12 @@ namespace hldata
         case ActorKind::Otis:
         case ActorKind::DrillSergeant:
         case ActorKind::Recruit:
+        case ActorKind::GruntAlly:
+        case ActorKind::MedicAlly:
+        case ActorKind::TorchAlly:
+        case ActorKind::MaleAssassin:
+        case ActorKind::ShockTrooper:
+        case ActorKind::Gonome:
 #endif
         case ActorKind::Grunt:
         case ActorKind::Zombie:
