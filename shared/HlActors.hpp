@@ -1051,6 +1051,51 @@ namespace hldata
         return of < 40 ? 4 : (of < 50 ? 0 : (of < 60 ? 1 : (of < 80 ? 3 : 2)));
     }
 
+    /// The game's own size for a kind of monster or person (UTIL_SetSize in
+    /// its Spawn): half its width and its height, whole units. False for a
+    /// prop (its model's box, actorPlaceBox) and for those whose box is
+    /// not a box on the floor (a barnacle's hangs, a flier's or a boss's is
+    /// its own): they keep the one they have.
+    inline bool actorGameSize(std::uint8_t kind, int &half, int &height)
+    {
+        switch (static_cast<ActorKind>(kind))
+        {
+        case ActorKind::Headcrab:
+        case ActorKind::BabyCrab:   half = 12; height = 24; return true;
+        case ActorKind::Sitter:     half = 14; height = 36; return true;
+        case ActorKind::Houndeye:   half = 16; height = 36; return true;
+        case ActorKind::Zombie:
+        case ActorKind::Slave:
+        case ActorKind::Grunt:
+        case ActorKind::Assassin:   half = 16; height = 72; return true;
+        case ActorKind::Bullsquid:
+        case ActorKind::AlienGrunt:
+        case ActorKind::Controller:
+        case ActorKind::Gargantua:
+        case ActorKind::Tentacle:
+        case ActorKind::BigMomma:   half = 32; height = 64; return true;
+        case ActorKind::Cockroach:
+        case ActorKind::Leech:      half = 1; height = 2; return true;
+        case ActorKind::Snark:      half = 4; height = 8; return true;
+#if HLDS_WITH(OPFOR)
+        case ActorKind::Otis:
+        case ActorKind::GruntAlly:
+        case ActorKind::MedicAlly:
+        case ActorKind::TorchAlly:
+        case ActorKind::MaleAssassin:
+        case ActorKind::Gonome:
+        case ActorKind::DrillSergeant:
+        case ActorKind::Recruit:    half = 16; height = 72; return true;
+        case ActorKind::ShockTrooper: half = 24; height = 72; return true;
+        case ActorKind::ShockRoach: half = 12; height = 4; return true;
+        case ActorKind::PitDrone:   half = 16; height = 48; return true;
+        case ActorKind::Voltigore:  half = 80; height = 90; return true;
+        case ActorKind::BabyVoltigore: half = 32; height = 36; return true;
+#endif
+        default:                    return false;
+        }
+    }
+
     /// The box the player cannot walk into, kept where the actor is.
     HL_HOT void actorPlaceBox(const ActorWorld &a, int index)
     {
@@ -1059,8 +1104,9 @@ namespace hldata
         const ActorState &actor = a.states[index];
         SolidBox &box = a.boxes[index];
         box.active = actor.active && (actor.flags & kActorSolid) != 0;
-        // A person's width and height; a prop's from its model, within
-        // reason (a forklift is not a pillar 16 units wide, nor a wall).
+        // A person's width and height; a monster's the game's
+        // (actorGameSize); a prop's from its model, within reason (a
+        // forklift is not a pillar 16 units wide, nor a wall).
         fx half = fxFromInt(16), height = fxFromInt(72);
 #if HLDS_WITH(OPFOR)
         // (A spore plant's is the game's 32 each way about where it is,
@@ -1092,7 +1138,13 @@ namespace hldata
             box.maxs[2] = actor.pos[2] + fxFromInt(kBoxes[which][2]);
             return;
         }
-        if (model != nullptr && actor.kind >= static_cast<std::uint8_t>(ActorKind::Generic))
+        int gameHalf = 0, gameHeight = 0;
+        if (actorGameSize(actor.kind, gameHalf, gameHeight))
+        {
+            half = fxFromInt(gameHalf);
+            height = fxFromInt(gameHeight);
+        }
+        else if (model != nullptr && actor.kind >= static_cast<std::uint8_t>(ActorKind::Generic))
         {
             int reach = 0;
             for (int i = 0; i < 2; ++i)
