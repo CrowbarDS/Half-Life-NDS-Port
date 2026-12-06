@@ -1748,7 +1748,12 @@ namespace hlds
                 one.index = n;
                 std::vector<std::uint8_t> source;
                 std::string why;
-                const fs::path file = findGameFile(options_, "sound/" + std::string(level.soundPaths[n]));
+                // (A word of a line said from part-way or squeezed has the
+                // marks in its path: the game's file, cut as they say.)
+                std::string gamePath;
+                int start = 0, end = 100, squeeze = 0;
+                splitWordMarks(level.soundPaths[n], gamePath, start, end, squeeze);
+                const fs::path file = findGameFile(options_, "sound/" + gamePath);
                 if (file.empty() || !readFile(file, source, why) || !parseWav(source, one.wav, why))
                 {
                     // Not in the game folder: the map does without it.
@@ -1757,6 +1762,18 @@ namespace hlds
                     continue;
                 }
                 one.sourceHash = hldata::crc32(source.data(), static_cast<std::uint32_t>(source.size()));
+                if (gamePath != level.soundPaths[n])
+                {
+                    one.wav = sayWord(one.wav, start, end, squeeze);
+                    const std::uint32_t marks[] = {static_cast<std::uint32_t>(start), static_cast<std::uint32_t>(end),
+                                                   static_cast<std::uint32_t>(squeeze)};
+                    one.sourceHash ^= hldata::crc32(reinterpret_cast<const std::uint8_t *>(marks), sizeof(marks)) * 31u;
+                    if (one.wav.samples.empty())
+                    {
+                        level.sounds[n] = hldata::SoundRef{};
+                        continue;
+                    }
+                }
                 one.cooked = encodeSound(one.wav, hldata::kSoundRate, level.soundLoops[n]);
                 if (kept[n])
                     total += one.cooked.data.size();

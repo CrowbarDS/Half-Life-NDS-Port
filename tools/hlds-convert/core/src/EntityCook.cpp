@@ -2215,15 +2215,24 @@ namespace hlds
             record.pitch = 0;
             for (std::size_t w = 0; w < sentence->words.size(); ++w)
             {
-                const std::uint16_t index = soundIndex(sentence->words[w], false);
+                const WordSaid said = w < sentence->said.size() ? sentence->said[w] : WordSaid();
+                // (Squeezed whole away, it is not said at all.)
+                if (said.squeeze >= 100)
+                    continue;
+                // A word started late or squeezed is a sound of its own,
+                // cut so when it is cooked -- its end with it.
+                const bool own = said.start > 0 || said.squeeze > 0;
+                const std::uint16_t index =
+                    soundIndex(own ? markedWordPath(sentence->words[w], said.start, said.end, said.squeeze)
+                                   : sentence->words[w],
+                               false);
                 if (index == kNoSound)
                     continue;
-                const WordSaid said = w < sentence->said.size() ? sentence->said[w] : WordSaid();
                 SentenceWord word{};
                 word.sound = index;
                 word.pitch = static_cast<std::uint8_t>(said.pitch == 100 ? 0 : std::clamp(said.pitch, 30, 255));
                 word.volume = static_cast<std::uint8_t>(std::clamp(said.volume, 0, 100));
-                word.end = static_cast<std::uint8_t>(std::clamp(said.end, 10, 100));
+                word.end = static_cast<std::uint8_t>(own ? 100 : std::clamp(said.end, 10, 100));
                 out.sentenceWords.push_back(word);
             }
             record.wordCount = static_cast<std::uint8_t>(out.sentenceWords.size() - record.firstWord);

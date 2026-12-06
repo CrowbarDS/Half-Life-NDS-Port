@@ -299,6 +299,125 @@ namespace hlds
         return name;
     }
 
+    namespace
+    {
+        /// The place nearest `at` where the wave crosses zero (a sample of
+        /// 0, or one of the other sign from the one before it), no further
+        /// than a few milliseconds and within [lo, hi]; `at` if none is.
+        std::size_t nearestCrossing(const std::vector<std::int16_t> &s, std::size_t at, std::size_t lo,
+                                    std::size_t hi, int rate)
+        {
+            const std::size_t reach = static_cast<std::size_t>(std::max(rate / 500, 1)); // 2 ms
+            auto crosses = [&](std::size_t i)
+            {
+                if (i >= s.size())
+                    return false;
+                if (s[i] == 0 || i == 0)
+                    return true;
+                return (s[i - 1] < 0) != (s[i] < 0);
+            };
+            for (std::size_t d = 0; d <= reach; ++d)
+            {
+                if (at >= lo + d && crosses(at - d))
+                    return at - d;
+                if (at + d <= hi && crosses(at + d))
+                    return at + d;
+            }
+            return at;
+        }
+    } // namespace
+
+    WavData sayWord(const WavData &wav, int start, int end, int squeeze)
+    {
+        WavData out;
+        out.rate = wav.rate;
+        start = std::clamp(start, 0, 100);
+        end = std::clamp(end, 0, 100);
+        squeeze = std::clamp(squeeze, 0, 100);
+        const std::size_t n = wav.samples.size();
+        if (squeeze >= 100 || n == 0 || end <= start)
+            return out;
+        std::size_t from = n * static_cast<std::size_t>(start) / 100;
+        std::size_t to = n * static_cast<std::size_t>(end) / 100;
+        if (start > 0)
+            from = nearestCrossing(wav.samples, from, 0, to, wav.rate);
+        if (end < 100)
+            to = nearestCrossing(wav.samples, to, from, n, wav.rate);
+        if (to <= from)
+            return out;
+        const std::size_t piece = (to - from) / 8;
+        if (squeeze == 0 || piece == 0)
+        {
+            out.samples.assign(wav.samples.begin() + static_cast<std::ptrdiff_t>(from),
+                               wav.samples.begin() + static_cast<std::ptrdiff_t>(to));
+            return out;
+        }
+        // Each eighth after the first loses its front: the stretch from where
+        // it begins to `squeeze` percent into it, both ends on a crossing.
+        std::size_t said = from;
+        for (int k = 1; k <= 8; ++k)
+        {
+            const std::size_t pieceFrom = from + piece * static_cast<std::size_t>(k);
+            const std::size_t pieceTo = k == 7 ? to : pieceFrom + piece;
+            if (k == 8)
+            {
+                out.samples.insert(out.samples.end(), wav.samples.begin() + static_cast<std::ptrdiff_t>(said),
+                                   wav.samples.begin() + static_cast<std::ptrdiff_t>(to));
+                break;
+            }
+            const std::size_t gapFrom = nearestCrossing(wav.samples, pieceFrom, said, pieceTo, wav.rate);
+            std::size_t gapTo = pieceFrom + (pieceTo - pieceFrom) * static_cast<std::size_t>(squeeze) / 100;
+            gapTo = nearestCrossing(wav.samples, gapTo, gapFrom, pieceTo, wav.rate);
+            out.samples.insert(out.samples.end(), wav.samples.begin() + static_cast<std::ptrdiff_t>(said),
+                               wav.samples.begin() + static_cast<std::ptrdiff_t>(gapFrom));
+            said = gapTo;
+        }
+        return out;
+    }
+
+    std::string markedWordPath(const std::string &path, int start, int end, int squeeze)
+    {
+        if (start <= 0 && squeeze <= 0)
+            return path;
+        const std::size_t dot = path.size() >= 4 && path.compare(path.size() - 4, 4, ".wav") == 0
+                                    ? path.size() - 4
+                                    : path.size();
+        std::string marked = path.substr(0, dot) + "~";
+        if (start > 0)
+            marked += "s" + std::to_string(start);
+        if (end < 100)
+            marked += "e" + std::to_string(end);
+        if (squeeze > 0)
+            marked += "t" + std::to_string(squeeze);
+        return marked + path.substr(dot);
+    }
+
+    void splitWordMarks(const std::string &marked, std::string &path, int &start, int &end, int &squeeze)
+    {
+        start = 0;
+        end = 100;
+        squeeze = 0;
+        const std::size_t mark = marked.find('~');
+        if (mark == std::string::npos)
+        {
+            path = marked;
+            return;
+        }
+        const std::size_t dot = marked.find('.', mark);
+        const std::size_t stop = dot == std::string::npos ? marked.size() : dot;
+        path = marked.substr(0, mark) + marked.substr(stop);
+        for (std::size_t i = mark + 1; i < stop; ++i)
+        {
+            const int value = std::atoi(marked.c_str() + i + 1);
+            if (marked[i] == 's')
+                start = value;
+            else if (marked[i] == 'e')
+                end = value;
+            else if (marked[i] == 't')
+                squeeze = value;
+        }
+    }
+
     const Sentence *SentenceBook::find(const std::string &name) const
     {
         std::string key;
@@ -322,10 +441,10 @@ namespace hlds
         //
         // The folder is said once, with the first word. Marks in brackets
         // straight after a word are that word's alone; brackets standing by
-        // themselves hold for every word after them. p: pitch, v: volume, e:
-        // where the word is cut off -- all in percent; s (where it starts)
-        // and t (how much it is squeezed) are read past. A comma and a full
-        // stop are pauses, and the pauses are sounds.
+        // themselves hold for every word after them. p: pitch, v: volume, s
+        // and e: where the word starts and is cut off, t: how much of it is
+        // left out (sayWord) -- all in percent. A comma and a full stop are
+        // pauses, and the pauses are sounds.
         SentenceBook book;
         // Pauses a folder has not got are the announcer's.
         static const char *const kWithComma[] = {"ambience/", "barney/", "fvox/", "hgrunt/", "scientist/", "vox/"};
@@ -359,6 +478,10 @@ namespace hlds
                     said.volume = value;
                 else if (letter == 'e' && value >= 10 && value <= 100)
                     said.end = value;
+                else if (letter == 's' && value >= 0 && value <= 100)
+                    said.start = value;
+                else if (letter == 't' && value >= 0 && value <= 100)
+                    said.squeeze = value;
             }
         };
 

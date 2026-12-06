@@ -60,14 +60,32 @@ namespace hlds
     /// One spoken line: the sounds it is made of, as the game's paths
     /// ("scientist/alright.wav"), lower-case.
     /// How one word of a line is said: the game's own marks on it. `pitch`
-    /// and `volume` in percent; `end`: where it is cut off, in percent of
-    /// its length (100: said to its end).
+    /// and `volume` in percent; `start` and `end`: where it begins and is
+    /// cut off, in percent of its length (0 and 100: all of it); `squeeze`:
+    /// how much of it is left out to say it quicker, in percent (0: none;
+    /// 100: the word is not said).
     struct WordSaid
     {
         int pitch = 100;
         int volume = 100;
         int end = 100;
+        int start = 0;
+        int squeeze = 0;
     };
+
+    /// A word said from `start` to `end` (percent of its length) and
+    /// squeezed by `squeeze` percent, as the game says it: the part kept is
+    /// cut in eight; the first eighth is said whole, and of each one after
+    /// it the first `squeeze` percent is left out. Each cut is moved onto
+    /// the nearest place the wave crosses zero, so that it does not click.
+    /// Empty for a squeeze of 100.
+    WavData sayWord(const WavData &wav, int start, int end, int squeeze);
+    /// The path a word goes by when it has a start or a squeeze of its own:
+    /// the marks in it ("hgrunt/clik~s5e75t30.wav"), so that it is a sound
+    /// of its own, cooked so. `path` as it is when it has neither.
+    std::string markedWordPath(const std::string &path, int start, int end, int squeeze);
+    /// ... and back: the game's path, and the marks (0, 100, 0 if none).
+    void splitWordMarks(const std::string &marked, std::string &path, int &start, int &end, int &squeeze);
     struct Sentence
     {
         /// The sounds, in order -- the pauses of its commas and full stops

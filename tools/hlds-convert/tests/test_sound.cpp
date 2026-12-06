@@ -386,6 +386,68 @@ namespace
         check(sci != nullptr && sci->words[1] == "scientist/_comma.wav", "a folder's own pause, where it has one");
         check(book.find("EMPTY") == nullptr && book.find("NOPE") == nullptr,
               "a line with no words is no line");
+        check(gren != nullptr && gren->said[0].squeeze == 40 && gren->said[2].squeeze == 30 &&
+                  gren->said[3].squeeze == 40 && hello != nullptr && hello->said[3].squeeze == 20 &&
+                  hello->said[4].squeeze == 0,
+              "a squeeze holds as the other marks do, standing or a word's own");
+        const SentenceBook marks = parseSentences("HG_ALERT3 hgrunt/(t40) shit!(t20), (t50) we! got! hostiles!(p120 t0) "
+                                                  "clik\nHG_GREN1 hgrunt/(t30) clik take!(e75) cover!(s5) clik\n");
+        const Sentence *alert = marks.find("HG_ALERT3");
+        check(alert != nullptr && alert->said[0].squeeze == 20 && alert->said[2].squeeze == 50 &&
+                  alert->said[4].squeeze == 0 && alert->said[4].pitch == 120 && alert->said[5].squeeze == 50,
+              "t0 on a word says it whole, and the standing squeeze goes on after it");
+        const Sentence *cover = marks.find("HG_GREN1");
+        check(cover != nullptr && cover->said[2].start == 5 && cover->said[2].squeeze == 30 && cover->said[1].start == 0,
+              "a word's start is its own");
+    }
+
+    void testSayWord()
+    {
+        // A wave that crosses zero every 10 samples, and a ramp to tell
+        // where each sample came from.
+        WavData wav;
+        wav.rate = 11025;
+        for (int i = 0; i < 8000; ++i)
+            wav.samples.push_back(static_cast<std::int16_t>(((i / 10) % 2 == 0 ? 1 : -1) * (100 + i % 10)));
+        const WavData whole = sayWord(wav, 0, 100, 0);
+        check(whole.samples == wav.samples && whole.rate == wav.rate, "with no marks the word is as it was");
+        const WavData gone = sayWord(wav, 0, 100, 100);
+        check(gone.samples.empty(), "squeezed by 100 the word is not said");
+        const WavData squeezed = sayWord(wav, 0, 100, 40);
+        // An eighth whole, then seven eighths of which 60% is kept.
+        const double want = 8000.0 * (1.0 / 8 + 7.0 / 8 * 0.6);
+        check(std::abs(static_cast<double>(squeezed.samples.size()) - want) < 8 * 2 * 11,
+              "a squeeze of 40 leaves out 40% of each eighth after the first");
+        check(std::equal(wav.samples.begin(), wav.samples.begin() + 990, squeezed.samples.begin()),
+              "the first eighth is said whole");
+        // Every seam is where the wave crosses zero: the sample after it
+        // starts a new half-wave (its index into the half-wave is 0).
+        bool seamsOnCrossings = true;
+        for (std::size_t i = 1; i < squeezed.samples.size(); ++i)
+        {
+            const int a = squeezed.samples[i - 1], b = squeezed.samples[i];
+            const bool sameHalf = (a < 0) == (b < 0);
+            // (Within a half-wave the size climbs by one, 100..109.)
+            if (sameHalf && std::abs(b) != std::abs(a) + 1)
+                seamsOnCrossings = false;
+        }
+        check(seamsOnCrossings, "each cut is moved onto a crossing");
+        const WavData part = sayWord(wav, 25, 75, 0);
+        check(std::abs(static_cast<int>(part.samples.size()) - 4000) <= 2 * 11 && std::abs(part.samples[0]) == 100,
+              "a start and an end keep the middle, from a crossing");
+        std::string path;
+        int start = -1, end = -1, squeeze = -1;
+        const std::string marked = markedWordPath("hgrunt/cover!.wav", 5, 75, 30);
+        splitWordMarks(marked, path, start, end, squeeze);
+        check(marked == "hgrunt/cover!~s5e75t30.wav" && path == "hgrunt/cover!.wav" && start == 5 && end == 75 &&
+                  squeeze == 30,
+              "a word's marks go into its path and come back out");
+        check(markedWordPath("vox/access.wav", 0, 80, 0) == "vox/access.wav", "without a start or a squeeze, no marks");
+        splitWordMarks("vox/access.wav", path, start, end, squeeze);
+        check(path == "vox/access.wav" && start == 0 && end == 100 && squeeze == 0, "a plain path has none");
+        check(soundCardName(marked, 22050, false) != soundCardName("hgrunt/cover!.wav", 22050, false) &&
+                  soundCardName(marked, 22050, false).size() < sizeof(hldata::SoundRef::name),
+              "a squeezed word has its own name on the card");
     }
 
     void testRealSounds(const char *dir)
@@ -626,6 +688,7 @@ int main()
     testWav();
     testEncode();
     testSentences();
+    testSayWord();
     testStereo();
     testEcho();
     testMusicBlocks();
