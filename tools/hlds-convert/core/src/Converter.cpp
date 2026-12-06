@@ -930,6 +930,15 @@ namespace hlds
         // kept as it is, and the others go on being halved -- it is never
         // left with no skin at all.
         std::vector<std::string> skinsAtFloor;
+        // Those seen close where the player is kept (modelsNearHeld) are
+        // made smaller last: only once no other skin can be.
+        std::vector<bool> seenClose(models.size(), false);
+        {
+            const std::vector<std::string> close = modelsNearHeld(entities, held);
+            for (std::size_t m = 0; m < models.size(); ++m)
+                seenClose[m] = std::find(close.begin(), close.end(), needs[needOf[m]].file) != close.end();
+            result.heldSkins = static_cast<int>(std::count(seenClose.begin(), seenClose.end(), true));
+        }
         auto fitSkins = [&](int budget)
         {
             models = fullModels;
@@ -942,22 +951,25 @@ namespace hlds
             {
                 std::size_t largest = models.size();
                 std::int64_t densest = 0;
-                const std::size_t held = largestHeld();
-                for (std::size_t m = 0; m < models.size(); ++m)
+                const std::size_t inHand = largestHeld();
+                for (int pass = 0; pass < 2 && largest == models.size(); ++pass)
                 {
-                    // (Making a weapon's smaller that is not the largest gives nothing back.)
-                    if (floor[m] || (heldModel(m) && m != held))
-                        continue;
-                    const int texels = models[m].atlas.width * models[m].atlas.height;
-                    if (texels <= 64 * 64)
-                        continue;
-                    const std::int64_t size =
-                        heldModel(m) ? kPersonSize : std::max<std::int64_t>(models[m].size, kLeastSize);
-                    const std::int64_t density = static_cast<std::int64_t>(texels) * 4096 / (size * size);
-                    if (density > densest)
+                    for (std::size_t m = 0; m < models.size(); ++m)
                     {
-                        densest = density;
-                        largest = m;
+                        // (Making a weapon's smaller that is not the largest gives nothing back.)
+                        if (floor[m] || (heldModel(m) && m != inHand) || seenClose[m] != (pass == 1))
+                            continue;
+                        const int texels = models[m].atlas.width * models[m].atlas.height;
+                        if (texels <= 64 * 64)
+                            continue;
+                        const std::int64_t size =
+                            heldModel(m) ? kPersonSize : std::max<std::int64_t>(models[m].size, kLeastSize);
+                        const std::int64_t density = static_cast<std::int64_t>(texels) * 4096 / (size * size);
+                        if (density > densest)
+                        {
+                            densest = density;
+                            largest = m;
+                        }
                     }
                 }
                 if (largest == models.size())

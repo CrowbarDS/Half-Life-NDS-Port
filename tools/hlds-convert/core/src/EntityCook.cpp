@@ -1721,6 +1721,43 @@ namespace hlds
         return false;
     }
 
+    std::vector<std::string> modelsNearHeld(const std::vector<Entity> &entities, const std::vector<HeldPlace> &held)
+    {
+        std::vector<std::string> files;
+        if (held.empty())
+            return files;
+        auto near = [&](const double *at)
+        {
+            for (const HeldPlace &place : held)
+            {
+                const double d[3] = {at[0] - place.eye[0], at[1] - place.eye[1], at[2] - place.eye[2]};
+                if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= kHeldSkinReach * kHeldSkinReach)
+                    return true;
+            }
+            return false;
+        };
+        for (const Entity &entity : entities)
+        {
+            const ActorInfo info = actorOf(entity);
+            if (!info.is || std::find(files.begin(), files.end(), info.file) != files.end())
+                continue;
+            double at[3];
+            bool close = entity.vec3("origin", at) && near(at);
+            // (... or a script of theirs puts them there.)
+            const std::string name = lowered(entity.value("targetname"));
+            for (const Entity &script : entities)
+            {
+                if (close || name.empty() || !isScript(std::string(script.className())) ||
+                    lowered(script.value("m_iszEntity")) != name)
+                    continue;
+                close = script.vec3("origin", at) && near(at);
+            }
+            if (close)
+                files.push_back(info.file);
+        }
+        return files;
+    }
+
     void addVisitorNeeds(const std::vector<Entity> &entities, const std::vector<Entity> &neighbour,
                          const std::string &landmark, std::vector<ModelNeed> &needs, std::uint8_t *families)
     {

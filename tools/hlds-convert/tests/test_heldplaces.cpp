@@ -2,6 +2,7 @@
 // still, found in rooms built here and, with HLDS_VALVE_DIR, in the game's
 // own maps.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "TestBspBuilder.hpp"
+#include "hlds/EntityCook.hpp"
 #include "hlds/HeldPlaces.hpp"
 
 using namespace hlds;
@@ -118,6 +120,33 @@ namespace
         }
     }
 
+    /// Whose skins are made smaller last: who is seen close from a held
+    /// place, where they stand or where a script of theirs sends them.
+    void testSeenClose()
+    {
+        std::vector<Entity> entities;
+        std::string error;
+        const bool parsed = parseEntities(
+            "{\n\"classname\" \"monster_scientist\"\n\"origin\" \"100 0 0\"\n}\n"
+            "{\n\"classname\" \"monster_barney\"\n\"origin\" \"900 0 0\"\n}\n"
+            "{\n\"classname\" \"monster_zombie\"\n\"origin\" \"900 0 0\"\n\"targetname\" \"zed\"\n}\n"
+            "{\n\"classname\" \"scripted_sequence\"\n\"origin\" \"0 150 0\"\n\"m_iszEntity\" \"zed\"\n}\n"
+            "{\n\"classname\" \"monster_headcrab\"\n\"origin\" \"900 0 0\"\n\"targetname\" \"crab\"\n}\n"
+            "{\n\"classname\" \"scripted_sequence\"\n\"origin\" \"900 150 0\"\n\"m_iszEntity\" \"crab\"\n}\n",
+            entities, error);
+        check(parsed, error.c_str());
+        HeldPlace place;
+        place.eye[2] = 64;
+        const std::vector<std::string> close = modelsNearHeld(entities, {place});
+        auto has = [&](const char *file) { return std::find(close.begin(), close.end(), file) != close.end(); };
+        check(has("models/scientist.mdl"), "someone standing a room across from a held eye is seen close");
+        check(!has("models/barney.mdl"), "... someone far off is not");
+        check(has("models/zombie.mdl"), "... someone far off a script sends close is");
+        check(!has("models/headcrab.mdl"), "... and one a script keeps far off is not");
+        check(close.size() == 2, "... and nobody else");
+        check(modelsNearHeld(entities, {}).empty(), "a map with no held place has nobody seen close");
+    }
+
     /// The game's own maps, by name: how many held places, and of what kind.
     void testMaps(const std::filesystem::path &game, const char *map, std::vector<HeldWhy> expected)
     {
@@ -140,6 +169,17 @@ namespace
         for (std::size_t i = 0; same && i < held.size(); ++i)
             same = held[i].why == expected[i];
         std::printf("test_heldplaces: %s: %zu held\n", map, held.size());
+        if (std::string(map) == "of0a0")
+        {
+            // The five in the cabin with the player, and the medic the last
+            // scene's camera looks at.
+            std::vector<std::string> close = modelsNearHeld(entities, held);
+            std::sort(close.begin(), close.end());
+            const std::vector<std::string> expected = {"models/hgrunt_medic.mdl", "models/intro_commander.mdl",
+                                                       "models/intro_medic.mdl",   "models/intro_regular.mdl",
+                                                       "models/intro_saw.mdl",     "models/intro_torch.mdl"};
+            check(close == expected, "of0a0: the cabin's soldiers and the last scene's medic are seen close");
+        }
         const std::string what = std::string(map) + ": the held places are the expected ones";
         check(same, what.c_str());
     }
@@ -148,6 +188,7 @@ namespace
 int main()
 {
     testRooms();
+    testSeenClose();
     if (const char *valve = std::getenv("HLDS_VALVE_DIR"))
     {
         const std::filesystem::path hl(valve);

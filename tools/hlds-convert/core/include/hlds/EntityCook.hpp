@@ -22,6 +22,7 @@
 #include "hlds/BrushInfo.hpp"
 #include "hlds/BspFile.hpp"
 #include "hlds/EntityParser.hpp"
+#include "hlds/HeldPlaces.hpp"
 
 namespace hlds
 {
@@ -172,6 +173,16 @@ namespace hlds
     /// in from there (addVisitorNeeds). `map` empty: back to any map, by
     /// that landmark (the tests' games do not know their own map's name).
     bool wayBackFrom(const std::vector<Entity> &neighbour, const std::string &map, const std::string &landmark);
+
+    /// How near a held place's eye someone must be for their skin to be
+    /// one of the last made smaller: across a small room.
+    inline constexpr double kHeldSkinReach = 256.0;
+
+    /// The models (by file, as ModelNeed::file) of the actors who are seen
+    /// close from a held place (HeldPlaces.hpp): who stands, or is sent by a
+    /// script to stand, within kHeldSkinReach of its eye. The Osprey's
+    /// soldiers in of0a0, a yard from the player for the whole flight.
+    std::vector<std::string> modelsNearHeld(const std::vector<Entity> &entities, const std::vector<HeldPlace> &held);
 
     /// Add to `needs` what a multiplayer map needs besides: the model the
     /// other players are seen as (kPlayerModelName), with what a body does

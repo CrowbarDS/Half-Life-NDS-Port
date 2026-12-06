@@ -411,7 +411,9 @@ namespace
                         "given as ones that are\n",
                         r.stoodIn);
         if (r.heldPlaces != 0)
-            std::printf("  %d places where the player is kept shut in or still\n", r.heldPlaces);
+            std::printf("  %d places where the player is kept shut in or still; %d models seen close from them, "
+                        "their skins made smaller last\n",
+                        r.heldPlaces, r.heldSkins);
         if (r.pathNodes != 0)
             std::printf("  %d nodes, %d ways between them (%s; %d through doors and what breaks, %d not walked by a "
                         "trial over the world alone, %d ways down added; the longest %d units%s)\n",
