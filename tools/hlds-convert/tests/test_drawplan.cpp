@@ -578,6 +578,78 @@ namespace
                   "sixteen enemies drawn on a DSi, twelve on a DS");
         }
     }
+
+    /// What of a box is on the screen, in eighths rounded up: the eye at the
+    /// origin looking along x, y to the left, 45 degrees each way.
+    void testShown()
+    {
+        const std::int32_t forward[3] = {4096, 0, 0}, right[3] = {0, -4096, 0}, up[3] = {0, 0, 4096};
+        CullPlane planes[5];
+        cullNormals(forward, right, up, 2896, 2896, 2896, 2896, planes);
+        for (CullPlane &plane : planes)
+            plane.dist = 0;
+        auto shown = [&](int x0, int y0, int z0, int x1, int y1, int z1)
+        {
+            const std::int16_t lo[3] = {static_cast<std::int16_t>(x0), static_cast<std::int16_t>(y0),
+                                        static_cast<std::int16_t>(z0)};
+            const std::int16_t hi[3] = {static_cast<std::int16_t>(x1), static_cast<std::int16_t>(y1),
+                                        static_cast<std::int16_t>(z1)};
+            return boxShownEighths(planes, lo, hi);
+        };
+        check(shown(200, -32, -32, 264, 32, 32) == 8, "a box in the middle of the view is all on the screen");
+        // (Its middle on the left edge, y = x: half of it.)
+        check(shown(200, 200, -32, 264, 264, 32) == 4, "a box half over the left edge is half on the screen");
+        check(shown(200, -264, -32, 264, -200, 32) == 4, "and over the right edge");
+        check(shown(200, -32, 200, 264, 32, 264) == 4, "and over the top");
+        check(shown(200, 400, -32, 264, 464, 32) == 1, "one off the screen counts an eighth, never nothing");
+        // (Wider than the view each way, a third of it on the screen: never
+        // counted for less than is there.)
+        check(shown(100, -400, -32, 164, 400, 32) == 6, "a box wider than the view counts at least what is on the screen");
+        // (Round the eye: a quarter across and a quarter up of it is in
+        // front, inside both edges -- never an eighth.)
+        check(shown(-64, -64, -64, 64, 64, 64) == 2, "a box the eye is in counts at least what is in front of it");
+        check(shown(200, 200, 200, 264, 264, 264) == 2, "one over a corner, a quarter, counts a quarter");
+        const std::int32_t eye[3] = {0, 0, 0};
+        ActorState actor{};
+        actor.pos[0] = fxFromInt(232);
+        actor.pos[1] = fxFromInt(232);
+        actor.pos[2] = fxFromInt(-36);
+        const std::int16_t mins[3] = {-16, -16, 0}, maxs[3] = {16, 16, 72};
+        check(actorShownEighths(actor, mins, maxs, 16, 0, planes, eye, forward) == 4, "someone standing on the left edge counts half");
+        // (Turned a quarter: a box long along its own x lies along y.)
+        {
+            ActorState turned{};
+            turned.pos[0] = fxFromInt(200);
+            turned.pos[1] = fxFromInt(168);
+            turned.pos[2] = fxFromInt(-36);
+            turned.yaw = 16384;
+            const std::int16_t longMins[3] = {0, -8, 0}, longMaxs[3] = {64, 8, 72};
+            check(actorShownEighths(turned, longMins, longMaxs, 0, 0, planes, eye, forward) == shown(192, 168, -36, 208, 232, 36),
+                  "someone turned has their box turned with them");
+            check(shown(192, 168, -36, 208, 232, 36) < 8, "(that box is over the edge)");
+            // (Sitting forward of its place, out of its box at rest: the
+            // ball round its place, which any pose stays in, has more on the
+            // screen.)
+            ActorState seated{};
+            seated.pos[0] = fxFromInt(232);
+            seated.pos[1] = fxFromInt(264);
+            seated.pos[2] = fxFromInt(-36);
+            const int ball = actorShownEighths(seated, mins, maxs, 64, 0, planes, eye, forward);
+            check(ball > actorShownEighths(seated, mins, maxs, 0, 0, planes, eye, forward),
+                  "a body out of its box at rest is counted by the ball it stays in");
+        }
+        // (Beside the eye, reaching back past it: whole.)
+        {
+            ActorState beside{};
+            beside.pos[0] = fxFromInt(8);
+            beside.pos[1] = fxFromInt(40);
+            beside.pos[2] = fxFromInt(-36);
+            check(actorShownEighths(beside, mins, maxs, 16, 0, planes, eye, forward) == 8,
+                  "someone beside the eye counts whole");
+        }
+        actor.kind = static_cast<std::uint8_t>(ActorKind::Barnacle);
+        check(actorShownEighths(actor, mins, maxs, 16, 0, planes, eye, forward) == 8, "a barnacle counts whole");
+    }
 } // namespace
 
 namespace
@@ -643,6 +715,7 @@ namespace
 
 int main()
 {
+    testShown();
     testPickupsAlways();
     testPistolAndPlayers();
     testClasses();

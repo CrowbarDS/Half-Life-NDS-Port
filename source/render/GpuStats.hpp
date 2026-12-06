@@ -189,6 +189,13 @@ namespace hlrt
                 return;
             ++map_.partPasses;
             map_.modelsCountedSum += static_cast<std::uint32_t>(models);
+            // (Counted for less than the hardware kept: ModelDraw::plan's
+            // share of each model on the screen was short.)
+            if (modelsKept > models)
+            {
+                ++map_.modelsOver;
+                map_.modelsOverMost = modelsKept - models > map_.modelsOverMost ? modelsKept - models : map_.modelsOverMost;
+            }
             map_.modelsKeptSum += static_cast<std::uint32_t>(modelsKept);
             map_.restCountedSum += static_cast<std::uint32_t>(rest);
             map_.restKeptSum += static_cast<std::uint32_t>(restKept);
@@ -309,6 +316,8 @@ namespace hlrt
             int heldOverMost = 0;
             // (parts().)
             std::uint32_t partPasses = 0, modelsCountedSum = 0, modelsKeptSum = 0, restCountedSum = 0, restKeptSum = 0;
+            std::uint32_t modelsOver = 0; ///< passes whose models kept more than was counted
+            int modelsOverMost = 0;
 #ifndef HLDS_CHILD
             // (overflowPass().)
             std::uint32_t overflowSeen = 0;

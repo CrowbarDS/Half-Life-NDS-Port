@@ -790,9 +790,21 @@ namespace hlrt
                     p[batch.level] += batch.polygons;
                     v[batch.level] += batch.vertices;
                 }
+                // (Counted as much of it as is on the screen, and an eighth
+                // more: the hardware keeps no polygon wholly off it, and of
+                // someone close to the eye most can be -- boxShownEighths.)
+                const int clipDown = actor.clip >= 0 && actor.clip < static_cast<int>(model.header->clipCount) &&
+                                             model.clips[actor.clip].endUp < 0
+                                         ? model.clips[actor.clip].endUp
+                                         : 0;
+                const std::int32_t eye[3] = {fxToInt(camera.pos[0]), fxToInt(camera.pos[1]), fxToInt(camera.pos[2])};
+                int shown = actorShownEighths(actor, model.header->mins, model.header->maxs, model.header->radius,
+                                              clipDown, camera.planes, eye, camera.forward) +
+                            1;
+                shown = shown > 8 ? 8 : shown;
                 for (int l = 0; l < levels; ++l)
                 {
-                    one.polygons[l] = static_cast<std::uint16_t>(p[l]);
+                    one.polygons[l] = static_cast<std::uint16_t>((p[l] * shown + 7) >> 3);
                     one.vertices[l] = static_cast<std::uint16_t>(v[l]);
                 }
             }

@@ -132,7 +132,7 @@ namespace hlrt
                      "gap-poly-mean %lu gap-poly-95 %d gap-poly-most %d full-passes %lu full-gap-mean %lu full-cut-poly-mean %lu "
                      "world-gap-mean %lu world-gap-most %d full-world-gap-mean %lu "
                      "held-counted-mean %lu held-kept-mean %lu held-over %lu held-over-most %d over-target %lu spare-mean %ld "
-                     "models-counted-mean %lu models-kept-mean %lu rest-counted-mean %lu rest-kept-mean %lu",
+                     "models-counted-mean %lu models-kept-mean %lu models-over %lu models-over-most %d rest-counted-mean %lu rest-kept-mean %lu",
                      map, global.isDSi ? "DSi" : "DS", mode,
                      static_cast<unsigned long>(map_.frames), static_cast<unsigned long>(map_.slow),
                      map_.vblanks, map_.polygons, map_.vertices, map_.lowLines, map_.underflows,
@@ -170,6 +170,7 @@ namespace hlrt
                      static_cast<long>(map_.sparePasses == 0 ? 0 : map_.spareSum / static_cast<std::int32_t>(map_.sparePasses)),
                      static_cast<unsigned long>(part == 0 ? 0 : map_.modelsCountedSum / part),
                      static_cast<unsigned long>(part == 0 ? 0 : map_.modelsKeptSum / part),
+                     static_cast<unsigned long>(map_.modelsOver), map_.modelsOverMost,
                      static_cast<unsigned long>(part == 0 ? 0 : map_.restCountedSum / part),
                      static_cast<unsigned long>(part == 0 ? 0 : map_.restKeptSum / part));
 #ifndef HLDS_CHILD

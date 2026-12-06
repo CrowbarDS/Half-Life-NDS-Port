@@ -25,6 +25,7 @@
 #include <cstdint>
 
 #include "HlActors.hpp"
+#include "HlCull.hpp"
 #include "HlFog.hpp"
 #include "HlMonsters.hpp"
 
@@ -141,6 +142,101 @@ namespace hldata
             }
         }
         return points;
+    }
+
+    /// How much of a box (whole units) is inside the view's four side
+    /// planes (left, right, bottom, top: cullNormals), in eighths rounded
+    /// up: 8 when all of it is, never under 1 -- and never less than is
+    /// there. Along each plane's normal, how far past it the box reaches,
+    /// out of all it spans; across and up apart, then the two together. The hardware throws away a polygon
+    /// wholly off the screen, and of someone close to the eye -- in the
+    /// Osprey's cabin -- most is: this is about what of them it keeps.
+    inline int boxShownEighths(const CullPlane *planes, const std::int16_t *mins, const std::int16_t *maxs)
+    {
+        int in[4];
+        for (int p = 0; p < 4; ++p)
+        {
+            const CullPlane &plane = planes[p];
+            // (In 64 bits: a normal is up to 12288, a place up to 32767.)
+            std::int64_t middle = -static_cast<std::int64_t>(plane.dist) * 2, reach = 0;
+            for (int a = 0; a < 3; ++a)
+            {
+                const std::int64_t n = plane.normal[a];
+                middle += n * (mins[a] + maxs[a]);
+                reach += (n < 0 ? -n : n) * (maxs[a] - mins[a]);
+            }
+            // (Both doubled: the middle's distance from the plane, and how
+            // far the box reaches either side of it.)
+            if (middle >= reach)
+                in[p] = 8;
+            else if (middle <= -reach)
+                in[p] = 0;
+            else
+            {
+                // The least k with (middle + reach) / (2 reach) <= k / 8.
+                in[p] = 1;
+                while (in[p] < 8 && (middle + reach) * 4 > reach * in[p])
+                    ++in[p];
+            }
+        }
+        // (What is inside both edges is no more than what is inside either:
+        // the less of the two. Not what the two leave out added up -- the
+        // edges meet at the eye, and of a box the eye is in or beside, much
+        // more is inside both than that says.)
+        int across = in[0] < in[1] ? in[0] : in[1], high = in[2] < in[3] ? in[2] : in[3];
+        across = across < 1 ? 1 : across;
+        high = high < 1 ? 1 : high;
+        const int shown = (across * high + 7) >> 3;
+        return shown < 1 ? 1 : shown;
+    }
+
+    /// boxShownEighths of an actor standing at its place: its model's box
+    /// at rest (`mins`, `maxs`, its own space), turned as it is turned (the
+    /// box round that), or the ball of `radius` round its place, whichever
+    /// shows more; as far down as its clip takes it (`clipDown`,
+    /// negative). 8 for what is hung from a ceiling and a barnacle: their
+    /// boxes are not where they hang. And 8 for a box that reaches back past
+    /// the eye (`eye`, whole units; `forward`, Q12, the view's): what is
+    /// beside the eye fills the picture with the part of it nearest, and
+    /// its share of the box says little of its share of the polygons.
+    inline int actorShownEighths(const ActorState &actor, const std::int16_t *mins, const std::int16_t *maxs,
+                                 int radius, int clipDown, const CullPlane *planes, const std::int32_t *eye,
+                                 const std::int32_t *forward)
+    {
+        if (actor.kind == static_cast<std::uint8_t>(ActorKind::Barnacle) || actorHungOver(actor.kind, actor.flags))
+            return 8;
+        // (Its middle and half its size across, turned: Q12 by whole units.)
+        fx sine = 0, cosine = 0;
+        fxSinCos(actor.yaw, sine, cosine);
+        const std::int32_t mx = mins[0] + maxs[0], my = mins[1] + maxs[1]; // (doubled)
+        const std::int32_t hx = maxs[0] - mins[0], hy = maxs[1] - mins[1];  // (doubled)
+        const std::int32_t as = sine < 0 ? -sine : sine, ac = cosine < 0 ? -cosine : cosine;
+        const std::int32_t cx = (mx * cosine - my * sine) >> 13, cy = (mx * sine + my * cosine) >> 13;
+        const std::int32_t wx = (hx * ac + hy * as + 8191) >> 13, wy = (hx * as + hy * ac + 8191) >> 13;
+        const int x = fxToInt(actor.pos[0]) + cx, y = fxToInt(actor.pos[1]) + cy, z = fxToInt(actor.pos[2]);
+        auto clamp16 = [](int v) { return static_cast<std::int16_t>(v < -32768 ? -32768 : (v > 32767 ? 32767 : v)); };
+        const std::int16_t lo[3] = {clamp16(x - wx), clamp16(y - wy),
+                                    clamp16(z + mins[2] + (clipDown < 0 ? clipDown : 0))};
+        const std::int16_t hi[3] = {clamp16(x + wx), clamp16(y + wy), clamp16(z + maxs[2])};
+        std::int32_t ahead = 0;
+        for (int k = 0; k < 3; ++k)
+        {
+            const std::int32_t f = forward[k];
+            ahead += ((lo[k] + hi[k]) / 2 - eye[k]) * f - (f < 0 ? -f : f) * ((hi[k] - lo[k] + 1) / 2);
+        }
+        if (ahead <= 0)
+            return 8;
+        // (A pose can take the body out of the box it has at rest -- sitting
+        // at a desk, a scripted clip -- but never out of the ball round its
+        // place that holds it in any pose (ModelHeader::radius): of the two,
+        // whichever has more on the screen. No radius: the box alone.)
+        const int x0 = fxToInt(actor.pos[0]), y0 = fxToInt(actor.pos[1]);
+        const std::int16_t ballLo[3] = {clamp16(x0 - radius), clamp16(y0 - radius),
+                                        clamp16(z - radius + (clipDown < 0 ? clipDown : 0))};
+        const std::int16_t ballHi[3] = {clamp16(x0 + radius), clamp16(y0 + radius), clamp16(z + radius)};
+        const int atRest = boxShownEighths(planes, lo, hi);
+        const int anyPose = radius > 0 ? boxShownEighths(planes, ballLo, ballHi) : 0;
+        return atRest > anyPose ? atRest : anyPose;
     }
 
     // ------------------------------------------------------- who gets drawn
