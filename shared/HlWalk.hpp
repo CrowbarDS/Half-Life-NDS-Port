@@ -1534,6 +1534,10 @@ namespace hldata
     /// often) -- a DSi too.
     inline int walkReach(bool still) { return still ? 1024 : 480; }
 
+    /// How far a route's first plan looks for a straight walk: as far as a
+    /// monster looks (m_flDistLook), where the game's BuildRoute has no end.
+    inline constexpr int kWalkRouteReach = 2048;
+
     // (Out of ITCM since round three, 2026-11-26: little missed for its size,
     // and the owner's DS and DSi frame times were better with it out.)
     HL_WARM int walkTick(ActorWorld &a, const MoveWorld &world, int index, int small, const fx *dest,

@@ -3759,9 +3759,8 @@ namespace hldata
                c.a.states[id].scriptPhase == kActorMoving;
     }
 
-    /// How far a route's first plan looks for a straight walk: as far as a
-    /// monster looks (m_flDistLook), where the game's BuildRoute has no end.
-    inline constexpr int kAiRouteReach = 2048;
+    /// How far a route's first plan looks for a straight walk (HlWalk.hpp).
+    inline constexpr int kAiRouteReach = kWalkRouteReach;
 
     /// FRefreshRoute, as the walker has it: its way planned afresh from
     /// where it stands (no way at all fails the move: kWalkNoWay).

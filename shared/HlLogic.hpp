@@ -5033,9 +5033,12 @@ namespace hldata
                 }
                 // It walks there as anything with legs does: round what is
                 // in the way, by the path nodes if not straight (HlWalk.hpp).
+                // (Its first plan, and each while it has none, looks along
+                // the whole way, as the game's route does -- ofboot3's race,
+                // with no path nodes, is legs of 1,500 units.)
                 const int went = walkTick(*w.actors, *w.world, static_cast<int>(state.bits), false,
                                           actor.target, actor.speed, ms, &player, fxFromInt(16),
-                                          fxFromInt(72), true);
+                                          fxFromInt(72), true, nullptr, actor.hasGoal ? 0 : kWalkRouteReach);
                 if (went == kWalkMoved)
                     return;
 #ifndef HLDS_CHILD
