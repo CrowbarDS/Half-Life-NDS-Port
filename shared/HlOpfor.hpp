@@ -317,6 +317,43 @@ namespace hldata::opfor
         }
     } // namespace otis
 
+    /// The boot camp's drill sergeant (monster_drillsergeant): Barney's ways
+    /// as Otis has them, in drill.mdl, with no gun -- nothing to draw (in a
+    /// fight he is taken to have it out, so he never waits to draw it),
+    /// nothing to shoot, nothing dropped -- on the soldiers' side
+    /// (kindClass), in his own voice (kVoiceDrill). His body: the map's.
+    namespace drill
+    {
+        inline void animEvent(AiCtx &, int) {}
+        inline bool checkRange1(AiCtx &, fx, fx) { return false; }
+        inline bool killed(AiCtx &c)
+        {
+            talk::killed(c);
+            return false;
+        }
+        inline void started(AiCtx &c)
+        {
+            c.m.talk.voicePitch = 100;
+            c.me.gun = 2;
+            talk::started(c);
+        }
+
+        inline const AiKind &kind()
+        {
+            static const AiKind k = []
+            {
+                AiKind k = barney::kind();
+                k.kind = static_cast<std::uint8_t>(ActorKind::DrillSergeant);
+                k.animEvent = animEvent;
+                k.checkRange1 = checkRange1;
+                k.killed = killed;
+                k.started = started;
+                return k;
+            }();
+            return k;
+        }
+    } // namespace drill
+
     namespace detail
     {
         // ------------------------------------------------------- the hooks
@@ -415,6 +452,7 @@ namespace hldata::opfor
         aiFamilyKind[static_cast<int>(ActorKind::Gonome)] = on ? &gonome::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::Voltigore)] = on ? &voltigore::kind : nullptr;
         aiFamilyKind[static_cast<int>(ActorKind::BabyVoltigore)] = on ? &babyvoltigore::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::DrillSergeant)] = on ? &drill::kind : nullptr;
         aiFamilySchedules[kFamilyOpfor] = on ? kSchedules : nullptr;
         aiFamilyScheduleCount[kFamilyOpfor] = on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;
         familyHooks.personUse = on ? &medic::personUse : nullptr;

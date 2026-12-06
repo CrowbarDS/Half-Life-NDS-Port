@@ -855,7 +855,8 @@ namespace hldata::opfor::grapple
         case ActorKind::Controller: case ActorKind::Slave: case ActorKind::Guard: case ActorKind::Bullsquid:
         case ActorKind::Scientist: case ActorKind::Houndeye: case ActorKind::Assassin: case ActorKind::Grunt:
         case ActorKind::GruntAlly: case ActorKind::MedicAlly: case ActorKind::TorchAlly:
-        case ActorKind::MaleAssassin: case ActorKind::Otis: case ActorKind::PitDrone: case ActorKind::Zombie:
+        case ActorKind::MaleAssassin: case ActorKind::Otis: case ActorKind::DrillSergeant:
+        case ActorKind::PitDrone: case ActorKind::Zombie:
             return kMedium;
         case ActorKind::AlienGrunt: case ActorKind::Voltigore: case ActorKind::BigMomma: case ActorKind::Gargantua:
         case ActorKind::Gonome: case ActorKind::Ichthyosaur: case ActorKind::Nihilanth:

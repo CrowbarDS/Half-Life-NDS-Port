@@ -64,6 +64,7 @@ namespace hldata::opfor::displacer
         case ActorKind::MedicAlly:
         case ActorKind::TorchAlly:
         case ActorKind::Otis:
+        case ActorKind::DrillSergeant:
         case ActorKind::PitDrone:
         case ActorKind::Zombie:
         case ActorKind::AlienGrunt:

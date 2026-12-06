@@ -3781,6 +3781,58 @@ namespace
               "the sniper rifle's sight: its quarter at its shown size, every line kept, black, a two-bit texture");
     }
 
+    /// The boot camp's drill sergeant (ofboot0): there as himself, in his
+    /// skin, and taken through the map's opening -- each of his scripted
+    /// lines said, which sends him on to his next mark: he gets as far as
+    /// the bunks at the end, where the recruits are named.
+    void testOpForDrillSergeant(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/ofboot0.bsp"))
+        {
+            std::printf("test_round39: no ofboot0 beside the game, its drill sergeant was not tried\n");
+            return;
+        }
+        auto game = map(gearbox.c_str(), "ofboot0");
+        check(game->ok, "ofboot0 cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const std::uint32_t hash = nameHash("the_drill_sergeant");
+        int at = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const std::uint16_t id = g.actors.states[i].name;
+            if (id != 0 && id < g.view.nameCount && g.view.nameHashes[id] == hash)
+                at = i;
+        }
+        check(at >= 0, "ofboot0's drill sergeant is there");
+        if (at < 0)
+            return;
+        const ActorState &me = g.actors.states[at];
+        const AiKind *kind = aiKindOf(me.kind);
+        check(me.kind == static_cast<std::uint8_t>(ActorKind::DrillSergeant) && kind != nullptr &&
+                  std::string(g.view.modelRefs[me.model].name) == "drill" && me.skin == 1 &&
+                  (me.item & kPersonPreDisaster) != 0,
+              "... as himself, in the map's skin, one who will not follow");
+        // His marks: the end of the room (speech_1), back (speech_2), and
+        // at the bunks after his sixth line (speech_7).
+        const fx marks[3][2] = {{fxFromInt(-448), fxFromInt(-664)},
+                                {fxFromInt(-448), fxFromInt(-1152)},
+                                {fxFromInt(-369), fxFromInt(-704)}};
+        int reached = 0, frame = 0;
+        for (; frame < 30 * 150 && reached < 3; ++frame)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            if (std::abs(me.pos[0] - marks[reached][0]) < fxFromInt(16) &&
+                std::abs(me.pos[1] - marks[reached][1]) < fxFromInt(16))
+                ++reached;
+        }
+        std::printf("test_round39: ofboot0's drill sergeant reached %d of his 3 marks in %d s\n", reached, frame / 30);
+        check(reached == 3, "... and is taken from mark to mark by his scripted lines");
+    }
+
     /// A soldier of the player's side who comes down a rope when told
     /// (monster_grunt_ally_repel): kept, not there until then; told, he
     /// comes down -- with Opposing Force's family alone to give him his
@@ -4125,6 +4177,7 @@ int main()
         testOpForM249(valve);
         testOpForSniper(valve);
         testOpForScope(valve);
+        testOpForDrillSergeant(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

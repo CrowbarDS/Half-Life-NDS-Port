@@ -174,6 +174,7 @@ namespace hldata
         inline int voiceOf(std::uint8_t kind)
         {
             return kind == static_cast<std::uint8_t>(ActorKind::Guard)  ? kVoiceBarney
+                   : isOpForIn(kind, opForBit(ActorKind::DrillSergeant)) ? kVoiceDrill
                    : isOpForIn(kind, kOpForPeople)                     ? kVoiceOtis
                    : isOpForIn(kind, kOpForSoldiers)                   ? kVoiceAlly
                                                                        : kVoiceScientist;

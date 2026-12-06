@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 111;
+    inline constexpr std::uint16_t kLevelVersion = 112;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -184,8 +184,10 @@ namespace hldata
     /// baby voltigore's: CommonSound::VoltigoreAttack1 on), likewise. 111:
     /// Section::Speech ends with the people's own lines (kOwnLineWords),
     /// which a build before takes for lines of the talk table and refuses
-    /// the map for.)
-    inline constexpr std::uint16_t kLevelMinReader = 111;
+    /// the map for. 112: a kind and a voice more (the drill sergeant's:
+    /// ActorKind::DrillSergeant, kVoiceDrill), which a build before has no
+    /// table for.)
+    inline constexpr std::uint16_t kLevelMinReader = 112;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1411,6 +1413,10 @@ namespace hldata
         /// no bolt -- it runs at its enemy and strikes -- and dying, it
         /// falls as any alien does.
         BabyVoltigore,
+        /// The boot camp's drill sergeant (monster_drillsergeant): a
+        /// guard's ways with no gun, in his own voice (kVoiceDrill).
+        /// ActorRecord::body: his model's accessories (the map's "body").
+        DrillSergeant,
         Count
     };
 
@@ -1436,7 +1442,7 @@ namespace hldata
 #endif
     }
     /// One of the people (HlMonsters.hpp's isPerson): a guard's ways.
-    inline constexpr std::uint32_t kOpForPeople = opForBit(ActorKind::Otis);
+    inline constexpr std::uint32_t kOpForPeople = opForBit(ActorKind::Otis) | opForBit(ActorKind::DrillSergeant);
     /// A soldier (isGrunt): bleeds, gibs and is shot at as a grunt is.
     inline constexpr std::uint32_t kOpForSoldiers =
         opForBit(ActorKind::GruntAlly) | opForBit(ActorKind::MedicAlly) | opForBit(ActorKind::TorchAlly);
@@ -1554,6 +1560,7 @@ namespace hldata
         case ActorKind::SporePlant: // (its spores are the family's)
         case ActorKind::Voltigore:
         case ActorKind::BabyVoltigore:
+        case ActorKind::DrillSergeant:
             return kFamilyOpfor;
         case ActorKind::PitWorm:
             return kFamilyOpforBoss;
@@ -1615,6 +1622,7 @@ namespace hldata
         case ActorKind::Voltigore:
         case ActorKind::PitWorm:
         case ActorKind::BabyVoltigore:
+        case ActorKind::DrillSergeant:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:
@@ -1755,7 +1763,8 @@ namespace hldata
     inline constexpr int kVoiceAllyCombat = 4;  ///< FG_ ... fighting: its slots are kSpeak*
     inline constexpr int kVoiceAllyCalls = 5;   ///< MG_, TG_: the medic's and the engineer's (kTalkMedic*, kTalkTorch*)
     inline constexpr int kVoiceTrooper = 6;     ///< ST_: the shock troopers, fighting: kSpeak*
-    inline constexpr int kVoicesMost = 7;
+    inline constexpr int kVoiceDrill = 7;       ///< DR_: the drill sergeant, Barney's slots
+    inline constexpr int kVoicesMost = 8;
     enum : int
     {
         kTalkAnswer,
@@ -1823,6 +1832,7 @@ namespace hldata
         0xFFFu,    // ... fighting: kSpeak*
         0x1Fu,     // the medic's and the engineer's
         0xFFFu,    // the shock troopers: kSpeak*
+        0x7FF9FFu, // the drill sergeant: all but PHELLO and PIDLE
     };
     /// Whether `voice` has a group in `slot` (null: not one; a group of no
     /// lines in the map still is).

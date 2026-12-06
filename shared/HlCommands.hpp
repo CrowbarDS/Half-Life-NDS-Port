@@ -352,6 +352,7 @@ namespace hldata
         {"monster_rat", ActorKind::Rat},                {"rat", ActorKind::Rat},
 #if HLDS_WITH(OPFOR)
         {"monster_otis", ActorKind::Otis},              {"otis", ActorKind::Otis},
+        {"monster_drillsergeant", ActorKind::DrillSergeant}, {"drillsergeant", ActorKind::DrillSergeant},
 #endif
         {"monster_vortigaunt", ActorKind::Slave},       {"vortigaunt", ActorKind::Slave},
     };

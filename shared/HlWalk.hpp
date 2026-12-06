@@ -1092,6 +1092,7 @@ namespace hldata
         case ActorKind::Guard:
 #if HLDS_WITH(OPFOR)
         case ActorKind::Otis:
+        case ActorKind::DrillSergeant:
 #endif
         case ActorKind::Grunt:
         case ActorKind::Zombie:

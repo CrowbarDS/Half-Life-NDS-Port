@@ -72,7 +72,8 @@ namespace
               "... the game's soldiers hate them; they hate the scientists, and fight guards and aliens");
         // Which of the core's tests they pass.
         const auto in = [](ActorKind k, std::uint32_t mask) { return isOpForIn(static_cast<std::uint8_t>(k), mask); };
-        check(in(ActorKind::Otis, kOpForPeople) && !in(ActorKind::GruntAlly, kOpForPeople) &&
+        check(in(ActorKind::Otis, kOpForPeople) && in(ActorKind::DrillSergeant, kOpForPeople) &&
+                  !in(ActorKind::GruntAlly, kOpForPeople) &&
                   in(ActorKind::GruntAlly, kOpForSoldiers) && in(ActorKind::MedicAlly, kOpForTalkers) &&
                   !in(ActorKind::Guard, kOpForTalkers) && !in(ActorKind::Rat, kOpForTalkers),
               "Otis is one of the people; the soldiers are soldiers; all of them talk; no one of Half-Life's is");
@@ -81,6 +82,10 @@ namespace
                   talk::voiceOf(static_cast<std::uint8_t>(ActorKind::GruntAlly)) == kVoiceAlly &&
                   bloodOf(static_cast<std::uint8_t>(ActorKind::MedicAlly)) == kBloodRed,
               "... a soldier of the player's side is a grunt who talks, in his own voice, and bleeds red");
+        const auto drill = static_cast<std::uint8_t>(ActorKind::DrillSergeant);
+        check(isPerson(drill) && !isGrunt(drill) && talk::isTalker(drill) && talk::voiceOf(drill) == kVoiceDrill &&
+                  kindClass(drill) == kClassHumanMilitaryAlly && personHealth(drill) == 35,
+              "the drill sergeant is one of the people, in his own voice, on the soldiers' side");
     }
 
     void testSounds()
