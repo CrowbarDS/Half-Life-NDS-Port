@@ -194,6 +194,7 @@ namespace hlrt::SaveGame
 
 #include "Global.hpp"
 #include "Overlay.hpp"
+#include "ThreadMake.hpp"
 #include "game/SaveGameCard.hpp"
 
 // (Profiling: the card's reads and writes made here said to be the saves':
@@ -622,7 +623,7 @@ namespace hlrt::SaveGame
                 stack[i] = kGuardMark ^ i;
             cosema_init(&go, 0);
             cosema_init(&over, 0);
-            saveThread = cothread_create_priority_manual(saveWork, nullptr, stack, kStackBytes, kSavePriority, 0);
+            saveThread = threadMake(saveWork, nullptr, stack, kStackBytes, kSavePriority);
             made = saveThread >= 0;
             return made;
         }

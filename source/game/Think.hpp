@@ -44,6 +44,14 @@ namespace hlrt
         /// Times the worker woke for a question and found none to answer
         /// (perf.txt counts them and sets this back to 0).
         std::uint32_t idleWakes = 0;
+        /// The worker's pauses that came straight back (nothing else ran:
+        /// the scheduler putting its registers away and back alone): how
+        /// many, their bus ticks in all, and the least. Profile builds;
+        /// read and cleared by perf.txt.
+        std::uint32_t yieldRounds = 0, yieldTicks = 0, yieldLeast = 0;
+        /// Where libnds keeps the worker's registers (its thread id is
+        /// that record): profile builds' perf.txt says, DTCM or not.
+        std::uint32_t context = 0;
         /// How long the answers took to be taken up, asked to taken (in
         /// frames), since this was last asked; and those dropped (a walk's
         /// plan from where it no longer was) or not taken up in time (the

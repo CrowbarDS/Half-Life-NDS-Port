@@ -9,6 +9,7 @@
 #include <nds/cothread.h>
 
 #include "DebugLog.hpp"
+#include "ThreadMake.hpp"
 #include "game/GameApi.hpp"
 #include "HlTraceCount.hpp"
 #include "net/NetLink.hpp"
@@ -152,7 +153,21 @@ namespace hlrt
                 const std::uint32_t left = hlProfileNow();
 #endif
                 comutex_release(&thinking);
+#if defined(HLDS_PROFILE)
+                const std::uint32_t before = DebugLog::Perf::now();
+#endif
                 cothread_yield();
+#if defined(HLDS_PROFILE)
+                // (Back within a tenth of a millisecond: nothing else ran.)
+                const std::uint32_t round = DebugLog::Perf::now() - before;
+                if (round < kMillisecond / 10)
+                {
+                    ++think.yieldRounds;
+                    think.yieldTicks += round;
+                    if (think.yieldLeast == 0 || round < think.yieldLeast)
+                        think.yieldLeast = round;
+                }
+#endif
                 comutex_acquire(&thinking);
 #if defined(HLDS_PROFILE)
                 hlProfileAway += hlProfileNow() - left;
@@ -239,14 +254,16 @@ namespace hlrt
         // source/StdHalts.cpp -- and are first made by whichever holds it.)
         comutex_acquire(&thinking);
         frameHolds_ = true;
-        const cothread_t thread =
-            cothread_create_priority_manual(work, nullptr, stack, kStackBytes, kWorkerPriority, 0);
+        const cothread_t thread = threadMake(work, nullptr, stack, kStackBytes, kWorkerPriority);
         if (thread < 0)
         {
             comutex_release(&thinking);
             frameHolds_ = false;
             return;
         }
+#ifdef HLDS_PROFILE
+        context = static_cast<std::uint32_t>(thread);
+#endif
         started_ = true;
 #endif
     }

@@ -2,6 +2,7 @@
 #include "DebugLog.hpp"
 #include "render/BottomScreen.hpp"
 #include "Settings.hpp"
+#include "ThreadMake.hpp"
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -306,8 +307,7 @@ void Global::Init(const char *launchedFrom)
 #endif
     // (Made at its priority: one set afterwards takes effect only once the
     // thread has run.)
-    cothread_create_priority_manual(vblankWaiter, nullptr, vblankWaiterStack, sizeof(vblankWaiterStack), 127,
-                                    0);
+    hlrt::threadMake(vblankWaiter, nullptr, vblankWaiterStack, sizeof(vblankWaiterStack), 127);
 #ifdef HLDS_PROFILE
     irqSet(IRQ_HBLANK, profiledHblank);
 #else

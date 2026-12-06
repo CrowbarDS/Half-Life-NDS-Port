@@ -492,6 +492,10 @@ namespace hlrt::DebugLog::Perf
                          static_cast<unsigned long>(cardWriteSectors / 2u),
                          static_cast<unsigned long>(toMicros(cardWriteTicks)),
                          static_cast<unsigned long>(toMicros(cardWriteLongest)));
+            std::fprintf(log, ", worker pauses %lu (mean %lu, least %lu ticks; registers at %08lx)",
+                         static_cast<unsigned long>(think.yieldRounds),
+                         static_cast<unsigned long>(think.yieldRounds != 0 ? think.yieldTicks / think.yieldRounds : 0),
+                         static_cast<unsigned long>(think.yieldLeast), static_cast<unsigned long>(think.context));
             std::fprintf(log, ", answered %lu, woken for none %lu, think stack %lu, save stack %lu, key reads %lu, "
                          "longest read %lu, keys in worst frame %lu\n",
                          static_cast<unsigned long>(think.answered), static_cast<unsigned long>(think.idleWakes),
@@ -672,6 +676,7 @@ namespace hlrt::DebugLog::Perf
         }
         think.answered = 0;
         think.idleWakes = 0;
+        think.yieldRounds = think.yieldTicks = think.yieldLeast = 0;
         worstCount = worstMonsters = worstFrameTicks = 0;
         keyReads = keyLongest = keysInWorstFrame = 0;
         cardWindow = CardReads();
