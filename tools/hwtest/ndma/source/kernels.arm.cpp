@@ -50,19 +50,19 @@ std::uint32_t readsCounted(const std::uint8_t *base, std::uint32_t bytes, const 
 void copyWords8(std::uint32_t *to, const std::uint32_t *from, std::uint32_t words)
 {
     // One LDM and one STM of eight registers a block, as the compiler is
-    // told: the eight words read and the eight written, and nothing else.
-    // The loop is the compiler's.
+    // told: the eight words read and the eight written, and the two
+    // addresses stepped past them by the LDM and STM themselves (their
+    // writeback, so no add of the compiler's; and in Thumb an LDM without it
+    // would be assembled with it anyway). The loop is the compiler's.
     using Block = std::uint32_t[8];
-    for (std::uint32_t i = 0; i < words; i += 8)
-    {
-        Block *out = reinterpret_cast<Block *>(to + i);
-        const Block *in = reinterpret_cast<const Block *>(from + i);
-        asm("ldm %[in], {r3-r10}\n\t"
-            "stm %[out], {r3-r10}"
-            : "=m"(*out)
-            : [out] "r"(out), [in] "r"(in), "m"(*in)
+    Block *out = reinterpret_cast<Block *>(to);
+    const Block *in = reinterpret_cast<const Block *>(from);
+    for (std::uint32_t n = (words + 7) / 8; n != 0; --n)
+        asm("ldmia %[in]!, {r3-r10}\n\t"
+            "stmia %[out]!, {r3-r10}"
+            : [out] "+r"(out), [in] "+r"(in), "=m"(*out)
+            : "m"(*in)
             : "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10");
-    }
 }
 
 void cpuFeed(const std::uint32_t *list, std::uint32_t words)
