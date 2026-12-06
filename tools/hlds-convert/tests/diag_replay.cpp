@@ -363,6 +363,8 @@ namespace
         std::uint32_t seed = 0;
         const Game *game = nullptr;
         const std::vector<std::string> *names = nullptr;
+        /// The map's names by their id (what is fired: logicFire).
+        const std::vector<std::string> *fired = nullptr;
     } now;
 
     /// The monsters as the game's log has them, and how they are matched.
@@ -690,6 +692,7 @@ int main(int argc, char **argv)
     std::fprintf(out, "#cols mon frame seq t id ox oy oz yaw state ideal sched ti tid cond enemy act seq hp next\n");
     std::fprintf(out, "#cols aiev frame seq t id what name a b\n");
     std::fprintf(out, "#cols say frame seq t id cls name\n");
+    std::fprintf(out, "#cols fire frame seq t name by\n");
     std::fprintf(out, "#cols rnd frame seq t id kind lo hi value\n");
     std::fprintf(out, "#cols cam frame seq t name ox oy oz ax ay az wx wy\n");
     // The monsters: each matched to the game's of its class that started
@@ -849,6 +852,20 @@ int main(int argc, char **argv)
         std::fprintf(now.out, "aiev,%d,%d,%.4f,%d,%s,%s,%d,%d\n", now.frame, now.frame, now.t, index, what,
                      name != nullptr && name[0] ? name : "-", a, b);
     };
+    diag::fire = [](std::uint16_t name, int caller) {
+        if (now.frame < 1)
+            return;
+        // (By: the kind of the logic record that fired it; the game's side
+        // has its class.)
+        const std::string &text = name < now.fired->size() ? (*now.fired)[name] : std::string();
+        const Game &g = *now.game;
+        if (caller >= 0 && caller < g.logic.recordCount)
+            std::fprintf(now.out, "fire,%d,%d,%.4f,%s,logic%d\n", now.frame, now.frame, now.t,
+                         text.empty() ? "?" : text.c_str(), g.logic.records[caller].kind);
+        else
+            std::fprintf(now.out, "fire,%d,%d,%.4f,%s,-\n", now.frame, now.frame, now.t,
+                         text.empty() ? "?" : text.c_str());
+    };
     diag::ladder = [](const diag::Ladder &seen) {
         frameLadder.on = true;
         frameLadder.seen = seen;
@@ -856,6 +873,23 @@ int main(int argc, char **argv)
     now.out = out;
     now.game = &g;
     now.names = &names;
+    // (Every word the map's text quotes, by the name id it hashes to.)
+    std::vector<std::string> fired(g.view.nameCount);
+    {
+        const std::string &text = g.bsp.entities;
+        for (std::size_t at = text.find('"'); at != std::string::npos;)
+        {
+            const std::size_t end = text.find('"', at + 1);
+            if (end == std::string::npos)
+                break;
+            const std::string word = text.substr(at + 1, end - at - 1);
+            const std::uint16_t id = nameIdOfHash(g.view.nameHashes, g.view.nameCount, nameHash(word.c_str()));
+            if (id != 0 && id < fired.size() && fired[id].empty())
+                fired[id] = word;
+            at = text.find('"', end + 1);
+        }
+    }
+    now.fired = &fired;
     // A round: what the gun says as it fires, written once the port's own
     // code has said where it stopped (a monster, a brush, the world).
     diag::shot = [](const diag::Shot &shot) {

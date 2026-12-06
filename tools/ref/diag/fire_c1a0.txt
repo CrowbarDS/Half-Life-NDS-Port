@@ -1,0 +1,7 @@
+# c1a0, Black Mesa's lobby, as the map runs itself: its own trigger_autos
+# (the entry's timers, the argument), all its entities kept, the player
+# standing at the start for a minute: what is fired, and when, both sides.
+# map c1a0
+# start 484 318 -204 180
+# keep .*
+3600 0 0 180 0    # a minute

@@ -1,0 +1,8 @@
+# c4a1a, Xen: the flying things' trains loop by themselves (anus_1 sets them
+# off), each corner firing a sound or a sprite; all entities kept, the player
+# standing at the start for a minute. How a func_train keeps time over its
+# corners: each corner's fire, both sides.
+# map c4a1a
+# start -164 -788 276 0
+# keep .*
+3600 0 0 0 0      # a minute

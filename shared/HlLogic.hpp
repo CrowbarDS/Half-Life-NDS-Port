@@ -1048,6 +1048,7 @@ namespace hldata
             return;
         }
         HL_FIRE_NOTED(name, caller, depth);
+        HL_DIAG(fire, name, caller);
         bool answered = false;
         for (int i = logicFirstNamed(w, name); i >= 0; i = logicNextNamed(w, i))
         {

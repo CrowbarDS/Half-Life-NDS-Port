@@ -140,6 +140,9 @@ namespace hldata::diag
     /// id, b: its index), "fail" (name; a: the task's id, b: its index),
     /// "anim" (a: the event).
     inline void (*aiEvent)(int index, const char *what, const char *name, int a, int b) = nullptr;
+    /// A name fired (logicFire), answered or not: its name, and the logic
+    /// record that fired it (-1 none: an actor, the player, a command).
+    inline void (*fire)(std::uint16_t name, int caller) = nullptr;
     /// A route made (aiRouteNew): where it goes (Q12), and what for (kMoveGoal*).
     inline void (*route)(int index, const std::int32_t *goal, int goalType) = nullptr;
 } // namespace hldata::diag

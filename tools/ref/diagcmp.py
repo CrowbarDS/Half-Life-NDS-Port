@@ -542,6 +542,44 @@ def speech(pc, ds):
         print(f'  {"apart":<14}none')
 
 
+def fires(pc, ds, most=12):
+    """The names fired, both sides': each name's n-th fire on one side
+    paired with its n-th on the other, and how many frames later the port's
+    came (a sixtieth of a second each). Names compared without their case."""
+    rows_pc, rows_ds = pc.get('fire', []), ds.get('fire', [])
+    if not rows_pc and not rows_ds:
+        return
+    def by_name(rows):
+        out = {}
+        for r in rows:
+            out.setdefault(r['name'].lower(), []).append((int(r['frame']), r['by']))
+        return out
+    n_pc, n_ds = by_name(rows_pc), by_name(rows_ds)
+    print(f' names fired (real game / port): {len(rows_pc)} / {len(rows_ds)}')
+    late, alone = [], []
+    for name in sorted(set(n_pc) | set(n_ds)):
+        a, b = n_pc.get(name, []), n_ds.get(name, [])
+        for i in range(min(len(a), len(b))):
+            late.append((b[i][0] - a[i][0], name, i + 1, a[i], b[i]))
+        for i in range(len(b), len(a)):
+            alone.append(f'{name} #{i + 1} (frame {a[i][0]}, by {a[i][1]}) only in the real game')
+        for i in range(len(a), len(b)):
+            alone.append(f'{name} #{i + 1} (frame {b[i][0]}, by {b[i][1]}) only in the port')
+    if late:
+        offs = [d for d, *_ in late]
+        same = sum(1 for d in offs if abs(d) <= 6)
+        print(f'  {"paired":<14}{len(late)}, the port later by {min(offs)}..{max(offs)} frames; '
+              f'{same} within a tenth of a second')
+        for d, name, n, a, b in sorted(late, key=lambda e: -abs(e[0]))[:most]:
+            if abs(d) <= 6:
+                break
+            print(f'  {"apart":<14}{name} #{n}: frame {a[0]} (by {a[1]}) / {b[0]} (by {b[1]}), {d:+d}')
+    for line in alone[:most]:
+        print(f'  {"alone":<14}{line}')
+    if len(alone) > most:
+        print(f'  {"":<14}... and {len(alone) - most} more')
+
+
 def monsters(pc, ds, pos):
     """The monsters, each paired with the port's of its class that started
     nearest (mstart rows): their AI's events as two sequences, aligned in
@@ -766,6 +804,7 @@ def main():
     turning(pc, ds)
     monsters(pc, ds, a.pos)
     speech(pc, ds)
+    fires(pc, ds)
 
     box_pc, box_ds = boxes_per_frame(pc.get('box', [])), boxes_per_frame(ds.get('box', []))
     moved = []

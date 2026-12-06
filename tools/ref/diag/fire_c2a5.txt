@@ -1,0 +1,22 @@
+# c2a5, the dam: its timed chains set off by name (as their triggers
+# would), all its entities kept, the player standing at the start: the
+# turbine valve, the cans that blow, the artillery, the bridge that breaks
+# and the bridge runners. What is fired, and when, both sides.
+# map c2a5
+# start 1856 608 96 0
+# keep .*
+30 0 0 0 0
+cmd diag_fire valve_1
+300 0 0 0 0
+cmd diag_fire can_expl2_mm
+300 0 0 0 0
+cmd diag_fire can_expl5_mm
+300 0 0 0 0
+cmd diag_fire artillery_deploy1_mm
+300 0 0 0 0
+cmd diag_fire artillery_deploy7_mm
+300 0 0 0 0
+cmd diag_fire bridgerunner_seqs
+300 0 0 0 0
+cmd diag_fire bridgebreak_mm
+900 0 0 0 0

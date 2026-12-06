@@ -1,0 +1,9 @@
+# Blue Shift's tram ride, as the map runs itself: the titles, the teleport
+# into the tram, the ride and what it sets off on the way, all its entities
+# kept; the player stands for a minute and a half. What is fired, and when.
+# game bshift
+# map ba_tram1
+# start 80 -304 3126 181
+# keep .*
+# unarmed
+5400 0 0 181 0    # a minute and a half
