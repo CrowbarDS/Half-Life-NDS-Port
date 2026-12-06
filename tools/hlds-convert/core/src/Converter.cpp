@@ -11,6 +11,7 @@
 
 #include "hlds/AviFile.hpp"
 #include "hlds/EntityCook.hpp"
+#include "hlds/HeldPlaces.hpp"
 #include "hlds/MdlFile.hpp"
 #include "hlds/ModelCook.hpp"
 
@@ -482,6 +483,10 @@ namespace hlds
         // (A multiplayer map: what it has of weapons the port has not got
         // yet is given as ones it has.)
         result.stoodIn = standInEntities(entities);
+        // Where the map keeps the player shut in or still: what is near them
+        // there is looked at closely, for long.
+        const std::vector<HeldPlace> held = heldPlaces(bsp, entities);
+        result.heldPlaces = static_cast<int>(held.size());
         std::vector<std::string> missingWads;
         WadSet wads;
         wads.openForMap(gameFolders(options_), entities.empty() ? "" : entities[0].value("wad"),

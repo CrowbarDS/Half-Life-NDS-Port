@@ -51,6 +51,7 @@ add_library(hlds_convert_core STATIC
     core/src/FaceBuilder.cpp
     core/src/GameIcon.cpp
     core/src/GxStream.cpp
+    core/src/HeldPlaces.cpp
     core/src/LevelReport.cpp
     core/src/LevelWriter.cpp
     core/src/LightBake.cpp
@@ -278,6 +279,7 @@ if(HLDS_BUILD_TESTS)
             test_portals
             test_gxbounds
             test_brushplan
+            test_heldplaces
             test_round39
             test_revisit
             test_skill
