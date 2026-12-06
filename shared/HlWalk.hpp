@@ -670,8 +670,26 @@ namespace hldata
             if (!free)
                 return false;
         }
-        const fx along[3] = {raised.endPos[0] + dx, raised.endPos[1] + dy, raised.endPos[2]};
-        const Trace across = detail::walkerTrace(world, a, index, small, raised.endPos, along);
+        // A stair up, and if that is in something there, as the game's step
+        // (which then tries from where its feet are): along at its own
+        // height -- under a door raised just a head's height (ofboot2's
+        // gunner). (One trace in the loop: it is inlined, and ITCM is
+        // short.)
+        fx from[3] = {raised.endPos[0], raised.endPos[1], raised.endPos[2]};
+        fx along[3];
+        Trace across;
+        for (int low = 0;; ++low)
+        {
+            along[0] = from[0] + dx;
+            along[1] = from[1] + dy;
+            along[2] = from[2];
+            across = detail::walkerTrace(world, a, index, small, from, along);
+            if (low != 0 || across.box >= 0 || (!across.startSolid && across.fraction >= kFractionOne))
+                break;
+            from[0] = start[0];
+            from[1] = start[1];
+            from[2] = start[2];
+        }
         if (across.startSolid || across.fraction < kFractionOne)
         {
             if (blockedBy != nullptr)
