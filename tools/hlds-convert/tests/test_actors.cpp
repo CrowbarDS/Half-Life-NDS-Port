@@ -15,6 +15,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 
 #include "TestGame.hpp"
@@ -180,6 +181,56 @@ namespace
         atStart += here;
         walking += moved;
     }
+
+    /// Opposing Force's of0a0: the sergeant stands in the Osprey's low
+    /// cabin, his hull started in its ceiling. The game drops him all the
+    /// same, the trace leaving the ceiling, and he stands on the floor (640)
+    /// through the ride.
+    void sergeantOnFloor(const char *valve)
+    {
+        const std::filesystem::path gearbox = std::filesystem::path(valve) / ".." / "gearbox";
+        if (!std::filesystem::exists(gearbox / "maps" / "of0a0.bsp"))
+        {
+            std::printf("test_actors: no of0a0 beside the game, its sergeant was not tried\n");
+            return;
+        }
+        auto game = std::make_unique<Game>();
+        std::string error;
+        if (!game->bsp.load((gearbox / "maps" / "of0a0.bsp").string(), error))
+        {
+            check(false, "of0a0 loads");
+            return;
+        }
+        finish(*game, nullptr, gearbox.string().c_str());
+        check(game->ok, "of0a0 cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int sergeant = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &actor = g.actors.states[i];
+            if (actor.active && fxToInt(actor.pos[0]) == 3296 && fxToInt(actor.pos[1]) == -1920)
+                sergeant = i;
+        }
+        check(sergeant >= 0, "of0a0's sergeant is there");
+        if (sergeant < 0)
+            return;
+        int lowest = 1 << 20, highest = -(1 << 20);
+        for (int frame = 0; frame <= 30 * 30; ++frame)
+        {
+            const int z = fxToInt(g.actors.states[sergeant].pos[2]);
+            lowest = z < lowest ? z : lowest;
+            highest = z > highest ? z : highest;
+            if (frame == 0)
+                std::printf("test_actors: of0a0's sergeant starts at z %d\n", z);
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+        }
+        std::printf("test_actors: of0a0's sergeant stands between z %d and %d in the first half minute\n", lowest,
+                    highest);
+        check(lowest >= 639 && highest <= 641, "of0a0's sergeant stands on the cabin floor");
+    }
 } // namespace
 
 int main()
@@ -198,6 +249,7 @@ int main()
     Rest rest;
     for (const char *map : kMaps)
         audit(dir, map, atStart, walking, people, rest);
+    sergeantOnFloor(dir);
     std::printf("test_actors: %d sit and %d lie dead; %d of them in the air; %d of the seated changed how they sit\n",
                 rest.seated, rest.bodies, rest.inAir, rest.shifted);
     check(rest.seated >= 3 && rest.bodies >= 20, "the seated and the dead are there");

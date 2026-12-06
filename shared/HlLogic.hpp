@@ -4829,7 +4829,19 @@ namespace hldata
                 const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36 + 18)};
                 const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36 - 256)};
 #ifndef HLDS_CHILD
-                const Trace tr = traceAll(*w.world, false, from, to);
+                Trace tr = traceAll(*w.world, false, from, to);
+                // (Begun in the roof -- of0a0's sergeant, in the Osprey's low
+                // cabin: the game's drop, from a unit up, goes on out of it
+                // to the floor, which this does a step at a time.)
+                if (tr.startSolid)
+                {
+                    ActorState lower = actor;
+                    if (actorToFloorThrough(*w.world, lower, fxFromInt(1), fxFromInt(256)))
+                    {
+                        const fx at[3] = {actor.pos[0], actor.pos[1], lower.pos[2] + fxFromInt(36)};
+                        tr = traceAll(*w.world, false, at, to);
+                    }
+                }
 #else
                 const Trace tr = traceHull(w.world->standing, from, to);
 #endif

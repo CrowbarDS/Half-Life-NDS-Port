@@ -1212,6 +1212,40 @@ namespace hldata
         return true;
     }
 
+    /// actorToFloor, begun inside something as the game's drop may be: its
+    /// trace goes on out of what it starts in, down to the floor under it,
+    /// and fails only if it never comes out (of0a0's sergeant, put by the map
+    /// with his head in the Osprey's roof, stands on its floor). This one
+    /// stops where it starts, so it is started again 4 lower each time, no
+    /// lower than the feet.
+    inline bool actorToFloorThrough(const MoveWorld &world, ActorState &actor, fx up, fx down)
+    {
+        fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36) + up};
+        const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36) - down};
+        Trace tr = traceAll(world, false, from, to);
+        while (tr.startSolid && from[2] - fxFromInt(4) > actor.pos[2] && from[2] - fxFromInt(4) > to[2])
+        {
+            from[2] -= fxFromInt(4);
+            tr = traceAll(world, false, from, to);
+        }
+        if (tr.startSolid || tr.allSolid || tr.fraction >= kFractionOne)
+            return false;
+        // (Begun lower, the box can start below something thin -- a grate --
+        // that a line straight down from where the map put it meets: then
+        // it is not let through.)
+        const fx feet = tr.endPos[2] - fxFromInt(36);
+        if (from[2] != actor.pos[2] + fxFromInt(36) + up)
+        {
+            const fx top[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(1)};
+            const fx bottom[3] = {actor.pos[0], actor.pos[1], feet + fxFromInt(1)};
+            const Trace line = tracePoint(world, top, bottom);
+            if (line.startSolid || line.fraction < kFractionOne)
+                return false;
+        }
+        actor.pos[2] = feet;
+        return true;
+    }
+
     /// Let a small thing down onto what is under it -- the world, a brush
     /// (a chair is a func_wall), anyone already placed -- as the game drops
     /// what is 36 units tall or less: in its crouched box, whose middle is 18
@@ -1354,7 +1388,7 @@ namespace hldata
             actorToFloorSmall(world, actor,
                               record.kind == static_cast<std::uint8_t>(ActorKind::Sitter) ? 14 : 16);
         }
-        else if (!actorToFloor(world, actor, fxFromInt(1), fxFromInt(256)))
+        else if (!actorToFloorThrough(world, actor, fxFromInt(1), fxFromInt(256)))
         {
             // No room where the map has it (a map's author goes by the
             // model, not by the box it moves in): a stair's height up, or a
