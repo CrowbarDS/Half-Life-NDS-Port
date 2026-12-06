@@ -4585,11 +4585,15 @@ namespace hldata
             const LogicRecord &record = w.records[index];
             LogicState &state = w.states[index];
             ActorState &actor = w.actors->states[state.bits];
-            // One with an idle clip waits to be told even if it has no name
-            // (nothing can tell it, then: that is how the map sits someone
-            // down for good). And none plays while another of its name has
-            // an actor still on the way (DelayStart): all of them at once.
-            const bool waits = (record.flags & kLogicUseOnly) || record.extra[1] != 0;
+            // One with an idle clip and no name waits for good if it puts its
+            // actor on the mark at once (that is how the map sits someone
+            // down), or has nothing else to play; else it plays as soon as
+            // it has its actor, as the game's (its start time is only put
+            // off for those, CCineMonster::PossessEntity). And none plays
+            // while another of its name has an actor still on the way
+            // (DelayStart): all of them at once.
+            const bool waits = (record.flags & kLogicUseOnly) ||
+                               (record.extra[1] != 0 && (record.extra[3] == kScriptMoveInstant || record.extra[2] == 0));
             if ((state.running || state.base[1] != 0 || !waits) && state.base[0] <= 0)
             {
                 // Not at once: the game's monster comes to its clip by its
