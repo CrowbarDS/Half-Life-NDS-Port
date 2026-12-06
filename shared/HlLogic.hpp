@@ -5049,8 +5049,22 @@ namespace hldata
                     (state.travel[1] == 0 || state.travel[1] / 1000 != (state.travel[1] + ms) / 1000))
                 {
                     fx corner[3];
-                    if (walkLookRound(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding, actor.pos,
-                                      mark, fxFromInt(32), distance, corner, true))
+                    bool found = walkLookRound(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding,
+                                               actor.pos, mark, fxFromInt(32), distance, corner, true);
+                    if (!found)
+                    {
+                        // Held up only in the last of the way (someone lying
+                        // by the mark, what it stands against): nothing to go
+                        // round. It walks to where that begins, and the last
+                        // steps are taken straight (below).
+                        const fx clear = walkClearAhead(*w.world, actor.pos, kWalkStanding, mark, distance, w.actors,
+                                                        static_cast<int>(state.bits));
+                        found = clear > kWalkStep && clear < distance && clear + fxFromInt(48) >= distance;
+                        for (int a = 0; found && a < 2; ++a)
+                            corner[a] = actor.pos[a] + static_cast<fx>((static_cast<std::int64_t>(d[a]) * clear) / distance);
+                        corner[2] = actor.pos[2];
+                    }
+                    if (found)
                     {
                         // (Its way there and on from there was found clear in
                         // finding it: walked at once, with no plan to wait
