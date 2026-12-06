@@ -6386,6 +6386,9 @@ namespace hldata
                 record.kind == static_cast<std::uint8_t>(LogicKind::Beam) ||
                 record.kind == static_cast<std::uint8_t>(LogicKind::Spark))
                 state.running = (record.flags & kLogicStartOpen) != 0;
+            // (A beam that strikes from the start does so a second in.)
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::Beam) && state.running && beamLifeMs(record) != 0)
+                state.phase = 1000;
             // A speaker that speaks from the start does so 5 to 15 seconds in.
             if (record.kind == static_cast<std::uint8_t>(LogicKind::Speaker))
             {

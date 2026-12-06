@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 113;
+    inline constexpr std::uint16_t kLevelVersion = 114;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -1214,6 +1214,20 @@ namespace hldata
     inline constexpr std::uint16_t kBeamRing = 2;   ///< ... a circle between its two ends
     inline constexpr std::uint16_t kBeamSparkStart = 4; ///< ... sparks fly at its start
     inline constexpr std::uint16_t kBeamSparkEnd = 8;   ///< ... and where it ends
+    /// ... its time to strike again (extra[3]'s high half) is taken off its
+    /// life, not added: a StrikeTime below 0. (114; a build before adds it.)
+    inline constexpr std::uint16_t kBeamStrikeBack = 16;
+    /// ... the time to strike again is drawn each time, from none to all of
+    /// it: the game's flag 4. (114; a build before waits all of it.)
+    inline constexpr std::uint16_t kBeamStrikeRandom = 32;
+    /// How long one of a beam's strikes shows (LogicKind::Beam: extra[3]'s
+    /// low half, ms). 0: a beam that is simply on or off (a laser, one with
+    /// no life), which burns so much a second; one that strikes deals its
+    /// damage once a strike.
+    inline std::int32_t beamLifeMs(const LogicRecord &record)
+    {
+        return static_cast<std::int32_t>(record.extra[3] & 0xFFFF);
+    }
 
     /// An entry of a list a logic record owns. For a multi_manager: one target
     /// and how long after the manager is used it fires. For a multisource: one

@@ -4310,6 +4310,13 @@ namespace hlds
                         how |= kBeamSparkStart;
                     if (spawnflags & 32)
                         how |= kBeamSparkEnd;
+                    // Its time to strike again, as the game counts it: taken
+                    // off its life when below 0 (strikes that overlap), and
+                    // drawn afresh each time with 4.
+                    if (!laser && numberKey(entity, "StrikeTime") < 0)
+                        how |= kBeamStrikeBack;
+                    if (!laser && (spawnflags & 4))
+                        how |= kBeamStrikeRandom;
                     record.maxs[1] = static_cast<std::int16_t>(how);
                     record.extra[0] = sprite;
                     const double width = numberKey(entity, laser ? "width" : "BoltWidth", 20);

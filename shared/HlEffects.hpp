@@ -151,8 +151,10 @@ namespace hldata
             return state.hurt != 0;
         if (record.kind == static_cast<std::uint8_t>(LogicKind::Sprite))
             return state.running;
+        // (A beam that strikes: while a strike shows. One that does not:
+        // while it is on.)
         if (record.kind == static_cast<std::uint8_t>(LogicKind::Beam))
-            return (record.flags & kLogicToggle) ? state.running : state.bits != 0;
+            return beamLifeMs(record) != 0 ? state.bits != 0 : state.running;
         return false;
     }
 
@@ -264,6 +266,23 @@ namespace hldata
         inline constexpr int kBeamGoneShift = 8;
         inline constexpr std::int32_t kBeamStrikeMs = 100;
 
+        /// The ms from one of a beam's strikes to its next, as the game's
+        /// (CLightning::StrikeThink): its life, and its time to strike again
+        /// added -- or taken off, below 0 -- all of it or, with the game's
+        /// flag 4, a share drawn each time. The game strikes again each frame
+        /// when that comes to nothing: here, each tenth of a second at the
+        /// most, as each strike may look for its end.
+        inline std::int32_t beamNextMs(LogicWorld &w, const LogicRecord &record)
+        {
+            std::uint32_t again = record.extra[3] >> 16;
+            if (record.maxs[1] & kBeamStrikeRandom)
+                again = (again * (effectChance(w) & 0xFFFFu)) >> 16;
+            const std::int32_t next = beamLifeMs(record) + ((record.maxs[1] & kBeamStrikeBack)
+                                                                ? -static_cast<std::int32_t>(again)
+                                                                : static_cast<std::int32_t>(again));
+            return next > kBeamStrikeMs ? next : kBeamStrikeMs;
+        }
+
         /// Where a Beam record's two ends are aimed: fixed, following
         /// something, or (its end) wherever its present strike was sent.
         inline void beamAimedEnds(const LogicWorld &w, int index, fx *from, fx *to)
@@ -365,24 +384,21 @@ namespace hldata
             state.phase = 0;
             break;
         case LogicKind::Beam:
-            if (record.flags & kLogicToggle)
+            if (beamLifeMs(record) == 0)
             {
                 // (One with no end of its own finds one as it comes on.)
                 state.running = on && beamAim(w, index);
                 state.move = MoveState::AtTop;
             }
-            else if (useType != kUseOff)
+            else if (on != state.running && ((record.flags & kLogicToggle) || state.move != MoveState::AtTop))
             {
-                // It strikes, now -- and again, as the game's does: each
-                // strike lasts its time, and the next comes that long after
-                // plus the time to strike again. Used once more, it stops.
+                // One that strikes starts a tenth of a second on, or stops
+                // (a strike that shows runs out by itself), as the game's
+                // (CLightning::StrikeUse). Without its flag 2, only the first
+                // use that does that counts: `move` at the top, once it has.
                 state.running = on;
-                state.bits = on && beamAim(w, index) ? record.extra[3] & 0xFFFF : 0;
-                state.phase = static_cast<std::int32_t>((record.extra[3] & 0xFFFF) + (record.extra[3] >> 16));
-            }
-            else
-            {
-                state.running = false;
+                state.phase = detail::kBeamStrikeMs;
+                state.move = MoveState::AtTop;
             }
             break;
         case LogicKind::Explosion:
@@ -489,8 +505,10 @@ namespace hldata
         /// its way -- the player, someone, a brush, the world -- and burns
         /// that, so much a second (CLaser::StrikeThink, CBeam::BeamDamage):
         /// what breaks breaks, and what it fires goes off. Sparks where it
-        /// starts and where it ends, if it was made to throw them.
-        inline void beamBurn(LogicWorld &w, PlayerState &player, int index, int ms)
+        /// starts and where it ends, if it was made to throw them. A
+        /// `strike` hurts what is in its way once, by its damage, and throws
+        /// its sparks at once (CLightning::StrikeThink).
+        inline void beamBurn(LogicWorld &w, PlayerState &player, int index, int ms, bool strike)
         {
             const LogicRecord &record = w.records[index];
             LogicState &state = w.states[index];
@@ -504,7 +522,7 @@ namespace hldata
             // so that it burns as much a second. (`hurt`: bit 0, its end is
             // on something, as beamEnds reads it; bit 1, it has struck since
             // it came on; above them, the ms since it last did.)
-            if (state.hurt & kBeamStruck)
+            if ((state.hurt & kBeamStruck) && !strike)
             {
                 const std::int32_t gone = (state.hurt >> kBeamGoneShift) + ms;
                 if (gone < kBeamStrikeMs)
@@ -579,9 +597,13 @@ namespace hldata
                 state.hurt |= kBeamOnSomething;
             }
             // (So much a second: the parts of a point are kept.)
-            state.speed += static_cast<fx>(record.damage) * ms;
-            const int dealt = state.speed / 1000;
-            state.speed %= 1000;
+            int dealt = record.damage;
+            if (!strike)
+            {
+                state.speed += static_cast<fx>(record.damage) * ms;
+                dealt = state.speed / 1000;
+                state.speed %= 1000;
+            }
             if (dealt > 0 && atPlayer)
             {
                 playerHurt(player, dealt, from, kDmgEnergyBeam);
@@ -606,7 +628,7 @@ namespace hldata
             }
             // Its sparks: now and then, at either end.
             const bool sparksStart = record.maxs[1] & kBeamSparkStart, sparksEnd = record.maxs[1] & kBeamSparkEnd;
-            if (w.actors == nullptr || !(sparksStart || sparksEnd) || (state.timer -= ms) > 0)
+            if (w.actors == nullptr || !(sparksStart || sparksEnd) || (!strike && (state.timer -= ms) > 0))
                 return;
             state.timer = 150 + static_cast<std::int32_t>(effectChance(w) % 250);
             for (int end = 0; end < 2; ++end)
@@ -685,27 +707,34 @@ namespace hldata
             }
             case LogicKind::Beam:
             {
-                // One that was on from the start has still to find where
-                // it goes, if that is not given.
-                if ((record.flags & kLogicToggle) && state.running && state.move == MoveState::AtBottom)
+                if (beamLifeMs(record) == 0)
                 {
-                    state.move = MoveState::AtTop;
-                    state.running = beamAim(w, i);
-                }
-                if (!(record.flags & kLogicToggle))
-                {
-                    // A strike's time runs out; and, while it is on, the
-                    // time to the next runs down.
-                    if (state.bits != 0)
-                        state.bits = state.bits > static_cast<std::uint32_t>(ms) ? state.bits - ms : 0;
-                    if (state.running && (state.phase -= ms) <= 0)
+                    // One that was on from the start has still to find where
+                    // it goes, if that is not given. It burns so much a
+                    // second while it is on.
+                    if (state.running && state.move == MoveState::AtBottom)
                     {
-                        state.bits = beamAim(w, i) ? record.extra[3] & 0xFFFF : 0;
-                        state.phase += static_cast<std::int32_t>((record.extra[3] & 0xFFFF) + (record.extra[3] >> 16));
+                        state.move = MoveState::AtTop;
+                        state.running = beamAim(w, i);
                     }
+                    if (record.damage != 0)
+                        detail::beamBurn(w, player, i, ms, false);
+                    break;
                 }
-                if (record.damage != 0)
-                    detail::beamBurn(w, player, i, ms);
+                // A strike's time runs out; and, while it is on, the time to
+                // the next runs down. Each strike hurts once, as it comes.
+                if (state.bits != 0)
+                    state.bits = state.bits > static_cast<std::uint32_t>(ms) ? state.bits - ms : 0;
+                if (state.running && (state.phase -= ms) <= 0)
+                {
+                    state.bits = beamAim(w, i) ? static_cast<std::uint32_t>(beamLifeMs(record)) : 0;
+                    state.phase += detail::beamNextMs(w, record);
+                    if (state.phase <= 0)
+                        state.phase = detail::kBeamStrikeMs;
+                    if (state.bits != 0 &&
+                        (record.damage != 0 || (record.maxs[1] & (kBeamSparkStart | kBeamSparkEnd))))
+                        detail::beamBurn(w, player, i, 0, true);
+                }
                 break;
             }
             case LogicKind::WarpBall:

@@ -132,9 +132,10 @@ namespace
             const LogicRecord &r = g.view.logic[i];
             if (r.kind != static_cast<std::uint8_t>(LogicKind::Beam) || (r.flags & kLogicStartOpen))
                 continue;
-            if (strike < 0 && !(r.flags & kLogicToggle) && (r.extra[3] & 0xFFFF) != 0 && (r.extra[3] >> 16) >= 200)
+            if (strike < 0 && beamLifeMs(r) != 0 && (r.extra[3] >> 16) >= 200 &&
+                !(r.maxs[1] & (kBeamStrikeBack | kBeamStrikeRandom)))
                 strike = static_cast<int>(i);
-            if (held < 0 && (r.flags & kLogicToggle))
+            if (held < 0 && beamLifeMs(r) == 0)
                 held = static_cast<int>(i);
         }
         check(strike >= 0 || held >= 0, "the map has beams that wait to be set off");
@@ -143,8 +144,12 @@ namespace
             const LogicRecord &r = g.view.logic[strike];
             check(!effectSeen(r, g.states[strike]), "a beam is not there before it strikes");
             logicUse(g.logic, g.player, strike, -1, kUseToggle, 0);
+            // (A tenth of a second on, as the game's.)
             tick(g);
-            const bool seen = effectSeen(r, g.states[strike]);
+            const bool early = effectSeen(r, g.states[strike]);
+            for (int n = 0; n < 4 && !effectSeen(r, g.states[strike]); ++n)
+                tick(g);
+            const bool seen = !early && effectSeen(r, g.states[strike]);
             const int life = static_cast<int>(r.extra[3] & 0xFFFF);
             const int again = static_cast<int>(r.extra[3] >> 16);
             int lasted = 0;
@@ -478,6 +483,8 @@ namespace
         // nothing to someone beside it.
         LogicRecord &laser = records[beam];
         laser.flags |= kLogicToggle;
+        laser.extra[3] = 0;
+        laser.maxs[1] = 0;
         laser.damage = 10;
         laser.move[0] = fxFromInt(0);
         laser.move[1] = fxFromInt(-200);
@@ -503,6 +510,80 @@ namespace
         for (int n = 0; n < 30; ++n)
             effectsTick(g.logic, g.player, 33);
         check(g.player.health == then, "... and nothing once it is off");
+
+        // A beam that strikes: its damage once a strike, not so much a
+        // second while it shows; the first a tenth of a second after it is
+        // set off, the next its life and its time to strike again on.
+        laser.flags &= static_cast<std::uint16_t>(~kLogicToggle);
+        laser.extra[3] = 250u | (750u << 16);
+        g.states[beam] = LogicState();
+        g.player.health = 100;
+        logicUse(g.logic, g.player, beam, -1, kUseOn, 0);
+        effectsTick(g.logic, g.player, 50);
+        const int before = g.player.health;
+        int firstMs = -1, struck = 0;
+        std::uint32_t was = 0;
+        for (int ms = 50; ms < 3050; ms += 25)
+        {
+            effectsTick(g.logic, g.player, 25);
+            if (g.states[beam].bits > was)
+            {
+                struck += 1;
+                if (firstMs < 0)
+                    firstMs = ms + 25;
+            }
+            was = g.states[beam].bits;
+        }
+        std::printf("test_effects: a strike of 10 every second: first at %d ms, %d strikes, health %d\n", firstMs,
+                    struck, g.player.health);
+        check(before == 100 && firstMs == 100, "a strike comes a tenth of a second after the beam is set off");
+        check(struck == 3 && g.player.health == 70, "... and hurts once a strike, a second apart");
+        // Not set off again: without the game's flag 2, its first use is
+        // its only one.
+        logicUse(g.logic, g.player, beam, -1, kUseOff, 0);
+        check(g.states[beam].running, "... and is not stopped by a second use");
+        laser.flags |= kLogicToggle;
+        logicUse(g.logic, g.player, beam, -1, kUseOff, 0);
+        check(!g.states[beam].running, "... unless it is switched");
+
+        // Its time to strike again taken off its life: strikes that never
+        // leave a gap. Drawn each time: some sooner, some later.
+        laser.damage = 0;
+        laser.maxs[1] = kBeamStrikeBack;
+        g.states[beam] = LogicState();
+        logicUse(g.logic, g.player, beam, -1, kUseOn, 0);
+        bool gap = false;
+        for (int ms = 0; ms < 3000; ms += 25)
+        {
+            effectsTick(g.logic, g.player, 25);
+            gap = gap || (ms >= 100 && !effectSeen(laser, g.states[beam]));
+        }
+        check(!gap, "a beam that strikes again before its strike ends is always there");
+        laser.extra[3] = 100u | (1000u << 16);
+        laser.maxs[1] = kBeamStrikeRandom;
+        g.states[beam] = LogicState();
+        logicUse(g.logic, g.player, beam, -1, kUseOn, 0);
+        int strikes = 0, least = 1 << 30, longest = 0, last = -1;
+        was = 0;
+        for (int ms = 0; ms < 30000; ms += 25)
+        {
+            effectsTick(g.logic, g.player, 25);
+            if (g.states[beam].bits > was)
+            {
+                strikes += 1;
+                if (last >= 0)
+                {
+                    least = std::min(least, ms - last);
+                    longest = std::max(longest, ms - last);
+                }
+                last = ms;
+            }
+            was = g.states[beam].bits;
+        }
+        std::printf("test_effects: a strike of 0.1 s, again in up to 1 s: %d strikes in 30 s, %d to %d ms apart\n",
+                    strikes, least, longest);
+        check(strikes > 35 && strikes < 70 && least <= 300 && longest >= 900,
+              "a beam's time to strike again is drawn each time");
 
         // Something thrown out: so many, so far apart; they fall and are gone.
         LogicRecord &shooter = records[beam];
