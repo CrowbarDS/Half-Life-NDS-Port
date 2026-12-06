@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 114;
+    inline constexpr std::uint16_t kLevelVersion = 115;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -187,8 +187,9 @@ namespace hldata
     /// the map for. 112: a kind and a voice more (the drill sergeant's:
     /// ActorKind::DrillSergeant, kVoiceDrill), which a build before has no
     /// table for. 113: the recruit's likewise: ActorKind::Recruit,
-    /// kVoiceRecruit.)
-    inline constexpr std::uint16_t kLevelMinReader = 113;
+    /// kVoiceRecruit. 115: four more sounds (a rope's: CommonSound::RopeGrab
+    /// on), which a build before takes for the map's first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 115;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -974,11 +975,14 @@ namespace hldata
         /// Opposing Force's live wire (env_electrified_wire): a rope hung
         /// from `move` that swings, sparks at its end and shocks the player
         /// who touches it, until used (each use turns it off or on again).
+        /// Its rope (env_rope) is one that never sparks. Either is one the
+        /// player can take hold of, climb and swing on, unless kWireNoHold.
         /// extra[0]: its models (body, then ending, above) as ModelRef + 1,
         /// 0 none; extra[1]: kWire* below; extra[2]: how long a segment of
         /// each is (body, then ending, above), in sixteenths of a unit;
         /// extra[3]: the jolt a spark gives its end, in hundreds of the
-        /// game's force on each axis (x, then y, then z, 10 bits each). The
+        /// game's force on each axis (x, then y, then z, 10 bits each), and
+        /// above those kWireNoHold and kWireCreaks. The
         /// opfor family moves it and keeps where its points are (HlOpforWire.hpp).
         Wire,
         /// Opposing Force's gun with no one at it (env_blowercannon): used,
@@ -1008,6 +1012,11 @@ namespace hldata
     inline constexpr std::uint32_t kWireSegments = 0xFF;
     inline constexpr int kWireTipShift = 8, kWireBodyShift = 16, kWireLightningShift = 24;
     inline constexpr int kWireSegmentsMost = 62;
+    // ... and its extra[3], above its jolts: no one may take hold of it (the
+    // game's "disable" 1); it creaks as it swings with the player on it, and
+    // is heard taken hold of (a rope's: a live wire is silent).
+    inline constexpr std::uint32_t kWireNoHold = 1u << 31;
+    inline constexpr std::uint32_t kWireCreaks = 1u << 30;
     // A blower cannon's extra[0] (LogicKind::BlowerCannon): the game's
     // numbers for what it fires (spores, a shock roach's bolt, a displacer's
     // ball), and that it fires once each use.

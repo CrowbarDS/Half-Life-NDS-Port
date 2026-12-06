@@ -559,6 +559,12 @@ namespace hldata
         VoltigoreAttack2,
         VoltigoreRun1,
         VoltigoreRun2,
+        // A rope taken hold of, and its creaks as it swings (from version
+        // 115: kCommonSoundsBefore115).
+        RopeGrab,
+        RopeCreak1,
+        RopeCreak2,
+        RopeCreak3,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -691,6 +697,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore108 = static_cast<std::uint16_t>(CommonSound::SawReload2);
     inline constexpr std::uint16_t kCommonSoundsBefore109 = static_cast<std::uint16_t>(CommonSound::SniperBolt1);
     inline constexpr std::uint16_t kCommonSoundsBefore110 = static_cast<std::uint16_t>(CommonSound::VoltigoreAttack1);
+    inline constexpr std::uint16_t kCommonSoundsBefore115 = static_cast<std::uint16_t>(CommonSound::RopeGrab);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -722,6 +729,7 @@ namespace hldata
                : version < 108 ? kCommonSoundsBefore108
                : version < 109 ? kCommonSoundsBefore109
                : version < 110 ? kCommonSoundsBefore110
+               : version < 115 ? kCommonSoundsBefore115
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -759,6 +767,7 @@ namespace hldata
                : version < 108 ? kCommonSoundsBefore108
                : version < 109 ? kCommonSoundsBefore109
                : version < 110 ? kCommonSoundsBefore110
+               : version < 115 ? kCommonSoundsBefore115
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -971,6 +980,8 @@ namespace hldata
             "weapons/sniper_zoom.wav",
             "voltigore/voltigore_attack_melee1.wav", "voltigore/voltigore_attack_melee2.wav",
             "voltigore/voltigore_run_grunt1.wav",    "voltigore/voltigore_run_grunt2.wav",
+            "items/grab_rope.wav",            "items/rope1.wav",
+            "items/rope2.wav",                "items/rope3.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

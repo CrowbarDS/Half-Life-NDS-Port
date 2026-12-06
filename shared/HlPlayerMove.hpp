@@ -376,6 +376,29 @@ namespace hldata
         bool silent = false;
     };
 
+#if HLDS_WITH(OPFOR)
+    /// The player on an Opposing Force rope (HlOpforWire.hpp: the rope keeps
+    /// who holds it where, with its state): what the move leaves it of the
+    /// keys, read by the rope at its next tick.
+    struct RopeKeys
+    {
+        /// The rope they hold, as a record index + 1; 0 none. The rope puts
+        /// it here (and keeps it) as it holds them.
+        std::int16_t rope = 0;
+        /// Set by the rope each frame it holds them: the move makes none of
+        /// its own, but keeps what follows -- and takes this back.
+        bool hanging = false;
+        /// The game's m_bIsClimbing: looking up or down, forward or back
+        /// held since the frame before (the first such frame only sets it).
+        bool climbing = false;
+        std::int8_t forward = 0; ///< -1, 0, 1
+        bool jump = false;       ///< pressed since the rope last looked
+        /// The view's axes as they were (MoveCommand's), pitch included.
+        fx viewForward[3] = {kFxOne, 0, 0};
+        fx viewRight[3] = {0, -kFxOne, 0};
+    };
+#endif
+
     struct PlayerState
     {
         fx origin[3] = {0, 0, 0};
@@ -473,6 +496,8 @@ namespace hldata
         /// weight, no keys, no ground to rub on -- and it takes this back.
         /// The grapple sets it again each frame it pulls.
         Unsaved<std::uint8_t> grappled;
+        /// On a rope: the keys for it.
+        Unsaved<RopeKeys> rope;
 #endif
     };
 
@@ -1886,6 +1911,29 @@ namespace hldata
         state.facingXY[0] = cmd.forwardXY[0];
         state.facingXY[1] = cmd.forwardXY[1];
         const int ms = static_cast<int>((static_cast<std::int64_t>(dt) * 1000) >> kTimeShift);
+#if HLDS_WITH(OPFOR)
+        // On a rope: it has put them where they hang, and moves by the keys
+        // kept for it (the game's PreThink: no move of their own, nor speed).
+        if (state.rope.value.hanging)
+        {
+            RopeKeys &keys = state.rope.value;
+            keys.hanging = false;
+            keys.forward = static_cast<std::int8_t>(asked.forward);
+            keys.jump = keys.jump || (asked.jump && !state.jumpHeld);
+            state.jumpHeld = asked.jump;
+            for (int a = 0; a < 3; ++a)
+            {
+                keys.viewForward[a] = asked.viewForward[a];
+                keys.viewRight[a] = asked.viewRight[a];
+                state.velocity[a] = 0;
+            }
+            state.onGround = false;
+            state.groundMover = -1;
+            state.onLadder = false;
+            state.stuckMs = 0;
+            return;
+        }
+#endif
 
         state.stuck = false;
         state.touchedMover = -1;

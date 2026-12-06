@@ -1114,12 +1114,13 @@ namespace hlds
             return files;
         }
 
-        /// An Opposing Force rope's models (env_electrified_wire's): its
-        /// segments', then its last one's -- the game's own rope16.mdl if it
-        /// names none. None for anything else.
+        /// An Opposing Force rope's models (env_rope's, env_electrified_wire's):
+        /// its segments', then its last one's -- the game's own rope16.mdl if
+        /// it names none. None for anything else.
         std::vector<std::string> ropeModelFiles(const Entity &entity)
         {
-            if (lowered(entity.className()) != "env_electrified_wire")
+            const std::string cls = lowered(entity.className());
+            if (cls != "env_electrified_wire" && cls != "env_rope")
                 return {};
             std::vector<std::string> files;
             for (const char *key : {"bodymodel", "endingmodel"})
@@ -4135,12 +4136,14 @@ namespace hlds
                         record.flags |= kLogicStartOpen;
                 }
             }
-            else if (cls == "env_electrified_wire")
+            else if (cls == "env_electrified_wire" || cls == "env_rope")
             {
-                // Opposing Force's live wire (CElectrifiedWire): hung from
-                // its place, a segment of its body model's after another and
-                // its ending model's last; how long those are, the converter
-                // fills in once the models are read (ModelNeed::reach).
+                // Opposing Force's live wire (CElectrifiedWire), or its rope
+                // (CRope: a wire that never sparks, heard as it is taken hold
+                // of and swung): hung from its place, a segment of its body
+                // model's after another and its ending model's last; how long
+                // those are, the converter fills in once the models are read
+                // (ModelNeed::reach). Its "disable" 1: nobody takes hold of it.
                 const std::vector<std::string> files = ropeModelFiles(entity);
                 auto refOf = [&](const std::string &file) -> std::uint32_t
                 {
@@ -4160,10 +4163,17 @@ namespace hlds
                     often("sparkfrequency") << kWireTipShift | often("bodysparkfrequency") << kWireBodyShift |
                     often("lightningfrequency") << kWireLightningShift;
                 const char *forces[3] = {"xforce", "yforce", "zforce"};
-                for (int a = 0; a < 3; ++a)
+                for (int a = 0; cls == "env_electrified_wire" && a < 3; ++a)
                     record.extra[3] |= static_cast<std::uint32_t>(std::clamp(
                                            std::lround(std::fabs(numberKey(entity, forces[a])) / 100), 0L, 1023L))
                                        << (10 * a);
+                if (cls == "env_rope")
+                {
+                    record.extra[1] &= kWireSegments;
+                    record.extra[3] |= kWireCreaks;
+                }
+                if (std::lround(numberKey(entity, "disable")) == 1)
+                    record.extra[3] |= kWireNoHold;
             }
             else if (cls == "env_blowercannon")
             {
@@ -5797,6 +5807,9 @@ namespace hlds
             // (... and a track train's start, where there is one.)
             if (record.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain))
                 use(CommonSound::TrainStart, CommonSound::TrainStart);
+            // (... and Opposing Force's rope taken hold of, and its creaks.)
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::Wire) && (record.extra[3] & kWireCreaks))
+                use(CommonSound::RopeGrab, CommonSound::RopeCreak3);
             // (... and Opposing Force's blower cannon's bolts landing, or
             // the displacer's balls.)
             if (record.kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))

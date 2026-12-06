@@ -1220,14 +1220,19 @@ namespace
     /// speed against them, a fall of 50, and a slowing of the whole speed
     /// going up or a 25th of it going down. Each step is 0.025 of its own
     /// time, its four slopes taken over 0.0125, 0.0125, 0.0125 and 0.025,
-    /// and 0.007 of a second of play.
-    std::vector<double> gameRopeSwing(const std::vector<double> &lengths, double force, double seconds)
+    /// and 0.007 of a second of play. Or (`every` above 0) the push on
+    /// point `at` again each `every` seconds of play until `until`, and
+    /// where point `watch` is: as a player on it pushes, a frame at a time.
+    std::vector<double> gameRopeSwing(const std::vector<double> &lengths, double force, double seconds,
+                                      std::size_t at = 0, double every = 0, double until = 0, std::size_t watch = 0)
     {
         struct Point
         {
             double p[3], v[3];
         };
         const std::size_t count = lengths.size() + 1;
+        at = at == 0 ? count - 2 : at;
+        watch = watch == 0 ? count - 1 : watch;
         std::vector<Point> now(count);
         std::vector<double> light(count, 1.0); // (one over the mass)
         light[0] = 0;
@@ -1247,7 +1252,7 @@ namespace
                 for (int k = 0; k < 3; ++k)
                     f[n][k] -= s[n].v[k] * against;
             }
-            f[count - 2][0] += push;
+            f[at][0] += push;
             for (std::size_t n = 0; n + 1 < count; ++n)
             {
                 double d[3], dv[3], length = 0, closing = 0;
@@ -1275,9 +1280,12 @@ namespace
         for (int step = 0; step < static_cast<int>(seconds / 0.007); ++step)
         {
             std::vector<Point> trial = now, sumP(count, Point{{0, 0, 0}, {0, 0, 0}});
+            const double t = step * 0.007;
+            const bool pushed = step == 0 || (every > 0 && t < until &&
+                                              std::floor(t / every) != std::floor((t - 0.007) / every));
             for (int stage = 0; stage < 4; ++stage)
             {
-                forces(stage == 0 ? now : trial, f, stage == 0 && step == 0 ? force : 0);
+                forces(stage == 0 ? now : trial, f, stage == 0 && pushed ? force : 0);
                 const std::vector<Point> from = stage == 0 ? now : trial;
                 for (std::size_t n = 0; n < count; ++n)
                 {
@@ -1299,7 +1307,7 @@ namespace
                     now[n].v[k] += sumP[n].v[k];
                 }
             }
-            across.push_back(now[count - 1].p[0]);
+            across.push_back(now[watch].p[0]);
         }
         return across;
     }
@@ -1459,6 +1467,224 @@ namespace
             check(ourMost > gameMost * 0.7 && ourMost < gameMost * 1.3 && ourAt > gameAt * 0.65 && ourAt < gameAt * 1.35,
                   "a jolt swings the wire's end about as far, and as soon, as the game's");
         }
+    }
+
+    /// Opposing Force's rope, the player on it: taken hold of at its fifth
+    /// segment at the highest, pushed by the speed they came at it, heard;
+    /// slid down and climbed up, never above its fifth; slid off its end,
+    /// and not taken hold of again for two seconds; pushed as the game's is
+    /// by a player on it, creaking as it swings; jumped off the way it
+    /// goes, up and forward. And cooked: its models, its creaks, and no
+    /// hold on one its map says nobody may take.
+    void testOpForRope(const char *valve)
+    {
+        auto fxToDouble = [](fx v) { return static_cast<double>(v) / kFxOne; };
+        // (Eighteen segments of 16 units, from 400 up: as ofboot3's.)
+        LogicRecord r{};
+        r.kind = static_cast<std::uint8_t>(LogicKind::Wire);
+        r.move[2] = fxFromInt(400);
+        r.extra[1] = 18;
+        r.extra[2] = 256u | 256u << 16;
+        r.extra[3] = kWireCreaks;
+        LogicState s{};
+        LogicWorld w;
+        SoundQueue heard;
+        w.records = &r;
+        w.states = &s;
+        w.recordCount = 1;
+        w.heard = &heard;
+        PlayerState player;
+        player.health = 100;
+        player.origin[0] = fxFromInt(2000);
+        const MoveWorld nowhere{};
+        int creaks = 0, grabs = 0;
+        auto frame = [&](int forward, const fx *look, bool jump)
+        {
+            MoveCommand cmd;
+            cmd.forward = forward;
+            cmd.jump = jump;
+            for (int k = 0; k < 3; ++k)
+                cmd.viewForward[k] = look[k];
+            // (The move first, then the rope: as the game's frame has them.)
+            if (player.rope.value.hanging)
+                playerMove(player, cmd, nowhere, kPlayerTick);
+            heard.count = 0;
+            opfor::wire::tick(w, player, 0, 33);
+            for (int i = 0; i < heard.count; ++i)
+            {
+                const auto sound = static_cast<CommonSound>(heard.events[i].sound);
+                creaks += sound >= CommonSound::RopeCreak1 && sound <= CommonSound::RopeCreak3;
+                grabs += sound == CommonSound::RopeGrab;
+            }
+        };
+        const fx ahead[3] = {kFxOne, 0, 0};
+        const fx down[3] = {fxFromDouble(0.5), 0, fxFromDouble(-0.866)};
+        const fx up[3] = {fxFromDouble(0.5), 0, fxFromDouble(0.866)};
+        for (int t = 0; t < 30; ++t)
+            frame(0, ahead, false);
+        fx(*p)[3] = opfor::wire::points + s.bits;
+        fx(*was)[3] = opfor::wire::before + s.bits;
+        check(s.hurt == 1 && s.base[0] == 0 && !player.rope.value.hanging, "the rope hangs, nobody on it");
+
+        // Touched by its third point, coming at it: its fifth segment held.
+        for (int k = 0; k < 3; ++k)
+            player.origin[k] = p[2][k];
+        player.velocity[0] = fxFromInt(100);
+        frame(0, ahead, false);
+        check(s.base[0] == 5 && player.rope.value.rope == 1 && player.rope.value.hanging && grabs == 1 &&
+                  player.velocity[0] == 0 && std::abs(player.origin[2] - p[4][2]) < fxFromInt(1) &&
+                  p[4][0] - was[4][0] > fxFromInt(1),
+              "touched at its top, it is held at its fifth segment, heard, and pushed by the player's speed");
+
+        // Slid down a second (the first frame only readies them): 128
+        // units a second.
+        for (int t = 0; t < 60; ++t)
+            frame(0, ahead, false);
+        const fx before = player.origin[2];
+        for (int t = 0; t < 31; ++t)
+            frame(1, down, false);
+        const double slid = fxToDouble(before - player.origin[2]);
+        check(slid > 120 && slid < 130 && s.base[0] == 12, "forward, looking down, slides down 128 units a second");
+        // Climbed for two seconds: no higher than its fifth segment.
+        for (int t = 0; t < 60; ++t)
+            frame(1, up, false);
+        check(s.base[0] == 4 || s.base[0] == 5, "forward, looking up, climbs: no higher than its fifth segment");
+        // Back, looking up, slides down: off its end.
+        int off = -1;
+        for (int t = 0; t < 120 && off < 0; ++t)
+        {
+            frame(-1, up, false);
+            off = s.base[0] == 0 ? t : -1;
+        }
+        check(off > 45 && off < 60 && player.rope.value.rope == 0 && !player.rope.value.hanging,
+              "back, looking up, slides down, and off its end");
+        // Not taken hold of for two seconds after. (Touched four points
+        // below the tenth, it is the tenth they hold: the highest touched.)
+        int again = -1;
+        for (int t = 0; t < 120 && again < 0; ++t)
+        {
+            for (int k = 0; k < 3; ++k)
+            {
+                player.origin[k] = p[13][k];
+                player.velocity[k] = 0;
+            }
+            frame(0, ahead, false);
+            again = s.base[0] != 0 ? t : -1;
+        }
+        check(again >= 58 && again <= 62 && s.base[0] == 10, "... and taken hold of again only two seconds after");
+
+        // Pushed ahead for a second, as the game's (its 20000 a frame of 30
+        // a second, for 18 segments of 26): how far it swings out.
+        for (int t = 0; t < 90; ++t)
+            frame(0, ahead, false);
+        creaks = 0;
+        double ours = 0;
+        for (int t = 0; t < 90; ++t)
+        {
+            frame(t < 30 ? 1 : 0, ahead, false);
+            ours = std::max(ours, fxToDouble(p[9][0]));
+        }
+        const std::vector<double> game =
+            gameRopeSwing(std::vector<double>(18, 16.0), 20000 * 18 / 26.0, 3.0, 9, 1 / 30.0, 1.0, 9);
+        double gameMost = 0;
+        for (double x : game)
+            gameMost = std::max(gameMost, x);
+        std::printf("test_round39: a player pushing a rope for a second swings the game's %.1f units out, ours %.1f\n",
+                    gameMost, ours);
+        check(ours > gameMost * 0.7 && ours < gameMost * 1.3, "a push swings the rope about as far as the game's");
+        check(creaks >= 1 && creaks <= 3, "it creaks as it swings, one creak at a time");
+
+        // Jumped off as it swings: its way, up and forward.
+        for (int t = 0; t < 8; ++t)
+            frame(1, ahead, false);
+        const fx going[3] = {p[9][0] - was[9][0], p[9][1] - was[9][1], p[9][2] - was[9][2]};
+        player.jumpHeld = false;
+        frame(0, ahead, true);
+        const double length = std::sqrt(fxToDouble(going[0]) * fxToDouble(going[0]) +
+                                         fxToDouble(going[1]) * fxToDouble(going[1]) +
+                                         fxToDouble(going[2]) * fxToDouble(going[2]));
+        double off3[3], dot = 0;
+        for (int k = 0; k < 3; ++k)
+        {
+            off3[k] = fxToDouble(player.velocity[k]) - (k == 0 ? 150 : (k == 2 ? 165 : 0));
+            dot += off3[k] * fxToDouble(going[k]) / length;
+        }
+        check(s.base[0] == 0 && !player.rope.value.hanging && length > 0 && dot > 198 && dot < 202 &&
+                  std::hypot(off3[0], off3[1], off3[2]) < 202,
+              "jumped off: 200 the way it goes, 165 up and 150 forward");
+
+        // Taken from it (a teleport, another map): let go of.
+        for (int t = 0; t < 70; ++t)
+        {
+            player.origin[0] = fxFromInt(2000);
+            frame(0, ahead, false);
+        }
+        for (int k = 0; k < 3; ++k)
+        {
+            player.origin[k] = p[13][k];
+            player.velocity[k] = 0;
+        }
+        frame(0, ahead, false);
+        const bool retaken = s.base[0] == 10;
+        player.origin[0] += fxFromInt(200);
+        frame(0, ahead, false);
+        check(retaken && s.base[0] == 0 && player.rope.value.rope == 0 && !player.rope.value.hanging &&
+                  player.origin[0] - p[9][0] > fxFromInt(150),
+              "taken from where it holds them, they are let go of");
+
+        // One nobody may take hold of.
+        LogicRecord fixed = r;
+        fixed.extra[3] |= kWireNoHold;
+        LogicState fixedState{};
+        w.records = &fixed;
+        w.states = &fixedState;
+        player.origin[0] = fxFromInt(2000);
+        frame(0, ahead, false);
+        p = opfor::wire::points + fixedState.bits;
+        for (int t = 0; t < 10; ++t)
+        {
+            for (int k = 0; k < 3; ++k)
+                player.origin[k] = p[9][k];
+            frame(0, ahead, false);
+        }
+        check(fixedState.base[0] == 0 && !player.rope.value.hanging, "one its map says nobody may hold is not held");
+
+        const std::string gearbox = std::string(valve != nullptr ? valve : "") + "/../gearbox";
+        if (valve == nullptr || !std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its rope was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"env_rope\"\n\"segments\" \"18\"\n\"origin\" \"-80 80 120\"\n") +
+            entity("\"classname\" \"env_rope\"\n\"segments\" \"6\"\n\"disable\" \"1\"\n"
+                   "\"bodymodel\" \"models/rope32.mdl\"\n\"endingmodel\" \"models/rope32.mdl\"\n"
+                   "\"origin\" \"80 -80 120\"\n") +
+            entity("\"classname\" \"env_electrified_wire\"\n\"segments\" \"8\"\n\"sparkfrequency\" \"3\"\n"
+                   "\"xforce\" \"1000\"\n\"origin\" \"0 0 120\"\n");
+        auto cooked = cook(room, gearbox.c_str());
+        check(cooked->ok, "the room of the ropes cooks");
+        if (!cooked->ok)
+            return;
+        Game &g = *cooked;
+        int ropes = 0, held = 0, creaking = 0, sparkless = 0;
+        for (int i = 0; i < g.logic.recordCount; ++i)
+        {
+            const LogicRecord &rope = g.logic.records[i];
+            if (rope.kind != static_cast<std::uint8_t>(LogicKind::Wire))
+                continue;
+            ++ropes;
+            held += (rope.extra[3] & kWireNoHold) == 0;
+            creaking += (rope.extra[3] & kWireCreaks) != 0;
+            sparkless += (rope.extra[1] & ~kWireSegments) == 0 && (rope.extra[3] & 0x3FFFFFFFu) == 0;
+            check(rope.extra[0] != 0 && (rope.extra[2] & 0xFFFF) > 0, "a rope is cooked with its models, as long as they are");
+        }
+        check(ropes == 3 && held == 2 && creaking == 2 && sparkless == 2,
+              "the ropes creak and never spark; the one its map says nobody may hold is not held, the wire is");
+        check(std::string(g.view.sound(static_cast<std::uint32_t>(CommonSound::RopeGrab)).name).find("grab_rope") !=
+                  std::string::npos,
+              "... and the map keeps the sound of a rope taken hold of");
     }
 
     /// Opposing Force's blower cannon: cooked with what it fires and how it
@@ -4230,6 +4456,7 @@ int main()
     testBloodAndSprite();
     testSpeaker();
     const char *valve = std::getenv("HLDS_VALVE_DIR");
+    testOpForRope(valve);
     if (valve != nullptr && *valve != '\0')
     {
         testCameraOnMonster(valve);

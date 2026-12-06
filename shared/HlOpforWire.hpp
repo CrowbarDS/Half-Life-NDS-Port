@@ -18,6 +18,12 @@
 // jolts. A point that would go into a wall stays where it was. Only a wire
 // near the player moves.
 //
+// The player who touches a rope (env_rope) or a wire takes hold of it,
+// unless it is one nobody may: they hang where they hold it, climb it
+// looking up or down, push it looking ahead, and jump off it (the game's
+// CBasePlayer::PreThink and CRopeSegment::Touch). The rope keeps who holds
+// it, and where, with its state: a game saved on a rope is loaded on it.
+//
 // (Included where HlEffects.hpp, HlLogic.hpp and HlMovers.hpp already are.)
 
 namespace hldata::opfor::wire
@@ -31,7 +37,10 @@ namespace hldata::opfor::wire
     // A wire's state: `hurt` non-zero once it is hung (2: no room, it hangs
     // still); `bits` its first point; `running` on; `phase` ms to its next
     // tenth of a second (when it may spark); `timer` ms before it shocks
-    // again; `speed` ms of play it has not stepped yet.
+    // again; `speed` ms of play it has not stepped yet. Held: `base[0]` the
+    // segment the player holds + 1 (0: nobody), `base[1]` how far down it
+    // (Q12); `base[2]` ms before it may be taken hold of again; `travel[0]`
+    // ms before it may creak again.
 
     inline constexpr int kStepMs = 20;
     /// Passes a step that hold the segments to their lengths: three let a
@@ -51,6 +60,31 @@ namespace hldata::opfor::wire
     /// trigger 60 units across), and what it does a half second.
     inline constexpr fx kShockReach = fxFromInt(30);
     inline constexpr int kShock = 15, kShockMs = 500;
+    /// The first four segments are not held: whoever touches one takes the
+    /// fifth (a wire of four or fewer, its last).
+    inline constexpr int kHoldFirst = 4;
+    /// Let go of, it may not be taken hold of again for two seconds.
+    inline constexpr int kHoldAgainMs = 2000;
+    /// How fast the keys climb or slide: 128 units a second (Q12 a ms).
+    inline constexpr fx kClimbPerMs = 524;
+    /// What a push forward or back gives the point held, as travel a step,
+    /// each ms of it (Q12): the game's 20000 of force, a frame of 30 a
+    /// second (its frames' rate then, as the Unified SDK has it). Less on a
+    /// wire of fewer than 26 segments: so many 26ths.
+    inline constexpr std::int32_t kSwingPerMs = 216;
+    /// What taking hold of it at a speed does to the point taken, as travel
+    /// a step (Q12), of each unit a second: the game's 750 times the speed.
+    inline constexpr std::int32_t kHoldPush = 270;
+    /// What it may creak at: the game's 20 units a second of its own time,
+    /// as travel a step (Q12).
+    inline constexpr fx kCreakTravel = 3408;
+    /// Its creaks (CommonSound::RopeCreak1 on), how long each is (ms).
+    inline constexpr std::int32_t kCreakMs[3] = {5486, 3297, 1245};
+    /// Jumped off, the player goes the way the point went, up and forward
+    /// (units a second).
+    inline constexpr int kJumpAlong = 200, kJumpUp = 165, kJumpForward = 150;
+    /// Farther than this from where it holds them, they are let go of.
+    inline constexpr fx kHeldAway = fxFromInt(64);
 
     inline int segmentsOf(const LogicRecord &record)
     {
@@ -245,8 +279,233 @@ namespace hldata::opfor::wire
         return true;
     }
 
-    /// Each frame: hung the first time; near the player, moved on; on, its
-    /// sparks every tenth of a second, by chance, and its shock.
+    // ------------------------------------------------- the player holding it
+
+    inline int heldSegment(const LogicState &state) { return static_cast<int>(state.base[0]) - 1; }
+
+    /// Where on it the player hangs: down segment `n`, `offset` (Q12) along it.
+    inline void heldAt(const LogicRecord &record, fx (*p)[3], int n, fx offset, fx *at)
+    {
+        // (The part of the segment's length, Q12: once a frame, one wire.)
+        const fx length = lengthOf(record, n);
+        const auto part = static_cast<std::int32_t>((static_cast<std::int64_t>(offset) << 12) / length);
+        for (int k = 0; k < 3; ++k)
+            at[k] = p[n][k] + static_cast<fx>((static_cast<std::int64_t>(p[n + 1][k] - p[n][k]) * part) >> 12);
+    }
+
+    /// Whether the player holds a wire other than `index`.
+    inline bool holdsOther(const LogicWorld &w, const PlayerState &player, int index)
+    {
+        const int other = player.rope.value.rope - 1;
+        return other >= 0 && other != index && other < w.recordCount &&
+               w.records[other].kind == static_cast<std::uint8_t>(LogicKind::Wire) && w.states[other].base[0] != 0;
+    }
+
+    inline void letGo(LogicState &state, PlayerState &player)
+    {
+        state.base[0] = 0;
+        state.base[2] = kHoldAgainMs;
+        player.rope.value.rope = 0;
+        player.rope.value.climbing = false;
+    }
+
+    /// The game's CRope::MoveUp: up its segments, `ms` of climbing -- not
+    /// from the fifth (its first that is held) nor past the fourth.
+    inline void climbUp(const LogicRecord &record, int &n, fx &offset, int ms)
+    {
+        if (n <= kHoldFirst)
+            return;
+        fx way = kClimbPerMs * ms;
+        while (way > 0 && n >= kHoldFirst)
+        {
+            if (way <= offset)
+            {
+                offset -= way;
+                return;
+            }
+            way -= offset;
+            --n;
+            offset = lengthOf(record, n);
+        }
+    }
+
+    /// ... and MoveDown: down them; false if that takes them off its end.
+    inline bool climbDown(const LogicRecord &record, int &n, fx &offset, int ms)
+    {
+        const int segments = segmentsOf(record);
+        fx way = kClimbPerMs * ms;
+        for (;;)
+        {
+            const fx room = lengthOf(record, n) - offset;
+            if (way <= room)
+            {
+                offset += way;
+                return true;
+            }
+            if (n + 1 == segments)
+                return false;
+            ++n;
+            way -= room;
+            offset = 0;
+        }
+    }
+
+    /// The player who touches it takes hold of it: of the highest segment
+    /// they touch, its fifth at the least. Their speed pushes it.
+    inline bool takeHold(LogicWorld &w, PlayerState &player, int index, fx (*p)[3], fx (*was)[3])
+    {
+        const LogicRecord &record = w.records[index];
+        LogicState &state = w.states[index];
+        const int segments = segmentsOf(record);
+        int n = 0;
+        while (n < segments && !touches(player, p[n]))
+            ++n;
+        if (n == segments)
+            return false;
+        if (n < kHoldFirst)
+            n = segments <= kHoldFirst ? segments - 1 : kHoldFirst;
+        state.base[0] = n + 1;
+        state.base[1] = 0;
+        RopeKeys &keys = player.rope.value;
+        keys = RopeKeys{};
+        keys.rope = static_cast<std::int16_t>(index + 1);
+        // (Any speed at all: the game's half a unit a second.)
+        const bool moving = !fxLengthAtMost(player.velocity, kFxOne / 2);
+        for (int k = 0; k < 3; ++k)
+        {
+            if (moving)
+                was[n][k] -= static_cast<fx>((static_cast<std::int64_t>(player.velocity[k]) * kHoldPush) >> 12);
+            player.velocity[k] = 0;
+        }
+        if ((record.extra[3] & kWireCreaks) && w.heard != nullptr)
+            w.heard->add(CommonSound::RopeGrab, p[n]);
+        return true;
+    }
+
+    /// The player on it, by the keys their move kept: looking up or down,
+    /// climbing (the first frame of it only readies them); looking ahead,
+    /// pushing the point they hold; jumping off.
+    inline void holdKeys(LogicWorld &w, PlayerState &player, int index, fx (*p)[3], fx (*was)[3], int ms)
+    {
+        const LogicRecord &record = w.records[index];
+        LogicState &state = w.states[index];
+        RopeKeys &keys = player.rope.value;
+        const fx *f = keys.viewForward;
+        int n = heldSegment(state);
+        fx offset = state.base[1];
+        // (How the point held was going, before any push.)
+        const fx going[3] = {p[n][0] - was[n][0], p[n][1] - was[n][1], p[n][2] - was[n][2]};
+        const bool jump = keys.jump;
+        keys.jump = false;
+        if (keys.forward == 0)
+        {
+            keys.climbing = false;
+        }
+        else if (static_cast<std::int64_t>(f[0]) * f[0] + static_cast<std::int64_t>(f[1]) * f[1] <=
+                 static_cast<std::int64_t>(f[2]) * f[2])
+        {
+            if (!keys.climbing)
+            {
+                keys.climbing = true;
+            }
+            else if ((keys.forward > 0) != (f[2] < 0))
+            {
+                climbUp(record, n, offset, ms);
+            }
+            else if (!climbDown(record, n, offset, ms))
+            {
+                letGo(state, player);
+                return;
+            }
+        }
+        else
+        {
+            const int segments = segmentsOf(record);
+            const std::int32_t scale = segments < 26 ? (segments * 315) >> 1 : 4096;
+            const std::int32_t push = ((kSwingPerMs * ms * scale) >> 12) * keys.forward;
+            for (int k = 0; k < 2; ++k)
+                was[n][k] -= static_cast<fx>((static_cast<std::int64_t>(f[k]) * push) >> 12);
+            keys.climbing = false;
+        }
+        state.base[0] = n + 1;
+        state.base[1] = offset;
+        if (!jump)
+            return;
+        // Off: the way the point went (none if it was still), up and
+        // forward as they look. Where they hang, they are.
+        const fx *r = keys.viewRight;
+        const fx up[3] = {fxMul(r[1], f[2]) - fxMul(r[2], f[1]), fxMul(r[2], f[0]) - fxMul(r[0], f[2]),
+                          fxMul(r[0], f[1]) - fxMul(r[1], f[0])};
+        const fx length = fxLength(going);
+        for (int k = 0; k < 3; ++k)
+        {
+            const fx along =
+                length > 0 ? static_cast<fx>(static_cast<std::int64_t>(going[k]) * fxFromInt(kJumpAlong) / length) : 0;
+            player.velocity[k] = along + up[k] * kJumpUp + f[k] * kJumpForward;
+        }
+        letGo(state, player);
+    }
+
+    /// Before it is stepped: let go of if the player is dead or it is gone,
+    /// or they are not where it holds them (something else took them; they
+    /// came from another map; a game loaded as it swung); moved by the keys
+    /// of the player on it; or taken hold of. True if the player is on it.
+    inline bool holdTick(LogicWorld &w, PlayerState &player, int index, fx (*p)[3], fx (*was)[3], int ms)
+    {
+        const LogicRecord &record = w.records[index];
+        LogicState &state = w.states[index];
+        if (state.base[2] > 0)
+            state.base[2] -= ms;
+        if (state.travel[0] > 0)
+            state.travel[0] -= ms;
+        const int n = heldSegment(state);
+        bool away = n >= segmentsOf(record);
+        if (n >= 0 && !away)
+        {
+            fx at[3];
+            heldAt(record, p, n, state.base[1], at);
+            const fx off[3] = {player.origin[0] - at[0], player.origin[1] - at[1], player.origin[2] - at[2]};
+            away = !fxLengthAtMost(off, kHeldAway);
+        }
+        if (n >= 0 && (player.health <= 0 || state.dead || away))
+        {
+            letGo(state, player);
+            return false;
+        }
+        if (n >= 0)
+        {
+            player.rope.value.rope = static_cast<std::int16_t>(index + 1);
+            holdKeys(w, player, index, p, was, ms);
+            return state.base[0] != 0;
+        }
+        if (state.dead || state.base[2] > 0 || (record.extra[3] & kWireNoHold) || player.health <= 0 ||
+            holdsOther(w, player, index))
+            return false;
+        return takeHold(w, player, index, p, was);
+    }
+
+    /// After it is stepped, the player on it where they hold it; and it
+    /// creaks, if it is a rope, as it swings.
+    inline void carry(LogicWorld &w, PlayerState &player, int index, fx (*p)[3], fx (*was)[3])
+    {
+        const LogicRecord &record = w.records[index];
+        LogicState &state = w.states[index];
+        const int n = heldSegment(state);
+        heldAt(record, p, n, state.base[1], player.origin);
+        player.rope.value.hanging = true;
+        if (!(record.extra[3] & kWireCreaks) || state.travel[0] > 0 || w.heard == nullptr)
+            return;
+        const fx going[3] = {p[n][0] - was[n][0], p[n][1] - was[n][1], p[n][2] - was[n][2]};
+        if (fxLengthAtMost(going, kCreakTravel) || !chance(w, 5))
+            return;
+        const auto which = static_cast<int>(hldata::detail::effectChance(w) % 3);
+        w.heard->add(static_cast<CommonSound>(static_cast<int>(CommonSound::RopeCreak1) + which), p[n]);
+        state.travel[0] = kCreakMs[which];
+    }
+
+    /// Each frame: hung the first time; held, taken hold of or let go of;
+    /// near the player, moved on; on, its sparks every tenth of a second, by
+    /// chance, and its shock.
     inline void tick(LogicWorld &w, PlayerState &player, int index, int ms)
     {
         const LogicRecord &record = w.records[index];
@@ -257,9 +516,12 @@ namespace hldata::opfor::wire
             hang(w, index);
             p = hungPoints(w, index);
         }
-        if (p == nullptr || state.dead)
+        if (p == nullptr)
             return;
         fx(*was)[3] = before + state.bits;
+        const bool held = holdTick(w, player, index, p, was, ms);
+        if (state.dead)
+            return;
         const int segments = segmentsOf(record);
         bool near = true;
         for (int k = 0; k < 3; ++k)
@@ -278,6 +540,8 @@ namespace hldata::opfor::wire
         {
             state.speed = 0;
         }
+        if (held)
+            carry(w, player, index, p, was);
         if (!state.running)
             return;
         const int tipOften = static_cast<int>((record.extra[1] >> kWireTipShift) & 0xFF);
