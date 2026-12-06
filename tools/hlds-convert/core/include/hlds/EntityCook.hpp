@@ -164,6 +164,15 @@ namespace hlds
                          const std::string &landmark, std::vector<ModelNeed> &needs,
                          std::uint8_t *families = nullptr);
 
+    /// Whether the player can come back from `neighbour` to the map called
+    /// `map` by the landmark `landmark`: the neighbour has a changelevel to
+    /// it, with that landmark, that can fire -- one the player walks into,
+    /// or one with a name something can fire it by. (A use-only one with no
+    /// name never fires: of1a1's back to of0a0.) Only then may anyone walk
+    /// in from there (addVisitorNeeds). `map` empty: back to any map, by
+    /// that landmark (the tests' games do not know their own map's name).
+    bool wayBackFrom(const std::vector<Entity> &neighbour, const std::string &map, const std::string &landmark);
+
     /// Add to `needs` what a multiplayer map needs besides: the model the
     /// other players are seen as (kPlayerModelName), with what a body does
     /// whole. Nothing, for any other map.

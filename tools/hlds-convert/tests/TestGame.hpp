@@ -201,7 +201,8 @@ namespace hldstest
             for (char &c : map)
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             if (other.load(std::string(dir) + "/maps/" + map + ".bsp", error) &&
-                parseEntities(other.entities, otherEntities, error))
+                parseEntities(other.entities, otherEntities, error) &&
+                wayBackFrom(otherEntities, std::string(), std::string(entity.value("landmark"))))
                 addVisitorNeeds(entities, otherEntities, std::string(entity.value("landmark")), needs);
         }
         // (The casings out of the monsters' guns; the player's weapons are

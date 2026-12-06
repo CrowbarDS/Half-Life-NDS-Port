@@ -578,7 +578,9 @@ namespace hlds
             BspFile other;
             std::vector<Entity> otherEntities;
             std::string ignored;
-            if (other.load(next, ignored) && parseEntities(other.entities, otherEntities, ignored))
+            // (Only if the player can come back from there.)
+            if (other.load(next, ignored) && parseEntities(other.entities, otherEntities, ignored) &&
+                wayBackFrom(otherEntities, result.name, std::string(entity.value("landmark"))))
                 addVisitorNeeds(entities, otherEntities, std::string(entity.value("landmark")), needs,
                                 &visitorFamilies);
         }

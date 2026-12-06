@@ -1406,6 +1406,32 @@ void testVisitorClips()
           "... a tripmine by it, as it lies on its wall, and not to walk");
 }
 
+/// Who may come in from next door comes only if the player can come back
+/// from there: by a changelevel to this map and landmark they walk into, or
+/// one with a name to be fired by. A use-only one with no name never fires
+/// (Opposing Force's of1a1, back to the Osprey).
+void testWayBack()
+{
+    auto back = [](const char *text, const char *map, const char *landmark)
+    {
+        std::vector<Entity> next;
+        std::string error;
+        return parseEntities(text, next, error) && wayBackFrom(next, map, landmark);
+    };
+    const char *touched = "{\n\"classname\" \"trigger_changelevel\"\n\"map\" \"Here\"\n\"landmark\" \"door\"\n}\n";
+    const char *named = "{\n\"classname\" \"trigger_changelevel\"\n\"map\" \"here\"\n\"landmark\" \"door\"\n"
+                        "\"spawnflags\" \"2\"\n\"targetname\" \"go_back\"\n}\n";
+    const char *dead = "{\n\"classname\" \"trigger_changelevel\"\n\"map\" \"here\"\n\"landmark\" \"door\"\n"
+                       "\"spawnflags\" \"2\"\n}\n";
+    check(back(touched, "here", "door"), "a changelevel back the player walks into is a way back");
+    check(back(named, "here", "door"), "... and one with a name, fired by something");
+    check(!back(dead, "here", "door"), "... but not a use-only one with no name");
+    check(!back(touched, "here", "hall"), "... nor one by another landmark");
+    check(!back(touched, "elsewhere", "door"), "... nor one to another map");
+    check(back(touched, "", "door"), "... any map, when this one's name is not known");
+    check(!back("{\n\"classname\" \"worldspawn\"\n}\n", "here", "door"), "... and a map with none has no way back");
+}
+
 /// What a breakable comes apart into, cooked: its material's model of
 /// pieces (the game's), or its own ("gibmodel"); none for the glass that
 /// never breaks, for no material, or for a box that only moves.
@@ -1571,6 +1597,7 @@ void testBreakGibs(const char *dir)
 int main()
 {
     testVisitorClips();
+    testWayBack();
     testBreakGibNeeds();
     testCasingRoom();
     testDebrisLeavesMonstersAlone();

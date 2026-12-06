@@ -1706,6 +1706,21 @@ namespace hlds
         return needs;
     }
 
+    bool wayBackFrom(const std::vector<Entity> &neighbour, const std::string &map, const std::string &landmark)
+    {
+        for (const Entity &entity : neighbour)
+        {
+            if (entity.className() != "trigger_changelevel" || (!map.empty() && lowered(entity.value("map")) != lowered(map)) ||
+                lowered(entity.value("landmark")) != lowered(landmark))
+                continue;
+            // (Spawnflag 2: fired only by something else.)
+            const bool useOnly = (static_cast<int>(numberKey(entity, "spawnflags")) & 2) != 0;
+            if (!useOnly || !entity.value("targetname").empty())
+                return true;
+        }
+        return false;
+    }
+
     void addVisitorNeeds(const std::vector<Entity> &entities, const std::vector<Entity> &neighbour,
                          const std::string &landmark, std::vector<ModelNeed> &needs, std::uint8_t *families)
     {
