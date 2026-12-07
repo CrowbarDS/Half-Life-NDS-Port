@@ -497,6 +497,16 @@ namespace
         const double side[3] = {-1, 0, 0};
         moverTravel(side, size, 0, move);
         check(move[0] == -62 && move[2] == 0, "sideways it slides its width less 2");
+        // ... of its size as the engine has it: the map's bounds spread a
+        // unit each way. (c1a1c's elevator door, built 64 wide with lip 6,
+        // slides 58 in the game.)
+        BspModel built{};
+        built.mins[0] = -1576;
+        built.maxs[0] = -1512;
+        check(engineSize(built, 0) == 66, "a brush built 64 wide is 66 to the engine");
+        const double door[3] = {engineSize(built, 0), 0, 0};
+        moverTravel(side, door, 6, move);
+        check(move[0] == -58, "c1a1c's elevator door slides 58");
     }
 
     void testCookedRecords()
@@ -540,8 +550,8 @@ namespace
         check(door.kind == static_cast<std::uint8_t>(LogicKind::Door) &&
                   door.speed == fxFromInt(100) && door.waitMs == 2000 && door.damage == 5,
               "the door's numbers");
-        check(door.move[0] == 0 && door.move[1] == 0 && door.move[2] == fxFromInt(64 - 2 - 4),
-              "its travel: up by its height less 2 and its lip");
+        check(door.move[0] == 0 && door.move[1] == 0 && door.move[2] == fxFromInt(64 - 4),
+              "its travel: up by its height less its lip");
         check((door.flags & kLogicToggle) && !(door.flags & kLogicTouch) &&
                   !(door.flags & kLogicStartOpen),
               "flag 32 makes it a toggle; having a name means walking into it does nothing");
@@ -554,9 +564,9 @@ namespace
                   plain.move[2] == 0,
               "a don't-move button: default wait 1 s, speed 40, no travel");
         const LogicRecord &moving = v.logic[g.recordOfModel(3)];
-        // 8 deep along Y: 8 - 2 - the default lip of 4.
-        check(moving.move[1] == fxFromInt(2) && moving.move[0] == 0 && moving.master != 0,
-              "a moving button travels its depth less 2 and the default lip of 4");
+        // 8 deep along Y: 8 less the default lip of 4.
+        check(moving.move[1] == fxFromInt(4) && moving.move[0] == 0 && moving.master != 0,
+              "a moving button travels its depth less the default lip of 4");
         check(moving.target == door.name, "a target is the id of the name it names");
 
         // A trigger has no brush record -- it is neither seen nor solid -- so
@@ -653,18 +663,18 @@ namespace
         check(g.states[door].move == MoveState::GoingUp, "after it, the door starts");
         check(lamp.active, "the door's own target has not fired yet");
 
-        // 62 units at 100 a second: 0.62 s.
+        // 64 units at 100 a second: 0.64 s.
         g.tick(33, 10);
         check(g.states[door].move == MoveState::GoingUp && slab.pos[2] > fxFromInt(20) &&
                   slab.pos[2] < fxFromInt(50),
               "half way up after a third of a second");
         g.tick(33, 12);
-        check(g.states[door].move == MoveState::AtTop && slab.pos[2] == fxFromInt(62),
+        check(g.states[door].move == MoveState::AtTop && slab.pos[2] == fxFromInt(64),
               "it stops exactly at the top of its travel");
         check(!lamp.active, "reaching the top fires its target (the relay switches the lamp)");
         const std::size_t doorBrush = g.view.logic[door].brush;
-        check(g.movers[doorBrush].origin[2] == fxFromInt(62) &&
-                  g.movers[doorBrush].mins[2] == fxFromInt(62),
+        check(g.movers[doorBrush].origin[2] == fxFromInt(64) &&
+                  g.movers[doorBrush].mins[2] == fxFromInt(64),
               "and the collision has moved with it");
 
         // Using the button again while it is in does nothing.
@@ -1083,7 +1093,7 @@ namespace
             // 3: a platform the player can stand on, that rises: a door that
             //    goes up and stays.
             brush("func_door", "\"targetname\" \"lift\"\n\"angle\" \"-1\"\n\"speed\" \"50\"\n\"wait\" \"-1\"\n"
-                               "\"lip\" \"-40\"\n",
+                               "\"lip\" \"-38\"\n",
                   -30, 80, 0, 30, 112, 8),
         };
         Game g;
@@ -1163,7 +1173,8 @@ namespace
         check(g.states[lift].move == MoveState::GoingUp, "the lift starts when its name is fired");
         check(toUnits(g.player.origin[2]) > standing + 20, "and the player rises with it");
         g.frame(cmd, 60);
-        // Travel: 8 high, less 2, less a lip of -40: 46 units.
+        // Travel: 8 high, less a lip of -38: 46 units (the player's head
+        // stops 2 short of the ceiling at 128).
         check(g.states[lift].move == MoveState::AtTop &&
                   g.brushOfModel(3).pos[2] == fxFromInt(46),
               "it stops at the top of its travel and, with wait -1, stays");
@@ -1276,7 +1287,7 @@ namespace
         // A door that starts open sits at the top of its travel and "opens"
         // towards where it was built.
         const int open = g.recordOfModel(10);
-        check(g.brushOfModel(10).pos[2] == fxFromInt(30), "a start-open door begins raised");
+        check(g.brushOfModel(10).pos[2] == fxFromInt(32), "a start-open door begins raised");
         logicFire(g.logic, g.player, g.view.logic[open].name, -1, kUseToggle, 0);
         g.tick(33, 14);
         check(g.brushOfModel(10).pos[2] == 0 && g.states[open].move == MoveState::AtTop,

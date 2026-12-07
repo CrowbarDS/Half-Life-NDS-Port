@@ -227,6 +227,9 @@ namespace hlds
     /// How far a door or button travels: the engine's formula, from the
     /// direction it moves in, the size of its brush and its "lip".
     void moverTravel(const double *direction, const double *size, double lip, double *out);
+    /// A brush model's size along `axis` as the game has it (its entity's
+    /// pev->size): the map's bounds, spread a unit each way by the engine.
+    double engineSize(const BspModel &model, int axis);
 
     /// An entity's angles (pitch, yaw, roll; degrees) as the engine reads
     /// them: "angle" N is (0, N, 0), and of it and "angles" the one written

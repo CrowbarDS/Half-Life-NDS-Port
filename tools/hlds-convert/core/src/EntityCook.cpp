@@ -2182,6 +2182,14 @@ namespace hlds
         }
     }
 
+    double engineSize(const BspModel &model, int axis)
+    {
+        // (The engine's loader spreads every brush model's bounds by a unit
+        // each way, and what a mover works out its travel from is that
+        // size: a door of 64 goes 64 less its lip, not 62.)
+        return double(model.maxs[axis]) - model.mins[axis] + 2;
+    }
+
     void moverTravel(const double *direction, const double *size, double lip, double *out)
     {
         // The whole brush slides clear of where it stood, less two units and
@@ -2670,9 +2678,7 @@ namespace hlds
                 if (model == nullptr)
                     return;
                 double direction[3], move[3];
-                const double size[3] = {double(model->maxs[0]) - model->mins[0],
-                                        double(model->maxs[1]) - model->mins[1],
-                                        double(model->maxs[2]) - model->mins[2]};
+                const double size[3] = {engineSize(*model, 0), engineSize(*model, 1), engineSize(*model, 2)};
                 moverDirection(entity, direction);
                 moverTravel(direction, size, lip, move);
                 for (int a = 0; a < 3; ++a)
@@ -3044,7 +3050,7 @@ namespace hlds
                 record.kind = static_cast<std::uint8_t>(LogicKind::PlatRot);
                 double height = numberKey(entity, "height");
                 if (height == 0)
-                    height = double(model->maxs[2]) - model->mins[2] - 8;
+                    height = engineSize(*model, 2) - 8;
                 record.move[2] = fxFromDouble(-height);
                 double speed = numberKey(entity, "speed");
                 record.speed = fxFromDouble(speed > 0 ? speed : 150);
@@ -3223,7 +3229,7 @@ namespace hlds
                 const bool turnsOnly = (spawnflags & 16) != 0;
                 double height = numberKey(entity, "height");
                 if (height == 0 && model != nullptr)
-                    height = double(model->maxs[2]) - model->mins[2] - 8;
+                    height = engineSize(*model, 2) - 8;
                 if (turnsOnly)
                     height = 0;
                 record.move[2] = -fxFromDouble(height);
