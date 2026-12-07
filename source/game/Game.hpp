@@ -186,6 +186,9 @@ namespace hlrt
         /// if it does not fit the map as it is cooked -- or ran out part of
         /// the way, and the map is to be begun again.
         bool layStored(hldata::detail::StreamIn &in, const std::int16_t *sentAway, std::uint8_t landed);
+        /// Whether the last layStored laid the monsters' minds as well (not:
+        /// a block of another build's, and they think afresh).
+        bool storedMinds = false;
         /// Which actors went along with the player at the last makeArrival
         /// (-1: none), and which of an Arrival's visitors the last
         /// applyArrival placed (bit by bit).

@@ -1124,7 +1124,9 @@ namespace
             if (std::FILE *log = std::fopen(global.dataPath("perf.txt").c_str(), "a"))
             {
                 std::fprintf(log, "kept: %s %s; %s %s (%d kept)\n", left.c_str(), stored ? "stored" : "not stored",
-                             name.c_str(), laid > 0 ? "laid back" : (laid < 0 ? "spoilt" : "fresh"),
+                             name.c_str(),
+                             laid > 0 ? (hlrt::game.storedMinds ? "laid back" : "laid back, minds afresh")
+                                      : (laid < 0 ? "spoilt" : "fresh"),
                              static_cast<int>(hlrt::SaveGame::runIndex().count));
                 std::fclose(log);
             }

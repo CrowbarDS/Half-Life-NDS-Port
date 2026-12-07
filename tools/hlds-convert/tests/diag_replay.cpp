@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "HlCommands.hpp"
+#include "HlMapStore.hpp"
 #include "HlThink.hpp"
 #include "HlFrameClock.hpp"
 #include "HlLamp.hpp"
@@ -664,13 +665,20 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "diag_replay: cannot write %s\n", argv[3]);
         return 1;
     }
-    const std::vector<std::string> names = brushNames(g);
+    // (What is the map's own, found again when a level change brings
+    // another.)
+    std::vector<std::string> names;
     std::vector<int> boxes;
-    for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
-    {
-        if (g.view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Pushable) && g.view.logic[i].brush != kNoBrush)
-            boxes.push_back(static_cast<int>(i));
-    }
+    auto findBoxes = [&] {
+        names = brushNames(g);
+        boxes.clear();
+        for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+        {
+            if (g.view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Pushable) && g.view.logic[i].brush != kNoBrush)
+                boxes.push_back(static_cast<int>(i));
+        }
+    };
+    findBoxes();
     std::fprintf(out, "#diag port 1\n");
     std::fprintf(out, "#cols cmd frame seq t sframe msec fwd side up pitch yaw buttons impulse seed\n");
     std::fprintf(out, "#cols pl frame seq t ox oy oz vx vy vz pitch yaw punchp punchy og duck ground water mt lad lamp bat\n");
@@ -695,6 +703,7 @@ int main(int argc, char **argv)
     std::fprintf(out, "#cols fire frame seq t name by\n");
     std::fprintf(out, "#cols rnd frame seq t id kind lo hi value\n");
     std::fprintf(out, "#cols cam frame seq t name ox oy oz ax ay az wx wy\n");
+    std::fprintf(out, "#cols level frame seq t map\n");
     // The monsters: each matched to the game's of its class that started
     // nearest (ids in the port's rows are its own actors') -- those there
     // at the start, and those that come later (a monstermaker's, in a place
@@ -745,8 +754,9 @@ int main(int argc, char **argv)
     // The lines the map's people say, by the game's names: each cooked line
     // known by its words (the game's sentences.txt), as the game's log has
     // them ("say" rows: who, and which line).
-    std::vector<std::string> lineName(g.view.sentenceCount, "?");
-    {
+    std::vector<std::string> lineName;
+    auto nameLines = [&] {
+        lineName.assign(g.view.sentenceCount, "?");
         auto plain = [](std::string word) {
             for (char &ch : word)
                 ch = ch == '/' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -775,7 +785,8 @@ int main(int argc, char **argv)
             if (found != byWords.end())
                 lineName[i] = found->second;
         }
-    }
+    };
+    nameLines();
     std::size_t saidSoFar = 0;
     diag::random = [](int actor, diag::RandomKind kind, int low, int high, int drawn) {
         if (now.frame < 1)
@@ -874,8 +885,9 @@ int main(int argc, char **argv)
     now.game = &g;
     now.names = &names;
     // (Every word the map's text quotes, by the name id it hashes to.)
-    std::vector<std::string> fired(g.view.nameCount);
-    {
+    std::vector<std::string> fired;
+    auto nameFired = [&] {
+        fired.assign(g.view.nameCount, std::string());
         const std::string &text = g.bsp.entities;
         for (std::size_t at = text.find('"'); at != std::string::npos;)
         {
@@ -888,8 +900,118 @@ int main(int argc, char **argv)
                 fired[id] = word;
             at = text.find('"', end + 1);
         }
-    }
+    };
+    nameFired();
     now.fired = &fired;
+    // A level change (to a scenario's "# then" maps, which diag.sh copies
+    // beside the first; DIAG_MAP names the first), as
+    // the console makes it (source/main.cpp): what goes along packed, the
+    // map left kept as it was (in memory here: HlMapStore.hpp's form), the
+    // next one's copy begun, laid back over if it was kept, and arrived in.
+    // The Game is made again in its own place: everything here that holds
+    // it holds the new map.
+    const std::string firstMap = std::getenv("DIAG_MAP") != nullptr ? std::getenv("DIAG_MAP") : "";
+    std::string mapNow = firstMap;
+    struct Kept
+    {
+        std::vector<std::uint8_t> bytes;
+        std::uint32_t level = 0;
+        std::int16_t sentAway[kMaxVisitors];
+        std::uint8_t landed = 0;
+    };
+    std::map<std::string, Kept> kept;
+    auto changeLevel = [&](int frame, double t) -> bool {
+        const int record = g.logic.pendingChange;
+        g.logic.pendingChange = -1;
+        const std::string next = g.view.strings + g.view.logic[record].extra[0];
+        std::filesystem::path file(argv[1]);
+        if (next != firstMap)
+            file.replace_filename(file.stem().string() + "." + next + ".bsp");
+        if (!std::filesystem::exists(file))
+        {
+            // (A scenario that does not go on there: the way is not taken.)
+            std::fprintf(stderr, "diag_replay: frame %d: no %s for the way to %s (a scenario's \"# then\"): not taken\n",
+                         frame, file.string().c_str(), next.c_str());
+            return true;
+        }
+        Kept left;
+        const Arrival arrival = makeArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.player, record,
+                                            g.view.modelRefs, left.sentAway);
+        {
+            left.level = g.view.header->crc32;
+            g.logic.saveRequested = false;
+            g.logic.reloadMs = -1;
+            left.bytes = takeMapState(g.logic, g.player, left.level);
+            aiAppendState(left.bytes, g.actors);
+        }
+        const std::string from = mapNow;
+        kept[from] = left;
+        g.~Game();
+        new (&g) Game();
+        std::string error;
+        if (!g.bsp.load(file.string(), error))
+        {
+            std::fprintf(stderr, "diag_replay: %s: %s\n", file.string().c_str(), error.c_str());
+            return false;
+        }
+        {
+            std::filesystem::path nod(file);
+            nod.replace_extension(".nod");
+            std::vector<std::uint8_t> bytes;
+            if (std::filesystem::exists(nod) && hlds::readFile(nod, bytes, error))
+                hlds::parseNodGraph(bytes, g.nodGraph, error);
+        }
+        finish(g, &globals, std::getenv("HLDS_VALVE_DIR"));
+        if (!g.ok)
+            return false;
+        g.player.arsenal = &arsenal;
+        g.player.cheats = &cheats;
+        g.logic.noAutoaim.value = true;
+        // Come back to: as it was left.
+        const auto back = kept.find(next);
+        bool laid = false;
+        if (back != kept.end() && back->second.level == g.view.header->crc32)
+        {
+            hldata::detail::StreamIn in = hldata::detail::memoryIn(back->second.bytes.data(), back->second.bytes.size());
+            PlayerState was = g.player;
+            laid = layMapStateStream(in, g.logic, was, g.view.header->crc32);
+            const bool minds = laid && aiLayStream(in, g.actors);
+            if (laid)
+                runSendAway(g.actors, back->second.sentAway, back->second.landed);
+            std::printf("diag_replay: frame %d: %s laid back as it was left%s\n", frame, next.c_str(),
+                        minds ? "" : " (its monsters think afresh)");
+            kept.erase(back);
+        }
+        std::uint8_t placed = 0;
+        applyArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.view.nameHashes, g.view.nameCount, g.player,
+                     arrival, g.view.modelRefs, &placed);
+        arrivalDriving(g.logic, arrival);
+        kept[from].landed = placed;
+        mapNow = next;
+        // What is the map's own, again.
+        findBoxes();
+        nameLines();
+        nameFired();
+        saidSoFar = 0;
+        started.assign(static_cast<std::size_t>(g.actors.count), 0);
+        // (The game's monsters were matched in the map the run began in.)
+        mons.byActor.clear();
+        for (GameMonster &m : mons.game)
+            m.actor = -1;
+        thinkSlots.assign(static_cast<std::size_t>(g.actors.count), ThinkSlot());
+        if (deferred)
+        {
+            thinkQueue = ThinkQueue();
+            thinkQueue.slots = thinkSlots.data();
+            thinkQueue.count = g.actors.count;
+            thinkQueue.deferred = true;
+            thinkQueue.answersAtOnce = std::strcmp(deferredMode, "dsi") == 0;
+            g.actors.think = &thinkQueue;
+        }
+        std::fprintf(out, "level,%d,%d,%.4f,%s\n", frame, frame, t, next.c_str());
+        std::printf("diag_replay: frame %d: %s -> %s%s\n", frame, from.c_str(), next.c_str(), laid ? " (kept)" : "");
+        return true;
+    };
     // A round: what the gun says as it fires, written once the port's own
     // code has said where it stopped (a monster, a brush, the world).
     diag::shot = [](const diag::Shot &shot) {
@@ -1055,6 +1177,11 @@ int main(int argc, char **argv)
         now.frame = f;
         now.t = t;
         now.seed = f >= 1 && f < static_cast<int>(gameSeed.size()) ? gameSeed[f] : 0;
+        if (f == 1)
+            std::fprintf(out, "level,1,1,%.4f,%s\n", t, mapNow.empty() ? "-" : mapNow.c_str());
+        // The way out taken in the frame before: this frame is the next map's.
+        if (f >= 1 && g.logic.pendingChange >= 0 && !changeLevel(f, t))
+            return 1;
         // DIAG_LINKS=<frame>: the node links that have a brush in them, as
         // the port has them then (after a few of the logic's link looks):
         // the two nodes, the brush's entity, and how shut the link is.

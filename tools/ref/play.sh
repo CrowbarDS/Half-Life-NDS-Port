@@ -46,6 +46,12 @@ read -r REF_W REF_H <<< "${REF_SIZE:-640 480}"
 # found there before the game's own.
 # shellcheck disable=SC2086
 REF_STANDARD=1 python3 "$ROOT/tools/ref/place.py" "$MAPS/$MAP.bsp" "$REF/maps/$MAP.bsp" $AT || exit 1
+# REF_NEXT="<map> ...": the maps a level change goes on to, copied the same
+# way (their start is not used: the player comes in by the landmark).
+for next in ${REF_NEXT:-}; do
+    # shellcheck disable=SC2086
+    REF_STANDARD=1 python3 "$ROOT/tools/ref/place.py" "$MAPS/$next.bsp" "$REF/maps/$next.bsp" $AT || exit 1
+done
 
 # The keys, in the side folder's own config (which the game reads whenever
 # it likes, and writes back when it stops: it is ours, not the player's).
@@ -129,9 +135,12 @@ finish() {
     kill "$XVFB" 2>/dev/null
     # (A diagnostic run's console is kept, to see what the DLLs said.)
     [ -n "${REF_DIAG:-}" ] && mkdir -p "$ROOT/build/ref" && cp "$LOG" "$ROOT/build/ref/diag_console.log" 2>/dev/null
-    rm -f "$REF/maps/$MAP.bsp" "$LOG"
-    # (A map the side folder had of its own goes back as it was.)
-    [ "$MAPS" = "$REF/maps_installed" ] && cp "$MAPS/$MAP.bsp" "$REF/maps/$MAP.bsp"
+    for one in "$MAP" ${REF_NEXT:-}; do
+        rm -f "$REF/maps/$one.bsp"
+        # (A map the side folder had of its own goes back as it was.)
+        [ "$MAPS" = "$REF/maps_installed" ] && cp "$MAPS/$one.bsp" "$REF/maps/$one.bsp"
+    done
+    rm -f "$LOG"
 }
 trap finish EXIT
 trap 'exit 1' INT TERM

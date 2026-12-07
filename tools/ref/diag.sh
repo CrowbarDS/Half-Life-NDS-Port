@@ -27,6 +27,9 @@
 #                          monster somewhere, set off by a "cmd diag_fire"
 #   # set *N <key> <value> a key of the brush entity *N changed (one line
 #                          each; place.py's REF_SET)
+#   # then <map>           a map a level change goes on to (one line each):
+#                          copied as the first is, its landmarks and ways
+#                          between maps kept, for both sides
 # and its lines are the inputs, one span of frames each (cl_dll/diag_input.cpp
 # in the SDK fork says how they read).
 #
@@ -48,6 +51,7 @@ head_of() { sed -n "s/^# *$1 \+//p" "$SCEN" | head -1; }
 MAP="$(head_of map)"
 AT="$(head_of start)"
 KEEP="$(head_of keep)"
+NEXT="$(sed -n 's/^# *then \+//p' "$SCEN" | paste -sd' ')"
 GAME="$(head_of game)"
 GAME="${GAME:-valve}"
 grep -q '^# *unarmed' "$SCEN" && export REF_UNARMED=1 DIAG_UNARMED=1
@@ -68,7 +72,9 @@ port() {
     export HLDS_VALVE_DIR="${HLDS_VALVE_DIR:-$HL/$GAME}" DIAG_GAME="$GAME"
     [ -x "$replay" ] || { echo "no $replay: build the converter (cmake --build build/convert --target diag_replay)" >&2; exit 1; }
     # (Each frame as long as the game's command was: its log.)
-    "$replay" "$OUT/$NAME.bsp" "$SCEN" "$OUT/${NAME}_ds.csv" 120 "$OUT/${NAME}_pc.csv" || exit 1
+    # (The maps a level change goes on to: beside the first, by their names;
+    # the first known by its own.)
+    DIAG_MAP="$MAP" "$replay" "$OUT/$NAME.bsp" "$SCEN" "$OUT/${NAME}_ds.csv" 120 "$OUT/${NAME}_pc.csv" || exit 1
     python3 -I "$ROOT/tools/ref/diagcmp.py" "$NAME"
 }
 if [ -n "${DIAG_PORT_ONLY:-}" ]; then
@@ -83,6 +89,9 @@ CLOG="$REFDIR/diag/${NAME}_cl.csv"
 rm -f "$LOG" "$CLOG" "$OUT/${NAME}_pc.csv" "$OUT/${NAME}_cl.csv"
 
 export REF_DIAG=1 REF_BARE=1 REF_KEEP="${KEEP:-func_.*}"
+# (A run that changes level keeps what a level change needs, in every map.)
+[ -n "$NEXT" ] && REF_KEEP="$REF_KEEP|info_landmark|trigger_changelevel|trigger_transition"
+export REF_NEXT="$NEXT"
 REF_NAME="$(sed -n 's/^# *name \+//p' "$SCEN" | paste -sd';')"
 REF_ADD="$(sed -n 's/^# *add \+//p' "$SCEN")"
 REF_SET="$(sed -n 's/^# *set \+//p' "$SCEN" | paste -sd';')"
@@ -91,6 +100,10 @@ export REF_NAME REF_ADD REF_SET
 # the Unified SDK's upgraded copy, which differs only in a few entities).
 # shellcheck disable=SC2086
 python3 "$ROOT/tools/ref/place.py" "$HL/$GAME/maps/$MAP.bsp" "$OUT/$NAME.bsp" $AT || exit 1
+for next in $NEXT; do
+    # shellcheck disable=SC2086
+    python3 "$ROOT/tools/ref/place.py" "$HL/$GAME/maps/$next.bsp" "$OUT/$NAME.$next.bsp" $AT || exit 1
+done
 # One command sent for each frame (the game's default sends 30 a second,
 # two frames' commands at a time); every frame the same step of time,
 # DIAG_STEP seconds (1/60 by default), however slowly the game really runs
@@ -114,5 +127,9 @@ cp "$LOG" "$OUT/${NAME}_pc.csv"
 # newer than its graph), for the port's monsters to find their ways by.
 rm -f "$OUT/$NAME.nod"
 [ -f "$REFDIR/maps/graphs/$MAP.nod" ] && cp "$REFDIR/maps/graphs/$MAP.nod" "$OUT/$NAME.nod"
+for next in $NEXT; do
+    rm -f "$OUT/$NAME.$next.nod"
+    [ -f "$REFDIR/maps/graphs/$next.nod" ] && cp "$REFDIR/maps/graphs/$next.nod" "$OUT/$NAME.$next.nod"
+done
 echo "$OUT/${NAME}_pc.csv: $(grep -c '^pl,' "$OUT/${NAME}_pc.csv") commands"
 port

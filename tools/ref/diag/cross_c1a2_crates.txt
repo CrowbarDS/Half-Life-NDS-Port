@@ -1,0 +1,27 @@
+# Across c1a2's way into c1a2d and back: the hall's crates are the same
+# crates in both maps (their global names, c1a2_hall_box1..9).
+# c1a2_hall_box6 (c1a2 *209, c1a2d *21) is pushed east in c1a2; the player
+# backs off to the west wall and goes south-east, sliding along the wall
+# into the doorway (x 1280..1360 for the player) and through it into c1a2d,
+# where the crate must stand where it was pushed; there c1a2_hall_box8 (the
+# pushable that breaks, south-west) is broken with the crowbar; and
+# walking back north and round the crates into c1a2d's way back, c1a2 has
+# the crate moved and the box broken. The glob rows (diagcmp) hold the two
+# sides together.
+# map c1a2
+# start 1300 -1458 -540 0
+# then c1a2d
+60 0 0 0 0            # stand
+30 400 0 0 0          # push box6 east
+20 0 0 0 0
+40 -400 0 0 0         # back off west, to the wall
+20 0 0 0 0
+16 400 0 300 0        # south-east: along the wall, into the doorway, into c1a2d
+20 0 0 270 0
+10 0 0 240 0          # turn to box8 (south-west: the player is at x 1329)
+240 0 0 240 0 a       # break it with the crowbar
+20 0 0 270 0
+60 400 0 90 0         # north, through the doorway, past the crates
+20 0 0 90 0
+50 400 0 0 0          # east above them, into the way back to c1a2
+60 0 0 0 0

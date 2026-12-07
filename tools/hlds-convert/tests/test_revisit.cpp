@@ -347,6 +347,185 @@ namespace
         runClear(card, run, 77);
         check(run.count == 0 && run.runId == 77 && card.files.count("run/m13.mst") == 0, "a new run keeps nothing");
     }
+    /// c1a2 left for c1a2d and come back to, the order the console takes:
+    /// what goes along made, the map kept, the next begun and arrived in,
+    /// played, left by its way back, and c1a2 laid back. A monster that was
+    /// after the player still is, the crate moved is where it was left, the
+    /// box broken is broken -- and the minds were laid, not thought afresh.
+    void testFightAndCratesComeBack(const char *valve)
+    {
+        auto game = map(valve, "c1a2");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        auto changeTo = [](Game &on, const char *landmark)
+        {
+            for (int i = 0; i < on.logic.recordCount; ++i)
+            {
+                const LogicRecord &r = on.logic.records[i];
+                if (r.kind == static_cast<std::uint8_t>(LogicKind::ChangeLevel) && r.extra[1] == nameHash(landmark))
+                    return i;
+            }
+            return -1;
+        };
+        const int out = changeTo(g, "c1a2toc1a2d");
+        check(out >= 0, "c1a2 has its way to c1a2d");
+        if (out < 0)
+            return;
+
+        // What goes along, as the player stands at the landmark: the monster
+        // to watch must be one who stays.
+        std::int16_t went[kMaxVisitors];
+        auto leave = [&](Game &from, int change)
+        {
+            const Landmark *at = findLandmark(from.view.landmarks, from.view.landmarkCount,
+                                              from.logic.records[change].extra[1]);
+            for (int k = 0; k < 3; ++k)
+                from.player.origin[k] = at->origin[k];
+            return makeArrival(from.logic, from.view.landmarks, from.view.landmarkCount, from.player, change,
+                               from.view.modelRefs, went);
+        };
+        leave(g, out);
+        auto goes = [&](int actor)
+        {
+            for (std::int16_t w : went)
+                if (w == actor)
+                    return true;
+            return false;
+        };
+        // A monster who stays behind, shown the player (from the nearest path
+        // node it can see, not too near) until it is after them.
+        auto provoke = [&](int i)
+        {
+            const ActorState &z = g.actors.states[i];
+            const fx eye[3] = {z.pos[0], z.pos[1], z.pos[2] + fxFromInt(48)};
+            fx stand[3] = {0, 0, 0};
+            std::int64_t best = -1;
+            for (int k = 0; k < g.actors.nodeCount; ++k)
+            {
+                const PathNode &node = g.actors.nodes[k];
+                const fx at[3] = {node.pos[0], node.pos[1], node.pos[2] + fxFromInt(36)};
+                std::int64_t d = 0;
+                for (int a = 0; a < 3; ++a)
+                    d += static_cast<std::int64_t>(fxToInt(at[a] - eye[a])) * fxToInt(at[a] - eye[a]);
+                if (d < 64 * 64 || (best >= 0 && d >= best) || !lineClear(*g.logic.world, eye, at))
+                    continue;
+                best = d;
+                for (int a = 0; a < 3; ++a)
+                    stand[a] = at[a];
+            }
+            for (int n = 0; best >= 0 && n < 300; ++n)
+            {
+                for (int a = 0; a < 3; ++a)
+                    g.player.origin[a] = stand[a];
+                g.player.health = 100;
+                g.frame();
+                if (aiOf(g.actors, i)->enemy == kAiPlayer)
+                    return true;
+            }
+            return false;
+        };
+        int monster = -1;
+        for (int i = 0; i < g.actors.count && monster < 0; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            if (a.active && a.script < 0 && fights(a.kind) && canBeHurt(a.kind) && !goes(i) &&
+                aiOf(g.actors, i) != nullptr && provoke(i))
+                monster = i;
+        }
+        check(monster >= 0, "c1a2 has a monster who stays behind, and the player provokes it");
+        if (monster < 0)
+            return;
+
+        // A crate moved, a box broken.
+        int crate = -1, box = -1;
+        for (int i = 0; i < g.logic.recordCount; ++i)
+        {
+            const LogicRecord &r = g.logic.records[i];
+            if (r.brush == kNoBrush)
+                continue;
+            if (crate < 0 && r.kind == static_cast<std::uint8_t>(LogicKind::Pushable))
+                crate = i;
+            if (box < 0 && r.kind == static_cast<std::uint8_t>(LogicKind::Breakable) && r.name == 0 &&
+                !(r.flags & kLogicTriggerOnly))
+                box = i;
+        }
+        check(crate >= 0 && box >= 0, "c1a2 has a crate and a box");
+        if (crate < 0 || box < 0)
+            return;
+        fx crateAt[3];
+        for (int k = 0; k < 3; ++k)
+            crateAt[k] = g.brushStates[g.logic.records[crate].brush].pos[k];
+        crateAt[0] += fxFromInt(40);
+        logicPlaceBrush(g.logic, crate, crateAt);
+        logicStrike(g.logic, g.player, box, 10000, kDmgGeneric, true);
+        g.frame();
+        check(g.logic.states[box].dead, "... the box broken");
+        for (int k = 0; k < 3; ++k)
+            crateAt[k] = g.brushStates[g.logic.records[crate].brush].pos[k];
+
+        // Left: the arrival made where the player stands, the map kept.
+        const Arrival arrival = leave(g, out);
+        MemoryCard card;
+        RunIndex run;
+        std::uint8_t buffer[kMapStorePiece];
+        g.logic.pendingChange = -1;
+        check(runStore(card, run, "c1a2", g.view.header->crc32, storedBytes(g), went, buffer,
+                       [&](hldata::detail::StreamOut &o)
+                       {
+                           streamMapState(o, g.logic, g.player, g.view.header->crc32);
+                           aiStreamState(o, g.actors);
+                       }),
+              "c1a2 left, it is kept");
+
+        // c1a2d: arrived in, played a while, left by the way back.
+        auto next = map(valve, "c1a2d");
+        if (!next->ok)
+            return;
+        Game &d = *next;
+        std::uint8_t placed = 0;
+        applyArrival(d.logic, d.view.landmarks, d.view.landmarkCount, d.view.nameHashes, d.view.nameCount, d.player,
+                     arrival, d.view.modelRefs, &placed);
+        run.entries[0].landed = placed;
+        for (int n = 0; n < 60; ++n)
+        {
+            d.player.health = 100;
+            d.frame();
+        }
+        const int back = changeTo(d, "c1a2toc1a2d");
+        check(back >= 0, "c1a2d has its way back to c1a2");
+        if (back < 0)
+            return;
+        const Arrival home = leave(d, back);
+
+        // c1a2 again: begun afresh, laid back over, arrived in.
+        auto again = map(valve, "c1a2");
+        Game &h = *again;
+        std::vector<std::uint8_t> scratch;
+        check(runCheck(card, run.entries[0], h.view.header->crc32, scratch), "... c1a2's file is whole");
+        bool minds = false;
+        const bool laid = runLay(card, run.entries[0], scratch, buffer,
+                                 [&](hldata::detail::StreamIn &in)
+                                 {
+                                     PlayerState left = h.player;
+                                     if (!layMapStateStream(in, h.logic, left, h.view.header->crc32))
+                                         return false;
+                                     minds = aiLayStream(in, h.actors);
+                                     runSendAway(h.actors, run.entries[0].sentAway, run.entries[0].landed);
+                                     return true;
+                                 });
+        applyArrival(h.logic, h.view.landmarks, h.view.landmarkCount, h.view.nameHashes, h.view.nameCount, h.player,
+                     home, h.view.modelRefs);
+        check(laid && minds, "come back to c1a2: the map and its monsters' minds are laid back");
+        const AiMonster *mind = aiOf(h.actors, monster);
+        check(mind != nullptr && mind->enemy == kAiPlayer, "... the monster is still after the player");
+        const fx *crateBack = h.brushStates[h.logic.records[crate].brush].pos;
+        check(crateBack[0] == crateAt[0] && crateBack[1] == crateAt[1] && crateBack[2] == crateAt[2],
+              "... the crate is where it was left");
+        check(h.logic.states[box].dead && !h.brushStates[h.logic.records[box].brush].active,
+              "... and the box broken is broken");
+    }
+
 } // namespace
 
 int main()
@@ -360,6 +539,7 @@ int main()
     for (const char *name : {"c1a0", "c1a1", "c2a2d", "c4a1"})
         testStreamIsTheState(valve, name);
     testComeBack(valve);
+    testFightAndCratesComeBack(valve);
     if (g_failures == 0)
         std::printf("test_revisit: ok\n");
     return g_failures == 0 ? 0 : 1;

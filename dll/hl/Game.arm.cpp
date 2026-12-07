@@ -784,9 +784,10 @@ namespace hlrt
         // (The player is the Arrival's, not who left: what the map kept of
         // them goes nowhere.)
         PlayerState left = player.state;
+        storedMinds = false;
         if (!layMapStateStream(in, logic, left, level.view.header->crc32))
             return false;
-        aiLayStream(in, actors);
+        storedMinds = aiLayStream(in, actors);
         // Those who went along, and came into the map after: not here.
         runSendAway(actors, sentAway, landed);
         afterLay();
