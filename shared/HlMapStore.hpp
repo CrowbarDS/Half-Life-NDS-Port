@@ -42,10 +42,14 @@ namespace hldata
 {
     inline constexpr char kMapStoreMagic[4] = {'H', 'L', 'M', 'V'};
     inline constexpr char kMapStoreEnd[4] = {'M', 'V', 'N', 'D'};
-    inline constexpr std::uint16_t kMapStoreVersion = 1;
+    /// 1 -> 2: eight who went along in the heading, not four (a file of 1
+    /// is still read: its heading is MapStoreHeadOld).
+    inline constexpr std::uint16_t kMapStoreVersion = 2;
     inline constexpr std::uint32_t kStoredBytesMost = 640u * 1024u;
     inline constexpr const char *kRunIndexFile = "run/index.dat";
-    inline constexpr char kRunIndexMagic[4] = {'H', 'L', 'R', 'I'};
+    inline constexpr char kRunIndexMagic[4] = {'H', 'L', 'R', '2'};
+    /// ... as it was before (of RunEntryOld): read, and made this.
+    inline constexpr char kRunIndexMagicOld[4] = {'H', 'L', 'R', 'I'};
     /// How much of a file is read or written at once (the caller's buffer).
     inline constexpr std::size_t kMapStorePiece = 4096;
 
@@ -61,7 +65,17 @@ namespace hldata
         std::uint32_t stamp; ///< the run's count when it was left (RunIndex::generation)
         std::int16_t sentAway[kMaxVisitors]; ///< actors who went with the player; -1 none
     };
-    static_assert(sizeof(MapStoreHead) == 32);
+    static_assert(sizeof(MapStoreHead) == 40);
+    /// ... as version 1 had it.
+    struct MapStoreHeadOld
+    {
+        char magic[4];
+        std::uint16_t version;
+        std::uint16_t flags;
+        std::uint32_t map, level, bytes, stamp;
+        std::int16_t sentAway[kOldVisitors];
+    };
+    static_assert(sizeof(MapStoreHeadOld) == 32);
     /// ... and at its end: a CRC of all before it.
     struct MapStoreTail
     {
@@ -71,7 +85,7 @@ namespace hldata
     static_assert(sizeof(MapStoreTail) == 8);
 
     // (RunEntry and RunIndex are HlSave.hpp's: a save's trailer lists them.)
-    static_assert(kRunVisitors == kMaxVisitors);
+    static_assert(kRunVisitors == kMaxVisitors && kRunVisitorsOld == kOldVisitors);
 
     /// Those of `sentAway` who `landed` (bit by bit) taken out of the map
     /// laid back: they are in the map they went to.
@@ -124,14 +138,32 @@ namespace hldata
     {
         index = RunIndex();
         std::vector<std::uint8_t> bytes;
-        if (!card.read(kRunIndexFile, bytes, 4 + sizeof(RunIndex) + 4) || bytes.size() != 4 + sizeof(RunIndex) + 4 ||
-            std::memcmp(bytes.data(), kRunIndexMagic, 4) != 0)
+        // (Of RunEntry, or as it was written before, of RunEntryOld.)
+        constexpr std::size_t kOld = 12 + sizeof(RunEntryOld) * kStoredMapsMost;
+        if (!card.read(kRunIndexFile, bytes, 4 + sizeof(RunIndex) + 4))
             return false;
+        const bool old = bytes.size() == 4 + kOld + 4 && std::memcmp(bytes.data(), kRunIndexMagicOld, 4) == 0;
+        if (!old && (bytes.size() != 4 + sizeof(RunIndex) + 4 || std::memcmp(bytes.data(), kRunIndexMagic, 4) != 0))
+            return false;
+        const std::size_t body = bytes.size() - 8;
         std::uint32_t crc = 0;
-        std::memcpy(&crc, bytes.data() + 4 + sizeof(RunIndex), 4);
-        if (crc != crc32(bytes.data(), 4 + sizeof(RunIndex)))
+        std::memcpy(&crc, bytes.data() + 4 + body, 4);
+        if (crc != crc32(bytes.data(), static_cast<std::uint32_t>(4 + body)))
             return false;
-        std::memcpy(&index, bytes.data() + 4, sizeof(index));
+        if (old)
+        {
+            std::memcpy(&index, bytes.data() + 4, 12);
+            for (int k = 0; k < kStoredMapsMost; ++k)
+            {
+                RunEntryOld entry;
+                std::memcpy(&entry, bytes.data() + 4 + 12 + k * sizeof(entry), sizeof(entry));
+                index.entries[k] = runEntryOf(entry);
+            }
+        }
+        else
+        {
+            std::memcpy(&index, bytes.data() + 4, sizeof(index));
+        }
         if (index.count < 0 || index.count > kStoredMapsMost)
         {
             index = RunIndex();
@@ -265,24 +297,59 @@ namespace hldata
         return runIndexWrite(card, index);
     }
 
+    namespace detail
+    {
+        /// The heading of a kept map's file, of this version or the one
+        /// before, as this build has it; `size`: how long it is in the file.
+        /// False if it is not one.
+        inline bool runHead(SaveCard &card, const char *file, MapStoreHead &head, std::size_t &size,
+                            std::vector<std::uint8_t> &scratch)
+        {
+            MapStoreHeadOld old{};
+            if (!card.readAt(file, 0, sizeof(old), scratch) || scratch.size() != sizeof(old))
+                return false;
+            std::memcpy(&old, scratch.data(), sizeof(old));
+            if (std::memcmp(old.magic, kMapStoreMagic, 4) != 0)
+                return false;
+            if (old.version == 1)
+            {
+                head = MapStoreHead{};
+                std::memcpy(head.magic, old.magic, 4);
+                head.version = old.version;
+                head.flags = old.flags;
+                head.map = old.map;
+                head.level = old.level;
+                head.bytes = old.bytes;
+                head.stamp = old.stamp;
+                for (int v = 0; v < kMaxVisitors; ++v)
+                    head.sentAway[v] = v < kOldVisitors ? old.sentAway[v] : std::int16_t(-1);
+                size = sizeof(old);
+                return true;
+            }
+            if (old.version != kMapStoreVersion || !card.readAt(file, 0, sizeof(head), scratch) ||
+                scratch.size() != sizeof(head))
+                return false;
+            std::memcpy(&head, scratch.data(), sizeof(head));
+            size = sizeof(head);
+            return true;
+        }
+    } // namespace detail
+
     /// Whether map k's file is whole, and of the map cooked as `level`:
     /// read through once, its CRC worked out (into the caller's `scratch`).
     inline bool runCheck(SaveCard &card, const RunEntry &entry, std::uint32_t level, std::vector<std::uint8_t> &scratch)
     {
         char file[48];
         runFileOf(entry.name, file);
-        if (entry.level != level || entry.bytes < sizeof(MapStoreHead) + sizeof(MapStoreTail))
+        if (entry.level != level || entry.bytes < sizeof(MapStoreHeadOld) + sizeof(MapStoreTail))
             return false;
         MapStoreHead head{};
-        if (!card.readAt(file, 0, sizeof(head), scratch) || scratch.size() != sizeof(head))
-            return false;
-        std::memcpy(&head, scratch.data(), sizeof(head));
-        if (std::memcmp(head.magic, kMapStoreMagic, 4) != 0 || head.version != kMapStoreVersion ||
-            head.level != level || head.map != nameHash(entry.name) ||
-            sizeof(head) + head.bytes + sizeof(MapStoreTail) != entry.bytes)
+        std::size_t headBytes = 0;
+        if (!detail::runHead(card, file, head, headBytes, scratch) || head.level != level ||
+            head.map != nameHash(entry.name) || headBytes + head.bytes + sizeof(MapStoreTail) != entry.bytes)
             return false;
         std::uint32_t crc = kCrcStart;
-        const std::size_t body = sizeof(head) + head.bytes;
+        const std::size_t body = headBytes + head.bytes;
         for (std::size_t at = 0; at < body;)
         {
             const std::size_t want = body - at < kMapStorePiece ? body - at : kMapStorePiece;
@@ -307,8 +374,15 @@ namespace hldata
     {
         char file[48];
         runFileOf(entry.name, file);
-        detail::RunSource source{&card, file, sizeof(MapStoreHead),
-                                 entry.bytes - sizeof(MapStoreHead) - sizeof(MapStoreTail), &scratch};
+        MapStoreHead head{};
+        std::size_t headBytes = 0;
+        if (!detail::runHead(card, file, head, headBytes, scratch) ||
+            entry.bytes < headBytes + sizeof(MapStoreTail))
+        {
+            card.finish(file);
+            return false;
+        }
+        detail::RunSource source{&card, file, headBytes, entry.bytes - headBytes - sizeof(MapStoreTail), &scratch};
         detail::StreamIn in;
         in.source = detail::runSource;
         in.context = &source;

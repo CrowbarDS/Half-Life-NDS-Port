@@ -264,6 +264,39 @@ namespace hldata
 
     /// The monsters' minds, at the end of `bytes` (nothing, if they have no
     /// side table).
+    namespace detail
+    {
+        /// How a block with heading `have` is to be read: 0 as this build
+        /// writes it; a count of places, as one written when the map had
+        /// that many fewer (kOldVisitors spare, before save version 12: what
+        /// each place holds is a byte of it); -1 not at all.
+        inline int aiFewerOf(const AiStateHeading &have, ActorWorld &actors, bool held)
+        {
+            AiWorld &ai = *actors.ai;
+            const AiStateHeading want = aiStateHeading(ai, actors, have.monsters, held);
+            if (have.print == want.print && have.bytes == want.bytes)
+                return 0;
+            const int fewer = kReadsFourVisitors && actors.count - actors.recordCount == kMaxVisitors
+                                  ? kMaxVisitors - kOldVisitors
+                                  : 0;
+            if (fewer == 0 || !held || ai.held == nullptr)
+                return -1;
+            ai.actorCount -= fewer;
+            const AiStateHeading less = aiStateHeading(ai, actors, have.monsters, held);
+            ai.actorCount += fewer;
+            return have.print == less.print && have.bytes == less.bytes ? fewer : -1;
+        }
+
+        /// The block read through `in`, `fewer` as aiFewerOf says.
+        inline void aiLayAs(StreamIn &in, ActorWorld &actors, const AiStateHeading &have, bool held, int fewer)
+        {
+            AiWorld &ai = *actors.ai;
+            ai.actorCount -= fewer;
+            aiState(in, ai, actors, have.monsters, held);
+            ai.actorCount += fewer;
+        }
+    } // namespace detail
+
     inline void aiAppendState(std::vector<std::uint8_t> &bytes, ActorWorld &actors)
     {
         if (actors.ai == nullptr)
@@ -292,8 +325,7 @@ namespace hldata
         if ((!held && std::memcmp(have.magic, detail::kAiStateMagicOld, sizeof(have.magic)) != 0) ||
             have.monsters < 0 || have.monsters > actors.ai->capacity || have.bytes > size - sizeof(have))
             return 0;
-        const detail::AiStateHeading want = detail::aiStateHeading(*actors.ai, actors, have.monsters, held);
-        if (have.print != want.print || have.bytes != want.bytes)
+        if (detail::aiFewerOf(have, actors, held) < 0)
             return 0;
         return sizeof(have) + have.bytes;
     }
@@ -308,10 +340,11 @@ namespace hldata
             return false;
         detail::AiStateHeading have;
         std::memcpy(&have, bytes, sizeof(have));
+        const bool held = std::memcmp(have.magic, detail::kAiStateMagic, sizeof(have.magic)) == 0;
+        const int fewer = detail::aiFewerOf(have, actors, held);
         aiRestart(actors);
         detail::StreamIn in = detail::memoryIn(bytes + sizeof(have), length - sizeof(have));
-        detail::aiState(in, *actors.ai, actors, have.monsters,
-                        std::memcmp(have.magic, detail::kAiStateMagic, sizeof(have.magic)) == 0);
+        detail::aiLayAs(in, actors, have, held, fewer);
         return true;
     }
 
@@ -348,11 +381,11 @@ namespace hldata
         if (!in.ok || (!held && std::memcmp(have.magic, detail::kAiStateMagicOld, sizeof(have.magic)) != 0) ||
             have.monsters < 0 || have.monsters > actors.ai->capacity)
             return false;
-        const detail::AiStateHeading want = detail::aiStateHeading(*actors.ai, actors, have.monsters, held);
-        if (have.print != want.print || have.bytes != want.bytes)
+        const int fewer = detail::aiFewerOf(have, actors, held);
+        if (fewer < 0)
             return false;
         aiRestart(actors);
-        detail::aiState(in, *actors.ai, actors, have.monsters, held);
+        detail::aiLayAs(in, actors, have, held, fewer);
         if (!in.ok)
         {
             aiRestart(actors);

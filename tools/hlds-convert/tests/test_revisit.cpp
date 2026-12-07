@@ -221,7 +221,10 @@ namespace
         MemoryCard card;
         RunIndex run;
         std::uint8_t buffer[kMapStorePiece];
-        const std::int16_t went[kMaxVisitors] = {static_cast<std::int16_t>(monster == 0 ? 1 : 0), -1, -1, -1};
+        std::int16_t went[kMaxVisitors];
+        for (std::int16_t &one : went)
+            one = -1;
+        went[0] = static_cast<std::int16_t>(monster == 0 ? 1 : 0);
         const bool stored = runStore(card, run, "c1a1", g.view.header->crc32, storedBytes(g), went, buffer,
                                      [&](hldata::detail::StreamOut &out)
                                      {
@@ -774,6 +777,207 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    // What a build before version 12 wrote, four at most coming along.
+    RunEntryOld oldEntry(const RunEntry &entry)
+    {
+        RunEntryOld old{};
+        std::memcpy(old.name, entry.name, sizeof(old.name));
+        old.level = entry.level;
+        old.bytes = entry.bytes;
+        old.crc = entry.crc;
+        old.stamp = entry.stamp;
+        for (int v = 0; v < kOldVisitors; ++v)
+            old.sentAway[v] = entry.sentAway[v];
+        old.landed = entry.landed;
+        return old;
+    }
+    std::vector<std::uint8_t> oldIndex(const RunIndex &index)
+    {
+        std::vector<std::uint8_t> bytes(4 + 12);
+        std::memcpy(bytes.data(), kRunIndexMagicOld, 4);
+        std::memcpy(bytes.data() + 4, &index, 12);
+        for (int k = 0; k < kStoredMapsMost; ++k)
+        {
+            const RunEntryOld old = oldEntry(index.entries[k]);
+            const auto *at = reinterpret_cast<const std::uint8_t *>(&old);
+            bytes.insert(bytes.end(), at, at + sizeof(old));
+        }
+        const std::uint32_t crc = crc32(bytes.data(), static_cast<std::uint32_t>(bytes.size()));
+        const auto *at = reinterpret_cast<const std::uint8_t *>(&crc);
+        bytes.insert(bytes.end(), at, at + 4);
+        return bytes;
+    }
+    /// A kept map's file with the heading of version 1; `crc` its tail's.
+    std::vector<std::uint8_t> oldMapFile(const std::vector<std::uint8_t> &file, std::uint32_t &crc)
+    {
+        MapStoreHead head;
+        std::memcpy(&head, file.data(), sizeof(head));
+        MapStoreHeadOld old{};
+        std::memcpy(old.magic, head.magic, 4);
+        old.version = 1;
+        old.flags = head.flags;
+        old.map = head.map;
+        old.level = head.level;
+        old.bytes = head.bytes;
+        old.stamp = head.stamp;
+        for (int v = 0; v < kOldVisitors; ++v)
+            old.sentAway[v] = head.sentAway[v];
+        std::vector<std::uint8_t> bytes(sizeof(old));
+        std::memcpy(bytes.data(), &old, sizeof(old));
+        bytes.insert(bytes.end(), file.begin() + sizeof(head), file.end() - sizeof(MapStoreTail));
+        MapStoreTail tail{crc32(bytes.data(), static_cast<std::uint32_t>(bytes.size())), {}};
+        std::memcpy(tail.magic, kMapStoreEnd, 4);
+        crc = tail.crc;
+        const auto *at = reinterpret_cast<const std::uint8_t *>(&tail);
+        bytes.insert(bytes.end(), at, at + sizeof(tail));
+        return bytes;
+    }
+
+    /// What a build before version 12 left on the card -- a map's state and
+    /// its monsters' minds with four spare places, not eight; a kept map's
+    /// file with the heading of version 1; the run's index and a save's
+    /// trailer of RunEntryOld -- is read, and laid, as it was meant.
+    void testOldForms(const char *valve)
+    {
+        auto game = map(valve, "c1a1");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        play(g, 120);
+        const std::uint32_t level = g.view.header->crc32;
+        const int fewer = kMaxVisitors - kOldVisitors;
+        check(g.actors.count - g.actors.recordCount == kMaxVisitors, "a map has room for eight to come along");
+        std::vector<std::uint8_t> state, minds;
+        {
+            const hldata::detail::FewerActors scope(g.logic, fewer);
+            g.ai.actorCount -= fewer;
+            state = takeMapState(g.logic, g.player, level);
+            aiAppendState(minds, g.actors);
+            g.ai.actorCount += fewer;
+        }
+        check(g.actors.count - g.actors.recordCount == kMaxVisitors && g.ai.actorCount == g.actors.count,
+              "(written as a build before did)");
+        auto back = map(valve, "c1a1");
+        check(layMapState(state.data(), state.size(), back->logic, back->player, level) &&
+                  back->actors.count == g.actors.count,
+              "a map's state written with four spare places lays over the map with eight");
+        bool same = true;
+        for (int i = 0; i < g.actors.count - fewer; ++i)
+        {
+            const ActorState &a = g.actors.states[i], &b = back->actors.states[i];
+            same = same && a.active == b.active && a.pos[0] == b.pos[0] && a.pos[1] == b.pos[1] && a.ai == b.ai;
+        }
+        for (int i = g.actors.count - fewer; i < g.actors.count; ++i)
+            same = same && !back->actors.states[i].active;
+        check(same, "... everyone as they were, the four places more empty");
+        check(aiLayState(minds.data(), minds.size(), back->actors), "... and so are its monsters' minds");
+        bool thoughts = true;
+        int thinking = 0;
+        for (int i = 0; i < g.actors.count - fewer; ++i)
+        {
+            const AiMonster *a = aiFind(g.actors, i), *b = aiFind(back->actors, i);
+            if (a == nullptr)
+                continue;
+            ++thinking;
+            thoughts = thoughts && b != nullptr && a->enemy == b->enemy && a->scheduleId == b->scheduleId &&
+                       a->maxHealth == b->maxHealth;
+        }
+        check(thinking > 0 && thoughts, "... as they were");
+
+        // A kept map's file and the run's index as a build before wrote
+        // them: read, checked and laid back.
+        MemoryCard card;
+        RunIndex run;
+        std::uint8_t buffer[kMapStorePiece];
+        std::int16_t went[kMaxVisitors];
+        for (std::int16_t &one : went)
+            one = -1;
+        int someone = -1;
+        for (int i = 0; i < g.actors.recordCount && someone < 0; ++i)
+            someone = g.actors.states[i].active && aiFind(g.actors, i) != nullptr ? i : -1;
+        went[0] = static_cast<std::int16_t>(someone);
+        check(someone >= 0 && runStore(card, run, "c1a1", level, storedBytes(g), went, buffer,
+                                       [&](hldata::detail::StreamOut &o)
+                                       {
+                                           streamMapState(o, g.logic, g.player, level);
+                                           aiStreamState(o, g.actors);
+                                       }),
+              "c1a1 kept");
+        std::uint32_t crc = 0;
+        card.files["run/c1a1.mst"] = oldMapFile(card.files["run/c1a1.mst"], crc);
+        run.entries[0].bytes = static_cast<std::uint32_t>(card.files["run/c1a1.mst"].size());
+        run.entries[0].crc = crc;
+        card.files[kRunIndexFile] = oldIndex(run);
+        RunIndex read;
+        check(runIndexRead(card, read) && read.count == 1 && read.entries[0].sentAway[0] == someone &&
+                  read.entries[0].sentAway[kOldVisitors] == -1 && read.entries[0].sentAway[kMaxVisitors - 1] == -1 &&
+                  read.entries[0].bytes == run.entries[0].bytes,
+              "the run's index as a build before wrote it reads, with no more who went along");
+        read.entries[0].landed = 1;
+        auto laidBack = map(valve, "c1a1");
+        std::vector<std::uint8_t> scratch;
+        check(runCheck(card, read.entries[0], level, scratch), "... its map's file, of version 1, is whole");
+        bool mindsBack = false;
+        const bool laid = runLay(card, read.entries[0], scratch, buffer,
+                                 [&](hldata::detail::StreamIn &in)
+                                 {
+                                     PlayerState left = laidBack->player;
+                                     if (!layMapStateStream(in, laidBack->logic, left, level))
+                                         return false;
+                                     mindsBack = aiLayStream(in, laidBack->actors);
+                                     runSendAway(laidBack->actors, read.entries[0].sentAway, read.entries[0].landed);
+                                     return true;
+                                 });
+        check(laid && mindsBack && !laidBack->actors.states[someone].active,
+              "... and is laid back, minds and all, without who went along");
+
+        // A save's trailer of RunEntryOld.
+        SaveIndex list;
+        SaveData save;
+        save.map = "c1a1a";
+        SaveHeading heading;
+        check(saveSlotWrite(card, list, kSlotQuick, save, heading, &read, false), "a save holding it is made");
+        std::vector<std::uint8_t> &file = card.files[saveSlotFile(kSlotQuick)];
+        SaveHeader header;
+        std::memcpy(&header, file.data(), sizeof(header));
+        const std::size_t at = kSaveHeadBytes + header.payloadBytes;
+        VisitedHead head;
+        std::memcpy(&head, file.data() + at, sizeof(head));
+        check((head.flags & kVisitedWide) && head.count == 1, "... its table of this build's");
+        std::vector<RunEntryOld> olds;
+        for (int k = 0; k < head.count; ++k)
+        {
+            RunEntry entry;
+            std::memcpy(&entry, file.data() + at + sizeof(head) + k * sizeof(entry), sizeof(entry));
+            olds.push_back(oldEntry(entry));
+        }
+        const std::size_t oldTable = olds.size() * sizeof(RunEntryOld);
+        std::vector<std::uint8_t> rebuilt(file.begin(), file.begin() + static_cast<std::ptrdiff_t>(at));
+        head.flags = static_cast<std::uint16_t>(head.flags & ~kVisitedWide);
+        head.bytes = static_cast<std::uint32_t>(head.bytes - head.count * sizeof(RunEntry) + oldTable);
+        head.tableCrc = crc32(reinterpret_cast<const std::uint8_t *>(olds.data()), static_cast<std::uint32_t>(oldTable));
+        const auto *headAt = reinterpret_cast<const std::uint8_t *>(&head);
+        rebuilt.insert(rebuilt.end(), headAt, headAt + sizeof(head));
+        const auto *tableAt = reinterpret_cast<const std::uint8_t *>(olds.data());
+        rebuilt.insert(rebuilt.end(), tableAt, tableAt + oldTable);
+        rebuilt.insert(rebuilt.end(), file.begin() + static_cast<std::ptrdiff_t>(at + sizeof(head) + head.count * sizeof(RunEntry)),
+                       file.end());
+        file = rebuilt;
+        SaveData readSave;
+        check(saveSlotRead(card, kSlotQuick, readSave) && readSave.visited.size() == 1 &&
+                  readSave.visited[0].sentAway[0] == someone && readSave.visited[0].sentAway[kOldVisitors] == -1,
+              "a save's trailer as a build before wrote it reads");
+        check(saveFileWhole(card, saveSlotFile(kSlotQuick)), "... the save is whole");
+        RunIndex emptied;
+        runClear(card, emptied, 5);
+        runFromSave(card, kSlotQuick, readSave, emptied, 6, scratch);
+        check(emptied.count == 1 && runCheck(card, emptied.entries[0], level, scratch),
+              "... and loaded, its map's file is back in the run's folder, whole");
+    }
+} // namespace
+
 int main()
 {
     const char *valve = std::getenv("HLDS_VALVE_DIR");
@@ -788,6 +992,7 @@ int main()
     testFightAndCratesComeBack(valve);
     testSharedGoAcross(valve);
     testSharedDoors(valve);
+    testOldForms(valve);
     if (g_failures == 0)
         std::printf("test_revisit: ok\n");
     return g_failures == 0 ? 0 : 1;

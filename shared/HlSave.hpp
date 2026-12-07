@@ -45,7 +45,8 @@ namespace hldata
 
     /// One map left, kept to come back to (HlMapStore.hpp): what the run's
     /// index has of it, and what a save's trailer lists.
-    inline constexpr int kRunVisitors = 4; ///< (kMaxVisitors: HlMapStore.hpp checks they agree)
+    inline constexpr int kRunVisitors = 8;    ///< (kMaxVisitors: HlMapStore.hpp checks they agree)
+    inline constexpr int kRunVisitorsOld = 4; ///< (kOldVisitors: likewise)
     inline constexpr int kStoredMapsMost = 12;
     struct RunEntry
     {
@@ -60,7 +61,32 @@ namespace hldata
         std::uint8_t landed;
         std::uint8_t spare[3];
     };
-    static_assert(sizeof(RunEntry) == 60);
+    static_assert(sizeof(RunEntry) == 68);
+
+    /// ... as it was when four at most went along (a run's index, a save's
+    /// trailer, written before): read, and made a RunEntry.
+    struct RunEntryOld
+    {
+        char name[32];
+        std::uint32_t level, bytes, crc, stamp;
+        std::int16_t sentAway[kRunVisitorsOld];
+        std::uint8_t landed;
+        std::uint8_t spare[3];
+    };
+    static_assert(sizeof(RunEntryOld) == 60);
+    inline RunEntry runEntryOf(const RunEntryOld &old)
+    {
+        RunEntry entry{};
+        std::memcpy(entry.name, old.name, sizeof(entry.name));
+        entry.level = old.level;
+        entry.bytes = old.bytes;
+        entry.crc = old.crc;
+        entry.stamp = old.stamp;
+        for (int v = 0; v < kRunVisitors; ++v)
+            entry.sentAway[v] = v < kRunVisitorsOld ? old.sentAway[v] : std::int16_t(-1);
+        entry.landed = old.landed;
+        return entry;
+    }
 
     /// The maps kept, for one run of the game (a new game, or a save
     /// loaded, begins another: `runId`).
@@ -71,7 +97,7 @@ namespace hldata
         std::int32_t count = 0;
         RunEntry entries[kStoredMapsMost] = {};
     };
-    static_assert(sizeof(RunIndex) == 12 + 60 * kStoredMapsMost);
+    static_assert(sizeof(RunIndex) == 12 + 68 * kStoredMapsMost);
 
     /// What the console keeps beside the map's state, in a save: how long
     /// has been played, the chapter's title as it was last shown, the
@@ -91,6 +117,7 @@ namespace hldata
     /// after another.
     inline constexpr char kVisitedMagic[4] = {'H', 'L', 'V', 'T'};
     inline constexpr std::uint16_t kVisitedByRef = 1; ///< the files are not in it: the run's folder as it was (runId, generation)
+    inline constexpr std::uint16_t kVisitedWide = 2;  ///< its table is of RunEntry; without, of RunEntryOld (before version 12)
     struct VisitedHead
     {
         char magic[4];
@@ -187,7 +214,7 @@ namespace hldata
     /// The most names of what the maps share a save may have: more than any
     /// of the games has.
     inline constexpr std::size_t kSaveSharedMost = 512;
-    inline constexpr std::uint16_t kSaveVersion = 11;
+    inline constexpr std::uint16_t kSaveVersion = 12;
     /// The oldest save format this build can read: 6.
     /// Note some fields in save format 6 are unreadable.
     /// kSaveMinReader is the oldest build that can read what this one writes;
@@ -206,8 +233,12 @@ namespace hldata
     /// Shift save has to say: the oldest reader stays 9.
     /// 10 -> 11: what the maps share (SaveData::entName...) after that. A
     /// build before reads up to it and leaves it: the oldest reader stays 9.
+    /// 11 -> 12: eight may come along from the map before, not four: the
+    /// Arrival at the head of the state has room for them, and the trailer's
+    /// table says so (kVisitedWide). A build before would misread the state:
+    /// it is the oldest reader.
     inline constexpr std::uint16_t kSaveMinVersion = 6;
-    inline constexpr std::uint16_t kSaveMinReader = 9;
+    inline constexpr std::uint16_t kSaveMinReader = 12;
     /// Whether this build can read a save with these header values: its
     /// version is one we still read, its minReader is not newer than this
     /// build, and the maps it was made against are still compatible

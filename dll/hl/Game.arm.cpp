@@ -676,7 +676,7 @@ namespace hlrt
     {
         std::size_t at = 0;
         Arrival read;
-        if (!hldata::readState(save.state.data(), save.state.size(), at, read) || !read.valid)
+        if (!hldata::readArrival(save.state.data(), save.state.size(), at, save.version, read) || !read.valid)
             return false;
         out = read;
         return true;
@@ -698,7 +698,7 @@ namespace hlrt
         const std::size_t size = save.state.size();
         std::size_t at = 0;
         Arrival came;
-        if (!hldata::readState(bytes, size, at, came))
+        if (!hldata::readArrival(bytes, size, at, save.version, came))
             return false;
         const std::size_t length = hldata::mapStateLength(bytes + at, size - at);
         // (All of it or none: the map's state, then the console's own, to

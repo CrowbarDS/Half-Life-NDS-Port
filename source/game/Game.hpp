@@ -279,7 +279,7 @@ namespace hlrt
         /// way the player looks, which is the camera's) are kept here
         /// meanwhile, and given back as it ends.
         void cameraView();
-        mutable std::int16_t leftWith_[hldata::kMaxVisitors] = {-1, -1, -1, -1};
+        mutable std::int16_t leftWith_[hldata::kMaxVisitors] = {-1, -1, -1, -1, -1, -1, -1, -1};
         /// What of the map's global entities goes along (makeArrival), until
         /// the next map takes it (applyArrival).
         mutable std::vector<hldata::GlobalCarried> carried_;

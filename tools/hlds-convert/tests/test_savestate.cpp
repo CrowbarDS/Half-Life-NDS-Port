@@ -347,11 +347,53 @@ namespace
                   takeMapState(begun->logic, begun->player, level) == takeMapState(played->logic, played->player, level),
               "... and played on, both go the same");
     }
+
+    /// The Arrival at the head of a save's state: as a save before version
+    /// 12 kept it (room for four who came along), read with those four and
+    /// no more; as this build keeps it, with all eight.
+    void testOldArrival()
+    {
+        ArrivalOld old;
+        old.valid = true;
+        old.landmark = nameHash("c1a2toc1a2d");
+        old.offset[1] = fxFromInt(-40);
+        old.health = 77;
+        old.inv.have = 3;
+        old.changeTarget = nameHash("welcome");
+        old.changeDelayMs = 500;
+        old.train = nameHash("tram");
+        old.trainSpeed = fxFromInt(3);
+        old.visitors[3].model = nameHash("models/zombie.mdl");
+        old.visitors[3].offset[0] = fxFromInt(12);
+        std::vector<std::uint8_t> bytes;
+        appendState(bytes, old);
+        std::size_t at = 0;
+        Arrival read;
+        read.visitors[kOldVisitors].model = 1; // (to be cleared)
+        check(readArrival(bytes.data(), bytes.size(), at, 11, read) && at == bytes.size() && read.valid &&
+                  read.landmark == old.landmark && read.offset[1] == old.offset[1] && read.health == 77 &&
+                  read.inv.have == 3 && read.changeTarget == old.changeTarget && read.changeDelayMs == 500 &&
+                  read.train == old.train && read.trainSpeed == old.trainSpeed &&
+                  read.visitors[3].model == old.visitors[3].model && read.visitors[3].offset[0] == fxFromInt(12) &&
+                  read.visitors[kOldVisitors].model == 0,
+              "an Arrival as a save of version 11 kept it reads, with its four who came along");
+        Arrival now = read;
+        now.visitors[kMaxVisitors - 1].model = nameHash("models/headcrab.mdl");
+        bytes.clear();
+        appendState(bytes, now);
+        at = 0;
+        Arrival back;
+        check(readArrival(bytes.data(), bytes.size(), at, kSaveVersion, back) && at == bytes.size() &&
+                  back.visitors[kMaxVisitors - 1].model == now.visitors[kMaxVisitors - 1].model &&
+                  back.visitors[3].model == now.visitors[3].model,
+              "... and as this build keeps it, with all eight");
+    }
 } // namespace
 
 int main()
 {
     testRooms();
+    testOldArrival();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir == nullptr || dir[0] == '\0')
     {

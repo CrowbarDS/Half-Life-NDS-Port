@@ -297,6 +297,13 @@ namespace hldata
     /// A save file's trailer (the maps left it holds): its heading and
     /// table, read from where the payload ends (`at`). False if there is
     /// none, or it is not whole; the files themselves are not read.
+    /// How long the table of the trailer with heading `head` is: of
+    /// RunEntry, or (written before version 12) of RunEntryOld.
+    inline std::size_t visitedTableBytes(const VisitedHead &head)
+    {
+        return head.count * ((head.flags & kVisitedWide) ? sizeof(RunEntry) : sizeof(RunEntryOld));
+    }
+
     inline bool saveTrailer(SaveCard &card, const char *name, std::size_t at, VisitedHead &head,
                             std::vector<RunEntry> &table, std::vector<std::uint8_t> &scratch)
     {
@@ -304,17 +311,25 @@ namespace hldata
         if (!card.readAt(name, at, sizeof(head), scratch) || scratch.size() != sizeof(head))
             return false;
         std::memcpy(&head, scratch.data(), sizeof(head));
-        if (std::memcmp(head.magic, kVisitedMagic, 4) != 0 || head.count > kStoredMapsMost ||
-            head.bytes < head.count * sizeof(RunEntry))
+        const std::size_t tableBytes = visitedTableBytes(head);
+        if (std::memcmp(head.magic, kVisitedMagic, 4) != 0 || head.count > kStoredMapsMost || head.bytes < tableBytes)
             return false;
-        const std::size_t tableBytes = head.count * sizeof(RunEntry);
         if (tableBytes != 0 && (!card.readAt(name, at + sizeof(head), tableBytes, scratch) || scratch.size() != tableBytes))
             return false;
         if (crc32(scratch.data(), static_cast<std::uint32_t>(tableBytes)) != head.tableCrc)
             return false;
         table.resize(head.count);
-        if (tableBytes != 0)
-            std::memcpy(table.data(), scratch.data(), tableBytes);
+        for (std::size_t k = 0; k < table.size(); ++k)
+        {
+            if (head.flags & kVisitedWide)
+            {
+                std::memcpy(&table[k], scratch.data() + k * sizeof(RunEntry), sizeof(RunEntry));
+                continue;
+            }
+            RunEntryOld old;
+            std::memcpy(&old, scratch.data() + k * sizeof(old), sizeof(old));
+            table[k] = runEntryOf(old);
+        }
         std::size_t files = 0;
         for (const RunEntry &entry : table)
             files += entry.bytes;
@@ -343,7 +358,7 @@ namespace hldata
             std::vector<std::uint8_t> more;
             return header.version < 9 && card.readAt(name, at, 1, more) && more.empty();
         }
-        std::size_t file = at + sizeof(head) + table.size() * sizeof(RunEntry);
+        std::size_t file = at + sizeof(head) + visitedTableBytes(head);
         for (const RunEntry &entry : table)
         {
             if ((head.flags & kVisitedByRef) || entry.bytes < 8)
@@ -735,7 +750,7 @@ namespace hldata
             files_.clear();
             VisitedHead head{};
             std::memcpy(head.magic, kVisitedMagic, 4);
-            head.flags = byRef ? kVisitedByRef : 0;
+            head.flags = static_cast<std::uint16_t>(kVisitedWide | (byRef ? kVisitedByRef : 0));
             if (run != nullptr)
             {
                 head.count = static_cast<std::uint16_t>(run->count);
@@ -1087,7 +1102,7 @@ namespace hldata
             if (saveTrailer(card, name, kSaveHeadBytes + header.payloadBytes, head, out.visited, scratch))
             {
                 out.visitedAt = static_cast<std::uint32_t>(kSaveHeadBytes + header.payloadBytes + sizeof(head) +
-                                                           out.visited.size() * sizeof(RunEntry));
+                                                           visitedTableBytes(head));
                 out.visitedByRef = (head.flags & kVisitedByRef) != 0;
                 out.visitedRunId = head.runId;
                 out.visitedGeneration = head.generation;

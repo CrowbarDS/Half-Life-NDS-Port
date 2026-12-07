@@ -22,8 +22,25 @@
 
 namespace hldata
 {
-    /// What crosses a level change.
-    struct Arrival
+    /// One of the actors who comes along (ArrivalOf::visitors): where it is
+    /// from the landmark and what it is.
+    struct ArrivalVisitor
+    {
+        std::uint32_t model = 0; ///< nameHash of its model's name; 0 = slot unused
+        std::uint32_t name = 0;  ///< nameHash of its own
+        fx offset[3] = {0, 0, 0};
+        std::uint16_t yaw = 0;
+        std::uint8_t body = 0;
+        std::uint8_t kind = 0;
+        std::uint8_t flags = 0;
+        std::uint8_t light = 24;
+    };
+
+    /// What crosses a level change, with room for `Visitors` who come along
+    /// (Arrival: as this build has it; ArrivalOld: as a save before version
+    /// 12 has it).
+    template <int Visitors>
+    struct ArrivalOf
     {
         bool valid = false;        ///< false: start the map at its own player start
         std::uint32_t landmark = 0; ///< nameHash of the landmark both maps share
@@ -47,23 +64,43 @@ namespace hldata
         std::uint16_t trainYaw = 0;
         fx trainSpeed = 0;
         bool trainSelfDriven = false;
-        /// The actors that come along: those with a name who stand near the
-        /// landmark (the guard who meets the tram is waiting in the map
-        /// before the one he opens its door in). Each as where it is from
-        /// the landmark and what it is.
-        struct Visitor
-        {
-            std::uint32_t model = 0; ///< nameHash of its model's name; 0 = slot unused
-            std::uint32_t name = 0;  ///< nameHash of its own
-            fx offset[3] = {0, 0, 0};
-            std::uint16_t yaw = 0;
-            std::uint8_t body = 0;
-            std::uint8_t kind = 0;
-            std::uint8_t flags = 0;
-            std::uint8_t light = 24;
-        };
-        Visitor visitors[kMaxVisitors];
+        /// The actors that come along: those near the landmark that it
+        /// sees (the guard who meets the tram is waiting in the map before
+        /// the one he opens its door in; the zombie the player runs from
+        /// follows them through). See makeArrival.
+        using Visitor = ArrivalVisitor;
+        Visitor visitors[Visitors];
     };
+    using Arrival = ArrivalOf<kMaxVisitors>;
+    using ArrivalOld = ArrivalOf<kOldVisitors>;
+
+    /// An Arrival read as a save before version 12 had it.
+    inline Arrival arrivalOf(const ArrivalOld &old)
+    {
+        Arrival arrival;
+        arrival.valid = old.valid;
+        arrival.landmark = old.landmark;
+        for (int a = 0; a < 3; ++a)
+        {
+            arrival.offset[a] = old.offset[a];
+            arrival.velocity[a] = old.velocity[a];
+            arrival.trainOffset[a] = old.trainOffset[a];
+        }
+        arrival.yaw = old.yaw;
+        arrival.pitch = old.pitch;
+        arrival.ducked = old.ducked;
+        arrival.health = old.health;
+        arrival.inv = old.inv;
+        arrival.changeTarget = old.changeTarget;
+        arrival.changeDelayMs = old.changeDelayMs;
+        arrival.train = old.train;
+        arrival.trainYaw = old.trainYaw;
+        arrival.trainSpeed = old.trainSpeed;
+        arrival.trainSelfDriven = old.trainSelfDriven;
+        for (int v = 0; v < kOldVisitors; ++v)
+            arrival.visitors[v] = old.visitors[v];
+        return arrival;
+    }
 
     // One of the people who comes along keeps his mind's part (the game
     // carries the whole of him): in what a Visitor has to spare, so that

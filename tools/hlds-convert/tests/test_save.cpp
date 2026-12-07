@@ -120,8 +120,8 @@ int main()
         check(readSave(v9.data(), v9.size(), nine) && nine.arsenal.antidotes == 2 && nine.arsenal.securityCards == 1 &&
                   nine.arsenal.haveOf == 0 && nine.arsenal.of[kOf556] == 0,
               "a version 9 save still reads, with none of Opposing Force's weapons");
-        check(saveVersionOk(kSaveVersion, kSaveMinReader, kLevelVersion) && kSaveMinReader == 9,
-              "(and a build of version 9 may read what this one writes)");
+        check(saveVersionOk(kSaveVersion, kSaveMinReader, kLevelVersion) && kSaveMinReader == 12,
+              "(and only a build of version 12 on may read what this one writes: eight come along)");
 
         // What the maps share, after Opposing Force's: saved and read back;
         // and a save of version 10, without it, reads with none.

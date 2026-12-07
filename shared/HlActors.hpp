@@ -56,10 +56,20 @@ namespace hldata
     }
 
     /// Actors that may arrive from the map before, on top of the map's own.
-    inline constexpr int kMaxVisitors = 4;
+    inline constexpr int kMaxVisitors = 8;
+    /// ... as many as came before save version 12 (and a run's index, a
+    /// map's kept file, of before): what is read of those has this many.
+    inline constexpr int kOldVisitors = 4;
+    /// Whether this program reads what has kOldVisitors spare places. Not
+    /// a Download Play child: it has no card, and what it lays is given it
+    /// by a host of the same program.
+#ifdef HLDS_CHILD
+    inline constexpr bool kReadsFourVisitors = false;
+#else
+    inline constexpr bool kReadsFourVisitors = true;
+#endif
     /// ... and on a multiplayer map, in their place, the players of a match
-    /// between consoles (HlNet.hpp's kNetPlayers): a map nobody saves, so
-    /// that the saves' count of actors (kMaxVisitors) is not changed.
+    /// between consoles (HlNet.hpp's kNetPlayers).
     inline constexpr int kMaxMatchPlayers = 8;
     inline constexpr int kMaxSpareActors = kMaxMatchPlayers > kMaxVisitors ? kMaxMatchPlayers : kMaxVisitors;
 

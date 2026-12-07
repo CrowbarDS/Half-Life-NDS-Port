@@ -72,8 +72,9 @@ namespace hldata
     HL_FIELDS(ViewState, 8);
     HL_FIELDS(WeaponState, 26);
     HL_FIELDS(LampState, 2);
-    HL_FIELDS(Arrival::Visitor, 8);
+    HL_FIELDS(ArrivalVisitor, 8);
     HL_FIELDS(Arrival, 17);
+    HL_FIELDS(ArrivalOld, 17);
     HL_FIELDS(ConsoleKept, 5);
 
     namespace detail
@@ -381,6 +382,44 @@ namespace hldata
             h.ladders = w.world != nullptr ? w.world->ladderCount : 0;
             return h;
         }
+
+        /// How many spare places fewer a state of this map has if it was
+        /// written before save version 12, when kOldVisitors could come
+        /// along and not kMaxVisitors; 0 if the map's spare places are not
+        /// those (none, or a match's players').
+        inline int spareFewer(const LogicWorld &w)
+        {
+            return kReadsFourVisitors && w.actors != nullptr && w.actors->count - w.actors->recordCount == kMaxVisitors
+                       ? kMaxVisitors - kOldVisitors
+                       : 0;
+        }
+
+        /// While it lives, the map has `fewer` actors less: what a state
+        /// written then is measured and read against. (Reading one sets
+        /// the count it was written with; this gives the rest back, which
+        /// the map begun afresh has as it begins them.)
+        struct FewerActors
+        {
+            ActorWorld *actors;
+            int fewer;
+            FewerActors(LogicWorld &w, int less) : actors(w.actors), fewer(less)
+            {
+                if (actors != nullptr)
+                    actors->count -= fewer;
+            }
+            ~FewerActors()
+            {
+                if (actors != nullptr)
+                    actors->count += fewer;
+            }
+            FewerActors(const FewerActors &) = delete;
+            FewerActors &operator=(const FewerActors &) = delete;
+        };
+
+        /// Of a format mapStateFormatOf gives: whether without the fields
+        /// skipNewer leaves out, and how many places fewer.
+        inline bool formatOlder(int format) { return ((format - 1) & 1) != 0; }
+        inline int formatFewer(const LogicWorld &w, int format) { return format > 2 ? spareFewer(w) : 0; }
     } // namespace detail
 
     /// The state of the map `w` is of, as it is now. `level`: the cooked
@@ -400,15 +439,22 @@ namespace hldata
 
     /// Which way a state with heading `have` can be laid over the map `w`
     /// is of, of this cooked map: 1 as this build writes it, 2 as save
-    /// version 6 did (without the fields added since), 0 not at all.
+    /// version 6 did (without the fields added since); 3 and 4 as those,
+    /// with the fewer spare places of before version 12 (detail::spareFewer);
+    /// 0 not at all.
     inline int mapStateFormatOf(const detail::StateHeading &have, LogicWorld &w, PlayerState &player,
                                 std::uint32_t level)
     {
-        for (int older = 0; older < 2; ++older)
+        const int fewer = detail::spareFewer(w);
+        for (int less = 0; less < 2 && (less == 0 || fewer != 0); ++less)
         {
-            const detail::StateHeading want = detail::stateHeading(w, player, level, older != 0);
-            if (std::memcmp(&have, &want, sizeof(have)) == 0)
-                return 1 + older;
+            const detail::FewerActors scope(w, less != 0 ? fewer : 0);
+            for (int older = 0; older < 2; ++older)
+            {
+                const detail::StateHeading want = detail::stateHeading(w, player, level, older != 0);
+                if (std::memcmp(&have, &want, sizeof(have)) == 0)
+                    return 1 + older + 2 * less;
+            }
         }
         return 0;
     }
@@ -456,7 +502,10 @@ namespace hldata
         if (format == 0)
             return false;
         detail::StreamIn in = detail::memoryIn(bytes + sizeof(detail::StateHeading), size - sizeof(detail::StateHeading));
-        detail::mapState(in, w, player, format == 2);
+        {
+            const detail::FewerActors scope(w, detail::formatFewer(w, format));
+            detail::mapState(in, w, player, detail::formatOlder(format));
+        }
         detail::afterMapLay(w);
         return true;
     }
@@ -486,7 +535,10 @@ namespace hldata
         const int format = mapStateFormatOf(have, w, player, level);
         if (format == 0)
             return false;
-        detail::mapState(in, w, player, format == 2);
+        {
+            const detail::FewerActors scope(w, detail::formatFewer(w, format));
+            detail::mapState(in, w, player, detail::formatOlder(format));
+        }
         if (!in.ok)
             return false;
         detail::afterMapLay(w);
@@ -593,6 +645,22 @@ namespace hldata
         detail::StreamIn in = detail::memoryIn(bytes + at, length);
         detail::stateField(in, thing);
         at += length;
+        return true;
+    }
+
+    /// The Arrival at the head of a save's state, of save `version`: with
+    /// room for four who came along before version 12.
+    inline bool readArrival(const std::uint8_t *bytes, std::size_t size, std::size_t &at, std::uint16_t version,
+                            Arrival &out)
+    {
+        if (version >= 12)
+            return readState(bytes, size, at, out);
+        if (!kReadsFourVisitors)
+            return false;
+        ArrivalOld old;
+        if (!readState(bytes, size, at, old))
+            return false;
+        out = arrivalOf(old);
         return true;
     }
 } // namespace hldata
