@@ -2828,16 +2828,17 @@ namespace
                   gb.player.velocity[0] == fxFromInt(200),
               "the player arrives as far from the new landmark, moving as before");
 
-        // The door the old map named opens half a second after arriving, not
-        // before; the one that waits on the switch opens by itself; and the
-        // trigger_auto whose switch nobody set does nothing.
+        // The door the old map named opens twice its half-second delay after
+        // arriving, as in the game, not before; the one that waits on the
+        // switch opens by itself; and the trigger_auto whose switch nobody
+        // set does nothing.
         const BrushState &welcomeDoor = gb.brushOfModel(1);
         const BrushState &poweredDoor = gb.brushOfModel(2);
-        gb.tick(33, 12);
-        check(toUnits(welcomeDoor.pos[2]) < 0.01, "the arrival's door has not moved after 0.4 s");
+        gb.tick(33, 27);
+        check(toUnits(welcomeDoor.pos[2]) < 0.01, "the arrival's door has not moved after 0.9 s");
         check(toUnits(poweredDoor.pos[2]) > 1, "the door behind the switch is opening");
         gb.tick(33, 6);
-        check(toUnits(welcomeDoor.pos[2]) > 1, "... and it opens once half a second has gone");
+        check(toUnits(welcomeDoor.pos[2]) > 1, "... and it opens once a second has gone");
 
         // A map that does not have the landmark: the caller is told.
         Arrival lost = arrival;

@@ -34,8 +34,8 @@ namespace hldata
         bool ducked = false;
         std::int32_t health = 100;
         Inventory inv;
-        /// A name to fire in the new map, and how long after arriving
-        /// ("changetarget" and "changedelay"); 0 = none.
+        /// A name to fire in the new map, and its "changedelay" (it fires
+        /// twice that long after arriving); 0 = none.
         std::uint32_t changeTarget = 0;
         std::int32_t changeDelayMs = 0;
         /// The track train the player is riding, by its global name's hash;
@@ -449,8 +449,11 @@ namespace hldata
         player.health = arrival.health;
         player.inv = arrival.inv;
         const std::uint16_t fire = nameIdOfHash(nameHashes, nameCount, arrival.changeTarget);
+        // The game waits the delay twice: once before the carrier it sends
+        // across thinks, and again as that carrier's own delay before it
+        // fires (a changedelay of 1 fires 2 s after arriving).
         if (fire != 0)
-            logicEnqueue(w, fire, 0, kUseToggle, -1, arrival.changeDelayMs);
+            logicEnqueue(w, fire, 0, kUseToggle, -1, 2 * arrival.changeDelayMs);
 
         const Landmark *here = arrival.landmark != 0
                                    ? findLandmark(landmarks, landmarkCount, arrival.landmark)
