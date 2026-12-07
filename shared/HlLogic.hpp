@@ -180,14 +180,24 @@ namespace hldata
     /// How many actors a map has room for beside its own: the visitors from
     /// the map before; or, on a multiplayer map (one with a place a match's
     /// player comes in at), the players of a match (HlActors.hpp).
-    inline int spareActorsOf(const LevelView &view)
+    inline bool matchMap(const LevelView &view)
     {
         for (std::uint32_t e = 0; e < view.entityCount; ++e)
         {
             if (view.entities[e].classId == static_cast<std::uint16_t>(EntityClass::InfoPlayerDeathmatch))
-                return kMaxMatchPlayers;
+                return true;
         }
-        return kMaxVisitors;
+        return false;
+    }
+    inline int spareActorsOf(const LevelView &view)
+    {
+        return matchMap(view) ? kMaxMatchPlayers : kMaxVisitors;
+    }
+    /// How many of those may come with a mind of their own: the visitors
+    /// (the monster that follows the player through keeps fighting).
+    inline int spareMindsOf(const LevelView &view)
+    {
+        return matchMap(view) ? 0 : kMaxVisitors;
     }
 
     /// Everything the logic works on. The pointers are the caller's arrays:

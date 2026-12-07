@@ -242,6 +242,39 @@ namespace hldata
         return arrival;
     }
 
+    namespace detail
+    {
+        /// Whether actor `i` is in one of the volumes (trigger_transition)
+        /// named as the landmark `landmark` is -- or the map has none of
+        /// them, and so it is anywhere it may be: the game's rule for what
+        /// crosses. By its box where it has one, else a man's about its feet.
+        inline bool actorInTransition(const LogicWorld &w, int i, std::uint32_t landmark)
+        {
+            const ActorState &actor = w.actors->states[i];
+            fx mins[3], maxs[3];
+            const SolidBox *box = w.actors->boxes != nullptr && w.actors->boxes[i].active ? &w.actors->boxes[i] : nullptr;
+            for (int a = 0; a < 3; ++a)
+            {
+                mins[a] = box != nullptr ? box->mins[a] : actor.pos[a] - (a < 2 ? fxFromInt(16) : 0);
+                maxs[a] = box != nullptr ? box->maxs[a] : actor.pos[a] + (a < 2 ? fxFromInt(16) : fxFromInt(72));
+            }
+            bool any = false;
+            for (int r = 0; r < w.recordCount; ++r)
+            {
+                const LogicRecord &record = w.records[r];
+                if (record.kind != static_cast<std::uint8_t>(LogicKind::Transition) || record.extra[0] != landmark)
+                    continue;
+                any = true;
+                bool apart = false;
+                for (int a = 0; a < 3; ++a)
+                    apart = apart || mins[a] > fxFromInt(record.maxs[a]) || maxs[a] < fxFromInt(record.mins[a]);
+                if (!apart)
+                    return true;
+            }
+            return !any;
+        }
+    } // namespace detail
+
     /// Pack what crosses, for the ChangeLevel record `index` of the map being
     /// left. The view angles are the caller's to fill in: they are not part of
     /// the movement state.
@@ -294,7 +327,12 @@ namespace hldata
         }
         if (w.actors != nullptr && here != nullptr && modelRefs != nullptr)
         {
-            // The nearest few, if there are more than can come.
+            // Who comes, as in the game: whatever thinks -- a monster, one of
+            // the people -- that the landmark sees, in its transition volume
+            // if it has one; and of what does not think, what has a name. If
+            // there are more than can come: those who follow the player,
+            // then those fighting them, then those with a name, then the
+            // rest; the nearest first of each.
             fx far[kMaxVisitors];
             int taken = 0;
             for (int i = 0; i < w.actors->count; ++i)
@@ -318,7 +356,7 @@ namespace hldata
                 // made again whole, and stand up -- the zombie by c1a1's
                 // landmark.)
                 const bool minded = actorThinks(actor.kind);
-                if (!actor.active || (actor.nameHash == 0 && !follows) || actor.model >= w.actors->modelCount ||
+                if (!actor.active || (actor.nameHash == 0 && !minded) || actor.model >= w.actors->modelCount ||
                     (minded && actor.ai >= kAiDying))
                     continue;
                 const fx d[3] = {actor.pos[0] - here->origin[0], actor.pos[1] - here->origin[1],
@@ -335,8 +373,15 @@ namespace hldata
                                   worldLeaf(*w.world, chest)))
                         continue;
                 }
-                // (Those who follow first: as if nearer than anyone.)
-                const fx distance = fxLength(d) - (follows ? 4 * kVisitorRange : 0);
+                if (!detail::actorInTransition(w, i, arrival.landmark))
+                    continue;
+                // (Each rank as if further than all of the one before.)
+                const AiMonster *fighter = minded && w.actors->ai != nullptr ? aiFind(*w.actors, i) : nullptr;
+                const int rank = follows                                             ? 0
+                                 : fighter != nullptr && fighter->enemy == kAiPlayer ? 1
+                                 : actor.nameHash != 0                               ? 2
+                                                                                     : 3;
+                const fx distance = fxLength(d) + rank * 4 * kVisitorRange;
                 int at = taken < kMaxVisitors ? taken : kMaxVisitors - 1;
                 if (taken >= kMaxVisitors && distance >= far[at])
                     continue;
@@ -473,14 +518,18 @@ namespace hldata
     }
 
     /// `placed`, if given: a bit for each of the arrival's visitors who
-    /// found a place here (bit v: visitors[v]).
+    /// found a place here (bit v: visitors[v]); `at`, if given: the actor
+    /// each is here, -1 none (kMaxVisitors of them).
     inline bool applyArrival(LogicWorld &w, const Landmark *landmarks, std::uint32_t landmarkCount,
                              const std::uint32_t *nameHashes, std::uint32_t nameCount,
                              PlayerState &player, const Arrival &arrival,
-                             const ModelRef *modelRefs = nullptr, std::uint8_t *placed = nullptr)
+                             const ModelRef *modelRefs = nullptr, std::uint8_t *placed = nullptr,
+                             std::int16_t *at = nullptr)
     {
         if (placed != nullptr)
             *placed = 0;
+        for (int v = 0; at != nullptr && v < kMaxVisitors; ++v)
+            at[v] = -1;
         if (!arrival.valid)
             return false;
         player.health = arrival.health;
@@ -600,6 +649,8 @@ namespace hldata
             actorPlaceBox(*w.actors, slot);
             if (placed != nullptr)
                 *placed = static_cast<std::uint8_t>(*placed | (1u << v));
+            if (at != nullptr)
+                at[v] = static_cast<std::int16_t>(slot);
         }
 
         // The train they came in on: this map's train of the same name takes

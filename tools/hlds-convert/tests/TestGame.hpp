@@ -68,7 +68,9 @@ namespace hldstest
         std::vector<std::uint8_t> aiHeld;
         void attachAi()
         {
-            const int thinkers = aiNeeded(actors);
+            // (And room for the minds of those who may come along, as the
+            // console keeps it.)
+            const int thinkers = aiNeeded(actors) + (view.header != nullptr ? spareMindsOf(view) : 0);
             aiMonsters.assign(thinkers > 0 ? thinkers : 1, AiMonster());
             aiSlots.assign(actors.count > 0 ? actors.count : 1, -1);
             aiHeld.assign(actors.count > 0 ? actors.count : 1, 0);

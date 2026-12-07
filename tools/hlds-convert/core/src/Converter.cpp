@@ -32,6 +32,7 @@
 #include "HlDsCut.hpp"
 #include "HlDsiGx.hpp"
 #include "HlDsRoom.hpp"
+#include "HlLogic.hpp"
 #include "HlLevelReader.hpp"
 #include "hlds/AtomicWrite.hpp"
 #include "hlds/GameIcon.hpp"
@@ -1490,7 +1491,12 @@ namespace hlds
             if (writeLevel(level, dsTrial, ignored) &&
                 dsView.open(dsTrial.data(), static_cast<std::uint32_t>(dsTrial.size())) == hldata::LevelError::Ok)
                 dsLevelWhole = dsTrial.size();
-            dsCost.actors = static_cast<std::uint32_t>(level.actors.size());
+            // (With the places kept for those who come along, and room
+            // for their minds.)
+            const bool opened = dsLevelWhole != 0;
+            dsCost.actors = static_cast<std::uint32_t>(level.actors.size()) +
+                            static_cast<std::uint32_t>(opened ? hldata::spareActorsOf(dsView) : hldata::kMaxVisitors);
+            dsCost.spareMinds = static_cast<std::uint32_t>(opened ? hldata::spareMindsOf(dsView) : hldata::kMaxVisitors);
             dsCost.logicRecords = static_cast<std::uint32_t>(level.logic.size());
             // (The sizes of its boxes, each with its hulls' planes: as
             // logicBoxSizes counts them, by their bounds.)

@@ -7,6 +7,7 @@
 #include "HlDsRoom.hpp"
 #include "HlMaterial.hpp"
 #include "HlSaveState.hpp"
+#include "HlVisitorCarry.hpp"
 #include "HlMapStore.hpp"
 #include "HlRenew.hpp"
 
@@ -53,6 +54,10 @@ namespace hlrt
                 linkShut, aiSlots, aiHeld, boxPlanes, thrown, nameFirst, nameNext, sources, total;
             int ladderCount, actorCount, sourceCount;
         };
+
+        // (What the converter counts a map's actors and minds as needing on
+        // a DS: HlDsRoom.hpp.)
+        static_assert(sizeof(AiMonster) <= kDsMindBytes && sizeof(ActorState) <= kDsActorBytes);
 
         ArrayPlan planArrays(const LevelView &view)
         {
@@ -354,7 +359,8 @@ namespace hlrt
         freezeRecord_ = logicFreezeRecord(logic);
         // (What the monsters think and hear: HlAi.hpp.)
         {
-            const int thinkers = aiNeeded(actors);
+            // (And room for the minds of those who may come along.)
+            const int thinkers = aiNeeded(actors) + spareMindsOf(view);
             std::free(aiMonsters_);
             aiMonsters_ = static_cast<AiMonster *>(std::malloc(sizeof(AiMonster) * (thinkers > 0 ? thinkers : 1)));
             if (aiMonsters_ != nullptr && aiSlots_ != nullptr && aiHeld_ != nullptr)
@@ -452,10 +458,10 @@ namespace hlrt
         trainCarried_ = arrival.train != 0 && trainDriven(logic) >= 0;
 #ifndef HLDS_CHILD
         globalsOffVisitors(logic, view.entities, view.entityCount, arrival, leftWith_);
-        globalsCarry(logic, view.entities, view.entityCount, globalEnts, mapHash,
-                     arrival.landmark != 0 ? findLandmark(view.landmarks, view.landmarkCount, arrival.landmark)
-                                           : nullptr,
-                     carried_);
+        const Landmark *at =
+            arrival.landmark != 0 ? findLandmark(view.landmarks, view.landmarkCount, arrival.landmark) : nullptr;
+        globalsCarry(logic, view.entities, view.entityCount, globalEnts, mapHash, at, carried_);
+        visitorMindsCarry(actors, arrival, leftWith_, at, minds_);
 #endif
         return arrival;
     }
@@ -464,9 +470,14 @@ namespace hlrt
     {
         const LevelView &view = level.view;
         came_ = arrival; // (for a save of this map: who came along is in it)
+        std::int16_t at[kMaxVisitors];
         const bool landed = hldata::applyArrival(logic, view.landmarks, view.landmarkCount, view.nameHashes,
-                                                 view.nameCount, player.state, arrival, view.modelRefs, &placed_);
+                                                 view.nameCount, player.state, arrival, view.modelRefs, &placed_, at);
 #ifndef HLDS_CHILD
+        // What they thought, given to those who came along.
+        if (landed)
+            visitorMindsArrive(actors, minds_, at, findLandmark(view.landmarks, view.landmarkCount, arrival.landmark));
+        minds_ = VisitorMinds();
         // What came along of what the maps share is here now (only by a
         // landmark: without one there is nowhere to put it).
         globalsArrive(logic, view.entities, view.entityCount, globalEnts, mapHash,
@@ -489,6 +500,7 @@ namespace hlrt
         globals = Globals();
         globalEnts.clear();
         std::vector<GlobalCarried>().swap(carried_);
+        minds_ = VisitorMinds();
         visited_.clear();
         playMs_ = 0;
         chapter_[0] = 0;
@@ -535,6 +547,8 @@ namespace hlrt
             globalEnts.swap(table);
             std::vector<GlobalCarried> going = carried_;
             carried_.swap(going);
+            std::vector<VisitorMind> thinking = minds_.minds;
+            minds_.minds.swap(thinking);
 #endif
         }
     }

@@ -18,6 +18,7 @@
 
 #include "HlGlobalEnts.hpp"
 #include "HlMapStore.hpp"
+#include "HlVisitorCarry.hpp"
 #include "TestGame.hpp"
 
 using namespace hlds;
@@ -779,6 +780,88 @@ namespace
 
 namespace
 {
+    /// A monster with no name near the way out, after the player, goes
+    /// along as the game takes it: in the Arrival, before those who have
+    /// nothing to do with the player, and standing in the next map.
+    void testAttackersFollow(const char *valve)
+    {
+        auto game = map(valve, "c1a2");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int out = wayBy(g, "c1a2toc1a2d");
+        check(out >= 0, "c1a2 has its way to c1a2d");
+        if (out < 0)
+            return;
+        const Landmark *at = findLandmark(g.view.landmarks, g.view.landmarkCount, g.logic.records[out].extra[1]);
+        for (int k = 0; k < 3; ++k)
+            g.player.origin[k] = at->origin[k];
+        std::int16_t went[kMaxVisitors];
+        makeArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.player, out, g.view.modelRefs, went);
+        int monster = -1;
+        for (const std::int16_t who : went)
+        {
+            if (who >= 0 && monster < 0 && g.actors.states[who].nameHash == 0 && fights(g.actors.states[who].kind) &&
+                aiOf(g.actors, who) != nullptr)
+                monster = who;
+        }
+        check(monster >= 0, "a monster with no name by c1a2's way to c1a2d would come along");
+        if (monster < 0)
+            return;
+        // After the player, and hurt: the first to come, there being no one
+        // who follows; and it comes as it is.
+        AiMonster &mind = *aiOf(g.actors, monster);
+        mind.enemy = kAiPlayer;
+        mind.memory |= kMemoryProvoked;
+        for (int k = 0; k < 3; ++k)
+            mind.enemyLkp[k] = at->origin[k] + fxFromInt(k == 2 ? 0 : 50);
+        g.actors.states[monster].health = 3;
+        const Arrival arrival =
+            makeArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.player, out, g.view.modelRefs, went);
+        check(went[0] == monster, "... and after the player, it comes first");
+        VisitorMinds minds;
+        visitorMindsCarry(g.actors, arrival, went, at, minds);
+        check(minds.minds.size() >= 1 && minds.minds[0].visitor == 0, "... its mind with it");
+
+        auto next = map(valve, "c1a2d");
+        if (!next->ok)
+            return;
+        Game &d = *next;
+        std::uint8_t placed = 0;
+        std::int16_t to[kMaxVisitors];
+        applyArrival(d.logic, d.view.landmarks, d.view.landmarkCount, d.view.nameHashes, d.view.nameCount, d.player,
+                     arrival, d.view.modelRefs, &placed, to);
+        const Landmark *come = findLandmark(d.view.landmarks, d.view.landmarkCount, arrival.landmark);
+        bool stands = false;
+        for (int i = d.actors.recordCount; i < d.actors.count && come != nullptr; ++i)
+        {
+            const ActorState &a = d.actors.states[i];
+            stands = stands || (a.active && a.kind == g.actors.states[monster].kind &&
+                                std::abs(fxToInt(a.pos[0] - come->origin[0] - arrival.visitors[0].offset[0])) <= 1 &&
+                                std::abs(fxToInt(a.pos[1] - come->origin[1] - arrival.visitors[0].offset[1])) <= 1);
+        }
+        check((placed & 1) && stands && to[0] >= d.actors.recordCount,
+              "... it stands in c1a2d where it was from the landmark, in a place kept for those who come");
+        visitorMindsArrive(d.actors, minds, to, come);
+        const AiMonster *there = to[0] >= 0 ? aiFind(d.actors, to[0]) : nullptr;
+        check(there != nullptr && there->enemy == kAiPlayer && (there->memory & kMemoryProvoked) &&
+                  d.actors.states[to[0]].health == 3,
+              "... in c1a2d it is after the player still, as hurt as it was");
+        check(there != nullptr && come != nullptr && there->enemyLkp[0] == come->origin[0] + fxFromInt(50) &&
+                  there->enemyLkp[2] == come->origin[2],
+              "... and looks for them where it last saw them, from this map's landmark");
+        // And goes on: it thinks, and is after them.
+        for (int n = 0; n < 60; ++n)
+        {
+            d.player.health = 100;
+            d.frame();
+        }
+        const AiMonster *later = to[0] >= 0 ? aiFind(d.actors, to[0]) : nullptr;
+        check(later != nullptr && d.actors.states[to[0]].active &&
+                  (later->enemy == kAiPlayer || d.actors.states[to[0]].ai >= kAiDying),
+              "... and a while after, it still is");
+    }
+
     // What a build before version 12 wrote, four at most coming along.
     RunEntryOld oldEntry(const RunEntry &entry)
     {
@@ -992,6 +1075,7 @@ int main()
     testFightAndCratesComeBack(valve);
     testSharedGoAcross(valve);
     testSharedDoors(valve);
+    testAttackersFollow(valve);
     testOldForms(valve);
     if (g_failures == 0)
         std::printf("test_revisit: ok\n");

@@ -30,6 +30,7 @@
 #include "HlMonsters.hpp"
 #include "HlSave.hpp"
 #include "HlTransition.hpp"
+#include "HlVisitorMinds.hpp"
 
 namespace hldata::detail
 {
@@ -283,6 +284,8 @@ namespace hlrt
         /// What of the map's global entities goes along (makeArrival), until
         /// the next map takes it (applyArrival).
         mutable std::vector<hldata::GlobalCarried> carried_;
+        /// ... and what those who go along think, likewise.
+        mutable hldata::VisitorMinds minds_;
         std::uint8_t placed_ = 0;
         int cameraWas_ = -1;
         /// The map's trigger_playerfreeze, if it has one (logicFreezeRecord).

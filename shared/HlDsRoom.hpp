@@ -92,6 +92,9 @@ namespace hldata
     inline constexpr std::size_t kDsPlayRoom = 160 * 1024;
     /// The game's arrays (dll/hl/Game.arm.cpp): for each actor and logic record.
     inline constexpr std::size_t kDsActorBytes = 264;
+    /// ... and for each mind kept (a monster's, or room for one who may come
+    /// along: AiMonster; Game.arm.cpp checks both).
+    inline constexpr std::size_t kDsMindBytes = 368;
     inline constexpr std::size_t kDsLogicBytes = 56;
     /// ... and for each size of box there is: its box hulls' planes
     /// (LogicWorld::boxPlanes: kBoxPlanes of them).
@@ -123,7 +126,8 @@ namespace hldata
         std::size_t models = 0;
         std::size_t heldSkins = 0;  ///< weapons' skins kept in main memory
         std::size_t sounds = 0;     ///< the sounds kept with the map, as a DS has them
-        std::uint32_t actors = 0;
+        std::uint32_t actors = 0;     ///< its own and the spare places (spareActorsOf)
+        std::uint32_t spareMinds = 0; ///< room for the minds of those who come along (spareMindsOf)
         std::uint32_t logicRecords = 0;
         std::uint32_t boxSizes = 0; ///< how many sizes of func_pushable (logicBoxSizes)
         std::uint8_t families = 0;  ///< the game's families it needs (familyBit)
@@ -134,7 +138,8 @@ namespace hldata
     inline std::size_t dsMapNeedBeforeSounds(const DsMapCost &cost)
     {
         return cost.level + cost.models + cost.heldSkins + kDsMapTables + kDsPlayRoom +
-               cost.actors * kDsActorBytes + cost.logicRecords * kDsLogicBytes + cost.boxSizes * kDsBoxSizeBytes +
+               cost.actors * kDsActorBytes + cost.spareMinds * kDsMindBytes + cost.logicRecords * kDsLogicBytes +
+               cost.boxSizes * kDsBoxSizeBytes +
                dsFamilyBytes(cost.families);
     }
 

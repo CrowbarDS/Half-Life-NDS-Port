@@ -53,6 +53,7 @@
 #include "HlCommands.hpp"
 #include "HlGlobalEnts.hpp"
 #include "HlMapStore.hpp"
+#include "HlVisitorCarry.hpp"
 #include "HlThink.hpp"
 #include "HlFrameClock.hpp"
 #include "HlLamp.hpp"
@@ -1025,6 +1026,9 @@ int main(int argc, char **argv)
         Arrival arrival = makeArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.player, record,
                                       g.view.modelRefs, left.sentAway);
         globalsOffVisitors(g.logic, g.view.entities, g.view.entityCount, arrival, left.sentAway);
+        VisitorMinds minds;
+        visitorMindsCarry(g.actors, arrival, left.sentAway,
+                          findLandmark(g.view.landmarks, g.view.landmarkCount, arrival.landmark), minds);
         {
             left.level = g.view.header->crc32;
             g.logic.saveRequested = false;
@@ -1077,8 +1081,10 @@ int main(int argc, char **argv)
             kept.erase(back);
         }
         std::uint8_t placed = 0;
-        applyArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.view.nameHashes, g.view.nameCount, g.player,
-                     arrival, g.view.modelRefs, &placed);
+        std::int16_t at[kMaxVisitors];
+        if (applyArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.view.nameHashes, g.view.nameCount, g.player,
+                         arrival, g.view.modelRefs, &placed, at))
+            visitorMindsArrive(g.actors, minds, at, findLandmark(g.view.landmarks, g.view.landmarkCount, arrival.landmark));
         arrivalDriving(g.logic, arrival);
         globalsArrive(g.logic, g.view.entities, g.view.entityCount, shared, coming,
                       findLandmark(g.view.landmarks, g.view.landmarkCount, arrival.landmark), carried);
