@@ -83,6 +83,7 @@ add_library(hlds_convert_core STATIC
     core/src/TextureBudget.cpp
     core/src/TextureFamily.cpp
     core/src/PaletteStudy.cpp
+    core/src/AtlasStudy.cpp
     core/src/TextureCook.cpp
     core/src/TextureImage.cpp
     core/src/TextureSize.cpp
@@ -333,6 +334,11 @@ if(HLDS_BUILD_TESTS)
     add_executable(palette_study tests/palette_study.cpp)
     target_compile_options(palette_study PRIVATE ${HLDS_TEST_OPTIMISE})
     target_link_libraries(palette_study PRIVATE hlds_convert_core)
+    # How a model's skin atlas could be laid out to keep more of what is
+    # seen (atlas_study.cpp).
+    add_executable(atlas_study tests/atlas_study.cpp)
+    target_compile_options(atlas_study PRIVATE ${HLDS_TEST_OPTIMISE})
+    target_link_libraries(atlas_study PRIVATE hlds_convert_core)
 
     # The DSi's DSP program (teak/, assembly) run in an emulated DSP and held
     # against its model, sample for sample (tools/dspsim). Skipped where the
