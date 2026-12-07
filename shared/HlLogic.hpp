@@ -1538,6 +1538,7 @@ namespace hldata
         /// be broken and has not been). And the doors those who walk have
         /// asked for are opened.
         inline void doorActivate(LogicWorld &w, const PlayerState &player, int index);
+        inline void touchDoor(LogicWorld &w, PlayerState &player, int index);
         inline void linksTick(LogicWorld &w, const PlayerState &player)
         {
             if (w.actors == nullptr)
@@ -1931,16 +1932,30 @@ namespace hldata
                 moverArrived(w, player, index);
         }
 
-        inline void doorActivate(LogicWorld &w, const PlayerState &player, int index)
+        /// The player has walked into a door (or a button) that opens by a
+        /// touch: one held shut by its master says it is locked, as the
+        /// game's DoorTouch does; otherwise it is used.
+        inline void touchDoor(LogicWorld &w, PlayerState &player, int index)
         {
-            const LogicRecord &record = w.records[index];
-            LogicState &state = w.states[index];
-            if (!logicMasterAllows(w, index))
+            const auto kind = static_cast<LogicKind>(w.records[index].kind);
+            if ((kind == LogicKind::Door || kind == LogicKind::DoorRotating) && !logicMasterAllows(w, index))
             {
                 lockedSound(w, index);
                 lockRefused(w, index);
                 return;
             }
+            logicUse(w, player, index, -1, kUseToggle);
+        }
+
+        inline void doorActivate(LogicWorld &w, const PlayerState &player, int index)
+        {
+            const LogicRecord &record = w.records[index];
+            LogicState &state = w.states[index];
+            // (Held shut by its master, it says nothing: only the player
+            // walking into it hears that it is locked -- touchDoor. A trigger
+            // that fires it too soon, a monster that wants it, are not told.)
+            if (!logicMasterAllows(w, index))
+                return;
             unlockedSound(w, index);
             if (record.kind == static_cast<std::uint8_t>(LogicKind::DoorRotating) &&
                 state.move == MoveState::AtBottom && record.extra[0] % 3 == kYaw &&
@@ -6756,10 +6771,10 @@ namespace hldata
                         hi[a] = fxFromInt(brush.maxs[a]) + at.pos[a] - brush.origin[a];
                     }
                     if (detail::playerTouchesBox(player, lo, hi, kTouchSlack))
-                        logicUse(w, player, i, -1, kUseToggle);
+                        touchDoor(w, player, i);
                 }
                 else if (detail::playerTouchesBox(player, mover.mins, mover.maxs, kTouchSlack))
-                    logicUse(w, player, i, -1, kUseToggle);
+                    touchDoor(w, player, i);
             }
         }
     } // namespace detail

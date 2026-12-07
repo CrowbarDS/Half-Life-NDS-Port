@@ -395,6 +395,72 @@ namespace
         check(heard.count == 2, "... after 6 s, both again");
     }
 
+    // A door held shut by its master says so only to the player who walks
+    // into it (the game's DoorTouch); used -- by a trigger that fires it too
+    // soon, a button, a monster -- it says nothing (DoorActivate), and opens
+    // once its master lets it.
+    void testMasterHeldDoorQuiet()
+    {
+        BoxRoom room;
+        room.brushes = {
+            brush("func_door", "\"master\" \"ms\"\n\"angle\" \"-1\"\n", 40, -32, 0, 48, 32, 64),
+            brush("func_door", "\"targetname\" \"d2\"\n\"master\" \"ms\"\n\"angle\" \"-1\"\n", -48, -32, 0,
+                  -40, 32, 64),
+            brush("func_button", "\"target\" \"ms\"\n\"wait\" \"-1\"\n", -8, 100, 0, 8, 108, 16),
+        };
+        room.extraEntities = "{\n\"classname\" \"multisource\"\n\"targetname\" \"ms\"\n}\n";
+        Game g;
+        build(g, room);
+        check(g.ok, "the master-held doors' room cooks");
+        if (!g.ok)
+            return;
+        const int touched = g.recordOfModel(1), named = g.recordOfModel(2), button = g.recordOfModel(3);
+        std::vector<LogicSound> sounds(g.view.logicCount,
+                                       LogicSound{kNoSound, kNoSound, kNoSound, kNoSound, kNoSound, kNoSound});
+        sounds[touched].locked = 7;
+        sounds[named].locked = 8;
+        SoundQueue heard;
+        g.logic.heard = &heard;
+        g.logic.sounds = sounds.data();
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(37);
+        check(!logicMasterAllows(g.logic, named), "the master is off");
+
+        logicFire(g.logic, g.player, g.view.logic[named].name, -1, kUseToggle, 0);
+        g.tick(33);
+        int locked = 0;
+        for (int i = 0; i < heard.count; ++i)
+            locked += heard.events[i].sound == 8 ? 1 : 0;
+        check(locked == 0 && g.states[named].move == MoveState::AtBottom,
+              "fired while its master is off: shut, and not a sound");
+
+        // Walked into, the one that opens by a touch says it is locked.
+        heard.count = 0;
+        g.player.origin[0] = fxFromInt(40 - 16);
+        g.player.origin[1] = 0;
+        g.tick(33);
+        locked = 0;
+        for (int i = 0; i < heard.count; ++i)
+            locked += heard.events[i].sound == 7 ? 1 : 0;
+        check(locked == 1 && g.states[touched].move == MoveState::AtBottom,
+              "walked into while its master is off: its locked sound, and shut");
+
+        // The master on: fired, it opens, still without a word of lock.
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = fxFromInt(-100);
+        g.use(button);
+        g.tick(33, 60);
+        check(logicMasterAllows(g.logic, named), "the button pressed: the master is on");
+        heard.count = 0;
+        logicFire(g.logic, g.player, g.view.logic[named].name, -1, kUseToggle, 0);
+        g.tick(33);
+        locked = 0;
+        for (int i = 0; i < heard.count; ++i)
+            locked += heard.events[i].sound == 8 ? 1 : 0;
+        check(locked == 0 && g.states[named].move != MoveState::AtBottom, "... and fired, it opens, saying nothing of a lock");
+    }
+
     // The movers' "volume" keys, read as the game reads each: a plat's and
     // a train's as they are (0.85 for none), a track train's in tenths, a
     // fan's "Volume" in tenths and only with its capital (full for none).
@@ -3312,6 +3378,7 @@ int main()
     testCookedRecords();
     testSparks();
     testLockedLines();
+    testMasterHeldDoorQuiet();
     testMoverVolumes();
     testButtonManagerDoor();
     testManagerLoop();
