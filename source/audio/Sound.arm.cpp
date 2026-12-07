@@ -1285,7 +1285,11 @@ namespace hlrt
         {
             Speech &speech = speech_[s];
             if (!speech.busy() && speech.voice < 0)
+            {
+                speech.holdMs = speech.holdMs > ms ? speech.holdMs - ms : 0;
                 continue;
+            }
+            speech.holdMs = kSpokenHoldMs;
             if (speech.leftMs > 0)
                 speech.leftMs -= ms;
             const bool ours = speech.voice >= 0 && mixer_.voices[speech.voice].active &&
@@ -1493,6 +1497,18 @@ namespace hlrt
                 return speech.mouth.open;
         }
         return 0;
+    }
+
+    bool Sound::speaking(int actor) const
+    {
+        if (actor < 0)
+            return false;
+        for (const Speech &speech : speech_)
+        {
+            if (speech.actor == actor && (speech.busy() || speech.voice >= 0 || speech.holdMs > 0))
+                return true;
+        }
+        return false;
     }
 
     namespace

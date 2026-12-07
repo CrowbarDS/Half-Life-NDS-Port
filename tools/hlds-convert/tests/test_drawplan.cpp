@@ -215,6 +215,45 @@ namespace
         }
     }
 
+    /// Someone talking, though not close: the frame's pressure does not make
+    /// them coarser, nor a lack of room past level 1 -- as if close.
+    void testSpeaking()
+    {
+        auto person = [](bool speaking, std::int32_t far)
+        {
+            DrawCandidate one = model(kDrawPerson, 349, 4, 1);
+            one.speaking = speaking;
+            one.far = far;
+            return one;
+        };
+        // The nearest (kept anyway), then two as far off: one talking.
+        for (int pressure = 1; pressure <= 3; ++pressure)
+        {
+            DrawCandidate all[3] = {person(false, 200), person(true, 400), person(false, 400)};
+            const DrawPlan plan = planModels(all, 3, 8, DrawHeld(), pressure, kShare, kShareVertices, kWhole);
+            check(plan.drawn[1] && plan.level[1] == 1, "under pressure, someone talking keeps the level their distance asks for");
+            check(plan.level[2] > 1, "... and someone as far off, silent, is made coarser");
+        }
+        // No room: the silent one gives way to the coarsest first; the one
+        // talking stops at level 1.
+        {
+            DrawCandidate all[3] = {person(false, 200), person(true, 400), person(false, 450)};
+            all[1].want = 0;
+            all[2].want = 0;
+            const DrawPlan plan = planModels(all, 3, 8, DrawHeld(), 0, 500, 1900, kWhole, 12, 0, 0);
+            check(plan.drawn[1] && plan.level[1] <= 1, "short of room, someone talking stays at level 1");
+            check(plan.level[2] == 3, "... the silent one is made the coarsest first");
+        }
+        // Someone far off talking is not close: the weapon in hand does not
+        // give way first for them.
+        {
+            DrawCandidate all[2] = {person(false, 200), person(true, 900)};
+            all[1].want = 0;
+            const DrawPlan plan = planModels(all, 2, 8, weapon(700, 200), 0, 1100, 4000, kWhole, 12, 0, 0);
+            check(plan.heldLevel == 0 && plan.level[1] == 1, "a talker far off takes level 1 before the weapon is made coarser");
+        }
+    }
+
     /// An enemy behind a wall gives way before one that is seen -- made
     /// coarser first, and left out first, though it is nearer.
     void testHidden()
@@ -722,6 +761,7 @@ int main()
     testPoints();
     testWho();
     testClose();
+    testSpeaking();
     testHidden();
     testHiddenCache();
     testSteady();

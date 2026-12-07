@@ -774,6 +774,12 @@ namespace hlrt
             // fills much of the picture and a coarse mesh shows.)
             one.far = reach[n];
             one.close = reach[n] <= static_cast<std::int32_t>(model.header->radius) * kDrawClose;
+            // (Talking, with a mouth that moves: kept as fine as if close.)
+            if (one.kind <= kDrawPerson && model.header->controllerCount != 0 && sound.speaking(seen[n]))
+            {
+                for (int c = 0; c < model.header->controllerCount && !one.speaking; ++c)
+                    one.speaking = model.controllers[c].index == kControlMouth;
+            }
             // (Once not seen, not yet twice: the first to give way if room
             // is short.)
             one.hidden = !one.close && hiddenRun_[slotOf(seen[n])] != 0;

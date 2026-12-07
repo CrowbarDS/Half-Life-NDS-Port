@@ -139,6 +139,11 @@ namespace hlrt
         /// 0 shut, 64 and over as far as it goes) -- as loud as the word it
         /// is saying is now. 0 for one saying nothing.
         int mouthOf(int actor) const;
+        /// Whether actor `actor` is saying something, or was until less
+        /// than a second ago (kSpokenHoldMs): ModelDraw keeps their face
+        /// fine while they talk, and the pauses between sentences do not
+        /// make it flicker.
+        bool speaking(int actor) const;
 
     private:
         struct Clip
@@ -211,9 +216,13 @@ namespace hlrt
             hldata::MouthMeter mouth;
             std::uint32_t played = 0;
             std::uint32_t speed = 0;
+            /// Once its sentence is over, how much longer `actor` still
+            /// counts as speaking (speaking()).
+            std::int32_t holdMs = 0;
             bool busy() const { return leftMs > 0 || at < count; }
         };
         static constexpr int kSpeakers = 3;
+        static constexpr std::int32_t kSpokenHoldMs = 1000;
         static constexpr int kMaxSounds = 1012; ///< of a map's, at most (no map has near as many)
         static constexpr int kMaxSpoken = 32;
         static constexpr int kLoops = 8; ///< loops of a place at once, where there are voices

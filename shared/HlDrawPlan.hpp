@@ -262,6 +262,10 @@ namespace hldata
         /// The frame's pressure does not make it coarser, and a lack of room
         /// no coarser than level 1 (an enemy or one of the people).
         bool close = false;
+        /// Saying something, or was a moment ago (an enemy or one of the
+        /// people): kept as if close to the eye, since a face that talks is
+        /// looked at, wherever it is.
+        bool speaking = false;
         /// Nothing seen of it from the eye: behind a wall or a door, though
         /// in the view's cone. Of the enemies, one so is made coarser, and
         /// left out, before one that is seen (ModelDraw looks, when a pass
@@ -389,12 +393,14 @@ namespace hldata
         if (nearest < 0)
             nearest = 0;
         plan.nearest = nearest;
+        // (Close to the eye, or talking: kept fine.)
+        auto keptFine = [&](const DrawCandidate &one) { return one.close || one.speaking; };
         // How coarse an enemy or a person may be made for want of room:
         // close to the eye, level 1 at the coarsest.
         auto floorOf = [&](int i) -> int
         {
             const DrawCandidate &one = all[i];
-            if (one.close && one.kind <= kDrawPerson)
+            if (keptFine(one) && one.kind <= kDrawPerson)
                 return one.levels > 1 ? 1 : 0;
             return one.levels - 1;
         };
@@ -429,8 +435,8 @@ namespace hldata
             if (level == 0 && one.levels > 1 && one.polygons[0] > whole && (i != nearest || pressure > 0))
                 level = 1;
             // (Coarser again for each step of pressure -- not the nearest,
-            // nor one close to the eye.)
-            if (i != nearest && !one.close)
+            // nor one close to the eye or talking.)
+            if (i != nearest && !keptFine(one))
                 level = level + pressure < one.levels ? level + pressure : one.levels - 1;
             plan.level[i] = static_cast<std::uint8_t>(level);
             if (!always)

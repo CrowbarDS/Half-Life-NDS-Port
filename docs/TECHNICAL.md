@@ -1482,11 +1482,18 @@ Milestone 11, "levels of detail".
   only ever keeps vertices the model has, each on its own bone at its own
   texel, so skinning and the skin's seams are as they were; each level
   records how far it is from the game's own mesh (the distance all but
-  three in a hundred of its vertices are within). The console draws each
-  model at the coarsest level whose error is under a pixel and a half at
-  its distance, a level coarser for each step of pressure for all but the
-  nearest, and coarser still before it gives a model up for want of room:
-  a far soldier costs 120 polygons where he cost 350. A model small to
+  three in a hundred of its vertices are within). A model that talks is
+  thinned with its mouth open as well as shut: how far each vertex moves
+  as the jaw opens is weighed with the shape, so a thinned face does not
+  fold across the cheek when it speaks, and its error is the worse of the
+  two poses. The console draws each model at the coarsest level whose
+  error is under a pixel and a half at its distance, a level coarser for
+  each step of pressure for all but the nearest, and coarser still before
+  it gives a model up for want of room: a far soldier costs 120 polygons
+  where he cost 350. Whoever is close to the eye, or talking (or was, a
+  second ago: `Sound::speaking`), is not made coarser for pressure, and
+  for want of room no coarser than level 1 until the enemies themselves
+  would have to go. A model small to
   begin with has fewer levels, or the one.
   A DSi's model files have a fourth level on top: the game's own mesh,
   untouched, for the nearest model (and the weapon in hand) in a frame
