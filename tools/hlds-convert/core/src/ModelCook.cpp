@@ -1,6 +1,7 @@
 #include "hlds/ModelCook.hpp"
 
 #include "HlRemap.hpp"
+#include "hlds/ModelAtlas.hpp"
 #include "hlds/ModelMesh.hpp"
 #include "hlds/ViewModelTrim.hpp"
 
@@ -84,161 +85,6 @@ namespace hlds
 
         // ------------------------------------------------------------ the skin
 
-        struct AtlasRect
-        {
-            int x = 0, y = 0, w = 4, h = 4; ///< where the texture's pixels are, in the atlas
-            bool flat = false;              ///< chrome: one colour, every corner at its middle
-        };
-
-        /// Shelf-pack rectangles (already padded) into `width` x `height`.
-        bool shelfPack(const std::vector<std::pair<int, int>> &sizes, int width, int height,
-                       std::vector<std::pair<int, int>> &at)
-        {
-            std::vector<int> order(sizes.size());
-            for (std::size_t i = 0; i < order.size(); ++i)
-                order[i] = static_cast<int>(i);
-            std::stable_sort(order.begin(), order.end(),
-                             [&](int a, int b) { return sizes[a].second > sizes[b].second; });
-            at.assign(sizes.size(), {0, 0});
-            int x = 0, y = 0, shelf = 0;
-            for (int i : order)
-            {
-                if (sizes[i].first > width)
-                    return false;
-                if (x + sizes[i].first > width)
-                {
-                    x = 0;
-                    y += shelf;
-                    shelf = 0;
-                }
-                if (y + sizes[i].second > height)
-                    return false;
-                at[i] = {x, y};
-                x += sizes[i].first;
-                shelf = std::max(shelf, sizes[i].second);
-            }
-            return true;
-        }
-
-        /// All of a model's textures in one image. Each is scaled by the same
-        /// factor -- the largest that lets them all fit the smallest atlas
-        /// that does them justice -- and given a border of its own edge
-        /// pixels, so that neither the 4 x 4 blocks of the compression nor a
-        /// coordinate that lands a hair outside pick up a neighbour.
-        void buildAtlas(const MdlFile &mdl, RgbaImage &atlas, std::vector<AtlasRect> &rects,
-                        int mostTexels)
-        {
-            rects.assign(mdl.textures.size(), AtlasRect());
-            if (mdl.textures.empty())
-                return;
-            constexpr int kBorder = 2;
-            static const int kSizes[][2] = {{32, 32},   {64, 32},   {64, 64},  {128, 64},
-                                            {128, 128}, {256, 128}, {256, 256}};
-            static const double kScales[] = {1.0, 0.75, 0.625, 0.5, 0.375, 0.3125, 0.25, 0.1875, 0.125};
-
-            int width = 0, height = 0;
-            std::vector<std::pair<int, int>> at;
-            std::vector<std::pair<int, int>> inner;
-            bool placed = false;
-            // A smaller atlas wins if it holds the textures at kAtlasMinScale
-            // or better; the largest takes whatever scale fits.
-            for (int pass = 0; pass < 2 && !placed; ++pass)
-            {
-                const int sizeCount = static_cast<int>(sizeof(kSizes) / sizeof(kSizes[0]));
-                for (int n = 0; n < sizeCount; ++n)
-                {
-                    // The first time round from the smallest up; the second,
-                    // when nothing held them at half size, from the largest
-                    // allowed down.
-                    const int *size = kSizes[pass == 0 ? n : sizeCount - 1 - n];
-                    // (The smallest is always allowed.)
-                    if (size[0] * size[1] > mostTexels && size[0] * size[1] > 32 * 32)
-                    {
-                        if (pass == 0)
-                            break;
-                        continue;
-                    }
-                    for (double scale : kScales)
-                    {
-                        if (pass == 0 && scale < kAtlasMinScale)
-                            break;
-                        std::vector<std::pair<int, int>> padded;
-                        inner.clear();
-                        for (const MdlTexture &texture : mdl.textures)
-                        {
-                            const bool chrome = (texture.flags & kMdlTextureChrome) != 0;
-                            int w = chrome ? 4 : std::max(4, static_cast<int>(std::lround(texture.width * scale)));
-                            int h = chrome ? 4 : std::max(4, static_cast<int>(std::lround(texture.height * scale)));
-                            inner.push_back({w, h});
-                            // Whole 4 x 4 blocks, border included.
-                            padded.push_back({(w + 2 * kBorder + 3) & ~3, (h + 2 * kBorder + 3) & ~3});
-                        }
-                        if (shelfPack(padded, size[0], size[1], at))
-                        {
-                            width = size[0];
-                            height = size[1];
-                            placed = true;
-                            break;
-                        }
-                    }
-                    if (placed)
-                        break;
-                }
-            }
-            if (!placed)
-                return; // more textures than fit at an eighth: the model goes untextured
-
-            atlas.width = width;
-            atlas.height = height;
-            atlas.rgba.assign(static_cast<std::size_t>(width) * height * 4, 0);
-            for (std::size_t t = 0; t < mdl.textures.size(); ++t)
-            {
-                const MdlTexture &texture = mdl.textures[t];
-                RgbaImage source;
-                source.width = texture.width;
-                source.height = texture.height;
-                source.rgba.resize(texture.pixels.size() * 4);
-                std::uint64_t sum[3] = {0, 0, 0};
-                for (std::size_t i = 0; i < texture.pixels.size(); ++i)
-                {
-                    for (int c = 0; c < 3; ++c)
-                    {
-                        source.rgba[i * 4 + c] = brightened(texture.palette[texture.pixels[i] * 3 + c]);
-                        sum[c] += source.rgba[i * 4 + c];
-                    }
-                    source.rgba[i * 4 + 3] = 255;
-                }
-                AtlasRect &rect = rects[t];
-                rect.w = inner[t].first;
-                rect.h = inner[t].second;
-                rect.x = at[t].first + kBorder;
-                rect.y = at[t].second + kBorder;
-                rect.flat = (texture.flags & kMdlTextureChrome) != 0;
-                RgbaImage scaled = rect.flat ? RgbaImage() : resample(source, rect.w, rect.h);
-                for (int y = -kBorder; y < rect.h + kBorder; ++y)
-                {
-                    for (int x = -kBorder; x < rect.w + kBorder; ++x)
-                    {
-                        std::uint8_t *to = atlas.at(rect.x + x, rect.y + y);
-                        if (rect.flat)
-                        {
-                            // Chrome is a reflection the DS does not do: its
-                            // average colour stands in.
-                            for (int c = 0; c < 3; ++c)
-                                to[c] = static_cast<std::uint8_t>(sum[c] / std::max<std::size_t>(1, texture.pixels.size()));
-                        }
-                        else
-                        {
-                            const std::uint8_t *from = scaled.at(std::clamp(x, 0, rect.w - 1),
-                                                                 std::clamp(y, 0, rect.h - 1));
-                            to[0] = from[0], to[1] = from[1], to[2] = from[2];
-                        }
-                        to[3] = 255;
-                    }
-                }
-            }
-        }
-
         /// The skin again as 256 colours (CookedModel::indexed), in the same
         /// places, where the model has a texture a player's colours go over.
         /// Texels are taken as they are, never blended: an index is a colour
@@ -286,7 +132,7 @@ namespace hlds
                 }
                 return static_cast<std::uint8_t>(best);
             };
-            constexpr int kBorder = 2;
+            constexpr int kBorder = kAtlasBorder;
             for (std::size_t t = 0; t < mdl.textures.size(); ++t)
             {
                 const MdlTexture &texture = mdl.textures[t];
@@ -309,8 +155,10 @@ namespace hlds
                         const int ax = rect.x + x, ay = rect.y + y;
                         if (ax < 0 || ay < 0 || ax >= atlas.width || ay >= atlas.height)
                             continue;
-                        const int sx = std::clamp(x, 0, rect.w - 1) * texture.width / rect.w;
-                        const int sy = std::clamp(y, 0, rect.h - 1) * texture.height / rect.h;
+                        // (One lying on its side: its x down the atlas.)
+                        const int cx = std::clamp(x, 0, rect.w - 1), cy = std::clamp(y, 0, rect.h - 1);
+                        const int sx = rect.rotated ? cy * texture.width / rect.h : cx * texture.width / rect.w;
+                        const int sy = rect.rotated ? cx * texture.height / rect.w : cy * texture.height / rect.h;
                         const std::uint8_t index =
                             rect.flat ? mapped[0]
                                       : mapped[texture.pixels[static_cast<std::size_t>(sy) * texture.width + sx]];
@@ -588,14 +436,8 @@ namespace hlds
                             }
                             if (texture != nullptr)
                             {
-                                double s = rect.x + rect.w * 0.5, t = rect.y + rect.h * 0.5;
-                                if (!rect.flat)
-                                {
-                                    s = rect.x + (corner.s + 0.5) * rect.w / texture->width;
-                                    t = rect.y + (corner.t + 0.5) * rect.h / texture->height;
-                                }
-                                const auto s16 = static_cast<std::int16_t>(std::lround(s * 16));
-                                const auto t16 = static_cast<std::int16_t>(std::lround(t * 16));
+                                std::int16_t s16 = 0, t16 = 0;
+                                atlasTexCoord(rect, texture->width, texture->height, corner.s, corner.t, s16, t16);
                                 batch.commands.push_back(
                                     Command{kGxTexCoord, 1,
                                             {static_cast<std::uint16_t>(s16) |
@@ -820,7 +662,7 @@ namespace hlds
 
         // ---- the skin
         std::vector<AtlasRect> rects;
-        buildAtlas(mdl, out.atlas, rects, skinTexels);
+        buildModelAtlas(mdl.textures, out.atlas, rects, skinTexels);
         buildIndexedAtlas(mdl, out.atlas, rects, out.indexed);
         const bool textured = out.atlas.width != 0;
         if (!textured)

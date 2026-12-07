@@ -101,7 +101,7 @@ namespace hlds
             return order;
         }
 
-        /// The cook's (ModelCook.cpp shelfPack), as it is.
+        /// The cook's until the study (shelves, tallest first).
         bool shelf(const std::vector<Box> &boxes, int width, int height, std::vector<Spot> &at)
         {
             at.assign(boxes.size(), Spot());
@@ -441,7 +441,7 @@ namespace hlds
         }
     } // namespace
 
-    AtlasWay atlasToday() { return AtlasWay(); }
+    AtlasWay atlasShelves() { return AtlasWay(); }
 
     AtlasWay atlasBase()
     {

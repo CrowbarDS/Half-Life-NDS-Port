@@ -84,6 +84,7 @@ add_library(hlds_convert_core STATIC
     core/src/TextureFamily.cpp
     core/src/PaletteStudy.cpp
     core/src/AtlasStudy.cpp
+    core/src/ModelAtlas.cpp
     core/src/TextureCook.cpp
     core/src/TextureImage.cpp
     core/src/TextureSize.cpp
@@ -199,6 +200,7 @@ if(HLDS_BUILD_TESTS)
     endif()
     foreach(test_name
             test_anim
+            test_atlas
             test_brush
             test_bsp
             test_cook

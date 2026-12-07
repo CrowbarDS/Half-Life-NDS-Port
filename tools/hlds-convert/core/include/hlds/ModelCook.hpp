@@ -122,7 +122,8 @@ namespace hlds
     };
 
     /// A skin's atlas is the smallest that holds its textures at this fraction
-    /// of their width and height, or better.
+    /// of their width and height, or better (ModelAtlas.hpp's
+    /// kAtlasScaleEnough, in 1024ths).
     inline constexpr double kAtlasMinScale = 0.75;
     /// Smallest extra worth taking; below this the skins keep kMapSkinTexels.
     inline constexpr int kSkinSpareMargin = 16 * 1024;

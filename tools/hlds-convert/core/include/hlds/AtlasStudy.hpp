@@ -1,11 +1,12 @@
 #pragma once
 
-// A model's skin atlas laid out other ways than the cook lays it out
-// (ModelCook.cpp, buildAtlas), and each way measured: the atlas packing study
-// (tests/atlas_study.cpp). Nothing here is cooked. A way that earns its place
-// is moved into buildAtlas as it is.
+// A model's skin atlas laid out other ways than the cook used to lay it out
+// (rows of textures at fixed steps of scale), and each way measured: the atlas
+// packing study (tests/atlas_study.cpp). Nothing here is cooked: what earned
+// its place (MaxRects with rotation, the scale found finely) is in
+// ModelAtlas.hpp, done again in integers.
 //
-// Every way but `today` keeps what a skin with two copies needs: the layout
+// Every way but `shelves` keeps what a skin with two copies needs: the layout
 // is chosen once at the larger size, and the smaller copy is the larger one
 // halved, texel for texel, so the same texture coordinates serve both (halved
 // by the texture matrix). For that, every rectangle starts on 8 texels and is
@@ -61,7 +62,7 @@ namespace hlds
 
     enum class AtlasPacker
     {
-        Shelf,    ///< the cook's: rows, tallest first
+        Shelf,    ///< the cook's until the study: rows, tallest first
         MaxRects, ///< free rectangles, the best short side fit
         Skyline,  ///< the lowest place along a skyline
     };
@@ -69,7 +70,7 @@ namespace hlds
     /// One way of laying the atlas out.
     struct AtlasWay
     {
-        const char *name = "today";
+        const char *name = "shelves";
         int border = 2; ///< texels of a texture's own edge round it
         int align = 4;  ///< where a rectangle may start, and what its size is a whole number of
         AtlasPacker packer = AtlasPacker::Shelf;
@@ -83,8 +84,8 @@ namespace hlds
         bool merge = false;      ///< a texture the same as another, or its mirror, is not kept twice
     };
 
-    /// Today's way (buildAtlas), and the way every other starts from.
-    AtlasWay atlasToday();
+    /// The cook's way until the study, and the way every other starts from.
+    AtlasWay atlasShelves();
     AtlasWay atlasBase();
 
     struct AtlasPlace

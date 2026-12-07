@@ -3016,6 +3016,21 @@ sprites (24K texels to 48K) and the '{' textures (24K to 40K). A map a
 console may be sent (`kSent...`) keeps every budget it had: its guest has
 no Bank D, and plans with 720K texels (`kGuestTexelBudget`).
 
+How a skin's textures are laid out in its atlas (`ModelAtlas.hpp`): by free
+rectangles, a texture lying on its side where that fits it better, all at the
+one scale (in 1024ths, found by halving the gap) that fills the atlas best.
+Each rectangle starts on 8 texels and is a whole number of 8 across, so the
+atlas halved is in whole 4x4 blocks too, and no block holds two textures; the
+border of a texture's own edge is 2 texels. On the models of c1a0, c2a5,
+ba_tram1 and of0a0 that keeps about a third more of the texels the meshes
+reach than rows of textures at fixed steps of scale did (the atlas packing
+study, `tests/atlas_study.cpp`: 0.7 dB nearer the game's textures where they
+are seen). Cutting a texture to the box its coordinates reach, scaling each
+texture by how much of the model it covers, and keeping a repeated or mirrored
+texture once were measured too and gained nothing worth having (the third
+found no texture to merge). It is all done in integers, the brightening by a
+written-out table: the same atlas on every machine (`test_atlas`).
+
 `TextureStream::begin` leaves room for the largest weapon skin
 (`ModelCache::reservedBytes`) before it shares out the rest. The converter counts
 in a parallel way: models' video memory total is all base skins plus the largest

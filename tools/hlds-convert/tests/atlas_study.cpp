@@ -5,7 +5,8 @@
 // For every model each map names (collectModelNeeds; not what is held, not
 // gibs or casings), its atlas is laid out:
 //
-//   today       as the cook does today (buildAtlas), checked against it
+//   shelves     as the cook did until it took the study's result
+//               (ModelAtlas.hpp): rows, tallest first, at fixed steps of scale
 //   base        the same, with what two copies need: rectangles on 8 texels
 //               (whole 4 x 4 blocks in the half copy too), a border of 2
 //   border4     base, with a border of 4 (2 in the half copy)
@@ -63,7 +64,7 @@ namespace
     std::vector<AtlasWay> ways()
     {
         std::vector<AtlasWay> out;
-        out.push_back(atlasToday());
+        out.push_back(atlasShelves());
         out.push_back(atlasBase());
         AtlasWay way = atlasBase();
         way.name = "border4";
@@ -174,7 +175,6 @@ namespace
         int textures = 0;
         int seenTexels = 0, sourceTexels = 0;
         int merged = 0;
-        bool todayMatches = false; ///< today's way is the cook's atlas, texel for texel
         std::string error;
         std::vector<WayResult> ways;
     };
@@ -205,20 +205,6 @@ namespace
             result.seenTexels += texture.seenTexels;
             result.sourceTexels += texture.width * texture.height;
             result.merged += texture.sameAs >= 0 ? 1 : 0;
-        }
-
-        // Today's way against the cook's own atlas.
-        {
-            CookedModel cooked;
-            ModelCookReport report;
-            std::string why;
-            const AtlasLayout today = atlasLayout(model, all[0], kMostTexels);
-            if (cookModel(mdl, {}, cooked, report, why, kMostTexels) && today.ok())
-            {
-                const RgbaImage mine = atlasPicture(model, all[0], today);
-                result.todayMatches = cooked.atlas.width == mine.width && cooked.atlas.height == mine.height &&
-                                      cooked.atlas.rgba == mine.rgba;
-            }
         }
 
         const AtlasLayout base = atlasLayout(model, all[1], kMostTexels);
@@ -431,7 +417,7 @@ int main(int argc, char **argv)
     // models.csv: a row a model a way.
     if (std::FILE *csv = std::fopen((out / "models.csv").string().c_str(), "w"))
     {
-        std::fprintf(csv, "maps,model,textures,source_texels,seen_texels,merged,today_matches_cook,way,width,height,"
+        std::fprintf(csv, "maps,model,textures,source_texels,seen_texels,merged,way,width,height,"
                           "scale,kept,used,unseen,smallest,psnr_full,psnr_half,wpsnr_full,wpsnr_half\n");
         for (std::size_t m = 0; m < results.size(); ++m)
         {
@@ -445,9 +431,8 @@ int main(int argc, char **argv)
                 const WayResult &way = r.ways[w];
                 if (!way.ok)
                     continue;
-                std::fprintf(csv, "%s,%s,%d,%d,%d,%d,%d,%s,%d,%d,%.4f,%.0f,%.0f,%.0f,%d,%.3f,%.3f,%.3f,%.3f\n",
-                             in.c_str(), r.name.c_str(), r.textures, r.sourceTexels, r.seenTexels, r.merged,
-                             r.todayMatches ? 1 : 0, all[w].name, way.width, way.height, way.scale, way.kept, way.used,
+                std::fprintf(csv, "%s,%s,%d,%d,%d,%d,%s,%d,%d,%.4f,%.0f,%.0f,%.0f,%d,%.3f,%.3f,%.3f,%.3f\n",
+                             in.c_str(), r.name.c_str(), r.textures, r.sourceTexels, r.seenTexels, r.merged, all[w].name, way.width, way.height, way.scale, way.kept, way.used,
                              way.unseen, way.smallest, way.full.psnr(), way.half.psnr(), way.full.weightedPsnr(),
                              way.half.weightedPsnr());
             }
@@ -466,13 +451,6 @@ int main(int argc, char **argv)
                          "triangle reaches; smallest: atlas texels of the smallest atlas keeping what base keeps; "
                          "PSNR over the seen texels as the console shows them (encoded, nearest), whole and halved; "
                          "wPSNR weighed by how much each is seen.\n\n");
-        int matches = 0, studied = 0;
-        for (const ModelResult &r : results)
-        {
-            studied += r.ways.empty() ? 0 : 1;
-            matches += r.todayMatches ? 1 : 0;
-        }
-        std::fprintf(to, "today's way is the cook's atlas, texel for texel, for %d of %d models\n\n", matches, studied);
         std::vector<const ModelResult *> every;
         for (const MapModels &map : maps)
         {
@@ -492,7 +470,7 @@ int main(int argc, char **argv)
 
         // Per way, the models gaining and losing most kept texels.
         std::fprintf(to, "\nper way, most and least kept against its reference (base; fine for the +f ways) (model: kept change, PSNR change)\n");
-        for (std::size_t w = 2; w < all.size(); ++w) // (not today, nor base itself)
+        for (std::size_t w = 2; w < all.size(); ++w) // (not shelves, nor base itself)
         {
             const std::size_t ref = againstOf(all, w);
             std::vector<std::pair<double, const ModelResult *>> gains;
