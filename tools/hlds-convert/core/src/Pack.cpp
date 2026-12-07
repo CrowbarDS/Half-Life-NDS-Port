@@ -379,7 +379,12 @@ namespace hlds
                 std::memcpy(&header, model.data.data(), sizeof(header));
                 if (header.atlasWidth != 0)
                 {
-                    skins.push_back(hldata::modelSkinFile(name, header.atlasWidth, header.atlasHeight));
+                    // (Where it comes in two sizes, the finer beside it: read
+                    // in when the model is seen close.)
+                    if ((header.flags & hldata::kModelSkinHalved) != 0)
+                        skins.push_back(hldata::modelSkinFull(name, header.atlasWidth, header.atlasHeight));
+                    skins.push_back(hldata::modelSkinFile(name, header.atlasWidth, header.atlasHeight,
+                                                          (header.flags & hldata::kModelSkinHalved) != 0));
                     into[name] = skins.back();
                 }
             };
@@ -769,8 +774,10 @@ namespace hlds
                     return std::string();
                 hldata::ModelHeader header;
                 std::memcpy(&header, model.data(), sizeof(header));
-                return header.atlasWidth == 0 ? std::string()
-                                              : hldata::modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight);
+                return header.atlasWidth == 0
+                           ? std::string()
+                           : hldata::modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight,
+                                                   (header.flags & hldata::kModelSkinHalved) != 0);
             };
             for (std::size_t at = 0; at < packing.members.size(); ++at)
             {
@@ -1113,7 +1120,11 @@ namespace hlds
                 hldata::ModelHeader header;
                 std::memcpy(&header, member.data.data(), sizeof(header));
                 if (header.atlasWidth != 0)
-                    wanted.push_back("mdl/" + hldata::modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight));
+                    wanted.push_back("mdl/" + hldata::modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight,
+                                                                    (header.flags & hldata::kModelSkinHalved) != 0));
+                // (... and the finer it reads in when seen close, after it.)
+                if (header.atlasWidth != 0 && (header.flags & hldata::kModelSkinHalved) != 0)
+                    wanted.push_back("mdl/" + hldata::modelSkinFull(name.c_str(), header.atlasWidth, header.atlasHeight));
             }
             // (After the last model, which may be the last of all: the textures
             // that stream have gone to the bank.)
@@ -1303,7 +1314,8 @@ namespace hlds
                     *texels = static_cast<std::uint32_t>(header.atlasWidth) * header.atlasHeight;
                 return header.atlasWidth == 0
                            ? std::string()
-                           : "mdl/" + hldata::modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight);
+                           : "mdl/" + hldata::modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight,
+                                                            (header.flags & hldata::kModelSkinHalved) != 0);
             };
             auto modelName = [](const std::string &path)
             {

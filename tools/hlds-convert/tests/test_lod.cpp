@@ -238,6 +238,24 @@ namespace
                 check(false, "the cooked model opens");
                 return;
             }
+            // In two sizes (kModelSkinHalved): the file says the half, and
+            // still opens; once only; and only a skin large enough.
+            {
+                std::vector<std::uint8_t> halved = bytes;
+                const bool large = view.header->atlasWidth * view.header->atlasHeight > kHalvedSkinLeast;
+                const bool made = halveModelSkin(halved);
+                std::vector<std::uint32_t> again((halved.size() + 3) / 4);
+                std::memcpy(again.data(), halved.data(), halved.size());
+                hldata::ModelView half;
+                const bool opens =
+                    half.open(reinterpret_cast<const std::uint8_t *>(again.data()), static_cast<std::uint32_t>(halved.size()));
+                std::snprintf(text, sizeof(text), "%s: its skin is halved where large enough, and opens so", name);
+                check(made == large && opens &&
+                          (!made || ((half.header->flags & hldata::kModelSkinHalved) != 0 &&
+                                     half.header->atlasWidth * 2 == view.header->atlasWidth &&
+                                     half.header->atlasHeight * 2 == view.header->atlasHeight && !halveModelSkin(halved))),
+                      text);
+            }
             const int levels = view.levelCount();
             const int expected = levelsWanted + (full && thinned ? 1 : 0);
             std::printf("test_lod: %s%s: %d levels:", name, full ? " (a DSi's)" : "", levels);

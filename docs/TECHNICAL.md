@@ -3038,6 +3038,25 @@ texture once were measured too and gained nothing worth having (the third
 found no texture to merge). It is all done in integers, the brightening by a
 written-out table: the same atlas on every machine (`test_atlas`).
 
+**Skins in two sizes.** A person's or a monster's skin, and anything else's
+that stands about (not a weapon, nor what lies about to be picked up, nor the
+pieces things come apart into; on no map a console may be sent), comes in two
+sizes once it is larger than 64x64 (`kModelSkinHalved`, model files from
+version 10). The atlas is laid out once, at its full size of up to 256x256,
+and its texture coordinates are for that. Its half, each texel the average of
+the four under it, is in video memory while the map is: the header gives
+that size, and its material takes its coordinates through the texture matrix,
+which `ModelDraw::draw` sets to a half for the models and puts back to the
+liquids' sway after. The whole is a file of its own beside it
+(`modelSkinFull`), read in by `TextureStream` while the model is drawn as tall
+on the screen as the half is wide: plan ids after the map's own textures,
+wanted with `kStreamSkinScore` and the nearer the more. That is under half a
+wall drawn in the last few frames and over twice what is only remembered:
+walls first, so a wall in view takes a skin's place and never the other way
+round, and the model is drawn with its half again. `fitSkins` counts the
+halves; the world's plan, and the region `begin` reserves, keep room for the
+two largest wholes and their palettes.
+
 `TextureStream::begin` leaves room for the largest weapon skin
 (`ModelCache::reservedBytes`) before it shares out the rest. The converter counts
 in a parallel way: models' video memory total is all base skins plus the largest

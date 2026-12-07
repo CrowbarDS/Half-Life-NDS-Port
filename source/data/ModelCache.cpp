@@ -261,6 +261,10 @@ namespace hlrt
                 NEA_MaterialDelete(materials_[i]);
             if (!engineGone && palettes_ != nullptr && palettes_[i] != nullptr)
                 NEA_PaletteDelete(palettes_[i]);
+            // (A finer skin: let go as the region it is in goes -- or,
+            // the engine gone, gone with it.)
+            if (i < count_ && fullMaterials_ != nullptr && !engineGone)
+                detachFull(static_cast<unsigned>(i));
         }
         for (int s = 0; s < kPlayerColours; ++s)
         {
@@ -274,6 +278,10 @@ namespace hlrt
         std::free(blocks_);
         std::free(materials_);
         std::free(palettes_);
+        std::free(fullMaterials_);
+        std::free(fullPalettes_);
+        fullMaterials_ = nullptr;
+        fullPalettes_ = nullptr;
         std::free(kept_);
         std::free(lazy_);
         std::free(heldRefs_);
@@ -310,6 +318,8 @@ namespace hlrt
         {
             materials_[i] = nullptr;
             palettes_[i] = nullptr;
+            if (i < count_)
+                fullMaterials_[i] = nullptr, fullPalettes_[i] = nullptr;
         }
         for (int s = 0; s < kPlayerColours; ++s)
         {
@@ -321,6 +331,62 @@ namespace hlrt
         // is put back once there are slots again.)
         resident_ = residentSlot_ = writing_ = writingSlot_ = -1;
         slotCount_ = 0;
+    }
+
+    std::string ModelCache::fullSkinPath(unsigned index) const
+    {
+        return global.mapPath("mdl/") + hldata::modelSkinFull(level.view.modelRefs[index].name,
+                                                              views_[index].header->atlasWidth,
+                                                              views_[index].header->atlasHeight);
+    }
+
+    void ModelCache::attachFull(unsigned index, NEA_Material *material, NEA_Palette *palette)
+    {
+        if (index >= static_cast<unsigned>(count_))
+        {
+            textureStream.retire(material, palette);
+            return;
+        }
+        detachFull(index);
+        fullMaterials_[index] = material;
+        fullPalettes_[index] = palette;
+    }
+
+    void ModelCache::detachFull(unsigned index)
+    {
+        if (fullMaterials_ == nullptr || index >= static_cast<unsigned>(count_))
+            return;
+        textureStream.retire(fullMaterials_[index], fullPalettes_[index]);
+        fullMaterials_[index] = nullptr;
+        fullPalettes_[index] = nullptr;
+    }
+
+    std::uint32_t ModelCache::fullReserveTexels() const
+    {
+        std::uint32_t first = 0, second = 0;
+        for (int i = 0; i < count_; ++i)
+        {
+            if (!halved(static_cast<unsigned>(i)))
+                continue;
+            // (Four times the half's texels; a quarter byte each, in 4x4.)
+            const std::uint32_t bytes = std::uint32_t{views_[i].header->atlasWidth} * views_[i].header->atlasHeight;
+            if (bytes > first)
+            {
+                second = first;
+                first = bytes;
+            }
+            else if (bytes > second)
+                second = bytes;
+        }
+        return first + second;
+    }
+
+    std::uint32_t ModelCache::fullReservePalette() const
+    {
+        int halvedModels = 0;
+        for (int i = 0; i < count_ && halvedModels < 2; ++i)
+            halvedModels += halved(static_cast<unsigned>(i)) ? 1 : 0;
+        return static_cast<std::uint32_t>(halvedModels) * hldata::kModelSkinPaletteBytes;
     }
 
     std::uint32_t ModelCache::largestSkin() const
@@ -465,7 +531,8 @@ namespace hlrt
     std::string ModelCache::skinPath(int i) const
     {
         const std::string skin = hldata::modelSkinFile(level.view.modelRefs[i].name, views_[i].header->atlasWidth,
-                                                       views_[i].header->atlasHeight);
+                                                       views_[i].header->atlasHeight,
+                                                       (views_[i].header->flags & hldata::kModelSkinHalved) != 0);
         return lazy(i) ? global.commonPath("wpn/" + skin) : global.mapPath("mdl/") + skin;
     }
 
@@ -793,7 +860,10 @@ namespace hlrt
             const bool weapon = name[0] == 'v' && name[1] == '_' && std::strcmp(name, "v_tripmine") != 0;
             if (kept_ != nullptr)
                 kept_[i] = weapon ? 1 : 0;
-            if (!TextureCache::loadFile(skin.c_str(), false, views_[i].header->atlasWidth,
+            // (The half of a skin in two sizes: its coordinates, for the
+            // finer, go through the texture matrix -- at a half, ModelDraw.)
+            const bool halvedSkin = (views_[i].header->flags & hldata::kModelSkinHalved) != 0;
+            if (!TextureCache::loadFile(skin.c_str(), halvedSkin, views_[i].header->atlasWidth,
                                         views_[i].header->atlasHeight, 0, materials_[i], palettes_[i], nullptr,
                                         weapon))
             {
@@ -818,10 +888,12 @@ namespace hlrt
         blocks_ = static_cast<std::uint8_t **>(std::calloc(count + hldata::kCharacterSlots + 1, sizeof(std::uint8_t *)));
         materials_ = static_cast<NEA_Material **>(std::calloc(count + hldata::kCharacterSlots + 1, sizeof(NEA_Material *)));
         palettes_ = static_cast<NEA_Palette **>(std::calloc(count + hldata::kCharacterSlots + 1, sizeof(NEA_Palette *)));
+        fullMaterials_ = static_cast<NEA_Material **>(std::calloc(count + 1, sizeof(NEA_Material *)));
+        fullPalettes_ = static_cast<NEA_Palette **>(std::calloc(count + 1, sizeof(NEA_Palette *)));
         kept_ = static_cast<std::uint8_t *>(std::calloc(count + hldata::kCharacterSlots + 1, 1));
         lazy_ = static_cast<LazyState *>(std::calloc(count + 1, sizeof(LazyState)));
         if (views_ == nullptr || blocks_ == nullptr || materials_ == nullptr || palettes_ == nullptr ||
-            kept_ == nullptr || lazy_ == nullptr)
+            fullMaterials_ == nullptr || fullPalettes_ == nullptr || kept_ == nullptr || lazy_ == nullptr)
         {
             destroy();
             return false;

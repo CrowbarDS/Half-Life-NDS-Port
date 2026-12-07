@@ -483,8 +483,9 @@ namespace
                     std::memcpy(&header, member.data.data(), sizeof(header));
                     const std::string name = member.path.substr(4, member.path.size() - 8);
                     skinned = skinned && (header.atlasWidth == 0 ||
-                                          sent.count("mdl/" + hldata::modelSkinFile(name.c_str(), header.atlasWidth,
-                                                                                    header.atlasHeight)) != 0);
+                                          sent.count("mdl/" + hldata::modelSkinFile(
+                                                                  name.c_str(), header.atlasWidth, header.atlasHeight,
+                                                                  (header.flags & hldata::kModelSkinHalved) != 0)) != 0);
                 }
             }
             check(skinned, "every model's skin is sent with it");

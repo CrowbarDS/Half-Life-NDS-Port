@@ -1461,6 +1461,28 @@ namespace hlds
         return true;
     }
 
+    bool halveModelSkin(std::vector<std::uint8_t> &file)
+    {
+        ModelView view;
+        if (!view.open(file.data(), static_cast<std::uint32_t>(file.size())) ||
+            (view.header->flags & kModelSkinHalved) != 0 ||
+            view.header->atlasWidth * view.header->atlasHeight <= kHalvedSkinLeast)
+            return false;
+        ModelHeader header;
+        std::memcpy(&header, file.data(), sizeof(header));
+        header.atlasWidth = static_cast<std::uint16_t>(header.atlasWidth / 2);
+        header.atlasHeight = static_cast<std::uint16_t>(header.atlasHeight / 2);
+        header.flags = static_cast<std::uint16_t>(header.flags | kModelSkinHalved);
+        // (The checksum is of what follows the header: as it was.)
+        std::memcpy(file.data(), &header, sizeof(header));
+        return true;
+    }
+
+    RgbaImage halfSkin(const RgbaImage &atlas)
+    {
+        return resampleExact(atlas, atlas.width / 2, atlas.height / 2);
+    }
+
     bool splitModelKeys(const std::vector<std::uint8_t> &file, std::vector<std::uint8_t> &model,
                         std::vector<std::uint8_t> &keys)
     {

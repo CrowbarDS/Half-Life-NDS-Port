@@ -140,6 +140,10 @@ namespace hlrt
     class WorldDraw
     {
     public:
+        /// The texture matrix as liquids want it (it is also what slides a
+        /// conveyor's belt, and the models' halved skins: each puts this back
+        /// when it has done).
+        void sway();
         // Kept under the hardware's 2048 / 6144: clipping against the screen's
         // edges turns one polygon into one with more vertices, and that is
         // counted against the same RAM.
@@ -365,9 +369,6 @@ namespace hlrt
         int lampLastVertices_ = 0;
         int nearNeed_ = 0;  ///< what the close zone's world surfaces needed last pass (nearNeed)
         int brushNear_ = 0; ///< ... and its brushes (planBrushes)
-        /// The texture matrix as liquids want it (it is also what slides a
-        /// conveyor's belt, which puts this back when it has done).
-        void sway();
         /// The lamp's light, projected onto what of the world is in its
         /// beam (HlLamp.hpp): after everything solid, before what is
         /// see-through.

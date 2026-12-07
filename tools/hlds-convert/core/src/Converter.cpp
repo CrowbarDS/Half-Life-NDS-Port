@@ -545,6 +545,10 @@ namespace hlds
             /// The skin a DSi's file names, where a DS's is smaller (a weapon
             /// held: a DS keeps its skin in main memory); else empty.
             RgbaImage atlasDsi;
+            /// Its skin in two sizes (kModelSkinHalved): `atlas` the finer,
+            /// read in when the model is seen close, and this, resident.
+            RgbaImage half;
+            bool halved = false;
             CookedModel::IndexedSkin indexed; ///< the 256-colour skin, where a player's colours go over it
             int triangles = 0, fullTriangles = 0; ///< body 0 at its finest, in each
             int far = 0;                          ///< ... and at its coarsest
@@ -906,6 +910,38 @@ namespace hlds
             }
             return best;
         };
+        // A map a console may be sent (a game between consoles, the Hazard
+        // Course, Uplink: packAirGroups): there every texture is in video
+        // memory at once, none streamed -- beside its models, the sky, and
+        // the two slots of the weapon in hand (held at kLazySkinTexels
+        // there, the lighter cook) set by first. What does not fit is made
+        // smaller for it (guestTexturePlan; the guest's level, Pack).
+        // (Only Half-Life's: an expansion is not sent, DSi only as it is.)
+        // Such a map keeps the budgets all maps had before bank D was the
+        // textures' that are not 4x4: a guest has no bank D.
+        const bool sendable = hldata::gameInfo(options_.game).multiplayer;
+        bool airMap = sendable && (result.name.rfind("t0a0", 0) == 0 || result.name.rfind("hldemo", 0) == 0);
+        for (const Entity &entity : entities)
+            airMap = airMap || (sendable && entity.className() == "info_player_deathmatch");
+        // The skins that come in two sizes (kModelSkinHalved): the people's,
+        // the monsters', what stands about -- not a weapon's, nor what lies
+        // about to be picked up, nor the pieces things come apart into
+        // (small on the screen), nor one with a player's colours over it;
+        // and not on a map a console may be sent, which streams nothing.
+        auto halvable = [&](std::size_t m)
+        {
+            const std::string &name = models[m].name;
+            return !airMap && !models[m].lazy && models[m].indexed.width == 0 && name.rfind("v_", 0) != 0 &&
+                   name.rfind("p_", 0) != 0 && name.rfind("w_", 0) != 0 && name.find("gib") == std::string::npos &&
+                   models[m].atlas.width * models[m].atlas.height > kHalvedSkinLeast;
+        };
+        // What a model's skin keeps in video memory while the map is up:
+        // the half, of one that comes in two sizes.
+        auto residentOf = [&](std::size_t m)
+        {
+            const int texels = models[m].atlas.width * models[m].atlas.height;
+            return halvable(m) ? texels / 4 : texels;
+        };
         auto residentTexels = [&]()
         {
             const std::size_t held = largestHeld();
@@ -913,9 +949,29 @@ namespace hlds
             for (std::size_t m = 0; m < models.size(); ++m)
             {
                 if (!heldModel(m) || m == held)
-                    sum += models[m].atlas.width * models[m].atlas.height;
+                    sum += residentOf(m);
             }
             return sum;
+        };
+        // ... and the room kept for the finer of them as they are read in:
+        // the two largest at once (TextureStream keeps as much).
+        auto fullReserve = [&]()
+        {
+            int first = 0, second = 0;
+            for (std::size_t m = 0; m < models.size(); ++m)
+            {
+                if (!halvable(m))
+                    continue;
+                const int texels = models[m].atlas.width * models[m].atlas.height;
+                if (texels > first)
+                {
+                    second = first;
+                    first = texels;
+                }
+                else if (texels > second)
+                    second = texels;
+            }
+            return first + second;
         };
         // As cooked at their full size, before any is made smaller: what fitSkins starts from.
         const std::vector<ModelOut> fullModels = models;
@@ -959,8 +1015,8 @@ namespace hlds
                         // (Making a weapon's smaller that is not the largest gives nothing back.)
                         if (floor[m] || (heldModel(m) && m != inHand) || seenClose[m] != (pass == 1))
                             continue;
-                        const int texels = models[m].atlas.width * models[m].atlas.height;
-                        if (texels <= 64 * 64)
+                        const int texels = residentOf(m);
+                        if (models[m].atlas.width * models[m].atlas.height <= 64 * 64)
                             continue;
                         const std::int64_t size =
                             heldModel(m) ? kPersonSize : std::max<std::int64_t>(models[m].size, kLeastSize);
@@ -993,19 +1049,6 @@ namespace hlds
                 modelTexels = residentTexels();
             }
         };
-        // A map a console may be sent (a game between consoles, the Hazard
-        // Course, Uplink: packAirGroups): there every texture is in video
-        // memory at once, none streamed -- beside its models, the sky, and
-        // the two slots of the weapon in hand (held at kLazySkinTexels
-        // there, the lighter cook) set by first. What does not fit is made
-        // smaller for it (guestTexturePlan; the guest's level, Pack).
-        // (Only Half-Life's: an expansion is not sent, DSi only as it is.)
-        // Such a map keeps the budgets all maps had before bank D was the
-        // textures' that are not 4x4: a guest has no bank D.
-        const bool sendable = hldata::gameInfo(options_.game).multiplayer;
-        bool airMap = sendable && (result.name.rfind("t0a0", 0) == 0 || result.name.rfind("hldemo", 0) == 0);
-        for (const Entity &entity : entities)
-            airMap = airMap || (sendable && entity.className() == "info_player_deathmatch");
         // The marks' sheet (HlUi.hpp): the game's pictures a fight leaves
         // here, the game's its infodecals name, then its own while there is
         // room. Past 256x64, what it takes more comes off the '{' textures'
@@ -1108,8 +1151,11 @@ namespace hlds
         auto setSkinColours = [&](int colours)
         {
             skinColours = colours;
+            // (Two palettes more for the finer skins read in: fullReserve.)
             colourBudget = kPaletteColourBudget - (skyName.empty() ? 0 : 6 * 256) -
-                           static_cast<int>(models.size() + (lazyNeeds.empty() ? 0 : hldata::kLazyResident)) * colours -
+                           static_cast<int>(models.size() + (lazyNeeds.empty() ? 0 : hldata::kLazyResident) +
+                                            (fullReserve() != 0 ? 2 : 0)) *
+                               colours -
                            kSpriteColourBudget;
         };
         setSkinColours(kModelSkinColours);
@@ -1117,7 +1163,7 @@ namespace hlds
         auto planFor = [&](int worldBudget)
         {
             StreamOptions options = streamOptions;
-            return planTextures(bsp, textureWants, worldBudget - skyOnlyTexels - modelTexels, colourBudget,
+            return planTextures(bsp, textureWants, worldBudget - skyOnlyTexels - modelTexels - fullReserve(), colourBudget,
                                 alphaBudget - spriteBudget, options);
         };
         TexturePlan plan = planFor(streamOptions.enabled ? passBudget : kWorldTexelBudget);
@@ -1722,6 +1768,17 @@ namespace hlds
             result.pakCut = pakCut.flags;
             result.pakSpareKb = static_cast<long>(hldata::dsSoundRoom(pak) / 1024);
         }
+        // The skins in two sizes, now that the files are what they will be:
+        // each file says so, and the half is made.
+        for (std::size_t m = 0; m < models.size(); ++m)
+        {
+            if (!halvable(m) || !halveModelSkin(models[m].bytes))
+                continue;
+            if (!models[m].bytesDsi.empty())
+                halveModelSkin(models[m].bytesDsi);
+            models[m].half = halfSkin(models[m].atlas);
+            models[m].halved = true;
+        }
         result.dsLevelKb = static_cast<int>(dsCost.level / 1024);
         result.dsModelKb = static_cast<int>(dsCost.models / 1024);
         result.dsSkinKb = static_cast<int>(dsCost.heldSkins / 1024);
@@ -2224,7 +2281,7 @@ namespace hlds
                         fs::remove(entry.path(), ec);
                 }
             }
-            auto encodeSkin = [&](const std::string &name, const RgbaImage &atlas, bool mapsOwn)
+            auto encodeSkin = [&](const std::string &name, const RgbaImage &atlas, bool mapsOwn, bool half = false)
             {
                 // (One with fewer colours is this map's own: under its name.)
                 const bool fewer = mapsOwn && skinColours != kModelSkinColours;
@@ -2234,7 +2291,7 @@ namespace hlds
                     hldata::crc32(atlas.rgba.data(), static_cast<std::uint32_t>(atlas.rgba.size())) ^
                     hldata::crc32(reinterpret_cast<const std::uint8_t *>(settings), sizeof(settings)) * 131u;
                 const fs::path skin = (fewer ? mapSkinDir : stageDir() / "mdl") /
-                                      hldata::modelSkinFile(name.c_str(), atlas.width, atlas.height);
+                                      hldata::modelSkinFile(name.c_str(), atlas.width, atlas.height, half);
                 std::vector<std::uint8_t> existing;
                 std::string ignored;
                 CookedTexture old;
@@ -2254,6 +2311,9 @@ namespace hlds
                 if (!ok || model.atlas.width == 0)
                     continue;
                 encodeSkin(model.name, model.atlas, list == &models);
+                // (... and its half, where it comes in two sizes.)
+                if (model.halved)
+                    encodeSkin(model.name, model.half, list == &models, true);
                 // (... and a DSi's, where a DS's is smaller.)
                 if (model.atlasDsi.width != 0)
                     encodeSkin(model.name, model.atlasDsi, list == &models);

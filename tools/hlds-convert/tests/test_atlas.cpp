@@ -281,10 +281,43 @@ namespace
         check(roomy == kRoomy && tight == kTight && tiny == kTiny,
               "the atlas is the same bytes as on every other machine");
     }
+    /// The half of a skin in two sizes (ModelCook's halfSkin): each texel
+    /// the four under it averaged, over the opaque ones; opaque where two
+    /// or more were.
+    void testHalfSkin()
+    {
+        RgbaImage full;
+        full.width = 4;
+        full.height = 2;
+        full.rgba.assign(4 * 2 * 4, 0);
+        auto set = [&](int x, int y, int grey, int alpha)
+        {
+            std::uint8_t *p = full.at(x, y);
+            p[0] = p[1] = p[2] = static_cast<std::uint8_t>(grey);
+            p[3] = static_cast<std::uint8_t>(alpha);
+        };
+        // Left: four opaque, 10, 20, 30, 40. Right: two opaque, 100 and
+        // 200, the others see-through.
+        set(0, 0, 10, 255);
+        set(1, 0, 20, 255);
+        set(0, 1, 30, 255);
+        set(1, 1, 40, 255);
+        set(2, 0, 100, 255);
+        set(3, 0, 0, 0);
+        set(2, 1, 0, 0);
+        set(3, 1, 200, 255);
+        const RgbaImage half = halfSkin(full);
+        check(half.width == 2 && half.height == 1, "the half is half each way");
+        check(half.at(0, 0)[0] == 25 && half.at(0, 0)[3] == 255, "four opaque texels: their average");
+        check(half.at(1, 0)[0] == 150 && half.at(1, 0)[3] == 255, "two of four opaque: opaque, their average alone");
+        set(3, 1, 0, 0);
+        check(halfSkin(full).at(1, 0)[3] == 0, "one of four: see-through");
+    }
 } // namespace
 
 int main()
 {
+    testHalfSkin();
     testBrightening();
     testResampling();
     testCoordinates();

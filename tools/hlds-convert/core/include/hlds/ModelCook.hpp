@@ -33,6 +33,7 @@ namespace hlds
 {
     /// Palette colours a model's skin is encoded with.
     inline constexpr int kModelSkinColours = 512;
+    static_assert(kModelSkinColours * 2 == hldata::kModelSkinPaletteBytes);
     /// What a model's skin is thinned to: this many triangles, or a quarter of
     /// what it had if that is more (a loader is not a scientist). A model at
     /// or under it is left alone. Three or four people at this fit a pass
@@ -179,6 +180,19 @@ namespace hlds
     /// Serialize, then open the result with the DS's reader: fails rather
     /// than return a file the console would refuse.
     bool writeModel(const CookedModel &model, std::vector<std::uint8_t> &out, std::string &error);
+
+    /// A skin of more texels than this comes in two sizes on a map's models
+    /// (HlModel.hpp's kModelSkinHalved): the half of it resident, the whole
+    /// read in when seen close. (Less, and the half is too small to be worth
+    /// a file of its own.)
+    inline constexpr int kHalvedSkinLeast = 64 * 64;
+    /// `file` (writeModel's) said to have a skin of half its atlas's size
+    /// (kModelSkinHalved): the header's size halved, the flag set. False if
+    /// it does not open, has no skin, or has one too small to halve.
+    bool halveModelSkin(std::vector<std::uint8_t> &file);
+    /// The skin resident when a model's is halved: the atlas at half its
+    /// size, each texel the average of four (ModelAtlas.hpp's resampleExact).
+    RgbaImage halfSkin(const RgbaImage &atlas);
 
     /// A model file (`file`, as writeModel made it) with its animation keys
     /// apart (HlModel.hpp's kModelKeysApart): `model` the file without them,

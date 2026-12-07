@@ -22,6 +22,7 @@
 #include "render/Camera.hpp"
 #include "render/EffectDraw.hpp"
 #include "render/WorldDraw.hpp"
+#include "data/TextureStream.hpp"
 
 namespace hlrt
 {
@@ -903,6 +904,16 @@ namespace hlrt
             lastLevel_[slotOf(seen[n])] = static_cast<std::uint8_t>(level + 1);
             level_[kept] = static_cast<std::uint8_t>(level);
             order[kept++] = seen[n];
+            // As tall on the screen as the half of its skin is wide (127
+            // pixels a unit at a unit away): its finer skin is wanted.
+            const ActorState &actor = actors.states[seen[n]];
+            if (modelCache.halved(actor.model))
+            {
+                const ModelHeader &h = *actorModel(actors, actor)->header;
+                const std::int32_t side = h.atlasWidth > h.atlasHeight ? h.atlasWidth : h.atlasHeight;
+                if (static_cast<std::int32_t>(h.radius) * 254 >= side * reach[n])
+                    textureStream.wantSkin(actor.model, reach[n]);
+            }
         }
         // (What was left out while they were looked over is not known to be
         // hidden: counted as seen.)
@@ -1146,6 +1157,14 @@ namespace hlrt
         const int *order = order_;
 
         lightOn();
+        // The halves of the skins in two sizes take their coordinates, made
+        // for the finer, at a half (kModelSkinHalved): through the texture
+        // matrix, which no other skin here goes through. The liquids' sway
+        // is put back after.
+        glMatrixMode(GL_TEXTURE);
+        glLoadIdentity();
+        glScalef32(inttof32(1) / 2, inttof32(1) / 2, inttof32(1));
+        glMatrixMode(GL_MODELVIEW);
 
         for (int n = 0; n < found; ++n)
         {
@@ -1319,6 +1338,7 @@ namespace hlrt
             const fx turn[9] = {fxMulShort(cy, cpp), -sy, fxMulShort(cy, sp), fxMulShort(sy, cpp), cy, fxMulShort(sy, sp), -sp, 0, cpp};
             drawActor(thing, model, static_cast<unsigned>(m), turn, -3 - m, model.levelCount() - 1);
         }
+        worldDraw.sway();
         lightOff();
     }
 

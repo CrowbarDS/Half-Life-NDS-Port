@@ -50,7 +50,7 @@ namespace hlrt
         /// drawn within kRememberFrames is remembered a little.
         constexpr std::uint32_t kSeenFrames = 6;
         constexpr std::uint32_t kRememberFrames = 120;
-        constexpr std::uint32_t kSeenScore = 1u << 20;
+        constexpr std::uint32_t kSeenScore = kStreamSeenScore;
         /// The textures every view wants, put there for good: at most this
         /// share of the memory (in hundredths), of those seen from at least
         /// this share of the map's leaves.
@@ -78,6 +78,34 @@ namespace hlrt
 
         TextureStreamer planner;
         PvsTextureWalk pvs;
+        /// The map's own textures are the plan's first `worldCount`; after
+        /// them, `skinCount` models' finer skins (ModelCache::halved): plan
+        /// id worldCount + k is model skinModel[k]'s, wanted while it was
+        /// drawn close (wantSkin) in the frame skinWantAt[k], skinNear[k]
+        /// the nearer the more. (None for a console sent the game: its maps
+        /// have no halved skins.)
+#ifdef HLDS_CHILD
+        constexpr int kMostSkins = 1;
+#else
+        constexpr int kMostSkins = 48;
+#endif
+        int worldCount = 0;
+        int skinCount = 0;
+        std::uint16_t skinModel[kMostSkins];
+        std::uint32_t skinWantAt[kMostSkins];
+        std::uint16_t skinNear[kMostSkins];
+        /// Of model `index`'s skin, its size as the finer is (twice the half's).
+        StreamInfo skinInfo(unsigned index)
+        {
+            const ModelHeader &h = *modelCache.views()[index].header;
+            StreamInfo info;
+            // (4x4: a quarter byte a texel -- the finer has four of the half's each.)
+            info.texelBytes = std::uint32_t{h.atlasWidth} * h.atlasHeight;
+            info.paletteBytes = kModelSkinPaletteBytes;
+            info.stageBytes = ByteArena<kStreamMaxBlocks>::round(info.texelBytes + info.texelBytes / 2 + info.paletteBytes);
+            info.streamed = true;
+            return info;
+        }
         std::uint16_t pvsStamp = 0; ///< WorldDraw::visStamp the walk was begun for
         StreamInfo infos[kStreamMaxTextures];
         std::uint32_t seenAt[kStreamMaxTextures];
@@ -210,6 +238,13 @@ namespace hlrt
 
         bool fileFor(int id, TextureHeader &header, std::uint8_t *body, std::size_t room)
         {
+            if (id >= worldCount)
+            {
+                const unsigned model = skinModel[id - worldCount];
+                const ModelHeader &h = *modelCache.views()[model].header;
+                return TextureCache::readFile(modelCache.fullSkinPath(model).c_str(), h.atlasWidth * 2,
+                                              h.atlasHeight * 2, 0, header, body, room);
+            }
             const TextureRef &ref = level.view.textures[id];
             char name[40];
             hldata::textureFileName(ref.name, ref.width, ref.height, false, name);
@@ -223,8 +258,19 @@ namespace hlrt
         /// The file is what the plan took it to be: no bigger than its places.
         bool fitsPlan(int id, const TextureHeader &h)
         {
-            const TextureRef &ref = level.view.textures[id];
-            return h.width == ref.width && h.height == ref.height && h.indexBytes == h.texelBytes / 2 &&
+            int width, height;
+            if (id >= worldCount)
+            {
+                const ModelHeader &model = *modelCache.views()[skinModel[id - worldCount]].header;
+                width = model.atlasWidth * 2;
+                height = model.atlasHeight * 2;
+            }
+            else
+            {
+                width = level.view.textures[id].width;
+                height = level.view.textures[id].height;
+            }
+            return h.width == width && h.height == height && h.indexBytes == h.texelBytes / 2 &&
                    h.texelBytes <= infos[id].texelBytes && h.paletteBytes <= ByteArena<kStreamMaxBlocks>::round(infos[id].paletteBytes) &&
                    ((h.texelBytes | h.paletteBytes) & 3) == 0;
         }
@@ -274,7 +320,10 @@ namespace hlrt
                 return;
             }
             NEA_MaterialSetPalette(material, palette);
-            textureCache.attachStreamed(static_cast<unsigned>(id), material, palette);
+            if (id >= worldCount)
+                modelCache.attachFull(skinModel[id - worldCount], material, palette);
+            else
+                textureCache.attachStreamed(static_cast<unsigned>(id), material, palette);
             planner.loaded(id);
         }
 
@@ -377,7 +426,7 @@ namespace hlrt
     void TextureStream::keepFromStream(int id)
     {
         TextureHeader header;
-        if (id < 0 || id >= kStreamMaxTextures || ram[id] != nullptr || !fileFor(id, header, stage, kStageBytes))
+        if (id < 0 || id >= kStreamMaxTextures || (active_ && id >= worldCount) || ram[id] != nullptr || !fileFor(id, header, stage, kStageBytes))
             return;
         const std::size_t body = header.texelBytes + header.indexBytes + header.paletteBytes;
         if (keepInPak(id, header, body))
@@ -399,7 +448,7 @@ namespace hlrt
         if (!global.twlChild || !active_ || netGame.fetchBusy() || air::bankMounted())
             return;
         int best = -1, bestScore = -1;
-        for (int id = 0; id < planner.count(); ++id)
+        for (int id = 0; id < worldCount; ++id)
         {
             if (!infos[id].streamed || ram[id] != nullptr || fetchNever[id] != 0)
                 continue;
@@ -454,7 +503,7 @@ namespace hlrt
 
     bool TextureStream::prerolled() const
     {
-        for (int id = 0; id < planner.count(); ++id)
+        for (int id = 0; id < worldCount; ++id)
         {
             if (infos[id].streamed && ram[id] == nullptr && fetchNever[id] == 0 && level.view.textures[id].share >= 20)
                 return false;
@@ -483,8 +532,24 @@ namespace hlrt
                 ++streamedTotal;
             }
         }
-        // The region: what the streamed textures take, and the slots of the
-        // weapons' skins, as far as what video memory has left will go.
+        // The models' finer skins, after them.
+        worldCount = count;
+        skinCount = 0;
+        for (int m = 0; m < modelCache.count() && skinCount < kMostSkins && count + skinCount < kStreamMaxTextures; ++m)
+        {
+            if (!modelCache.halved(static_cast<unsigned>(m)))
+                continue;
+            const int id = count + skinCount;
+            infos[id] = skinInfo(static_cast<unsigned>(m));
+            seenAt[id] = 0xFFFFFFFFu;
+            skinModel[skinCount] = static_cast<std::uint16_t>(m);
+            skinWantAt[skinCount] = 0xFFFFFFFFu;
+            skinNear[skinCount] = 0;
+            ++skinCount;
+        }
+        // The region: what the streamed textures take, the slots of the
+        // weapons' skins, and room for two of the finer skins at once, as far
+        // as what video memory has left will go.
         std::uint32_t texelNeed = 0, paletteNeed = 0;
         for (int i = 0; i < count; ++i)
         {
@@ -493,6 +558,8 @@ namespace hlrt
             texelNeed += ByteArena<kStreamMaxBlocks>::round(infos[i].texelBytes);
             paletteNeed += ByteArena<kStreamMaxBlocks>::round(infos[i].paletteBytes);
         }
+        const std::uint32_t skinTexels = skinCount != 0 ? modelCache.fullReserveTexels() : 0;
+        const std::uint32_t skinPalettes = skinCount != 0 ? modelCache.fullReservePalette() : 0;
         skinBytes = early != 0 ? early : modelCache.largestSkin();
         if (early == 0)
         {
@@ -504,7 +571,7 @@ namespace hlrt
             // The largest places first, until there is room for all.
             // (Less what the models a weapon fires take when it is taken up:
             // they are in video memory, beside it.)
-            const int want = std::min(static_cast<int>(texelNeed + 2 * skinBytes),
+            const int want = std::min(static_cast<int>(texelNeed + 2 * skinBytes + skinTexels),
                                       NEA_TextureFree4x4() - modelCache.lazyTexelBytes() -
                                           static_cast<int>(modelCache.charactersAwaited()));
             while (regionCount < kMostRegions && regionTotal < want)
@@ -521,8 +588,8 @@ namespace hlrt
         }
         // (Palettes: a little is left to NEA, as there always was -- and
         // room for the colours of a weapon the map has not, if it names one.)
-        if (streamedTotal != 0)
-            NEA_PaletteRegionReserve(std::min(static_cast<int>(paletteNeed),
+        if (streamedTotal != 0 || skinCount != 0)
+            NEA_PaletteRegionReserve(std::min(static_cast<int>(paletteNeed + skinPalettes),
                                               NEA_PaletteFreeMem() - 512 - modelCache.lazyPaletteBytes()),
                                      &paletteRegion);
         // Two skin slots (the weapon in hand, and the next one written while it
@@ -535,7 +602,7 @@ namespace hlrt
         if (skinBytes != 0)
         {
             const bool both = first >= 2 * skinBytes &&
-                              (static_cast<std::uint32_t>(regionTotal) - 2 * skinBytes >= texelNeed ||
+                              (static_cast<std::uint32_t>(regionTotal) - 2 * skinBytes >= texelNeed + skinTexels ||
                                skinBytes <= static_cast<std::uint32_t>(regionTotal) / 8);
             skinSlots = both ? 2 : (first >= skinBytes ? 1 : 0);
         }
@@ -556,7 +623,7 @@ namespace hlrt
                              (r == 0 ? static_cast<std::uint32_t>(skinSlots) * skinBytes : 0);
             room += regionBytes[r];
         }
-        if (streamedTotal == 0)
+        if (streamedTotal == 0 && skinCount == 0)
         {
             report("map loaded");
             return;
@@ -565,7 +632,7 @@ namespace hlrt
         // The cycles: each picture knows its cycle's first and how many there
         // are. (The first picture of a texture says how many it has; the
         // other face's cycle where it starts and how many.)
-        for (int i = 0; i < count; ++i)
+        for (int i = 0; i < count + skinCount; ++i)
         {
             groupFirst[i] = static_cast<std::int16_t>(i);
             groupCount[i] = 1;
@@ -591,7 +658,7 @@ namespace hlrt
         // (Main-memory copies of some of them are made once the rest of the
         // map is in: makeCopies.)
 
-        planner.init(infos, count, room, static_cast<std::uint32_t>(paletteRegion.bytes));
+        planner.init(infos, count + skinCount, room, static_cast<std::uint32_t>(paletteRegion.bytes));
         for (int r = 1; r < regionCount; ++r)
             planner.addBarrier(regionAt[r] - TextureStreamer::kBarrierBytes);
         pinnedTotal = 0;
@@ -619,7 +686,7 @@ namespace hlrt
         if (nothingYet)
         {
         }
-        else if (planner.allFit())
+        else if (planner.allFit(count, skinTexels, skinPalettes))
         {
             // Nothing to stream: every texture is there for good.
             bool leftOut = false;
@@ -739,7 +806,7 @@ namespace hlrt
         const std::size_t headroom = global.heapHeadroom();
         const std::size_t room =
             headroom > keepBack ? std::min<std::size_t>((headroom - keepBack) / 3, kCacheMost) : 0;
-        const int count = planner.count();
+        const int count = worldCount;
         for (int i = 0; i < count && room != 0; ++i)
         {
             const TextureRef &ref = level.view.textures[i];
@@ -835,6 +902,12 @@ namespace hlrt
         stageHead = 0;
         streamedTotal = 0;
         pinnedTotal = 0;
+        // (The models' finer skins were in the region: drawn from no more.)
+        for (int k = 0; k < skinCount; ++k)
+            modelCache.detachFull(skinModel[k]);
+        freeRetired(true);
+        skinCount = 0;
+        worldCount = 0;
         // (The materials go with TextureCache.)
     }
 
@@ -842,7 +915,15 @@ namespace hlrt
     {
         planner.clearScores();
         flatNow = 0;
-        for (int id = 0; id < planner.count(); ++id)
+        // A model's finer skin while it is drawn close: walls first
+        // (kStreamSkinScore). Never held as recent: a wall in view takes its
+        // place, the model drawn with its half from then on.
+        for (int k = 0; k < skinCount; ++k)
+        {
+            if (skinWantAt[k] != 0xFFFFFFFFu && frameNo - skinWantAt[k] <= kSeenFrames)
+                planner.addScore(worldCount + k, kStreamSkinScore + skinNear[k]);
+        }
+        for (int id = 0; id < worldCount; ++id)
         {
             if (!infos[id].streamed || planner.pinned(id))
                 continue;
@@ -871,7 +952,7 @@ namespace hlrt
         // changes are wanted as much as the one shown; its other pictures a
         // little, so that they stay if there is room and go first if not.
         const std::uint32_t blanks = static_cast<std::uint32_t>(Global::vblanks());
-        for (int first = 0; first < planner.count(); ++first)
+        for (int first = 0; first < worldCount; ++first)
         {
             const int pictures = groupCount[first];
             if (pictures <= 1 || groupFirst[first] != first)
@@ -1020,7 +1101,12 @@ namespace hlrt
         // picture drawn with them is still being drawn. (What goes where
         // nothing was is written at the next vertical blank.)
         for (int k = 0; k < evictedCount; ++k)
-            textureCache.detachStreamed(static_cast<unsigned>(evicted[k]));
+        {
+            if (evicted[k] >= worldCount)
+                modelCache.detachFull(skinModel[evicted[k] - worldCount]);
+            else
+                textureCache.detachStreamed(static_cast<unsigned>(evicted[k]));
+        }
         std::uint32_t used = 0;
         for (int k = 0; k < made; ++k)
         {
@@ -1064,6 +1150,21 @@ namespace hlrt
         }
         stageHead += used;
         queueReady(blank_);
+    }
+
+    void TextureStream::wantSkin(unsigned index, std::int32_t reach)
+    {
+        for (int k = 0; k < skinCount; ++k)
+        {
+            if (skinModel[k] != index)
+                continue;
+            const std::uint16_t near = static_cast<std::uint16_t>(reach >= 4095 ? 0 : 4095 - (reach < 0 ? 0 : reach));
+            // (Two of it in view: the nearer says.)
+            if (skinWantAt[k] != frameNo || near > skinNear[k])
+                skinNear[k] = near;
+            skinWantAt[k] = frameNo;
+            return;
+        }
     }
 
     void TextureStream::noteFlatSpell()
@@ -1167,7 +1268,7 @@ namespace hlrt
         s.late = static_cast<int>(w.late);
         s.lastLine = w.mostLine;
         s.dropped = planner.dropped();
-        for (int i = 0; i < planner.count(); ++i)
+        for (int i = 0; i < worldCount; ++i)
             s.attached += infos[i].streamed && textureCache.material(static_cast<unsigned>(i)) != nullptr ? 1 : 0;
         return s;
     }

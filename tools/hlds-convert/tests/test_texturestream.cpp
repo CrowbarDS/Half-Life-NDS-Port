@@ -801,6 +801,54 @@ namespace
         check(made == 2 && n == 2, "and no more: the PVS does not push out the PVS");
     }
 
+    /// The models' finer skins, after the map's textures (TextureStream):
+    /// a wall drawn lately takes a skin's place, a skin never a wall's; a
+    /// skin takes the place of what is only remembered.
+    void testSkinsWallsFirst()
+    {
+        // Four walls and two skins (4 and 5), room for four.
+        std::vector<StreamInfo> tex(6, info(1024));
+        TextureStreamer s;
+        s.init(tex.data(), 6, 4 * 1024, 16 * 1024);
+        check(s.allFit(4) && !s.allFit(4, 1024) && !s.allFit(), "the walls alone fit, not with room kept for a skin");
+        s.clearScores();
+        for (int i = 0; i < 4; ++i)
+            s.addScore(i, 1);
+        s.rebuild();
+        step(s);
+        // 0 and 1 in view, 2 and 3 seen a while ago; skin 4 drawn close.
+        s.clearScores();
+        s.addScore(0, kStreamSeenScore);
+        s.addScore(1, kStreamSeenScore);
+        s.addScore(2, 900);
+        s.addScore(3, 800);
+        s.addScore(4, kStreamSkinScore + 100);
+        s.rebuild();
+        step(s);
+        check(s.resident(4) && s.resident(0) && s.resident(1), "a skin seen close comes in, the walls in view stay");
+        check(!s.resident(3) && s.resident(2), "... in the place of what was seen longest ago");
+        // Wall 2 and 3 in view again, the skin as near as can be: the
+        // skin makes way.
+        s.clearScores();
+        s.addScore(0, kStreamSeenScore);
+        s.addScore(1, kStreamSeenScore);
+        s.addScore(2, kStreamSeenScore);
+        s.addScore(3, kStreamSeenScore);
+        s.addScore(4, kStreamSkinScore + 4095);
+        s.rebuild();
+        step(s);
+        check(s.resident(3) && !s.resident(4), "a wall in view takes the skin's place");
+        // Skin 5 wanted, every wall in view: it waits.
+        s.clearScores();
+        for (int i = 0; i < 4; ++i)
+            s.addScore(i, kStreamSeenScore);
+        s.addScore(5, kStreamSkinScore + 4095);
+        s.rebuild();
+        step(s);
+        check(!s.resident(5) && s.resident(0) && s.resident(1) && s.resident(2) && s.resident(3),
+              "no wall in view is let go for a skin");
+    }
+
     /// The palette memory of c2a5e on a DS as it was at frame 307 of a run
     /// where an in-view texture stayed flat for seconds (read off the
     /// console through the emulator's debugger, 2026-11-05): 39 palettes,
@@ -923,6 +971,7 @@ int main()
     testPipelined();
     testPvsWalk();
     testPvsMakesWayLast();
+    testSkinsWallsFirst();
     testFrame307Palettes();
     if (g_failures == 0)
         std::printf("test_texturestream: ok\n");

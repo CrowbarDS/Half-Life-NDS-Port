@@ -156,6 +156,17 @@ namespace hldata
     };
 
     inline constexpr int kStreamMaxTextures = 512;
+    /// What a texture drawn in the last few frames is wanted with
+    /// (TextureStream): above everything.
+    inline constexpr std::uint32_t kStreamSeenScore = 1u << 20;
+    /// A model's finer skin (HlModel.hpp's kModelSkinHalved), wanted while
+    /// the model is seen close, nearer more: with this and up to 4095 more.
+    /// Under half a wall drawn lately, which it makes way for; over twice
+    /// what is only remembered or could be seen from here (a few thousand at
+    /// most), which make way for it. Walls first: a skin falls back to its
+    /// half, a wall in view is never drawn flat for one.
+    inline constexpr std::uint32_t kStreamSkinScore = 1u << 16;
+    static_assert((kStreamSkinScore + 4095) * 2 < kStreamSeenScore);
     inline constexpr int kStreamMaxBlocks = 512;
     /// The queue of what is wanted and not here, best first.
     inline constexpr int kStreamCandidates = 96;
@@ -352,13 +363,16 @@ namespace hldata
 
         /// Whether every streamed texture would fit at once (blocks and
         /// all): then they are all pinned and nothing ever streams.
-        bool allFit() const
+        /// (Of those before `below`: the map's own, not the models' skins
+        /// after them, which come and go -- and with `keepTexels` and
+        /// `keepPalette` left over for those.)
+        bool allFit(int below = kStreamMaxTextures, std::uint32_t keepTexels = 0, std::uint32_t keepPalette = 0) const
         {
             // (Into an empty area blocks go one after another: no need to
             // place them to know.)
             std::uint64_t texelSum = 0, paletteSum = 0;
             int blocks = 0;
-            for (int i = 0; i < count_; ++i)
+            for (int i = 0; i < count_ && i < below; ++i)
             {
                 if (!info_[i].streamed)
                     continue;
@@ -366,7 +380,8 @@ namespace hldata
                 paletteSum += ByteArena<kStreamMaxBlocks>::round(info_[i].paletteBytes);
                 ++blocks;
             }
-            return blocks <= kStreamMaxBlocks && texelSum <= texels_.cap && paletteSum <= palettes_.cap;
+            return blocks <= kStreamMaxBlocks && texelSum + keepTexels <= texels_.cap &&
+                   paletteSum + keepPalette <= palettes_.cap;
         }
 
         /// Make `id` resident for good: where it goes, or false if there is

@@ -61,7 +61,32 @@ namespace hlrt
         /// Player `slot` is drawn as that (from characterSlot): their colours
         /// go over its skin.
         void setPlayerCharacter(int slot, int model);
-        NEA_Material *skin(unsigned index) const { return materials_[index]; }
+        /// What model `index` is drawn with: its finer skin while that is in
+        /// video memory (TextureStream), else the one always there.
+        NEA_Material *skin(unsigned index) const
+        {
+            return index < static_cast<unsigned>(count_) && fullMaterials_[index] != nullptr ? fullMaterials_[index]
+                                                                                              : materials_[index];
+        }
+        /// Model `index`'s skin comes in two sizes (kModelSkinHalved): the
+        /// half resident, its coordinates halved by the texture matrix; the
+        /// finer read in by TextureStream while the model is seen close.
+        bool halved(unsigned index) const
+        {
+            return index < static_cast<unsigned>(count_) && views_[index].header != nullptr &&
+                   (views_[index].header->flags & hldata::kModelSkinHalved) != 0 && materials_[index] != nullptr;
+        }
+        /// The finer skin's file, of a halved model.
+        std::string fullSkinPath(unsigned index) const;
+        /// TextureStream's: the finer skin is in video memory, bound to
+        /// these, and drawn from now on; or it is to go (let go two frames
+        /// on: TextureStream::retire).
+        void attachFull(unsigned index, NEA_Material *material, NEA_Palette *palette);
+        void detachFull(unsigned index);
+        /// The texel bytes of the two largest finer skins, and their
+        /// palettes': the room TextureStream keeps for them.
+        std::uint32_t fullReserveTexels() const;
+        std::uint32_t fullReservePalette() const;
         /// Drawing the model `index` as player `slot` of a game between
         /// consoles: the palette word of that player's colours, for a skin
         /// that has them (a 256-colour one: a console sent the game); 0 for
@@ -181,6 +206,9 @@ namespace hlrt
         std::uint8_t **blocks_ = nullptr;
         NEA_Material **materials_ = nullptr;
         NEA_Palette **palettes_ = nullptr;
+        /// The finer skins of the halved, while in video memory (count_ of each).
+        NEA_Material **fullMaterials_ = nullptr;
+        NEA_Palette **fullPalettes_ = nullptr;
         std::uint8_t *kept_ = nullptr;
         int wanted_ = -1;
         int resident_ = -1;     ///< the skin in hand: written, and drawn

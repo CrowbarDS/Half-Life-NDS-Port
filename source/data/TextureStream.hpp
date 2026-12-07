@@ -108,6 +108,11 @@ namespace hlrt
         /// waits to be written, as far as the staging buffer goes).
         void update(int budgetBytes);
 
+        /// ModelDraw, as it plans a frame: model `index` (ModelCache::halved)
+        /// is drawn `reach` units off, close enough that its half shows --
+        /// its finer skin is read in, if room is left by the walls in view.
+        void wantSkin(unsigned index, std::int32_t reach);
+
         /// The staging buffer, `bytes` of it, for another reader to use
         /// at once (BankD: the textures it writes again) -- if nothing waits
         /// in it to be written; else null.

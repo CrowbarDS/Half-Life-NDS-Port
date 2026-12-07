@@ -41,7 +41,8 @@ namespace hldata
     /// A model of 7 is read as well: it has none, and its mouth stays shut.
     /// 9: a first-person model may say how many of its polygons each clip
     /// can show at once (kModelScreenCounts); one of 7 or 8 says nothing.
-    inline constexpr std::uint16_t kModelVersion = 9;
+    /// 10: a model's skin may be the half of a finer one (kModelSkinHalved).
+    inline constexpr std::uint16_t kModelVersion = 10;
     inline constexpr std::uint16_t kModelMinVersion = 7;
     /// A model comes at up to this many levels of detail: 0 the finest the
     /// file has, each after it of fewer triangles. A level's error is how
@@ -59,10 +60,22 @@ namespace hldata
     /// The file a model's skin is in, under mdl/: by the model's name and the
     /// skin's size, since a model may be cooked with a smaller skin for a map
     /// that is short of video memory.
-    inline std::string modelSkinFile(const char *name, int width, int height)
+    /// `half`: the half of a skin in two sizes (kModelSkinHalved), which has
+    /// a name of its own -- another map may have the same model with a
+    /// whole skin of that size, laid out otherwise.
+    inline std::string modelSkinFile(const char *name, int width, int height, bool half = false)
     {
-        return std::string(name) + "." + std::to_string(width) + "x" + std::to_string(height) + ".htx";
+        return std::string(name) + "." + std::to_string(width) + "x" + std::to_string(height) + (half ? "h" : "") +
+               ".htx";
     }
+    /// The finer of a halved skin's two (kModelSkinHalved), beside the other.
+    inline std::string modelSkinFull(const char *name, int width, int height)
+    {
+        return modelSkinFile(name, width * 2, height * 2);
+    }
+    /// What a model's skin's palette takes at most: 512 colours (the
+    /// converter's kModelSkinColours), two bytes each.
+    inline constexpr std::uint32_t kModelSkinPaletteBytes = 512 * 2;
     /// Vertex units to the Half-Life unit, before `vertexShift`.
     inline constexpr int kModelVertexShift = 7; // 128
     /// Key rotations are quaternions in Q14; key places are units in Q6.
@@ -121,6 +134,13 @@ namespace hldata
     /// What the pass's budget counts for it (ModelDraw::plan), and what a
     /// profiling build holds the hardware's count to (perf.txt).
     inline constexpr std::uint16_t kModelScreenCounts = 2;
+    /// Its skin comes in two sizes: atlasWidth x atlasHeight, in video memory
+    /// while the map is, and one twice as wide and high (modelSkinFull),
+    /// read in while the model is seen close (TextureStream). Its texture
+    /// coordinates are for the finer: drawn with the other, they go through
+    /// the texture matrix at a half. Both have the same layout, the finer
+    /// the coarser's texels each made four.
+    inline constexpr std::uint16_t kModelSkinHalved = 4;
     inline constexpr char kModelKeysFile[] = ".hmk";
 
     /// One body part: how an entity's "body" number picks a sub-model of it,
@@ -427,7 +447,8 @@ namespace hldata
             const auto *screen = (h->flags & kModelScreenCounts) != 0
                                      ? reinterpret_cast<const std::uint32_t *>(take(h->clipCount * 8ull))
                                      : nullptr;
-            if (at != size || (h->flags & ~(kModelKeysApart | kModelScreenCounts)) != 0)
+            if (at != size || (h->flags & ~(kModelKeysApart | kModelScreenCounts | kModelSkinHalved)) != 0 ||
+                ((h->flags & kModelSkinHalved) != 0 && h->atlasWidth == 0))
                 return false;
             for (int i = 0; i < h->attachmentCount; ++i)
             {
