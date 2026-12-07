@@ -169,6 +169,9 @@ namespace hlds
         /// without a visibility row sees everything.
         std::vector<std::uint8_t> decompressVis(int leaf) const;
 
+        /// The leaf of the world's tree (hull 0) that `p` is in.
+        int leafAt(const double *p) const;
+
         /// The root of a model's clip hull (1..3): a clip node index, or a
         /// negative kContents* value when the whole hull is one thing. A model
         /// without a hull -- which the file encodes as a root past the end of

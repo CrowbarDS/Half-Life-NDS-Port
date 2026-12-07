@@ -591,6 +591,11 @@ namespace hldata
                     gone = i;
             }
             slot = slot >= 0 ? slot : (spare >= 0 ? spare : gone);
+            // (A model the map names but this console did not load -- one a
+            // DS had no room left for, after the map's sounds -- is as good
+            // as none: they stay behind.)
+            if (model >= 0 && w.actors->models != nullptr && w.actors->models[model].header == nullptr)
+                model = -1;
             if (model < 0 || slot < 0 || here2)
                 continue;
             // Where they would stand must be somewhere a person can: on a

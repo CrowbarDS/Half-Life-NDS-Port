@@ -1780,7 +1780,8 @@ namespace hlds
     }
 
     void addVisitorNeeds(const std::vector<Entity> &entities, const std::vector<Entity> &neighbour,
-                         const std::string &landmark, std::vector<ModelNeed> &needs, std::uint8_t *families)
+                         const std::string &landmark, std::vector<ModelNeed> &needs, std::uint8_t *families,
+                         const BspFile *bsp, std::vector<VisitorOnly> *extra)
     {
         double mark[3] = {0, 0, 0};
         bool found = false;
@@ -1792,25 +1793,87 @@ namespace hlds
         }
         if (!found)
             return;
+        // What the landmark sees (bit n - 1 for leaf n), and its transition
+        // volumes, as the console tests them.
+        std::vector<std::uint8_t> sees;
+        if (bsp != nullptr && !bsp->models.empty() && !bsp->nodes.empty())
+            sees = bsp->decompressVis(bsp->leafAt(mark));
+        std::vector<std::array<double, 6>> volumes;
+        for (const Entity &entity : neighbour)
+        {
+            const std::string model(entity.value("model"));
+            if (bsp == nullptr || entity.className() != "trigger_transition" ||
+                lowered(entity.value("targetname")) != lowered(landmark) || model.size() < 2 || model[0] != '*')
+                continue;
+            const int m = std::atoi(model.c_str() + 1);
+            if (m <= 0 || m >= static_cast<int>(bsp->models.size()))
+                continue;
+            const BspModel &box = bsp->models[static_cast<std::size_t>(m)];
+            volumes.push_back({box.mins[0], box.mins[1], box.mins[2], box.maxs[0], box.maxs[1], box.maxs[2]});
+        }
+        auto seen = [&](const double *origin)
+        {
+            const double chest[3] = {origin[0], origin[1], origin[2] + 36};
+            const int leaf = sees.empty() ? 0 : bsp->leafAt(chest);
+            return sees.empty() || leaf <= 0 || (sees[static_cast<std::size_t>(leaf - 1) >> 3] & (1u << ((leaf - 1) & 7)));
+        };
+        auto inVolume = [&](const double *origin)
+        {
+            for (const std::array<double, 6> &v : volumes)
+            {
+                if (origin[0] + 16 >= v[0] && origin[0] - 16 <= v[3] && origin[1] + 16 >= v[1] &&
+                    origin[1] - 16 <= v[4] && origin[2] + 72 >= v[2] && origin[2] <= v[5])
+                    return true;
+            }
+            return volumes.empty();
+        };
         for (const Entity &entity : neighbour)
         {
             const ActorInfo info = actorOf(entity);
             const std::string name = lowered(entity.value("targetname"));
             double origin[3] = {0, 0, 0};
             entity.vec3("origin", origin);
-            // The same test the DS makes when the player crosses
-            // (kVisitorRange) -- but one of the people may be following the
-            // player, from anywhere in that map, named or not.
+            // The same test the console makes when the player crosses
+            // (kVisitorRange, what the landmark sees, its volume) -- but one
+            // of the people may be following the player, from anywhere in
+            // that map, named or not.
             const bool follower = info.kind == ActorKind::Scientist || info.kind == ActorKind::Guard ||
                                   info.kind == ActorKind::Otis || info.kind == ActorKind::GruntAlly ||
                                   info.kind == ActorKind::MedicAlly || info.kind == ActorKind::TorchAlly ||
                                   info.kind == ActorKind::DrillSergeant || info.kind == ActorKind::Recruit;
-            if (!info.is || (!follower && (name.empty() || std::fabs(origin[0] - mark[0]) > 2048 ||
-                                           std::fabs(origin[1] - mark[1]) > 2048 ||
-                                           std::fabs(origin[2] - mark[2]) > 2048)))
+            const bool thinks = hldata::actorThinks(static_cast<std::uint8_t>(info.kind));
+            const bool near = std::fabs(origin[0] - mark[0]) <= 2048 && std::fabs(origin[1] - mark[1]) <= 2048 &&
+                              std::fabs(origin[2] - mark[2]) <= 2048 && seen(origin) && inVolume(origin);
+            if (!info.is || (!follower && !(near && (thinks || !name.empty()))))
                 continue;
-            if (families != nullptr && hldata::familyOfKind(static_cast<std::uint8_t>(info.kind)) != hldata::kFamilyCore)
-                *families |= hldata::familyBit(hldata::familyOfKind(static_cast<std::uint8_t>(info.kind)));
+            // (One that cannot move from where it is: only into a map that
+            // has its model already.)
+            const bool fixed = !walks(info.kind) || info.kind == ActorKind::Leech;
+            if (thinks && fixed &&
+                std::none_of(needs.begin(), needs.end(), [&](const ModelNeed &have) { return have.file == info.file; }))
+                continue;
+            // One who would have come before eight could -- one of the
+            // people, or one with a name: its model and its family's code
+            // are the map's as they were. One who comes only now (a monster
+            // with no name), by a model the map has not, is noted in `extra`
+            // instead: a DS has it only where there is room.
+            const hldata::GameFamily family = hldata::familyOfKind(static_cast<std::uint8_t>(info.kind));
+            const bool before = follower || !name.empty() || extra == nullptr;
+            const bool had =
+                std::any_of(needs.begin(), needs.end(), [&](const ModelNeed &have) { return have.file == info.file; });
+            if (before)
+            {
+                if (families != nullptr && family != hldata::kFamilyCore)
+                    *families |= hldata::familyBit(family);
+                if (extra != nullptr)
+                    extra->erase(std::remove_if(extra->begin(), extra->end(),
+                                                [&](const VisitorOnly &one) { return one.file == info.file; }),
+                                 extra->end());
+            }
+            else if (!had)
+            {
+                extra->push_back({info.file, modelNameOf(info.file), static_cast<std::uint8_t>(family)});
+            }
             ModelNeed *need = nullptr;
             for (ModelNeed &have : needs)
             {

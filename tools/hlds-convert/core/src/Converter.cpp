@@ -573,6 +573,9 @@ namespace hlds
         // is looked at for who stands by the door. (Their families' code too:
         // a soldier who follows the player into a map of none.)
         std::uint8_t visitorFamilies = 0;
+        // (... and those only a monster with no name who may come along
+        // needs: a DS has them where its sounds leave room. Below.)
+        std::vector<VisitorOnly> visitorOnly;
         for (const Entity &entity : entities)
         {
             if (entity.className() != "trigger_changelevel")
@@ -587,7 +590,7 @@ namespace hlds
             if (other.load(next, ignored) && parseEntities(other.entities, otherEntities, ignored) &&
                 wayBackFrom(otherEntities, result.name, std::string(entity.value("landmark"))))
                 addVisitorNeeds(entities, otherEntities, std::string(entity.value("landmark")), needs,
-                                &visitorFamilies);
+                                &visitorFamilies, &other, &visitorOnly);
         }
         // What the player may be holding by the time they are in this map.
         // The game's own maps are known: nothing before the crowbar is found
@@ -1411,6 +1414,20 @@ namespace hlds
             }
             record.extra[0] = which;
         }
+        // A model only a monster with no name from next door wears: a
+        // DSi's, until the sounds are known (below).
+        for (hldata::ModelRef &ref : level.modelRefs)
+        {
+            if (hldata::modelRefLazy(ref) || hldata::modelRefDsiOnly(ref))
+                continue;
+            const bool only = std::any_of(visitorOnly.begin(), visitorOnly.end(),
+                                          [&](const VisitorOnly &one) { return one.name == ref.name; });
+            const std::size_t m = static_cast<std::size_t>(&ref - level.modelRefs.data());
+            const bool worn = std::any_of(level.actors.begin(), level.actors.end(),
+                                          [&](const hldata::ActorRecord &actor) { return actor.model == m; });
+            if (only && !worn)
+                ref.name[sizeof(ref.name) - 1] = hldata::kModelRefDsiOnly;
+        }
         // (Blue Shift's and Opposing Force's own families: every map of each.)
         {
             const hldata::GameFamily own = hldata::kGameOwnFamily[options_.game];
@@ -1891,6 +1908,60 @@ namespace hlds
             if (total > soundAllowance)
                 result.warnings.push_back("its sounds are " + std::to_string(total / 1024) + " KB; a DS has room for " +
                                           std::to_string(soundAllowance / 1024) + " KB: it plays without the rest");
+            // The models only a monster with no name from next door wears
+            // (a DSi's, above) are a DS's too, each while its heap has the
+            // room for it beside every sound it keeps -- and for its family's
+            // code, if the map has not that -- with some to spare: there it
+            // comes along on a DS as well; elsewhere it stays behind
+            // (applyArrival: a model not loaded). The smallest first.
+            if (dsLevelWhole != 0 && !visitorOnly.empty())
+            {
+                struct Offer
+                {
+                    std::size_t ref = 0, bytes = 0;
+                    std::uint8_t family = 0;
+                };
+                std::vector<Offer> offers;
+                for (std::size_t r = 0; r < level.modelRefs.size(); ++r)
+                {
+                    const hldata::ModelRef &ref = level.modelRefs[r];
+                    const auto only = std::find_if(visitorOnly.begin(), visitorOnly.end(),
+                                                   [&](const VisitorOnly &one) { return one.name == ref.name; });
+                    if (!hldata::modelRefDsiOnly(ref) || only == visitorOnly.end())
+                        continue;
+                    Offer offer;
+                    offer.ref = r;
+                    offer.family = only->family;
+                    for (const ModelOut &model : models)
+                        offer.bytes += model.name == ref.name ? model.bytes.size() : 0;
+                    offers.push_back(offer);
+                }
+                std::stable_sort(offers.begin(), offers.end(),
+                                 [](const Offer &a, const Offer &b) { return a.bytes < b.bytes; });
+                constexpr std::size_t kDsVisitorSpare = 16 * 1024;
+                for (const Offer &offer : offers)
+                {
+                    char &mark = level.modelRefs[offer.ref].name[sizeof(level.modelRefs[offer.ref].name) - 1];
+                    const std::uint8_t families = dsCost.families;
+                    const auto family = static_cast<hldata::GameFamily>(offer.family);
+                    mark = '\0';
+                    if (family != hldata::kFamilyCore)
+                        dsCost.families = static_cast<std::uint8_t>(dsCost.families | hldata::familyBit(family));
+                    dsModelBytes();
+                    if (hldata::dsSoundRoom(dsCost) >= total + kDsVisitorSpare)
+                    {
+                        level.visitorFamilies = static_cast<std::uint8_t>(level.visitorFamilies | (dsCost.families & ~families));
+                        ++result.dsVisitorModels;
+                        continue;
+                    }
+                    ++result.dsVisitorLeft;
+                    mark = hldata::kModelRefDsiOnly;
+                    dsCost.families = families;
+                    dsModelBytes();
+                }
+                result.dsModelKb = static_cast<int>(dsCost.models / 1024);
+                result.dsNeedBeforeSounds = hldata::dsMapNeedBeforeSounds(dsCost);
+            }
             // The models what breaks comes apart into (breakGibRef: a DSi's
             // only, as the cooker marks them) are a DS's too where its heap
             // has the room for them beside every sound it keeps, and some to

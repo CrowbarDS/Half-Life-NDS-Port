@@ -177,6 +177,10 @@ namespace hlds
         /// How many models of what breaks a DS loads, having the room (else
         /// they are a DSi's only, and a DS throws patches of the texture).
         int dsBreakGibs = 0;
+        /// Of the models only a monster from next door wears, how many a DS
+        /// loads, having the room, and how many it leaves (a DSi's only:
+        /// that monster stays behind on a DS).
+        int dsVisitorModels = 0, dsVisitorLeft = 0;
         /// ... the models' animation keys read from the card (kDsCutKeys):
         /// the cache a DS keeps of them, in KB.
         int dsKeyCacheKb = 0;

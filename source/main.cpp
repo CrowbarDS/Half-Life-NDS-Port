@@ -986,7 +986,10 @@ namespace
         auto takeFamilies = [&](const hldata::LevelHeader &of)
         {
             std::uint8_t families = hlrt::families::ofHeader(of);
-            for (int v = 0; arrival != nullptr && v < hldata::kMaxVisitors; ++v)
+            // (A DS: those of the map's own. A monster from next door whose
+            // model it loads has its family there; one whose model it does
+            // not stays behind, and its code would only take the heap.)
+            for (int v = 0; arrival != nullptr && Global::hasRoom() && v < hldata::kMaxVisitors; ++v)
             {
                 const hldata::GameFamily f =
                     hldata::familyOfKind(arrival->visitors[v].kind & hldata::kVisitorKind);

@@ -320,21 +320,7 @@ namespace hlds
     namespace
     {
         /// The leaf of the world's tree (hull 0) that `p` is in.
-        int leafAtPoint(const BspFile &bsp, const double *p)
-        {
-            int child = bsp.models[0].headNode[0];
-            while (child >= 0)
-            {
-                const BspNode &node = bsp.nodes[child];
-                const BspPlane &plane = bsp.planes[node.plane];
-                child = node.children[plane.normal[0] * p[0] + plane.normal[1] * p[1] + plane.normal[2] * p[2] -
-                                                  plane.dist >=
-                                              0
-                                          ? 0
-                                          : 1];
-            }
-            return -(child + 1);
-        }
+        int leafAtPoint(const BspFile &bsp, const double *p) { return bsp.leafAt(p); }
 
         bool liquidContents(int contents)
         {

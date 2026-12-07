@@ -381,6 +381,20 @@ namespace hlds
         return models.empty() ? 0 : models[0].visLeafs;
     }
 
+    int BspFile::leafAt(const double *p) const
+    {
+        int child = models[0].headNode[0];
+        while (child >= 0)
+        {
+            const BspNode &node = nodes[child];
+            const BspPlane &plane = planes[node.plane];
+            child = node.children[plane.normal[0] * p[0] + plane.normal[1] * p[1] + plane.normal[2] * p[2] - plane.dist >= 0
+                                      ? 0
+                                      : 1];
+        }
+        return -(child + 1);
+    }
+
     std::vector<std::uint8_t> BspFile::decompressVis(int leaf) const
     {
         const int rowBytes = (visLeafCount() + 7) / 8;

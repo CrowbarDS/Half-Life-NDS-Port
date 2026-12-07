@@ -158,15 +158,31 @@ namespace hlds
     std::vector<ModelNeed> collectModelNeeds(const std::vector<Entity> &entities);
 
     /// Add to `needs` what the actors who may ARRIVE from a neighbouring map
-    /// need: those with a name who stand near the landmark called `landmark`
-    /// there come along when the player crosses (the guard who opens the
-    /// tram's door at the station is waiting in the map before it), and this
-    /// map must have their models, with the clips its scripts have them play.
-    /// `families`, if given, gains the game's families those actors need
-    /// (familyBit of each: their code, loaded with the map).
+    /// need, as the console takes them across (HlTransition.hpp's
+    /// makeArrival): whatever thinks near the landmark called `landmark`
+    /// there, that it sees (by `bsp`'s visibility, the neighbour's, if given)
+    /// in its transition volume if it has one -- the zombie after the player,
+    /// the guard who opens the tram's door at the station; whatever has a name
+    /// there too; and one of the people, from anywhere, who may be following
+    /// the player. This map must have their models, with the clips its
+    /// scripts have them play. Not for one that cannot move from where it is
+    /// (a turret, a barnacle, a leech): that comes only into a map that has
+    /// its model already. `families`, if given, gains the game's families
+    /// those actors need (familyBit of each: their code, loaded with the map).
+    /// `extra`, if given, gains instead the models (and families) only those
+    /// who come along with no name need, that the map had not -- a DS has
+    /// those only where its sounds leave room for them (Converter); without
+    /// it they are as the rest.
+    struct VisitorOnly
+    {
+        std::string file;        ///< as ModelNeed::file
+        std::string name;        ///< ... and ModelNeed::name
+        std::uint8_t family = 0; ///< the GameFamily its code is in
+    };
     void addVisitorNeeds(const std::vector<Entity> &entities, const std::vector<Entity> &neighbour,
                          const std::string &landmark, std::vector<ModelNeed> &needs,
-                         std::uint8_t *families = nullptr);
+                         std::uint8_t *families = nullptr, const BspFile *bsp = nullptr,
+                         std::vector<VisitorOnly> *extra = nullptr);
 
     /// Whether the player can come back from `neighbour` to the map called
     /// `map` by the landmark `landmark`: the neighbour has a changelevel to

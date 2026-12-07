@@ -262,6 +262,10 @@ namespace
                 cuts += "; no light changes";
             if (r.dsBreakGibs != 0)
                 cuts += "; breakables' pieces as models (" + std::to_string(r.dsBreakGibs) + ")";
+            if (r.dsVisitorModels + r.dsVisitorLeft != 0)
+                cuts += "; models of monsters from next door: " + std::to_string(r.dsVisitorModels) + " of " +
+                        std::to_string(r.dsVisitorLeft + r.dsVisitorModels) +
+                        (r.dsVisitorLeft != 0 ? " (the others stay behind)" : "");
             if (r.dsWeaponSkins)
                 cuts += "; weapons' skins smaller";
             if ((r.dsCut & hldata::kDsCutKeys) != 0)
