@@ -104,6 +104,22 @@ namespace hldata
         }
     }
 
+    /// The families of those in the spare places (come in from next door)
+    /// who are still in the map: a map's own are its header's, and those
+    /// may not be. (A DSi took them for whoever came along; come back to
+    /// with none of them, it would have them stand there, no mind.)
+    inline std::uint8_t runFamiliesOf(const ActorWorld &actors)
+    {
+        std::uint8_t families = 0;
+        for (int i = actors.recordCount; i < actors.count; ++i)
+        {
+            const GameFamily f = familyOfKind(actors.states[i].kind);
+            if (actors.states[i].active && f != kFamilyCore)
+                families = static_cast<std::uint8_t>(families | familyBit(f));
+        }
+        return families;
+    }
+
     inline int runFind(const RunIndex &index, const char *map)
     {
         for (int k = 0; k < index.count; ++k)
@@ -233,11 +249,11 @@ namespace hldata
     /// Map `map` kept, as it is now: `body` writes what is to be kept of it
     /// (exactly `bodyBytes`) through the StreamOut it is given. What was kept
     /// of it before is let go; and the oldest maps kept, to make room.
-    /// `buffer` is the caller's (kMapStorePiece). False, with nothing kept of
+    /// `families`: runFamiliesOf's. `buffer` is the caller's (kMapStorePiece). False, with nothing kept of
     /// it, if the card failed.
     template <class Body>
     bool runStore(SaveCard &card, RunIndex &index, const char *map, std::uint32_t level, std::uint32_t bodyBytes,
-                  const std::int16_t *sentAway, std::uint8_t *buffer, Body &&body)
+                  const std::int16_t *sentAway, std::uint8_t families, std::uint8_t *buffer, Body &&body)
     {
         runDrop(card, index, runFind(index, map));
         const std::uint32_t whole = sizeof(MapStoreHead) + bodyBytes + sizeof(MapStoreTail);
@@ -293,6 +309,7 @@ namespace hldata
         entry.stamp = head.stamp;
         for (int v = 0; v < kMaxVisitors; ++v)
             entry.sentAway[v] = head.sentAway[v];
+        entry.families = families;
         index.generation = head.stamp;
         return runIndexWrite(card, index);
     }

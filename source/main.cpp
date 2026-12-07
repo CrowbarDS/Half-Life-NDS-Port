@@ -996,6 +996,17 @@ namespace
                 if (arrival->visitors[v].model != 0 && f != hldata::kFamilyCore)
                     families |= hldata::familyBit(f);
             }
+            // ... and, coming back to a map kept, of those who came into it
+            // so before and are there still.
+#ifndef HLDS_CHILD
+            if (changing && Global::hasRoom() && !hlrt::netGame.playing())
+            {
+                const hldata::RunIndex &run = hlrt::SaveGame::runIndex();
+                const int k = hldata::runFind(run, name.c_str());
+                if (k >= 0)
+                    families |= run.entries[k].families;
+            }
+#endif
             if (hlrt::netGame.on())
                 families |= hldata::familyBit(hldata::kFamilyNet);
             // (One this game's program has not: the map is another game's,

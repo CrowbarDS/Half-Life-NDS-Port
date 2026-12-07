@@ -89,7 +89,8 @@ namespace hlrt::SaveGame::work
         finish();
         needRun();
         const std::uint32_t bytes = game.storedBytes();
-        const bool stored = hldata::runStore(card, run, name.c_str(), level, bytes, game.leftWith(), piece,
+        const bool stored = hldata::runStore(card, run, name.c_str(), level, bytes, game.leftWith(),
+                                             hldata::runFamiliesOf(game.actors), piece,
                                              [](hldata::detail::StreamOut &out) { game.storeMap(out); });
         // (Its file shut now: opened while the map was still in memory, its
         // blocks went into the map's last holes, and would part the heap the

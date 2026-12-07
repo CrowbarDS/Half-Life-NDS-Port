@@ -226,7 +226,7 @@ namespace
         for (std::int16_t &one : went)
             one = -1;
         went[0] = static_cast<std::int16_t>(monster == 0 ? 1 : 0);
-        const bool stored = runStore(card, run, "c1a1", g.view.header->crc32, storedBytes(g), went, buffer,
+        const bool stored = runStore(card, run, "c1a1", g.view.header->crc32, storedBytes(g), went, 0, buffer,
                                      [&](hldata::detail::StreamOut &out)
                                      {
                                          streamMapState(out, g.logic, g.player, g.view.header->crc32);
@@ -339,7 +339,7 @@ namespace
         {
             char name[16];
             std::snprintf(name, sizeof(name), "m%d", n);
-            runStore(card, run, name, 1, 100, nullptr, buffer,
+            runStore(card, run, name, 1, 100, nullptr, 0, buffer,
                      [](hldata::detail::StreamOut &out)
                      {
                          std::uint8_t zero[100] = {};
@@ -475,7 +475,7 @@ namespace
         RunIndex run;
         std::uint8_t buffer[kMapStorePiece];
         g.logic.pendingChange = -1;
-        check(runStore(card, run, "c1a2", g.view.header->crc32, storedBytes(g), went, buffer,
+        check(runStore(card, run, "c1a2", g.view.header->crc32, storedBytes(g), went, runFamiliesOf(g.actors), buffer,
                        [&](hldata::detail::StreamOut &o)
                        {
                            streamMapState(o, g.logic, g.player, g.view.header->crc32);
@@ -981,7 +981,7 @@ namespace
         for (int i = 0; i < g.actors.recordCount && someone < 0; ++i)
             someone = g.actors.states[i].active && aiFind(g.actors, i) != nullptr ? i : -1;
         went[0] = static_cast<std::int16_t>(someone);
-        check(someone >= 0 && runStore(card, run, "c1a1", level, storedBytes(g), went, buffer,
+        check(someone >= 0 && runStore(card, run, "c1a1", level, storedBytes(g), went, 0, buffer,
                                        [&](hldata::detail::StreamOut &o)
                                        {
                                            streamMapState(o, g.logic, g.player, level);
@@ -1059,6 +1059,45 @@ namespace
         check(emptied.count == 1 && runCheck(card, emptied.entries[0], level, scratch),
               "... and loaded, its map's file is back in the run's folder, whole");
     }
+
+    /// A small map file, for the folder's own tests.
+    bool storeSmall(MemoryCard &card, RunIndex &run, const char *name, std::uint8_t families = 0)
+    {
+        std::uint8_t buffer[kMapStorePiece];
+        return runStore(card, run, name, 1, 100, nullptr, families, buffer,
+                        [](hldata::detail::StreamOut &out)
+                        {
+                            std::uint8_t zero[100] = {};
+                            out.put(zero, sizeof(zero));
+                        });
+    }
+
+    /// Who came in from next door and stays: their families are noted with
+    /// the map kept, for the code they need to be loaded coming back.
+    void testKeptFamilies(const char *valve)
+    {
+        auto game = map(valve, "c1a2");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        check(runFamiliesOf(g.actors) == 0, "a map with no one come in: no families noted");
+        const int spare = g.actors.recordCount;
+        check(spare < g.actors.count, "c1a2 has spare places");
+        if (spare >= g.actors.count)
+            return;
+        g.actors.states[spare].kind = static_cast<std::uint8_t>(ActorKind::Grunt);
+        g.actors.states[spare].active = true;
+        const std::uint8_t families = runFamiliesOf(g.actors);
+        check(families == familyBit(kFamilyMilitary), "a soldier come in: the soldiers' family");
+        MemoryCard card;
+        RunIndex run;
+        check(storeSmall(card, run, "c1a2", families), "the map kept");
+        RunIndex onCard;
+        check(runIndexRead(card, onCard) && onCard.count == 1 && onCard.entries[0].families == families,
+              "... the index on the card has them");
+        g.actors.states[spare].active = false;
+        check(runFamiliesOf(g.actors) == 0, "... not once he has gone");
+    }
 } // namespace
 
 int main()
@@ -1077,6 +1116,7 @@ int main()
     testSharedDoors(valve);
     testAttackersFollow(valve);
     testOldForms(valve);
+    testKeptFamilies(valve);
     if (g_failures == 0)
         std::printf("test_revisit: ok\n");
     return g_failures == 0 ? 0 : 1;

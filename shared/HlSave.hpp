@@ -59,7 +59,11 @@ namespace hldata
         /// Bit v: sentAway[v] did come into the next map (and so is taken
         /// out of this one when it is laid back).
         std::uint8_t landed;
-        std::uint8_t spare[3];
+        /// The families (familyBit) of those come in from next door who
+        /// stay in it: their code is loaded with the map's own as it is come
+        /// back to. (0 in an entry written before.)
+        std::uint8_t families;
+        std::uint8_t spare[2];
     };
     static_assert(sizeof(RunEntry) == 68);
 
