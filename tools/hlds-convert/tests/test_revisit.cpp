@@ -1072,6 +1072,44 @@ namespace
                         });
     }
 
+    /// The game's own save loaded after the maps have changed since it was
+    /// made (ways taken after it): the maps left before it are still as it
+    /// had them; those left after it are not its, and go.
+    void testOlderSaveKeepsEarlier()
+    {
+        MemoryCard card;
+        RunIndex run;
+        runClear(card, run, 3);
+        check(storeSmall(card, run, "ma") && storeSmall(card, run, "mb"), "two maps left");
+        SaveIndex list;
+        SaveData save;
+        save.map = "mc";
+        SaveHeading heading;
+        check(saveSlotWrite(card, list, kSlotAuto, save, heading, &run, true), "the game's save in the third, naming the folder");
+        // On: the third left, the first come back to (no longer kept).
+        check(storeSmall(card, run, "mc"), "... the third left");
+        runDrop(card, run, runFind(run, "ma"));
+        runIndexWrite(card, run);
+        SaveData older;
+        check(saveSlotRead(card, kSlotAuto, older) && older.visitedByRef && older.visitedGeneration < run.generation,
+              "... the save is older than the folder");
+        std::vector<std::uint8_t> scratch;
+        const std::uint32_t was = run.generation;
+        runFromSave(card, kSlotAuto, older, run, 9, scratch);
+        check(run.runId == 3 && runFind(run, "mb") >= 0 && card.files.count("run/mb.mst") == 1,
+              "loaded: the map left before it and not since is kept, as it was");
+        check(runFind(run, "mc") < 0 && card.files.count("run/mc.mst") == 0, "... the one left after it is not");
+        check(runFind(run, "ma") < 0 && run.generation > was, "... (the one come back to since is gone), and the folder has changed");
+        RunIndex onCard;
+        check(runIndexRead(card, onCard) && onCard.count == run.count && onCard.generation == run.generation,
+              "... the index on the card says so");
+        // A save made later than the folder (it went back): nothing of it is.
+        SaveData later = older;
+        later.visitedGeneration = run.generation + 5;
+        runFromSave(card, kSlotAuto, later, run, 10, scratch);
+        check(run.count == 0 && run.runId == 10, "a save of the run the folder does not know: nothing kept");
+    }
+
     /// Who came in from next door and stays: their families are noted with
     /// the map kept, for the code they need to be loaded coming back.
     void testKeptFamilies(const char *valve)
@@ -1116,6 +1154,7 @@ int main()
     testSharedDoors(valve);
     testAttackersFollow(valve);
     testOldForms(valve);
+    testOlderSaveKeepsEarlier();
     testKeptFamilies(valve);
     if (g_failures == 0)
         std::printf("test_revisit: ok\n");

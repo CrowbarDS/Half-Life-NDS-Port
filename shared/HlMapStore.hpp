@@ -415,13 +415,28 @@ namespace hldata
     /// out of it -- not those already there as they were, which is what
     /// going back after a death finds. A save naming the folder (the one made
     /// coming into a map): the folder as it is, if it is still that run's;
-    /// else nothing. A save of before version 9: nothing. Whatever is kept
-    /// is a run begun again, `runId`.
+    /// one of that run made before the folder last changed, the maps left
+    /// before it and not since, as it had them, and none left after it; else
+    /// nothing. A save of before version 9: nothing. Whatever is copied is a
+    /// run begun again, `runId`.
     inline void runFromSave(SaveCard &card, int slot, const SaveData &save, RunIndex &index, std::uint32_t runId,
                             std::vector<std::uint8_t> &scratch)
     {
-        if (save.visitedByRef && index.runId == save.visitedRunId && index.generation == save.visitedGeneration)
+        if (save.visitedByRef && index.runId == save.visitedRunId && index.generation >= save.visitedGeneration)
+        {
+            // (A map's stamp is the count when it was left, and the count
+            // only goes up: one stamped no later than the save, and here
+            // still, was here then, as it is.)
+            if (index.generation == save.visitedGeneration)
+                return;
+            for (int k = index.count - 1; k >= 0; --k)
+            {
+                if (index.entries[k].stamp > save.visitedGeneration)
+                    runDrop(card, index, k);
+            }
+            runIndexWrite(card, index);
             return;
+        }
         if (save.visitedByRef || save.visited.empty())
         {
             runClear(card, index, runId);
