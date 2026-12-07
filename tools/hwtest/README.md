@@ -876,3 +876,40 @@ kept light again in 0.8 ms (`WorldDraw::lampPass`), less than the transfer
 alone. For that it would need the whole builder written again in Teak
 assembly, in 16 bits, cut into pieces small enough for the speakers' 1.3 ms
 of slack, and the DSP running whatever the room effects are set to.
+
+## twopass/ — two 3D passes shown as one picture (DSi)
+
+Could of0a0's Osprey be drawn in two passes, the outside in one frame and the
+cabin in the next, shown together at 30 pictures a second? The frames go in
+pairs:
+
+- **Outside.** The 3D layer draws a field of textured triangles, their
+  textures in bank C (texture slot 2). The screen shows the last whole
+  picture out of main RAM (main-memory display, a DMA feeding it). The 3D
+  layer is captured into bank D.
+- **Cabin.** Bank D is a background behind the 3D layer, which draws a frame
+  round a window and two people. The whole picture is captured into bank C.
+  Before line 214 of the next blank, where the 3D engine starts on the
+  outside again, bank C's picture must be in main RAM and bank C a texture
+  slot.
+
+The capture writes 96 KB of bank C every cabin frame: only its last 32 KB
+keep textures (the probe's triangles on the left wear a checker kept there;
+those on the right one in the first 96 KB, and show the picture instead).
+
+The probe goes through each way by itself, six seconds each, and adds a line
+every 120 frames to `twopass_probe.txt` at the card's root: the copy's mean
+and worst time, the worst line it ended on, the copies that ended at or after
+line 214 (late), and the outside frames whose feed was not done.
+
+- Copy: `vblank` (NDMA, all at the blank), `chase` (NDMA started by each
+  horizontal blank of the cabin frame, a line behind the capture; the last
+  line at the blank), `cpu`.
+- Feed: NDMA in start mode 9, or DMA 2 in its main-memory display mode.
+
+In melonDS (DSi), 2026-12-07: `vblank` 2217 us and `cpu` 1547 us both end
+past line 214 every time, and the outside's textured triangles are not drawn;
+`chase` leaves 13 us for the blank, ends on line 192, and both kinds of frame
+show the same picture. The 3D engine's clear is not switched between the
+passes: melonDS takes a clear written in the blank a frame late. Both clear
+to nothing, and the sky is the backdrop. Not yet run on a console.
