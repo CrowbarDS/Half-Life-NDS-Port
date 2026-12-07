@@ -912,4 +912,17 @@ past line 214 every time, and the outside's textured triangles are not drawn;
 `chase` leaves 13 us for the blank, ends on line 192, and both kinds of frame
 show the same picture. The 3D engine's clear is not switched between the
 passes: melonDS takes a clear written in the blank a frame late. Both clear
-to nothing, and the sky is the backdrop. Not yet run on a console.
+to nothing, and the sky is the backdrop.
+
+On a DSi, 2026-12-07 (the same with either feed):
+
+| Copy | Time | Ends on line | Late (of 60) |
+|---|---|---|---|
+| `vblank` (NDMA) | 2270 us | 228 | 60 |
+| `cpu` | 2863 us | 237 | 60 |
+| `chase` (NDMA) | 16-21 us at the blank | 192 | 0 |
+
+Late, the top of the outside is drawn without its textures: the lines the 3D
+engine made before bank C was a texture slot again. Chasing the capture, the
+picture is whole and steady. NDMA's start mode 9 is the main-memory display's
+(it kept up every frame, as DMA 2 did).
