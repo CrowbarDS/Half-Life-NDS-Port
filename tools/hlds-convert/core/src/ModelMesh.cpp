@@ -243,6 +243,69 @@ namespace hlds
         return off[(off.size() - 1) * 97 / 100];
     }
 
+    MeshMouth meshMouth(const std::vector<MeshTriangle> &source, const std::vector<std::array<double, 3>> &rest,
+                        const std::vector<std::array<double, 3>> &opened)
+    {
+        MeshMouth out;
+        out.moving.assign(rest.size(), 0);
+        out.band.assign(rest.size(), 0);
+        // (A hundredth of a unit: what does not move, as far as can be seen.)
+        constexpr double kStill = 0.01;
+        for (std::size_t v = 0; v < rest.size() && v < opened.size(); ++v)
+        {
+            double far = 0;
+            for (int a = 0; a < 3; ++a)
+                far += (opened[v][a] - rest[v][a]) * (opened[v][a] - rest[v][a]);
+            out.moving[v] = far > kStill * kStill ? 1 : 0;
+        }
+        for (const MeshTriangle &tri : source)
+        {
+            const bool any = out.moving[tri.c[0].vertex] || out.moving[tri.c[1].vertex] || out.moving[tri.c[2].vertex];
+            for (const MdlCorner &corner : tri.c)
+                out.band[corner.vertex] = static_cast<char>(out.band[corner.vertex] | (any ? 1 : 0));
+        }
+        return out;
+    }
+
+    MouthKept meshMouthKept(const std::vector<MeshTriangle> &source, const std::vector<MeshTriangle> &thin,
+                            const std::vector<std::array<double, 3>> &rest,
+                            const std::vector<std::array<double, 3>> &opened)
+    {
+        MouthKept out;
+        const MeshMouth mouth = meshMouth(source, rest, opened);
+        auto area = [&](const MeshTriangle &tri)
+        {
+            const double *a = rest[tri.c[0].vertex].data(), *b = rest[tri.c[1].vertex].data(),
+                         *c = rest[tri.c[2].vertex].data();
+            const double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, w[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+            const double n[3] = {u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
+            return std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) / 2;
+        };
+        auto count = [&](const std::vector<MeshTriangle> &list, int &torn, double &jaw)
+        {
+            for (const MeshTriangle &tri : list)
+            {
+                const int moving = mouth.moving[tri.c[0].vertex] + mouth.moving[tri.c[1].vertex] +
+                                   mouth.moving[tri.c[2].vertex];
+                torn += moving == 1 || moving == 2 ? 1 : 0;
+                jaw += moving == 3 ? area(tri) : 0;
+            }
+        };
+        count(source, out.tornBefore, out.jawAreaBefore);
+        count(thin, out.torn, out.jawArea);
+        for (std::size_t v = 0; v < opened.size(); ++v)
+        {
+            if (!mouth.band[v])
+                continue;
+            double nearest = thin.empty() ? 0 : 1e30;
+            for (const MeshTriangle &tri : thin)
+                nearest = std::min(nearest, toTriangle(opened[v].data(), opened[tri.c[0].vertex].data(),
+                                                       opened[tri.c[1].vertex].data(), opened[tri.c[2].vertex].data()));
+            out.error = std::max(out.error, nearest);
+        }
+        return out;
+    }
+
     std::vector<MeshTriangle> meshTriangles(const MdlSubModel &model)
     {
         std::vector<MeshTriangle> out;
@@ -387,6 +450,26 @@ namespace hlds
         return input;
     }
 
+    MeshInput meshInput(const MdlFile &mdl, const MdlSubModel &model,
+                        const std::vector<std::array<double, 12>> &standing,
+                        std::vector<std::array<double, 3>> &rest,
+                        const std::vector<std::array<double, 12>> &open,
+                        std::vector<std::array<double, 3>> &opened)
+    {
+        MeshInput input = meshInput(mdl, model, standing, rest);
+        opened.assign(model.vertices.size(), {0, 0, 0});
+        for (std::size_t v = 0; v < opened.size(); ++v)
+        {
+            const auto &bone = open[model.vertexBone[v]];
+            const auto &at = model.vertices[v];
+            for (int a = 0; a < 3; ++a)
+                opened[v][a] = bone[a * 4] * at[0] + bone[a * 4 + 1] * at[1] + bone[a * 4 + 2] * at[2] + bone[a * 4 + 3];
+        }
+        input.opened = &opened;
+        return input;
+    }
+
+
     std::vector<MeshLevel> meshLevels(const MeshInput &input, const std::vector<int> &targets)
     {
         const MdlSubModel &model = *input.model;
@@ -437,14 +520,30 @@ namespace hlds
         // What the simplifier weighs: where (exactly the same numbers for
         // wedges of one place, which is how it knows them for one), and
         // beside that the texel as a part of its texture, and the normal.
-        constexpr int kAttributes = 5;
+        // With a mouth, how far each moves as the mouth opens, too: a lip
+        // taken onto the face (or a cheek onto the jaw) costs what it would
+        // be off with the mouth open, which with it shut, the lips
+        // together, is nothing.
+        const std::vector<std::array<double, 3>> *opened = input.opened;
+        const int kAttributes = opened != nullptr ? 8 : 5;
         // (Weighed lightly: on models this small the shape is what is seen
         // first. With these the first level is nearer the model's own shape
         // than the plain thinning this replaced, by a tenth, over the
         // people and monsters it was measured on; heavier, and it is not.)
         constexpr float kTexelWeight = 1.0f, kNormalWeight = 0.2f;
-        const float weights[kAttributes] = {kTexelWeight, kTexelWeight, kNormalWeight, kNormalWeight, kNormalWeight};
+        // (The mouth's weight: measured on the scientist, Barney and the
+        // G-Man, 0.5 to 16. At 12 every level but a scientist's coarsest
+        // keeps 83 to 100% of the jaw, and its band is within 0.6 of a unit
+        // with the mouth open, where it was up to 1.3 and Barney's coarser
+        // levels had no jaw left; with it shut, the levels are up to a
+        // quarter further off, as what was spent on the mouth was spent
+        // elsewhere before.)
+        constexpr float kMouthWeight = 12.0f;
+        const float weights[8] = {kTexelWeight,  kTexelWeight,  kNormalWeight, kNormalWeight,
+                                  kNormalWeight, kMouthWeight, kMouthWeight,  kMouthWeight};
         std::vector<float> positions(wedges * 3), attributes(wedges * kAttributes, 0.0f);
+        const std::vector<MeshTriangle> source = meshTriangles(model);
+        const MeshMouth mouth = opened != nullptr ? meshMouth(source, rest, *opened) : MeshMouth();
         std::vector<unsigned char> lock(wedges, 0), protect(wedges, 0);
         {
             // A place with more than one bone is a joint: its vertices are
@@ -468,6 +567,12 @@ namespace hlds
                     for (int k = 0; k < 3; ++k)
                         attributes[w * kAttributes + 2 + k] = static_cast<float>(input.normals[corner.normal][k]);
                 }
+                if (opened != nullptr)
+                {
+                    for (int k = 0; k < 3; ++k)
+                        attributes[w * kAttributes + 5 + k] =
+                            static_cast<float>((*opened)[corner.vertex][k] - rest[corner.vertex][k]);
+                }
                 for (unsigned int other : at[placeOf[w]])
                 {
                     const MdlCorner &theirs = numbered.corners[other];
@@ -475,12 +580,16 @@ namespace hlds
                         lock[w] |= meshopt_SimplifyVertex_Priority;
                     if (numbered.meshOf[other] != mesh || theirs.s != corner.s || theirs.t != corner.t)
                         protect[w] = meshopt_SimplifyVertex_Protect;
+                    // (Where what moves with the mouth meets what does not:
+                    // held, even when the rest is let go, or both lips end
+                    // on one bone.)
+                    if (opened != nullptr && mouth.moving[theirs.vertex] != mouth.moving[corner.vertex])
+                        protect[w] = meshopt_SimplifyVertex_Protect;
                 }
             }
         }
 
         std::vector<unsigned int> current = indices;
-        const std::vector<MeshTriangle> source = meshTriangles(model);
         for (int target : targets)
         {
             const std::size_t want = static_cast<std::size_t>(std::max(target, 0)) * 3;
@@ -542,7 +651,16 @@ namespace hlds
             MeshLevel one;
             one.model = withStrips(model, level, stripsOf);
             one.triangles = triangles;
-            one.error = current.size() == indices.size() ? 0 : meshError(source, meshTriangles(one.model), rest);
+            if (current.size() != indices.size())
+            {
+                const std::vector<MeshTriangle> thin = meshTriangles(one.model);
+                one.error = meshError(source, thin, rest);
+                if (opened != nullptr)
+                {
+                    one.error = std::max(one.error, meshError(source, thin, *opened));
+                    one.mouthError = meshMouthKept(source, thin, rest, *opened).error;
+                }
+            }
             out.push_back(std::move(one));
         }
         return out;

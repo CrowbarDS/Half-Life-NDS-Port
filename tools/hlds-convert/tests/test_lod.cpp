@@ -392,6 +392,78 @@ namespace
             }
         }
     }
+
+    /// The mouth, at each level: with it open, how far its band is from the
+    /// level's surface; how many triangles hold a lip to the face; how much
+    /// of the jaw is left.
+    void testMouth(const char *dir, const char *name)
+    {
+        MdlFile mdl;
+        std::string error;
+        if (!mdl.load(std::string(dir) + "/models/" + name + ".mdl", error))
+        {
+            check(false, "a talking model reads");
+            return;
+        }
+        std::vector<std::array<double, 12>> standing(mdl.bones.size(), {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}), open;
+        std::vector<MdlPose> poses;
+        if (mdl.decode(0, poses, error))
+            mdlBoneMatrices(mdl, poses.data(), standing);
+        char text[200];
+        std::snprintf(text, sizeof(text), "%s has a mouth that opens", name);
+        check(mdlMouthOpen(mdl, open), text);
+        if (open.empty())
+            return;
+        int source = 0;
+        for (const MdlSubModel *model : mdl.selectBody(0))
+            source += model->triangleCount();
+        const int allowed = source > kModelTriangleTarget ? std::max(kModelTriangleTarget, source / 4) : source;
+        double worst[3] = {0, 0, 0}, jaw[3] = {0, 0, 0}, jawBefore = 0, shut[3] = {0, 0, 0};
+        int torn[3] = {0, 0, 0}, tornBefore = 0, kept[3] = {0, 0, 0};
+        for (const MdlSubModel *model : mdl.selectBody(0))
+        {
+            std::vector<std::array<double, 3>> rest, opened;
+            const MeshInput input = meshInput(mdl, *model, standing, rest, open, opened);
+            const std::vector<MeshTriangle> triangles = meshTriangles(*model);
+            const int mine = static_cast<int>(triangles.size());
+            const std::vector<int> targets = {mine * allowed / source, mine * allowed / source / 2,
+                                              mine * allowed / source * 35 / 100};
+            const std::vector<MeshLevel> levels = meshLevels(input, targets);
+            for (std::size_t l = 0; l < levels.size() && l < 3; ++l)
+            {
+                const std::vector<MeshTriangle> thin = meshTriangles(levels[l].model);
+                const MouthKept mouth = meshMouthKept(triangles, thin, rest, opened);
+                worst[l] = std::max(worst[l], mouth.error);
+                torn[l] += mouth.torn;
+                jaw[l] += mouth.jawArea;
+                shut[l] = std::max(shut[l], meshError(triangles, thin, rest));
+                kept[l] += levels[l].triangles;
+                if (l == 0)
+                {
+                    tornBefore += mouth.tornBefore;
+                    jawBefore += mouth.jawAreaBefore;
+                }
+            }
+        }
+        std::printf("test_lod: %-10s mouth open: off by %.2f / %.2f / %.2f units; torn %d / %d / %d (had %d); "
+                    "jaw %.0f%% / %.0f%% / %.0f%%\n",
+                    name, worst[0], worst[1], worst[2], torn[0], torn[1], torn[2], tornBefore,
+                    jawBefore > 0 ? 100 * jaw[0] / jawBefore : 0, jawBefore > 0 ? 100 * jaw[1] / jawBefore : 0,
+                    jawBefore > 0 ? 100 * jaw[2] / jawBefore : 0);
+        std::printf("          %d / %d / %d triangles, shut off by %.2f / %.2f / %.2f units\n", kept[0], kept[1], kept[2],
+                    shut[0], shut[1], shut[2]);
+        // The two finer levels keep the mouth: near where it is, the jaw
+        // neither lost nor grown onto the face. The coarsest is no further
+        // off at the mouth than it is anyway (it is drawn far away).
+        bool mouthKept = jawBefore > 0;
+        for (int l = 0; l < 2; ++l)
+            mouthKept = mouthKept && worst[l] <= 0.5 && jaw[l] >= 0.8 * jawBefore && jaw[l] <= 1.25 * jawBefore;
+        std::snprintf(text, sizeof(text), "%s: the two finer levels keep the mouth (within half a unit open, the jaw "
+                                          "within a fifth)", name);
+        check(mouthKept, text);
+        std::snprintf(text, sizeof(text), "%s: the coarsest level is no further off at its mouth than elsewhere", name);
+        check(worst[2] <= std::max(shut[2], 0.7), text);
+    }
 } // namespace
 
 int main()
@@ -403,6 +475,8 @@ int main()
             testModel(dir, name, true);
         for (const char *name : {"headcrab", "v_crowbar", "houndeye", "w_9mmar", "v_9mmar", "hgibs"})
             testModel(dir, name, false);
+        for (const char *name : {"scientist", "barney", "gman"})
+            testMouth(dir, name);
         testCooked(dir, "scientist", 3, true);
         testCooked(dir, "hgrunt", 3, true);
         testCooked(dir, "zombie", 3, true);

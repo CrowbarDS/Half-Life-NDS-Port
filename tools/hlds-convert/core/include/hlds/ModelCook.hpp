@@ -112,6 +112,7 @@ namespace hlds
             int triangles = 0;
             int vertices = 0; ///< as sent: what its strips cost
             double error = 0; ///< units (MeshLevel::error)
+            double mouthError = 0; ///< units (MeshLevel::mouthError): 0 with no mouth
         };
         std::vector<Level> levels;
         int batches = 0;
@@ -200,6 +201,12 @@ namespace hlds
     /// bone, three rows of rotation-then-place.
     void mdlBoneMatrices(const MdlFile &mdl, const MdlPose *poses,
                          std::vector<std::array<double, 12>> &out);
+
+    /// Every bone's matrix as the model stands (its first sequence's first
+    /// frame) with its mouth open as far as it goes: the mouth's controller
+    /// (index 4) moved from its start to its end. False, with `out` left
+    /// alone, if the model has no mouth.
+    bool mdlMouthOpen(const MdlFile &mdl, std::vector<std::array<double, 12>> &out);
 
     /// How far the model's first attachment is from its origin as its first
     /// sequence begins, in units (ModelNeed::reach: an Opposing Force rope's

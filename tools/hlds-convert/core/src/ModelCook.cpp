@@ -74,6 +74,44 @@ namespace hlds
         }
     }
 
+    bool mdlMouthOpen(const MdlFile &mdl, std::vector<std::array<double, 12>> &out)
+    {
+        int mouth = -1;
+        for (std::size_t c = 0; c < mdl.controllers.size(); ++c)
+        {
+            if (mdl.controllers[c].index == 4)
+                mouth = static_cast<int>(c);
+        }
+        if (mouth < 0 || mdl.sequences.empty())
+            return false;
+        std::vector<MdlPose> poses;
+        std::string ignored;
+        if (!mdl.decode(0, poses, ignored))
+            return false;
+        // As the game does: the controller's value added to the bone's own,
+        // a turn in degrees made radians. (Moved from where it starts, shut,
+        // to where it ends, open.)
+        const MdlController &control = mdl.controllers[static_cast<std::size_t>(mouth)];
+        const bool turn = (control.type & (kMdlMotionXR | kMdlMotionYR | kMdlMotionZR)) != 0;
+        const double by = (static_cast<double>(control.end) - control.start) * (turn ? 3.14159265358979323846 / 180.0 : 1.0);
+        bool moved = false;
+        for (std::size_t b = 0; b < mdl.bones.size() && b < poses.size(); ++b)
+        {
+            for (int k = 0; k < 6; ++k)
+            {
+                if (mdl.bones[b].controller[k] != mouth)
+                    continue;
+                float &value = k < 3 ? poses[b].pos[k] : poses[b].rot[k - 3];
+                value = static_cast<float>(value + by);
+                moved = true;
+            }
+        }
+        if (!moved)
+            return false;
+        mdlBoneMatrices(mdl, poses.data(), out);
+        return true;
+    }
+
     namespace
     {
         std::string lower(std::string text)
@@ -678,6 +716,10 @@ namespace hlds
                 return false;
             mdlBoneMatrices(mdl, poses.data(), standing);
         }
+        // ... and with its mouth open, if it has one: the thinning keeps
+        // what moves with it apart from what does not.
+        std::vector<std::array<double, 12>> mouthOpen;
+        const bool talks = mdlMouthOpen(mdl, mouthOpen);
 
         // ---- how many triangles it may keep, at each level of detail
         //
@@ -722,7 +764,7 @@ namespace hlds
         };
         std::vector<std::vector<Made>> made(mdl.bodyParts.size());
         std::vector<int> total(levelTargets.size(), 0), sent(levelTargets.size(), 0);
-        std::vector<double> off(levelTargets.size(), 0);
+        std::vector<double> off(levelTargets.size(), 0), mouthOff(levelTargets.size(), 0);
         int wholeSent = 0;
         for (std::size_t p = 0; p < mdl.bodyParts.size(); ++p)
         {
@@ -731,8 +773,9 @@ namespace hlds
             for (std::size_t m = 0; m < part.models.size(); ++m)
             {
                 const MdlSubModel &source = part.models[m];
-                std::vector<std::array<double, 3>> rest;
-                const MeshInput input = meshInput(mdl, source, standing, rest);
+                std::vector<std::array<double, 3>> rest, opened;
+                const MeshInput input = talks ? meshInput(mdl, source, standing, rest, mouthOpen, opened)
+                                              : meshInput(mdl, source, standing, rest);
                 const int had = source.triangleCount();
                 std::vector<int> targets;
                 for (int level : levelTargets)
@@ -746,6 +789,7 @@ namespace hlds
                 for (std::size_t l = 0; l < levelTargets.size(); ++l)
                 {
                     off[l] = std::max(off[l], made[p][m].levels[l].error);
+                    mouthOff[l] = std::max(mouthOff[l], made[p][m].levels[l].mouthError);
                     if (ofBodyZero)
                     {
                         total[l] += made[p][m].levels[l].triangles;
@@ -768,12 +812,12 @@ namespace hlds
         if (withFull)
         {
             levelError.push_back(0);
-            report.levels.push_back({sourceTriangles, wholeSent, 0.0});
+            report.levels.push_back({sourceTriangles, wholeSent, 0.0, 0.0});
         }
         for (int l : kept)
         {
             levelError.push_back(off[l]);
-            report.levels.push_back({total[l], sent[l], off[l]});
+            report.levels.push_back({total[l], sent[l], off[l], mouthOff[l]});
         }
         report.triangles = report.levels.front().triangles;
 
