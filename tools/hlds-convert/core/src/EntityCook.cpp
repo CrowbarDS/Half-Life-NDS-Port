@@ -2201,6 +2201,7 @@ namespace hlds
     {
         out = LogicCook();
         out.recordOfEntity.assign(entities.size(), -1);
+        out.actorOfEntity.assign(entities.size(), -1);
         // (What the map's decals may be on: MarkPieces.)
         const std::vector<MarkOwner> markOwnerList =
             decals != nullptr ? markOwners(analyseBrushes(bsp, entities), entities) : std::vector<MarkOwner>();
@@ -5387,6 +5388,8 @@ namespace hlds
                                         {static_cast<std::uint16_t>(out.actors.size()), lines[0], lines[1]});
                 }
             }
+            if (info.spare == 0 && !(actor.flags & kActorDormant))
+                out.actorOfEntity[e] = static_cast<int>(out.actors.size());
             out.actors.push_back(actor);
             if (info.kind == ActorKind::Nihilanth)
             {

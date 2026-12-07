@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "HlFrameClock.hpp"
+#include "HlGlobalEnts.hpp"
 #include "HlLamp.hpp"
 #include "HlLightStyle.hpp"
 #include "HlMonsters.hpp"
@@ -107,6 +108,12 @@ namespace hlrt
         /// The switches that outlive a map. Not reset by create() or
         /// destroy(): only a new game clears them.
         hldata::Globals globals;
+        /// What the maps share (HlGlobalEnts.hpp): which map each thing with
+        /// a globalname is in, or that it is gone. Kept as globals are.
+        std::vector<hldata::GlobalEnt> globalEnts;
+        /// The hash of the name of the map create() is for: what its global
+        /// entities are noted under. Set before create(); 0: none of that.
+        std::uint32_t mapHash = 0;
 
         /// The memory create() will need for the level just read, taken in
         /// one block before anything else of the map's: called at the start
@@ -273,6 +280,9 @@ namespace hlrt
         /// meanwhile, and given back as it ends.
         void cameraView();
         mutable std::int16_t leftWith_[hldata::kMaxVisitors] = {-1, -1, -1, -1};
+        /// What of the map's global entities goes along (makeArrival), until
+        /// the next map takes it (applyArrival).
+        mutable std::vector<hldata::GlobalCarried> carried_;
         std::uint8_t placed_ = 0;
         int cameraWas_ = -1;
         /// The map's trigger_playerfreeze, if it has one (logicFreezeRecord).

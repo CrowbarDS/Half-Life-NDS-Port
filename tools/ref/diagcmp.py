@@ -740,6 +740,59 @@ def routes(ev_pc, ev_ds, mid_pc, mid_ds, near=2.0, frames=40):
         print(f'  {"":<14}... and {len(apart) - 8} more')
 
 
+def shared(pc, ds, pos):
+    """What the maps share (glob rows): for each map come into, as each side
+    came into it and as it last had it there -- which are there, what the
+    table says of them, where they are, solid, drawn, how far open."""
+    if not pc.get('glob') and not ds.get('glob'):
+        return
+
+    def visits(rows):
+        levels = [(int(r['frame']), r['map']) for r in rows.get('level', [])]
+        out = []
+        for k, (fr, m) in enumerate(levels):
+            end = levels[k + 1][0] if k + 1 < len(levels) else 1 << 30
+            frames = {}
+            for r in rows.get('glob', []):
+                # (Not a train: the port carries one the player rides its
+                # own way, and keeps no table of them.)
+                if r['cls'] in ('func_train', 'func_tracktrain'):
+                    continue
+                if fr <= int(r['frame']) < end and r['map'] == m:
+                    frames.setdefault(int(r['frame']), {})[r['name']] = r
+            out.append((m, fr, frames))
+        return out
+
+    vp, vd = visits(pc), visits(ds)
+    print(' shared (real game / port):')
+    print(f'  {"maps":<14}' + ', '.join(f'{m} at {fr}' for m, fr, _ in vp) + ' / ' +
+          ', '.join(f'{m} at {fr}' for m, fr, _ in vd))
+    for (mp, frp, gp), (md, frd, gd) in zip(vp, vd):
+        if mp != md or not gp or not gd:
+            if mp != md:
+                print(f'  {"map":<14}{mp} / {md}: not the same way')
+            continue
+        for when, at_p, at_d in (('come into', min(gp), min(gd)), ('last', max(gp), max(gd))):
+            rp, rd = gp[at_p], gd[at_d]
+            apart = []
+            for name in sorted(set(rp) | set(rd)):
+                if name not in rp or name not in rd:
+                    apart.append(f'{name} {"there" if name in rp else "gone"} / {"there" if name in rd else "gone"}')
+                    continue
+                a, b = rp[name], rd[name]
+                for key in ('gstate', 'gmap', 'solid', 'shown', 'toggle'):
+                    if a[key] != b[key]:
+                        apart.append(f'{name} {key} {a[key]} / {b[key]}')
+                d = math.dist([f(a, 'cx'), f(a, 'cy'), f(a, 'cz')], [f(b, 'cx'), f(b, 'cy'), f(b, 'cz')])
+                if d > pos:
+                    apart.append(f'{name} {d:.3f} u apart ({a["cx"]} {a["cy"]} {a["cz"]} / '
+                                 f'{b["cx"]} {b["cy"]} {b["cz"]})')
+            label = f'{mp} {when}'
+            print(f'  {label:<14}' + (f'{len(rp)} the same' if not apart else
+                                      f'{len(apart)} apart (frames {at_p} / {at_d}): ' + '; '.join(apart[:6]) +
+                                      (' ...' if len(apart) > 6 else '')))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('name')
@@ -805,6 +858,7 @@ def main():
     monsters(pc, ds, a.pos)
     speech(pc, ds)
     fires(pc, ds)
+    shared(pc, ds, a.pos)
 
     box_pc, box_ds = boxes_per_frame(pc.get('box', [])), boxes_per_frame(ds.get('box', []))
     moved = []

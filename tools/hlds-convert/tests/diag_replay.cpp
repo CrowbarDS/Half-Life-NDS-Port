@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "HlCommands.hpp"
+#include "HlGlobalEnts.hpp"
 #include "HlMapStore.hpp"
 #include "HlThink.hpp"
 #include "HlFrameClock.hpp"
@@ -704,6 +705,7 @@ int main(int argc, char **argv)
     std::fprintf(out, "#cols rnd frame seq t id kind lo hi value\n");
     std::fprintf(out, "#cols cam frame seq t name ox oy oz ax ay az wx wy\n");
     std::fprintf(out, "#cols level frame seq t map\n");
+    std::fprintf(out, "#cols glob frame seq t map name cls gstate gmap cx cy cz ax ay az solid shown toggle\n");
     // The monsters: each matched to the game's of its class that started
     // nearest (ids in the port's rows are its own actors') -- those there
     // at the start, and those that come later (a monstermaker's, in a place
@@ -920,6 +922,86 @@ int main(int argc, char **argv)
         std::uint8_t landed = 0;
     };
     std::map<std::string, Kept> kept;
+    // What the maps share (HlGlobalEnts.hpp), as the console keeps it; and
+    // the names behind the hashes, for the rows (the map's own entities).
+    std::vector<GlobalEnt> shared;
+    std::map<std::uint32_t, std::string> mapNames;
+    std::map<std::uint32_t, std::pair<std::string, std::string>> sharedNames;
+    auto nameShared = [&]() {
+        sharedNames.clear();
+        std::vector<hlds::Entity> entities;
+        std::string ignored;
+        if (!hlds::parseEntities(g.bsp.entities, entities, ignored))
+            return;
+        for (const hlds::Entity &entity : entities)
+        {
+            const std::string name(entity.value("globalname"));
+            if (!name.empty())
+                sharedNames[nameHash(name.c_str())] = {name, std::string(entity.className())};
+        }
+    };
+    // As the game's diag writes them: each that is in the map (one taken
+    // away is not), the table's word on it, its box's middle, its angles,
+    // solid and drawn, and how far it has opened (CBaseToggle's
+    // GetToggleState: 0 open, 1 shut, 2 opening, 3 shutting).
+    auto writeShared = [&](int frame, double t) {
+        const std::uint32_t here = nameHash(mapNow.c_str());
+        for (std::uint32_t e = 0; e < g.view.entityCount; ++e)
+        {
+            const EntityRecord &entity = g.view.entities[e];
+            bool actor = false;
+            const int i = hldata::detail::globalIndex(g.logic, entity, actor);
+            if (i < 0 || actor)
+                continue;
+            const GlobalEnt *entry = hldata::detail::globalFind(shared, entity.reserved[0]);
+            const bool is = hldata::detail::globalHere(g.logic, i, false);
+            if (!is && (entry == nullptr || entry->state == kGlobalDead || entry->map == here))
+                continue;
+            const LogicRecord &record = g.logic.records[i];
+            fx mid[3] = {0, 0, 0};
+            std::uint16_t turned[3] = {0, 0, 0};
+            bool solid = false, shown = false;
+            if (record.brush != kNoBrush)
+            {
+                const MoverHull &hull = g.logic.movers[record.brush];
+                const BrushState &at = g.logic.brushStates[record.brush];
+                for (int a = 0; a < 3; ++a)
+                {
+                    mid[a] = (hull.mins[a] + hull.maxs[a]) / 2;
+                    turned[a] = at.angles[a];
+                }
+                solid = is && hull.solid;
+                shown = is && at.active && at.look != kBrushUnseen;
+            }
+            // (What is not a door, a lift or a button is open, to the game.)
+            const MoveState move = g.logic.states[i].move;
+            const auto kind = static_cast<LogicKind>(record.kind);
+            const bool toggles = kind == LogicKind::Door || kind == LogicKind::DoorRotating ||
+                                 kind == LogicKind::Button || kind == LogicKind::PlatRot ||
+                                 kind == LogicKind::MomentaryButton;
+            const int toggle = !toggles ? 0 : move == MoveState::AtBottom ? 1 : move == MoveState::GoingUp ? 2
+                                          : move == MoveState::GoingDown ? 3 : 0;
+            auto degrees = [](std::uint16_t turns) {
+                const double d = turns * 360.0 / 65536.0;
+                return d >= 180.0 ? d - 360.0 : d;
+            };
+            const auto named = sharedNames.find(entity.reserved[0]);
+            const auto where = entry != nullptr ? mapNames.find(entry->map) : mapNames.end();
+            std::fprintf(out, "glob,%d,%d,%.4f,%s,%s,%s,%d,%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d\n", frame,
+                         frame, t, mapNow.c_str(), named != sharedNames.end() ? named->second.first.c_str() : "?",
+                         named != sharedNames.end() ? named->second.second.c_str() : "?",
+                         entry != nullptr ? static_cast<int>(entry->state) : -1,
+                         entry == nullptr ? "-" : (where != mapNames.end() ? where->second.c_str() : "?"),
+                         mid[0] / 4096.0, mid[1] / 4096.0, mid[2] / 4096.0, degrees(turned[0]), degrees(turned[1]),
+                         degrees(turned[2]), solid ? 1 : 0, shown ? 1 : 0, toggle);
+        }
+    };
+    if (!firstMap.empty())
+    {
+        mapNames[nameHash(firstMap.c_str())] = firstMap;
+        nameShared();
+        globalsSettle(g.logic, g.view.entities, g.view.entityCount, shared, nameHash(firstMap.c_str()));
+    }
     auto changeLevel = [&](int frame, double t) -> bool {
         const int record = g.logic.pendingChange;
         g.logic.pendingChange = -1;
@@ -935,8 +1017,14 @@ int main(int argc, char **argv)
             return true;
         }
         Kept left;
-        const Arrival arrival = makeArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.player, record,
-                                            g.view.modelRefs, left.sentAway);
+        std::vector<GlobalCarried> carried;
+        const std::uint32_t leaving = nameHash(mapNow.c_str());
+        globalsNote(g.logic, g.view.entities, g.view.entityCount, shared, leaving);
+        globalsCarry(g.logic, g.view.entities, g.view.entityCount, shared, leaving,
+                     findLandmark(g.view.landmarks, g.view.landmarkCount, g.view.logic[record].extra[1]), carried);
+        Arrival arrival = makeArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.player, record,
+                                      g.view.modelRefs, left.sentAway);
+        globalsOffVisitors(g.logic, g.view.entities, g.view.entityCount, arrival, left.sentAway);
         {
             left.level = g.view.header->crc32;
             g.logic.saveRequested = false;
@@ -967,6 +1055,9 @@ int main(int argc, char **argv)
         g.player.arsenal = &arsenal;
         g.player.cheats = &cheats;
         g.logic.noAutoaim.value = true;
+        const std::uint32_t coming = nameHash(next.c_str());
+        mapNames[coming] = next;
+        globalsSettle(g.logic, g.view.entities, g.view.entityCount, shared, coming);
         // Come back to: as it was left.
         const auto back = kept.find(next);
         bool laid = false;
@@ -977,7 +1068,10 @@ int main(int argc, char **argv)
             laid = layMapStateStream(in, g.logic, was, g.view.header->crc32);
             const bool minds = laid && aiLayStream(in, g.actors);
             if (laid)
+            {
                 runSendAway(g.actors, back->second.sentAway, back->second.landed);
+                globalsSettle(g.logic, g.view.entities, g.view.entityCount, shared, coming);
+            }
             std::printf("diag_replay: frame %d: %s laid back as it was left%s\n", frame, next.c_str(),
                         minds ? "" : " (its monsters think afresh)");
             kept.erase(back);
@@ -986,8 +1080,11 @@ int main(int argc, char **argv)
         applyArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.view.nameHashes, g.view.nameCount, g.player,
                      arrival, g.view.modelRefs, &placed);
         arrivalDriving(g.logic, arrival);
+        globalsArrive(g.logic, g.view.entities, g.view.entityCount, shared, coming,
+                      findLandmark(g.view.landmarks, g.view.landmarkCount, arrival.landmark), carried);
         kept[from].landed = placed;
         mapNow = next;
+        nameShared();
         // What is the map's own, again.
         findBoxes();
         nameLines();
@@ -1009,6 +1106,7 @@ int main(int argc, char **argv)
             g.actors.think = &thinkQueue;
         }
         std::fprintf(out, "level,%d,%d,%.4f,%s\n", frame, frame, t, next.c_str());
+        writeShared(frame, t);
         std::printf("diag_replay: frame %d: %s -> %s%s\n", frame, from.c_str(), next.c_str(), laid ? " (kept)" : "");
         return true;
     };
@@ -1180,8 +1278,11 @@ int main(int argc, char **argv)
         if (f == 1)
             std::fprintf(out, "level,1,1,%.4f,%s\n", t, mapNow.empty() ? "-" : mapNow.c_str());
         // The way out taken in the frame before: this frame is the next map's.
-        if (f >= 1 && g.logic.pendingChange >= 0 && !changeLevel(f, t))
+        const bool changed = f >= 1 && g.logic.pendingChange >= 0;
+        if (changed && !changeLevel(f, t))
             return 1;
+        if (!firstMap.empty() && f >= 1 && !changed && (f == 1 || f % 30 == 0))
+            writeShared(f, t);
         // DIAG_LINKS=<frame>: the node links that have a brush in them, as
         // the port has them then (after a few of the logic's link looks):
         // the two nodes, the brush's entity, and how shut the link is.

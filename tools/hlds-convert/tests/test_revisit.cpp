@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "HlGlobalEnts.hpp"
 #include "HlMapStore.hpp"
 #include "TestGame.hpp"
 
@@ -526,6 +527,251 @@ namespace
               "... and the box broken is broken");
     }
 
+    /// The ChangeLevel record of `on` by the landmark `landmark`, or -1.
+    int wayBy(Game &on, const char *landmark)
+    {
+        for (int i = 0; i < on.logic.recordCount; ++i)
+        {
+            const LogicRecord &r = on.logic.records[i];
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::ChangeLevel) && r.extra[1] == nameHash(landmark))
+                return i;
+        }
+        return -1;
+    }
+
+    /// The logic record of `on` that is the global entity `name` of kind
+    /// `kind`, or -1.
+    int sharedRecord(const Game &on, std::uint32_t name, LogicKind kind)
+    {
+        for (std::uint32_t e = 0; e < on.view.entityCount; ++e)
+        {
+            const EntityRecord &entity = on.view.entities[e];
+            if (entity.classId == static_cast<std::uint16_t>(EntityClass::GlobalName) &&
+                !(entity.flags & kGlobalOfActor) && entity.reserved[0] == name &&
+                on.view.logic[entity.reserved[1]].kind == static_cast<std::uint8_t>(kind))
+                return static_cast<int>(entity.reserved[1]);
+        }
+        return -1;
+    }
+
+    const GlobalEnt *sharedEntry(const std::vector<GlobalEnt> &table, std::uint32_t name)
+    {
+        for (const GlobalEnt &entry : table)
+            if (entry.name == name)
+                return &entry;
+        return nullptr;
+    }
+
+    bool sharedHere(const Game &on, int record)
+    {
+        return !on.logic.states[record].dead || on.brushStates[on.logic.records[record].brush].active;
+    }
+
+    /// What the maps share (HlGlobalEnts.hpp): c1a2's crates are c1a2d's.
+    /// One pushed by the way across goes across, and back, where it was
+    /// put; one broken is broken in both; one left behind is not in the
+    /// other map as well. And the elevator's doors from c1a1c come into
+    /// c1a2 as they were, open.
+    void testSharedGoAcross(const char *valve)
+    {
+        auto game = map(valve, "c1a2");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        std::vector<GlobalEnt> table;
+        const std::uint32_t c1a2 = nameHash("c1a2"), c1a2d = nameHash("c1a2d");
+        globalsSettle(g.logic, g.view.entities, g.view.entityCount, table, c1a2);
+        check(table.size() >= 9, "c1a2's crates are in the table");
+        const int out = wayBy(g, "c1a2toc1a2d");
+        check(out >= 0, "c1a2 has its way to c1a2d");
+        if (out < 0)
+            return;
+        const Landmark *mark = findLandmark(g.view.landmarks, g.view.landmarkCount, g.logic.records[out].extra[1]);
+        // A crate the landmark sees, one it does not, and a box to break.
+        std::uint32_t crateName = 0, farName = 0, boxName = 0;
+        int crate = -1, box = -1;
+        for (std::uint32_t e = 0; e < g.view.entityCount; ++e)
+        {
+            const EntityRecord &entity = g.view.entities[e];
+            if (entity.classId != static_cast<std::uint16_t>(EntityClass::GlobalName) || (entity.flags & kGlobalOfActor))
+                continue;
+            const int r = static_cast<int>(entity.reserved[1]);
+            const LogicRecord &rec = g.logic.records[r];
+            if (rec.brush == kNoBrush)
+                continue;
+            const MoverHull &hull = g.logic.movers[rec.brush];
+            const bool seen = hldata::detail::globalGoes(g.logic, *mark, hull.mins, hull.maxs);
+            if (rec.kind == static_cast<std::uint8_t>(LogicKind::Pushable) && seen && crate < 0)
+            {
+                crate = r;
+                crateName = entity.reserved[0];
+            }
+            else if (rec.kind == static_cast<std::uint8_t>(LogicKind::Pushable) && !seen && farName == 0)
+                farName = entity.reserved[0];
+            else if (rec.kind == static_cast<std::uint8_t>(LogicKind::Breakable) && seen && box < 0 &&
+                     !(rec.flags & kLogicTriggerOnly))
+            {
+                box = r;
+                boxName = entity.reserved[0];
+            }
+        }
+        check(crate >= 0 && box >= 0, "c1a2 has a shared crate and box by the way across");
+        if (crate < 0 || box < 0)
+            return;
+        fx crateAt[3];
+        for (int k = 0; k < 3; ++k)
+            crateAt[k] = g.brushStates[g.logic.records[crate].brush].pos[k];
+        crateAt[1] += fxFromInt(16);
+        logicPlaceBrush(g.logic, g.logic.records[crate].brush, crateAt);
+        logicStrike(g.logic, g.player, box, 10000, kDmgGeneric, true);
+        g.frame();
+        check(!sharedHere(g, box), "... the box broken");
+        for (int k = 0; k < 3; ++k)
+            crateAt[k] = g.brushStates[g.logic.records[crate].brush].pos[k];
+        fx crateMins[3];
+        for (int k = 0; k < 3; ++k)
+            crateMins[k] = g.logic.movers[g.logic.records[crate].brush].mins[k] - mark->origin[k];
+
+        // Left by the way across.
+        globalsNote(g.logic, g.view.entities, g.view.entityCount, table, c1a2);
+        check(sharedEntry(table, boxName) != nullptr && sharedEntry(table, boxName)->state == kGlobalDead,
+              "... gone for good in the table");
+        std::vector<GlobalCarried> carried;
+        globalsCarry(g.logic, g.view.entities, g.view.entityCount, table, c1a2, mark, carried);
+        bool crateGoes = false;
+        for (const GlobalCarried &one : carried)
+            crateGoes = crateGoes || one.name == crateName;
+        check(crateGoes, "... the crate goes along");
+        for (int k = 0; k < 3; ++k)
+            g.player.origin[k] = mark->origin[k];
+        const Arrival arrival =
+            makeArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.player, out, g.view.modelRefs);
+
+        // c1a2d, begun afresh: the box gone, the crates there before arriving
+        // in c1a2 still -- then the one that came along is here.
+        auto next = map(valve, "c1a2d");
+        if (!next->ok)
+            return;
+        Game &d = *next;
+        globalsSettle(d.logic, d.view.entities, d.view.entityCount, table, c1a2d);
+        const int dCrate = sharedRecord(d, crateName, LogicKind::Pushable);
+        const int dBox = sharedRecord(d, boxName, LogicKind::Breakable);
+        const int dFar = farName != 0 ? sharedRecord(d, farName, LogicKind::Pushable) : -1;
+        check(dCrate >= 0 && dBox >= 0, "c1a2d has the crate and the box");
+        if (dCrate < 0 || dBox < 0)
+            return;
+        check(!sharedHere(d, dBox), "... the box is broken in c1a2d too");
+        check(!sharedHere(d, dCrate), "... the crate is not in c1a2d before it comes");
+        applyArrival(d.logic, d.view.landmarks, d.view.landmarkCount, d.view.nameHashes, d.view.nameCount, d.player,
+                     arrival, d.view.modelRefs);
+        const Landmark *dMark = findLandmark(d.view.landmarks, d.view.landmarkCount, arrival.landmark);
+        globalsArrive(d.logic, d.view.entities, d.view.entityCount, table, c1a2d, dMark, carried);
+        check(sharedHere(d, dCrate), "... and is there once it has");
+        bool same = true;
+        for (int k = 0; k < 3; ++k)
+            same = same && d.logic.movers[d.logic.records[dCrate].brush].mins[k] - dMark->origin[k] == crateMins[k];
+        check(same, "... where it was put");
+        check(sharedEntry(table, crateName)->map == c1a2d, "... the table has it in c1a2d");
+        if (dFar >= 0)
+            check(!sharedHere(d, dFar), "... one left behind in c1a2 is not in c1a2d");
+        for (int n = 0; n < 30; ++n)
+            d.frame();
+
+        // Back to c1a2 (begun afresh: what was not kept), by the same way.
+        const int back = wayBy(d, "c1a2toc1a2d");
+        check(back >= 0, "c1a2d has its way back");
+        if (back < 0)
+            return;
+        globalsNote(d.logic, d.view.entities, d.view.entityCount, table, c1a2d);
+        globalsCarry(d.logic, d.view.entities, d.view.entityCount, table, c1a2d, dMark, carried);
+        for (int k = 0; k < 3; ++k)
+            d.player.origin[k] = dMark->origin[k];
+        const Arrival home =
+            makeArrival(d.logic, d.view.landmarks, d.view.landmarkCount, d.player, back, d.view.modelRefs);
+        auto again = map(valve, "c1a2");
+        Game &h = *again;
+        globalsSettle(h.logic, h.view.entities, h.view.entityCount, table, c1a2);
+        check(!sharedHere(h, box) && !sharedHere(h, crate), "back in c1a2: the box broken, the crate not yet back");
+        applyArrival(h.logic, h.view.landmarks, h.view.landmarkCount, h.view.nameHashes, h.view.nameCount, h.player,
+                     home, h.view.modelRefs);
+        globalsArrive(h.logic, h.view.entities, h.view.entityCount, table, c1a2,
+                      findLandmark(h.view.landmarks, h.view.landmarkCount, home.landmark), carried);
+        const fx *crateBack = h.brushStates[h.logic.records[crate].brush].pos;
+        check(sharedHere(h, crate) && crateBack[0] == crateAt[0] && crateBack[1] == crateAt[1] &&
+                  crateBack[2] == crateAt[2],
+              "... then the crate is back where it was pushed to");
+        check(sharedEntry(table, crateName)->map == c1a2, "... and the table has it in c1a2");
+    }
+
+    /// c1a1c's elevator doors, opened, come into c1a2 open.
+    void testSharedDoors(const char *valve)
+    {
+        auto game = map(valve, "c1a1c");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        std::vector<GlobalEnt> table;
+        const std::uint32_t c1a1c = nameHash("c1a1c"), c1a2 = nameHash("c1a2");
+        globalsSettle(g.logic, g.view.entities, g.view.entityCount, table, c1a1c);
+        int out = -1;
+        for (int i = 0; i < g.logic.recordCount && out < 0; ++i)
+        {
+            const LogicRecord &r = g.logic.records[i];
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::ChangeLevel) &&
+                std::strcmp(g.view.strings + r.extra[0], "c1a2") == 0)
+                out = i;
+        }
+        check(out >= 0, "c1a1c has its way to c1a2");
+        if (out < 0)
+            return;
+        const Landmark *mark = findLandmark(g.view.landmarks, g.view.landmarkCount, g.logic.records[out].extra[1]);
+        std::uint32_t doorName = nameHash("c1a2_trans_ele1");
+        int door = -1;
+        for (const LogicKind kind : {LogicKind::Door, LogicKind::DoorRotating})
+            door = door >= 0 ? door : sharedRecord(g, doorName, kind);
+        check(door >= 0, "c1a1c has the elevator's door");
+        if (door < 0)
+            return;
+        // Opened all the way.
+        logicUse(g.logic, g.player, door, -1, kUseOn, 0);
+        for (int n = 0; n < 600 && g.logic.states[door].move != MoveState::AtTop; ++n)
+            g.frame();
+        const MoveState was = g.logic.states[door].move;
+        check(was == MoveState::AtTop || was == MoveState::GoingUp, "... opened");
+        fx doorMins[3];
+        for (int k = 0; k < 3; ++k)
+            doorMins[k] = g.logic.movers[g.logic.records[door].brush].mins[k] - mark->origin[k];
+        std::vector<GlobalCarried> carried;
+        globalsNote(g.logic, g.view.entities, g.view.entityCount, table, c1a1c);
+        globalsCarry(g.logic, g.view.entities, g.view.entityCount, table, c1a1c, mark, carried);
+        for (int k = 0; k < 3; ++k)
+            g.player.origin[k] = mark->origin[k];
+        const Arrival arrival =
+            makeArrival(g.logic, g.view.landmarks, g.view.landmarkCount, g.player, out, g.view.modelRefs);
+
+        auto next = map(valve, "c1a2");
+        if (!next->ok)
+            return;
+        Game &h = *next;
+        globalsSettle(h.logic, h.view.entities, h.view.entityCount, table, c1a2);
+        applyArrival(h.logic, h.view.landmarks, h.view.landmarkCount, h.view.nameHashes, h.view.nameCount, h.player,
+                     arrival, h.view.modelRefs);
+        const Landmark *hMark = findLandmark(h.view.landmarks, h.view.landmarkCount, arrival.landmark);
+        globalsArrive(h.logic, h.view.entities, h.view.entityCount, table, c1a2, hMark, carried);
+        int there = -1;
+        for (const LogicKind kind : {LogicKind::Door, LogicKind::DoorRotating})
+            there = there >= 0 ? there : sharedRecord(h, doorName, kind);
+        check(there >= 0, "c1a2 has the elevator's door");
+        if (there < 0 || hMark == nullptr)
+            return;
+        check(h.logic.states[there].move == was, "... in c1a2 it is as it was left");
+        bool same = true;
+        for (int k = 0; k < 3; ++k)
+            same = same && h.logic.movers[h.logic.records[there].brush].mins[k] - hMark->origin[k] == doorMins[k];
+        check(same, "... and where");
+        check(sharedEntry(table, doorName) != nullptr && sharedEntry(table, doorName)->map == c1a2,
+              "... the table has it in c1a2");
+    }
 } // namespace
 
 int main()
@@ -540,6 +786,8 @@ int main()
         testStreamIsTheState(valve, name);
     testComeBack(valve);
     testFightAndCratesComeBack(valve);
+    testSharedGoAcross(valve);
+    testSharedDoors(valve);
     if (g_failures == 0)
         std::printf("test_revisit: ok\n");
     return g_failures == 0 ? 0 : 1;

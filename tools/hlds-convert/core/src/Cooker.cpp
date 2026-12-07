@@ -1709,6 +1709,37 @@ namespace hlds
                         std::to_string(kMaxMapActors) + " the runtime keeps track of";
                 return false;
             }
+            // What has a globalname is the same thing as its namesake in the
+            // maps that share it (HlGlobalEnts.hpp): which record or actor
+            // each is. (Not a train: it goes on with the player its own way,
+            // Arrival::train.)
+            for (std::size_t e = 0; e < entities.size(); ++e)
+            {
+                const std::string_view global = entities[e].value("globalname");
+                if (global.empty())
+                    continue;
+                EntityRecord record{};
+                record.classId = static_cast<std::uint16_t>(EntityClass::GlobalName);
+                record.reserved[0] = nameHash(std::string(global).c_str());
+                const int r = logic.recordOfEntity[e];
+                if (r >= 0)
+                {
+                    const auto kind = static_cast<LogicKind>(level.logic[static_cast<std::size_t>(r)].kind);
+                    if (kind == LogicKind::Train || kind == LogicKind::TrackTrain)
+                        continue;
+                    record.reserved[1] = static_cast<std::uint32_t>(r);
+                }
+                else if (logic.actorOfEntity[e] >= 0)
+                {
+                    record.flags = kGlobalOfActor;
+                    record.reserved[1] = static_cast<std::uint32_t>(logic.actorOfEntity[e]);
+                }
+                else
+                {
+                    continue;
+                }
+                level.entities.push_back(record);
+            }
             // Each sound under the name it has at the usual rate; whoever
             // cooks the files may change that (a map short of room has some
             // at half the rate, and the name says so).

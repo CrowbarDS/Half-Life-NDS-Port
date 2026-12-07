@@ -1,0 +1,21 @@
+# c1a1c's elevator down to c1a2 (landmark a1a2): its two doors,
+# c1a2_trans_ele1 and 2 (*111, *112 here), have globalnames c1a2's have too.
+# The player opens them from outside with the button by them (*110:
+# startele1), walks in, and the way to c1a2 (changetoc1a2) is fired with
+# the doors still open: they come into c1a2 open (they are in the way's
+# transition volume, *114), and there the way's changetarget (elestartmm)
+# toggles them, shut, 8.5 s on. The glob rows say which state each map has
+# them in, on both sides.
+# map c1a1c
+# start -1424 1500 -2700 270
+# keep .*
+# unarmed
+# then c1a2
+60 0 0 270 20          # stand, facing the button
+10 0 0 270 20 u        # press it: the doors open
+128 0 0 270 20
+12 400 0 180 0         # west, before the doorway's middle
+40 400 0 270 0         # south, into the elevator
+30 0 0 270 0
+cmd diag_fire changetoc1a2
+900 0 0 90 0           # c1a2: the ride, the doors toggled shut

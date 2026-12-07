@@ -122,6 +122,27 @@ int main()
               "a version 9 save still reads, with none of Opposing Force's weapons");
         check(saveVersionOk(kSaveVersion, kSaveMinReader, kLevelVersion) && kSaveMinReader == 9,
               "(and a build of version 9 may read what this one writes)");
+
+        // What the maps share, after Opposing Force's: saved and read back;
+        // and a save of version 10, without it, reads with none.
+        SaveData withShared = withOpFor;
+        withShared.entName = {nameHash("c1a2_hall_box6"), nameHash("c1a2_hall_box8")};
+        withShared.entMap = {nameHash("c1a2d"), nameHash("c1a2")};
+        withShared.entState = {1, 2}; // (kGlobalOn, kGlobalDead)
+        const std::vector<std::uint8_t> bytes11 = writeSave(withShared);
+        SaveData eleven;
+        check(readSave(bytes11.data(), bytes11.size(), eleven) && eleven.entName == withShared.entName &&
+                  eleven.entMap == withShared.entMap && eleven.entState == withShared.entState &&
+                  eleven.arsenal.of[kOf556] == 123,
+              "what the maps share is saved, after the rest, and read back");
+        SaveData ten;
+        check(readSave(bytes10.data(), bytes10.size(), ten) && ten.entName.empty() && ten.entMap.empty() &&
+                  ten.entState.empty() && ten.arsenal.of[kOf556] == 123,
+              "a save without it reads, with none");
+        withShared.entState.pop_back();
+        const std::vector<std::uint8_t> uneven = writeSave(withShared);
+        SaveData refused;
+        check(!readSave(uneven.data(), uneven.size(), refused), "one whose lists of it do not agree is refused");
     }
     // A save of version 7 -- before there was anything after the rest --
     // is read as it was written, with none of the later weapons.

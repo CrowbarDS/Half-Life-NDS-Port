@@ -1091,6 +1091,7 @@ namespace
         hlrt::textureStream.begin();
         clock.mark("stream");
         hearStream();
+        hlrt::game.mapHash = hldata::nameHash(name.c_str());
         made = made && hlrt::game.create();
         hearStream();
         if (!made)

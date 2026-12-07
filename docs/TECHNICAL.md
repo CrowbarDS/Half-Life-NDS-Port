@@ -182,6 +182,24 @@ Milestone 11, "levels of detail".
   the player is in one of them (`LogicKind::Transition`): c2a5c's door that
   shuts behind the arriving player fires the way back, and walking on is
   what keeps them in the map.
+- What has a `globalname` is one thing in all the maps that have it
+  (`shared/HlGlobalEnts.hpp`): c1a2's crates are c1a2d's, c1a1c's elevator
+  doors are c1a2's. As in the game, a table says which map each is in, or
+  that it is gone; a map, begun or come back to, goes by it: one gone
+  (broken, taken away) is gone there too, one in another map is not there
+  (not drawn, not solid, doing nothing). One that the landmark sees, and
+  in its transition volume if it has one, goes along: its namesake takes
+  its place, open or shut, how far along, where it was pushed to (their
+  boxes' low corners lined up, as the game does), and the table has it in
+  the new map. A monster with a globalname (Blue Shift's pool barnacles,
+  the apache, Otis's body) goes along the same way, not as a visitor. The
+  converter cooks each as an `EntityClass::GlobalName` record (level
+  version 116; a build before passes over them); the table goes into a
+  save after the rest (version 11). Trains are not in it: one the player
+  rides goes along its own way. `test_revisit` crosses c1a2 to c1a2d and
+  back with a crate pushed and a box broken, and c1a1c's doors into c1a2;
+  `tools/ref/diag/cross_c1a2_crates.txt` does the same in the real game
+  and the port (`glob` rows; diagcmp's "shared").
 - A track train the map lets the player drive (all but those it marks
   NOCONTROL, and those whose track has taken them over) is driven as in the
   game: USE, standing on it -- anywhere in it, or, where the map has a

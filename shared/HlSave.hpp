@@ -154,6 +154,13 @@ namespace hldata
         /// antidotes and security cards after it, from version 9.)
         Arsenal arsenal;
 
+        /// What the maps share (HlGlobalEnts.hpp): each name, the map it is
+        /// in, and whether it is gone (kGlobalDead). After the Arsenal's,
+        /// from version 11; a save before has none.
+        std::vector<std::uint32_t> entName;
+        std::vector<std::uint32_t> entMap;
+        std::vector<std::uint8_t> entState;
+
         // Not in the payload: what reading the file found besides.
         std::uint16_t version = 0; ///< of the file it was read from (readSave)
         /// The maps it holds, left on the way (its trailer: saveSlotRead); and
@@ -177,7 +184,10 @@ namespace hldata
     };
 
     inline constexpr char kSaveMagic[4] = {'H', 'L', 'S', 'G'};
-    inline constexpr std::uint16_t kSaveVersion = 10;
+    /// The most names of what the maps share a save may have: more than any
+    /// of the games has.
+    inline constexpr std::size_t kSaveSharedMost = 512;
+    inline constexpr std::uint16_t kSaveVersion = 11;
     /// The oldest save format this build can read: 6.
     /// Note some fields in save format 6 are unreadable.
     /// kSaveMinReader is the oldest build that can read what this one writes;
@@ -194,6 +204,8 @@ namespace hldata
     /// 9 -> 10: Opposing Force's part of the Arsenal after the rest. A build
     /// of 9 reads up to it and leaves it, which is all a Half-Life or Blue
     /// Shift save has to say: the oldest reader stays 9.
+    /// 10 -> 11: what the maps share (SaveData::entName...) after that. A
+    /// build before reads up to it and leaves it: the oldest reader stays 9.
     inline constexpr std::uint16_t kSaveMinVersion = 6;
     inline constexpr std::uint16_t kSaveMinReader = 9;
     /// Whether this build can read a save with these header values: its
@@ -309,6 +321,10 @@ namespace hldata
         std::int16_t antidotes = data.arsenal.antidotes, cards = data.arsenal.securityCards;
         oa &antidotes &cards;
         arsenal.serializeOpFor(oa);
+        {
+            SaveData &shared = const_cast<SaveData &>(data);
+            oa &shared.entName &shared.entMap &shared.entState;
+        }
         const auto buf = os.get_intrusive_buffer();
 
         SaveHeader header{};
@@ -364,6 +380,10 @@ namespace hldata
             std::int16_t antidotes = data.arsenal.antidotes, cards = data.arsenal.securityCards;
             oa &antidotes &cards;
             arsenal.serializeOpFor(oa);
+            {
+                SaveData &shared = const_cast<SaveData &>(data);
+                oa &shared.entName &shared.entMap &shared.entState;
+            }
         }
         const auto buf = os.get_intrusive_buffer();
         const auto *p = reinterpret_cast<const std::uint8_t *>(buf.data);
@@ -471,6 +491,8 @@ namespace hldata
             ia &read.arsenal.antidotes &read.arsenal.securityCards;
         if (!is.empty())
             read.arsenal.serializeOpFor(ia);
+        if (!is.empty())
+            ia &read.entName &read.entMap &read.entState;
         SaveHeader header;
         std::memcpy(&header, bytes, sizeof(header));
         read.version = header.version;
@@ -479,6 +501,8 @@ namespace hldata
         // name becomes a path, and the lists are walked.
         if (read.map.empty() || read.map.size() > 31 ||
             read.globalHash.size() != read.globalState.size() || read.globalHash.size() > 64 ||
+            read.entName.size() != read.entMap.size() || read.entName.size() != read.entState.size() ||
+            read.entName.size() > kSaveSharedMost ||
             read.maps.size() > 256)
             return false;
         for (const char c : read.map)

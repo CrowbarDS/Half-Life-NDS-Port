@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 115;
+    inline constexpr std::uint16_t kLevelVersion = 116;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -2289,7 +2289,15 @@ namespace hldata
         /// (info_displacer_earth_target), facing as they do.
         DisplacerXenTarget,
         DisplacerEarthTarget,
+        /// Not an entity of its own: one of the map's that has a globalname,
+        /// which makes it the same thing as its namesake in another map
+        /// (HlGlobalEnts.hpp). `reserved[0]` is the name's nameHash,
+        /// `reserved[1]` the logic record it is -- or, with kGlobalOfActor in
+        /// `flags`, the actor. Nothing else of the record is used. (From
+        /// level version 116; a build before reads past it.)
+        GlobalName,
     };
+    inline constexpr std::uint16_t kGlobalOfActor = 1;
 
     struct EntityRecord
     {

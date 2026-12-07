@@ -77,6 +77,9 @@ namespace hlds
         bool markGlass = false;
         /// By entity index: its logic record, or -1.
         std::vector<int> recordOfEntity;
+        /// ... and the actor it is, or -1 (one of a maker's or a flock's
+        /// many: -1).
+        std::vector<int> actorOfEntity;
         int names = 0; ///< distinct target names
         /// Classes with no logic record and no other handling, with how many
         /// entities of each the map has.
