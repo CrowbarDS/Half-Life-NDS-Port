@@ -456,6 +456,10 @@ namespace hldata
         std::uint8_t state = kStateNone;
         std::uint8_t idealState = kStateIdle;
         std::uint8_t deadflag = 0; ///< DEAD_NO, DEAD_DYING, DEAD_DEAD
+        /// Its clip was at its end when it last looked ahead (the game's
+        /// pev->frame >= 255 as its last think's StudioFrameAdvance left
+        /// it: a think reads that before its clip goes on).
+        bool clipDoneAtLook = false;
         std::uint32_t conditions = 0;
         std::uint32_t memory = 0;
         std::uint32_t capability = 0;

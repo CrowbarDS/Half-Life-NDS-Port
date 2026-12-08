@@ -429,6 +429,7 @@ namespace hldata
         c.me.frozen = false;
         c.me.lastFrame = c.me.frame;
         c.m.seqFinished = false;
+        c.m.clipDoneAtLook = false;
         c.m.eventCheckMs = c.ai.now; // (ResetSequenceInfo)
         // (m_flGroundSpeed: how fast its own stride carries it.)
         const ModelClip &clip = model->clips[index];
@@ -2668,7 +2669,10 @@ namespace hldata
             }
             break;
         case kTaskDie:
-            if (c.m.seqFinished && c.me.finished)
+            // (The game's think reads its frame before the clip goes on: the
+            // clip done as the last look left it -- a kind that thinks its
+            // own way, as it is now.)
+            if (c.m.seqFinished && (c.kind.think != nullptr ? c.me.finished : c.m.clipDoneAtLook))
                 aiDied(c);
             break;
         case kTaskRangeAttack1NoTurn:
@@ -3456,6 +3460,7 @@ namespace hldata
         c.m.eventCheckMs = c.ai.now + kAiThinkMs;
         const std::int32_t last = clip.frameCount > 1 ? (clip.frameCount - 1) << 8 : 0;
         c.m.seqFinished = last == 0 || hi >= last || hi <= 0;
+        c.m.clipDoneAtLook = c.me.finished;
         if (c.kind.animEvent != nullptr)
             aiGiveEvents(c, *model, clip, lo, hi, true, last, (clip.flags & kClipLoops) && !c.me.once);
     }
