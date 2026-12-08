@@ -45,6 +45,7 @@
 #include "game/SaveGame.hpp"
 #include "render/BottomScreen.hpp"
 #include "render/Camera.hpp"
+#include "render/ClipLog.hpp"
 #include "render/DebugOverlay.hpp"
 #include "render/WorldDraw.hpp"
 #include "audio/DspAudio.hpp"
@@ -2295,6 +2296,11 @@ namespace
             debugFade.from = f[6];
             debugFade.afterMs = f[7];
         }
+        // (HLDS_CLIPLOG: "look <passes> <yaw> <pitch>" lines, the view
+        // turned by script -- render/ClipLog.hpp.)
+        int look[3];
+        while (std::fscanf(file, " look %d %d %d", &look[0], &look[1], &look[2]) == 3)
+            hlrt::cliplog::addLook(look[0], look[1], look[2]);
 #ifndef HLDS_CHILD
         debugGoNext = std::ftell(file);
 #endif
@@ -3381,6 +3387,8 @@ int main(int argc, char *argv[])
                 }
             };
 
+            // (HLDS_CLIPLOG: the view turned by debug_start.txt's script.)
+            hlrt::cliplog::beginPass();
             step();
             holdIntermissionView();
             NEA_Process(drawScene);
@@ -3417,6 +3425,17 @@ int main(int argc, char *argv[])
 #endif
                 hlrt::gpuStats.held(stats.heldCounted, stats.hwHeldPolygons);
                 hlrt::gpuStats.parts(stats.modelsCounted, stats.hwModelsPolygons, stats.restCounted, stats.hwRestPolygons);
+#ifdef HLDS_CLIPLOG_ON
+                {
+                    const int figures[hlrt::cliplog::kFigures] = {
+                        hlrt::worldDraw.polygonBudget(), stats.polygons,           hlrt::worldDraw.nearNeed(),
+                        hlrt::worldDraw.modelShare(),    hlrt::worldDraw.brushShare(), hlrt::worldDraw.lampShare(),
+                        stats.cutPolygons,               stats.cutDistance,        stats.yieldLevel,
+                        stats.farPolygons};
+                    hlrt::cliplog::endPass(hlrt::worldDraw.chosenBits(), hlrt::worldDraw.chosenWordCount(),
+                                           stats.budgetHit, stats.brushCut, hlrt::worldDraw.pressure(), figures);
+                }
+#endif
 #ifndef HLDS_CHILD
                 {
                     hlrt::GpuStats::OverflowPass pass;

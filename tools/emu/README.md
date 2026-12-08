@@ -71,6 +71,19 @@ number's seconds after each time back; a twelfth holds that many KB of the
 heap once each map is up, as play would (`... -1 20 0 0 0 2 20 120`: twenty
 deaths, each on a heap 120 KB fuller): how a DS fares going back to a save.
 
+## Clipping under quick turns
+
+A development build with `HLDS_CLIPLOG=1` too (`HLDS_DEV=1 HLDS_CLIPLOG=1
+./make.sh`) turns the view by script and logs what each pass left out.
+`EMU_LOOK="passes:yaw:pitch ..."` (with `EMU_START`) gives the turns in
+degrees, each spread over so many passes, one after another; the first is a
+lead-in and is not logged (`150:0:0 60:360:0 ...`: five seconds still, then a
+full turn in 60 passes). Counted in passes, so two runs see the same pictures.
+When the last turn is done the game writes `clip.bin` (and `clip.done`) to
+its data folder on the card. `tools/emu/clipflips.py clip.bin [second.bin]`
+says which close surfaces were cut, which surfaces, brushes and models went
+in and out more than twice in ten passes, and whether two runs were the same.
+
 ## Two consoles
 
 `EMU_INSTANCES=2 tools/emu/play.sh ds "<script>"` runs two consoles linked by

@@ -11,6 +11,9 @@
 # EMU_FADE="r g b amount duration-ms hold-ms from after-ms" (with EMU_START)
 # puts a fade on the screen as an env_fade would, after-ms into the game
 # (from: 1 a fade from the colour, 0 into it).
+# EMU_LOOK="passes:yaw:pitch ..." (with EMU_START, an HLDS_CLIPLOG build): the
+# view turned by script, the first a lead-in, and each pass's clipping logged
+# to the card's clip.bin (source/render/ClipLog.hpp, tools/emu/clipflips.py).
 # EMU_GO="map:seconds ..." (with EMU_START): once the map in play has been up
 # that many seconds, the player is put in its way out into the next map named,
 # and it is taken (debug_start.txt's "go" lines; source/main.cpp): a walk of
@@ -55,6 +58,9 @@ if [ -n "${EMU_START:-}" ] && [ -z "${EMU_ROM:-}" ] && released; then
 fi
 [ -n "${EMU_START:-}" ] && echo "$EMU_START" > "$START_FILE"
 [ -n "${EMU_START:-}" ] && [ -n "${EMU_FADE:-}" ] && echo "fade $EMU_FADE" >> "$START_FILE"
+if [ -n "${EMU_START:-}" ] && [ -n "${EMU_LOOK:-}" ]; then
+    for look in $EMU_LOOK; do echo "look ${look//:/ }"; done >> "$START_FILE"
+fi
 if [ -n "${EMU_START:-}" ] && [ -n "${EMU_GO:-}" ]; then
     for go in $EMU_GO; do echo "go ${go%%:*} ${go##*:}"; done >> "$START_FILE"
 fi

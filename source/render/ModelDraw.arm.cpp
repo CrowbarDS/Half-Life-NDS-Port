@@ -20,6 +20,7 @@
 #include "game/Game.hpp"
 #include "game/Player.hpp"
 #include "render/Camera.hpp"
+#include "render/ClipLog.hpp"
 #include "render/EffectDraw.hpp"
 #include "render/WorldDraw.hpp"
 #include "data/TextureStream.hpp"
@@ -882,6 +883,7 @@ namespace hlrt
                 // comes back as it was, not from the finest.)
                 if (static_cast<std::uint16_t>(planFrame_ - drawnAt_[slotOf(seen[n])]) > kRememberLevel)
                     lastLevel_[slotOf(seen[n])] = 0;
+                cliplog::model(seen[n], -1, 0);
                 continue;
             }
             drawnAt_[slotOf(seen[n])] = planFrame_;
@@ -902,6 +904,7 @@ namespace hlrt
                 vertices += candidates[n].vertices[level] - candidates[n].vertices[chosen.level[n]];
             }
             lastLevel_[slotOf(seen[n])] = static_cast<std::uint8_t>(level + 1);
+            cliplog::model(seen[n], level, candidates[n].polygons[level]);
             level_[kept] = static_cast<std::uint8_t>(level);
             order[kept++] = seen[n];
             // As tall on the screen as the half of its skin is wide (127

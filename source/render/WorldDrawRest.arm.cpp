@@ -29,6 +29,7 @@
 #include "data/TextureCache.hpp"
 #include "data/TextureStream.hpp"
 #include "render/Camera.hpp"
+#include "render/ClipLog.hpp"
 #include "render/ModelDraw.hpp"
 #include "render/WorldDrawParts.hpp"
 
@@ -621,6 +622,7 @@ namespace hlrt
                                     : later.add(static_cast<std::uint16_t>(i), distance, costPolygons, costVertices);
             if (out.index != 0xFFFF)
             {
+                cliplog::brush(out.index, true);
                 ++stats_.brushesOverflow;
                 ++stats_.brushesDropped;
             }
@@ -674,6 +676,7 @@ namespace hlrt
         {
             if (!take[n])
             {
+                cliplog::brush(solid.index[n], true);
                 stats_.brushCut = true;
                 ++stats_.brushesDropped;
                 nearestCut = solid.distance[n] < nearestCut ? solid.distance[n] : nearestCut;
@@ -681,7 +684,9 @@ namespace hlrt
             }
             // (Cut short itself: the fog from where it is, as for one left
             // out -- not from the eye.)
-            if (drawBrush(solid.index[n], 0))
+            const bool solidShort = drawBrush(solid.index[n], 0);
+            cliplog::brush(solid.index[n], solidShort);
+            if (solidShort)
                 nearestCut = solid.distance[n] < nearestCut ? solid.distance[n] : nearestCut;
             if (lampBrushCount_ < kMaxLampBrushes)
                 lampBrushes_[lampBrushCount_++] = solid.index[n];
@@ -714,10 +719,14 @@ namespace hlrt
             {
                 if (fits(later.cost[k], later.distance[k]))
                 {
-                    if (drawBrush(later.index[k], id))
+                    const bool laterShort = drawBrush(later.index[k], id);
+                    cliplog::brush(later.index[k], laterShort);
+                    if (laterShort)
                         nearestCut = later.distance[k] < nearestCut ? later.distance[k] : nearestCut;
                     ++drawn;
                 }
+                else
+                    cliplog::brush(later.index[k], true);
                 ++k;
             }
             else

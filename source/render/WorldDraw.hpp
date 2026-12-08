@@ -302,6 +302,13 @@ namespace hlrt
         int vertexBudget() const { return kVertexBudget + budget_.extraVertices; }
         /// For the overlay: what is being held back (negative: added).
         int heldBack() const { return -budget_.extra; }
+        /// (tools/emu's clip log, render/ClipLog.hpp: the surfaces drawn
+        /// this pass, a bit each.)
+        const std::uint32_t *chosenBits() const { return chosen_; }
+        std::uint32_t chosenWordCount() const { return chosenWords_; }
+        int modelShare() const { return modelPolygons_; }
+        int brushShare() const { return brushPolygons_; }
+        int lampShare() const { return lampPolygons_; }
         /// What the close zone (kCloseZone) needed last pass: the world's
         /// surfaces in it, had or left out for want of room, and the brushes
         /// in it (planBrushes). The models may not grow into it

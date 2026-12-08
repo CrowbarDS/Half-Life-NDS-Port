@@ -4,6 +4,7 @@
 #if !defined(HLDS_ITCM_OFF) || defined(HLDS_WORLDDRAW_IN_MAIN)
 #include "render/HudDraw.hpp"
 #include "render/WorldDraw.hpp"
+#include "render/ClipLog.hpp"
 
 #include "render/EffectDraw.hpp"
 #include "render/ModelDraw.hpp"
@@ -207,6 +208,7 @@ namespace hlrt
                 stats_.cutPolygons += surface.polygons;
                 if (close)
                     closeCut += surface.polygons;
+                cliplog::surfaceCut(s, close);
                 // (Left out for the close zone's sake: the walk goes on to it.)
                 if (owed != 0 && polygons + surface.polygons <= polygonBudget)
                     return true;

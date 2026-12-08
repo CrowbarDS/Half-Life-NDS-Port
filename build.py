@@ -103,6 +103,10 @@ profile += ['HLDS_VOICE_DUMP=1'] if os.environ.get('HLDS_VOICE_DUMP') else []
 # start and steer the game with (debug_start.txt and its "go" walk,
 # debug_net.txt, debug_reopen.txt). A release has none of it.
 profile += ['HLDS_DEV=1'] if os.environ.get('HLDS_DEV') else []
+# HLDS_CLIPLOG=1 (with HLDS_DEV): the view turned by debug_start.txt's "look"
+# lines and what each pass left out written to the card's clip.bin
+# (source/render/ClipLog.hpp, tools/emu/clipflips.py).
+profile += ['HLDS_CLIPLOG=1'] if os.environ.get('HLDS_CLIPLOG') else []
 # HLDS_ITCM_OFF=1 ./make.sh: a build to measure with, not to play -- the
 # program's code out of ITCM, but for the interrupts' (HL_ITCM_IRQ) and the
 # divide's (HwMath.s), so that the I-cache profiler (build/tools/melonds-icache,
