@@ -1212,7 +1212,14 @@ Milestone 11, "levels of detail".
     for them is, in order, bodies and furniture, things to pick up, the far
     enemies' detail, the detail of the weapon in hand, and at the last up
     to 300 polygons of the world's far end. When that has had to happen
-    the frame's stains, pieces and gibs are cut back as well. And "in
+    the frame's stains, pieces and gibs are cut back as well. Under
+    pressure each of the people goes a level coarser first, close or
+    nearest too (not while talking), and none is left out while any can
+    be made coarser; one drawn keeps its place against a person new in
+    view, as a body does, but never against an enemy -- a view turned past
+    a crowd does not swap who is drawn pass by pass. (A DS map cooked
+    lean has its models at one level: there, nothing to step down to.)
+    And "in
     view" follows the shape of the thing: a barnacle is in view by any
     part of its tongue, not only by its mouth on the ceiling -- under a
     high ceiling it used not to be drawn at all unless looked up at. The

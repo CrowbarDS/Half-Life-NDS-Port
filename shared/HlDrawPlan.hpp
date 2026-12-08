@@ -259,8 +259,9 @@ namespace hldata
         std::uint8_t levels = 1;
         std::uint8_t want = 0; ///< the level its distance asks for
         /// Close to the eye: big in the picture, where a coarse mesh shows.
-        /// The frame's pressure does not make it coarser, and a lack of room
-        /// no coarser than level 1 (an enemy or one of the people).
+        /// The frame's pressure does not make an enemy coarser (one of the
+        /// people, a level), and a lack of room no coarser than level 1 (an
+        /// enemy or one of the people).
         bool close = false;
         /// Saying something, or was a moment ago (an enemy or one of the
         /// people): kept as if close to the eye, since a face that talks is
@@ -407,22 +408,32 @@ namespace hldata
 
         // Who has a place at all: the first `limit`; and every enemy. (A
         // body drawn the pass before keeps one: what is new of the things
-        // to pick up and the bodies does not take it.)
+        // to pick up and the bodies does not take it. So does a person: one
+        // new in view, though nearer, does not take a person's place -- an
+        // enemy does, the enemies coming first: a view turned past a crowd
+        // does not swap who is drawn of the people pass by pass.)
         auto keptBody = [&](int i) { return all[i].kind == kDrawBody && all[i].shown; };
-        int bodiesWaiting = 0;
+        auto keptPerson = [&](int i) { return all[i].kind == kDrawPerson && all[i].shown; };
+        int bodiesWaiting = 0, peopleWaiting = 0;
         for (int i = 0; i < count; ++i)
+        {
             bodiesWaiting += keptBody(i) ? 1 : 0;
+            peopleWaiting += keptPerson(i) ? 1 : 0;
+        }
         int kept = 0;
         for (int i = 0; i < count; ++i)
         {
             const DrawCandidate &one = all[i];
             const bool fresh = (one.kind == kDrawPickup || one.kind == kDrawBody) && !one.shown;
+            const bool freshPerson = one.kind == kDrawPerson && !one.shown;
             bodiesWaiting -= keptBody(i) ? 1 : 0;
+            peopleWaiting -= keptPerson(i) ? 1 : 0;
             // (What there is to pick up, with room of its own, is no part of
             // the limit.)
             const bool always = one.kind == kDrawPickup && pickupPolygons > 0;
-            const bool place = always || (fresh ? kept + bodiesWaiting < limit
-                                                : kept < limit || (one.kind == kDrawEnemy && kept < enemyMost));
+            const bool place = always || (fresh         ? kept + bodiesWaiting < limit
+                                          : freshPerson ? kept + peopleWaiting < limit
+                                                        : kept < limit || (one.kind == kDrawEnemy && kept < enemyMost));
             if (!place)
             {
                 ++plan.cut[one.kind];
@@ -435,9 +446,16 @@ namespace hldata
             if (level == 0 && one.levels > 1 && one.polygons[0] > whole && (i != nearest || pressure > 0))
                 level = 1;
             // (Coarser again for each step of pressure -- not the nearest,
-            // nor one close to the eye or talking.)
+            // nor one close to the eye or talking. One of the people, though
+            // nearest or close, a level coarser all the same -- close, no
+            // coarser than level 1 -- before anything gives way for want of
+            // room; but not while talking, a face that is looked at.)
+            const int asked = one.want < one.levels ? one.want : one.levels - 1;
             if (i != nearest && !keptFine(one))
                 level = level + pressure < one.levels ? level + pressure : one.levels - 1;
+            else if (one.kind == kDrawPerson && pressure > 0 && !one.speaking && level == asked &&
+                     level < floorOf(i))
+                ++level;
             plan.level[i] = static_cast<std::uint8_t>(level);
             if (!always)
                 ++kept;
@@ -539,12 +557,16 @@ namespace hldata
                 plan.drawn[who] = false;
                 ++plan.cut[kDrawEnemy];
             }
-            while (kind == kDrawEnemy && over())
+            // (No person goes while any of them can be made coarser either:
+            // all to their coarsest, the farthest first, before the
+            // farthest goes.)
+            while (over())
             {
                 int who = -1;
                 for (int i = 0; i < count; ++i)
                 {
-                    if (plan.drawn[i] && all[i].kind <= kDrawPerson && plan.level[i] + 1 < all[i].levels &&
+                    if (plan.drawn[i] && all[i].kind <= kDrawPerson && all[i].kind >= kind &&
+                        plan.level[i] + 1 < all[i].levels &&
                         (who < 0 || all[i].far >= all[who].far))
                         who = i;
                 }

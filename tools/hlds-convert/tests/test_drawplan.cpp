@@ -403,6 +403,63 @@ namespace
         }
     }
 
+    // The people in a crowd the view turns past: under pressure each goes a
+    // level coarser first, close and nearest too (not while talking); none
+    // goes while any can be made coarser; and one drawn keeps its place
+    // against a person new in view -- never against an enemy.
+    void testPeople()
+    {
+        {
+            DrawCandidate all[2] = {model(kDrawEnemy, 300, 1), model(kDrawPerson, 300, 3)};
+            all[1].close = true;
+            all[1].far = 100;
+            all[0].far = 900;
+            for (int pressure = 0; pressure <= 3; ++pressure)
+            {
+                const DrawPlan plan = planModels(all, 2, 8, DrawHeld(), pressure, kShare, kShareVertices, kWhole);
+                check(plan.drawn[1] && plan.level[1] == (pressure > 0 ? 1 : 0),
+                      "a person close by, the nearest: a level coarser under pressure, no more");
+            }
+            all[1].speaking = true;
+            check(planModels(all, 2, 8, DrawHeld(), 2, kShare, kShareVertices, kWhole).level[1] == 0,
+                  "... but not while talking");
+            all[1].speaking = false;
+            all[1].levels = 1;
+            check(planModels(all, 2, 8, DrawHeld(), 2, kShare, kShareVertices, kWhole).drawn[1],
+                  "... and one with no coarser level is still drawn");
+        }
+        {
+            // Two people close by, too big together at level 1, small
+            // enough at level 2: both drawn, coarser, rather than one gone.
+            DrawCandidate all[2] = {model(kDrawPerson, 360, 3), model(kDrawPerson, 360, 3)};
+            all[0].close = all[1].close = true;
+            all[0].far = 100;
+            all[1].far = 150;
+            const DrawPlan plan = planModels(all, 2, 8, DrawHeld(), 0, 330, 3000, kWhole, 12, 0, 0);
+            check(plan.drawn[0] && plan.drawn[1] && plan.level[0] == 2 && plan.level[1] == 2 &&
+                      plan.cut[kDrawPerson] == 0,
+                  "two people short of room: both at their coarsest before either goes");
+        }
+        {
+            DrawCandidate all[3] = {model(kDrawEnemy, 100, 1), model(kDrawPerson, 100, 1), model(kDrawPerson, 100, 1)};
+            all[1].far = 100;
+            all[2].far = 400;
+            all[2].shown = true;
+            const DrawPlan plan = planModels(all, 3, 2, DrawHeld(), 0, kShare, kShareVertices, kWhole);
+            check(plan.drawn[2] && !plan.drawn[1], "a person new in view, nearer, does not take a drawn person's place");
+            all[2].shown = false;
+            const DrawPlan fresh = planModels(all, 3, 2, DrawHeld(), 0, kShare, kShareVertices, kWhole);
+            check(fresh.drawn[1] && !fresh.drawn[2], "... with neither drawn before, the nearer has it");
+        }
+        {
+            DrawCandidate all[3] = {model(kDrawEnemy, 100, 1), model(kDrawEnemy, 100, 1), model(kDrawPerson, 100, 1)};
+            all[2].shown = true;
+            const DrawPlan plan = planModels(all, 3, 2, DrawHeld(), 0, kShare, kShareVertices, kWhole);
+            check(plan.drawn[0] && plan.drawn[1] && !plan.drawn[2],
+                  "an enemy coming into view takes a drawn person's place at the limit");
+        }
+    }
+
     // A body drawn stays drawn as the view turns: it gives way to an enemy
     // or one of the people, not to a new thing to pick up, a new body or a
     // frame under pressure.
@@ -766,6 +823,7 @@ int main()
     testHiddenCache();
     testSteady();
     testBodies();
+    testPeople();
     testBodyChoice();
     if (g_failures == 0)
         std::printf("test_drawplan: ok\n");
