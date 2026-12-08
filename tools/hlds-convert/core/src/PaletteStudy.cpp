@@ -1,4 +1,5 @@
 #include "hlds/PaletteStudy.hpp"
+#include "hlds/NumberText.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -385,21 +386,24 @@ namespace hlds
         {
             char text[48];
             if (need <= room)
-                std::snprintf(text, sizeof(text), "fits, %.1f KB spare", kb(room - need));
+                std::snprintf(text, sizeof(text), "fits, %s KB spare", fixedText(kb(room - need), 1).c_str());
             else
-                std::snprintf(text, sizeof(text), "%.1f KB SHORT", kb(need - room));
+                std::snprintf(text, sizeof(text), "%s KB SHORT", fixedText(kb(need - room), 1).c_str());
             return std::string(text);
         };
         const bool fitAll = s.wholeDs.offsetsFit && s.wholeDsi.offsetsFit;
         const bool lossless = s.wholeDs.lossless && s.wholeDsi.lossless && st.lossless;
+        // (Each number with a '.', whatever the locale: hlds/NumberText.hpp.)
+        auto k = [&](std::size_t bytes) { return fixedText(kb(bytes), 1); };
         char line[640];
         std::snprintf(line, sizeof(line),
-                      "  palettes (4x4, DS): %.1f KB today (streamed %.1f, world %.1f, sky %.1f, skins %.1f); "
-                      "one pool %.1f KB (entry by entry %.1f); streamed alone %.1f -> %.1f; DSi %.1f -> %.1f; "
-                      "room %.1f KB: whole pool %s; streamed pool beside today's resident %s%s%s\n",
-                      kb(s.wholeDs.todayBytes), kb(st.todayBytes), kb(wo.todayBytes), kb(sk.todayBytes),
-                      kb(mo.todayBytes), kb(s.wholeDs.poolBytes), kb(s.wholeDs.entryBytes), kb(st.todayBytes),
-                      kb(st.poolBytes), kb(s.wholeDsi.todayBytes), kb(s.wholeDsi.poolBytes), kb(room),
+                      "  palettes (4x4, DS): %s KB today (streamed %s, world %s, sky %s, skins %s); "
+                      "one pool %s KB (entry by entry %s); streamed alone %s -> %s; DSi %s -> %s; "
+                      "room %s KB: whole pool %s; streamed pool beside today's resident %s%s%s\n",
+                      k(s.wholeDs.todayBytes).c_str(), k(st.todayBytes).c_str(), k(wo.todayBytes).c_str(),
+                      k(sk.todayBytes).c_str(), k(mo.todayBytes).c_str(), k(s.wholeDs.poolBytes).c_str(),
+                      k(s.wholeDs.entryBytes).c_str(), k(st.todayBytes).c_str(), k(st.poolBytes).c_str(),
+                      k(s.wholeDsi.todayBytes).c_str(), k(s.wholeDsi.poolBytes).c_str(), k(room).c_str(),
                       fit(s.wholeDs.poolBytes).c_str(), fit(st.poolBytes + resident).c_str(),
                       fitAll ? "" : "; offsets beyond 14 bits, not decoded",
                       lossless ? "" : "; NOT LOSSLESS");

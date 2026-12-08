@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 #include <cctype>
+#include <locale>
 #include <sstream>
 
 namespace hlds
@@ -75,6 +76,7 @@ namespace hlds
             if (line[0] == '$')
             {
                 std::istringstream words(line.substr(1));
+                words.imbue(std::locale::classic()); // (a '.' whatever the system's locale)
                 std::string key;
                 words >> key;
                 double v[3] = {0, 0, 0};

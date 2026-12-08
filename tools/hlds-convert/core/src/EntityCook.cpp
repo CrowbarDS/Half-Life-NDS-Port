@@ -1,6 +1,7 @@
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "hlds/EntityCook.hpp"
+#include "hlds/NumberText.hpp"
 #include "hlds/MarkPieces.hpp"
 #include "hlds/WadFile.hpp"
 #include "hlds/TalkVoices.hpp"
@@ -28,7 +29,7 @@ namespace hlds
         double numberKey(const Entity &entity, std::string_view key, double fallback = 0)
         {
             const std::string text(entity.value(key));
-            return text.empty() ? fallback : std::atof(text.c_str());
+            return text.empty() ? fallback : readNumber(text);
         }
 
         /// How loud a mover's sounds are, of 127 (LogicRecord::pad; never 0,
@@ -1921,7 +1922,20 @@ namespace hlds
         for (const auto &[key, value] : entity.pairs)
         {
             double three[3];
-            if (key == "angles" && std::sscanf(value.c_str(), "%lf %lf %lf", &three[0], &three[1], &three[2]) == 3)
+            int read = 0;
+            if (key == "angles")
+            {
+                std::string_view rest(value);
+                for (; read < 3; ++read)
+                {
+                    std::size_t used = 0;
+                    three[read] = readNumber(rest, &used);
+                    if (used == 0)
+                        break;
+                    rest.remove_prefix(used);
+                }
+            }
+            if (key == "angles" && read == 3)
             {
                 for (int a = 0; a < 3; ++a)
                     out[a] = three[a];
@@ -1929,7 +1943,7 @@ namespace hlds
             else if (key == "angle")
             {
                 out[0] = out[2] = 0;
-                out[1] = std::atof(value.c_str());
+                out[1] = readNumber(value);
             }
         }
     }
@@ -4601,7 +4615,7 @@ namespace hlds
                     const std::size_t hash = target.find('#');
                     if (hash != std::string::npos)
                         target.resize(hash);
-                    const double delay = std::atof(pair.second.c_str());
+                    const double delay = readNumber(pair.second);
                     outputs.push_back(ManagerOutput{
                         nameId(target), static_cast<std::uint32_t>(std::max(0, millis(delay)))});
                 }

@@ -1,4 +1,5 @@
 #include "hlds/EntityParser.hpp"
+#include "hlds/NumberText.hpp"
 
 #include <cstdlib>
 
@@ -19,14 +20,15 @@ namespace hlds
         const std::string text(value(key));
         if (text.empty())
             return false;
-        const char *p = text.c_str();
+        // (By C's rules, whatever the locale: hlds/NumberText.hpp.)
+        std::string_view rest(text);
         for (int i = 0; i < 3; ++i)
         {
-            char *end = nullptr;
-            out[i] = std::strtod(p, &end);
-            if (end == p)
+            std::size_t used = 0;
+            out[i] = readNumber(rest, &used);
+            if (used == 0)
                 return false;
-            p = end;
+            rest.remove_prefix(used);
         }
         return true;
     }

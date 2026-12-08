@@ -1,5 +1,6 @@
 // hlds-convert-gui: the installer. See Installer.hpp.
 
+#include <clocale>
 #include <cstdio>
 #include <cstring>
 
@@ -16,6 +17,8 @@ int main(int argc, char *argv[])
     if (argc > 1 && std::strcmp(argv[1], InstallWorker::kCookOne) == 0)
         return InstallWorker::cookOneMain(argc, argv);
     QApplication app(argc, argv);
+    // (Qt took the system's locale for the C library: numbers with a '.'.)
+    std::setlocale(LC_NUMERIC, "C");
     // Where QSettings keeps the folder last used, and the cache goes.
     QApplication::setOrganizationName(QStringLiteral("hlds"));
     QApplication::setApplicationName(QStringLiteral("hlds-convert"));

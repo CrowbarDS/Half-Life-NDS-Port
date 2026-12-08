@@ -1,5 +1,6 @@
 #include "hlds/TextureVariants.hpp"
 
+#include <locale>
 #include <sstream>
 #include <vector>
 
@@ -52,6 +53,7 @@ namespace hlds
             if (line.empty())
                 continue;
             std::istringstream fields(line);
+            fields.imbue(std::locale::classic()); // (numbers as written, whatever the locale)
             std::string list, name;
             int colours = 0;
             if (!(fields >> list >> colours) || colours <= 0)

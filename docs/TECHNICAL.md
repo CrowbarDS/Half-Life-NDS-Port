@@ -3241,6 +3241,20 @@ of its cook, and its files are whole files or none (`writeFileAtomic`). One
 that has not stopped ten seconds later is ended. The run ends on a page that
 says it stopped, with a button to delete what was converted.
 
+**Numbers whatever the locale.** Qt puts the C library in the system's
+locale at start, and C's `atof`, `strtod`, `sscanf` and `printf` then read
+and write numbers with that locale's decimal point: on a French or German
+system `atof(".2")` was 0 and `atof("1.5")` 1, so the installer cooked a
+multi_manager's 0.2 s waits as none (of1a2's lights then fired each other
+hundreds of times a frame) and an angle of 22.5 as 22. The converter reads
+and writes every number through `hlds/NumberText.hpp` (`readNumber`,
+`fixedText`), which keep C's own rules with a '.', whatever the locale;
+the installer's programs also put `LC_NUMERIC` back to "C" after Qt
+starts. Floating-point `std::from_chars` would do it too, but Apple's
+library has none for the macOS versions the converter is built for.
+`test_locale` cooks c1a0 and of1a2 under C and under fr_FR and wants the
+same bytes.
+
 A run in progress is noted in the cache (`install.ini`: the games, their
 maps, the card, the console, the options), and the note goes once the run
 has finished. Started with one there, the installer says what it was, how

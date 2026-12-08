@@ -71,6 +71,7 @@ add_library(hlds_convert_core STATIC
     core/src/MarkPieces.cpp
     core/src/Materials.cpp
     core/src/MeshOptimize.cpp
+    core/src/NumberText.cpp
     core/src/PathNodes.cpp
     core/src/Portals.cpp
     core/src/SoundCook.cpp
@@ -218,6 +219,7 @@ if(HLDS_BUILD_TESTS)
             test_hud
             test_lod
             test_titles
+            test_locale
             test_view
             test_icon
             test_drawplan

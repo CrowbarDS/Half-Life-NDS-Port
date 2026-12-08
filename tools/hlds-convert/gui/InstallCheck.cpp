@@ -17,6 +17,7 @@
 #include <QTimer>
 #include <QTextStream>
 
+#include <clocale>
 #include <cstring>
 
 #include "InstallWorker.hpp"
@@ -28,6 +29,8 @@ int main(int argc, char *argv[])
     if (argc > 1 && std::strcmp(argv[1], InstallWorker::kCookOne) == 0)
         return InstallWorker::cookOneMain(argc, argv);
     QApplication app(argc, argv);
+    // (Qt took the system's locale for the C library: numbers with a '.'.)
+    std::setlocale(LC_NUMERIC, "C");
     QApplication::setOrganizationName(QStringLiteral("hlds-check"));
     QApplication::setApplicationName(QStringLiteral("hlds-check"));
     if (argc < 4)

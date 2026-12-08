@@ -30,6 +30,7 @@
 #include "hlds/GxStream.hpp"
 #include "hlds/MapStats.hpp"
 #include "hlds/MarkPieces.hpp"
+#include "hlds/NumberText.hpp"
 #include "hlds/BrushInfo.hpp"
 #include "hlds/Pack.hpp"
 #include "hlds/TextureCook.hpp"
@@ -651,9 +652,9 @@ namespace
             else if (args[i] == "--ptexconv" && i + 1 < args.size())
                 options.ptexconv = args[++i];
             else if (args[i] == "--light-power" && i + 1 < args.size())
-                options.lightPower = std::atof(args[++i].c_str());
+                options.lightPower = hlds::readNumber(args[++i]);
             else if ((args[i] == "--light-scale" || args[i] == "--light-gamma") && i + 1 < args.size())
-                options.lightScale = std::atof(args[++i].c_str());
+                options.lightScale = hlds::readNumber(args[++i]);
             else if (args[i] == "--geometry" && i + 1 < args.size())
             {
                 const std::string &mode = args[++i];
@@ -1015,7 +1016,20 @@ namespace
                 rows = true;
             else if (args[i] == "--near" && i + 1 < args.size())
             {
-                near = std::sscanf(args[++i].c_str(), "%lf,%lf,%lf", &nearAt[0], &nearAt[1], &nearAt[2]) == 3;
+                // ("x,y,z": three numbers, a comma after each of the first two.)
+                std::string_view rest(args[++i]);
+                int read = 0;
+                for (; read < 3; ++read)
+                {
+                    std::size_t used = 0;
+                    nearAt[read] = hlds::readNumber(rest, &used);
+                    rest.remove_prefix(used);
+                    if (used == 0 || (read < 2 && (rest.empty() || rest.front() != ',')))
+                        break;
+                    if (read < 2)
+                        rest.remove_prefix(1);
+                }
+                near = read == 3;
                 rows = true;
             }
             else

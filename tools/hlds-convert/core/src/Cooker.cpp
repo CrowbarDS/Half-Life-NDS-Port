@@ -1,5 +1,6 @@
 #include "HlSound.hpp"
 #include "hlds/SoundCook.hpp"
+#include "hlds/NumberText.hpp"
 #include "hlds/PathNodes.hpp"
 #include "hlds/Cooker.hpp"
 #include "hlds/Portals.hpp"
@@ -186,7 +187,7 @@ namespace hlds
                 {
                     // The older single-number form: a yaw.
                     const std::string yaw(entity.value("angle", "0"));
-                    record.angles[1] = angleFromDegrees(std::atof(yaw.c_str()));
+                    record.angles[1] = angleFromDegrees(readNumber(yaw));
                 }
                 // An intermission looks at what it targets, if it does (the
                 // game's CInfoIntermission::Think: UTIL_VecToAngles to it),

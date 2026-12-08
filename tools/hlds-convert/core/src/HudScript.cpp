@@ -1,5 +1,6 @@
 #include "hlds/HudScript.hpp"
 
+#include <locale>
 #include <sstream>
 
 namespace hlds
@@ -12,6 +13,7 @@ namespace hlds
         while (std::getline(in, line))
         {
             std::istringstream words(line);
+            words.imbue(std::locale::classic()); // (numbers as written, whatever the locale)
             HudPiece piece;
             if (words >> piece.name >> piece.resolution >> piece.sprite >> piece.x >> piece.y >> piece.w >> piece.h)
                 pieces.push_back(piece);

@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <clocale>
 #include <thread>
 
 #include <set>
@@ -110,6 +111,10 @@ int InstallWorker::cookOneMain(int argc, char *argv[])
     // (A QCoreApplication for the arguments as the system gave them: a
     // folder's name in any language, on Windows too.)
     QCoreApplication app(argc, argv);
+    // (Qt took the system's locale for the C library: numbers go back to a
+    // '.', as the game's files write them. NumberText.hpp reads them so
+    // anyway; this keeps any other C call honest too.)
+    std::setlocale(LC_NUMERIC, "C");
     const QStringList a = QCoreApplication::arguments();
     // program, kCookOne, result, game, card, stage, map, textures, pak,
     // jobs, language, ptexconv
