@@ -550,7 +550,7 @@ namespace
     /// milliseconds. (The card's share of each can only be judged on a card.)
     struct LoadClock
     {
-        static constexpr int kStages = 8;
+        static constexpr int kStages = 12;
         const char *names[kStages] = {};
         std::uint32_t ms[kStages] = {};
         int count = 0;
@@ -1214,6 +1214,7 @@ namespace
         // of the pictures that change often. Then what play takes from here
         // is measured.
         hlrt::textureStream.makeCopies(kPlayReserve);
+        clock.mark("copies");
         hlrt::sound.holdMusic(false);
         hlrt::guard::markPlay();
 #ifdef HLDS_DEV
