@@ -19,7 +19,8 @@
 //   polygons;
 //   then u32 per surface cut (its index, top bit: in the close zone), u16
 //   per brush (its index, top bit: left out or cut short), 3 x i16 per
-//   model (actor, level or -1, polygons counted), and one bit per watched
+//   model (actor; its level, 15 left out, | class << 4 | levels << 8 |
+//   close << 12; polygons counted), and one bit per watched
 //   surface -- each surface ever cut, in the order first cut -- set if it
 //   is drawn this pass (padded to 4 bytes).
 
@@ -151,12 +152,13 @@ namespace hlrt
                 brushes[brushCount++] = static_cast<std::uint16_t>((index & 0x7FFF) | (cut ? 0x8000 : 0));
         }
 
-        void model(int actor, int level, int polygons)
+        void model(int actor, int level, int polygons, int kind, int levels, bool close)
         {
             if (!logging || modelCount >= kModelsMost)
                 return;
             models[modelCount][0] = static_cast<std::int16_t>(actor);
-            models[modelCount][1] = static_cast<std::int16_t>(level);
+            models[modelCount][1] = static_cast<std::int16_t>((level < 0 ? 15 : level & 15) | (kind & 15) << 4 |
+                                                              (levels & 15) << 8 | (close ? 1 << 12 : 0));
             models[modelCount][2] = static_cast<std::int16_t>(polygons);
             ++modelCount;
         }

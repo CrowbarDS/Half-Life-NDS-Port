@@ -38,8 +38,9 @@ namespace hlrt
         /// A brush entity drawn (`cut`: left out, or cut short).
         void brush(std::uint32_t index, bool cut);
         /// A model drawn at `level`, counted as `polygons`; or left out
-        /// (`level` -1).
-        void model(int actor, int level, int polygons);
+        /// (`level` -1). `kind` its class (kDraw*), `levels` how many it
+        /// has, `close` close to the eye.
+        void model(int actor, int level, int polygons, int kind, int levels, bool close);
         /// The pass's record closed: the surfaces drawn, from WorldDraw's
         /// bits, and the flags.
         /// `figures`: the pass's budget, as clipflips.py names them
@@ -52,7 +53,7 @@ namespace hlrt
         inline bool beginPass() { return false; }
         inline void surfaceCut(std::uint32_t, bool) {}
         inline void brush(std::uint32_t, bool) {}
-        inline void model(int, int, int) {}
+        inline void model(int, int, int, int, int, bool) {}
         inline void endPass(const std::uint32_t *, std::uint32_t, bool, bool, int, const int *) {}
 #endif
     }

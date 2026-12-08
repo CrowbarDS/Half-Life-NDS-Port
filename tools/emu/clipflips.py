@@ -35,7 +35,13 @@ def read(path):
         at += cuts * 4
         br = struct.unpack_from('<%dH' % brushes, data, at)
         at += (brushes * 2 + 3) & ~3
-        md = [struct.unpack_from('<3h', data, at + 6 * i) for i in range(models)]
+        md = []
+        for i in range(models):
+            actor, packed, polys = struct.unpack_from('<3h', data, at + 6 * i)
+            level = packed & 15
+            # (actor, level or -1 left out, polygons, class, levels, close)
+            md.append((actor, -1 if level == 15 else level, polys, (packed >> 4) & 15, (packed >> 8) & 15,
+                       (packed >> 12) & 1))
         at += models * 6 + 2
         words = (watched + 31) // 32
         mask = struct.unpack_from('<%dI' % words, data, at)
@@ -76,7 +82,8 @@ def main():
                 print('pass %d yaw %d flags %d pressure %d cuts %d (close %d) brushes cut %d/%d models %s | %s' % (
                     p['no'], p['yaw'] * 360 // 65536, p['flags'] & 3, p['flags'] >> 2, len(p['cut']),
                     sum(1 for c in p['cut'] if c >> 31), sum(1 for b in p['brushes'] if b & 0x8000), len(p['brushes']),
-                    sum(m[2] for m in p['models'] if m[1] >= 0),
+                    ' '.join('%d:%s%s/%d%s' % (m[0], 'epbxr'[m[3]] if m[3] < 5 else '?', m[1] if m[1] >= 0 else '-', m[2], '*' if m[5] else '')
+                             for m in p['models']),
                     ' '.join('%s %d' % kv for kv in p['figures'].items())))
         return 0
     print('%s: %d passes' % (args[0], len(passes)))
@@ -131,26 +138,38 @@ def main():
     print('brushes: %d different, %d left out or cut short in all; that flip: %d' % (len(ids), cutBrushes, bad))
     # Models: level, and polygons counted.
     actors = sorted({m[0] for p in passes for m in p['models']})
-    badLevel = badCount = 0
+    badLevel = badCount = badInOut = 0
+    classes = ('enemy', 'person', 'pickup', 'body', 'prop')
     for a in actors:
-        lv, pc = [], []
+        lv, pc, inout = [], [], []
+        kind = levelsOf = None
         for p in passes:
             m = [x for x in p['models'] if x[0] == a]
             lv.append((p['no'], m[0][1] if m else None))
             pc.append((p['no'], m[0][2] if m and m[0][1] >= 0 else None))
+            inout.append((p['no'], (m[0][1] >= 0) if m else None))
+            if m:
+                kind, levelsOf = m[0][3], m[0][4]
         f = flips(lv, window, most)
         g = flips(pc, window, most)
+        h = flips(inout, window, most)
         levels = sorted({v for _, v in lv if v is not None})
+        name = classes[kind] if kind is not None and kind < len(classes) else '?'
+        if h:
+            badInOut += 1
+            print('  model %d (%s) goes in and out: %s' % (a, name, ', '.join(
+                '%d changes from pass %d' % (c, n) for n, c in h[:4])))
         if f:
             badLevel += 1
-            print('  model %d level flips (levels %s): %s' % (a, levels, ', '.join(
+            print('  model %d (%s, %s levels) level flips (levels %s): %s' % (a, name, levelsOf, levels, ', '.join(
                 '%d changes from pass %d' % (c, n) for n, c in f[:4])))
         if g:
             badCount += 1
             if badCount <= 10:
                 print('  model %d polygons counted change: %s' % (a, ', '.join(
                     '%d changes from pass %d' % (c, n) for n, c in g[:4])))
-    print('models: %d seen; level flips: %d; counted polygons that change more: %d' % (len(actors), badLevel, badCount))
+    print('models: %d seen; in and out: %d; level flips: %d; counted polygons that change more: %d' % (
+        len(actors), badInOut, badLevel, badCount))
     if len(args) > 1:
         other, odata = read(args[1])
         if odata == data:
