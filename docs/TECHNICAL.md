@@ -2487,10 +2487,15 @@ have been brought to the game's this way. What is still apart, and why:
   think to fall where the game's first did, and gives it the game's own
   random draws, but not what it was in the middle of: the comparison
   reports such an event as one side's alone and pairs the rest.
-- **A round goes through what has died.** In the game a dead monster's body
-  still stops a bullet and takes its damage (a headcrab's 5 goes to -3, then
-  -11); the port's rounds pass what is dying or dead (`fireLine`), on to the
-  floor behind. Found by `mon_hitscan`; not yet followed.
+
+A body stops a round as the game's does (`mon_hitscan`): one still falling
+takes it as the living do -- a headcrab's 5 goes to -3, then -11, with no
+cry, and a round never tears it apart -- and one lying bleeds but takes
+nothing. A body that has fallen has the game's thin box, a unit high at its
+feet, which the engine tries before the hit boxes: a round that ends on a
+wall above its feet passes it by (`roundNearBody`). The player's rounds and
+blows, the beams and the monsters' own rounds all meet bodies; a bolt or a
+hornet does not, and a body that fades is no longer met.
 
 A frame runs in the game's order: the player's move and weapons first,
 then the monsters and what is thrown or fired (the game's server runs each

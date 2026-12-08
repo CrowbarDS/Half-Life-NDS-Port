@@ -3920,6 +3920,45 @@ namespace hldata
         maxs[2] = hangs ? actor.pos[2] : actor.pos[2] + kind.height;
     }
 
+    /// A body a round stops at, and hurts: one of those that think, dying
+    /// or dead, until it fades -- the game's body stays solid, its hit
+    /// boxes posed as it lies, until SUB_StartFadeOut makes it SOLID_NOT.
+    inline bool roundBody(const ActorState &actor)
+    {
+        return actor.ai >= kAiDying && actorThinks(actor.kind) && corpseFadeLeft(actor) < 0;
+    }
+
+    /// Whether a round may meet the actor: what can be hurt, standing, or
+    /// a body (roundBody).
+    inline bool roundMeets(const ActorState &actor)
+    {
+        return actor.active && canBeHurt(actor.kind) && (actor.ai < kAiDying || roundBody(actor));
+    }
+
+    /// Whether a round from `eye` along to `end`, which the world stops at
+    /// `fraction` of the way, comes near enough a body (roundBody) to be
+    /// tried on its hit boxes: the engine's first test, the box about the
+    /// round's way against the body's, each a unit larger. A body that has
+    /// fallen (kAiDead) has the game's thin box, a unit high at its feet
+    /// (TASK_DIE's end): a round that ends above them passes it by.
+    [[gnu::noinline, gnu::noclone]] inline bool roundNearBody(const ActorState &actor, const fx *eye, const fx *end,
+                                                              std::int64_t fraction)
+    {
+        fx mins[3], maxs[3];
+        targetBox(actor, mins, maxs);
+        if (actor.ai == kAiDead)
+            maxs[2] = mins[2] + fxFromInt(1);
+        for (int i = 0; i < 3; ++i)
+        {
+            const fx stop = eye[i] + static_cast<fx>((static_cast<std::int64_t>(end[i] - eye[i]) * fraction) >> kFractionShift);
+            const fx lo = (eye[i] < stop ? eye[i] : stop) - fxFromInt(1);
+            const fx hi = (eye[i] < stop ? stop : eye[i]) + fxFromInt(1);
+            if (lo > maxs[i] + fxFromInt(1) || hi < mins[i] - fxFromInt(1))
+                return false;
+        }
+        return true;
+    }
+
     /// Everything in this file that happens by itself, for `ms` more
     /// milliseconds. After logicTick (which moves the actors' clips on).
     namespace detail
@@ -5137,9 +5176,11 @@ namespace hldata
     /// moved alike) and which part (`group`, kHit*). A line that goes
     /// between them all misses. An actor with no hit boxes to try (no
     /// model, or a model with none) is struck where the line enters its
-    /// box, as the body.
-    inline bool lineHitsHitbox(const ActorWorld &a, const ActorState &actor, const fx *from, const fx *to,
-                               std::int64_t &enter, int &group)
+    /// box, as the body. (One copy for all who call it: rounds, and a
+    /// monster's look along its shot.)
+    [[gnu::noinline, gnu::noclone]] inline bool lineHitsHitbox(const ActorWorld &a, const ActorState &actor,
+                                                               const fx *from, const fx *to, std::int64_t &enter,
+                                                               int &group)
     {
         const ModelView *model = actorModel(a, actor);
         group = kHitBody;
@@ -5298,12 +5339,20 @@ namespace hldata
         for (int i = 0; a != nullptr && i < a->count; ++i)
         {
             const ActorState &actor = a->states[i];
-            if (!actor.active || !canBeHurt(actor.kind) || actor.ai >= kAiDying || i == from ||
+            if (!roundMeets(actor) || i == from ||
                 (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && !(actor.flags & kActorSolid)))
                 continue;
+            std::int64_t enter = 0;
+            int group = kHitBody;
+            if (actor.ai >= kAiDying)
+            {
+                if (roundNearBody(actor, eye, end, shot.fraction) && lineHitsHitbox(*a, actor, eye, end, enter, group) &&
+                    enter < nearest)
+                    nearest = enter;
+                continue;
+            }
             fx mins[3], maxs[3];
             targetBox(actor, mins, maxs);
-            std::int64_t enter = 0;
             if (lineEntersBox(eye, end, mins, maxs, enter) && enter < nearest)
                 nearest = enter;
         }
@@ -5342,18 +5391,28 @@ namespace hldata
         {
             const ActorState &actor = a->states[i];
             // (`from`: the actor whose shot it is, if it is not the
-            // player's -- who does not shoot himself.)
-            if (!actor.active || !canBeHurt(actor.kind) || actor.ai >= kAiDying || i == from ||
+            // player's -- who does not shoot himself. A body is met as it
+            // lies, by its hit boxes, whatever the shot: roundNearBody.)
+            if (!roundMeets(actor) || i == from ||
                 (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && !(actor.flags & kActorSolid)))
                 continue;
-            fx mins[3], maxs[3];
-            targetBox(actor, mins, maxs);
             std::int64_t enter = 0;
-            if (!lineEntersBox(eye, end, mins, maxs, enter) || enter >= nearest)
-                continue;
             int group = kHitBody;
-            if (bullet && !lineHitsHitbox(*a, actor, eye, end, enter, group))
-                continue;
+            if (actor.ai >= kAiDying)
+            {
+                if (!roundNearBody(actor, eye, end, shot.fraction) || !lineHitsHitbox(*a, actor, eye, end, enter, group) ||
+                    enter >= nearest)
+                    continue;
+            }
+            else
+            {
+                fx mins[3], maxs[3];
+                targetBox(actor, mins, maxs);
+                if (!lineEntersBox(eye, end, mins, maxs, enter) || enter >= nearest)
+                    continue;
+                if (bullet && !lineHitsHitbox(*a, actor, eye, end, enter, group))
+                    continue;
+            }
             if (enter < nearest)
             {
                 nearest = enter;
@@ -5378,6 +5437,8 @@ namespace hldata
             // yellow) -- and on the wall or the floor behind it, if there
             // is one near: more of it for the blow that kills.
             const std::uint8_t kind = a->states[struck].kind;
+            // (A body already lying is not killed again by it.)
+            const bool standing = a->states[struck].ai < kAiDying;
             if (bloodOf(kind) != kBloodNone)
             {
                 fx at[3];
@@ -5388,7 +5449,7 @@ namespace hldata
                     w.heard->add(CommonSound::BulletFlesh, at, 127, 1000); // (attn 1)
                 const int group = bullet ? struckGroup : hitGroup(*a, a->states[struck], eye, end);
                 monsterHurt(w, struck, damage, bullet, group, kDmgUnset, by, from >= 0 ? a->states[from].pos : nullptr);
-                const bool killed = a->states[struck].ai >= kAiDying || !a->states[struck].active;
+                const bool killed = standing && (a->states[struck].ai >= kAiDying || !a->states[struck].active);
                 if (met != nullptr)
                     *met = killed ? kMetKilled : kMetFlesh;
                 // (As monsterHurt has it: a bullet in the head three times.)
@@ -6214,10 +6275,14 @@ namespace hldata
                 for (int i = 0; i < a.count; ++i)
                 {
                     const ActorState &actor = a.states[i];
-                    if (!actor.active || !canBeHurt(actor.kind) || actor.ai >= kAiDying)
+                    if (!roundMeets(actor))
                         continue;
                     fx mins[3], maxs[3];
                     targetBox(actor, mins, maxs);
+                    // (A body that has fallen: the game's thin box at its
+                    // feet, a unit high, that its hull trace meets.)
+                    if (actor.ai == kAiDead)
+                        maxs[2] = mins[2] + fxFromInt(1);
                     for (int k = 0; k < 3; ++k)
                     {
                         mins[k] -= fxFromInt(k == 2 ? 18 : 16);
@@ -6232,12 +6297,13 @@ namespace hldata
                 }
                 if (best >= 0)
                 {
+                    const bool standing = a.states[best].ai < kAiDying;
                     monsterHurt(w, best, damage, false);
                     const ActorState &struck = a.states[best];
                     fx mins[3], maxs[3];
                     targetBox(struck, mins, maxs);
                     const fx at[3] = {struck.pos[0], struck.pos[1], (mins[2] + maxs[2]) / 2};
-                    const bool killed = struck.ai >= kAiDying || !struck.active;
+                    const bool killed = standing && (struck.ai >= kAiDying || !struck.active);
                     bleed(w, best, at, forward, damage);
                     met = bloodOf(struck.kind) == kBloodNone ? kMetThing : (killed ? kMetKilled : kMetFlesh);
                 }

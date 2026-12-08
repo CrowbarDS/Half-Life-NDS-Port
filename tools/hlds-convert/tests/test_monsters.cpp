@@ -697,6 +697,64 @@ namespace
         check(rounds[1] == 3 && rounds[0] == 7, "a round in the head is three anywhere else");
     }
 
+    /// A body stops a round, as the game's does (tools/ref/diag/mon_hitscan):
+    /// falling, it takes the round's damage as the living do, but a round
+    /// never tears it apart; lying, it bleeds and takes nothing -- and a
+    /// round that ends above its feet passes it by.
+    void testBodyStopsRound(const char *dir)
+    {
+        auto game = load(dir, "c1a1a");
+        if (!game)
+            return;
+        Game &g = *game;
+        const int who = findKind(g, ActorKind::Zombie);
+        if (who < 0)
+            return;
+        ActorState &actor = g.actors.states[who];
+        for (int n = 0; n < 4; ++n)
+            tickStill(g);
+        outOfSight(g);
+        monsterHurt(g.logic, who, 60, false);
+        check(actor.active && actor.ai == kAiDying, "the zombie is killed, and falls");
+        // At its middle, level, from a hundred units in front.
+        fx sine, cosine;
+        fxSinCos(actor.yaw, sine, cosine);
+        const fx from[3] = {actor.pos[0] + cosine * 100, actor.pos[1] + sine * 100, actor.pos[2] + fxFromInt(36)};
+        const fx dir3[3] = {-cosine, -sine, 0};
+        const int before = actor.health;
+        int met = kMetNothing;
+        fx reached[3];
+        fireLine(g.logic, g.player, from, dir3, 200, 8, true, true, &met, -1, reached);
+        const fx gone[3] = {reached[0] - from[0], reached[1] - from[1], 0};
+        std::printf("test_monsters: a falling body: health %d -> %d, the round stopped %d units on\n", before,
+                    actor.health, fxToInt(fxLength(gone)));
+        check(met == kMetFlesh && actor.health == before - 8 && actor.active,
+              "a falling body stops a round and takes its damage, whole");
+        check(fxLength(gone) < fxFromInt(120), "... the round goes no further");
+        // Lying: the round goes down into it, or passes over it.
+        for (int n = 0; n < 30 * 6 && actor.ai != kAiDead; ++n)
+            tickStill(g);
+        check(actor.ai == kAiDead && actor.active, "it comes to lie");
+        const int lying = actor.health;
+        int down = 0;
+        for (int x = -40; x <= 40 && down == 0; x += 4)
+        {
+            for (int y = -40; y <= 40 && down == 0; y += 4)
+            {
+                const fx above[3] = {actor.pos[0] + fxFromInt(x), actor.pos[1] + fxFromInt(y), actor.pos[2] + fxFromInt(60)};
+                const fx downward[3] = {0, 0, -kFxOne};
+                met = kMetNothing;
+                fireLine(g.logic, g.player, above, downward, 100, 8, true, true, &met);
+                down += met == kMetFlesh ? 1 : 0;
+            }
+        }
+        check(down == 1 && actor.health == lying && actor.active, "a round down into the body is stopped; it takes none");
+        const fx over[3] = {from[0], from[1], actor.pos[2] + fxFromInt(30)};
+        met = kMetNothing;
+        fireLine(g.logic, g.player, over, dir3, 200, 8, true, true, &met);
+        check(met != kMetFlesh && met != kMetKilled, "... one level over it, ending past its feet, passes it by");
+    }
+
     /// What is taken far past dead comes apart: the body is gone, the
     /// game's pieces fly, fall and lie, and are gone in their turn.
     /// RadiusDamage's reach to the player: as far as where the line from a
@@ -2908,6 +2966,7 @@ int main()
         testHeadShot(dir);
         testGuns(dir);
         testGibs(dir);
+        testBodyStopsRound(dir);
         testBlastReach(dir);
         testWideHull(dir);
         testMiniturret(dir);

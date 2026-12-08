@@ -1589,16 +1589,28 @@ namespace hldata
         for (int i = 0; i < c.a.count; ++i)
         {
             const ActorState &other = c.a.states[i];
-            if (i == c.index || !other.active || !(other.flags & kActorSolid) || !canBeHurt(other.kind))
+            // (A shot -- `group` asked for -- stops at a body too, as it
+            // lies: roundBody.)
+            const bool body = group != nullptr && other.active && roundBody(other);
+            if (i == c.index || !other.active || (!(other.flags & kActorSolid) && !body) || !canBeHurt(other.kind))
                 continue;
-            fx lo[3], hi[3];
-            targetBox(other, lo, hi);
             std::int64_t enter = 0;
-            if (!lineEntersBox(src, to, lo, hi, enter) || enter >= best)
-                continue;
             int part = kHitBody;
-            if (group != nullptr && !lineHitsHitbox(c.a, other, src, to, enter, part))
-                continue;
+            if (body)
+            {
+                if (!roundNearBody(other, src, to, wall.fraction) || !lineHitsHitbox(c.a, other, src, to, enter, part) ||
+                    enter >= best)
+                    continue;
+            }
+            else
+            {
+                fx lo[3], hi[3];
+                targetBox(other, lo, hi);
+                if (!lineEntersBox(src, to, lo, hi, enter) || enter >= best)
+                    continue;
+                if (group != nullptr && !lineHitsHitbox(c.a, other, src, to, enter, part))
+                    continue;
+            }
             if (enter < best)
             {
                 best = enter;
@@ -2971,7 +2983,10 @@ namespace hldata
             for (int k = 0; k < 3; ++k)
                 c.m.attackDir[k] = length > 0 ? static_cast<fx>((static_cast<std::int64_t>(dir[k]) << kFxShift) / length) : 0;
         }
-        if (c.me.ai >= kAiDying || c.m.deadflag != 0 || (aiHasMemory(c, kMemoryKilled) && c.me.health <= 0))
+        // (Dead is the game's !IsAlive: DEAD_DEAD, its fall over. While it
+        // falls it takes a blow as the living do -- health goes on down,
+        // and Killed again may tear it apart -- but cries out no more.)
+        if (c.m.deadflag == 2 || c.me.ai == kAiDead)
         {
             // DeadTakeDamage: only what tears a body apart counts.
             if ((d.type & kDmgGibCorpse) && c.me.health <= d.amount)
@@ -2985,7 +3000,10 @@ namespace hldata
             }
             return false;
         }
-        if (c.m.deadflag == 0)
+        // (Its pain, only while it stands: the game's pellets are one blow,
+        // the port's one each, and none cries out after the one that
+        // killed.)
+        if (c.m.deadflag == 0 && !aiHasMemory(c, kMemoryKilled))
             aiSound(c, kAiSoundPain);
         c.me.health = static_cast<std::int16_t>(c.me.health - d.amount);
         // In a scene: felt, but not died of -- the scene is broken off if it
