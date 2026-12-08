@@ -284,6 +284,41 @@ namespace hlrt
         return ok;
     }
 
+    std::uint32_t TextureCache::storedBytes(const char *path)
+    {
+#ifndef HLDS_CHILD
+        NEA_NpacMember member;
+        if (NEA_NpacMemberFind(path, &member) == 0 && member.method == NEA_NPAC_STORED &&
+            member.size > sizeof(hldata::TextureHeader))
+            return member.size;
+#else
+        (void)path;
+#endif
+        return 0;
+    }
+
+    bool TextureCache::readWhole(const char *path, int expectWidth, int expectHeight, std::uint8_t *to,
+                                 std::uint32_t capacity, std::uint32_t &bytes)
+    {
+        bytes = 0;
+#ifndef HLDS_CHILD
+        NEA_NpacMember member;
+        if (NEA_NpacMemberFind(path, &member) != 0 || member.method != NEA_NPAC_STORED ||
+            member.size <= sizeof(hldata::TextureHeader) || member.size > capacity ||
+            !cardReadMember(member, 0, to, member.size))
+            return false;
+        hldata::TextureHeader header;
+        std::memcpy(&header, to, sizeof(header));
+        if (!headerFits(header, member.size, expectWidth, expectHeight, 0))
+            return false;
+        bytes = member.size;
+        return true;
+#else
+        (void)path, (void)expectWidth, (void)expectHeight, (void)to, (void)capacity;
+        return false;
+#endif
+    }
+
     bool TextureCache::loadFile(const char *path, bool liquid, int expectWidth, int expectHeight,
                                 int expectA3I5, NEA_Material *&outMaterial, NEA_Palette *&outPalette,
                                 std::uint16_t *tint, bool ramBacked, Peek peek, void *context)

@@ -1102,7 +1102,7 @@ namespace
         loadLive.models = hlrt::guard::liveBytes();
         hearStream();
         // What video memory has left is for the textures that stream.
-        hlrt::textureStream.begin();
+        hlrt::textureStream.begin(kPlayReserve);
         clock.mark("stream");
         hearStream();
         hlrt::game.mapHash = hldata::nameHash(name.c_str());

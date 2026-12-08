@@ -95,6 +95,15 @@ namespace hlrt
         /// material and palette from them.
         static bool readFile(const char *path, int expectWidth, int expectHeight, int expectA3I5,
                              hldata::TextureHeader &header, std::uint8_t *body, std::size_t capacity);
+        /// A 4x4 texture stored as it is in a mounted archive (as a map's
+        /// textures are): how big its file is, header and all, with nothing
+        /// read (the archive's index says). 0 if it is not there, or packed.
+        static std::uint32_t storedBytes(const char *path);
+        /// Its file whole, header then body, in one read to `to` (`capacity`
+        /// bytes there), checked as readFile checks it: `bytes`, how big it
+        /// is. False if it is not there, packed, wrong or too big.
+        static bool readWhole(const char *path, int expectWidth, int expectHeight, std::uint8_t *to,
+                              std::uint32_t capacity, std::uint32_t &bytes);
         static bool create(const hldata::TextureHeader &header, const std::uint8_t *body, bool liquid,
                            NEA_Material *&material, NEA_Palette *&palette, std::uint16_t *tint = nullptr,
                            bool ramBacked = false);

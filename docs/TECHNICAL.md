@@ -2940,6 +2940,18 @@ as described in `shared/HlTextureStream.hpp`, testable on PC (`test_texturestrea
   (a share of 60 and up, as much as a third of the room) are put there for good,
   then the rest by share. A map whose streamed textures all fit has all of them
   there, for good, and never streams.
+- Before any of them goes in video memory, a DSi and a DS with an Expansion
+  Pak read every streamed texture of the map and every model's finer skin,
+  each file whole in one read, to where it is kept (`preload`, in `begin`):
+  a DSi's in one block of the heap, if what is left past play's reserve and
+  3 MB for the sounds holds all of them (a map's come to 0.1 to 0.6 MB); a
+  Pak's in the Pak, before the sounds are put there, as far as it goes.
+  Video memory is filled from there, so nothing is read twice, and play never
+  reads a texture off the card. Without that (a DS without a Pak, or a DSi
+  short of room) only the pictures of cycles and the variants of tiled
+  floors are copied to main memory, last in the load, from a third of what
+  the heap has left, 1 MB at most (`makeCopies`). perf.txt's `copies` line
+  says how many were kept, and where.
 - At the end of each frame (`update`) the best-wanted textures that are not in
   memory are read from the card, a few kilobytes a frame (4 KB on a DS, 8 on a
   DSi). When there is no room, a resident texture makes way for one wanted
@@ -3130,7 +3142,10 @@ and comes down to three quarters of itself; sounds, which are compressed as
 sound already, are stored as they are, and so are a map's textures, which
 are read during play as they come into view: the engine reads one straight
 from the archive into where it goes, found in the archive's index with no
-file opened (`NEA_NpacMemberRead`). Maps from before level format 49
+file opened (`NEA_NpacMemberRead`). LZ77 would bring a map's textures
+to 89 to 93% of themselves (4x4 texels to 92%, their index to 76%, palettes
+to 93%: the texels are compressed already), too little for the time spent
+undoing it, and a packed member can only be read whole. Maps from before level format 49
 compressed them; maps from before format 50 do not say their textures'
 palette sizes. Both are refused: the console says so before anything is
 loaded, and asks for the converter to be run again. So are maps from before

@@ -67,8 +67,10 @@ namespace hlrt
     class TextureStream
     {
     public:
-        /// Load after everything else has, as much fits.
-        void begin();
+        /// Load after everything else has, as much fits. (On a DSi, or with
+        /// an Expansion Pak: all of them kept there first, as far as there is
+        /// room past `keepBack` bytes of the heap, what play will take.)
+        void begin(std::size_t keepBack = 0);
         /// Before anything of a map is in video memory: the weapons' two
         /// skin slots, `bytes` each, set by first (a console sent the game
         /// has every texture of the map in video memory, none streamed, and

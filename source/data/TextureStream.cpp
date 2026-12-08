@@ -75,6 +75,10 @@ namespace hlrt
         /// textures kept in main memory (the cycles' pictures and the tiled
         /// floors' variants), and this much at the very most.
         constexpr std::size_t kCacheMost = 1024 * 1024;
+        /// A DSi keeps this much of its heap past what play takes for the
+        /// map's sounds (about 2 MB on a DSi), loaded after the textures:
+        /// what is left past both may hold all the streamed ones (preload).
+        constexpr std::size_t kDsiSoundRoom = 3 * 1024 * 1024;
 
         TextureStreamer planner;
         PvsTextureWalk pvs;
@@ -154,6 +158,14 @@ namespace hlrt
         int fetchAsked = -1;
         int ramCount = 0;
         std::size_t ramBytes = 0;
+        /// A DSi's copies of all of the map's streamed textures (preload):
+        /// in this one block, one after another, not each a block of its own.
+        std::uint8_t *ramBlock = nullptr;
+        std::size_t ramBlockBytes = 0;
+        /// What preload put in main memory or the Expansion Pak: how many,
+        /// and how much (HLDS_PROFILE's report).
+        int preloaded = 0;
+        std::size_t preloadedBytes = 0;
 
         int streamedTotal = 0;
         int pinnedTotal = 0;
@@ -236,20 +248,117 @@ namespace hlrt
             return info;
         }
 
-        bool fileFor(int id, TextureHeader &header, std::uint8_t *body, std::size_t room)
+        /// Plan id `id`'s file, and the size it is to be.
+        std::string pathFor(int id, int &width, int &height)
         {
             if (id >= worldCount)
             {
                 const unsigned model = skinModel[id - worldCount];
                 const ModelHeader &h = *modelCache.views()[model].header;
-                return TextureCache::readFile(modelCache.fullSkinPath(model).c_str(), h.atlasWidth * 2,
-                                              h.atlasHeight * 2, 0, header, body, room);
+                width = h.atlasWidth * 2;
+                height = h.atlasHeight * 2;
+                return modelCache.fullSkinPath(model);
             }
             const TextureRef &ref = level.view.textures[id];
             char name[40];
             hldata::textureFileName(ref.name, ref.width, ref.height, false, name);
-            const std::string path = global.texDir() + name;
-            return TextureCache::readFile(path.c_str(), ref.width, ref.height, 0, header, body, room);
+            width = ref.width;
+            height = ref.height;
+            return global.texDir() + name;
+        }
+
+        bool fileFor(int id, TextureHeader &header, std::uint8_t *body, std::size_t room)
+        {
+            int width, height;
+            const std::string path = pathFor(id, width, height);
+            return TextureCache::readFile(path.c_str(), width, height, 0, header, body, room);
+        }
+
+        bool inBlock(const void *p)
+        {
+            const auto *at = static_cast<const std::uint8_t *>(p);
+            return ramBlock != nullptr && at >= ramBlock && at < ramBlock + ramBlockBytes;
+        }
+
+        /// Plan id `id`'s file is copy `copy` of it, `bytes` long.
+        void keptAt(int id, std::uint8_t *copy, std::size_t bytes)
+        {
+            ram[id] = copy;
+            ramBytes += bytes;
+            ++ramCount;
+            ++preloaded;
+            preloadedBytes += bytes;
+        }
+
+        /// As a map loads, before anything of it is in video memory: on a
+        /// DSi, and on a DS with an Expansion Pak, every streamed texture of
+        /// the map and every model's finer skin, read whole (header and body
+        /// in one read) to where it is kept -- so that putting them in video
+        /// memory reads nothing off the card, nor does play, and nothing is
+        /// read twice. A DSi's go in one block of the heap, if what is left
+        /// past `keepBack` (what play takes) and the sounds has room for all
+        /// of them; else none, and makeCopies keeps the ones that change
+        /// often, as on a DS. A Pak's come before the sounds', as far as it
+        /// goes. (Not a console sent the game: its textures come over the air.)
+        void preload(int total, std::size_t keepBack)
+        {
+            preloaded = 0;
+            preloadedBytes = 0;
+#ifndef HLDS_CHILD
+            const bool pak = slot2::pakBytes() != 0;
+            if (global.twlChild || (!global.isDSi && !pak))
+                return;
+            int width, height;
+            if (pak)
+            {
+                for (int id = 0; id < total; ++id)
+                {
+                    if (ram[id] != nullptr || !infos[id].streamed)
+                        continue;
+                    const std::string path = pathFor(id, width, height);
+                    std::uint32_t bytes;
+                    if (!TextureCache::readWhole(path.c_str(), width, height, stage, kStageBytes, bytes))
+                        continue;
+                    std::uint8_t *copy = slot2::take(bytes);
+                    if (copy == nullptr)
+                        return; // (full)
+                    slot2::write(copy, stage, bytes);
+                    keptAt(id, copy, bytes);
+                }
+                return;
+            }
+            if (ramBlock != nullptr)
+                return; // (one from before, kept: end(true))
+            // (Each where a word starts, as the pieces of a copy are.)
+            std::size_t need = 0;
+            for (int id = 0; id < total; ++id)
+            {
+                if (ram[id] == nullptr && infos[id].streamed)
+                    need += (TextureCache::storedBytes(pathFor(id, width, height).c_str()) + 3u) & ~std::size_t{3};
+            }
+            const std::size_t headroom = need != 0 ? global.heapHeadroom() : 0;
+            if (need == 0 || headroom < keepBack + kDsiSoundRoom || need > headroom - keepBack - kDsiSoundRoom)
+                return;
+            ramBlock = static_cast<std::uint8_t *>(std::malloc(need));
+            if (ramBlock == nullptr)
+                return;
+            ramBlockBytes = need;
+            std::size_t at = 0;
+            for (int id = 0; id < total; ++id)
+            {
+                if (ram[id] != nullptr || !infos[id].streamed)
+                    continue;
+                const std::string path = pathFor(id, width, height);
+                std::uint32_t bytes;
+                if (!TextureCache::readWhole(path.c_str(), width, height, ramBlock + at,
+                                             static_cast<std::uint32_t>(need - at), bytes))
+                    continue;
+                keptAt(id, ramBlock + at, bytes);
+                at += (bytes + 3u) & ~std::size_t{3};
+            }
+#else
+            (void)total, (void)keepBack;
+#endif
         }
     } // namespace
 
@@ -511,7 +620,7 @@ namespace hlrt
         return true;
     }
 
-    void TextureStream::begin()
+    void TextureStream::begin(std::size_t keepBack)
     {
         // (Slots set by before the map's textures: kept.)
         const std::uint32_t early = earlyBytes;
@@ -547,6 +656,9 @@ namespace hlrt
             skinNear[skinCount] = 0;
             ++skinCount;
         }
+        // All of them in main memory or the Pak first, where there is room:
+        // what goes in video memory below is copied from there.
+        preload(count + skinCount, keepBack);
         // The region: what the streamed textures take, the slots of the
         // weapons' skins, and room for two of the finer skins at once, as far
         // as what video memory has left will go.
@@ -787,7 +899,8 @@ namespace hlrt
             return;
         // With an Expansion Pak: every streamed picture of the map, there and
         // not in main memory -- none is read off the card again, and the heap
-        // goes to the sounds and the models.
+        // goes to the sounds and the models. (Most are there already, from
+        // preload: these are any it had no room for then.)
         if (slot2::pakBytes() != 0)
         {
             const int count = planner.count();
@@ -885,13 +998,17 @@ namespace hlrt
         freeRetired(true);
         for (int i = 0; i < kStreamMaxTextures && !keepRam; ++i)
         {
-            // (The Pak's are let go with the map: slot2::reset.)
-            if (!inPak(ram[i]))
+            // (The Pak's are let go with the map: slot2::reset. The block's
+            // with the block.)
+            if (!inPak(ram[i]) && !inBlock(ram[i]))
                 std::free(ram[i]);
             ram[i] = nullptr;
         }
         if (!keepRam)
         {
+            std::free(ramBlock);
+            ramBlock = nullptr;
+            ramBlockBytes = 0;
             ramCount = 0;
             ramBytes = 0;
         }
@@ -1295,6 +1412,10 @@ namespace hlrt
                      paletteRegion.bytes,
                      static_cast<unsigned long>(w.bytes / 1024), static_cast<unsigned long>(w.blanks),
                      static_cast<unsigned long>(w.pieces), static_cast<unsigned long>(w.late), w.mostLine, w.lastLine);
+        std::fprintf(log, "  copies: %d (%lu KB) of %d; preloaded %d (%lu KB) in %s\n", ramCount,
+                     static_cast<unsigned long>(ramBytes / 1024), streamedTotal + skinCount, preloaded,
+                     static_cast<unsigned long>(preloadedBytes / 1024),
+                     slot2::pakBytes() != 0 ? "the Pak" : (ramBlock != nullptr ? "main memory" : "nothing"));
         NEA_TextureStats t;
         NEA_TextureGetStats(&t);
         NEA_PaletteStats p;
