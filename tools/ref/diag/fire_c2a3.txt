@@ -1,0 +1,7 @@
+# c2a3, as the map runs itself: all its entities kept (the soldiers, the
+# leeches, the train), the player standing at its start for a minute: what is
+# fired, and when, both sides, and what the monsters do.
+# map c2a3
+# start 40 1488 1608 0
+# keep .*
+3600 0 0 0 0      # a minute

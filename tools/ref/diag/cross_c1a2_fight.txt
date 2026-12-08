@@ -1,0 +1,17 @@
+# Across c1a2's way into c1a2d with a zombie on the player's heels: put just
+# west of the doorway, it sees the player, follows, and is in the way's
+# volume when the map changes -- it comes along still fighting (the game's
+# visitors keep their minds), and the player stands and swings at it in
+# c1a2d. With DIAG_RELOAD_AT=<frame> after the crossing, the port goes on as
+# without.
+# map c1a2
+# start 1300 -1458 -540 0
+# keep func_.*|info_node.*
+# add {"classname" "monster_zombie" "origin" "1240 -1530 -576" "angle" "0"}
+# then c1a2d
+60 0 0 0 0            # stand: it wakes
+40 -400 0 0 0         # back off west
+20 0 0 0 0
+16 400 0 300 0        # south-east, into the doorway, into c1a2d
+20 0 0 270 0
+360 0 0 90 0 a        # turned back to it, swinging

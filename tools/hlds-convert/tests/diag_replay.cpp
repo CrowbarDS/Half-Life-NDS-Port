@@ -631,6 +631,20 @@ int main(int argc, char **argv)
         g.actors.think = &thinkQueue;
         std::printf("diag_replay: thinking deferred%s\n", thinkQueue.answersAtOnce ? ", answers taken at once (a DSi)" : "");
     }
+    // DIAG_TIER=ds|dsi: what the console has room for (consoleLimits: how
+    // much lies about and goes on, how long it is kept; consoleActors: a DS
+    // without a Pak leaves its DSi-only actors out), set as the console's
+    // game sets it -- at a map's start and over a state laid back. Unset:
+    // neither (the actors' own limits, every actor there).
+    const char *tierMode = std::getenv("DIAG_TIER");
+    const auto tier = [&] {
+        if (tierMode == nullptr || tierMode[0] == '\0')
+            return;
+        const bool dsi = std::strcmp(tierMode, "dsi") == 0;
+        consoleLimits(g.actors, g.logic, dsi);
+        consoleActors(g.logic, dsi);
+    };
+    tier();
     const auto run = [&](const std::string &text) {
         std::istringstream in(text);
         std::string verb, arg;
@@ -923,6 +937,8 @@ int main(int argc, char **argv)
         std::uint8_t landed = 0;
     };
     std::map<std::string, Kept> kept;
+    // (The map's copy now played: the first, or a level change's.)
+    std::string mapFile = argv[1];
     // What the maps share (HlGlobalEnts.hpp), as the console keeps it; and
     // the names behind the hashes, for the rows (the map's own entities).
     std::vector<GlobalEnt> shared;
@@ -1046,6 +1062,7 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "diag_replay: %s: %s\n", file.string().c_str(), error.c_str());
             return false;
         }
+        mapFile = file.string();
         {
             std::filesystem::path nod(file);
             nod.replace_extension(".nod");
@@ -1059,6 +1076,19 @@ int main(int argc, char **argv)
         g.player.arsenal = &arsenal;
         g.player.cheats = &cheats;
         g.logic.noAutoaim.value = true;
+        // (The worker's questions, before a kept state is laid: it brings
+        // its own back, as the console's Think::attach comes first.)
+        thinkSlots.assign(static_cast<std::size_t>(g.actors.count), ThinkSlot());
+        if (deferred)
+        {
+            thinkQueue = ThinkQueue();
+            thinkQueue.slots = thinkSlots.data();
+            thinkQueue.count = g.actors.count;
+            thinkQueue.deferred = true;
+            thinkQueue.answersAtOnce = std::strcmp(deferredMode, "dsi") == 0;
+            g.actors.think = &thinkQueue;
+        }
+        tier();
         const std::uint32_t coming = nameHash(next.c_str());
         mapNames[coming] = next;
         globalsSettle(g.logic, g.view.entities, g.view.entityCount, shared, coming);
@@ -1073,6 +1103,7 @@ int main(int argc, char **argv)
             const bool minds = laid && aiLayStream(in, g.actors);
             if (laid)
             {
+                tier();
                 runSendAway(g.actors, back->second.sentAway, back->second.landed);
                 globalsSettle(g.logic, g.view.entities, g.view.entityCount, shared, coming);
             }
@@ -1101,6 +1132,58 @@ int main(int argc, char **argv)
         mons.byActor.clear();
         for (GameMonster &m : mons.game)
             m.actor = -1;
+        std::fprintf(out, "level,%d,%d,%.4f,%s\n", frame, frame, t, next.c_str());
+        writeShared(frame, t);
+        std::printf("diag_replay: frame %d: %s -> %s%s\n", frame, from.c_str(), next.c_str(), laid ? " (kept)" : "");
+        return true;
+    };
+    // DIAG_RELOAD_AT=<frame>[,<frame>...]: as each begins, the game saved
+    // and loaded again, as the console does it (Game::layState): the map's
+    // state and its monsters' minds taken, the map begun afresh and the
+    // state laid over it, the worker's questions all dropped. What a save
+    // keeps is all that goes on: the run must be the one without it, to the
+    // byte (it says so on the screen, not in the log).
+    std::vector<int> reloadAt;
+    if (const char *at = std::getenv("DIAG_RELOAD_AT"))
+    {
+        std::istringstream in(at);
+        std::string one;
+        while (std::getline(in, one, ','))
+            reloadAt.push_back(std::atoi(one.c_str()));
+    }
+    auto reload = [&](int frame) -> bool {
+        const std::uint32_t level = g.view.header->crc32;
+        std::vector<std::uint8_t> bytes = takeMapState(g.logic, g.player, level);
+        aiAppendState(bytes, g.actors);
+        g.~Game();
+        new (&g) Game();
+#if HLDS_WITH(OPFOR)
+        // (As a console started afresh: no rope's points but what the save
+        // brings back.)
+        std::memset(opfor::wire::points, 0, sizeof(opfor::wire::points));
+        std::memset(opfor::wire::before, 0, sizeof(opfor::wire::before));
+#endif
+        std::string error;
+        if (!g.bsp.load(mapFile, error))
+        {
+            std::fprintf(stderr, "diag_replay: %s: %s\n", mapFile.c_str(), error.c_str());
+            return false;
+        }
+        {
+            std::filesystem::path nod(mapFile);
+            nod.replace_extension(".nod");
+            std::vector<std::uint8_t> graph;
+            if (std::filesystem::exists(nod) && hlds::readFile(nod, graph, error))
+                hlds::parseNodGraph(graph, g.nodGraph, error);
+        }
+        finish(g, &globals, std::getenv("HLDS_VALVE_DIR"));
+        if (!g.ok)
+            return false;
+        g.player.arsenal = &arsenal;
+        g.player.cheats = &cheats;
+        g.logic.noAutoaim.value = true;
+        // (The worker is there before the state is laid, as the console's
+        // is: what was asked of it is laid back into it.)
         thinkSlots.assign(static_cast<std::size_t>(g.actors.count), ThinkSlot());
         if (deferred)
         {
@@ -1111,9 +1194,23 @@ int main(int argc, char **argv)
             thinkQueue.answersAtOnce = std::strcmp(deferredMode, "dsi") == 0;
             g.actors.think = &thinkQueue;
         }
-        std::fprintf(out, "level,%d,%d,%.4f,%s\n", frame, frame, t, next.c_str());
-        writeShared(frame, t);
-        std::printf("diag_replay: frame %d: %s -> %s%s\n", frame, from.c_str(), next.c_str(), laid ? " (kept)" : "");
+        hldata::detail::StreamIn in = hldata::detail::memoryIn(bytes.data(), bytes.size());
+        if (!layMapStateStream(in, g.logic, g.player, g.view.header->crc32))
+        {
+            std::fprintf(stderr, "diag_replay: frame %d: the saved state does not lay back\n", frame);
+            return false;
+        }
+        const bool minds = aiLayStream(in, g.actors);
+        tier();
+        if (!mapNow.empty())
+            globalsSettle(g.logic, g.view.entities, g.view.entityCount, shared, nameHash(mapNow.c_str()));
+        nameShared();
+        findBoxes();
+        nameLines();
+        nameFired();
+        saidSoFar = 0;
+        std::printf("diag_replay: frame %d: saved and loaded again, %zu bytes%s\n", frame, bytes.size(),
+                    minds ? "" : " (its monsters think afresh)");
         return true;
     };
     // A round: what the gun says as it fires, written once the port's own
@@ -1286,6 +1383,8 @@ int main(int argc, char **argv)
         // The way out taken in the frame before: this frame is the next map's.
         const bool changed = f >= 1 && g.logic.pendingChange >= 0;
         if (changed && !changeLevel(f, t))
+            return 1;
+        if (f >= 1 && !changed && std::find(reloadAt.begin(), reloadAt.end(), f) != reloadAt.end() && !reload(f))
             return 1;
         if (!firstMap.empty() && f >= 1 && !changed && (f == 1 || f % 30 == 0))
             writeShared(f, t);
