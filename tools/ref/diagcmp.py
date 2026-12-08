@@ -22,9 +22,17 @@ import os
 import sys
 
 
+# The frame the real game's log can say: its client sends the frame in a
+# field of the command that goes no higher (cl_dll/diag_input.cpp).
+FRAME_MOST = 4096
+
+
 def load(path):
     cols = {}
     rows = {'_who': 'port'}
+    # (Past FRAME_MOST, a row's frame is told by its command: seq, less what
+    # seq was ahead of the frame the last time the frame was told.)
+    ahead = 0
     with open(path, newline='') as f:
         for line in f:
             line = line.rstrip('\n')
@@ -41,7 +49,15 @@ def load(path):
             kind = fields[0]
             if kind not in cols:
                 continue
+            if len(fields) - 1 < len(cols[kind]):
+                continue  # (cut off: the game left the map as it wrote it)
             row = dict(zip(cols[kind], fields[1:]))
+            if 'frame' in row and 'seq' in row:
+                frame, seq = int(row['frame']), int(row['seq'])
+                if frame < FRAME_MOST:
+                    ahead = seq - frame
+                elif seq - ahead > frame:
+                    row['frame'] = str(seq - ahead)
             rows.setdefault(kind, []).append(row)
     return rows
 
