@@ -802,6 +802,17 @@ int main(int argc, char **argv)
             if (found != byWords.end())
                 lineName[i] = found->second;
         }
+        // (A group's lines by their place after its first, NAME0: two of
+        // them may have the same words, as NA2 and NA5.)
+        for (std::uint32_t i = 0; i < g.view.sentenceCount; ++i)
+        {
+            const std::string &first = lineName[i];
+            const int kin = g.view.sentences[i].kin;
+            if (kin == 0 || first.size() < 2 || first.back() != '0' || i + kin >= g.view.sentenceCount)
+                continue;
+            for (int k = 1; k <= kin; ++k)
+                lineName[i + k] = first.substr(0, first.size() - 1) + std::to_string(k);
+        }
     };
     nameLines();
     std::size_t saidSoFar = 0;

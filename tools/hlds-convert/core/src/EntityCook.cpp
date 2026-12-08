@@ -2406,8 +2406,8 @@ namespace hlds
             return sentenceIds[name];
         };
         // All the lines of a group (NAME0, NAME1...), one after another, the
-        // first saying how many follow it (SentenceRecord::kin): any of them
-        // is said when it is asked for. -1 if the book has none.
+        // first saying how many follow it (SentenceRecord::kin): a door or a
+        // button says them in turn. -1 if the book has none.
         std::map<std::string, int> groupIds;
         // Who has lines of their own when asked to follow and to stop
         // (kOwnLineWords each): Section::Speech's last.

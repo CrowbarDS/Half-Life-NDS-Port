@@ -22,6 +22,7 @@
 #include "HlFrameClock.hpp"
 #include "HlLogic.hpp"
 #include "HlMonsters.hpp"
+#include "HlSaveState.hpp"
 #include "HlTransition.hpp"
 #include "TestBspBuilder.hpp"
 #include "hlds/Cooker.hpp"
@@ -342,7 +343,7 @@ namespace
         check(sound->volume == 32 && sound->pos[0] == line->pos[0], "... and the sound at a quarter, so the line is heard");
 
         heard.count = 0;
-        for (auto &wait : g.logic.lockSaid.waits.value)
+        for (auto &wait : g.logic.lockSaid.waits)
             wait = {};
         hldata::detail::lockedSound(g.logic, alone);
         check(heard.count == 1 && heard.events[0].volume == 127, "a locked door with no line: its sound at full");
@@ -351,7 +352,7 @@ namespace
         // c1a0's "nevergonnaopen") says it is locked -- the game's DoorTouch
         // -- and does not open.
         heard.count = 0;
-        for (auto &wait : g.logic.lockSaid.waits.value)
+        for (auto &wait : g.logic.lockSaid.waits)
             wait = {};
         g.player.touchedMover = static_cast<std::int16_t>(g.logic.records[alone].brush);
         logicTick(g.logic, g.player, 33);
@@ -374,7 +375,7 @@ namespace
 
         // The one with a line: tried again at once, nothing; after 3 s its
         // sound alone, at full (the line waits 6 s); after 6 s both again.
-        for (auto &wait : g.logic.lockSaid.waits.value)
+        for (auto &wait : g.logic.lockSaid.waits)
             wait = {};
         heard.count = 0;
         hldata::detail::lockedSound(g.logic, withLine);
@@ -393,6 +394,48 @@ namespace
         heard.count = 0;
         hldata::detail::lockedSound(g.logic, withLine);
         check(heard.count == 2, "... after 6 s, both again");
+
+        // Its lines, a group of three (SentenceRecord::kin), said in turn
+        // as the game's SENTENCEG_PlaySequentialSz: a new one every 6 s, the
+        // last one twice, then none. Where it is in them is kept with the
+        // map: a save laid back goes on with the next.
+        LevelView withLines = g.view;
+        std::vector<SentenceRecord> lines(10, SentenceRecord{});
+        lines[6].kin = 2;
+        withLines.sentences = lines.data();
+        withLines.sentenceCount = static_cast<std::uint32_t>(lines.size());
+        g.logic.level = &withLines;
+        for (auto &wait : g.logic.lockSaid.waits)
+            wait = {};
+        std::vector<int> said;
+        auto tryIt = [&](int times)
+        {
+            for (int n = 0; n < times; ++n)
+            {
+                heard.count = 0;
+                hldata::detail::lockedSound(g.logic, withLine);
+                for (int i = 0; i < heard.count; ++i)
+                {
+                    if (heard.events[i].flags & kSoundSentence)
+                        said.push_back(heard.events[i].sound);
+                }
+                for (int t = 0; t < 6100; t += 100)
+                    logicTick(g.logic, g.player, 100);
+            }
+        };
+        tryIt(2);
+        const std::vector<std::uint8_t> state = takeMapState(g.logic, g.player, 7);
+        tryIt(1);
+        const std::vector<int> straight = said;
+        said.resize(2);
+        for (auto &wait : g.logic.lockSaid.waits)
+            wait = {};
+        const bool laid = layMapState(state.data(), state.size(), g.logic, g.player, 7);
+        tryIt(4);
+        check(straight == std::vector<int>{6, 7, 8},
+              "a door's lines in turn, as the game's: each tried 6 s apart, the first, the second, the third");
+        check(laid && said == std::vector<int>{6, 7, 8, 8}, "... and, a save laid back, on with the next: the last twice, then none");
+        g.logic.level = &g.view;
     }
 
     // A door held shut by its master says so only to the player who walks

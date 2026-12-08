@@ -49,6 +49,7 @@ namespace hldata
     HL_FIELDS(LogicEvent, 6);
     HL_FIELDS(LogicWorld, 81);
     HL_FIELDS(LogicWorld::LockSaid, 2);
+    HL_FIELDS(LogicWorld::LockWait, 6);
     HL_FIELDS(Hull, 4);
     HL_FIELDS(MoverHull, 11);
     HL_FIELDS(LadderVolume, 3);
@@ -325,12 +326,20 @@ namespace hldata
             skips.add(&actors.wanted, sizeof(actors.wanted));
         }
 
-        /// All of a map's state, through `a`. `older`: as it was written
-        /// before the fields skipNewer leaves out.
+        /// How old the layout of a map's state is: as this build writes it;
+        /// as before the doors' and buttons' places in their lines were kept
+        /// (8 Dec 2026, save version 12: LogicWorld::LockSaid's waits, which
+        /// keep what they began with); as save version 6 had it, before the
+        /// fields skipNewer leaves out too.
+        inline constexpr int kStateNow = 0, kStateBeforePlaces = 1, kStateV6 = 2, kStateAges = 3;
+
+        /// All of a map's state, through `a`, laid out as of `age`.
         template <class A>
-        void mapState(A &a, LogicWorld &w, PlayerState &player, bool older = false)
+        void mapState(A &a, LogicWorld &w, PlayerState &player, int age = kStateNow)
         {
-            if (older)
+            if (age >= kStateBeforePlaces)
+                a.skips.add(&w.lockSaid.waits, sizeof(w.lockSaid.waits));
+            if (age >= kStateV6)
                 skipNewer(a.skips, w);
             stateField(a, w);
             stateArray(a, w.states, w.recordCount);
@@ -342,7 +351,7 @@ namespace hldata
             if (w.actors != nullptr)
             {
                 ActorWorld &actors = *w.actors;
-                if (older)
+                if (age >= kStateV6)
                     skipNewer(a.skips, actors);
                 stateField(a, actors);
                 stateArray(a, actors.states, actors.count);
@@ -365,10 +374,10 @@ namespace hldata
         inline void afterMapLay(LogicWorld &w); // (below)
 
         inline StateHeading stateHeading(LogicWorld &w, PlayerState &player, std::uint32_t level,
-                                         bool older = false)
+                                         int age = kStateNow)
         {
             StateMeasure measure;
-            mapState(measure, w, player, older);
+            mapState(measure, w, player, age);
             StateHeading h{};
             std::memcpy(h.magic, kStateMagic, sizeof(h.magic));
             h.print = measure.print;
@@ -416,32 +425,33 @@ namespace hldata
             FewerActors &operator=(const FewerActors &) = delete;
         };
 
-        /// Of a format mapStateFormatOf gives: whether without the fields
-        /// skipNewer leaves out, and how many places fewer.
-        inline bool formatOlder(int format) { return ((format - 1) & 1) != 0; }
-        inline int formatFewer(const LogicWorld &w, int format) { return format > 2 ? spareFewer(w) : 0; }
+        /// Of a format mapStateFormatOf gives: how old its layout is, and
+        /// how many places fewer.
+        inline int formatAge(int format) { return (format - 1) % kStateAges; }
+        inline int formatFewer(const LogicWorld &w, int format) { return format > kStateAges ? spareFewer(w) : 0; }
     } // namespace detail
 
     /// The state of the map `w` is of, as it is now. `level`: the cooked
     /// map's own checksum (LevelHeader::crc32).
-    /// `older`: written as save version 6 had it, without the fields added
-    /// since (for the tests of reading one).
+    /// `age`: laid out as an older build wrote it (detail::kStateV6 and
+    /// the like), without the fields added since (for the tests of reading
+    /// one).
     inline std::vector<std::uint8_t> takeMapState(LogicWorld &w, PlayerState &player, std::uint32_t level,
-                                                  bool older = false)
+                                                  int age = detail::kStateNow)
     {
-        const detail::StateHeading heading = detail::stateHeading(w, player, level, older);
+        const detail::StateHeading heading = detail::stateHeading(w, player, level, age);
         std::vector<std::uint8_t> bytes(sizeof(heading) + heading.bytes);
         std::memcpy(bytes.data(), &heading, sizeof(heading));
         detail::StreamOut out = detail::memoryOut(bytes.data() + sizeof(heading), heading.bytes);
-        detail::mapState(out, w, player, older);
+        detail::mapState(out, w, player, age);
         return bytes;
     }
 
     /// Which way a state with heading `have` can be laid over the map `w`
-    /// is of, of this cooked map: 1 as this build writes it, 2 as save
-    /// version 6 did (without the fields added since); 3 and 4 as those,
-    /// with the fewer spare places of before version 12 (detail::spareFewer);
-    /// 0 not at all.
+    /// is of, of this cooked map: 1 as this build writes it, 2 as before the
+    /// doors' places were kept, 3 as save version 6 did (detail::kState*);
+    /// 4 to 6 as those, with the fewer spare places of before version 12
+    /// (detail::spareFewer); 0 not at all.
     inline int mapStateFormatOf(const detail::StateHeading &have, LogicWorld &w, PlayerState &player,
                                 std::uint32_t level)
     {
@@ -449,11 +459,11 @@ namespace hldata
         for (int less = 0; less < 2 && (less == 0 || fewer != 0); ++less)
         {
             const detail::FewerActors scope(w, less != 0 ? fewer : 0);
-            for (int older = 0; older < 2; ++older)
+            for (int age = 0; age < detail::kStateAges; ++age)
             {
-                const detail::StateHeading want = detail::stateHeading(w, player, level, older != 0);
+                const detail::StateHeading want = detail::stateHeading(w, player, level, age);
                 if (std::memcmp(&have, &want, sizeof(have)) == 0)
-                    return 1 + older + 2 * less;
+                    return 1 + age + detail::kStateAges * less;
             }
         }
         return 0;
@@ -504,7 +514,7 @@ namespace hldata
         detail::StreamIn in = detail::memoryIn(bytes + sizeof(detail::StateHeading), size - sizeof(detail::StateHeading));
         {
             const detail::FewerActors scope(w, detail::formatFewer(w, format));
-            detail::mapState(in, w, player, detail::formatOlder(format));
+            detail::mapState(in, w, player, detail::formatAge(format));
         }
         detail::afterMapLay(w);
         return true;
@@ -537,7 +547,7 @@ namespace hldata
             return false;
         {
             const detail::FewerActors scope(w, detail::formatFewer(w, format));
-            detail::mapState(in, w, player, detail::formatOlder(format));
+            detail::mapState(in, w, player, detail::formatAge(format));
         }
         if (!in.ok)
             return false;

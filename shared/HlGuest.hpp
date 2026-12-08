@@ -195,7 +195,10 @@ namespace hldata
     // since; not re-cooked).
     // Raised 2,560 bytes, with the child 2,384 over after a save keeps what
     // the monsters have asked of the think worker (8 Dec 2026): as above.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 38 * 1024;
+    // Raised 2,048 bytes, with the child 1,568 over after a door or a button
+    // says its lines in the game's order, kept in a save (8 Dec 2026): as
+    // above.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's

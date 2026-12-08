@@ -247,7 +247,7 @@ namespace
         // A state as save version 6 wrote it, without the fields added since
         // for games between consoles: laid over a map begun afresh, with
         // those left as they began.
-        std::vector<std::uint8_t> older = takeMapState(a->logic, a->player, level, true);
+        std::vector<std::uint8_t> older = takeMapState(a->logic, a->player, level, hldata::detail::kStateV6);
         std::vector<std::uint8_t> current = takeMapState(a->logic, a->player, level);
         check(older.size() < current.size() && older != current, "a state of save version 6 is shorter");
         fresh->logic.sharing = true;
@@ -257,11 +257,25 @@ namespace
               "a state of save version 6 is laid over the map");
         check(fresh->logic.sharing && fresh->logic.struckCount == 3 && fresh->logic.struck[0] == 7,
               "... and the fields added since keep what they had");
-        check(takeMapState(fresh->logic, fresh->player, level, true) == older,
+        check(takeMapState(fresh->logic, fresh->player, level, hldata::detail::kStateV6) == older,
               "... and the rest is what it said");
         older[5] ^= 0x40;
         check(!layMapState(older.data(), older.size(), fresh->logic, fresh->player, level),
               "... but not one with a layout of neither");
+
+        // A state written before the doors' and buttons' places in their
+        // lines were kept: laid over the map, with those left as they began.
+        a->logic.lockSaid.waits[0].record = 4;
+        a->logic.lockSaid.waits[0].lockedNext = 2;
+        const std::vector<std::uint8_t> placeless = takeMapState(a->logic, a->player, level, hldata::detail::kStateBeforePlaces);
+        check(placeless.size() < takeMapState(a->logic, a->player, level).size() && placeless.size() > older.size(),
+              "a state from before the doors' places is shorter, and longer than version 6's");
+        fresh->logic.lockSaid.waits[0] = {};
+        check(layMapState(placeless.data(), placeless.size(), fresh->logic, fresh->player, level) &&
+                  fresh->logic.lockSaid.waits[0].record == 0 &&
+                  takeMapState(fresh->logic, fresh->player, level, hldata::detail::kStateBeforePlaces) == placeless,
+              "... is laid over the map, the doors' places as they began, the rest as it said");
+        a->logic.lockSaid.waits[0] = {};
     }
 
     void refusals(const char *dir)

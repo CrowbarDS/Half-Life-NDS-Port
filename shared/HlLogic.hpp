@@ -300,27 +300,32 @@ namespace hldata
         /// their names (the level's ModelSounds, sorted); may be null.
         const ModelSound *modelSounds = nullptr;
         int modelSoundCount = 0;
-        /// The waits of the doors and buttons that last said they are
-        /// locked (or now work): until each may play its sound again, and
-        /// its line -- the game's own for each (PlayLockSounds: a door's
-        /// sound 3 s, a button's 0.5 s, a line 6 s). The last few; `record`
-        /// the record index + 1, 0 for none.
+        /// What the doors and buttons that last said they are locked (or now
+        /// work) have said: until each may play its sound again, and its line
+        /// -- the game's own waits for each (PlayLockSounds: a door's sound
+        /// 3 s, a button's 0.5 s, a line 6 s) -- and how far through its
+        /// group of lines each kind is (SENTENCEG_PlaySequentialSz: in turn,
+        /// the last one twice, then no more). The last few; `record` the
+        /// record index + 1, 0 for none. Saved, unlike the game's: a save
+        /// loaded, or the map come back to, goes on with the next line.
         struct LockWait
         {
             std::uint16_t record = 0;
+            std::uint8_t lockedNext = 0;   ///< the game's iLockedSentence
+            std::uint8_t unlockedNext = 0; ///< ... iUnlockedSentence
+            std::uint8_t saidAll = 0;      ///< bEOFLocked (1), bEOFUnlocked (2)
             std::int32_t soundMs = 0;
             std::int32_t lineMs = 0;
         };
-        static constexpr int kLockWaits = 4;
+        /// (No map has more than two doors or buttons with lines: one with
+        /// a place in its lines is let go only if all the others have one.)
+        static constexpr int kLockWaits = 8;
         struct LockSaid
         {
             /// (Where the one wait of all of them was, written still -- 0 --
-            /// so that a save keeps the layout it had, and those made before
-            /// load. The Download Play child, which saves nothing and has no
-            /// room for the waits' code, keeps that one wait here: 2 s.)
+            /// so that a save keeps the layout it had.)
             std::int32_t unused = 0;
-            /// Not saved: a save loaded lets them all speak at once.
-            Unsaved<std::array<LockWait, kLockWaits>> waits;
+            LockWait waits[kLockWaits];
         };
         LockSaid lockSaid;
         /// The doors and buttons that have refused the player and not yet
@@ -1625,55 +1630,46 @@ namespace hldata
             }
         }
 
-        /// A door's or a button's locked (or unlocked) sound and line, from
-        /// the middle of it, as the game's PlayLockSounds: each only once its
-        /// own wait is over (a door's sound every 3 s at most, a button's
-        /// every half second, a line every 6 s); the line at 0.85 of full,
-        /// and the sound at a quarter when the line comes with it this time
-        /// (so the line is heard), full when alone.
-#ifdef HLDS_CHILD
-        inline void lockSay(LogicWorld &w, int index, std::uint16_t sound, std::uint16_t line)
+        /// A door's or a button's locked (or unlocked: `unlocked`) sound and
+        /// line, from the middle of it, as the game's PlayLockSounds: each
+        /// only once its own wait is over (a door's sound every 3 s at most,
+        /// a button's every half second, a line every 6 s); the line at 0.85
+        /// of full, and the sound at a quarter when the line comes with it
+        /// this time (so the line is heard), full when alone. The lines of
+        /// its group in turn, the last one twice, then none; one of the
+        /// other kind starts this kind over (its "said all" stays).
+        inline void lockSay(LogicWorld &w, int index, std::uint16_t sound, std::uint16_t line, bool unlocked)
         {
-            if (w.lockSaid.unused > 0)
-                return;
-            w.lockSaid.unused = 2000;
-            const LogicRecord &record = w.records[index];
-            fx at[3] = {record.move[0], record.move[1], record.move[2]};
-            if (record.brush != kNoBrush)
+            // (Its own, or the one to let go: a free one, else whichever
+            // keeps no place in its lines, else whichever ends first.)
+            LogicWorld::LockWait *wait = nullptr, *spare = nullptr;
+            auto keep = [](const LogicWorld::LockWait &one) -> std::int64_t
             {
-                const MoverHull &hull = w.movers[record.brush];
-                for (int a = 0; a < 3; ++a)
-                    at[a] = (hull.mins[a] + hull.maxs[a]) / 2;
-            }
-            const bool both = sound != kNoSound && line != kNoSound;
-            w.heard->add(sound, at, both ? 32 : 127, kRadiusLarge);
-            if (line != kNoSound)
-                w.heard->add(line, at, 108, kRadiusLarge, kSoundSentence);
-        }
-#else
-        inline void lockSay(LogicWorld &w, int index, std::uint16_t sound, std::uint16_t line)
-        {
-            // (Its waits: its own, or those of whichever ends first, taken.)
-            LogicWorld::LockWait *wait = &w.lockSaid.waits.value[0];
-            for (LogicWorld::LockWait &one : w.lockSaid.waits.value)
+                if (one.record == 0)
+                    return -1;
+                const std::int32_t left = one.soundMs > one.lineMs ? one.soundMs : one.lineMs;
+                const bool placed = (one.lockedNext | one.unlockedNext | one.saidAll) != 0;
+                return (placed ? std::int64_t(1) << 32 : 0) + left;
+            };
+            for (LogicWorld::LockWait &one : w.lockSaid.waits)
             {
                 if (one.record == index + 1)
                 {
                     wait = &one;
                     break;
                 }
-                const std::int32_t left = one.soundMs > one.lineMs ? one.soundMs : one.lineMs;
-                const std::int32_t best = wait->soundMs > wait->lineMs ? wait->soundMs : wait->lineMs;
-                if (wait->record != index + 1 && left < best)
-                    wait = &one;
+                if (spare == nullptr || keep(one) < keep(*spare))
+                    spare = &one;
             }
-            if (wait->record != index + 1)
+            if (wait == nullptr)
             {
+                wait = spare;
+                *wait = LogicWorld::LockWait();
                 wait->record = static_cast<std::uint16_t>(index + 1);
-                wait->soundMs = wait->lineMs = 0;
             }
+            const std::uint8_t all = unlocked ? 2 : 1;
             const bool playSound = sound != kNoSound && wait->soundMs <= 0;
-            const bool playLine = line != kNoSound && wait->lineMs <= 0;
+            const bool playLine = line != kNoSound && !(wait->saidAll & all) && wait->lineMs <= 0;
             if (!playSound && !playLine)
                 return;
             const LogicRecord &record = w.records[index];
@@ -1691,12 +1687,20 @@ namespace hldata
             }
             if (playLine)
             {
-                w.heard->add(line, at, 108, kRadiusLarge, kSoundSentence);
+                // (The group's lines follow its first: SentenceRecord::kin.)
+                const int count = 1 + (w.level != nullptr && line < w.level->sentenceCount
+                                           ? w.level->sentences[line].kin
+                                           : 0);
+                std::uint8_t &next = unlocked ? wait->unlockedNext : wait->lockedNext;
+                const int pick = next < count ? next : count - 1;
+                if (pick + 1 == next)
+                    wait->saidAll |= all;
+                next = static_cast<std::uint8_t>(pick + 1);
+                (unlocked ? wait->lockedNext : wait->unlockedNext) = 0;
+                w.heard->add(static_cast<std::uint16_t>(line + pick), at, 108, kRadiusLarge, kSoundSentence);
                 wait->lineMs = 6000;
             }
         }
-
-#endif
 
         /// What a door or a button that will not work for the player says
         /// for itself: its locked sound and its line, each as often as its
@@ -1708,7 +1712,7 @@ namespace hldata
             const LogicSound &sound = w.sounds[index];
             if (sound.locked == kNoSound && sound.lockedLine == kNoSound)
                 return;
-            lockSay(w, index, sound.locked, sound.lockedLine);
+            lockSay(w, index, sound.locked, sound.lockedLine, false);
         }
 
         /// It has refused the player: remembered, so that the day it works
@@ -1739,7 +1743,7 @@ namespace hldata
             if (!had || w.heard == nullptr || w.sounds == nullptr)
                 return;
             const LogicSound &sound = w.sounds[index];
-            lockSay(w, index, sound.unlocked, sound.unlockedLine);
+            lockSay(w, index, sound.unlocked, sound.unlockedLine, true);
         }
 
         inline void moverStart(LogicWorld &w, int index, MoveState direction)
@@ -6791,15 +6795,11 @@ namespace hldata
         {
             // (Timed as one part in a build that measures it: HlProfileParts.hpp.)
             HL_LOGIC_PART(Fires);
-#ifdef HLDS_CHILD
-            w.lockSaid.unused = w.lockSaid.unused > ms ? w.lockSaid.unused - ms : 0;
-#else
-            for (LogicWorld::LockWait &wait : w.lockSaid.waits.value)
+            for (LogicWorld::LockWait &wait : w.lockSaid.waits)
             {
                 wait.soundMs = wait.soundMs > ms ? wait.soundMs - ms : 0;
                 wait.lineMs = wait.lineMs > ms ? wait.lineMs - ms : 0;
             }
-#endif
             // What the push fields push them by is said again each frame; and
             // how hard they are pulled is what the switches say (a map come into,
             // a save loaded).

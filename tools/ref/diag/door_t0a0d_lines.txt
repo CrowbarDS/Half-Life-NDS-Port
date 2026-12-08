@@ -1,0 +1,11 @@
+# t0a0d: one half of the lobby's way out ("lobbyout", a named func_door with
+# the locked line group NA, 19 lines, and locked sound 10), walked into and
+# leaned on for two and a half minutes: the game says the group's lines in
+# turn, one every 6 s at most, the last one twice, then no more; its sound
+# every 3 s at most. DIAG_RELOAD_AT=<frame> in the middle: the port goes on
+# with the next line.
+# map t0a0d
+# start -400 -1144 40 180
+# keep func_.*
+60 0 0 180 0      # a second
+9000 400 0 180 0  # into it, and held there

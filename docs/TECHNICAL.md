@@ -464,7 +464,9 @@ Milestone 11, "levels of detail".
   (from the game's sentences.txt), read off the card as they are spoken --
   three lines at once, each speaker with one voice as each of the game's
   entities has its own voice channel, so a panel's "access denied" said
-  beside someone talking leaves them to finish; a line of nobody's (a
+  beside someone talking leaves them to finish (a panel says its group's
+  lines in turn, the last one twice, then no more, as the game's do, and a
+  save keeps its place); a line of nobody's (a
   panel's, a speaker's) is the one not heard if all three are people's,
   and a word short of memory first lets go a weapon sound read on demand
   (`hldata::speechSlotFor`, `shared/HlMixer.hpp`); and

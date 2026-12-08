@@ -2127,8 +2127,8 @@ namespace hldata
         std::uint8_t wordCount;
         std::uint8_t volume; ///< 0..127
         /// How many lines of its group come straight after it, of which it
-        /// is the first: asked for, any of them is said, at random
-        /// (sentenceOfGroup) -- a panel's "access denied" and its like. 0:
+        /// is the first: a panel's "access denied" and its like, said in
+        /// turn (HlLogic.hpp's lockSay). 0:
         /// it is said itself (every line of a map cooked before it, where
         /// this was an unused pitch).
         std::uint8_t kin;
