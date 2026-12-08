@@ -1818,6 +1818,10 @@ game if a frame runs without the mutex. A map's leaving lets the worker
 finish its question first, without pauses, before what the question reads
 goes. The worker sleeps on a semaphore that each question asked counts up
 (`ThinkQueue::posted`), rather than waking every frame to find nothing.
+A save keeps each monster's question not yet taken up -- asked, or answered
+and waiting (one being worked out is asked again) -- and where the worker
+looks next, so that a game loaded goes on as it would have; the worker is
+woken if one waits (`shared/HlAiSave.hpp`).
 What it calls may divide as it likes (the game's divide uses no unit) and
 take roots only through `source/HwMath.s`, which holds the interrupts off
 while it does: a switch of threads does not save the square-root unit

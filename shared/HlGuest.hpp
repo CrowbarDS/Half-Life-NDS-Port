@@ -193,7 +193,9 @@ namespace hldata
     // and takes its damage, as the game's (8 Dec 2026): no map drops by the
     // cook's last figures (t0a0b1 had 74 KB to spare, before the raises
     // since; not re-cooked).
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 35 * 1024 + 512;
+    // Raised 2,560 bytes, with the child 2,384 over after a save keeps what
+    // the monsters have asked of the think worker (8 Dec 2026): as above.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 38 * 1024;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's

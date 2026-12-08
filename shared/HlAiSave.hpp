@@ -21,7 +21,8 @@ namespace hldata
     HL_FIELDS(SoundEnt, 8);
     HL_FIELDS(AiTalk, 10);
     HL_FIELDS(AiMoveRound, 6);
-    HL_FIELDS(AiMonster, 74);
+    HL_FIELDS(AiMonster, 75);
+    HL_FIELDS(ThinkSlot, 15);
 
     namespace detail
     {
@@ -209,6 +210,23 @@ namespace hldata
             stateField(a, ai.sounds);
             for (int i = 0; held && ai.held != nullptr && i < ai.actorCount; ++i)
                 stateField(a, ai.held[i]);
+            // (Where the worker looks for its next question, and how many it
+            // has taken up towards its turn about: kept with the questions.)
+            {
+                ThinkQueue *const q = actors.think;
+                const bool queued = q != nullptr && q->deferred && q->slots != nullptr;
+                std::int32_t next = queued ? q->next : 0, picks = queued ? q->picks : 0;
+                stateField(a, next);
+                stateField(a, picks);
+                if constexpr (A::kReads)
+                {
+                    if (queued)
+                    {
+                        q->next = next >= 0 && next <= q->count ? next : 0;
+                        q->picks = picks;
+                    }
+                }
+            }
             for (int n = 0; n < count; ++n)
             {
                 // (Written: each in use, by its actor, in order. Read: into
@@ -232,8 +250,22 @@ namespace hldata
                     actor = m->actor;
                     m->scheduleId = aiScheduleId(m->schedule);
                 }
+                // (And what it has asked of the worker and not yet taken up,
+                // if the worker is there: a load goes on as the game would
+                // have. One being worked out is asked again.)
+                ThinkSlot slot;
+                ThinkQueue *const q = actors.think;
+                const bool queued = q != nullptr && q->deferred && q->slots != nullptr;
+                if constexpr (A::kGathers)
+                {
+                    if (queued && actor >= 0 && actor < q->count)
+                        slot = q->slots[actor];
+                    if (slot.state == kThinkWorking)
+                        slot.state = kThinkAsked;
+                }
                 stateField(a, actor);
                 stateField(a, *m);
+                stateField(a, slot);
                 if constexpr (A::kReads)
                 {
                     if (actor >= 0)
@@ -243,6 +275,11 @@ namespace hldata
                             *place = scratch;
                             place->schedule = aiScheduleById(scratch.scheduleId);
                             place->actor = actor;
+                        }
+                        if (queued && actor < q->count)
+                        {
+                            slot.askedFrame = q->frame;
+                            q->slots[actor] = slot;
                         }
                     }
                 }
@@ -285,6 +322,23 @@ namespace hldata
             const AiStateHeading less = aiStateHeading(ai, actors, have.monsters, held);
             ai.actorCount += fewer;
             return have.print == less.print && have.bytes == less.bytes ? fewer : -1;
+        }
+
+        /// The worker woken if a question laid back waits for it (it sleeps
+        /// until one is asked).
+        inline void aiWakeWorker(const ActorWorld &actors)
+        {
+            const ThinkQueue *q = actors.think;
+            if (q == nullptr || !q->deferred || q->slots == nullptr || q->posted == nullptr)
+                return;
+            for (int i = 0; i < q->count; ++i)
+            {
+                if (q->slots[i].state == kThinkAsked)
+                {
+                    q->posted();
+                    return;
+                }
+            }
         }
 
         /// The block read through `in`, `fewer` as aiFewerOf says.
@@ -345,6 +399,7 @@ namespace hldata
         aiRestart(actors);
         detail::StreamIn in = detail::memoryIn(bytes + sizeof(have), length - sizeof(have));
         detail::aiLayAs(in, actors, have, held, fewer);
+        detail::aiWakeWorker(actors);
         return true;
     }
 
@@ -388,9 +443,13 @@ namespace hldata
         detail::aiLayAs(in, actors, have, held, fewer);
         if (!in.ok)
         {
+            // (Thinking afresh: nothing asked of the worker either.)
             aiRestart(actors);
+            for (int i = 0; actors.think != nullptr && actors.think->slots != nullptr && i < actors.think->count; ++i)
+                actors.think->slots[i] = ThinkSlot();
             return false;
         }
+        detail::aiWakeWorker(actors);
         return true;
     }
 } // namespace hldata
