@@ -19,7 +19,7 @@
 # versions.env. Only those two files and fetch.sh go into the image, so it
 # holds the tools and nothing of the game or of this repository.
 
-ARG BLOCKSDS_IMAGE=skylyrac/blocksds:slim-v2.0.1@sha256:953f7df6790532bd4fd17eb9b6863ef9edff2e6beed254f6528163f586f2655f
+ARG BLOCKSDS_IMAGE=skylyrac/blocksds:slim-v2.0.2@sha256:4beb24adee65fcf352df5c9740ddab752b675fca36868508f325645e6509adb2
 ARG WITH_TEAK=0
 ARG WITH_QT=0
 
