@@ -18,6 +18,7 @@
 #include <memory>
 #include <string>
 
+#include "HlSaveState.hpp"
 #include "TestBspBuilder.hpp"
 #include "TestGame.hpp"
 #include "hlds/SpriteCook.hpp"
@@ -1593,6 +1594,35 @@ namespace
                     gameMost, ours);
         check(ours > gameMost * 0.7 && ours < gameMost * 1.3, "a push swings the rope about as far as the game's");
         check(creaks >= 1 && creaks <= 3, "it creaks as it swings, one creak at a time");
+
+        // Saved as it swings, the player on it, and laid back over a console
+        // started afresh (no wire's points, nobody's keys): it swings on, and
+        // they with it, as it would have.
+        {
+            const auto hooked = expansionHooks.wireArrays;
+            expansionHooks.wireArrays = &opfor::wire::arraysHook;
+            const std::vector<std::uint8_t> saved = takeMapState(w, player, 9);
+            auto swing = [&]
+            {
+                std::vector<fx> track;
+                for (int t = 0; t < 45; ++t)
+                {
+                    frame(t < 15 ? 1 : 0, ahead, false);
+                    track.insert(track.end(), {p[17][0], p[17][2], player.origin[0], player.origin[2], s.base[0]});
+                }
+                return track;
+            };
+            const std::vector<fx> straight = swing();
+            std::memset(opfor::wire::points, 0, sizeof(opfor::wire::points));
+            std::memset(opfor::wire::before, 0, sizeof(opfor::wire::before));
+            s = LogicState{};
+            player = PlayerState{};
+            const bool laid = layMapState(saved.data(), saved.size(), w, player, 9);
+            const std::vector<fx> again = swing();
+            check(laid && player.rope.value.hanging && again == straight,
+                  "saved as it swings, the player on it, and loaded afresh: it swings on, and they with it");
+            expansionHooks.wireArrays = hooked;
+        }
 
         // Jumped off as it swings: its way, up and forward.
         for (int t = 0; t < 8; ++t)

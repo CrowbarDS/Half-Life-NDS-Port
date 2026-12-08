@@ -232,6 +232,10 @@ namespace hldata
         /// segments + 1 of them, three each, top first; null if it has not
         /// been hung yet (it hangs straight down).
         const fx *(*wirePoints)(const LogicWorld &, int index) = nullptr;
+        /// All its wires' points, and where each was a step before: `count`
+        /// of each, the map's wires one after another. Kept in a save, so
+        /// that a rope loaded swings on as it did.
+        void (*wireArrays)(const LogicWorld &, fx (*&points)[3], fx (*&before)[3], int &count) = nullptr;
 #endif
     };
     inline ExpansionHooks expansionHooks;

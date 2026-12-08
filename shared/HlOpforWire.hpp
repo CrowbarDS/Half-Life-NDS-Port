@@ -22,7 +22,8 @@
 // unless it is one nobody may: they hang where they hold it, climb it
 // looking up or down, push it looking ahead, and jump off it (the game's
 // CBasePlayer::PreThink and CRopeSegment::Touch). The rope keeps who holds
-// it, and where, with its state: a game saved on a rope is loaded on it.
+// it, and where, with its state, and a save keeps every point of it where it
+// swings (arraysHook): a game saved on a rope is loaded on it, swinging.
 //
 // (Included where HlEffects.hpp, HlLogic.hpp and HlMovers.hpp already are.)
 
@@ -116,6 +117,21 @@ namespace hldata::opfor::wire
     {
         fx(*p)[3] = hungPoints(w, index);
         return p != nullptr ? p[0] : nullptr;
+    }
+
+    /// Every point of the map's wires, as hang lays them out, and where each
+    /// was a step before: for a save.
+    inline void arraysHook(const LogicWorld &w, fx (*&p)[3], fx (*&b)[3], int &count)
+    {
+        count = 0;
+        for (int i = 0; i < w.recordCount; ++i)
+        {
+            if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::Wire))
+                count += segmentsOf(w.records[i]) + 1;
+        }
+        count = count < kPointsMost ? count : kPointsMost;
+        p = points;
+        b = before;
     }
 
     /// Hang it straight down, as the game does: its points after those of

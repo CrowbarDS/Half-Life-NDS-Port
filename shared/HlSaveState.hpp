@@ -66,7 +66,8 @@ namespace hldata
 #endif
     HL_FIELDS(Inventory, 12);
 #if HLDS_WITH(OPFOR)
-    HL_FIELDS(PlayerState, 45); // (the grapple's hold, the rope's keys: Unsaved)
+    HL_FIELDS(RopeKeys, 7);
+    HL_FIELDS(PlayerState, 45); // (the grapple's hold, the rope's keys: Unsaved; the keys kept apart, mapState)
 #else
     HL_FIELDS(PlayerState, 43);
 #endif
@@ -358,6 +359,21 @@ namespace hldata
                 stateArray(a, actors.linkShut, actors.linkCount);
             }
             stateField(a, player);
+#if HLDS_WITH(OPFOR)
+            // (Where its ropes swing, and how the player on one holds it:
+            // Opposing Force's family's, HlOpforWire.hpp. Not in a state
+            // laid out before: its ropes hang afresh.)
+            if (expansionHooks.wireArrays != nullptr && age == kStateNow)
+            {
+                fx(*points)[3] = nullptr;
+                fx(*before)[3] = nullptr;
+                int count = 0;
+                expansionHooks.wireArrays(w, points, before, count);
+                stateArray(a, points, count);
+                stateArray(a, before, count);
+                stateField(a, player.rope.value);
+            }
+#endif
         }
 
         inline constexpr char kStateMagic[4] = {'H', 'L', 'M', 'S'};

@@ -487,12 +487,14 @@ namespace hldata::opfor
             expansionHooks.logicUse = &detail::logicUseHook;
             expansionHooks.logicTick = &detail::logicTickHook;
             expansionHooks.wirePoints = &wire::pointsHook;
+            expansionHooks.wireArrays = &wire::arraysHook;
         }
         else if (!on && expansionHooks.logicUse == &detail::logicUseHook)
         {
             expansionHooks.logicUse = detail::before.logicUse;
             expansionHooks.logicTick = detail::before.logicTick;
             expansionHooks.wirePoints = detail::before.wirePoints;
+            expansionHooks.wireArrays = detail::before.wireArrays;
         }
     }
 } // namespace hldata::opfor
