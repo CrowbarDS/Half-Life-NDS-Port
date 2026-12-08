@@ -3253,7 +3253,8 @@ the installer's programs also put `LC_NUMERIC` back to "C" after Qt
 starts. Floating-point `std::from_chars` would do it too, but Apple's
 library has none for the macOS versions the converter is built for.
 `test_locale` cooks c1a0 and of1a2 under C and under fr_FR and wants the
-same bytes.
+same bytes. `kCookRecipe` (`Converter.hpp`) is in each map's stamp: raising
+it makes the installer cook every map again.
 
 A run in progress is noted in the cache (`install.ini`: the games, their
 maps, the card, the console, the options), and the note goes once the run

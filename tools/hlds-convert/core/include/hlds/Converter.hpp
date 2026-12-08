@@ -29,6 +29,11 @@ namespace hlds
 {
     /// `git describe` when it was built (cmake/Version.cmake).
     extern const char kConverterVersion[];
+    /// How maps are cooked, by number: the installer cooks every map again
+    /// when it changes, whatever the version says. 2: numbers read and
+    /// written with a '.' whatever the system's locale (NumberText.hpp);
+    /// before, a French or German system's installer cooked ".2" as 0.
+    inline constexpr int kCookRecipe = 2;
     /// The map a new game of Half-Life starts in (another game's: HlGame.hpp).
     inline constexpr const char *kDefaultStartMap = "c0a0";
 

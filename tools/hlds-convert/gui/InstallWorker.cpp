@@ -39,13 +39,14 @@ namespace
     /// What says a map's conversion is still good: this program (its
     /// version, and the file itself), that file, the language it was made
     /// in, and whether it was cut for a DS with an Expansion Pak too. A new
-    /// version cooks every map again, whatever its file says.
+    /// version or recipe cooks every map again, whatever its file says.
     QString stampOf(const QString &bsp, bool textures, const QString &language, bool pakTier)
     {
         const QFileInfo program(QCoreApplication::applicationFilePath());
         const QFileInfo map(bsp);
-        return QStringLiteral("%1 %2 %3 %4 %5 %6 %7%8")
+        return QStringLiteral("%1 r%2 %3 %4 %5 %6 %7 %8%9")
             .arg(QString::fromLatin1(hlds::kConverterVersion))
+            .arg(hlds::kCookRecipe)
             .arg(program.size())
             .arg(program.lastModified().toSecsSinceEpoch())
             .arg(map.size())
