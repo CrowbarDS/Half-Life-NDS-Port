@@ -67,7 +67,7 @@ namespace hlds
         bool isAccountedFor(const std::string &cls)
         {
             static const char *const kClasses[] = {
-                "worldspawn", "info_player_start", "info_player_deathmatch", "light", "light_spot", "light_environment",
+                "worldspawn", "info_player_start", "info_player_deathmatch", "info_intermission", "light", "light_spot", "light_environment",
                 "func_wall", "func_illusionary", "func_ladder", "func_monsterclip", "infodecal", "info_null",
                 // Opposing Force's dead and props (actorOf).
                 "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",

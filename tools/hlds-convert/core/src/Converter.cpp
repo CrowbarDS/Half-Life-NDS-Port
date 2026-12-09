@@ -223,13 +223,16 @@ namespace hlds
                 const auto data = static_cast<std::uint32_t>(level + models + sounds + packed + base);
                 CommonResult::Guest guest;
                 guest.peak = hldata::guestPeak(data);
-                guest.fits = hldata::guestFits(data);
+                // (A game for the DSi only sends to consoles in DSi mode.)
+                const bool dsiGuest = hldata::gameInfo(options_.game).dsiOnly;
+                guest.fits = hldata::guestFits(data, dsiGuest);
                 common_.guestByMap[map.name] = guest;
                 char line[160];
                 std::snprintf(line, sizeof(line),
                               "  %-14s level %4zu  models %3zu  sounds %3zu  weapons %3zu  -> %4u KB of %u, %s (sent: %zu KB)",
                               map.name.c_str(), level / 1024, models / 1024, sounds / 1024, packed / 1024,
-                              static_cast<unsigned>(guest.peak / 1024), static_cast<unsigned>(hldata::kGuestRamBytes / 1024),
+                              static_cast<unsigned>(guest.peak / 1024),
+                              static_cast<unsigned>((dsiGuest ? hldata::kGuestRamBytesDsi : hldata::kGuestRamBytes) / 1024),
                               guest.fits ? "fits" : "TOO BIG", map.bytes / 1024);
                 common_.guest.push_back(line);
                 // (The same, every column whole -- the base's models and sounds
@@ -920,7 +923,8 @@ namespace hlds
         // the two slots of the weapon in hand (held at kLazySkinTexels
         // there, the lighter cook) set by first. What does not fit is made
         // smaller for it (guestTexturePlan; the guest's level, Pack).
-        // (Only Half-Life's: an expansion is not sent, DSi only as it is.)
+        // (Half-Life's and Opposing Force's, whose guests are DSi consoles:
+        // Blue Shift has no matches.)
         // Such a map keeps the budgets all maps had before bank D was the
         // textures' that are not 4x4: a guest has no bank D.
         const bool sendable = hldata::gameInfo(options_.game).multiplayer;

@@ -8,6 +8,7 @@
 #include <memory>
 #include <vector>
 
+#include "HlGuest.hpp"
 #include "HlNetGame.hpp"
 #include "HlNetMaps.hpp"
 #include "HlPreview.hpp"
@@ -57,6 +58,11 @@ namespace
               "a chosen map too big for a console that comes gives way; with the room, it stays");
         check(netAnyGuestMap(sized, 3000) == false && netAnyGuestMap(sized, 3300),
               "... and with too little room for any, there is none to choose");
+        // A game for the DSi only (Opposing Force) judges a map by a DSi's
+        // memory when it is cooked: none said, the answer is a DSi's.
+        const std::uint32_t big = 5 * 1024 * 1024;
+        check(!guestFits(big) && guestFits(big, true) && !guestFits(16 * 1024 * 1024, true),
+              "a map too big for a DS guest fits a DSi's, and one bigger than a DSi's memory does not");
     }
 
     void testPreview()

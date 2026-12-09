@@ -89,8 +89,8 @@ int main()
           "Opposing Force has seven slots of weapons, the others five");
     check(gameInfo(kGameHalfLife).achievements && !gameInfo(kGameBlueShift).achievements &&
               !gameInfo(kGameOpFor).achievements && gameInfo(kGameHalfLife).multiplayer &&
-              !gameInfo(kGameBlueShift).multiplayer && !gameInfo(kGameOpFor).multiplayer,
-          "achievements and matches are Half-Life's");
+              !gameInfo(kGameBlueShift).multiplayer && gameInfo(kGameOpFor).multiplayer,
+          "achievements are Half-Life's, matches Half-Life's and Opposing Force's");
 
     // Half-Life's colours are what they were before there were games: the
     // display's (HudDraw) and the menus' (uiColour).

@@ -73,7 +73,7 @@ namespace hldata
          gameRgb15(11, 11, 31), gameRgb15(5, 5, 14), gameRgb15(11, 11, 31),
          {gameRgb15(4, 4, 10), gameRgb15(7, 7, 20), gameRgb15(11, 11, 31)}, gameRgb15(4, 4, 12)},
         // Opposing Force's is (0, 160, 0), and it has seven slots of weapons.
-        {"gearbox", "gearbox/", "OPPOSING FORCE", "of0a0", "ofboot0", "BOOT CAMP", "", 7, true, false, false, true,
+        {"gearbox", "gearbox/", "OPPOSING FORCE", "of0a0", "ofboot0", "BOOT CAMP", "", 7, true, false, true, true,
          gameRgb15(0, 20, 0), gameRgb15(0, 9, 0), gameRgb15(0, 20, 0),
          {gameRgb15(0, 7, 0), gameRgb15(0, 13, 0), gameRgb15(0, 20, 0)}, gameRgb15(2, 9, 2)},
     };

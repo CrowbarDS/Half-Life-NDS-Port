@@ -202,8 +202,11 @@ namespace hldata
     // world's and the brushes' surfaces in one order and leaves a wall seen
     // edge-on dark (9 Dec 2026): as above.
     inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 512;
-    /// The heap's end: the end of main RAM less what the start-up code keeps.
+    /// The heap's end: the end of main RAM less what the start-up code keeps
+    /// (48 KB) -- a DS's, and a DSi's in DSi mode (Opposing Force's guests
+    /// are no other).
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
+    inline constexpr std::uint32_t kGuestRamBytesDsi = 0xFF4000;
     /// What the engine holds beside a map's data -- its tables, the world's
     /// drawing lists, the game's state, the weapons' skins kept in memory:
     /// measured 231 KB (frenzy) and 274 KB (datacore); and the common
@@ -222,9 +225,9 @@ namespace hldata
     {
         return kGuestImageBytes + kGuestReserveBytes + mapData;
     }
-    inline constexpr bool guestFits(std::uint32_t mapData)
+    inline constexpr bool guestFits(std::uint32_t mapData, bool dsi = false)
     {
-        return guestPeak(mapData) + kGuestPlayBytes <= kGuestRamBytes;
+        return guestPeak(mapData) + kGuestPlayBytes <= (dsi ? kGuestRamBytesDsi : kGuestRamBytes);
     }
 
     /// Where a guest stream's bytes come from: the air, or (a test) a file

@@ -448,7 +448,7 @@ namespace hlds::install
 
     bool expansionMap(const std::string &name)
     {
-        return name.rfind("op4", 0) != 0;
+        return name.rfind("op4", 0) != 0 || name.rfind("op4_", 0) == 0;
     }
 
     namespace
