@@ -51,6 +51,7 @@
 
 #include "HlCull.hpp"
 #include "HlFog.hpp"
+#include "HlTexture.hpp"
 #include "HlYield.hpp"
 #include "Settings.hpp"
 #include "render/LampCheck.hpp"
@@ -191,6 +192,21 @@ namespace hlrt
         static constexpr int kDetailNearest = hldata::kDetailNearest;
         static constexpr int kNoFog = hldata::kFogNone; ///< a fog distance that is no fog
         static constexpr NEA_CullingEnum kCull = NEA_CULL_NONE;
+        /// A world surface the eye is behind by less than this (whole
+        /// units) is drawn all the same. Seen so nearly edge-on, the side of
+        /// a step between two walls lies just where the DS, which puts every
+        /// corner on a whole pixel, can leave a line of background between
+        /// the near wall's corner and the far wall's edge -- and it fills
+        /// that line exactly, its corners being theirs. Seen from behind, a
+        /// world surface is hidden by the solid it bounds; not one of water,
+        /// sky or a see-through texture (kSeenThrough), which is left out.
+        /// (ba_canal1 from 847 -771 -128: three cracks, then none, for 0 to
+        /// 17 polygons more on its views, about 1%. 64 units cost up to a
+        /// quarter more.)
+        static constexpr int kSeenBehind = 16;
+        static constexpr std::uint32_t kSeenThrough = hldata::kTextureColourKey | hldata::kTextureA3I5 |
+                                                      hldata::kTextureA5I3 | hldata::kTextureLiquid |
+                                                      hldata::kTextureSky;
         static constexpr NEA_OtherFormatEnum kPolygonMode =
             static_cast<NEA_OtherFormatEnum>(NEA_MODULATION | NEA_RENDER_FAR_CLIPPED);
 

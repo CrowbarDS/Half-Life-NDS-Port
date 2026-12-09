@@ -128,8 +128,11 @@ namespace hlrt
             const fx side =
                 planeDistance(view.planes[planeIndex], view.planeTypes[planeIndex], eye);
             // A face on the plane's front is seen from in front; the back
-            // flag turns that round.
-            if ((surface.planeRef & kSurfacePlaneBack) ? side >= 0 : side <= 0)
+            // flag turns that round ...
+            // (... or the eye is just behind it, and it is solid: kSeenBehind.)
+            const fx facing = (surface.planeRef & kSurfacePlaneBack) ? -side : side;
+            if (facing <= 0 && (facing <= -fxFromInt(kSeenBehind) || surface.texture == kNoTexture ||
+                                (view.textures[surface.texture].flags & kSeenThrough) != 0))
                 return true;
             if (sphereOutside(planes, surface.center, surface.radius))
             {

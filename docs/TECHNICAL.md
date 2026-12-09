@@ -89,6 +89,17 @@ Milestone 11, "levels of detail".
   in its frame, a box against a wall) the corners are not given:
   measured, that cost 3 to 7% more of a map's polygons, or more, against
   0.3 to 2.6% in the plane (and 9 to 67 polygons on a map's worst view).
+  A step between two walls seen from nearly its own plane cracks
+  another way: the near wall's corner and the far wall's edge then fall
+  within a pixel of each other on the screen, the DS puts each corner on
+  a whole pixel, and a line of background can open between them. The
+  step's side lies just there, but is seen from behind and left out. So
+  a world surface the eye is behind by less than 16 units is drawn all
+  the same (`kSeenBehind`): its corners are the walls', so it fills the
+  line exactly, and from behind it is hidden by the solid it bounds --
+  except water, sky and see-through textures, which stay out. (Found by
+  the lamp check on ba_canal1: three cracks, then none, for 0 to 17
+  polygons more on its views; 64 units cost up to a quarter more.)
   The hardware does not draw a quad as two triangles, nor blend it from
   corner to corner: it walks the polygon's left and right sides down the
   screen and blends along each line between them. A triangle, or a quad
