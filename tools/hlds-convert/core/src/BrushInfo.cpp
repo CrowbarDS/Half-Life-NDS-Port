@@ -56,7 +56,9 @@ namespace hlds
                 return true;
             if (cls == "func_rotating" && (spawnflags & 64))
                 return true;
-            if (cls == "func_pendulum" && (spawnflags & 32))
+            // (The pendulum's is a door's, 8: the game's own 32 is never
+            // looked at.)
+            if (cls == "func_pendulum" && (spawnflags & 8))
                 return true;
             return false;
         }

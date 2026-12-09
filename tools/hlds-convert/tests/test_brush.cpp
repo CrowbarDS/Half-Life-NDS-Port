@@ -121,6 +121,20 @@ namespace
               "a colour at amount 0 is hidden");
         check(classOf("\"rendermode\" \"2\" \"renderamt\" \"3\"").renderClass == RenderClass::Hidden,
               "an amount too small to be one step of alpha is hidden");
+        // A pendulum is passable by a door's flag, 8 (of0a0's door that
+        // swings by the medic); 32, the flag named for it, the game never
+        // looks at.
+        auto pendulum = [&](const char *flags)
+        {
+            std::vector<Entity> e;
+            std::string err;
+            parseEntities(std::string("{\"classname\" \"func_pendulum\" \"model\" \"*1\" \"spawnflags\" \"") + flags +
+                              "\"}",
+                          e, err);
+            return analyseBrushes(bsp, e)[0];
+        };
+        check(!pendulum("9").solid && pendulum("32").solid && pendulum("1").solid,
+              "a pendulum is passable by flag 8, not by 32");
         // Made unseen as added light, and shown later by an env_render: in
         // the normal mode it is solid (ba_canal2's lift); as light, light.
         auto shownBy = [&](const char *render)
