@@ -128,7 +128,10 @@ namespace
         char note[64];
         const std::uint32_t length = hlrt::guest::airLength();
         const int rate = hlrt::guest::airRate();
-        if (length == 0)
+        // (A stream that has stopped: where, for a photograph of the page.)
+        if (hlrt::guest::airStalled(note, sizeof(note)))
+            ;
+        else if (length == 0)
             std::snprintf(note, sizeof(note), "From the host");
         else if (rate == 0)
             std::snprintf(note, sizeof(note), "%lu KB from the host", static_cast<unsigned long>(length / 1024));

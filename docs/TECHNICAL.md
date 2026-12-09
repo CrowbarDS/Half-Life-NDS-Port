@@ -2003,6 +2003,13 @@ without `HL_NET_APART`), which took 92 KB off its image (1,517 KB to 1,425;
   (`dlopen_FILE` on `fmemopen`), and the block is let go.
 - `demoBegin` keeps room for it: the received block and the largest family
   beside it.
+- A guest's loading page says where a stream has stopped, once it has not
+  moved on for two seconds or was refused (`guest::airStalled`), in its grey
+  line: `k<kind> <name> <had>/<pieces> r<refused> c<re-fetches> q<seconds>`.
+  The kind is `AirStream`'s number (5 a map at full quality, 8 a track, 9 a
+  family, 10 a match map's bank); `c` counts a demo's streams that came wrong
+  and were asked for again; `q` is how long the host has been quiet. The page
+  is drawn again once a second while it waits, so `q` counts on.
 
 ### Overlays
 

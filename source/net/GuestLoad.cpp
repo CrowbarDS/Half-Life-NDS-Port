@@ -254,8 +254,9 @@ namespace hlrt::guest
                     // a second, and the end always: the page is drawn again
                     // each time, and that is not free.)
                     const int percent = receiver.percent();
-                    if (progress != nullptr && percent != shown &&
-                        (shown < 0 || percent >= 100 || Global::vblanks() - shownAt >= 6))
+                    const std::uint32_t gap = Global::vblanks() - shownAt;
+                    if (progress != nullptr &&
+                        ((percent != shown && (shown < 0 || percent >= 100 || gap >= 6)) || gap >= 60))
                     {
                         shownAt = Global::vblanks();
                         progress(shown = percent);
@@ -321,6 +322,7 @@ namespace hlrt::guest
         /// demoAnswer, and nothing else is asked for meanwhile.
         bool demoWaiting = false;
         const char *demoStepNow = nullptr;
+        int demoRefetches = 0; ///< streams that came wrong and were asked for again (airStalled)
         std::uint32_t demoGuestEnd = 0; ///< where the map's .dsi.hgs ends in its stream
         std::uint32_t demoNeedKb = 0, demoHadKb = 0;
 
@@ -469,6 +471,7 @@ namespace hlrt::guest
             if (place >= 0)
                 demoFromMap[place] = 0;
             demoTaking = 0;
+            ++demoRefetches;
             demoArena.spoiled(map);
             demoWant(map, map == demoMap);
         }
@@ -487,7 +490,9 @@ namespace hlrt::guest
                     pieces = receiver.known ? receiver.pieces() : 0;
                 }
                 const int now = pieces == 0 ? 0 : static_cast<int>(static_cast<std::uint64_t>(base) * 100 / pieces);
-                if (mapProgress != nullptr && now != percent && (percent < 0 || Global::vblanks() - at >= 6))
+                // (And once a second all the same: a stream that stops says so.)
+                const std::uint32_t gap = Global::vblanks() - at;
+                if (mapProgress != nullptr && ((now != percent && (percent < 0 || gap >= 6)) || gap >= 60))
                 {
                     at = Global::vblanks();
                     mapProgress(percent = now);
@@ -663,6 +668,7 @@ namespace hlrt::guest
                 demoSaidDone = 0;
                 netlink::setSink(sinkTake);
                 netGame.demoAsk(hash, true, 0, kFamilyAsk + family);
+                Shown shown;
                 std::uint32_t lastBase = 0, lastAt = Global::vblanks();
                 int result = 0;
                 while (result == 0)
@@ -681,6 +687,7 @@ namespace hlrt::guest
                         break;
                     if (done)
                         result = demoCheck(room, kDemoCheckBytes);
+                    shown.tell();
                     if (base != lastBase)
                     {
                         lastBase = base;
@@ -1674,6 +1681,34 @@ namespace hlrt::guest
         std::snprintf(line, static_cast<std::size_t>(room), "%s %lu/%lu of %lu%s", receiver.known ? "had" : "heard none",
                       static_cast<unsigned long>(receiver.given), static_cast<unsigned long>(receiver.base),
                       static_cast<unsigned long>(receiver.pieces()), airLost ? ", host quiet" : "");
+    }
+    bool airStalled(char *line, int room)
+    {
+        static std::uint32_t lastBase = ~0u, lastAt = 0;
+        std::uint32_t base, pieces;
+        bool refused;
+        int kind;
+        {
+            const Hold hold;
+            base = receiver.base;
+            pieces = receiver.known ? receiver.pieces() : 0;
+            refused = receiver.refused;
+            kind = static_cast<int>(receiver.stream);
+        }
+        const std::uint32_t now = Global::vblanks();
+        if (base != lastBase)
+        {
+            lastBase = base;
+            lastAt = now;
+        }
+        if (kind == 0 || (now - lastAt < 120 && !refused))
+            return false;
+        // (k kind, name, pieces had of all, r refused, c re-fetches, q quiet s.)
+        std::snprintf(line, static_cast<std::size_t>(room), "k%d %.*s %lu/%lu r%d c%d q%lu", kind,
+                      static_cast<int>(hldata::kAirNameBytes) - 1, receiver.name, static_cast<unsigned long>(base),
+                      static_cast<unsigned long>(pieces), refused ? 1 : 0, demoRefetches,
+                      static_cast<unsigned long>((now - quietSince) / 60));
+        return true;
     }
     const char *airMap() { return takenMap; }
     int airSkill() { return takenSkill; }
