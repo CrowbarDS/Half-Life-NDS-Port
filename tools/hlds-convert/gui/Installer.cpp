@@ -39,6 +39,7 @@
 #include "Detect.hpp"
 #include "DiscImage.hpp"
 #include "InstallWorker.hpp"
+#include "MapChoice.hpp"
 #include "hlds/Converter.hpp"
 #include "hlds/TextureEncoder.hpp"
 
@@ -615,6 +616,17 @@ public:
                 }
                 layout->addLayout(inner);
             }
+            // (For those who want some maps and not others.)
+            auto *row = new QHBoxLayout;
+            row->setContentsMargins(24, 0, 0, 0);
+            choose_[g] = new QPushButton(QStringLiteral("Choose maps..."));
+            choose_[g]->setAutoDefault(false);
+            chosen_[g] = new QLabel;
+            chosen_[g]->setStyleSheet(QStringLiteral("color: gray;"));
+            row->addWidget(choose_[g]);
+            row->addWidget(chosen_[g], 1);
+            layout->addLayout(row);
+            connect(choose_[g], &QPushButton::clicked, this, [this, g]() { chooseMaps(g); });
             layout->addSpacing(8);
         }
         layout->addStretch();
@@ -654,6 +666,23 @@ public:
         }
 
         const QSettings settings;
+        // The maps left out, as last time (or as the run carried on had them).
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
+            const QStringList was = owner_->presetMapsOn_ ? QStringList()
+                                    : owner_->skipPresetOn_
+                                        ? owner_->skipPreset_
+                                        : settings.value(QStringLiteral("choice/skip/%1").arg(QLatin1String(info.steamDir))).toStringList();
+            skip_[g].clear();
+            for (const QString &map : maps_[g])
+            {
+                const bool out = owner_->presetMapsOn_ ? !owner_->presetMaps_[g].isEmpty() && !owner_->presetMaps_[g].contains(map)
+                                                       : was.contains(map);
+                if (out)
+                    skip_[g] << map;
+            }
+        }
         int counts[4] = {};
         for (const QString &map : maps_[hldata::kGameHalfLife])
             ++counts[static_cast<int>(partOfMap(map.toStdString()))];
@@ -711,6 +740,12 @@ public:
             }
             settings.setValue(QStringLiteral("choice/parts"), parts);
         }
+        for (int g = 0; g < hldata::kGameCount; ++g)
+        {
+            if (games_[g]->isEnabled())
+                settings.setValue(QStringLiteral("choice/skip/%1").arg(QLatin1String(hldata::gameInfo(static_cast<hldata::GameId>(g)).steamDir)),
+                                  skip_[g]);
+        }
         return true;
     }
     bool isComplete() const override { return owner_->chosenMapCount() > 0; }
@@ -725,19 +760,90 @@ private:
         {
             owner_->gameFolders_[g] = folders_[g];
             owner_->gameMaps_[g].clear();
-            if (!games_[g]->isEnabled() || !games_[g]->isChecked())
+            const bool on = games_[g]->isEnabled() && games_[g]->isChecked();
+            choose_[g]->setVisible(!maps_[g].isEmpty());
+            chosen_[g]->setVisible(!maps_[g].isEmpty());
+            choose_[g]->setEnabled(on);
+            if (!on)
+            {
+                chosen_[g]->clear();
                 continue;
+            }
+            int out = 0;
             for (const QString &map : maps_[g])
             {
-                if (g != hldata::kGameHalfLife || parts_[static_cast<int>(partOfMap(map.toStdString()))]->isChecked())
+                if (!partTicked(g, map))
+                    continue;
+                if (skip_[g].contains(map))
+                    ++out;
+                else
                     owner_->gameMaps_[g] << map;
             }
+            const int count = static_cast<int>(owner_->gameMaps_[g].size());
+            chosen_[g]->setText(out == 0 ? QStringLiteral("%1 maps").arg(count)
+                                         : QStringLiteral("%1 maps, %2 left out").arg(count).arg(out));
         }
         if (owner_->chosenMapCount() == 0)
             say(total_, QStringLiteral("Choose at least one game."), kOrange);
         else
             say(total_, QStringLiteral("About %1 on the card.").arg(sizeText(owner_->neededSpace())));
         emit completeChanged();
+    }
+    /// Whether `map`'s part is ticked (Half-Life's; an expansion has one).
+    bool partTicked(int g, const QString &map) const
+    {
+        return g != hldata::kGameHalfLife || parts_[static_cast<int>(partOfMap(map.toStdString()))]->isChecked();
+    }
+    /// The maps of game `g`, one by one (MapChoice).
+    void chooseMaps(int g)
+    {
+        // (A part not ticked: its maps shown not ticked.)
+        QStringList skip = skip_[g];
+        for (const QString &map : maps_[g])
+        {
+            if (!partTicked(g, map) && !skip.contains(map))
+                skip << map;
+        }
+        MapChoice dialog(static_cast<hldata::GameId>(g), maps_[g], skip, this);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        skip = dialog.skipped();
+        if (skip.size() == maps_[g].size())
+        {
+            // Not one: the game left out, its parts and maps as they were.
+            const QSignalBlocker quiet(games_[g]);
+            games_[g]->setChecked(false);
+            update();
+            return;
+        }
+        if (g == hldata::kGameHalfLife)
+        {
+            // A part with not one map ticked is not ticked, and its maps come
+            // back whole when it is again.
+            int kept[4] = {}, all[4] = {};
+            for (const QString &map : maps_[g])
+            {
+                const int part = static_cast<int>(partOfMap(map.toStdString()));
+                ++all[part];
+                kept[part] += !skip.contains(map);
+            }
+            for (int part = 0; part < 4; ++part)
+            {
+                if (all[part] == 0)
+                    continue;
+                const QSignalBlocker quiet(parts_[part]);
+                parts_[part]->setChecked(kept[part] > 0);
+            }
+            QStringList inParts;
+            for (const QString &map : skip)
+            {
+                if (kept[static_cast<int>(partOfMap(map.toStdString()))] > 0)
+                    inParts << map;
+            }
+            skip = inParts;
+        }
+        skip_[g] = skip;
+        update();
     }
     /// (hlds-install-check) those of `maps` it is limited to.
     QStringList limited(const QStringList &maps) const
@@ -757,9 +863,12 @@ private:
     QCheckBox *games_[hldata::kGameCount] = {};
     QLabel *notes_[hldata::kGameCount] = {};
     QCheckBox *parts_[4] = {};
+    QPushButton *choose_[hldata::kGameCount] = {};
+    QLabel *chosen_[hldata::kGameCount] = {};
     QLabel *total_ = nullptr;
     QString folders_[hldata::kGameCount];
     QStringList maps_[hldata::kGameCount];
+    QStringList skip_[hldata::kGameCount]; ///< maps left out (MapChoice), of maps_
 };
 
 class ReadyPage : public QWizardPage
@@ -1211,8 +1320,13 @@ void Installer::start()
     InstallWorker::Job job;
     for (int g = 0; g < hldata::kGameCount; ++g)
     {
-        if (!gameMaps_[g].isEmpty())
-            job.games.push_back({gameFolders_[g], gameMaps_[g]});
+        if (gameMaps_[g].isEmpty())
+            continue;
+        std::vector<std::string> maps;
+        for (const QString &map : gameMaps_[g])
+            maps.push_back(map.toStdString());
+        job.games.push_back({gameFolders_[g], gameMaps_[g],
+                             QString::fromStdString(startMapOf(static_cast<hldata::GameId>(g), maps))});
     }
     job.card = card_;
     job.cache = cacheFolder();
@@ -1363,8 +1477,11 @@ void Installer::carryOn(const Unfinished &was)
     ptexconv_ = was.ptexconv;
     preset_.clear();
     presetParts_ = 0;
+    // (The very maps it had: some may have been left out one by one.)
+    presetMapsOn_ = true;
     for (int g = 0; g < hldata::kGameCount; ++g)
     {
+        presetMaps_[g] = was.maps[g];
         if (was.maps[g].isEmpty())
             continue;
         preset_ << QLatin1String(hldata::gameInfo(static_cast<hldata::GameId>(g)).steamDir);

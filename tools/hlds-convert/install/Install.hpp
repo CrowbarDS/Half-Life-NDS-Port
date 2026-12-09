@@ -94,9 +94,28 @@ namespace hlds::install
     /// Which part a map's name makes it: the campaign's are all c<n>a..., and
     /// what is left of the game's folder is for matches.
     Part partOfMap(const std::string &name);
+    /// The same, for a map of `game`'s: an expansion's are its campaign (its
+    /// training with it), and Opposing Force's op4* its matches.
+    Part partOfMap(hldata::GameId game, const std::string &name);
     /// An expansion's maps that are installed: its campaign and its training
     /// (Opposing Force's matches, op4*, are not played yet).
     bool expansionMap(const std::string &name);
+
+    /// Where NEW GAME starts with only `maps` of `game` installed: the game's
+    /// own first map, else its first campaign map, else the first map; empty
+    /// with none.
+    std::string startMapOf(hldata::GameId game, const std::vector<std::string> &maps);
+
+    /// What leaving some of `game`'s maps out costs, `chosen` of `all` kept.
+    struct LeftOut
+    {
+        int count = 0;             ///< maps left out
+        bool start = false;        ///< the game's own first map
+        int campaign = 0;          ///< campaign maps left out while others are kept: level changes that go nowhere
+        bool hazardCourse = false; ///< part of the Hazard Course kept: it can't be sent as a demo
+        bool uplink = false;       ///< the same, Uplink
+    };
+    LeftOut leftOut(hldata::GameId game, const std::vector<std::string> &all, const std::vector<std::string> &chosen);
 
     /// How much a set of `maps` comes to on the card, near enough to warn by.
     std::uint64_t spaceFor(int maps);

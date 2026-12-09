@@ -5,6 +5,8 @@ set(HLDS_INSTALLER_SOURCES
     Installer.hpp
     InstallWorker.cpp
     InstallWorker.hpp
+    MapChoice.cpp
+    MapChoice.hpp
 )
 
 # (Qt 5 has neither qt_standard_project_setup nor qt_add_executable: the plain

@@ -298,7 +298,7 @@ bool InstallWorker::convert(QString &why)
     for (const Job::Game &game : job_.games)
     {
         emit logLine(QStringLiteral("%1: %2 maps").arg(game.folder).arg(game.maps.size()));
-        if (!convertGame(game.folder, game.maps, why))
+        if (!convertGame(game, why))
             return false;
     }
     // (The last conversion said which game the shared code asks after:
@@ -334,8 +334,10 @@ int InstallWorker::mapsDone(const QString &cache, const QString &folder, const Q
     return done;
 }
 
-bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QString &why)
+bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
 {
+    const QString &game = chosen.folder;
+    const QStringList &maps = chosen.maps;
     QDir().mkpath(job_.cache);
     const QString cardCache = job_.cache + QStringLiteral("/card");
     const QString stage = job_.cache + QStringLiteral("/stage");
@@ -353,6 +355,9 @@ bool InstallWorker::convertGame(const QString &game, const QStringList &maps, QS
     options.textures = job_.textures;
     options.pakTier = job_.pakTier;
     options.jobs = job_.threads;
+    // (Said each time: with some maps left out, the game's own first may be
+    // one of them.)
+    options.startMap = chosen.startMap.toStdString();
     if (!job_.language.isEmpty())
     {
         if (!hlds::chooseLanguage(options, job_.language.toStdString()))

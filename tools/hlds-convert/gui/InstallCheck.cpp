@@ -9,6 +9,8 @@
 // HLDS_CHECK_UNFINISHED=carry|over: an unfinished run in the cache carried
 // on (the pages as it had them) or cleared, as its dialog would.
 // HLDS_CHECK_STOP_AFTER=<seconds>: the run stopped that long after it starts.
+// HLDS_CHECK_SKIP=<map,map,...>: those maps left out, as Choose maps would;
+// the Choose maps window's picture taken too, with Half-Life's maps.
 
 #include <QApplication>
 #include <QDir>
@@ -22,6 +24,8 @@
 
 #include "InstallWorker.hpp"
 #include "Installer.hpp"
+#include "MapChoice.hpp"
+#include "hlds/Converter.hpp"
 
 int main(int argc, char *argv[])
 {
@@ -47,6 +51,10 @@ int main(int argc, char *argv[])
         wizard.limitMaps(QString::fromLocal8Bit(argv[4]).split(QLatin1Char(',')));
     if (argc > 5)
         wizard.presetGames(QString::fromLocal8Bit(argv[5]).split(QLatin1Char(',')));
+    // (Maps left out one by one, as the Choose maps window would.)
+    const QByteArray skip = qgetenv("HLDS_CHECK_SKIP");
+    if (!skip.isEmpty())
+        wizard.skipMaps(QString::fromLocal8Bit(skip).split(QLatin1Char(',')));
     wizard.show();
     const QByteArray unfinished = qgetenv("HLDS_CHECK_UNFINISHED");
     if (!unfinished.isEmpty())
@@ -94,6 +102,19 @@ int main(int argc, char *argv[])
     shot("3-console");
     wizard.next();
     shot("4-choose");
+    if (!skip.isEmpty())
+    {
+        hlds::ConvertOptions look;
+        look.gameDir = std::filesystem::path(wizard.gameFolder().toStdWString());
+        QStringList maps;
+        for (const std::string &map : hlds::Converter(look).listMaps())
+            maps << QString::fromStdString(map);
+        MapChoice choice(hldata::kGameHalfLife, maps, QString::fromLocal8Bit(skip).split(QLatin1Char(',')));
+        choice.show();
+        QApplication::processEvents();
+        choice.grab().save(QStringLiteral("%1/4-choose-maps.png").arg(shots));
+        out << "choose maps: " << choice.skipped().join(QLatin1Char(',')) << " left out" << Qt::endl;
+    }
     out << "maps chosen: " << wizard.chosenMapCount() << Qt::endl;
     wizard.next();
     shot("5-card-as-found");

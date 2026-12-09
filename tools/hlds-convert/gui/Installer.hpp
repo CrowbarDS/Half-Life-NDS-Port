@@ -54,6 +54,13 @@ public:
     /// (hlds-install-check) these games alone, by their folders' names
     /// (valve, bshift, gearbox), whatever was chosen last.
     void presetGames(const QStringList &games) { preset_ = games; }
+    /// (hlds-install-check) these maps left out, of any game, whatever was
+    /// chosen last.
+    void skipMaps(const QStringList &maps)
+    {
+        skipPreset_ = maps;
+        skipPresetOn_ = true;
+    }
     void setCacheFolder(const QString &folder) { cache_ = folder; }
     QString cacheFolder() const;
     void start();
@@ -112,6 +119,10 @@ private:
     QStringList gameMaps_[hldata::kGameCount];
     QStringList preset_;
     int presetParts_ = -1;      ///< Half-Life's parts (bits of Part) to tick; -1: as chosen last
+    QStringList presetMaps_[hldata::kGameCount]; ///< (carryOn) each game's maps exactly, presetMapsOn_
+    bool presetMapsOn_ = false;
+    QStringList skipPreset_;    ///< (skipMaps)
+    bool skipPresetOn_ = false;
     QString presetLanguage_;    ///< the language to pick once the game is (carryOn)
     QString language_; ///< a translation beside the game (french); empty: English
     QStringList limit_;

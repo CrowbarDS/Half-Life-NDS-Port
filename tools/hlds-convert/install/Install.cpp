@@ -10,6 +10,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -438,9 +439,70 @@ namespace hlds::install
         return campaign ? Part::Campaign : Part::Multiplayer;
     }
 
+    Part partOfMap(hldata::GameId game, const std::string &name)
+    {
+        if (game == hldata::kGameHalfLife)
+            return partOfMap(name);
+        return name.rfind("op4", 0) == 0 ? Part::Multiplayer : Part::Campaign;
+    }
+
     bool expansionMap(const std::string &name)
     {
         return name.rfind("op4", 0) != 0;
+    }
+
+    namespace
+    {
+        std::string mapKey(std::string name)
+        {
+            for (char &c : name)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return name;
+        }
+    }
+
+    std::string startMapOf(hldata::GameId game, const std::vector<std::string> &maps)
+    {
+        const std::string own = mapKey(hldata::gameInfo(game).startMap);
+        std::string campaign;
+        for (const std::string &map : maps)
+        {
+            if (mapKey(map) == own)
+                return map;
+            if (campaign.empty() && partOfMap(game, mapKey(map)) == Part::Campaign)
+                campaign = map;
+        }
+        if (!campaign.empty())
+            return campaign;
+        return maps.empty() ? std::string() : maps.front();
+    }
+
+    LeftOut leftOut(hldata::GameId game, const std::vector<std::string> &all, const std::vector<std::string> &chosen)
+    {
+        std::set<std::string> kept;
+        for (const std::string &map : chosen)
+            kept.insert(mapKey(map));
+        LeftOut out;
+        const std::string own = mapKey(hldata::gameInfo(game).startMap);
+        int keptOf[4] = {}, outOf[4] = {};
+        for (const std::string &map : all)
+        {
+            const std::string name = mapKey(map);
+            const int part = static_cast<int>(partOfMap(game, name));
+            if (kept.count(name) != 0)
+            {
+                ++keptOf[part];
+                continue;
+            }
+            ++out.count;
+            ++outOf[part];
+            out.start = out.start || name == own;
+        }
+        const int campaign = static_cast<int>(Part::Campaign);
+        out.campaign = keptOf[campaign] > 0 ? outOf[campaign] : 0;
+        out.hazardCourse = keptOf[static_cast<int>(Part::HazardCourse)] > 0 && outOf[static_cast<int>(Part::HazardCourse)] > 0;
+        out.uplink = keptOf[static_cast<int>(Part::Uplink)] > 0 && outOf[static_cast<int>(Part::Uplink)] > 0;
+        return out;
     }
 
     std::uint64_t spaceFor(int maps)

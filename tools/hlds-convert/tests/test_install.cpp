@@ -573,6 +573,36 @@ namespace
         check(partOfMap("c1a0") == Part::Campaign && partOfMap("c0a0e") == Part::Campaign, "campaign");
         const std::uint64_t mb = 1024 * 1024;
         check(spaceFor(125) > 600 * mb && spaceFor(125) < 800 * mb, "the whole game's size");
+        check(partOfMap(hldata::kGameBlueShift, "ba_tram1") == Part::Campaign &&
+                  partOfMap(hldata::kGameOpFor, "of0a0") == Part::Campaign &&
+                  partOfMap(hldata::kGameOpFor, "op4_bootcamp") == Part::Multiplayer &&
+                  partOfMap(hldata::kGameHalfLife, "t0a0") == Part::HazardCourse,
+              "an expansion's maps are its campaign, op4* its matches");
+    }
+
+    void testMapChoice()
+    {
+        using hldata::kGameHalfLife;
+        const std::vector<std::string> all = {"c0a0", "c0a0a", "c1a0", "crossfire", "hldemo1", "hldemo2", "t0a0", "t0a0a"};
+        check(startMapOf(kGameHalfLife, all) == "c0a0", "the game's own first map");
+        check(startMapOf(kGameHalfLife, {"crossfire", "c1a0", "c0a0a"}) == "c1a0",
+              "without it, the first campaign map, not a match's");
+        check(startMapOf(kGameHalfLife, {"crossfire", "t0a0"}) == "crossfire", "no campaign: the first map");
+        check(startMapOf(kGameHalfLife, {}).empty(), "none: none");
+        check(startMapOf(hldata::kGameOpFor, {"of1a1", "of0a0"}) == "of0a0", "Opposing Force's own");
+        check(startMapOf(hldata::kGameOpFor, {"op4_park", "of1a1"}) == "of1a1", "... else its campaign's");
+
+        const LeftOut none = leftOut(kGameHalfLife, all, all);
+        check(none.count == 0 && !none.start && none.campaign == 0 && !none.hazardCourse && !none.uplink, "nothing left out");
+        const LeftOut some = leftOut(kGameHalfLife, all, {"c0a0", "c1a0", "crossfire", "hldemo1", "t0a0", "t0a0a"});
+        check(some.count == 2 && !some.start && some.campaign == 1 && !some.hazardCourse && some.uplink,
+              "a campaign map and part of Uplink");
+        const LeftOut parts = leftOut(kGameHalfLife, all, {"c0a0a", "c1a0"});
+        check(parts.count == 6 && parts.start && parts.campaign == 1 && !parts.hazardCourse && !parts.uplink,
+              "whole parts left out cost no demo; the first map does");
+        const LeftOut noCampaign = leftOut(kGameHalfLife, all, {"crossfire"});
+        check(noCampaign.campaign == 0, "no campaign at all: no level change goes nowhere");
+        check(leftOut(kGameHalfLife, {"C0A0", "t0a0"}, {"c0a0"}).count == 1, "names in any case");
     }
 } // namespace
 
@@ -594,6 +624,7 @@ int main()
     testServerIni(root / "s");
     testStage(root / "st");
     testParts();
+    testMapChoice();
     fs::remove_all(root, ec);
     if (failures == 0)
         std::printf("test_install: ok\n");

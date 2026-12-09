@@ -27,6 +27,7 @@ public:
         {
             QString folder;   ///< its folder: valve, bshift, gearbox
             QStringList maps; ///< those to install
+            QString startMap; ///< where NEW GAME starts (install::startMapOf); empty: the converter's choice
         };
         QList<Game> games; ///< those to install, Half-Life first if it is one
         QString card;     ///< the card's root
@@ -69,8 +70,8 @@ protected:
 
 private:
     bool convert(QString &why);
-    /// One game's maps (`game`: its folder) into the card's cache.
-    bool convertGame(const QString &game, const QStringList &maps, QString &why);
+    /// One game's maps into the card's cache.
+    bool convertGame(const Job::Game &game, QString &why);
     /// One map converted by a program of its own (cookOneMain), and what it
     /// said; a program that ended without saying has failed on the map.
     hlds::MapResult cookApart(const QString &game, const QString &cardCache, const QString &stage,
