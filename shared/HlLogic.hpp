@@ -5096,6 +5096,23 @@ namespace hldata
                 // (Its first plan, and each while it has none, looks along
                 // the whole way, as the game's route does -- ofboot3's race,
                 // with no path nodes, is legs of 1,500 units.)
+#ifndef HLDS_CHILD
+                // At the corner it went round by to a path node (below): on
+                // to that node, as the game's route goes on to its next
+                // waypoint -- not straight for the mark while a plan is made
+                // (a worker's may come late, from wherever that has led it).
+                if (actor.goalNode == kWalkDetour && actor.fromNode >= 0 && actor.fromNode < w.actors->nodeCount)
+                {
+                    const fx left[3] = {actor.goal[0] - actor.pos[0], actor.goal[1] - actor.pos[1], 0};
+                    if (fxLengthBelow(left, fxFromInt(9)))
+                    {
+                        for (int a = 0; a < 3; ++a)
+                            actor.goal[a] = w.actors->nodes[actor.fromNode].pos[a];
+                        actor.goalNode = actor.fromNode;
+                        actor.fromNode = -1;
+                    }
+                }
+#endif
                 const int went = walkTick(*w.actors, *w.world, static_cast<int>(state.bits), false,
                                           actor.target, actor.speed, ms, &player, fxFromInt(16),
                                           fxFromInt(72), true, nullptr, actor.hasGoal ? 0 : kWalkRouteReach);
@@ -5136,6 +5153,31 @@ namespace hldata
                             actor.target[a] = actor.goal[a] = corner[a];
                         actor.hasGoal = true;
                         actor.goalNode = actor.fromNode = -1;
+                        actor.thinkMs = 60000;
+                        state.travel[1] = 0;
+                        return;
+                    }
+                }
+                // On its way to a path node, held up by what stands between
+                // (a corner it was put by: of0a0's medic, crouched at his
+                // door): a way round to that node, as the game's Move looks
+                // for one to its next waypoint (FTriangulate) -- then to that
+                // node (above), and on from there by the nodes. Looked for as
+                // above.
+                if (went == kWalkBlocked && actor.goalNode >= 0 &&
+                    (state.travel[1] == 0 || state.travel[1] / 1000 != (state.travel[1] + ms) / 1000))
+                {
+                    fx corner[3];
+                    if (walkTriangulate(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding, actor.pos,
+                                        actor.goal, fxFromInt(32), 0, corner))
+                    {
+                        // (The node kept meanwhile where no plan reads it:
+                        // none is made while it walks there.)
+                        actor.fromNode = actor.goalNode;
+                        for (int a = 0; a < 3; ++a)
+                            actor.goal[a] = corner[a];
+                        actor.goalNode = kWalkDetour;
+                        actor.hasGoal = true;
                         actor.thinkMs = 60000;
                         state.travel[1] = 0;
                         return;
