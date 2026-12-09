@@ -747,13 +747,23 @@ namespace hlrt
                 hldata::PlayerState &state = player.state;
                 state.origin[0] = hldata::fxFromInt(v.x);
                 state.origin[1] = hldata::fxFromInt(v.y);
-                state.origin[2] = hldata::fxFromInt(v.z);
+                state.origin[2] = hldata::fxFromInt(v.z) - state.viewHeight; // (the log gives the eye's)
                 for (fx &s : state.velocity)
                     s = 0;
                 camera.yaw = static_cast<std::uint16_t>((v.yaw * 65536) / 360);
                 camera.pitch = static_cast<std::int16_t>((v.pitch * 65536) / 360);
                 game.lamp.on = true;
                 game.lamp.charge = hldata::kLampFull;
+            }
+
+            /// Whether the eye is at `v`, looking its way.
+            bool there(const View &v)
+            {
+                const long dx = (camera.pos[0] >> 12) - v.x, dy = (camera.pos[1] >> 12) - v.y,
+                           dz = (camera.pos[2] >> 12) - v.z;
+                const int yaw = (camera.yaw * 360) >> 16;
+                const int turn = ((yaw - v.yaw) % 360 + 360) % 360;
+                return dx > -16 && dx < 16 && dy > -16 && dy < 16 && dz > -16 && dz < 16 && (turn <= 1 || turn >= 359);
             }
         } // namespace
 
@@ -817,9 +827,13 @@ namespace hlrt
             // The script's views, one after another.
             if (viewAt < viewCount && level.loaded())
             {
-                if (settle < 0)
+                // (Counted while the eye is there: a map may show another
+                // view for a while after it is loaded.)
+                if (!there(views[viewAt]))
+                    settle = -1;
+                else if (settle < 0)
                     settle = kSettlePasses;
-                if (--settle == 0)
+                if (settle > 0 && --settle == 0)
                 {
                     run(map, viewAt);
                     settle = -1;
