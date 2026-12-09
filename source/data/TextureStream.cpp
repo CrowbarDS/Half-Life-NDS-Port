@@ -251,6 +251,10 @@ namespace hlrt
         /// Plan id `id`'s file, and the size it is to be.
         std::string pathFor(int id, int &width, int &height)
         {
+            // (A console sent the game has no skins, and keeps what it was
+            // sent before there is a plan -- worldCount 0: every id is the
+            // map's.)
+#ifndef HLDS_CHILD
             if (id >= worldCount)
             {
                 const unsigned model = skinModel[id - worldCount];
@@ -259,6 +263,7 @@ namespace hlrt
                 height = h.atlasHeight * 2;
                 return modelCache.fullSkinPath(model);
             }
+#endif
             const TextureRef &ref = level.view.textures[id];
             char name[40];
             hldata::textureFileName(ref.name, ref.width, ref.height, false, name);
