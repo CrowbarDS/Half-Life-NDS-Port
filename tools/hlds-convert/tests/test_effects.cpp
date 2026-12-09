@@ -1119,15 +1119,78 @@ namespace
                             map, extra[extra.size() / 2], extra[extra.size() * 9 / 10], extra.back());
         }
     }
+
+    // Sparks' streaks (sparkStreak): each burst's are there only within
+    // kSparkStreakMs of it, fade as before, and are where they were drawn
+    // before the rule was shared by the drawing and its costing.
+    void testSparkStreaks()
+    {
+        int bad = 0, before = 0, after = 0, lit = 0;
+        const fx from[3] = {fxFromInt(100), fxFromInt(-40), fxFromInt(12)};
+        for (std::uint32_t seed = 1; seed < 400; seed += 7)
+        {
+            const std::uint16_t colour = static_cast<std::uint16_t>(sparkHash(seed) >> 8);
+            for (int burst = 0; burst < 15; ++burst)
+            {
+                for (int k = 0; k < kSparkStreaks; ++k)
+                {
+                    for (int age = -200; age <= kSparkStreakMs + 200; age += 13)
+                    {
+                        fx at[3], end[3];
+                        const int alpha = sparkStreak(colour, burst, k, age, from, at, end);
+                        before += age < 0 && alpha != 0;
+                        after += age >= kSparkStreakMs && alpha != 0;
+                        // (The drawing's own sum, as it was.)
+                        const std::uint32_t h =
+                            sparkHash(colour ^ static_cast<std::uint32_t>(burst * 8 + k) * 0x9E3779B9u);
+                        const int life = 100 + static_cast<int>(sparkHash(h) % 401u);
+                        int want = 0;
+                        fx wantAt[3] = {}, wantEnd[3] = {};
+                        if (age >= 0 && age < life)
+                        {
+                            const int left = life - age;
+                            want = left * 62 / 1000 > 31 ? 31 : left * 62 / 1000;
+                            const int v[3] = {static_cast<int>(h % 401u) - 200, static_cast<int>((h >> 9) % 401u) - 200,
+                                              static_cast<int>((h >> 18) % 401u) - 200};
+                            const int damp = 4096 - 1843 * age / 1000;
+                            const int length = left < 100 ? left : 100;
+                            for (int i = 0; i < 3; ++i)
+                            {
+                                const fx moved = fxFromInt(v[i]) * age / 1000;
+                                wantAt[i] = from[i] + (i < 2 ? static_cast<fx>((static_cast<std::int64_t>(moved) * damp) >> 12) : moved);
+                                const int speed = i < 2 ? v[i] * (1000 - 9 * age / 10) / 1000 : v[i] - 800 * age / 1000;
+                                wantEnd[i] = wantAt[i] + fxFromInt(speed) / 2000 * length;
+                            }
+                            wantAt[2] -= fxFromInt(400) / 1000 * age / 1000 * age;
+                            wantEnd[2] -= fxFromInt(400) / 1000 * age / 1000 * age;
+                        }
+                        if (want < 1)
+                            want = 0;
+                        std::uint32_t hash;
+                        bad += alpha != want || sparkStreakAlpha(colour, burst, k, age, hash) != want;
+                        if (alpha > 0)
+                        {
+                            ++lit;
+                            for (int i = 0; i < 3; ++i)
+                                bad += at[i] != wantAt[i] || end[i] != wantEnd[i];
+                        }
+                    }
+                }
+            }
+        }
+        check(before == 0 && after == 0, "a spark's streak is not there before its burst or once it is over");
+        check(lit > 0 && bad == 0, "a spark's streaks are where and as bright as they were drawn before");
+    }
 } // namespace
 
 int main()
 {
+    testSparkStreaks();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir == nullptr || dir[0] == '\0')
     {
         std::printf("test_effects: HLDS_VALVE_DIR not set, the maps were not played\n");
-        return 77;
+        return g_failures == 0 ? 77 : 1;
     }
     testCascade(dir);
     testMade(dir);

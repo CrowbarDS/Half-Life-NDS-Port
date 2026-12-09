@@ -1665,6 +1665,58 @@ namespace hldata
         return x;
     }
 
+    /// Sparks' bursts: one each kSparkBurstMs, of kSparkStreaks streaks.
+    inline constexpr int kSparkBurstMs = 100;
+    inline constexpr int kSparkStreaks = 8;
+
+    /// How bright (1..31) streak `k` of burst `burst` of the sparks drawn
+    /// from `seed` (Effect::colour) is `age` ms after its burst; 0 once it
+    /// is gone. `life`: how long it lasts (100..500 ms), `hash` its chance.
+    [[gnu::always_inline]] inline int sparkStreakAlpha(std::uint16_t seed, int burst, int k, int age,
+                                                       std::uint32_t &hash)
+    {
+        hash = sparkHash(seed ^ static_cast<std::uint32_t>(burst * kSparkStreaks + k) * 0x9E3779B9u);
+        const int life = 100 + static_cast<int>(sparkHash(hash) % 401u);
+        if (age < 0 || age >= life)
+            return 0;
+        const int fade = (life - age) * 62 / 1000;
+        return fade > 31 ? 31 : fade;
+    }
+
+    /// ... and where it is: from `at` to `end` (Q12), thrown from `from`.
+    /// A tracer particle's motion, damped across by 0.9 a second and
+    /// falling at the world's gravity; as long as a twentieth of a second
+    /// of its speed (the game's: its speed times half of up to a tenth).
+    /// Returns its brightness, as sparkStreakAlpha; 0: `at` and `end` are
+    /// not set.
+    [[gnu::always_inline]] inline int sparkStreak(std::uint16_t seed, int burst, int k, int age, const fx *from,
+                                                  fx *at, fx *end)
+    {
+        std::uint32_t h;
+        const int alpha = sparkStreakAlpha(seed, burst, k, age, h);
+        if (alpha < 1)
+            return 0;
+        const int life = 100 + static_cast<int>(sparkHash(h) % 401u);
+        const int left = life - age;
+        const int v[3] = {static_cast<int>(h % 401u) - 200, static_cast<int>((h >> 9) % 401u) - 200,
+                          static_cast<int>((h >> 18) % 401u) - 200};
+        // (Across: v t (1 - 0.45 t), 0.45 being 1843 of 4096; up: v t -
+        // 400 t^2. t in ms.)
+        const int damp = 4096 - 1843 * age / 1000;
+        const int length = left < 100 ? left : 100; // ms of its speed, doubled
+        for (int i = 0; i < 3; ++i)
+        {
+            const fx moved = fxFromInt(v[i]) * age / 1000;
+            at[i] = from[i] + (i < 2 ? static_cast<fx>((static_cast<std::int64_t>(moved) * damp) >> 12) : moved);
+            const int speed = i < 2 ? v[i] * (1000 - 9 * age / 10) / 1000 : v[i] - 800 * age / 1000;
+            end[i] = at[i] + fxFromInt(speed) / 2000 * length;
+        }
+        const fx fall = fxFromInt(400) / 1000 * age / 1000 * age;
+        at[2] -= fall;
+        end[2] -= fall;
+        return alpha;
+    }
+
     /// Sparks at `at` (kEffectSparks), thrown as `how` says, from `seed`:
     /// throwing streaks for 0.5 to 1.5 s (the game's 0.5 to 1.5 of speed,
     /// lost a tenth at a time). A DSi's: a DS has half the effects, and

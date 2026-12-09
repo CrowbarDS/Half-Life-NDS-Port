@@ -372,15 +372,12 @@ namespace hlrt
         }
 
         // Sparks (kEffectSparks), as the game's are drawn: each streak a
-        // line from where it is along its way, as long as a twentieth of a
-        // second of it (the game's: its speed times half of up to a tenth),
-        // in the yellow-orange of its sparks (255, 167, 17), fading over its
-        // last half second; a tracer particle's motion, damped across by 0.9
-        // a second and falling at the world's gravity. The DS draws a
-        // triangle with two corners the same as a line a pixel wide. A DSi's
-        // only (sparksFly makes none on a DS, nor a guest).
+        // line from where it is along its way (sparkStreak), in the
+        // yellow-orange of its sparks (255, 167, 17), fading over its last
+        // half second. The DS draws a triangle with two corners the same as
+        // a line a pixel wide. A DSi's only (sparksFly makes none on a DS,
+        // nor a guest).
         constexpr std::uint16_t kSparkColour = 31 | 20 << 5 | 2 << 10;
-        constexpr int kSparkStreaks = 8;
 
 #ifndef HLDS_CHILD
         /// Sparks' way (kEffectSparks), worked out when they are first seen:
@@ -433,46 +430,119 @@ namespace hlrt
 #endif
 
 #ifndef HLDS_CHILD
-        HL_TWL_CODE void sparks(const Effect &effect)
+        /// What of each sparks effect (by its place) this pass draws, as
+        /// gather() costed it: its bursts (a bit each), how many of each
+        /// one's streaks, and the streaks in all -- no more are drawn.
+        struct SparkPlan
         {
+            std::uint16_t bursts;
+            std::uint8_t streaks;
+            std::uint8_t count;
+        };
+        TWL_BSS SparkPlan sparkPlan[kMaxEffects];
+        /// About how big sparks are, as the effects' `size` (units): what
+        /// they are thinned by under pressure.
+        constexpr int kSparksSize = 64;
+
+        /// Plans the sparks `effect` for this pass (sparkPlan): the bursts
+        /// in the air, in view and over a pixel on the screen; of each, its
+        /// first streaks -- fewer with Decals/debris reduced, as what gives
+        /// way steps up (`yield`), and when far off under pressure
+        /// (`detail`, WorldDraw::detailRatio). Returns the streaks it will
+        /// draw, and `middle`, where its newest burst is, to be sorted by.
+        HL_TWL_CODE int sparksPlan(Effect &effect, SparkPlan &plan, int detail, int yield, fx *middle)
+        {
+            plan = SparkPlan{0, 0, 0};
+            if (effect.size < 0)
+                sparksWay(effect);
+            int streaks = debrisRoom(kSparkStreaks, settings.graphics.debris, true);
+            streaks = yieldMarksRoom(streaks > kSparkStreaks ? kSparkStreaks : streaks, yield);
             const int t = effect.wholeMs - effect.leftMs;
-            const int streaks = kSparkStreaks;
-            GFX_TEX_FORMAT = 0;
+            // Far, under pressure: half its streaks past the distance the
+            // rest of what is small gives way at (as if kSparksSize across),
+            // then a quarter, then one -- from where it is now, so that its
+            // bursts keep the same streaks pass to pass.
+            if (detail != 0)
+            {
+                fx now[3];
+                sparksAt(effect, t, now);
+                const std::int32_t d[3] = {fxToInt(now[0] - camera.pos[0]), fxToInt(now[1] - camera.pos[1]),
+                                           fxToInt(now[2] - camera.pos[2])};
+                const std::int32_t depth =
+                    (d[0] * camera.forward[0] + d[1] * camera.forward[1] + d[2] * camera.forward[2]) >> 12;
+                for (std::int32_t past = kSparksSize * detail; streaks > 1 && depth > past; past <<= 1)
+                    streaks >>= 1;
+            }
+            if (streaks < 1)
+                return 0;
+            plan.streaks = static_cast<std::uint8_t>(streaks);
+            int count = 0;
             for (int burst = 0; burst < effect.sprite; ++burst)
             {
-                const int age = t - burst * 100;
+                const int age = t - burst * kSparkBurstMs;
                 if (age < 0)
                     break;
                 if (age >= kSparkStreakMs)
                     continue;
+                // Its streaks: within 0.2 of a unit a ms of where it was
+                // thrown from, fallen 400 t^2 (t in s), and each up to
+                // (10 + age / 25) units long (its fall's speed, and the
+                // most across or up, at a twentieth of a second of it).
                 fx from[3];
-                sparksAt(effect, burst * 100, from);
+                sparksAt(effect, burst * kSparkBurstMs, from);
+                const int longest = 10 + age / 25;
+                const int reach = 12 + age / 4;
+                fx centre[3] = {from[0], from[1], from[2] - fxFromInt(400) / 1000 * age / 1000 * age};
+                const std::int16_t c16[3] = {static_cast<std::int16_t>(fxToInt(centre[0])),
+                                             static_cast<std::int16_t>(fxToInt(centre[1])),
+                                             static_cast<std::int16_t>(fxToInt(centre[2]))};
+                if (!worldDraw.ballVisible(c16, reach))
+                    continue;
+                // (How far in front: its nearest streak, for the pixel.)
+                const std::int32_t d[3] = {fxToInt(centre[0] - camera.pos[0]), fxToInt(centre[1] - camera.pos[1]),
+                                           fxToInt(centre[2] - camera.pos[2])};
+                const std::int32_t depth =
+                    (d[0] * camera.forward[0] + d[1] * camera.forward[1] + d[2] * camera.forward[2]) >> 12;
+                // Under a pixel: its longest streak at its nearest (a unit
+                // is 127 pixels over its distance). Not while zoomed.
+                if (!camera.zoomed && depth - reach > longest * 127)
+                    continue;
+                int alive = 0;
                 for (int k = 0; k < streaks; ++k)
                 {
-                    const std::uint32_t h = sparkHash(effect.colour ^ static_cast<std::uint32_t>(burst * 8 + k) * 0x9E3779B9u);
-                    const int life = 100 + static_cast<int>(sparkHash(h) % 401u);
-                    if (age >= life)
-                        continue;
-                    const int left = life - age;
-                    const int alpha = left * 62 / 1000 > 31 ? 31 : left * 62 / 1000;
+                    std::uint32_t h;
+                    alive += sparkStreakAlpha(effect.colour, burst, k, age, h) > 0 ? 1 : 0;
+                }
+                if (alive == 0)
+                    continue;
+                plan.bursts = static_cast<std::uint16_t>(plan.bursts | (1u << burst));
+                count += alive;
+                for (int i = 0; i < 3; ++i)
+                    middle[i] = from[i];
+            }
+            plan.count = static_cast<std::uint8_t>(count);
+            return count;
+        }
+
+        HL_TWL_CODE void sparks(const Effect &effect, const SparkPlan &plan)
+        {
+            const int t = effect.wholeMs - effect.leftMs;
+            int left = plan.count;
+            GFX_TEX_FORMAT = 0;
+            for (int burst = 0; burst < effect.sprite && left > 0; ++burst)
+            {
+                if (!(plan.bursts & (1u << burst)))
+                    continue;
+                const int age = t - burst * kSparkBurstMs;
+                fx from[3];
+                sparksAt(effect, burst * kSparkBurstMs, from);
+                for (int k = 0; k < plan.streaks && left > 0; ++k)
+                {
+                    fx at[3], end[3];
+                    const int alpha = sparkStreak(effect.colour, burst, k, age, from, at, end);
                     if (alpha < 1)
                         continue;
-                    const int v[3] = {static_cast<int>(h % 401u) - 200, static_cast<int>((h >> 9) % 401u) - 200,
-                                      static_cast<int>((h >> 18) % 401u) - 200};
-                    // (Across: v t (1 - 0.45 t), 0.45 being 1843 of 4096;
-                    // up: v t - 400 t^2. t in ms.)
-                    const int damp = 4096 - 1843 * age / 1000;
-                    fx at[3], end[3];
-                    const int length = left < 100 ? left : 100; // ms of its speed, doubled
-                    for (int k2 = 0; k2 < 3; ++k2)
-                    {
-                        const fx moved = fxFromInt(v[k2]) * age / 1000;
-                        at[k2] = from[k2] + (k2 < 2 ? static_cast<fx>((static_cast<std::int64_t>(moved) * damp) >> 12) : moved);
-                        const int speed = k2 < 2 ? v[k2] * (1000 - 9 * age / 10) / 1000 : v[k2] - 800 * age / 1000;
-                        end[k2] = at[k2] + fxFromInt(speed) / 2000 * length;
-                    }
-                    at[2] -= fxFromInt(400) / 1000 * age / 1000 * age;
-                    end[2] -= fxFromInt(400) / 1000 * age / 1000 * age;
+                    --left;
                     look(alpha, freshId(), kSparkColour);
                     GFX_BEGIN = GL_TRIANGLES;
                     corner(at);
@@ -481,7 +551,6 @@ namespace hlrt
                 }
             }
         }
-
 #endif
 
         /// An egon's beam (kEffectEgon), as the game's is drawn: a bright
@@ -863,7 +932,8 @@ namespace hlrt
         const int detail = worldDraw.detailRatio();
         // `size` is about how big it is (units): under pressure what is
         // small and far is left out, as with everything else.
-        auto add = [&](std::uint8_t type, int index, const fx *at, int size, int quads)
+        // `quads`: its polygons, of `corners` corners each.
+        auto add = [&](std::uint8_t type, int index, const fx *at, int size, int quads, int corners = 4)
         {
             const std::int32_t d[3] = {fxToInt(at[0] - camera.pos[0]), fxToInt(at[1] - camera.pos[1]),
                                        fxToInt(at[2] - camera.pos[2])};
@@ -889,7 +959,7 @@ namespace hlrt
             }
             items_[slot] = Item{distance, static_cast<std::uint16_t>(index), type};
             polygons += quads;
-            vertices += quads * 4;
+            vertices += quads * corners;
         };
         // Blood, a gun's flash, a burst: what tells the player what is
         // happening to whom comes first (the list has a limit, and what
@@ -915,28 +985,27 @@ namespace hlrt
             fx middle[3] = {span ? (effect.a[0] + effect.b[0]) / 2 : effect.a[0],
                             span ? (effect.a[1] + effect.b[1]) / 2 : effect.a[1],
                             span ? (effect.a[2] + effect.b[2]) / 2 : effect.a[2]};
-            // (Sparks: where they are now; their streaks reach a hundred
-            // units about it at most.)
+            // (Sparks: only the streaks of their bursts in view and over a
+            // pixel, as many as there is room for -- sparksPlan -- and
+            // nothing when there are none. Each costs a triangle.)
             const bool sparked = effect.kind == kEffectSparks;
             if (sparked)
             {
-#ifdef HLDS_CHILD
-                continue;
-#else
-                if (!isDSiMode())
-                    continue;
-                if (effect.size < 0)
-                    sparksWay(game.actors.effects[n]);
-                sparksAt(effect, effect.wholeMs - effect.leftMs, middle);
+#ifndef HLDS_CHILD
+                const int streaks = isDSiMode() ? sparksPlan(game.actors.effects[n], sparkPlan[n], detail,
+                                                             worldDraw.yieldLevel(), middle)
+                                                : 0;
+                if (streaks > 0)
+                    add(kEffect, n, middle, 1 << 14, streaks, 3);
 #endif
+                continue;
             }
             const fx *const ball = line ? effect.a : middle;
             const std::int16_t a16[3] = {static_cast<std::int16_t>(fxToInt(ball[0])),
                                          static_cast<std::int16_t>(fxToInt(ball[1])),
                                          static_cast<std::int16_t>(fxToInt(ball[2]))};
-            const int reach = smoke     ? effect.size * 3 + fxToInt(effect.b[2] - effect.a[2]) / 2
-                              : sparked ? 100
-                                        : (effect.size > 16 ? effect.size : 16);
+            const int reach =
+                smoke ? effect.size * 3 + fxToInt(effect.b[2] - effect.a[2]) / 2 : (effect.size > 16 ? effect.size : 16);
             if (line)
             {
                 const std::int16_t b16[3] = {static_cast<std::int16_t>(fxToInt(effect.b[0])),
@@ -953,7 +1022,6 @@ namespace hlrt
                 effect.kind == kEffectBolt    ? 4
                 : effect.kind == kEffectEgon  ? kEgonQuads
                 : smoke                       ? 2
-                : sparked                     ? kSparkStreaks * kSparkStreakMs / 100
                                               : 1);
         }
         for (int i = 0; i < logic.recordCount; ++i)
@@ -2397,7 +2465,7 @@ namespace hlrt
         case kEffectSparks:
 #ifndef HLDS_CHILD
             if (isDSiMode())
-                sparks(effect);
+                sparks(effect, sparkPlan[n]);
 #endif
             break;
         case kEffectGlow:
