@@ -1452,7 +1452,13 @@ Milestone 11, "levels of detail".
   "same depth" test, which it used before, cannot tell them apart: by W
   it passes 8 units either side of a wall, so a button's panel 4 units in
   front of its wall took the wall's light (`tools/hwtest/lamppatch`, P4
-  and P5, the same on a DSi as in melonDS). Over a DSi's finer light on a
+  and P5, the same on a DSi as in melonDS). What lies on a lit surface
+  nearer than that pull (a sheet of paper on a table) takes its own
+  light, pulled as much: the world's surfaces and the brushes' are lit
+  in one order, the nearest to the light first, so the one on top comes
+  straight after the one under it, not once the world has used the room
+  (the lamp check, ba_canal1: 196 pixels of a table's light on its paper
+  before, 1 after). Over a DSi's finer light on a
   surface the same: that light is solid where its surface is, and the
   patch is cut from it. Doors and other solid brushes are lit the same
   way. The light's line stops on a monster or one of the people as

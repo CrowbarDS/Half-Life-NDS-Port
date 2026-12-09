@@ -1107,57 +1107,14 @@ namespace hlrt
             return square < reach * reach;
         };
 
-        // The world's surfaces that were drawn this pass, near the light:
-        // the nearest to it first (the one it falls on before the walls
-        // beside), so that a light out of room loses the edges of the
-        // corner it is in, not its middle.
-        camera.apply();
-        constexpr int kNearMost = 24;
-        std::uint32_t nearIndex[kNearMost];
-        fx nearOff[kNearMost];
-        int nearCount = 0;
-        for (std::uint32_t w = 0; w < chosenWords_; ++w)
-        {
-            std::uint32_t bits = chosen_[w];
-            while (bits != 0)
-            {
-                const int b = __builtin_ctz(bits);
-                bits &= bits - 1;
-                const std::uint32_t index = (w << 5) + b;
-                const Surface &surface = view.surfaces[index];
-                const std::int32_t centre[3] = {surface.center[0], surface.center[1], surface.center[2]};
-                if (!near(centre, surface.radius, game.lampAt))
-                    continue;
-                const std::uint32_t planeIndex = surface.planeRef & kSurfacePlaneMask;
-                fx off = planeDistance(view.planes[planeIndex], view.planeTypes[planeIndex], game.lampAt);
-                off = off < 0 ? -off : off;
-                int at = nearCount < kNearMost ? nearCount++ : kNearMost;
-                while (at > 0 && nearOff[at - 1] > off)
-                {
-                    if (at < kNearMost)
-                    {
-                        nearIndex[at] = nearIndex[at - 1];
-                        nearOff[at] = nearOff[at - 1];
-                    }
-                    --at;
-                }
-                if (at < kNearMost)
-                {
-                    nearIndex[at] = index;
-                    nearOff[at] = off;
-                }
-            }
-        }
-        for (int i = 0; i < nearCount && room; ++i)
-            lightSurface(view.surfaces[nearIndex[i]], game.lampAt, camera.pos, false);
-
-        // ... and the solid brushes: the light and the eye brought into each
-        // one's own space, as drawBrush brings the eye.
-        for (int n = 0; n < lampBrushCount_ && room; ++n)
+        // The light and the eye brought into solid brush `n`'s own space,
+        // as drawBrush brings the eye; false if it is out of the light's
+        // reach. `axes` (Q30) is set when it is turned.
+        static const std::uint16_t kNotTurned[3] = {0, 0, 0};
+        auto brushSpace = [&](int n, fx *at, fx *eye, std::int32_t *axes, bool &turned)
         {
             const std::uint32_t index = lampBrushes_[n];
             const Brush &brush = view.brushes[index];
-            const Model &model = view.models[brush.model];
             const fx *pos = brushState_ != nullptr ? brushState_[index].pos : brush.origin;
             std::int32_t centre[3];
             std::int32_t reach = 0;
@@ -1167,13 +1124,14 @@ namespace hlrt
                 reach += (brush.maxs[a] - brush.mins[a]) / 2;
             }
             if (!near(centre, reach, game.lampAt))
-                continue;
-            static const std::uint16_t kNotTurned[3] = {0, 0, 0};
+                return false;
             const std::uint16_t *angles = brushState_ != nullptr ? brushState_[index].angles : kNotTurned;
-            const bool turned = angles[0] != 0 || angles[1] != 0 || angles[2] != 0;
-            fx at[3] = {game.lampAt[0] - pos[0], game.lampAt[1] - pos[1], game.lampAt[2] - pos[2]};
-            fx eye[3] = {camera.pos[0] - pos[0], camera.pos[1] - pos[1], camera.pos[2] - pos[2]};
-            std::int32_t axes[9]; // Q30
+            turned = angles[0] != 0 || angles[1] != 0 || angles[2] != 0;
+            for (int k = 0; k < 3; ++k)
+            {
+                at[k] = game.lampAt[k] - pos[k];
+                eye[k] = camera.pos[k] - pos[k];
+            }
             if (turned)
             {
                 anglesToAxes(angles, axes);
@@ -1189,6 +1147,87 @@ namespace hlrt
                     }
                 }
             }
+            return true;
+        };
+
+        // The surfaces drawn this pass near the light, the world's and the
+        // solid brushes' together: the nearest to it first (the one it
+        // falls on before the walls beside), so that a light out of room
+        // loses the edges of the corner it is in, not its middle -- and
+        // what lies on a lit surface (a sheet of paper on a table) is lit
+        // straight after it: the light of the one under it, pulled toward
+        // the eye, would cover it otherwise. (A brush's surface in the
+        // brush's own space: inside the tram, the whole of it is near.)
+        camera.apply();
+        constexpr int kNearMost = 32;
+        std::uint32_t nearIndex[kNearMost];
+        fx nearOff[kNearMost];
+        std::int8_t nearBrush[kNearMost]; ///< into lampBrushes_; -1: the world's
+        int nearCount = 0;
+        auto offer = [&](std::uint32_t index, const fx *at, int brushAt)
+        {
+            const Surface &surface = view.surfaces[index];
+            const std::int32_t centre[3] = {surface.center[0], surface.center[1], surface.center[2]};
+            if (!near(centre, surface.radius, at))
+                return;
+            const std::uint32_t planeIndex = surface.planeRef & kSurfacePlaneMask;
+            fx off = planeDistance(view.planes[planeIndex], view.planeTypes[planeIndex], at);
+            off = off < 0 ? -off : off;
+            int place = nearCount < kNearMost ? nearCount++ : kNearMost;
+            while (place > 0 && nearOff[place - 1] > off)
+            {
+                if (place < kNearMost)
+                {
+                    nearIndex[place] = nearIndex[place - 1];
+                    nearOff[place] = nearOff[place - 1];
+                    nearBrush[place] = nearBrush[place - 1];
+                }
+                --place;
+            }
+            if (place < kNearMost)
+            {
+                nearIndex[place] = index;
+                nearOff[place] = off;
+                nearBrush[place] = static_cast<std::int8_t>(brushAt);
+            }
+        };
+        for (std::uint32_t w = 0; w < chosenWords_; ++w)
+        {
+            std::uint32_t bits = chosen_[w];
+            while (bits != 0)
+            {
+                const int b = __builtin_ctz(bits);
+                bits &= bits - 1;
+                offer((w << 5) + b, game.lampAt, -1);
+            }
+        }
+        static_assert(kMaxLampBrushes <= 127, "nearBrush holds a brush's place");
+        for (int n = 0; n < lampBrushCount_; ++n)
+        {
+            fx at[3], eye[3];
+            std::int32_t axes[9];
+            bool turned = false;
+            if (!brushSpace(n, at, eye, axes, turned))
+                continue;
+            const Model &model = view.models[view.brushes[lampBrushes_[n]].model];
+            for (int k = 0; k < model.surfaceCount; ++k)
+                offer(model.firstSurface + k, at, n);
+        }
+
+        for (int i = 0; i < nearCount && room; ++i)
+        {
+            const Surface &surface = view.surfaces[nearIndex[i]];
+            if (nearBrush[i] < 0)
+            {
+                lightSurface(surface, game.lampAt, camera.pos, false);
+                continue;
+            }
+            const std::uint32_t index = lampBrushes_[nearBrush[i]];
+            fx at[3], eye[3];
+            std::int32_t axes[9];
+            bool turned = false;
+            brushSpace(nearBrush[i], at, eye, axes, turned);
+            const fx *pos = brushState_ != nullptr ? brushState_[index].pos : view.brushes[index].origin;
             const bool moved = pos[0] != 0 || pos[1] != 0 || pos[2] != 0 || turned;
             if (moved)
             {
@@ -1205,17 +1244,7 @@ namespace hlrt
                     glMultMatrix3x3(&turn);
                 }
             }
-            const bool switched = brushState_ != nullptr && brushState_[index].frame != 0;
-            const Surface *surface = view.surfaces + model.firstSurface;
-            // (Each of its surfaces within the light's reach, as the world's
-            // are: its ball is in the brush's own space, as `at` is. Not
-            // the brush's alone -- inside the tram, the whole of it is.)
-            for (int k = model.surfaceCount; k > 0 && room; --k, ++surface)
-            {
-                const std::int32_t middle[3] = {surface->center[0], surface->center[1], surface->center[2]};
-                if (near(middle, surface->radius, at))
-                    lightSurface(*surface, at, eye, switched);
-            }
+            lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0);
             if (moved)
                 glPopMatrix(1);
         }
