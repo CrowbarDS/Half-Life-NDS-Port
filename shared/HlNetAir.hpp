@@ -399,7 +399,10 @@ namespace hldata
         /// stream.
         bool frame(const AirHead &head)
         {
-            if (head.stream != stream || (name[0] != 0 && std::strcmp(head.name, name) != 0))
+            // (No memory to write to -- let go of, the stream given up or
+            // done with -- takes nothing: a piece of it heard late would be
+            // written at address 0 on.)
+            if (ring == nullptr || head.stream != stream || (name[0] != 0 && std::strcmp(head.name, name) != 0))
                 return false;
             if (!known)
             {

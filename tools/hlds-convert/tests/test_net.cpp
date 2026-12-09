@@ -509,6 +509,26 @@ namespace
         param[4] = static_cast<std::uint8_t>(kNetVersion + 1);
         check(!netDlRead(param, back), "... nor one from another version of the game");
 
+        // A receiver whose memory was let go of (a stream given up, a demo's
+        // family handed on) takes nothing more: a piece heard late would
+        // otherwise be written at address 0 on.
+        {
+            std::vector<std::uint8_t> room(kAirWindow * kAirPiece);
+            std::vector<std::uint8_t> bytes(3 * kAirPiece);
+            AirSender one;
+            one.begin(AirStream::Library, "boss", static_cast<std::uint32_t>(bytes.size()), 9, 1u << 1, 2);
+            AirReceiver taking;
+            taking.wantDirect(AirStream::Library, "boss", room.data(), 0, static_cast<std::uint32_t>(room.size()));
+            std::uint8_t frame[kNetCmdBytes];
+            AirHead head;
+            check(airRead(frame, one.piece(0, bytes.data(), kAirPiece, frame), head) && taking.frame(head) && taking.base == 1,
+                  "a piece taken while there is room");
+            taking.ring = nullptr;
+            check(airRead(frame, one.piece(2, bytes.data() + 2 * kAirPiece, kAirPiece, frame), head) && !taking.frame(head) &&
+                      taking.have == 0,
+                  "... and none once its memory is let go of");
+        }
+
         std::vector<std::uint8_t> stream(400 * 1024 + 77);
         for (std::size_t i = 0; i < stream.size(); ++i)
             stream[i] = static_cast<std::uint8_t>(rnd());

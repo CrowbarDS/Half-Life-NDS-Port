@@ -12,6 +12,7 @@
 #include <nds.h>
 
 #include "Global.hpp"
+#include "data/LevelFile.hpp"
 #include "HlAirBank.hpp"
 #include "HlLevelReader.hpp"
 #include "HlSound.hpp"
@@ -119,7 +120,8 @@ namespace hlrt::guest
         /// heard sending it -- to the ring, for whoever reads it.
         bool sinkTake(const std::uint8_t *bytes, int size)
         {
-            if (receiver.ring == nullptr || !receiver.known || size < 4 || bytes[3] != hldata::kNetFrameAirData)
+            // (No ring: frame takes nothing.)
+            if (!receiver.known || size < 4 || bytes[3] != hldata::kNetFrameAirData)
                 return false;
             hldata::AirHead head;
             if (!hldata::airRead(bytes, size, head) || head.stream != receiver.stream || head.serve != receiver.serve)
@@ -705,6 +707,10 @@ namespace hlrt::guest
                 else
                     break; // (refused, or the host has gone quiet)
             }
+            // (Nothing more written there: it is let go of, or handed on. A
+            // receiver with no ring takes nothing, and the radio's thread is
+            // not broken into.)
+            receiver.ring = nullptr;
             // (Back to the map, as the music's fetch leaves it.)
             demoTaking = demoMap;
             demoTakingTrack = 0;
@@ -1105,6 +1111,10 @@ namespace hlrt::guest
                 replySize = hldata::airHave(head.stream, head.serve, head.length, reply);
                 return false;
             }
+            // (The last map still loaded, its bank with it: not heard yet. The
+            // host sends it again, for as long as it waits for this console.)
+            if (bankData != nullptr && level.loaded())
+                return false;
             bankDrop();
             auto *room = static_cast<std::uint8_t *>(memalign(32, (head.length + 31u) & ~31u));
             if (room == nullptr)
@@ -1649,7 +1659,14 @@ namespace hlrt::guest
 
     void forgetTaken()
     {
-        bankDrop();
+        // (The bank of a map still loaded -- the next match's start heard
+        // at the last one's scores -- is what its models and sounds are
+        // read from: only no longer said to be held. It goes once the map
+        // has: airFrame.)
+        if (!level.loaded())
+            bankDrop();
+        bankMap[0] = 0;
+        bankServe = 0;
         takenMap[0] = 0;
         takenCharacter = 0;
         takenFull = false;
@@ -1678,13 +1695,6 @@ namespace hlrt::guest
 
     void airStatus(char *line, int room)
     {
-        std::snprintf(line, static_cast<std::size_t>(room), "%s %lu/%lu of %lu%s", receiver.known ? "had" : "heard none",
-                      static_cast<unsigned long>(receiver.given), static_cast<unsigned long>(receiver.base),
-                      static_cast<unsigned long>(receiver.pieces()), airLost ? ", host quiet" : "");
-    }
-    bool airStalled(char *line, int room)
-    {
-        static std::uint32_t lastBase = ~0u, lastAt = 0;
         std::uint32_t base, pieces;
         bool refused;
         int kind;
@@ -1695,19 +1705,25 @@ namespace hlrt::guest
             refused = receiver.refused;
             kind = static_cast<int>(receiver.stream);
         }
-        const std::uint32_t now = Global::vblanks();
+        // (k kind, name, pieces had of all, r refused, c re-fetches, q quiet s.)
+        std::snprintf(line, static_cast<std::size_t>(room), "k%d %.*s %lu/%lu r%d c%d q%lu", kind,
+                      static_cast<int>(hldata::kAirNameBytes) - 1, receiver.name, static_cast<unsigned long>(base),
+                      static_cast<unsigned long>(pieces), refused ? 1 : 0, demoRefetches,
+                      static_cast<unsigned long>((Global::vblanks() - quietSince) / 60));
+    }
+
+    bool airStalled(char *line, int room)
+    {
+        static std::uint32_t lastBase = ~0u, lastAt = 0;
+        const std::uint32_t base = receiver.base, now = Global::vblanks();
         if (base != lastBase)
         {
             lastBase = base;
             lastAt = now;
         }
-        if (kind == 0 || (now - lastAt < 120 && !refused))
+        if (receiver.stream == hldata::AirStream::None || (now - lastAt < 120 && !receiver.refused))
             return false;
-        // (k kind, name, pieces had of all, r refused, c re-fetches, q quiet s.)
-        std::snprintf(line, static_cast<std::size_t>(room), "k%d %.*s %lu/%lu r%d c%d q%lu", kind,
-                      static_cast<int>(hldata::kAirNameBytes) - 1, receiver.name, static_cast<unsigned long>(base),
-                      static_cast<unsigned long>(pieces), refused ? 1 : 0, demoRefetches,
-                      static_cast<unsigned long>((now - quietSince) / 60));
+        airStatus(line, room);
         return true;
     }
     const char *airMap() { return takenMap; }

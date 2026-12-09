@@ -113,13 +113,14 @@ namespace hlrt::guest
     int airRate();
     /// The group whose base is held ("": none).
     const char *baseGroup();
-    /// How the stream being taken stands, in a line (for when it was not).
+    /// How the stream being taken stands, in a line: "k<kind> <name>
+    /// <had>/<pieces> r<refused> c<re-fetches> q<seconds>" -- its kind
+    /// (AirStream's number), whether it was refused, how many demo streams
+    /// came wrong and were asked for again, and how long the host has been
+    /// quiet.
     void airStatus(char *line, int room);
     /// The same, for the loading page, once the stream has not moved on for
-    /// two seconds or was refused: "k<kind> <name> <had>/<pieces> r<refused>
-    /// c<re-fetches> q<seconds>" -- its kind (AirStream's number), whether it
-    /// was refused, how many demo streams came wrong and were asked for
-    /// again, and how long the host has been quiet. False: it is coming.
+    /// two seconds or was refused. False: it is coming.
     bool airStalled(char *line, int room);
     /// The map last taken whole from the air, and how hard its match is.
     const char *airMap();
