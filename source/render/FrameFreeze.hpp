@@ -28,6 +28,11 @@ namespace hlrt
         /// `out` (HlPreview.hpp: a map's picture). Through bank D, as a
         /// freeze is; not while one is. False if it could not be.
         bool capturePreview(std::uint16_t *out);
+        /// The 3D alone of the next whole frame, as it is (256 x 192, top
+        /// row first), into `out`; bank D lent already (BankD::lend), and
+        /// left lent, so that one loan takes several. Not while frozen.
+        /// False if it could not be.
+        bool capture3D(std::uint16_t *out);
 
     private:
         bool frozen_ = false;

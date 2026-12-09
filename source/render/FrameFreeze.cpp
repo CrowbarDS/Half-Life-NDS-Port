@@ -31,6 +31,17 @@ namespace hlrt
             pixels[i] |= 0x8000;
     }
 
+    // The 3D alone of the next whole frame into bank D (lent): false if the
+    // capture did not finish.
+    static bool capture3DToBankD()
+    {
+        REG_DISPCAPCNT = DCAP_BANK(DCAP_BANK_VRAM_D) | DCAP_SIZE(DCAP_SIZE_256x192) | DCAP_MODE(DCAP_MODE_A) |
+                         DCAP_SRC_A(DCAP_SRC_A_3DONLY) | DCAP_ENABLE;
+        for (int n = 0; n < 4 && (n < 2 || (REG_DISPCAPCNT & DCAP_ENABLE)); ++n)
+            Global::waitVBlank();
+        return !(REG_DISPCAPCNT & DCAP_ENABLE);
+    }
+
     bool FrameFreeze::freeze()
     {
 #ifdef HLDS_CHILD
@@ -77,15 +88,28 @@ namespace hlrt
             return false;
         Global::waitVBlank();
         bankD.lend();
-        REG_DISPCAPCNT = DCAP_BANK(DCAP_BANK_VRAM_D) | DCAP_SIZE(DCAP_SIZE_256x192) | DCAP_MODE(DCAP_MODE_A) |
-                         DCAP_SRC_A(DCAP_SRC_A_3DONLY) | DCAP_ENABLE;
-        for (int n = 0; n < 4 && (n < 2 || (REG_DISPCAPCNT & DCAP_ENABLE)); ++n)
-            Global::waitVBlank();
-        const bool taken = !(REG_DISPCAPCNT & DCAP_ENABLE);
+        const bool taken = capture3DToBankD();
         if (taken)
             hldata::previewShrink(VRAM_D, out);
         bankD.giveBack();
         return taken;
+    }
+
+    bool FrameFreeze::capture3D(std::uint16_t *out)
+    {
+#ifdef HLDS_CHILD
+        (void)out;
+        return false; // (bank D is the ARM7's)
+#endif
+        if (frozen_ || !bankD.lent())
+            return false;
+        Global::waitVBlank();
+        if (!capture3DToBankD())
+            return false;
+        const std::uint16_t *pixels = VRAM_D;
+        for (int i = 0; i < 256 * 192; ++i)
+            out[i] = pixels[i];
+        return true;
     }
 
     void FrameFreeze::thaw()
