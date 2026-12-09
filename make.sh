@@ -104,6 +104,17 @@ for game in ${GAMES}; do
                 cp "${dir}/build/${family}/${family}.elf" "${archive}/${BUILD_ID}/"
             fi
         done
+        # ... and the Download Play child's, built from the same tree (so with
+        # the same name on its crash screen), in child/ beside them.
+        if [ "${game}" = hl ] && [ -f child/build/arm9/arm9.elf ]; then
+            mkdir -p "${archive}/${BUILD_ID}/child"
+            cp child/build/arm9/arm9.elf child/build/arm9/arm9.map "${archive}/${BUILD_ID}/child/"
+            for family in boss military; do
+                if [ -f "child/build/${family}/${family}.elf" ]; then
+                    cp "child/build/${family}/${family}.elf" "${archive}/${BUILD_ID}/child/"
+                fi
+            done
+        fi
         ls -1t "${archive}" | tail -n +13 | while read -r old; do
             rm -rf "${archive:?}/${old:?}"
         done

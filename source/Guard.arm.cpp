@@ -710,7 +710,11 @@ namespace hlrt::guard
             print(ovl::whole() ? " ok" : " BAD");
 #endif
             at(0, 23);
+#ifdef HLDS_CHILD
+            print("build/elf/<name>/child");
+#else
             print("build/elf/<name>: addr2line");
+#endif
             for (;;)
                 swiWaitForVBlank();
         }

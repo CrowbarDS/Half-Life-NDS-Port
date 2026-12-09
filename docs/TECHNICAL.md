@@ -2160,7 +2160,9 @@ neighbour whose links had been zeroed) -- the culprit long gone.
   `make.sh` keeps each build's ELFs in `build/elf/<name>/` (the last twelve):
   `arm-none-eabi-addr2line -f -C -e build/elf/<name>/arm9.elf <address>`; an
   address in a family is in its ELF (kept there too) at its offset from where
-  the family was loaded.
+  the family was loaded. The Download Play child shows the same name (it is
+  built from the same tree) and keeps its own in `build/elf/<name>/child/`:
+  its `arm9.elf`, `arm9.map` and the families built for it.
 
 ## Achievements
 
