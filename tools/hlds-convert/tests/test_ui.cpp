@@ -18,6 +18,7 @@
 #include "HlLamp.hpp"
 #include "HlLampPatch.hpp"
 #include "HlLampGrid.hpp"
+#include "HlLampCheck.hpp"
 #include "HlNightVision.hpp"
 #include "HlTopLayout.hpp"
 #include "HlKeyWords.hpp"
@@ -1251,6 +1252,157 @@ namespace
         check(grows && lampPull(0) == lampPull(82), "it grows as the wall is seen edge on, and stops");
     }
 
+    // The lamp check's sorting of captured pixels (HlLampCheck.hpp), on
+    // pictures made up here: a wall A with a panel B in front of its right
+    // half, a grate C (see-through texels) in a corner; A's light over both
+    // halves, one hole in it, a column the light's pieces missed, a patch of
+    // it on the panel and a line along the panel's edge.
+    void testLampCheck()
+    {
+        using namespace hldata::lampcheck;
+        constexpr std::uint16_t A = 10, B = 11, C = 12, W = 13;
+        std::vector<std::uint16_t> p0(kPixels), p1(kPixels), p2(kPixels), p3(kPixels);
+        std::vector<std::uint8_t> classes(kPixels);
+        auto at = [](int x, int y) { return y * kWidth + x; };
+        for (int y = 0; y < kHeight; ++y)
+            for (int x = 0; x < kWidth; ++x)
+            {
+                const int i = at(x, y);
+                p1[i] = 0x8000 | (x < 128 ? A : B);
+                if (x <= 20 && y <= 20)
+                    p1[i] = 0x8000 | C;
+                p3[i] = 0x8000 | kIdWorldFlat;
+                p2[i] = 0x8000 | kIdBackdrop;
+                if (x >= 40 && x <= 200 && y >= 40 && y <= 120 && x != 60)
+                {
+                    p2[i] = 0x8000 | A;
+                    if (x < 128)
+                        p3[i] = 0x8000 | A;
+                }
+            }
+        for (int y = 50; y <= 52; ++y) // a hole in A's light, inside A
+            for (int x = 50; x <= 52; ++x)
+                p3[at(x, y)] = 0x8000 | kIdWorldFlat;
+        for (int y = 80; y <= 85; ++y) // A's light on the panel, inside it
+            for (int x = 150; x <= 155; ++x)
+                p3[at(x, y)] = 0x8000 | A;
+        for (int y = 40; y <= 120; ++y) // ... and along its edge
+            p3[at(128, y)] = 0x8000 | A;
+        for (int y = 5; y <= 9; ++y) // ... and on the grate: not judged
+            for (int x = 5; x <= 9; ++x)
+                p3[at(x, y)] = 0x8000 | A;
+        std::vector<IdEntry> table(16, IdEntry{});
+        table[C].flags = kFlagMasked;
+        table[W].flags = kFlagLiquid;
+
+        static LampResult result;
+        classifyLamp(p1.data(), p2.data(), p3.data(), table.data(), static_cast<int>(table.size()), classes.data(),
+                     result);
+        const SurfaceTally *a = nullptr;
+        for (int n = 0; n < result.surfaceCount; ++n)
+            if (result.surfaces[n].id == A)
+                a = &result.surfaces[n];
+        check(a != nullptr && result.surfaceCount == 1, "lamp check: one lit surface, the wall");
+        if (a != nullptr)
+        {
+            std::printf("test_ui: lamp check: lit %u depth %u/%u grid %u over %u/%u skipped %u\n",
+                        a->count[kClassLit], a->count[kClassDepthHole], a->count[kClassDepthHoleEdge],
+                        a->count[kClassGridHole], a->count[kClassOver], a->count[kClassOverEdge],
+                        a->count[kClassSkipped]);
+            check(a->count[kClassDepthHole] == 9 && a->count[kClassDepthHoleEdge] == 0,
+                  "lamp check: the hole in the light, inside the wall");
+            check(a->count[kClassGridHole] == 81, "lamp check: the column the pieces missed");
+            check(a->count[kClassOver] == 36 && a->count[kClassOverEdge] == 81,
+                  "lamp check: the light on the panel, inside it and along its edge apart");
+            check(a->onto == B && a->overX == 150 && a->overY == 80, "lamp check: where the light landed, and on what");
+            check(a->count[kClassSkipped] == 25, "lamp check: nothing judged on the grate");
+            check(a->count[kClassLit] == 87u * 81u - 9u && a->footprint == 87u * 81u,
+                  "lamp check: the rest of the light where it should be");
+        }
+
+        // Holes: a crack a pixel wide down the wall beside water, a strip
+        // three wide, and a wide hole.
+        for (int i = 0; i < kPixels; ++i)
+            p0[i] = 0x8000 | A;
+        for (int y = 10; y <= 60; ++y)
+        {
+            p0[at(30, y)] = 0x8000 | kIdBackdrop;
+            p0[at(31, y)] = 0x8000 | W;
+        }
+        for (int y = 150; y <= 170; ++y)
+            for (int x = 100; x <= 102; ++x)
+                p0[at(x, y)] = 0x8000 | kIdBackdrop;
+        for (int y = 150; y <= 180; ++y)
+            for (int x = 200; x <= 240; ++x)
+                p0[at(x, y)] = 0x8000 | kIdBackdrop;
+        std::fill(classes.begin(), classes.end(), std::uint8_t(0));
+        std::vector<std::uint16_t> stack(kPixels);
+        HoleRun runs[8];
+        int listed = 0;
+        const int found = findHoles(p0.data(), classes.data(), stack.data(), runs, 8, listed);
+        check(found == 3 && listed == 3, "lamp check: three holes");
+        if (listed == 3)
+        {
+            bool nearWater = false;
+            for (int n = 0; n < runs[0].nearCount; ++n)
+                nearWater = nearWater || runs[0].near[n] == W;
+            check(runs[0].crack && runs[0].pixels == 51 && nearWater && runs[0].x == 30,
+                  "lamp check: the crack listed first, with the water beside it");
+            check(!runs[1].crack && !runs[2].crack, "lamp check: three wide is not a crack, nor a wide hole");
+            check(classes[at(30, 30)] == kClassCrack && classes[at(220, 160)] == kClassOtherHole &&
+                      classes[at(101, 160)] == kClassOtherHole && classes[at(5, 5)] == kClassNone,
+                  "lamp check: the holes marked by what they are");
+        }
+
+        // The self-test's pattern as captured (colours), decoded, then one
+        // cell wrong, and one a colour no ID has.
+        for (int y = 0; y < kHeight; ++y)
+            for (int x = 0; x < kWidth; ++x)
+                p0[at(x, y)] = 0x8000 | colourOf(selfTestId((y / kSelfCellHeight) * kSelfColumns + x / kSelfCellWidth));
+        std::vector<std::uint16_t> again = p0;
+        decodeCapture(p0.data());
+        const int right = selfTestWrong(p0.data());
+        p0[at(kSelfCellWidth / 2, kSelfCellHeight / 2)] ^= 1;
+        again[at(kSelfCellWidth * 3 / 2, kSelfCellHeight / 2)] |= 31;
+        decodeCapture(again.data());
+        check(right == 0 && selfTestWrong(p0.data()) == 1 && selfTestWrong(again.data()) == 1 &&
+                  again[at(kSelfCellWidth * 3 / 2, kSelfCellHeight / 2)] == kIdInvalid,
+              "lamp check: the self-test sees one cell wrong");
+        bool inRange = true, noWhite = true;
+        for (int cell = 0; cell < kSelfColumns * kSelfRows; ++cell)
+            inRange = inRange && selfTestId(cell) >= kIdFirst && selfTestId(cell) < kIdEnd;
+        for (int id = 0; id < kIdEnd; ++id)
+        {
+            const std::uint16_t c = colourOf(id);
+            noWhite = noWhite && (c & 31) != 31 && ((c >> 5) & 31) != 31 && ((c >> 10) & 31) != 31;
+        }
+        std::vector<std::uint16_t> all(kPixels);
+        bool roundTrip = true;
+        for (int base = 0; base < kIdEnd; base += kPixels)
+        {
+            for (int i = 0; i < kPixels; ++i)
+                all[i] = colourOf((base + i) % kIdEnd);
+            decodeCapture(all.data());
+            for (int i = 0; i < kPixels; ++i)
+                roundTrip = roundTrip && all[i] == (base + i) % kIdEnd;
+        }
+        check(inRange && noWhite && roundTrip, "lamp check: every ID a colour with no channel at 31, and back");
+
+        // Where a ray meets a plane.
+        const hldata::fx origin[3] = {0, 0, 0}, dir[3] = {4096, 0, 0}, normal[3] = {4096, 0, 0};
+        hldata::fx along = 0;
+        check(rayHit(origin, dir, normal, 100 * 4096, along) && along == 100 * 4096,
+              "lamp check: a ray meets a plane 100 units off at 100");
+        const hldata::fx across[3] = {0, 4096, 0};
+        check(!rayHit(origin, across, normal, 100 * 4096, along), "lamp check: a ray along a plane meets it nowhere");
+
+        std::uint8_t header[54];
+        pictureHeader(header);
+        check(header[0] == 'B' && header[1] == 'M' && header[18] == 0 && header[19] == 1 && header[22] == 192 &&
+                  header[28] == 24,
+              "lamp check: the picture's header");
+    }
+
     // A surface's packed geometry read back a triangle at a time, as the
     // lamp's patches read it (lampStreamTriangles): every form of vertex the
     // converter packs, in every kind of run.
@@ -2385,6 +2537,7 @@ int main()
     testLampGridRandom();
     testLampPull();
     testLampStream();
+    testLampCheck();
     testLogos();
     testNightVision();
     testHudScript();
