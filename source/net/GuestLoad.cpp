@@ -949,6 +949,14 @@ namespace hlrt::guest
 
     bool beginMap(const std::string &map)
     {
+        // (A load that failed left its cursor: let go of by endMap, not read
+        // on -- the receiver has the next map's stream now, which it would
+        // eat.)
+        if (mapCursor != nullptr)
+        {
+            air::stream(nullptr);
+            mapOnAir = false;
+        }
         endMap();
         // (The last map's weapons, kept packed, go with it; and its bank.)
         air::dropMapFiles();

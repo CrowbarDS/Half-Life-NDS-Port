@@ -499,13 +499,15 @@ void Global::InitVideo()
 
 bool Global::mountMap(const std::string &name)
 {
-    unmountMap();
 #ifdef HLDS_CHILD
     // (Sent the game: the map's stream, given to the "air:" drive, whose
-    // files are read from it as the map is loaded.)
+    // files are read from it as the map is loaded. The last map's let go of
+    // by beginMap: not drained into this one's, if its load failed.)
+    mapMounted_.clear();
     if (!hlrt::guest::beginMap(name))
         return false;
 #else
+    unmountMap();
     if (!hasData || mountMapArchive(mapArchive(name)) != 0)
         return false;
     noteSeek("map", mapArchive(name), mapSeek, dataPath("perf.txt"));
