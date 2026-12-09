@@ -198,7 +198,10 @@ namespace hldata
     // Raised 2,048 bytes, with the child 1,568 over after a door or a button
     // says its lines in the game's order, kept in a save (8 Dec 2026): as
     // above.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024;
+    // Raised 512 bytes, with the child 64 over after the lamp lights the
+    // world's and the brushes' surfaces in one order and leaves a wall seen
+    // edge-on dark (9 Dec 2026): as above.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 512;
     /// The heap's end: the end of main RAM less what the start-up code keeps.
     inline constexpr std::uint32_t kGuestRamBytes = 0x3F4000;
     /// What the engine holds beside a map's data -- its tables, the world's
