@@ -526,6 +526,10 @@ namespace hlrt
                              static_cast<unsigned long>(t[lc::kClassOverEdge]),
                              static_cast<unsigned long>(t[lc::kClassSkipped]), result.surfaceCount,
                              result.full ? "+" : "");
+                const WorldDraw::CheckLampNote &note = worldDraw.checkLampNote();
+                std::fprintf(log, "lamp pass: %d surfaces lit (%d on brushes; %d solid brushes drawn) polygons %d of %d%s\n",
+                             note.surfaces, note.brushSurfaces, note.brushes, note.polygons, note.most,
+                             note.full ? ", out of room" : "");
                 // The worst sixteen.
                 bool listed[lc::kTallyMost] = {};
                 for (int rank = 0; rank < 16 && rank < result.surfaceCount; ++rank)

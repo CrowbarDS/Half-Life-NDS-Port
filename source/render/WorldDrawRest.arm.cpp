@@ -1228,6 +1228,7 @@ namespace hlrt
                 offer(model.firstSurface + k, at, n);
         }
 
+        int brushLit = 0; ///< (for the lamp check's log)
         for (int i = 0; i < nearCount && room; ++i)
         {
             const Surface &surface = view.surfaces[nearIndex[i]];
@@ -1258,11 +1259,26 @@ namespace hlrt
                     glMultMatrix3x3(&turn);
                 }
             }
+            const int before = counts.surfaces;
             lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0);
+            brushLit += counts.surfaces - before;
             if (moved)
                 glPopMatrix(1);
         }
 
+#ifdef HLDS_LAMPCHECK_ON
+        if (check_ == lampcheck::kPassLampOver)
+        {
+            checkLampNote_.surfaces = counts.surfaces;
+            checkLampNote_.brushSurfaces = brushLit;
+            checkLampNote_.brushes = lampBrushCount_;
+            checkLampNote_.polygons = sender.polygons;
+            checkLampNote_.most = hldata::yieldLampRoom(lampMost, yield_.level);
+            checkLampNote_.full = !room;
+        }
+#else
+        (void)brushLit;
+#endif
         lampLastPolygons_ = sender.polygons;
         lampLastVertices_ = sender.vertices;
         // (On a coarser grid: what the finer one would have cost more -- a

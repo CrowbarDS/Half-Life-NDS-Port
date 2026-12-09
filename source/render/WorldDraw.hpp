@@ -344,6 +344,17 @@ namespace hlrt
         }
         /// The colour behind everything as play has it, again.
         void checkClearBack() const { NEA_ClearColorSet(behind_, 31, 63); }
+        /// What the lamp's light did at the check's lamp-over pass: for the
+        /// log, beside what the captures show.
+        struct CheckLampNote
+        {
+            int surfaces = 0;      ///< lit, world and brushes
+            int brushSurfaces = 0; ///< of those, the brushes'
+            int brushes = 0;       ///< solid brushes drawn (those it may fall on)
+            int polygons = 0, most = 0;
+            bool full = false; ///< it ran out of room before the end
+        };
+        const CheckLampNote &checkLampNote() const { return checkLampNote_; }
 #endif
 
     private:
@@ -408,6 +419,7 @@ namespace hlrt
 #ifdef HLDS_LAMPCHECK_ON
         int check_ = -1;                    ///< the check's pass being drawn; -1: play
         std::uint16_t lampCheckColour_ = 0; ///< the lamp's surface's ID colour (in a check)
+        CheckLampNote checkLampNote_;
         WorldStats checkStats_;             ///< as drawBrushes found them: what the check's brushes meet
         static constexpr std::uint32_t kCheckBrushes = 4096;
         std::uint32_t checkBrushes_[kCheckBrushes / 32] = {};
