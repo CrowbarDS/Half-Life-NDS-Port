@@ -18,7 +18,8 @@
 // ("missing binary operator") rather than reading the flag as 0.
 //
 // HALFLIFE, SHIFT, OPFOR: the game's own code. NET: matches between
-// consoles, Download Play, online play. ACHIEVEMENTS: Half-Life's.
+// consoles, Download Play, online play: Half-Life's and Opposing Force's.
+// ACHIEVEMENTS: Half-Life's.
 //
 // Preprocessor only, and includes nothing: any header may include it.
 
@@ -30,7 +31,7 @@
 #define HLDS_WITH_HALFLIFE (HLDS_GAME == 0)
 #define HLDS_WITH_SHIFT (HLDS_GAME == 1)
 #define HLDS_WITH_OPFOR (HLDS_GAME == 2)
-#define HLDS_WITH_NET (HLDS_GAME == 0)
+#define HLDS_WITH_NET (HLDS_GAME == 0 || HLDS_GAME == 2)
 #define HLDS_WITH_ACHIEVEMENTS (HLDS_GAME == 0)
 #else
 #define HLDS_WITH_HALFLIFE 1

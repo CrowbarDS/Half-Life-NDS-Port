@@ -50,14 +50,14 @@ ROOT = os.path.dirname(os.path.realpath(__file__))
 HERE = os.path.abspath('.')
 GAME = os.path.basename(HERE) if os.path.basename(os.path.dirname(HERE)) == 'roms' else 'hl'
 # (net: games between consoles -- matches, Download Play, online play --
-# Half-Life's alone: shared/HlGameBuild.hpp's HLDS_WITH(NET).)
+# Half-Life's and Opposing Force's: shared/HlGameBuild.hpp's HLDS_WITH(NET).)
 GAMES = {
     'hl': {'id': 0, 'rom': 'half-life-nds-port.nds', 'title': 'HALF-LIFE DS', 'code': 'WHLD',
            'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net'), 'net': True},
     'bshift': {'id': 1, 'rom': 'blue-shift-nds-port.nds', 'title': 'BLUE SHIFT DS', 'code': 'WHLB',
                'icon': 'LogoShift.bmp', 'families': ('boss', 'military', 'shift'), 'net': False},
     'gearbox': {'id': 2, 'rom': 'opposing-force-nds-port.nds', 'title': 'OPPOSING FORCE DS', 'code': 'WHLO',
-                'icon': 'LogoOpFor.bmp', 'families': ('boss', 'military', 'opfor', 'opforboss'), 'net': False},
+                'icon': 'LogoOpFor.bmp', 'families': ('boss', 'military', 'opfor', 'opforboss', 'net'), 'net': True},
 }
 if GAME not in GAMES:
     raise SystemExit('build.py: no game %r (roms/<game>: %s)' % (GAME, ', '.join(GAMES)))

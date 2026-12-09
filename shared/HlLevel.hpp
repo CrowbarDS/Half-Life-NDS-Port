@@ -1548,13 +1548,14 @@ namespace hldata
                                                                 "shift", "opfor", "opforboss"};
 
     /// The families each game's program has (build.py's GAMES, by GameId):
-    /// what its maps may need, and Half-Life's matches. A map that needs
+    /// what its maps may need, and Half-Life's and Opposing Force's matches. A map that needs
     /// another is another game's, and is not loaded: what it needs of the
     /// core is not in this program either (HlGameBuild.hpp).
     inline constexpr std::uint8_t kGameFamilies[kGameCount] = {
         familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyNet),
         familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyShift),
-        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyOpfor) | familyBit(kFamilyOpforBoss),
+        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyOpfor) | familyBit(kFamilyOpforBoss) |
+            familyBit(kFamilyNet),
     };
     /// The family every map of a game needs, its own (none: Half-Life's
     /// maps need none of theirs alone).

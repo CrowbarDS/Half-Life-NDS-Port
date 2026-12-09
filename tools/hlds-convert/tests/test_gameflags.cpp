@@ -51,8 +51,8 @@ int main(int argc, char **argv)
     }
 #ifdef HLDS_GAME
     check(HLDS_WITH(HALFLIFE) + HLDS_WITH(SHIFT) + HLDS_WITH(OPFOR) == 1, "a console's program is one game's");
-    check(HLDS_WITH(NET) == HLDS_WITH(HALFLIFE) && HLDS_WITH(ACHIEVEMENTS) == HLDS_WITH(HALFLIFE),
-          "matches and achievements are Half-Life's");
+    check(HLDS_WITH(NET) == (HLDS_WITH(HALFLIFE) || HLDS_WITH(OPFOR)) && HLDS_WITH(ACHIEVEMENTS) == HLDS_WITH(HALFLIFE),
+          "matches are Half-Life's and Opposing Force's, achievements Half-Life's");
 #else
     check(HLDS_WITH(HALFLIFE) && HLDS_WITH(SHIFT) && HLDS_WITH(OPFOR) && HLDS_WITH(NET) && HLDS_WITH(ACHIEVEMENTS),
           "the converter's build has every game");
@@ -98,8 +98,8 @@ int main(int argc, char **argv)
         check(kindsMatch, "a kind is refused exactly where its game's program leaves it out");
     }
     check((kGameFamilies[kGameBlueShift] & familyBit(kFamilyNet)) == 0 &&
-              (kGameFamilies[kGameOpFor] & familyBit(kFamilyNet)) == 0,
-          "the expansions' maps never need the match's rules");
+              (kGameFamilies[kGameOpFor] & familyBit(kFamilyNet)) != 0,
+          "Blue Shift has no match's rules, Opposing Force has them");
 
     // Half-Life's people and monsters: the same sides in every program.
     check(classRelationship(kindClass(static_cast<std::uint8_t>(ActorKind::Grunt)),
