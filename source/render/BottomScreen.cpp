@@ -347,13 +347,16 @@ namespace hlrt
                     weapon = list[k];
             }
             const bool carried = weapon != kWeaponNone, inHand = carried && weapon == weapon_;
+            // (Under it, in hand, its ammunition: none for what is swung.)
+            const AmmoShown shown = weaponAmmoShown(weapon);
+            const bool counts = inHand && shown != AmmoShown::None;
             // Lit in hand; and while it is touched, or its list is up.
             const bool lit = inHand || (carried && (n == touched || n == listed));
             plate(r, lit, !carried);
             if (!carried)
                 continue;
             const int cx = r.x + r.w / 2;
-            const int top = r.y + (inHand && weapon != kWeaponCrowbar ? 3 : (r.h - icons.height()) / 2);
+            const int top = r.y + (counts ? 3 : (r.h - icons.height()) / 2);
             const int icon = weapon - 1;
             if (icon < icons.count())
             {
@@ -372,24 +375,17 @@ namespace hlrt
             }
             else
             {
-                drawTextCentred(canvas, font, cx, r.y + (inHand && weapon != kWeaponCrowbar ? 3 : (r.h - font.height()) / 2),
+                drawTextCentred(canvas, font, cx, r.y + (counts ? 3 : (r.h - font.height()) / 2),
                                 kNames[weapon], inkFor(font, lit ? kUiWhite : kUiOrange));
             }
-            if (!inHand || weapon == kWeaponCrowbar)
+            if (!counts)
                 continue;
             // Under it, what is in it and what is carried for it -- or as
             // much of that as the slot is wide. (What is thrown or put down
             // is a count of itself.)
             char text[16];
             std::snprintf(text, sizeof(text), "%d/%d", clip_, spare_);
-            const bool counted = weapon == kWeaponGrenade || weapon == kWeaponSatchel || weapon == kWeaponTripmine ||
-                                 weapon == kWeaponSnark || fedUranium(weapon) ||
-                                 weapon == kWeaponHornetgun
-#if HLDS_WITH(OPFOR)
-                                 || weapon == kWeaponShock
-#endif
-                ;
-            if (counted || textWidth(font, text) > r.w - 6)
+            if (shown == AmmoShown::Count || textWidth(font, text) > r.w - 6)
                 std::snprintf(text, sizeof(text), "%d", clip_);
             drawTextCentred(canvas, font, cx, r.y + r.h - font.height() - 1, text, inkFor(font, kUiWhite));
         }

@@ -136,6 +136,34 @@ namespace hldata
         return which == kWeaponGauss || which == kWeaponEgon;
 #endif
     }
+    /// What the HUD shows of weapon `which`'s ammunition: a clip and what is
+    /// carried for it; a count of one kind (what is thrown or put down, the
+    /// uranium, what grows its own); or nothing (what is swung, the
+    /// barnacle).
+    enum class AmmoShown : std::uint8_t
+    {
+        None,
+        Clip,
+        Count,
+    };
+    inline constexpr AmmoShown weaponAmmoShown(int which)
+    {
+        if (which == kWeaponGlock || which == kWeaponShotgun || which == kWeaponMp5 || which == kWeaponPython ||
+            which == kWeaponCrossbow || which == kWeaponRpg
+#if HLDS_WITH(OPFOR)
+            || which == kWeaponEagle || which == kWeaponM249 || which == kWeaponSniper || which == kWeaponSpores
+#endif
+        )
+            return AmmoShown::Clip;
+        if (which == kWeaponGrenade || which == kWeaponSatchel || which == kWeaponTripmine || which == kWeaponSnark ||
+            fedUranium(which) || which == kWeaponHornetgun
+#if HLDS_WITH(OPFOR)
+            || which == kWeaponShock
+#endif
+        )
+            return AmmoShown::Count;
+        return AmmoShown::None;
+    }
     /// The first weapon Inventory::have has no bit for: from it on, they are
     /// the Arsenal's.
     inline constexpr std::uint8_t kWeaponFirstMore = 7;

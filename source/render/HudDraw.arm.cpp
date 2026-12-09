@@ -426,25 +426,15 @@ namespace hlrt
         HudHurts hurts;
         int hurtPulse = 0;
 
-        /// What is in hand: a gun with a clip, or a count of one kind.
+        /// What is in hand: a gun with a clip, or a count of one kind
+        /// (weaponAmmoShown).
         bool clipped(int weapon)
         {
-            return weapon == kWeaponGlock || weapon == kWeaponShotgun || weapon == kWeaponMp5 || weapon == kWeaponPython ||
-                   weapon == kWeaponCrossbow || weapon == kWeaponRpg
-#if HLDS_WITH(OPFOR)
-                   || weapon == kWeaponEagle || weapon == kWeaponM249 || weapon == kWeaponSniper ||
-                   weapon == kWeaponSpores
-#endif
-                ;
+            return weaponAmmoShown(weapon) == AmmoShown::Clip;
         }
         bool counted(int weapon)
         {
-            return weapon == kWeaponGrenade || weapon == kWeaponSatchel || weapon == kWeaponTripmine ||
-                   weapon == kWeaponSnark || fedUranium(weapon) || weapon == kWeaponHornetgun
-#if HLDS_WITH(OPFOR)
-                   || weapon == kWeaponShock
-#endif
-                ;
+            return weaponAmmoShown(weapon) == AmmoShown::Count;
         }
         /// Its ammunition's picture in the 320 set (the game's weapon_*.txt).
         UiRect ammo320(int weapon)
