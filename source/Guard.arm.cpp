@@ -39,6 +39,9 @@ extern "C"
 
     // The linker's marks.
     extern char __text_start[], __text_end[], __dtcm_start[], __sp_usr[];
+#ifdef HLDS_CHILD
+    extern char __sp_irq[];
+#endif
 }
 
 namespace hlrt::SaveGame
@@ -759,6 +762,14 @@ namespace hlrt::guard
             crash("THREADS: the frame without the world's lock; the worker may be in it");
     }
 
+#ifdef HLDS_CHILD
+    namespace
+    {
+        const cothread_info_t *mainThread = nullptr;
+        std::uint32_t aliveAt = 0;
+    }
+#endif
+
     void install()
     {
         std::uint32_t *w = stackFloor();
@@ -766,7 +777,48 @@ namespace hlrt::guard
             w[i] = kStackMark ^ i;
         setExceptionHandler(onException);
         checkTakingTurns();
+#ifdef HLDS_CHILD
+        mainThread = reinterpret_cast<const cothread_info_t *>(cothread_get_current());
+#endif
     }
+
+#ifdef HLDS_CHILD
+    void watchFrozen(std::uint32_t vblanks)
+    {
+        // main() is alive while it waits for a VBlank: asleep for one (libnds
+        // has kept its registers), or the processor halted for one in the
+        // BIOS while main() was the thread running (whose return address the
+        // BIOS put at the top of the interrupt's stack).
+        const auto *bios = reinterpret_cast<const std::uint32_t *>(__sp_irq) - 6; // r0-r3, r12, lr
+        const bool running = reinterpret_cast<const cothread_info_t *>(cothread_get_current()) == mainThread;
+        const std::uint32_t pc = running ? bios[5] - 4 : mainThread->cpu.pc;
+        if (aliveAt == 0 || (running ? pc >= 0xFFFF0000u : (mainThread->wait_irq_mask & IRQ_VBLANK) != 0))
+            aliveAt = vblanks;
+        if (vblanks - aliveAt < 30 * 60)
+            return;
+        // Running: where, and its stack and return address (the system
+        // mode's: libnds runs a handler in another mode, on a stack of its
+        // own). Asleep: its registers, and the interrupts it waits for as "ad".
+        std::uint32_t regs[16] = {};
+        if (running)
+        {
+            for (int i = 0; i < 4; ++i)
+                regs[i] = bios[i];
+            regs[12] = bios[4];
+            std::uint32_t mode;
+            asm volatile("mrs %[mode], cpsr\n\t"
+                         "msr cpsr_c, #0xDF\n\t"
+                         "mov %[sp], sp\n\t"
+                         "mov %[lr], lr\n\t"
+                         "msr cpsr_c, %[mode]"
+                         : [mode] "=&r"(mode), [sp] "=&r"(regs[13]), [lr] "=&r"(regs[14]));
+        }
+        else
+            std::memcpy(regs, &mainThread->cpu, sizeof(regs));
+        screen(running ? "Frozen: busy" : "Frozen: waiting", true, regs, pc, running ? 0 : mainThread->wait_irq_mask,
+               nullptr);
+    }
+#endif
 
     void noteLibrary(const void *base, std::uint32_t size, std::uint32_t codeBytes)
     {

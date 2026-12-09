@@ -23,6 +23,7 @@ extern "C" {
 #include <NEAAlloc.h> // (no C++ guard of its own)
 }
 #include "Overlay.hpp"
+#include "Guard.hpp"
 #include "render/HudDraw.hpp"
 #include "render/GlowLayer.hpp"
 #include "render/WaterWobble.hpp"
@@ -65,6 +66,9 @@ namespace
     {
         const hlrt::DebugLog::Perf::Timed timed(hlrt::DebugLog::Section::Vblank);
         vblankCount = vblankCount + 1;
+#ifdef HLDS_CHILD
+        hlrt::guard::watchFrozen(vblankCount);
+#endif
         // First: what is written to video memory has only until line 206.
         hlrt::vramWriter.onVblank();
         hlrt::GpuStats::onVblank();

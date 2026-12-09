@@ -28,6 +28,12 @@ namespace hlrt::guard
 {
     /// At the start of main(): the crash screen, and the stack's pattern.
     void install();
+#ifdef HLDS_CHILD
+    /// From the VBlank interrupt: the crash screen if main() has not waited
+    /// for a VBlank for half a minute -- where it is stuck, or what it is
+    /// waiting for. (A console sent the game has nothing else to show.)
+    void watchFrozen(std::uint32_t vblanks);
+#endif
     /// The game library, loaded at `base`, `size` bytes in all, of which the
     /// first `codeBytes` never change once it is (its code and constants).
     void noteLibrary(const void *base, std::uint32_t size, std::uint32_t codeBytes);
