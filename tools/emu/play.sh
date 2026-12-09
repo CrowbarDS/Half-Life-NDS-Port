@@ -61,6 +61,14 @@ fi
 if [ -n "${EMU_START:-}" ] && [ -n "${EMU_LOOK:-}" ]; then
     for look in $EMU_LOOK; do echo "look ${look//:/ }"; done >> "$START_FILE"
 fi
+# (HLDS_LAMPCHECK: EMU_LAMPPULL=<percent>, EMU_CHECK="x:y:z:yaw:pitch ..." --
+# source/render/LampCheck.hpp. Before any "go".)
+if [ -n "${EMU_START:-}" ] && [ -n "${EMU_LAMPPULL:-}" ]; then
+    echo "pull $EMU_LAMPPULL" >> "$START_FILE"
+fi
+if [ -n "${EMU_START:-}" ] && [ -n "${EMU_CHECK:-}" ]; then
+    for view in $EMU_CHECK; do echo "check ${view//:/ }"; done >> "$START_FILE"
+fi
 if [ -n "${EMU_START:-}" ] && [ -n "${EMU_GO:-}" ]; then
     for go in $EMU_GO; do echo "go ${go%%:*} ${go##*:}"; done >> "$START_FILE"
 fi

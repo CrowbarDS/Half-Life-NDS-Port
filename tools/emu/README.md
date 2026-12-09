@@ -84,6 +84,28 @@ its data folder on the card. `tools/emu/clipflips.py clip.bin [second.bin]`
 says which close surfaces were cut, which surfaces, brushes and models went
 in and out more than twice in ten passes, and whether two runs were the same.
 
+## The lamp check
+
+A development build with `HLDS_LAMPCHECK=1` too (`HLDS_DEV=1 HLDS_LAMPCHECK=1
+HLDS_GAMES=hl ./make.sh`) checks what the hardware drew, on a DSi: whether
+the lamp's light landed where it should (no holes, nothing in front of its
+wall lit), and whether liquids meet what is round them with no crack. The
+pass is drawn again four times in flat ID colours and captured
+(`source/render/LampCheck.hpp`, `shared/HlLampCheck.hpp`).
+
+- `EMU_CHECK="x:y:z:yaw:pitch ..."` (with `EMU_START`): for each, the player
+  is put there with the lamp on and full, held 60 passes, then checked. The
+  game writes `lampcheck.done` after the last.
+- `EMU_LAMPPULL=<percent>` (a `pull` line) scales the lamp's pull toward the eye, in play as
+  in the check. Use 0 to make depth holes on purpose, or a large value to make
+  the light land on what stands in front.
+- On a console: hold L, R and Select.
+- It writes `lampcheck.txt` (a block a check) and `lampcheck-NNN.bmp` in the
+  data folder. In the picture, grey is the surfaces, green the light where it
+  should be, yellow its holes, magenta gaps between its pieces, red light on
+  what stands in front, cyan cracks, blue other holes.
+- On a DS it writes `lampcheck: DSi only`. Models are not in the check.
+
 ## Two consoles
 
 `EMU_INSTANCES=2 tools/emu/play.sh ds "<script>"` runs two consoles linked by

@@ -2830,6 +2830,46 @@ console's clock for the geometry engine, and only a console's numbers
 (the walk's time on the overlay, `perf.txt`'s `box-out-mean`) can say
 whether it should be on.
 
+**The lamp check** (`HLDS_DEV=1 HLDS_LAMPCHECK=1 ./make.sh`, a DSi; how to
+run it: `tools/emu/README.md`). It answers two questions about what the
+hardware drew: does the lamp's light land on its wall and only there, and do
+liquids meet what is round them with no crack? Neither the box test nor the
+position test can answer them. Both work on geometry against the view, and
+neither sees the depth buffer, which decides who wins a pixel. A capture of
+the 3D picture can, if each pixel's colour says whose it is. So the pass just
+drawn is sent again four times with each surface in a flat colour of its own
+(its ID: no texture, no fog, no antialiasing, nothing blended), and each
+picture is captured through bank D, lent as for a map's picture:
+
+- P0: the world, its brushes and the sky, then the see-through brushes as solid.
+- P1: the same without the see-through brushes (the lamp is drawn before them).
+- P2: the lamp's light alone, each piece in its surface's ID.
+- P3: the world in one colour, then the lamp's light in its surfaces' IDs, with
+  its real format and pull.
+
+Comparing pictures pixel by pixel finds:
+- where a surface's light lost to the surface itself (depth hole);
+- where its pieces leave a gap (grid hole);
+- where it landed on what stands in front (paint-over);
+- in P0, runs of the clear colour at most two pixels across (cracks).
+
+A pixel on the surface's outline is counted apart: there, one pixel either
+way is the rasteriser's doing, not the depth's. Next to a hole, the box test
+names the liquids round it. The view is blown up through the projection
+until a few pixels round the hole fill it, and each liquid surface's box is
+tested against that.
+
+An ID is three digits of 0 to 30, never 31 in a channel: on a geometry engine
+that is not mended, a clipped vertex with a channel at 31 changes colour. A
+self-test of 1024 flat cells checks once a run that every colour comes back
+as drawn. If it does not, nothing is checked.
+
+What it changes is put back: the pass's counts, the lamp's last use, the
+picture's settings and the clear colour. The lamp's kept light is not reused
+during a check. What it does not see: models (not drawn in it), and the light
+on see-through-texel surfaces (with no texture they are solid, so they are
+skipped).
+
 **What gives way first.** A pass with no room for everything gives up what
 is only there to look better before the world's far end is cut, a step at
 a time (`shared/HlYield.hpp`, stepped in `govern` by `WorldYield.cpp`):
