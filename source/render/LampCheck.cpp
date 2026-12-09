@@ -13,6 +13,7 @@
 #include "HlLamp.hpp"
 #include "HlLampCheck.hpp"
 #include "HlLampGrid.hpp"
+#include "HlMovers.hpp"
 #include "HlTexture.hpp"
 #include "data/LevelFile.hpp"
 #include "game/Game.hpp"
@@ -184,9 +185,20 @@ namespace hlrt
                 dist = plane.dist;
                 if (e.kind == lc::kKindBrush)
                 {
+                    // (Its own plane turned as the brush is -- world = m *
+                    // local -- and moved where it stands.)
                     const fx *pos = nullptr;
                     if (!brushPos(e, pos))
-                        return false;
+                    {
+                        std::int32_t m[9];
+                        hldata::anglesToAxes(game.brushStates()[e.entity].angles, m);
+                        const fx local[3] = {normal[0], normal[1], normal[2]};
+                        for (int i = 0; i < 3; ++i)
+                            normal[i] = static_cast<fx>((static_cast<std::int64_t>(m[i * 3]) * local[0] +
+                                                         static_cast<std::int64_t>(m[i * 3 + 1]) * local[1] +
+                                                         static_cast<std::int64_t>(m[i * 3 + 2]) * local[2]) >>
+                                                        hldata::kNormalShift);
+                    }
                     dist += static_cast<fx>((static_cast<std::int64_t>(normal[0]) * pos[0] +
                                              static_cast<std::int64_t>(normal[1]) * pos[1] +
                                              static_cast<std::int64_t>(normal[2]) * pos[2]) >>
