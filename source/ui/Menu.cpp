@@ -4790,8 +4790,10 @@ namespace hlrt
             mapCard.setRoom(onPage(Page::NetHost) || onPage(Page::NetStarting) ? netGame.guestRoom() : 0);
             // The lobbies' top screen: no moving title; the map and how the
             // match is set up on the left, the player chosen on the right.
+            // (Nor while a demo is served: each of its pictures is read off
+            // the card in the frame, beside the demo's pieces.)
             const bool lobby = onPage(Page::NetHost) || onPage(Page::NetLobby) || onPage(Page::NetStarting);
-            hudDraw.setMenuLogo(!lobby && !onPage(Page::NetJoin));
+            hudDraw.setMenuLogo(!lobby && !onPage(Page::NetJoin) && !onPage(Page::NetServe));
             const NetRules &rules = netGame.match().rules;
             mapCard.setRules(lobby, rules.mode * 31u + rules.flags * 131u + rules.most * 7u + rules.frags * 1009u +
                                         rules.minutes * 65537u);
