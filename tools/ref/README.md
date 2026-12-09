@@ -86,6 +86,14 @@ the host, through its own game code, into a log of the same form.
   second, however slowly the game runs off-screen (`DIAG_STEP` for another).
   The log is `build/ref/diag/<name>_pc.csv`; the map as it was played, start
   moved and entities stripped, `build/ref/diag/<name>.bsp`.
+- **Other games.** A scenario's `# game bshift` or `# game gearbox` plays
+  that game, from its own side folder (`hlds_ref_<game>`), with the fork's
+  build for it in a worktree beside the first: `../hlsdk-portable-diag-bshift`
+  (branch `bshift-diag`), `../hlsdk-portable-diag-gearbox` (the `opforfixed`
+  branch of `CrowbarDS/hlsdk-portable-diag-advanced`, which makes `opfor.so`).
+  Both are built 32-bit like the first (`-D64BIT=OFF`, and for Opposing
+  Force `-DGAMEDIR=gearbox -DSERVER_LIBRARY_NAME=opfor`). The port's replay
+  then runs that game's families only, as its ROM has them.
 - **The port's side.** `build/convert/diag_replay` (built with the
   converter) cooks that same map, stands the player still for two seconds,
   then plays the scenario in the console's order of things each frame (the

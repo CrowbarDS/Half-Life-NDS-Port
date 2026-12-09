@@ -1,10 +1,11 @@
-# Opposing Force's intro, as the map runs itself: the flight, the crash and
-# what each sets off, all its entities kept; the player stands for a minute
-# and a half. The port's side only (DIAG_PORT_ONLY, against no game's log):
-# what is fired, and when, to hold against the game's code by reading.
+# Opposing Force's intro, as the map runs itself: the flight, the crash, the
+# waking (seq2) and the medic's door (seq3: johnson crouched at door_reload
+# until door_run), all its entities kept; the player stands for three and a
+# half minutes. What is fired, and when; where the player is held
+# (lock_player, the cameras); the people's clips (mon rows).
 # game gearbox
 # map of0a0
 # start 3344 -1936 668 0
 # keep .*
 # unarmed
-5400 0 0 0 0      # a minute and a half
+12600 0 0 0 0     # three and a half minutes

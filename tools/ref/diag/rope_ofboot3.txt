@@ -1,7 +1,7 @@
 # ofboot3: one of the boot camp's ropes (14 segments, from -630 -816 -34),
 # dropped onto from beside it: taken hold of, pushed ahead for two seconds,
-# then hung on as it swings. Port only (Opposing Force: no game log here);
-# with DIAG_RELOAD_AT=<frame> on the swing, the port goes on as without.
+# then hung on as it swings. With DIAG_RELOAD_AT=<frame> on the swing, the
+# port goes on as without.
 # game gearbox
 # map ofboot3
 # start -645 -816 -150 0

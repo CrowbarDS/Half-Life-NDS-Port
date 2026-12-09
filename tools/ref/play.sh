@@ -14,17 +14,14 @@
 #
 # The player starts with every weapon and the crowbar in hand.
 #
-# REF_GAME=bshift: Blue Shift's map and game code (setup.sh).
+# REF_GAME=bshift, gearbox: that game's map and game code (setup.sh).
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HL="${HL_DIR:-$HOME/.steam/debian-installation/steamapps/common/Half-Life}"
 GAME="${REF_GAME:-valve}"
 REF="$HL/hlds_ref"
 [ "$GAME" = valve ] || REF="$HL/hlds_ref_$GAME"
-# (Opposing Force: the Unified SDK's own folder, its maps as it upgraded them:
-# setup.sh.)
 MAPS="$HL/$GAME/maps"
-[ "$GAME" = gearbox ] && REF="$HL/hlu" && MAPS="$REF/maps_installed"
 MAP="${1:?map}"
 AT="${2:?x y z yaw}"
 SCRIPT="${3:-sleep 2}"
@@ -137,8 +134,6 @@ finish() {
     [ -n "${REF_DIAG:-}" ] && mkdir -p "$ROOT/build/ref" && cp "$LOG" "$ROOT/build/ref/diag_console.log" 2>/dev/null
     for one in "$MAP" ${REF_NEXT:-}; do
         rm -f "$REF/maps/$one.bsp"
-        # (A map the side folder had of its own goes back as it was.)
-        [ "$MAPS" = "$REF/maps_installed" ] && cp "$MAPS/$one.bsp" "$REF/maps/$one.bsp"
     done
     rm -f "$LOG"
 }

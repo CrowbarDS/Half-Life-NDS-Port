@@ -582,6 +582,22 @@ int main(int argc, char **argv)
             return 1;
         }
         activeGame = id;
+        // Only that game's families, as its own ROM links them: here every
+        // family is linked, and one game's hooks hand what they don't know
+        // on to another's (Opposing Force's to Blue Shift's), which would
+        // play what that game's ROM can't. (Off in the order they chain;
+        // the soldiers' and the bosses' are every game's.)
+        aiFamiliesReady();
+        opforboss::familyRegister(false);
+        opfor::familyRegister(false);
+        shift::familyRegister(false);
+        if (id == kGameBlueShift)
+            shift::familyRegister(true);
+        if (id == kGameOpFor)
+        {
+            opfor::familyRegister(true);
+            opforboss::familyRegister(true);
+        }
     }
     finish(g, &globals, std::getenv("HLDS_VALVE_DIR"));
     if (!g.ok)

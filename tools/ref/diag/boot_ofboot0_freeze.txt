@@ -1,0 +1,29 @@
+# ofboot0: the boot camp's start. trigger_playerfreeze (ofboot0_freeze) is
+# fired a second in by a trigger_auto and again by the sergeant's fourth
+# speech, 21 s after it starts (about 70 s in), which lets go: the player
+# tries to walk to and fro all along, and should not move until then.
+# game gearbox
+# map ofboot0
+# start -560 -832 276 0
+# keep .*
+# unarmed
+300 400 0 0 0      # ahead
+300 -400 0 0 0     # back
+300 0 400 0 0      # aside
+300 0 -400 0 0     # back again
+300 400 0 0 0
+300 -400 0 0 0
+300 0 400 0 0
+300 0 -400 0 0
+300 400 0 0 0
+300 -400 0 0 0
+300 0 400 0 0
+300 0 -400 0 0
+300 400 0 0 0
+300 -400 0 0 0
+300 0 400 0 0
+300 0 -400 0 0
+300 400 0 0 0
+300 -400 0 0 0
+300 0 400 0 0
+300 0 -400 0 0     # a hundred seconds in all
