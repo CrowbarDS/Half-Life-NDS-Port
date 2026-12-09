@@ -1458,7 +1458,10 @@ Milestone 11, "levels of detail".
   in one order, the nearest to the light first, so the one on top comes
   straight after the one under it, not once the world has used the room
   (the lamp check, ba_canal1: 196 pixels of a table's light on its paper
-  before, 1 after). Over a DSi's finer light on a
+  before, 1 after). A wall seen within about 7 degrees of edge-on even
+  at its nearest gets none (`lampEdgeOn`): it covers next to nothing, and
+  the pull it would need, up to two fifths of the distance, laid its
+  light over what stood in front of it (a barrel's side over its top). Over a DSi's finer light on a
   surface the same: that light is solid where its surface is, and the
   patch is cut from it. Doors and other solid brushes are lit the same
   way. The light's line stops on a monster or one of the people as

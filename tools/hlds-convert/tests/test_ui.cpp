@@ -1250,6 +1250,18 @@ namespace
         }
         check(same, "it is the probe's pull at 90 to 10 degrees");
         check(grows && lampPull(0) == lampPull(82), "it grows as the wall is seen edge on, and stops");
+
+        // Edge-on: at 7 degrees off the plane, dark; at 8 and more, lit;
+        // the eye over the wall, lit however low (whole units here).
+        const auto edgeOn = [](double degrees, double distance)
+        {
+            const double a = degrees * 3.14159265358979 / 180.0;
+            return lampEdgeOn(std::llround(std::sin(a) * distance * 4096), std::llround(std::cos(a) * distance * 4096));
+        };
+        check(edgeOn(1, 200) && edgeOn(7, 200) && edgeOn(7, 6000), "a wall seen within 7 degrees of edge on is dark");
+        check(!edgeOn(8, 200) && !edgeOn(30, 200) && !edgeOn(8, 6000) && !edgeOn(90, 50), "and lit from 8 degrees");
+        check(!lampEdgeOn(fxFromInt(2), 0) && !lampEdgeOn(fxFromInt(2), -fxFromInt(40)),
+              "lit with the eye over it, however low");
     }
 
     // The lamp check's sorting of captured pixels (HlLampCheck.hpp), on

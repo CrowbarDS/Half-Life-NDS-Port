@@ -993,13 +993,27 @@ namespace hlrt
             fx normal[3];
             for (int k = 0; k < 3; ++k)
                 normal[k] = back ? -(plane.normal[k] >> 18) : (plane.normal[k] >> 18);
+            const fx front = back ? -side : side;
+            // Seen nearly edge-on even at its nearest (its ball's), it is
+            // left dark (lampEdgeOn).
+            {
+                std::int64_t middle2 = 0;
+                for (int k = 0; k < 3; ++k)
+                {
+                    const std::int64_t flat = static_cast<std::int64_t>(eye[k] - fxFromInt(surface.center[k])) -
+                                              ((static_cast<std::int64_t>(normal[k]) * front) >> 12);
+                    middle2 += (flat * flat) >> 12;
+                }
+                const std::int64_t middle = static_cast<std::int64_t>(isqrt64(static_cast<std::uint64_t>(middle2) << 12));
+                if (lampEdgeOn(front, middle - fxFromInt(surface.radius)))
+                    return;
+            }
             // How squarely the eye meets the far side of the light: from the
             // eye's height over the plane and how far along it that is -- to
             // where the light falls, and the light's reach beyond.
             fx toEye[3];
             for (int k = 0; k < 3; ++k)
                 toEye[k] = eye[k] - (at[k] - static_cast<fx>((static_cast<std::int64_t>(plane.normal[k] >> 18) * off) >> 12));
-            const fx front = back ? -side : side;
             std::int64_t along2 = 0;
             for (int k = 0; k < 3; ++k)
             {
