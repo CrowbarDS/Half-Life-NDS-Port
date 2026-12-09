@@ -88,7 +88,7 @@ namespace hldata
         Shot,     ///< `from` fired weapon `a`: v[0] yaw, v[1] pitch (65536 to the circle), v[2] 1 = second trigger
         Hit,      ///< `from` hit player `a`: v[0] damage, v[1] which of a's lives (their spawn count)
         Throw,    ///< `from` threw a grenade: v[0..2] from where (quarter units), v[3..5] how fast (units a second)
-        Burst,    ///< `from`'s grenade went off at v[0..2] (quarter units)
+        Burst,    ///< `from`'s grenade went off at v[0..2] (quarter units); `a` what it was (kNetBurst*)
         Died,     ///< `from` died; `a` = who did it (kNetPlayers: nobody else)
         Spawned,  ///< `from` is back
         Score,    ///< host: player `a` has v[0] frags and v[1] deaths

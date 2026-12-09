@@ -270,7 +270,8 @@ namespace hldata
         std::uint32_t seed = 1;
 
         // Grenades in flight a tick ago: one that is gone has gone off.
-        bool shotWas[kMaxProjectiles] = {};
+        // (What it was: its kNetBurst* + 1; 0, none.)
+        std::uint8_t shotWas[kMaxProjectiles] = {};
         fx shotAt[kMaxProjectiles][3] = {};
 
         // The host: what has been taken, and when it is back.
@@ -337,6 +338,27 @@ namespace hldata
         else if (match.role == NetMatch::Role::Client)
             match.client().out.add(event);
     }
+    /// What went off, as a Burst says it (NetEvent::a): a grenade's blast
+    /// (a rocket's, a satchel's, a penguin's), a spore's splash, the
+    /// displacer's ball.
+    inline constexpr std::uint8_t kNetBurstGrenade = 0, kNetBurstSpore = 1, kNetBurstDisplacer = 2;
+    /// The Burst a projectile of kind `kind` makes when it is gone, + 1 (0:
+    /// none -- a bolt, a snark, a hornet, what is only seen).
+    inline std::uint8_t netBurstOf(std::uint8_t kind)
+    {
+        if (kind == kShotGrenade || kind == kShotContact || kind == kShotRocket || kind == kShotSatchel)
+            return kNetBurstGrenade + 1;
+#if HLDS_WITH(OPFOR)
+        if (kind == kShotPenguin)
+            return kNetBurstGrenade + 1;
+        if (kind == kShotSporeRocket || kind == kShotSporeThrown)
+            return kNetBurstSpore + 1;
+        if (kind == kShotDisplacer)
+            return kNetBurstDisplacer + 1;
+#endif
+        return 0;
+    }
+
     inline NetEvent netEvent(NetEventType type, int a = 0, int v0 = 0, int v1 = 0, int v2 = 0, int v3 = 0,
                              int v4 = 0, int v5 = 0)
     {
@@ -839,11 +861,30 @@ namespace hldata
                 {
                     // (Its own. Not the egon's, which fires a dozen times a
                     // second, nor what is only put down.)
-                    const CommonSound shot = event.a == kWeaponGauss       ? CommonSound::GaussFire
-                                             : event.a == kWeaponRpg       ? CommonSound::RocketFire
-                                             : event.a == kWeaponHornetgun ? CommonSound::HornetFire1
-                                             : event.a == kWeaponSnark     ? CommonSound::SnarkDeploy
-                                                                           : gunKind(event.a).fire[0];
+                    CommonSound shot = event.a == kWeaponGauss       ? CommonSound::GaussFire
+                                       : event.a == kWeaponRpg       ? CommonSound::RocketFire
+                                       : event.a == kWeaponHornetgun ? CommonSound::HornetFire1
+                                       : event.a == kWeaponSnark     ? CommonSound::SnarkDeploy
+                                                                     : gunKind(event.a).fire[0];
+#if HLDS_WITH(OPFOR)
+                    // (Opposing Force's: none for a blow, heard where it
+                    // lands; the spore launcher's other trigger its own.)
+                    switch (event.a)
+                    {
+                    case kWeaponKnife:
+                    case kWeaponPipeWrench: shot = CommonSound::Count; break;
+                    case kWeaponGrapple: shot = CommonSound::GrappleFire; break;
+                    case kWeaponEagle: shot = CommonSound::EagleShot; break;
+                    case kWeaponM249: shot = CommonSound::SawFire1; break;
+                    case kWeaponDisplacer: shot = CommonSound::DisplacerFire; break;
+                    case kWeaponSniper: shot = CommonSound::SniperFire; break;
+                    case kWeaponSpores: shot = event.v[2] != 0 ? CommonSound::SporeAltFire : CommonSound::SporeFire; break;
+                    case kWeaponShock: shot = CommonSound::ShockFire; break;
+                    case kWeaponPenguin: shot = CommonSound::SnarkHunt2; break;
+                    default: break;
+                    }
+                    if (shot != CommonSound::Count)
+#endif
                     w.heard->add(shot, match.glide[from].pos, 110, kRadiusLarge);
                 }
                 break;
@@ -859,7 +900,29 @@ namespace hldata
             case NetEventType::Burst:
                 if (from != match.me && match.playing && !match.over)
                 {
+                    // (Seen and heard: who it hurt is told by who let it go.)
                     const fx at[3] = {event.v[0] * 1024, event.v[1] * 1024, event.v[2] * 1024};
+#if HLDS_WITH(OPFOR)
+                    if (event.a == kNetBurstSpore)
+                    {
+                        if (w.heard != nullptr)
+                            w.heard->add(CommonSound::SporeImpact, at, 127, kRadiusLarge);
+                        if (w.actors != nullptr)
+                        {
+                            effectAdd(*w.actors, kEffectSplat, at, nullptr, 64, 500);
+                            Effect &glow = effectAdd(*w.actors, kEffectSprite, at, nullptr, 48, 300);
+                            glow.sprite = static_cast<std::uint16_t>(CommonSprite::Glow);
+                            glow.colour = 0x1388; // (green, as the spore's own)
+                        }
+                        break;
+                    }
+                    if (event.a == kNetBurstDisplacer)
+                    {
+                        if (w.heard != nullptr)
+                            w.heard->add(CommonSound::DisplacerTeleport, at, 127, kRadiusLarge);
+                        break;
+                    }
+#endif
                     explodeAt(w, player, at, 100, true, true, false, grenadeSmoke(100), true);
                 }
                 break;
@@ -1321,7 +1384,7 @@ namespace hldata
             }
         }
         for (int s = 0; s < kMaxProjectiles; ++s)
-            match.shotWas[s] = false;
+            match.shotWas[s] = 0;
         netSpawn(match, w, player);
     }
 
@@ -1730,12 +1793,12 @@ namespace hldata
             for (int s = 0; s < kMaxProjectiles; ++s)
             {
                 const Projectile &shot = a.shots[s];
-                const bool is = shot.active && (shot.kind == kShotGrenade || shot.kind == kShotContact ||
-                                                  shot.kind == kShotRocket || shot.kind == kShotSatchel);
-                if (match.shotWas[s] && !is)
-                    netSay(match, netEvent(NetEventType::Burst, 0, match.shotAt[s][0] >> 10, match.shotAt[s][1] >> 10,
-                                           match.shotAt[s][2] >> 10));
-                match.shotWas[s] = is;
+                const std::uint8_t now = shot.active ? netBurstOf(shot.kind) : 0;
+                const bool is = now != 0;
+                if (match.shotWas[s] != 0 && match.shotWas[s] != now)
+                    netSay(match, netEvent(NetEventType::Burst, match.shotWas[s] - 1, match.shotAt[s][0] >> 10,
+                                           match.shotAt[s][1] >> 10, match.shotAt[s][2] >> 10));
+                match.shotWas[s] = now;
                 for (int i = 0; is && i < 3; ++i)
                     match.shotAt[s][i] = shot.pos[i];
             }
