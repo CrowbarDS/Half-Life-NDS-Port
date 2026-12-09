@@ -46,6 +46,7 @@
 #include "render/BottomScreen.hpp"
 #include "render/Camera.hpp"
 #include "render/ClipLog.hpp"
+#include "render/LampCheck.hpp"
 #include "render/DebugOverlay.hpp"
 #include "render/WorldDraw.hpp"
 #include "audio/DspAudio.hpp"
@@ -2301,6 +2302,20 @@ namespace
         int look[3];
         while (std::fscanf(file, " look %d %d %d", &look[0], &look[1], &look[2]) == 3)
             hlrt::cliplog::addLook(look[0], look[1], look[2]);
+        // (HLDS_LAMPCHECK: "pull <percent>" and "check <x> <y> <z> <yaw>
+        // <pitch>" lines, after those and before any "go" --
+        // render/LampCheck.hpp. Each begins with a letter no other line's
+        // does: a scan that fails has taken the letters it matched.)
+        for (;;)
+        {
+            int c[5];
+            if (std::fscanf(file, " pull %d", &c[0]) == 1)
+                hlrt::lampcheck::setPull(c[0]);
+            else if (std::fscanf(file, " check %d %d %d %d %d", &c[0], &c[1], &c[2], &c[3], &c[4]) == 5)
+                hlrt::lampcheck::addView(c[0], c[1], c[2], c[3], c[4]);
+            else
+                break;
+        }
 #ifndef HLDS_CHILD
         debugGoNext = std::ftell(file);
 #endif
@@ -3393,6 +3408,9 @@ int main(int argc, char *argv[])
             holdIntermissionView();
             NEA_Process(drawScene);
             hlrt::screenFade.frameDrawn();
+            // (HLDS_LAMPCHECK: the pass drawn again and captured, when the
+            // buttons or the script say so -- render/LampCheck.hpp.)
+            hlrt::lampcheck::afterPass(currentMap.c_str());
             {
                 const hlrt::DebugLog::Perf::Timed timed(hlrt::DebugLog::Section::Sound);
                 hlrt::sound.frame();

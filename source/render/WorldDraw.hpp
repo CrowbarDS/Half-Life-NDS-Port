@@ -53,6 +53,7 @@
 #include "HlFog.hpp"
 #include "HlYield.hpp"
 #include "Settings.hpp"
+#include "render/LampCheck.hpp"
 
 namespace hlrt
 {
@@ -280,6 +281,10 @@ namespace hlrt
         /// the fog on them while there is fog.
         NEA_OtherFormatEnum polygonMode() const
         {
+#ifdef HLDS_LAMPCHECK_ON
+            if (check_ >= 0)
+                return kPolygonMode; // (flat colours: no fog, no toon table)
+#endif
 #if HLDS_WITH(OPFOR)
             return static_cast<NEA_OtherFormatEnum>(kPolygonMode | (fogOn_ || nightFog_ ? NEA_FOG_ENABLE : 0) | nightMode_);
 #else
@@ -326,6 +331,20 @@ namespace hlrt
         /// Whether `to` can be seen from `from`: nothing of the world or
         /// of the brushes between, but what brushSeeThrough says.
         bool sightClear(const hldata::fx *from, const hldata::fx *to) const;
+#ifdef HLDS_LAMPCHECK_ON
+        /// The lamp check (render/LampCheck.hpp): the last pass sent again
+        /// as `pass` (lampcheck::Pass) -- what it drew, each surface in its
+        /// ID's flat colour, no texture, no fog -- and nothing the game
+        /// keeps changed by it.
+        void checkDraw(int pass);
+        /// Whether brush `index` was drawn by the last kPassFull.
+        bool checkBrushDrawn(std::uint32_t index) const
+        {
+            return index < kCheckBrushes && (checkBrushes_[index >> 5] >> (index & 31) & 1) != 0;
+        }
+        /// The colour behind everything as play has it, again.
+        void checkClearBack() const { NEA_ClearColorSet(behind_, 31, 63); }
+#endif
 
     private:
         /// The ladder of what gives way taken a step with this pass's word
@@ -386,6 +405,16 @@ namespace hlrt
         std::uint16_t lampBrushes_[kMaxLampBrushes];
         int lampBrushCount_ = 0;
         void drawSky();
+#ifdef HLDS_LAMPCHECK_ON
+        int check_ = -1;                    ///< the check's pass being drawn; -1: play
+        std::uint16_t lampCheckColour_ = 0; ///< the lamp's surface's ID colour (in a check)
+        WorldStats checkStats_;             ///< as drawBrushes found them: what the check's brushes meet
+        static constexpr std::uint32_t kCheckBrushes = 4096;
+        std::uint32_t checkBrushes_[kCheckBrushes / 32] = {};
+        /// Surface `index` sent in its check colour (and the DSi's light over
+        /// it, `overlay`: as play sends it).
+        void checkSurface(std::uint32_t index, bool overlay);
+#endif
         /// What the sky costs a pass: its six sides, each cut by the screen's
         /// sides (a polygon list entry's worth more, and four corners, each).
         static constexpr int kSkyPolygons = 12, kSkyVertices = 48;

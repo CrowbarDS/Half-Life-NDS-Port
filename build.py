@@ -107,6 +107,14 @@ profile += ['HLDS_DEV=1'] if os.environ.get('HLDS_DEV') else []
 # lines and what each pass left out written to the card's clip.bin
 # (source/render/ClipLog.hpp, tools/emu/clipflips.py).
 profile += ['HLDS_CLIPLOG=1'] if os.environ.get('HLDS_CLIPLOG') else []
+# HLDS_LAMPCHECK=1 (with HLDS_DEV): a DSi's check of what the hardware drew --
+# the lamp's light where it should be, cracks by liquids -- the pass drawn
+# again in flat ID colours and captured, on L+R+Select or debug_start.txt's
+# "check" lines (source/render/LampCheck.hpp).
+if os.environ.get('HLDS_LAMPCHECK'):
+    if not os.environ.get('HLDS_DEV'):
+        raise SystemExit('HLDS_LAMPCHECK needs HLDS_DEV=1 (its views come from debug_start.txt)')
+    profile += ['HLDS_LAMPCHECK=1']
 # HLDS_ITCM_OFF=1 ./make.sh: a build to measure with, not to play -- the
 # program's code out of ITCM, but for the interrupts' (HL_ITCM_IRQ) and the
 # divide's (HwMath.s), so that the I-cache profiler (build/tools/melonds-icache,

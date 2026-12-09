@@ -20,6 +20,7 @@
 #include "HlGxBounds.hpp"
 #include "HlLamp.hpp"
 #include "HlLampGrid.hpp"
+#include "HlLampCheck.hpp"
 #include "HlLampPatch.hpp"
 #include "HlNightVision.hpp"
 #include "HlTexture.hpp"
@@ -378,6 +379,15 @@ namespace hlrt
         // (Drawn solid as the world is: then the light a DSi lays over its
         // surfaces goes over them, as over the world's.)
         const bool solid = look == 0 && static_cast<RenderClass>(brush.renderClass) == RenderClass::Opaque;
+#ifdef HLDS_LAMPCHECK_ON
+        // (The check: every brush solid, in flat colours. LampCheck.hpp.)
+        if (check_ >= 0)
+        {
+            NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), kCull, polygonMode());
+            if (check_ == lampcheck::kPassFull && index < kCheckBrushes)
+                checkBrushes_[index >> 5] |= 1u << (index & 31);
+        }
+#endif
 
         // Vertices are quarter units and positions are Q12 units: >> 10.
         const bool moved = pos[0] != 0 || pos[1] != 0 || pos[2] != 0 || turned;
@@ -425,6 +435,16 @@ namespace hlrt
                 cutShort = true;
                 break;
             }
+#ifdef HLDS_LAMPCHECK_ON
+            if (check_ >= 0)
+            {
+                checkSurface(static_cast<std::uint32_t>(surface - view.surfaces), solid);
+                stats_.polygons += surface->polygons;
+                stats_.vertices += surface->vertices;
+                ++stats_.surfaces;
+                continue;
+            }
+#endif
             if (surface->texture != bound)
             {
                 bound = surface->texture;
@@ -654,6 +674,9 @@ namespace hlrt
 
     void WorldDraw::drawBrushes()
     {
+#ifdef HLDS_LAMPCHECK_ON
+        checkStats_ = stats_; // (what the check's brushes are sent against: LampCheck.hpp)
+#endif
         int drawn = 0;
         lampBrushCount_ = 0;
         // Whole, or (when even their share has run out) not at all.
@@ -861,7 +884,11 @@ namespace hlrt
                 const std::uint32_t xy = ((static_cast<std::uint32_t>((p[1] + 512) >> 10) & 0xFFFF) << 16) |
                                          (static_cast<std::uint32_t>((p[0] + 512) >> 10) & 0xFFFF);
                 const std::uint32_t z = static_cast<std::uint32_t>((p[2] + 512) >> 10) & 0xFFFF;
+#ifdef HLDS_LAMPCHECK_ON
+                GFX_COLOR = self->check_ >= 0 ? self->lampCheckColour_ : c.colour;
+#else
                 GFX_COLOR = c.colour;
+#endif
                 GFX_TEX_COORD = place;
                 GFX_VERTEX16 = xy;
                 GFX_VERTEX16 = z;
@@ -990,6 +1017,14 @@ namespace hlrt
             const std::uint32_t *over =
                 level.overlayOf(static_cast<std::uint32_t>(&surface - view.surfaces), overWords);
             const unsigned picture = textureCache.shown(surface.texture, switched);
+#ifdef HLDS_LAMPCHECK_ON
+            if (check_ >= 0)
+            {
+                GFX_TEX_FORMAT = 0;
+                lampCheckColour_ = lampcheck::surfaceColour(static_cast<std::uint32_t>(&surface - view.surfaces));
+            }
+            else
+#endif
             if (picture != bound)
             {
                 bound = picture;
@@ -1001,7 +1036,7 @@ namespace hlrt
             const LampLight light{{at[0], at[1], at[2]}, strength};
             LampGridCounts made;
             ++counts.surfaces;
-            projectionPull(lampPull(cosine));
+            projectionPull(lampcheck::pull(lampPull(cosine)));
             const std::uint32_t *stream = over != nullptr ? over : level.gxAt(surface);
             const int streamWords = over != nullptr ? overWords : surface.gxWords;
             const int k = lit++;
@@ -1010,7 +1045,12 @@ namespace hlrt
             // of it in a DS's memory as well.)
             LampReuse &reuse = lampReuse;
             bool keeping = false;
-            if (dsi && k < reuse.records && reuse.same(k, &surface, at, strength, step))
+#ifdef HLDS_LAMPCHECK_ON
+            const bool reusing = dsi && check_ < 0; // (a check's colours are not play's)
+#else
+            const bool reusing = dsi;
+#endif
+            if (reusing && k < reuse.records && reuse.same(k, &surface, at, strength, step))
             {
                 // As the pass before made it.
                 room = sender.replay(reuse.word + reuse.start(k), reuse.word + reuse.record[k].end);
@@ -1018,7 +1058,7 @@ namespace hlrt
             }
             else
             {
-                if (dsi && k <= reuse.records && k < LampReuse::kRecords)
+                if (reusing && k <= reuse.records && k < LampReuse::kRecords)
                 {
                     // Made again, and kept in its place: what came after it
                     // is forgotten (it is in the order of the pass before).
@@ -1194,10 +1234,104 @@ namespace hlrt
         counts.polygons = sender.polygons;
         counts.vertices = sender.vertices;
         counts.divides = DebugLog::Perf::dividesSoFar() - dividesBefore;
+#ifdef HLDS_LAMPCHECK_ON
+        if (check_ < 0)
+#endif
         DebugLog::Perf::noteLamp(counts);
         GFX_TEX_FORMAT = 0;
         NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), kCull, polygonMode());
     }
+
+#ifdef HLDS_LAMPCHECK_ON
+    void WorldDraw::checkSurface(std::uint32_t index, bool overlay)
+    {
+        if (check_ == lampcheck::kPassLamp)
+            return; // (the lamp's light alone)
+        const Surface &surface = level.view.surfaces[index];
+        const std::uint16_t colour = check_ == lampcheck::kPassLampOver
+                                         ? hldata::lampcheck::colourOf(hldata::lampcheck::kIdWorldFlat)
+                                         : lampcheck::surfaceColour(index);
+        // (The light a DSi lays over it, and the surface pushed under that,
+        // as play sends them: the lamp meets that depth.)
+        std::uint16_t overWords = 0;
+        const std::uint32_t *over = overlay ? level.overlayOf(index, overWords) : nullptr;
+        if (over != nullptr)
+            projectionPull(-kUnderPush);
+        lampcheck::send(level.gxAt(surface), surface.gxWords, colour);
+        if (over != nullptr)
+        {
+            projectionBack();
+            lampcheck::send(over, overWords, colour);
+        }
+    }
+
+    void WorldDraw::checkDraw(int pass)
+    {
+        if (!level.loaded() || chosen_ == nullptr)
+            return;
+        const WorldStats saved = stats_;
+        const int lastPolygons = lampLastPolygons_, lastVertices = lampLastVertices_;
+        check_ = pass;
+        GFX_TEX_FORMAT = 0;
+        NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), kCull, polygonMode());
+        const LevelView &view = level.view;
+
+        // The sky and the world's surfaces this pass drew (emit's).
+        const int leaf = stats_.leaf;
+        if (pass != lampcheck::kPassLamp && view.header->skyTexture != 0 && leaf >= 0 &&
+            (view.leaves[leaf].flags & kLeafSeesSky))
+            drawSky();
+        if (pass != lampcheck::kPassLamp)
+        {
+            for (std::uint32_t w = 0; w < chosenWords_; ++w)
+            {
+                std::uint32_t bits = chosen_[w];
+                while (bits != 0)
+                {
+                    const int b = __builtin_ctz(bits);
+                    bits &= bits - 1;
+                    checkSurface((w << 5) + b, true);
+                }
+            }
+        }
+        if (pass == lampcheck::kPassFull)
+            std::memset(checkBrushes_, 0, sizeof(checkBrushes_));
+
+        // The solid brushes as drawBrushes took them: against what it had
+        // left, which the lamp then has too.
+        stats_ = checkStats_;
+        bool take[kMaxSolid];
+        brushesThatFit(solid, polygonBudget() - stats_.polygons, vertexBudget() - stats_.vertices, take);
+        lampBrushCount_ = 0;
+        for (int n = 0; n < solid.count; ++n)
+        {
+            if (!take[n])
+                continue;
+            drawBrush(solid.index[n], 0);
+            if (lampBrushCount_ < kMaxLampBrushes)
+                lampBrushes_[lampBrushCount_++] = solid.index[n];
+        }
+        if (pass == lampcheck::kPassLamp || pass == lampcheck::kPassLampOver)
+            lampPass();
+        // ... and the see-through ones, solid, all of them: the liquids'
+        // tops among them.
+        if (pass == lampcheck::kPassFull)
+        {
+            for (int k = 0; k < later.count; ++k)
+            {
+                stats_.polygons = stats_.vertices = 0;
+                drawBrush(later.index[k], 0);
+            }
+        }
+
+        stats_ = saved;
+        lampLastPolygons_ = lastPolygons;
+        lampLastVertices_ = lastVertices;
+        check_ = -1;
+        GFX_TEX_FORMAT = 0;
+        NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), kCull, polygonMode());
+    }
+#endif
 
     HL_ITCM bool WorldDraw::ballVisible(const std::int16_t *centre, int radius, bool anyDistance) const
     {
@@ -1298,11 +1432,25 @@ namespace hlrt
             // second and third are the other way round from their names.
             static const std::uint8_t kPicture[6] = {0, 2, 1, 3, 4, 5};
             const NEA_Material *material = textureCache.material(first + kPicture[side]);
+#ifdef HLDS_LAMPCHECK_ON
+            if (check_ >= 0)
+            {
+                // (The check: flat, the sky's own colour.)
+                GFX_TEX_FORMAT = 0;
+                GFX_COLOR = hldata::lampcheck::colourOf(check_ == lampcheck::kPassLampOver ? hldata::lampcheck::kIdWorldFlat
+                                                                                         : hldata::lampcheck::kIdSky);
+            }
+            else
+            {
+#endif
             if (material == nullptr)
                 continue;
             NEA_MaterialUse(material);
             // (Cut by every side of the screen: white as a clip keeps it.)
             GFX_COLOR = global.clipWhite;
+#ifdef HLDS_LAMPCHECK_ON
+            }
+#endif
             glBegin(GL_QUADS);
             for (int corner = 0; corner < 4; ++corner)
             {
