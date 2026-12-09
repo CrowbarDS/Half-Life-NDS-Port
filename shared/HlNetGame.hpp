@@ -1248,6 +1248,51 @@ namespace hldata
         }
     }
 
+    namespace detail
+    {
+        /// A new life given what the map's game_player_equip give
+        /// (LogicKind::PlayerEquip), each thing as if picked up: false if
+        /// the map has none, and the crowbar and the pistol are given.
+        /// (Those used only, or of a team's -- a master -- give nothing
+        /// here, but still stand in for them.) Opposing Force's maps alone
+        /// have them.
+        inline bool netEquip(LogicWorld &w, PlayerState &player)
+        {
+#if HLDS_WITH(OPFOR)
+            bool any = false;
+            for (int r = 0; r < w.recordCount; ++r)
+            {
+                const LogicRecord &record = w.records[r];
+                if (record.kind != static_cast<std::uint8_t>(LogicKind::PlayerEquip))
+                    continue;
+                if (!any)
+                    player.inv.have = 1; // (the suit)
+                any = true;
+                if ((record.extra[0] & 1) || record.master != 0 || w.aux == nullptr)
+                    continue;
+                for (int a = 0; a < record.auxCount; ++a)
+                {
+                    // (What the level holds is checked here, not by its
+                    // reader: things there are, at most 20 of each.)
+                    const LogicAux &thing = w.aux[record.firstAux + a];
+                    if (thing.pad >= static_cast<std::uint16_t>(ItemKind::Count))
+                        continue;
+                    std::uint32_t got = 0;
+                    for (std::uint32_t n = 0; n < thing.delayMs && n < 20; ++n)
+                        itemTake(player, static_cast<std::uint8_t>(thing.pad), got);
+                }
+            }
+            if (any && !hasWeapon(player, player.inv.current))
+                player.inv.current = weaponAfter(player);
+            return any;
+#else
+            (void)w;
+            (void)player;
+            return false;
+#endif
+        }
+    } // namespace detail
+
     /// The local player is put into the map, at one of its places to come
     /// in at, as they are when the game starts them.
     inline void netSpawn(NetMatch &match, LogicWorld &w, PlayerState &player)
@@ -1306,10 +1351,13 @@ namespace hldata
             player.facingXY[0] = cosine;
             player.facingXY[1] = sine;
         }
-        player.inv.have = static_cast<std::uint8_t>(1u | (1u << kWeaponCrowbar) | (1u << kWeaponGlock));
-        player.inv.current = kWeaponGlock;
-        player.inv.clipGlock = 17;
-        player.inv.ammo9mm = 68;
+        if (!detail::netEquip(w, player))
+        {
+            player.inv.have = static_cast<std::uint8_t>(1u | (1u << kWeaponCrowbar) | (1u << kWeaponGlock));
+            player.inv.current = kWeaponGlock;
+            player.inv.clipGlock = 17;
+            player.inv.ammo9mm = 68;
+        }
         ++match.spawns;
         match.wasAlive = true;
         match.deadMs = 0;

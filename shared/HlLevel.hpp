@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 117;
+    inline constexpr std::uint16_t kLevelVersion = 118;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -190,8 +190,9 @@ namespace hldata
     /// kVoiceRecruit. 115: four more sounds (a rope's: CommonSound::RopeGrab
     /// on), which a build before takes for the map's first own. 117: an
     /// item more (the penguin: ItemKind::Penguin), which a build before
-    /// refuses.)
-    inline constexpr std::uint16_t kLevelMinReader = 117;
+    /// refuses. 118: a logic kind more (what a match starts each life
+    /// with: LogicKind::PlayerEquip), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 118;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1006,6 +1007,13 @@ namespace hldata
         /// up there, it flinches back down. The opforboss family's
         /// (HlOpforBoss.hpp).
         PitWormLock,
+        /// What a player starts a life in a match with (game_player_equip):
+        /// its LogicAux list, each `pad` an ItemKind (`target` 0: no name,
+        /// as the reader asks) and `delayMs` how many of it, taken as if
+        /// picked up. A map with any starts nobody with the crowbar and the
+        /// pistol; one of extra[0] bit 0 is given only when used, and one
+        /// with a master only to who it allows.
+        PlayerEquip,
         Count
     };
     // A wire's extra[1] (LogicKind::Wire): how many segments it has (2..62),

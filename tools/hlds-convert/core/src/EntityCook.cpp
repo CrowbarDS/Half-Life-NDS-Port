@@ -1,4 +1,5 @@
 #include "HlCharacters.hpp"
+#include "HlCommands.hpp"
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "hlds/EntityCook.hpp"
@@ -2296,6 +2297,7 @@ namespace hlds
             decals != nullptr ? markOwners(analyseBrushes(bsp, entities), entities) : std::vector<MarkOwner>();
         // (A cut mark's pieces, as bytes, by the record it will be: its list.)
         std::map<std::size_t, std::vector<std::uint8_t>> markLists;
+        std::map<std::size_t, std::vector<LogicAux>> equipLists; // (by record: what it gives)
         // (A map with a nihilanth keeps its named info_targets: it goes by
         // them, and the map takes them away.)
         // (... as a map with a pit worm keeps them: its levels.)
@@ -3667,6 +3669,26 @@ namespace hlds
                 record.kind = static_cast<std::uint8_t>(LogicKind::GameCounterSet);
                 record.extra[0] = static_cast<std::uint32_t>(static_cast<std::int32_t>(std::lround(numberKey(entity, "frags"))));
                 record.extra[2] = static_cast<std::uint32_t>(spawnflags & 1);
+            }
+            else if (cls == "game_player_equip")
+            {
+                // Each key it does not know for itself is a thing to give,
+                // its value how many (one at least). (The long jump stands
+                // in as a battery, as one lying about does.)
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::PlayerEquip);
+                record.extra[0] = static_cast<std::uint32_t>(spawnflags & 1);
+                std::vector<LogicAux> &list = equipLists[out.records.size()];
+                for (const auto &keyValue : entity.pairs)
+                {
+                    const std::string key = lowered(keyValue.first);
+                    const ItemKind item = key == "item_longjump" ? ItemKind::Battery : itemOfName(key.c_str());
+                    if (item == ItemKind::None)
+                        continue;
+                    const long count = std::lround(std::atof(keyValue.second.c_str()));
+                    list.push_back(LogicAux{0, static_cast<std::uint16_t>(item),
+                                            static_cast<std::uint32_t>(count < 1 ? 1 : (count > 20 ? 20 : count))});
+                }
             }
             else if (cls == "env_warpball")
             {
@@ -5801,6 +5823,11 @@ namespace hlds
             {
                 for (const ManagerOutput &output : managerOutputs[r])
                     out.aux.push_back(LogicAux{output.target, 0, output.delayMs});
+            }
+            else if (record.kind == static_cast<std::uint8_t>(LogicKind::PlayerEquip) && equipLists.count(r) != 0)
+            {
+                for (const LogicAux &entry : equipLists[r])
+                    out.aux.push_back(entry);
             }
             else if (record.kind == static_cast<std::uint8_t>(LogicKind::Speaker) && r < speakerLinesOf.size())
             {

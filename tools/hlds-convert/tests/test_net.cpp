@@ -3,6 +3,7 @@
 // said once arrives once, in order, whatever is lost on the way.
 
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -1834,6 +1835,36 @@ namespace
 
 namespace
 {
+    /// Opposing Force's matches: a map's own start (game_player_equip):
+    /// op4_meanie's pistol, wrench and grapple, and a battery for its long
+    /// jump -- and not the crowbar.
+    void testOpForMatch(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/op4_meanie.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, op4_meanie not played\n");
+            return;
+        }
+        auto c = console(gearbox.c_str(), "op4_meanie", NetMatch::Role::Client, 1, "Equip");
+        if (c == nullptr)
+            return;
+        int equips = 0;
+        for (int r = 0; r < c->g().logic.recordCount; ++r)
+            equips += c->g().logic.records[r].kind == static_cast<std::uint8_t>(LogicKind::PlayerEquip) &&
+                      c->g().logic.records[r].auxCount == 4;
+        Arsenal ars{};
+        c->player().arsenal = &ars;
+        c->player().inv.armor = 0;
+        netStart(*c->match, c->g().logic, c->player(), static_cast<int>(c->g().view.actorCount), c->model,
+                 c->spawns.data(), static_cast<int>(c->spawns.size()), 5u);
+        const PlayerState &p = c->player();
+        check(equips == 1 && hasWeapon(p, kWeaponGlock) && hasWeapon(p, kWeaponPipeWrench) &&
+                  hasWeapon(p, kWeaponGrapple) && !hasWeapon(p, kWeaponCrowbar) && p.inv.armor > 0 &&
+                  hasWeapon(p, p.inv.current),
+              "op4_meanie's start: its pistol, wrench, grapple and a battery, no crowbar; one of them in hand");
+    }
+
     void testIdle()
     {
         NetIdleWatch w;
@@ -1896,6 +1927,7 @@ int main()
         testMatch(dir);
         testTeamMatch(dir);
         testHalfRate(dir);
+        testOpForMatch(dir);
     }
     if (g_failures == 0)
         std::printf("test_net: ok\n");
