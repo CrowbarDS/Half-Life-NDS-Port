@@ -2336,7 +2336,7 @@ namespace hlrt
             guests_ |= 1u << from;
         if (air_.asked(from, bytes, size))
             return;
-        if (match_.rules.demo != 0 && stream == AirStream::MapFull)
+        if (demoServerHears(match_.rules.demo, stream))
         {
             demoServer_.heard(from, bytes, size);
             return;

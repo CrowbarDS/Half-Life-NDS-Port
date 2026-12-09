@@ -119,7 +119,14 @@ namespace
             for (Console *c : consoles)
             {
                 if (!c->away && c->taking.stream != AirStream::None && roll() >= c->loss)
-                    server.heard(c->seat, reply, c->taking.ask(reply));
+                {
+                    // (As the host's lobby hands it on: NetGame::airAsk.)
+                    const int size = c->taking.ask(reply);
+                    AirStream stream;
+                    std::uint16_t serve;
+                    if (airAskOf(reply, size, stream, serve) && demoServerHears(1, stream))
+                        server.heard(c->seat, reply, size);
+                }
             }
         }
     }

@@ -203,6 +203,15 @@ namespace hldata
 
     // --------------------------------------------------------------- the host
 
+    /// Whether a guest's answer about `stream` is the demo server's, while
+    /// demo `demo` is served (0: none): any of the kinds it sends -- a map's,
+    /// a track's, a family's. (An answer it never hears leaves the guest's
+    /// window where it was, and the same pieces sent to it for ever.)
+    constexpr bool demoServerHears(std::uint8_t demo, AirStream stream)
+    {
+        return demo != 0 && (stream == AirStream::MapFull || stream == AirStream::Music || stream == AirStream::Library);
+    }
+
     struct DemoServer
     {
         static constexpr int kStreams = 3;
