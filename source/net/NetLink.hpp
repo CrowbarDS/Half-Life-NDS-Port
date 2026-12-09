@@ -16,13 +16,20 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "HlGameBuild.hpp"
+
 namespace hlrt::netlink
 {
     /// The channel a host is on: fixed, so that a console that knows which
     /// host it wants can go straight to it.
     inline constexpr int kChannel = 6;
-    /// What a beacon of this game says it is.
+    /// What a beacon of this game says it is: each game its own, so that
+    /// a console sees no host of another (nor can it join one).
+#if HLDS_WITH(OPFOR)
+    inline constexpr std::uint32_t kGameId = 0x484C4F46; // "HLOF"
+#else
     inline constexpr std::uint32_t kGameId = 0x484C4453; // "HLDS"
+#endif
 
     /// Online: the relay over the Internet in place of the radio
     /// (NetRelay.hpp) for everything a lobby and a match use -- host, scan,

@@ -39,7 +39,11 @@ namespace hlrt::netlink
         using hldata::kNetReplyBytes;
 
         constexpr int kModeWaitFrames = 90;
+#if HLDS_WITH(OPFOR)
+        constexpr const char *kSsid = "OPFOR";
+#else
         constexpr const char *kSsid = "HALFLIFE";
+#endif
 
 #ifndef HLDS_CHILD
         bool relay = false; ///< online: NetRelay's, not the radio's

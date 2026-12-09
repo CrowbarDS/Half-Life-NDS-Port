@@ -217,6 +217,7 @@ namespace hlrt
         room.mode = rules.mode;
         room.most = match_.rules.most;
         room.guests = guestsOffered();
+        room.game = static_cast<std::uint8_t>(hldata::activeGame);
         if (match_.rules.demo != 0)
         {
             room.mode = static_cast<std::uint8_t>(kNetModeDemoBase + match_.rules.demo - kDemoHazard);
@@ -461,7 +462,10 @@ namespace hlrt
             std::uint8_t bytes[16]; // (the radio's most: DSWIFI_BEACON_GAME_DATA_MAX)
             int size = 0, rssi = 0;
             netlink::hostRoomAt(i, bytes, size, rssi);
-            netRoomRead(bytes, size, one.room);
+            // (Online, every game's rooms come in one list: another game's is
+            // not shown. The radio's hosts are only this game's.)
+            if (netRoomRead(bytes, size, one.room) && one.room.game != hldata::activeGame)
+                continue;
             one.map = nullptr;
             for (const std::string &map : maps_)
             {
@@ -1053,7 +1057,7 @@ namespace hlrt
                                                                        : std::string();
         if (bank.empty())
             return false;
-        std::FILE *file = std::fopen(global.dataPath(bank).c_str(), "rb");
+        std::FILE *file = std::fopen(global.gamePath(bank).c_str(), "rb");
         if (file == nullptr)
             return false;
         AirBankHeader header;
@@ -1254,7 +1258,7 @@ namespace hlrt
         char path[160];
         static TWL_DATA const char kArchive[] = "%smaps/%s.npac";
         static TWL_DATA const char kRead[] = "rb";
-        std::snprintf(path, sizeof(path), kArchive, global.dataDir().c_str(), name);
+        std::snprintf(path, sizeof(path), kArchive, global.gameDir().c_str(), name);
         std::FILE *file = std::fopen(path, kRead);
         if (file == nullptr)
             return false;
@@ -1388,7 +1392,7 @@ namespace hlrt
             {
                 if (hash == 0 || nameHash(map.c_str()) != hash)
                     continue;
-                const std::string path = global.dataDir() + "maps/" + map + ".npac";
+                const std::string path = global.gameDir() + "maps/" + map + ".npac";
                 const std::uint32_t bytes = mapshare::fileBytes(path.c_str());
                 std::uint32_t crc = 0;
                 // (Known already, with what each member comes to -- what its
@@ -1483,7 +1487,7 @@ namespace hlrt
         {
             if (nameHash(map.c_str()) != hash || map.size() >= sizeof(mapName_))
                 continue;
-            const std::string path = global.dataDir() + "maps/" + map + ".npac";
+            const std::string path = global.gameDir() + "maps/" + map + ".npac";
             const std::uint32_t own = mapshare::fileBytes(path.c_str());
             if (own == 0 || own + kMapCardHeadBytes != bytes)
                 break; // (another length: another map)
@@ -2278,7 +2282,7 @@ namespace hlrt
     bool NetGame::airBegin(AirStream stream, const std::string &name, const std::string &path, unsigned mask, int skill)
     {
         airEnd();
-        airFile_ = std::fopen(global.dataPath(path).c_str(), "rb");
+        airFile_ = std::fopen(global.gamePath(path).c_str(), "rb");
         if (airFile_ == nullptr)
             return false;
         std::fseek(airFile_, 0, SEEK_END);
@@ -3190,6 +3194,12 @@ namespace hlrt
 
     HL_OVL_GATED bool NetGame::demoThere(int group, bool unknown)
     {
+#if !HLDS_WITH(HALFLIFE)
+        // (The demos are Half-Life's: another game's ROM does not send them,
+        // though they are on the card it shares.)
+        (void)group, (void)unknown;
+        return false;
+#endif
 #if HL_OVL_COUNT > 0
         // (The title's, and NEW GAME's -- in a pause too, a map up: what was
         // known then.)
@@ -3238,7 +3248,7 @@ namespace hlrt
         {
             char name[16];
             musicFileName(track, name, sizeof(name));
-            return global.dataPath(std::string("music/") + name);
+            return global.gamePath(std::string("music/") + name);
         }
         /// The tracks a demo's map plays, as its bank says (kDemoTracksFile).
         HL_OVL_CODE(front) int demoBankTracks(const std::string &bank, int *tracks)
@@ -3740,7 +3750,7 @@ namespace hlrt
                 }
                 else
                 {
-                    const std::string path = global.dataPath(std::string("air/") + air.name);
+                    const std::string path = global.gamePath(std::string("air/") + air.name);
                     demoFile_[stream] = std::fopen((path + ".dsi.hgs").c_str(), "rb");
                     demoBank_[stream] = std::fopen((path + ".dsi.bank").c_str(), "rb");
                     demoFileGuest_[stream] = demoFileLength(path + ".dsi.hgs");

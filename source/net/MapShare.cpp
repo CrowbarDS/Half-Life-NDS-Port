@@ -115,13 +115,13 @@ namespace hlrt
             return -1;
         }
 
-        HL_TWL_TEXT(kDataDir, "%s_nds/hl_nds/data/");
-        /// The card's data folder (Global::dataDir, without building a string).
-        TWL_BSS char dataDirRoom[64];
+        /// The game's folder on the card (Global::gameDir: an expansion's
+        /// maps are in its own), built once.
+        TWL_BSS char dataDirRoom[96];
         HL_TWL_CODE const char *dataDir()
         {
             if (dataDirRoom[0] == 0)
-                std::snprintf(dataDirRoom, sizeof(dataDirRoom), kDataDir, global.fatDeviceCPP.c_str());
+                std::snprintf(dataDirRoom, sizeof(dataDirRoom), "%s", global.gameDir().c_str());
             return dataDirRoom;
         }
 

@@ -932,6 +932,14 @@ namespace
                   back.most == 8 && back.guests && back.mapHash == nameHash("crossfire"),
               "what a host's beacon says of its match reads back as it was");
         check(!netRoomRead(card, 0, back) && back.version == 0, "a host that says nothing is one of an older build");
+        room.game = 2; // (hldata::kGameOpFor)
+        room.guests = false;
+        netRoomWrite(room, card);
+        check(netRoomRead(card, kNetRoomBytes, back) && back.game == 2 && !back.guests,
+              "... and which game it is, beside whether guests are let in");
+        room.guests = true;
+        netRoomWrite(room, card);
+        check(netRoomRead(card, kNetRoomBytes, back) && back.game == 2 && back.guests, "... either way");
         check(netBars(60) == 4 && netBars(20) == 2 && netBars(0) == 0 && netBars(-50) == 4 && netBars(-95) == 0 &&
                   netShareBars(60) == 4 && netShareBars(30) == 2 && netShareBars(0) == 0,
               "a signal's strength, and a link's answers, as bars");

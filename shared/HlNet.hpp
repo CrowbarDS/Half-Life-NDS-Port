@@ -46,7 +46,7 @@ namespace hldata
     /// frame of another game, or of another build of this one, is not read.
     /// (Version 2: eight players, profiles, the rules, teams, sprays.)
     inline constexpr std::uint16_t kNetMagic = 0x4C48; // "HL"
-    inline constexpr std::uint8_t kNetVersion = 10;
+    inline constexpr std::uint8_t kNetVersion = 11;
 
     // ------------------------------------------------------------ the state
 
@@ -410,13 +410,15 @@ namespace hldata
     /// What a host's beacon says of its match, for the consoles looking for
     /// one (16 bytes, after its name: the radio's game data): the protocol's
     /// version, the mode, how many may play, whether consoles without the
-    /// game are let in, the map's name hash.
+    /// game are let in, which game it is (HlGame.hpp's GameId: a room of
+    /// another game is not listed), the map's name hash.
     struct NetRoomInfo
     {
         std::uint8_t version = kNetVersion;
         std::uint8_t mode = kNetModeDeathmatch;
         std::uint8_t most = 4;
         bool guests = false;
+        std::uint8_t game = 0;
         std::uint32_t mapHash = 0;
     };
     inline constexpr int kNetRoomBytes = 8;
@@ -425,7 +427,7 @@ namespace hldata
         out[0] = room.version;
         out[1] = room.mode;
         out[2] = room.most;
-        out[3] = room.guests ? 1 : 0;
+        out[3] = static_cast<std::uint8_t>((room.guests ? 1 : 0) | room.game << 1);
         for (int i = 0; i < 4; ++i)
             out[4 + i] = static_cast<std::uint8_t>(room.mapHash >> (i * 8));
     }
@@ -440,7 +442,8 @@ namespace hldata
         room.version = bytes[0];
         room.mode = bytes[1];
         room.most = bytes[2];
-        room.guests = bytes[3] != 0;
+        room.guests = (bytes[3] & 1) != 0;
+        room.game = static_cast<std::uint8_t>(bytes[3] >> 1);
         room.mapHash = 0;
         for (int i = 0; i < 4; ++i)
             room.mapHash |= static_cast<std::uint32_t>(bytes[4 + i]) << (i * 8);
