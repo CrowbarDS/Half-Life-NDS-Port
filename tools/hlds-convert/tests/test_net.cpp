@@ -1837,7 +1837,7 @@ namespace
 {
     /// Opposing Force's matches: a map's own start (game_player_equip):
     /// op4_meanie's pistol, wrench and grapple, and a battery for its long
-    /// jump -- and not the crowbar.
+    /// jump -- and not the crowbar; and the displacer.
     void testOpForMatch(const char *dir)
     {
         const std::string gearbox = std::string(dir) + "/../gearbox";
@@ -1863,6 +1863,49 @@ namespace
                   hasWeapon(p, kWeaponGrapple) && !hasWeapon(p, kWeaponCrowbar) && p.inv.armor > 0 &&
                   hasWeapon(p, p.inv.current),
               "op4_meanie's start: its pistol, wrench, grapple and a battery, no crowbar; one of them in hand");
+
+        // The displacer in a match: its ball on another player sends them
+        // to a place players come in at -- told by the one it was let go
+        // by, done by their own console; its other fire sends its own
+        // player to one.
+        Game &g = c->g();
+        auto atSpot = [&](const PlayerState &who)
+        {
+            for (const NetSpawn &spot : c->spawns)
+            {
+                if (who.origin[0] == spot.pos[0] && who.origin[1] == spot.pos[1] &&
+                    who.origin[2] >= spot.pos[2] && who.origin[2] <= spot.pos[2] + kFxOne)
+                    return true;
+            }
+            return false;
+        };
+        c->match->playing = true;
+        c->match->me = 1; // (no host here to give it a place: as if it had)
+        c->player().origin[0] = fxFromInt(4000);
+        NetEvent away = netEvent(NetEventType::Away, c->match->me, static_cast<std::uint8_t>(c->match->spawns + 1));
+        away.from = 0;
+        hldata::detail::netApply(*c->match, g.logic, c->player(), away);
+        const bool stayed = c->player().origin[0] == fxFromInt(4000);
+        away.v[0] = c->match->spawns;
+        hldata::detail::netApply(*c->match, g.logic, c->player(), away);
+        check(stayed && atSpot(c->player()),
+              "the displacer's ball, told of: this life sent to a place players come in at (not a life before)");
+        ActorState &other = g.actorStates[c->match->firstActor + 0];
+        other.active = true;
+        other.kind = static_cast<std::uint8_t>(ActorKind::Player);
+        other.health = kNetActorHealth;
+        other.flags = kActorSolid;
+        Projectile ball{};
+        ball.active = true;
+        ball.kind = kShotDisplacer;
+        for (int i = 0; i < 3; ++i)
+            ball.pos[i] = other.pos[i];
+        hldata::opfor::displacer::detail::land(g.logic, c->player(), ball, c->match->firstActor + 0);
+        check((other.flags & kActorSentAway) != 0 && other.health == kNetActorHealth,
+              "... and, let go, it marks the other player it met, unhurt, for their console to send away");
+        c->player().origin[0] = fxFromInt(4000);
+        check(hldata::opfor::displacer::away(g.logic, c->player()) && atSpot(c->player()),
+              "its other fire, in a match: to a place players come in at");
     }
 
     void testIdle()

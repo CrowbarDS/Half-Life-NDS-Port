@@ -798,6 +798,8 @@ namespace hldata
             }
         }
 
+        inline int netSpot(NetMatch &match);
+        inline void netPutAt(NetMatch &match, PlayerState &player, int s);
         /// An event from another console, taken here.
         inline void netApply(NetMatch &match, LogicWorld &w, PlayerState &player, const NetEvent &event)
         {
@@ -897,6 +899,29 @@ namespace hldata
                     match.blameMs = kNetBlameMs;
                 }
                 break;
+#if HLDS_WITH(OPFOR)
+            case NetEventType::Away:
+                // The displacer's ball met this player (this life of
+                // theirs): to one of the places players come in at, as the
+                // game's ball sends a player in a match.
+                if (event.a == match.me && from != match.me && match.playing && !match.over && player.health > 0 &&
+                    static_cast<std::uint8_t>(event.v[0]) == match.spawns)
+                {
+                    const int s = netSpot(match);
+                    if (s >= 0)
+                    {
+                        netPutAt(match, player, s);
+                        for (int i = 0; i < 3; ++i)
+                            player.velocity[i] = 0;
+                        player.origin[2] += kFxOne;
+                        player.onGround = false;
+                        player.groundMover = -1;
+                        if (w.heard != nullptr)
+                            w.heard->add(CommonSound::DisplacerSelf, nullptr, 127, 0);
+                    }
+                }
+                break;
+#endif
             case NetEventType::Burst:
                 if (from != match.me && match.playing && !match.over)
                 {
@@ -1293,44 +1318,63 @@ namespace hldata
         }
     } // namespace detail
 
+    namespace detail
+    {
+        /// Where a player comes in: any of the places nobody is near, by
+        /// chance (as the game does); if there is someone near every one,
+        /// the one they are farthest from. -1: the map has none.
+        inline int netSpot(NetMatch &match)
+        {
+            int best = -1, clear = 0;
+            std::int64_t bestNearest = -1;
+            for (int s = 0; s < match.spawnCount; ++s)
+            {
+                std::int64_t nearest = INT64_MAX / 2;
+                for (int p = 0; p < kNetPlayers; ++p)
+                {
+                    if (p == match.me || !(netPlayer(match, p).flags & kNetAlive))
+                        continue;
+                    std::int64_t far = 0;
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        const std::int64_t d = fxToInt(match.spawnPoints[s].pos[i]) - netPlayer(match, p).pos[i] / 4;
+                        far += d * d;
+                    }
+                    nearest = far < nearest ? far : nearest;
+                }
+                if (nearest >= 384 * 384)
+                {
+                    // (Each clear place in turn has one chance in as many as
+                    // there have been of being the one: any of them, evenly.)
+                    match.seed = match.seed * 1664525u + 1013904223u;
+                    if (((match.seed >> 16) % static_cast<std::uint32_t>(++clear)) == 0)
+                        best = s;
+                }
+                else if (clear == 0 && nearest > bestNearest)
+                {
+                    bestNearest = nearest;
+                    best = s;
+                }
+            }
+            return best;
+        }
+        /// The player put at place `s`, facing its way.
+        inline void netPutAt(NetMatch &match, PlayerState &player, int s)
+        {
+            for (int i = 0; i < 3; ++i)
+                player.origin[i] = match.spawnPoints[s].pos[i];
+            fx sine, cosine;
+            fxSinCos(match.spawnPoints[s].yaw, sine, cosine);
+            player.facingXY[0] = cosine;
+            player.facingXY[1] = sine;
+        }
+    } // namespace detail
+
     /// The local player is put into the map, at one of its places to come
     /// in at, as they are when the game starts them.
     inline void netSpawn(NetMatch &match, LogicWorld &w, PlayerState &player)
     {
-        // Any of the places nobody is near, by chance (as the game does);
-        // if there is someone near every one, the one they are farthest
-        // from.
-        int best = -1, clear = 0;
-        std::int64_t bestNearest = -1;
-        for (int s = 0; s < match.spawnCount; ++s)
-        {
-            std::int64_t nearest = INT64_MAX / 2;
-            for (int p = 0; p < kNetPlayers; ++p)
-            {
-                if (p == match.me || !(netPlayer(match, p).flags & kNetAlive))
-                    continue;
-                std::int64_t far = 0;
-                for (int i = 0; i < 3; ++i)
-                {
-                    const std::int64_t d = fxToInt(match.spawnPoints[s].pos[i]) - netPlayer(match, p).pos[i] / 4;
-                    far += d * d;
-                }
-                nearest = far < nearest ? far : nearest;
-            }
-            if (nearest >= 384 * 384)
-            {
-                // (Each clear place in turn has one chance in as many as
-                // there have been of being the one: any of them, evenly.)
-                match.seed = match.seed * 1664525u + 1013904223u;
-                if (((match.seed >> 16) % static_cast<std::uint32_t>(++clear)) == 0)
-                    best = s;
-            }
-            else if (clear == 0 && nearest > bestNearest)
-            {
-                bestNearest = nearest;
-                best = s;
-            }
-        }
+        const int best = detail::netSpot(match);
         {
             // (A new life carries nothing of the last: the later weapons
             // neither -- but they are still the game's to keep.)
@@ -1343,14 +1387,7 @@ namespace hldata
                 *keep = Arsenal();
         }
         if (best >= 0)
-        {
-            for (int i = 0; i < 3; ++i)
-                player.origin[i] = match.spawnPoints[best].pos[i];
-            fx sine, cosine;
-            fxSinCos(match.spawnPoints[best].yaw, sine, cosine);
-            player.facingXY[0] = cosine;
-            player.facingXY[1] = sine;
-        }
+            detail::netPutAt(match, player, best);
         if (!detail::netEquip(w, player))
         {
             player.inv.have = static_cast<std::uint8_t>(1u | (1u << kWeaponCrowbar) | (1u << kWeaponGlock));
@@ -1600,6 +1637,9 @@ namespace hldata
                         {
                         case NetEventType::Shot:
                         case NetEventType::Hit:
+#if HLDS_WITH(OPFOR)
+                        case NetEventType::Away:
+#endif
                         case NetEventType::Burst:
                         case NetEventType::Died:
                         case NetEventType::Spawned:
@@ -1811,6 +1851,15 @@ namespace hldata
                     continue;
                 const int hurt = kNetActorHealth - actor.health;
                 actor.health = kNetActorHealth;
+#if HLDS_WITH(OPFOR)
+                // (Met by the displacer's ball: sent away, by their console.)
+                if (actor.flags & kActorSentAway)
+                {
+                    actor.flags = static_cast<std::uint8_t>(actor.flags & ~kActorSentAway);
+                    if (player.health > 0 && !match.over && !netTeammates(match, match.me, p))
+                        netSay(match, netEvent(NetEventType::Away, p, netPlayer(match, p).spawns));
+                }
+#endif
                 // (Which of their lives it was: a hit on one that is over
                 // by the time it arrives is not taken by the next.)
                 // (Nor on a teammate, without friendly fire.)

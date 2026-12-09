@@ -309,6 +309,9 @@ namespace hldata
     /// meets, a jolt there and about it (HlOpforVoltigore.hpp). `sprite`:
     /// the voltigore's index, and whether it is held or has met something.
     inline constexpr std::uint8_t kShotVoltigoreBolt = 29;
+    /// A match's other player (ActorKind::Player) the displacer's ball has
+    /// met: their own console sends them away (HlNetGame.hpp), and clears it.
+    inline constexpr std::uint8_t kActorSentAway = 8;
     /// A penguin let go (CPenguinGrenade): a snark's hunt and bites (moved
     /// by HlMonsters.hpp, beside the snark's, not the family), but at its
     /// end a hand grenade's blast, the harder for each bite.

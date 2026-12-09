@@ -132,6 +132,7 @@ namespace hldata
         MapSum,   ///< host: its map, hash v[0..1], sends as FetchFrom::MapCard: v[2..3] its crc32, v[4..5] its bytes
         MapHave,  ///< client: of the host's map (hash v[1..2]), `a` kMapHave*; v[0] per mille of it received
         Chat,     ///< `from` says: twelve bytes of it in v, piece `a` & 0x7F (kNetChatLast: the last)
+        Away,     ///< `from`'s displacer ball met player `a`: sent to a place players come in at; v[0] which of a's lives
     };
     /// What a client says of the host's map (MapHave's `a`).
     inline constexpr std::uint8_t kMapHaveChecking = 0, kMapHaveGetting = 1, kMapHaveYes = 2, kMapHaveNoRoom = 3,

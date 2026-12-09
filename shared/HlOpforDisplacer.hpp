@@ -246,6 +246,12 @@ namespace hldata::opfor::displacer
             {
                 playerAway(w, player);
             }
+            else if (struck >= 0 && a.states[struck].kind == static_cast<std::uint8_t>(ActorKind::Player))
+            {
+                // Another player, in a match: not hurt, but sent to one of
+                // the map's places -- by their own console, told of it.
+                a.states[struck].flags |= kActorSentAway;
+            }
             else if (struck >= 0 && takes(a.states[struck].kind))
             {
                 ActorState &actor = a.states[struck];
@@ -330,16 +336,31 @@ namespace hldata::opfor::displacer
         }
     }
 
+    /// On a match's map, one of the places its players come in at, by
+    /// chance (the game's EntSelectSpawnPoint, for the displacer); null on
+    /// any other.
+    inline const EntityRecord *matchSpot(LogicWorld &w)
+    {
+        int count = 0;
+        for (std::uint32_t i = 0; w.level != nullptr && i < w.level->entityCount; ++i)
+            count += w.level->entities[i].classId == static_cast<std::uint16_t>(EntityClass::InfoPlayerDeathmatch);
+        if (count == 0)
+            return nullptr;
+        return targetOf(w, EntityClass::InfoPlayerDeathmatch,
+                        static_cast<int>(hldata::detail::effectChance(w) % static_cast<std::uint32_t>(count)));
+    }
+
     /// The displacer's other fire (its Teleport): from Earth to the map's
-    /// Xen target, or from Xen to its first Earth target; a ball left where
-    /// they were, which goes off. False, nothing done, if there is no such
-    /// place.
+    /// Xen target, or from Xen to its first Earth target -- in a match, to
+    /// one of the places its players come in at; a ball left where they
+    /// were, which goes off. False, nothing done, if there is no such place.
     inline bool away(LogicWorld &w, PlayerState &player)
     {
         const bool xen = !inXen(w);
         const EntityRecord *to =
             targetOf(w, xen ? EntityClass::DisplacerXenTarget : EntityClass::DisplacerEarthTarget, 0);
-        if (to == nullptr)
+        const EntityRecord *spot = to == nullptr ? matchSpot(w) : nullptr;
+        if (to == nullptr && spot == nullptr)
             return false;
         if (w.actors != nullptr)
         {
@@ -348,10 +369,26 @@ namespace hldata::opfor::displacer
                 left->sprite = kThePlayers | kLanded;
             effectAdd(*w.actors, kEffectRing, player.origin, nullptr, 284, 300).colour = kRingColour;
         }
-        if (xen && w.globals != nullptr)
-            w.globals->set(kGlobalEarthTarget, static_cast<std::uint8_t>(nearestEarth(w, player.origin)));
         if (w.heard != nullptr)
             w.heard->add(CommonSound::DisplacerSelf, nullptr, 127, 0);
+        if (spot != nullptr)
+        {
+            // (A match's place is where a player stands, not a floor: as
+            // the game, a unit over it, on Earth.)
+            for (int k = 0; k < 3; ++k)
+            {
+                player.origin[k] = spot->origin[k];
+                player.velocity[k] = 0;
+            }
+            player.origin[2] += kFxOne;
+            player.onGround = false;
+            player.groundMover = -1;
+            w.faceSet = true;
+            w.faceYaw = spot->angles[1];
+            return true;
+        }
+        if (xen && w.globals != nullptr)
+            w.globals->set(kGlobalEarthTarget, static_cast<std::uint8_t>(nearestEarth(w, player.origin)));
         playerTo(w, player, *to, xen);
         return true;
     }
