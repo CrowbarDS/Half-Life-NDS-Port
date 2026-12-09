@@ -45,6 +45,12 @@ namespace hlrt
             int settle = -1; ///< passes left at views[viewAt]; -1: not there yet
             int pullScale = 256; ///< "pull", 256ths
             bool comboHeld = false;
+            /// Select is the lamp's key too: the lamp as it was before the
+            /// pass the buttons were pressed in, put back, and the check
+            /// run once the passes have drawn it so (-1: none to come).
+            bool lampWas = false;
+            int comboWait = -1;
+            bool comboLamp = false;
             bool dsNoted = false;
             bool selfTested = false;
             int selfWrong = -1; ///< the self-test's cells wrong; -1: its capture failed
@@ -814,12 +820,24 @@ namespace hlrt
                 if (viewAt < viewCount)
                     place(views[viewAt]);
             }
-            // L, R and Select held: once each time they are.
+            // L, R and Select held: once each time they are. (Select is the
+            // lamp's key as well: it is put back as it was, and the check
+            // waits two passes for it.)
             constexpr std::uint32_t kCombo = KEY_L | KEY_R | KEY_SELECT;
             const bool combo = (keysHeld() & kCombo) == kCombo;
-            if (combo && !comboHeld)
-                run(map, -1);
+            if (combo && !comboHeld && comboWait < 0)
+            {
+                comboLamp = lampWas;
+                comboWait = 2;
+            }
             comboHeld = combo;
+            if (comboWait >= 0)
+            {
+                game.lamp.on = comboLamp;
+                if (comboWait-- == 0)
+                    run(map, -1);
+            }
+            lampWas = game.lamp.on;
         }
     } // namespace lampcheck
 } // namespace hlrt
