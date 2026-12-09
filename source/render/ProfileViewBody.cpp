@@ -66,7 +66,7 @@ namespace hlrt
         character_ = character;
         hidden_ = false;
         const bool other = character > 0 && character < kCharacterCount;
-        const std::string own = std::string("chr/") + kCharacterFiles[other ? character : 0];
+        const std::string own = std::string("chr/") + characterFile(other ? character : 0);
         // (At its finest on a DSi, where it is there.)
         std::string modelFile = other ? own + ".hmd" : std::string(kProfileModelFile);
         std::string skinFile = other ? own + ".htx" : std::string(kProfileSkinFile);

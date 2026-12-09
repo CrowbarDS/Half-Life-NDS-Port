@@ -500,6 +500,29 @@ namespace
         std::printf("test_anim: the player's 256-colour skin, %dx%d: %d texels a player's colours go over\n",
                     cooked.indexed.width, cooked.indexed.height, inRuns);
         check(inRuns > static_cast<int>(cooked.indexed.texels.size()) / 20, "... a good part of it in the players' colours");
+
+        // Opposing Force's players have no texture for a player's colours:
+        // cooked as a player's, the skin is still in 256 colours, none of
+        // them one the console colours over.
+        hlds::MdlFile beret;
+        if (!beret.load(std::string(dir) + "/../gearbox/models/player/beret/beret.mdl", error))
+        {
+            std::printf("test_anim: no gearbox beside the game, beret.mdl not read\n");
+            return;
+        }
+        hlds::CookedModel plain, player;
+        check(hlds::cookModel(beret, {"look_idle", "run"}, plain, report, error, 128 * 128) &&
+                  plain.indexed.texels.empty(),
+              "a model with no player's colours has no 256-colour skin, cooked as anything else");
+        hlds::ModelLean lean;
+        lean.playerSkin = true;
+        check(hlds::cookModel(beret, {"look_idle", "run"}, player, report, error, 128 * 128, false, lean) &&
+                  !player.indexed.texels.empty() && player.indexed.width == player.atlas.width,
+              "... but has one cooked as a player's");
+        int coloured = 0;
+        for (std::uint8_t index : player.indexed.texels)
+            coloured += index >= 160 && index <= 223;
+        check(coloured == 0, "... in which nothing takes a player's colours");
     }
 } // namespace
 

@@ -1667,7 +1667,7 @@ namespace hlrt
                 break;
             }
             case kProfName: std::snprintf(out, size, "%s", settings.playerName()); break;
-            case kProfModel: std::snprintf(out, size, "%s", kCharacterNames[settings.playerModel % kCharacterCount]); break;
+            case kProfModel: std::snprintf(out, size, "%s", characterName(settings.playerModel % kCharacterCount)); break;
             case kProfSpray:
                 std::snprintf(out, size, "%s", logos.count() == 0 ? uiText(lob::SprayNone) : logos.name(settings.spray % logos.count()));
                 break;

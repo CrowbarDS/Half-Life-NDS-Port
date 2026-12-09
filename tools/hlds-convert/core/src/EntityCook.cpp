@@ -1,3 +1,4 @@
+#include "HlCharacters.hpp"
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "hlds/EntityCook.hpp"
@@ -1442,7 +1443,9 @@ namespace hlds
             return;
         ModelNeed other;
         other.name = kPlayerModelName;
-        other.file = "models/player/gordon/gordon.mdl";
+        // (The game's own player: Gordon's suit, or Opposing Force's Shephard.)
+        const std::string suit = hldata::characterFile(0);
+        other.file = "models/player/" + suit + "/" + suit + ".mdl";
         other.clips = {"look_idle", "run",        "walk",          "crouch_idle",  "crawl",   "jump",
                        "die_simple", "die_backwards", "die_forwards", "headshot", "gutshot"};
     for (const char *aim : hldata::kAimClips)

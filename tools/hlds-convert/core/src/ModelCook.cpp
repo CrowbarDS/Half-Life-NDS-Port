@@ -128,7 +128,7 @@ namespace hlds
         /// Texels are taken as they are, never blended: an index is a colour
         /// only of its own palette.
         void buildIndexedAtlas(const MdlFile &mdl, const RgbaImage &atlas, const std::vector<AtlasRect> &rects,
-                               CookedModel::IndexedSkin &out)
+                               CookedModel::IndexedSkin &out, bool player)
         {
             out = CookedModel::IndexedSkin();
             int base = -1;
@@ -137,10 +137,27 @@ namespace hlds
                 if (hldata::remapRunsOf(mdl.textures[t].name.c_str()).any)
                     base = static_cast<int>(t);
             }
+            // A player with none (Opposing Force's): the biggest texture's
+            // colours, and none in the runs the console colours as a player's
+            // (DM_Base's), every texture's taken to the nearest of the rest.
+            const bool own = base >= 0;
+            if (!own && player)
+            {
+                long most = 0;
+                for (std::size_t t = 0; t < mdl.textures.size(); ++t)
+                {
+                    const long area = static_cast<long>(mdl.textures[t].width) * mdl.textures[t].height;
+                    if (area > most)
+                    {
+                        most = area;
+                        base = static_cast<int>(t);
+                    }
+                }
+            }
             if (base < 0 || atlas.width == 0)
                 return;
             const MdlTexture &remap = mdl.textures[static_cast<std::size_t>(base)];
-            const hldata::RemapRuns runs = hldata::remapRunsOf(remap.name.c_str());
+            const hldata::RemapRuns runs = hldata::remapRunsOf(own ? remap.name.c_str() : "DM_Base");
             out.width = atlas.width;
             out.height = atlas.height;
             out.texels.assign(static_cast<std::size_t>(atlas.width) * atlas.height, 0);
@@ -184,7 +201,8 @@ namespace hlds
                     std::uint8_t rgb[3];
                     for (int c = 0; c < 3; ++c)
                         rgb[c] = brightened(texture.palette[static_cast<std::size_t>(i * 3 + c)]);
-                    mapped[static_cast<std::size_t>(i)] = static_cast<int>(t) == base ? static_cast<std::uint8_t>(i) : nearest(rgb);
+                    mapped[static_cast<std::size_t>(i)] =
+                        own && static_cast<int>(t) == base ? static_cast<std::uint8_t>(i) : nearest(rgb);
                 }
                 for (int y = -kBorder; y < rect.h + kBorder; ++y)
                 {
@@ -701,7 +719,7 @@ namespace hlds
         // ---- the skin
         std::vector<AtlasRect> rects;
         buildModelAtlas(mdl.textures, out.atlas, rects, skinTexels);
-        buildIndexedAtlas(mdl, out.atlas, rects, out.indexed);
+        buildIndexedAtlas(mdl, out.atlas, rects, out.indexed, lean.playerSkin);
         const bool textured = out.atlas.width != 0;
         if (!textured)
             rects.assign(mdl.textures.size(), AtlasRect());

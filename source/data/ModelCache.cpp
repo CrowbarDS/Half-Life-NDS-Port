@@ -181,7 +181,7 @@ namespace hlrt
                 characterBases_ = static_cast<std::uint16_t *>(std::malloc(hldata::kCharacterSlots * 256 * 2));
             if (characterBases_ == nullptr)
                 return;
-            const std::string name = hldata::kCharacterFiles[id];
+            const std::string name = hldata::characterFile(id);
             std::uint32_t size = 0;
             // (At its finest on a DSi with the game. Sent it, it came so, or not.)
             std::string kind;

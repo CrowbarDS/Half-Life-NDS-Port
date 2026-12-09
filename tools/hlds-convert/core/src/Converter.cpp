@@ -820,6 +820,7 @@ namespace hlds
             // tight the frame.)
             ModelLean howLean = lean;
             howLean.coarse = alwaysDrawnModel(need.name);
+            howLean.playerSkin = need.name == kPlayerModelName;
             const bool cookedOk = cookModel(mdl, clips, cooked, modelReport, why, skinTexels, false, howLean);
             out.eventSounds = cooked.eventSounds;
             if (!cookedOk ||
@@ -3025,10 +3026,20 @@ namespace hlds
                 ModelCookReport modelReport;
                 std::vector<std::uint8_t> bytes;
                 std::string failed;
+                ModelLean lean = finest ? ModelLean() : kGuestLean;
+                lean.playerSkin = true;
                 if (found.empty() || !mdl.load(found, failed) ||
-                    !cookModel(mdl, own, cooked, modelReport, failed, skinTexels, finest, finest ? ModelLean() : kGuestLean) ||
+                    !cookModel(mdl, own, cooked, modelReport, failed, skinTexels, finest, lean) ||
                     !writeModel(cooked, bytes, failed) || cooked.indexed.width == 0)
+                {
+                    // (Said: a player who would be seen as it is seen as the
+                    // suit.)
+                    result.warnings.push_back("the player model " + file + " was not made" +
+                                              (found.empty()           ? std::string(": not found")
+                                               : failed.empty()        ? std::string(": its skin is not one piece")
+                                                                       : ": " + failed));
                     return;
+                }
                 CookedTexture skin;
                 skin.width = cooked.indexed.width;
                 skin.height = cooked.indexed.height;
@@ -3048,14 +3059,15 @@ namespace hlds
             };
             for (int c = 1; c < hldata::kCharacterCount; ++c)
             {
-                const std::string name = hldata::kCharacterFiles[c];
+                const std::string name = hldata::characterFile(c);
                 const std::string file = "models/player/" + name + "/" + name + ".mdl";
                 cookPerson(file, clips, 128 * 128, stageDir() / "chr" / (name + ".hmd"), stageDir() / "chr" / (name + ".htx"));
                 cookPerson(file, clips, 64 * 64, stageDir() / "chr" / ("g_" + name + ".hmd"), stageDir() / "chr" / ("g_" + name + ".htx"));
                 cookPerson(file, clips, hldata::kFinePlayerSkinTexels, stageDir() / "chr" / (name + ".dsi.hmd"),
                            stageDir() / "chr" / (name + ".dsi.htx"), true);
             }
-            cookPerson("models/player/gordon/gordon.mdl", {"look_idle"}, 64 * 64, stageDir() / "gst" / "lobby.hmd",
+            const std::string suit = hldata::characterFile(0);
+            cookPerson("models/player/" + suit + "/" + suit + ".mdl", {"look_idle"}, 64 * 64, stageDir() / "gst" / "lobby.hmd",
                        stageDir() / "gst" / "lobby.htx");
             // (An expansion's picture is its own: Half-Life's wide one -- its
             // HD layout and the tiles it names -- is not, and an expansion

@@ -1588,7 +1588,7 @@ namespace hlds
         // Who else a player may be seen as, on a console with the game.
         for (int c = 1; c < hldata::kCharacterCount; ++c)
         {
-            const std::string name = hldata::kCharacterFiles[c];
+            const std::string name = hldata::characterFile(c);
             packing.add(stage / "chr" / (name + ".hmd"), "chr/" + name + ".hmd", true, false);
             // (Skins never compressed: read again, as the sprites are.)
             packing.add(stage / "chr" / (name + ".htx"), "chr/" + name + ".htx", false, false);
@@ -1691,7 +1691,7 @@ namespace hlds
         // without the game when someone in the match has chosen them.
         for (int c = 1; c < hldata::kCharacterCount; ++c)
         {
-            const std::string name = hldata::kCharacterFiles[c];
+            const std::string name = hldata::characterFile(c);
             Packing person;
             person.report = packing.report;
             person.add(stage / "chr" / ("g_" + name + ".hmd"), "chr/" + name + ".hmd", true, false);
@@ -1722,7 +1722,7 @@ namespace hlds
             lean.report = fine.report = packing.report;
             for (int c = 1; c < hldata::kCharacterCount; ++c)
             {
-                const std::string name = hldata::kCharacterFiles[c];
+                const std::string name = hldata::characterFile(c);
                 lean.add(stage / "chr" / ("g_" + name + ".hmd"), "chr/" + name + ".hmd", false, false);
                 lean.add(stage / "chr" / ("g_" + name + ".htx"), "chr/" + name + ".htx", false, false);
                 fine.add(stage / "chr" / (name + ".dsi.hmd"), "chr/" + name + ".hmd", false, false);

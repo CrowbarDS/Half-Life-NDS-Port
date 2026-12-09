@@ -156,6 +156,11 @@ namespace hlds
         /// kCoarseLeast at fewest -- for what is always to be drawn, however
         /// tight the frame (a casing, a pickup): at worst, coarser.
         bool coarse = false;
+        /// A player's: its skin again in 256 colours (CookedModel::indexed)
+        /// even with no texture a player's colours go over (Opposing Force's
+        /// own players) -- the colours the console lays over it then left
+        /// unused, so that they change nothing.
+        bool playerSkin = false;
     };
     /// A guest's weapons.
     inline constexpr ModelLean kGuestLean = {true, 1.5, 0.5};

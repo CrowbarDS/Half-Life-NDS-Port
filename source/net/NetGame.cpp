@@ -786,7 +786,7 @@ namespace hlrt
         }
 #ifdef HLDS_CHILD
         // Who a player chose to be: a file now, as a console with a card has it.
-        const std::string base = std::string("chr/") + kCharacterFiles[personWanted_];
+        const std::string base = std::string("chr/") + characterFile(personWanted_);
         const bool model = personStage_ == 0;
         if (!air::putMapFile((base + (model ? ".hmd" : ".htx")).c_str(), data, raw))
             std::free(data);
@@ -891,7 +891,7 @@ namespace hlrt
         // Who is looked at, first: it is on the screen.
         if (personWanted_ > 0)
         {
-            const std::string file = std::string("chr/") + kCharacterFiles[personWanted_] + ".hmd";
+            const std::string file = std::string("chr/") + characterFile(personWanted_) + ".hmd";
             personStage_ = 0;
             fetchAsk(full ? FetchFrom::PeopleFull : FetchFrom::People, nameHash(file.c_str()));
             return;
@@ -2245,7 +2245,7 @@ namespace hlrt
             bool wanted = false;
             for (int p = 0; p < kNetPlayers; ++p)
                 wanted = wanted || (netHere(match_, p) && match_.profiles[p].known && match_.profiles[p].model == serveCharacter_);
-            const std::string name = kCharacterFiles[serveCharacter_];
+            const std::string name = characterFile(serveCharacter_);
             // Those in DSi mode first, at its finest; then the others, once.
             if (wanted && fullSent_ != 0 && !characterFullDone_ &&
                 airBegin(AirStream::CharacterFull, name, "air/chr_" + name + ".dsi.hgs", fullSent_))
