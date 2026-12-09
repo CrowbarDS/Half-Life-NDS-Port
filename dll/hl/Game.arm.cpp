@@ -1033,9 +1033,7 @@ namespace hlrt
 #endif
         // A view from a camera that takes the controls (trigger_camera's
         // flag 4): the player can do nothing meanwhile.
-        // (Or one that only takes them: trigger_playerfreeze.)
-        if ((logic.camera >= 0 && (logic.records[logic.camera].extra[0] & 4)) ||
-            (freezeRecord_ >= 0 && logic.states[freezeRecord_].running))
+        if (logic.camera >= 0 && (logic.records[logic.camera].extra[0] & 4))
         {
             input.moveForward = input.moveSide = 0;
             input.jump = input.duck = input.usePressed = input.useHeld = input.attack = input.second = false;
@@ -1043,8 +1041,15 @@ namespace hlrt
             input.weaponPick = input.weaponStep = input.weaponChoose = 0;
             input.lookDx = input.lookDy = input.lookFineX = input.lookFineY = 0;
         }
+        // Held where they stand (the game's FL_FROZEN), which only stops them
+        // walking: by a trigger_playerfreeze, they still look round and use
+        // their hands.
+        else if (freezeRecord_ >= 0 && logic.states[freezeRecord_].running)
+        {
+            input.moveForward = input.moveSide = 0;
+        }
 #if HLDS_WITH(OPFOR)
-        // (Or a gonome's bite, which only stops them walking: FL_FROZEN.)
+        // (Or by a gonome's bite.)
         if (ai_.playerHeld)
         {
             input.moveForward = input.moveSide = 0;

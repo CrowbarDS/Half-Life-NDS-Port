@@ -6,15 +6,15 @@
 // none of its code, and none of it is in the program.
 //
 // Its armour (item_armorvest, item_helmet) and its batteries' 20; its map
-// rules (game_counter, game_counter_set, trigger_playerfreeze -- maprules.cpp
-// and triggers.cpp, which Opposing Force has too: its family will set the
-// same); its warp balls (env_warpball); its monster_generic that turns its
+// rules (game_counter, game_counter_set, trigger_playerfreeze: HlMapRules.hpp,
+// which Opposing Force's family uses too); its warp balls (env_warpball); its monster_generic that turns its
 // head to whom it talks to (spawnflag 8). Rosenberg, a scientist of its own, is the core's:
 // a bit of his (kPersonRosenberg) where the scientists' code asks.
 //
 // Included at the end of HlMonsters.hpp.
 
 #include "HlGame.hpp"
+#include "HlMapRules.hpp"
 
 namespace hldata::shift
 {
@@ -155,83 +155,13 @@ namespace hldata::shift
             }
         }
 
-
-        inline void gameCounterReached(LogicWorld &w, PlayerState &player, int index, int depth);
-
-        /// The map's rules (maprules.cpp's game_counter, game_counter_set;
-        /// trigger_playerfreeze), used.
-        inline void mapRuleUse(LogicWorld &w, PlayerState &player, int index, int useType, int depth)
-        {
-            const LogicRecord &record = w.records[index];
-            LogicState &state = w.states[index];
-            switch (static_cast<LogicKind>(record.kind))
-            {
-            case LogicKind::GameCounter:
-            {
-                if (!logicMasterAllows(w, index))
-                    break;
-                state.phase += useType == kUseOff ? -1 : (useType == kUseSet ? 0 : 1);
-                gameCounterReached(w, player, index, depth);
-                break;
-            }
-
-            case LogicKind::GameCounterSet:
-                if (!logicMasterAllows(w, index))
-                    break;
-                // (Straight to the counts: a use carries no number here.)
-                for (int i = 0; i < w.recordCount && record.target != 0; ++i)
-                {
-                    if (w.records[i].name == logicTargetOf(w, index) &&
-                        w.records[i].kind == static_cast<std::uint8_t>(LogicKind::GameCounter) && !w.states[i].dead)
-                    {
-                        w.states[i].phase = static_cast<std::int32_t>(record.extra[0]) -
-                                            static_cast<std::int32_t>(w.records[i].extra[1]);
-                        gameCounterReached(w, player, i, depth + 1);
-                    }
-                }
-                if (record.extra[2] & 1)
-                    state.dead = true;
-                break;
-
-            case LogicKind::PlayerFreeze:
-            {
-                // (The player's, not its own: every one of them says the
-                // same, in its `running`, which is saved with the map.)
-                const bool now = !state.running;
-                for (int i = 0; i < w.recordCount; ++i)
-                {
-                    if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::PlayerFreeze))
-                        w.states[i].running = now;
-                }
-                break;
-            }
-
-            default:
-                break;
-            }
-        }
-
-        /// A game_counter at its limit: fires, and is done or starts again.
-        inline void gameCounterReached(LogicWorld &w, PlayerState &player, int index, int depth)
-        {
-            const LogicRecord &record = w.records[index];
-            LogicState &state = w.states[index];
-            if (static_cast<std::int32_t>(record.extra[1]) + state.phase != static_cast<std::int32_t>(record.extra[0]))
-                return;
-            logicUseTargets(w, player, index, kUseToggle, depth);
-            if (record.extra[2] & 1)
-                state.dead = true;
-            if (record.extra[2] & 2)
-                state.phase = 0;
-        }
-
         /// Its logic kinds used: a warp ball plays, unless it is playing,
-        /// and fires its target; the map's rules (mapRuleUse).
+        /// and fires its target; the map's rules (HlMapRules.hpp).
         inline void logicUseHook(LogicWorld &w, PlayerState &player, int index, int useType, int depth)
         {
             if (w.records[index].kind != static_cast<std::uint8_t>(LogicKind::WarpBall))
             {
-                mapRuleUse(w, player, index, useType, depth);
+                maprules::use(w, player, index, useType, depth);
                 return;
             }
             if (w.states[index].running)

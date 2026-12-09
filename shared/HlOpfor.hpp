@@ -15,6 +15,7 @@
 // Included at the end of HlMonsters.hpp.
 
 #include "HlGame.hpp"
+#include "HlMapRules.hpp"
 #include "HlSkillOpfor.hpp"
 #include "HlOpforWire.hpp"
 #include "HlOpforDisplacer.hpp"
@@ -386,6 +387,8 @@ namespace hldata::opfor
                 wire::use(w, player, index);
             else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
                 shock::cannonUse(w, player, index);
+            else if (maprules::use(w, player, index, useType, depth))
+                return;
             else if (before.logicUse != nullptr)
                 before.logicUse(w, player, index, useType, depth);
         }

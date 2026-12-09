@@ -3412,6 +3412,49 @@ namespace
             effectsTick(g.logic, g.player, 100); // (as monstersTick has it ticked)
         check(!g.states[warp].running && g.states[warp].dead, "it is over in its time, and done (flag 1)");
     }
+
+    /// The player's controls in Opposing Force, whose program has its own
+    /// family and not Blue Shift's (ofboot0's speech, of0a0's crash): a
+    /// trigger_playerfreeze takes them; a camera that takes them gives them
+    /// back as it ends, so the freeze used after takes them again.
+    void testOpForFreeze()
+    {
+        // (Only Opposing Force's family, as in its ROM: off in the order
+        // the hooks chain.)
+        aiFamiliesReady();
+        opfor::familyRegister(false);
+        shift::familyRegister(false);
+        opfor::familyRegister(true);
+        BoxRoom room;
+        room.extraEntities = "{\n\"classname\" \"trigger_playerfreeze\"\n\"targetname\" \"freeze\"\n}\n"
+                             "{\n\"classname\" \"info_target\"\n\"targetname\" \"look\"\n\"origin\" \"64 0 36\"\n}\n"
+                             "{\n\"classname\" \"trigger_camera\"\n\"targetname\" \"cam\"\n\"target\" \"look\"\n"
+                             "\"origin\" \"0 0 64\"\n\"wait\" \"10\"\n\"spawnflags\" \"4\"\n}\n";
+        Game g;
+        build(g, room);
+        check(g.ok, "the Opposing Force room cooks");
+        const int freeze = g.ok ? g.recordOfKind(LogicKind::PlayerFreeze) : -1;
+        const int cam = g.ok ? g.recordOfKind(LogicKind::Camera) : -1;
+        check(freeze >= 0 && cam >= 0, "... with its freeze and its camera");
+        if (freeze >= 0 && cam >= 0)
+        {
+            g.use(freeze);
+            check(g.states[freeze].running, "with Opposing Force's family alone, trigger_playerfreeze takes the controls");
+            g.use(freeze);
+            check(!g.states[freeze].running, "... and gives them back");
+            g.use(freeze);
+            g.use(cam);
+            check(g.logic.camera == cam && g.states[freeze].running, "a camera that takes them keeps them taken");
+            g.use(cam);
+            check(g.logic.camera < 0 && !g.states[freeze].running, "... and as it ends gives them back, freeze or not");
+            g.use(freeze);
+            check(g.states[freeze].running, "... so the freeze used next takes them again");
+        }
+        // (Every family again, as the other tests have them.)
+        opfor::familyRegister(false);
+        shift::familyRegister(true);
+        opfor::familyRegister(true);
+    }
 } // namespace
 
 int main()
@@ -3454,6 +3497,7 @@ int main()
     testTransitionVolume();
     testCrushKillAndSwing();
     testBlueShiftLogic();
+    testOpForFreeze();
     if (g_failures == 0)
         std::printf("test_logic: ok\n");
     return g_failures == 0 ? 0 : 1;

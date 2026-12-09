@@ -1291,6 +1291,21 @@ namespace hldata
         return -1;
     }
 
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
+    /// The player's controls taken or given back (the game's EnableControl),
+    /// where the map has a trigger_playerfreeze: each one's `running` says it
+    /// (and is saved with the map), so the next one used turns them the
+    /// other way -- also after a camera that took them and gave them back.
+    inline void logicSetFrozen(LogicWorld &w, bool frozen)
+    {
+        for (int i = 0; i < w.recordCount; ++i)
+        {
+            if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::PlayerFreeze))
+                w.states[i].running = frozen;
+        }
+    }
+#endif
+
     inline bool logicMasterAllows(const LogicWorld &w, int index)
     {
         const int master = w.states[index].master;
@@ -2576,7 +2591,15 @@ namespace hldata
             w.camera = -1;
             w.cameraLeftMs = 0;
             if (index >= 0 && index < w.recordCount)
+            {
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
+                // (One that took the controls gives them back: a
+                // trigger_playerfreeze's hold with them.)
+                if (w.records[index].extra[0] & 4)
+                    logicSetFrozen(w, false);
+#endif
                 logicUseTargets(w, player, index, kUseToggle, 0);
+            }
         }
 
         inline void cameraUse(LogicWorld &w, PlayerState &player, int index, int useType)
@@ -2608,6 +2631,10 @@ namespace hldata
             }
             w.camera = static_cast<std::int16_t>(index);
             w.cameraLeftMs = record.waitMs > 0 ? record.waitMs : 0;
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
+            if (record.extra[0] & 4)
+                logicSetFrozen(w, true);
+#endif
         }
 
         inline void speakerUse(LogicWorld &w, int index, int useType)

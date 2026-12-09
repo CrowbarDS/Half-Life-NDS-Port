@@ -1560,6 +1560,13 @@ int main(int argc, char **argv)
         MoveCommand cmd;
         cmd.forward = span.forward > 0 ? 1 : span.forward < 0 ? -1 : 0;
         cmd.side = span.side > 0 ? 1 : span.side < 0 ? -1 : 0;
+        // Held where they stand (FL_FROZEN: a camera that takes the
+        // controls, a trigger_playerfreeze), as the console's Game has it:
+        // no walking.
+        const int freezeAt = logicFreezeRecord(g.logic);
+        if ((g.logic.camera >= 0 && (g.logic.records[g.logic.camera].extra[0] & 4)) ||
+            (freezeAt >= 0 && g.states[freezeAt].running))
+            cmd.forward = cmd.side = 0;
         // (The console's keys are on or off, at a run or at its walk -- the
         // game's walk, 120: a speed of that or less is the walk.)
         cmd.walk = std::max(std::fabs(span.forward), std::fabs(span.side)) <= 120.0f &&
