@@ -862,6 +862,9 @@ namespace hlds
             }
             if (held.count("v_satchel") != 0)
                 held.insert("v_satchel_radio");
+            // (A penguin's sounds are the snark's: kept for either.)
+            if (held.count("v_penguin") != 0)
+                held.insert("v_squeak");
             // Sounds: what a match plays there.
             std::vector<char> kept(view.soundCount + 1, 0);
             const int commons = hldata::commonsOf(view.header->version);

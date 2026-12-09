@@ -299,6 +299,7 @@ namespace hldata
         {"weapon_sporelauncher", ItemKind::SporeLauncher}, {"ammo_556", ItemKind::Ammo556},
         {"weapon_grapple", ItemKind::Grapple},          {"weapon_m249", ItemKind::M249},
         {"weapon_sniperrifle", ItemKind::Sniper},       {"ammo_762", ItemKind::Ammo762},
+        {"weapon_penguin", ItemKind::Penguin},
 #endif
         {"item_armorvest", ItemKind::ArmorVest},     {"item_helmet", ItemKind::Helmet},
     };

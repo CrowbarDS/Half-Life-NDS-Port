@@ -619,6 +619,8 @@ namespace hldata
         {"v_saw", ItemKind::M249, ItemKind::Ammo556, CommonSound::SawReload2, CommonSound::SawReload2},
         {"v_m40a1", ItemKind::Sniper, ItemKind::Ammo762, CommonSound::SniperFire, CommonSound::SniperFire},
         {"v_m40a1", ItemKind::Sniper, ItemKind::Ammo762, CommonSound::SniperBolt1, CommonSound::SniperZoom},
+        // (A penguin's are the snark's.)
+        {"v_penguin", ItemKind::Penguin, ItemKind::None, CommonSound::SnarkDeploy, CommonSound::SnarkBlast},
 #endif
     };
 
@@ -652,6 +654,7 @@ namespace hldata
         case ItemKind::Grapple: return "v_bgrap";
         case ItemKind::M249: return "v_saw";
         case ItemKind::Sniper: return "v_m40a1";
+        case ItemKind::Penguin: return "v_penguin";
 #endif
         default: return nullptr;
         }

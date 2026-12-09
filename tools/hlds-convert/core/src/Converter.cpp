@@ -679,6 +679,7 @@ namespace hlds
                   "@8:shoot3"}},
                 {"v_m40a1", options_.game == hldata::kGameOpFor,
                  {"slowidle", "slowidle2", "fire", "firelastround", "reload1", "reload2", "reload3", "draw", "holster"}},
+                {"v_penguin", options_.game == hldata::kGameOpFor, {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}},
             };
             auto hold = [&](const Held &one)
             {
@@ -736,6 +737,7 @@ namespace hlds
                 {"crossbow_bolt", from("c2a3"), {}},
                 {"rpgrocket", from("c2a5a"), {}},
                 {"hornet", from("c2a5d"), {}},
+                {"w_penguin", options_.game == hldata::kGameOpFor, {"run"}},
             };
             for (const Held &one : kThrown)
             {

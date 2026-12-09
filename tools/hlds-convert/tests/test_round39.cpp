@@ -3991,6 +3991,127 @@ namespace
               "... empty, it reloads by itself: the next shot 4.1 s on, the bolt worked when the trigger is let go");
     }
 
+    /// Opposing Force's penguin (weapon_penguin): a nest of three, nine
+    /// carried at most; one let go ahead each 0.3 s, heard, hunting and
+    /// biting as a snark; at 15 s it goes off as a hand grenade. The last
+    /// one let go, it is out of the hand.
+    void testOpForPenguin(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its penguin was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -256;
+        room.maxs[0] = 512;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"200 0 0\"\n") +
+            entity("\"classname\" \"weapon_penguin\"\n\"origin\" \"-60 60 16\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the penguin cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1, lying = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            lying = a.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                            (a.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Penguin)
+                        ? i
+                        : lying;
+        }
+        check(zed >= 0 && lying >= 0 && std::string(g.view.modelRefs[g.actors.states[lying].model].name) == "w_penguinnest",
+              "a penguins' nest lying about, as w_penguinnest");
+        {
+            // (The hand's and the one let go: Converter's, with the clips
+            // its weapon code asks for.)
+            MdlFile hand, one;
+            CookedModel cookedHand, cookedOne;
+            ModelCookReport report;
+            std::string error;
+            const bool made = hand.load(gearbox + "/models/v_penguin.mdl", error) &&
+                              cookModel(hand, {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}, cookedHand, report, error) &&
+                              report.missingClips.empty() && one.load(gearbox + "/models/w_penguin.mdl", error) &&
+                              cookModel(one, {"run"}, cookedOne, report, error) && report.missingClips.empty();
+            check(made && cookedHand.clips.size() == 5 && cookedOne.clips.size() == 1,
+                  "... the hand's model's five clips, and the one let go's run");
+        }
+        if (zed < 0)
+            return;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Penguin), got) &&
+                  hasWeapon(g.player, kWeaponPenguin) && ars.of[kOfPenguins] == 3,
+              "... taken: the penguin, three of them");
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Penguin), got) &&
+                  hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Penguin), got) &&
+                  !hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Penguin), got) &&
+                  ars.of[kOfPenguins] == 9,
+              "... three more a nest, nine at most");
+        g.player.inv.current = kWeaponPenguin;
+        g.player.origin[0] = 0;
+        g.player.origin[1] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(36);
+        const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        WeaponState weapon;
+        g.drain();
+        std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16);
+        g.drain();
+        int out = -1;
+        for (int n = 0; n < kMaxProjectiles; ++n)
+            out = g.actors.shots[n].active && g.actors.shots[n].kind == kShotPenguin ? n : out;
+        check((did & kWeaponFired) && out >= 0 && ars.of[kOfPenguins] == 8 &&
+                  g.times(CommonSound::SnarkHunt2) + g.times(CommonSound::SnarkHunt3) == 1 && weapon.anim != nullptr &&
+                  std::string(weapon.anim) == "throw" && g.actors.shots[out].pos[0] > fxFromInt(40),
+              "... one let go ahead: one fewer, heard");
+        int next = -1;
+        for (int i = 1; i < 40 && next < 0; ++i)
+        {
+            if (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16) & kWeaponFired)
+                next = i * 16;
+        }
+        check(next >= 288 && next <= 320 && ars.of[kOfPenguins] == 7, "... held down, the next 0.3 s on");
+        // The first, on its own: it goes for the zombie, and in 15 s it goes
+        // off as a hand grenade.
+        for (int n = 0; n < kMaxProjectiles; ++n)
+        {
+            if (n != out && g.actors.shots[n].kind == kShotPenguin)
+                g.actors.shots[n].active = false;
+        }
+        g.player.origin[0] = fxFromInt(-200);
+        const int whole = g.actors.states[zed].health;
+        bool bitten = false;
+        int gone = -1;
+        g.drain();
+        for (int i = 0; i < 1000 && gone < 0; ++i)
+        {
+            monstersTick(g.logic, g.player, 16);
+            bitten = bitten || g.actors.states[zed].health < whole || g.actors.states[zed].ai >= kAiDying;
+            if (!g.actors.shots[out].active || g.actors.shots[out].kind != kShotPenguin)
+                gone = i * 16;
+        }
+        g.drain();
+        check(bitten, "... it goes for the zombie, and bites");
+        check(gone >= 14800 && gone <= 15100 && g.times(CommonSound::Explode) >= 1,
+              "... and 15 s on goes off as a hand grenade");
+        // The last one let go: nothing in hand.
+        ars.of[kOfPenguins] = 1;
+        weapon = WeaponState();
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16);
+        bool away = false;
+        for (int i = 0; i < 40 && !away; ++i)
+            away = (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16) & kWeaponDrawn) != 0;
+        check(ars.of[kOfPenguins] == 0 && away && !hasWeapon(g.player, kWeaponPenguin) &&
+                  g.player.inv.current != kWeaponPenguin,
+              "... the last one let go, the hand puts it away");
+    }
+
     /// The sniper rifle's sight up (ofch2.spr, the "zoom" crosshair of its
     /// script): its quarter at the size it is shown, no line of it lost --
     /// every pixel of a line is under a texel that is one -- in its own
@@ -4523,6 +4644,7 @@ int main()
         testOpForM249(valve);
         testOpForSniper(valve);
         testOpForScope(valve);
+        testOpForPenguin(valve);
         testOpForDrillSergeant(valve);
         testOpForRecruits(valve);
     }

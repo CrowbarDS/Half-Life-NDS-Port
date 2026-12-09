@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 116;
+    inline constexpr std::uint16_t kLevelVersion = 117;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -188,8 +188,10 @@ namespace hldata
     /// ActorKind::DrillSergeant, kVoiceDrill), which a build before has no
     /// table for. 113: the recruit's likewise: ActorKind::Recruit,
     /// kVoiceRecruit. 115: four more sounds (a rope's: CommonSound::RopeGrab
-    /// on), which a build before takes for the map's first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 115;
+    /// on), which a build before takes for the map's first own. 117: an
+    /// item more (the penguin: ItemKind::Penguin), which a build before
+    /// refuses.)
+    inline constexpr std::uint16_t kLevelMinReader = 117;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1961,6 +1963,7 @@ namespace hldata
         M249,       ///< weapon_m249 (kWeaponM249): 50 rounds in its belt
         Sniper,     ///< weapon_sniperrifle (kWeaponSniper): five 7.62 rounds in it
         Ammo762,    ///< ammo_762: five of the sniper rifle's rounds (kOf762)
+        Penguin,    ///< weapon_penguin (kWeaponPenguin): three penguins (kOfPenguins)
         Count
     };
     /// The first of those: an actor of one of these is cooked after every
@@ -1978,7 +1981,7 @@ namespace hldata
         case ItemKind::Tripmine: case ItemKind::Snark: case ItemKind::Rpg: case ItemKind::Gauss:
         case ItemKind::Egon: case ItemKind::Hornetgun: case ItemKind::PipeWrench:
         case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle: case ItemKind::SporeLauncher:
-        case ItemKind::Grapple: case ItemKind::M249: case ItemKind::Sniper:
+        case ItemKind::Grapple: case ItemKind::M249: case ItemKind::Sniper: case ItemKind::Penguin:
             return true;
         default:
             return false;

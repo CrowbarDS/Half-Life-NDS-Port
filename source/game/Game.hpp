@@ -82,6 +82,10 @@ namespace hlrt
                 return grenade_[0];
             if (kind == hldata::kShotContact)
                 return grenade_[1];
+#if HLDS_WITH(OPFOR)
+            if (kind == hldata::kShotPenguin)
+                return penguin_;
+#endif
             // (The monsters' snarks and hornets are the player's to look at.)
             if (kind == hldata::kShotSnarkFoe)
                 kind = hldata::kShotSnark;
@@ -241,6 +245,7 @@ namespace hlrt
         std::int16_t thrown_[6] = {-1, -1, -1, -1, -1, -1}; ///< thrownModel
 #if HLDS_WITH(OPFOR)
         std::int16_t shell_[4] = {-1, -1, -1, -1};            ///< shellModel
+        std::int16_t penguin_ = -1;                           ///< thrownModel: w_penguin
 #else
         std::int16_t shell_[2] = {-1, -1};                    ///< shellModel
 #endif

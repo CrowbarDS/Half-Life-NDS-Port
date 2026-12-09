@@ -1258,7 +1258,12 @@ namespace hlrt
             thing.body = shot.kind == kShotMine ? 3 : 0;
             thing.light = 22;
             thing.clip = model.header->clipCount != 0 ? 0 : -1;
+#if HLDS_WITH(OPFOR)
+            // (A penguin runs as a snark does: its "run", cooked alone.)
+            const bool snark = shot.kind == kShotSnark || shot.kind == kShotSnarkFoe || shot.kind == kShotPenguin;
+#else
             const bool snark = shot.kind == kShotSnark || shot.kind == kShotSnarkFoe;
+#endif
             if (snark && thing.clip == 0 && model.clips[0].frameCount > 1)
             {
                 // (Its legs going, at the clip's own rate.)

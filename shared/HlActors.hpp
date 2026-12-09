@@ -309,12 +309,20 @@ namespace hldata
     /// meets, a jolt there and about it (HlOpforVoltigore.hpp). `sprite`:
     /// the voltigore's index, and whether it is held or has met something.
     inline constexpr std::uint8_t kShotVoltigoreBolt = 29;
+    /// A penguin let go (CPenguinGrenade): a snark's hunt and bites (moved
+    /// by HlMonsters.hpp, beside the snark's, not the family), but at its
+    /// end a hand grenade's blast, the harder for each bite.
+    inline constexpr std::uint8_t kShotPenguin = 30;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.
     inline constexpr bool shotMovesAsBox(int kind)
     {
+#if HLDS_WITH(OPFOR)
+        return kind == kShotSnark || kind == kShotPenguin;
+#else
         return kind == kShotSnark;
+#endif
     }
     inline constexpr std::int32_t kStompLengthMask = 0xFFF;
     inline constexpr int kStompSpeedShift = 12;

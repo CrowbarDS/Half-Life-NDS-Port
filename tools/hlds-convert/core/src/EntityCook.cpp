@@ -80,7 +80,7 @@ namespace hlds
                 "monster_human_torch_ally", "monster_torch_ally_repel", "monster_male_assassin",
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
                 "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher",
-                "weapon_grapple", "ammo_spore", "ammo_556", "weapon_m249", "weapon_sniperrifle", "ammo_762",
+                "weapon_grapple", "ammo_spore", "ammo_556", "weapon_m249", "weapon_sniperrifle", "ammo_762", "weapon_penguin",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "monster_alien_voltigore", "monster_alien_babyvoltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
                 "info_target", "path_corner", "info_landmark", "path_track",
@@ -260,6 +260,7 @@ namespace hlds
             {"weapon_m249", ItemKind::M249, "models/w_saw.mdl"},
             {"weapon_sniperrifle", ItemKind::Sniper, "models/w_m40a1.mdl"},
             {"ammo_762", ItemKind::Ammo762, "models/w_m40a1clip.mdl"},
+            {"weapon_penguin", ItemKind::Penguin, "models/w_penguinnest.mdl"},
             {"ammo_eagleclip", ItemKind::EagleClip, "models/w_9mmclip.mdl"},
             {"weaponbox", ItemKind::Weaponbox, "models/w_weaponbox.mdl"},
             {"item_antidote", ItemKind::Antidote, "models/w_antidote.mdl"},
@@ -5979,7 +5980,7 @@ namespace hlds
             const std::string_view cls = entity.value("classname");
             blasts = blasts || cls == "func_tankrocket" || cls == "monster_apache" || cls == "monster_human_grunt" ||
                      cls == "monster_human_grunt_ally" ||
-                     cls == "monster_tripmine" || cls == "monster_satchel";
+                     cls == "monster_tripmine" || cls == "monster_satchel" || cls == "weapon_penguin";
         }
         if (blasts)
             use(CommonSound::Debris1, CommonSound::Debris3);

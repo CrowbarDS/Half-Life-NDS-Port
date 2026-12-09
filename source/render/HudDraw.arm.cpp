@@ -459,6 +459,7 @@ namespace hlrt
 #if HLDS_WITH(OPFOR)
             case kWeaponSpores: return hudAmmoMore(kHudAmmoMoreSpore);
             case kWeaponShock: return hudAmmoMore(kHudAmmoMoreShock);
+            case kWeaponPenguin: return kHudAmmoSnark; // (the game's own picture at 320)
 #endif
             default: return fedUranium(weapon) ? kHudAmmoUranium : kHudAmmo9mm;
             }
@@ -478,6 +479,7 @@ namespace hlrt
 #if HLDS_WITH(OPFOR)
             case kWeaponSpores: return hud640AmmoMore(kHudAmmoMoreSpore);
             case kWeaponShock: return hud640AmmoMore(kHudAmmoMoreShock);
+            case kWeaponPenguin: return hud640Ammo(kHudAmmo640Snark);
 #endif
             case kWeaponShotgun: return hud640Ammo(kHudAmmo640Buckshot);
             case kWeaponCrossbow: return hud640Ammo(kHudAmmo640Bolt);

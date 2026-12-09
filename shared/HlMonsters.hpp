@@ -1233,6 +1233,17 @@ namespace hldata
                 return add(ars->of[kOf762], 5, kArsenalOfMost[kOf762]);
             case ItemKind::Ammo762:
                 return add(ars->of[kOf762], 5, kArsenalOfMost[kOf762]);
+            case ItemKind::Penguin:
+                // Three to a nest, nine at most; the first nest is the
+                // weapon too.
+                if (!add(ars->of[kOfPenguins], 3, kArsenalOfMost[kOfPenguins]))
+                    return false;
+                if (!hasWeapon(player, kWeaponPenguin))
+                {
+                    giveWeapon(player, kWeaponPenguin);
+                    got |= kGotWeapon;
+                }
+                return true;
             case ItemKind::ShockRifle:
                 // A new one comes charged; another is nothing (a roach the
                 // player has one of goes for them: HlOpforTrooper.hpp).
@@ -2130,7 +2141,9 @@ namespace hldata
                 if (a.ai != nullptr)
                     a.ai->shotsBorn &= ~bit;
 #if HLDS_WITH(OPFOR)
-                if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit || shot.kind >= kShotFirstOpFor)
+                // (A penguin is the snark's, below.)
+                if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit ||
+                    (shot.kind >= kShotFirstOpFor && shot.kind != kShotPenguin))
 #else
                 if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit)
 #endif
@@ -2261,7 +2274,12 @@ namespace hldata
                     }
                     continue;
                 }
+#if HLDS_WITH(OPFOR)
+                // (A penguin hunts and bites as the player's snark does.)
+                if (shot.kind == kShotSnark || shot.kind == kShotSnarkFoe || shot.kind == kShotPenguin)
+#else
                 if (shot.kind == kShotSnark || shot.kind == kShotSnarkFoe)
+#endif
                 {
                     // (A monstermaker's is after the player and their side
                     // from the first; the player's, after what fights.)
@@ -2270,6 +2288,23 @@ namespace hldata
                     if (shot.leftMs <= 0)
                     {
                         shot.active = false;
+#if HLDS_WITH(OPFOR)
+                        // A penguin's burst is a hand grenade's, as much
+                        // again for each bite, 500 at most (CPenguinGrenade).
+                        if (shot.kind == kShotPenguin)
+                        {
+                            const int bites = snarkBites(shot) < 9 ? snarkBites(shot) : 9;
+                            const int more = kGrenadeBlast * (1 + bites);
+                            const int damage = more < 500 ? more : 500;
+                            effectAdd(a, kEffectSplat, shot.pos, nullptr, 16, 300);
+                            const fx was[3] = {shot.pos[0], shot.pos[1], shot.pos[2]};
+                            fx line[6];
+                            blastSpot(*w.world, shot.pos, shot.velocity, damage, line);
+                            explodeAt(w, player, shot.pos, damage, true, true, true, grenadeSmoke(damage), true, was, line);
+                            grenadeDebris(w, shot.pos);
+                            continue;
+                        }
+#endif
                         const int damage = kSnarkPop + kSnarkPop * snarkBites(shot);
                         effectAdd(a, kEffectSplat, shot.pos, nullptr, 16, 300);
                         if (w.heard != nullptr)
@@ -5069,6 +5104,7 @@ namespace hldata
         case kWeaponSpores: return ars != nullptr && ars->of[kOfSporeClip] + ars->of[kOfSpores] <= 0;
         case kWeaponM249: return ars != nullptr && ars->of[kOfM249Clip] + ars->of[kOf556] <= 0;
         case kWeaponSniper: return ars != nullptr && ars->of[kOfSniperClip] + ars->of[kOf762] <= 0;
+        case kWeaponPenguin: return ars != nullptr && ars->of[kOfPenguins] <= 0;
 #endif
         default: return false;
         }
@@ -5101,6 +5137,8 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         case kWeaponShock: // (its charge: it grows its own, as the hivehand)
             return ars != nullptr ? &ars->of[kOfShocks] : nullptr;
+        case kWeaponPenguin:
+            return ars != nullptr ? &ars->of[kOfPenguins] : nullptr;
 #endif
         default:
             return nullptr;

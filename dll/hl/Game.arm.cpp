@@ -314,6 +314,13 @@ namespace hlrt
                         shell_[2 + k] = static_cast<std::int16_t>(i);
                 }
             }
+            // (... and a penguin let go.)
+            penguin_ = -1;
+            for (std::uint32_t i = 0; i < view.modelRefCount; ++i)
+            {
+                if (std::strcmp(view.modelRefs[i].name, "w_penguin") == 0)
+                    penguin_ = static_cast<std::int16_t>(i);
+            }
 #endif
         }
         // (A DSi has the memory for twice as much lying about, and going on.)

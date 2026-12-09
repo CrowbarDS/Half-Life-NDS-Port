@@ -158,7 +158,7 @@ namespace hldata
         if (which == kWeaponGrenade || which == kWeaponSatchel || which == kWeaponTripmine || which == kWeaponSnark ||
             fedUranium(which) || which == kWeaponHornetgun
 #if HLDS_WITH(OPFOR)
-            || which == kWeaponShock
+            || which == kWeaponShock || which == kWeaponPenguin
 #endif
         )
             return AmmoShown::Count;

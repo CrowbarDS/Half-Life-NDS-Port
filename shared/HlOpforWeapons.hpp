@@ -1374,6 +1374,88 @@ namespace hldata::opfor::sniper
     }
 } // namespace hldata::opfor::sniper
 
+namespace hldata::opfor::penguin
+{
+    // The penguin (the game's CPenguin): let go a little way ahead, it hunts
+    // and bites as a snark (HlMonsters.hpp, kShotPenguin) and after 15 s
+    // goes off as a hand grenade, harder for each bite. Three to a nest,
+    // nine at most (Arsenal::of[kOfPenguins]); the last let go, the hand
+    // is empty.
+    inline constexpr int kThrowMs = 300, kAfterMs = 1000, kLifeMs = 15000;
+
+    inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *forward, bool attack,
+                              int ms)
+    {
+        Arsenal *ars = player.arsenal;
+        if (ars == nullptr || w.world == nullptr || w.actors == nullptr)
+            return 0;
+        std::int16_t &left = ars->of[kOfPenguins];
+        auto chance = [&]() -> std::uint32_t
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            return state.seed >> 8;
+        };
+        // The last one gone and the throw done: nothing left to hold.
+        if (left <= 0 && state.cooldownMs <= 0)
+        {
+            takeWeapon(player, kWeaponPenguin);
+            player.inv.current = weaponAfter(player);
+            return kWeaponDrawn;
+        }
+        if (attack && state.cooldownMs <= 0 && left > 0)
+        {
+            // Where the game lets it go: along a line from 20 ahead of where
+            // the player stands (crouched, 18 higher) to 64 ahead, as they
+            // look; a quarter of the way along at least.
+            fx from[3], to[3];
+            for (int i = 0; i < 3; ++i)
+            {
+                const fx origin = player.origin[i] + (i == 2 && player.ducked ? fxFromInt(18) : 0);
+                from[i] = origin + forward[i] * 20;
+                to[i] = origin + forward[i] * 64;
+            }
+            const Trace line = tracePoint(*w.world, from, to);
+            if (line.startSolid || line.fraction <= kFractionOne / 4)
+                return 0;
+            // (It moves as a crouched person's box, as the snark: its middle
+            // that high over where it is let go, if there is room there.)
+            const fx at[3] = {line.endPos[0], line.endPos[1], line.endPos[2] + kCrouchedFeet};
+            if (traceAll(*w.world, true, at, at).startSolid)
+                return 0;
+            fx velocity[3];
+            for (int i = 0; i < 3; ++i)
+                velocity[i] = forward[i] * 200 + player.velocity[i];
+            Projectile *shot = projectileAdd(*w.actors, kShotPenguin, at, velocity, kLifeMs);
+            if (shot == nullptr)
+                return 0;
+            shot->sprite = 0;
+            --left;
+            if (w.heard != nullptr)
+                w.heard->add((chance() & 1) ? CommonSound::SnarkHunt2 : CommonSound::SnarkHunt3, nullptr, 127, 0, 105);
+            aiWeaponVolume(w, kQuietGunVolume);
+            state.cooldownMs = kThrowMs;
+            state.idleMs = kAfterMs;
+            state.loading = 1; // (thrown: "up" next, as another is taken out)
+            state.anim = "throw";
+            return kWeaponFired;
+        }
+        if (attack || state.cooldownMs > 0 || (state.idleMs -= ms) > 0)
+            return 0;
+        if (state.loading != 0)
+        {
+            state.loading = 0;
+            state.anim = "up";
+            state.idleMs = 10000 + static_cast<int>(chance() % 5000);
+            return 0;
+        }
+        // Held: its idle, now and then one of its two fidgets.
+        const int r = static_cast<int>(chance() % 8);
+        state.anim = r < 6 ? "idle1" : (r == 6 ? "fidgetfit" : "fidgetnip");
+        state.idleMs = r < 6 ? 3750 : (r == 6 ? 4375 : 5000);
+        return 0;
+    }
+} // namespace hldata::opfor::penguin
+
 namespace hldata::opfor::weapons
 {
     /// familyHooks.weaponTick: the one of them in hand.
@@ -1391,6 +1473,7 @@ namespace hldata::opfor::weapons
         case kWeaponDisplacer:  return displacer::gunTick(w, player, state, eye, forward, right, up, attack, second, ms);
         case kWeaponSpores:     return spores::tick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         case kWeaponGrapple:    return grapple::tick(w, player, state, eye, forward, right, up, attack, second, ms);
+        case kWeaponPenguin:    return penguin::tick(w, player, state, forward, attack, ms);
         default:                return 0;
         }
     }

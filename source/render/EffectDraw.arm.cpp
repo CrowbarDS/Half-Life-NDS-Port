@@ -2198,7 +2198,7 @@ namespace hlrt
             }
         }
 #if HLDS_WITH(OPFOR)
-        else if (shot.kind >= kShotFirstOpFor)
+        else if (shot.kind >= kShotFirstOpFor && shot.kind != kShotPenguin) // (a penguin: a snark's, below)
         {
             if (isDSiMode())
                 opforShot(shot);
