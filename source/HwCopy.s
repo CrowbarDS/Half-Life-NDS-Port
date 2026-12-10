@@ -1,4 +1,4 @@
-@ The game's memcpy, memset and memmove.
+@ The game's memcpy, memset, memmove and memcmp.
 @
 @ The library's memcpy goes through a stub to __aeabi_memcpy, which sorts out the
 @ alignment, pushes seven registers and copies 32 bytes a turn, then the
@@ -173,3 +173,76 @@ __wrap_memmove:
     bne     1b
 2:  pop     {r0, r4-r8, pc}
     .size   __wrap_memmove, . - __wrap_memmove
+
+@ The library's memcmp is a small one in Thumb, a byte a turn: about seven
+@ instructions a byte. --wrap on memcmp sends every call here (the
+@ program's and its families'; not the Download Play child's, which has no
+@ room left for it, and drops this section).
+@
+@ A word-aligned pair is compared a word a turn, nothing pushed, the path
+@ from the entry to the answer in a straight line; from 128 bytes on, four
+@ words of each a turn, in r3-r8, r12 and lr, out of that line. Where a
+@ burst differs it steps back and the word loop finds the word; in a word
+@ the first byte is the lowest (little-endian). Any other pair goes a byte
+@ at a time. The answer is the library's: the difference of the first
+@ bytes that differ (unsigned), or 0. tools/hwtest/memcopy on a DS and a
+@ DSi, the code cold: a word a turn took from three quarters of the
+@ library's time at 16 bytes to a third at 90; four a turn, a fifth to a
+@ third of it at 4096, and a quarter less than a word a turn from 256. It
+@ takes no stack up to 128 bytes, 24 bytes from there.
+
+    .section .text.hwcopy_cmp, "ax", %progbits
+    .balign 32
+
+@ int memcmp(const void *a, const void *b, size_t n)
+    .global __wrap_memcmp
+    .type   __wrap_memcmp, %function
+__wrap_memcmp:
+    orr     r3, r0, r1
+    tst     r3, #3
+    bne     6f
+    cmp     r2, #128
+    bge     9f
+8:  subs    r2, r2, #4
+    blt     5f
+1:  ldr     r3, [r0], #4
+    ldr     r12, [r1], #4
+    cmp     r3, r12
+    bne     7f
+    subs    r2, r2, #4
+    bge     1b
+5:  adds    r2, r2, #4
+6:  subs    r2, r2, #1              @ (a byte a turn: the last few, or an unaligned pair)
+    movlt   r0, #0
+    bxlt    lr
+    ldrb    r3, [r0], #1
+    ldrb    r12, [r1], #1
+    subs    r3, r3, r12
+    beq     6b
+    mov     r0, r3
+    bx      lr
+7:  and     r0, r3, #255            @ (the words differ: from their lowest byte)
+    and     r2, r12, #255
+    subs    r0, r0, r2
+    bxne    lr
+    lsr     r3, r3, #8
+    lsr     r12, r12, #8
+    b       7b
+9:  push    {r4-r8, lr}
+    sub     r2, r2, #16
+2:  ldm     r0!, {r3-r6}
+    ldm     r1!, {r7, r8, r12, lr}
+    cmp     r3, r7
+    cmpeq   r4, r8
+    cmpeq   r5, r12
+    cmpeq   r6, lr
+    bne     3f
+    subs    r2, r2, #16
+    bge     2b
+    b       4f
+3:  sub     r0, r0, #16
+    sub     r1, r1, #16
+4:  add     r2, r2, #16
+    pop     {r4-r8, lr}
+    b       8b
+    .size   __wrap_memcmp, . - __wrap_memcmp
