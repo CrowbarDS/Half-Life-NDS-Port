@@ -1987,6 +1987,26 @@ namespace
         NetRules rules;
         rules.mode = kNetModeCtf;
         check(rules.teams() && rules.ctf(), "... is played in two teams");
+        // Each team seen as its own: a choice of the team's kept, any other
+        // the team's at its place.
+        const GameId was = activeGame;
+        activeGame = kGameOpFor;
+        check(characterTotal() == kCharacterCount + 4 && std::strcmp(characterFile(kCharacterCount), "ctf_barney") == 0 &&
+                  std::strcmp(characterFile(kCharacterCount + 3), "ctf_scientist") == 0,
+              "Opposing Force's characters: the profile's, then its teams' own four");
+        check(ctfCharacter(2, 1) == 2 && ctfCharacter(7, 1) == 7 && ctfCharacter(0, 1) == kCharacterCount &&
+                  ctfCharacter(0, 2) == 0 && ctfCharacter(2, 2) == 5 && ctfCharacter(4, 0) == 4,
+              "... Black Mesa keeps a cleansuit or Otis, Shephard on it is its Barney; Opposing Force keeps him");
+        {
+            NetMatch seen;
+            seen.rules.mode = kNetModeCtf;
+            seen.profiles[1].model = 0;
+            seen.profiles[1].team = 1;
+            const int ctf = netCharacter(seen, 1);
+            seen.rules.mode = kNetModeTeamplay;
+            check(ctf == kCharacterCount && netCharacter(seen, 1) == 0, "... and only in Capture the Flag");
+        }
+        activeGame = was;
         if (!std::ifstream(gearbox + "/maps/op4ctf_power.bsp"))
         {
             std::printf("test_net: no gearbox beside the game, op4ctf_power not played\n");

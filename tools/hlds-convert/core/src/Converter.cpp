@@ -3059,7 +3059,7 @@ namespace hlds
                 writeFileAtomic(modelOut, bytes, failed);
                 writeFileAtomic(skinOut, packTexture(skin, hldata::kTexturePal256 | hldata::kTextureRemapRuns, 0), failed);
             };
-            for (int c = 1; c < hldata::kCharacterCount; ++c)
+            for (int c = 1; c < hldata::characterTotal(); ++c)
             {
                 const std::string name = hldata::characterFile(c);
                 const std::string file = "models/player/" + name + "/" + name + ".mdl";

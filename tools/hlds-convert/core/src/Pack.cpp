@@ -1589,7 +1589,7 @@ namespace hlds
                             hldata::kProfileFineSkinFile, true, false);
         }
         // Who else a player may be seen as, on a console with the game.
-        for (int c = 1; c < hldata::kCharacterCount; ++c)
+        for (int c = 1; c < hldata::characterTotal(); ++c)
         {
             const std::string name = hldata::characterFile(c);
             packing.add(stage / "chr" / (name + ".hmd"), "chr/" + name + ".hmd", true, false);
@@ -1692,7 +1692,7 @@ namespace hlds
         fs::create_directories(card / "air");
         // Who a player may be seen as, each a stream of its own: sent to those
         // without the game when someone in the match has chosen them.
-        for (int c = 1; c < hldata::kCharacterCount; ++c)
+        for (int c = 1; c < hldata::characterTotal(); ++c)
         {
             const std::string name = hldata::characterFile(c);
             Packing person;
@@ -1723,7 +1723,7 @@ namespace hlds
         {
             Packing lean, fine;
             lean.report = fine.report = packing.report;
-            for (int c = 1; c < hldata::kCharacterCount; ++c)
+            for (int c = 1; c < hldata::characterTotal(); ++c)
             {
                 const std::string name = hldata::characterFile(c);
                 lean.add(stage / "chr" / ("g_" + name + ".hmd"), "chr/" + name + ".hmd", false, false);

@@ -173,8 +173,8 @@ namespace hlrt
             ++slot;
         for (int p = 0; p < hldata::kNetPlayers && slot < hldata::kCharacterSlots; ++p)
         {
-            const int id = match.profiles[p].model;
-            if (!hldata::netHere(match, p) || !match.profiles[p].known || id <= 0 || id >= hldata::kCharacterCount ||
+            const int id = hldata::netCharacter(match, p);
+            if (!hldata::netHere(match, p) || !match.profiles[p].known || id <= 0 || id >= hldata::characterTotal() ||
                 characterSlot(id) >= 0)
                 continue;
             if (characterBases_ == nullptr)
@@ -240,8 +240,8 @@ namespace hlrt
         std::uint32_t bytes = 0;
         for (int p = 0; p < hldata::kNetPlayers && slot < hldata::kCharacterSlots; ++p)
         {
-            const int id = match.profiles[p].model;
-            if (!hldata::netHere(match, p) || !match.profiles[p].known || id <= 0 || id >= hldata::kCharacterCount || characterSlot(id) >= 0)
+            const int id = hldata::netCharacter(match, p);
+            if (!hldata::netHere(match, p) || !match.profiles[p].known || id <= 0 || id >= hldata::characterTotal() || characterSlot(id) >= 0)
                 continue;
             bytes += global.twlChild ? hldata::kFinePlayerSkinTexels : 128 * 128;
             ++slot;

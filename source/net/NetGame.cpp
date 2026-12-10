@@ -2252,11 +2252,11 @@ namespace hlrt
         // Who they chose to be, for those sent the game (a guest takes what it
         // has room for: HlCharacters.hpp).
         mask = everyone;
-        for (; mask != 0 && serveCharacter_ < kCharacterCount && serveCharacters_ < kCharacterSlots; ++serveCharacter_)
+        for (; mask != 0 && serveCharacter_ < characterTotal() && serveCharacters_ < kCharacterSlots; ++serveCharacter_)
         {
             bool wanted = false;
             for (int p = 0; p < kNetPlayers; ++p)
-                wanted = wanted || (netHere(match_, p) && match_.profiles[p].known && match_.profiles[p].model == serveCharacter_);
+                wanted = wanted || (netHere(match_, p) && match_.profiles[p].known && netCharacter(match_, p) == serveCharacter_);
             const std::string name = characterFile(serveCharacter_);
             // Those in DSi mode first, at its finest; then the others, once.
             if (wanted && fullSent_ != 0 && !characterFullDone_ &&
@@ -2978,7 +2978,7 @@ namespace hlrt
                 const NetProfile &profile = match_.profiles[p];
                 if (!profile.known)
                     continue;
-                const int slot = modelCache.characterSlot(profile.model);
+                const int slot = modelCache.characterSlot(netCharacter(match_, p));
                 match_.characterModel[p] = static_cast<std::uint16_t>(slot >= 0 ? slot : 0);
                 modelCache.setPlayerCharacter(p, slot);
                 modelCache.setPlayerColours(p, profile.top, profile.bottom);

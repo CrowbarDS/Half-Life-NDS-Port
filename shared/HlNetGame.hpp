@@ -28,6 +28,7 @@
 #include <cstring>
 #include <cstdio>
 
+#include "HlCharacters.hpp"
 #include "HlMonsters.hpp"
 #include "HlNet.hpp"
 #include "HlNetVote.hpp"
@@ -1565,6 +1566,17 @@ namespace hldata
             if (netHere(match, p) && (again || (match.rules.teams() && match.profiles[p].team == 0)))
                 detail::netPickTeam(match, p);
         }
+    }
+
+    /// Who player `p` is seen as (HlCharacters.hpp): who they chose; in
+    /// Capture the Flag, one of their team's.
+    inline int netCharacter(const NetMatch &match, int p)
+    {
+#if HLDS_WITH(OPFOR)
+        if (match.rules.ctf())
+            return ctfCharacter(match.profiles[p].model, match.profiles[p].team);
+#endif
+        return match.profiles[p].model;
     }
 
     /// The team this console's player would rather be on (1, 2; 0: either):
