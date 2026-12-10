@@ -411,9 +411,11 @@ namespace hldata
             return false;
         fx z = from[2] - static_cast<fx>((static_cast<std::int64_t>(from[2] - to[2]) * shot.fraction) >>
                                          kFractionShift);
-        // (A brush is met as the box a crouching person cannot enter: half
-        // that person's height above where it is.)
-        if (shot.mover >= 0)
+        // (A brush is met as the box a crouching person cannot enter, half
+        // that person's height above where it is -- unless the shot knows
+        // the brush's own box, and met that: then where it met is the top.
+        // ba_canal2's sitting scientist sank 18 into his func_wall floor.)
+        if (shot.mover >= 0 && (world.brushes == nullptr || world.models == nullptr))
             z -= kCrouchedFeet;
         if (z < pos[2])
             pos[2] = z;

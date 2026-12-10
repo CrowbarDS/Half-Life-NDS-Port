@@ -4222,6 +4222,31 @@ namespace
     /// skin, and taken through the map's opening -- each of his scripted
     /// lines said, which sends him on to his next mark: he gets as far as
     /// the bunks at the end, where the recruits are named.
+    /// A body falls to the floor under it, as the game's does, and lies on
+    /// it -- on a brush's top as well as the world's: ba_canal2's sitting
+    /// scientist, 24 units over a func_wall floor at -112, sank 18 into it.
+    void testBodyOnBrushFloor(const char *valve)
+    {
+        const std::string bshift = std::string(valve) + "/../bshift";
+        if (!std::ifstream(bshift + "/maps/ba_canal2.bsp"))
+        {
+            std::printf("test_round39: no Blue Shift beside the game, ba_canal2's scientist was not tried\n");
+            return;
+        }
+        auto game = map(bshift.c_str(), "ba_canal2");
+        check(game->ok, "ba_canal2 cooks");
+        int found = -1;
+        for (int i = 0; game->ok && i < game->actors.count; ++i)
+        {
+            const ActorState &a = game->actors.states[i];
+            if (a.kind == static_cast<std::uint8_t>(ActorKind::Pose) && fxToInt(a.pos[0]) == 368 &&
+                fxToInt(a.pos[1]) == 2224)
+                found = i;
+        }
+        check(found >= 0 && std::abs(game->actors.states[found].pos[2] - fxFromInt(-112)) <= kFxOne / 16,
+              "ba_canal2's sitting scientist sits on the func_wall floor under him");
+    }
+
     /// of1a4b's evacuation: its carriage door (traindr, a func_train on
     /// path_tracks) shuts as the player boards, and its last node's message
     /// (traingo) sends the player on to of1a5 four seconds later.
@@ -4887,6 +4912,7 @@ int main()
         testOpForDrillSergeant(valve);
         testOpForRecruits(valve);
         testOpForEvacuationTrain(valve);
+        testBodyOnBrushFloor(valve);
         testOpForMortar(valve);
     }
     else
