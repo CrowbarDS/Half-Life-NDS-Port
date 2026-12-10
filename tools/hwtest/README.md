@@ -1041,3 +1041,38 @@ Since then the probe links the game's own copy and fill (source/HwCopy.s,
 wrapped as the game wraps them) as a fourth column, `game`, in place of
 `4x2` and `mix`; `lib` is the library's by its `__real_` name. melonDS: bad
 0 on all four pages.
+
+Then memmove. The library's goes through a stub to `__aeabi_memmove`: down,
+to its own memcpy (not the game's: that call is inside the library); up
+over itself, a copy from the end that pushes nine registers. The game's
+sends a move the forward copy can do to the game's memcpy, and copies a
+word-aligned pair moved up over itself from the end, eight words a burst,
+the odd bytes first so that every store after them is aligned
+(source/HwCopy.s). Page five moves main RAM over itself by 4 bytes: `u.`
+up (both copy from the end), `d.` down (both copy forward), the library's
+and the game's. "bad" counts wrong moves against one a byte at a time,
+over every length 0..95, every alignment and overlaps of -36..36 bytes and
+apart.
+
+melonDS, 2026-12-10: bad 0 on all four. On a DS and a DSi, 2026-12-10 (bad
+0 on both), ticks per call:
+
+| Move by 4 | | DS u.lib | u.gam | d.lib | d.gam | DSi u.lib | u.gam | d.lib | d.gam |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 29.0 | 23.0 | 31.0 | 23.0 | 14.0 | 11.0 | 15.0 | 11.0 |
+| | 90 | 69.0 | 43.0 | 73.0 | 43.0 | 34.0 | 21.0 | 36.0 | 21.0 |
+| | 256 | 104.0 | 98.0 | 102.0 | 98.0 | 52.0 | 49.0 | 51.0 | 49.0 |
+| | 4096 | 1390 | 1376 | 1384 | 1382 | 736.5 | 731.2 | 735.0 | 744.5 |
+| cold code | 16 | 175.0 | 101.0 | 154.0 | 115.0 | 167.0 | 93.0 | 144.0 | 113.0 |
+| | 90 | 213.0 | 115.0 | 215.0 | 136.0 | 184.0 | 97.0 | 182.0 | 120.0 |
+| | 256 | 226.0 | 174.0 | 201.0 | 192.0 | 180.9 | 127.6 | 154.0 | 148.0 |
+| | 4096 | 1562 | 1510 | 1534 | 1540 | 962.8 | 892.9 | 906.5 | 891.0 |
+| cold all | 16 | 198.0 | 125.0 | 177.0 | 140.0 | 189.0 | 116.0 | 167.0 | 136.0 |
+| | 90 | 296.0 | 209.0 | 304.0 | 227.2 | 268.0 | 192.0 | 274.4 | 213.2 |
+| | 4096 | 4669 | 4611 | 4818 | 4794 | 4321 | 4259 | 4364 | 4380 |
+
+Up, the game's takes half the library's time up to 90 bytes with the code
+cold, and is level at 4096; down, where both copy forward, a quarter less
+up to 90 bytes cold and level from 256 (the down move pays for its jump
+into the memcpy: another line of code, cold). Nothing the game does each
+frame calls memmove (saves, text, fetches): the game gains little from it.
