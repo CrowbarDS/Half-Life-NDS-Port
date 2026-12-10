@@ -289,6 +289,10 @@ namespace hldata
         /// and until its next gift.
         std::uint8_t powerupHad = 0;
         std::int32_t powerupMs = 0;
+        /// A mortar whose gun this console's player turned (-1: none), told
+        /// the others no more than every kNetMortarAimMs.
+        std::int16_t mortarAim = -1;
+        std::int32_t mortarAimMs = 0;
 #endif
         std::uint8_t refused = 0;
         /// The host's: those it has let go (their tokens), who are not let
@@ -378,6 +382,9 @@ namespace hldata
     inline constexpr int kNetPowerupPointMs = 250, kNetPowerupMost = 150, kNetBackpackMs = 5000;
     /// The accelerator: each hit this much more, in eighths.
     inline constexpr int kNetAcceleratorEighths = 4;
+    /// A mortar's gun turned here is told the others this often at most;
+    /// what the player here used fires a mortar as theirs this long after.
+    inline constexpr int kNetMortarAimMs = 100, kNetMortarUsedMs = 2000;
 #endif
 
     /// Player `p` as last heard (this console's own: as it last said).
@@ -1216,6 +1223,23 @@ namespace hldata
                 if (!host)
                     detail::netFlagHeard(match, event);
                 break;
+            case NetEventType::Aim:
+                // A mortar's gun, as the player who turned it has it.
+                if (from != match.me && event.v[0] >= 0 && event.v[0] < w.recordCount && w.actors != nullptr &&
+                    w.records[event.v[0]].kind == static_cast<std::uint8_t>(LogicKind::Mortar))
+                {
+                    for (int i = 0; i < w.actors->count; ++i)
+                    {
+                        ActorState &gun = w.actors->states[i];
+                        if (gun.kind == static_cast<std::uint8_t>(ActorKind::Mortar) &&
+                            gun.name == w.records[event.v[0]].name)
+                        {
+                            gun.aimPitch = event.v[1];
+                            gun.aimYaw = event.v[2];
+                        }
+                    }
+                }
+                break;
 #endif
             case NetEventType::Team:
                 if (!host && event.a < kNetPlayers)
@@ -1623,6 +1647,11 @@ namespace hldata
         w.flatFalls.value = !match.rules.has(kRuleRealisticFall);
         w.lampBanned.value = !match.rules.has(kRuleFlashlight);
         w.matchAutoaim.value = match.rules.has(kRuleAutoaim) ? 1 : 0;
+#if HLDS_WITH(OPFOR)
+        w.mortarMatch.value = LogicWorld::MortarMatch();
+        w.mortarMatch.value.on = true;
+        match.mortarAim = -1;
+#endif
         match.sprayWaitMs = 0;
         for (NetSprayMark &mark : match.sprays)
             mark = NetSprayMark();
@@ -1634,7 +1663,11 @@ namespace hldata
         for (int i = 0; i < a.count; ++i)
         {
             ActorState &actor = a.states[i];
+            // (And Opposing Force's mortars: the map's guns.)
             const bool stays = actor.kind == static_cast<std::uint8_t>(ActorKind::Item) ||
+#if HLDS_WITH(OPFOR)
+                               actor.kind == static_cast<std::uint8_t>(ActorKind::Mortar) ||
+#endif
                                actor.kind == static_cast<std::uint8_t>(ActorKind::Furniture);
             if (actor.active && !stays)
             {
@@ -1807,6 +1840,35 @@ namespace hldata
         }
 
         /// The events that have come, taken; and on the host, passed on.
+#if HLDS_WITH(OPFOR)
+        /// Opposing Force's mortars, this console's side: what its player
+        /// used is theirs to fire for two seconds; the gun they turn, told.
+        inline void netMortarTick(NetMatch &match, LogicWorld &w, int ms)
+        {
+            LogicWorld::MortarMatch &m = w.mortarMatch.value;
+            if (m.usedHere >= 0 && (m.usedHereMs += ms) > kNetMortarUsedMs)
+                m.usedHere = -1;
+            if (m.turned >= 0)
+                match.mortarAim = m.turned;
+            m.turned = -1;
+            if (match.mortarAimMs > 0)
+                match.mortarAimMs -= ms;
+            if (match.mortarAim < 0 || match.mortarAimMs > 0 || w.actors == nullptr)
+                return;
+            const LogicRecord &record = w.records[match.mortarAim];
+            for (int i = 0; i < w.actors->count; ++i)
+            {
+                const ActorState &gun = w.actors->states[i];
+                if (gun.kind != static_cast<std::uint8_t>(ActorKind::Mortar) || gun.name != record.name)
+                    continue;
+                netSay(match, netEvent(NetEventType::Aim, 0, match.mortarAim, static_cast<std::int16_t>(gun.aimPitch),
+                                       static_cast<std::int16_t>(gun.aimYaw)));
+                break;
+            }
+            match.mortarAim = -1;
+            match.mortarAimMs = kNetMortarAimMs;
+        }
+#endif
         inline void netEvents(NetMatch &match, LogicWorld &w, PlayerState &player)
         {
             const bool host = match.role == NetMatch::Role::Host;
@@ -1825,6 +1887,7 @@ namespace hldata
                         case NetEventType::Hit:
 #if HLDS_WITH(OPFOR)
                         case NetEventType::Away:
+                        case NetEventType::Aim:
 #endif
                         case NetEventType::Burst:
                         case NetEventType::Died:
@@ -2396,6 +2459,7 @@ namespace hldata
                 match.sprayWaitMs -= ms;
 #if HLDS_WITH(OPFOR)
             detail::netPowerupTick(match, player, ms);
+            detail::netMortarTick(match, w, ms);
 #endif
             // What they would pick up.
             if (a.wanted >= 0)

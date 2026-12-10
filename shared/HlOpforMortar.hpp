@@ -20,6 +20,12 @@
 // A shell flies at the world's full pull, whistles (heard everywhere) once
 // it is no longer going up, and goes off at the first thing it meets: a
 // blast of twice the rocket's damage, out to two and a half times that.
+//
+// In a match (LogicWorld::mortarMatch) every console fires the shell when
+// the mortar is used, but only the console of the player who used what
+// fired it has one that hurts: what it does to the others is told them as
+// that player's hits. The gun a player turns is told the others
+// (HlNetGame.hpp); no mortar aims by itself.
 
 namespace hldata::opfor::mortar
 {
@@ -40,6 +46,9 @@ namespace hldata::opfor::mortar
     /// (it never meets them), and whether its whistle has been heard.
     inline constexpr std::uint16_t kMortarShellRecord = 0x1FFF;
     inline constexpr std::uint16_t kShellPlayers = 0x2000, kShellWhistled = 0x4000;
+    /// ... and, in a match, whether it is another console's: seen and heard
+    /// here, but its blast hurts nothing.
+    inline constexpr std::uint16_t kShellSeen = 0x8000;
     /// The ground shakes this hard, this long, this near, as it fires.
     inline constexpr int kShakeUnits = 12, kShakeMs = 2000, kShakeRadius = 1000;
 
@@ -56,7 +65,8 @@ namespace hldata::opfor::mortar
 
     inline bool aimsItself(const LogicWorld &w, int index)
     {
-        return (((w.records[index].extra[0] & kMortarActive) != 0) ^ ((w.states[index].bits & kStateToggled) != 0));
+        return !w.mortarMatch.value.on &&
+               (((w.records[index].extra[0] & kMortarActive) != 0) ^ ((w.states[index].bits & kStateToggled) != 0));
     }
 
     /// Its model, the actor of its name, or null.
@@ -102,6 +112,9 @@ namespace hldata::opfor::mortar
             p = kHighest, pitch = 0;
         actor.aimPitch = p;
         actor.aimYaw = y;
+        // (In a match, turned here: the others are told.)
+        if (w.mortarMatch.value.on && w.sharing)
+            w.mortarMatch.value.turned = static_cast<std::int16_t>(index);
         if ((pitch != 0 || yaw != 0) && state.travel[0] >= kTurnSoundMs)
         {
             state.travel[0] = 0;
@@ -140,10 +153,22 @@ namespace hldata::opfor::mortar
         fx velocity[3];
         for (int k = 0; k < 3; ++k)
             velocity[k] = way[k] * speed;
+        // (In a match: this console's to hurt with only if its player used
+        // what fired it, a moment ago.)
+        LogicWorld::MortarMatch &match = w.mortarMatch.value;
+        bool seen = false;
+        if (match.on)
+        {
+            seen = match.usedHere < 0 || match.usedHere >= w.recordCount ||
+                   w.records[match.usedHere].target != record.name;
+            if (!seen)
+                match.usedHere = -1;
+        }
         Projectile *shot = projectileAdd(a, kShotMortar, muzzle, velocity, kShellMs);
         if (shot == nullptr)
             return;
-        shot->sprite = static_cast<std::uint16_t>((index & kMortarShellRecord) | (players ? kShellPlayers : 0));
+        shot->sprite = static_cast<std::uint16_t>((index & kMortarShellRecord) | (players ? kShellPlayers : 0) |
+                                                  (seen ? kShellSeen : 0));
         smokeAt(w, muzzle, 10, 15, 0);
         actorPlay(a, *actor, nameHash("fire"), true);
     }
@@ -288,6 +313,10 @@ namespace hldata::opfor::mortar
     /// Held: its mortar's gun a step its way, if its time has come.
     inline void wheelUse(LogicWorld &w, int index)
     {
+        // (Another console's player at it, in a match: its gun comes as
+        // they tell it.)
+        if (w.mortarMatch.value.on && !w.sharing)
+            return;
         LogicState &state = w.states[index];
         if (state.phase > kWheelBackMs)
             state.bits ^= 1;
@@ -319,8 +348,9 @@ namespace hldata::opfor::mortar
         fx line[6];
         hldata::detail::blastSpot(*w.world, shot.pos, shot.velocity, damage, line);
         explodeAt(w, player, shot.pos, damage, true, true, false, grenadeSmoke(damage), true, met, line);
-        radiusDamage(w, player, shot.pos, damage, damage * 5 / 2, -1, kDmgBlast,
-                     (shot.sprite & kShellPlayers) ? kAiPlayer : kAiNone, met);
+        if (!(shot.sprite & kShellSeen))
+            radiusDamage(w, player, shot.pos, damage, damage * 5 / 2, -1, kDmgBlast,
+                         (shot.sprite & kShellPlayers) ? kAiPlayer : kAiNone, met);
         grenadeDebris(w, shot.pos);
     }
 

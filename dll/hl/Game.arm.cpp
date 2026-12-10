@@ -1116,6 +1116,11 @@ namespace hlrt
                 }
                 else if (target >= 0 && !box)
                 {
+#if HLDS_WITH(OPFOR)
+                    // (What a mortar it fires does is this player's: HlOpforMortar.hpp.)
+                    logic.mortarMatch.value.usedHere = static_cast<std::int16_t>(target);
+                    logic.mortarMatch.value.usedHereMs = 0;
+#endif
                     logicUse(logic, player.state, target, -1, kUseSet);
                     netGame.used(target); // (a game between consoles: they are told)
                     sound.ui(kUiSoundWeapon, kUseVolume);

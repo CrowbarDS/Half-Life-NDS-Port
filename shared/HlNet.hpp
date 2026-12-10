@@ -46,7 +46,7 @@ namespace hldata
     /// frame of another game, or of another build of this one, is not read.
     /// (Version 2: eight players, profiles, the rules, teams, sprays.)
     inline constexpr std::uint16_t kNetMagic = 0x4C48; // "HL"
-    inline constexpr std::uint8_t kNetVersion = 12;
+    inline constexpr std::uint8_t kNetVersion = 13;
 
     // ------------------------------------------------------------ the state
 
@@ -136,6 +136,8 @@ namespace hldata
         Flag,     ///< host, Capture the Flag: v[0] the flag's team | what happened << 2 (kNetFlag*) | 128 to say nothing
                   ///< of it; `a` who did it (kNetPlayers: nobody); v[1..3] where it lies (quarter units); v[4] each
                   ///< team's captures (the first's in the low byte)
+        Aim,      ///< Opposing Force's mortar, its gun turned by `from`: v[0] its record, v[1] how far up, v[2] how
+                  ///< far round (65536ths of a turn)
     };
     /// What a client says of the host's map (MapHave's `a`).
     inline constexpr std::uint8_t kMapHaveChecking = 0, kMapHaveGetting = 1, kMapHaveYes = 2, kMapHaveNoRoom = 3,

@@ -439,6 +439,22 @@ namespace hldata
         Unsaved<bool> flatFalls;
         Unsaved<bool> lampBanned;
         Unsaved<std::int8_t> matchAutoaim{-1};
+#if HLDS_WITH(OPFOR)
+        /// Opposing Force's mortars in a match (HlOpforMortar.hpp): `on`
+        /// from netStart to the next map. What the player here last used,
+        /// while fresh (-1: nothing; HlNetGame.hpp ages it): a mortar it
+        /// fires fires their shell, which hurts -- the other consoles' is
+        /// only seen. And the mortar whose gun they turned, for the others
+        /// to be told (-1: none).
+        struct MortarMatch
+        {
+            bool on = false;
+            std::int16_t usedHere = -1;
+            std::int32_t usedHereMs = 0;
+            std::int16_t turned = -1;
+        };
+        Unsaved<MortarMatch> mortarMatch;
+#endif
         /// The RPG's laser dot, while it is in hand with its laser on: what
         /// the rockets in flight steer for (the game's laser_spot). Set by
         /// weaponsTick each tick: not the game's state.
@@ -6487,6 +6503,9 @@ namespace hldata
             event = LogicEvent();
         w.eventsDropped = 0;
 
+#if HLDS_WITH(OPFOR)
+        w.mortarMatch.value = LogicWorld::MortarMatch();
+#endif
         w.viewTurn = 0;
         w.shakeMs = 0;
         w.fading = false;

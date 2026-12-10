@@ -2260,6 +2260,94 @@ namespace
         check(!wraps.step(p, true, 0xFFFFFF00u + most - 1, most) && wraps.step(p, true, 0xFFFFFF00u + most, most),
               "... and the clock going round is no trouble");
     }
+    /// op4ctf_mortar's mortars in a match: kept; a gun turned on one console
+    /// is turned on the others; used, it fires on every console, but only
+    /// the console of the player who used it has a shell that hurts.
+    void testCtfMortar(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/op4ctf_mortar.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, op4ctf_mortar's mortars not played\n");
+            return;
+        }
+        Room room;
+        static const char *const kNames[] = {"Host", "Anna", "Bob"};
+        for (int n = 0; n < room.count; ++n)
+        {
+            room.c[n] = console(gearbox.c_str(), "op4ctf_mortar", n == 0 ? NetMatch::Role::Host : NetMatch::Role::Client, n,
+                                kNames[n]);
+            if (!room.c[n])
+                return;
+            if (n > 0)
+                netHostJoin(room.c[0]->match->host(), n);
+        }
+        room.run(90);
+        auto gunOf = [&](int n, int record) -> ActorState *
+        {
+            Game &g = room.c[n]->g();
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                ActorState &gun = g.actorStates[i];
+                if (gun.kind == static_cast<std::uint8_t>(ActorKind::Mortar) && gun.name == g.view.logic[record].name)
+                    return &gun;
+            }
+            return nullptr;
+        };
+        Game &anna = room.c[1]->g();
+        const int mortar = anna.recordOfKind(LogicKind::Mortar);
+        int wheel = -1, button = -1;
+        for (std::uint32_t i = 0; mortar >= 0 && i < anna.view.logicCount; ++i)
+        {
+            const LogicRecord &r = anna.view.logic[i];
+            if (r.target != anna.view.logic[mortar].name)
+                continue;
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::MortarWheel) && r.extra[0] == 0)
+                wheel = static_cast<int>(i);
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::Button))
+                button = static_cast<int>(i);
+        }
+        bool kept = mortar >= 0 && room.c[1]->match->playing;
+        for (int n = 0; n < room.count && kept; ++n)
+            kept = gunOf(n, mortar) != nullptr && gunOf(n, mortar)->active;
+        check(kept && wheel >= 0 && button >= 0, "op4ctf_mortar: in a match, its mortar is kept, with its wheel and button");
+        if (!kept || wheel < 0 || button < 0)
+            return;
+        // Anna holds its wheel a second.
+        for (int t = 0; t < 30; ++t)
+        {
+            logicUse(anna.logic, anna.player, wheel, -1, kUseSet);
+            room.tick();
+        }
+        room.run(10);
+        const std::int32_t up = gunOf(1, mortar)->aimPitch;
+        check(up > 40 * 65536 / 360 && gunOf(0, mortar)->aimPitch == up && gunOf(2, mortar)->aimPitch == up &&
+                  gunOf(0, mortar)->aimYaw == gunOf(1, mortar)->aimYaw,
+              "... the gun one player turns is turned for the others");
+        // Anna presses its button.
+        anna.logic.mortarMatch.value.usedHere = static_cast<std::int16_t>(button);
+        anna.logic.mortarMatch.value.usedHereMs = 0;
+        logicUse(anna.logic, anna.player, button, -1, kUseSet);
+        netUsed(*room.c[1]->match, button);
+        const Projectile *shell[3] = {};
+        for (int t = 0; t < 30; ++t)
+        {
+            room.tick();
+            for (int n = 0; n < room.count; ++n)
+                for (const Projectile &shot : room.c[n]->g().actors.shots)
+                    if (shot.active && shot.kind == kShotMortar && shell[n] == nullptr)
+                        shell[n] = &shot;
+        }
+        using hldata::opfor::mortar::kShellSeen;
+        check(shell[0] != nullptr && shell[1] != nullptr && shell[2] != nullptr,
+              "... used, it fires on every console");
+        if (shell[0] == nullptr || shell[1] == nullptr || shell[2] == nullptr)
+            return;
+        check(!(shell[1]->sprite & kShellSeen) && (shell[0]->sprite & kShellSeen) && (shell[2]->sprite & kShellSeen),
+              "... the shell that hurts only on the console of the player who used it");
+        check(shell[0]->velocity[0] == shell[1]->velocity[0] && shell[2]->velocity[1] == shell[1]->velocity[1],
+              "... each going the same way");
+    }
 } // namespace
 
 int main()
@@ -2292,6 +2380,7 @@ int main()
         testCtfPlay(dir);
         testCtfFlags(dir);
         testCtfPowerups(dir);
+        testCtfMortar(dir);
     }
     if (g_failures == 0)
         std::printf("test_net: ok\n");

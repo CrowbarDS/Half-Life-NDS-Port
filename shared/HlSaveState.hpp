@@ -47,7 +47,11 @@ namespace hldata
     HL_FIELDS(BrushState, 6);
     HL_FIELDS(LogicState, 12);
     HL_FIELDS(LogicEvent, 6);
+#if HLDS_WITH(OPFOR)
+    HL_FIELDS(LogicWorld, 82); // (its mortars' match: Unsaved)
+#else
     HL_FIELDS(LogicWorld, 81);
+#endif
     HL_FIELDS(LogicWorld::LockSaid, 2);
     HL_FIELDS(LogicWorld::LockWait, 6);
     HL_FIELDS(Hull, 4);
