@@ -2514,12 +2514,14 @@ namespace
             return;
         }
         std::map<std::string, RgbaImage> sheets;
-        const std::vector<std::uint8_t> cooked = weaponIcons(sources(gearbox, dir, kWeaponCount - 1, sheets));
+        // (Made as narrow as its seven slots need: inside a slot's edge.)
+        const int wide = touchLayout(false, false, false, false, kTouchSlotsMost).slot[0].w - 6;
+        const std::vector<std::uint8_t> cooked = weaponIcons(sources(gearbox, dir, kWeaponCount - 1, sheets), wide);
         std::vector<std::uint32_t> aligned((cooked.size() + 3) / 4);
         std::memcpy(aligned.data(), cooked.data(), cooked.size());
         IconsView view;
         bool drawn = view.open(reinterpret_cast<const std::uint8_t *>(aligned.data()), cooked.size()) &&
-                     view.count() == kWeaponCount - 1;
+                     view.count() == kWeaponCount - 1 && view.width() == wide && wide < kWeaponIconWidth;
         for (int n = 0; drawn && n < view.count(); ++n)
         {
             int inks = 0;
@@ -2530,7 +2532,7 @@ namespace
             if (!drawn)
                 std::printf("test_ui: Opposing Force's weapon %d has no picture\n", n + 1);
         }
-        check(drawn, "Opposing Force's weapon scripts give a picture for each of its 24 weapons");
+        check(drawn, "Opposing Force's weapon scripts give a picture for each of its 24 weapons, each inside a slot of its seven");
     }
 } // namespace
 

@@ -364,9 +364,17 @@ namespace hlrt
                 const int inks[4] = {0, lit ? kUiOrange + 1 : kUiOrange, lit ? kUiOrange + 2 : kUiOrange + 1,
                                      lit ? kUiWhite + 2 : kUiOrange + 1};
                 const int left = cx - icons.width() / 2;
+#if HLDS_WITH(OPFOR)
+                // (Kept inside the slot's edge: a card cooked before its
+                // pictures were made to fit seven slots has them wider.)
+                const int from = r.x + 2 - left > 0 ? r.x + 2 - left : 0;
+                const int to = r.x + r.w - 2 - left < icons.width() ? r.x + r.w - 2 - left : icons.width();
+#else
+                const int from = 0, to = icons.width();
+#endif
                 for (int y = 0; y < icons.height(); ++y)
                 {
-                    for (int x = 0; x < icons.width(); ++x)
+                    for (int x = from; x < to; ++x)
                     {
                         if (const int level = icons.level(icon, x, y))
                             canvas.pixel(left + x, top + y, inks[level]);

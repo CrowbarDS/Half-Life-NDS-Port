@@ -1,5 +1,6 @@
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
+#include "HlTouchLayout.hpp"
 #include "hlds/UiCook.hpp"
 #include "hlds/HudScript.hpp"
 #include "hlds/SoundCook.hpp"
@@ -2876,10 +2877,16 @@ namespace hlds
                 }
                 sources[static_cast<std::size_t>(w - 1)] = IconSource{&sheets[piece->sprite], piece->x, piece->y};
             }
+            // (As wide as fits inside a slot of the game's, its edge clear:
+            // Opposing Force's seven slots are narrower than Half-Life's five.)
+            const int slotWide =
+                hldata::touchLayout(false, false, false, false, hldata::gameInfo(options_.game).weaponSlots).slot[0].w;
+            const int iconWide = std::min(hldata::kWeaponIconWidth, slotWide - 6);
             SprFile sheet;
             const fs::path file = findGameFile(options_, "sprites/320hud1.spr");
-            if (scripted ? put(ui / hldata::kWeaponIconsFile, weaponIcons(sources))
-                         : !file.empty() && sheet.load(file, why) && put(ui / hldata::kWeaponIconsFile, weaponIcons(sheet)))
+            if (scripted ? put(ui / hldata::kWeaponIconsFile, weaponIcons(sources, iconWide))
+                         : !file.empty() && sheet.load(file, why) &&
+                               put(ui / hldata::kWeaponIconsFile, weaponIcons(sheet, iconWide)))
                 result.icons = true;
             else
                 result.warnings.push_back("the weapons' pictures were not made" +
