@@ -1,4 +1,4 @@
-@ The game's memcpy, memset, memmove and memcmp.
+@ The game's memcpy, memset, memmove, memcmp and strlen.
 @
 @ The library's memcpy goes through a stub to __aeabi_memcpy, which sorts out the
 @ alignment, pushes seven registers and copies 32 bytes a turn, then the
@@ -246,3 +246,53 @@ __wrap_memcmp:
     pop     {r4-r8, lr}
     b       8b
     .size   __wrap_memcmp, . - __wrap_memcmp
+
+@ The library's strlen is a small one in Thumb, a byte a turn: about four
+@ instructions a byte. --wrap on strlen sends every call here (the
+@ program's and its families'; not the Download Play child's, which has no
+@ room left for it, and drops this section).
+@
+@ Here a word a turn, tested at once: (x - 0x01010101) & ~x & 0x80808080 is
+@ not 0 if a byte of x is 0, and its first zero byte is its lowest. It
+@ reads from the word the string starts in, the bytes before the start
+@ made not 0, to the word it ends in, never past it: no byte at a time to
+@ a word boundary first, so a string costs the same wherever it starts.
+@ tools/hwtest/memcopy on a DS and a DSi: the word test took a third of
+@ the library's time or less from 90 bytes on, and was ahead of a test of
+@ each byte; a head a byte at a time cost a short string from off a word
+@ 20 ticks more with the code cold, hence the mask. It takes no stack.
+
+    .section .text.hwcopy_len, "ax", %progbits
+    .balign 32
+
+@ size_t strlen(const char *s)
+    .global __wrap_strlen
+    .type   __wrap_strlen, %function
+__wrap_strlen:
+    bic     r1, r0, #3
+    and     r3, r0, #3
+    lsl     r3, r3, #3
+    mvn     r12, #0
+    mvn     r12, r12, lsl r3        @ (the bytes before the start)
+    ldr     r2, [r1], #4
+    orr     r2, r2, r12
+    mov     r12, #1
+    orr     r12, r12, r12, lsl #8
+    orr     r12, r12, r12, lsl #16
+1:  sub     r3, r2, r12
+    bic     r3, r3, r2
+    tst     r3, r12, lsl #7
+    ldreq   r2, [r1], #4
+    beq     1b
+    sub     r0, r1, r0              @ (past the word, less the start)
+    sub     r0, r0, #4
+    tst     r2, #0xff
+    bxeq    lr
+    add     r0, r0, #1
+    tst     r2, #0xff00
+    bxeq    lr
+    add     r0, r0, #1
+    tst     r2, #0xff0000
+    addne   r0, r0, #1
+    bx      lr
+    .size   __wrap_strlen, . - __wrap_strlen

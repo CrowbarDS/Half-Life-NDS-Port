@@ -113,7 +113,7 @@ arm9 = Arm9Binary(
         # (The divide: source/HwMath.s, and ../build.py.)
         ['-Wl,--wrap=__aeabi_ldivmod', '-Wl,--wrap=__aeabi_uldivmod'] +
         # (memcpy, memset and memmove: source/HwCopy.s, and ../build.py. Its
-        # memcmp stays the library's: this program has no room for it.)
+        # memcmp and strlen stay the library's: this program has no room.)
         ['-Wl,--wrap=memcpy', '-Wl,--wrap=memset', '-Wl,--wrap=memmove'] +
         ['-Wl,--undefined=calloc'] +
         # (printf and scanf at their integer level: as the parent's.)
