@@ -150,7 +150,7 @@ CXXFLAGS	+= $(WARNFLAGS) $(INCLUDEFLAGS) $(DEFINES) \
 		   -fno-exceptions -fno-rtti \
 		   -specs=$(SPECS)
 
-LDFLAGS		+= -Wl,--wrap=memcpy -Wl,--wrap=memset -Wl,--wrap=memmove $(ARCH) $(LIBDIRSFLAGS) -Wl,-Map,$(MAP) $(DEFINES) \
+LDFLAGS		+= -Wl,--wrap=memcpy -Wl,--wrap=memset -Wl,--wrap=memmove -Wl,--wrap=memcmp $(ARCH) $(LIBDIRSFLAGS) -Wl,-Map,$(MAP) $(DEFINES) \
 		   -Wl,--start-group $(LIBS) -Wl,--end-group -specs=$(SPECS)
 
 # Intermediate build files

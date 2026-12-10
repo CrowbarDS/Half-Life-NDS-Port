@@ -1076,3 +1076,46 @@ cold, and is level at 4096; down, where both copy forward, a quarter less
 up to 90 bytes cold and level from 256 (the down move pays for its jump
 into the memcpy: another line of code, cold). Nothing the game does each
 frame calls memmove (saves, text, fetches): the game gains little from it.
+
+Then memcmp. The library's is picolibc's small one, in Thumb: a byte a
+turn, about seven instructions a byte. Page six compares equal bytes in
+main RAM (the whole length read, the most a compare costs):
+
+- `lib`: the library's `memcmp`.
+- `1w`: a word a turn, nothing pushed.
+- `2w`: two words of each a turn, two pushed.
+- `4w`: four words of each a turn, in r3-r8, r12 and lr, six pushed.
+
+Each takes a word-aligned pair itself, else a byte at a time; where a burst
+differs it steps back and the word loop finds the word, whose first byte is
+its lowest. The answer is the library's: the difference of the first bytes
+that differ. "bad" counts wrong answers over every length 0..95, every
+alignment of both, equal bytes and one that differs (both ways, a little
+and a lot) at eleven places, with a later one that differs too.
+
+On a DS and a DSi, 2026-12-10 (bad 0 on both), ticks per call:
+
+| Compare | | DS lib | 1w | 2w | 4w | DSi lib | 1w | 2w | 4w |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 111.0 | 21.0 | 20.0 | 21.0 | 55.0 | 10.0 | 10.0 | 10.0 |
+| | 256 | 1671 | 291.0 | 185.0 | 149.0 | 835.0 | 145.0 | 92.0 | 74.0 |
+| | 4096 | 30833 | 9043 | 7152 | 6211 | 17732 | 6828 | 5944 | 5480 |
+| cold code | 16 | 153.7 | 83.0 | 97.0 | 121.0 | 98.0 | 74.0 | 92.0 | 115.0 |
+| | 32 | 257.0 | 101.0 | 108.0 | 130.0 | 150.0 | 83.0 | 98.0 | 120.0 |
+| | 90 | 635.4 | 172.0 | 178.0 | 168.0 | 341.0 | 118.0 | 144.0 | 138.0 |
+| | 256 | 1715 | 353.0 | 262.6 | 249.0 | 882.6 | 211.0 | 175.0 | 179.0 |
+| | 4096 | 30891 | 9106 | 7235 | 6321 | 17806 | 6894 | 6014 | 5598 |
+| cold all | 16 | 193.0 | 128.0 | 142.0 | 167.0 | 140.0 | 119.0 | 138.0 | 161.0 |
+| | 90 | 754.0 | 301.0 | 304.0 | 290.0 | 465.0 | 250.0 | 275.0 | 266.0 |
+| | 4096 | 31793 | 10051 | 8153 | 7160 | 18734 | 7871 | 6999 | 6510 |
+
+Every word compare takes well under half the library's time, but at 16
+and 32 bytes with the code cold (from half to three quarters of it). As with the fills, a word a turn (nothing pushed,
+the least code) wins the short ones with the code cold, and four words of
+each a turn the long ones, a quarter less than a word a turn from 256. So
+the game's memcmp (source/HwCopy.s) is one routine: a word a turn in a
+straight line from the entry, four words a turn out of it from 128 bytes
+on, an unaligned pair a byte at a time. The probe's page six now has it as
+`game`, in place of `2w`: melonDS, bad 0. (Nothing the game does each
+frame calls memcmp: saves, menus, the card's paths, wireless. The
+Download Play child keeps the library's: it has no room for it.)

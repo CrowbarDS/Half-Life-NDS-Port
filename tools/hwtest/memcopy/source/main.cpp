@@ -14,18 +14,22 @@
 // store goes through the write buffer), then fill main RAM, then VRAM; the
 // last moves main RAM over itself by 4 bytes, up ("u.": the library and the
 // game copy from the end) and down ("d.": both copy forward), the library's
-// memmove and the game's.
+// memmove and the game's. Then the library's memcmp against compares of a
+// word a turn and of four words of each, and the game's (all of equal
+// bytes: the whole length read).
 //
 // "bad" is how many answers were wrong, over every length 0..95 at every
 // alignment of both ends (of the destination, for a fill; and for a move,
 // at overlaps of -36..36 bytes and apart) and the timed ones (not for a
-// move, whose data the timing moves): it must be 0.
+// move, whose data the timing moves; and for a compare, against equal
+// bytes and against one, then two, that differ): it must be 0.
 //
 // A turns the page.
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include <nds.h>
 
@@ -43,6 +47,10 @@ extern "C"
     void *__wrap_memset(void *to, int c, std::size_t n);
     void *__real_memmove(void *to, const void *from, std::size_t n);
     void *__wrap_memmove(void *to, const void *from, std::size_t n);
+    int cmp1(const void *a, const void *b, std::size_t n);
+    int cmp4(const void *a, const void *b, std::size_t n);
+    int __real_memcmp(const void *a, const void *b, std::size_t n);
+    int __wrap_memcmp(const void *a, const void *b, std::size_t n);
 }
 
 namespace
@@ -75,11 +83,19 @@ namespace
         {"d.lib", reinterpret_cast<const void *>(__real_memmove), -4},
         {"d.gam", reinterpret_cast<const void *>(__wrap_memmove), -4},
     };
+    using Compare = int (*)(const void *, const void *, std::size_t);
+    const Variant kCompares[kVariantCount] = {
+        {"lib", reinterpret_cast<const void *>(__real_memcmp)},
+        {"1w", reinterpret_cast<const void *>(cmp1)},
+        {"4w", reinterpret_cast<const void *>(cmp4)},
+        {"game", reinterpret_cast<const void *>(__wrap_memcmp)},
+    };
     enum Kind
     {
         CopyKind,
         FillKind,
         MoveKind,
+        CompareKind,
     };
 
     const int kSizes[] = {16, 32, 90, 256, 4096};
@@ -106,6 +122,7 @@ namespace
     int badCopy[kVariantCount];
     int badFill[kVariantCount];
     int badMove[kVariantCount];
+    int badCompare[kVariantCount];
     int nullTenths = 0;
 
     void fillSource()
@@ -193,10 +210,53 @@ namespace
                     }
     }
 
+    // Compares of equal bytes, and of one that differs (both ways, a little
+    // and a lot) at the start, through the first words and the middle and at
+    // the end, with a later one that differs too; at every
+    // alignment of both.
+    void checkCompares()
+    {
+        for (int v = 0; v < kVariantCount; ++v)
+        {
+            const Compare compare = reinterpret_cast<Compare>(kCompares[v].routine);
+            for (int n = 0; n < 96; ++n)
+                for (int a = 0; a < 4; ++a)
+                    for (int b = 0; b < 4; ++b)
+                    {
+                        std::uint8_t *const one = ram + a;
+                        const std::uint8_t *const two = source + b;
+                        for (int i = 0; i < n; ++i)
+                            one[i] = two[i];
+                        badCompare[v] += compare(one, two, n) != 0;
+                        const int places[] = {0, 1, 2, 3, 4, 5, 7, 8, n / 2, n - 2, n - 1};
+                        for (int k : places)
+                            for (int flip : {0x80, 0x01, 0xFF})
+                            {
+                                if (k < 0 || k >= n)
+                                    continue;
+                                one[k] = static_cast<std::uint8_t>(two[k] ^ flip);
+                                if (k < n - 1)
+                                    one[n - 1] = static_cast<std::uint8_t>(two[n - 1] ^ 0x40);
+                                const int want = static_cast<int>(one[k]) - static_cast<int>(two[k]);
+                                badCompare[v] += compare(one, two, n) != want;
+                                one[k] = two[k];
+                                one[n - 1] = two[n - 1];
+                            }
+                    }
+        }
+    }
+
     int measure(const Variant &variant, Kind kind, std::uint8_t *to, int n, Cold cold, int *wrong)
     {
         const void *routine = variant.routine;
         const void *from = kind == FillKind ? reinterpret_cast<const void *>(kFillValue) : source;
+        if (kind == CompareKind)
+        {
+            for (int i = 0; i < n; ++i)
+                ram[i] = source[i];
+            to = ram;
+            wrong = nullptr;
+        }
         if (kind == MoveKind)
         {
             from = ram + 8;
@@ -234,9 +294,18 @@ namespace
 
     void page(Kind kind, const char *where, std::uint8_t *to)
     {
-        const Variant *variants = kind == FillKind ? kFills : kind == MoveKind ? kMoves : kCopies;
-        int *bad = kind == FillKind ? badFill : kind == MoveKind ? badMove : badCopy;
-        const char *what = kind == FillKind ? "Fill" : kind == MoveKind ? "Move by 4 in" : "Copy into";
+        const Variant *variants = kind == FillKind      ? kFills
+                                  : kind == MoveKind    ? kMoves
+                                  : kind == CompareKind ? kCompares
+                                                        : kCopies;
+        int *bad = kind == FillKind      ? badFill
+                   : kind == MoveKind    ? badMove
+                   : kind == CompareKind ? badCompare
+                                         : badCopy;
+        const char *what = kind == FillKind      ? "Fill"
+                           : kind == MoveKind    ? "Move by 4 in"
+                           : kind == CompareKind ? "Compare in"
+                                                 : "Copy into";
         consoleClear();
         printf("%s %s (%s)\n", what, where, isDSiMode() ? "DSi" : "DS");
         printf("size");
@@ -294,6 +363,7 @@ int main()
     DC_FlushAll();
     checkAll();
     checkMoves();
+    checkCompares();
 
     // What measuring takes, with no routine in it.
     {
@@ -316,6 +386,8 @@ int main()
         page(FillKind, "VRAM", vram);
         waitForA();
         page(MoveKind, "main RAM", ram);
+        waitForA();
+        page(CompareKind, "main RAM", ram);
         waitForA();
     }
 }

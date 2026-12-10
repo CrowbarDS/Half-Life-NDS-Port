@@ -166,3 +166,77 @@ set4:
     pop     {r0, pc}
 
     .pool
+
+@ The compares, each memcmp's contract: two addresses in r0 and r1, length
+@ in r2; back in r0 the first differing byte of the first less that of the
+@ second (both unsigned), or 0. Each takes a word-aligned pair itself in
+@ its bursts and goes on a word at a time, then a byte; any other pair a
+@ byte at a time. Where a burst differs, it steps back and the word loop
+@ finds the word; in a word the first byte is the lowest (little-endian).
+
+@ The word loop, the bytes and the word that differs: each compare's own
+@ copy (a branch into another's would cost a cold call another line).
+.macro cmpTail
+8:  subs    r2, r2, #4
+    blt     5f
+1:  ldr     r3, [r0], #4
+    ldr     r12, [r1], #4
+    cmp     r3, r12
+    bne     7f
+    subs    r2, r2, #4
+    bge     1b
+5:  adds    r2, r2, #4
+6:  subs    r2, r2, #1
+    movlt   r0, #0
+    bxlt    lr
+    ldrb    r3, [r0], #1
+    ldrb    r12, [r1], #1
+    subs    r3, r3, r12
+    beq     6b
+    mov     r0, r3
+    bx      lr
+7:  and     r0, r3, #255
+    and     r2, r12, #255
+    subs    r0, r0, r2
+    bxne    lr
+    lsr     r3, r3, #8
+    lsr     r12, r12, #8
+    b       7b
+.endm
+
+@ A word a turn: nothing pushed.
+    .balign 32
+    .global cmp1
+    .type   cmp1, %function
+cmp1:
+    orr     r3, r0, r1
+    tst     r3, #3
+    bne     6f
+    cmpTail
+
+@ Four words of each a turn, in r3-r8, r12 and lr: six pushed.
+    .balign 32
+    .global cmp4
+    .type   cmp4, %function
+cmp4:
+    orr     r3, r0, r1
+    tst     r3, #3
+    bne     6f
+    push    {r4-r8, lr}
+    subs    r2, r2, #16
+    blt     4f
+2:  ldm     r0!, {r3-r6}
+    ldm     r1!, {r7, r8, r12, lr}
+    cmp     r3, r7
+    cmpeq   r4, r8
+    cmpeq   r5, r12
+    cmpeq   r6, lr
+    bne     3f
+    subs    r2, r2, #16
+    bge     2b
+    b       4f
+3:  sub     r0, r0, #16
+    sub     r1, r1, #16
+4:  add     r2, r2, #16
+    pop     {r4-r8, lr}
+    cmpTail
