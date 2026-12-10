@@ -69,10 +69,11 @@ namespace hlrt::air
         };
 
         /// The order the game loads a map's kinds of file in, which is the
-        /// stream's.
+        /// stream's. Nothing is passed over for a Ui file: those come where
+        /// they are read (the map's marks' sheet after its level), or last.
         bool kindBefore(hldata::GuestKind a, hldata::GuestKind b)
         {
-            return static_cast<int>(a) < static_cast<int>(b);
+            return b != hldata::GuestKind::Ui && static_cast<int>(a) < static_cast<int>(b);
         }
 
         bool putFile(const char *name, const std::uint8_t *data, std::uint32_t size, std::uint32_t packedSize, bool owned,
@@ -98,14 +99,14 @@ namespace hlrt::air
             if (cursor == nullptr)
                 return false;
             const hldata::GuestKind want = hldata::guestKindOf(name);
-            // (Nor anything out of the loaders' order -- a weapon kept packed,
-            // which comes last and is kept as it passes: asked for early, it
-            // would pass over all of what is before it, the map's sounds
-            // among them, before they were asked for. It is found once the
-            // stream has gone by, 2026-10-30.)
-            if (want == hldata::GuestKind::Ui)
-                return cursor->member().nameBytes != 0 && memberOpen && cursor->taken() == 0 &&
-                       std::strcmp(cursor->name(), name) == 0;
+            // (A Ui file is the next member or not there: never what is
+            // unread before it -- a weapon kept packed, which comes last and
+            // is kept as it passes, asked for early would pass over the
+            // map's sounds before they were asked for, 2026-10-30. But the
+            // member read to its end is gone past, as for any file: the
+            // marks' sheet follows the level, and the level's last piece,
+            // read, kept it from being found and every file after it with
+            // it, 2026-12-10.)
             while (true)
             {
                 const bool current = cursor->member().nameBytes != 0 && !cursor->ended() &&
