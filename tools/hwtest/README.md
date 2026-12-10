@@ -926,3 +926,33 @@ Late, the top of the outside is drawn without its textures: the lines the 3D
 engine made before bank C was a texture slot again. Chasing the capture, the
 picture is whole and steady. NDMA's start mode 9 is the main-memory display's
 (it kept up every frame, as DMA 2 did).
+
+## memcopy/ — copies in bursts of four or eight words (Kuratius)
+
+Every `memcpy` in the game goes to the library's: a stub that calls
+`__aeabi_memcpy`, which sorts out the alignment and copies 32 bytes a turn
+through eight registers, seven of them pushed first, then the rest a word at
+a time. Kuratius suggested carrying the data in the registers the call frees
+or saves anyway (r3, r12, lr), and bursts of four words: the most the DS's
+instruction fetch keeps up with from a cold cache (perhaps eight on a DSi),
+and what the write buffer takes without stopping the CPU.
+
+The probe times, in bus-clock ticks per call, at 16, 32, 90, 256 and 4096
+bytes, all from main RAM:
+
+- `lib`: the library's `memcpy`.
+- `8reg`: eight words a burst in r3-r8, r12, lr.
+- `4reg`: four words a burst in r3, r4, r12, lr (his `cpy16`).
+- `4x2`: the same, two bursts a turn.
+
+Each of the last three takes a word-aligned pair itself (any other goes to
+the library), and copies the tail under one burst branch-free, from the
+length's low bits. Page one copies into main RAM, page two into VRAM (not
+cached). Each is "warm" (code and data cached), "cold code" (instruction
+cache emptied before each call) and "cold all" (both caches emptied). "bad"
+counts wrong copies over every length 0..95 at every alignment of both ends,
+and the timed ones: it must be 0.
+
+melonDS, 2026-12-10: bad 0 everywhere. It doesn't model the caches (warm and
+cold come out the same), so its timings say nothing of the bursts. On
+hardware: not yet run.
