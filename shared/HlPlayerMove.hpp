@@ -289,6 +289,15 @@ namespace hldata
     inline constexpr std::uint16_t kArsenalOfEagleLaser = 1u << 15; ///< the Desert Eagle's laser is on
     inline constexpr std::uint16_t kArsenalOfKept = kArsenalOfWeapons | kArsenalOfEagleLaser;
     static_assert(kArsenalWeapons < kArsenalLongJump && kArsenalOfWeapons < kArsenalOfEagleLaser);
+#if HLDS_WITH(OPFOR)
+    /// Capture the Flag's power-up carried, in haveOf: 1 + its ItemKind past
+    /// CtfRegeneration, 0 for none. (A match's alone: never kept.)
+    inline constexpr int kArsenalOfPowerupShift = 10;
+    inline constexpr std::uint16_t kArsenalOfPowerup = 7u << kArsenalOfPowerupShift;
+    inline constexpr int kPowerupRegeneration = 1, kPowerupPortableHev = 2, kPowerupLongJump = 3,
+                         kPowerupBackpack = 4, kPowerupAccelerator = 5;
+    static_assert(kArsenalOfWeapons < (1u << kArsenalOfPowerupShift) && (kArsenalOfPowerup & kArsenalOfKept) == 0);
+#endif
 
     /// The kinds of hurt the head-up display shows a picture of, as bits:
     /// the game's own (its health.cpp's giDmgFlags), in its order.
@@ -722,6 +731,13 @@ namespace hldata
     {
         return static_cast<unsigned>(which) < kWeaponCount && ((weaponBits(player) >> which) & 1u) != 0;
     }
+#if HLDS_WITH(OPFOR)
+    /// The power-up the player carries (kPowerup*), 0 for none.
+    inline int powerupCarried(const PlayerState &player)
+    {
+        return player.arsenal != nullptr ? (player.arsenal->haveOf & kArsenalOfPowerup) >> kArsenalOfPowerupShift : 0;
+    }
+#endif
     /// The game's five kinds of weapon, as its slots 1 to 5 have them: the
     /// crowbar; the pistols; the rifles; the heavy ones (still to come); what
     /// is thrown or put down. Each kind's weapons in the game's order; `count`

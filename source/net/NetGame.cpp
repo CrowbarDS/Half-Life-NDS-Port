@@ -2602,30 +2602,8 @@ namespace hlrt
         rules().netStart(match_, game.logic, player.state, static_cast<int>(view.actorCount), model, spawns_.data(),
                  static_cast<int>(spawns_.size()), tokenOfThisConsole());
 #if HLDS_WITH(OPFOR)
-        // Capture the Flag: each team's flag at home, where the map stands
-        // it; and the map's rules for it (info_ctfdetect).
-        for (int t = 0; t < 3; ++t)
-            match_.flags[t] = NetMatch::NetFlag();
-        match_.captures[1] = match_.captures[2] = 0;
-        match_.flagReturnMs = 30000;
-        match_.captureMost = 0;
-        match_.flagRepeatMs = 0;
-        for (std::uint32_t i = 0; i < view.actorCount; ++i)
-        {
-            const std::uint32_t team = view.actors[i].item & kCtfTeamMask;
-            if (view.actors[i].kind != static_cast<std::uint8_t>(ActorKind::CtfFlag) || (team != 1 && team != 2))
-                continue;
-            match_.flags[team].actor = static_cast<int>(i);
-            for (int k = 0; k < 3; ++k)
-                match_.flags[team].home[k] = match_.flags[team].pos[k] = view.actors[i].origin[k];
-        }
-        for (std::uint32_t e = 0; e < view.entityCount; ++e)
-        {
-            if (view.entities[e].classId != static_cast<std::uint16_t>(EntityClass::CtfDetect))
-                continue;
-            match_.flagReturnMs = static_cast<std::int32_t>(view.entities[e].reserved[0] & 0xFFFF) * 1000;
-            match_.captureMost = view.entities[e].flags;
-        }
+        // Capture the Flag: the flags, the power-ups, the map's rules.
+        detail::netCtfStart(match_, view);
 #endif
         phase_ = Phase::Playing;
         // Everyone's spray, made into its picture now, while the map is

@@ -1999,7 +1999,7 @@ namespace hldata
         CtfRegeneration, ///< item_ctfregeneration: health back over time, past 100
         CtfPortableHev,  ///< item_ctfportablehev: armour back over time, past 100
         CtfLongJump,     ///< item_ctflongjump: the long jump
-        CtfBackpack,     ///< item_ctfbackpack: ammunition, and twice as much in each gun
+        CtfBackpack,     ///< item_ctfbackpack: ammunition for every gun, over and over
         CtfAccelerator,  ///< item_ctfaccelerator: more damage from every shot
         Count
     };

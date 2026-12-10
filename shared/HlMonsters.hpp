@@ -1269,6 +1269,22 @@ namespace hldata
                     return true;
                 }
                 return add(ars->of[kOfSpores], 5, 20);
+            case ItemKind::CtfRegeneration:
+            case ItemKind::CtfPortableHev:
+            case ItemKind::CtfLongJump:
+            case ItemKind::CtfBackpack:
+            case ItemKind::CtfAccelerator:
+            {
+                // Capture the Flag's: one at a time, kept until death (what
+                // each does: HlNetGame.hpp, netPowerupTick).
+                if (powerupCarried(player) != 0)
+                    return false;
+                const int which = item - static_cast<int>(ItemKind::CtfRegeneration) + 1;
+                ars->haveOf = static_cast<std::uint16_t>(ars->haveOf | which << kArsenalOfPowerupShift);
+                if (which == kPowerupLongJump)
+                    ars->have |= kArsenalLongJump;
+                return true;
+            }
 #endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.

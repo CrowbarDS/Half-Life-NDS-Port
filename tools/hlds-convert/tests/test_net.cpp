@@ -2068,17 +2068,7 @@ namespace
         for (NetMatch *each : {&m, heard->match.get()})
         {
             each->rules.mode = kNetModeCtf;
-            const LevelView &v = c->g().view;
-            for (std::uint32_t i = 0; i < v.actorCount; ++i)
-            {
-                const std::uint32_t team = v.actors[i].item & kCtfTeamMask;
-                if (v.actors[i].kind != static_cast<std::uint8_t>(ActorKind::CtfFlag) || (team != 1 && team != 2))
-                    continue;
-                each->flags[team].actor = static_cast<int>(i);
-                for (int k = 0; k < 3; ++k)
-                    each->flags[team].home[k] = each->flags[team].pos[k] = v.actors[i].origin[k];
-            }
-            each->flagReturnMs = 30000;
+            hldata::detail::netCtfStart(*each, c->g().view);
         }
         check(m.flags[1].actor >= 0 && m.flags[2].actor >= 0, "op4ctf_hairball: a flag of each team's in the match");
         m.profiles[0].team = kCtfOpposingForce;
@@ -2139,6 +2129,100 @@ namespace
               "... and after the map's thirty seconds lying there, it is home");
         hldata::detail::netCtfShow(m, c->g().logic);
         check(c->g().actorStates[m.flags[1].actor].active, "a flag at home is shown");
+    }
+
+    void testCtfPowerups(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/op4ctf_hairball.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, op4ctf_hairball's power-ups not played\n");
+            return;
+        }
+        auto c = console(gearbox.c_str(), "op4ctf_hairball", NetMatch::Role::Host, 0, "Host");
+        if (c == nullptr)
+            return;
+        NetMatch &m = *c->match;
+        m.rules.mode = kNetModeCtf;
+        hldata::detail::netCtfStart(m, c->g().view);
+        LogicWorld &w = c->g().logic;
+        int count = 0, of[6] = {-1, -1, -1, -1, -1, -1};
+        for (const NetMatch::NetPowerup &up : m.powerups)
+        {
+            if (up.actor < 0)
+                continue;
+            ++count;
+            const int which = c->g().actorStates[up.actor].item - static_cast<int>(ItemKind::CtfRegeneration) + 1;
+            if (which >= 1 && which <= 5)
+                of[which] = up.actor;
+        }
+        check(count == 5 && of[1] >= 0 && of[2] >= 0 && of[3] >= 0 && of[4] >= 0 && of[5] >= 0 &&
+                  m.powerupSpotCount == 5 && m.powerupBackMs == 30000,
+              "op4ctf_hairball: its five power-ups, five places for them, back after 30 s");
+        PlayerState &me = c->player();
+        Arsenal arsenal;
+        me.arsenal = &arsenal;
+        me.health = 100;
+        me.inv.have |= kHaveSuit;
+        auto carrierOf = [&](int actor)
+        {
+            for (const NetMatch::NetPowerup &up : m.powerups)
+                if (up.actor == actor)
+                    return up.away ? static_cast<int>(up.carrier) : -1;
+            return -1;
+        };
+        hldata::detail::netGrant(m, w, me, of[1], 0);
+        check(powerupCarried(me) == kPowerupRegeneration && !c->g().actorStates[of[1]].active && carrierOf(of[1]) == 0,
+              "a power-up taken: carried, gone from where it lay");
+        hldata::detail::netGrant(m, w, me, of[5], 0);
+        check(powerupCarried(me) == kPowerupRegeneration && c->g().actorStates[of[5]].active && carrierOf(of[5]) == -1,
+              "... and no other while it is");
+        for (int n = 0; n < 30; ++n)
+            hldata::detail::netPowerupTick(m, me, 33);
+        const int after = me.health;
+        for (int n = 0; n < 2000; ++n)
+            hldata::detail::netPowerupTick(m, me, 33);
+        check(after > 100 && after < 110 && me.health == kNetPowerupMost, "regeneration: health back a little at a time, past 100");
+        me.health = 0;
+        const int dead = me.health;
+        hldata::detail::netPowerupTick(m, me, 1000);
+        hldata::detail::netCtfHost(m, w, me, 33);
+        check(dead == me.health && carrierOf(of[1]) == kNetPlayers, "... none to the dead; their power-up let go");
+        me.health = 100;
+        arsenal.haveOf = static_cast<std::uint16_t>(arsenal.haveOf & ~kArsenalOfPowerup);
+        int told = m.host().out.count;
+        for (int n = 0; n < 1000 && !c->g().actorStates[of[1]].active; ++n)
+            hldata::detail::netCtfHost(m, w, me, 33);
+        bool said = false, atSpot = false;
+        const ActorState &back = c->g().actorStates[of[1]];
+        for (int s = 0; s < m.powerupSpotCount; ++s)
+            atSpot = atSpot || (back.pos[0] >> 10 == m.powerupSpots[s][0] && back.pos[1] >> 10 == m.powerupSpots[s][1] &&
+                                back.pos[2] >> 10 <= m.powerupSpots[s][2] + 64);
+        for (const NetOutbox &out = m.host().out; told < out.count; ++told)
+        {
+            const NetEvent &event = out.events[(out.head + told) % NetOutbox::kMost];
+            said = said || (event.type == NetEventType::Back && event.v[0] == of[1] && event.v[4] == 1 &&
+                            event.v[1] == back.pos[0] >> 10);
+        }
+        check(back.active && atSpot && said && m.host().out.count > 0,
+              "... back after the map's time, at one of its places, and everyone told where");
+        me.inv.have |= static_cast<std::uint8_t>(1u << kWeaponGlock);
+        me.inv.ammo9mm = 0;
+        hldata::detail::netGrant(m, w, me, of[4], 0);
+        hldata::detail::netPowerupTick(m, me, 33);
+        const int first = me.inv.ammo9mm;
+        hldata::detail::netPowerupTick(m, me, kNetBackpackMs);
+        check(powerupCarried(me) == kPowerupBackpack && first > 0 && me.inv.ammo9mm > first,
+              "the backpack: ammunition for their guns at once, and again");
+        arsenal.haveOf = static_cast<std::uint16_t>(arsenal.haveOf & ~kArsenalOfPowerup);
+        for (NetMatch::NetPowerup &up : m.powerups)
+            up.carrier = up.actor == of[4] ? kNetPlayers : up.carrier;
+        hldata::detail::netGrant(m, w, me, of[3], 0);
+        check(powerupCarried(me) == kPowerupLongJump && (arsenal.have & kArsenalLongJump), "the long jump: worn");
+        hldata::detail::netGrant(m, w, me, of[2], 1);
+        for (int n = 0; n < 1000 && !c->g().actorStates[of[2]].active; ++n)
+            hldata::detail::netCtfHost(m, w, me, 33);
+        check(c->g().actorStates[of[2]].active, "one taken by a player who is not there: back after its time");
     }
 
     void testIdle()
@@ -2207,6 +2291,7 @@ int main()
         testCtfCook(dir);
         testCtfPlay(dir);
         testCtfFlags(dir);
+        testCtfPowerups(dir);
     }
     if (g_failures == 0)
         std::printf("test_net: ok\n");

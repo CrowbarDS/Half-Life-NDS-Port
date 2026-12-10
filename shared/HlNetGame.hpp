@@ -268,6 +268,27 @@ namespace hldata
         std::int32_t flagReturnMs = 30000;
         int captureMost = 0;
         std::int32_t flagRepeatMs = 0; ///< (the host) until both flags are said again
+        /// ... its power-ups (the map's item_ctf* actors): who has each, the
+        /// host's to keep.
+        struct NetPowerup
+        {
+            std::int16_t actor = -1;            ///< its actor (-1: none)
+            std::uint8_t carrier = kNetPlayers; ///< who has it (kNetPlayers: nobody, if it is away)
+            bool away = false;                  ///< taken: not lying where it was
+            std::int32_t awayMs = 0;            ///< (nobody has it) how long it has been away
+        };
+        static constexpr int kMostPowerups = 8, kMostPowerupSpots = 24;
+        NetPowerup powerups[kMostPowerups];
+        /// Where one comes back (info_ctfspawn_powerup), in quarter units;
+        /// none: where it was.
+        std::int16_t powerupSpots[kMostPowerupSpots][3] = {};
+        int powerupSpotCount = 0;
+        std::int32_t powerupBackMs = 30000; ///< the map's: away this long once nobody has it
+        std::uint32_t powerupDraw = 1;      ///< (the host) which place one comes back at
+        /// This console's player's: the power-up they carried last frame,
+        /// and until its next gift.
+        std::uint8_t powerupHad = 0;
+        std::int32_t powerupMs = 0;
 #endif
         std::uint8_t refused = 0;
         /// The host's: those it has let go (their tokens), who are not let
@@ -351,6 +372,12 @@ namespace hldata
     inline constexpr int kNetFlagRepeatMs = 3000;
     /// A player's middle is this far above their feet (units).
     inline constexpr int kNetMiddleUp = 36;
+    /// What a power-up gives, while it is carried: a point of health
+    /// (regeneration) or armour (the portable HEV) this often, up to the
+    /// most; and (the backpack) ammunition for each gun this often.
+    inline constexpr int kNetPowerupPointMs = 250, kNetPowerupMost = 150, kNetBackpackMs = 5000;
+    /// The accelerator: each hit this much more, in eighths.
+    inline constexpr int kNetAcceleratorEighths = 4;
 #endif
 
     /// Player `p` as last heard (this console's own: as it last said).
@@ -833,6 +860,20 @@ namespace hldata
                 a.states[index].kind != static_cast<std::uint8_t>(ActorKind::Item))
                 return; // (someone else has it already)
             const auto item = static_cast<ItemKind>(a.states[index].item);
+#if HLDS_WITH(OPFOR)
+            // (A power-up: one at a time. Theirs until they die: away till
+            // then, and not on the clock of the rest.)
+            NetMatch::NetPowerup *powerup = nullptr;
+            bool carries = false;
+            for (NetMatch::NetPowerup &up : match.powerups)
+            {
+                carries = carries || (up.away && up.carrier == who);
+                if (up.actor == index)
+                    powerup = &up;
+            }
+            if (powerup != nullptr && carries)
+                return;
+#endif
             // (Weapons stay: a weapon is given, and is still there for the
             // next -- who has not got it: HlMonsters.hpp asks only then.)
             const bool stays = match.rules.has(kRuleWeaponsStay) && itemViewModel(item) != nullptr;
@@ -843,6 +884,15 @@ namespace hldata
             match.host().out.add(netEvent(NetEventType::Taken, who, index, stays ? 1 : 0));
             if (stays)
                 return;
+#if HLDS_WITH(OPFOR)
+            if (powerup != nullptr)
+            {
+                powerup->carrier = static_cast<std::uint8_t>(who);
+                powerup->away = true;
+                powerup->awayMs = 0;
+                return;
+            }
+#endif
             for (NetMatch::Taken &slot : match.taken)
             {
                 if (slot.actor >= 0)
@@ -1218,6 +1268,14 @@ namespace hldata
             case NetEventType::Back:
                 if (!host && match.playing && event.v[0] >= 0 && event.v[0] < w.actors->count)
                 {
+#if HLDS_WITH(OPFOR)
+                    // (v[4] 1: back somewhere else, at v[1..3] -- a power-up.)
+                    if (event.v[4] == 1)
+                    {
+                        for (int i = 0; i < 3; ++i)
+                            w.actors->states[event.v[0]].pos[i] = static_cast<fx>(event.v[1 + i]) * 1024;
+                    }
+#endif
                     w.actors->states[event.v[0]].active = true;
                     actorPlaceBox(*w.actors, event.v[0]);
                 }
@@ -1961,6 +2019,59 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
     namespace detail
     {
+        /// Capture the Flag on the map just loaded: each team's flag at home,
+        /// where the map stands it; its power-ups, and the places they come
+        /// back at; the map's rules (info_ctfdetect).
+        inline void netCtfStart(NetMatch &match, const LevelView &view)
+        {
+            for (NetMatch::NetFlag &flag : match.flags)
+                flag = NetMatch::NetFlag();
+            for (NetMatch::NetPowerup &up : match.powerups)
+                up = NetMatch::NetPowerup();
+            match.captures[1] = match.captures[2] = 0;
+            match.flagReturnMs = match.powerupBackMs = 30000;
+            match.captureMost = 0;
+            match.flagRepeatMs = 0;
+            match.powerupSpotCount = 0;
+            match.powerupHad = 0;
+            match.powerupMs = 0;
+            if (!match.rules.ctf())
+                return;
+            int powerups = 0;
+            for (std::uint32_t i = 0; i < view.actorCount; ++i)
+            {
+                const ActorRecord &actor = view.actors[i];
+                const std::uint32_t team = actor.item & kCtfTeamMask;
+                if (actor.kind == static_cast<std::uint8_t>(ActorKind::CtfFlag) && (team == 1 || team == 2))
+                {
+                    match.flags[team].actor = static_cast<int>(i);
+                    for (int k = 0; k < 3; ++k)
+                        match.flags[team].home[k] = match.flags[team].pos[k] = actor.origin[k];
+                }
+                const auto item = static_cast<ItemKind>(actor.item & 0xFF);
+                if (actor.kind == static_cast<std::uint8_t>(ActorKind::Item) && item >= ItemKind::CtfRegeneration &&
+                    item <= ItemKind::CtfAccelerator && powerups < NetMatch::kMostPowerups)
+                    match.powerups[powerups++].actor = static_cast<std::int16_t>(i);
+            }
+            for (std::uint32_t e = 0; e < view.entityCount; ++e)
+            {
+                const EntityRecord &entity = view.entities[e];
+                if (entity.classId == static_cast<std::uint16_t>(EntityClass::CtfDetect))
+                {
+                    match.flagReturnMs = static_cast<std::int32_t>(entity.reserved[0] & 0xFFFF) * 1000;
+                    match.powerupBackMs = static_cast<std::int32_t>(entity.reserved[0] >> 16) * 1000;
+                    match.captureMost = entity.flags;
+                }
+                else if (entity.classId == static_cast<std::uint16_t>(EntityClass::CtfPowerupSpawn) &&
+                         match.powerupSpotCount < NetMatch::kMostPowerupSpots)
+                {
+                    for (int k = 0; k < 3; ++k)
+                        match.powerupSpots[match.powerupSpotCount][k] = static_cast<std::int16_t>(entity.origin[k] >> 10);
+                    ++match.powerupSpotCount;
+                }
+            }
+        }
+
         /// The host, in Capture the Flag: who has touched which flag. An
         /// enemy takes it, at home or lying; its own team sends it home from
         /// where it lies; its carrier, at their own flag while that is home,
@@ -2067,6 +2178,46 @@ namespace hldata
                     }
                 }
             }
+            // The power-ups whose carrier has died or gone: back after the
+            // map's time, at one of its places for them.
+            for (NetMatch::NetPowerup &up : match.powerups)
+            {
+                if (up.actor < 0 || !up.away || w.actors == nullptr || up.actor >= w.actors->count)
+                    continue;
+                if (up.carrier < kNetPlayers)
+                {
+                    if (alive[up.carrier])
+                        continue;
+                    up.carrier = kNetPlayers;
+                    up.awayMs = 0;
+                }
+                if ((up.awayMs += ms) < match.powerupBackMs)
+                    continue;
+                ActorState &actor = w.actors->states[up.actor];
+                const int count = match.powerupSpotCount;
+                if (count > 0)
+                {
+                    match.powerupDraw = match.powerupDraw * 1103515245u + 12345u;
+                    const int s = static_cast<int>(((match.powerupDraw >> 16) * static_cast<std::uint32_t>(count)) >> 16);
+                    fx from[3], to[3];
+                    for (int i = 0; i < 3; ++i)
+                        from[i] = to[i] = static_cast<fx>(match.powerupSpots[s][i]) * 1024;
+                    from[2] += fxFromInt(16);
+                    to[2] -= fxFromInt(256);
+                    // (On the floor under it, as an item is put.)
+                    const Trace down = w.world != nullptr ? pointTrace(*w.world, from, to) : Trace();
+                    const bool floor = w.world != nullptr && !down.startSolid && down.hit;
+                    for (int i = 0; i < 3; ++i)
+                        actor.pos[i] = floor ? down.endPos[i] : from[i];
+                    if (!floor)
+                        actor.pos[2] -= fxFromInt(16);
+                }
+                actor.active = true;
+                actorPlaceBox(*w.actors, up.actor);
+                up.away = false;
+                match.host().out.add(netEvent(NetEventType::Back, 0, up.actor, actor.pos[0] >> 10, actor.pos[1] >> 10,
+                                              actor.pos[2] >> 10, 1));
+            }
             // (Both again, now and then, for whoever came late.)
             if ((match.flagRepeatMs -= ms) <= 0)
             {
@@ -2080,6 +2231,66 @@ namespace hldata
                                                                : kNetFlagReturned,
                                flag.state == kNetFlagCarried ? flag.carrier : kNetPlayers, true);
                 }
+            }
+        }
+
+        /// This console's player, alive, with a power-up: what it gives over
+        /// time. Regeneration and the portable HEV a point of health or
+        /// armour at a time, past 100; the backpack ammunition for every gun
+        /// they have, at once and again and again. (The long jump is worn:
+        /// kArsenalLongJump. The accelerator is in their hits: netTick.)
+        inline void netPowerupTick(NetMatch &match, PlayerState &player, int ms)
+        {
+            const int carried = player.health > 0 ? powerupCarried(player) : 0;
+            if (carried != match.powerupHad)
+            {
+                match.powerupHad = static_cast<std::uint8_t>(carried);
+                match.powerupMs = 0;
+            }
+            if (carried == 0 || (match.powerupMs -= ms) > 0)
+                return;
+            Inventory &inv = player.inv;
+            switch (carried)
+            {
+            case kPowerupRegeneration:
+                match.powerupMs += kNetPowerupPointMs;
+                if (player.health < kNetPowerupMost)
+                    ++player.health;
+                break;
+            case kPowerupPortableHev:
+                match.powerupMs += kNetPowerupPointMs;
+                if ((inv.have & kHaveSuit) && inv.armor < kNetPowerupMost)
+                    ++inv.armor;
+                break;
+            case kPowerupBackpack:
+            {
+                match.powerupMs += kNetBackpackMs;
+                // (As each gun's own ammunition picked up.)
+                static constexpr struct
+                {
+                    ItemKind ammo;
+                    std::uint8_t weapon;
+                } kAmmo[] = {
+                    {ItemKind::GlockClip, kWeaponGlock},   {ItemKind::Buckshot, kWeaponShotgun},
+                    {ItemKind::Mp5Clip, kWeaponMp5},       {ItemKind::ArGrenades, kWeaponMp5},
+                    {ItemKind::Ammo357, kWeaponPython},    {ItemKind::Grenades, kWeaponGrenade},
+                    {ItemKind::Bolts, kWeaponCrossbow},    {ItemKind::RpgClip, kWeaponRpg},
+                    {ItemKind::GaussClip, kWeaponGauss},   {ItemKind::GaussClip, kWeaponEgon},
+                    {ItemKind::GaussClip, kWeaponDisplacer}, {ItemKind::EagleClip, kWeaponEagle},
+                    {ItemKind::Ammo556, kWeaponM249},      {ItemKind::Ammo762, kWeaponSniper},
+                    {ItemKind::SporeLauncher, kWeaponSpores},
+                };
+                std::uint32_t got = 0;
+                for (const auto &each : kAmmo)
+                {
+                    if (hasWeapon(player, each.weapon))
+                        itemTake(player, static_cast<std::uint8_t>(each.ammo), got);
+                }
+                break;
+            }
+            default:
+                match.powerupMs = 0x7FFFFFFF; // (nothing over time)
+                break;
             }
         }
 
@@ -2155,8 +2366,13 @@ namespace hldata
                 ActorState &actor = a.states[match.firstActor + p];
                 if (p == match.me || !actor.active || actor.kind != static_cast<std::uint8_t>(ActorKind::Player))
                     continue;
-                const int hurt = kNetActorHealth - actor.health;
+                int hurt = kNetActorHealth - actor.health;
                 actor.health = kNetActorHealth;
+#if HLDS_WITH(OPFOR)
+                // (The accelerator: harder.)
+                if (hurt > 0 && powerupCarried(player) == kPowerupAccelerator)
+                    hurt += (hurt * kNetAcceleratorEighths) >> 3;
+#endif
 #if HLDS_WITH(OPFOR)
                 // (Met by the displacer's ball: sent away, by their console.)
                 if (actor.flags & kActorSentAway)
@@ -2178,6 +2394,9 @@ namespace hldata
             w.struckCount = 0;
             if (match.sprayWaitMs > 0)
                 match.sprayWaitMs -= ms;
+#if HLDS_WITH(OPFOR)
+            detail::netPowerupTick(match, player, ms);
+#endif
             // What they would pick up.
             if (a.wanted >= 0)
             {
@@ -2214,6 +2433,11 @@ namespace hldata
                 {
                     match.wasAlive = false;
                     match.deadMs = 0;
+#if HLDS_WITH(OPFOR)
+                    // (A power-up is let go: the host puts it back.)
+                    if (player.arsenal != nullptr)
+                        player.arsenal->haveOf = static_cast<std::uint16_t>(player.arsenal->haveOf & ~kArsenalOfPowerup);
+#endif
                     const int killer = match.blameMs > 0 ? match.blamed : kNetPlayers;
                     netSay(match, netEvent(NetEventType::Died, killer));
                     detail::netNotice(match, NetEventType::Died, match.me, killer);
