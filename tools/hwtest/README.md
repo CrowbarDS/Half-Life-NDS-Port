@@ -954,5 +954,36 @@ counts wrong copies over every length 0..95 at every alignment of both ends,
 and the timed ones: it must be 0.
 
 melonDS, 2026-12-10: bad 0 everywhere. It doesn't model the caches (warm and
-cold come out the same), so its timings say nothing of the bursts. On
-hardware: not yet run.
+cold come out the same), so its timings say nothing of the bursts.
+
+On a DS and a DSi, 2026-12-10 (bad 0 on both), ticks per call:
+
+| Into main RAM | | DS lib | 8reg | 4reg | 4x2 | DSi lib | 8reg | 4reg | 4x2 |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 35.5 | 22.7 | 20.5 | 22.2 | 23.0 | 15.6 | 13.2 | 14.5 |
+| | 90 | 84.1 | 55.0 | 56.6 | 51.9 | 50.7 | 34.7 | 38.2 | 35.7 |
+| | 256 | 149.8 | 140.3 | 153.4 | 142.0 | 106.3 | 104.0 | 111.7 | 102.9 |
+| | 4096 | 5400 | 5354 | 6093 | 6051 | 5264 | 5315 | 5999 | 5928 |
+| cold code | 16 | 199.2 | 101.2 | 118.0 | 118.4 | 190.7 | 93.8 | 119.8 | 117.4 |
+| | 90 | 269.2 | 127.3 | 154.4 | 153.4 | 246.7 | 115.3 | 142.0 | 140.9 |
+| | 256 | 291.9 | 218.6 | 257.2 | 246.4 | 248.6 | 186.7 | 218.0 | 220.4 |
+| | 4096 | 5597 | 5563 | 6291 | 6259 | 5519 | 5453 | 6210 | 6190 |
+| cold all | 16 | 229.0 | 132.0 | 149.0 | 151.0 | 229.0 | 128.0 | 148.0 | 147.2 |
+| | 256 | 532.2 | 468.2 | 540.5 | 541.2 | 513.2 | 447.9 | 516.5 | 519.9 |
+| | 4096 | 5846 | 5795 | 6683 | 6685 | 5507 | 5451 | 6328 | 6349 |
+
+| Into VRAM | | DS lib | 8reg | 4reg | 4x2 | DSi lib | 8reg | 4reg | 4x2 |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 46.0 | 29.0 | 24.6 | 25.0 | 28.2 | 15.5 | 13.0 | 13.6 |
+| | 4096 | 3280 | 3273 | 3923 | 3666 | 1738 | 1734 | 2120 | 2007 |
+| cold code | 16 | 208.0 | 103.0 | 118.0 | 122.0 | 196.0 | 94.0 | 113.0 | 114.0 |
+| | 256 | 359.1 | 291.0 | 343.0 | 328.0 | 258.2 | 188.0 | 233.0 | 226.0 |
+| cold all | 90 | 374.0 | 227.0 | 253.0 | 254.0 | 326.0 | 192.0 | 215.0 | 218.0 |
+| | 4096 | 5793 | 5723 | 6636 | 6381 | 4382 | 4313 | 4845 | 4718 |
+
+Eight-word bursts win: four-word ones are 10-20% slower on long copies,
+cache warm or cold, on both consoles, and win only warm copies of 16 bytes,
+by about two ticks. Against the library, eight words in r3, r12 and lr with
+a tail of no loop take about half the time up to 90 bytes (the stub, the
+alignment checks and the word loop it skips), a quarter less at 256, the
+same at 4096. So the game's memcpy is `8reg` (source/HwCopy.s).

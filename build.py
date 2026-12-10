@@ -155,6 +155,9 @@ HW_MATH_WRAPS = ['__aeabi_ldivmod', '__aeabi_uldivmod']
 # are called from (HwMath.s, the "div32sites:" line), and leaves them to it.
 if os.environ.get('HLDS_PROFILE'):
     HW_MATH_WRAPS += ['__aeabi_idiv', '__aeabi_uidiv', '__aeabi_idivmod', '__aeabi_uidivmod']
+# memcpy copies in bursts of eight words (source/HwCopy.s), and leaves an
+# unaligned pair to the library's.
+HW_COPY_WRAPS = ['memcpy']
 # picolibc's printf and scanf at their integer level (the program's and the
 # child's): see the program's link below.
 INTEGER_STDIO = ['-Wl,--undefined=__i_vfprintf', '-Wl,--undefined=__i_vfscanf',
@@ -327,7 +330,7 @@ arm9 = Arm9Binary(
     # -- GameDll's resolver gives it the guarded one.)
     ldflags=' '.join(['-Wl,--wrap=' + f for f in (
         'malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign')] +
-        ['-Wl,--wrap=' + f for f in HW_MATH_WRAPS] +
+        ['-Wl,--wrap=' + f for f in HW_MATH_WRAPS + HW_COPY_WRAPS] +
         # (A heap trace's: operator new says whose its block is.)
         (['-Wl,--wrap=_Znwj', '-Wl,--wrap=_Znaj'] if trace else []) +
         # (A profiling build's: every read of the card's sectors timed, FatFs's
@@ -378,7 +381,7 @@ arm9.generate_elf()
 # reaches anywhere (a branch from the heap of a 16 MB DSi might not).
 # Then tools/dsl_family.py: the program's symbols marked as such, what the
 # loader would keep for nothing dropped, the program's ID stamped in.
-FAMILY_WRAPS = ['malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign'] + HW_MATH_WRAPS
+FAMILY_WRAPS = ['malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign'] + HW_MATH_WRAPS + HW_COPY_WRAPS
 families = []
 for family in THE_GAME['families']:
     lib = Arm9DynamicLibrary(
