@@ -403,9 +403,10 @@ namespace hlrt
         bool hiddenRow(Id id)
         {
 #ifndef HLDS_CHILD
-            // (An expansion is played alone: Half-Life's matches, its demos
-            // and its achievements are Half-Life's.)
-            if (activeGame != kGameHalfLife && (id == kMultiplayer || id == kAchievementsOpen))
+            // (Matches are Half-Life's and Opposing Force's, achievements
+            // Half-Life's: the game's own table says.)
+            if ((id == kMultiplayer && !activeGameInfo().multiplayer) ||
+                (id == kAchievementsOpen && !activeGameInfo().achievements))
                 return true;
 #endif
             return (id == kGameTraining && !onCard[1]) || (id == kGameUplink && !onCard[2]) ||
