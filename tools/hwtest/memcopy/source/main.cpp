@@ -16,13 +16,17 @@
 // game copy from the end) and down ("d.": both copy forward), the library's
 // memmove and the game's. Then the library's memcmp against compares of a
 // word a turn and of four words of each, and the game's (all of equal
-// bytes: the whole length read).
+// bytes: the whole length read). Then the library's strlen against two of
+// a word a turn (each byte tested, and (x - 0x01010101) & ~x & 0x80808080)
+// and the game's, on strings that start on a word and a byte past one.
 //
 // "bad" is how many answers were wrong, over every length 0..95 at every
 // alignment of both ends (of the destination, for a fill; and for a move,
 // at overlaps of -36..36 bytes and apart) and the timed ones (not for a
 // move, whose data the timing moves; and for a compare, against equal
-// bytes and against one, then two, that differ): it must be 0.
+// bytes and against one, then two, that differ; and for a length, every
+// length 0..95 at every alignment, its bytes and what follows of every
+// kind): it must be 0.
 //
 // A turns the page.
 
@@ -51,6 +55,10 @@ extern "C"
     int cmp4(const void *a, const void *b, std::size_t n);
     int __real_memcmp(const void *a, const void *b, std::size_t n);
     int __wrap_memcmp(const void *a, const void *b, std::size_t n);
+    std::size_t lenTst(const char *s);
+    std::size_t lenMagic(const char *s);
+    std::size_t __real_strlen(const char *s);
+    std::size_t __wrap_strlen(const char *s);
 }
 
 namespace
@@ -90,12 +98,21 @@ namespace
         {"4w", reinterpret_cast<const void *>(cmp4)},
         {"game", reinterpret_cast<const void *>(__wrap_memcmp)},
     };
+    using Length = std::size_t (*)(const char *);
+    const Variant kLengths[kVariantCount] = {
+        {"lib", reinterpret_cast<const void *>(__real_strlen)},
+        {"tst", reinterpret_cast<const void *>(lenTst)},
+        {"magic", reinterpret_cast<const void *>(lenMagic)},
+        {"game", reinterpret_cast<const void *>(__wrap_strlen)},
+    };
+    int lengthOffset = 0; // (where the strings start: past a word boundary)
     enum Kind
     {
         CopyKind,
         FillKind,
         MoveKind,
         CompareKind,
+        LengthKind,
     };
 
     const int kSizes[] = {16, 32, 90, 256, 4096};
@@ -123,6 +140,7 @@ namespace
     int badFill[kVariantCount];
     int badMove[kVariantCount];
     int badCompare[kVariantCount];
+    int badLength[kVariantCount];
     int nullTenths = 0;
 
     void fillSource()
@@ -246,10 +264,43 @@ namespace
         }
     }
 
+    // Every length 0..95 at every alignment, of bytes of every kind (1, 0x80,
+    // 0xFF and the like, those the word test could be fooled by), with what
+    // follows the end of every kind too.
+    void checkLengths()
+    {
+        const std::uint8_t kinds[] = {0x01, 0x80, 0xFF, 0x7F, 0x81, 0xFE, 0x20, 0x41};
+        for (int v = 0; v < kVariantCount; ++v)
+        {
+            const Length length = reinterpret_cast<Length>(kLengths[v].routine);
+            for (int n = 0; n < 96; ++n)
+                for (int a = 0; a < 4; ++a)
+                    for (int k = 0; k < 8; ++k)
+                    {
+                        char *const text = reinterpret_cast<char *>(ram + a);
+                        for (int i = 0; i < n; ++i)
+                            text[i] = static_cast<char>(i % 3 == 0 ? kinds[(k + i) % 8] : (source[i] | 1));
+                        text[n] = 0;
+                        for (int i = 1; i < 8; ++i)
+                            text[n + i] = static_cast<char>(kinds[(k + i) % 8] & (i & 1 ? 0xFF : 0x00));
+                        badLength[v] += length(text) != static_cast<std::size_t>(n);
+                    }
+        }
+    }
+
     int measure(const Variant &variant, Kind kind, std::uint8_t *to, int n, Cold cold, int *wrong)
     {
         const void *routine = variant.routine;
         const void *from = kind == FillKind ? reinterpret_cast<const void *>(kFillValue) : source;
+        if (kind == LengthKind)
+        {
+            to = ram + lengthOffset;
+            for (int i = 0; i < n; ++i)
+                to[i] = source[i] | 1;
+            to[n] = 0;
+            from = nullptr;
+            wrong = nullptr;
+        }
         if (kind == CompareKind)
         {
             for (int i = 0; i < n; ++i)
@@ -297,14 +348,17 @@ namespace
         const Variant *variants = kind == FillKind      ? kFills
                                   : kind == MoveKind    ? kMoves
                                   : kind == CompareKind ? kCompares
+                                  : kind == LengthKind  ? kLengths
                                                         : kCopies;
         int *bad = kind == FillKind      ? badFill
                    : kind == MoveKind    ? badMove
                    : kind == CompareKind ? badCompare
+                   : kind == LengthKind  ? badLength
                                          : badCopy;
         const char *what = kind == FillKind      ? "Fill"
                            : kind == MoveKind    ? "Move by 4 in"
                            : kind == CompareKind ? "Compare in"
+                           : kind == LengthKind  ? "strlen,"
                                                  : "Copy into";
         consoleClear();
         printf("%s %s (%s)\n", what, where, isDSiMode() ? "DSi" : "DS");
@@ -364,6 +418,7 @@ int main()
     checkAll();
     checkMoves();
     checkCompares();
+    checkLengths();
 
     // What measuring takes, with no routine in it.
     {
@@ -388,6 +443,12 @@ int main()
         page(MoveKind, "main RAM", ram);
         waitForA();
         page(CompareKind, "main RAM", ram);
+        waitForA();
+        lengthOffset = 0;
+        page(LengthKind, "on a word", ram);
+        waitForA();
+        lengthOffset = 1;
+        page(LengthKind, "a byte past", ram);
         waitForA();
     }
 }

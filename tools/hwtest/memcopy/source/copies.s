@@ -240,3 +240,67 @@ cmp4:
 4:  add     r2, r2, #16
     pop     {r4-r8, lr}
     cmpTail
+
+@ The lengths, each strlen's contract: a string's address in r0; its
+@ length back in r0. The word ones go a byte at a time to the first word
+@ boundary, then a word a turn: reading the rest of the word the string
+@ ends in, never past it. In the word, the first zero byte is the lowest.
+
+@ Which byte of the word in r2 is the first zero; r1 is past the word.
+.macro lenWord
+    sub     r0, r1, r0
+    sub     r0, r0, #4
+    tst     r2, #0xff
+    bxeq    lr
+    add     r0, r0, #1
+    tst     r2, #0xff00
+    bxeq    lr
+    add     r0, r0, #1
+    tst     r2, #0xff0000
+    addne   r0, r0, #1
+    bx      lr
+.endm
+
+@ To the first word boundary a byte at a time; to 9 if the string ends.
+.macro lenHead
+    mov     r1, r0
+1:  tst     r1, #3
+    beq     2f
+    ldrb    r2, [r1], #1
+    cmp     r2, #0
+    bne     1b
+    sub     r0, r1, r0
+    sub     r0, r0, #1
+    bx      lr
+2:
+.endm
+
+@ A word a turn, each byte tested.
+    .balign 32
+    .global lenTst
+    .type   lenTst, %function
+lenTst:
+    lenHead
+3:  ldr     r2, [r1], #4
+    tst     r2, #0xff
+    tstne   r2, #0xff00
+    tstne   r2, #0xff0000
+    tstne   r2, #0xff000000
+    bne     3b
+    lenWord
+
+@ A word a turn, (x - 0x01010101) & ~x & 0x80808080: not 0 if a byte is 0.
+    .balign 32
+    .global lenMagic
+    .type   lenMagic, %function
+lenMagic:
+    lenHead
+    mov     r12, #1
+    orr     r12, r12, r12, lsl #8
+    orr     r12, r12, r12, lsl #16
+3:  ldr     r2, [r1], #4
+    sub     r3, r2, r12
+    bic     r3, r3, r2
+    tst     r3, r12, lsl #7
+    beq     3b
+    lenWord

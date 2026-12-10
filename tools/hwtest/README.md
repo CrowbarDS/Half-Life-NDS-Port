@@ -1119,3 +1119,55 @@ on, an unaligned pair a byte at a time. The probe's page six now has it as
 `game`, in place of `2w`: melonDS, bad 0. (Nothing the game does each
 frame calls memcmp: saves, menus, the card's paths, wireless. The
 Download Play child keeps the library's: it has no room for it.)
+
+Then strlen. The library's is picolibc's small one in Thumb, a byte a turn:
+about four instructions a byte. Pages seven and eight time strings of
+16 to 4096 bytes that start on a word boundary, then a byte past one:
+
+- `lib`: the library's `strlen`.
+- `byte`: a byte a turn, in ARM.
+- `tst`: to the first word boundary a byte at a time, then a word a turn,
+  each of its bytes tested.
+- `magic`: the same, but a word tested at once:
+  `(x - 0x01010101) & ~x & 0x80808080` is not 0 if a byte is 0.
+
+The word ones read the rest of the word the string ends in, never past it;
+the first zero byte of a word is its lowest. "bad" counts wrong lengths
+over every length 0..95 at every alignment, the string's bytes and what
+follows its end of every kind (1, 0x80, 0xFF and the like, those the word
+test could be fooled by).
+
+On a DS and a DSi, 2026-12-10 (bad 0 on both), ticks per call:
+
+| strlen on a word | | DS lib | byte | tst | magic | DSi lib | byte | tst | magic |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 59.0 | 60.0 | 25.0 | 24.0 | 29.0 | 30.0 | 12.0 | 12.0 |
+| | 90 | 318.0 | 319.0 | 110.0 | 100.0 | 159.0 | 159.0 | 55.0 | 50.0 |
+| | 4096 | 14539 | 14560 | 4803 | 4295 | 7397 | 7397 | 2532 | 2275 |
+| cold code | 16 | 102.0 | 102.0 | 88.0 | 86.0 | 72.6 | 72.0 | 77.0 | 76.0 |
+| | 32 | 158.0 | 158.0 | 106.0 | 102.0 | 100.0 | 100.0 | 86.0 | 84.0 |
+| | 256 | 943.8 | 943.8 | 358.5 | 326.0 | 494.6 | 493.2 | 213.8 | 196.6 |
+| cold all | 16 | 123.0 | 124.0 | 111.0 | 109.0 | 94.0 | 94.0 | 100.0 | 99.0 |
+| | 4096 | 16964 | 16964 | 7130 | 6619 | 9923 | 9923 | 4954 | 4698 |
+
+| strlen a byte past | | DS lib | byte | tst | magic | DSi lib | byte | tst | magic |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 59.0 | 60.0 | 36.0 | 35.0 | 29.0 | 30.0 | 18.0 | 17.0 |
+| | 4096 | 14529 | 14547 | 4813 | 4327 | 7399 | 7369 | 2507 | 2281 |
+| cold code | 16 | 102.6 | 102.0 | 96.0 | 117.0 | 72.6 | 72.0 | 81.0 | 102.0 |
+| | 32 | 158.0 | 158.0 | 114.0 | 133.0 | 100.0 | 100.0 | 90.0 | 110.0 |
+| | 90 | 361.0 | 361.0 | 200.0 | 189.0 | 201.0 | 201.0 | 143.0 | 138.0 |
+| cold all | 16 | 123.0 | 124.0 | 117.0 | 138.0 | 94.0 | 94.0 | 103.0 | 124.0 |
+| | 4096 | 16963 | 16963 | 7135 | 6649 | 9922 | 9922 | 4956 | 4724 |
+
+A byte a turn in ARM is no faster than the library's in Thumb. A word a
+turn takes a third of the library's time or less from 90 bytes on, and the
+word tested at once (`magic`) is about a tenth ahead of each byte tested,
+but for short strings from off a word with the code cold: there its head,
+a byte at a time to a word boundary, and the constant made after it cost
+about 20 ticks more. So the game's strlen (source/HwCopy.s) has no head:
+it reads from the word the string starts in, the bytes before the start
+made not 0 by a mask, then tests a word at once. The pages now have it as
+`game`, in place of `byte`. (Nothing the game does each frame calls
+strlen: strings, saves, menus, settings files, models loaded. The Download
+Play child keeps the library's: it has no room for it.)
