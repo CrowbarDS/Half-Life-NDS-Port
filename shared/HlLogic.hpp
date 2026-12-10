@@ -496,11 +496,14 @@ namespace hldata
     }
 
     /// What is used again each frame while USE is held on it
-    /// (FCAP_CONTINUOUS_USE): the wall chargers. (A box too, but that is
-    /// logicPull's.)
+    /// (FCAP_CONTINUOUS_USE): the wall chargers, and Opposing Force's
+    /// mortar wheels. (A box too, but that is logicPull's.)
     inline bool logicContinuousUse(const LogicRecord &record)
     {
         return record.kind == static_cast<std::uint8_t>(LogicKind::HealthCharger) ||
+#if HLDS_WITH(OPFOR)
+               record.kind == static_cast<std::uint8_t>(LogicKind::MortarWheel) ||
+#endif
                record.kind == static_cast<std::uint8_t>(LogicKind::SuitCharger);
     }
 
@@ -6349,8 +6352,13 @@ namespace hldata
         case LogicKind::SpriteTrain:
         case LogicKind::Wire:
         case LogicKind::BlowerCannon:
-            // (The expansions' map rules, warp balls, sprite trains, wires
-            // and cannons: their families', in their own programs only.)
+#if HLDS_WITH(OPFOR)
+        case LogicKind::Mortar:
+        case LogicKind::MortarWheel:
+#endif
+            // (The expansions' map rules, warp balls, sprite trains, wires,
+            // cannons and mortars: their families', in their own programs
+            // only.)
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
             if (expansionHooks.logicUse != nullptr)
                 expansionHooks.logicUse(w, player, index, useType, depth);
@@ -7392,6 +7400,9 @@ namespace hldata
                          : ((kind == LogicKind::Button && !(record.flags & kLogicTouch)) ||
                             (kind == LogicKind::MomentaryButton && !(record.flags & kLogicTriggerOnly)) ||
                             kind == LogicKind::HealthCharger || kind == LogicKind::SuitCharger ||
+#if HLDS_WITH(OPFOR)
+                            kind == LogicKind::MortarWheel ||
+#endif
                             kind == LogicKind::Pushable ||
                             ((kind == LogicKind::Door || kind == LogicKind::DoorRotating ||
                               kind == LogicKind::ButtonTarget) &&

@@ -876,6 +876,14 @@ namespace hlds
                 info = {true, ActorKind::Pose, dead.model, {clip}, clip};
                 info.solid = false;
             }
+            else if (cls == "op4mortar")
+            {
+                // Opposing Force's mortar: its model, its gun turned by its
+                // logic record of the same name (HlOpforMortar.hpp); its idle,
+                // and its kick as it fires. In nobody's way, as the game's.
+                info = {true, ActorKind::Mortar, "models/mortar.mdl", {"idle", "fire"}, "idle"};
+                info.solid = false;
+            }
             else if (cls == "item_ctfflag" || cls == "item_ctfbase")
             {
                 // Capture the Flag's flag, and the stand it is at home on:
@@ -1594,6 +1602,9 @@ namespace hlds
             const std::string fires = lowered(entity.className());
             if (fires == "func_tankrocket" || fires == "monster_apache")
                 needOf("models/rpgrocket.mdl").firstSequence = true;
+            // (... and a mortar's shell.)
+            if (fires == "op4mortar")
+                needOf("models/mortarshell.mdl").firstSequence = true;
         }
         // ... and what big momma plays at the nodes of her path, and the young
         // she lays.
@@ -4367,6 +4378,40 @@ namespace hlds
                     break;
                 }
             }
+            else if (cls == "op4mortar")
+            {
+                // Opposing Force's mortar (COp4Mortar), drawn as its actor:
+                // its flags, its shells' speed, the nearest and farthest it
+                // aims at by itself (128 and 2,048 if none), how far its gun
+                // turns each way, and its time between its own shots (5 s if
+                // under half a second). Its "target", if any, is never fired.
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::Mortar);
+                for (int a = 0; a < 3; ++a)
+                    record.move[a] = fxFromDouble(origin[a]);
+                record.extra[0] = static_cast<std::uint32_t>(spawnflags) & (kMortarActive | kMortarSight | kMortarControlled);
+                record.extra[1] = static_cast<std::uint32_t>(std::clamp(std::lround(numberKey(entity, "mortar_velocity")), 0L, 65535L));
+                long nearest = std::lround(numberKey(entity, "mindist")), farthest = std::lround(numberKey(entity, "maxdist"));
+                nearest = nearest == 0 ? 128 : std::clamp(nearest, 0L, 65535L);
+                farthest = farthest == 0 ? 2048 : std::clamp(farthest, 0L, 65535L);
+                record.extra[2] = static_cast<std::uint32_t>(nearest) | (static_cast<std::uint32_t>(farthest) << 16);
+                auto turns = [&](const char *key)
+                {
+                    const long degrees = std::clamp(std::lround(numberKey(entity, key)), -179L, 179L);
+                    return static_cast<std::uint32_t>(static_cast<std::uint16_t>(static_cast<std::int16_t>(degrees * 65536 / 360)));
+                };
+                record.extra[3] = turns("h_min") | (turns("h_max") << 16);
+                const double wait = numberKey(entity, "firedelay");
+                record.waitMs = wait < 0.5 ? 5000 : static_cast<std::int32_t>(std::min(600000L, std::lround(wait * 1000)));
+            }
+            else if (cls == "func_op4mortarcontroller" && brushRecordOfEntity[e] >= 0)
+            {
+                // ... and a wheel that turns its gun, held: up and down (0),
+                // or round (1).
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::MortarWheel);
+                record.extra[0] = std::lround(numberKey(entity, "mortar_axis")) == 0 ? 0u : 1u;
+            }
             else if (cls == "env_beam" || cls == "env_laser")
             {
                 // An end of it: nothing (no name, or one nothing answers to);
@@ -4816,6 +4861,14 @@ namespace hlds
             {
                 // What a tank sounds like for as long as it turns.
                 sound.move = soundIndex(std::string(entity.value("rotatesound")), true);
+            }
+            else if (cls == "op4mortar")
+            {
+                // Opposing Force's mortar: fired, its shells coming down, and
+                // its gun turned.
+                sound.move = soundIndex("weapons/mortarhit.wav", false);
+                sound.stop = soundIndex("weapons/ofmortar.wav", false);
+                sound.locked = soundIndex("player/pl_grate1.wav", false);
             }
             else if (cls == "func_mortar_field")
             {
@@ -6057,7 +6110,8 @@ namespace hlds
             const std::string_view cls = entity.value("classname");
             blasts = blasts || cls == "func_tankrocket" || cls == "monster_apache" || cls == "monster_human_grunt" ||
                      cls == "monster_human_grunt_ally" ||
-                     cls == "monster_tripmine" || cls == "monster_satchel" || cls == "weapon_penguin";
+                     cls == "monster_tripmine" || cls == "monster_satchel" || cls == "weapon_penguin" ||
+                     cls == "op4mortar";
         }
         if (blasts)
             use(CommonSound::Debris1, CommonSound::Debris3);

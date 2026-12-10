@@ -1343,6 +1343,14 @@ namespace hlrt
                     static_cast<std::uint16_t>((static_cast<std::uint32_t>(Global::drawClock()) + own) * 910u));
                 fxSinCos(pitch, sp, cpp);
             }
+#if HLDS_WITH(OPFOR)
+            if (shot.kind == kShotMortar)
+            {
+                // A mortar's shell is built nose up: its up along its flight.
+                sp = cp;
+                cpp = forward[2];
+            }
+#endif
             // (A unit direction's parts, sines and cosines: 16-bit.)
             const fx turn[9] = {fxMulShort(cy, cpp), -sy, fxMulShort(cy, sp), fxMulShort(sy, cpp), cy, fxMulShort(sy, sp), -sp, 0, cpp};
             drawActor(thing, model, static_cast<unsigned>(m), turn, -3 - m, model.levelCount() - 1);

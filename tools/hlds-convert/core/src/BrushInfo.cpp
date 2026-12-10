@@ -44,7 +44,9 @@ namespace hlds
         {
             // (func_friction: drawn as its render mode says -- a puddle's
             // sheet -- but a volume the player stands in.)
-            if (cls == "func_illusionary" || cls == "func_water" || cls == "func_friction")
+            // (... and Opposing Force's mortar wheels, held to turn the gun.)
+            if (cls == "func_illusionary" || cls == "func_water" || cls == "func_friction" ||
+                cls == "func_op4mortarcontroller")
                 return true;
             if ((cls == "func_door" || cls == "func_door_rotating" || cls == "func_train" ||
                  cls == "func_tracktrain") &&
@@ -68,7 +70,7 @@ namespace hlds
         bool isUsable(const std::string &cls, int spawnflags)
         {
             if (cls == "func_button" || cls == "func_rot_button" || cls == "momentary_rot_button" ||
-                cls == "func_healthcharger" || cls == "func_recharge")
+                cls == "func_healthcharger" || cls == "func_recharge" || cls == "func_op4mortarcontroller")
                 return true;
             return (cls == "func_door" || cls == "func_door_rotating") && (spawnflags & 256);
         }

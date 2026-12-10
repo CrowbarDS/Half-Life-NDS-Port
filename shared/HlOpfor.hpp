@@ -20,6 +20,7 @@
 #include "HlOpforWire.hpp"
 #include "HlOpforDisplacer.hpp"
 #include "HlOpforShock.hpp"
+#include "HlOpforMortar.hpp"
 
 namespace hldata::opfor::spore
 {
@@ -387,6 +388,10 @@ namespace hldata::opfor
                 wire::use(w, player, index);
             else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
                 shock::cannonUse(w, player, index);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::Mortar))
+                mortar::use(w, player, index, useType);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::MortarWheel))
+                mortar::wheelUse(w, index);
             else if (maprules::use(w, player, index, useType, depth))
                 return;
             else if (before.logicUse != nullptr)
@@ -409,6 +414,8 @@ namespace hldata::opfor
                 displacer::tick(w, player, shot, ms);
             else if (shot.kind == kShotVoltigoreBolt)
                 voltigore::boltTick(w, player, shot, ms);
+            else if (shot.kind == kShotMortar)
+                mortar::shellTick(w, player, shot, ms);
             else
                 shot.active = false;
         }
@@ -422,6 +429,10 @@ namespace hldata::opfor
                 shock::cannonTick(w, player, index, ms);
             else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::XenReturn))
                 displacer::xenReturnTick(w, player, index);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::Mortar))
+                mortar::tick(w, player, index, ms);
+            else if (w.records[index].kind == static_cast<std::uint8_t>(LogicKind::MortarWheel))
+                mortar::wheelTick(w, index, ms);
             else if (before.logicTick != nullptr)
                 before.logicTick(w, player, index, ms);
         }

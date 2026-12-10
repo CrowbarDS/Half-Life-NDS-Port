@@ -742,6 +742,10 @@ namespace hldata
             case LogicKind::Wire:
             case LogicKind::BlowerCannon:
             case LogicKind::XenReturn:
+#if HLDS_WITH(OPFOR)
+            case LogicKind::Mortar:
+            case LogicKind::MortarWheel:
+#endif
                 // (Blue Shift's, Opposing Force's: their families',
                 // HlShift.hpp, HlOpfor.hpp, in their own programs only.)
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)

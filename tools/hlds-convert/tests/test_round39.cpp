@@ -4595,6 +4595,150 @@ namespace
             pieces += gib.active ? 1 : 0;
         check(pieces == 1, "its gib shooter throws one piece of it");
     }
+
+    /// Opposing Force's mortar: aiming by itself, it turns to the player
+    /// and lobs a shell that comes down on them; stopped, used again it
+    /// fires the way its gun points. of6a2's: its wheels, held, turn its
+    /// gun a step at a time, the other way when let go of and held again.
+    void testOpForMortar(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its mortar was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -1024;
+        room.maxs[0] = 1024;
+        room.mins[1] = -512;
+        room.maxs[1] = 512;
+        room.maxs[2] = 1024;
+        // (Facing +x, it fires the other way: at the player to the west.)
+        room.extraEntities =
+            entity("\"classname\" \"op4mortar\"\n\"targetname\" \"gun\"\n\"angle\" \"0\"\n\"spawnflags\" \"33\"\n"
+                   "\"mortar_velocity\" \"1400\"\n\"mindist\" \"256\"\n\"maxdist\" \"4096\"\n\"h_min\" \"-90\"\n"
+                   "\"h_max\" \"90\"\n\"firedelay\" \"2\"\n\"enemytype\" \"2\"\n\"origin\" \"600 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the mortar's room cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int m = g.recordOfKind(LogicKind::Mortar);
+        int gun = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            gun = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Mortar) ? i : gun;
+        check(m >= 0 && gun >= 0, "the mortar is cooked: its record and its model");
+        if (m < 0 || gun < 0)
+            return;
+        const LogicRecord &r = g.view.logic[m];
+        check(r.extra[0] == 33 && r.extra[1] == 1400 && r.extra[2] == (256u | (4096u << 16)) &&
+                  static_cast<std::int16_t>(r.extra[3] & 0xFFFF) == -16384 &&
+                  static_cast<std::int16_t>(r.extra[3] >> 16) == 16384 && r.waitMs == 2000,
+              "... with its flags, speed, reach, turn and time between shots");
+        check(g.logic.sounds[m].move != kNoSound && g.logic.sounds[m].stop != kNoSound &&
+                  g.logic.sounds[m].locked != kNoSound,
+              "... and its sounds: fired, a shell coming down, its gun turned");
+        check(!(g.view.actors[gun].flags & kActorSolid), "... in nobody's way");
+        bool shellModel = false;
+        for (std::uint32_t i = 0; i < g.view.modelRefCount; ++i)
+            shellModel = shellModel || std::strcmp(g.view.modelRefs[i].name, "mortarshell") == 0;
+        check(shellModel, "... and its shell's model is kept");
+        auto shells = [&]()
+        {
+            const Projectile *found = nullptr;
+            for (const Projectile &shot : g.actors.shots)
+                found = shot.active && shot.kind == kShotMortar ? &shot : found;
+            return found;
+        };
+        auto heard = [&](std::uint16_t sound) { return sound < g.timesHeard.size() ? g.timesHeard[sound] : 0; };
+        g.player.origin[0] = fxFromInt(-200);
+        g.player.origin[1] = fxFromInt(0);
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        int firedAt = -1;
+        bool west = false;
+        for (int t = 0; t < 30 * 8 && g.player.health == 100; ++t)
+        {
+            g.frame();
+            const Projectile *shell = shells();
+            if (shell != nullptr && firedAt < 0)
+            {
+                firedAt = t;
+                west = shell->velocity[0] < 0 && shell->velocity[2] > 0;
+            }
+        }
+        const ActorState &a = g.actors.states[gun];
+        std::printf("test_round39: the mortar fired at frame %d, its gun %d up, %d round; the player at %d\n", firedAt,
+                    a.aimPitch * 360 / 65536, a.aimYaw * 360 / 65536, g.player.health);
+        check(firedAt > 0 && west && heard(g.logic.sounds[m].move) >= 1,
+              "aiming by itself, it fires a shell up and the way of the player, heard");
+        check(heard(g.logic.sounds[m].stop) >= 1 && g.player.health < 100 && g.times(CommonSound::Explode) >= 1,
+              "... which whistles as it comes down, and goes off on them");
+        // Stopped, it fires when used: the way its gun points, at its own speed.
+        g.player.health = 100;
+        use(g, m, kUseOff);
+        for (int t = 0; t < 30 * 3; ++t)
+            g.frame();
+        check(shells() == nullptr, "stopped, it fires no more by itself");
+        const int thumps = heard(g.logic.sounds[m].move);
+        use(g, m);
+        const Projectile *shell = shells();
+        check(shell != nullptr && (shell->sprite & opfor::mortar::kShellPlayers),
+              "... used, it fires a player's shell");
+        g.drain();
+        check(heard(g.logic.sounds[m].move) == thumps + 1, "... heard as it fires");
+        if (shell != nullptr)
+        {
+            const fx speed = fxLength(shell->velocity);
+            check(speed > fxFromInt(1390) && speed < fxFromInt(1410), "... at its own speed");
+        }
+
+        // of6a2's: two wheels, held.
+        auto real = map(gearbox.c_str(), "of6a2");
+        if (!real->ok)
+            return;
+        Game &o = *real;
+        const int mortar = o.recordOfKind(LogicKind::Mortar);
+        const int up = o.recordOfKind(LogicKind::MortarWheel, 0), round = o.recordOfKind(LogicKind::MortarWheel, 1);
+        int model = -1;
+        for (int i = 0; i < o.actors.count; ++i)
+            model = o.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Mortar) ? i : model;
+        check(mortar >= 0 && up >= 0 && round >= 0 && model >= 0 && o.view.logic[up].target == o.view.logic[mortar].name &&
+                  o.view.logic[round].target == o.view.logic[mortar].name,
+              "of6a2: its mortar and the two wheels that turn it are cooked");
+        if (mortar < 0 || up < 0 || round < 0 || model < 0)
+            return;
+        const int pitchWheel = o.view.logic[up].extra[0] == 0 ? up : round;
+        const int turnWheel = pitchWheel == up ? round : up;
+        check(o.view.logic[pitchWheel].extra[0] == 0 && o.view.logic[turnWheel].extra[0] == 1,
+              "... one up and down, one round");
+        // (Far from the player, so that it does not aim by itself.)
+        o.player.origin[0] = o.view.logic[mortar].move[0] + fxFromInt(8000);
+        use(o, mortar, kUseOff);
+        for (int t = 0; t < 30; ++t)
+            o.frame();
+        auto hold = [&](int wheel, int frames)
+        {
+            for (int t = 0; t < frames; ++t)
+            {
+                use(o, wheel, kUseSet);
+                o.frame();
+            }
+        };
+        ActorState &gunOf = o.actors.states[model];
+        hold(pitchWheel, 30);
+        const std::int32_t raised = gunOf.aimPitch;
+        check(raised > 40 * 65536 / 360 && raised <= 90 * 65536 / 360 &&
+                  o.timesHeard[o.logic.sounds[mortar].locked] >= 2,
+              "of6a2: its first wheel, held a second, tips the gun up, heard");
+        for (int t = 0; t < 30; ++t)
+            o.frame();
+        hold(pitchWheel, 15);
+        check(gunOf.aimPitch < raised, "... let go of and held again, it tips it back down");
+        hold(turnWheel, 30);
+        check(gunOf.aimYaw != 0 && gunOf.aimPitch < raised, "... its other turns it round");
+    }
 } // namespace
 
 int main()
@@ -4647,6 +4791,7 @@ int main()
         testOpForPenguin(valve);
         testOpForDrillSergeant(valve);
         testOpForRecruits(valve);
+        testOpForMortar(valve);
     }
     else
         std::printf("test_round39: HLDS_VALVE_DIR not set, the game's maps were not read\n");

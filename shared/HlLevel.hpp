@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 120;
+    inline constexpr std::uint16_t kLevelVersion = 121;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -196,8 +196,10 @@ namespace hldata
     /// items (ItemKind::CtfRegeneration on) and three entity classes
     /// (EntityClass::CtfSpawn on), likewise. 120: a team's
     /// game_player_equip says its team (LogicKind::PlayerEquip's extra[1]),
-    /// which a build before gives no one.)
-    inline constexpr std::uint16_t kLevelMinReader = 120;
+    /// which a build before gives no one. 121: Opposing Force's mortar --
+    /// a kind (ActorKind::Mortar) and two logic kinds (LogicKind::Mortar,
+    /// MortarWheel), which a build before refuses.)
+    inline constexpr std::uint16_t kLevelMinReader = 121;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1020,8 +1022,27 @@ namespace hldata
         /// with a master only to who it allows. extra[1]: the team it is
         /// for (1, 2: its master a game_team_master; 0: any).
         PlayerEquip,
+        /// Opposing Force's mortar (op4mortar), at `move`: its model is the
+        /// actor of its name (ActorKind::Mortar). Used by a player while it
+        /// does not aim by itself, it fires a shell; used otherwise, it aims
+        /// by itself or stops. extra[0]: its map's flags (kMortar*);
+        /// extra[1]: how fast its shells go, units a second; extra[2]: the
+        /// nearest and farthest it aims at by itself, units, low and high 16;
+        /// extra[3]: how far it turns from where it faces, each way, in
+        /// 65536ths of a turn (signed), low and high 16. `waitMs`: between
+        /// two shots of its own. Its sounds: `move` fired, `stop` a shell
+        /// coming down, `locked` the gun turned. The opfor family's
+        /// (HlOpforMortar.hpp).
+        Mortar,
+        /// ... and the wheels that turn its gun (func_op4mortarcontroller),
+        /// used while USE is held: `target` the mortar, extra[0] which
+        /// way (0 up and down, 1 round).
+        MortarWheel,
         Count
     };
+    /// LogicKind::Mortar's extra[0]: aims by itself from the start; aims
+    /// only at whom it sees; a player may fire it (the map's flags).
+    inline constexpr std::uint32_t kMortarActive = 1, kMortarSight = 16, kMortarControlled = 32;
     // A wire's extra[1] (LogicKind::Wire): how many segments it has (2..62),
     // and how often its end sparks, any segment sparks, and lightning runs
     // along it (each tenth of a second, a chance of one in that; 0 never).
@@ -1469,6 +1490,11 @@ namespace hldata
         /// ... and the stand it is at home on (item_ctfbase): a team's, as
         /// the flag's; holds still.
         CtfBase,
+        /// Opposing Force's mortar (op4mortar): its model alone, which no
+        /// one walks into or hurts. Its gun's pitch is `aimPitch`, its turn
+        /// from where it faces `aimYaw`; what it does is its logic record's
+        /// of the same name (LogicKind::Mortar).
+        Mortar,
         Count
     };
     /// A Capture the Flag team, as the maps number them: 1 Black Mesa, 2
@@ -1624,6 +1650,7 @@ namespace hldata
         case ActorKind::Recruit:
         case ActorKind::CtfFlag: // (Capture the Flag's: Opposing Force's maps alone have them)
         case ActorKind::CtfBase:
+        case ActorKind::Mortar:
             return kFamilyOpfor;
         case ActorKind::PitWorm:
             return kFamilyOpforBoss;
