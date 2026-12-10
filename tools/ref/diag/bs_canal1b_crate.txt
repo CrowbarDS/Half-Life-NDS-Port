@@ -1,0 +1,10 @@
+# Blue Shift's ba_canal1b: the crate by the pit (func_pushable *21, 48 wide,
+# on the walkway at -833 719 -192), pushed north-east past the big crate,
+# where the walkway ends over the pit. Does it go over?
+# game bshift
+# map ba_canal1b
+# start -905 655 -156 40
+# unarmed
+60 0 0 40 0
+360 400 0 40 0
+120 0 0 40 0

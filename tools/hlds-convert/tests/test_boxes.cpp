@@ -68,9 +68,8 @@ namespace
                         const fx inset = fxFromInt(depth);
                         const fx mid[2] = {(hull.mins[0] + hull.maxs[0]) / 2, (hull.mins[1] + hull.maxs[1]) / 2};
                         // (Not its bottom, nor a stair's height above it:
-                        // it stands on the floor, a floor is seldom quite
-                        // flat, and a pushed box climbs a step as the
-                        // player does.)
+                        // it stands on the floor, and a floor is seldom
+                        // quite flat.)
                         const fx p[3] = {ix == 0 ? hull.mins[0] + inset : (ix == 1 ? mid[0] : hull.maxs[0] - inset),
                                          iy == 0 ? hull.mins[1] + inset : (iy == 1 ? mid[1] : hull.maxs[1] - inset),
                                          iz == 0 ? hull.mins[2] + fxFromInt(20) : hull.maxs[2] - inset};
@@ -1083,6 +1082,58 @@ namespace
               "... once its last corner is past the edge, as the engine has it");
     }
 
+    /// ba_canal1b's crate by the pit (48 across, on the walkway): pushed
+    /// north and east, into the corner of the big crate and the raised
+    /// floor, it stays on the walkway, as in the game. A box never climbs a
+    /// step (the game moves it as it flies, SV_FlyMove); this one used to
+    /// go up the raised floor's 4 units, along it and over the edge.
+    void testCanal1bCrate(const std::string &bshift)
+    {
+        std::unique_ptr<Game> game = load(bshift.c_str(), "ba_canal1b");
+        if (game == nullptr)
+            return;
+        Game &g = *game;
+        int box = -1;
+        for (const int b : boxesOf(g))
+        {
+            const MoverHull &h = g.movers[g.view.logic[b].brush];
+            if (fxToInt((h.mins[0] + h.maxs[0]) / 2) == -808 && fxToInt((h.mins[1] + h.maxs[1]) / 2) == 744)
+                box = b;
+        }
+        check(box >= 0, "ba_canal1b has its crate by the pit");
+        if (box < 0)
+            return;
+        const MoverHull &hull = g.movers[g.view.logic[box].brush];
+        g.player.origin[2] += fxFromInt(6000); // (out of it: this is the box's)
+        FrameClock clock;
+        for (int n = 0; n < 60; ++n)
+        {
+            logicTick(g.logic, g.player, clock.ms(1));
+            g.drain();
+        }
+        const fx restZ = hull.mins[2];
+        fx lowest = restZ, highest = restZ;
+        // North-east, then north, then east: at its top speed, steadily.
+        const int ways[3][2] = {{138, 116}, {0, 180}, {180, 0}};
+        for (const auto &way : ways)
+        {
+            for (int n = 0; n < 120; ++n)
+            {
+                g.logic.states[box].travel[0] = fxFromInt(way[0]);
+                g.logic.states[box].travel[1] = fxFromInt(way[1]);
+                logicTick(g.logic, g.player, clock.ms(1));
+                g.drain();
+                lowest = std::min(lowest, hull.mins[2]);
+                highest = std::max(highest, hull.mins[2]);
+            }
+        }
+        std::printf("test_boxes: ba_canal1b's crate pushed into its corner: its middle at %d %d, %.2f to %.2f off its rest\n",
+                    fxToInt((hull.mins[0] + hull.maxs[0]) / 2), fxToInt((hull.mins[1] + hull.maxs[1]) / 2),
+                    (lowest - restZ) / 4096.0, (highest - restZ) / 4096.0);
+        check(lowest > restZ - kFxOne / 8 && highest < restZ + kFxOne / 8,
+              "ba_canal1b's crate stays on the walkway, neither up the raised floor nor over the edge");
+    }
+
     /// A box's hulls are not in a save (only where in their tables they
     /// begin): laid back, it is met as a box again -- from a save made
     /// before boxes were boxes, too, whose crate is its brush.
@@ -1343,6 +1394,7 @@ int main()
     {
         std::fclose(f);
         testCanal2Crates(bshift);
+        testCanal1bCrate(bshift);
     }
     else
         std::printf("test_boxes: no Blue Shift beside Half-Life, ba_canal2 was not tried\n");

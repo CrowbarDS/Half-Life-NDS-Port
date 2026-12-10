@@ -3661,28 +3661,11 @@ namespace hldata
                     v[0] = v[1] = v[2] = 0;
                     break;
                 }
-                // Stopped by something upright while on the ground: it may
-                // be no more than a step (the lip a lift stops short by), and
-                // a pushed box climbs a step as the player does -- up a
-                // stair's height, along, and down again.
-                if (tr.fraction < kFractionOne && resting && tr.normal[2] < kFloorNormalZ)
-                {
-                    const fx up[3] = {at[0], at[1], at[2] + kStepSize};
-                    const Trace lifted = trace(at, up);
-                    const fx along[3] = {to[0], to[1], lifted.endPos[2]};
-                    const Trace over = lifted.startSolid ? lifted : trace(lifted.endPos, along);
-                    const fx down[3] = {over.endPos[0], over.endPos[1], over.endPos[2] - kStepSize};
-                    const Trace landed = trace(over.endPos, down);
-                    const fx gain[3] = {over.endPos[0] - tr.endPos[0], over.endPos[1] - tr.endPos[1], 0};
-                    if (!lifted.startSolid && !over.startSolid && !landed.startSolid &&
-                        landed.fraction < kFractionOne && landed.normal[2] >= kFloorNormalZ &&
-                        !fxLengthAtMost(gain, kDistEpsilon))
-                    {
-                        for (int a = 0; a < 3; ++a)
-                            at[a] = landed.endPos[a];
-                        break;
-                    }
-                }
+                // (Stopped by something upright, it stays stopped: the
+                // engine moves a box as it flies (SV_FlyMove), with no step
+                // up, so it never climbs even a lip of a few units --
+                // ba_canal1b's crate, pushed into the raised floor by the
+                // pit, stays below it.)
                 for (int a = 0; a < 3; ++a)
                     at[a] = tr.endPos[a];
                 if (tr.fraction >= kFractionOne)
