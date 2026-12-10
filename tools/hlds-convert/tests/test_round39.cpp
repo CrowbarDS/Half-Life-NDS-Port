@@ -223,6 +223,66 @@ namespace
         return turns * 360 / 65536;
     }
 
+    /// A func_train on path_tracks, as on path_corners: the game finds its
+    /// corners by name, whatever they are. of1a4b's carriage door closes
+    /// along three, and the last one's message sends the player on to of1a5;
+    /// c2a2e's floating lift waits at each end of its track (a node's first
+    /// flag, read by a train as a corner's) to be used again.
+    void testTrainOnTrack()
+    {
+        BoxRoom room;
+        room.mins[0] = -512, room.maxs[0] = 512;
+        room.mins[1] = -512, room.maxs[1] = 512;
+        room.brushes.push_back(volume("func_train", 284, -216, 16, 316, -184, 48,
+                                      "\"targetname\" \"door\"\n\"target\" \"close1\"\n\"speed\" \"100\"\n"
+                                      "\"spawnflags\" \"8\"\n"));
+        room.brushes.push_back(volume("func_train", -316, -216, 16, -284, -184, 48,
+                                      "\"targetname\" \"lift\"\n\"target\" \"low\"\n\"speed\" \"100\"\n"
+                                      "\"spawnflags\" \"8\"\n"));
+        room.extraEntities =
+            entity("\"classname\" \"path_track\"\n\"targetname\" \"close1\"\n\"target\" \"close2\"\n"
+                   "\"origin\" \"300 -200 32\"\n") +
+            entity("\"classname\" \"path_track\"\n\"targetname\" \"close2\"\n\"target\" \"close3\"\n"
+                   "\"origin\" \"300 0 32\"\n") +
+            entity("\"classname\" \"path_track\"\n\"targetname\" \"close3\"\n\"message\" \"traingo\"\n"
+                   "\"origin\" \"300 100 32\"\n") +
+            entity("\"classname\" \"trigger_changelevel\"\n\"targetname\" \"traingo\"\n\"map\" \"next\"\n"
+                   "\"spawnflags\" \"2\"\n") +
+            entity("\"classname\" \"path_track\"\n\"targetname\" \"low\"\n\"target\" \"high\"\n"
+                   "\"spawnflags\" \"1\"\n\"origin\" \"-300 -200 32\"\n") +
+            entity("\"classname\" \"path_track\"\n\"targetname\" \"high\"\n\"target\" \"low\"\n"
+                   "\"spawnflags\" \"1\"\n\"origin\" \"-300 200 32\"\n");
+        auto game = cook(room);
+        check(game->ok, "the room of the trains on tracks cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int door = named(g, "door", LogicKind::Train);
+        const int lift = named(g, "lift", LogicKind::Train);
+        const int change = named(g, "traingo", LogicKind::ChangeLevel);
+        check(door >= 0 && lift >= 0 && change >= 0 && g.view.logic[door].firstAux != kNoCorner &&
+                  g.view.logic[lift].firstAux != kNoCorner,
+              "a func_train starting on a path_track has its first corner");
+        if (door < 0 || lift < 0 || change < 0)
+            return;
+        standAt(g, 0, 0);
+        ticks(g, 30);
+        check(g.logic.pendingChange < 0, "... and waits, named, to be used");
+        use(g, door);
+        ticks(g, 30 * 5);
+        check(g.logic.pendingChange == change, "used, it rides to its last node, whose message changes the level");
+
+        const auto at = [&](int train) { return static_cast<std::uint16_t>(g.logic.states[train].bits); };
+        const std::uint16_t low = g.view.logic[lift].firstAux;
+        use(g, lift);
+        ticks(g, 30 * 6);
+        check(!g.logic.states[lift].running && at(lift) != low,
+              "a train waits at a track node of the first flag to be used again");
+        use(g, lift);
+        ticks(g, 30 * 6);
+        check(!g.logic.states[lift].running && at(lift) == low, "... and, used, goes back to the other end and waits");
+    }
+
     void testCameraOnUnseenTrain()
     {
         // ba_canal1's opening: the camera looks at a train that is neither
@@ -4162,6 +4222,40 @@ namespace
     /// skin, and taken through the map's opening -- each of his scripted
     /// lines said, which sends him on to his next mark: he gets as far as
     /// the bunks at the end, where the recruits are named.
+    /// of1a4b's evacuation: its carriage door (traindr, a func_train on
+    /// path_tracks) shuts as the player boards, and its last node's message
+    /// (traingo) sends the player on to of1a5 four seconds later.
+    void testOpForEvacuationTrain(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/of1a4b.bsp"))
+        {
+            std::printf("test_round39: no of1a4b beside the game, its evacuation train was not tried\n");
+            return;
+        }
+        auto game = map(gearbox.c_str(), "of1a4b");
+        check(game->ok, "of1a4b cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int door = named(g, "traindr", LogicKind::Train);
+        const int change = named(g, "of1a4bto5", LogicKind::ChangeLevel);
+        check(door >= 0 && change >= 0 && g.view.logic[door].firstAux != kNoCorner,
+              "of1a4b's carriage door is a train with its first node, and its way out a level change");
+        if (door < 0 || change < 0)
+            return;
+        for (int t = 0; t < 30 * 2; ++t)
+            logicTick(g.logic, g.player, 33);
+        check(g.logic.pendingChange < 0, "... which waits for the player to board");
+        use(g, door);
+        int frame = 0;
+        for (; frame < 30 * 30 && g.logic.pendingChange < 0; ++frame)
+            logicTick(g.logic, g.player, 33);
+        std::printf("test_round39: of1a4b's evacuation train leaves for of1a5 %d s after its door is shut\n",
+                    frame / 30);
+        check(g.logic.pendingChange == change, "... then its door shuts and the map changes to of1a5");
+    }
+
     void testOpForDrillSergeant(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -4746,6 +4840,7 @@ int main()
     testCounterAndChange();
     testLostAndEnd();
     testCamera();
+    testTrainOnTrack();
     testCameraOnUnseenTrain();
     testGunAndButtonTargets();
     testBloodAndSprite();
@@ -4791,6 +4886,7 @@ int main()
         testOpForPenguin(valve);
         testOpForDrillSergeant(valve);
         testOpForRecruits(valve);
+        testOpForEvacuationTrain(valve);
         testOpForMortar(valve);
     }
     else

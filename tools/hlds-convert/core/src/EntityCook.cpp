@@ -2657,7 +2657,11 @@ namespace hlds
                 node.fireTarget = nameId(entity.value("message"));
                 node.netName = nameId(entity.value("netname"));
                 const int flags = static_cast<int>(numberKey(entity, "spawnflags"));
-                node.flags = static_cast<std::uint16_t>((flags & 1 ? kCornerDisabled : 0) |
+                // (Its first flag is also what a func_train riding it reads,
+                // as a path_corner's: wait there to be used again -- c2a2e's
+                // floating lift, at either end. A track train reads it as
+                // the track ending there, and never the other.)
+                node.flags = static_cast<std::uint16_t>((flags & 1 ? kCornerDisabled | kCornerWaitForUse : 0) |
                                                         (flags & 2 ? kCornerFireOnce : 0) |
                                                         (flags & 4 ? kCornerAltReverse : 0) |
                                                         (flags & 8 ? kCornerDisableTrain : 0));
@@ -2685,6 +2689,24 @@ namespace hlds
         {
             const auto found = trackOfName.find(std::string(name));
             return found != trackOfName.end() ? found->second : kNoCorner;
+        };
+        // The corner a train or a target on a path starts at: a path_corner
+        // or a path_track, whichever of that name comes first in the map, as
+        // the game finds it by name alone (t0a0b's ride tracks; of1a4b's
+        // carriage door, whose last stop sends the player on to of1a5).
+        auto firstCorner = [&](std::string_view name) -> std::uint16_t
+        {
+            for (const Entity &node : entities)
+            {
+                if (name.empty() || node.value("targetname") != name)
+                    continue;
+                const std::string key(name);
+                if (node.className() == "path_corner" && cornerOfName.count(key) != 0)
+                    return cornerOfName[key];
+                if (node.className() == "path_track" && trackOfName.count(key) != 0)
+                    return trackOfName[key];
+            }
+            return kNoCorner;
         };
 
         struct ManagerOutput
@@ -3107,8 +3129,7 @@ namespace hlds
                 for (int a = 0; a < 3; ++a)
                     record.move[a] =
                         fxFromDouble((double(model->mins[a]) + model->maxs[a]) / 2 + origin[a]);
-                const auto first = cornerOfName.find(std::string(entity.value("target")));
-                trainCorner = first != cornerOfName.end() ? first->second : kNoCorner;
+                trainCorner = firstCorner(entity.value("target"));
                 // Known by the same name in the next map (a lift that goes
                 // from one map into the next): it crosses the level change.
                 record.extra[3] = hashOf(entity.value("globalname"));
@@ -3142,23 +3163,7 @@ namespace hlds
                 for (int a = 0; a < 3; ++a)
                     record.move[a] =
                         fxFromDouble((double(model->mins[a]) + model->maxs[a]) / 2 + origin[a]);
-                // (A path_corner or a path_track -- t0a0b's ride tracks --
-                // whichever of that name comes first in the map, as the
-                // game finds it by name alone.)
-                const std::string first(entity.value("target"));
-                trainCorner = kNoCorner;
-                for (const Entity &node : entities)
-                {
-                    if (node.value("targetname") != first)
-                        continue;
-                    if (node.className() == "path_corner" && cornerOfName.count(first) != 0)
-                        trainCorner = cornerOfName[first];
-                    else if (node.className() == "path_track" && trackOfName.count(first) != 0)
-                        trainCorner = trackOfName[first];
-                    else
-                        continue;
-                    break;
-                }
+                trainCorner = firstCorner(entity.value("target"));
                 record.extra[0] = static_cast<std::uint32_t>(std::max(1.0, numberKey(entity, "health", 1)));
                 record.netName = nameId(entity.value("message"));
                 if (spawnflags & 1)
