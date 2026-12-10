@@ -157,10 +157,11 @@ if os.environ.get('HLDS_PROFILE'):
     HW_MATH_WRAPS += ['__aeabi_idiv', '__aeabi_uidiv', '__aeabi_idivmod', '__aeabi_uidivmod']
 # memcpy copies in bursts of eight words, memset stores four or eight,
 # memmove copies as memcpy, from the end when it must, memcmp compares a
-# word or four a turn, strlen tests a word a turn (source/HwCopy.s); the
-# first three leave what is not word-aligned to the library's. (The child,
-# short of room, keeps the library's memcmp and strlen: child/build.py.)
-HW_COPY_WRAPS = ['memcpy', 'memset', 'memmove', 'memcmp', 'strlen']
+# word or four a turn, strlen tests a word a turn, strcmp goes a word a
+# turn after its first bytes (source/HwCopy.s); the first three leave what
+# is not word-aligned to the library's. (The child, short of room, keeps
+# the library's memcmp, strlen and strcmp: child/build.py.)
+HW_COPY_WRAPS = ['memcpy', 'memset', 'memmove', 'memcmp', 'strlen', 'strcmp']
 # picolibc's printf and scanf at their integer level (the program's and the
 # child's): see the program's link below.
 INTEGER_STDIO = ['-Wl,--undefined=__i_vfprintf', '-Wl,--undefined=__i_vfscanf',

@@ -1,4 +1,4 @@
-@ The game's memcpy, memset, memmove, memcmp and strlen.
+@ The game's memcpy, memset, memmove, memcmp, strlen and strcmp.
 @
 @ The library's memcpy goes through a stub to __aeabi_memcpy, which sorts out the
 @ alignment, pushes seven registers and copies 32 bytes a turn, then the
@@ -296,3 +296,73 @@ __wrap_strlen:
     addne   r0, r0, #1
     bx      lr
     .size   __wrap_strlen, . - __wrap_strlen
+
+@ The library's strcmp is a small one in Thumb, a byte of each a turn:
+@ about eight instructions a byte. --wrap on strcmp sends every call here
+@ (the program's and its families'; not the Download Play child's, which
+@ has no room left for it, and drops this section).
+@
+@ The game's compares mostly look a name up in a list, and stop in the
+@ first bytes. So a byte of each a turn first, until the first string is
+@ on a word: one to four bytes, the way out of it in the first cache line.
+@ Then, if the second is on a word too, a word of each a turn, the end
+@ tested at once: (x - 0x01010101) & ~x & 0x80808080 is not 0 if a byte
+@ of x is 0. It reads to the word either string ends in, never past it.
+@ Any other pair goes on a byte at a time.
+@
+@ tools/hwtest/memcopy on a DS and a DSi: a byte a turn in ARM took about
+@ 70% of the library's time on strings that differ early; a word a turn
+@ took a third of it or less on equal ones from 90 bytes, and four times
+@ a byte's on those that differ at once. With the code cold, the library's
+@ took half the byte loop's time where they differ at once: the byte loop
+@ returns from the last word of its line, and likely has the next line
+@ fetched before it leaves, so this one returns mid-line. It takes no
+@ stack.
+
+    .section .text.hwcopy_scmp, "ax", %progbits
+    .balign 32
+
+@ int strcmp(const char *a, const char *b)
+    .global __wrap_strcmp
+    .type   __wrap_strcmp, %function
+__wrap_strcmp:
+1:  ldrb    r2, [r0], #1
+    ldrb    r3, [r1], #1
+    cmp     r2, #1
+    cmpcs   r2, r3
+    subne   r0, r2, r3
+    bxne    lr                      @ (mid-line: see above)
+    tst     r0, #3
+    bne     1b
+    tst     r1, #3
+    bne     4f
+    mov     r12, #1
+    orr     r12, r12, r12, lsl #8
+    orr     r12, r12, r12, lsl #16
+2:  ldr     r2, [r0], #4
+    ldr     r3, [r1], #4
+    cmp     r2, r3
+    bne     3f
+    sub     r3, r2, r12             @ (r3 is r2: free)
+    bic     r3, r3, r2
+    tst     r3, r12, lsl #7
+    beq     2b
+    mov     r0, #0
+    bx      lr
+3:  and     r0, r2, #255            @ (the words differ: from their lowest byte)
+    and     r12, r3, #255
+    cmp     r0, #1
+    cmpcs   r0, r12
+    subne   r0, r0, r12
+    bxne    lr
+    lsr     r2, r2, #8
+    lsr     r3, r3, #8
+    b       3b
+4:  ldrb    r2, [r0], #1
+    ldrb    r3, [r1], #1
+    cmp     r2, #1
+    cmpcs   r2, r3
+    beq     4b
+    sub     r0, r2, r3
+    bx      lr
+    .size   __wrap_strcmp, . - __wrap_strcmp
