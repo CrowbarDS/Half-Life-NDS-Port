@@ -123,7 +123,6 @@ namespace hlrt
         constexpr std::uint16_t kOrange = RGB15(31, 20, 2);
         constexpr std::uint16_t kRed = RGB15(31, 3, 2);
         constexpr std::uint16_t kDim = RGB15(14, 9, 1);
-#ifndef HLDS_CHILD
         // Another game's display (HlGame.hpp) -- Blue Shift's blue,
         // Opposing Force's green: its classic colour (0), dim half (1), 640
         // layout's (2).
@@ -132,7 +131,6 @@ namespace hlrt
             const hldata::GameInfo &game = hldata::activeGameInfo();
             return which == 0 ? game.hud : (which == 1 ? game.hudDim : game.hud640);
         }
-#endif
 
         // ------------------------------------------------- the display in 2D
 
@@ -304,7 +302,6 @@ namespace hlrt
             for (int level = 1; level <= 7; ++level)
                 to[level - 1] = shade(colour, level, strength);
         }
-#ifndef HLDS_CHILD
         /// The sheet's ramps in another game's colours: over
         /// Half-Life's, once they are made. `wide`: the 640 layout's.
         [[gnu::noinline]] void otherHudRamps(bool wide)
@@ -312,7 +309,6 @@ namespace hlrt
             ramp(kBankHud, 1, otherHudColour(wide ? 2 : 0));
             ramp(kBankDim, 1, otherHudColour(1));
         }
-#endif
 
         /// A picture of the atlas onto the sheet at (x, y), brightness as its
         /// colour (+ `base`: 7 for the red of the display's own palette).
@@ -600,10 +596,8 @@ namespace hlrt
         /// ... the 640 display's, as each frame asks it: the game's.
         std::uint16_t hudYellowish()
         {
-#ifndef HLDS_CHILD
             if (hldata::activeGame != hldata::kGameHalfLife)
                 return otherHudColour(2);
-#endif
             return kYellowish;
         }
         constexpr std::uint16_t kPainRed = RGB15(31, 0, 0);
@@ -1058,10 +1052,8 @@ namespace hlrt
             shownHealth = shownArmor = shownWeapon = shownClip = shownSpare = shownLamp = -1;
             shownExtra = -2;
             shownTrain = -1;
-#ifndef HLDS_CHILD
             if (hldata::activeGame != hldata::kGameHalfLife)
                 otherHudRamps(false);
-#endif
             sheetMade = true;
         }
 
@@ -1265,10 +1257,8 @@ namespace hlrt
             shownCtf = -2;
             shownPowerup = -1;
 #endif
-#ifndef HLDS_CHILD
             if (hldata::activeGame != hldata::kGameHalfLife)
                 otherHudRamps(true);
-#endif
             sheetMade = true;
         }
 

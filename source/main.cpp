@@ -140,7 +140,11 @@ namespace
                           static_cast<unsigned long>(length / 1024), rate);
         hlrt::bottomScreen.showProgress(title, step, note, percent, 100, false, true);
     }
+#if HLDS_WITH(OPFOR)
+    void guestProgress(int percent) { guestPage("HALF-LIFE: OPPOSING FORCE", "Receiving the game", percent); }
+#else
     void guestProgress(int percent) { guestPage("HALF-LIFE DS", "Receiving the game", percent); }
+#endif
     void guestBaseProgress(int percent) { guestPage("JOINING THE MATCH", "Receiving the map's models and sounds", percent); }
     std::string guestMapName;
     /// What the host is told of this console's memory (KB): how far up it

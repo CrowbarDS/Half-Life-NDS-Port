@@ -2,6 +2,11 @@
 # and SEND THE GAME (source/ui/Menu.cpp): only its program asks for them.
 @home front
 
+# What the other consoles' DS Download Play shows of Opposing Force, and
+# how to find it there (host.txt's SendTitle and SendHowTo are Half-Life's).
+SendTitle = HALF-LIFE: OPPOSING FORCE
+SendHowTo = On the other DSi and 3DS consoles, open DS Download Play and choose HALF-LIFE: OPPOSING FORCE. (A console needs a Download Play that does not check signatures.)
+
 # The mode, on a map made for it.
 Mode = capture the flag
 DeadMode = The map is made for Capture the Flag: nothing else is played on it.

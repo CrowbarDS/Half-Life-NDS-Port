@@ -1122,7 +1122,15 @@ namespace hlrt
         padPending_ = false;
         const FontView &big = touchCanvas.font(kFontTitle), &medium = touchCanvas.font(kFontMedium),
                        &small = touchCanvas.font(kFontSmall);
-        drawTextCentred(canvas, big, 128, 22, title, inkFor(big, kUiOrange));
+#if HLDS_WITH(OPFOR)
+        // (Opposing Force's full name is wider than the screen in the big
+        // letters: the medium's, then.)
+        if (textWidth(big, title) > 248)
+            drawTextCentred(canvas, medium, 128, 22 + (big.height() - medium.height()) / 2, title,
+                            inkFor(medium, kUiOrange));
+        else
+#endif
+            drawTextCentred(canvas, big, 128, 22, title, inkFor(big, kUiOrange));
         char cut[64];
         std::snprintf(cut, sizeof(cut), "%.*s", textFit(medium, step, 240), step);
         drawTextCentred(canvas, medium, 128, 70, cut, inkFor(medium, kUiWhite));

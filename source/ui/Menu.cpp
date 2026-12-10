@@ -2698,7 +2698,11 @@ namespace hlrt
                 ui::putText(said, sizeof(said), host::SendFailed);
                 break;
             default:
+#if HLDS_WITH(OPFOR)
+                ui::putText(said, sizeof(said), ctx::SendHowTo);
+#else
                 ui::putText(said, sizeof(said), host::SendHowTo);
+#endif
                 break;
             }
             drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, kUiGrey), kWidth);
@@ -3809,7 +3813,11 @@ namespace hlrt
         }
         else
         {
+#if HLDS_WITH(OPFOR)
+            std::snprintf(title, sizeof(title), "%s", uiText(ctx::SendTitle));
+#else
             std::snprintf(title, sizeof(title), "%s", uiText(host::SendTitle));
+#endif
             std::snprintf(description, sizeof(description), "%s",
                           uiText(settings.hostMode == kModeTeamplay ? host::SendTeamplay : host::SendDeathmatch));
 #if HLDS_WITH(OPFOR)

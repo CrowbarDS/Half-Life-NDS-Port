@@ -55,7 +55,7 @@ CHILDREN = {
     'hl': {'defines': [], 'rom': 'hl-child.nds', 'title': 'HALF-LIFE DS', 'icon': 'Logo.bmp',
            'families': ('boss', 'military')},
     'gearbox': {'defines': ['HLDS_GAME=2', 'HL_OPFOR_LINKED'], 'rom': 'of-child.nds',
-                'title': 'OPPOSING FORCE DS', 'icon': 'LogoOpFor.bmp', 'families': ()},
+                'title': 'HALF-LIFE: OPPOSING FORCE', 'icon': 'LogoOpFor.bmp', 'families': ()},
 }
 if GAME not in CHILDREN:
     raise SystemExit('child/build.py: no Download Play child for %r (%s)' % (GAME, ', '.join(CHILDREN)))
