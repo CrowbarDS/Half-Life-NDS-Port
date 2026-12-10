@@ -1931,7 +1931,7 @@ has the heap for the rest:
 |---|---|---|---|
 | `boss` | gargantua, baby crab, ichthyosaur, tentacle, big momma, nihilanth | 70 KB | 13 of 125 |
 | `military` | soldiers, assassins, osprey, apache | 60 KB | 37 of 125 |
-| `net` | the match's rules | 36 KB | multiplayer |
+| `net` | the match's rules | 36 KB | multiplayer (Half-Life's and Opposing Force's) |
 | `shift` | Blue Shift's own | 5 KB | every Blue Shift map |
 | `opfor` | Opposing Force's own (DSi only) | none on a DS | every Opposing Force map |
 | `opforboss` | Opposing Force's great beasts (DSi only) | none on a DS | the maps with one |
@@ -2010,6 +2010,22 @@ without `HL_NET_APART`), which took 92 KB off its image (1,517 KB to 1,425;
   family, 10 a match map's bank); `c` counts a demo's streams that came wrong
   and were asked for again; `q` is how long the host has been quiet. The page
   is drawn again once a second while it waits, so `q` counts on.
+
+**Opposing Force's child** is a program of its own, built from
+`roms/gearbox/child/` (links to `child/`'s files, as `roms/gearbox/` is to
+the tree's: `child/build.py` takes the game from its folder) as
+`of-child.nds`, which Opposing Force's ROM sends as Half-Life's sends
+`hl-child.nds`. It is a DSi's, as its ROM is:
+- it stops at once in DS mode ("Opposing Force needs a DSi or a 3DS"), so
+  it is held only to Download Play's own limit, its image below 0x022C0000
+  (`tools/child_size.py --dsi`), not to `kGuestImageBytes`;
+- its family is linked in (`HL_OPFOR_LINKED`: every match has its weapons)
+  and the great beasts' is left out, as no match map has one; there are
+  no demos, so it is sent no family;
+- whether a map fits a guest is judged for a DSi.
+
+`./make.sh` builds each net game's child after its parent, and the parent
+again with it; CI ships it beside the ROM.
 
 ### Overlays
 
@@ -2320,9 +2336,9 @@ and the host suites). There is no choosing on the console and no CHANGE
 GAME; QUIT goes back to the launcher. Opposing Force's ROM started on a DS
 stops at once and says it needs a DSi or a 3DS. The settings' `lastGame`,
 from when one ROM held every game, is still read and written back, so the
-file stays the same. An
-expansion has no matches between consoles, no demos and no achievements
-(Half-Life: Legacy's are Half-Life's), and its display and menus are in its
+file stays the same. Blue
+Shift has no matches between consoles; neither expansion has demos or
+achievements (Half-Life: Legacy's are Half-Life's), and its display and menus are in its
 own colour: Blue Shift's blue, Opposing Force's green.
 
 **One ROM a game** (being made, December 2026). `build.py` builds
@@ -2345,7 +2361,7 @@ longer has the expansions' families.
 Code of one game's only is compiled into that game's program alone:
 `#if HLDS_WITH(OPFOR)` (`shared/HlGameBuild.hpp`; also `HALFLIFE`, `SHIFT`,
 `NET`, `ACHIEVEMENTS`). The converter and the host suites are built with
-every game. The Download Play child counts as Half-Life's, so what it left
+every game. Half-Life's Download Play child counts as Half-Life's, so what it left
 out before -- Opposing Force's kinds, weapons, sounds and sides -- is what
 Half-Life's and Blue Shift's programs now leave out too. `HLDS_CHILD` is
 kept for what a console with no card lacks. A save and the settings are the
@@ -2386,9 +2402,9 @@ emission (`ModelDraw::nightShade`), which raises their red and so their
 entry. None of it costs a polygon or a CPU pass over the picture; the DSi's
 DSP has nothing to do in it.
 
-Games between consoles are Half-Life's alone (`HLDS_WITH(NET)`). Blue
-Shift's and Opposing Force's programs have no matches, no Download Play and
-no online play: no `net` or `online` library, no `match` or `dlplay`
+Games between consoles are Half-Life's and Opposing Force's
+(`HLDS_WITH(NET)`, below). Blue Shift's program has no matches, no Download
+Play and no online play: no `net` or `online` library, no `match` or `dlplay`
 overlay, and none of the radio library. Their `NetGame` is
 `net/NetGameOff.hpp`: the same calls, each question answered false when the
 program is compiled, so whatever asks -- the game, the display, the menus --
@@ -2400,6 +2416,71 @@ menu's pages of matches, the lobby, PROFILE and ONLINE are not built:
 `Menu::onPage` is false for a page its program has not (`Menu::built`),
 as for ACHIEVEMENTS without `HLDS_WITH(ACHIEVEMENTS)`. Blue Shift's DS has
 about 145 KB more for a map than when it carried them.
+
+**Opposing Force's matches** are Half-Life's, with the game's own maps,
+people and weapons, and a mode of their own: Capture the Flag.
+- **Each game apart.** A game's radio beacon carries an id of its own
+  (`NetLink.hpp`'s `kGameId`), so a console hears only its own game's
+  hosts. Online, every game's rooms come in one list from the relay; a
+  room's card says its game (`NetRoom::game`, beside whether guests are
+  let in), and another game's is not shown. A host sends files from its
+  game's own folder, and only Half-Life's ROM offers the demos.
+- **The maps.** The installer keeps the deathmatch maps (`op4_*`) and the
+  Capture the Flag ones (`op4ctf_*`) as Opposing Force's multiplayer part,
+  sent through the air groups under `data/gearbox/air/`; op4cp_park, whose
+  points are held rather than flags taken, is left out. A player is seen
+  as one of Opposing Force's own characters (`HlCharacters.hpp`, from the
+  game's `models/player/`).
+- **The weapons.** Each of the game's guns is heard on the other consoles
+  as itself; spores, the displacer's ball and the penguin's burst are seen
+  and heard by all. The penguin is a weapon of its own (`weapon_penguin`,
+  a snark's ways). A map's `game_player_equip` is what each life starts
+  with (`LogicKind::PlayerEquip`, for one team or for all); without one,
+  the crowbar and the pistol. The displacer's second trigger takes its
+  player to one of the spawn spots, not to Xen, and its ball sends whom it
+  hits to one, rather than killing them.
+- **Capture the Flag** (`kNetModeCtf`): a match on an op4ctf_ map is
+  that, whatever was chosen. Two teams, Black Mesa (1) and Opposing Force
+  (2), each come in at their own `info_ctfspawn` spots with their own
+  equipment; a player whose character is not their team's is seen as one
+  of the team's.
+  - The flags (`ActorKind::CtfFlag`, on a `CtfBase` stand) are the host's
+    to decide, as a pickup is (`netCtfHost`): an enemy who touches one,
+    at home or lying, takes it; its own team, touching it where it lies,
+    sends it home; its carrier, at their own stand while their own flag is
+    home, captures it. It falls where its carrier dies or leaves, and goes
+    home after the map's time. Each change is a `Flag` event to all.
+  - The team with more captures wins; the frag limit counts captures, no
+    higher than the map's own (`item_ctfdetect`: its return time, power-up
+    time and limit).
+  - The power-ups -- regeneration, portable HEV, long jump, backpack,
+    accelerator -- are carried one at a time, until death: the first two
+    give health or armour back, a point every 250 ms up to 150; the
+    backpack fills the ammunition every five seconds; the accelerator's
+    hits take half as much again. A dead carrier's comes back after the
+    map's time at one of its `info_ctfspawn_powerup` places, chosen by
+    the host.
+  - The display, in its bottom row between armour and ammunition: each
+    team's badge, where its flag is and its captures; the power-up held
+    over the health. Its pictures are cooked from the game's own
+    (`ui/ctf.128x32.htx`, from the pieces its `hud.txt` names).
+- **The mortar** (`op4mortar`, `shared/HlOpforMortar.hpp`: in of6a2 and
+  op4ctf_mortar). It is a record of the map's logic (`LogicKind::Mortar`:
+  its settings, whether it is on) and the model of the same name
+  (`ActorKind::Mortar`, its gun's two angles the model's controls). Its
+  wheels (`func_op4mortarcontroller`, `LogicKind::MortarWheel`: one for
+  the height, one for the side) turn the gun while USE is held, three
+  degrees each 60 ms at most, the other way once let go for half a
+  second; using the mortar fires it, as its map's button does. Set to aim
+  by itself, it turns three degrees a tenth of a second toward the player
+  while they are in its range, and fires as hard as it takes to reach
+  them. Its shell falls as a grenade does, whistles once on its way down,
+  and bursts at twice a rocket's damage, with a shake as it fires.
+  In a match no mortar aims by itself: whoever turns a wheel sends where
+  the gun points (an `Aim` event, ten a second at most), and a mortar
+  used fires on every console, but only the shell of the console whose
+  player used it hurts; the others' are only seen and heard. A console
+  that joins late sees the gun as the map set it until someone turns it.
 
 **Blue Shift's own entities** are a family of the game's (`shift`,
 `shared/HlShift.hpp`), loaded with every Blue Shift map (5 KB of a DS's
