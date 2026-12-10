@@ -82,6 +82,10 @@ namespace hlds
                 "monster_assassin_repel", "monster_massassin_dead", "weapon_pipewrench", "weapon_knife",
                 "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher",
                 "weapon_grapple", "ammo_spore", "ammo_556", "weapon_m249", "weapon_sniperrifle", "ammo_762", "weapon_penguin",
+                // Capture the Flag's (Cooker.cpp's entities and actorOf).
+                "info_ctfspawn", "info_ctfspawn_powerup", "info_ctfdetect", "item_ctfflag", "item_ctfbase",
+                "item_ctfregeneration", "item_ctfportablehev", "item_ctflongjump", "item_ctfbackpack",
+                "item_ctfaccelerator",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "monster_alien_voltigore", "monster_alien_babyvoltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
                 "info_target", "path_corner", "info_landmark", "path_track",
@@ -262,6 +266,11 @@ namespace hlds
             {"weapon_sniperrifle", ItemKind::Sniper, "models/w_m40a1.mdl"},
             {"ammo_762", ItemKind::Ammo762, "models/w_m40a1clip.mdl"},
             {"weapon_penguin", ItemKind::Penguin, "models/w_penguinnest.mdl"},
+            {"item_ctfregeneration", ItemKind::CtfRegeneration, "models/w_health.mdl"},
+            {"item_ctfportablehev", ItemKind::CtfPortableHev, "models/w_porthev.mdl"},
+            {"item_ctflongjump", ItemKind::CtfLongJump, "models/w_jumppack.mdl"},
+            {"item_ctfbackpack", ItemKind::CtfBackpack, "models/w_backpack.mdl"},
+            {"item_ctfaccelerator", ItemKind::CtfAccelerator, "models/w_accelerator.mdl"},
             {"ammo_eagleclip", ItemKind::EagleClip, "models/w_9mmclip.mdl"},
             {"weaponbox", ItemKind::Weaponbox, "models/w_weaponbox.mdl"},
             {"item_antidote", ItemKind::Antidote, "models/w_antidote.mdl"},
@@ -866,6 +875,28 @@ namespace hlds
                 const char *clip = dead.poses[std::clamp(pose, 0, dead.count - 1)];
                 info = {true, ActorKind::Pose, dead.model, {clip}, clip};
                 info.solid = false;
+            }
+            else if (cls == "item_ctfflag" || cls == "item_ctfbase")
+            {
+                // Capture the Flag's flag, and the stand it is at home on:
+                // the map's models (flag.mdl; civ_stand.mdl, mil_stand.mdl).
+                // In nobody's way: the match takes a flag by where it is.
+                info.is = true;
+                info.file = lowered(entity.value("model"));
+                if (info.file.empty())
+                    info.file = cls == "item_ctfflag" ? "models/flag.mdl" : "models/civ_stand.mdl";
+                info.solid = false;
+                if (cls == "item_ctfflag")
+                {
+                    info.kind = ActorKind::CtfFlag;
+                    info.clips = {kCtfFlagClips[0], kCtfFlagClips[1], kCtfFlagClips[2]};
+                    info.startClip = kCtfFlagClips[0];
+                }
+                else
+                {
+                    info.kind = ActorKind::CtfBase;
+                    info.firstSequence = true;
+                }
             }
             else if (cls == "item_generic" && !entity.value("model").empty())
             {
@@ -5052,6 +5083,13 @@ namespace hlds
                 actor.item = static_cast<std::uint32_t>(((tilt % 256) + 256) % 256);
                 actor.origin[2] += fxFromInt(16);
                 actor.body = 1;
+            }
+            if (info.kind == ActorKind::CtfFlag || info.kind == ActorKind::CtfBase)
+            {
+                // Whose (its goal_no: 1 Black Mesa, 2 Opposing Force), and
+                // its skin, which the map chooses.
+                const long team = std::lround(numberKey(entity, "goal_no"));
+                actor.item |= static_cast<std::uint32_t>(team == 1 || team == 2 ? team : 0);
             }
             if (info.kind == ActorKind::PitWorm)
             {

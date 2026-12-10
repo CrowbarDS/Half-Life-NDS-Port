@@ -169,6 +169,29 @@ namespace hlds
                     record.classId = static_cast<std::uint16_t>(EntityClass::DisplacerXenTarget);
                 else if (cls == "info_displacer_earth_target")
                     record.classId = static_cast<std::uint16_t>(EntityClass::DisplacerEarthTarget);
+                else if (cls == "info_ctfspawn" || cls == "info_ctfspawn_powerup")
+                {
+                    // (A team's, or either's: 1 Black Mesa, 2 Opposing Force.)
+                    record.classId = static_cast<std::uint16_t>(
+                        cls == "info_ctfspawn" ? EntityClass::CtfSpawn : EntityClass::CtfPowerupSpawn);
+                    const long team = std::lround(readNumber(std::string(entity.value("team_no", "0"))));
+                    record.flags = static_cast<std::uint16_t>(team == 1 || team == 2 ? team : 0);
+                }
+                else if (cls == "info_ctfdetect")
+                {
+                    // The map's rules, the game's own where it says none: a
+                    // dropped flag home after 30 s, a power-up back after 30.
+                    record.classId = static_cast<std::uint16_t>(EntityClass::CtfDetect);
+                    auto seconds = [&](const char *key)
+                    {
+                        const std::string text(entity.value(key, ""));
+                        const long s = text.empty() ? 30 : std::lround(readNumber(text));
+                        return static_cast<std::uint32_t>(std::clamp(s, 1L, 600L));
+                    };
+                    record.reserved[0] = seconds("flagreturntime") | seconds("poweruprespawntime") << 16;
+                    const long most = std::lround(readNumber(std::string(entity.value("map_score_max", "0"))));
+                    record.flags = static_cast<std::uint16_t>(std::clamp(most, 0L, 255L));
+                }
                 else
                     continue; // everything else arrives with the milestone that runs it
 

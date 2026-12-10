@@ -1908,6 +1908,61 @@ namespace
               "its other fire, in a match: to a place players come in at");
     }
 
+    /// Opposing Force's Capture the Flag maps, as cooked: op4ctf_hairball's
+    /// flags and their stands, each team's (as the map numbers them), its
+    /// places to come in at and to put power-ups at, its five power-ups,
+    /// and its own rules.
+    void testCtfCook(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/op4ctf_hairball.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, op4ctf_hairball not cooked\n");
+            return;
+        }
+        auto c = console(gearbox.c_str(), "op4ctf_hairball", NetMatch::Role::Host, 0, "Ctf");
+        if (c == nullptr)
+            return;
+        const LevelView &v = c->g().view;
+        int flags[3] = {}, bases[3] = {}, powerups = 0;
+        for (std::uint32_t i = 0; i < v.actorCount; ++i)
+        {
+            const ActorRecord &actor = v.actors[i];
+            const std::uint32_t team = actor.item & kCtfTeamMask;
+            if (actor.kind == static_cast<std::uint8_t>(ActorKind::CtfFlag) && team <= 2)
+                ++flags[team];
+            if (actor.kind == static_cast<std::uint8_t>(ActorKind::CtfBase) && team <= 2)
+                ++bases[team];
+            const std::uint32_t item = actor.item & 0xFF;
+            if (actor.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                item >= static_cast<std::uint32_t>(ItemKind::CtfRegeneration) &&
+                item <= static_cast<std::uint32_t>(ItemKind::CtfAccelerator))
+                powerups |= 1 << (item - static_cast<std::uint32_t>(ItemKind::CtfRegeneration));
+        }
+        int spawns[3] = {}, powerupSpawns = 0, detect = 0;
+        std::uint32_t rules = 0, most = 0;
+        for (std::uint32_t e = 0; e < v.entityCount; ++e)
+        {
+            const EntityRecord &entity = v.entities[e];
+            if (entity.classId == static_cast<std::uint16_t>(EntityClass::CtfSpawn) && entity.flags <= 2)
+                ++spawns[entity.flags];
+            powerupSpawns += entity.classId == static_cast<std::uint16_t>(EntityClass::CtfPowerupSpawn);
+            if (entity.classId == static_cast<std::uint16_t>(EntityClass::CtfDetect))
+            {
+                ++detect;
+                rules = entity.reserved[0];
+                most = entity.flags;
+            }
+        }
+        check(flags[1] == 1 && flags[2] == 1 && flags[0] == 0 && bases[1] == 1 && bases[2] == 1 && bases[0] == 0,
+              "op4ctf_hairball: a flag and a stand of each team's");
+        check(spawns[1] + spawns[2] + spawns[0] == 12 && spawns[1] > 0 && spawns[2] > 0 && powerupSpawns == 5,
+              "... its twelve places to come in at, each team's, and five for power-ups");
+        check(powerups == 0x1F, "... its five power-ups, one of each");
+        check(detect == 1 && rules == (30u | 30u << 16) && most == 10,
+              "... and its rules: a flag home after 30 s, a power-up back after 30, ten captures win");
+    }
+
     void testIdle()
     {
         NetIdleWatch w;
@@ -1971,6 +2026,7 @@ int main()
         testTeamMatch(dir);
         testHalfRate(dir);
         testOpForMatch(dir);
+        testCtfCook(dir);
     }
     if (g_failures == 0)
         std::printf("test_net: ok\n");

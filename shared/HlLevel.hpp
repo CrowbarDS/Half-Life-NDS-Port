@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 118;
+    inline constexpr std::uint16_t kLevelVersion = 119;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -191,8 +191,11 @@ namespace hldata
     /// on), which a build before takes for the map's first own. 117: an
     /// item more (the penguin: ItemKind::Penguin), which a build before
     /// refuses. 118: a logic kind more (what a match starts each life
-    /// with: LogicKind::PlayerEquip), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 118;
+    /// with: LogicKind::PlayerEquip), likewise. 119: Opposing Force's
+    /// Capture the Flag -- two kinds (ActorKind::CtfFlag, CtfBase), five
+    /// items (ItemKind::CtfRegeneration on) and three entity classes
+    /// (EntityClass::CtfSpawn on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 119;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1455,8 +1458,22 @@ namespace hldata
         /// ways, in a voice of their own (kVoiceRecruit). recruit.mdl has
         /// no clip to die by: one killed stands as he is.
         Recruit,
+        /// Capture the Flag's flag (item_ctfflag): a team's, taken by the
+        /// other's players to their own. ActorRecord::item: the team
+        /// (kCtfTeamMask), and its skin (kActorSkinShift). Its clips: at
+        /// home, carried, lying where it was dropped (kCtfFlagClips).
+        CtfFlag,
+        /// ... and the stand it is at home on (item_ctfbase): a team's, as
+        /// the flag's; holds still.
+        CtfBase,
         Count
     };
+    /// A Capture the Flag team, as the maps number them: 1 Black Mesa, 2
+    /// Opposing Force (0: either, of a place to come in at).
+    inline constexpr std::uint32_t kCtfTeamMask = 0xFF;
+    inline constexpr std::uint8_t kCtfBlackMesa = 1, kCtfOpposingForce = 2;
+    /// The flag's clips, at home, carried and lying (flag.mdl's).
+    inline constexpr const char *kCtfFlagClips[3] = {"flag_positioned", "carried", "not_carried"};
 
     // Opposing Force's kinds, each a bit from the first of them: a test of
     // the core's ("one of the people", "a soldier") is then one mask for all
@@ -1972,6 +1989,13 @@ namespace hldata
         Sniper,     ///< weapon_sniperrifle (kWeaponSniper): five 7.62 rounds in it
         Ammo762,    ///< ammo_762: five of the sniper rifle's rounds (kOf762)
         Penguin,    ///< weapon_penguin (kWeaponPenguin): three penguins (kOfPenguins)
+        // Capture the Flag's power-ups: one carried at a time, kept until
+        // death.
+        CtfRegeneration, ///< item_ctfregeneration: health back over time, past 100
+        CtfPortableHev,  ///< item_ctfportablehev: armour back over time, past 100
+        CtfLongJump,     ///< item_ctflongjump: the long jump
+        CtfBackpack,     ///< item_ctfbackpack: ammunition, and twice as much in each gun
+        CtfAccelerator,  ///< item_ctfaccelerator: more damage from every shot
         Count
     };
     /// The first of those: an actor of one of these is cooked after every
@@ -2308,6 +2332,18 @@ namespace hldata
         /// `flags`, the actor. Nothing else of the record is used. (From
         /// level version 116; a build before reads past it.)
         GlobalName,
+        /// Capture the Flag's places a player comes in at (info_ctfspawn):
+        /// `flags` the team's whose they are (kCtfBlackMesa,
+        /// kCtfOpposingForce; 0: either's), facing as they do.
+        CtfSpawn,
+        /// ... the places its power-ups are put at, as each comes back
+        /// (info_ctfspawn_powerup): `flags` the same.
+        CtfPowerupSpawn,
+        /// ... and the map's own rules (info_ctfdetect): `flags` the
+        /// captures that win (0: the match's own limit); `reserved[0]` how
+        /// long a dropped flag lies before it goes home, and, from bit 16,
+        /// how long a power-up lies before it is put back, in seconds.
+        CtfDetect,
     };
     inline constexpr std::uint16_t kGlobalOfActor = 1;
 
