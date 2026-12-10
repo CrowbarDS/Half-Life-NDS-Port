@@ -1,6 +1,6 @@
-@ The game's memcpy.
+@ The game's memcpy and memset.
 @
-@ The library's goes through a stub to __aeabi_memcpy, which sorts out the
+@ The library's memcpy goes through a stub to __aeabi_memcpy, which sorts out the
 @ alignment, pushes seven registers and copies 32 bytes a turn, then the
 @ rest a word at a time. The link asks for --wrap on memcpy (build.py), so
 @ every call comes here first; __real_memcpy is still the library's.
@@ -27,7 +27,7 @@
     .arm
 
     .section .text.hwcopy, "ax", %progbits
-    .align  2
+    .balign 32                      @ (a cold call fetches as few lines as it can)
 
 @ void *memcpy(void *to, const void *from, size_t n)
     .global __wrap_memcpy
@@ -58,3 +58,64 @@ __wrap_memcpy:
     strbmi  r3, [r0]
     pop     {r0, r4-r8, pc}
     .size   __wrap_memcpy, . - __wrap_memcpy
+
+@ The library's memset goes through a stub to __aeabi_memset, which aligns
+@ the destination a byte at a time, spreads the byte over a word, pushes six
+@ registers and stores eight words a turn. --wrap on memset sends every call
+@ here; a destination not word-aligned goes on to the library's.
+@
+@ Here the byte is spread over r1, r3, r12 and lr, which the call frees or
+@ saves anyway, and stored four words at a time: nothing pushed beyond the
+@ answer and the return, and the path from the entry to the return in a
+@ straight line. From 128 bytes on, four more registers are pushed and it
+@ stores eight words a turn, out of that line. tools/hwtest/memcopy timed
+@ both on the console: four-word stores took 20-30 ticks less than the
+@ library up to 90 bytes, cache cold, and about a quarter more than eight
+@ at 4096 bytes; eight-word ones were ahead from 256 bytes on, cache warm.
+@ (Each stored apart, a branch from one to the other cost a cold call the
+@ fetch of another line, most of the gain: hence one routine.) It takes 8
+@ bytes of the stack, 24 from 128 bytes on; the library's path 32.
+
+    .balign 32
+
+@ void *memset(void *to, int c, size_t n)
+    .global __wrap_memset
+    .type   __wrap_memset, %function
+__wrap_memset:
+    tst     r0, #3
+    bne     __real_memset
+    push    {r0, lr}
+    and     r1, r1, #255
+    orr     r1, r1, r1, lsl #8
+    orr     r1, r1, r1, lsl #16
+    mov     r3, r1
+    mov     r12, r1
+    mov     lr, r1
+    cmp     r2, #128
+    bge     3f
+    subs    r2, r2, #16
+    blt     2f
+1:  stm     r0!, {r1, r3, r12, lr}
+    subs    r2, r2, #16
+    bge     1b
+2:  lsls    r2, r2, #29             @ C: 8 left, N: 4 (the low bits are the length's still)
+    stmcs   r0!, {r1, r3}
+    strmi   r1, [r0], #4
+    lsls    r2, r2, #2              @ C: 2, N: 1
+    strhcs  r1, [r0], #2
+    strbmi  r1, [r0]
+    pop     {r0, pc}
+3:  push    {r4-r7}
+    mov     r4, r1
+    mov     r5, r1
+    mov     r6, r1
+    mov     r7, r1
+    sub     r2, r2, #32
+4:  stm     r0!, {r1, r3-r7, r12, lr}
+    subs    r2, r2, #32
+    bge     4b
+    pop     {r4-r7}
+    tst     r2, #16
+    stmne   r0!, {r1, r3, r12, lr}
+    b       2b
+    .size   __wrap_memset, . - __wrap_memset

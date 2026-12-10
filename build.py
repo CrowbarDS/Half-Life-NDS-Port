@@ -155,9 +155,9 @@ HW_MATH_WRAPS = ['__aeabi_ldivmod', '__aeabi_uldivmod']
 # are called from (HwMath.s, the "div32sites:" line), and leaves them to it.
 if os.environ.get('HLDS_PROFILE'):
     HW_MATH_WRAPS += ['__aeabi_idiv', '__aeabi_uidiv', '__aeabi_idivmod', '__aeabi_uidivmod']
-# memcpy copies in bursts of eight words (source/HwCopy.s), and leaves an
-# unaligned pair to the library's.
-HW_COPY_WRAPS = ['memcpy']
+# memcpy copies in bursts of eight words, memset stores four or eight
+# (source/HwCopy.s); each leaves what is not word-aligned to the library's.
+HW_COPY_WRAPS = ['memcpy', 'memset']
 # picolibc's printf and scanf at their integer level (the program's and the
 # child's): see the program's link below.
 INTEGER_STDIO = ['-Wl,--undefined=__i_vfprintf', '-Wl,--undefined=__i_vfscanf',
