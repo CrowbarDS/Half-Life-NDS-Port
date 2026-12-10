@@ -1171,3 +1171,64 @@ made not 0 by a mask, then tests a word at once. The pages now have it as
 `game`, in place of `byte`. (Nothing the game does each frame calls
 strlen: strings, saves, menus, settings files, models loaded. The Download
 Play child keeps the library's: it has no room for it.)
+
+Then strcmp. The library's is picolibc's small one in Thumb, a byte of each
+a turn: about eight instructions a byte. Most of the game's compares stop
+early (a command, a drive, a name looked up in a list), so page nine times
+equal strings (the whole length read) and page ten strings of 32 bytes that
+differ first at byte 0, 1, 3, 7 or 31:
+
+- `lib`: the library's `strcmp`.
+- `byte`: a byte of each a turn, in ARM (five instructions a byte).
+- `tst`: a word of each a turn, its end found by testing each byte.
+- `magic`: the same, its end found by testing the word at once.
+
+The word ones take two strings that start alike in their words: from the
+word each starts in, the bytes before the start made 0xFF in both (equal,
+not 0), to the word either ends in, never past it; any other pair goes a
+byte at a time. "bad" counts wrong answers against a compare by the book
+over every pair of lengths 0..40 at every alignment of both, equal, one
+ending first, and one byte different at every place and both ways.
+
+On a DS and a DSi, 2026-12-10 (bad 0 on both), ticks per call:
+
+| strcmp, equal | | DS lib | byte | tst | magic | DSi lib | byte | tst | magic |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 92.0 | 67.0 | 37.0 | 37.0 | 46.0 | 33.0 | 18.0 | 18.0 |
+| | 32 | 180.0 | 131.0 | 63.0 | 61.0 | 90.0 | 65.0 | 31.0 | 30.0 |
+| | 90 | 499.6 | 363.0 | 165.0 | 156.0 | 249.0 | 181.0 | 82.0 | 78.0 |
+| | 4096 | 26975 | 20913 | 11008 | 10488 | 15892 | 12812 | 7861 | 7605 |
+| cold code | 16 | 110.6 | 110.0 | 115.0 | 113.0 | 66.4 | 76.0 | 102.0 | 101.0 |
+| | 32 | 198.6 | 174.0 | 141.0 | 137.0 | 109.0 | 108.0 | 115.0 | 113.0 |
+| | 90 | 518.2 | 406.0 | 232.0 | 221.0 | 270.3 | 224.0 | 161.0 | 155.0 |
+| cold all | 16 | 154.0 | 154.0 | 161.0 | 159.0 | 110.0 | 121.0 | 148.0 | 147.0 |
+| | 256 | 1802 | 1451 | 870.0 | 838.0 | 1114 | 946.4 | 679.0 | 663.0 |
+
+| strcmp of 32, differ at | | DS lib | byte | tst | magic | DSi lib | byte | tst | magic |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 0 | 5.0 | 3.0 | 11.0 | 13.0 | 2.0 | 1.0 | 5.0 | 6.0 |
+| | 1 | 10.0 | 7.0 | 17.0 | 18.0 | 5.0 | 3.0 | 8.0 | 9.0 |
+| | 3 | 21.0 | 15.0 | 28.0 | 29.0 | 10.0 | 7.0 | 14.0 | 14.0 |
+| | 7 | 43.0 | 31.0 | 34.0 | 35.0 | 21.0 | 15.0 | 17.0 | 17.0 |
+| | 31 | 175.0 | 127.0 | 73.0 | 71.0 | 87.0 | 63.0 | 36.0 | 35.0 |
+| cold code | 0 | 22.0 | 45.0 | 91.0 | 114.0 | 21.0 | 44.0 | 90.0 | 113.0 |
+| | 3 | 39.0 | 58.0 | 129.0 | 129.0 | 30.0 | 50.0 | 121.0 | 121.0 |
+| | 31 | 193.0 | 170.0 | 174.0 | 170.0 | 107.0 | 106.0 | 143.0 | 141.0 |
+| cold all | 0 | 66.0 | 91.0 | 137.0 | 160.0 | 66.0 | 90.0 | 136.0 | 159.0 |
+| | 7 | 106.0 | 118.0 | 181.0 | 180.0 | 86.0 | 103.0 | 169.0 | 169.0 |
+
+Warm, a byte a turn in ARM takes about 70% of the library's time where the
+strings differ early, and a word a turn a third of it or less on equal
+strings from 90 bytes, but four times a byte's where they differ at once.
+With the code cold the library's is the cheapest where they differ in the
+first bytes: at byte 0, half the byte loop's time, though each is in one
+cache line. The byte loop returns from the last word of its line, the
+library's mid-line: likely the next line is fetched before the return
+leaves. So the game's strcmp (source/HwCopy.s) goes a byte at a time until
+the first string is on a word, its return mid-line, then a word at a time,
+the end tested at once, if the second is on a word too; any other pair on
+a byte at a time. The pages now have it as `game`, in place of `tst`
+(within a few ticks of `magic` throughout): melonDS, bad 0; not yet timed
+on a console. (Nothing the game does each frame calls strcmp: names looked
+up at a level's load or a weapon change, sound paths, menus, wireless. The
+Download Play child keeps the library's: it has no room for it.)

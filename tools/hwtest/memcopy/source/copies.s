@@ -304,3 +304,83 @@ lenMagic:
     tst     r3, r12, lsl #7
     beq     3b
     lenWord
+
+@ The string compares, each strcmp's contract: two strings in r0 and r1;
+@ back in r0 the first differing byte of the first less that of the second
+@ (both unsigned), or 0 where the first ends with the second. The word ones
+@ take two strings that start alike in their words: from the word each
+@ starts in, the bytes before the start made 0xFF in both (equal, not 0),
+@ a word of each a turn, to the word either ends in, never past it. Any
+@ other pair a byte at a time.
+
+@ A byte of each a turn: on to the next while that of the first is not 0
+@ and the same as that of the second.
+.macro scmpBytes
+4:  ldrb    r2, [r0], #1
+    ldrb    r3, [r1], #1
+    cmp     r2, #1
+    cmpcs   r2, r3
+    beq     4b
+    sub     r0, r2, r3
+    bx      lr
+.endm
+
+@ The words in r2 and r3 differ: their first bytes that do, or the first's
+@ end, from the lowest.
+.macro scmpWord
+3:  and     r0, r2, #255
+    and     r12, r3, #255
+    cmp     r0, #1
+    cmpcs   r0, r12
+    subne   r0, r0, r12
+    bxne    lr
+    lsr     r2, r2, #8
+    lsr     r3, r3, #8
+    b       3b
+.endm
+
+@ To the words they start in, the bytes before the start 0xFF in both.
+.macro scmpHead
+    eor     r2, r0, r1
+    tst     r2, #3
+    bne     4f
+    and     r12, r0, #3
+    lsl     r12, r12, #3
+    mvn     r2, #0
+    mvn     r12, r2, lsl r12
+    bic     r0, r0, #3
+    bic     r1, r1, #3
+    ldr     r2, [r0], #4
+    ldr     r3, [r1], #4
+    orr     r2, r2, r12
+    orr     r3, r3, r12
+.endm
+
+@ A byte a turn, in ARM.
+    .balign 32
+    .global scmpByte
+    .type   scmpByte, %function
+scmpByte:
+    scmpBytes
+
+@ A word a turn, its end found at once: (x - 0x01010101) & ~x & 0x80808080.
+    .balign 32
+    .global scmpMagic
+    .type   scmpMagic, %function
+scmpMagic:
+    scmpHead
+    mov     r12, #1
+    orr     r12, r12, r12, lsl #8
+    orr     r12, r12, r12, lsl #16
+1:  cmp     r2, r3
+    bne     3f
+    sub     r3, r2, r12             @ (r3 is r2: free)
+    bic     r3, r3, r2
+    tst     r3, r12, lsl #7
+    movne   r0, #0
+    bxne    lr
+    ldr     r2, [r0], #4
+    ldr     r3, [r1], #4
+    b       1b
+    scmpWord
+    scmpBytes
