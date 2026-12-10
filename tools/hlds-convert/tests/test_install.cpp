@@ -578,9 +578,9 @@ namespace
                   partOfMap(hldata::kGameOpFor, "op4_bootcamp") == Part::Multiplayer &&
                   partOfMap(hldata::kGameHalfLife, "t0a0") == Part::HazardCourse,
               "an expansion's maps are its campaign, op4* its matches");
-        check(expansionMap("of0a0") && expansionMap("op4_bootcamp") && !expansionMap("op4ctf_wonderland") &&
+        check(expansionMap("of0a0") && expansionMap("op4_bootcamp") && expansionMap("op4ctf_wonderland") &&
                   !expansionMap("op4cp_park"),
-              "Opposing Force's deathmatch maps are installed, not yet its other modes'");
+              "Opposing Force's deathmatch and Capture the Flag maps are installed, not op4cp_park");
     }
 
     void testMapChoice()
