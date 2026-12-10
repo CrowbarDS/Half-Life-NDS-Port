@@ -26,6 +26,9 @@
 #include "render/MapCard.hpp"
 #include "render/BankD.hpp"
 #include "render/ProfileView.hpp"
+#if HLDS_WITH(OPFOR)
+#include "net/NetGame.hpp"
+#endif
 
 namespace hlrt
 {
@@ -146,19 +149,33 @@ namespace hlrt
         constexpr std::size_t kTrainBytes = kHudTrainWidth * kHudTrainHeight;
         alignas(4) std::uint8_t atlasRoom[kAtlasBytes] HL_OVL_BSS(map);
         alignas(4) std::uint8_t trainRoom[kTrainBytes] HL_OVL_BSS(map);
+#if HLDS_WITH(OPFOR)
+        // (Capture the Flag's, kHudCtfFile, the same way.)
+        constexpr std::size_t kCtfBytes = kHudCtfWidth * kHudCtfHeight;
+        alignas(4) std::uint8_t ctfRoom[kCtfBytes] HL_OVL_BSS(map);
+#endif
 #if HL_OVL_COUNT > 0
         std::uint8_t *atlas = nullptr;
         std::uint8_t *trainPictures = nullptr;
+#if HLDS_WITH(OPFOR)
+        std::uint8_t *ctfPictures = nullptr;
+#endif
         HL_OVL_GATED void picturesRoom()
         {
             HL_OVL_GATE(Map);
             atlas = atlasRoom;
             trainPictures = trainRoom;
+#if HLDS_WITH(OPFOR)
+            ctfPictures = ctfRoom;
+#endif
         }
 #else
         // (No overlays, the child: always there, read once as it starts.)
         std::uint8_t *const atlas = atlasRoom;
         std::uint8_t *const trainPictures = trainRoom;
+#if HLDS_WITH(OPFOR)
+        std::uint8_t *const ctfPictures = ctfRoom;
+#endif
 #endif
 
         /// Its sprites' sheet: video bank F, 256 by 128 in sixteen colours,
@@ -341,6 +358,73 @@ namespace hlrt
         }
         /// Which of them is on its sprite's cell: -1 none yet.
         int shownTrain = -1;
+#if HLDS_WITH(OPFOR)
+        /// A picture of Capture the Flag's (kHudCtfFile) onto the sheet at
+        /// (x, y), as blit() puts the display's.
+        void blitCtf(int x, int y, UiRect from)
+        {
+            touchRows(y, from.h);
+            for (int dy = 0; dy < from.h; ++dy)
+            {
+                for (int dx = 0; dx < from.w; ++dx)
+                {
+                    const int level = ctfPictures[(from.y + dy) * kHudCtfWidth + from.x + dx] >> 5;
+                    if (level != 0)
+                        sheet.pixel(x + dx, y + dy, level);
+                }
+            }
+        }
+        /// The power-up whose picture is on its sprite's cell: -1 none yet.
+        int shownPowerup = -1;
+        /// Capture the Flag: which picture of team `t`'s flag says how it is.
+        int ctfFlagPicture(const NetMatch &match, int t)
+        {
+            const NetMatch::NetFlag &flag = match.flags[t];
+            return flag.state == kNetFlagCarried   ? (flag.carrier == match.me ? kHudCtfFlagMine : kHudCtfFlagTaken)
+                   : flag.state == kNetFlagDropped ? kHudCtfFlagDropped
+                                                   : kHudCtfFlagHome;
+        }
+        /// ... what its part of the bottom row shows, as one number: -1 none.
+        int ctfShown()
+        {
+            if (!netGame.playing() || !netGame.match().rules.ctf())
+                return -1;
+            const NetMatch &match = netGame.match();
+            int key = 0;
+            for (int t = 1; t <= 2; ++t)
+                key = key << 10 | ctfFlagPicture(match, t) << 8 | (match.captures[t] & 0xFF);
+            return key;
+        }
+        /// ... that part: each team's badge, its flag as it is, its captures,
+        /// between the armour and the ammunition. `row`: the numbers' row
+        /// of the sheet.
+        void ctfRow(int row)
+        {
+            const NetMatch &match = netGame.match();
+            int x = hudDs(kHud640ArmorX) + 3 * kHud640DigitWidth + 1;
+            for (int t = 1; t <= 2; ++t)
+            {
+                const UiRect badge = hudCtfBadge(t), flag = hudCtfFlag(ctfFlagPicture(match, t));
+                blitCtf(x, row + kHud640DigitHeight - badge.h, badge);
+                x += badge.w + 1;
+                blitCtf(x, row + kHud640DigitHeight - flag.h, flag);
+                x += flag.w + 2;
+                int ones = match.captures[t] < 0 ? 0 : (match.captures[t] > 99 ? 99 : match.captures[t]), tens = 0;
+                while (ones >= 10)
+                {
+                    ones -= 10;
+                    ++tens;
+                }
+                if (tens > 0)
+                {
+                    blit(x, row, hud640Digit(tens));
+                    x += kHud640DigitWidth;
+                }
+                blit(x, row, hud640Digit(ones));
+                x += kHud640DigitWidth + 3;
+            }
+        }
+#endif
 
         /// `value` in the display's digits, its last digit ending at `right`.
         /// Returns where it starts.
@@ -745,6 +829,24 @@ namespace hlrt
             }
             std::free(body);
         }
+#if HLDS_WITH(OPFOR)
+        // ... and Capture the Flag's (only Opposing Force's cook has them).
+        if (!ctf_ && global.hasData)
+        {
+            constexpr std::size_t kBody = kCtfBytes + 64;
+            auto *body = static_cast<std::uint8_t *>(std::malloc(kBody));
+            hldata::TextureHeader header;
+            if (TextureCache::readFile(global.commonPath(kHudCtfFile).c_str(), kHudCtfWidth, kHudCtfHeight, 1, header,
+                                       body, kBody) &&
+                header.texelBytes == kCtfBytes)
+            {
+                std::memcpy(ctfPictures, body, kCtfBytes);
+                ctf_ = true;
+                shownPowerup = -1;
+            }
+            std::free(body);
+        }
+#endif
     }
 
     void HudDraw::forgetPictures()
@@ -752,9 +854,15 @@ namespace hlrt
         atlas_ = false;
         train_ = false;
         sheetMade = false;
+#if HLDS_WITH(OPFOR)
+        ctf_ = false;
+#endif
 #if HL_OVL_COUNT > 0
         atlas = nullptr;
         trainPictures = nullptr;
+#if HLDS_WITH(OPFOR)
+        ctfPictures = nullptr;
+#endif
 #endif
     }
 
@@ -1099,13 +1207,18 @@ namespace hlrt
     ///   rows 64..95, x 128..255:   the other four kinds of hurt's pictures
     ///   rows 96..111, x 128..143:  the crosshair; x 160..191: the lamp
     ///   rows 96..127, x 192..223:  how a driven train is going
+    ///   rows 112..127, x 128..143: (Capture the Flag) the power-up carried
     /// The sprites: 0..3 the bottom row, 4 the lamp, 5 the crosshair, 6..13
     /// the kinds of hurt, 14..17 the marks, 18..29 the red of being hurt, 30
-    /// the train.
+    /// the train, 31 the power-up.
     void HudDraw::compose640()
     {
         static int shownHealth = -1, shownArmor = -1, shownWeapon = -1, shownClip = -1, shownSpare = -1,
                    shownExtra = -2, shownLamp = -1;
+#if HLDS_WITH(OPFOR)
+        static int shownCtf = -2;
+        constexpr int kPowerupCell[2] = {128, 112};
+#endif
         constexpr int kMarkCell[4][2] = {{0, 32}, {64, 64}, {64, 32}, {96, 64}};
         constexpr int kLampCell[2] = {160, 96}, kCrosshairCell[2] = {128, 96}, kTrainCell[2] = {192, 96};
         auto hurtCell = [](int kind) { return 128 + (kind & 3) * 32; };
@@ -1148,6 +1261,10 @@ namespace hlrt
             shownHealth = shownArmor = shownWeapon = shownClip = shownSpare = shownLamp = -1;
             shownExtra = -2;
             shownTrain = -1;
+#if HLDS_WITH(OPFOR)
+            shownCtf = -2;
+            shownPowerup = -1;
+#endif
 #ifndef HLDS_CHILD
             if (hldata::activeGame != hldata::kGameHalfLife)
                 otherHudRamps(true);
@@ -1199,8 +1316,14 @@ namespace hlrt
         // The bottom row, drawn again when what it says has changed. (Screen
         // y 160 is the sheet's row 0.)
         const int healthShown = health_ <= 25 ? -1000 - health_ : health_;
+#if HLDS_WITH(OPFOR)
+        const int ctfNow = ctf_ ? ctfShown() : -1;
+        const bool ctfChanged = ctfNow != shownCtf;
+#else
+        constexpr bool ctfChanged = false;
+#endif
         if (healthShown != shownHealth || armor_ != shownArmor || weapon_ != shownWeapon || clip_ != shownClip ||
-            spare_ != shownSpare || extra_ != shownExtra)
+            spare_ != shownSpare || extra_ != shownExtra || ctfChanged)
         {
             shownHealth = healthShown;
             shownArmor = armor_;
@@ -1208,6 +1331,9 @@ namespace hlrt
             shownClip = clip_;
             shownSpare = spare_;
             shownExtra = extra_;
+#if HLDS_WITH(OPFOR)
+            shownCtf = ctfNow;
+#endif
             fillSheet(0, 0, 256, 32, 0);
             constexpr int kTop = 160;
             const int row = hudDs(kHud640NumberY) - kTop;
@@ -1245,9 +1371,27 @@ namespace hlrt
                          hud640Ammo(kHudAmmo640ArGrenade));
                 }
             }
+#if HLDS_WITH(OPFOR)
+            if (ctfNow >= 0)
+                ctfRow(row);
+#endif
         }
         for (int k = 0; k < 4; ++k)
             sprite(k, k * 64, 160, 1, 3, k * 64, 0, kBankHud);
+#if HLDS_WITH(OPFOR)
+        // The power-up carried, over the health.
+        const int carried = ctf_ ? powerupCarried(player.state) : 0;
+        if (carried != 0)
+        {
+            if (carried != shownPowerup)
+            {
+                shownPowerup = carried;
+                fillSheet(kPowerupCell[0], kPowerupCell[1], 16, 16, 0);
+                blitCtf(kPowerupCell[0], kPowerupCell[1], hudCtfPowerup(carried));
+            }
+            sprite(31, hudDs(kHud640CrossX), 161, 0, 1, kPowerupCell[0], kPowerupCell[1], kBankHud); // 16 by 16
+        }
+#endif
 
         // The lamp, at the top right: its outline, as much of it filled as
         // there is in it (emptying from the left), its beam while alight.

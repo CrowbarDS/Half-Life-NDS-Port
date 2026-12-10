@@ -15,6 +15,9 @@
 #include <vector>
 
 #include "HlFont.hpp"
+#include "HlHudLayout.hpp"
+#include "HlLevel.hpp"
+#include "HlPlayerMove.hpp"
 #include "HlLamp.hpp"
 #include "HlLampPatch.hpp"
 #include "HlLampGrid.hpp"
@@ -2531,6 +2534,66 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// Capture the Flag's pictures for the display: from Opposing Force's
+    /// own sheets where its hud.txt has them, each piece drawn, none over
+    /// another; and the widest row of them (two figures each team) between
+    /// the armour and the ammunition.
+    void testCtfPictures(const std::string &dir)
+    {
+        const UiRect pieces[] = {hudCtfFlag(kHudCtfFlagHome),  hudCtfFlag(kHudCtfFlagTaken),
+                                 hudCtfFlag(kHudCtfFlagDropped), hudCtfFlag(kHudCtfFlagMine),
+                                 hudCtfBadge(kCtfBlackMesa),   hudCtfBadge(kCtfOpposingForce),
+                                 hudCtfPowerup(kPowerupRegeneration), hudCtfPowerup(kPowerupPortableHev),
+                                 hudCtfPowerup(kPowerupLongJump), hudCtfPowerup(kPowerupBackpack),
+                                 hudCtfPowerup(kPowerupAccelerator)};
+        bool apart = true;
+        for (const UiRect &a : pieces)
+        {
+            apart = apart && a.x + a.w <= kHudCtfWidth && a.y + a.h <= kHudCtfHeight;
+            for (const UiRect &b : pieces)
+                apart = apart && (&a == &b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+        }
+        check(apart, "Capture the Flag's pictures: each in the texture, none over another");
+        const int team = hudCtfBadge(1).w + 1 + hudCtfFlag(0).w + 2 + 2 * kHud640DigitWidth;
+        const int from = hudDs(kHud640ArmorX) + 3 * kHud640DigitWidth + 1;
+        check(from + 2 * team + 3 <= hudDs(kHud640ClipX), "... their widest row between the armour and the ammunition");
+        const std::string gearbox = dir + "/../gearbox";
+        std::vector<std::uint8_t> text;
+        std::string why;
+        if (!readFile(gearbox + "/sprites/hud.txt", text, why))
+        {
+            std::printf("test_ui: no gearbox beside the game, Capture the Flag's pictures were not made\n");
+            return;
+        }
+        std::map<std::string, SprFile> sheets;
+        const auto sheetOf = [&](const std::string &name) -> const SprFile *
+        {
+            std::string error;
+            SprFile &sheet = sheets[name];
+            return sheet.load(gearbox + "/sprites/" + name + ".spr", error) ? &sheet : nullptr;
+        };
+        RgbaImage cooked;
+        const bool made = hudCtfPictures(parseHudScript(std::string(text.begin(), text.end())), sheetOf, cooked);
+        bool drawn = made && cooked.width == kHudCtfWidth && cooked.height == kHudCtfHeight;
+        for (const UiRect &r : pieces)
+        {
+            int ink = 0;
+            for (int y = r.y; drawn && y < r.y + r.h; ++y)
+            {
+                for (int x = r.x; x < r.x + r.w; ++x)
+                    ink += cooked.at(x, y)[3] > 64;
+            }
+            drawn = drawn && ink * 5 > r.w * r.h;
+        }
+        check(drawn, "... made from Opposing Force's own, each piece drawn");
+        const std::vector<HudPiece> none;
+        RgbaImage nothing;
+        check(!hudCtfPictures(none, sheetOf, nothing), "... and none made from a hud.txt without them");
+    }
+} // namespace
+
 int main()
 {
     testSettle();
@@ -2558,6 +2621,7 @@ int main()
     {
         testGame(dir);
         testWeaponScripts(dir);
+        testCtfPictures(dir);
     }
     else
         std::printf("test_ui: HLDS_VALVE_DIR not set, the game's own were not read\n");

@@ -187,6 +187,9 @@ namespace hlrt
         bool spritesLive_ = false;
         bool atlas640_ = false; ///< ... and they are the 640 set's (kHud640File)
         bool train_ = false; ///< the pictures of a driven train's speed are read (kHudTrainFile)
+#if HLDS_WITH(OPFOR)
+        bool ctf_ = false; ///< ... and Capture the Flag's (kHudCtfFile)
+#endif
         void *decalMaterial_ = nullptr;
         void *decalPalette_ = nullptr;
 #if HLDS_WITH(OPFOR)

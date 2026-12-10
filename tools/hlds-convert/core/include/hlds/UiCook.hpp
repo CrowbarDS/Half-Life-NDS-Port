@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "HlUi.hpp"
+#include "hlds/HudScript.hpp"
 #include "hlds/SpriteCook.hpp"
 #include "hlds/TextureImage.hpp"
 #include "hlds/WadFile.hpp"
@@ -73,6 +74,13 @@ namespace hlds
     /// The pictures of how a train the player drives is going (HlUi.hpp:
     /// kHudTrainFile), from sprites/640_train.spr.
     RgbaImage hudTrainPictures(const SprFile &train);
+
+    /// Capture the Flag's pictures (HlUi.hpp: kHudCtfFile): the 640 pieces
+    /// the game's hud.txt (`pieces`) has for them, each averaged down to its
+    /// place, from the sprites `sheetOf` gives by name (null: not there).
+    /// False, and nothing made, if any is missing.
+    bool hudCtfPictures(const std::vector<HudPiece> &pieces,
+                        const std::function<const SprFile *(const std::string &)> &sheetOf, RgbaImage &out);
 
     /// The sniper rifle's sight (HlUi.hpp: kScopeFile): the top left quarter
     /// of the `side` square at (x, y) of `sheet` -- the "zoom" crosshair's --

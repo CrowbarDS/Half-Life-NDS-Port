@@ -2913,6 +2913,23 @@ namespace hlds
             else
                 result.warnings.push_back("the sniper rifle's sight was not made" +
                                           (why.empty() ? std::string() : ": " + why));
+            // Capture the Flag's pictures for the display: where the game's
+            // hud.txt has them.
+            std::vector<std::uint8_t> hudText;
+            const fs::path hudScript = findGameFile(options_, "sprites/hud.txt");
+            std::map<std::string, SprFile> ctfSheets;
+            const auto sheetOf = [&](const std::string &name) -> const SprFile *
+            {
+                SprFile &sheet = ctfSheets[name];
+                std::string unread;
+                const fs::path at = findGameFile(options_, "sprites/" + name + ".spr");
+                return !at.empty() && sheet.load(at, unread) && !sheet.frames.empty() ? &sheet : nullptr;
+            };
+            RgbaImage ctf;
+            if (hudScript.empty() || !readFile(hudScript, hudText, ignored) ||
+                !hudCtfPictures(parseHudScript(std::string(hudText.begin(), hudText.end())), sheetOf, ctf) ||
+                !texture(ctf, TextureFormat::A3I5, hldata::kA3I5Colours, hldata::kTextureA3I5, hldata::kHudCtfFile))
+                result.warnings.push_back("Capture the Flag's pictures for the display were not made");
         }
         // (The marks shots and blood leave: each map's own sheet, with it.)
         {

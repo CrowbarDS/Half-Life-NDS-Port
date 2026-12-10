@@ -261,6 +261,31 @@ namespace hldata
     {
         return UiRect{static_cast<std::uint8_t>(kHudTrainSide * n), 0, kHudTrainSide, kHudTrainSide};
     }
+#if HLDS_WITH(OPFOR)
+    // Capture the Flag's pictures (the game's sprites/ctf_hud1 and
+    // ctf_hud2, where its hud.txt has their 640 pieces), A3I5 as the
+    // display's, in a texture of their own: a flag as it is -- at home,
+    // taken, dropped, carried by whoever looks (kHudCtfFlag*) -- each team's
+    // badge, and the five power-ups (kPowerup* order).
+    inline constexpr const char *kHudCtfFile = "ui/ctf.128x32.htx";
+    inline constexpr int kHudCtfWidth = 128;
+    inline constexpr int kHudCtfHeight = 32;
+    inline constexpr int kHudCtfFlagHome = 0, kHudCtfFlagTaken = 1, kHudCtfFlagDropped = 2, kHudCtfFlagMine = 3;
+    inline constexpr UiRect hudCtfFlag(int state)
+    {
+        return UiRect{static_cast<std::uint8_t>(12 * state), 0, 11, 13};
+    }
+    /// ... `team` 1 Black Mesa's, 2 Opposing Force's.
+    inline constexpr UiRect hudCtfBadge(int team)
+    {
+        return UiRect{static_cast<std::uint8_t>(48 + 14 * (team - 1)), 0, 13, 13};
+    }
+    /// ... `which` a kPowerup* (1..5).
+    inline constexpr UiRect hudCtfPowerup(int which)
+    {
+        return UiRect{static_cast<std::uint8_t>(16 * (which - 1)), 16, 16, 16};
+    }
+#endif
 
     // ------------------------------------------------------------- marks
     //

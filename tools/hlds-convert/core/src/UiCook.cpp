@@ -5,7 +5,10 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 
+#include "HlLevel.hpp"
+#include "HlPlayerMove.hpp"
 #include "hlds/AtomicWrite.hpp"
 
 namespace hlds
@@ -367,6 +370,51 @@ namespace hlds
             shrinkInto(atlas, frame, 0, 0, frame.width, frame.height, hldata::hudTrain(n));
         }
         return atlas;
+    }
+
+    bool hudCtfPictures(const std::vector<HudPiece> &pieces,
+                        const std::function<const SprFile *(const std::string &)> &sheetOf, RgbaImage &out)
+    {
+        RgbaImage atlas;
+        atlas.width = hldata::kHudCtfWidth;
+        atlas.height = hldata::kHudCtfHeight;
+        atlas.rgba.assign(static_cast<std::size_t>(atlas.width) * atlas.height * 4, 0);
+        struct Wanted
+        {
+            const char *name;
+            hldata::UiRect to;
+        };
+        const Wanted wanted[] = {
+            {"item_ctfflagh", hldata::hudCtfFlag(hldata::kHudCtfFlagHome)},
+            {"item_ctfflagc", hldata::hudCtfFlag(hldata::kHudCtfFlagTaken)},
+            {"item_ctfflagd", hldata::hudCtfFlag(hldata::kHudCtfFlagDropped)},
+            {"item_ctfflagg", hldata::hudCtfFlag(hldata::kHudCtfFlagMine)},
+            {"item_ctfscorebm", hldata::hudCtfBadge(hldata::kCtfBlackMesa)},
+            {"item_ctfscoreof", hldata::hudCtfBadge(hldata::kCtfOpposingForce)},
+            {"item_ctfregen", hldata::hudCtfPowerup(hldata::kPowerupRegeneration)},
+            {"item_ctfphev", hldata::hudCtfPowerup(hldata::kPowerupPortableHev)},
+            {"item_ctfljump", hldata::hudCtfPowerup(hldata::kPowerupLongJump)},
+            {"item_ctfbpack", hldata::hudCtfPowerup(hldata::kPowerupBackpack)},
+            {"item_ctfaccel", hldata::hudCtfPowerup(hldata::kPowerupAccelerator)},
+        };
+        std::map<std::string, RgbaImage> frames;
+        for (const Wanted &each : wanted)
+        {
+            const HudPiece *piece = hudPiece(pieces, each.name, 640);
+            if (piece == nullptr)
+                return false;
+            if (frames.count(piece->sprite) == 0)
+            {
+                const SprFile *sheet = sheetOf(piece->sprite);
+                frames[piece->sprite] = sheet != nullptr ? additiveFrame(*sheet, 0) : RgbaImage();
+            }
+            const RgbaImage &from = frames[piece->sprite];
+            if (from.width < piece->x + piece->w || from.height < piece->y + piece->h)
+                return false;
+            shrinkInto(atlas, from, piece->x, piece->y, piece->w, piece->h, each.to);
+        }
+        out = std::move(atlas);
+        return true;
     }
 
     RgbaImage hudAtlas640(const SprFile &hud7, const SprFile &hud8, const SprFile &hud9, const SprFile &pain,
