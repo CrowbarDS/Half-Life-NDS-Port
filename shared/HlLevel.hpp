@@ -1622,6 +1622,8 @@ namespace hldata
         case ActorKind::BabyVoltigore:
         case ActorKind::DrillSergeant:
         case ActorKind::Recruit:
+        case ActorKind::CtfFlag: // (Capture the Flag's: Opposing Force's maps alone have them)
+        case ActorKind::CtfBase:
             return kFamilyOpfor;
         case ActorKind::PitWorm:
             return kFamilyOpforBoss;
