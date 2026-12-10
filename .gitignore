@@ -111,9 +111,12 @@ source/BuildId.gen.cpp
 source/ui/UiText.gen.hpp
 source/ui/UiText.gen.cpp
 
-# The Download Play child (child/build.py): its ROM and what a test build links in.
+# The Download Play children (child/build.py; Opposing Force's in
+# roms/gearbox/child/): their ROMs and what a test build links in.
 child/out/
 child/generated/
+roms/*/child/out/
+roms/*/child/generated/
 
 # The owner's TwlBg / TWL_FIRM dumps: Nintendo code, never committed
 tools/3ds/dumps/

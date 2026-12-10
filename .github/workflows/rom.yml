@@ -14,8 +14,8 @@ jobs:
     uses: ./.github/workflows/toolchain-image.yml
 
   # One ROM a game (build.py), each game in a job of its own: Half-Life's
-  # with the Download Play child; Blue Shift's and Opposing Force's
-  # (roms/<game>/) without.
+  # and Opposing Force's (roms/gearbox/) with their Download Play child;
+  # Blue Shift's (roms/bshift/) without.
   rom:
     needs: image
     runs-on: ubuntu-24.04
@@ -27,12 +27,15 @@ jobs:
           - game: hl
             dir: .
             rom: half-life-nds-port.nds
+            child: child/out/hl-child-twl.nds
           - game: bshift
             dir: roms/bshift
             rom: blue-shift-nds-port.nds
+            child: ''
           - game: gearbox
             dir: roms/gearbox
             rom: opposing-force-nds-port.nds
+            child: roms/gearbox/child/out/of-child-twl.nds
     permissions:
       contents: read
       packages: read
@@ -59,14 +62,14 @@ jobs:
       - name: Check what the hot code and the library are made of
         run: tools/arm9-report.sh --check "${{ matrix.dir }}/build/arm9/arm9.elf"
 
-      # (Its ROM, and Half-Life's the child it sends.)
+      # (Its ROM, and the child it sends.)
       - name: Gather the ROM
         run: |
           mkdir -p dist/rom
           cp "${{ matrix.rom }}" dist/rom/
-          if [ "${{ matrix.game }}" = hl ]; then
+          if [ -n "${{ matrix.child }}" ]; then
               mkdir -p dist/rom/child
-              cp child/out/hl-child-twl.nds dist/rom/child/
+              cp "${{ matrix.child }}" dist/rom/child/
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -86,9 +89,9 @@ jobs:
           HLDS_DEV=1 ./make.sh
           mkdir -p dist/dev
           cp "${{ matrix.rom }}" "${{ matrix.dir }}/build/arm9/arm9.elf" dist/dev/
-          if [ "${{ matrix.game }}" = hl ]; then
+          if [ -n "${{ matrix.child }}" ]; then
               mkdir -p dist/dev/child
-              cp child/out/hl-child-twl.nds dist/dev/child/
+              cp "${{ matrix.child }}" dist/dev/child/
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -102,9 +105,9 @@ jobs:
           HLDS_DEV=1 HLDS_PROFILE=1 ./make.sh
           mkdir -p dist/profile
           cp "${{ matrix.rom }}" "${{ matrix.dir }}/build/arm9/arm9.elf" dist/profile/
-          if [ "${{ matrix.game }}" = hl ]; then
+          if [ -n "${{ matrix.child }}" ]; then
               mkdir -p dist/profile/child
-              cp child/out/hl-child-twl.nds dist/profile/child/
+              cp "${{ matrix.child }}" dist/profile/child/
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

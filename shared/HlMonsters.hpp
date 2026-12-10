@@ -7827,6 +7827,10 @@ namespace hldata
         opfor::familyRegister(true);
         opforboss::familyRegister(true);
 #endif
+#elif defined(HL_OPFOR_LINKED) && HLDS_WITH(OPFOR)
+        // (Opposing Force's Download Play child: its family's weapons in
+        // every match, linked in.)
+        opfor::familyRegister(true);
 #endif
     }
 } // namespace hldata

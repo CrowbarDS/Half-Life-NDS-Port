@@ -2406,8 +2406,13 @@ int main(int argc, char *argv[])
     global.Init(argc > 0 ? argv[0] : nullptr);
 #if HLDS_WITH(OPFOR)
     // (Opposing Force is a DSi's: its maps, its people and its weapons do
-    // not fit a DS's memory.)
+    // not fit a DS's memory. Sent by Download Play, in DSi mode with its
+    // 16 MB: tools/dlp_twl_child.py's start.)
+#ifdef HLDS_CHILD
+    if (!global.twlChild)
+#else
     if (!isDSiMode())
+#endif
         haltWith("Cannot start:", "Opposing Force needs a DSi or a 3DS.", "");
 #endif
     // The lid: the game puts the console to sleep itself, when nothing is

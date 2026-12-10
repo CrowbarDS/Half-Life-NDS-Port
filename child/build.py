@@ -25,25 +25,51 @@
 #
 # Usage: ./make.sh builds it after the parent; or, from this folder with the
 # project's venv active, python build.py.
+#
+# ONE CHILD A NET GAME: Half-Life's is built here, Opposing Force's in
+# roms/gearbox/child/ -- a folder of links to this one's, beside its parent's
+# own (../build.py: one ROM a game), so that each has its own build tree.
+# Which game is the folder's. Opposing Force's is a DSi's, as its ROM is: it
+# runs only in DSi mode with its 16 MB (source/main.cpp), has its family
+# linked in (its weapons, in every match: HL_OPFOR_LINKED) and no demos, so
+# no family to send.
 
 import os
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools'))
+# (realpath: from roms/<game>/child/, through its link, the tree's own tools.)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'tools'))
 import blocksds_pin
 # (Only the pinned BlocksDS, as the parent's: ../tools/blocksds_pin.py.)
 blocksds_pin.check(os.environ.get('BLOCKSDS', '/opt/blocksds/core'))
 
 from architectds import *
 
+# (The parent's folder: its ARM7 program, its tools; and the tree's own.)
 ROOT = os.path.abspath('..')
+TREE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+_parent = os.path.dirname(os.path.abspath('.'))
+GAME = os.path.basename(_parent) if os.path.basename(os.path.dirname(_parent)) == 'roms' else 'hl'
+CHILDREN = {
+    'hl': {'defines': [], 'rom': 'hl-child.nds', 'title': 'HALF-LIFE DS', 'icon': 'Logo.bmp',
+           'families': ('boss', 'military')},
+    'gearbox': {'defines': ['HLDS_GAME=2', 'HL_OPFOR_LINKED'], 'rom': 'of-child.nds',
+                'title': 'OPPOSING FORCE DS', 'icon': 'LogoOpFor.bmp', 'families': ()},
+}
+if GAME not in CHILDREN:
+    raise SystemExit('child/build.py: no Download Play child for %r (%s)' % (GAME, ', '.join(CHILDREN)))
+CHILD = CHILDREN[GAME]
+# (Its own picture, once someone has drawn it: Half-Life's until then.)
+ICON = os.path.join(TREE, CHILD['icon'])
+if not os.path.isfile(ICON):
+    ICON = os.path.join(TREE, 'Logo.bmp')
 TESTPACK = 'generated/airpack/airpack.bin'
 
 CLEANING = '-c' in sys.argv or '--clean' in sys.argv
 if not CLEANING:
     os.makedirs(os.path.dirname(TESTPACK), exist_ok=True)
-    if subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'child_testpack.py'), TESTPACK]).returncode != 0:
+    if subprocess.run([sys.executable, os.path.join(TREE, 'tools', 'child_testpack.py'), TESTPACK]).returncode != 0:
         raise SystemExit('the child test pack was not made')
 
 # HLDS_CHILD_FROMCARD=<map>: a test that reads the streams off the emulator's
@@ -73,7 +99,7 @@ arm9 = Arm9Binary(
     sourcedirs=['engine', 'game'],
     includedirs=['engine', 'shared', 'thirdparty'],
     # HL_FAMILIES_APART: the bosses and the soldiers are not linked in.
-    defines=['HL_HW_MATH', 'HLDS_CHILD', 'HL_STATIC_GAME', 'HL_FAMILIES_APART'] + extra,
+    defines=['HL_HW_MATH', 'HLDS_CHILD', 'HL_STATIC_GAME', 'HL_FAMILIES_APART'] + CHILD['defines'] + extra,
     # (The same libraries as the parent's: see ../build.py.)
     libs=['NEA', 'nds9', 'dswifi_dl9_noip'],
     libdirs=[
@@ -107,14 +133,14 @@ arm9.generate_elf()
 FAMILY_WRAPS = ['malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign',
                 '__aeabi_ldivmod', '__aeabi_uldivmod']
 families = []
-for family in ('boss', 'military'):
+for family in CHILD['families']:
     lib = Arm9DynamicLibrary(
         name=family,
         main_binary=arm9,
         sourcedirs=['family'],
         includedirs=['engine', 'shared', 'thirdparty'],
         defines=['__NDS__', '__BLOCKSDS__', 'ARM9', 'HL_HW_MATH', 'HLDS_CHILD', 'HL_STATIC_GAME',
-                 'HL_FAMILIES_APART', 'HL_FAMILY_' + family.upper()] + extra,
+                 'HL_FAMILIES_APART', 'HL_FAMILY_' + family.upper()] + CHILD['defines'] + extra,
         libdirs=[
             '${BLOCKSDS}/libs/libnds',
             '${BLOCKSDSEXT}/dswifi_dl',
@@ -138,9 +164,9 @@ arm7 = Arm7BinaryDefault(elf_path=os.path.join(ROOT, 'build', 'arm7', 'arm7.elf'
 
 nds = NdsRom(
     binaries=[arm9, arm7] + families,
-    nds_path='out/hl-child.nds',
-    game_icon='../Logo.bmp',
-    game_title='HALF-LIFE DS',
+    nds_path='out/' + CHILD['rom'],
+    game_icon=ICON,
+    game_title=CHILD['title'],
     game_subtitle=None,
     game_author='CrowbarDS',
     # (Hybrid: tools/dlp_twl_child.py folds its DSi parts in, for a console

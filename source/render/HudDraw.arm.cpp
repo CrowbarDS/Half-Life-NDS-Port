@@ -198,8 +198,9 @@ namespace hlrt
         /// The block the whole screen is washed with: colours 1..15 in a
         /// fixed scatter. All fifteen alike (being hurt) it is one colour;
         /// different, and changed each frame (night vision's green), a
-        /// flickering grain, as the game's of_nv_b sprite is.
-#ifndef HLDS_CHILD
+        /// flickering grain, as the game's of_nv_b sprite is. (Opposing
+        /// Force's child has it too: night vision in a match.)
+#if !defined(HLDS_CHILD) || HLDS_WITH(OPFOR)
         HL_TWL_CODE void fillWash(int x, int y, int w, int h)
         {
             for (int dy = 0; dy < h; ++dy)

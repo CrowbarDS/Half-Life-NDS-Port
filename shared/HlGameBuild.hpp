@@ -5,8 +5,9 @@
 // A console's program plays one game: HLDS_GAME, its GameId (HlGame.hpp:
 // 0 Half-Life, 1 Blue Shift, 2 Opposing Force), given by build.py to the
 // program, its families and its online library alike. The Download Play
-// child is Half-Life's. The converter and the host suites are built for
-// every game.
+// children are Half-Life's (child/: HLDS_GAME 0 unless given) and Opposing
+// Force's (roms/gearbox/child/). The converter and the host suites are
+// built for every game.
 //
 // Code of one game's only is under its flag:
 //

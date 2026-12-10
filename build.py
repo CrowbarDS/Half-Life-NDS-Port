@@ -490,9 +490,10 @@ elif os.path.isfile(os.path.join('build', 'nitrofs', 'ovl', 'arm9.ovl')):
 # The program the host sends consoles without the game by Download Play
 # (child/build.py: built after this one, whose ARM7 program it uses -- so it
 # is here from make.sh's second pass of this file on).
-# (Half-Life's alone.)
-CHILD_ROM = os.path.join('child', 'out', 'hl-child-twl.nds')
-if GAME == 'hl' and os.path.isfile(CHILD_ROM):
+# (Half-Life's and Opposing Force's: child/, roms/gearbox/child/.)
+CHILD_ROMS = {'hl': 'hl-child-twl.nds', 'gearbox': 'of-child-twl.nds'}
+CHILD_ROM = os.path.join('child', 'out', CHILD_ROMS.get(GAME, ''))
+if GAME in CHILD_ROMS and os.path.isfile(CHILD_ROM):
     nitrofs.add_file(CHILD_ROM, 'dlplay/child.nds')
     # ... and the families built for it, sent to a demo's console that needs
     # one (source/net/NetGame.cpp: a family's stream).

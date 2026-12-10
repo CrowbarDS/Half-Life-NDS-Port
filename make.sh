@@ -69,17 +69,24 @@ for game in ${GAMES}; do
         *) echo "ERROR: no game '${game}' (HLDS_GAMES: hl bshift gearbox)" >&2; exit 1 ;;
     esac
     (cd "${dir}" && python build.py "$@")
-    if [ "${game}" = hl ]; then
-        # The Download Play child (child/build.py): the same code built again
-        # for a console that has no card -- Half-Life's alone. After the
-        # parent, whose ARM7 program it uses.
-        (cd child && python build.py "$@")
-        python tools/child_size.py
+    # The Download Play child (child/build.py): the same code built again for
+    # a console that has no card -- Half-Life's (child/) and Opposing Force's
+    # (roms/gearbox/child/, a DSi's: held to Download Play's own limit only).
+    # After the parent, whose ARM7 program it uses.
+    child=""
+    case "${game}" in
+        hl) child=child; childrom=hl-child; sizeargs=() ;;
+        gearbox) child=roms/gearbox/child; childrom=of-child; sizeargs=(--dsi) ;;
+    esac
+    if [ -n "${child}" ]; then
+        (cd "${child}" && python build.py "$@")
+        python tools/child_size.py "${child}/build/arm9/arm9.elf" ${sizeargs[@]+"${sizeargs[@]}"}
         # ... made into what can be sent: DSi mode where the console allows
         # it, a plain DS program where it does not (tools/dlp_twl_child.py).
-        PATH="${WONDERFUL_TOOLCHAIN}/toolchain/gcc-arm-none-eabi/bin:${PATH}" python tools/dlp_twl_child.py child/out/hl-child.nds child/out/hl-child-twl.nds
+        PATH="${WONDERFUL_TOOLCHAIN}/toolchain/gcc-arm-none-eabi/bin:${PATH}" python tools/dlp_twl_child.py \
+            "${child}/out/${childrom}.nds" "${child}/out/${childrom}-twl.nds"
         # ... and the parent again, now carrying the child to send (dlplay/child.nds).
-        python build.py "$@"
+        (cd "${dir}" && python build.py "$@")
     fi
     elf="${dir}/build/arm9/arm9.elf"
     # Its ARM9 image without the overlays (tools/ovl.py): ndstool left them
@@ -106,12 +113,12 @@ for game in ${GAMES}; do
         done
         # ... and the Download Play child's, built from the same tree (so with
         # the same name on its crash screen), in child/ beside them.
-        if [ "${game}" = hl ] && [ -f child/build/arm9/arm9.elf ]; then
+        if [ -n "${child}" ] && [ -f "${child}/build/arm9/arm9.elf" ]; then
             mkdir -p "${archive}/${BUILD_ID}/child"
-            cp child/build/arm9/arm9.elf child/build/arm9/arm9.map "${archive}/${BUILD_ID}/child/"
+            cp "${child}/build/arm9/arm9.elf" "${child}/build/arm9/arm9.map" "${archive}/${BUILD_ID}/child/"
             for family in boss military; do
-                if [ -f "child/build/${family}/${family}.elf" ]; then
-                    cp "child/build/${family}/${family}.elf" "${archive}/${BUILD_ID}/child/"
+                if [ -f "${child}/build/${family}/${family}.elf" ]; then
+                    cp "${child}/build/${family}/${family}.elf" "${archive}/${BUILD_ID}/child/"
                 fi
             done
         fi
@@ -126,9 +133,11 @@ for game in ${GAMES}; do
     python tools/arm7_ld.py check "${dir}/build/arm7/arm7.elf"
 done
 # No interrupt handler may reach the divider or the square-root unit (AGENTS.md).
-if [ -f child/build/arm9/arm9.elf ]; then
-    ELFS+=(child/build/arm9/arm9.elf)
-fi
+for elf in child/build/arm9/arm9.elf roms/gearbox/child/build/arm9/arm9.elf; do
+    if [ -f "${elf}" ]; then
+        ELFS+=("${elf}")
+    fi
+done
 if [ "${#ELFS[@]}" -gt 0 ]; then
     python tools/irq-divider.py "${ELFS[@]}"
 fi

@@ -28,6 +28,10 @@
 #ifndef HL_TWL_CODE
 #define HL_TWL_CODE TWL_CODE __attribute__((noinline))
 #endif
+#elif HLDS_WITH(OPFOR)
+// (Opposing Force's child runs in DSi mode alone: its DSi code is in the
+// program with the rest, as Download Play sends it.)
+#define HL_TWL_CODE __attribute__((noinline))
 #endif
 
 class Global

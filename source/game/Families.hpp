@@ -4,7 +4,9 @@
 // What a program has linked in instead is always there: the parent has none
 // of them linked in (HL_FAMILIES_APART, HL_NET_APART); the Download Play
 // child has the match's rules (every guest needs them from the lobby on),
-// and is sent the others by the host when a demo's map needs them.
+// and is sent the others by the host when a demo's map needs them --
+// Opposing Force's has its own family linked in too (HL_OPFOR_LINKED: its
+// weapons, in every match), and no demos.
 
 #include <cstdint>
 

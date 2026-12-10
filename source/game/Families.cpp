@@ -33,7 +33,10 @@ namespace hlrt::families
         constexpr std::uint8_t kApart =
 #ifdef HL_FAMILIES_APART
             familyBit(hldata::kFamilyBoss) | familyBit(hldata::kFamilyMilitary) | familyBit(hldata::kFamilyShift) |
-            familyBit(hldata::kFamilyOpfor) | familyBit(hldata::kFamilyOpforBoss) |
+#ifndef HL_OPFOR_LINKED
+            familyBit(hldata::kFamilyOpfor) |
+#endif
+            familyBit(hldata::kFamilyOpforBoss) |
 #endif
 #ifdef HL_NET_APART
             familyBit(hldata::kFamilyNet) |
