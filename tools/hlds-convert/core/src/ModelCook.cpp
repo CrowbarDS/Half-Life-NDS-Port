@@ -692,7 +692,17 @@ namespace hlds
             // weapons are: kept whole.)
             viewModel = kept > 0;
         }
-        const MdlFile &mdl = viewModel ? trimmed : source;
+        // (One with more bones than the console holds -- a flag's cloth --
+        // with the ends of its chains joined to their parents.)
+        MdlFile folded;
+        const MdlFile *use = viewModel ? &trimmed : &source;
+        if (use->bones.size() > static_cast<std::size_t>(kModelMaxBones))
+        {
+            folded = *use;
+            if (folded.foldBones(kModelMaxBones))
+                use = &folded;
+        }
+        const MdlFile &mdl = *use;
         if (mdl.bones.empty() || mdl.bones.size() > static_cast<std::size_t>(kModelMaxBones))
         {
             error = mdl.name + " has more bones than a cooked model holds";

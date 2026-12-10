@@ -209,8 +209,21 @@ namespace hlds
         /// Which bones any vertex of the model is on.
         std::vector<char> usedBones() const;
 
+        /// Bring the skeleton down to `most` bones by joining bones at the
+        /// ends of chains to their parents where they rest: what was on
+        /// one (vertices, normals, hit boxes, attachments) is then carried
+        /// stiff by the parent. The deepest go first -- a flag's cloth loses
+        /// the last links of its chains, not its pole. A bone a controller
+        /// moves is kept. False if it still has too many.
+        bool foldBones(int most);
+
     private:
         std::vector<std::uint8_t> main_;
+        /// After foldBones: the skeleton as the file has it, which the
+        /// animation data is laid out by, and which of those bones each of
+        /// `bones` is.
+        std::vector<MdlBone> fileBones_;
+        std::vector<int> kept_;
         std::vector<std::vector<std::uint8_t>> groups_; ///< [0] unused: group 0 is main_
     };
 } // namespace hlds

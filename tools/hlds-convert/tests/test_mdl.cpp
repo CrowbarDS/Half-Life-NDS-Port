@@ -7,12 +7,14 @@
 // Needs HLDS_VALVE_DIR; without it there is nothing to read and the test
 // says so and is skipped.
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
 #include "TestBspBuilder.hpp"
 #include "hlds/MdlFile.hpp"
+#include "hlds/ModelCook.hpp"
 
 using namespace hlds;
 using namespace hldstest;
@@ -84,6 +86,78 @@ namespace
         }
         check(decodes, "every sequence decodes");
     }
+
+    /// Where each vertex of body 0 is with every bone at rest.
+    std::vector<std::array<float, 3>> atRest(const MdlFile &mdl)
+    {
+        std::vector<MdlPose> rest(mdl.bones.size());
+        for (std::size_t b = 0; b < mdl.bones.size(); ++b)
+        {
+            for (int a = 0; a < 3; ++a)
+            {
+                rest[b].pos[a] = mdl.bones[b].value[a];
+                rest[b].rot[a] = mdl.bones[b].value[3 + a];
+            }
+        }
+        std::vector<std::array<double, 12>> m;
+        mdlBoneMatrices(mdl, rest.data(), m);
+        std::vector<std::array<float, 3>> out;
+        for (const MdlSubModel *model : mdl.selectBody(0))
+        {
+            for (std::size_t v = 0; v < model->vertices.size(); ++v)
+            {
+                const std::array<double, 12> &b = m[model->vertexBone[v]];
+                const auto &p = model->vertices[v];
+                std::array<float, 3> world;
+                for (int a = 0; a < 3; ++a)
+                    world[a] = static_cast<float>(b[a * 4] * p[0] + b[a * 4 + 1] * p[1] + b[a * 4 + 2] * p[2] +
+                                                  b[a * 4 + 3]);
+                out.push_back(world);
+            }
+        }
+        return out;
+    }
+
+    // A skeleton brought down to fewer bones: the ends of chains joined to
+    // their parents, the model where it was at rest, its animation still
+    // read bone for bone.
+    void checkFold(const std::string &dir)
+    {
+        MdlFile whole;
+        std::string error;
+        if (!whole.load(dir + "/models/zombie.mdl", error))
+        {
+            check(false, "the zombie loads");
+            return;
+        }
+        MdlFile folded = whole;
+        check(folded.foldBones(40) && folded.bones.size() == 40, "49 bones fold to 40");
+        bool parentsFirst = true;
+        for (std::size_t b = 0; b < folded.bones.size(); ++b)
+            parentsFirst = parentsFirst && folded.bones[b].parent < static_cast<int>(b);
+        check(parentsFirst, "a parent still comes before its children");
+        const auto before = atRest(whole), after = atRest(folded);
+        bool same = before.size() == after.size();
+        for (std::size_t v = 0; v < before.size() && same; ++v)
+        {
+            for (int a = 0; a < 3; ++a)
+                same = same && std::fabs(before[v][a] - after[v][a]) < 0.01f;
+        }
+        check(same, "every vertex is where it was, at rest");
+        // A kept bone animates as it did.
+        std::vector<MdlPose> a, b;
+        bool decodes = whole.decode(0, a, error) && folded.decode(0, b, error) &&
+                       b.size() == whole.sequences[0].frameCount * folded.bones.size();
+        for (std::size_t k = 0; k < folded.bones.size() && decodes; ++k)
+        {
+            std::size_t was = 0;
+            while (was < whole.bones.size() && whole.bones[was].name != folded.bones[k].name)
+                ++was;
+            decodes = was < whole.bones.size() &&
+                      std::fabs(a[whole.bones.size() + was].rot[0] - b[folded.bones.size() + k].rot[0]) < 1e-6f;
+        }
+        check(decodes, "the folded skeleton's animation is its bones' own");
+    }
 } // namespace
 
 int main()
@@ -105,6 +179,7 @@ int main()
     };
     for (const Expect &model : kModels)
         checkModel(dir, model);
+    checkFold(dir);
 
     // The scientist's heads: "body" picks one of four, and a needle on top.
     MdlFile scientist;

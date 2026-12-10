@@ -1,11 +1,14 @@
 #include "hlds/MdlFile.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
 #include "hlds/AtomicWrite.hpp"
+#include "hlds/ModelCook.hpp"
 
 namespace hlds
 {
@@ -447,6 +450,8 @@ namespace hlds
         }
         const std::vector<std::uint8_t> &bytes = seq.group == 0 ? main_ : groups_[seq.group];
         Reader r{bytes};
+        // (Folded: every bone the file has is read, then only the kept.)
+        const std::vector<MdlBone> &bones = kept_.empty() ? this->bones : fileBones_;
         const std::size_t boneCount = bones.size();
         // (Each blend's six offsets a bone follow the one before's.)
         const std::size_t blendOffset = static_cast<std::size_t>(blend) * boneCount * 12;
@@ -506,6 +511,17 @@ namespace hlds
             out.clear();
             return false;
         }
+        if (!kept_.empty())
+        {
+            const std::size_t keptCount = kept_.size();
+            for (int frame = 0; frame < seq.frameCount; ++frame)
+            {
+                for (std::size_t b = 0; b < keptCount; ++b)
+                    out[static_cast<std::size_t>(frame) * keptCount + b] =
+                        out[static_cast<std::size_t>(frame) * boneCount + static_cast<std::size_t>(kept_[b])];
+            }
+            out.resize(static_cast<std::size_t>(seq.frameCount) * keptCount);
+        }
         return true;
     }
 
@@ -545,5 +561,135 @@ namespace hlds
             }
         }
         return used;
+    }
+
+    bool MdlFile::foldBones(int most)
+    {
+        if (most < 1)
+            return false;
+        if (kept_.empty())
+        {
+            fileBones_ = bones;
+            kept_.resize(bones.size());
+            for (std::size_t b = 0; b < bones.size(); ++b)
+                kept_[b] = static_cast<int>(b);
+        }
+        while (bones.size() > static_cast<std::size_t>(most))
+        {
+            const std::size_t count = bones.size();
+            std::vector<int> depth(count, 0), children(count, 0), on(count, 0);
+            std::vector<char> moved(count, 0);
+            for (std::size_t b = 0; b < count; ++b)
+            {
+                if (bones[b].parent >= 0)
+                {
+                    depth[b] = depth[static_cast<std::size_t>(bones[b].parent)] + 1;
+                    ++children[static_cast<std::size_t>(bones[b].parent)];
+                }
+            }
+            for (const MdlController &c : controllers)
+            {
+                if (c.bone >= 0 && static_cast<std::size_t>(c.bone) < count)
+                    moved[static_cast<std::size_t>(c.bone)] = 1;
+            }
+            for (const MdlBodyPart &part : bodyParts)
+            {
+                for (const MdlSubModel &model : part.models)
+                {
+                    for (std::uint8_t bone : model.vertexBone)
+                        ++on[bone];
+                }
+            }
+            // The deepest bone with no children, fewest vertices among
+            // equals, the last among those.
+            int leaf = -1;
+            for (std::size_t b = 0; b < count; ++b)
+            {
+                if (bones[b].parent < 0 || children[b] != 0 || moved[b])
+                    continue;
+                if (leaf < 0 || depth[b] > depth[leaf] ||
+                    (depth[b] == depth[leaf] && on[b] <= on[leaf]))
+                    leaf = static_cast<int>(b);
+            }
+            if (leaf < 0)
+                return false;
+            const MdlBone &gone = bones[static_cast<std::size_t>(leaf)];
+            const int parent = gone.parent;
+            double q[4];
+            mdlAngleQuaternion(gone.value + 3, q);
+            const double m[9] = {
+                1 - 2 * q[1] * q[1] - 2 * q[2] * q[2], 2 * q[0] * q[1] - 2 * q[3] * q[2], 2 * q[0] * q[2] + 2 * q[3] * q[1],
+                2 * q[0] * q[1] + 2 * q[3] * q[2], 1 - 2 * q[0] * q[0] - 2 * q[2] * q[2], 2 * q[1] * q[2] - 2 * q[3] * q[0],
+                2 * q[0] * q[2] - 2 * q[3] * q[1], 2 * q[1] * q[2] + 2 * q[3] * q[0], 1 - 2 * q[0] * q[0] - 2 * q[1] * q[1]};
+            const float t[3] = {gone.value[0], gone.value[1], gone.value[2]};
+            auto place = [&](const float *v, float *to, bool moves)
+            {
+                float r[3];
+                for (int a = 0; a < 3; ++a)
+                    r[a] = static_cast<float>(m[a * 3] * v[0] + m[a * 3 + 1] * v[1] + m[a * 3 + 2] * v[2] +
+                                              (moves ? t[a] : 0.0));
+                std::copy(r, r + 3, to);
+            };
+            // Every index past the one going down by one; the one going
+            // becomes its parent.
+            auto renumber = [&](int b) { return b == leaf ? parent : b > leaf ? b - 1 : b; };
+
+            for (MdlBodyPart &part : bodyParts)
+            {
+                for (MdlSubModel &model : part.models)
+                {
+                    for (std::size_t v = 0; v < model.vertices.size(); ++v)
+                    {
+                        if (model.vertexBone[v] == leaf)
+                            place(model.vertices[v].data(), model.vertices[v].data(), true);
+                        model.vertexBone[v] = static_cast<std::uint8_t>(renumber(model.vertexBone[v]));
+                    }
+                    for (std::size_t n = 0; n < model.normals.size(); ++n)
+                    {
+                        if (model.normalBone[n] == leaf)
+                            place(model.normals[n].data(), model.normals[n].data(), false);
+                        model.normalBone[n] = static_cast<std::uint8_t>(renumber(model.normalBone[n]));
+                    }
+                }
+            }
+            for (MdlHitbox &box : hitboxes)
+            {
+                if (box.bone == leaf)
+                {
+                    float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+                    for (int corner = 0; corner < 8; ++corner)
+                    {
+                        const float c[3] = {(corner & 1) ? box.maxs[0] : box.mins[0],
+                                            (corner & 2) ? box.maxs[1] : box.mins[1],
+                                            (corner & 4) ? box.maxs[2] : box.mins[2]};
+                        float p[3];
+                        place(c, p, true);
+                        for (int a = 0; a < 3; ++a)
+                        {
+                            lo[a] = std::min(lo[a], p[a]);
+                            hi[a] = std::max(hi[a], p[a]);
+                        }
+                    }
+                    std::copy(lo, lo + 3, box.mins);
+                    std::copy(hi, hi + 3, box.maxs);
+                }
+                box.bone = renumber(box.bone);
+            }
+            for (Attachment &a : attachments)
+            {
+                if (a.bone == leaf)
+                    place(a.at, a.at, true);
+                a.bone = renumber(a.bone);
+            }
+            for (MdlController &c : controllers)
+                c.bone = renumber(c.bone);
+            for (MdlSequence &seq : sequences)
+                seq.motionBone = renumber(seq.motionBone);
+            bones.erase(bones.begin() + leaf);
+            kept_.erase(kept_.begin() + leaf);
+            for (MdlBone &bone : bones)
+                bone.parent = bone.parent < 0 ? -1 : renumber(bone.parent);
+        }
+        return true;
     }
 } // namespace hlds
