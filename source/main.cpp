@@ -2453,8 +2453,13 @@ int main(int argc, char *argv[])
     hlrt::camera.applyScreenShape();
 #ifdef HLDS_CHILD
     // Sent the game: nothing of it but the program, until its host is found
-    // and has sent the rest.
-    guestArrive(true);
+    // and has sent the rest. (A test's, given its map and a start -- a
+    // development build's HLDS_CHILD_FROMCARD or _TESTPACK -- goes straight
+    // in.)
+#ifdef HLDS_DEV
+    if (!debugging)
+#endif
+        guestArrive(true);
 #endif
 
     if (status != Global::DataStatus::Ok)
