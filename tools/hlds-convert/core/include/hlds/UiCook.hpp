@@ -130,9 +130,13 @@ namespace hlds
     {
         const RgbaImage *sheet = nullptr;
         int x = 0, y = 0, w = 0, h = 0;
+        /// It starts a row of its own, under the ones before (Opposing
+        /// Force's OPPOSING FORCE, under its HALF-LIFE).
+        bool below = false;
     };
     /// ... the same of `pieces`, side by side from the left, each made
-    /// `shrink` times smaller (a 640 set's, 2: each pixel the mean of four).
+    /// `shrink` times smaller (a 640 set's, 2: each pixel the mean of four);
+    /// kTitleHeight a row.
     std::vector<std::uint8_t> titlePicture(const std::vector<TitlePiece> &pieces, int shrink);
 
     /// A map's marks' sheet (HlUi.hpp: kDecalSheetTexture): which pictures,

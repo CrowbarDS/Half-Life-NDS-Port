@@ -630,7 +630,10 @@ namespace hlds
     std::vector<std::uint8_t> titlePicture(const std::vector<TitlePiece> &pieces, int shrink)
     {
         shrink = shrink < 1 ? 1 : shrink;
-        const int width = hldata::kTitleWidth, height = hldata::kTitleHeight;
+        int rows = 1;
+        for (std::size_t n = 1; n < pieces.size(); ++n)
+            rows += pieces[n].below ? 1 : 0;
+        const int width = hldata::kTitleWidth, height = hldata::kTitleHeight * rows;
         const int words = hldata::iconRowWords(width);
         std::vector<std::uint8_t> out(sizeof(hldata::IconsHeader) + static_cast<std::size_t>(height) * words * 4, 0);
         hldata::IconsHeader header{};
@@ -641,12 +644,23 @@ namespace hlds
         header.height = static_cast<std::uint8_t>(height);
         std::memcpy(out.data(), &header, sizeof(header));
         // How solid each pixel is: the pieces' alpha, side by side from the
-        // left, `shrink` by `shrink` of theirs to one.
+        // left, `shrink` by `shrink` of theirs to one; a row under another
+        // kTitleHeight down.
         const auto alphaAt = [&](int x, int y) -> int
         {
-            int left = 0;
-            for (const TitlePiece &piece : pieces)
+            const int row = y / hldata::kTitleHeight;
+            y -= row * hldata::kTitleHeight;
+            int left = 0, at = 0;
+            for (std::size_t n = 0; n < pieces.size(); ++n)
             {
+                const TitlePiece &piece = pieces[n];
+                if (n != 0 && piece.below)
+                {
+                    ++at;
+                    left = 0;
+                }
+                if (at != row)
+                    continue;
                 const int w = piece.w / shrink;
                 if (x >= left + w)
                 {

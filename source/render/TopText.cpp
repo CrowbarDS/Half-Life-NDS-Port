@@ -35,7 +35,10 @@ namespace hlrt
         }
 
         // The game's title (ui/title.hic), if the card has it.
-        std::uint32_t titleWords[(sizeof(IconsHeader) + kTitleHeight * iconRowWords(kTitleWidth) * 4) / 4];
+        /// The title's rows: Opposing Force's is two, HALF-LIFE over OPPOSING
+        /// FORCE.
+        constexpr int kTitleRows = HLDS_WITH(OPFOR) ? 2 : 1;
+        std::uint32_t titleWords[(sizeof(IconsHeader) + kTitleRows * kTitleHeight * iconRowWords(kTitleWidth) * 4) / 4];
         IconsView title;
         bool titleTried = false;
 
@@ -173,7 +176,7 @@ namespace hlrt
             {
                 const std::size_t size = std::fread(titleWords, 1, sizeof(titleWords), file);
                 std::fclose(file);
-                title.open(reinterpret_cast<const std::uint8_t *>(titleWords), size, 255);
+                title.open(reinterpret_cast<const std::uint8_t *>(titleWords), size, 255, kTitleRows * kTitleHeight);
             }
         }
     }

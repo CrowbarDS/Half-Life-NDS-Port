@@ -439,8 +439,27 @@ namespace hlds
                 return false;
             const RgbaImage imageA = spriteFrameImage(sheetA, 0, false);
             const RgbaImage imageB = spriteFrameImage(sheetB, 0, false);
-            out = titlePicture({TitlePiece{&imageA, a.x, a.y, a.w, a.h}, TitlePiece{&imageB, b.x, b.y, b.w, b.h}},
-                               shrink);
+            std::vector<TitlePiece> pieces{TitlePiece{&imageA, a.x, a.y, a.w, a.h}, TitlePiece{&imageB, b.x, b.y, b.w, b.h}};
+            // Opposing Force's is two rows, as its game draws it: HALF-LIFE,
+            // its letters spaced out, over OPPOSING FORCE.
+            SprFile sheetC, sheetD;
+            RgbaImage imageC, imageD;
+            if (opposing && shrink == 1 && has("title_half", 320) && has("title_life", 320))
+            {
+                const Row c = rows["title_half"][320], d = rows["title_life"][320];
+                const fs::path fileC = findGameFile(options, "sprites/" + c.sprite + ".spr");
+                const fs::path fileD = findGameFile(options, "sprites/" + d.sprite + ".spr");
+                std::string ignored;
+                if (!fileC.empty() && !fileD.empty() && sheetC.load(fileC, ignored) && sheetD.load(fileD, ignored) &&
+                    !sheetC.frames.empty() && !sheetD.frames.empty())
+                {
+                    imageC = spriteFrameImage(sheetC, 0, false);
+                    imageD = spriteFrameImage(sheetD, 0, false);
+                    pieces[0].below = true;
+                    pieces.insert(pieces.begin(), {TitlePiece{&imageC, c.x, c.y, c.w, c.h}, TitlePiece{&imageD, d.x, d.y, d.w, d.h}});
+                }
+            }
+            out = titlePicture(pieces, shrink);
             return true;
         }
         /// The first of the game's folders with all six sides of sky `name`;

@@ -2348,6 +2348,43 @@ namespace
 
     /// The spray logos: each picture's brightness its four levels, in order,
     /// with its name; nothing the console cannot trust is opened.
+    /// The game's title: its pieces side by side, and a piece marked to
+    /// go below on a row of its own under them (Opposing Force's HALF-LIFE
+    /// over its OPPOSING FORCE), kTitleHeight a row.
+    void testTitleRows()
+    {
+        RgbaImage sheet;
+        sheet.width = 64;
+        sheet.height = 32;
+        sheet.rgba.assign(64 * 32 * 4, 0);
+        // A solid square in each quarter's top left: the pieces' marks.
+        for (int q = 0; q < 4; ++q)
+            for (int y = 0; y < 4; ++y)
+                for (int x = 0; x < 4; ++x)
+                    sheet.at((q & 1) * 32 + x, (q >> 1) * 16 + y)[3] = 255;
+        const std::vector<std::uint8_t> one =
+            titlePicture({TitlePiece{&sheet, 0, 0, 32, 16}, TitlePiece{&sheet, 32, 0, 32, 16}}, 1);
+        TitlePiece under{&sheet, 0, 16, 32, 16};
+        under.below = true;
+        const std::vector<std::uint8_t> two =
+            titlePicture({TitlePiece{&sheet, 0, 0, 32, 16}, TitlePiece{&sheet, 32, 0, 32, 16}, under,
+                          TitlePiece{&sheet, 32, 16, 32, 16}},
+                         1);
+        std::vector<std::uint32_t> a((one.size() + 3) / 4), b((two.size() + 3) / 4);
+        std::memcpy(a.data(), one.data(), one.size());
+        std::memcpy(b.data(), two.data(), two.size());
+        IconsView first, second;
+        const bool opened = first.open(reinterpret_cast<const std::uint8_t *>(a.data()), one.size(), 255) &&
+                            second.open(reinterpret_cast<const std::uint8_t *>(b.data()), two.size(), 255, 2 * kTitleHeight);
+        check(opened && first.height() == kTitleHeight && second.height() == 2 * kTitleHeight &&
+                  first.width() == kTitleWidth && second.width() == kTitleWidth,
+              "a title of one row is kTitleHeight high; one with a row below, twice that");
+        check(opened && first.level(0, 0, 0) == 3 && first.level(0, 32, 0) == 3 && first.level(0, 4, 0) == 0 &&
+                  second.level(0, 0, 0) == 3 && second.level(0, 32, 0) == 3 && second.level(0, 0, kTitleHeight) == 3 &&
+                  second.level(0, 32, kTitleHeight) == 3 && second.level(0, 0, kTitleHeight + 4) == 0,
+              "... each piece where it goes: side by side on its row, the row below from the left again");
+    }
+
     void testLogos()
     {
         std::vector<NamedPicture> pictures(3);
@@ -2616,6 +2653,7 @@ int main()
     testLampStream();
     testLampCheck();
     testLogos();
+    testTitleRows();
     testNightVision();
     testHudScript();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
