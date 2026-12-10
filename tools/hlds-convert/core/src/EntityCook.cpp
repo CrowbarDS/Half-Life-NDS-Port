@@ -83,7 +83,7 @@ namespace hlds
                 "weapon_eagle", "ammo_eagleclip", "weapon_shockrifle", "weapon_displacer", "weapon_sporelauncher",
                 "weapon_grapple", "ammo_spore", "ammo_556", "weapon_m249", "weapon_sniperrifle", "ammo_762", "weapon_penguin",
                 // Capture the Flag's (Cooker.cpp's entities and actorOf).
-                "info_ctfspawn", "info_ctfspawn_powerup", "info_ctfdetect", "item_ctfflag", "item_ctfbase",
+                "info_ctfspawn", "info_ctfspawn_powerup", "game_team_master", "info_ctfdetect", "item_ctfflag", "item_ctfbase",
                 "item_ctfregeneration", "item_ctfportablehev", "item_ctflongjump", "item_ctfbackpack",
                 "item_ctfaccelerator",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
@@ -3709,6 +3709,18 @@ namespace hlds
                 make = true;
                 record.kind = static_cast<std::uint8_t>(LogicKind::PlayerEquip);
                 record.extra[0] = static_cast<std::uint32_t>(spawnflags & 1);
+                // A team's: its master a game_team_master, whose teamindex
+                // (0, 1) is the team less one.
+                const std::string master(entity.value("master"));
+                for (const Entity &other : entities)
+                {
+                    if (master.empty() || lowered(other.className()) != "game_team_master" ||
+                        other.value("targetname") != master || other.value("teamindex").empty())
+                        continue;
+                    const long index = std::lround(numberKey(other, "teamindex"));
+                    if (index == 0 || index == 1)
+                        record.extra[1] = static_cast<std::uint32_t>(index + 1);
+                }
                 std::vector<LogicAux> &list = equipLists[out.records.size()];
                 for (const auto &keyValue : entity.pairs)
                 {

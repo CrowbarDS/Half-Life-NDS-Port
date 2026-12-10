@@ -1,0 +1,13 @@
+# Opposing Force's Capture the Flag, in HOST's MATCH and PLAYERS, the lobby
+# and SEND THE GAME (source/ui/Menu.cpp): only its program asks for them.
+@home front
+
+# The mode, on a map made for it.
+Mode = capture the flag
+DeadMode = The map is made for Capture the Flag: nothing else is played on it.
+Rules = Capture the Flag
+Send = Capture the other team's flag!
+# The teams.
+BlackMesa = Black Mesa
+OpposingForce = Opposing Force
+TeamFull = %s (%s is full)

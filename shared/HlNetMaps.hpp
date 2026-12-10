@@ -10,9 +10,11 @@
 // std-only: the host tests run it.
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
+#include "HlGameBuild.hpp"
 #include "HlNet.hpp"
 
 namespace hldata
@@ -89,6 +91,19 @@ namespace hldata
             netMapOffered(maps[static_cast<std::size_t>(at)], guests, room))
             return at;
         return maps.empty() ? -1 : netMapStep(maps, -1, 1, guests, room);
+    }
+
+    /// Whether `map` is one of Opposing Force's for Capture the Flag
+    /// (op4ctf_*, as the converter names its part): a match on it is that,
+    /// whatever mode the host has set (kNetModeCtf); and on no other.
+    inline bool netMapCtf(const char *map)
+    {
+#if HLDS_WITH(OPFOR)
+        return std::strncmp(map, "op4ctf_", 7) == 0;
+#else
+        (void)map;
+        return false;
+#endif
     }
 
     /// Whether a mode may be played (HlSettings.hpp's kMode*: co-op is not

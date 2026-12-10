@@ -158,6 +158,10 @@ namespace hldata
     /// teams (HlSettings.hpp's kModeDeathmatch, kModeTeamplay).
     inline constexpr std::uint8_t kNetModeDeathmatch = 0;
     inline constexpr std::uint8_t kNetModeTeamplay = 1;
+    /// Opposing Force's Capture the Flag: two teams, Black Mesa (1) and
+    /// Opposing Force (2), on a map made for it, which decides it
+    /// (netMapCtf). (2 is co-op's, as in the settings.)
+    inline constexpr std::uint8_t kNetModeCtf = 3;
 
     /// A spray: 32 by 32, two bits a pixel (HlUi.hpp's logos), 256 bytes, in
     /// pieces of twelve.

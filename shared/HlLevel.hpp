@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 119;
+    inline constexpr std::uint16_t kLevelVersion = 120;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -194,8 +194,10 @@ namespace hldata
     /// with: LogicKind::PlayerEquip), likewise. 119: Opposing Force's
     /// Capture the Flag -- two kinds (ActorKind::CtfFlag, CtfBase), five
     /// items (ItemKind::CtfRegeneration on) and three entity classes
-    /// (EntityClass::CtfSpawn on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 119;
+    /// (EntityClass::CtfSpawn on), likewise. 120: a team's
+    /// game_player_equip says its team (LogicKind::PlayerEquip's extra[1]),
+    /// which a build before gives no one.)
+    inline constexpr std::uint16_t kLevelMinReader = 120;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1015,7 +1017,8 @@ namespace hldata
         /// as the reader asks) and `delayMs` how many of it, taken as if
         /// picked up. A map with any starts nobody with the crowbar and the
         /// pistol; one of extra[0] bit 0 is given only when used, and one
-        /// with a master only to who it allows.
+        /// with a master only to who it allows. extra[1]: the team it is
+        /// for (1, 2: its master a game_team_master; 0: any).
         PlayerEquip,
         Count
     };

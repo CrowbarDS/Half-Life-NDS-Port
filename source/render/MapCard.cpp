@@ -270,7 +270,8 @@ namespace hlrt
         if (showRules_)
         {
             const NetRules &rules = netGame.match().rules;
-            std::snprintf(line, sizeof(line), "%s, %d frags", rules.teams() ? "Teamplay" : "Deathmatch", rules.frags);
+            std::snprintf(line, sizeof(line), "%s, %d frags",
+                          rules.ctf() ? "Capture the Flag" : rules.teams() ? "Teamplay" : "Deathmatch", rules.frags);
             say(line, kUiWhite);
             std::snprintf(line, sizeof(line), "%d minutes", rules.minutes);
             say(line, kUiWhite);

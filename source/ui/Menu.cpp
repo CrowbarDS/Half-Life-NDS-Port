@@ -343,6 +343,9 @@ namespace hlrt
         namespace lob = ui::txt::lobby;
         namespace front = ui::txt::front;
         namespace mtx = ui::txt::menu;
+#if HLDS_WITH(OPFOR)
+        namespace ctx = ui::txt::ctf;
+#endif
 #ifndef HLDS_CHILD
         namespace host = ui::txt::host;
         namespace wtx = ui::txt::wifi;
@@ -1474,6 +1477,16 @@ namespace hlrt
             }
             return maps.empty() ? -1 : 0;
         }
+#if HLDS_WITH(OPFOR)
+        /// HOST's map is one for Capture the Flag, which decides the mode.
+        bool hostCtf()
+        {
+            const int at = hostIndex();
+            return at >= 0 && netMapCtf(netGame.mapInfo()[static_cast<std::size_t>(at)].name.c_str());
+        }
+        /// A team's name, in Capture the Flag.
+        const char *ctfTeam(int team) { return uiText(team == kCtfBlackMesa ? ctx::BlackMesa : ctx::OpposingForce); }
+#endif
         /// HOST's map fits every console sent the game that is here (as they
         /// have said what a map may take of them), or none is.
         bool hostMapFits()
@@ -1531,7 +1544,15 @@ namespace hlrt
             switch (id)
             {
             case kNetFriendly:
+#if HLDS_WITH(OPFOR)
+                if (hostCtf())
+                    return nullptr;
+#endif
                 return settings.hostMode == kModeTeamplay ? nullptr : uiText(lob::DeadFriendly);
+#if HLDS_WITH(OPFOR)
+            case kNetMode:
+                return hostCtf() ? uiText(ctx::DeadMode) : nullptr;
+#endif
 #ifndef HLDS_CHILD
             case kNetVoice:
                 return netGame.online() ? nullptr : uiText(host::DeadVoice);
@@ -1556,7 +1577,11 @@ namespace hlrt
             // (Every sheet's rows are asked, OPTIONS's in play too, a map
             // holding the overlay's memory: only HOST's and the lobby's
             // can be dead, and those show with no map up.)
-            if (id != kNetFriendly && id != kNetVoice && id != kNetGuests && id != kNetMap)
+            if (id != kNetFriendly && id != kNetVoice && id != kNetGuests && id != kNetMap
+#if HLDS_WITH(OPFOR)
+                && id != kNetMode
+#endif
+            )
                 return nullptr;
             HL_MENU_FRONT();
             return hostDeadBody(id);
@@ -1589,7 +1614,16 @@ namespace hlrt
 #if HLDS_WITH(NET)
             // (HOST's, the lobby's, PROFILE's: none in a program without
             // games between consoles.)
-            case kNetMode: ui::putText(out, size, settings.hostMode == kModeTeamplay ? lob::Teamplay : lob::Deathmatch); break;
+            case kNetMode:
+#if HLDS_WITH(OPFOR)
+                if (hostCtf())
+                {
+                    ui::putText(out, size, ctx::Mode);
+                    break;
+                }
+#endif
+                ui::putText(out, size, settings.hostMode == kModeTeamplay ? lob::Teamplay : lob::Deathmatch);
+                break;
             case kNetMap:
             {
                 const int at = hostIndex();
@@ -1661,6 +1695,12 @@ namespace hlrt
                 const int team = match.profiles[match.me].team, asked = match.myProfile.asked;
                 if (team == 0)
                     ui::putText(out, size, lob::TeamUnknown);
+#if HLDS_WITH(OPFOR)
+                else if (match.rules.ctf() && asked != 0 && asked != team)
+                    std::snprintf(out, size, uiText(ctx::TeamFull), ctfTeam(team), ctfTeam(asked));
+                else if (match.rules.ctf())
+                    std::snprintf(out, size, "%s", ctfTeam(team));
+#endif
                 else if (asked != 0 && asked != team)
                     std::snprintf(out, size, uiText(lob::TeamFull), team, asked);
                 else
@@ -2047,6 +2087,10 @@ namespace hlrt
                 netGame.sayProfile();
                 return true;
             case kNetMode:
+#if HLDS_WITH(OPFOR)
+                if (hostDead(id) != nullptr)
+                    return false;
+#endif
                 // (Deathmatch and teamplay: co-op is not played yet.)
                 settings.hostMode = settings.hostMode == kModeTeamplay ? kModeDeathmatch : kModeTeamplay;
                 netGame.hostChanged();
@@ -2571,6 +2615,10 @@ namespace hlrt
         {
             char team[4];
             std::snprintf(team, sizeof(team), "T%d", match.profiles[p].team);
+#if HLDS_WITH(OPFOR)
+            if (match.rules.ctf())
+                std::snprintf(team, sizeof(team), "%s", match.profiles[p].team == kCtfBlackMesa ? "BM" : "OF");
+#endif
             drawText(band, small, x + 192, textY, team, inkFor(small, kUiWhite));
         }
         drawBars(band, x + kSheetListWidth - 20, y + (g.row - 10) / 2, p == match.me ? -1 : netGame.bars(p));
@@ -2720,6 +2768,9 @@ namespace hlrt
                     // What the host has set up, as its rules say.
                     const NetRules &rules = match.rules;
                     std::snprintf(said, sizeof(said), uiText(lob::LobbyRules),
+#if HLDS_WITH(OPFOR)
+                                  rules.ctf() ? uiText(ctx::Rules) :
+#endif
                                   uiText(rules.teams() ? lob::RulesTeamplay : lob::RulesDeathmatch),
                                   netGame.lobbyMap()[0] != 0 ? netGame.lobbyMap() : uiText(lob::RulesHostMap), rules.most,
                                   uiText(rules.has(kRuleWeaponsStay) ? lob::RulesStay : lob::RulesGo),
@@ -3761,6 +3812,10 @@ namespace hlrt
             std::snprintf(title, sizeof(title), "%s", uiText(host::SendTitle));
             std::snprintf(description, sizeof(description), "%s",
                           uiText(settings.hostMode == kModeTeamplay ? host::SendTeamplay : host::SendDeathmatch));
+#if HLDS_WITH(OPFOR)
+            if (hostCtf())
+                std::snprintf(description, sizeof(description), "%s", uiText(ctx::Send));
+#endif
         }
         std::string why;
         if (!dlsend::begin(title, description, sendDemo_ != 0 ? kNetPlayers : settings.maxPlayers, why))
@@ -4196,6 +4251,9 @@ namespace hlrt
                           found.room.version == 0 ? ""
                           : found.room.mode >= kNetModeDemoBase
                               ? (found.room.mode == kNetModeDemoBase ? "demo: Hazard Course" : "demo: Uplink")
+#if HLDS_WITH(OPFOR)
+                              : found.map != nullptr && netMapCtf(found.map) ? "capture the flag"
+#endif
                               : (found.room.mode == kNetModeTeamplay ? "teamplay" : "deathmatch"),
                           found.map != nullptr ? found.map
 #ifndef HLDS_CHILD

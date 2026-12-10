@@ -59,7 +59,12 @@ namespace hldata
     {
         fx pos[3];
         std::uint16_t yaw;
+        /// (Capture the Flag) whose place it is: 1, 2 a team's, 0 either's
+        /// (info_ctfspawn); kNetSpawnAny any other. Only read where set: in
+        /// a program with Opposing Force.
+        std::uint8_t team;
     };
+    inline constexpr std::uint8_t kNetSpawnAny = 0xFF;
 
     /// Something for whoever draws the screen to say: who killed whom, who
     /// came, who went, the match over.
@@ -109,7 +114,12 @@ namespace hldata
         std::uint8_t demo = 0;               ///< the demo being served (HlDemo.hpp); 0: a game
         std::uint16_t demoLongest = 0;       ///< ... its longest stream, in 16 KB
         std::uint8_t demoMusic = 0;          ///< ... the room its tracks need, in 64 KB (0: none)
-        bool teams() const { return mode == kNetModeTeamplay; }
+        bool teams() const { return mode == kNetModeTeamplay || ctf(); }
+#if HLDS_WITH(OPFOR)
+        bool ctf() const { return mode == kNetModeCtf; }
+#else
+        static constexpr bool ctf() { return false; }
+#endif
         bool has(std::uint16_t flag) const { return (flags & flag) != 0; }
     };
 
@@ -1278,10 +1288,10 @@ namespace hldata
         /// A new life given what the map's game_player_equip give
         /// (LogicKind::PlayerEquip), each thing as if picked up: false if
         /// the map has none, and the crowbar and the pistol are given.
-        /// (Those used only, or of a team's -- a master -- give nothing
-        /// here, but still stand in for them.) Opposing Force's maps alone
-        /// have them.
-        inline bool netEquip(LogicWorld &w, PlayerState &player)
+        /// A team's give only to a player of `team`. (Those used only, or
+        /// with another master, give nothing here, but still stand in for
+        /// them.) Opposing Force's maps alone have them.
+        inline bool netEquip(LogicWorld &w, PlayerState &player, int team)
         {
 #if HLDS_WITH(OPFOR)
             bool any = false;
@@ -1293,7 +1303,9 @@ namespace hldata
                 if (!any)
                     player.inv.have = 1; // (the suit)
                 any = true;
-                if ((record.extra[0] & 1) || record.master != 0 || w.aux == nullptr)
+                // (A team's: theirs only. Another master's: nobody's here.)
+                if ((record.extra[0] & 1) || w.aux == nullptr ||
+                    (record.extra[1] != 0 ? record.extra[1] != static_cast<std::uint32_t>(team) : record.master != 0))
                     continue;
                 for (int a = 0; a < record.auxCount; ++a)
                 {
@@ -1313,6 +1325,7 @@ namespace hldata
 #else
             (void)w;
             (void)player;
+            (void)team;
             return false;
 #endif
         }
@@ -1327,8 +1340,29 @@ namespace hldata
         {
             int best = -1, clear = 0;
             std::int64_t bestNearest = -1;
+#if HLDS_WITH(OPFOR)
+            // (Capture the Flag: the player's team's places; with none, those
+            // for either team; with none, any.)
+            int want = kNetSpawnAny;
+            if (match.rules.ctf())
+            {
+                const int team = match.profiles[match.me].team;
+                for (int s = 0; s < match.spawnCount; ++s)
+                {
+                    const int its = match.spawnPoints[s].team;
+                    if (its == team && team != 0)
+                        want = team;
+                    else if (its == 0 && want == kNetSpawnAny)
+                        want = 0;
+                }
+            }
+#endif
             for (int s = 0; s < match.spawnCount; ++s)
             {
+#if HLDS_WITH(OPFOR)
+                if (want != kNetSpawnAny && match.spawnPoints[s].team != want)
+                    continue;
+#endif
                 std::int64_t nearest = INT64_MAX / 2;
                 for (int p = 0; p < kNetPlayers; ++p)
                 {
@@ -1388,7 +1422,7 @@ namespace hldata
         }
         if (best >= 0)
             detail::netPutAt(match, player, best);
-        if (!detail::netEquip(w, player))
+        if (!detail::netEquip(w, player, match.profiles[match.me].team))
         {
             player.inv.have = static_cast<std::uint8_t>(1u | (1u << kWeaponCrowbar) | (1u << kWeaponGlock));
             player.inv.current = kWeaponGlock;
@@ -1747,6 +1781,13 @@ namespace hldata
         const auto size = static_cast<std::size_t>(room);
         if (match.rules.teams())
         {
+#if HLDS_WITH(OPFOR)
+            if (match.rules.ctf() && final.winnerTeam != 0)
+            {
+                std::snprintf(line, size, "%s WINS", final.winnerTeam == kCtfBlackMesa ? "BLACK MESA" : "OPPOSING FORCE");
+                return;
+            }
+#endif
             if (final.winnerTeam != 0)
                 std::snprintf(line, size, "TEAM %d WINS", final.winnerTeam);
             else

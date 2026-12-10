@@ -14,6 +14,7 @@
 #include "HlNet.hpp"
 #include "HlNetAir.hpp"
 #include "HlNetGame.hpp"
+#include "HlNetMaps.hpp"
 #include "HlPreview.hpp"
 #include "HlView.hpp"
 #include "TestGame.hpp"
@@ -738,6 +739,19 @@ namespace
             for (int i = 0; i < 3; ++i)
                 spawn.pos[i] = v.entities[e].origin[i];
             spawn.yaw = v.entities[e].angles[1];
+            spawn.team = kNetSpawnAny;
+            c->spawns.push_back(spawn);
+        }
+        // (Capture the Flag's own, as NetGame::mapLoaded has them.)
+        for (std::uint32_t e = 0; e < v.entityCount; ++e)
+        {
+            if (v.entities[e].classId != static_cast<std::uint16_t>(EntityClass::CtfSpawn))
+                continue;
+            NetSpawn spawn;
+            for (int i = 0; i < 3; ++i)
+                spawn.pos[i] = v.entities[e].origin[i];
+            spawn.yaw = v.entities[e].angles[1];
+            spawn.team = static_cast<std::uint8_t>(v.entities[e].flags <= 2 ? v.entities[e].flags : 0);
             c->spawns.push_back(spawn);
         }
         int model = -1;
@@ -1963,6 +1977,57 @@ namespace
               "... and its rules: a flag home after 30 s, a power-up back after 30, ten captures win");
     }
 
+    // Capture the Flag decided by the map; a life begun at a place of the
+    // player's team, with what the map gives that team.
+    void testCtfPlay(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        check(netMapCtf("op4ctf_power") && !netMapCtf("op4_meanie") && !netMapCtf("crossfire"),
+              "Capture the Flag: the maps made for it, op4ctf_*, and no others");
+        NetRules rules;
+        rules.mode = kNetModeCtf;
+        check(rules.teams() && rules.ctf(), "... is played in two teams");
+        if (!std::ifstream(gearbox + "/maps/op4ctf_power.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, op4ctf_power not played\n");
+            return;
+        }
+        auto c = console(gearbox.c_str(), "op4ctf_power", NetMatch::Role::Client, 1, "Ctf");
+        if (c == nullptr)
+            return;
+        int teamEquips[3] = {};
+        for (int r = 0; r < c->g().logic.recordCount; ++r)
+        {
+            const LogicRecord &record = c->g().logic.records[r];
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::PlayerEquip) && record.extra[1] <= 2)
+                ++teamEquips[record.extra[1]];
+        }
+        check(teamEquips[1] == 1 && teamEquips[2] == 1 && teamEquips[0] == 0,
+              "op4ctf_power: what each team starts with, by its game_team_master");
+        Arsenal ars{};
+        c->player().arsenal = &ars;
+        for (int team = 1; team <= 2; ++team)
+        {
+            c->match->rules.mode = kNetModeCtf;
+            for (int p = 0; p < kNetPlayers; ++p)
+                c->match->profiles[p].team = static_cast<std::uint8_t>(team);
+            netStart(*c->match, c->g().logic, c->player(), static_cast<int>(c->g().view.actorCount), c->model,
+                     c->spawns.data(), static_cast<int>(c->spawns.size()), 5u + static_cast<unsigned>(team));
+            const PlayerState &p = c->player();
+            bool ours = false;
+            for (const NetSpawn &spot : c->spawns)
+            {
+                ours = ours || (spot.team == team && p.origin[0] == spot.pos[0] && p.origin[1] == spot.pos[1] &&
+                                p.origin[2] >= spot.pos[2] && p.origin[2] <= spot.pos[2] + kFxOne);
+            }
+            check(ours, team == 1 ? "a Black Mesa player comes in at one of Black Mesa's places"
+                                  : "an Opposing Force player at one of its own");
+            check(hasWeapon(p, kWeaponGrapple) && hasWeapon(p, kWeaponCrowbar) == (team == 1) &&
+                      hasWeapon(p, kWeaponKnife) == (team == 2),
+                  team == 1 ? "... with Black Mesa's crowbar, not the knife" : "... with its knife, not the crowbar");
+        }
+    }
+
     void testIdle()
     {
         NetIdleWatch w;
@@ -2027,6 +2092,7 @@ int main()
         testHalfRate(dir);
         testOpForMatch(dir);
         testCtfCook(dir);
+        testCtfPlay(dir);
     }
     if (g_failures == 0)
         std::printf("test_net: ok\n");

@@ -3511,12 +3511,18 @@ namespace hlds
             map.worstPolygons = view.header->worstPolygons;
             map.worstVertices = view.header->worstVertices;
             map.textureCount = static_cast<std::uint16_t>(view.textureCount);
+            // (Capture the Flag's places, if it has more: its match is
+            // played from those.)
+            int ctfSpawns = 0;
             for (std::uint32_t e = 0; e < view.entityCount; ++e)
             {
                 if (view.entities[e].classId == static_cast<std::uint16_t>(hldata::EntityClass::InfoPlayerDeathmatch) &&
                     map.spawns < 255)
                     ++map.spawns;
+                ctfSpawns += view.entities[e].classId == static_cast<std::uint16_t>(hldata::EntityClass::CtfSpawn);
             }
+            if (ctfSpawns > map.spawns)
+                map.spawns = static_cast<std::uint8_t>(ctfSpawns < 255 ? ctfSpawns : 255);
             // (Whether a DS has the room for it: what the cook reckoned.)
             {
                 std::vector<std::uint8_t> word;

@@ -211,10 +211,22 @@ namespace hlrt
             hosted = &nextMap_;
 #endif
         rules.mapHash = hosted != nullptr ? nameHash(hosted->c_str()) : 0;
+#if HLDS_WITH(OPFOR)
+        // (A map for Capture the Flag decides the mode: nothing else is
+        // played on it, and it is played nowhere else.)
+        if (hosted != nullptr && netMapCtf(hosted->c_str()))
+            rules.mode = kNetModeCtf;
+#endif
         netSetRules(match_, rules);
         // What the beacon says of it.
         NetRoomInfo room;
         room.mode = rules.mode;
+#if HLDS_WITH(OPFOR)
+        // (The card's modes from 2 on are the demos': Capture the Flag says
+        // teamplay there, and its map says the rest.)
+        if (rules.ctf())
+            room.mode = kNetModeTeamplay;
+#endif
         room.most = match_.rules.most;
         room.guests = guestsOffered();
         room.game = static_cast<std::uint8_t>(hldata::activeGame);
@@ -2549,8 +2561,26 @@ namespace hlrt
             for (int i = 0; i < 3; ++i)
                 spawn.pos[i] = entity.origin[i];
             spawn.yaw = entity.angles[1];
+#if HLDS_WITH(OPFOR)
+            spawn.team = kNetSpawnAny;
+#endif
             spawns_.push_back(spawn);
         }
+#if HLDS_WITH(OPFOR)
+        // (Capture the Flag's own, each its team's or either's: netSpot.)
+        for (std::uint32_t e = 0; e < view.entityCount; ++e)
+        {
+            const EntityRecord &entity = view.entities[e];
+            if (entity.classId != static_cast<std::uint16_t>(EntityClass::CtfSpawn))
+                continue;
+            NetSpawn spawn;
+            for (int i = 0; i < 3; ++i)
+                spawn.pos[i] = entity.origin[i];
+            spawn.yaw = entity.angles[1];
+            spawn.team = static_cast<std::uint8_t>(entity.flags <= 2 ? entity.flags : 0);
+            spawns_.push_back(spawn);
+        }
+#endif
         // (A map with none: where a game alone starts.)
         if (spawns_.empty())
         {
@@ -2558,6 +2588,9 @@ namespace hlrt
             for (int i = 0; i < 3; ++i)
                 spawn.pos[i] = player.state.origin[i];
             spawn.yaw = 0;
+#if HLDS_WITH(OPFOR)
+            spawn.team = kNetSpawnAny;
+#endif
             spawns_.push_back(spawn);
         }
         int model = -1;
