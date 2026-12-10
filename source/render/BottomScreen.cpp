@@ -644,6 +644,11 @@ namespace hlrt
         if (match.rules.teams())
         {
             std::snprintf(text, sizeof(text), "TEAMS  %d : %d", match.teamFrags[1], match.teamFrags[2]);
+#if HLDS_WITH(OPFOR)
+            // (Capture the Flag: the teams' captures.)
+            if (match.rules.ctf())
+                std::snprintf(text, sizeof(text), "FLAGS  %d : %d", match.captures[1], match.captures[2]);
+#endif
             drawText(canvas, font, kNameX, headY, text, inkFor(font, kUiOrange));
         }
         else
@@ -692,6 +697,10 @@ namespace hlrt
         if (match.rules.teams())
         {
             std::snprintf(text, sizeof(text), "TEAMS  %d : %d", final.teamFrags[1], final.teamFrags[2]);
+#if HLDS_WITH(OPFOR)
+            if (match.rules.ctf())
+                std::snprintf(text, sizeof(text), "FLAGS  %d : %d", final.teamFrags[1], final.teamFrags[2]);
+#endif
             drawText(canvas, font, nameX, headY, text, inkFor(font, kUiOrange));
         }
         else

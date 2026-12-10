@@ -2048,6 +2048,99 @@ namespace
         }
     }
 
+    // Capture the Flag's flags, as the host has them: taken by an enemy,
+    // captured at home, dropped where their carrier dies, home again after
+    // the map's time; and a console hearing it all comes to the same.
+    void testCtfFlags(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/op4ctf_hairball.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, op4ctf_hairball's flags not played\n");
+            return;
+        }
+        auto c = console(gearbox.c_str(), "op4ctf_hairball", NetMatch::Role::Host, 0, "Host");
+        auto heard = console(gearbox.c_str(), "op4ctf_hairball", NetMatch::Role::Client, 1, "Client");
+        if (c == nullptr || heard == nullptr)
+            return;
+        NetMatch &m = *c->match;
+        // (As NetGame::mapLoaded sets them.)
+        for (NetMatch *each : {&m, heard->match.get()})
+        {
+            each->rules.mode = kNetModeCtf;
+            const LevelView &v = c->g().view;
+            for (std::uint32_t i = 0; i < v.actorCount; ++i)
+            {
+                const std::uint32_t team = v.actors[i].item & kCtfTeamMask;
+                if (v.actors[i].kind != static_cast<std::uint8_t>(ActorKind::CtfFlag) || (team != 1 && team != 2))
+                    continue;
+                each->flags[team].actor = static_cast<int>(i);
+                for (int k = 0; k < 3; ++k)
+                    each->flags[team].home[k] = each->flags[team].pos[k] = v.actors[i].origin[k];
+            }
+            each->flagReturnMs = 30000;
+        }
+        check(m.flags[1].actor >= 0 && m.flags[2].actor >= 0, "op4ctf_hairball: a flag of each team's in the match");
+        m.profiles[0].team = kCtfOpposingForce;
+        PlayerState &me = c->player();
+        me.health = 100;
+        auto standAt = [&](const fx *feet)
+        {
+            for (int i = 0; i < 3; ++i)
+                me.origin[i] = feet[i];
+            me.origin[2] += fxFromInt(kNetMiddleUp);
+        };
+        // What the host has said, passed on to the other console.
+        int told = m.host().out.count;
+        auto pass = [&]()
+        {
+            const NetOutbox &out = m.host().out;
+            for (; told < out.count; ++told)
+            {
+                const NetEvent &event = out.events[(out.head + told) % NetOutbox::kMost];
+                if (event.type == NetEventType::Flag)
+                    hldata::detail::netFlagHeard(*heard->match, event);
+            }
+        };
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        standAt(m.flags[2].home);
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        const bool ownStays = m.flags[2].state == kNetFlagHome;
+        standAt(m.flags[1].home);
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        check(ownStays && m.flags[1].state == kNetFlagCarried && m.flags[1].carrier == 0,
+              "a player's own flag stays where it is; the other team's they take");
+        pass();
+        check(heard->match->flags[1].state == kNetFlagCarried && heard->match->flags[1].carrier == 0,
+              "... and the other consoles hear who has it");
+        standAt(m.flags[2].home);
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        pass();
+        check(m.captures[2] == 1 && m.captures[1] == 0 && m.flags[1].state == kNetFlagHome &&
+                  heard->match->captures[2] == 1 && heard->match->flags[1].state == kNetFlagHome,
+              "carried to their own at home: a capture for their team, the flag home again");
+        standAt(m.flags[1].home);
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        fx died[3];
+        for (int i = 0; i < 3; ++i)
+            died[i] = me.origin[i] + fxFromInt(200);
+        for (int i = 0; i < 3; ++i)
+            me.origin[i] = died[i];
+        me.health = 0;
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        pass();
+        check(m.flags[1].state == kNetFlagDropped && fxToInt(m.flags[1].pos[0]) == fxToInt(died[0]) &&
+                  m.flags[1].pos[2] < died[2] && heard->match->flags[1].state == kNetFlagDropped,
+              "its carrier dead: it falls where they were");
+        for (int n = 0; n < 1000 && m.flags[1].state == kNetFlagDropped; ++n)
+            hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        pass();
+        check(m.flags[1].state == kNetFlagHome && heard->match->flags[1].state == kNetFlagHome,
+              "... and after the map's thirty seconds lying there, it is home");
+        hldata::detail::netCtfShow(m, c->g().logic);
+        check(c->g().actorStates[m.flags[1].actor].active, "a flag at home is shown");
+    }
+
     void testIdle()
     {
         NetIdleWatch w;
@@ -2113,6 +2206,7 @@ int main()
         testOpForMatch(dir);
         testCtfCook(dir);
         testCtfPlay(dir);
+        testCtfFlags(dir);
     }
     if (g_failures == 0)
         std::printf("test_net: ok\n");

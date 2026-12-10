@@ -248,6 +248,27 @@ namespace hldata
         /// Each player's model, if not `model` (0: is `model`): who they chose
         /// to be, where this console has that one.
         std::uint16_t characterModel[kNetPlayers] = {};
+#if HLDS_WITH(OPFOR)
+        /// Capture the Flag (rules.ctf()): each team's flag, [1] and [2] --
+        /// the host's to say, every console's to show.
+        struct NetFlag
+        {
+            std::uint8_t state = 0;            ///< kNetFlag*
+            std::uint8_t carrier = kNetPlayers; ///< (carried) who has it
+            std::uint8_t shown = 0xFF;          ///< the state its actor was last put in
+            int actor = -1;                     ///< its actor in the map (-1: the map has none)
+            fx home[3] = {0, 0, 0};             ///< where it stands at home: its feet
+            fx pos[3] = {0, 0, 0};              ///< (dropped) where it lies
+            std::int32_t lyingMs = 0;           ///< (dropped; the host) how long it has
+        };
+        NetFlag flags[3];
+        std::int16_t captures[3] = {};
+        /// The map's (info_ctfdetect): how long a flag lies before it goes
+        /// home, and the most captures a match goes to (0: no most of its own).
+        std::int32_t flagReturnMs = 30000;
+        int captureMost = 0;
+        std::int32_t flagRepeatMs = 0; ///< (the host) until both flags are said again
+#endif
         std::uint8_t refused = 0;
         /// The host's: those it has let go (their tokens), who are not let
         /// back in while its game lasts.
@@ -317,6 +338,20 @@ namespace hldata
     inline constexpr std::uint8_t kPoseCrawl = 5;
     inline constexpr std::uint8_t kPoseJump = 6;
     inline constexpr std::uint8_t kPoseDead = 7;
+
+#if HLDS_WITH(OPFOR)
+    /// Where a Capture the Flag flag is (NetMatch::NetFlag::state) ...
+    inline constexpr std::uint8_t kNetFlagHome = 0, kNetFlagCarried = 1, kNetFlagDropped = 2;
+    /// ... and what has happened to it (the Flag event's).
+    inline constexpr std::uint8_t kNetFlagTaken = 0, kNetFlagLost = 1, kNetFlagReturned = 2, kNetFlagCaptured = 3;
+    /// Within this of a flag, a player touches it: sideways, and up from
+    /// where it stands to their middle (units).
+    inline constexpr int kNetFlagReach = 40, kNetFlagLow = -16, kNetFlagHigh = 96;
+    /// The host says where both flags are this often, for whoever came late.
+    inline constexpr int kNetFlagRepeatMs = 3000;
+    /// A player's middle is this far above their feet (units).
+    inline constexpr int kNetMiddleUp = 36;
+#endif
 
     /// Player `p` as last heard (this console's own: as it last said).
     inline const NetPlayer &netPlayer(const NetMatch &match, int p)
@@ -654,6 +689,15 @@ namespace hldata
             }
             final.teamFrags[1] = match.teamFrags[1];
             final.teamFrags[2] = match.teamFrags[2];
+#if HLDS_WITH(OPFOR)
+            // (Capture the Flag: the team with more captures wins; they are
+            // what the scores' head shows.)
+            if (match.rules.ctf())
+            {
+                final.teamFrags[1] = match.captures[1];
+                final.teamFrags[2] = match.captures[2];
+            }
+#endif
             if (match.rules.teams() && final.teamFrags[1] != final.teamFrags[2])
                 final.winnerTeam = final.teamFrags[1] > final.teamFrags[2] ? 1 : 2;
         }
@@ -812,6 +856,38 @@ namespace hldata
         inline int netSpot(NetMatch &match);
         inline void netPutAt(NetMatch &match, PlayerState &player, int s);
         /// An event from another console, taken here.
+#if HLDS_WITH(OPFOR)
+        /// The host: the flag of `team` says what has happened to it (it is
+        /// as it now is), to everyone, and here.
+        inline void netFlagSay(NetMatch &match, int team, int what, int who, bool quiet = false)
+        {
+            const NetMatch::NetFlag &flag = match.flags[team];
+            match.host().out.add(netEvent(NetEventType::Flag, who, team | what << 2 | (quiet ? 128 : 0),
+                                          flag.pos[0] / 1024, flag.pos[1] / 1024, flag.pos[2] / 1024,
+                                          (match.captures[1] & 0xFF) | (match.captures[2] & 0xFF) << 8));
+            if (!quiet)
+                netNotice(match, NetEventType::Flag, who, team | what << 2);
+        }
+
+        /// A client: what the host says of a flag.
+        inline void netFlagHeard(NetMatch &match, const NetEvent &event)
+        {
+            const int team = event.v[0] & 3, what = (event.v[0] >> 2) & 3;
+            if (team != 1 && team != 2)
+                return;
+            NetMatch::NetFlag &flag = match.flags[team];
+            flag.state = what == kNetFlagTaken ? kNetFlagCarried : what == kNetFlagLost ? kNetFlagDropped : kNetFlagHome;
+            flag.carrier = what == kNetFlagTaken && event.a < kNetPlayers ? event.a : kNetPlayers;
+            for (int i = 0; i < 3; ++i)
+                flag.pos[i] = static_cast<fx>(event.v[1 + i]) * 1024;
+            const auto both = static_cast<std::uint16_t>(event.v[4]);
+            match.captures[1] = static_cast<std::int16_t>(both & 0xFF);
+            match.captures[2] = static_cast<std::int16_t>(both >> 8);
+            if (!(event.v[0] & 128))
+                netNotice(match, NetEventType::Flag, event.a, team | what << 2);
+        }
+#endif
+
         inline void netApply(NetMatch &match, LogicWorld &w, PlayerState &player, const NetEvent &event)
         {
             // (No map is loaded in the lobby: `playing` guards everything
@@ -1085,6 +1161,12 @@ namespace hldata
                     ++match.profileStamp;
                 }
                 break;
+#if HLDS_WITH(OPFOR)
+            case NetEventType::Flag:
+                if (!host)
+                    detail::netFlagHeard(match, event);
+                break;
+#endif
             case NetEventType::Team:
                 if (!host && event.a < kNetPlayers)
                 {
@@ -1876,6 +1958,177 @@ namespace hldata
             std::snprintf(line, static_cast<std::size_t>(room), "%.11s killed %.11s", killer, victim);
     }
 
+#if HLDS_WITH(OPFOR)
+    namespace detail
+    {
+        /// The host, in Capture the Flag: who has touched which flag. An
+        /// enemy takes it, at home or lying; its own team sends it home from
+        /// where it lies; its carrier, at their own flag while that is home,
+        /// captures it. Carried, it falls where its carrier dies or leaves;
+        /// lying, it goes home after the map's time.
+        inline void netCtfHost(NetMatch &match, LogicWorld &w, const PlayerState &player, int ms)
+        {
+            if (!match.rules.ctf() || match.over)
+                return;
+            // Each player's middle, in units, if they are alive here.
+            int at[kNetPlayers][3];
+            bool alive[kNetPlayers];
+            for (int p = 0; p < kNetPlayers; ++p)
+            {
+                const NetPlayer &heard = netPlayer(match, p);
+                alive[p] = netHere(match, p) && (p == match.me ? player.health > 0
+                                                               : (heard.flags & kNetAlive) && (heard.flags & kNetInGame));
+                for (int i = 0; i < 3; ++i)
+                    at[p][i] = p == match.me ? fxToInt(player.origin[i]) : heard.pos[i] / 4;
+            }
+            const auto touches = [&](int p, const fx *spot)
+            {
+                const int dx = at[p][0] - fxToInt(spot[0]), dy = at[p][1] - fxToInt(spot[1]),
+                          dz = at[p][2] - fxToInt(spot[2]);
+                return dx >= -kNetFlagReach && dx <= kNetFlagReach && dy >= -kNetFlagReach && dy <= kNetFlagReach &&
+                       dz >= kNetFlagLow && dz <= kNetFlagHigh;
+            };
+            for (int t = 1; t <= 2; ++t)
+            {
+                NetMatch::NetFlag &flag = match.flags[t];
+                if (flag.actor < 0)
+                    continue;
+                if (flag.state == kNetFlagCarried)
+                {
+                    const int c = flag.carrier;
+                    if (c >= kNetPlayers || !alive[c])
+                    {
+                        // (Where they were, fallen to the floor.)
+                        if (c < kNetPlayers)
+                        {
+                            fx from[3], to[3];
+                            for (int i = 0; i < 3; ++i)
+                                from[i] = to[i] = fxFromInt(at[c][i]);
+                            to[2] -= fxFromInt(512);
+                            if (w.world != nullptr)
+                            {
+                                const Trace down = pointTrace(*w.world, from, to);
+                                for (int i = 0; i < 3; ++i)
+                                    flag.pos[i] = down.endPos[i];
+                            }
+                            else
+                            {
+                                for (int i = 0; i < 3; ++i)
+                                    flag.pos[i] = from[i];
+                                flag.pos[2] -= fxFromInt(kNetMiddleUp);
+                            }
+                        }
+                        else
+                        {
+                            for (int i = 0; i < 3; ++i)
+                                flag.pos[i] = flag.home[i];
+                        }
+                        flag.state = kNetFlagDropped;
+                        flag.lyingMs = 0;
+                        flag.carrier = kNetPlayers;
+                        netFlagSay(match, t, kNetFlagLost, c);
+                        continue;
+                    }
+                    const int own = match.profiles[c].team;
+                    if ((own == 1 || own == 2) && own != t && match.flags[own].actor >= 0 &&
+                        match.flags[own].state == kNetFlagHome && touches(c, match.flags[own].home))
+                    {
+                        ++match.captures[own];
+                        flag.state = kNetFlagHome;
+                        flag.carrier = kNetPlayers;
+                        netFlagSay(match, t, kNetFlagCaptured, c);
+                    }
+                    continue;
+                }
+                if (flag.state == kNetFlagDropped && (flag.lyingMs += ms) >= match.flagReturnMs)
+                {
+                    flag.state = kNetFlagHome;
+                    netFlagSay(match, t, kNetFlagReturned, kNetPlayers);
+                    continue;
+                }
+                const fx *spot = flag.state == kNetFlagHome ? flag.home : flag.pos;
+                for (int p = 0; p < kNetPlayers; ++p)
+                {
+                    const int team = match.profiles[p].team;
+                    if (!alive[p] || (team != 1 && team != 2) || !touches(p, spot))
+                        continue;
+                    if (team != t)
+                    {
+                        flag.state = kNetFlagCarried;
+                        flag.carrier = static_cast<std::uint8_t>(p);
+                        netFlagSay(match, t, kNetFlagTaken, p);
+                        break;
+                    }
+                    if (flag.state == kNetFlagDropped)
+                    {
+                        flag.state = kNetFlagHome;
+                        netFlagSay(match, t, kNetFlagReturned, p);
+                        break;
+                    }
+                }
+            }
+            // (Both again, now and then, for whoever came late.)
+            if ((match.flagRepeatMs -= ms) <= 0)
+            {
+                match.flagRepeatMs = kNetFlagRepeatMs;
+                for (int t = 1; t <= 2; ++t)
+                {
+                    const NetMatch::NetFlag &flag = match.flags[t];
+                    netFlagSay(match, t,
+                               flag.state == kNetFlagCarried   ? kNetFlagTaken
+                               : flag.state == kNetFlagDropped ? kNetFlagLost
+                                                               : kNetFlagReturned,
+                               flag.state == kNetFlagCarried ? flag.carrier : kNetPlayers, true);
+                }
+            }
+        }
+
+        /// Every console, in Capture the Flag: each flag's model where the
+        /// flag is -- at home, on its carrier's back (not this console's
+        /// own: it would be about the eye), lying -- in its clip for that.
+        inline void netCtfShow(NetMatch &match, LogicWorld &w)
+        {
+            if (!match.rules.ctf() || w.actors == nullptr)
+                return;
+            ActorWorld &a = *w.actors;
+            for (int t = 1; t <= 2; ++t)
+            {
+                NetMatch::NetFlag &flag = match.flags[t];
+                if (flag.actor < 0)
+                    continue;
+                ActorState &actor = a.states[flag.actor];
+                bool shown = true;
+                if (flag.state == kNetFlagCarried)
+                {
+                    const int c = flag.carrier;
+                    shown = c != match.me && c < kNetPlayers && match.firstActor >= 0;
+                    if (shown)
+                    {
+                        const ActorState &body = a.states[match.firstActor + c];
+                        for (int i = 0; i < 3; ++i)
+                            actor.pos[i] = body.pos[i];
+                        actor.pos[2] -= fxFromInt(kNetMiddleUp);
+                        actor.yaw = body.yaw;
+                        shown = body.active;
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < 3; ++i)
+                        actor.pos[i] = flag.state == kNetFlagHome ? flag.home[i] : flag.pos[i];
+                }
+                actor.active = shown;
+                if (flag.state != flag.shown && flag.state < 3)
+                {
+                    actorPlay(a, actor, nameHash(kCtfFlagClips[flag.state]), false);
+                    flag.shown = flag.state;
+                }
+                actorPlaceBox(a, flag.actor);
+            }
+        }
+    } // namespace detail
+#endif
+
     inline void netTick(NetMatch &match, LogicWorld &w, PlayerState &player, std::uint16_t yaw, std::int32_t pitch,
                         std::uint32_t did, bool lamp, int ms)
     {
@@ -2081,6 +2334,10 @@ namespace hldata
             }
         }
 
+#if HLDS_WITH(OPFOR)
+        detail::netCtfShow(match, w);
+#endif
+
         // ---- the host's own business
         match.playedMs += ms;
         if (netLastMinute(match))
@@ -2098,14 +2355,29 @@ namespace hldata
             match.host().out.add(netEvent(NetEventType::Back, 0, slot.actor));
             slot.actor = -1;
         }
+#if HLDS_WITH(OPFOR)
+        detail::netCtfHost(match, w, player, ms);
+#endif
         if (!match.over)
         {
             bool done = match.minuteLimit > 0 && match.playedMs >= match.minuteLimit * 60000;
             // (In teamplay, a team's frags: the game's teamplay rules.)
             for (int p = 0; p < kNetPlayers && !match.rules.teams(); ++p)
                 done = done || (match.fragLimit > 0 && match.frags[p] >= match.fragLimit);
-            for (int t = 1; t <= 2 && match.rules.teams(); ++t)
+            for (int t = 1; t <= 2 && match.rules.teams() && !match.rules.ctf(); ++t)
                 done = done || (match.fragLimit > 0 && match.teamFrags[t] >= match.fragLimit);
+#if HLDS_WITH(OPFOR)
+            // (Capture the Flag: a team's captures, to the host's limit --
+            // no more than the map's own most, if it has one.)
+            if (match.rules.ctf())
+            {
+                int most = match.fragLimit;
+                if (match.captureMost > 0 && (most <= 0 || match.captureMost < most))
+                    most = match.captureMost;
+                for (int t = 1; t <= 2; ++t)
+                    done = done || (most > 0 && match.captures[t] >= most);
+            }
+#endif
             if (done)
                 netEndMatch(match);
         }
