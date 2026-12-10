@@ -1,18 +1,21 @@
-// The copy probe: the library's memcpy against copies in bursts of eight and
-// of four words (Kuratius's register choice: r3, r12 and lr carry data, as
-// the call frees them or saves them anyway), at the game's sizes of copy.
+// The copy probe: the library's memcpy and memset against ones in bursts of
+// eight and of four words (Kuratius's register choice: r3, r12 and lr carry
+// data, as the call frees them or saves them anyway), at the game's sizes,
+// and the game's own (source/HwCopy.s, linked here as the game links it:
+// "lib" is the library's, called by its __real_ name).
 //
 // Every figure is bus-clock ticks per call (33.5 MHz on a DS and a DSi
 // alike), the cost of the measuring taken off.
 //  - "warm": code and data in the caches.
-//  - "cold code": the instruction cache emptied before each call (the copy
-//    runs from main RAM, as the library's does).
+//  - "cold code": the instruction cache emptied before each call (the
+//    routine runs from main RAM, as the library's does).
 //  - "cold all": both caches emptied, the source read from main RAM.
-// The first page copies into main RAM, the second into VRAM (bank A, not
-// cached: every store goes through the write buffer).
+// The pages copy into main RAM, then into VRAM (bank A, not cached: every
+// store goes through the write buffer), then fill main RAM, then VRAM.
 //
-// "bad" is how many copies were wrong, over every length 0..95 at every
-// alignment of both ends and the timed ones: it must be 0.
+// "bad" is how many answers were wrong, over every length 0..95 at every
+// alignment of both ends (of the destination, for a fill) and the timed
+// ones: it must be 0.
 //
 // A turns the page.
 
@@ -28,31 +31,46 @@ extern "C"
     void copyNull();
     void *copy8(void *to, const void *from, std::size_t n);
     void *copy4(void *to, const void *from, std::size_t n);
-    void *copy4x2(void *to, const void *from, std::size_t n);
+    void *set8(void *to, int c, std::size_t n);
+    void *set4(void *to, int c, std::size_t n);
+    void *__real_memcpy(void *to, const void *from, std::size_t n);
+    void *__real_memset(void *to, int c, std::size_t n);
+    void *__wrap_memcpy(void *to, const void *from, std::size_t n);
+    void *__wrap_memset(void *to, int c, std::size_t n);
 }
 
 namespace
 {
     using Copy = void *(*)(void *, const void *, std::size_t);
+    using Fill = void *(*)(void *, int, std::size_t);
 
     struct Variant
     {
         const char *name;
-        Copy copy;
+        const void *routine;
     };
-    const Variant kVariants[] = {
-        {"lib", memcpy},
-        {"8reg", copy8},
-        {"4reg", copy4},
-        {"4x2", copy4x2},
+    constexpr int kVariantCount = 4;
+    const Variant kCopies[kVariantCount] = {
+        {"lib", reinterpret_cast<const void *>(__real_memcpy)},
+        {"8reg", reinterpret_cast<const void *>(copy8)},
+        {"4reg", reinterpret_cast<const void *>(copy4)},
+        {"game", reinterpret_cast<const void *>(__wrap_memcpy)},
     };
-    constexpr int kVariantCount = sizeof kVariants / sizeof kVariants[0];
+    const Variant kFills[kVariantCount] = {
+        {"lib", reinterpret_cast<const void *>(__real_memset)},
+        {"8reg", reinterpret_cast<const void *>(set8)},
+        {"4reg", reinterpret_cast<const void *>(set4)},
+        {"game", reinterpret_cast<const void *>(__wrap_memset)},
+    };
 
     const int kSizes[] = {16, 32, 90, 256, 4096};
     constexpr int kSizeCount = sizeof kSizes / sizeof kSizes[0];
     constexpr int kRuns = 32;
     constexpr int kMost = 4096;
     constexpr int kGuard = 64;
+    // A fill's byte, with bits above it the routine must leave out.
+    constexpr int kFillValue = 0x35A;
+    constexpr std::uint8_t kFillByte = 0x5A;
 
     enum Cold
     {
@@ -66,7 +84,8 @@ namespace
     alignas(32) std::uint8_t ram[kMost + kGuard];
     std::uint8_t *const vram = reinterpret_cast<std::uint8_t *>(VRAM_A);
 
-    int bad[kVariantCount];
+    int badCopy[kVariantCount];
+    int badFill[kVariantCount];
     int nullTenths = 0;
 
     void fillSource()
@@ -79,42 +98,61 @@ namespace
         }
     }
 
-    // A copy's end and what lies past it, in halfwords where VRAM takes no
-    // byte stores.
+    // A destination's bytes and what lies past them, in halfwords where VRAM
+    // takes no byte stores.
     void clear(std::uint8_t *to, int n)
     {
         for (int i = 0; i < n + kGuard; i += 2)
             *reinterpret_cast<std::uint16_t *>(to + i) = 0xA5A5;
     }
-    bool right(const std::uint8_t *to, const std::uint8_t *from, int n)
+    bool guardKept(const std::uint8_t *to, int n)
     {
-        for (int i = 0; i < n; ++i)
-            if (to[i] != from[i])
-                return false;
         for (int i = n; i < (n + kGuard) / 2 * 2; ++i)
             if (to[i] != 0xA5)
                 return false;
         return true;
     }
+    bool copied(const std::uint8_t *to, const std::uint8_t *from, int n)
+    {
+        for (int i = 0; i < n; ++i)
+            if (to[i] != from[i])
+                return false;
+        return guardKept(to, n);
+    }
+    bool filled(const std::uint8_t *to, int n)
+    {
+        for (int i = 0; i < n; ++i)
+            if (to[i] != kFillByte)
+                return false;
+        return guardKept(to, n);
+    }
 
-    // Every length 0..95 at every alignment of both ends, into main RAM.
+    // Every length 0..95 at every alignment, into main RAM.
     void checkAll()
     {
         for (int v = 0; v < kVariantCount; ++v)
             for (int n = 0; n < 96; ++n)
                 for (int a = 0; a < 4; ++a)
+                {
                     for (int b = 0; b < 4; ++b)
                     {
                         clear(ram, n + 4);
-                        void *answer = kVariants[v].copy(ram + a, source + b, n);
-                        bad[v] += answer != ram + a || !right(ram + a, source + b, n);
+                        void *answer = reinterpret_cast<Copy>(kCopies[v].routine)(ram + a, source + b, n);
+                        badCopy[v] += answer != ram + a || !copied(ram + a, source + b, n);
                         for (int i = 0; i < a; ++i)
-                            bad[v] += ram[i] != 0xA5;
+                            badCopy[v] += ram[i] != 0xA5;
                     }
+                    clear(ram, n + 4);
+                    void *answer = reinterpret_cast<Fill>(kFills[v].routine)(ram + a, kFillValue, n);
+                    badFill[v] += answer != ram + a || !filled(ram + a, n);
+                    for (int i = 0; i < a; ++i)
+                        badFill[v] += ram[i] != 0xA5;
+                }
     }
 
-    int measure(Copy copy, std::uint8_t *to, int n, Cold cold, int *wrong)
+    int measure(const void *routine, bool fill, std::uint8_t *to, int n, Cold cold, int *wrong)
     {
+        const void *from = fill ? reinterpret_cast<const void *>(kFillValue) : source;
         std::uint32_t total = 0;
         for (int r = 0; r < kRuns; ++r)
         {
@@ -124,11 +162,11 @@ namespace
                 DC_FlushAll();
             if (cold != Warm)
                 IC_InvalidateAll();
-            total += timeCopy(reinterpret_cast<const void *>(copy), to, source, n);
+            total += timeCopy(routine, to, from, n);
             if (wrong != nullptr)
             {
                 DC_FlushRange(to, n + kGuard);
-                *wrong += !right(to, source, n);
+                *wrong += !(fill ? filled(to, n) : copied(to, source, n));
             }
         }
         return static_cast<int>(total * 10 / kRuns);
@@ -144,13 +182,15 @@ namespace
             printf("%4d.%d", tenths / 10, tenths % 10);
     }
 
-    void page(const char *where, std::uint8_t *to)
+    void page(bool fill, const char *where, std::uint8_t *to)
     {
+        const Variant *variants = fill ? kFills : kCopies;
+        int *bad = fill ? badFill : badCopy;
         consoleClear();
-        printf("Copy into %s (%s)\n", where, isDSiMode() ? "DSi" : "DS");
+        printf("%s %s (%s)\n", fill ? "Fill" : "Copy into", where, isDSiMode() ? "DSi" : "DS");
         printf("size");
-        for (const Variant &v : kVariants)
-            printf("%6s", v.name);
+        for (int v = 0; v < kVariantCount; ++v)
+            printf("%6s", variants[v].name);
         printf("\n");
         const int saved = REG_IME;
         REG_IME = 0;
@@ -163,8 +203,9 @@ namespace
                 for (int v = 0; v < kVariantCount; ++v)
                 {
                     if (c == Warm)
-                        measure(kVariants[v].copy, to, kSizes[s], Warm, nullptr); // into the cache
-                    cell(measure(kVariants[v].copy, to, kSizes[s], static_cast<Cold>(c), &bad[v]) - nullTenths);
+                        measure(variants[v].routine, fill, to, kSizes[s], Warm, nullptr); // into the cache
+                    cell(measure(variants[v].routine, fill, to, kSizes[s], static_cast<Cold>(c), &bad[v]) -
+                         nullTenths);
                 }
                 printf("\n");
             }
@@ -203,20 +244,25 @@ int main()
     DC_FlushAll();
     checkAll();
 
-    // What measuring takes, with no copy in it.
+    // What measuring takes, with no routine in it.
     {
         const int saved = REG_IME;
         REG_IME = 0;
-        measure(reinterpret_cast<Copy>(copyNull), ram, 0, Warm, nullptr);
-        nullTenths = measure(reinterpret_cast<Copy>(copyNull), ram, 0, Warm, nullptr);
+        const void *none = reinterpret_cast<const void *>(copyNull);
+        measure(none, false, ram, 0, Warm, nullptr);
+        nullTenths = measure(none, false, ram, 0, Warm, nullptr);
         REG_IME = saved;
     }
 
     for (;;)
     {
-        page("main RAM", ram);
+        page(false, "main RAM", ram);
         waitForA();
-        page("VRAM", vram);
+        page(false, "VRAM", vram);
+        waitForA();
+        page(true, "main RAM", ram);
+        waitForA();
+        page(true, "VRAM", vram);
         waitForA();
     }
 }

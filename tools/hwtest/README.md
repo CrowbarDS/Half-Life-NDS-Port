@@ -943,7 +943,7 @@ bytes, all from main RAM:
 - `lib`: the library's `memcpy`.
 - `8reg`: eight words a burst in r3-r8, r12, lr.
 - `4reg`: four words a burst in r3, r4, r12, lr (his `cpy16`).
-- `4x2`: the same, two bursts a turn.
+- `4x2` (as first run): the same, two bursts a turn.
 
 Each of the last three takes a word-aligned pair itself (any other goes to
 the library), and copies the tail under one burst branch-free, from the
@@ -987,3 +987,57 @@ by about two ticks. Against the library, eight words in r3, r12 and lr with
 a tail of no loop take about half the time up to 90 bytes (the stub, the
 alignment checks and the word loop it skips), a quarter less at 256, the
 same at 4096. So the game's memcpy is `8reg` (source/HwCopy.s).
+
+Then memset, the same way: the library's goes through a stub to
+`__aeabi_memset`, which aligns the destination a byte at a time, spreads the
+byte over a word, pushes six registers and stores eight words a turn. Pages
+three and four fill main RAM and VRAM:
+
+- `lib`: the library's `memset`.
+- `8reg`: eight words a store, the byte in r1, r3-r7, r12, lr (four pushed).
+- `4reg`: four words a store in r1, r3, r12, lr (none pushed beyond the
+  answer and the return).
+- `mix` (as first run): `4reg` under 64 bytes, `8reg` from 64 on, each
+  reached by a branch.
+
+Each takes a word-aligned destination itself (any other goes to the
+library) and stores the tail from the length's low bits, shifted through
+the flags. "bad" counts wrong fills over every length 0..95 at every
+alignment, with bits above the byte that must be left out.
+
+On a DS and a DSi, 2026-12-10 (bad 0 on both), ticks per call:
+
+| Fill main RAM | | DS lib | 8reg | 4reg | mix | DSi lib | 8reg | 4reg | mix |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 20.2 | 20.0 | 13.0 | 16.0 | 10.0 | 10.0 | 6.0 | 8.0 |
+| | 90 | 52.0 | 30.0 | 30.0 | 32.0 | 26.0 | 15.0 | 15.0 | 16.0 |
+| | 256 | 71.0 | 64.5 | 73.0 | 66.3 | 35.9 | 32.8 | 36.3 | 33.0 |
+| | 4096 | 1197 | 1138 | 1500 | 1121 | 1023 | 996.3 | 1289 | 984.5 |
+| cold code | 16 | 186.4 | 138.0 | 110.0 | 138.0 | 182.0 | 133.0 | 110.0 | 135.0 |
+| | 90 | 210.0 | 144.0 | 127.0 | 167.0 | 192.0 | 135.0 | 116.0 | 158.0 |
+| | 4096 | 1315 | 1263 | 1565 | 1287 | 1136 | 1100 | 1415 | 1104 |
+| cold all | 16 | 200.0 | 153.0 | 125.0 | 147.0 | 190.0 | 148.0 | 125.0 | 148.0 |
+| | 90 | 226.0 | 197.0 | 169.0 | 220.0 | 225.0 | 194.0 | 155.0 | 217.0 |
+| | 4096 | 3078 | 3081 | 3919 | 3104 | 3077 | 3077 | 3920 | 3100 |
+
+| Fill VRAM | | DS lib | 8reg | 4reg | mix | DSi lib | 8reg | 4reg | mix |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 32.5 | 29.0 | 22.0 | 25.7 | 17.0 | 15.0 | 12.0 | 13.0 |
+| | 256 | 190.0 | 184.0 | 217.0 | 186.0 | 99.0 | 96.0 | 117.0 | 97.0 |
+| | 4096 | 2710 | 2704 | 3337 | 2706 | 1419 | 1416 | 1797 | 1417 |
+| cold code | 16 | 195.0 | 148.0 | 119.0 | 146.0 | 187.0 | 137.0 | 114.0 | 139.0 |
+| | 90 | 258.0 | 194.0 | 182.0 | 217.0 | 219.0 | 162.0 | 149.0 | 185.0 |
+| | 4096 | 2847 | 2820 | 3434 | 2843 | 1564 | 1537 | 1899 | 1560 |
+
+A fill reads no registers, so four-word stores push nothing and are short:
+they win every fill up to 90 bytes, by 20-30 ticks cache cold and a few
+warm; eight-word stores win from 256 bytes on, and four-word ones are a
+quarter slower at 4096. `mix` lost most of the short fills' gain to its
+branch: a cold call fetched one more line of code. So the game's memset
+(source/HwCopy.s) is one routine, the four-word path from the entry to the
+return in a straight line, the eight-word loop out of it from 128 bytes on.
+
+Since then the probe links the game's own copy and fill (source/HwCopy.s,
+wrapped as the game wraps them) as a fourth column, `game`, in place of
+`4x2` and `mix`; `lib` is the library's by its `__real_` name. melonDS: bad
+0 on all four pages.
