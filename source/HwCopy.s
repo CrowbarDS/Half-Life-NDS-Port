@@ -1,4 +1,4 @@
-@ The game's memcpy and memset.
+@ The game's memcpy, memset and memmove.
 @
 @ The library's memcpy goes through a stub to __aeabi_memcpy, which sorts out the
 @ alignment, pushes seven registers and copies 32 bytes a turn, then the
@@ -119,3 +119,57 @@ __wrap_memset:
     stmne   r0!, {r1, r3, r12, lr}
     b       2b
     .size   __wrap_memset, . - __wrap_memset
+
+@ The library's memmove goes through a stub to __aeabi_memmove: down, to
+@ its memcpy (not this one: that call is inside the library); up over
+@ itself, a copy from the end that pushes nine registers. --wrap on
+@ memmove sends every call here.
+@
+@ A move the forward copy can do (a destination below the source, or
+@ apart from it) goes to the memcpy above: a burst reads its words before
+@ it writes any, and below the source it never writes where it has yet to
+@ read. A word-aligned pair moved up over itself is copied here from the
+@ end, eight words a burst as the memcpy above; any other goes to the
+@ library's. From the end the odd bytes come first (the length's low bits,
+@ the byte, then the halfword, then a word, two and four), so every store
+@ after them is aligned. It takes 28 bytes of the stack, as the memcpy.
+@ tools/hwtest/memcopy: up over itself, half the library's time up to 90
+@ bytes with the code cold, level at 4096; down, a quarter less up to 90
+@ bytes cold, level from 256.
+
+    .balign 32
+
+@ void *memmove(void *to, const void *from, size_t n)
+    .global __wrap_memmove
+    .type   __wrap_memmove, %function
+__wrap_memmove:
+    sub     r3, r0, r1
+    cmp     r3, r2
+    bhs     __wrap_memcpy           @ (to - from, unsigned, not under n)
+    orr     r3, r0, r1
+    tst     r3, #3
+    bne     __real_memmove
+    push    {r0, r4-r8, lr}
+    add     r0, r0, r2
+    add     r1, r1, r2
+    lsls    r3, r2, #31             @ N: 1 byte, C: 2
+    ldrbmi  r3, [r1, #-1]!
+    strbmi  r3, [r0, #-1]!
+    ldrhcs  r3, [r1, #-2]!
+    strhcs  r3, [r0, #-2]!
+    lsls    r3, r2, #29             @ N: 4, C: 8
+    ldrmi   r3, [r1, #-4]!
+    strmi   r3, [r0, #-4]!
+    ldmdbcs r1!, {r3-r4}
+    stmdbcs r0!, {r3-r4}
+    lsls    r3, r2, #28             @ C: 16
+    ldmdbcs r1!, {r3-r6}
+    stmdbcs r0!, {r3-r6}
+    bics    r2, r2, #31
+    beq     2f
+1:  ldmdb   r1!, {r3-r8, r12, lr}
+    stmdb   r0!, {r3-r8, r12, lr}
+    subs    r2, r2, #32
+    bne     1b
+2:  pop     {r0, r4-r8, pc}
+    .size   __wrap_memmove, . - __wrap_memmove

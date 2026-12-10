@@ -112,8 +112,8 @@ arm9 = Arm9Binary(
         'malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign')] +
         # (The divide: source/HwMath.s, and ../build.py.)
         ['-Wl,--wrap=__aeabi_ldivmod', '-Wl,--wrap=__aeabi_uldivmod'] +
-        # (memcpy and memset: source/HwCopy.s, and ../build.py.)
-        ['-Wl,--wrap=memcpy', '-Wl,--wrap=memset'] +
+        # (memcpy, memset and memmove: source/HwCopy.s, and ../build.py.)
+        ['-Wl,--wrap=memcpy', '-Wl,--wrap=memset', '-Wl,--wrap=memmove'] +
         ['-Wl,--undefined=calloc'] +
         # (printf and scanf at their integer level: as the parent's.)
         ['-Wl,--undefined=__i_vfprintf', '-Wl,--undefined=__i_vfscanf',
@@ -133,7 +133,7 @@ arm9.generate_elf()
 # against the parent (../build.py: THE FAMILIES), with this program's
 # defines: the parent puts them in its NitroFS as dlplay/<family>.dsl.
 FAMILY_WRAPS = ['malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign',
-                '__aeabi_ldivmod', '__aeabi_uldivmod', 'memcpy', 'memset']
+                '__aeabi_ldivmod', '__aeabi_uldivmod', 'memcpy', 'memset', 'memmove']
 families = []
 for family in CHILD['families']:
     lib = Arm9DynamicLibrary(
