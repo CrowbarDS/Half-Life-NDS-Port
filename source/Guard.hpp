@@ -37,6 +37,13 @@ namespace hlrt::guard
     /// The game library, loaded at `base`, `size` bytes in all, of which the
     /// first `codeBytes` never change once it is (its code and constants).
     void noteLibrary(const void *base, std::uint32_t size, std::uint32_t codeBytes);
+#ifndef HLDS_CHILD
+    /// A game family's library (game/Families.cpp), loaded at `base`, `size`
+    /// bytes in all; let go, nullptr. The crash screen names an address in
+    /// it by the family and how far in: addr2line on build/elf/<name>/
+    /// <family>.elf (roms/<game>/build/elf/... for the other games).
+    void noteFamily(int family, const void *base, std::uint32_t size);
+#endif
     /// Every frame: the stack's pattern. Halts if it is gone.
     void frame();
     /// The first word of DTCM above the stack's pattern: the lowest the

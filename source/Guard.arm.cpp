@@ -1,6 +1,9 @@
 #include "Guard.hpp"
 #include "Overlay.hpp"
 #include "game/Think.hpp"
+#ifndef HLDS_CHILD
+#include "HlLevel.hpp"
+#endif
 
 #include <cerrno>
 #include <cstddef>
@@ -469,6 +472,11 @@ namespace hlrt::guard
 
         const std::uint8_t *libraryBase = nullptr;
         std::uint32_t librarySize = 0, libraryCode = 0, librarySum = 0;
+#ifndef HLDS_CHILD
+        /// The game families loaded (noteFamily): where each is.
+        std::uint32_t familyBase[hldata::kFamilyCount] = {};
+        std::uint32_t familySize[hldata::kFamilyCount] = {};
+#endif
 
         std::uint32_t sum(const std::uint8_t *p, std::uint32_t n)
         {
@@ -553,6 +561,16 @@ namespace hlrt::guard
                 offset = a - reinterpret_cast<std::uint32_t>(libraryBase);
                 return "dsl";
             }
+#ifndef HLDS_CHILD
+            for (int f = 0; f < hldata::kFamilyCount; ++f)
+            {
+                if (familyBase[f] != 0 && a >= familyBase[f] && a - familyBase[f] < familySize[f])
+                {
+                    offset = a - familyBase[f];
+                    return hldata::kFamilyNames[f];
+                }
+            }
+#endif
             if (a >= 0x01000000 && a < 0x02000000)
             {
                 offset = a & 0x7FFF;
@@ -696,10 +714,26 @@ namespace hlrt::guard
             print(libraryIntact() ? "dsl ok " : "dsl BAD ");
             print(stackIntact() ? "stack ok" : "stack BAD");
             at(0, 21);
+#ifndef HLDS_CHILD
+            // Where the families loaded are: two fit the row, each base
+            // by its last six digits (all of main memory is 02xxxxxx).
+            for (int f = 0, shown = 0; f < hldata::kFamilyCount && shown < 2; ++f)
+            {
+                if (familyBase[f] == 0)
+                    continue;
+                if (shown++ > 0)
+                    print(" ");
+                print(hldata::kFamilyNames[f]);
+                print(" ");
+                for (int shift = 20; shift >= 0; shift -= 4)
+                    consolePrintChar("0123456789ABCDEF"[(familyBase[f] >> shift) & 15]);
+            }
+#else
             print("dsl ");
             hex(reinterpret_cast<std::uint32_t>(libraryBase));
             print(" ");
             hex(libraryCode);
+#endif
 #if HL_OVL_REGION_COUNT > 0
             // What each overlay region holds, and whether its code is as it
             // was read (Overlay.hpp).
@@ -827,6 +861,18 @@ namespace hlrt::guard
         libraryCode = codeBytes < size ? codeBytes : size;
         librarySum = sum(libraryBase, libraryCode);
     }
+
+#ifndef HLDS_CHILD
+    void noteFamily(int family, const void *base, std::uint32_t size)
+    {
+        if (family < 0 || family >= hldata::kFamilyCount)
+            return;
+        familyBase[family] = reinterpret_cast<std::uint32_t>(base);
+        // (No family is near half a megabyte: a size past it was not the
+        // heap's, and the address alone is still shown.)
+        familySize[family] = base != nullptr && size < 0x80000 ? size : 0;
+    }
+#endif
 
     std::uint32_t *stackLimit() { return stackFloor() + kStackWords; }
 

@@ -6,9 +6,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <malloc.h>
 #include <nds.h>
 
 #include "Global.hpp"
+#include "Guard.hpp"
 #include "game/FamilyApi.hpp"
 #include "game/GameLayout.hpp"
 #ifdef HLDS_CHILD
@@ -139,6 +141,9 @@ namespace hlrt::families
             if (family.library == nullptr)
                 return;
             apply(f, false);
+#ifndef HLDS_CHILD
+            guard::noteFamily(f, nullptr, 0);
+#endif
             dlclose(family.library);
             family = Family{};
         }
@@ -210,6 +215,12 @@ namespace hlrt::families
             }
             family.library = library;
             family.funcs = funcs;
+#ifndef HLDS_CHILD
+            // (For the crash screen: where its code is. The loader reads it
+            // into one block it asks of the heap.)
+            if (void *base = dlmembase(library))
+                guard::noteFamily(f, base, static_cast<std::uint32_t>(malloc_usable_size(base)));
+#endif
 #if defined(HLDS_ITCM_OFF) || defined(HLDS_PROFILE)
             // (The builds that measure the instruction cache and the time:
             // where the family's code lies, for tools/icache_rank.py and
