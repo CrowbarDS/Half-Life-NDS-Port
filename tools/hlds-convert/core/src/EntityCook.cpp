@@ -88,7 +88,7 @@ namespace hlds
                 "item_ctfaccelerator",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "monster_alien_voltigore", "monster_alien_babyvoltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
-                "monster_geneworm", "trigger_geneworm_hit", "item_nuclearbomb",
+                "monster_geneworm", "trigger_geneworm_hit", "item_nuclearbomb", "monster_blkop_apache",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -606,9 +606,12 @@ namespace hlds
                 info = {true, ActorKind::BigMomma, "models/big_mom.mdl",
                         {"idle1", "walk", "run", "death", "claw", "spawn", "mortar", "flinch", "jump"}, "idle1"};
             }
-            else if (cls == "monster_apache")
+            else if (cls == "monster_apache" || cls == "monster_blkop_apache")
             {
-                info = {true, ActorKind::Apache, "models/apache.mdl", {"idle"}, "idle"};
+                // (Opposing Force's Black Ops apache: the same in its own
+                // colours.)
+                info = {true, ActorKind::Apache,
+                        cls == "monster_apache" ? "models/apache.mdl" : "models/blkop_apache.mdl", {"idle"}, "idle"};
             }
             else if (cls == "monster_tentacle")
             {
@@ -1623,7 +1626,7 @@ namespace hlds
         for (const Entity &entity : entities)
         {
             const std::string fires = lowered(entity.className());
-            if (fires == "func_tankrocket" || fires == "monster_apache")
+            if (fires == "func_tankrocket" || fires == "monster_apache" || fires == "monster_blkop_apache")
                 needOf("models/rpgrocket.mdl").firstSequence = true;
             // (... and a mortar's shell.)
             if (fires == "op4mortar")
@@ -6235,7 +6238,8 @@ namespace hlds
         for (const Entity &entity : entities)
         {
             const std::string_view cls = entity.value("classname");
-            blasts = blasts || cls == "func_tankrocket" || cls == "monster_apache" || cls == "monster_human_grunt" ||
+            blasts = blasts || cls == "func_tankrocket" || cls == "monster_apache" || cls == "monster_blkop_apache" ||
+                     cls == "monster_human_grunt" ||
                      cls == "monster_human_grunt_ally" ||
                      cls == "monster_tripmine" || cls == "monster_satchel" || cls == "weapon_penguin" ||
                      cls == "op4mortar";

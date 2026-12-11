@@ -5027,6 +5027,40 @@ namespace
         check(button.skin == 0 && g.times(CommonSound::NukeOn) == onBefore, "... and once used, it is used no more");
     }
 
+    /// Opposing Force's Black Ops apache (of6a3's): the apache, in its own
+    /// model -- its path, and waiting to be switched on, as the map says.
+    void testOpForBlackOpsApache(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its Black Ops apache was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.maxs[2] = 1024;
+        room.extraEntities =
+            entity("\"classname\" \"monster_blkop_apache\"\n\"targetname\" \"apache\"\n\"target\" \"ap1\"\n"
+                   "\"spawnflags\" \"6\"\n\"angle\" \"90\"\n\"origin\" \"0 0 600\"\n") +
+            entity("\"classname\" \"path_corner\"\n\"targetname\" \"ap1\"\n\"origin\" \"200 0 600\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the Black Ops apache's room cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int apache = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            apache = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Apache) ? i : apache;
+        check(apache >= 0 && std::string(g.view.modelRefs[g.actors.states[apache].model].name) == "blkop_apache",
+              "a Black Ops apache is an apache, in its own model");
+        if (apache < 0)
+            return;
+        check((g.view.actors[apache].flags & kActorCeiling) && g.view.actors[apache].item != 0,
+              "... waiting to be switched on, its path where the map says");
+        check(g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(CommonSound::ApacheRotor)].rate != 0,
+              "... and its map keeps the apache's rotor");
+    }
+
     /// Opposing Force's mortar: aiming by itself, it turns to the player
     /// and lobs a shell that comes down on them; stopped, used again it
     /// fires the way its gun points. of6a2's: its wheels, held, turn its
@@ -5218,6 +5252,7 @@ int main()
         testOpForPitWorm(valve);
         testOpForGeneWorm(valve);
         testOpForNuclearBomb(valve);
+        testOpForBlackOpsApache(valve);
         testOpForTankAllies(valve);
         testOpForM249(valve);
         testOpForSniper(valve);
