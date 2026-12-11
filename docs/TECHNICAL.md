@@ -2422,9 +2422,12 @@ about 145 KB more for a map than when it carried them.
 people and weapons, and a mode of their own: Capture the Flag.
 - **Each game apart.** A game's radio beacon carries an id of its own
   (`NetLink.hpp`'s `kGameId`), so a console hears only its own game's
-  hosts. Online, every game's rooms come in one list from the relay; a
-  room's card says its game (`NetRoom::game`, beside whether guests are
-  let in), and another game's is not shown. A host sends files from its
+  hosts. Online, a room's card says its game (`NetRoom::game`, beside
+  whether guests are let in), which the relay reads: a console asking for
+  the rooms says its game and is given that game's alone (`List`'s byte),
+  and one asking into another game's room is refused (`Join`'s byte,
+  `RelayRefuse::OtherGame`). An older console that says no game is listed
+  every room and filters them itself. A host sends files from its
   game's own folder, and offers its own demos: Half-Life's ROM the Hazard
   Course and Uplink, Opposing Force's its Boot Camp (ofboot0-4, the air
   group `bootcamp`).
