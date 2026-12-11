@@ -78,6 +78,10 @@ namespace hlrt
         void setRoom(int room);
         /// Every command so far taken by the ARM7 (a few ms at most).
         void sync();
+        /// As sync, and the ARM7 past the block it took them in: what the
+        /// channels it stopped played from is no longer read (4 ms or so; at
+        /// most 100 ms, for an ARM7 that has stopped).
+        void settle();
 
         /// The music: a ring of `blocks` of the track's stereo blocks as in
         /// its file (HlStereoMusic.hpp), which the caller keeps filled; the

@@ -14,6 +14,7 @@
 #include "Global.hpp"
 #include "HlDspRoom.hpp"
 #include "audio/Arm7Audio.hpp"
+#include "platform/Deadline.hpp"
 
 extern "C"
 {
@@ -44,10 +45,14 @@ namespace hlrt
     HL_TWL_CODE __attribute__((flatten)) bool DspAudio::command(std::uint16_t cmd, std::uint16_t a1,
                                                                 std::uint16_t a2, std::uint16_t &answer)
     {
-        // Never for ever: a DSP that has stopped answering is done without.
+        // Never for ever: a DSP that has stopped answering is done without
+        // (20 ms a step: a DSP at work answers within its block).
         auto wait = [](bool (*ready)(int), int id)
         {
-            for (int spin = 0; spin < 200000; ++spin)
+            if (ready(id))
+                return true;
+            const Deadline limit(20000);
+            while (!limit.passed())
             {
                 if (ready(id))
                     return true;

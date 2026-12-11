@@ -709,10 +709,8 @@ namespace hlrt
         // The music is put down where it is, to be taken up again: a map
         // takes seconds to load, and nothing would feed it.
         holdMusic();
-        // (Two blanks, so that the ARM7 has let go of everything before it
-        // is freed.)
-        Global::waitVBlank();
-        Global::waitVBlank();
+        // (The ARM7 has let go of everything before it is freed.)
+        arm7Audio.settle();
         for (int i = 0; i < count_; ++i)
         {
             if (!clips_[i].shared)

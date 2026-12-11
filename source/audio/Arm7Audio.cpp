@@ -1,5 +1,6 @@
 #include "audio/Arm7Audio.hpp"
 #include "Global.hpp"
+#include "platform/Deadline.hpp"
 
 #include <cstring>
 #include <malloc.h>
@@ -50,8 +51,13 @@ namespace hlrt
         if (link_ == nullptr)
             return;
         // (Full: the ARM7 takes them every 2 ms; a frame's worth more than
-        // fits only in a storm, and then the moment is waited out.)
-        for (int spin = 0; spin < 20000 && !audioPush(*link_, command); ++spin)
+        // fits only in a storm, and then the moment is waited out -- two of
+        // its blocks and a little. An ARM7 that takes none: the command is
+        // let go.)
+        if (audioPush(*link_, command))
+            return;
+        const Deadline limit(5000);
+        while (!audioPush(*link_, command) && !limit.passed())
             ;
     }
 
@@ -318,6 +324,24 @@ namespace hlrt
     {
         for (int frame = 0; link_ != nullptr && frame < 10 && link_->commandRead != link_->commandWrite; ++frame)
             Global::waitVBlank();
+    }
+
+    void Arm7Audio::settle()
+    {
+        if (link_ == nullptr)
+            return;
+        // (The commands are taken at the start of a block, the channels
+        // stopped there; that block's count goes up as it ends. Two more: it
+        // is over, whenever in it the last command was taken.)
+        const Deadline limit(100000);
+        while (link_->commandRead != link_->commandWrite)
+        {
+            if (limit.passed())
+                return;
+        }
+        const std::uint32_t from = link_->blocks;
+        while (link_->blocks - from < 2 && !limit.passed())
+            ;
     }
 
     void Arm7Audio::musicOpen(const void *ring, std::uint32_t blocks, std::uint32_t rate, std::uint32_t pairs,
