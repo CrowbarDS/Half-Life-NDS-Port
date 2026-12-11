@@ -391,15 +391,21 @@ namespace hlrt::air
 
         /// The common stream's files kept after it has been read through:
         /// what is read again later -- the title's background each time it
-        /// is shown, the logos for the profile and the spray. (41 KB:
-        /// HlGuest.hpp's reserve. Not the loading picture: a load goes dark
-        /// here -- FrameFreeze -- and it would be garbled.)
+        /// is shown, the logos for the profile and the spray; on a DSi,
+        /// Opposing Force's rifle sight, read by each map (HudDraw's
+        /// loadDecals). (41 KB: HlGuest.hpp's reserve. Not the loading
+        /// picture: a load goes dark here -- FrameFreeze -- and it would be
+        /// garbled.)
         bool keptCommon(const char *name)
         {
             return std::strcmp(name, hldata::kMenuFile) == 0 || std::strcmp(name, hldata::kLogosFile) == 0 ||
                    std::strcmp(name, hldata::kProfileModelFile) == 0 || std::strcmp(name, hldata::kProfileSkinFile) == 0 ||
                    (global.twlChild &&
-                    (std::strcmp(name, hldata::kProfileFineModelFile) == 0 || std::strcmp(name, hldata::kProfileFineSkinFile) == 0));
+                    (std::strcmp(name, hldata::kProfileFineModelFile) == 0 || std::strcmp(name, hldata::kProfileFineSkinFile) == 0
+#if HLDS_WITH(OPFOR)
+                     || std::strcmp(name, hldata::kScopeFile) == 0
+#endif
+                     ));
         }
 
         void drop(bool ofMap)
