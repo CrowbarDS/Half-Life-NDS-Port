@@ -1691,6 +1691,7 @@ namespace hldata
         case ActorKind::CtfFlag: // (Capture the Flag's: Opposing Force's maps alone have them)
         case ActorKind::CtfBase:
         case ActorKind::Mortar:
+        case ActorKind::NuclearBomb:
             return kFamilyOpfor;
         case ActorKind::PitWorm:
         case ActorKind::GeneWorm:
