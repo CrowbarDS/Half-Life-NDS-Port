@@ -9,6 +9,7 @@
 #include <nds/cothread.h>
 
 #include "DebugLog.hpp"
+#include "Guard.hpp"
 #include "ThreadMake.hpp"
 #include "game/GameApi.hpp"
 #include "HlTraceCount.hpp"
@@ -77,14 +78,6 @@ namespace hlrt
 #ifndef HLDS_CHILD
         cothread_t mainThread = -1;
 
-#ifdef HLDS_PROFILE
-        // How long the frame waits for the world, woken by the screen, and
-        // the worker's stretches between its pauses (Think::takeHoldups).
-        Think::Holdups held;
-        constexpr std::uint32_t kMillisecond = 33514; // (bus ticks: DebugLog's clock)
-        std::uint32_t stretchFrom = 0, stretchRadio = 0;
-        int stretchKind = -1; // the question the worker is in, once known
-
         // The question being worked out, if there is one: its slot's kind
         // and its actor. (The worker under the frame: while this runs, it
         // stands where it was cut off, and its slot with it.)
@@ -103,6 +96,33 @@ namespace hlrt
             }
             return -1;
         }
+
+        // How long the frame waits for the worker before taking it for stuck:
+        // a question stops at a pause every few milliseconds, and one left
+        // when a map goes is finished in a few more. Past this, one has gone
+        // round for ever, and the frame would wait as long: the crash screen
+        // says which, instead.
+        constexpr std::uint32_t kStuckMicros = 2000000;
+        [[noreturn]] void stuck(const char *what)
+        {
+            const int slot = workingSlot();
+            const std::uint32_t kind = slot >= 0 ? queue.slots[slot].kind : 0xFFu;
+            guard::crash(what, kind, static_cast<std::uint32_t>(slot), static_cast<std::uint32_t>(queue.next));
+        }
+        // The world back from the worker (at its next pause).
+        void takeWorld()
+        {
+            if (!comutex_acquire_timeout(&thinking, kStuckMicros))
+                stuck("Think stuck");
+        }
+
+#ifdef HLDS_PROFILE
+        // How long the frame waits for the world, woken by the screen, and
+        // the worker's stretches between its pauses (Think::takeHoldups).
+        Think::Holdups held;
+        constexpr std::uint32_t kMillisecond = 33514; // (bus ticks: DebugLog's clock)
+        std::uint32_t stretchFrom = 0, stretchRadio = 0;
+        int stretchKind = -1; // the question the worker is in, once known
 
         void noteHoldup(Think::Holdup &h, std::uint32_t ticks, std::uint32_t radio, int slot)
         {
@@ -287,7 +307,7 @@ namespace hlrt
         const int slot = workingSlot();
 #endif
         // (Woken in the middle of a question: back at its next pause.)
-        comutex_acquire(&thinking);
+        takeWorld();
         frameHolds_ = true;
 #ifdef HLDS_PROFILE
         const std::uint32_t ticks = DebugLog::Perf::now() - woke;
@@ -431,8 +451,11 @@ namespace hlrt
             }
             comutex_release(&thinking);
             while (busy)
-                cosema_wait(&questionOver);
-            comutex_acquire(&thinking);
+            {
+                if (!cosema_wait_timeout(&questionOver, kStuckMicros))
+                    stuck("Think stuck leaving");
+            }
+            takeWorld();
         }
 #endif
         if (world != nullptr && world->actors != nullptr)

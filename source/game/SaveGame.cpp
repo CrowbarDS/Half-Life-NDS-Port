@@ -193,6 +193,7 @@ namespace hlrt::SaveGame
 #include <nds/cothread.h>
 
 #include "Global.hpp"
+#include "Guard.hpp"
 #include "Overlay.hpp"
 #include "ThreadMake.hpp"
 #include "game/SaveGameCard.hpp"
@@ -652,10 +653,18 @@ namespace hlrt::SaveGame
 
     namespace
     {
+        // How long the frame waits for the save thread: a save is written in
+        // seconds even on the slowest card (a write of a DSpico's takes
+        // 200 ms). Past this it is stuck in the card, and the frame would
+        // wait as long: the crash screen says so instead.
+        constexpr std::uint32_t kStuckMicros = 60000000;
         HL_TWL_CODE bool waitForThread()
         {
             while (running)
-                cosema_wait(&over);
+            {
+                if (!cosema_wait_timeout(&over, kStuckMicros))
+                    guard::crash("Save stuck", static_cast<std::uint32_t>(cardDepth));
+            }
             if (!unsaid)
                 return true;
             unsaid = false;

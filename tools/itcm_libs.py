@@ -38,12 +38,14 @@ SECTIONS = {
 }
 # ... and the other way: what libnds puts in ITCM itself that the game keeps
 # in main memory, to leave the ITCM to what the cache's misses chose. Each
-# runs only while online play's IP stack waits with a timeout (the system
-# counter's tasks, on timer 2), never in a frame offline. A static function's
+# runs at most a few times a frame: a wait with a timeout (online play's IP
+# stack; the frame's for the think worker, when it is in a question) and the
+# system counter's tasks that end it, on timer 2. A static function's
 # section is named by its file and line (libnds's ITCM_CODE): a libnds where
 # the line moved stops here, saying so, until this list is put right.
 OUT_OF_ITCM = {
     LIBNDS: {'.itcm.text.cosema_wait_timeout': 'cosema_wait_timeout',
+             '.itcm.text.comutex_acquire_timeout': 'comutex_acquire_timeout',
              '.itcm.text.source/common/system_counter.c.22': 'systemCounterTaskInsertInPlace',
              '.itcm.text.source/common/system_counter.c.103': 'systemCounterTaskProcess'},
 }
