@@ -36,6 +36,17 @@ SECTIONS = {
     LIBNEA: ['NEA_PolyFormat', 'NEA_PolyFormatGet', 'NEA_Process', 'NEA_PaletteUse', 'NEA_ClippingPlanesSetI',
              'NEA_OutliningSetColor', 'NEA_ToonTableFill', '__NEA_ThreadStallCheck'],
 }
+# ... and the other way: what libnds puts in ITCM itself that the game keeps
+# in main memory, to leave the ITCM to what the cache's misses chose. Each
+# runs only while online play's IP stack waits with a timeout (the system
+# counter's tasks, on timer 2), never in a frame offline. A static function's
+# section is named by its file and line (libnds's ITCM_CODE): a libnds where
+# the line moved stops here, saying so, until this list is put right.
+OUT_OF_ITCM = {
+    LIBNDS: {'.itcm.text.cosema_wait_timeout': 'cosema_wait_timeout',
+             '.itcm.text.source/common/system_counter.c.22': 'systemCounterTaskInsertInPlace',
+             '.itcm.text.source/common/system_counter.c.103': 'systemCounterTaskProcess'},
+}
 # libgcc's objects moved whole.
 LIBGCC_OBJECTS = ['_divsi3.o', '_udivsi3.o']
 LIBGCC = 'lib/gcc/arm-none-eabi/16.2.0/thumb/arm946e-s/libgcc.a'
@@ -82,12 +93,16 @@ def make(out, root):
             src = os.path.join(os.path.expandvars(folder), name)
             have = sections_of(root, src)
             missing = [f for f in functions if '.text.' + f not in have]
+            out = OUT_OF_ITCM.get((name, folder), {})
+            missing += [f for section, f in out.items() if section not in have]
             if missing:
                 raise SystemExit('itcm_libs: %s has no section for %s' % (src, ', '.join(missing)))
             copy = os.path.join(tmp, name)
             args = [tool(root, 'objcopy')]
             for f in functions:
                 args += ['--rename-section', '.text.%s=.itcm.text.%s' % (f, f)]
+            for section, f in out.items():
+                args += ['--rename-section', '%s=.text.%s' % (section, f)]
             run(*(args + [src, copy]))
             write_if_changed(copy, os.path.join(lib, name))
         src = os.path.join(root, LIBGCC)

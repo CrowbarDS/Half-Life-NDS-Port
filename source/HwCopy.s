@@ -1,9 +1,9 @@
 @ The game's memcpy, memset, memmove, memcmp, strlen and strcmp.
 @
 @ NOT LINKED INTO THE GAME NOW: on a DSi, reads off its own SD were some
-@ twenty times slower with them (build.py, HW_COPY_WRAPS). Kept for
-@ tools/hwtest/memcopy, which times them, until the cause is found. What
-@ follows says how they were used.
+@ twenty times slower with them, through a libnds fault they only uncovered
+@ (build.py, HW_COPY_WRAPS). Kept for tools/hwtest/memcopy, which times
+@ them. What follows says how they were used.
 @
 @ The library's memcpy goes through a stub to __aeabi_memcpy, which sorts out the
 @ alignment, pushes seven registers and copies 32 bytes a turn, then the

@@ -16,8 +16,9 @@
 #       it is to run (see the README).
 #
 # What it is made of is pinned: the BlocksDS image just below, the rest in
-# versions.env. Only those two files and fetch.sh go into the image, so it
-# holds the tools and nothing of the game or of this repository.
+# versions.env. Only those two files, fetch.sh and the SDK patches
+# (blocksds-*.patch) go into the image, so it holds the tools and nothing of
+# the game or of this repository.
 
 ARG BLOCKSDS_IMAGE=skylyrac/blocksds:slim-v2.0.2@sha256:4beb24adee65fcf352df5c9740ddab752b675fca36868508f325645e6509adb2
 ARG WITH_TEAK=0
@@ -32,7 +33,31 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-venv python3-pip && \
     rm -rf /var/lib/apt/lists/*
 
-COPY versions.env fetch.sh /opt/hlds/
+COPY versions.env fetch.sh blocksds-libnds-fifo-thread.patch /opt/hlds/
+
+# BlocksDS's libraries and start-up files, at the commit the game is pinned
+# to (versions.env), built from source over the image's own release. Its
+# tools are the release's: the pinned commit has the same ones (grit, mmutil,
+# ndstool... at their v2.0.2 versions). The version.txt written reads
+# BLOCKSDS_VERSION, which every build checks (tools/blocksds_pin.py). Its
+# libnds gets one fix (blocksds-libnds-fifo-thread.patch): the FIFO thread
+# is made with the arguments its function takes, so it gets its priority --
+# without it, every wait on the other processor could take a frame.
+ARG SDK_JOBS=4
+RUN . /opt/hlds/versions.env && \
+    sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds && \
+    git -C /tmp/blocksds submodule update --init --recursive -q && \
+    git -C /tmp/blocksds/libs/libnds apply /opt/hlds/blocksds-libnds-fifo-thread.patch && \
+    cd /tmp/blocksds && \
+    for tool in "${BLOCKSDS}"/tools/*; do \
+        if [ -d "tools/$(basename "$tool")" ]; then cp -r "$tool/." "tools/$(basename "$tool")/"; fi; \
+    done && \
+    BLOCKSDS=/tmp/blocksds make -C libs -j"${SDK_JOBS}" VERSION_STRING="$BLOCKSDS_VERSION" && \
+    BLOCKSDS=/tmp/blocksds make -C sys -j"${SDK_JOBS}" && \
+    BLOCKSDS=/tmp/blocksds make -C libs install INSTALLDIR="${BLOCKSDS}/libs" VERSION_STRING="$BLOCKSDS_VERSION" && \
+    BLOCKSDS=/tmp/blocksds make -C sys install INSTALLDIR="${BLOCKSDS}/sys" && \
+    echo "$BLOCKSDS_VERSION" > "${BLOCKSDS}/version.txt" && \
+    rm -rf /tmp/blocksds
 
 # ptexconv, which the converter runs for textures. (The compiler is the
 # image's own, at the version it was made with.)

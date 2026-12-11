@@ -158,8 +158,10 @@ if os.environ.get('HLDS_PROFILE'):
 # memcpy, memset, memmove, memcmp, strlen and strcmp stay the library's.
 # The game's own (source/HwCopy.s, faster in tools/hwtest/memcopy) were
 # linked in from 2026-12-10 until, on a DSi, reads off its own SD were some
-# twenty times slower with them and back to normal without (cause not yet
-# found): not wrapped here, nor in the child or the families.
+# twenty times slower with them. The cause was libnds's: its FIFO thread was
+# made with a stale flags word, which a different start-up left set
+# (docker/blocksds-libnds-fifo-thread.patch). Not wrapped here, nor in the
+# child or the families, until they are put back.
 HW_COPY_WRAPS = []
 # picolibc's printf and scanf at their integer level (the program's and the
 # child's): see the program's link below.
@@ -349,7 +351,9 @@ arm9 = Arm9Binary(
         # of the program's own calls: kept, or it would not load. (None in a
         # program without it.)
         ['-Wl,--undefined=' + f for f in ('Wifi_SetLwipOps', 'dswifi_set_errno', 'Wifi_Random', 'atoi', 'socket_fn_fcntl',
-                                          'socket_fn_ioctl', 'timerStart', 'timerStop') if NET] +
+                                          'socket_fn_ioctl', 'cosema_wait_timeout', 'systemCounterGetTicks',
+                                          'systemCounterTaskNewSendSignal', 'systemCounterTaskRemove',
+                                          'systemCounterTaskIsActive') if NET] +
         # (A release's mark, for tools/arm9-report.sh: source/Guard.arm.cpp.)
         ['-Wl,--undefined=hlReleaseBuild'] +
         # printf and scanf without floats or 64-bit numbers (picolibc's

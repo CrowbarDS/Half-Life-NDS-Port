@@ -49,7 +49,10 @@ HANDLERS = [
     # off as an interrupt does), which runs Wifi_Update and, online, lwIP's.
     "Wifi_Update_Thread",
     "Wifi_DlPlayFromClientHandler",
-    "my_sys_counter",  # lwIP's clock (online play, a DSi's): a count, on timer 3
+    "system_counter_handler",  # libnds's clock (initSystem): a count, on timer 3
+    # libnds's timed tasks, on timer 2 (online play's lwIP waits with a
+    # timeout): each task's handler is called through a pointer.
+    "systemCounterTaskProcess",
     "hlrt::DebugLog::Perf::(anonymous namespace)::sample()",  # HLDS_PROFILE's sampler, on timer 2
     "(anonymous namespace)::profiledHblank()",  # HLDS_PROFILE's: NEA_HBLFunc, timed (source/Global.cpp)
 ]
@@ -57,7 +60,7 @@ HANDLERS = [
 # is the child's sinkTake, which takes a map's pieces as they arrive.)
 HANDLER_PATTERN = re.compile(r"netlink::.*(fromClient|fromHost)\(|guest::.*sinkTake\(")
 # Handlers that only some programs have (the child sends nothing).
-OPTIONAL = {"Wifi_DlPlayFromClientHandler", "my_sys_counter",
+OPTIONAL = {"Wifi_DlPlayFromClientHandler", "systemCounterTaskProcess",
             "hlrt::DebugLog::Perf::(anonymous namespace)::sample()", "(anonymous namespace)::profiledHblank()"}
 # The wireless library's, which a program without games between consoles
 # (Blue Shift's, Opposing Force's: shared/HlGameBuild.hpp) has none of.
@@ -65,9 +68,10 @@ WIRELESS = {"wifiValue32Handler", "Wifi_Update_Thread"}
 # Who may install one. Anyone new may be installing a handler this cannot see:
 # it fails until that handler is in HANDLERS and its caller here.
 INSTALLERS = {
-    "irqSet": {"Global::Init(char const*)", "fifoInit", "ne_gxfifo_wait_room", "timerStart"},
+    "irqSet": {"Global::Init(char const*)", "fifoInit", "ne_gxfifo_wait_room", "timerStart",
+               "systemCounterTaskNewSendSignal"},
     "irqSetAUX": set(),
-    "timerStart": {"sys_init", "hlrt::DebugLog::Perf::begin()"},
+    "timerStart": {"sys_init", "hlrt::DebugLog::Perf::begin()", "systemCounterSetup"},
     "fifoSetValue32Handler": {"Wifi_Deinit", "Wifi_InitDefault", "Wifi_InitIPC", "initSystem"},
     "fifoSetDatamsgHandler": {"initSystem"},
     "fifoSetAddressHandler": set(),
