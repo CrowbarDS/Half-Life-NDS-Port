@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <vector>
 #include <cstring>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <random>
@@ -98,13 +99,12 @@ namespace
         void use(int record) { logicUse(logic, player, record, -1, kUseToggle); }
     };
 
-    void build(Game &g, const BoxRoom &room)
+    /// `g.bsp`, read, cooked and set up.
+    void build(Game &g, std::string error = {})
     {
-        std::string error;
         CookedLevel level;
         CookReport report;
-        g.ok = g.bsp.parse(buildBoxRoom(room), error) &&
-               cookLevel(g.bsp, CookOptions(), TexturePlan(), level, report, error) &&
+        g.ok = error.empty() && cookLevel(g.bsp, CookOptions(), TexturePlan(), level, report, error) &&
                writeLevel(level, g.bytes, error) &&
                g.view.open(g.bytes.data(), static_cast<std::uint32_t>(g.bytes.size())) ==
                    LevelError::Ok;
@@ -155,6 +155,14 @@ namespace
         MoveCommand idle;
         for (int i = 0; i < 30; ++i)
             playerMove(g.player, idle, g.move, kPlayerTick);
+    }
+
+    void build(Game &g, const BoxRoom &room)
+    {
+        std::string error;
+        if (!g.bsp.parse(buildBoxRoom(room), error) && error.empty())
+            error = "the room does not parse";
+        build(g, error);
     }
 
     BrushBox brush(const char *cls, const char *keys, float x0, float y0, float z0, float x1,
@@ -3340,6 +3348,91 @@ namespace
         }
     }
 
+    /// Boot Camp's way out of ofboot2 (and ofboot3): a door that, shutting,
+    /// uses its netname, a multisource nothing else feeds, whose target is
+    /// the change of level. With no inputs it is on, and fires.
+    void testMultisourceWithNoInputs()
+    {
+        BoxRoom room;
+        room.brushes = {
+            brush("func_door",
+                  "\"targetname\" \"exitdoor\"\n\"angle\" \"-1\"\n\"speed\" \"200\"\n\"wait\" \"0.5\"\n"
+                  "\"netname\" \"exit_ms\"\n",
+                  40, -32, 0, 48, 32, 64),
+            brush("func_button", "\"target\" \"exitdoor\"\n\"spawnflags\" \"1\"\n", -100, 0, 40, -96, 8, 48),
+            brush("func_wall_toggle", "\"targetname\" \"lamp\"\n", 80, 0, 0, 88, 8, 16),
+        };
+        room.extraEntities = "{\n\"classname\" \"multisource\"\n\"targetname\" \"exit_ms\"\n"
+                             "\"target\" \"lamp\"\n\"origin\" \"60 70 60\"\n}\n";
+        Game g;
+        build(g, room);
+        check(g.ok, "no-input multisource room");
+        if (!g.ok)
+            return;
+        const int door = g.recordOfModel(1), source = g.recordOfKind(LogicKind::MultiSource);
+        const BrushState &lamp = g.brushOfModel(3);
+        check(source >= 0 && g.view.logic[source].auxCount == 0, "the multisource has no inputs");
+        g.use(g.recordOfModel(2));
+        g.tick(33, 15);
+        check(g.states[door].move != MoveState::AtBottom && lamp.active, "the door opens; nothing fired yet");
+        g.tick(33, 40);
+        check(g.states[door].move == MoveState::AtBottom, "the door shuts after its wait");
+        check(!lamp.active, "shutting uses the multisource, which, with no inputs, fires its target");
+    }
+
+    /// ... and in Boot Camp itself (gearbox beside the game): what the exit
+    /// door uses as it shuts changes the level, from ofboot2 and ofboot3.
+    void testBootCampWaysOut(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        const char *const ways[][3] = {{"ofboot2", "ofboot2_ofboot3_trigger_ms", "ofboot3"},
+                                       {"ofboot3", "ofboot3_ofboot4_trigger_ms", "ofboot4"}};
+        for (const auto &way : ways)
+        {
+            const std::string path = gearbox + "/maps/" + way[0] + ".bsp";
+            if (!std::ifstream(path))
+            {
+                std::printf("test_logic: no %s, Boot Camp's ways out not checked\n", path.c_str());
+                return;
+            }
+            auto g = std::make_unique<Game>();
+            std::string error;
+            g->bsp.load(path, error);
+            build(*g, error);
+            const std::string map = way[0];
+            check(g->ok, (map + " cooks").c_str());
+            if (!g->ok)
+                continue;
+            const LevelView &v = g->view;
+            int source = -1;
+            for (std::uint32_t i = 0; i < v.logicCount; ++i)
+            {
+                if (v.logic[i].kind == static_cast<std::uint8_t>(LogicKind::MultiSource) &&
+                    v.logic[i].name < v.nameCount && v.nameHashes[v.logic[i].name] == nameHash(way[1]))
+                    source = static_cast<int>(i);
+            }
+            check(source >= 0 && v.logic[source].auxCount == 0, (map + ": its exit's multisource, with no inputs").c_str());
+            if (source < 0)
+                continue;
+            // (The player in the exit room, which the change's volume covers.)
+            int change = -1;
+            for (std::uint32_t i = 0; i < v.logicCount; ++i)
+            {
+                if (v.logic[i].kind == static_cast<std::uint8_t>(LogicKind::ChangeLevel) &&
+                    v.logic[i].name == v.logic[source].target)
+                    change = static_cast<int>(i);
+            }
+            check(change >= 0, (map + ": the multisource's target is a change of level").c_str());
+            if (change < 0)
+                continue;
+            for (int a = 0; a < 3; ++a)
+                g->player.origin[a] = fxFromInt((v.logic[change].mins[a] + v.logic[change].maxs[a]) / 2);
+            g->use(source);
+            g->tick(33, 3);
+            check(g->logic.pendingChange == change, (map + ": its exit door shutting takes the player on to " + way[2]).c_str());
+        }
+    }
+
 namespace
 {
     /// Blue Shift's map rules: a count (game_counter) and what sets it
@@ -3460,6 +3553,9 @@ namespace
 int main()
 {
     testHoldingCell();
+    testMultisourceWithNoInputs();
+    if (const char *valve = std::getenv("HLDS_VALVE_DIR"))
+        testBootCampWaysOut(valve);
     testCookRules();
     testCookedRecords();
     testSparks();

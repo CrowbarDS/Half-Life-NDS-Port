@@ -5972,27 +5972,25 @@ namespace hldata
         case LogicKind::MultiSource:
         {
             // Whoever used it has their input flipped; when all are on, it
-            // fires.
+            // fires. One with no inputs is on, and fires each time it is
+            // used, as the game has it: Boot Camp's way out of ofboot2 and
+            // ofboot3 is a door that, shutting, uses one (its netname), whose
+            // target is the change of level.
             for (int a = 0; a < record.auxCount && a < 32; ++a)
             {
                 if (w.aux[record.firstAux + a].target == caller)
                     state.bits ^= 1u << a;
             }
-            if (record.auxCount != 0)
-            {
-                const std::uint32_t all = record.auxCount >= 32
-                                              ? 0xFFFFFFFFu
-                                              : ((1u << record.auxCount) - 1u);
-                // It was on, if only for part of this tick: what it masters
-                // is let through until the next. A slow frame can hold both
-                // its switching on and off (Lambda Core's holding cells are
-                // on for a tenth of a second), and the teleport it masters
-                // would never see it on.
-                if (state.bits == all)
-                    state.hurt = 1;
-                if (logicMasterAllows(w, index) && state.bits == all && logicGlobalAllows(w, record))
-                    logicUseTargets(w, player, index, kUseToggle, depth);
-            }
+            const std::uint32_t all = record.auxCount >= 32 ? 0xFFFFFFFFu : ((1u << record.auxCount) - 1u);
+            // It was on, if only for part of this tick: what it masters is
+            // let through until the next. A slow frame can hold both its
+            // switching on and off (Lambda Core's holding cells are on for a
+            // tenth of a second), and the teleport it masters would never
+            // see it on.
+            if (state.bits == all)
+                state.hurt = 1;
+            if (logicMasterAllows(w, index) && state.bits == all && logicGlobalAllows(w, record))
+                logicUseTargets(w, player, index, kUseToggle, depth);
             break;
         }
 
