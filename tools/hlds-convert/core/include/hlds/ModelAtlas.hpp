@@ -54,9 +54,12 @@ namespace hlds
     /// All of `textures` in one image of at most `mostTexels` (a power of two
     /// each way, 32 x 32 at least, 256 x 256 at most) -- or more, if only
     /// more holds them at an eighth of their size. Empty if 256 x 256 does
-    /// not. `scale`, if given, gets the one used, in 1024ths.
+    /// not. `scale`, if given, gets the one used, in 1024ths. The textures
+    /// `onHead` marks, if given, are at twice that scale (up to their own
+    /// size), and the rest the smaller for it: a face is what a model is
+    /// looked at for.
     void buildModelAtlas(const std::vector<MdlTexture> &textures, RgbaImage &atlas, std::vector<AtlasRect> &rects,
-                         int mostTexels, int *scale = nullptr);
+                         int mostTexels, int *scale = nullptr, const std::vector<bool> *onHead = nullptr);
 
     /// A corner's place in the atlas, in sixteenths of a texel (as the
     /// hardware takes it), from its texel (s, t) in a texture of `width` x

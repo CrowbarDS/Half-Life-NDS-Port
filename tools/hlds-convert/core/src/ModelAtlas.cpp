@@ -136,9 +136,10 @@ namespace hlds
             return true;
         }
 
-        /// The textures at `scale` in `width` x `height`, or false.
+        /// The textures at `scale` in `width` x `height`, or false; those
+        /// `onHead` marks at twice it, up to their own size.
         bool fit(const std::vector<MdlTexture> &textures, int width, int height, int scale,
-                 std::vector<AtlasRect> &rects)
+                 std::vector<AtlasRect> &rects, const std::vector<bool> *onHead)
         {
             std::vector<Box> boxes(textures.size());
             rects.assign(textures.size(), AtlasRect());
@@ -147,8 +148,11 @@ namespace hlds
             {
                 AtlasRect &rect = rects[t];
                 rect.flat = (textures[t].flags & kMdlTextureChrome) != 0;
-                rect.w = rect.flat ? 4 : scaled(textures[t].width, scale);
-                rect.h = rect.flat ? 4 : scaled(textures[t].height, scale);
+                const int own = onHead != nullptr && t < onHead->size() && (*onHead)[t]
+                                    ? std::min(kAtlasScaleOne, 2 * scale)
+                                    : scale;
+                rect.w = rect.flat ? 4 : scaled(textures[t].width, own);
+                rect.h = rect.flat ? 4 : scaled(textures[t].height, own);
                 boxes[t] = {(rect.w + 2 * kAtlasBorder + mask) & ~mask, (rect.h + 2 * kAtlasBorder + mask) & ~mask};
             }
             std::vector<Spot> at;
@@ -169,19 +173,19 @@ namespace hlds
         /// The largest scale from `least` up that fits `width` x `height`,
         /// found by halving the gap; 0 if `least` does not.
         int largestScale(const std::vector<MdlTexture> &textures, int width, int height, int least,
-                         std::vector<AtlasRect> &rects)
+                         std::vector<AtlasRect> &rects, const std::vector<bool> *onHead)
         {
-            if (fit(textures, width, height, kAtlasScaleOne, rects))
+            if (fit(textures, width, height, kAtlasScaleOne, rects, onHead))
                 return kAtlasScaleOne;
             std::vector<AtlasRect> low;
-            if (!fit(textures, width, height, least, low))
+            if (!fit(textures, width, height, least, low, onHead))
                 return 0;
             int fits = least, fails = kAtlasScaleOne;
             std::vector<AtlasRect> trial;
             while (fails - fits > 1)
             {
                 const int middle = (fits + fails) / 2;
-                if (fit(textures, width, height, middle, trial))
+                if (fit(textures, width, height, middle, trial, onHead))
                 {
                     fits = middle;
                     low.swap(trial);
@@ -267,7 +271,7 @@ namespace hlds
     }
 
     void buildModelAtlas(const std::vector<MdlTexture> &textures, RgbaImage &atlas, std::vector<AtlasRect> &rects,
-                         int mostTexels, int *scale)
+                         int mostTexels, int *scale, const std::vector<bool> *onHead)
     {
         atlas = RgbaImage();
         rects.assign(textures.size(), AtlasRect());
@@ -294,7 +298,7 @@ namespace hlds
                     continue;
                 }
                 chosen = largestScale(textures, size[0], size[1], pass == 0 ? kAtlasScaleEnough : kAtlasScaleLeast,
-                                      rects);
+                                      rects, onHead);
                 width = size[0];
                 height = size[1];
             }

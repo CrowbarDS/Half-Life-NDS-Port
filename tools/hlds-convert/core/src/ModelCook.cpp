@@ -6,6 +6,7 @@
 #include "hlds/ViewModelTrim.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cmath>
 #include <cstring>
@@ -597,6 +598,79 @@ namespace hlds
                     std::clamp(std::lround(frame.pos[i] * (1 << kModelPosShift)), -32768L, 32767L));
             return key;
         }
+
+        /// The textures a model's head is drawn with, in any of its skin
+        /// families (buildModelAtlas's `onHead`): a mesh's with a triangle
+        /// of two corners or more on the head -- a bone the mouth's
+        /// controller moves, or named for the head, the jaw or the mouth,
+        /// and what hangs from them.
+        std::vector<bool> headTextures(const MdlFile &mdl)
+        {
+            std::vector<bool> head(mdl.bones.size(), false);
+            for (const MdlController &controller : mdl.controllers)
+            {
+                if (controller.index == 4 && controller.bone >= 0 && controller.bone < static_cast<int>(head.size()))
+                    head[static_cast<std::size_t>(controller.bone)] = true;
+            }
+            for (std::size_t b = 0; b < mdl.bones.size(); ++b)
+            {
+                std::string name = mdl.bones[b].name;
+                for (char &c : name)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (name.find("head") != std::string::npos || name.find("jaw") != std::string::npos ||
+                    name.find("mouth") != std::string::npos)
+                    head[b] = true;
+                const int parent = mdl.bones[b].parent;
+                if (parent >= 0 && static_cast<std::size_t>(parent) < head.size() &&
+                    head[static_cast<std::size_t>(parent)])
+                    head[b] = true;
+            }
+            std::vector<bool> textures(mdl.textures.size(), false);
+            for (const MdlBodyPart &part : mdl.bodyParts)
+            {
+                for (const MdlSubModel &sub : part.models)
+                {
+                    std::vector<bool> meshOnHead(sub.meshes.size(), false);
+                    for (const MeshTriangle &tri : meshTriangles(sub))
+                    {
+                        if (tri.mesh < 0 || tri.mesh >= static_cast<int>(sub.meshes.size()))
+                            continue;
+                        int onHead = 0;
+                        for (const MdlCorner &corner : tri.c)
+                        {
+                            if (corner.vertex >= 0 && corner.vertex < static_cast<int>(sub.vertexBone.size()))
+                            {
+                                const std::size_t bone = sub.vertexBone[static_cast<std::size_t>(corner.vertex)];
+                                onHead += bone < head.size() && head[bone] ? 1 : 0;
+                            }
+                        }
+                        if (onHead >= 2)
+                            meshOnHead[static_cast<std::size_t>(tri.mesh)] = true;
+                    }
+                    for (std::size_t m = 0; m < sub.meshes.size(); ++m)
+                    {
+                        if (!meshOnHead[m])
+                            continue;
+                        const int ref = sub.meshes[m].skinRef;
+                        if (mdl.skins.empty())
+                        {
+                            if (ref >= 0 && static_cast<std::size_t>(ref) < textures.size())
+                                textures[static_cast<std::size_t>(ref)] = true;
+                            continue;
+                        }
+                        for (const std::vector<int> &family : mdl.skins)
+                        {
+                            const int texture = ref >= 0 && static_cast<std::size_t>(ref) < family.size()
+                                                    ? family[static_cast<std::size_t>(ref)]
+                                                    : -1;
+                            if (texture >= 0 && static_cast<std::size_t>(texture) < textures.size())
+                                textures[static_cast<std::size_t>(texture)] = true;
+                        }
+                    }
+                }
+            }
+            return textures;
+        }
     } // namespace
 
     std::string eventSoundName(std::string path)
@@ -728,7 +802,9 @@ namespace hlds
 
         // ---- the skin
         std::vector<AtlasRect> rects;
-        buildModelAtlas(mdl.textures, out.atlas, rects, skinTexels);
+        // (A first-person model's hands have no face to favour.)
+        const std::vector<bool> onHead = viewModel ? std::vector<bool>() : headTextures(mdl);
+        buildModelAtlas(mdl.textures, out.atlas, rects, skinTexels, nullptr, &onHead);
         buildIndexedAtlas(mdl, out.atlas, rects, out.indexed, lean.playerSkin);
         const bool textured = out.atlas.width != 0;
         if (!textured)
