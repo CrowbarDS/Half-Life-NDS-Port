@@ -623,6 +623,25 @@ namespace hlds
             const std::string map = lower(name);
             const bool before = map.rfind("c0", 0) == 0 || map.rfind("c1a0", 0) == 0;
             const bool early = map.rfind("c1a1", 0) == 0;
+            // Opposing Force's campaign, of0a0 on, is named in the order it
+            // is played too: each weapon is held from the map it is first
+            // found in (on the floor; the shock roach off of1a5b's shock
+            // troopers). The boot camp's only weapons are ofboot4's, on its
+            // ranges (`range`). Anything else, before, is loaded when it is
+            // taken up -- each has a palette, and all of them took the
+            // skins' colours from every map. Its other maps get them all.
+            const bool opFor = options_.game == hldata::kGameOpFor;
+            const bool ofCampaign = opFor && map.size() >= 4 && map[0] == 'o' && map[1] == 'f' && map[2] >= '0' &&
+                                    map[2] <= '9';
+            const bool ofBoot = opFor && map.rfind("ofboot", 0) == 0;
+            auto ofFrom = [&](const char *first, bool range = false)
+            {
+                if (ofCampaign)
+                    return first != nullptr && map >= first;
+                if (ofBoot)
+                    return range && map == "ofboot4";
+                return true;
+            };
             struct Held
             {
                 const char *name;
@@ -632,24 +651,24 @@ namespace hlds
             const Held kHeld[] = {
                 // (The crowbar's clips are those the game plays: its three
                 // swings at the air, the two that land, out and away.)
-                {kViewModelName, !before,
+                {kViewModelName, opFor ? ofFrom(nullptr) : !before,
                  {"draw", "holster", "attack1miss", "attack2", "attack3", "attack2hit", "attack3hit"}},
                 // (The others' likewise, as the game's own weapon code asks
                 // for them -- HlMonsters.hpp's weaponsTick: every way each
                 // is held still, its shot, its last round, its reloads.
                 // The first of each is what it is held as between them.)
-                {"v_9mmhandgun", !before && map != "c1a1" && map != "c1a1a",
+                {"v_9mmhandgun", opFor ? ofFrom("of1a5") : !before && map != "c1a1" && map != "c1a1a",
                  {"idle1", "idle2", "idle3", "shoot", "shoot_empty", "reload", "reload_noshot", "draw"}},
-                {"v_shotgun", !before && !early,
+                {"v_shotgun", opFor ? ofFrom("of1a3") : !before && !early,
                  {"sm_idle", "idle4", "deepidle", "shoot", "shoot_big", "start_reload", "reload", "pump", "draw"}},
                 // (Grenades are first found in c1a1b.)
-                {"v_grenade", !before && map != "c1a1" && map != "c1a1a" && map != "c1a1f",
+                {"v_grenade", opFor ? ofFrom("of1a4b") : !before && map != "c1a1" && map != "c1a1a" && map != "c1a1f",
                  {"idle", "fidget", "pinpull", "throw1", "throw2", "throw3", "draw"}},
                 // (The MP5 is first found in c1a3, the .357 in c1a4g.)
-                {"v_9mmar", !before && !early && map.rfind("c1a2", 0) != 0,
+                {"v_9mmar", opFor ? ofFrom("of1a5b") : !before && !early && map.rfind("c1a2", 0) != 0,
                  {"longidle", "idle1", "shoot", "grenade", "reload", "deploy"}},
                 {"v_357",
-                 !before && !early && map.rfind("c1a2", 0) != 0 && map.rfind("c1a3", 0) != 0 && map != "c1a4" &&
+                 opFor ? ofFrom(nullptr) : !before && !early && map.rfind("c1a2", 0) != 0 && map.rfind("c1a3", 0) != 0 && map != "c1a4" &&
                      map != "c1a4b" && map != "c1a4d" && map != "c1a4e" && map != "c1a4f" && map != "c1a4k" &&
                      map != "c1a4i",
                  {"idle1", "idle2", "idle3", "fidget1", "fire1", "reload", "draw"}},
@@ -662,44 +681,47 @@ namespace hlds
             // any of them.)
             const bool halfLife = options_.game == hldata::kGameHalfLife;
             const bool campaign = map.size() >= 4 && map[0] == 'c' && map[2] == 'a';
-            auto from = [&](const char *first) { return !halfLife || (campaign && map >= first); };
+            // (Opposing Force's own map for each: ofFirst, none for those its
+            // campaign has not.)
+            auto from = [&](const char *first, const char *ofFirst)
+            { return opFor ? ofFrom(ofFirst) : !halfLife || (campaign && map >= first); };
             const Held kLater[] = {
-                {"v_crossbow", from("c2a3"),
+                {"v_crossbow", from("c2a3", nullptr),
                  {"idle1", "idle2", "fidget1", "fidget2", "fire1", "fire3", "reload", "draw1"}},
-                {"v_satchel", from("c2a2b2"), {"idle1", "fidget1", "draw"}},
-                {"v_satchel_radio", from("c2a2b2"), {"idle1", "fidget1", "draw", "fire"}},
-                {"v_tripmine", from("c2a2b2"), {"idle1", "fidget", "draw", "ground"}},
-                {"v_squeak", from("c2a4e"), {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}},
+                {"v_satchel", from("c2a2b2", "of1a6"), {"idle1", "fidget1", "draw"}},
+                {"v_satchel_radio", from("c2a2b2", "of1a6"), {"idle1", "fidget1", "draw", "fire"}},
+                {"v_tripmine", from("c2a2b2", "of2a4"), {"idle1", "fidget", "draw", "ground"}},
+                {"v_squeak", from("c2a4e", "of4a2"), {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}},
                 // (The gauss from c2a4f, the RPG from c2a5a, the hornetgun
                 // from c2a5d, the egon from c3a2.)
-                {"v_gauss", from("c2a4f"), {"idle", "idle2", "fidget", "spinup", "spin", "fire", "fire2", "draw"}},
-                {"v_rpg", from("c2a5a"), {"idle", "fidget", "reload", "fire", "draw1", "draw2", "idle2", "fidget2"}},
-                {"v_hgun", from("c2a5d"), {"idle1", "fidgetsway", "fidgetshake", "up", "shoot"}},
-                {"v_egon", from("c3a2"),
+                {"v_gauss", from("c2a4f", nullptr), {"idle", "idle2", "fidget", "spinup", "spin", "fire", "fire2", "draw"}},
+                {"v_rpg", from("c2a5a", "of2a6"), {"idle", "fidget", "reload", "fire", "draw1", "draw2", "idle2", "fidget2"}},
+                {"v_hgun", from("c2a5d", nullptr), {"idle1", "fidgetsway", "fidgetshake", "up", "shoot"}},
+                {"v_egon", from("c3a2", nullptr),
                  {"idle1", "fidget1", "fire1", "fire2", "fire3", "fire4", "draw"}},
                 // (Opposing Force's, its maps only.)
-                {"v_pipe_wrench", options_.game == hldata::kGameOpFor,
+                {"v_pipe_wrench", opFor && ofFrom("of1a1"),
                  {"idle1", "idle2", "idle3", "draw", "holster", "attack1hit", "attack1miss", "attack2hit", "attack2miss",
                   "attack3hit", "attack3miss", "attackbigwind", "attackbighit", "attackbigmiss"}},
-                {"v_knife", options_.game == hldata::kGameOpFor,
+                {"v_knife", opFor && ofFrom("of1a2"),
                  {"idle1", "draw", "holster", "attack1", "attack1miss", "attack2", "attack2hit", "attack3", "attack3hit"}},
-                {"v_desert_eagle", options_.game == hldata::kGameOpFor,
+                {"v_desert_eagle", opFor && ofFrom("of1a2", true),
                  {"idle1", "idle2", "idle3", "idle4", "idle5", "shoot", "shoot_empty", "reload", "reload_noshot", "draw",
                   "holster"}},
-                {"v_shock", options_.game == hldata::kGameOpFor, {"idle1", "idle3", "fire", "draw", "holster"}},
-                {"v_displacer", options_.game == hldata::kGameOpFor, {"idle1", "idle2", "spinup", "fire", "draw"}},
-                {"v_spore_launcher", options_.game == hldata::kGameOpFor,
+                {"v_shock", opFor && ofFrom("of1a5b"), {"idle1", "idle3", "fire", "draw", "holster"}},
+                {"v_displacer", opFor && ofFrom("of3a5"), {"idle1", "idle2", "spinup", "fire", "draw"}},
+                {"v_spore_launcher", opFor && ofFrom("of4a2"),
                  {"idle", "idle2", "fidget", "fire", "draw1", "reload_reach", "reload_load", "reload_aim"}},
-                {"v_bgrap", options_.game == hldata::kGameOpFor,
+                {"v_bgrap", opFor && ofFrom("of4a3"),
                  {"breathe", "longidle", "cough", "up", "fire", "firewaiting", "firereached", "firetravel"}},
                 // (The M249's two reloads are both "reload1", its three
                 // shots "shoot": each is cooked under its own name.)
-                {"v_saw", options_.game == hldata::kGameOpFor,
+                {"v_saw", opFor && ofFrom("of5a1", true),
                  {"slowidle", "idle2", "@2:reload_start", "@3:reload_end", "draw", "holster", "@6:shoot1", "@7:shoot2",
                   "@8:shoot3"}},
-                {"v_m40a1", options_.game == hldata::kGameOpFor,
+                {"v_m40a1", opFor && ofFrom("of5a1", true),
                  {"slowidle", "slowidle2", "fire", "firelastround", "reload1", "reload2", "reload3", "draw", "holster"}},
-                {"v_penguin", options_.game == hldata::kGameOpFor, {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}},
+                {"v_penguin", opFor && ofFrom(nullptr), {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}},
             };
             auto hold = [&](const Held &one)
             {
@@ -752,12 +774,12 @@ namespace hlds
             // go, a bolt in a wall. (A tripmine on one is v_tripmine's mine,
             // above.)
             const Held kThrown[] = {
-                {"w_satchel", from("c2a2b2"), {}},
-                {"w_squeak", from("c2a4e"), {"run"}},
-                {"crossbow_bolt", from("c2a3"), {}},
-                {"rpgrocket", from("c2a5a"), {}},
-                {"hornet", from("c2a5d"), {}},
-                {"w_penguin", options_.game == hldata::kGameOpFor, {"run"}},
+                {"w_satchel", from("c2a2b2", "of1a6"), {}},
+                {"w_squeak", from("c2a4e", "of4a2"), {"run"}},
+                {"crossbow_bolt", from("c2a3", nullptr), {}},
+                {"rpgrocket", from("c2a5a", "of2a6"), {}},
+                {"hornet", from("c2a5d", nullptr), {}},
+                {"w_penguin", opFor && ofFrom(nullptr), {"run"}},
             };
             for (const Held &one : kThrown)
             {

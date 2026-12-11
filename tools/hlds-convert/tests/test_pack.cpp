@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <set>
 
 #include "HlDsCut.hpp"
 #include "HlDsiGx.hpp"
@@ -921,6 +922,7 @@ namespace
                                  error) == 0,
               "of1a1 cooks and packs");
         std::map<std::string, int> skins;
+        std::set<std::string> ownModels; // (of1a1's own, not the common archive's)
         std::error_code ec;
         for (const auto &entry : fs::recursive_directory_iterator(root / "card-stage", ec))
         {
@@ -935,12 +937,17 @@ namespace
             hldata::ModelHeader header;
             std::memcpy(&header, bytes.data(), sizeof(header));
             skins[name.substr(0, name.size() - 4)] = header.atlasWidth * header.atlasHeight;
+            if (entry.path().parent_path().filename() == "of1a1")
+                ownModels.insert(name.substr(0, name.size() - 4));
         }
         const auto skinOf = [&](const char *name) { return skins.count(name) != 0 ? skins[name] : -1; };
         check(skinOf("hgrunt_opfor") > 0 && skinOf("gman") > 0 && skinOf("cleansuit_scientist") > 0,
               "the grunts, the G-Man and the clean-suit scientist have their skins");
-        check(skinOf("shell") >= 0 && skinOf("shell") <= skinOf("hgrunt_opfor"),
-              "a casing's skin is no larger than a grunt's");
+        // (of1a1 has no gun yet -- the pipe wrench is its only weapon -- so
+        // its casings, if any, are the guns', loaded with the first one.)
+        check(skinOf("shell") <= skinOf("hgrunt_opfor"), "a casing's skin is no larger than a grunt's");
+        check(ownModels.count("v_pipe_wrench") != 0 && ownModels.count("v_desert_eagle") == 0,
+              "of1a1 holds the pipe wrench, found there, and not the Desert Eagle, found in of1a2");
         check(result.modelTexelKb <= hlds::kMapSkinTexels / 1024 + 64, "the skins keep near their share");
         fs::remove_all(root);
     }
