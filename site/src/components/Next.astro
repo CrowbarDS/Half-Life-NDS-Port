@@ -1,0 +1,13 @@
+---
+// The way on to the next page, at the end of one.
+interface Props {
+  href: string;
+  title: string;
+  description: string;
+}
+const { href, title, description } = Astro.props;
+---
+<a class="next" href={href}>
+  <span><span class="t">{title}</span><span class="d">{description}</span></span>
+  <span class="arrow" aria-hidden="true">&rarr;</span>
+</a>

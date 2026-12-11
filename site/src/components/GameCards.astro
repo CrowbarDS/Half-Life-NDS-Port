@@ -1,0 +1,20 @@
+---
+import { games } from "../data/games";
+---
+<div class="grid grid-3">
+  {games.map((g) => (
+    <article class="panel game" data-game={g.id}>
+      <h3>{g.name}</h3>
+      <div class="runs">{g.runsOn}</div>
+      <ul class="ticks">
+        {g.has.map((h) => <li>{h}</li>)}
+      </ul>
+      {g.notes.length > 0 && (
+        <ul class="notes">
+          {g.notes.map((n) => <li>{n}</li>)}
+        </ul>
+      )}
+      <p class="rom">{g.rom}</p>
+    </article>
+  ))}
+</div>

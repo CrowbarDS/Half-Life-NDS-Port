@@ -1,0 +1,89 @@
+---
+import Base from "../layouts/Base.astro";
+import Section from "../components/Section.astro";
+import Shots from "../components/Shots.astro";
+import GameCards from "../components/GameCards.astro";
+import SupportTable from "../components/SupportTable.astro";
+import Tiers from "../components/Tiers.astro";
+import OnlineStatus from "../components/OnlineStatus.astro";
+import Next from "../components/Next.astro";
+import { page } from "../data/site";
+---
+<Base description="Half-Life, Blue Shift and Opposing Force running natively on the Nintendo DS, DSi and 3DS, with matches over local wireless and online, and Download Play. Bring your own copy of the games.">
+  <section class="hero">
+    <div class="wrap">
+      <div class="label">Unofficial fan port</div>
+      <h1>Half-Life<span class="accent">for Nintendo DS</span></h1>
+      <p class="lede">Half-Life and its expansions Blue Shift and Opposing Force, running natively on the DS, DSi and 3DS, with matches over local wireless or online, and Download Play.</p>
+      <p class="note">No game files come with it. You bring your own copy of the games, and the converter turns it into the files your console reads from its SD card.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href={page("download.html")}>Download</a>
+        <a class="btn btn-ghost" href="#games">The games</a>
+      </div>
+      <div class="section-body">
+        <Shots />
+      </div>
+    </div>
+  </section>
+
+  <Section id="games" label="The games" title="Three games, one ROM each">
+    <p class="intro dim">Each game is a ROM of its own: start the one you want from your console's loader. The converter puts on the card the ROM of each game you convert. Blue Shift and Opposing Force are read with Half-Life beside them, as Steam installs them.</p>
+    <div class="section-body"><GameCards /></div>
+  </Section>
+
+  <Section id="consoles" label="Hardware" title="Supported consoles">
+    <p class="intro dim">The same ROMs run on every console below. A DSi or 3DS in DSi mode has four times a DS's memory, and gets more from it.</p>
+    <div class="section-body"><SupportTable /></div>
+    <h3 class="sub-head">What each console gets</h3>
+    <Tiers />
+  </Section>
+
+  <Section id="features" label="Features" title="Played as the original">
+    <div class="grid grid-3 section-body">
+      <div class="panel">
+        <h3>The world</h3>
+        <ul class="ticks">
+          <li>The game's maps, with their lighting, textures, water and decals, drawn by the console's 3D hardware</li>
+          <li>Movement as the original has it: walking, climbing, swimming, ladders</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>The game</h3>
+        <ul class="ticks">
+          <li>Weapons, monsters and people, with the game's AI, scripted scenes, doors, lifts, trains and breakables</li>
+          <li>Autosave, quick save and up to 99 saved games</li>
+          <li>Music and sound, with more of both on a DSi</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>The console</h3>
+        <ul class="ticks">
+          <li>Touch controls for either hand, four button layouts, and the buttons alone if you prefer</li>
+          <li>Matches over local wireless or online, and Download Play for consoles without the game</li>
+          <li>The 3DS's wide top screen, at 16:10</li>
+        </ul>
+      </div>
+    </div>
+    <Next href={page("download.html")} title="Get started" description="Download the converter, put your games on the SD card, and play." />
+  </Section>
+
+  <OnlineStatus />
+
+  <Section id="credits" label="Credits" title="Made by">
+    <div class="grid grid-2 section-body">
+      <ul class="ticks">
+        <li><b>Warioware64:</b> the port</li>
+        <li><b>NewGBAXL:</b> streaming textures, 60 fps character animation, save versioning</li>
+        <li><b>Teiwazik:</b> the first CI work</li>
+        <li><b>Kuratius:</b> the divide without the divider, and pointing us at the ARM9's DSP multiplies</li>
+      </ul>
+      <ul class="ticks dim small">
+        <li><a href="https://blocksds.skylyrac.net/">BlocksDS</a> and the <a href="https://wonderful.asie.pl/">Wonderful Toolchain</a>: the SDK and compilers</li>
+        <li><a href="https://github.com/AntonioND/nitro-engine">Nitro Engine</a> by Antonio Niño Díaz, through our <a href="https://github.com/Warioware64/nitro-engine">fork</a></li>
+        <li><a href="https://github.com/blocksds/dswifi">dswifi</a>, through our <a href="https://github.com/Warioware64/dswifi">fork</a> with Download Play</li>
+        <li><a href="https://github.com/Gericom/teak-llvm">teak-llvm</a> by Gericom and <a href="https://github.com/blocksds/libteak">libteak</a>, through our forks</li>
+        <li><a href="https://github.com/Garhoogin/ptexconv">ptexconv</a> by Garhoogin, <a href="https://github.com/zeux/meshoptimizer">meshoptimizer</a> by Arseny Kapoulkine, <a href="https://github.com/lieff/minimp3">minimp3</a>, <a href="https://github.com/niXman/yas">yas</a>, <a href="https://www.qt.io/">Qt</a> and <a href="https://github.com/AntonioND/architectds">ArchitectDS</a></li>
+      </ul>
+    </div>
+  </Section>
+</Base>

@@ -480,7 +480,7 @@ says the relay is offline when the file is missing or more than a minute old.
    (`Access-Control-Allow-Origin: *`: the counts are public), never cached.
    `deploy/status-nginx.conf.example` and `deploy/status-Caddyfile.example`
    do it.
-3. Put that address in `site/online.js` (`kStatusUrl`). Empty, the top
+3. Put that address in `site/src/data/site.ts` (`relayStatusUrl`). Empty, the top
    bar's ONLINE and the home page's section are never shown.
 
 ## The console's side

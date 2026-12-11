@@ -1,0 +1,23 @@
+---
+import { page, pages, repoUrl } from "../data/site";
+
+const here = Astro.url.pathname.replace(/\/$/, "/index.html");
+const isCurrent = (path: string): boolean => {
+  const target = page(path || "index.html");
+  return here === target || here === target.replace(/\.html$/, "");
+};
+---
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href={page("")}>Crowbar<span>DS</span></a>
+    <nav class="nav" aria-label="Main">
+      {pages.map((p) => (
+        <a href={page(p.path)} aria-current={isCurrent(p.path) ? "page" : undefined}>{p.label}</a>
+      ))}
+      <a href={page("#online")} data-online-nav aria-label="Online" hidden>
+        <span class="dot" data-online-nav-dot></span><span class="nav-word">Online</span><span class="nav-count" data-online-nav-count></span>
+      </a>
+      <a href={repoUrl}>Source</a>
+    </nav>
+  </div>
+</header>

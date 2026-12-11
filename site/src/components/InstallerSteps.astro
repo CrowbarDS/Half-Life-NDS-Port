@@ -1,0 +1,26 @@
+---
+// The steps every computer shares: the installer's own pages, in their order
+// (tools/hlds-convert/gui/Installer.cpp), then playing.
+import { games } from "../data/games";
+interface Props {
+  /** How to take the card out safely on this computer. */
+  eject: string;
+}
+const { eject } = Astro.props;
+---
+<li>
+  <h3>Go through the installer</h3>
+  <ul class="ticks dim">
+    <li><b>Your games:</b> it finds Half-Life and its expansions by itself, or choose the folder or a disc image. A translation of the game, if you have one, is chosen here too.</li>
+    <li><b>Console:</b> which console the card is for. <a href="#console">Which to choose</a>.</li>
+    <li><b>What to install:</b> the games, and for Half-Life its parts. Opposing Force is offered only for a DSi or 3DS.</li>
+    <li><b>SD card:</b> it finds the card by itself; check it is the right one.</li>
+    <li><b>Ready:</b> for a DS, you can add the Memory Expansion Pak's fuller maps. Then start.</li>
+  </ul>
+</li>
+<li>
+  <h3>Play</h3>
+  <p class="dim">{eject}, put the card in your console, and start a game's ROM from your loader: {games.map((g, i) => (
+    <>{i > 0 && (i === games.length - 1 ? " or " : ", ")}<code>{g.rom}</code></>
+  ))}.</p>
+</li>

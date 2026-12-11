@@ -1,0 +1,12 @@
+---
+import { shots } from "../data/shots";
+---
+<div class="shots shots-5">
+  {shots.map((s) => (
+    <figure class="shot">
+      <img src={s.image.src} width={s.image.width} height={s.image.height} alt={s.alt} loading="lazy" decoding="async" />
+      <figcaption>{s.caption}</figcaption>
+    </figure>
+  ))}
+</div>
+<p class="dim small">Real captures of the port on a console, showing art from the owner's copy of the game.</p>

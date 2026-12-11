@@ -1,0 +1,109 @@
+---
+import Base from "../layouts/Base.astro";
+import PageHead from "../components/PageHead.astro";
+import Section from "../components/Section.astro";
+import ControlsTable from "../components/ControlsTable.astro";
+import Next from "../components/Next.astro";
+import { controlOptions } from "../data/controls";
+import { page } from "../data/site";
+
+const parts = [
+  { id: "controls", label: "Controls" },
+  { id: "matches", label: "Matches" },
+  { id: "download-play", label: "Download Play" },
+  { id: "online", label: "Online" },
+  { id: "widescreen", label: "3DS wide screen" },
+];
+---
+<Base title="Guide" description="How to play Half-Life on a DS, DSi or 3DS: controls, matches between consoles, Download Play, online play and the 3DS's wide screen.">
+  <PageHead label="Guide" title="Playing">
+    <p class="lede">The controls, matches between consoles, and the 3DS's wide screen. Every page of the game's options also explains its own rows.</p>
+    <ul class="toc">
+      {parts.map((p) => <li><a href={`#${p.id}`}>{p.label}</a></li>)}
+    </ul>
+  </PageHead>
+
+  <Section id="controls" label="Controls" title="Four layouts">
+    <p class="intro dim">Choose one in <b>OPTIONS &gt; CONTROLS</b>: CLASSIC, as DS shooters have it; MODERN, with the face buttons given work of their own; BUTTONS ONLY, to play without the stylus; or your own. The table is for the stylus in the right hand.</p>
+    <div class="section-body"><ControlsTable /></div>
+    <p class="dim small">In Opposing Force, the flashlight is night vision.</p>
+
+    <h3 class="sub-head">The touch screen</h3>
+    <ul class="ticks">
+      <li>Drag on the aim pad to look. Two quick taps jump.</li>
+      <li>Touch a weapon's slot to take it, or to reload the one in your hand.</li>
+      <li>MENU, USE, RELOAD, WALK, JUMP, DUCK and the flashlight do what they say. LONG JUMP appears once you have the module, SPRAY in a match.</li>
+    </ul>
+
+    <h3 class="sub-head">In OPTIONS &gt; CONTROLS</h3>
+    <dl class="defs">
+      {controlOptions.map((o) => (<><dt>{o.name}</dt><dd>{o.what}</dd></>))}
+    </dl>
+  </Section>
+
+  <Section id="matches" label="Multiplayer" title="Matches between consoles">
+    <p class="intro">In Half-Life and Opposing Force, choose <b>MULTIPLAYER</b> on the title screen, then <b>HOST</b> on one console and <b>JOIN</b> on the others. The host chooses the map and the rules, and presses START when everyone is in.</p>
+    <div class="grid grid-2 section-body">
+      <div class="panel">
+        <h3>Who plays</h3>
+        <ul class="ticks dim">
+          <li>2 to 8 players, over the consoles' own wireless.</li>
+          <li>Each console needs the game's ROM and a card with that game converted, or it gets the game from the host by <a href="#download-play">Download Play</a>.</li>
+          <li>Blue Shift has no matches.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>What is played</h3>
+        <ul class="ticks dim">
+          <li>Deathmatch, every one for themselves, or teamplay, two teams.</li>
+          <li>Opposing Force adds Capture the Flag.</li>
+          <li>Between maps, the host picks the next, or lets a rotation, a vote, the winner or each player in turn choose it.</li>
+          <li>On a DSi in DSi mode, CHAT in the lobby and on a match's pause page.</li>
+        </ul>
+      </div>
+    </div>
+  </Section>
+
+  <Section id="download-play" label="No card needed" title="Download Play">
+    <p class="intro">A console without the game can join a match: the host sends it the game over the air with <b>SEND THE GAME</b>, and the other console opens Download Play and chooses the game there.</p>
+    <ul class="ticks dim">
+      <li>TWiLight Menu++'s Download Play works on any console that runs it, from its SD card or a flashcard. A DS's own Download Play needs FlashMe, or a Download Play that doesn't check signatures.</li>
+      <li>Half-Life's guests can be in DS mode or DSi mode. Opposing Force's must be a DSi or 3DS in DSi mode.</li>
+      <li>Half-Life's host can also <b>SEND DEMO</b>: the Hazard Course or Uplink, played alone, for consoles in DSi mode.</li>
+      <li>Download Play is for local matches: an online lobby takes no guests.</li>
+    </ul>
+  </Section>
+
+  <Section id="online" label="Online" title="Online play">
+    <p class="intro"><b>MULTIPLAYER, ONLINE</b>, then <b>HOST ONLINE</b> or <b>JOIN ONLINE</b> plays through a relay server. The converter writes the project's relay into <code>server.ini</code> on the card; <b>SERVER SETTINGS</b> changes it. <a href={page("#online")}>Who is playing now</a>.</p>
+    <div class="grid grid-2 section-body">
+      <div class="panel">
+        <h3>Wi-Fi</h3>
+        <ul class="ticks dim">
+          <li><b>ONLINE SETTINGS</b> holds three connections of the game's own: choose a network in range (or type its name), then its key and, if needed, a fixed address. <b>COPY FROM CONSOLE</b> takes one of the console's saved connections.</li>
+          <li>They are tried in order, then the console's own saved connections.</li>
+          <li>They are kept in <code>_nds/hl_nds/data/wifi.ini</code>. <b>The keys are stored there in plain text</b>: anyone with the card can read them.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Which console</h3>
+        <ul class="ticks dim">
+          <li>A DSi or 3DS in DSi mode joins any network, WPA and WPA2 included.</li>
+          <li>A DS, DS Lite, or DSi or 3DS in DS mode joins open and WEP networks only.</li>
+          <li>After going online, restart the game before a local match. On a DS, before the campaign too: the online code keeps memory it needs.</li>
+          <li>Voice: on a DSi, if the host turns it on, hold TALK to speak.</li>
+        </ul>
+      </div>
+    </div>
+  </Section>
+
+  <Section id="widescreen" label="3DS" title="The wide screen">
+    <p class="intro">On a 3DS, the game can fill the wider top screen at 16:10. It sees more to the sides and keeps the same height; the HUD and menus are stretched.</p>
+    <ol class="steps section-body">
+      <li><h3>Make a wide TwlBg</h3><p class="dim">Make a widescreen <code>TwlBg.cxi</code> with <a href="https://wiki.ds-homebrew.com/ds-index/rtcom">TWPatch</a> and save it as <code>sd:/_nds/TWiLightMenu/TwlBg/Widescreen.cxi</code>. Turn on external FIRMs and modules in Luma3DS's settings.</p></li>
+      <li><h3>Ask TWiLight Menu++ for it</h3><p class="dim">Convert the card for a 3DS, so the ROMs have their own game codes. In TWiLight Menu++, press Y on the game and set <b>Screen Aspect Ratio</b> to <b>16:10</b>.</p></li>
+      <li><h3>Check the game's setting</h3><p class="dim"><b>OPTIONS &gt; GRAPHICS &gt; Screen</b> is <b>auto</b> by default: it asks the 3DS which screen it is showing. That works only with a TwlBg made by TWPatch; with any other, set <b>4:3</b> or <b>16:10</b> yourself.</p></li>
+    </ol>
+    <Next href={page("faq.html")} title="Questions" description="Updating, ROMs, saves, translations, checksums and older releases." />
+  </Section>
+</Base>
