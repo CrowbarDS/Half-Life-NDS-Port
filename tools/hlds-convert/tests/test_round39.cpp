@@ -4792,10 +4792,24 @@ namespace
                   g.view.commonSounds[static_cast<int>(CommonSound::GeneWormIdle1)].rate != 0 &&
                   g.view.commonSounds[static_cast<int>(CommonSound::ClawStrike3)].rate != 0,
               "... its map keeps its cries and its claws' sounds");
+        // After it, the places of the shock troopers it lets through,
+        // asleep.
+        int places = 0;
+        for (int n = 1; n <= gw::kTroopers && worm + n < g.actors.count; ++n)
+        {
+            const ActorState &place = g.actors.states[worm + n];
+            places += place.kind == static_cast<std::uint8_t>(ActorKind::ShockTrooper) && !place.active &&
+                              (g.view.actors[worm + n].flags & kActorDormant)
+                          ? 1
+                          : 0;
+        }
+        check(places == gw::kTroopers, "... after it, its troopers' places, asleep");
         const ActorState &w = g.actors.states[worm];
         const AiMonster *m = nullptr;
         Arsenal ars{};
         g.player.arsenal = &ars;
+        // (Whether a portal was seen, and a trooper let through.)
+        bool portal = false, through = false;
         auto hold = [&](bool hurts = false)
         {
             if (!hurts)
@@ -4803,6 +4817,10 @@ namespace
             standAt(g, 0, -900);
             g.frame();
             m = aiOf(g.actors, worm);
+            for (const Projectile &shot : g.actors.shots)
+                portal = portal || (shot.active && shot.kind == kShotGeneWormPortal);
+            for (int n = 1; n <= gw::kTroopers; ++n)
+                through = through || g.actors.states[worm + n].active;
         };
         auto has = [&](int bit) { return m != nullptr && (m->count1 & bit) != 0; };
         auto clipIs = [&](const char *name)
@@ -4912,9 +4930,20 @@ namespace
             shoot(1, 0, 1000, true);
             check(has(gw::kOrificeHit) && w.health == m->maxHealth, "... torn, it has its health whole again");
         }
+        check(portal && through, "... between, its middle throws out a portal, and a shock trooper comes through");
         for (int t = 0; t < 30 && m->deadflag == 0; ++t)
             hold();
         check(m->deadflag != 0 && clipIs("death") && g.logic.states[dead].dead, "... the fourth time, it dies, and tells the map");
+        bool fading = true;
+        for (int n = 1; n <= gw::kTroopers; ++n)
+        {
+            const ActorState &trooper = g.actors.states[worm + n];
+            fading = fading && (!trooper.active || corpseFadeLeft(trooper) >= 0);
+        }
+        bool portalLeft = false;
+        for (const Projectile &shot : g.actors.shots)
+            portalLeft = portalLeft || (shot.active && shot.kind == kShotGeneWormPortal);
+        check(fading && !portalLeft, "... its troopers fade away, and its portals are gone");
         for (int t = 0; t < 30 * 16 && g.player.origin[0] != fxFromInt(1000); ++t)
         {
             g.player.health = 100;

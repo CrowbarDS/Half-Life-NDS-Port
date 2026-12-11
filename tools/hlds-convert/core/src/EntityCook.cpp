@@ -1653,6 +1653,20 @@ namespace hlds
                     add(need, clip);
             }
         }
+        // ... and the shock troopers a gene worm lets through its portals.
+        bool geneWorm = false;
+        for (const Entity &entity : entities)
+            geneWorm = geneWorm || lowered(entity.className()) == "monster_geneworm";
+        if (geneWorm)
+        {
+            Entity one;
+            one.pairs.emplace_back("classname", "monster_shocktrooper");
+            const ActorInfo info = actorOf(one);
+            ModelNeed &need = needOf(info.file);
+            need.activities = need.activities || info.activities;
+            for (const std::string &clip : info.clips)
+                add(need, clip);
+        }
         if (momma)
         {
             ModelNeed &crab = needOf("models/baby_headcrab.mdl");
@@ -1686,7 +1700,8 @@ namespace hlds
         // ... and the roaches the shock troopers drop (kept asleep: below).
         for (const Entity &entity : entities)
         {
-            if (actorOf(entity).kind != ActorKind::ShockTrooper || !actorOf(entity).is)
+            const ActorInfo dropper = actorOf(entity);
+            if ((dropper.kind != ActorKind::ShockTrooper && dropper.kind != ActorKind::GeneWorm) || !dropper.is)
                 continue;
             Entity roach;
             roach.pairs.emplace_back("classname", "monster_shockroach");
@@ -5660,6 +5675,27 @@ namespace hlds
                     out.actors.push_back(friendly);
                 }
             }
+            if (info.kind == ActorKind::GeneWorm)
+            {
+                // The places for the shock troopers it lets through, after
+                // it (geneworm::kTroopers): not there until then. (As a
+                // shock trooper is placed: his MP5 and grenades.)
+                const auto trooper = std::find(models.begin(), models.end(), std::string("strooper"));
+                for (int n = 0; trooper != models.end() && n < 4; ++n)
+                {
+                    ActorRecord through = actor;
+                    through.model = static_cast<std::uint16_t>(trooper - models.begin());
+                    through.name = 0;
+                    through.kind = static_cast<std::uint8_t>(ActorKind::ShockTrooper);
+                    through.clip = nameHash("idle1");
+                    through.flags = kActorSolid | kActorDormant;
+                    through.light = 24;
+                    through.item = kGruntMp5 | kGruntGrenades;
+                    through.target = 0;
+                    through.body = 0;
+                    out.actors.push_back(through);
+                }
+            }
             if (info.kind == ActorKind::BigMomma)
             {
                 // The places for her young, after her (momma::kChildren):
@@ -5890,9 +5926,10 @@ namespace hlds
             for (const Entity &entity : entities)
             {
                 const ActorInfo info = actorOf(entity);
-                if (!info.is || info.kind != ActorKind::ShockTrooper)
+                if (!info.is || (info.kind != ActorKind::ShockTrooper && info.kind != ActorKind::GeneWorm))
                     continue;
-                roaches += info.spare != 0 ? std::min(info.spare, 3) : 1;
+                // (A gene worm's: as many as it has troopers to let through.)
+                roaches += info.kind == ActorKind::GeneWorm ? 4 : (info.spare != 0 ? std::min(info.spare, 3) : 1);
                 if (first == nullptr && entity.vec3("origin", firstAt))
                     first = firstAt;
             }

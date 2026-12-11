@@ -2165,7 +2165,7 @@ namespace hldata
                 if (a.ai != nullptr)
                     a.ai->shotsBorn &= ~bit;
 #if HLDS_WITH(OPFOR)
-                if (shot.kind == kShotGeneWormSpit)
+                if (shot.kind == kShotGeneWormSpit || shot.kind == kShotGeneWormPortal)
                     continue; // (the gene worm's own: HlOpforBoss.hpp)
                 // (A penguin is the snark's, below.)
                 if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit ||

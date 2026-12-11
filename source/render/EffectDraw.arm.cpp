@@ -1080,7 +1080,8 @@ namespace hlrt
             // drone's spike in flight, a voltigore's bolt: two.)
             // (A cloud of the gene worm's spit: one, and big.)
             if (worldDraw.ballVisible(at, 16))
-                add(kShot, n, a.shots[n].pos, a.shots[n].kind == kShotGeneWormSpit ? 48 : 8,
+                add(kShot, n, a.shots[n].pos,
+                    a.shots[n].kind == kShotGeneWormSpit ? 48 : (a.shots[n].kind == kShotGeneWormPortal ? 120 : 8),
                     a.shots[n].kind == kShotShockBeam
                         ? 6
                         : (a.shots[n].kind == kShotSpore || a.shots[n].kind == kShotSporeRocket ||
@@ -1335,6 +1336,25 @@ namespace hlrt
                 return;
             if (const SpriteRef *ref = sprite(CommonSprite::Glow, alpha, RGB15(4, 31, 4)))
                 picture(*ref, 0, shot.pos, camera.right, camera.up, half > 96 ? 96 : half, half > 96 ? 96 : half);
+            return;
+        }
+        if (shot.kind == kShotGeneWormPortal)
+        {
+            // Its portal (tele1, 80 across, in the yellow of its light):
+            // from a little under its scale of 1 growing a tenth a tenth of
+            // a second as it flies, held while it is open, then closing by
+            // three quarters of that.
+            using namespace opforboss::geneworm;
+            const int age = kPortalMs - shot.leftMs;
+            const int open = kPortalFlyMs + kPortalOpenMs;
+            // (38 + age / 25 and 118 - (age - open) * 3 / 100, as multiplies.)
+            const int half = age < kPortalFlyMs ? 38 + ((age * 2621) >> 16)
+                             : age < open       ? 118
+                                                : 118 - (((age - open) * 1966) >> 16);
+            if (half <= 0)
+                return;
+            if (const SpriteRef *ref = sprite(CommonSprite::Glow, 31, RGB15(26, 27, 6)))
+                picture(*ref, 0, shot.pos, camera.right, camera.up, half, half);
             return;
         }
 #endif

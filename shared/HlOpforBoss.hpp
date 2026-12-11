@@ -904,6 +904,20 @@ namespace hldata::opforboss
         inline constexpr int kCloudMs = 5600, kMostClouds = 6;
         /// The times its middle must be torn.
         inline constexpr int kMostHits = 4;
+        /// Its portal (kShotGeneWormPortal): flies two seconds, at 300 to
+        /// 350 units a second the way the worm faces; stops and opens, two
+        /// seconds of it tearing apart all within 128 and throwing lightning
+        /// about; then a shock trooper is let through, and it closes, gone
+        /// in a little under four. Its `sprite`: kPortalOpen once it has
+        /// stopped, kPortalDone once the trooper is through, and the bolts
+        /// thrown so far from kPortalBoltShift (eight at the most).
+        inline constexpr int kPortalFlyMs = 2000, kPortalOpenMs = 2000, kPortalCloseMs = 3800;
+        inline constexpr int kPortalMs = kPortalFlyMs + kPortalOpenMs + kPortalCloseMs;
+        inline constexpr std::uint16_t kPortalOpen = 1, kPortalDone = 2;
+        inline constexpr int kPortalBoltShift = 2, kPortalMostBolts = 8;
+        /// The places for the shock troopers it lets through, after it in
+        /// the map's actors (the converter's): asleep until then.
+        inline constexpr int kTroopers = 4;
         /// Its voice, heard almost anywhere (ATTN 0.1).
         inline constexpr int kVoiceRadius = 10000;
         /// Its model's attachments: mouth, middle (the orifice).
@@ -1161,6 +1175,8 @@ namespace hldata::opforboss
             play(c, kEntry, true);
         }
 
+        inline void endPortals(AiCtx &c);
+
         /// DyingThink: its death played, fading; the map told; fifteen
         /// seconds on, the player sent on; at its end, gone.
         inline void dyingThink(AiCtx &c)
@@ -1174,6 +1190,7 @@ namespace hldata::opforboss
                 c.me.mood = 0;
                 set(c, kSpitting | kSpitDue, false);
                 logicFire(c.w, c.player, nameOf(c.w, "GeneWormDead"), -1, kUseToggle, 0);
+                endPortals(c);
                 return;
             }
             if (!has(c, kTeleported) && c.ai.now - c.m.hungryTime >= 15000)
@@ -1210,6 +1227,154 @@ namespace hldata::opforboss
                     if (shot.kind == kShotGeneWormSpit)
                         shot.active = false;
                 }
+            }
+        }
+
+        /// LaunchSpawn: its middle's glow thrown out the way it faces, with
+        /// a crack heard almost anywhere.
+        inline void launchPortal(AiCtx &c)
+        {
+            fx mouth[3], orifice[3];
+            mouthAndOrifice(c, mouth, orifice);
+            fx sine, cosine;
+            fxSinCos(c.me.yaw, sine, cosine);
+            const int speed = aiRandomLong(c.a, 300, 350);
+            const fx velocity[3] = {cosine * speed, sine * speed, 0};
+            if (Projectile *portal = projectileAdd(c.a, kShotGeneWormPortal, orifice, velocity, kPortalMs))
+                portal->sprite = 0;
+            if (c.w.heard != nullptr)
+                c.w.heard->add(CommonSound::BeamStart, orifice, 127, kVoiceRadius, aiRandomLong(c.a, 95, 105));
+        }
+
+        /// One of an open portal's bolts (CreateWarpBeams), off to one side
+        /// (`side` 1 its right, -1 its left): the nearest of three tries at
+        /// something within 512, for a second -- none, if none is so near.
+        inline void portalBolt(AiCtx &c, const Projectile &portal, int side)
+        {
+            fx sine, cosine;
+            fxSinCos(c.me.yaw, sine, cosine);
+            const fx right[2] = {sine, -cosine};
+            fx from[3];
+            from[0] = portal.pos[0] + right[0] * 16 * side + cosine * 32;
+            from[1] = portal.pos[1] + right[1] * 16 * side + sine * 32;
+            from[2] = portal.pos[2] + fxFromInt(36);
+            std::int32_t best = kFractionOne;
+            fx bestTo[3] = {0, 0, 0};
+            for (int n = 0; n < 3; ++n)
+            {
+                const fx across = aiRandomFloat(c.a, 0, kFxOne) * side;
+                const fx up = aiRandomFloat(c.a, -kFxOne, kFxOne);
+                const fx to[3] = {from[0] + fxMul(right[0], across) * 512, from[1] + fxMul(right[1], across) * 512,
+                                  from[2] + up * 512};
+                const Shot shot = traceShot(*c.w.world, from, to);
+                if (shot.fraction >= best)
+                    continue;
+                best = shot.fraction;
+                for (int k = 0; k < 3; ++k)
+                    bestTo[k] = from[k] + static_cast<fx>((static_cast<std::int64_t>(to[k] - from[k]) * best) >>
+                                                          kFractionShift);
+            }
+            if (best >= kFractionOne)
+                return;
+            // (The game's lightning, yellow.)
+            Effect &bolt = effectAdd(c.a, kEffectBeam, portal.pos, bestTo, 4, 1000);
+            bolt.colour = 31 | 31 << 5;
+        }
+
+        /// A shock trooper let through where a portal stands: into one of
+        /// the places kept for them that is asleep or dead, on the floor
+        /// under it, facing as the worm does.
+        inline void portalTrooper(AiCtx &c, const fx *at)
+        {
+            for (int n = 1; n <= kTroopers && c.index + n < c.a.count; ++n)
+            {
+                const int i = c.index + n;
+                if (c.a.records == nullptr || i >= c.a.recordCount)
+                    break;
+                const ActorRecord &record = c.a.records[i];
+                if (record.kind != static_cast<std::uint8_t>(ActorKind::ShockTrooper))
+                    break;
+                const ActorState &there = c.a.states[i];
+                if (there.active && there.ai != kAiDead)
+                    continue;
+                actorSetup(c.a, i, record, *c.w.world);
+                ActorState &trooper = c.a.states[i];
+                trooper.flags &= static_cast<std::uint8_t>(~kActorDormant);
+                for (int k = 0; k < 3; ++k)
+                    trooper.pos[k] = at[k];
+                trooper.yaw = c.me.yaw;
+                actorToFloor(*c.w.world, trooper, fxFromInt(64), fxFromInt(1024));
+                aiForget(c.a, i);
+                actorPlaceBox(c.a, i);
+                return;
+            }
+        }
+
+        /// Its portals, a think on (GeneWormSpawnThink): stopped when their
+        /// flight is done, with a hum; while open, what is near torn apart
+        /// and bolts thrown, two a think; a second before they would have
+        /// done, a trooper let through, and they close.
+        inline void portalsThink(AiCtx &c)
+        {
+            for (Projectile &portal : c.a.shots)
+            {
+                if (!portal.active || portal.kind != kShotGeneWormPortal || (portal.sprite & kPortalDone))
+                    continue;
+                const int age = kPortalMs - portal.leftMs;
+                if (!(portal.sprite & kPortalOpen))
+                {
+                    if (age < kPortalFlyMs)
+                        continue;
+                    portal.sprite |= kPortalOpen;
+                    for (int k = 0; k < 3; ++k)
+                        portal.velocity[k] = 0;
+                    if (c.w.heard != nullptr)
+                        c.w.heard->add(CommonSound::VoltigoreCharge, portal.pos, 127, kRadiusLarge);
+                }
+                else if (age >= kPortalFlyMs + kPortalOpenMs)
+                {
+                    portal.sprite |= kPortalDone;
+                    portalTrooper(c, portal.pos);
+                }
+                else
+                {
+                    radiusDamage(c.w, c.player, portal.pos, 1000, 128, c.index, kDmgAlwaysGib | kDmgShock,
+                                 static_cast<std::int16_t>(c.index));
+                    for (int side = 1; side >= -1; side -= 2)
+                    {
+                        const int bolts = portal.sprite >> kPortalBoltShift;
+                        if (bolts >= kPortalMostBolts)
+                            break;
+                        portalBolt(c, portal, side);
+                        portal.sprite = static_cast<std::uint16_t>((portal.sprite & ((1 << kPortalBoltShift) - 1)) |
+                                                                   ((bolts + 1) << kPortalBoltShift));
+                    }
+                }
+            }
+        }
+
+        /// Its death: its portals gone, and the troopers and roaches about
+        /// fading away, alive or dead (SUB_FadeOut).
+        inline void endPortals(AiCtx &c)
+        {
+            for (Projectile &shot : c.a.shots)
+            {
+                if (shot.kind == kShotGeneWormPortal)
+                    shot.active = false;
+            }
+            for (int i = 0; i < c.a.count; ++i)
+            {
+                ActorState &actor = c.a.states[i];
+                if (!actor.active || (actor.kind != static_cast<std::uint8_t>(ActorKind::ShockTrooper) &&
+                                      actor.kind != static_cast<std::uint8_t>(ActorKind::ShockRoach)))
+                    continue;
+                if (actor.ai != kAiDead)
+                {
+                    actor.ai = kAiDead;
+                    if (AiMonster *m = aiOf(c.a, i))
+                        m->deadflag = 2;
+                }
+                corpseFadeStart(actor);
             }
         }
 
@@ -1252,6 +1417,7 @@ namespace hldata::opforboss
             }
             if (!has(c, kActivated))
                 return;
+            portalsThink(c);
             // Fading in, 3 of 255 a think.
             if (c.me.cloak.value != 0)
                 c.me.cloak.value = static_cast<std::uint8_t>(c.me.cloak.value > 7 ? c.me.cloak.value - 3 : 0);
@@ -1344,6 +1510,26 @@ namespace hldata::opforboss
                               c.player.origin[2] + tall};
             for (Projectile &shot : c.a.shots)
             {
+                if (shot.active && shot.kind == kShotGeneWormPortal)
+                {
+                    // A portal: on until it stops -- or meets the world,
+                    // where it stays.
+                    shot.leftMs -= ms;
+                    if (shot.leftMs <= 0)
+                    {
+                        shot.active = false;
+                        continue;
+                    }
+                    fx to[3];
+                    for (int k = 0; k < 3; ++k)
+                        to[k] = shot.pos[k] + fxTimesMs(shot.velocity[k], ms);
+                    if (lineClear(*c.w.world, shot.pos, to))
+                    {
+                        for (int k = 0; k < 3; ++k)
+                            shot.pos[k] = to[k];
+                    }
+                    continue;
+                }
                 if (!shot.active || shot.kind != kShotGeneWormSpit)
                     continue;
                 shot.leftMs -= ms;
@@ -1392,10 +1578,13 @@ namespace hldata::opforboss
                 break;
             }
             default:
-                // (2: its middle throws out a soldier -- its glow goes with
-                // it.)
-                if (event == 2)
+                // (2: its middle's glow thrown out, the portal a soldier
+                // comes through.)
+                if (event == 2 && c.me.mood == kGlowOn)
+                {
                     c.me.mood = 0;
+                    launchPortal(c);
+                }
                 break;
             }
         }

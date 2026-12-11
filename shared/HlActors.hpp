@@ -326,6 +326,11 @@ namespace hldata
     /// world (HlOpforBoss.hpp: the worm's to move, not the family's).
     /// `leftMs`: how long it may still fly.
     inline constexpr std::uint8_t kShotGeneWormSpit = 32;
+    /// The gene worm's portal (env_genewormspawn): the glow of its middle
+    /// thrown out, which flies, stops and opens, and lets a shock trooper
+    /// through (HlOpforBoss.hpp). `leftMs`: how long it has still to be;
+    /// `sprite` how far it has got.
+    inline constexpr std::uint8_t kShotGeneWormPortal = 33;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.
