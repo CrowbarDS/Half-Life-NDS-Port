@@ -2142,6 +2142,25 @@ namespace hldata
         /// lying, it goes home after the map's time.
         inline void netCtfHost(NetMatch &match, LogicWorld &w, const PlayerState &player, int ms)
         {
+            // The points the map's own triggers gave (op4cp_park's: its
+            // points held): to the teams, and everyone told, as a flag's news
+            // would tell them -- each flag as it is, said quietly.
+            const std::uint32_t points = w.ctf.value.points;
+            w.ctf.value.points = 0;
+            if (points != 0 && match.rules.ctf() && !match.over)
+            {
+                match.captures[1] = static_cast<std::int16_t>(match.captures[1] + (points & 0xFFFF));
+                match.captures[2] = static_cast<std::int16_t>(match.captures[2] + (points >> 16));
+                for (int t = 1; t <= 2; ++t)
+                {
+                    const NetMatch::NetFlag &flag = match.flags[t];
+                    netFlagSay(match, t,
+                               flag.state == kNetFlagCarried   ? kNetFlagTaken
+                               : flag.state == kNetFlagDropped ? kNetFlagLost
+                                                               : kNetFlagReturned,
+                               flag.state == kNetFlagCarried ? flag.carrier : kNetPlayers, true);
+                }
+            }
             if (!match.rules.ctf() || match.over)
                 return;
             // Each player's middle, in units, if they are alive here.
@@ -2618,9 +2637,16 @@ namespace hldata
             if (alive)
             {
                 PlayerState ghost = detail::netGhost(match, w, p);
+#if HLDS_WITH(OPFOR)
+                w.ctf.value.touchTeam = match.profiles[p].team; // (for the map's team triggers)
+#endif
                 logicGhostTouch(w, ghost);
             }
         }
+#if HLDS_WITH(OPFOR)
+        // (... and this console's player's, for theirs.)
+        w.ctf.value.touchTeam = match.me < kNetPlayers ? match.profiles[match.me].team : 0;
+#endif
 
 #if HLDS_WITH(OPFOR)
         detail::netCtfShow(match, w);
@@ -2632,6 +2658,11 @@ namespace hldata
             match.warned = match.warnDue = true;
         if (match.over)
             detail::netFinalWatch(match);
+#if HLDS_WITH(OPFOR)
+        // (The points the map's own triggers gave are the host's to count.)
+        if (!host)
+            w.ctf.value.points = 0;
+#endif
         if (!host)
             return;
         for (NetMatch::Taken &slot : match.taken)

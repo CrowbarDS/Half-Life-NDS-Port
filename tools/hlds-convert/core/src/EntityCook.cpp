@@ -88,7 +88,7 @@ namespace hlds
                 "item_ctfaccelerator",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "monster_alien_voltigore", "monster_alien_babyvoltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
-                "monster_geneworm", "trigger_geneworm_hit", "item_nuclearbomb", "monster_blkop_apache",
+                "monster_geneworm", "trigger_geneworm_hit", "item_nuclearbomb", "monster_blkop_apache", "trigger_ctfgeneric",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -3681,6 +3681,31 @@ namespace hlds
                         record.maxs[a] = static_cast<std::int16_t>(
                             std::clamp(std::ceil(model->maxs[a] + origin[a]), -32768.0, 32767.0));
                     }
+                }
+            }
+            else if (cls == "trigger_ctfgeneric" && model != nullptr)
+            {
+                // Capture the Flag's trigger of the map's own (op4cp_park's
+                // points): its team, the points it gives that team, how it
+                // fires ("triggerstate" 1 on, 2 toggle, else off), whether
+                // it scores a player instead, and its wait (5 s if none).
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::CtfGeneric);
+                record.extra[0] = static_cast<std::uint32_t>(std::clamp(static_cast<int>(numberKey(entity, "team_no")), 0, 2));
+                record.extra[1] = static_cast<std::uint32_t>(std::clamp(std::lround(numberKey(entity, "team_score")), 0L, 255L));
+                const int how = static_cast<int>(numberKey(entity, "triggerstate"));
+                record.extra[2] = static_cast<std::uint32_t>(how == 1 ? kUseOn : (how == 2 ? kUseToggle : kUseOff));
+                record.extra[3] = numberKey(entity, "score") != 0 ? 1 : 0;
+                double wait = numberKey(entity, "trigger_delay");
+                if (wait == 0)
+                    wait = 5;
+                record.waitMs = millis(wait);
+                for (int a = 0; a < 3; ++a)
+                {
+                    record.mins[a] = static_cast<std::int16_t>(
+                        std::clamp(std::floor(model->mins[a] + origin[a]), -32768.0, 32767.0));
+                    record.maxs[a] = static_cast<std::int16_t>(
+                        std::clamp(std::ceil(model->maxs[a] + origin[a]), -32768.0, 32767.0));
                 }
             }
             else if (cls == "func_ladder" && model != nullptr)

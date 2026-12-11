@@ -5061,6 +5061,76 @@ namespace
               "... and its map keeps the apache's rotor");
     }
 
+    /// Opposing Force's Capture the Flag triggers of a map's own
+    /// (op4cp_park's points): one held by a player of its team for its wait
+    /// fires its target -- not one of the other team; and one that gives its
+    /// team points, used, gives them, once a wait.
+    void testOpForCtfGeneric(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its capture points were not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        BrushBox point;
+        point.className = "trigger_ctfgeneric";
+        point.mins[0] = 100, point.mins[1] = -64, point.mins[2] = 0;
+        point.maxs[0] = 228, point.maxs[1] = 64, point.maxs[2] = 128;
+        point.keys = "\"team_no\" \"1\"\n\"triggerstate\" \"1\"\n\"trigger_delay\" \"3\"\n\"target\" \"bm_control\"\n";
+        room.brushes.push_back(point);
+        BrushBox score;
+        score.className = "trigger_ctfgeneric";
+        score.mins[0] = -400, score.mins[1] = -400, score.mins[2] = 0;
+        score.maxs[0] = -300, score.maxs[1] = -300, score.maxs[2] = 64;
+        score.keys = "\"targetname\" \"bmscore\"\n\"team_no\" \"1\"\n\"team_score\" \"1\"\n\"trigger_delay\" \"1\"\n";
+        room.brushes.push_back(score);
+        room.extraEntities = entity("\"classname\" \"trigger_relay\"\n\"targetname\" \"bm_control\"\n\"target\" \"nothing\"\n"
+                                    "\"spawnflags\" \"1\"\n\"origin\" \"0 0 200\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the capture point's room cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int relay = named(g, "bm_control", LogicKind::TriggerRelay);
+        const int scorer = named(g, "bmscore", LogicKind::CtfGeneric);
+        int held = -1;
+        for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+            held = g.view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::CtfGeneric) && g.view.logic[i].name == 0
+                       ? static_cast<int>(i)
+                       : held;
+        check(relay >= 0 && scorer >= 0 && held >= 0 && g.view.logic[held].extra[0] == kCtfBlackMesa &&
+                  g.view.logic[held].extra[2] == kUseOn && g.view.logic[held].waitMs == 3000 &&
+                  g.view.logic[scorer].extra[1] == 1,
+              "a capture point and its scorer cook as the map's triggers, of their team");
+        if (relay < 0 || scorer < 0 || held < 0)
+            return;
+        // In it, of the other team: nothing.
+        for (int t = 0; t < 30; ++t)
+        {
+            standAt(g, 160, 0);
+            g.logic.ctf.value.touchTeam = kCtfOpposingForce;
+            g.frame();
+        }
+        check(!g.logic.states[relay].dead, "... a player of the other team holds it for nothing");
+        for (int t = 0; t < 30 && !g.logic.states[relay].dead; ++t)
+        {
+            standAt(g, 160, 0);
+            g.logic.ctf.value.touchTeam = kCtfBlackMesa;
+            g.frame();
+        }
+        check(g.logic.states[relay].dead, "... one of its own team, and it fires");
+        // The scorer, used: its team's point; used again at once, nothing.
+        g.logic.ctf.value.points = 0;
+        use(g, scorer);
+        use(g, scorer);
+        check(g.logic.ctf.value.points == 1, "... its scorer used gives its team its point, once a wait");
+        ticks(g, 40);
+        use(g, scorer);
+        check(g.logic.ctf.value.points == 2, "... and again when its wait is over");
+    }
+
     /// Opposing Force's mortar: aiming by itself, it turns to the player
     /// and lobs a shell that comes down on them; stopped, used again it
     /// fires the way its gun points. of6a2's: its wheels, held, turn its
@@ -5253,6 +5323,7 @@ int main()
         testOpForGeneWorm(valve);
         testOpForNuclearBomb(valve);
         testOpForBlackOpsApache(valve);
+        testOpForCtfGeneric(valve);
         testOpForTankAllies(valve);
         testOpForM249(valve);
         testOpForSniper(valve);

@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 123;
+    inline constexpr std::uint16_t kLevelVersion = 124;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -204,8 +204,10 @@ namespace hldata
     /// GeneWormIdle1 on), which it takes for the map's first own. 123:
     /// Opposing Force's nuclear bomb -- a kind (ActorKind::NuclearBomb),
     /// which a build before refuses, and three more common sounds (its
-    /// ticking and its button's: CommonSound::NukeTicking on), likewise.)
-    inline constexpr std::uint16_t kLevelMinReader = 123;
+    /// ticking and its button's: CommonSound::NukeTicking on), likewise.
+    /// 124: Opposing Force's capture points -- a logic kind
+    /// (LogicKind::CtfGeneric), which a build before refuses.)
+    inline constexpr std::uint16_t kLevelMinReader = 124;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1047,6 +1049,14 @@ namespace hldata
         /// used while USE is held: `target` the mortar, extra[0] which
         /// way (0 up and down, 1 round).
         MortarWheel,
+        /// Capture the Flag's trigger of the map's own (trigger_ctfgeneric:
+        /// op4cp_park's points): a player of its team in its box, or it used,
+        /// and it fires its target -- and its team scores -- then waits.
+        /// extra[0]: its team (kCtfBlackMesa, kCtfOpposingForce; 0 either);
+        /// extra[1]: the team's points it gives; extra[2]: how it fires
+        /// (kUse*); extra[3]: 1 if it scores a player instead, which nobody
+        /// sets off by walking in. `waitMs`: between two.
+        CtfGeneric,
         Count
     };
     /// LogicKind::TriggerHurt's extra[2]: the gene worm's claw.

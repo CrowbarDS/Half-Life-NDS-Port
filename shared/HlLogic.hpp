@@ -458,6 +458,17 @@ namespace hldata
         /// worked out (its name; 0: none): the gene worm's eyes are each
         /// blinded by their own (HlOpforBoss.hpp).
         Unsaved<std::uint16_t> laserFiring;
+        /// Capture the Flag: the team of whoever is being seen walking into
+        /// things (a game between consoles sets it, HlNetGame.hpp; 0: none);
+        /// and the points the map's own triggers have given each team since
+        /// the host last took them (LogicKind::CtfGeneric), team 1 low 16
+        /// bits, 2 high (CtfShare).
+        struct CtfShare
+        {
+            std::uint8_t touchTeam = 0;
+            std::uint32_t points = 0;
+        };
+        Unsaved<CtfShare> ctf;
 #endif
         /// The RPG's laser dot, while it is in hand with its laser on: what
         /// the rockets in flight steer for (the game's laser_spot). Set by
@@ -5849,6 +5860,13 @@ namespace hldata
 
     // ------------------------------------------------------------------ use
 
+#if HLDS_WITH(OPFOR)
+    namespace detail
+    {
+        inline void ctfGenericGoes(LogicWorld &w, PlayerState &player, int i);
+    }
+#endif
+
     inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType,
                          int depth)
     {
@@ -5890,6 +5908,14 @@ namespace hldata
                 detail::lockRefused(w, index);
             }
             break;
+
+#if HLDS_WITH(OPFOR)
+        case LogicKind::CtfGeneric:
+            // (Used, by anyone: as if walked into by nobody.)
+            if (state.timer < 0)
+                detail::ctfGenericGoes(w, player, index);
+            break;
+#endif
 
         case LogicKind::Breakable:
             // By name it breaks at once, whatever it can take -- except the
@@ -6510,6 +6536,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         w.mortarMatch.value = LogicWorld::MortarMatch();
         w.laserFiring.value = 0;
+        w.ctf.value = LogicWorld::CtfShare();
 #endif
         w.viewTurn = 0;
         w.shakeMs = 0;
@@ -6808,6 +6835,19 @@ namespace hldata
 
     namespace detail
     {
+#if HLDS_WITH(OPFOR)
+        /// A Capture the Flag trigger of the map's goes: fires
+        /// its target as it says, gives its team its points, and waits.
+        inline void ctfGenericGoes(LogicWorld &w, PlayerState &player, int i)
+        {
+            const LogicRecord &record = w.records[i];
+            logicUseTargets(w, player, i, static_cast<int>(record.extra[2]), 0);
+            if (record.extra[1] != 0 && (record.extra[0] == kCtfBlackMesa || record.extra[0] == kCtfOpposingForce))
+                w.ctf.value.points += (record.extra[1] & 0xFFFF) << (record.extra[0] == kCtfBlackMesa ? 0 : 16);
+            w.states[i].timer = record.waitMs;
+        }
+#endif
+
         /// What record `i` does on being walked into by `player`: a trigger
         /// that fires its targets, a door or a button that goes at a touch.
         /// (Apart from logicTick so that it can be asked of someone who is
@@ -6817,6 +6857,20 @@ namespace hldata
             const LogicRecord &record = w.records[i];
             LogicState &state = w.states[i];
             const auto kind = static_cast<LogicKind>(record.kind);
+#if HLDS_WITH(OPFOR)
+            if (kind == LogicKind::CtfGeneric)
+            {
+                // Walked into by a player of its team (of either, if it has
+                // none) -- one that scores a player is not, here.
+                const fx mins[3] = {fxFromInt(record.mins[0]), fxFromInt(record.mins[1]), fxFromInt(record.mins[2])};
+                const fx maxs[3] = {fxFromInt(record.maxs[0]), fxFromInt(record.maxs[1]), fxFromInt(record.maxs[2])};
+                if (state.timer < 0 && record.extra[3] == 0 &&
+                    (record.extra[0] == 0 || record.extra[0] == w.ctf.value.touchTeam) &&
+                    detail::playerTouchesBox(player, mins, maxs, 0) && logicMasterAllows(w, i))
+                    ctfGenericGoes(w, player, i);
+                return;
+            }
+#endif
             if ((kind == LogicKind::TriggerOnce || kind == LogicKind::TriggerMultiple) &&
                      state.timer < 0)
             {

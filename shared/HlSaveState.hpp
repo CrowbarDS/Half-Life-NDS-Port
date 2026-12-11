@@ -48,7 +48,7 @@ namespace hldata
     HL_FIELDS(LogicState, 12);
     HL_FIELDS(LogicEvent, 6);
 #if HLDS_WITH(OPFOR)
-    HL_FIELDS(LogicWorld, 83); // (its mortars' match, the laser firing: Unsaved)
+    HL_FIELDS(LogicWorld, 84); // (its mortars' match, the laser firing, the team triggers': Unsaved)
 #else
     HL_FIELDS(LogicWorld, 81);
 #endif
