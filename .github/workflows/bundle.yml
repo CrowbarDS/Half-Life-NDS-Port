@@ -1,5 +1,5 @@
 # Everything a release has, in one artifact: the converter's packages (each
-# with the console's ROM built in, made for the console the player chooses),
+# with the three games' ROMs built in, made for the console the player chooses),
 # the relay for a server (x86_64 and aarch64), the checksums and the notes. Called after every other build, so that the
 # release is only ever made from builds that all passed.
 name: Bundle
@@ -31,8 +31,8 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          # (No ROM of its own: the converter has it built in, and makes it for
-          # the console the card is for -- put-rom writes it alone.)
+          # (No ROMs of their own: the converter has them built in, and makes
+          # them for the console the card is for -- put-rom writes them alone.)
           mkdir -p release
           for f in artifacts/converter-*/*; do
             name="$(basename "$f")"

@@ -21,8 +21,9 @@ A console of another protocol version is told the relay's (at most once a
 second to an address), and says which of the two is to be updated. What the two ends say to each other
 is in `shared/HlRelay.hpp`.
 
-Online play is for a DSi (in DSi mode), on one of the console's saved Wi-Fi
-connections.
+Online play is for a DS as well as a DSi: a DSi in its own mode reaches WPA
+and WPA2 networks, a DS open and WEP ones only. The console joins one of the
+game's own Wi-Fi connections (ONLINE SETTINGS), else one of its saved ones.
 
 ## Build and run
 
