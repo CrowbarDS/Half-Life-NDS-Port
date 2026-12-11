@@ -3148,6 +3148,18 @@ as described in `shared/HlTextureStream.hpp`, testable on PC (`test_texturestrea
   picture on the screen until then may still be drawn from there. One placed
   in memory free for longer is written at the next blank (the plan remembers
   when each piece was let go: `readyAt`).
+- Its clocks are the screen's, not time. `VramWriter` starts a piece only
+  before line 206, the waits before a place is used again count frames (the
+  picture on the screen stops drawing from it when the next is swapped in),
+  and a card read is the frame's own: on a DS the ARM9 polls the card, so
+  there is no idle time another thread could use. Only the frame reads the
+  archives in play and queues writes, so there is no lock to wait on with a
+  time limit either. The one wait is a DSi's that did not keep every texture
+  in memory: there a read can wait behind a save's write in the card layer,
+  which nothing above it can shorten. libnds's timed tasks (waits with a time
+  limit, the profiler's sampler, online play's IP stack) run in the timer 2
+  interrupt: kept short, since one running as the blank begins holds up
+  `VramWriter` and shortens its window.
 
 The debug readout shows it: `tex 72/75 +63 -0 flat 0 210/211K` is textures
 in memory of those streamed, loaded and let go since the map began, how many
