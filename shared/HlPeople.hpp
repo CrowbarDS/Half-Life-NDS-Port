@@ -33,10 +33,16 @@ namespace hldata
         for (int i = 0; i < a.count; ++i)
         {
             const ActorState &actor = a.states[i];
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+            // (And what else is used so: Opposing Force's nuclear bomb.)
+            const bool bomb = actor.kind == static_cast<std::uint8_t>(ActorKind::NuclearBomb);
+#else
+            constexpr bool bomb = false;
+#endif
             if (!actor.active || actor.ai >= kAiDying ||
                 (actor.kind != static_cast<std::uint8_t>(ActorKind::Scientist) &&
                  actor.kind != static_cast<std::uint8_t>(ActorKind::Guard) &&
-                 !isOpForIn(actor.kind, kOpForTalkers)))
+                 !isOpForIn(actor.kind, kOpForTalkers) && !bomb))
                 continue;
             fx lo[3], hi[3];
             targetBox(actor, lo, hi);
@@ -77,6 +83,15 @@ namespace hldata
         const int best = personInView(w, player, eye, forward);
         if (best < 0)
             return false;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+        // (A nuclear bomb is switched, as its name fired would: it finds out
+        // as it next ticks, HlMonsters.hpp.)
+        if (w.actors->states[best].kind == static_cast<std::uint8_t>(ActorKind::NuclearBomb))
+        {
+            w.actors->states[best].switched = static_cast<std::uint8_t>(1 + kUseSet);
+            return true;
+        }
+#endif
 #if HLDS_WITH(OPFOR)
         if (familyHooks.personUse != nullptr && familyHooks.personUse(w, player, best, false))
             return true;

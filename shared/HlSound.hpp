@@ -571,6 +571,12 @@ namespace hldata
         GeneWormIdle2,
         GeneWormIdle3,
         GeneWormIdle4,
+        // Opposing Force's nuclear bomb: its timer's ticking (round and
+        // round), its button turned off and on (from version 123:
+        // kCommonSoundsBefore123).
+        NukeTicking,
+        NukeOff,
+        NukeOn,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -708,6 +714,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore110 = static_cast<std::uint16_t>(CommonSound::VoltigoreAttack1);
     inline constexpr std::uint16_t kCommonSoundsBefore115 = static_cast<std::uint16_t>(CommonSound::RopeGrab);
     inline constexpr std::uint16_t kCommonSoundsBefore122 = static_cast<std::uint16_t>(CommonSound::GeneWormIdle1);
+    inline constexpr std::uint16_t kCommonSoundsBefore123 = static_cast<std::uint16_t>(CommonSound::NukeTicking);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -741,6 +748,7 @@ namespace hldata
                : version < 110 ? kCommonSoundsBefore110
                : version < 115 ? kCommonSoundsBefore115
                : version < 122 ? kCommonSoundsBefore122
+               : version < 123 ? kCommonSoundsBefore123
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -780,6 +788,7 @@ namespace hldata
                : version < 110 ? kCommonSoundsBefore110
                : version < 115 ? kCommonSoundsBefore115
                : version < 122 ? kCommonSoundsBefore122
+               : version < 123 ? kCommonSoundsBefore123
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -996,6 +1005,8 @@ namespace hldata
             "items/rope2.wav",                "items/rope3.wav",
             "geneworm/geneworm_idle1.wav",    "geneworm/geneworm_idle2.wav",
             "geneworm/geneworm_idle3.wav",    "geneworm/geneworm_idle4.wav",
+            "common/nuke_ticking.wav",        "buttons/button4.wav",
+            "buttons/button6.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)
@@ -1087,10 +1098,11 @@ namespace hldata
 
     /// Whether it is cooked to go round (where its file says, if it says):
     /// then it is only ever played with kSoundLoopOn and kSoundLoopOff. The
-    /// egon's hum, for as long as it fires.
+    /// egon's hum, for as long as it fires; a nuclear bomb's ticking, for as
+    /// long as it is on.
     inline constexpr bool commonSoundLoops(CommonSound sound)
     {
-        return sound == CommonSound::EgonRun;
+        return sound == CommonSound::EgonRun || sound == CommonSound::NukeTicking;
     }
 
     // How far a sound carries, as the game has it: full volume at the

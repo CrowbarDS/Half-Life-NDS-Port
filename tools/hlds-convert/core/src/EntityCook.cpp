@@ -88,7 +88,7 @@ namespace hlds
                 "item_ctfaccelerator",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "monster_alien_voltigore", "monster_alien_babyvoltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
-                "monster_geneworm", "trigger_geneworm_hit",
+                "monster_geneworm", "trigger_geneworm_hit", "item_nuclearbomb",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -827,6 +827,14 @@ namespace hlds
                         {"idle", "idle2", "attack", "scream", "attacklow", "doorclaw1", "doorclaw2", "doorclaw3",
                          "eyeblast", "platclaw1", "platclaw2", "flinch1", "flinch2", "death"},
                         "idle"};
+            }
+            else if (cls == "item_nuclearbomb")
+            {
+                // Opposing Force's nuclear bomb: its case (its timer and
+                // button are actors of their own, after it), which no one
+                // walks through.
+                info = {true, ActorKind::NuclearBomb, "models/nuke_case.mdl", {}, ""};
+                info.firstSequence = true;
             }
             else if (cls == "monster_geneworm")
             {
@@ -1620,6 +1628,12 @@ namespace hlds
             // (... and a mortar's shell.)
             if (fires == "op4mortar")
                 needOf("models/mortarshell.mdl").firstSequence = true;
+            // (... and a nuclear bomb's timer and button.)
+            if (fires == "item_nuclearbomb")
+            {
+                needOf("models/nuke_timer.mdl").firstSequence = true;
+                needOf("models/nuke_button.mdl").firstSequence = true;
+            }
         }
         // ... and what big momma plays at the nodes of her path, and the young
         // she lays.
@@ -5222,6 +5236,16 @@ namespace hlds
             // (The gene worm is unseen until the map calls it up.)
             if (info.kind == ActorKind::GeneWorm)
                 actor.light |= kActorLightUnseen;
+            // A nuclear bomb: on at the start or not, its wait (-1: used
+            // once only), and what it fires as it is switched.
+            if (info.kind == ActorKind::NuclearBomb)
+            {
+                const double wait = numberKey(entity, "wait");
+                actor.item = (static_cast<int>(numberKey(entity, "initialstate")) != 0 ? kNukeOn : 0) |
+                             (wait == -1 ? kNukeOnce : 0) |
+                             (static_cast<std::uint32_t>(std::clamp(std::lround(wait * 10), 0L, 65535L)) << kNukeWaitShift);
+                actor.target = nameId(entity.value("target"));
+            }
             if (static_cast<int>(numberKey(entity, "spawnflags")) & 16)
                 actor.flags |= kActorPrisoner;
             // Scenery the map turns over (c1a4b and c1a4d's bubbles in their
@@ -5673,6 +5697,30 @@ namespace hlds
                     friendly.target = 0;
                     friendly.body = 0;
                     out.actors.push_back(friendly);
+                }
+            }
+            if (info.kind == ActorKind::NuclearBomb)
+            {
+                // Its timer and its button, after it (nuclearBombTick sets
+                // their skins): where it is, in nobody's way. On, its timer
+                // counts from its first skin and its button is lit; off, the
+                // timer shows its last.
+                const bool on = (actor.item & kNukeOn) != 0;
+                for (int n = 0; n < 2; ++n)
+                {
+                    const auto file = std::find(models.begin(), models.end(), std::string(n == 0 ? "nuke_timer" : "nuke_button"));
+                    if (file == models.end())
+                        continue;
+                    ActorRecord part = actor;
+                    part.model = static_cast<std::uint16_t>(file - models.begin());
+                    part.name = 0;
+                    part.kind = static_cast<std::uint8_t>(ActorKind::Pose);
+                    part.clip = 0;
+                    part.flags = 0;
+                    part.item = static_cast<std::uint32_t>(n == 0 ? (on ? 0 : 3) : (on ? 1 : 0)) << kActorSkinShift;
+                    part.target = 0;
+                    part.body = 0;
+                    out.actors.push_back(part);
                 }
             }
             if (info.kind == ActorKind::GeneWorm)
@@ -6291,6 +6339,8 @@ namespace hlds
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::GeneWorm))
                 use(CommonSound::GeneWormIdle1, CommonSound::GeneWormIdle4); // (the rest its model's)
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::NuclearBomb))
+                use(CommonSound::NukeTicking, CommonSound::NukeOn);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Houndeye))
                 use(CommonSound::HoundAlert, CommonSound::HoundDie);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Turret))

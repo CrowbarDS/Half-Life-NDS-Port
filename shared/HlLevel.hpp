@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 122;
+    inline constexpr std::uint16_t kLevelVersion = 123;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -201,8 +201,11 @@ namespace hldata
     /// MortarWheel), which a build before refuses. 122: Opposing Force's
     /// gene worm -- a kind (ActorKind::GeneWorm), which a build before
     /// refuses, and four more common sounds (its idle cries: CommonSound::
-    /// GeneWormIdle1 on), which it takes for the map's first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 122;
+    /// GeneWormIdle1 on), which it takes for the map's first own. 123:
+    /// Opposing Force's nuclear bomb -- a kind (ActorKind::NuclearBomb),
+    /// which a build before refuses, and three more common sounds (its
+    /// ticking and its button's: CommonSound::NukeTicking on), likewise.)
+    inline constexpr std::uint16_t kLevelMinReader = 123;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1510,8 +1513,20 @@ namespace hldata
         /// lasers it opens its middle, which shots then hurt. Killed by the
         /// fourth time that is torn, it sends the player on.
         GeneWorm,
+        /// Opposing Force's nuclear bomb (item_nuclearbomb): its case, the
+        /// two actors after it its timer and its button (their skins its to
+        /// set). USE, or its name fired, switches it on or off, and fires
+        /// its target; on, its timer counts and ticks. Its `item`:
+        /// kNukeOn at the start, kNukeOnce, and the seconds between two
+        /// uses from kNukeWaitShift (HlMonsters.hpp's nuclearBombTick).
+        NuclearBomb,
         Count
     };
+    /// ActorKind::NuclearBomb's `item`: on at the start; used once, it is
+    /// used no more (the map's wait of -1); the tenths of a second it waits
+    /// between two uses, in the bits above.
+    inline constexpr std::uint32_t kNukeOn = 1, kNukeOnce = 2;
+    inline constexpr int kNukeWaitShift = 8;
     /// A Capture the Flag team, as the maps number them: 1 Black Mesa, 2
     /// Opposing Force (0: either, of a place to come in at).
     inline constexpr std::uint32_t kCtfTeamMask = 0xFF;

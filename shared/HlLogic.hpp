@@ -1131,7 +1131,13 @@ namespace hldata
         for (int i = 0; w.actors != nullptr && i < w.actors->count; ++i)
         {
             ActorState &actor = w.actors->states[i];
-            if (actor.active && actor.name == name && (isTurret(actor.kind) || actorThinks(actor.kind)))
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+            // (... and Opposing Force's nuclear bomb: HlMonsters.hpp.)
+            const bool bomb = actor.kind == static_cast<std::uint8_t>(ActorKind::NuclearBomb);
+#else
+            constexpr bool bomb = false;
+#endif
+            if (actor.active && actor.name == name && (isTurret(actor.kind) || actorThinks(actor.kind) || bomb))
             {
                 answered = true;
                 actor.switched = static_cast<std::uint8_t>(1 + useType);

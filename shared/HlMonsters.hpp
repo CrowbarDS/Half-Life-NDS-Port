@@ -3714,6 +3714,74 @@ namespace hldata
             actorPlay(a, plant, nameHash("snatchdn"), true);
         }
 
+#ifndef HLDS_CHILD // (the campaign's: of6a4)
+        /// Opposing Force's nuclear bomb (COFNuclearBomb, with its timer and
+        /// button: the two actors after it). Switched -- by USE (personUse),
+        /// or its name fired -- it goes on or off with its button's sound,
+        /// its button lit or not, and fires its target; unless it is used
+        /// once only and has been, or its wait is not over. On, its timer
+        /// counts (its skins 0, 1, 2 a tenth of a second each, half a second
+        /// after it is switched on) and ticks; off, it shows its last skin.
+        /// Its own: `health` 1 once it has started, `mood` kNukeOn while on
+        /// and 2 once it has been used, `cooldownMs` its wait, `thinkMs`
+        /// until its timer's next step.
+        inline void nuclearBombTick(LogicWorld &w, PlayerState &player, int index, int ms)
+        {
+            ActorWorld &a = *w.actors;
+            ActorState &bomb = a.states[index];
+            const std::uint32_t item = a.records != nullptr && index < a.recordCount ? a.records[index].item : 0;
+            ActorState *timer = index + 1 < a.count ? &a.states[index + 1] : nullptr;
+            ActorState *button = index + 2 < a.count ? &a.states[index + 2] : nullptr;
+            const auto tag = static_cast<std::uint16_t>(kSoundTagActor | index);
+            auto turn = [&](bool on)
+            {
+                bomb.mood = static_cast<std::uint8_t>(on ? bomb.mood | kNukeOn : bomb.mood & ~kNukeOn);
+                if (button != nullptr)
+                    button->skin = on ? 1 : 0;
+                if (timer != nullptr && !on)
+                    timer->skin = 3;
+                bomb.thinkMs = 500;
+                if (!on && w.heard != nullptr)
+                    w.heard->add(kNoSound, nullptr, 0, 0, kSoundLoopOff, 100, tag);
+            };
+            if (bomb.health == 0)
+            {
+                bomb.health = 1;
+                turn((item & kNukeOn) != 0);
+            }
+            if (bomb.cooldownMs > 0)
+                bomb.cooldownMs -= ms;
+            if (bomb.switched != 0)
+            {
+                const int how = bomb.switched - 1;
+                bomb.switched = 0;
+                const bool on = (bomb.mood & kNukeOn) != 0;
+                const bool spent = (item & kNukeOnce) && (bomb.mood & 2);
+                if (!spent && bomb.cooldownMs <= 0 && (how == kUseToggle || how == kUseSet || (how == kUseOn) != on))
+                {
+                    if (w.heard != nullptr)
+                        w.heard->add(on ? CommonSound::NukeOff : CommonSound::NukeOn, bomb.pos, 127, kRadiusLarge);
+                    turn(!on);
+                    bomb.mood |= 2;
+                    bomb.cooldownMs = static_cast<std::int32_t>((item >> kNukeWaitShift) & 0xFFFF) * 100;
+                    if (bomb.fires != 0)
+                        logicFire(w, player, bomb.fires, -1, kUseToggle, 0);
+                }
+            }
+            if ((bomb.mood & kNukeOn) && (bomb.thinkMs -= ms) <= 0)
+            {
+                bomb.thinkMs += 100;
+                if (timer != nullptr)
+                    timer->skin = static_cast<std::uint8_t>(timer->skin <= 1 ? timer->skin + 1 : 0);
+                // (Heard nearby only, a little quieter: ATTN_IDLE, 0.75.)
+                if (w.heard != nullptr)
+                    if (static_cast<std::uint16_t>(CommonSound::NukeTicking) < w.heard->commons)
+                    w.heard->add(static_cast<std::uint16_t>(CommonSound::NukeTicking), bomb.pos, 95, kRadiusSmall,
+                                 kSoundLoopOn, 100, tag);
+            }
+        }
+#endif
+
         inline void sporePlantTick(LogicWorld &w, PlayerState &player, int index, int ms)
         {
             ActorWorld &a = *w.actors;
@@ -3899,6 +3967,18 @@ namespace hldata
             }
             return;
         }
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+        if (actor.kind == static_cast<std::uint8_t>(ActorKind::NuclearBomb))
+        {
+            // (A nuclear bomb's case: the game's 32 across and 32 high.)
+            for (int i = 0; i < 3; ++i)
+            {
+                mins[i] = actor.pos[i] - (i < 2 ? fxFromInt(16) : 0);
+                maxs[i] = actor.pos[i] + fxFromInt(i < 2 ? 16 : 32);
+            }
+            return;
+        }
+#endif
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Player))
         {
             // (The player's own size; `mood` says crouched.)
@@ -5000,6 +5080,13 @@ namespace hldata
                     detail::sporePlantTick(w, player, i, ms);
                     continue;
                 }
+#ifndef HLDS_CHILD
+                if (actor.kind == static_cast<std::uint8_t>(ActorKind::NuclearBomb))
+                {
+                    detail::nuclearBombTick(w, player, i, ms);
+                    continue;
+                }
+#endif
 #endif
                 // (Whoever a barnacle has hold of is where it has them.)
                 if (aiHeld(a, i) && !actorThinks(actor.kind))

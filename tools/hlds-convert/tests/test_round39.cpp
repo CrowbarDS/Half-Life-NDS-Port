@@ -4959,6 +4959,74 @@ namespace
         check(!w.active, "... and when its death is played, it is gone");
     }
 
+    /// Opposing Force's nuclear bomb (of6a4's): its case, its timer and its
+    /// button; on, its timer counts and ticks; USEd, it goes off with its
+    /// button's sound and fires its target -- and, of a wait of -1, is
+    /// used no more.
+    void testOpForNuclearBomb(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its nuclear bomb was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"item_nuclearbomb\"\n\"targetname\" \"nuke\"\n\"initialstate\" \"1\"\n"
+                   "\"wait\" \"-1\"\n\"target\" \"blast\"\n\"origin\" \"0 0 1\"\n") +
+            entity("\"classname\" \"trigger_relay\"\n\"targetname\" \"blast\"\n\"target\" \"nothing\"\n"
+                   "\"spawnflags\" \"1\"\n\"origin\" \"0 0 200\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the nuclear bomb's room cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int bomb = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            bomb = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::NuclearBomb) ? i : bomb;
+        auto modelOf = [&](int i) { return std::string(g.view.modelRefs[g.actors.states[i].model].name); };
+        check(bomb >= 0 && bomb + 2 < g.actors.count && modelOf(bomb) == "nuke_case" && modelOf(bomb + 1) == "nuke_timer" &&
+                  modelOf(bomb + 2) == "nuke_button",
+              "a nuclear bomb: its case, then its timer and its button");
+        if (bomb < 0 || bomb + 2 >= g.actors.count)
+            return;
+        const ActorState &timer = g.actors.states[bomb + 1], &button = g.actors.states[bomb + 2];
+        const int blast = named(g, "blast", LogicKind::TriggerRelay);
+        check(g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(CommonSound::NukeTicking)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::NukeOn)].rate != 0,
+              "... its map keeps its ticking and its button's sounds");
+        // On: its timer counts through its three, and it ticks.
+        bool seen[4] = {false, false, false, false};
+        for (int t = 0; t < 60; ++t)
+        {
+            standAt(g, -64, 0);
+            g.frame();
+            seen[timer.skin & 3] = true;
+        }
+        check(seen[0] && seen[1] && seen[2] && !seen[3] && button.skin == 1 && g.times(CommonSound::NukeTicking) > 0,
+              "... on, its timer counts and ticks, its button lit");
+        // USE, facing it: off, its button's sound, its target fired.
+        const fx eye[3] = {fxFromInt(-48), 0, fxFromInt(40)};
+        const fx forward[3] = {kFxOne, 0, 0};
+        const int offBefore = g.times(CommonSound::NukeOff);
+        check(personUse(g.logic, g.player, eye, forward), "... USE, facing it, is its");
+        g.frame();
+        check(timer.skin == 3 && button.skin == 0 && g.times(CommonSound::NukeOff) == offBefore + 1 &&
+                  blast >= 0 && g.logic.states[blast].dead,
+              "... used, it goes off with its button's sound, and fires its target");
+        for (int t = 0; t < 30; ++t)
+            g.frame();
+        check(timer.skin == 3, "... off, its timer stops");
+        // Of a wait of -1, used again, or by name, it does nothing.
+        const int onBefore = g.times(CommonSound::NukeOn);
+        personUse(g.logic, g.player, eye, forward);
+        g.frame();
+        logicFire(g.logic, g.player, g.actors.states[bomb].name, -1, kUseToggle, 0);
+        g.frame();
+        check(button.skin == 0 && g.times(CommonSound::NukeOn) == onBefore, "... and once used, it is used no more");
+    }
+
     /// Opposing Force's mortar: aiming by itself, it turns to the player
     /// and lobs a shell that comes down on them; stopped, used again it
     /// fires the way its gun points. of6a2's: its wheels, held, turn its
@@ -5149,6 +5217,7 @@ int main()
         testOpForGrapple(valve);
         testOpForPitWorm(valve);
         testOpForGeneWorm(valve);
+        testOpForNuclearBomb(valve);
         testOpForTankAllies(valve);
         testOpForM249(valve);
         testOpForSniper(valve);
