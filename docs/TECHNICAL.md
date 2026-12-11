@@ -1655,7 +1655,7 @@ Milestone 11, "levels of detail".
   does alone, and tells the others; none of the ninety-odd functions that
   take "the player" had to learn that there are several.
   - **The radio** is dswifi's local multiplayer (the fork that also does
-    Download Play): one console the host, up to three its clients. Every
+    Download Play): one console the host, up to seven its clients. Every
     frame the host sends one frame all clients hear, and each client answers
     with one the host hears. Nothing else is used during a match.
   - **Online** (MULTIPLAYER, ONLINE), **the relay** stands in for the radio
