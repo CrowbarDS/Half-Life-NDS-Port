@@ -1,0 +1,12 @@
+---
+import { tiers } from "../data/consoles";
+---
+<div class="grid grid-3">
+  {tiers.map((t) => (
+    <div class="panel">
+      <h3>{t.name}</h3>
+      <p class="small dim">{t.who}</p>
+      <p>{t.what}</p>
+    </div>
+  ))}
+</div>

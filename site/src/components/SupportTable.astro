@@ -1,0 +1,34 @@
+---
+import { support, supportLabel, supportShort, type Support } from "../data/consoles";
+
+const cell = (s: Support) => ({ cls: `status ${s}`, text: supportShort[s], title: supportLabel[s] });
+const columns = [
+  { key: "halfLife", head: "Half-Life" },
+  { key: "blueShift", head: "Blue Shift" },
+  { key: "opposingForce", head: "Opposing Force" },
+  { key: "multiplayer", head: "Matches, Download Play" },
+] as const;
+---
+<ul class="legend">
+  <li><span class="status tested">{supportLabel.tested}</span></li>
+  <li><span class="status unconfirmed">{supportLabel.unconfirmed}</span></li>
+  <li><span class="status none">{supportLabel.none}</span></li>
+</ul>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th scope="col">Console</th>{columns.map((c) => <th scope="col">{c.head}</th>)}</tr>
+    </thead>
+    <tbody>
+      {support.map((row) => (
+        <tr>
+          <th scope="row">{row.console}</th>
+          {columns.map((c) => {
+            const v = cell(row[c.key]);
+            return <td><span class={v.cls} title={v.title}>{v.text}</span></td>;
+          })}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>

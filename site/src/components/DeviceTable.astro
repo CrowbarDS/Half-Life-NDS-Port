@@ -1,0 +1,17 @@
+---
+import { devices } from "../data/devices";
+---
+<div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">The card is for</th><th scope="col">Command line</th><th scope="col">What it gets</th></tr></thead>
+    <tbody>
+      {devices.map((d) => (
+        <tr>
+          <th scope="row">{d.console}</th>
+          <td><code>--device {d.flag}</code></td>
+          <td>{d.what}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>

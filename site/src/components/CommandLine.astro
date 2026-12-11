@@ -1,0 +1,28 @@
+---
+// One computer's command line: Half-Life, then an expansion.
+interface Props {
+  intro: string;
+  /** Unpacking, before the first command; may be empty. */
+  setup?: string;
+  /** The program, as run from its folder. */
+  run: string;
+  /** Where Steam puts Half-Life on this computer. */
+  game: string;
+  card: string;
+  cardNote: string;
+}
+const { intro, setup, run, game, card, cardNote } = Astro.props;
+const lines = [
+  ...(setup ? [setup] : []),
+  `${run} cook-all ${game} -o ${card} --device dsi`,
+  `${run} cook-all ${game} --game bshift -o ${card} --device dsi`,
+].join("\n");
+---
+<details>
+  <summary>The command line instead</summary>
+  <div class="inner">
+    <p class="dim">{intro}</p>
+    <pre><code>{lines}</code></pre>
+    <p class="dim small">{cardNote} One run converts one game: the first line Half-Life, the second Blue Shift (<code>--game gearbox</code> for Opposing Force, which needs <code>--device dsi</code>, <code>3ds</code> or <code>emulator</code>). Each run also puts that game's ROM on the card. <code>--device</code> is the console the card is for: see <a href="#console">which to choose</a>. <code>--help</code> lists the rest, such as <code>--language</code> for a translation and <code>--pak-tier</code> for the Expansion Pak.</p>
+  </div>
+</details>

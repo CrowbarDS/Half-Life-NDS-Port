@@ -1,0 +1,16 @@
+---
+import { layouts } from "../data/controls";
+---
+<div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col"></th><th scope="col">Classic</th><th scope="col">Modern</th><th scope="col">Buttons only</th></tr></thead>
+    <tbody>
+      {layouts.map((r) => (
+        <tr>
+          <th scope="row">{r.input}</th>
+          {[r.classic, r.modern, r.buttonsOnly].map((v) => (v ? <td>{v}</td> : <td class="empty" aria-label="Nothing">–</td>))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>

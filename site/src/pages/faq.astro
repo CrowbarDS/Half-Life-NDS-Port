@@ -1,0 +1,87 @@
+---
+import Base from "../layouts/Base.astro";
+import PageHead from "../components/PageHead.astro";
+import Section from "../components/Section.astro";
+import { games } from "../data/games";
+import { issuesUrl, page, releasesUrl } from "../data/site";
+---
+<Base title="FAQ" description="Questions about the Half-Life DS port: updating, the ROMs, saves, translations, checking a download and older releases.">
+  <PageHead label="Good to know" title="Questions">
+    <p class="lede">Didn't find yours? <a href={issuesUrl}>Ask on GitHub</a>.</p>
+  </PageHead>
+
+  <Section id="setup" label="Setting up" title="The card and the ROMs">
+    <div class="section-body">
+      <details>
+        <summary>Which file do I start?</summary>
+        <div class="inner dim">
+          <p>Each game is a ROM of its own, at the card's root: {games.map((g, i) => <>{i > 0 && (i === games.length - 1 ? " and " : ", ")}<code>{g.rom}</code> for {g.name}</>)}. Start the one you want from your loader. There is no choosing the game on the console: QUIT goes back to the loader.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Where do I get the ROMs?</summary>
+        <div class="inner dim">
+          <p>From the converter: it carries them, and puts each game's ROM on the card when it converts that game. For a card that already has its games converted, the command line writes the ROMs alone: <code>hlds-convert put-rom -o &lt;card&gt; --device &lt;console&gt;</code>.</p>
+        </div>
+      </details>
+      <details>
+        <summary>A game is missing from my loader</summary>
+        <div class="inner dim">
+          <p>A game's ROM is put on the card only with that game's data. Run the installer again and tick the game in <b>What to install</b>, or on the command line, <code>cook-all</code> with <code>--game bshift</code> or <code>--game gearbox</code>. Opposing Force is never put on a card made for a DS: it needs a DSi or a 3DS.</p>
+        </div>
+      </details>
+      <details>
+        <summary>How do I update?</summary>
+        <div class="inner dim">
+          <p>Download the new converter and run it again on the same card. It brings the ROMs and the games' data up to the new version, and keeps your saves, settings and achievements.</p>
+        </div>
+      </details>
+      <details>
+        <summary>The title screen says the data is from another version</summary>
+        <div class="inner dim">
+          <p>The ROMs and the card's data must come from the same release. The title screen shows the version at the bottom. Run the converter of the release you want on the card again; if you copy a ROM yourself, take it from that release too.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Can I play in another language?</summary>
+        <div class="inner dim">
+          <p>If your copy of the game has a translation (such as <code>valve_french</code> beside <code>valve</code>), choose it on the installer's <b>Your games</b> page, or give <code>--language</code> on the command line. Its text and voices go on the card.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Where are my saves?</summary>
+        <div class="inner dim">
+          <p>In <code>saves/</code> in each game's folder under <code>_nds/hl_nds/data/</code>. <a href={page("download.html#card")}>Where everything goes</a>.</p>
+        </div>
+      </details>
+    </div>
+  </Section>
+
+  <Section id="downloads" label="Downloads" title="Files and releases">
+    <div class="section-body">
+      <details>
+        <summary>How do I check a download?</summary>
+        <div class="inner">
+          <p class="dim">Compare the file's SHA-256 with its line in <code>SHA256SUMS.txt</code>, from the same release.</p>
+          <pre><code>{`# Linux
+sha256sum -c --ignore-missing SHA256SUMS.txt
+# macOS
+shasum -a 256 -c --ignore-missing SHA256SUMS.txt
+# Windows PowerShell
+Get-FileHash .\\hlds-convert-*.zip -Algorithm SHA256`}</code></pre>
+        </div>
+      </details>
+      <details>
+        <summary>Older releases</summary>
+        <div class="inner">
+          <ul class="older" id="older"><li><a href={releasesUrl}>All releases on GitHub</a></li></ul>
+        </div>
+      </details>
+    </div>
+  </Section>
+
+  <script>
+    import { startReleases } from "../scripts/download";
+    startReleases();
+  </script>
+</Base>

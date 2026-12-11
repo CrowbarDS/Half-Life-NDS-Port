@@ -1,0 +1,18 @@
+---
+// Who is playing online now, as the relay counts it (scripts/online.ts).
+// Hidden until the script has an answer, or no answer, from the relay.
+import Section from "./Section.astro";
+import { page } from "../data/site";
+---
+<Section id="online" label="Online" title="Who is playing now" hidden>
+  <p class="status-line" aria-live="polite">
+    <span><span class="dot" data-online-dot></span><span data-online-said>Asking the relay…</span></span>
+    <span data-online-when></span>
+  </p>
+  <div class="grid grid-3 online-counts" data-online-counts>
+    <div class="panel"><div class="online-n" data-online-field="consoles">-</div><div class="dim small">consoles online</div></div>
+    <div class="panel"><div class="online-n" data-online-field="rooms">-</div><div class="dim small">games open</div></div>
+    <div class="panel"><div class="online-n" data-online-field="inRooms">-</div><div class="dim small">players in a game</div></div>
+  </div>
+  <p class="dim small section-body">Only counts are shown, never names. <a href={page("guide.html#online")}>How to play online</a>.</p>
+</Section>

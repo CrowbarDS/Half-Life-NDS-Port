@@ -1,0 +1,28 @@
+---
+// Where things go on the card (tools/hlds-convert/install/Install.cpp,
+// source/Global.cpp, docs/TECHNICAL.md "Blue Shift and Opposing Force").
+import { games } from "../data/games";
+---
+<div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">What</th><th scope="col">Where</th></tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row">The ROMs</th>
+        <td>At the card's root: {games.map((g, i) => <>{i > 0 && ", "}<code>{g.rom}</code></>)}. Each is written only when its game is on the card, and only if the card doesn't already have that version.</td>
+      </tr>
+      {games.map((g) => (
+        <tr><th scope="row">{g.name}'s data</th><td><code>{g.data}</code></td></tr>
+      ))}
+      <tr>
+        <th scope="row">Saved games</th>
+        <td><code>saves/</code> in each game's folder</td>
+      </tr>
+      <tr>
+        <th scope="row">Settings, achievements, Wi-Fi, relay</th>
+        <td><code>settings.dat</code>, <code>achievements.dat</code>, <code>wifi.ini</code>, <code>server.ini</code> in <code>_nds/hl_nds/data/</code></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+<p class="dim small">The converter never writes over or removes your saves, settings or achievements. It writes <code>server.ini</code>, where the relay for online play is, only when the card has none.</p>

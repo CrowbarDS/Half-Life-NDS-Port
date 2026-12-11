@@ -1,0 +1,174 @@
+---
+import Base from "../layouts/Base.astro";
+import PageHead from "../components/PageHead.astro";
+import Section from "../components/Section.astro";
+import InstallerSteps from "../components/InstallerSteps.astro";
+import CommandLine from "../components/CommandLine.astro";
+import DeviceTable from "../components/DeviceTable.astro";
+import CardLayout from "../components/CardLayout.astro";
+import Next from "../components/Next.astro";
+import { osOrder, systems } from "../data/downloads";
+import { latestReleaseUrl, page } from "../data/site";
+---
+<Base title="Download" description="Download the converter for Windows, macOS or Linux, and put Half-Life, Blue Shift or Opposing Force on your DS, DSi or 3DS's SD card.">
+  <PageHead label="Download" title="Get the converter">
+    <p class="lede">One package for your computer. It carries the three games' ROMs, and puts the games on your SD card from your own copy.</p>
+  </PageHead>
+
+  <section class="picker-section">
+    <div class="wrap">
+      <div class="status-line" id="status">
+        <span><span class="dot" id="status-dot"></span><span id="status-text">Looking up the latest release…</span></span>
+        <span id="status-version" hidden>Version <b id="version"></b></span>
+        <span id="status-date" hidden>Released <b id="date"></b></span>
+      </div>
+
+      <div class="callout warn" id="api-error" hidden>
+        <p>The release list couldn't be loaded just now. Every file is on the <a href={latestReleaseUrl}>GitHub Releases page</a>; the guide below tells you which one to pick.</p>
+      </div>
+
+      <div class="panel" id="picker">
+        <p class="picker-label">Your computer</p>
+        <div class="picker-row" role="group" aria-label="Operating system" id="os-row">
+          {osOrder.map((os) => (
+            <button class="seg" type="button" data-os={os} aria-pressed="false">{systems[os].name}</button>
+          ))}
+        </div>
+        <p class="picker-label">Processor</p>
+        <div class="picker-row" role="group" aria-label="Processor" id="arch-row"></div>
+        <p class="detected" id="detected"></p>
+
+        <div class="get">
+          <div class="get-main">
+            <h3 id="main-title">Converter</h3>
+            <p class="dim" id="main-desc"></p>
+            <div class="file" id="main-file"></div>
+            <a class="btn btn-primary" id="main-btn" href={latestReleaseUrl}><span id="main-word">Download</span> <small id="main-size"></small></a>
+          </div>
+          <div class="get-side">
+            <a class="alt" id="alt-cli" href={latestReleaseUrl}><span><span class="t">Command line only</span><span class="d" id="alt-cli-d">No window, for scripts and servers</span></span><span class="s" id="alt-cli-s"></span></a>
+            <a class="alt" id="alt-deb" href={latestReleaseUrl} hidden><span><span class="t">Debian, Ubuntu, Mint</span><span class="d">A .deb package: Debian 13, Ubuntu 24.04 and later</span></span><span class="s" id="alt-deb-s"></span></a>
+            <a class="alt" id="alt-pkg" href={latestReleaseUrl} hidden><span><span class="t">Arch, Manjaro, EndeavourOS</span><span class="d">A pacman package</span></span><span class="s" id="alt-pkg-s"></span></a>
+            <a class="alt" id="alt-tar" href={latestReleaseUrl} hidden><span><span class="t">Plain folder</span><span class="d">Unpack and run, no FUSE or install needed</span></span><span class="s" id="alt-tar-s"></span></a>
+            <a class="alt" id="alt-sums" href={latestReleaseUrl}><span><span class="t">Checksums</span><span class="d">SHA-256 of every file in the release</span></span><span class="s">.txt</span></a>
+          </div>
+        </div>
+      </div>
+
+      <details id="notes-box" class="section-body" hidden>
+        <summary>What's new in <span data-notes-version></span></summary>
+        <div class="inner notes" id="notes"></div>
+      </details>
+    </div>
+  </section>
+
+  <Section id="before" label="Before you start" title="What you need">
+    <div class="grid grid-3 section-body">
+      <div class="panel">
+        <h3>Your own games</h3>
+        <p class="dim">Any PC copy, such as Steam's: Half-Life's <code>valve</code> folder, and <code>bshift</code> or <code>gearbox</code> beside it for the expansions. Installed, on a disc, or in a disc image (<code>.iso</code>). No game files come with this project.</p>
+      </div>
+      <div class="panel">
+        <h3>An SD card</h3>
+        <p class="dim">The card your console starts homebrew from, in your computer. Half-Life takes about 650 MB, each expansion more. The computer needs about 1 GB free while converting.</p>
+      </div>
+      <div class="panel">
+        <h3>A homebrew loader</h3>
+        <p class="dim">TWiLight Menu++ on a DSi or 3DS, or a flashcard's menu on a DS. Each game is a normal <code>.nds</code> file.</p>
+      </div>
+    </div>
+  </Section>
+
+  <Section id="install" label="Installation" title="Set it up">
+    <p class="intro dim">The steps for <b data-os-name>your computer</b>. Another computer? Pick it <a href="#picker">above</a>.</p>
+
+    <div data-guide="windows" class="section-body">
+      <ol class="steps">
+        <li><h3>Unzip the package</h3><p class="dim">Right-click the downloaded <code>.zip</code> and choose <b>Extract All</b>. Keep the files together: the program needs the files beside it.</p></li>
+        <li><h3>Open the installer</h3><p class="dim">Open <code>hlds-convert-gui.exe</code> in the extracted folder. If Windows SmartScreen says it protected your PC, choose <b>More info</b>, then <b>Run anyway</b>: the program isn't signed by a paid certificate.</p></li>
+        <InstallerSteps eject="Eject the card safely" />
+      </ol>
+      <details>
+        <summary>Which processor do I have?</summary>
+        <div class="inner dim">
+          <p>Open <b>Settings &gt; System &gt; About</b> and read <b>System type</b>.</p>
+          <ul class="ticks">
+            <li><b>64-bit operating system, x64-based processor:</b> take <b>x64</b>. Almost every Windows PC is this one.</li>
+            <li><b>ARM-based processor</b> (Snapdragon laptops, Surface Pro X): take <b>ARM64</b>.</li>
+            <li><b>32-bit operating system:</b> take <b>x86</b>.</li>
+          </ul>
+        </div>
+      </details>
+      <CommandLine
+        intro="The same folder has hlds-convert.exe. In PowerShell, from that folder:"
+        run={".\\hlds-convert.exe"}
+        game={'"C:\\Program Files (x86)\\Steam\\steamapps\\common\\Half-Life\\valve"'}
+        card={"E:\\"}
+        cardNote={"Replace E:\\ with your SD card's drive."}
+      />
+    </div>
+
+    <div data-guide="macos" class="section-body">
+      <ol class="steps">
+        <li><h3>Unzip the package</h3><p class="dim">Double-click the downloaded <code>.zip</code>. You get <code>hlds-convert-gui.app</code>; you can move it to Applications.</p></li>
+        <li><h3>Open it the first time</h3><p class="dim">The app isn't signed by an Apple developer account, so macOS stops a double-click. <b>Right-click</b> (or Control-click) the app and choose <b>Open</b>, then <b>Open</b> again. On recent macOS, if there is no Open button, go to <b>System Settings &gt; Privacy &amp; Security</b> and choose <b>Open Anyway</b>.</p></li>
+        <InstallerSteps eject="Eject the card in Finder" />
+      </ol>
+      <details>
+        <summary>Apple silicon or Intel?</summary>
+        <div class="inner dim"><p>Either. The macOS package is universal: the same app runs natively on Apple silicon and on Intel Macs, from macOS 12 Monterey.</p></div>
+      </details>
+      <CommandLine
+        intro="Unpack the command-line package and run it from Terminal. The first run may need the quarantine flag removed:"
+        setup={"tar -xzf hlds-convert-*-cli-macos-universal.tar.gz\nxattr -dr com.apple.quarantine hlds-convert-cli-macos-universal\ncd hlds-convert-cli-macos-universal"}
+        run="./hlds-convert"
+        game={"~/Library/Application\\ Support/Steam/steamapps/common/Half-Life/valve"}
+        card="/Volumes/SDCARD"
+        cardNote="Replace /Volumes/SDCARD with your SD card."
+      />
+    </div>
+
+    <div data-guide="linux" class="section-body">
+      <p class="dim">Four ways to get the same installer, Qt included in each:</p>
+      <ul class="ticks dim">
+        <li><b>Debian 13, Ubuntu 24.04 and later, Mint:</b> <code>sudo apt install ./hlds-convert-*.deb</code>, then start <i>Half-Life DS Installer</i> from your applications (or run <code>hlds-convert-gui</code>).</li>
+        <li><b>Arch, Manjaro, EndeavourOS:</b> <code>sudo pacman -U hlds-convert-*.pkg.tar.zst</code>, then the same.</li>
+        <li><b>Any other distribution:</b> the AppImage, as below.</li>
+        <li><b>No FUSE, or no rights to install:</b> the plain folder: unpack the <code>.tar.gz</code> (not the <code>cli</code> one) and run <code>hlds-convert-gui</code> in it.</li>
+      </ul>
+      <p class="dim small">Older systems (Debian 12, Ubuntu 22.04) are not supported by any of them: their C library is too old.</p>
+      <ol class="steps">
+        <li><h3>Make the AppImage runnable</h3><p class="dim">In your file manager, open the file's properties and allow it to run as a program, or in a terminal:</p><pre><code>chmod +x hlds-convert-*.AppImage</code></pre></li>
+        <li><h3>Open the installer</h3><p class="dim">Double-click it, or run <code>./hlds-convert-*.AppImage</code>. AppImages need FUSE 2: if it refuses to start, install <code>libfuse2</code> (<code>libfuse2t64</code> on Ubuntu 24.04 and later), or run it with <code>--appimage-extract-and-run</code>.</p></li>
+        <InstallerSteps eject="Unmount the card" />
+      </ol>
+      <details>
+        <summary>Which processor do I have?</summary>
+        <div class="inner dim"><p>Run <code>uname -m</code>. <code>x86_64</code> means x86_64; <code>aarch64</code> means ARM64 (Raspberry Pi 4 and 5 on a 64-bit system, ARM laptops).</p></div>
+      </details>
+      <CommandLine
+        intro="The command-line package is a static program with no dependencies, good for headless machines:"
+        setup={"tar -xzf hlds-convert-*-cli-linux-*.tar.gz\ncd hlds-convert-cli-linux-*"}
+        run="./hlds-convert"
+        game="~/.steam/steam/steamapps/common/Half-Life/valve"
+        card="/media/$USER/SDCARD"
+        cardNote="Replace /media/$USER/SDCARD with where your SD card is mounted."
+      />
+    </div>
+  </Section>
+
+  <Section id="console" label="Your console" title="Which console to choose">
+    <p class="intro dim">The installer asks which console the card is for. It changes how your loader sees the ROMs, not the games, except that a DS gets no Opposing Force.</p>
+    <div class="section-body"><DeviceTable /></div>
+  </Section>
+
+  <Section id="card" label="On the card" title="Where things go">
+    <div class="section-body"><CardLayout /></div>
+    <Next href={page("guide.html")} title="Next: the guide" description="Controls, matches, Download Play, online play and the 3DS's wide screen." />
+  </Section>
+
+  <script>
+    import { startDownload } from "../scripts/download";
+    startDownload();
+  </script>
+</Base>
