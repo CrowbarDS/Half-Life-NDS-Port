@@ -53,7 +53,8 @@ HANDLERS = [
     # libnds's timed tasks, on timer 2 (online play's lwIP waits with a
     # timeout): each task's handler is called through a pointer.
     "systemCounterTaskProcess",
-    "hlrt::DebugLog::Perf::(anonymous namespace)::sample()",  # HLDS_PROFILE's sampler, on timer 2
+    # HLDS_PROFILE's sampler: a system counter task, called by pointer.
+    "hlrt::DebugLog::Perf::(anonymous namespace)::sampleTask(void*)",
     "(anonymous namespace)::profiledHblank()",  # HLDS_PROFILE's: NEA_HBLFunc, timed (source/Global.cpp)
 ]
 # (What the radio's interrupt calls by a pointer, each of these: fromHost's sink
@@ -61,7 +62,7 @@ HANDLERS = [
 HANDLER_PATTERN = re.compile(r"netlink::.*(fromClient|fromHost)\(|guest::.*sinkTake\(")
 # Handlers that only some programs have (the child sends nothing).
 OPTIONAL = {"Wifi_DlPlayFromClientHandler", "systemCounterTaskProcess",
-            "hlrt::DebugLog::Perf::(anonymous namespace)::sample()", "(anonymous namespace)::profiledHblank()"}
+            "hlrt::DebugLog::Perf::(anonymous namespace)::sampleTask(void*)", "(anonymous namespace)::profiledHblank()"}
 # The wireless library's, which a program without games between consoles
 # (Blue Shift's, Opposing Force's: shared/HlGameBuild.hpp) has none of.
 WIRELESS = {"wifiValue32Handler", "Wifi_Update_Thread"}
@@ -69,9 +70,9 @@ WIRELESS = {"wifiValue32Handler", "Wifi_Update_Thread"}
 # it fails until that handler is in HANDLERS and its caller here.
 INSTALLERS = {
     "irqSet": {"Global::Init(char const*)", "fifoInit", "ne_gxfifo_wait_room", "timerStart",
-               "systemCounterTaskNewSendSignal"},
+               "systemCounterTaskNewSendSignal", "systemCounterTaskNew"},
     "irqSetAUX": set(),
-    "timerStart": {"sys_init", "hlrt::DebugLog::Perf::begin()", "systemCounterSetup"},
+    "timerStart": {"sys_init", "systemCounterSetup"},
     "fifoSetValue32Handler": {"Wifi_Deinit", "Wifi_InitDefault", "Wifi_InitIPC", "initSystem"},
     "fifoSetDatamsgHandler": {"initSystem"},
     "fifoSetAddressHandler": set(),

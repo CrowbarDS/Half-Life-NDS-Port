@@ -135,8 +135,9 @@ namespace hlrt::DebugLog::Perf
         // and in how many passes; the divides it made.
         constexpr int kLampCounts = 7;
         std::uint32_t lampSum[kLampCounts], lampMost[kLampCounts], lampPasses = 0;
-        // The sampler: timer 2 (0 and 1 are the clock above; 3 the
-        // wireless's), kSampleHz times a second, adds one to the 256-byte
+        // The sampler: a task of libnds's system counter (timer 2 runs its
+        // tasks, for the timed waits as well; 0 and 1 are the clock above),
+        // kSampleHz times a second, adds one to the 256-byte
         // piece of code the ARM9 was in -- ITCM first, then the program, then
         // the game library, then what is none of them.
         constexpr int kSampleHz = 4000;
@@ -731,13 +732,21 @@ namespace hlrt::DebugLog::Perf
             if (libraryFirst == kPieces)
                 textBytes = (kPieces - kItcmPieces) << kPieceShift;
         }
+        // (Called by libnds's task dispatcher, in its interrupt: the place
+        // broken into is still at the top of the interrupt stack.)
+        system_counter_task_t sampler;
+        std::uint32_t sampleTask(void *)
+        {
+            sample();
+            return systemCounterUsecsToTicks(1000000 / kSampleHz);
+        }
     } // namespace
 
     void begin()
     {
         cpuStartTiming(0);
         layOut();
-        timerStart(2, ClockDivider_1, TIMER_FREQ(kSampleHz), sample);
+        systemCounterTaskNew(&sampler, sampleTask, nullptr, systemCounterUsecsToTicks(1000000 / kSampleHz));
     }
 
     void noteLibrary(const void *base, std::uint32_t codeBytes)
