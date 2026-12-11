@@ -614,6 +614,10 @@ namespace hlrelay
         }
         case RelayKind::List:
         {
+            // (Its one byte, if it says one: the asker's game. Only that
+            // game's rooms are listed then, as the eight first of all of them
+            // could all be of another.)
+            const int game = relaySmallRead(bytes, size);
             RelayRoom list[kRelayListMost];
             int count = 0;
             for (const auto &[id, room] : rooms_)
@@ -621,6 +625,8 @@ namespace hlrelay
                 if (count == kRelayListMost)
                     break;
                 if (!room.admit || room.count() >= room.open.most)
+                    continue;
+                if (game >= 0 && relayRoomGame(room.open) != game)
                     continue;
                 const Peer *host = byId(room.host);
                 if (host == nullptr || nowMs - host->heardMs > kListQuietMs)
@@ -666,6 +672,14 @@ namespace hlrelay
                         free = &k;
                 if (!room.admit || room.count() >= room.open.most)
                     free = nullptr;
+                // (A console of another game: its frames would mean nothing
+                // to the room's. One that does not say its game is let try.)
+                const int game = relayJoinGame(bytes, size);
+                if (game >= 0 && game != relayRoomGame(room.open))
+                {
+                    free = nullptr;
+                    why = RelayRefuse::OtherGame;
+                }
             }
             if (free != nullptr && counted(from.ip).knocks >= limits.knocksPerIp)
             {

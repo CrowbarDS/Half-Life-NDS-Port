@@ -69,7 +69,7 @@ namespace hldata
         Pong = 2,    ///< relay
         Open = 3,    ///< console: be a host -- or what my room says has changed (RelayOpen)
         Opened = 4,  ///< relay: your room's number (u32)
-        List = 5,    ///< console: which rooms are there?
+        List = 5,    ///< console: which rooms are there? (u8, if said: of its game only)
         Rooms = 6,   ///< relay: RelayRoom entries, a count first
         Join = 7,    ///< console: let me into room (u32), I am (name) -- the host is asked
         Joined = 8,  ///< relay: you are client (u8, 1..7) of it
@@ -127,6 +127,7 @@ namespace hldata
         Declined = 4, ///< its host said no
         NoAnswer = 5, ///< its host said nothing in time
         Busy = 6,     ///< as many from its address wait at doors as may
+        OtherGame = 7, ///< the room is another game's (its card's)
     };
 
     /// Why the relay let a console go (its `Bye`'s byte).
@@ -253,14 +254,25 @@ namespace hldata
         return true;
     }
 
-    /// `Join`: which room, and who asks (the name the host is shown).
-    inline int relayJoinWrite(std::uint8_t *out, std::uint32_t session, std::uint32_t room, const char *name)
+    /// `Join`: which room, who asks (the name the host is shown) and, after
+    /// them, the asker's game (`game` < 0: none said, as an older build's).
+    inline int relayJoinWrite(std::uint8_t *out, std::uint32_t session, std::uint32_t room, const char *name,
+                              int game = -1)
     {
         int at = relayRoomIdWrite(out, RelayKind::Join, session, room);
         std::memset(out + at, 0, kNetTextBytes);
         for (int i = 0; i < kNetTextBytes - 1 && name != nullptr && name[i] != 0; ++i)
             out[at + i] = static_cast<std::uint8_t>(name[i]);
-        return at + kNetTextBytes;
+        at += kNetTextBytes;
+        if (game >= 0)
+            out[at++] = static_cast<std::uint8_t>(game);
+        return at;
+    }
+    /// The game a `Join` says; -1 if it says none.
+    inline int relayJoinGame(const std::uint8_t *bytes, int size)
+    {
+        const int at = kRelayHeadBytes + 4 + kNetTextBytes;
+        return size > at ? bytes[at] : -1;
     }
     /// The name of a `Join` (into `name`, kNetTextBytes); "" from one without.
     inline void relayJoinName(const std::uint8_t *bytes, int size, char *name)
@@ -317,6 +329,9 @@ namespace hldata
         std::uint8_t room[kNetRoomBytes] = {};
     };
     inline constexpr int kRelayOpenBytes = kNetTextBytes + 1 + kNetRoomBytes;
+    /// The game a room's card says it is (NetRoomInfo's: `List` and `Join`
+    /// keep each game's rooms to its own consoles).
+    inline int relayRoomGame(const RelayOpen &open) { return open.room[3] >> 1; }
     inline int relayOpenWrite(std::uint8_t *out, std::uint32_t session, const RelayOpen &open)
     {
         int at = relayHeadWrite(out, RelayKind::Open, session);

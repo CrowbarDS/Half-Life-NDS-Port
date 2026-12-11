@@ -101,12 +101,15 @@ namespace
         return found;
     }
 
-    std::uint32_t open(Relay &relay, int n, const char *name, int most, std::uint32_t now, std::vector<Out> &out)
+    std::uint32_t open(Relay &relay, int n, const char *name, int most, std::uint32_t now, std::vector<Out> &out,
+                       int game = kGameHalfLife)
     {
         RelayOpen o;
         std::snprintf(o.name, sizeof(o.name), "%s", name);
         o.most = static_cast<std::uint8_t>(most);
-        o.room[0] = kNetVersion;
+        NetRoomInfo card;
+        card.game = static_cast<std::uint8_t>(game);
+        netRoomWrite(card, o.room);
         std::uint8_t bytes[kRelayMostBytes];
         out.clear();
         relay.receive(at(n), bytes, relayOpenWrite(bytes, comeIn(relay, n, now), o), now, out);
@@ -119,13 +122,13 @@ namespace
     /// answers `answer` (yes, no; or not at all: -1). `n`'s slot, or -(the
     /// reason) if refused; -100 if it is left waiting, -99 if nothing came.
     int join(Relay &relay, int n, std::uint32_t id, std::uint32_t now, std::vector<Out> &out, int host = 0,
-             int answer = 1)
+             int answer = 1, int game = -1)
     {
         std::uint8_t bytes[kRelayMostBytes];
         char name[kNetTextBytes];
         std::snprintf(name, sizeof(name), "P%d", n);
         out.clear();
-        relay.receive(at(n), bytes, relayJoinWrite(bytes, comeIn(relay, n, now), id, name), now, out);
+        relay.receive(at(n), bytes, relayJoinWrite(bytes, comeIn(relay, n, now), id, name, game), now, out);
         auto result = [&]() -> int
         {
             const auto joined = sentTo(out, at(n), RelayKind::Joined);
@@ -151,11 +154,11 @@ namespace
         return result();
     }
 
-    int list(Relay &relay, int n, RelayRoom *rooms, std::uint32_t now, std::vector<Out> &out)
+    int list(Relay &relay, int n, RelayRoom *rooms, std::uint32_t now, std::vector<Out> &out, int game = -1)
     {
         std::uint8_t bytes[kRelayMostBytes];
         out.clear();
-        relay.receive(at(n), bytes, relaySmallWrite(bytes, RelayKind::List, comeIn(relay, n, now)), now, out);
+        relay.receive(at(n), bytes, relaySmallWrite(bytes, RelayKind::List, comeIn(relay, n, now), game), now, out);
         const auto got = sentTo(out, at(n), RelayKind::Rooms);
         return got.size() == 1 ? relayRoomsRead(got[0].data(), static_cast<int>(got[0].size()), rooms, kRelayListMost)
                                : -1;
@@ -211,6 +214,43 @@ namespace
         check(data <= kRelayMostBytes && relayDataRead(bytes, data, who, in) == kNetCmdBytes && who == 0 &&
                   std::memcmp(in, frame, kNetCmdBytes) == 0,
               "the biggest host frame goes in one datagram, whole");
+    }
+
+    /// Two games on one relay: each console is listed its own game's rooms
+    /// (all of them, however many of the other's come first), and one of
+    /// another game is refused at the door; one that says no game (an older
+    /// build) is listed and let in as before.
+    void testGames()
+    {
+        g_sessions.clear();
+        Relay relay;
+        std::vector<Out> out;
+        const std::uint32_t now = 1000;
+        std::uint32_t halfLife[kRelayListMost + 1] = {};
+        for (int i = 0; i <= kRelayListMost; ++i)
+            halfLife[i] = open(relay, i, "HL", 4, now, out, kGameHalfLife);
+        const std::uint32_t opfor = open(relay, 20, "OF", 4, now, out, kGameOpFor);
+        check(halfLife[kRelayListMost] != 0 && opfor != 0 && relay.rooms() == kRelayListMost + 2,
+              "nine Half-Life rooms and an Opposing Force one are opened");
+
+        RelayRoom rooms[kRelayListMost];
+        NetRoomInfo card;
+        int listed = list(relay, 30, rooms, now, out, kGameOpFor);
+        check(listed == 1 && rooms[0].id == opfor && netRoomRead(rooms[0].room, kNetRoomBytes, card) &&
+                  card.game == kGameOpFor,
+              "an Opposing Force console is listed its game's room, behind nine of the other's");
+        listed = list(relay, 31, rooms, now, out, kGameHalfLife);
+        bool allHalfLife = listed == kRelayListMost;
+        for (int i = 0; i < listed && allHalfLife; ++i)
+            allHalfLife = rooms[i].id != opfor;
+        check(allHalfLife, "... a Half-Life one as many of its own as a list holds, and not that one");
+        check(list(relay, 32, rooms, now, out) == kRelayListMost,
+              "... one that says no game (an older build) the first rooms of all, as before");
+
+        check(join(relay, 30, halfLife[0], now, out, 0, 1, kGameOpFor) == -static_cast<int>(RelayRefuse::OtherGame),
+              "an Opposing Force console asking into a Half-Life room is refused: another game");
+        check(join(relay, 30, opfor, now, out, 20, 1, kGameOpFor) == 1, "... and let into its own game's");
+        check(join(relay, 32, halfLife[1], now, out, 1, 1) == 1, "one that says no game is let in as before");
     }
 
     void testRooms()
@@ -1716,6 +1756,7 @@ int main()
     testQuietHostNotListed();
     testDatagrams();
     testRooms();
+    testGames();
     testKnocks();
     testVoice();
     testLobbyThroughRelay();

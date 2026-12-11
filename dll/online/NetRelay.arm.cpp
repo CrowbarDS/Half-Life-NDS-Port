@@ -310,8 +310,8 @@ namespace hlrt::relay
 
         void sendJoin()
         {
-            std::uint8_t bytes[kRelayHeadBytes + 4 + kNetTextBytes];
-            sendRaw(bytes, relayJoinWrite(bytes, s.session, s.joinId, s.name));
+            std::uint8_t bytes[kRelayHeadBytes + 4 + kNetTextBytes + 1];
+            sendRaw(bytes, relayJoinWrite(bytes, s.session, s.joinId, s.name, hldata::activeGame));
             s.lastJoin = Global::vblanks();
         }
 
@@ -416,7 +416,7 @@ namespace hlrt::relay
                 sendOpen();
                 break;
             case Role::Scan:
-                sendSmall(RelayKind::List);
+                sendSmall(RelayKind::List, hldata::activeGame);
                 s.lastList = Global::vblanks();
                 break;
             case Role::Client:
@@ -702,7 +702,7 @@ namespace hlrt::relay
             case Role::Scan:
                 if (since(now, s.lastList) >= 60)
                 {
-                    sendSmall(RelayKind::List);
+                    sendSmall(RelayKind::List, hldata::activeGame);
                     s.lastList = now;
                 }
                 break;
@@ -1274,8 +1274,10 @@ namespace hlrt::relay
         static const char kGone[] = "That game is no longer there.";
         static const char kFull[] = "That game is full, or a match is on.";
         static const char kBusy[] = "Too many on your network are asking to join.";
+        static const char kOtherGame[] = "That room is another game's.";
         switch (static_cast<RelayRefuse>(s.refuseWhy))
         {
+        case RelayRefuse::OtherGame: return kOtherGame;
         case RelayRefuse::Declined: return kDeclined;
         case RelayRefuse::NoAnswer: return kNoAnswer;
         case RelayRefuse::NoRoom: return kGone;
