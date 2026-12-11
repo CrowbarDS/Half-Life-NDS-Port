@@ -36,7 +36,7 @@ Install these under `$BLOCKSDSEXT` (`/opt/wonderful/thirdparty/blocksds/external
 
 | | |
 |---|---|
-| [BlocksDS](https://blocksds.skylyrac.net/docs/setup/) | The SDK and its ARM compiler; the code is C++26, so it needs a current one. Build its libraries and start-up files from source at `BLOCKSDS_COMMIT`, with `docker/blocksds-libnds-*.patch` applied to libnds and `VERSION_STRING` set to `BLOCKSDS_VERSION`, over a copy of the v2.0.2 release (its tools are the same), as `docker/Dockerfile` does. Point `HLDS_BLOCKSDS` at it: `make.sh` stops on any other version, since a newer libnds changes how its threads run |
+| [BlocksDS](https://blocksds.skylyrac.net/docs/setup/) | The SDK and its ARM compiler; the code is C++26, so it needs a current one. Build its libraries and start-up files from source at `BLOCKSDS_COMMIT`, with libnds checked out at `BLOCKSDS_LIBNDS_COMMIT` when that is set and `VERSION_STRING` set to `BLOCKSDS_VERSION`, over a copy of the v2.0.2 release (its tools are the same), as `docker/Dockerfile` does. Point `HLDS_BLOCKSDS` at it: `make.sh` stops on any other version, since a newer libnds changes how its threads run |
 | [ptexconv](https://github.com/Garhoogin/ptexconv) | Used by the converter for textures |
 | [Nitro Engine Advanced](https://github.com/Warioware64/nitro-engine) | This fork: `make -f Makefile.blocksds install NEA_MAXMOD=1` |
 | [dswifi](https://github.com/Warioware64/dswifi) | This fork: `make && make install` puts it beside the stock one as `dswifi_dl` |
