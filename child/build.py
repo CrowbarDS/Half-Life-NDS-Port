@@ -107,7 +107,7 @@ arm9 = Arm9Binary(
         '${BLOCKSDSEXT}/dswifi_dl',
         '${BLOCKSDSEXT}/nitro-engine-advanced',
     ],
-    cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -D_LITTLE_ENDIAN -include yas/detail/config/endian.hpp',
+    cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -D_LITTLE_ENDIAN -include yas/detail/config/endian.hpp',
     ldflags=' '.join(['-Wl,--wrap=' + f for f in (
         'malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign')] +
         # (The divide: source/HwMath.s, and ../build.py.)
@@ -149,7 +149,7 @@ for family in CHILD['families']:
             '${BLOCKSDSEXT}/dswifi_dl',
             '${BLOCKSDSEXT}/nitro-engine-advanced',
         ],
-        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
+        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -mlong-calls -D_LITTLE_ENDIAN '
                  '-include yas/detail/config/endian.hpp',
         ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
         link_deps=[arm9.elf_path],

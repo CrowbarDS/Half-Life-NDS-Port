@@ -45,6 +45,7 @@ Example:
   - Put one step in asm and the loop in C++, so the compiler can unroll it.
   - An address the step moves on goes in as `"+r"`, and the instruction moves it: `ldmia %[in]!, {...}`. That spares the compiler an add, and is right in Thumb too, where the assembler gives an LDM without `!` its writeback anyway.
   - GCC sizes a block by its lines. Keep labels on an instruction's line, and don't end the string with a newline.
+  - Write it in unified syntax, as the `.s` files are: the build passes `-masm-syntax-unified`. In Thumb, a flag-setting instruction takes its `s`: `adds`, `movs`.
 - `volatile` data is for hardware registers, memory another processor or DMA uses, a variable shared with an interrupt handler, or keeping a benchmark's work from being removed. Anywhere else it hides a bug: find the real one.
 - Settings are written when leaving a page, not on every change.
 - Check integer maths with integers: a root by `r*r <= v < (r+1)*(r+1)`, a quotient by Python's `//` or `math.isqrt`, never through a double. melonDS is not the reference for the console's divider and root units: `tools/hwtest/` probes are.

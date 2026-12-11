@@ -324,7 +324,10 @@ arm9 = Arm9Binary(
     # -fno-tree-loop-distribute-patterns: a short loop that copies or fills
     # (three coordinates) stays a loop; GCC made each a call to memcpy or
     # memset, whose checks cost more than the few words they move.
-    cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -D_LITTLE_ENDIAN '
+    # -masm-syntax-unified: inline asm is read as the .s files are. By
+    # default GCC reads it in the old syntax, where in Thumb `add r0, r1, r2`
+    # is an `adds` that changes the flags unasked; now that is refused.
+    cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -D_LITTLE_ENDIAN '
              '-include yas/detail/config/endian.hpp',
     # Every malloc, free and the rest goes through the guarded heap
     # (source/Guard.hpp), which finds a write past a block or into one given
@@ -406,7 +409,7 @@ for family in THE_GAME['families']:
             '${BLOCKSDSEXT}/dswifi_dl',
             '${BLOCKSDSEXT}/nitro-engine-advanced',
         ],
-        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
+        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -mlong-calls -D_LITTLE_ENDIAN '
                  '-include yas/detail/config/endian.hpp',
         ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
         link_deps=[arm9.elf_path],
@@ -443,7 +446,7 @@ if NET:
             '${BLOCKSDSEXT}/dswifi_dl',
             '${BLOCKSDSEXT}/nitro-engine-advanced',
         ],
-        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -mlong-calls -D_LITTLE_ENDIAN '
+        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -mlong-calls -D_LITTLE_ENDIAN '
                  '-include yas/detail/config/endian.hpp',
         ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
         link_deps=[arm9.elf_path],
@@ -470,7 +473,7 @@ arm7 = Arm7Binary(
     defines=SCFG_REV,
     libs=['nds7', 'dswifi_dl7'],
     libdirs=['${BLOCKSDS}/libs/libnds', '${BLOCKSDSEXT}/dswifi_dl'],
-    cxxflags='-Wall -O2 -std=gnu++20 -fno-exceptions -fno-rtti',
+    cxxflags='-Wall -O2 -std=gnu++20 -fno-exceptions -fno-rtti -masm-syntax-unified',
     ldflags='-Wl,--defsym=__irq_user_stack_size=' + str(IRQ_STACK_ARM7),
 )
 arm7.specs = '-specs=' + os.path.abspath(os.path.join(OVL_DIR, 'hl_arm7.specs'))
