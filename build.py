@@ -155,14 +155,13 @@ HW_MATH_WRAPS = ['__aeabi_ldivmod', '__aeabi_uldivmod']
 # are called from (HwMath.s, the "div32sites:" line), and leaves them to it.
 if os.environ.get('HLDS_PROFILE'):
     HW_MATH_WRAPS += ['__aeabi_idiv', '__aeabi_uidiv', '__aeabi_idivmod', '__aeabi_uidivmod']
-# memcpy, memset, memmove, memcmp, strlen and strcmp stay the library's.
-# The game's own (source/HwCopy.s, faster in tools/hwtest/memcopy) were
-# linked in from 2026-12-10 until, on a DSi, reads off its own SD were some
-# twenty times slower with them. The cause was libnds's: its FIFO thread was
-# made with a stale flags word, which a different start-up left set
-# (docker/blocksds-libnds-fifo-thread.patch). Not wrapped here, nor in the
-# child or the families, until they are put back.
-HW_COPY_WRAPS = []
+# memcpy copies in bursts of eight words, memset stores four or eight,
+# memmove copies as memcpy, from the end when it must, memcmp compares a
+# word or four a turn, strlen tests a word a turn, strcmp goes a word a
+# turn after its first bytes (source/HwCopy.s); the first three leave what
+# is not word-aligned to the library's. (The child, short of room, keeps
+# the library's memcmp, strlen and strcmp: child/build.py.)
+HW_COPY_WRAPS = ['memcpy', 'memset', 'memmove', 'memcmp', 'strlen', 'strcmp']
 # picolibc's printf and scanf at their integer level (the program's and the
 # child's): see the program's link below.
 INTEGER_STDIO = ['-Wl,--undefined=__i_vfprintf', '-Wl,--undefined=__i_vfscanf',

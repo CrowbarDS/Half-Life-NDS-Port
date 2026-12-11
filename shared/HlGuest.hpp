@@ -201,7 +201,10 @@ namespace hldata
     // Raised 512 bytes, with the child 64 over after the lamp lights the
     // world's and the brushes' surfaces in one order and leaves a wall seen
     // edge-on dark (9 Dec 2026): as above.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 512;
+    // Raised 512 bytes, with the child 72 over after the game's memcpy,
+    // memset and memmove are back (HwCopy.s), on a libnds whose system
+    // counter runs from the start (11 Dec 2026): as above.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 1024;
     /// The heap's end: the end of main RAM less what the start-up code keeps
     /// (48 KB) -- a DS's, and a DSi's in DSi mode (Opposing Force's guests
     /// are no other).
