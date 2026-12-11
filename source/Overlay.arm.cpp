@@ -10,6 +10,9 @@
 
 #include <filesystem.h>
 #include <nds/arm9/cache.h>
+#ifdef HLDS_PROFILE
+#include <nds/timers.h>
+#endif
 #endif
 
 // (ARM: it asks the processor's mode, to refuse an interrupt's call.)
@@ -247,10 +250,16 @@ namespace hlrt::ovl
             const int i = index(id);
             const Known &k = kKnown[i];
             Id &there = inRegion[k.region];
+#ifdef HLDS_PROFILE
+            lastLoadTicks = 0;
+#endif
             if (there == id)
                 return true;
             if (inInterrupt())
                 fail("An overlay was asked for from an interrupt:", id);
+#ifdef HLDS_PROFILE
+            const std::uint32_t started = cpuGetTiming();
+#endif
 #ifdef HL_OVL_FROM_ROM
             if (!ready)
                 fail("No overlay table to load from:", id);
@@ -299,9 +308,16 @@ namespace hlrt::ovl
                     fail("An overlay was not read whole from the card:", id);
             }
             there = id;
+#ifdef HLDS_PROFILE
+            lastLoadTicks = cpuGetTiming() - started;
+#endif
             return true;
         }
     } // namespace
+
+#ifdef HLDS_PROFILE
+    std::uint32_t lastLoadTicks = 0;
+#endif
 
     void load(Id id) { bring(id, false); }
 
@@ -368,5 +384,8 @@ namespace hlrt::ovl
     bool whole() { return true; }
     bool place(std::uint32_t, Id &, std::uint32_t &) { return false; }
     void setLeaveCheck(Id, LeaveCheck) {}
+#ifdef HLDS_PROFILE
+    std::uint32_t lastLoadTicks = 0;
+#endif
 #endif
 } // namespace hlrt::ovl

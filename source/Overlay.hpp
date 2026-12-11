@@ -113,6 +113,12 @@ namespace hlrt::ovl
     /// still shown, a map still mounted: no). A halt names it if not.
     using LeaveCheck = bool (*)();
     void setLeaveCheck(Id out, LeaveCheck check);
+
+#ifdef HLDS_PROFILE
+    /// How long the last overlay read in took, in the bus clock's ticks
+    /// (0: none was, or it was there already): for perf.txt.
+    extern std::uint32_t lastLoadTicks;
+#endif
 } // namespace hlrt::ovl
 
 #if HL_OVL_COUNT > 0

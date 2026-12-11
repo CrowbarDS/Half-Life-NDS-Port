@@ -450,11 +450,17 @@ namespace hlrt::SaveGame
                 if (reading_.file == nullptr)
                     return no("open to read");
                 reading_.name = name;
+#ifdef HLDS_PROFILE
+                ++readFiles;
+#endif
             }
             if (std::fseek(reading_.file, static_cast<long>(offset), SEEK_SET) != 0)
                 return no("seek");
             out.resize(size);
             out.resize(std::fread(out.data(), 1, size, reading_.file));
+#ifdef HLDS_PROFILE
+            readBytes += static_cast<std::uint32_t>(out.size());
+#endif
             return true;
         }
 
@@ -487,6 +493,10 @@ namespace hlrt::SaveGame
             const std::size_t got = want != 0 ? std::fread(out.data(), 1, want, file) : 0;
             std::fclose(file);
             out.resize(got);
+#ifdef HLDS_PROFILE
+            ++readFiles;
+            readBytes += static_cast<std::uint32_t>(got);
+#endif
             return got == want;
         }
 

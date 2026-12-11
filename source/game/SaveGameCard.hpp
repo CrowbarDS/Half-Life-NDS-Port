@@ -27,6 +27,11 @@ namespace hlrt::SaveGame::detail
         const char *refused = "";
         int refusedErrno = 0;
         bool no(const char *call);
+#ifdef HLDS_PROFILE
+        /// The files opened to be read, and the bytes read: perf.txt's
+        /// `saves:` line, for the list's share of the card.
+        std::uint32_t readFiles = 0, readBytes = 0;
+#endif
 
         // The files being written and read a piece at a time (SaveWriter,
         // the maps left: HlMapStore.hpp), kept open from one piece to the

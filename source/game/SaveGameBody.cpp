@@ -24,6 +24,10 @@
 #include "game/SaveGameCard.hpp"
 #include "render/BottomScreen.hpp"
 #include "ui/TouchCanvas.hpp"
+#ifdef HLDS_PROFILE
+#include "DebugLog.hpp"
+#include "Overlay.hpp"
+#endif
 
 namespace hlrt::SaveGame::work
 {
@@ -41,6 +45,24 @@ namespace hlrt::SaveGame::work
             bottomScreen.showMessage("UPDATING SAVES", "Only this once, after an update");
         }
 
+#ifdef HLDS_PROFILE
+        /// How long the menus waited for the list, and what the card was
+        /// asked for meanwhile: a `saves:` line in perf.txt. (With the save
+        /// code's own read off the card, just before: the gate's.)
+        void noteList(std::uint32_t ticks, std::uint32_t files, std::uint32_t bytes)
+        {
+            std::FILE *log = std::fopen(global.dataPath("perf.txt").c_str(), "a");
+            if (log == nullptr)
+                return;
+            // (The timer counts the 33.5 MHz bus clock.)
+            auto ms = [](std::uint32_t t) { return static_cast<unsigned long>((std::uint64_t(t) * 2u) / 67000u); };
+            std::fprintf(log, "saves: code read %lu ms, list %lu ms, %s, %lu files / %lu bytes read\n",
+                         ms(ovl::lastLoadTicks), ms(ticks), told ? "made again from the saves" : "from its index",
+                         static_cast<unsigned long>(files), static_cast<unsigned long>(bytes));
+            std::fclose(log);
+        }
+#endif
+
         /// The list, read if it is not yet. `tell`: from the menus, where
         /// the player waits on it -- a card an earlier version wrote has its
         /// saves read to make it again, a few seconds on a DSi's SD. (Not
@@ -50,8 +72,17 @@ namespace hlrt::SaveGame::work
             if (listed || !global.hasFat)
                 return;
             told = false;
+#ifdef HLDS_PROFILE
+            const std::uint32_t start = DebugLog::Perf::now();
+            const std::uint32_t files = card.readFiles, bytes = card.readBytes;
+#endif
             hldata::saveIndexLoad(card, list, true, tell ? tellUpdating : nullptr);
             listed = true;
+#ifdef HLDS_PROFILE
+            // (From the menus only: the save thread's list is not waited on.)
+            if (tell)
+                noteList(DebugLog::Perf::now() - start, card.readFiles - files, card.readBytes - bytes);
+#endif
             // (The screen as it was: the page asked for it next draws over it.)
             if (told)
             {
