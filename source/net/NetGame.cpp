@@ -3231,10 +3231,16 @@ namespace hlrt
 
     HL_OVL_GATED bool NetGame::demoThere(int group, bool unknown)
     {
-#if !HLDS_WITH(HALFLIFE)
-        // (The demos are Half-Life's: another game's ROM does not send them,
-        // though they are on the card it shares.)
-        (void)group, (void)unknown;
+        // (Each game sends its own: Half-Life its Hazard Course and Uplink,
+        // Opposing Force its Boot Camp, though the card is shared.)
+#if HLDS_WITH(HALFLIFE)
+        if (group != kDemoHazard && group != kDemoUplink)
+            return false;
+#elif HLDS_WITH(OPFOR)
+        if (group != kDemoBootCamp)
+            return false;
+#else
+        (void)group;
         return false;
 #endif
 #if HL_OVL_COUNT > 0
@@ -3252,7 +3258,7 @@ namespace hlrt
         const char *const *maps = netDemoMaps(group);
         const auto there = [](const std::string &path)
         {
-            std::FILE *file = std::fopen(global.dataPath(path).c_str(), "rb");
+            std::FILE *file = std::fopen(global.gamePath(path).c_str(), "rb");
             if (file != nullptr)
                 std::fclose(file);
             return file != nullptr;
@@ -3377,8 +3383,8 @@ namespace hlrt
         {
             demoLength_[m] = demoCrc_[m] = demoGuest_[m] = 0;
             const std::string air = std::string("air/") + maps[m];
-            const std::uint32_t guest = demoFileLength(global.dataPath(air + ".dsi.hgs"));
-            const std::uint32_t bank = demoFileLength(global.dataPath(air + ".dsi.bank"));
+            const std::uint32_t guest = demoFileLength(global.gamePath(air + ".dsi.hgs"));
+            const std::uint32_t bank = demoFileLength(global.gamePath(air + ".dsi.bank"));
             if (guest == 0 || bank == 0)
                 continue;
             demoGuest_[m] = guest;
@@ -3388,7 +3394,7 @@ namespace hlrt
             // from the map before may stay: the room is the most any map's
             // tracks come to).
             int tracks[kDemoTracksMost];
-            const int count = demoBankTracks(global.dataPath(air + ".dsi.bank"), tracks);
+            const int count = demoBankTracks(global.gamePath(air + ".dsi.bank"), tracks);
             std::uint32_t mapMusic = 0;
             for (int t = 0; t < count; ++t)
             {
@@ -3648,7 +3654,7 @@ namespace hlrt
             if (demoCrc_[m] == 0 && demoLength_[m] != 0)
             {
                 const std::string air = std::string("air/") + maps[m];
-                demoCrc_[m] = demoStreamCrc(global.dataPath(air + ".dsi.hgs"), global.dataPath(air + ".dsi.bank"));
+                demoCrc_[m] = demoStreamCrc(global.gamePath(air + ".dsi.hgs"), global.gamePath(air + ".dsi.bank"));
             }
             demoTokens_[c] = match_.host().clients[c].token;
             // (What it is playing: whose textures it will ask for. All of it

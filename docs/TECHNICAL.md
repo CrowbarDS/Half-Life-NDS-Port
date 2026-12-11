@@ -2020,8 +2020,8 @@ the tree's: `child/build.py` takes the game from its folder) as
   it is held only to Download Play's own limit, its image below 0x022C0000
   (`tools/child_size.py --dsi`), not to `kGuestImageBytes`;
 - its family is linked in (`HL_OPFOR_LINKED`: every match has its weapons)
-  and the great beasts' is left out, as no match map has one; there are
-  no demos, so it is sent no family;
+  and the great beasts' is left out, as no match map has one, nor Boot
+  Camp, its demo; so it is sent no family;
 - whether a map fits a guest is judged for a DSi.
 
 `./make.sh` builds each net game's child after its parent, and the parent
@@ -2337,7 +2337,8 @@ GAME; QUIT goes back to the launcher. Opposing Force's ROM started on a DS
 stops at once and says it needs a DSi or a 3DS. The settings' `lastGame`,
 from when one ROM held every game, is still read and written back, so the
 file stays the same. Blue
-Shift has no matches between consoles; neither expansion has demos or
+Shift has no matches between consoles; Opposing Force's demo is its Boot
+Camp (SEND DEMO), Blue Shift has none; neither expansion has
 achievements (Half-Life: Legacy's are Half-Life's), and its display and menus are in its
 own colour: Blue Shift's blue, Opposing Force's green.
 
@@ -2424,7 +2425,9 @@ people and weapons, and a mode of their own: Capture the Flag.
   hosts. Online, every game's rooms come in one list from the relay; a
   room's card says its game (`NetRoom::game`, beside whether guests are
   let in), and another game's is not shown. A host sends files from its
-  game's own folder, and only Half-Life's ROM offers the demos.
+  game's own folder, and offers its own demos: Half-Life's ROM the Hazard
+  Course and Uplink, Opposing Force's its Boot Camp (ofboot0-4, the air
+  group `bootcamp`).
 - **The maps.** The installer keeps the deathmatch maps (`op4_*`) and the
   Capture the Flag ones (`op4ctf_*`) as Opposing Force's multiplayer part,
   sent through the air groups under `data/gearbox/air/`; op4cp_park, whose

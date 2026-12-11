@@ -11,6 +11,7 @@
 
 #include "HlAirBank.hpp"
 #include "HlDemo.hpp"
+#include "HlManifest.hpp"
 #include "HlDemoSave.hpp"
 #include "HlLevel.hpp"
 
@@ -619,6 +620,13 @@ int main()
     check(netDemoMaps(kDemoUplink)[3] == nullptr, "Uplink has three maps");
     check(std::strcmp(netDemoMaps(kDemoHazard)[0], "t0a0") == 0, "the Hazard Course begins on t0a0");
     check(std::strcmp(netDemoMaps(kDemoHazard)[kDemoMapsMost - 1], "t0a0d") == 0, "the Hazard Course ends on t0a0d");
+    check(std::strcmp(netDemoMaps(kDemoBootCamp)[0], "ofboot0") == 0 &&
+              std::strcmp(netDemoMaps(kDemoBootCamp)[4], "ofboot4") == 0 && netDemoMaps(kDemoBootCamp)[5] == nullptr,
+          "Boot Camp is ofboot0 to ofboot4");
+    check(std::strcmp(netDemoTitle(kDemoBootCamp), "BOOT CAMP") == 0 && std::strcmp(netDemoTitle(kDemoUplink), "UPLINK") == 0,
+          "each demo by its name");
+    check(std::strcmp(kAirGroupNames[kDemoBootCamp], "bootcamp") == 0 && std::strcmp(kAirGroupNames[kDemoHazard], "hazard") == 0,
+          "a demo's number is its air group's");
     testRefusal();
     testArena();
     testPrefetch();

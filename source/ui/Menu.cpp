@@ -297,6 +297,10 @@ namespace hlrt
         };
         WifiPages *wifiState = nullptr;
 #endif
+        /// The demo of the game's training course, on the demo page's row
+        /// of it (kDemoHazard): Half-Life's Hazard Course, Opposing Force's
+        /// Boot Camp (named as NEW GAME names it: gameLabels).
+        constexpr int kTrainingDemo = HLDS_WITH(OPFOR) ? hldata::kDemoBootCamp : hldata::kDemoHazard;
         const Row kDemoRows[] = {{Kind::Button, kDemoUplink, ui::txt::front::Uplink},
                                  {Kind::Button, kDemoHazard, ui::txt::front::HazardCourse},
                                  {Kind::Button, kBack, ui::txt::front::Back}};
@@ -413,6 +417,8 @@ namespace hlrt
                 return true;
 #endif
             return (id == kGameTraining && !onCard[1]) || (id == kGameUplink && !onCard[2]) ||
+                   // (Uplink is Half-Life's.)
+                   (id == kDemoUplink && !HLDS_WITH(HALFLIFE)) ||
                    (id == kContinue && !saveThere) || (id == kQuit && !quitThere) || (id == kEndMatch && (!netGame.isHost() || netGame.match().over)) ||
                    // (CHAT: online only, not in a demo, and not on a console sent the game.)
                    (id == kChat && (childConsole || !isDSiMode() || !netGame.online() || netGame.demo() != 0)) ||
@@ -447,7 +453,7 @@ namespace hlrt
             {
                 if (rows[i].id == kPlayGame)
                     rows[i].label = play;
-                else if (rows[i].id == kGameTraining)
+                else if (rows[i].id == kGameTraining || rows[i].id == kDemoHazard)
                     rows[i].label = activeGameInfo().trainName;
             }
         }
@@ -581,7 +587,7 @@ namespace hlrt
         }
         saveThere = saves_ != nullptr && saveMostRecent(*saves_) >= 0;
 #ifndef HLDS_CHILD
-        demoThere_[0] = netGame.demoThere(hldata::kDemoHazard, demoThere_[0]);
+        demoThere_[0] = netGame.demoThere(kTrainingDemo, demoThere_[0]);
         demoThere_[1] = netGame.demoThere(hldata::kDemoUplink, demoThere_[1]);
 #endif
     }
@@ -3807,8 +3813,12 @@ namespace hlrt
         char title[48], description[64];
         if (sendDemo_ != 0)
         {
+#if HLDS_WITH(OPFOR)
+            std::snprintf(title, sizeof(title), uiText(ctx::SendDemoTitle), hldata::netDemoTitle(sendDemo_));
+#else
             std::snprintf(title, sizeof(title), uiText(host::SendDemoTitle),
                           uiText(sendDemo_ == hldata::kDemoUplink ? host::SendUplink : host::SendHazard));
+#endif
             std::snprintf(description, sizeof(description), "%s", uiText(host::SendDemoAbout));
         }
         else
@@ -4258,7 +4268,9 @@ namespace hlrt
             std::snprintf(text, sizeof(text), "%s  %s  %s  %d/%d", found.name,
                           found.room.version == 0 ? ""
                           : found.room.mode >= kNetModeDemoBase
-                              ? (found.room.mode == kNetModeDemoBase ? "demo: Hazard Course" : "demo: Uplink")
+                              ? (found.room.mode == kNetModeDemoBase       ? "demo: Hazard Course"
+                                 : found.room.mode == kNetModeDemoBase + 1 ? "demo: Uplink"
+                                                                           : "demo: Boot Camp")
 #if HLDS_WITH(OPFOR)
                               : found.map != nullptr && netMapCtf(found.map) ? "capture the flag"
 #endif
@@ -4388,7 +4400,11 @@ namespace hlrt
             return dlsend::available() ? nullptr : uiText(host::NoGameToSend);
 #endif
         case kDemoHazard:
+#if HLDS_WITH(OPFOR)
+            return demoThere_[0] ? nullptr : uiText(ctx::NoBootCampMaps);
+#else
             return demoThere_[0] ? nullptr : uiText(front::NoHazardMaps);
+#endif
         case kDemoUplink:
             return demoThere_[1] ? nullptr : uiText(front::NoUplinkMaps);
         default:
@@ -4630,7 +4646,7 @@ namespace hlrt
         case kDemoUplink:
         case kDemoHazard:
             netGame.setOnline(false);
-            if (netGame.demoHost(item.id == kDemoUplink ? hldata::kDemoUplink : hldata::kDemoHazard))
+            if (netGame.demoHost(item.id == kDemoUplink ? hldata::kDemoUplink : kTrainingDemo))
             {
                 page_ = Page::NetServe;
                 draw();

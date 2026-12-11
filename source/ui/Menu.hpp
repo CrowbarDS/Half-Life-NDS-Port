@@ -333,7 +333,7 @@ namespace hlrt
         /// Hazard Course's, or Uplink's; and which of those are on the card.
         std::string map_;
         bool gameThere_[3] = {true, true, true};
-        bool demoThere_[2] = {false, false}; ///< the Hazard Course's, Uplink's
+        bool demoThere_[2] = {false, false}; ///< the training's (kTrainingDemo), Uplink's
         std::uint32_t servedAt_ = 0;
         unsigned servedSum_ = 0;
         int sendDemo_ = 0; ///< SEND THE GAME from a demo: the one to serve again after it

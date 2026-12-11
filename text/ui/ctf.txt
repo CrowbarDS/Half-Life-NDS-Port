@@ -1,10 +1,14 @@
 # Opposing Force's Capture the Flag, in HOST's MATCH and PLAYERS, the lobby
-# and SEND THE GAME (source/ui/Menu.cpp): only its program asks for them.
+# and SEND THE GAME, and its demo (source/ui/Menu.cpp): only its program
+# asks for them.
 @home front
 
 # What the other consoles' DS Download Play shows of Opposing Force, and
 # how to find it there (host.txt's SendTitle and SendHowTo are Half-Life's).
 SendTitle = HALF-LIFE: OPPOSING FORCE
+# ... and of its demo (SEND DEMO: Boot Camp), %s its name.
+SendDemoTitle = OPPOSING FORCE: %s
+NoBootCampMaps = Boot Camp's maps are not on the card
 SendHowTo = On the other DSi and 3DS consoles, open DS Download Play and choose HALF-LIFE: OPPOSING FORCE. (A console needs a Download Play that does not check signatures.)
 
 # The mode, on a map made for it.

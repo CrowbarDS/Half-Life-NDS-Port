@@ -140,8 +140,9 @@ namespace hlds
     {
         // The groups a console with no card can be sent: the maps of a game
         // between consoles (those with a place to come into one), the
-        // Hazard Course's and Uplink's.
-        std::vector<std::string> groups[3];
+        // Hazard Course's, Uplink's and Boot Camp's (AirGroup's order).
+        constexpr int kGroups = static_cast<int>(hldata::AirGroup::Count) - 1;
+        std::vector<std::string> groups[kGroups];
         std::error_code ec;
         for (auto it = fs::directory_iterator(stageDir() / "maps", ec); !ec && it != fs::directory_iterator();
              it.increment(ec))
@@ -157,6 +158,11 @@ namespace hlds
             if (name.rfind("hldemo", 0) == 0)
             {
                 groups[2].push_back(name);
+                continue;
+            }
+            if (name.rfind("ofboot", 0) == 0)
+            {
+                groups[3].push_back(name);
                 continue;
             }
             std::vector<std::uint8_t> level;
@@ -180,7 +186,7 @@ namespace hlds
             if (!packAirCommon(stageDir(), cardDir(), report, why))
                 common_.warnings.push_back("the air common archive was not made: " + why);
         }
-        for (int g = 0; g < 3; ++g)
+        for (int g = 0; g < kGroups; ++g)
         {
             std::sort(groups[g].begin(), groups[g].end());
             AirReport report;
@@ -963,7 +969,7 @@ namespace hlds
             return best;
         };
         // A map a console may be sent (a game between consoles, the Hazard
-        // Course, Uplink: packAirGroups): there every texture is in video
+        // Course, Uplink, Boot Camp: packAirGroups): there every texture is in video
         // memory at once, none streamed -- beside its models, the sky, and
         // the two slots of the weapon in hand (held at kLazySkinTexels
         // there, the lighter cook) set by first. What does not fit is made
@@ -973,7 +979,8 @@ namespace hlds
         // Such a map keeps the budgets all maps had before bank D was the
         // textures' that are not 4x4: a guest has no bank D.
         const bool sendable = hldata::gameInfo(options_.game).multiplayer;
-        bool airMap = sendable && (result.name.rfind("t0a0", 0) == 0 || result.name.rfind("hldemo", 0) == 0);
+        bool airMap = sendable && (result.name.rfind("t0a0", 0) == 0 || result.name.rfind("hldemo", 0) == 0 ||
+                                   result.name.rfind("ofboot", 0) == 0);
         for (const Entity &entity : entities)
             airMap = airMap || (sendable && entity.className() == "info_player_deathmatch");
         // The skins that come in two sizes (kModelSkinHalved): the people's,
@@ -3619,6 +3626,7 @@ namespace hlds
                 map.airGroup = static_cast<std::uint8_t>(
                     map.name.rfind("t0a0", 0) == 0 ? hldata::AirGroup::Hazard
                     : map.name.rfind("hldemo", 0) == 0 ? hldata::AirGroup::Uplink
+                    : map.name.rfind("ofboot", 0) == 0 ? hldata::AirGroup::BootCamp
                                                        : hldata::AirGroup::Match);
             }
             manifest.maps.push_back(std::move(map));

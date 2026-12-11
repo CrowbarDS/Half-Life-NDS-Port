@@ -46,11 +46,13 @@ namespace hldata
     {
         None,
         Match,  ///< the maps of a game between consoles
-        Hazard, ///< the Hazard Course
+        Hazard,   ///< the Hazard Course
         Uplink,
+        BootCamp, ///< Opposing Force's Boot Camp
         Count
     };
-    inline constexpr const char *kAirGroupNames[] = {"", "match", "hazard", "uplink"};
+    inline constexpr const char *kAirGroupNames[] = {"", "match", "hazard", "uplink", "bootcamp"};
+    static_assert(sizeof(kAirGroupNames) / sizeof(kAirGroupNames[0]) == static_cast<int>(AirGroup::Count));
     /// The same on both sides, or nothing reads back.
     inline constexpr std::size_t kYasFlags = yas::mem | yas::binary | yas::no_header;
 
