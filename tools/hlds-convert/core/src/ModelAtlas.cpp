@@ -276,15 +276,18 @@ namespace hlds
         if (textures.empty())
             return;
         // The smallest atlas that holds them at kAtlasScaleEnough or more;
-        // none, the largest allowed at whatever scale fits.
+        // none, the largest allowed at whatever scale fits; none even at an
+        // eighth, the smallest past the allowance that holds them at an
+        // eighth (w_desert_eagle's one texture, 504 wide, in a w_ model's
+        // 64 x 64) rather than no skin.
         int width = 0, height = 0, chosen = 0;
-        for (int pass = 0; pass < 2 && chosen == 0; ++pass)
+        for (int pass = 0; pass < 3 && chosen == 0; ++pass)
         {
             for (int n = 0; n < kSizeCount && chosen == 0; ++n)
             {
-                const int *size = kSizes[pass == 0 ? n : kSizeCount - 1 - n];
+                const int *size = kSizes[pass == 1 ? kSizeCount - 1 - n : n];
                 // (The smallest is always allowed.)
-                if (size[0] * size[1] > mostTexels && size[0] * size[1] > 32 * 32)
+                if (pass < 2 && size[0] * size[1] > mostTexels && size[0] * size[1] > 32 * 32)
                 {
                     if (pass == 0)
                         break;
@@ -299,7 +302,7 @@ namespace hlds
         if (chosen == 0)
         {
             rects.assign(textures.size(), AtlasRect());
-            return; // more textures than fit at an eighth: the model goes untextured
+            return; // more textures than fit at an eighth in 256 x 256: the model goes untextured
         }
         if (scale != nullptr)
             *scale = chosen;

@@ -52,9 +52,9 @@ namespace hlds
     inline constexpr int kAtlasScaleLeast = 128;
 
     /// All of `textures` in one image of at most `mostTexels` (a power of two
-    /// each way, 32 x 32 at least, 256 x 256 at most). Empty if they do not
-    /// fit at an eighth of their size. `scale`, if given, gets the one used,
-    /// in 1024ths.
+    /// each way, 32 x 32 at least, 256 x 256 at most) -- or more, if only
+    /// more holds them at an eighth of their size. Empty if 256 x 256 does
+    /// not. `scale`, if given, gets the one used, in 1024ths.
     void buildModelAtlas(const std::vector<MdlTexture> &textures, RgbaImage &atlas, std::vector<AtlasRect> &rects,
                          int mostTexels, int *scale = nullptr);
 

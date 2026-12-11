@@ -272,7 +272,7 @@ namespace
     {
         // Change these only with a change to how atlases are made (and
         // recook: the skins on the cards change with them).
-        constexpr std::uint32_t kRoomy = 0xD889C8FDu, kTight = 0xE6004A0Bu, kTiny = 0xBD9533BCu;
+        constexpr std::uint32_t kRoomy = 0xD889C8FDu, kTight = 0xE6004A0Bu, kTiny = 0x5160C27Du;
         const std::vector<MdlTexture> textures = someTextures();
         const std::uint32_t roomy = fingerprint(textures, 256 * 256);
         const std::uint32_t tight = fingerprint(textures, 128 * 128);
