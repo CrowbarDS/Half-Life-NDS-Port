@@ -655,7 +655,8 @@ namespace hldata
         /// extra[3] the name id of its train. waitMs is the share of the way
         /// it covers in a millisecond (of kFractionOne). kLogicStartOpen: it
         /// starts at the bottom. kLogicSelfDriven: a func_trackautochange,
-        /// set off by its train and sending it on; without, a
+        /// set off by its train at the end it starts at, carrying it to the
+        /// other and sending it on there; without, a
         /// func_trackchange, which anything uses and which leaves the train
         /// where it lands.
         TrackChange,

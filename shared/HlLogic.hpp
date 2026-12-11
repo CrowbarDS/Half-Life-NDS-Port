@@ -4342,9 +4342,9 @@ namespace hldata
             return -1;
         }
 
-        // A track change's state, in a door's terms (as saves have it):
-        // where it starts is the top, phase 0; phase is the share of the way
-        // down. It is never anywhere else at rest.
+        // A track change's state, in a door's terms (as saves have it): the
+        // top is phase 0; phase is the share of the way down. It is never
+        // anywhere else at rest.
         inline constexpr MoveState kLiftAtTop = MoveState::AtBottom;
         inline constexpr MoveState kLiftSinking = MoveState::GoingUp;
         inline constexpr MoveState kLiftAtFoot = MoveState::AtTop;
@@ -4353,17 +4353,19 @@ namespace hldata
         /// Which of its track nodes are open, as it is now. A trackchange's
         /// own nodes: the top one only while it is up there, the bottom one
         /// only while it is down; both shut while it moves. An autochange's:
-        /// the way on from the top is shut, that from the bottom open.
+        /// the way on from the end it starts at is shut, that from the
+        /// other end open, the end it carries its train to.
         inline void trackChangeNodes(LogicWorld &w, const LogicRecord &record, const LogicState &state)
         {
             const auto top = static_cast<std::uint16_t>(record.extra[1]);
             const auto bottom = static_cast<std::uint16_t>(record.extra[2]);
             if (record.flags & kLogicSelfDriven)
             {
+                const bool toTop = (record.flags & kLogicStartOpen) != 0;
                 if (top != kNoCorner)
-                    nodeSwitch(w, w.corners[top].next, false);
+                    nodeSwitch(w, w.corners[top].next, toTop);
                 if (bottom != kNoCorner)
-                    nodeSwitch(w, w.corners[bottom].next, true);
+                    nodeSwitch(w, w.corners[bottom].next, !toTop);
                 return;
             }
             nodeSwitch(w, top, state.move == kLiftAtTop);
@@ -6078,13 +6080,16 @@ namespace hldata
             // Only at rest at either end. Its train, on the track it is at
             // the end of: at rest on it, it is carried; on its way, or near
             // but not on it, nothing happens; elsewhere, it goes without it.
-            // An autochange is set off only by its train, and only down.
+            // An autochange is set off only by its train, and only from the
+            // end it starts at: down from the top, or up from the bottom
+            // (kLogicStartOpen: of1a5's lift).
             const bool top = state.move == detail::kLiftAtTop;
             if ((!top && state.move != detail::kLiftAtFoot) || record.brush == kNoBrush)
                 break;
             const bool autoChange = (record.flags & kLogicSelfDriven) != 0;
             const int train = static_cast<int>(state.bits);
-            if (autoChange && (!top || detail::activatorOf(w, caller) != train))
+            const bool atStart = top == ((record.flags & kLogicStartOpen) == 0);
+            if (autoChange && (!atStart || detail::activatorOf(w, caller) != train))
                 break;
             const auto node = static_cast<std::uint16_t>(top ? record.extra[1] : record.extra[2]);
             const detail::LiftTrain code = detail::trackChangeEvaluate(w, index, node);
