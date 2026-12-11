@@ -2226,7 +2226,7 @@ namespace hldata
         std::uint16_t stop;
         std::uint16_t locked;
         std::uint16_t lockedLine;
-        /// ... and with what, when it works for them after having refused.
+        /// ... and with what, each time it opens or is pressed.
         std::uint16_t unlocked;
         std::uint16_t unlockedLine;
     };

@@ -332,8 +332,9 @@ namespace hldata
             LockWait waits[kLockWaits];
         };
         LockSaid lockSaid;
-        /// The doors and buttons that have refused the player and not yet
-        /// worked for them (record index + 1; 0: none). The last few.
+        /// (Where the doors and buttons that had refused the player were
+        /// listed, when only those said they were unlocked: no longer used,
+        /// all 0, kept so that a save keeps the layout it had.)
         static constexpr int kRefused = 8;
         std::uint16_t refused[kRefused] = {};
         int refusedNext = 0;
@@ -1785,32 +1786,13 @@ namespace hldata
             lockSay(w, index, sound.locked, sound.lockedLine, false);
         }
 
-        /// It has refused the player: remembered, so that the day it works
-        /// for them it can say so (unlockedSound).
-        inline void lockRefused(LogicWorld &w, int index)
-        {
-            for (const std::uint16_t known : w.refused)
-            {
-                if (known == index + 1)
-                    return;
-            }
-            w.refused[w.refusedNext++ % LogicWorld::kRefused] = static_cast<std::uint16_t>(index + 1);
-        }
-
-        /// A door or a button works for the player: if it had refused them
-        /// before, its unlocked sound and line, once.
+        /// A door opens, or a button is pressed, whoever it is for: its
+        /// unlocked sound and line, as the game's play them each time. (Its
+        /// wait is the locked sound's too: walked into just after a trigger
+        /// opened it, a door says nothing.)
         inline void unlockedSound(LogicWorld &w, int index)
         {
-            bool had = false;
-            for (std::uint16_t &known : w.refused)
-            {
-                if (known == index + 1)
-                {
-                    known = 0;
-                    had = true;
-                }
-            }
-            if (!had || w.heard == nullptr || w.sounds == nullptr)
+            if (w.heard == nullptr || w.sounds == nullptr)
                 return;
             const LogicSound &sound = w.sounds[index];
             lockSay(w, index, sound.unlocked, sound.unlockedLine, true);
@@ -2015,7 +1997,6 @@ namespace hldata
             if ((kind == LogicKind::Door || kind == LogicKind::DoorRotating) && !logicMasterAllows(w, index))
             {
                 lockedSound(w, index);
-                lockRefused(w, index);
                 return;
             }
             logicUse(w, player, index, -1, kUseToggle);
@@ -2030,7 +2011,6 @@ namespace hldata
             // that fires it too soon, a monster that wants it, are not told.)
             if (!logicMasterAllows(w, index))
                 return;
-            unlockedSound(w, index);
             if (record.kind == static_cast<std::uint8_t>(LogicKind::DoorRotating) &&
                 state.move == MoveState::AtBottom && record.extra[0] % 3 == kYaw &&
                 !(record.flags & (kLogicOneWay | kLogicStartOpen)) && record.brush != kNoBrush)
@@ -2054,7 +2034,11 @@ namespace hldata
             if ((record.flags & kLogicToggle) && state.move == MoveState::AtTop)
                 moverStart(w, index, MoveState::GoingDown);
             else
+            {
+                // (Opening, not a toggle's closing: the game's says so then.)
+                unlockedSound(w, index);
                 moverStart(w, index, MoveState::GoingUp);
+            }
         }
     } // namespace detail
 
@@ -5921,10 +5905,7 @@ namespace hldata
                 detail::moverStart(w, index, MoveState::GoingUp);
             }
             else
-            {
                 detail::lockedSound(w, index);
-                detail::lockRefused(w, index);
-            }
             break;
 
 #if HLDS_WITH(OPFOR)
