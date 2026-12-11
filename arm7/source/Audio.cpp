@@ -59,9 +59,8 @@ namespace hlaudio
         }
 
         /// The bus clock, in 64s of its ticks: timer 1 alone (a 16-bit count
-        /// round in 125 ms, longer than any block takes). Not timer 2: the
-        /// DSi's wireless takes it (LIBNDS_DEFAULT_TIMER_WIFI, its update
-        /// every millisecond) once it is started.
+        /// round in 125 ms, longer than any block takes). Not timers 2 and 3:
+        /// libnds's system counter has them.
         constexpr std::uint32_t kStampTicks = 64;
         std::uint16_t stamp() { return TIMER_DATA(1); }
 

@@ -175,6 +175,9 @@ int main()
     touchInit();
     irqInit();
     fifoInit();
+    // libnds's clock for the waits that give up (timers 3 and 2), as the
+    // ARM9's has from the start.
+    systemCounterSetup();
 
     // The wireless in a thread of its own, never from an interrupt: on a
     // DSi (online play) from a timer every millisecond, its card's
@@ -205,9 +208,9 @@ int main()
     hlaudio::install();
 
     setPowerButtonCB(powerButton);
-    // (Timer 3: the clock. The sound keeps time by timers 0 and 1; timer 2
-    // is free -- the DSi wireless's timer is no more.)
-    initClockIRQTimer(3);
+    // (The date's seconds counted by a task of libnds's system counter, no
+    // timer of its own. The sound keeps time by timers 0 and 1.)
+    initClockIRQSystemTask();
     irqSet(IRQ_VBLANK, vblankHandler);
     irqEnable(IRQ_VBLANK);
 
