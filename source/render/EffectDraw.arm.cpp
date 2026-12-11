@@ -1078,8 +1078,9 @@ namespace hlrt
 #if HLDS_WITH(OPFOR)
             // (A shock roach's bolt: its glow and two beams. A spore, a pit
             // drone's spike in flight, a voltigore's bolt: two.)
+            // (A cloud of the gene worm's spit: one, and big.)
             if (worldDraw.ballVisible(at, 16))
-                add(kShot, n, a.shots[n].pos, 8,
+                add(kShot, n, a.shots[n].pos, a.shots[n].kind == kShotGeneWormSpit ? 48 : 8,
                     a.shots[n].kind == kShotShockBeam
                         ? 6
                         : (a.shots[n].kind == kShotSpore || a.shots[n].kind == kShotSporeRocket ||
@@ -1319,6 +1320,24 @@ namespace hlrt
     /// it -- a bright cyan one, and a thin pale one that shakes about it.
     HL_TWL_CODE void EffectDraw::opforShot(const Projectile &shot)
     {
+#ifndef HLDS_CHILD // (the campaign's end only)
+        if (shot.kind == kShotGeneWormSpit)
+        {
+            // A cloud of the gene worm's spit (ballsmoke, green): half its
+            // sprite's 64 when it is let go, a fourteenth of that bigger
+            // and 7 of 255 fainter every tenth of a second -- to the eye,
+            // gone in three and a half.
+            const int age = opforboss::geneworm::kCloudMs - shot.leftMs;
+            // (age / 116 and age * 8 / 350, as multiplies.)
+            const int alpha = 31 - ((age * 565) >> 16);
+            const int half = 16 + ((age * 1498) >> 16);
+            if (alpha <= 0)
+                return;
+            if (const SpriteRef *ref = sprite(CommonSprite::Glow, alpha, RGB15(4, 31, 4)))
+                picture(*ref, 0, shot.pos, camera.right, camera.up, half > 96 ? 96 : half, half > 96 ? 96 : half);
+            return;
+        }
+#endif
         if (shot.kind == kShotDisplacer)
         {
             // The displacer's ball: a green portal (exit1, at three

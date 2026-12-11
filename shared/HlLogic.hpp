@@ -454,6 +454,10 @@ namespace hldata
             std::int16_t turned = -1;
         };
         Unsaved<MortarMatch> mortarMatch;
+        /// The env_laser a laser tank fires through, while its shot is
+        /// worked out (its name; 0: none): the gene worm's eyes are each
+        /// blinded by their own (HlOpforBoss.hpp).
+        Unsaved<std::uint16_t> laserFiring;
 #endif
         /// The RPG's laser dot, while it is in hand with its laser on: what
         /// the rockets in flight steer for (the game's laser_spot). Set by
@@ -497,6 +501,17 @@ namespace hldata
         const int level = w.globals != nullptr ? w.globals->get(kGlobalSkill) : -1;
         return level >= kSkillEasy && level <= kSkillHard ? level : kSkillMedium;
     }
+#if HLDS_WITH(OPFOR)
+    /// The blow of a gene worm's claw (LogicKind::TriggerHurt with
+    /// kGeneWormHit) at the skill played.
+    inline int geneWormHit(const LogicWorld &w, const LogicRecord &record)
+    {
+        return static_cast<int>((record.extra[2] >> (8 * (skillLevelOf(w) - kSkillEasy))) & 0xFF);
+    }
+    /// ... and how it sounds where it lands: one of a claw's three, 95 to
+    /// 105.
+    inline void clawStrikeHeard(LogicWorld &w, const fx *at);
+#endif
     /// ... and its numbers (skill.cfg's, for that level).
     inline const SkillData &skillOf(const LogicWorld &w)
     {
@@ -6488,6 +6503,7 @@ namespace hldata
 
 #if HLDS_WITH(OPFOR)
         w.mortarMatch.value = LogicWorld::MortarMatch();
+        w.laserFiring.value = 0;
 #endif
         w.viewTurn = 0;
         w.shakeMs = 0;
@@ -7145,10 +7161,16 @@ namespace hldata
                         // Half a second's worth every half second. state.phase
                         // counts the milliseconds to the next.
                         state.phase -= ms;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD) // (the campaign's end only)
+                        // (... or the gene worm's claw: its blow.)
+                        const bool claw = (record.extra[2] & kGeneWormHit) != 0;
+#else
+                        constexpr bool claw = false;
+#endif
 #ifndef HLDS_CHILD // (boxes in a canal: the campaign's, not a match's)
-                        if (!state.running && state.phase <= 0)
+                        if (!state.running && state.phase <= 0 && !claw)
                             detail::pushableList(w);
-                        if (!state.running && state.phase <= 0 && w.pushableCount > 0 && logicMasterAllows(w, i))
+                        if (!state.running && state.phase <= 0 && !claw && w.pushableCount > 0 && logicMasterAllows(w, i))
                         {
                             // ... to whatever is in it that can be hurt: a box
                             // that breaks, too (ba_canal2's mixer shreds the
@@ -7167,6 +7189,20 @@ namespace hldata
                             if (struck && !inside)
                                 state.phase = 500;
                         }
+#endif
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+                        if (inside && !state.running && state.phase <= 0 && claw)
+                        {
+                            // The gene worm's claw: its blow, a claw's sound
+                            // where it lands, what it names each time, and
+                            // two seconds before the next.
+                            logicHurt(player, geneWormHit(w, record), hurtKindsOf(kDmgCrush), kDmgCrush);
+                            clawStrikeHeard(w, player.origin);
+                            state.phase = 2000;
+                            if (record.target != 0)
+                                logicUseTargets(w, player, i, kUseToggle, 0);
+                        }
+                        else
 #endif
                         if (inside && !state.running && state.phase <= 0)
                         {

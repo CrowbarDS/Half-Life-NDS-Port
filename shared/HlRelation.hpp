@@ -146,6 +146,9 @@ namespace hldata
         case ActorKind::Ichthyosaur:
         case ActorKind::Tentacle:
         case ActorKind::BigMomma:
+#if HLDS_WITH(OPFOR)
+        case ActorKind::GeneWorm: // (Opposing Force's: "alien_monster")
+#endif
             return kClassAlienMonster;
         case ActorKind::Slave:
         case ActorKind::AlienGrunt:

@@ -4715,6 +4715,221 @@ namespace
         check(pieces == 1, "its gib shooter throws one piece of it");
     }
 
+    /// Opposing Force's gene worm: unseen until called up, it rises, claws
+    /// at the platform through its hit triggers and spits; each eye is put
+    /// out by its own laser, and with both out its middle opens, which
+    /// shots tear; torn the fourth time it dies, and sends the player on.
+    void testOpForGeneWorm(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its gene worm was not cooked\n");
+            return;
+        }
+        namespace gw = opforboss::geneworm;
+        BoxRoom room;
+        room.mins[0] = room.mins[1] = -1500;
+        room.maxs[0] = room.maxs[1] = 1500;
+        room.maxs[2] = 1600;
+        BrushBox claw;
+        claw.className = "trigger_geneworm_hit";
+        claw.mins[0] = -200, claw.mins[1] = -1100, claw.mins[2] = 0;
+        claw.maxs[0] = 200, claw.maxs[1] = -700, claw.maxs[2] = 200;
+        claw.keys = "\"targetname\" \"GeneWormCenterSlash\"\n\"spawnflags\" \"2\"\n";
+        room.brushes.push_back(claw);
+        BrushBox tele;
+        tele.className = "trigger_teleport";
+        tele.mins[0] = 1300, tele.mins[1] = 1300, tele.mins[2] = 1400;
+        tele.maxs[0] = 1400, tele.maxs[1] = 1400, tele.maxs[2] = 1500;
+        tele.keys = "\"targetname\" \"GeneWormTeleport\"\n\"target\" \"tele_exit\"\n";
+        room.brushes.push_back(tele);
+        // (The map's two laser guns, each through its own laser.)
+        for (int side = 0; side < 2; ++side)
+        {
+            BrushBox gun;
+            gun.className = "func_tanklaser";
+            gun.mins[0] = side ? 290 : -310, gun.mins[1] = -1010, gun.mins[2] = 290;
+            gun.maxs[0] = side ? 310 : -290, gun.maxs[1] = -990, gun.maxs[2] = 310;
+            gun.keys = std::string("\"targetname\" \"gun") + (side ? "2" : "1") + "\"\n\"laserentity\" \"" +
+                       (side ? "right" : "left") + "_eye_laser\"\n\"origin\" \"" + (side ? "300" : "-300") +
+                       " -1000 300\"\n\"yawrate\" \"30\"\n\"pitchrate\" \"30\"\n\"firerate\" \"5\"\n";
+            room.brushes.push_back(gun);
+        }
+        room.extraEntities =
+            entity("\"classname\" \"monster_geneworm\"\n\"targetname\" \"anthony\"\n\"angle\" \"270\"\n"
+                   "\"origin\" \"0 0 400\"\n") +
+            entity("\"classname\" \"trigger_relay\"\n\"targetname\" \"call\"\n\"target\" \"anthony\"\n"
+                   "\"triggerstate\" \"2\"\n\"origin\" \"0 0 800\"\n") +
+            entity("\"classname\" \"trigger_relay\"\n\"targetname\" \"GeneWormDead\"\n\"target\" \"nothing\"\n"
+                   "\"spawnflags\" \"1\"\n\"origin\" \"0 0 800\"\n") +
+            entity("\"classname\" \"info_teleport_destination\"\n\"targetname\" \"tele_exit\"\n"
+                   "\"origin\" \"1000 1000 36\"\n\"angle\" \"90\"\n") +
+            entity("\"classname\" \"env_laser\"\n\"targetname\" \"left_eye_laser\"\n\"damage\" \"100\"\n"
+                   "\"origin\" \"-300 -1000 300\"\n") +
+            entity("\"classname\" \"env_laser\"\n\"targetname\" \"right_eye_laser\"\n\"damage\" \"100\"\n"
+                   "\"origin\" \"300 -1000 300\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the gene worm's pool cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int worm = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            worm = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::GeneWorm) ? i : worm;
+        check(worm >= 0 && std::string(g.view.modelRefs[g.actors.states[worm].model].name) == "geneworm",
+              "a gene worm in it, as geneworm");
+        if (worm < 0)
+            return;
+        const int hit = named(g, "GeneWormCenterSlash", LogicKind::TriggerHurt);
+        const int call = named(g, "call", LogicKind::TriggerRelay);
+        const int dead = named(g, "GeneWormDead", LogicKind::TriggerRelay);
+        check(hit >= 0 && (g.view.logic[hit].extra[2] & kGeneWormHit) != 0 &&
+                  ((g.view.logic[hit].extra[2] >> 8) & 0xFF) == static_cast<std::uint32_t>(skillOpfor(kSkillMedium).genewormDmgHit) &&
+                  call >= 0 && dead >= 0,
+              "... its claw's hit trigger, of the game's blow by skill");
+        check(g.view.commonSounds != nullptr &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::GeneWormIdle1)].rate != 0 &&
+                  g.view.commonSounds[static_cast<int>(CommonSound::ClawStrike3)].rate != 0,
+              "... its map keeps its cries and its claws' sounds");
+        const ActorState &w = g.actors.states[worm];
+        const AiMonster *m = nullptr;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        auto hold = [&](bool hurts = false)
+        {
+            if (!hurts)
+                g.player.health = 100;
+            standAt(g, 0, -900);
+            g.frame();
+            m = aiOf(g.actors, worm);
+        };
+        auto has = [&](int bit) { return m != nullptr && (m->count1 & bit) != 0; };
+        auto clipIs = [&](const char *name)
+        {
+            const ModelView *model = actorModel(g.actors, w);
+            return model != nullptr && w.clip == model->findClip(nameHash(name));
+        };
+        // Not called up, it is not there: unseen, and shots go by it.
+        for (int t = 0; t < 30 * 2; ++t)
+            hold();
+        check((w.light & kActorLightUnseen) && clipIs("entry") && !has(gw::kActivated), "... unseen, until called up");
+        const fx front[3] = {0, fxFromInt(-700), fxFromInt(400)};
+        const fx ahead[3] = {0, kFxOne, 0};
+        int met = kMetNothing;
+        fireLine(g.logic, g.player, front, ahead, 1500, 10, true, false, &met);
+        check(met != kMetFlesh && met != kMetThing, "... and shots go by it");
+        // Called, it rises, fading in, and sees the player.
+        use(g, call);
+        for (int t = 0; t < 30 * 18 && !has(gw::kEntered); ++t)
+            hold();
+        check(!(w.light & kActorLightUnseen) && w.cloak.value == 0 && has(gw::kEntered) && m->enemy == kAiPlayer,
+              "... called up, it rises, fades in and sees the player");
+        // It spits, and claws at the platform through its hit trigger,
+        // which it switches off again after.
+        bool spat = false, hurt = false;
+        for (int t = 0; t < 30 * 20; ++t)
+        {
+            const int before = g.player.health;
+            hold(true);
+            hurt = hurt || g.player.health < before;
+            if (g.player.health < 50)
+                g.player.health = 100;
+            for (const Projectile &shot : g.actors.shots)
+                spat = spat || (shot.active && shot.kind == kShotGeneWormSpit);
+        }
+        const int claws = g.times(CommonSound::ClawStrike) + g.times(CommonSound::ClawStrike2) +
+                          g.times(CommonSound::ClawStrike3);
+        check(spat && hurt, "... it spits at the player, and its spit hurts");
+        check(claws >= 1 && g.logic.states[hit].running, "... its claw lands through its hit trigger, which goes off after");
+        // The eyes: each by its own laser alone, once it has risen.
+        auto nameOf = [&](const char *text)
+        {
+            for (std::uint32_t n = 1; n < g.view.nameCount; ++n)
+            {
+                if (g.view.nameHashes[n] == nameHash(text))
+                    return static_cast<std::uint16_t>(n);
+            }
+            return std::uint16_t{0};
+        };
+        const std::uint16_t leftLaser = nameOf("left_eye_laser"), rightLaser = nameOf("right_eye_laser");
+        check(leftLaser != 0 && rightLaser != 0, "... the map's lasers have their names");
+        // (A shot at one of its attachments from in front, as a laser.)
+        auto shoot = [&](int attachment, std::uint16_t laser, int damage, bool bullet)
+        {
+            fx at[3];
+            if (!actorAttachment(g.actors, w, attachment, at))
+                return false;
+            // (An eye's attachment is at its outer edge: its hit box a
+            // little within.)
+            if (attachment >= 2)
+                at[0] = w.pos[0] + (at[0] - w.pos[0]) * 13 / 16;
+            const fx from[3] = {at[0], at[1] - fxFromInt(300), at[2]};
+            g.logic.laserFiring.value = laser;
+            fireLine(g.logic, g.player, from, ahead, 1000, damage, bullet);
+            g.logic.laserFiring.value = 0;
+            return true;
+        };
+        // (Its eyes: attachments 3 left, 2 right; its middle 1.)
+        auto settle = [&]()
+        {
+            // (Until it is done with what an eye's hurt sets going.)
+            for (int t = 0; t < 30 * 8 && (has(gw::kGetMad) || clipIs("eyepain1") || clipIs("eyepain2") || clipIs("mad"));
+                 ++t)
+                hold();
+        };
+        auto blindBoth = [&]()
+        {
+            check(shoot(3, rightLaser, 100, false) && !has(gw::kLeftEyeHit) && !has(gw::kRightEyeHit),
+                  "... its left eye is not put out by the right laser");
+            shoot(3, leftLaser, 100, false);
+            check(has(gw::kLeftEyeHit) && w.skin == 1 && has(gw::kGetMad), "... but by the left: it goes mad");
+            hold();
+            settle();
+            shoot(2, rightLaser, 100, false);
+            check(has(gw::kRightEyeHit) && w.skin == 3 && m->time3 > g.ai.now, "... the right by the right: its middle opens");
+            for (int t = 0; t < 30 && w.mood != gw::kGlowOn; ++t)
+                hold();
+            check(clipIs("bigpain1") && w.mood == gw::kGlowOn, "... in pain, it glows");
+        };
+        blindBoth();
+        const int whole = w.health;
+        shoot(1, 0, 10, true);
+        check(w.health == whole - 10, "... shot in its middle, it is hurt");
+        for (int time = 1; time <= gw::kMostHits; ++time)
+        {
+            if (time > 1)
+            {
+                // (Its middle's pain, then a soldier thrown out, then it
+                // sees again.)
+                for (int t = 0; t < 30 * 20 && (has(gw::kLeftEyeHit) || has(gw::kRightEyeHit)); ++t)
+                    hold();
+                check(!has(gw::kLeftEyeHit) && !has(gw::kRightEyeHit) && w.skin == 0,
+                      "... torn, in time it sees again");
+                settle();
+                blindBoth();
+            }
+            shoot(1, 0, 1000, true);
+            check(has(gw::kOrificeHit) && w.health == m->maxHealth, "... torn, it has its health whole again");
+        }
+        for (int t = 0; t < 30 && m->deadflag == 0; ++t)
+            hold();
+        check(m->deadflag != 0 && clipIs("death") && g.logic.states[dead].dead, "... the fourth time, it dies, and tells the map");
+        for (int t = 0; t < 30 * 16 && g.player.origin[0] != fxFromInt(1000); ++t)
+        {
+            g.player.health = 100;
+            g.frame();
+        }
+        check(g.player.origin[0] == fxFromInt(1000) && g.player.origin[1] == fxFromInt(1000),
+              "... and fifteen seconds on, it sends the player on through the map's teleport");
+        for (int t = 0; t < 30 * 10 && w.active; ++t)
+        {
+            g.player.health = 100;
+            g.frame();
+        }
+        check(!w.active, "... and when its death is played, it is gone");
+    }
+
     /// Opposing Force's mortar: aiming by itself, it turns to the player
     /// and lobs a shell that comes down on them; stopped, used again it
     /// fires the way its gun points. of6a2's: its wheels, held, turn its
@@ -4904,6 +5119,7 @@ int main()
         testOpForBabyVoltigore(valve);
         testOpForGrapple(valve);
         testOpForPitWorm(valve);
+        testOpForGeneWorm(valve);
         testOpForTankAllies(valve);
         testOpForM249(valve);
         testOpForSniper(valve);

@@ -280,6 +280,10 @@ namespace hldata
         // (its hit boxes then say where); never walks.
         static const MonsterKind kPitWorm = {100, false, fxFromInt(400), fxFromInt(850), 0,
                                              "idle", "idle", "flinch1", "death"};
+        // Its gene worm: shot at as its own box (targetBox), its hit boxes
+        // then saying where; never walks.
+        static const MonsterKind kGeneWorm = {100, false, fxFromInt(440), fxFromInt(690), 0,
+                                              "idle", "idle", "eyepain1", "death"};
         // A voltigore's young: the game's box, 32 across and 32 high; it
         // walks as the crouched hull.
         static const MonsterKind kBabyVoltigore = {60, true, fxFromInt(16), fxFromInt(32), fxFromInt(150),
@@ -293,6 +297,7 @@ namespace hldata
         case ActorKind::Gonome:     return kGonome;
         case ActorKind::Voltigore:  return kVoltigore;
         case ActorKind::PitWorm:    return kPitWorm;
+        case ActorKind::GeneWorm:   return kGeneWorm;
         case ActorKind::BabyVoltigore: return kBabyVoltigore;
 #endif
         case ActorKind::Cockroach:  return kCockroach;
@@ -1009,6 +1014,9 @@ namespace hldata
         d.type = type != kDmgUnset ? type : (bullet ? kDmgBullet | kDmgNeverGib : kDmgGeneric);
         d.attacker = attacker;
         d.group = static_cast<std::uint8_t>(group);
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+        d.laser = w.laserFiring.value;
+#endif
         if (from != nullptr)
         {
             d.hasFrom = true;
@@ -2157,6 +2165,8 @@ namespace hldata
                 if (a.ai != nullptr)
                     a.ai->shotsBorn &= ~bit;
 #if HLDS_WITH(OPFOR)
+                if (shot.kind == kShotGeneWormSpit)
+                    continue; // (the gene worm's own: HlOpforBoss.hpp)
                 // (A penguin is the snark's, below.)
                 if (shot.kind == kShotStomp || shot.kind == kShotMommaSpit ||
                     (shot.kind >= kShotFirstOpFor && shot.kind != kShotPenguin))
@@ -3959,6 +3969,20 @@ namespace hldata
             }
             return;
         }
+#if HLDS_WITH(OPFOR)
+        if (actor.kind == static_cast<std::uint8_t>(ActorKind::GeneWorm))
+        {
+            // (The game's box, which turns not with it: made for the way it
+            // faces in its map, its head and arms out to the south.)
+            static constexpr std::int16_t kLo[3] = {-437, -720, -332}, kHi[3] = {425, 164, 355};
+            for (int i = 0; i < 3; ++i)
+            {
+                mins[i] = actor.pos[i] + fxFromInt(kLo[i]);
+                maxs[i] = actor.pos[i] + fxFromInt(kHi[i]);
+            }
+            return;
+        }
+#endif
         // (A barnacle hangs from its "feet", the mouth on the ceiling: its
         // body is below them, as the game's box is, -32 to 0.)
         const bool hangs = actor.kind == static_cast<std::uint8_t>(ActorKind::Barnacle);
@@ -3983,6 +4007,11 @@ namespace hldata
     /// a body (roundBody).
     inline bool roundMeets(const ActorState &actor)
     {
+#if HLDS_WITH(OPFOR)
+        // (Opposing Force's gene worm, before the map calls it up: not there.)
+        if (isOpForIn(actor.kind, kOpForBeasts) && (actor.light & kActorLightUnseen))
+            return false;
+#endif
         return actor.active && canBeHurt(actor.kind) && (actor.ai < kAiDying || roundBody(actor));
     }
 
@@ -4009,6 +4038,17 @@ namespace hldata
         }
         return true;
     }
+
+#if HLDS_WITH(OPFOR)
+    inline void clawStrikeHeard(LogicWorld &w, const fx *at)
+    {
+        if (w.heard == nullptr || w.actors == nullptr)
+            return;
+        const int which = aiRandomLong(*w.actors, 0, 2);
+        w.heard->add(which == 0 ? CommonSound::ClawStrike : (which == 1 ? CommonSound::ClawStrike2 : CommonSound::ClawStrike3),
+                     at, 127, kRadiusLarge, aiRandomLong(*w.actors, 95, 105));
+    }
+#endif
 
     /// Everything in this file that happens by itself, for `ms` more
     /// milliseconds. After logicTick (which moves the actors' clips on).
@@ -4376,7 +4416,13 @@ namespace hldata
                 LogicState &state = w.states[r];
                 if (state.dead || state.running || !logicMasterAllows(w, r))
                     continue;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD) // (the campaign's end only)
+                // (The gene worm's claw: its blow every two seconds.)
+                const bool claw = (record.extra[2] & kGeneWormHit) != 0;
+                const int damage = claw ? geneWormHit(w, record) : static_cast<std::int32_t>(record.extra[0]) / 2;
+#else
                 const int damage = static_cast<std::int32_t>(record.extra[0]) / 2;
+#endif
                 if (damage <= 0)
                     continue;
                 for (int i = 0; i < a.count; ++i)
@@ -4385,11 +4431,24 @@ namespace hldata
                     if (!actor.active || actor.hurtMs > 0 || actor.ai >= kAiDying || actor.script >= 0 ||
                         !canBeHurt(actor.kind))
                         continue;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+                    if (claw && isOpForIn(actor.kind, kOpForBeasts))
+                        continue; // (not the worm itself)
+#endif
                     // (Its box against the place's: about a person's.)
                     const int x = fxToInt(actor.pos[0]), y = fxToInt(actor.pos[1]), z = fxToInt(actor.pos[2]);
                     if (x + 16 < record.mins[0] || x - 16 > record.maxs[0] || y + 16 < record.mins[1] ||
                         y - 16 > record.maxs[1] || z + 72 < record.mins[2] || z > record.maxs[2])
                         continue;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+                    if (claw)
+                    {
+                        actor.hurtMs = 2000;
+                        monsterHurt(w, i, damage, false, kHitBody, kDmgCrush, kAiNone);
+                        clawStrikeHeard(w, actor.pos);
+                        continue;
+                    }
+#endif
                     actor.hurtMs = 500;
                     monsterHurt(w, i, damage, false);
                     // (What it sets off, they set off too -- of3a2's thump of
@@ -5407,8 +5466,18 @@ namespace hldata
             }
             fx mins[3], maxs[3];
             targetBox(actor, mins, maxs);
+#if HLDS_WITH(OPFOR)
+            if (!lineEntersBox(eye, end, mins, maxs, enter) || enter >= nearest)
+                continue;
+            // (Opposing Force's great beasts: only in their hit boxes, as
+            // fireLine has them.)
+            if (isOpForIn(actor.kind, kOpForBeasts) && (!lineHitsHitbox(*a, actor, eye, end, enter, group) || enter >= nearest))
+                continue;
+            nearest = enter;
+#else
             if (lineEntersBox(eye, end, mins, maxs, enter) && enter < nearest)
                 nearest = enter;
+#endif
         }
         for (int i = 0; i < 3; ++i)
             reached[i] = eye[i] + static_cast<fx>((static_cast<std::int64_t>(end[i] - eye[i]) * nearest) >> kFractionShift);
@@ -5439,6 +5508,11 @@ namespace hldata
         // on, to what is behind.
         int struck = -1;
         int struckGroup = kHitBody;
+#if HLDS_WITH(OPFOR)
+        bool struckBoxed = false;
+#else
+        const bool struckBoxed = bullet;
+#endif
         std::int64_t nearest = shot.fraction;
         const ActorWorld *a = w.actors;
         for (int i = 0; a != nullptr && i < a->count; ++i)
@@ -5452,6 +5526,13 @@ namespace hldata
                 continue;
             std::int64_t enter = 0;
             int group = kHitBody;
+            // (Opposing Force's great beasts are met by anything only in
+            // their hit boxes: their own boxes are mostly air.)
+#if HLDS_WITH(OPFOR)
+            const bool boxed = bullet || isOpForIn(actor.kind, kOpForBeasts);
+#else
+            const bool boxed = bullet;
+#endif
             if (actor.ai >= kAiDying)
             {
                 if (!roundNearBody(actor, eye, end, shot.fraction) || !lineHitsHitbox(*a, actor, eye, end, enter, group) ||
@@ -5464,7 +5545,7 @@ namespace hldata
                 targetBox(actor, mins, maxs);
                 if (!lineEntersBox(eye, end, mins, maxs, enter) || enter >= nearest)
                     continue;
-                if (bullet && !lineHitsHitbox(*a, actor, eye, end, enter, group))
+                if (boxed && !lineHitsHitbox(*a, actor, eye, end, enter, group))
                     continue;
             }
             if (enter < nearest)
@@ -5472,6 +5553,9 @@ namespace hldata
                 nearest = enter;
                 struck = i;
                 struckGroup = group;
+#if HLDS_WITH(OPFOR)
+                struckBoxed = boxed;
+#endif
             }
         }
         // (The player's round, for the comparison with the real game: HlDiag.hpp.)
@@ -5501,7 +5585,7 @@ namespace hldata
                                                      kFractionShift);
                 if (bullet && w.heard != nullptr)
                     w.heard->add(CommonSound::BulletFlesh, at, 127, 1000); // (attn 1)
-                const int group = bullet ? struckGroup : hitGroup(*a, a->states[struck], eye, end);
+                const int group = struckBoxed ? struckGroup : hitGroup(*a, a->states[struck], eye, end);
                 monsterHurt(w, struck, damage, bullet, group, kDmgUnset, by, from >= 0 ? a->states[from].pos : nullptr);
                 const bool killed = standing && (a->states[struck].ai >= kAiDying || !a->states[struck].active);
                 if (met != nullptr)
@@ -5510,8 +5594,8 @@ namespace hldata
                 bleed(w, struck, at, dir, bullet && group == kHitHead ? damage * 3 : damage);
                 return true;
             }
-            monsterHurt(w, struck, damage, bullet, bullet ? struckGroup : hitGroup(*a, a->states[struck], eye, end), kDmgUnset,
-                        by, from >= 0 ? a->states[from].pos : nullptr);
+            monsterHurt(w, struck, damage, bullet, struckBoxed ? struckGroup : hitGroup(*a, a->states[struck], eye, end),
+                        kDmgUnset, by, from >= 0 ? a->states[from].pos : nullptr);
             if (met != nullptr)
                 *met = kMetThing;
             return true;
@@ -5752,6 +5836,9 @@ namespace hldata
             }
             int damage = tankDamage(w, record);
             std::uint16_t colour = 0;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD) // (the gene worm's lasers: the campaign's end)
+            Effect *laserBeam = nullptr;
+#endif
             if (variant == kTankLaser)
             {
                 // Its env_laser, fired at where the line stops: as much as
@@ -5768,6 +5855,9 @@ namespace hldata
                 }
                 Effect &beam = effectAdd(a, kEffectBeam, barrel, end, 4, 150);
                 beam.colour = colour != 0 ? colour : 0x7C1F;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+                laserBeam = &beam;
+#endif
             }
             else
             {
@@ -5789,8 +5879,26 @@ namespace hldata
 #else
             const int from = -1;
 #endif
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+            if (damage <= 0)
+                return;
+            // (Which of the map's lasers it is, to whatever it hurts; and its
+            // beam stops at what stopped it -- if it is still the beam.)
+            if (variant == kTankLaser)
+                w.laserFiring.value = record.netName;
+            fx reached[3];
+            fireLine(w, player, barrel, dir, range + 8, damage, variant == kTankGun, true, nullptr, from, reached);
+            w.laserFiring.value = 0;
+            if (laserBeam != nullptr && laserBeam->kind == kEffectBeam && laserBeam->a[0] == barrel[0] &&
+                laserBeam->a[1] == barrel[1] && laserBeam->a[2] == barrel[2])
+            {
+                for (int k = 0; k < 3; ++k)
+                    laserBeam->b[k] = reached[k];
+            }
+#else
             if (damage > 0)
                 fireLine(w, player, barrel, dir, range + 8, damage, variant == kTankGun, true, nullptr, from);
+#endif
         }
 
         /// Fire: the rounds its rate has gathered since it began, each the

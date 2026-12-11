@@ -321,6 +321,11 @@ namespace hldata
     /// its mortar's record (kMortarShellRecord), whether it is a player's
     /// and whether its whistle has been heard.
     inline constexpr std::uint8_t kShotMortar = 31;
+    /// A cloud the gene worm spits (COFGeneWormCloud): straight on at 1,000
+    /// units a second, growing and fading, until it meets the player or the
+    /// world (HlOpforBoss.hpp: the worm's to move, not the family's).
+    /// `leftMs`: how long it may still fly.
+    inline constexpr std::uint8_t kShotGeneWormSpit = 32;
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.
@@ -902,6 +907,12 @@ namespace hldata
             controls[1] = actor.aimYaw;
             return true;
         }
+        if (actor.kind == static_cast<std::uint8_t>(ActorKind::GeneWorm))
+        {
+            // The gene worm's head turned to its enemy (HlOpforBoss.hpp).
+            controls[0] = actor.wantYaw;
+            return controls[0] != 0;
+        }
         if (isOpForIn(actor.kind, kOpForBeasts))
         {
             // The pit worm's head turned (the game's controller 0 the other
@@ -1242,7 +1253,7 @@ namespace hldata
 
     /// What is where it is put, not let down to a floor: a cycler, a Xen
     /// plant, what hangs from a ceiling, a tripmine, what flies and what
-    /// swims -- and Opposing Force's mortar.
+    /// swims -- and Opposing Force's mortar and gene worm.
     inline bool actorStaysPut(std::uint8_t kind)
     {
         switch (static_cast<ActorKind>(kind))
@@ -1261,6 +1272,7 @@ namespace hldata
         case ActorKind::Boid:
 #if HLDS_WITH(OPFOR)
         case ActorKind::Mortar:
+        case ActorKind::GeneWorm:
 #endif
             return true;
         default:

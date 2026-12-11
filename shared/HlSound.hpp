@@ -565,6 +565,12 @@ namespace hldata
         RopeCreak1,
         RopeCreak2,
         RopeCreak3,
+        // The gene worm's idle cries (from version 122:
+        // kCommonSoundsBefore122).
+        GeneWormIdle1,
+        GeneWormIdle2,
+        GeneWormIdle3,
+        GeneWormIdle4,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -701,6 +707,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore109 = static_cast<std::uint16_t>(CommonSound::SniperBolt1);
     inline constexpr std::uint16_t kCommonSoundsBefore110 = static_cast<std::uint16_t>(CommonSound::VoltigoreAttack1);
     inline constexpr std::uint16_t kCommonSoundsBefore115 = static_cast<std::uint16_t>(CommonSound::RopeGrab);
+    inline constexpr std::uint16_t kCommonSoundsBefore122 = static_cast<std::uint16_t>(CommonSound::GeneWormIdle1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -733,6 +740,7 @@ namespace hldata
                : version < 109 ? kCommonSoundsBefore109
                : version < 110 ? kCommonSoundsBefore110
                : version < 115 ? kCommonSoundsBefore115
+               : version < 122 ? kCommonSoundsBefore122
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -771,6 +779,7 @@ namespace hldata
                : version < 109 ? kCommonSoundsBefore109
                : version < 110 ? kCommonSoundsBefore110
                : version < 115 ? kCommonSoundsBefore115
+               : version < 122 ? kCommonSoundsBefore122
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -985,6 +994,8 @@ namespace hldata
             "voltigore/voltigore_run_grunt1.wav",    "voltigore/voltigore_run_grunt2.wav",
             "items/grab_rope.wav",            "items/rope1.wav",
             "items/rope2.wav",                "items/rope3.wav",
+            "geneworm/geneworm_idle1.wav",    "geneworm/geneworm_idle2.wav",
+            "geneworm/geneworm_idle3.wav",    "geneworm/geneworm_idle4.wav",
 #endif
         };
 #if !HLDS_WITH(OPFOR)

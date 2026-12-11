@@ -88,6 +88,7 @@ namespace hlds
                 "item_ctfaccelerator",
                 "info_displacer_xen_target", "info_displacer_earth_target", "monster_pitdrone", "monster_gonome",
                 "monster_alien_voltigore", "monster_alien_babyvoltigore", "monster_pitworm_up", "info_pitworm_steam_lock", "pitworm_gibshooter",
+                "monster_geneworm", "trigger_geneworm_hit",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
@@ -827,6 +828,18 @@ namespace hlds
                          "eyeblast", "platclaw1", "platclaw2", "flinch1", "flinch2", "death"},
                         "idle"};
             }
+            else if (cls == "monster_geneworm")
+            {
+                // The gene worm: every clip its think plays by name
+                // (HlOpforBoss.hpp's kSeqNames). Its box is the game's, which
+                // nobody walks into (they would be in its pool).
+                info = {true, ActorKind::GeneWorm, "models/geneworm.mdl",
+                        {"melee1", "melee2", "melee3", "dattack1", "dattack2", "dattack3", "eyepain1", "eyepain2",
+                         "bigpain1", "bigpain2", "bigpain3", "bigpain4", "mad", "scream1", "scream2", "idle",
+                         "idlepain", "idlepain2", "idlepain3", "death", "entry"},
+                        "entry"};
+                info.solid = false;
+            }
             else if (cls == "monster_human_medic_ally")
             {
                 // A soldier's clips, his pistol's (the MP5's names), and his
@@ -1072,6 +1085,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::BabyVoltigore);
             if (cls == "monster_pitworm_up")
                 return static_cast<int>(ActorKind::PitWorm);
+            if (cls == "monster_geneworm")
+                return static_cast<int>(ActorKind::GeneWorm);
             if (cls == "monster_gman")
                 return static_cast<int>(ActorKind::Gman);
             if (cls == "monster_generic")
@@ -3487,7 +3502,7 @@ namespace hlds
                     break;
                 }
             }
-            else if ((cls == "trigger_hurt" || cls == "trigger_push" || cls == "trigger_teleport" ||
+            else if ((cls == "trigger_hurt" || cls == "trigger_geneworm_hit" || cls == "trigger_push" || cls == "trigger_teleport" ||
                       cls == "trigger_gravity" || cls == "trigger_xen_return") &&
                      model != nullptr &&
                      (!(spawnflags & (cls == "trigger_teleport" || cls == "trigger_xen_return" ? 2 : 0)) ||
@@ -3513,7 +3528,7 @@ namespace hlds
                     record.maxs[a] = static_cast<std::int16_t>(
                         std::clamp(std::ceil(model->maxs[a] + origin[a]), -32768.0, 32767.0));
                 }
-                if (cls == "trigger_hurt")
+                if (cls == "trigger_hurt" || cls == "trigger_geneworm_hit")
                 {
                     make = true;
                     record.kind = static_cast<std::uint8_t>(LogicKind::TriggerHurt);
@@ -3532,6 +3547,19 @@ namespace hlds
                         record.flags |= kLogicNoPlayer;
                     if (spawnflags & 16)
                         record.flags |= kLogicNoMonsters;
+                    // (Opposing Force's gene worm's claw: a blow every two
+                    // seconds, by skill, the game's -- its flags as a
+                    // trigger_hurt's.)
+                    if (cls == "trigger_geneworm_hit")
+                    {
+                        record.extra[0] = 0;
+                        record.extra[1] = kDmgCrush;
+                        record.extra[2] = kGeneWormHit;
+                        for (int level = kSkillEasy; level <= kSkillHard; ++level)
+                            record.extra[2] |= static_cast<std::uint32_t>(
+                                                   std::clamp(skillOpfor(level).genewormDmgHit, 0, 255))
+                                               << (8 * (level - kSkillEasy));
+                    }
                 }
                 else if (cls == "trigger_xen_return")
                 {
@@ -5176,6 +5204,9 @@ namespace hlds
             actor.clip = info.startClip.empty() ? 0 : nameHash(info.startClip.c_str());
             actor.flags = info.solid ? kActorSolid : 0;
             actor.light = 24;
+            // (The gene worm is unseen until the map calls it up.)
+            if (info.kind == ActorKind::GeneWorm)
+                actor.light |= kActorLightUnseen;
             if (static_cast<int>(numberKey(entity, "spawnflags")) & 16)
                 actor.flags |= kActorPrisoner;
             // Scenery the map turns over (c1a4b and c1a4d's bubbles in their
@@ -6032,6 +6063,12 @@ namespace hlds
             // (... and a track train's start, where there is one.)
             if (record.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain))
                 use(CommonSound::TrainStart, CommonSound::TrainStart);
+            // (... and the claws of Opposing Force's gene worm landing.)
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::TriggerHurt) && (record.extra[2] & kGeneWormHit))
+            {
+                use(CommonSound::ClawStrike, CommonSound::ClawStrike);
+                use(CommonSound::ClawStrike2, CommonSound::ClawStrike3);
+            }
             // (... and Opposing Force's rope taken hold of, and its creaks.)
             if (record.kind == static_cast<std::uint8_t>(LogicKind::Wire) && (record.extra[3] & kWireCreaks))
                 use(CommonSound::RopeGrab, CommonSound::RopeCreak3);
@@ -6215,6 +6252,8 @@ namespace hlds
                 use(CommonSound::ClawStrike, CommonSound::ClawStrike);
                 use(CommonSound::TentacleStrike, CommonSound::TentacleStrike);
             }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::GeneWorm))
+                use(CommonSound::GeneWormIdle1, CommonSound::GeneWormIdle4); // (the rest its model's)
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Houndeye))
                 use(CommonSound::HoundAlert, CommonSound::HoundDie);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Turret))

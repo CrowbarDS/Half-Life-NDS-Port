@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 121;
+    inline constexpr std::uint16_t kLevelVersion = 122;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -198,8 +198,11 @@ namespace hldata
     /// game_player_equip says its team (LogicKind::PlayerEquip's extra[1]),
     /// which a build before gives no one. 121: Opposing Force's mortar --
     /// a kind (ActorKind::Mortar) and two logic kinds (LogicKind::Mortar,
-    /// MortarWheel), which a build before refuses.)
-    inline constexpr std::uint16_t kLevelMinReader = 121;
+    /// MortarWheel), which a build before refuses. 122: Opposing Force's
+    /// gene worm -- a kind (ActorKind::GeneWorm), which a build before
+    /// refuses, and four more common sounds (its idle cries: CommonSound::
+    /// GeneWormIdle1 on), which it takes for the map's first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 122;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -660,7 +663,10 @@ namespace hldata
         Pushable,
         /// A volume (mins/maxs) that hurts whoever is in it: extra[0] is the
         /// damage a second (signed: a negative one heals). Used, it switches
-        /// on and off; kLogicStartOpen is "starts off".
+        /// on and off; kLogicStartOpen is "starts off". extra[2] with
+        /// kGeneWormHit: Opposing Force's gene worm's claw
+        /// (trigger_geneworm_hit) -- one blow every two seconds instead, of
+        /// its low three bytes' damage by skill (easy, medium, hard).
         TriggerHurt,
         /// A volume that pushes whoever is in it along `move` (Q12 units a
         /// second): the player's base velocity while they are in it, which
@@ -1040,6 +1046,8 @@ namespace hldata
         MortarWheel,
         Count
     };
+    /// LogicKind::TriggerHurt's extra[2]: the gene worm's claw.
+    inline constexpr std::uint32_t kGeneWormHit = 0x80000000u;
     /// LogicKind::Mortar's extra[0]: aims by itself from the start; aims
     /// only at whom it sees; a player may fire it (the map's flags).
     inline constexpr std::uint32_t kMortarActive = 1, kMortarSight = 16, kMortarControlled = 32;
@@ -1495,6 +1503,13 @@ namespace hldata
         /// from where it faces `aimYaw`; what it does is its logic record's
         /// of the same name (LogicKind::Mortar).
         Mortar,
+        /// The gene worm of Opposing Force's end (monster_geneworm): unseen
+        /// until the map uses it, then it rises, claws at the platform
+        /// (through the map's hit triggers, LogicKind::TriggerHurt with
+        /// kGeneWormHit) and spits; blinded in both eyes by the map's two
+        /// lasers it opens its middle, which shots then hurt. Killed by the
+        /// fourth time that is torn, it sends the player on.
+        GeneWorm,
         Count
     };
     /// A Capture the Flag team, as the maps number them: 1 Black Mesa, 2
@@ -1550,7 +1565,7 @@ namespace hldata
     inline constexpr std::uint32_t kOpForPlants = opForBit(ActorKind::SporePlant);
     /// The great beasts (HlOpforBoss.hpp): fight as monsters do (isMonster),
     /// bleed not where they are shot (bloodOf) and never come apart.
-    inline constexpr std::uint32_t kOpForBeasts = opForBit(ActorKind::PitWorm);
+    inline constexpr std::uint32_t kOpForBeasts = opForBit(ActorKind::PitWorm) | opForBit(ActorKind::GeneWorm);
     /// ... how it is tipped, as an ActorRecord::item's low 8 have it: nose
     /// up, in 256ths of a turn (as a tripmine's), from standing on a floor:
     /// on a wall -64, under a ceiling -128. What grows from it, and what it
@@ -1653,6 +1668,7 @@ namespace hldata
         case ActorKind::Mortar:
             return kFamilyOpfor;
         case ActorKind::PitWorm:
+        case ActorKind::GeneWorm:
             return kFamilyOpforBoss;
         default:
             return kFamilyCore;
@@ -1711,6 +1727,7 @@ namespace hldata
         case ActorKind::Gonome:
         case ActorKind::Voltigore:
         case ActorKind::PitWorm:
+        case ActorKind::GeneWorm:
         case ActorKind::BabyVoltigore:
         case ActorKind::DrillSergeant:
         case ActorKind::Recruit:

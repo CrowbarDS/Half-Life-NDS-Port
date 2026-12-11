@@ -1079,6 +1079,17 @@ namespace hlrt
                 effectDraw.glow(head, 31, RGB15(31, 31, 31), 40);
             }
         }
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+        // Opposing Force's gene worm's middle, opened (`mood`, `foeAt`:
+        // HlOpforBoss.hpp): its glow (boss_glow, white).
+        for (int i = 0; i < actors.count; ++i)
+        {
+            const ActorState &worm = actors.states[i];
+            if (worm.active && worm.kind == static_cast<std::uint8_t>(ActorKind::GeneWorm) &&
+                worm.mood == opforboss::geneworm::kGlowOn && !(worm.light & kActorLightUnseen))
+                effectDraw.glow(worm.foeAt, 31, RGB15(31, 31, 31), 32);
+        }
+#endif
         // What the player has thrown or put down: few, small, and wanted
         // (a tripmine is a thing to see) -- in what room there is.
         shotFound_ = 0;

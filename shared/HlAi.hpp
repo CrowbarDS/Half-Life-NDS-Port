@@ -413,6 +413,11 @@ namespace hldata
         std::uint8_t group = kHitGeneric;
         /// Nothing taken, but felt (a grunt's helmet: the game's 0.01).
         bool graze = false;
+#if HLDS_WITH(OPFOR)
+        /// The env_laser it came through, by name (0: none): LogicWorld::
+        /// laserFiring.
+        std::uint16_t laser = 0;
+#endif
     };
 
     /// What one of the people thinks besides (CTalkMonster's fields, and a

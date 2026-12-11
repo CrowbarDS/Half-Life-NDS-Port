@@ -860,7 +860,7 @@ namespace hldata::opfor::grapple
             return kMedium;
         case ActorKind::AlienGrunt: case ActorKind::Voltigore: case ActorKind::BigMomma: case ActorKind::Gargantua:
         case ActorKind::Gonome: case ActorKind::Ichthyosaur: case ActorKind::Nihilanth:
-        case ActorKind::ShockTrooper: case ActorKind::PitWorm:
+        case ActorKind::ShockTrooper: case ActorKind::PitWorm: case ActorKind::GeneWorm:
             return kLarge;
         case ActorKind::Barnacle: case ActorKind::Sitter: case ActorKind::Tentacle: case ActorKind::SporePlant:
             return kFixed;

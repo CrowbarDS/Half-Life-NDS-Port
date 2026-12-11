@@ -11,6 +11,146 @@
 
 namespace hldata::opforboss
 {
+    // ------------------------------------------------------- what both share
+    //
+    // They think for themselves (no schedules), ten times a second, and play
+    // their clips by hand.
+
+    /// Degrees, as 65536 to the circle.
+    constexpr int deg(int d) { return d * 65536 / 360; }
+
+    inline bool loops(const AiCtx &c)
+    {
+        const ModelView *model = actorModel(c.a, c.me);
+        return model != nullptr && c.me.clip >= 0 && (model->clips[c.me.clip].flags & kClipLoops) != 0;
+    }
+    /// Into `clip` from its start (ResetSequenceInfo) -- or, if that is what
+    /// it plays already and it goes round, on with it.
+    inline void playClip(AiCtx &c, int clip, bool again)
+    {
+        if (clip < 0 || (!again && clip == c.me.clip && loops(c)))
+            return;
+        c.me.clip = static_cast<std::int16_t>(clip);
+        c.me.frame = 0;
+        c.me.lastFrame = 0;
+        c.me.frozen = false;
+        c.me.finished = false;
+        c.me.once = !loops(c);
+    }
+    /// DispatchAnimEvents' m_fSequenceFinished: within a think of the end
+    /// of its clip (or at the end of one that does not go round).
+    inline bool seqFinished(const AiCtx &c)
+    {
+        const ModelView *model = actorModel(c.a, c.me);
+        if (model == nullptr || c.me.clip < 0)
+            return true;
+        const ModelClip &clip = model->clips[c.me.clip];
+        const std::int32_t last = clip.frameCount > 1 ? (clip.frameCount - 1) << 8 : 0;
+        const std::int32_t ahead = static_cast<std::int32_t>(c.me.frame) + kAiThinkMs * clip.fps / 1000;
+        return last == 0 || (c.me.once && c.me.finished) || ahead >= last;
+    }
+
+    /// Whether it sees `to` from `eye` (FVisible: the world alone).
+    inline bool sees(AiCtx &c, const fx *eye, const fx *to) { return lineClear(*c.w.world, eye, to); }
+    inline void playerEye(const AiCtx &c, fx *out)
+    {
+        out[0] = c.player.origin[0];
+        out[1] = c.player.origin[1];
+        out[2] = c.player.origin[2] + c.player.viewHeight;
+    }
+    inline bool seesPlayer(AiCtx &c, const fx *eye)
+    {
+        if (c.player.health <= 0 || unseen(c.player))
+            return false;
+        fx at[3];
+        playerEye(c, at);
+        return sees(c, eye, at);
+    }
+    /// UTIL_AngleDiff(yaw of where `to` is from `from`, its own).
+    inline int yawTo(const AiCtx &c, const fx *from, const fx *to)
+    {
+        return static_cast<std::int16_t>(fxAtan2Turns(to[1] - from[1], to[0] - from[0]) - c.me.yaw);
+    }
+    inline int clampTo(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+    inline bool flatWithin(const fx *a, const fx *b, int units)
+    {
+        const fx d[3] = {a[0] - b[0], a[1] - b[1], 0};
+        return fxLengthBelow(d, fxFromInt(units));
+    }
+    inline CommonSound pick(AiCtx &c, CommonSound first, int count)
+    {
+        return static_cast<CommonSound>(static_cast<int>(first) + aiRandomLong(c.a, 0, count - 1));
+    }
+    /// What its blows sound (CHAN_WEAPON, ATTN_NORM), 95 to 105.
+    inline void strike(AiCtx &c, CommonSound sound, const fx *at)
+    {
+        if (c.w.heard != nullptr)
+            c.w.heard->add(sound, at, 127, kRadiusLarge, aiRandomLong(c.a, 95, 105));
+    }
+    /// Look(4096): the player, within 60 degrees of the way it faces, not
+    /// too far, and seen from `eye`.
+    inline bool looksAtPlayer(AiCtx &c, const fx *eye)
+    {
+        fx forward[3];
+        aiForward(c.me.yaw, forward);
+        const fx d[3] = {c.player.origin[0] - c.me.pos[0], c.player.origin[1] - c.me.pos[1], 0};
+        const fx length = fxLength(d);
+        const bool inCone =
+            length > 0 && (static_cast<std::int64_t>(d[0]) * forward[0] + static_cast<std::int64_t>(d[1]) * forward[1]) >
+                              static_cast<std::int64_t>(length) * fxDot(0.5);
+        const fx far[3] = {d[0], d[1], c.player.origin[2] - c.me.pos[2]};
+        return inCone && fxLengthBelow(far, fxFromInt(4096)) && seesPlayer(c, eye);
+    }
+
+    /// Which of its hit boxes, as it is posed now, the player is in -- or
+    /// as far as `margin` from (their box about their middle, 32 across
+    /// and 72 high): the highest group of those, or -1. Only within its own
+    /// box (targetBox).
+    inline int playerInHitbox(AiCtx &c, int margin)
+    {
+        fx lo[3], hi[3];
+        targetBox(c.me, lo, hi);
+        for (int k = 0; k < 3; ++k)
+        {
+            if (c.player.origin[k] < lo[k] || c.player.origin[k] > hi[k])
+                return -1;
+        }
+        const ModelView *model = actorModel(c.a, c.me);
+        if (model == nullptr || model->header->hitboxCount == 0 || c.me.clip < 0)
+            return -1;
+        BoneMatrix *bones = attachmentBones();
+        std::int32_t controls[kModelControls];
+        const bool controlled = actorControls(c.me, controls);
+        poseModel(*model, c.me.clip, c.me.frame, bones, controlled ? controls : nullptr, c.me.blend.value);
+        fx sine, cosine;
+        fxSinCos(c.me.yaw, sine, cosine);
+        const fx rel[3] = {c.player.origin[0] - c.me.pos[0], c.player.origin[1] - c.me.pos[1],
+                           c.player.origin[2] - c.me.pos[2]};
+        const fx at[3] = {fxMul(rel[0], cosine) + fxMul(rel[1], sine), fxMul(rel[1], cosine) - fxMul(rel[0], sine),
+                          rel[2]};
+        int group = -1;
+        for (int n = 0; n < model->header->hitboxCount; ++n)
+        {
+            const ModelHitbox &box = model->hitboxes[n];
+            const BoneMatrix &bone = bones[box.bone];
+            const fx o[3] = {at[0] - bone.t[0], at[1] - bone.t[1], at[2] - bone.t[2]};
+            bool inside = true;
+            for (int k = 0; k < 3 && inside; ++k)
+            {
+                const fx local = static_cast<fx>((static_cast<std::int64_t>(bone.r[k]) * o[0] +
+                                                  static_cast<std::int64_t>(bone.r[3 + k]) * o[1] +
+                                                  static_cast<std::int64_t>(bone.r[6 + k]) * o[2]) >>
+                                                 kBoneRotShift);
+                const fx boxLo = (static_cast<fx>(box.mins[k]) << (kFxShift - kHitboxShift)) - fxFromInt(margin);
+                const fx boxHi = (static_cast<fx>(box.maxs[k]) << (kFxShift - kHitboxShift)) + fxFromInt(margin);
+                inside = local >= boxLo && local <= boxHi;
+            }
+            if (inside && box.group > group)
+                group = box.group;
+        }
+        return group;
+    }
+
     // ------------------------------------------------------------- the pit worm
     //
     // monster_pitworm_up: in a pit, rising and sinking to the level of the
@@ -36,8 +176,6 @@ namespace hldata::opforboss
         // Its events.
         inline constexpr int kEventHitGround = 1, kEventShootBeam = 2, kEventLockYaw = 4;
 
-        /// Degrees, as 65536 to the circle.
-        constexpr int deg(int d) { return d * 65536 / 360; }
         /// How fast it rises and sinks (10 units a think; 5 dying), and how
         /// fast its body and head turn (5 degrees a think): a second's worth.
         inline constexpr int kRisePerSecond = 100, kSinkPerSecond = 50;
@@ -106,37 +244,7 @@ namespace hldata::opforboss
             }
             return -1;
         }
-        inline bool loops(const AiCtx &c)
-        {
-            const ModelView *model = actorModel(c.a, c.me);
-            return model != nullptr && c.me.clip >= 0 && (model->clips[c.me.clip].flags & kClipLoops) != 0;
-        }
-        /// Into `seq` from its start (ResetSequenceInfo) -- or, if that is
-        /// what it plays already and it goes round, on with it.
-        inline void play(AiCtx &c, int seq, bool again = false)
-        {
-            const int clip = clipOf(c, seq);
-            if (clip < 0 || (!again && clip == c.me.clip && loops(c)))
-                return;
-            c.me.clip = static_cast<std::int16_t>(clip);
-            c.me.frame = 0;
-            c.me.lastFrame = 0;
-            c.me.frozen = false;
-            c.me.finished = false;
-            c.me.once = !loops(c);
-        }
-        /// DispatchAnimEvents' m_fSequenceFinished: within a think of the
-        /// end of its clip (or at the end of one that does not go round).
-        inline bool seqFinished(const AiCtx &c)
-        {
-            const ModelView *model = actorModel(c.a, c.me);
-            if (model == nullptr || c.me.clip < 0)
-                return true;
-            const ModelClip &clip = model->clips[c.me.clip];
-            const std::int32_t last = clip.frameCount > 1 ? (clip.frameCount - 1) << 8 : 0;
-            const std::int32_t ahead = static_cast<std::int32_t>(c.me.frame) + kAiThinkMs * clip.fps / 1000;
-            return last == 0 || (c.me.once && c.me.finished) || ahead >= last;
-        }
+        inline void play(AiCtx &c, int seq, bool again = false) { playClip(c, clipOf(c, seq), again); }
 
         inline void eyeOf(AiCtx &c, fx *eye)
         {
@@ -158,16 +266,6 @@ namespace hldata::opforboss
             c.w.heard->add(static_cast<std::uint16_t>(sound), at, 127, kVoiceRadius, kSoundLoopOn, 100,
                            static_cast<std::uint16_t>(kSoundTagActor | c.index));
         }
-        /// ... and what its blows sound (CHAN_WEAPON, ATTN_NORM), 95 to 105.
-        inline void strike(AiCtx &c, CommonSound sound, const fx *at)
-        {
-            if (c.w.heard != nullptr)
-                c.w.heard->add(sound, at, 127, kRadiusLarge, aiRandomLong(c.a, 95, 105));
-        }
-        inline CommonSound pick(AiCtx &c, CommonSound first, int count)
-        {
-            return static_cast<CommonSound>(static_cast<int>(first) + aiRandomLong(c.a, 0, count - 1));
-        }
         /// IdleSound, and PainSound (no more than every two to five seconds).
         inline void idleSound(AiCtx &c) { voice(c, pick(c, CommonSound::PitWormFlinch1, 2)); }
         inline void painSound(AiCtx &c)
@@ -187,33 +285,6 @@ namespace hldata::opforboss
         }
         inline int blinkStep(const AiCtx &c) { return (c.m.count1 >> kBlinkShift) & 7; }
 
-        /// Whether it sees `to` from its eye (FVisible: the world alone).
-        inline bool sees(AiCtx &c, const fx *eye, const fx *to) { return lineClear(*c.w.world, eye, to); }
-        inline void playerEye(const AiCtx &c, fx *out)
-        {
-            out[0] = c.player.origin[0];
-            out[1] = c.player.origin[1];
-            out[2] = c.player.origin[2] + c.player.viewHeight;
-        }
-        inline bool seesPlayer(AiCtx &c, const fx *eye)
-        {
-            if (c.player.health <= 0 || unseen(c.player))
-                return false;
-            fx at[3];
-            playerEye(c, at);
-            return sees(c, eye, at);
-        }
-        /// UTIL_AngleDiff(yaw of where `to` is from `from`, its own).
-        inline int yawTo(const AiCtx &c, const fx *from, const fx *to)
-        {
-            return static_cast<std::int16_t>(fxAtan2Turns(to[1] - from[1], to[0] - from[0]) - c.me.yaw);
-        }
-        inline int clampTo(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
-        inline bool flatWithin(const fx *a, const fx *b, int units)
-        {
-            const fx d[3] = {a[0] - b[0], a[1] - b[1], 0};
-            return fxLengthBelow(d, fxFromInt(units));
-        }
 
         /// The beam from its eye along its aim, `offset` units across it
         /// (ShootBeam, StrafeBeam): what it meets is burnt; a wall is marked,
@@ -430,17 +501,7 @@ namespace hldata::opforboss
                 c.m.enemy = kAiNone;
             if (c.m.enemy == kAiNone)
             {
-                // Look(4096): the player, in its sight (within 60 degrees of
-                // the way it faces) and not too far.
-                fx forward[3];
-                aiForward(c.me.yaw, forward);
-                const fx d[3] = {c.player.origin[0] - c.me.pos[0], c.player.origin[1] - c.me.pos[1], 0};
-                const fx length = fxLength(d);
-                const bool inCone =
-                    length > 0 && (static_cast<std::int64_t>(d[0]) * forward[0] + static_cast<std::int64_t>(d[1]) * forward[1]) >
-                                      static_cast<std::int64_t>(length) * fxDot(0.5);
-                const fx far[3] = {d[0], d[1], c.player.origin[2] - c.me.pos[2]};
-                if (inCone && fxLengthBelow(far, fxFromInt(4096)) && seesPlayer(c, eye))
+                if (looksAtPlayer(c, eye))
                 {
                     c.m.enemy = kAiPlayer;
                     voice(c, CommonSound::PitWormAlert);
@@ -533,48 +594,8 @@ namespace hldata::opforboss
         {
             if (c.ai.now < c.m.waitFinished || c.player.health <= 0)
                 return;
-            fx lo[3], hi[3];
-            targetBox(c.me, lo, hi);
-            for (int k = 0; k < 3; ++k)
-            {
-                if (c.player.origin[k] < lo[k] || c.player.origin[k] > hi[k])
-                    return;
-            }
-            const ModelView *model = actorModel(c.a, c.me);
-            if (model == nullptr || model->header->hitboxCount == 0 || c.me.clip < 0)
-                return;
-            BoneMatrix *bones = attachmentBones();
-            std::int32_t controls[kModelControls];
-            const bool controlled = actorControls(c.me, controls);
-            poseModel(*model, c.me.clip, c.me.frame, bones, controlled ? controls : nullptr, c.me.blend.value);
-            fx sine, cosine;
-            fxSinCos(c.me.yaw, sine, cosine);
-            const fx rel[3] = {c.player.origin[0] - c.me.pos[0], c.player.origin[1] - c.me.pos[1],
-                               c.player.origin[2] - c.me.pos[2]};
-            const fx at[3] = {fxMul(rel[0], cosine) + fxMul(rel[1], sine), fxMul(rel[1], cosine) - fxMul(rel[0], sine),
-                              rel[2]};
-            int group = -1;
-            for (int n = 0; n < model->header->hitboxCount; ++n)
-            {
-                const ModelHitbox &box = model->hitboxes[n];
-                const BoneMatrix &bone = bones[box.bone];
-                const fx o[3] = {at[0] - bone.t[0], at[1] - bone.t[1], at[2] - bone.t[2]};
-                bool inside = true;
-                for (int k = 0; k < 3 && inside; ++k)
-                {
-                    const fx local = static_cast<fx>((static_cast<std::int64_t>(bone.r[k]) * o[0] +
-                                                      static_cast<std::int64_t>(bone.r[3 + k]) * o[1] +
-                                                      static_cast<std::int64_t>(bone.r[6 + k]) * o[2]) >>
-                                                     kBoneRotShift);
-                    // (The player's box about their middle, 32 across and
-                    // 72 high: as far as 24 from it, whichever way.)
-                    const fx boxLo = (static_cast<fx>(box.mins[k]) << (kFxShift - kHitboxShift)) - fxFromInt(24);
-                    const fx boxHi = (static_cast<fx>(box.maxs[k]) << (kFxShift - kHitboxShift)) + fxFromInt(24);
-                    inside = local >= boxLo && local <= boxHi;
-                }
-                if (inside && box.group > group)
-                    group = box.group;
-            }
+            // (As far as 24 from them, whichever way.)
+            const int group = playerInHitbox(c, 24);
             if (group < 0)
                 return;
             aiDamageTarget(c, kAiPlayer, group == 2 ? 30 : 20, kDmgCrush | kDmgSlash);
@@ -844,10 +865,628 @@ namespace hldata::opforboss
         }
     } // namespace pitworm
 
+    // ------------------------------------------------------------ the gene worm
+    //
+    // monster_geneworm: the beast at Opposing Force's end, in a pool before
+    // the player's platforms. Unseen until the map uses it, then it rises
+    // (fading in), claws at the platforms -- the map's hit triggers
+    // (trigger_geneworm_hit) are switched on and off by its clips' events --
+    // and spits clouds of acid. Shots hurt it nowhere: each eye is blinded
+    // by its own laser of the map's two (left_eye_laser, right_eye_laser),
+    // and with both blind its middle opens for a while, and shots there
+    // tear it. The fourth time that is torn it dies, and fifteen seconds on
+    // it sends the player on (the map's GeneWormTeleport).
+    namespace geneworm
+    {
+        /// geneworm.mdl's sequences, in its order.
+        enum : int
+        {
+            kMelee1, kMelee2, kMelee3, kDattack1, kDattack2, kDattack3, kEyePain1, kEyePain2, kBigPain1, kBigPain2,
+            kBigPain3, kBigPain4, kMad, kScream1, kScream2, kIdle, kIdlePain, kIdlePain2, kIdlePain3, kDeath, kEntry,
+            kSeqCount
+        };
+        inline constexpr const char *kSeqNames[kSeqCount] = {
+            "melee1",   "melee2",   "melee3", "dattack1", "dattack2", "dattack3",  "eyepain1",
+            "eyepain2", "bigpain1", "bigpain2", "bigpain3", "bigpain4", "mad",      "scream1",
+            "scream2",  "idle",     "idlepain", "idlepain2", "idlepain3", "death",  "entry"};
+        // Its events: its claws' hit triggers on and off, left, right and
+        // middle; the wall struck. (Its spit, the model's event 0, is not
+        // kept: kSpitFrame.)
+        inline constexpr int kEventSlashLeftOn = 3, kEventSlashLeftOff = 4, kEventSlashRightOn = 5,
+                             kEventSlashRightOff = 6, kEventSlashCenterOn = 7, kEventSlashCenterOff = 8,
+                             kEventHitWall = 9;
+        /// The frame of its spitting clips at which it begins to spit.
+        inline constexpr int kSpitFrame = 48;
+        /// How long it spits, and how fast its clouds go (units a second).
+        inline constexpr int kSpitMs = 2000, kCloudSpeed = 1000;
+        /// How long a cloud may fly; and how many may be in flight at once
+        /// (the game makes one a think: the shots are few, kMaxProjectiles).
+        inline constexpr int kCloudMs = 5600, kMostClouds = 6;
+        /// The times its middle must be torn.
+        inline constexpr int kMostHits = 4;
+        /// Its voice, heard almost anywhere (ATTN 0.1).
+        inline constexpr int kVoiceRadius = 10000;
+        /// Its model's attachments: mouth, middle (the orifice).
+        inline constexpr int kMouth = 0, kOrifice = 1;
+
+        // Its own fields. ActorState: wantYaw its head's turn (actorControls
+        // draws it), cloak 255 less its renderamt; mood kGlowOn while its
+        // middle glows, foeAt where.
+        // AiMonster: count1 the bits below; value2 where its head would turn
+        // to; vec1 where its enemy was last seen (plus 24 up); time1 until
+        // it may strike again, time2 until it may spit again, time3 until
+        // its middle closes; waitFinished until it may hurt by touch again;
+        // hungryTime when it began dying; lastEnemySightTime when it last saw
+        // its enemy; moveWaitFinished until it may go mad by itself again;
+        // moveBlockedMs when it began to spit; flag3 that it has started.
+        inline constexpr int kActivated = 1 << 0;
+        inline constexpr int kEntered = 1 << 1;
+        inline constexpr int kRightEyeHit = 1 << 2;
+        inline constexpr int kLeftEyeHit = 1 << 3;
+        inline constexpr int kGetMad = 1 << 4;
+        inline constexpr int kOrificeHit = 1 << 5;
+        inline constexpr int kSpawningTrooper = 1 << 6;
+        inline constexpr int kSpitting = 1 << 7;
+        inline constexpr int kSpitDue = 1 << 8;   ///< spitting clip begun: spits at kSpitFrame
+        inline constexpr int kTeleported = 1 << 9; ///< dead, and the player sent on
+        inline constexpr int kWasHitShift = 10;    ///< m_iWasHit: 1 hurt, 2 killed; two bits
+        inline constexpr int kHitTimesShift = 12;  ///< m_iHitTimes, three bits
+        /// ActorState::mood: its middle glows (drawn by ModelDraw).
+        inline constexpr std::uint8_t kGlowOn = 1;
+
+        inline bool has(const AiCtx &c, int bit) { return (c.m.count1 & bit) != 0; }
+        inline void set(AiCtx &c, int bit, bool on) { c.m.count1 = on ? c.m.count1 | bit : c.m.count1 & ~bit; }
+        inline int wasHit(const AiCtx &c) { return (c.m.count1 >> kWasHitShift) & 3; }
+        inline void setWasHit(AiCtx &c, int n) { c.m.count1 = (c.m.count1 & ~(3 << kWasHitShift)) | (n << kWasHitShift); }
+        inline int hitTimes(const AiCtx &c) { return (c.m.count1 >> kHitTimesShift) & 7; }
+        inline void setHitTimes(AiCtx &c, int n)
+        {
+            c.m.count1 = (c.m.count1 & ~(7 << kHitTimesShift)) | (n << kHitTimesShift);
+        }
+
+        inline int clipOf(const AiCtx &c, int seq)
+        {
+            const ModelView *model = actorModel(c.a, c.me);
+            return model != nullptr && seq >= 0 && seq < kSeqCount ? model->findClip(nameHash(kSeqNames[seq])) : -1;
+        }
+        inline bool playing(const AiCtx &c, int seq) { return c.me.clip >= 0 && clipOf(c, seq) == c.me.clip; }
+        inline void play(AiCtx &c, int seq, bool again = false) { playClip(c, clipOf(c, seq), again); }
+
+        /// Where its mouth and its middle are, as it is posed now (one pose
+        /// for both); without them, about where they are.
+        inline void mouthAndOrifice(AiCtx &c, fx *mouth, fx *orifice)
+        {
+            static constexpr int kWhich[2] = {kMouth, kOrifice};
+            fx at[2][3];
+            if (!actorAttachments(c.a, c.me, kWhich, 2, at))
+            {
+                for (int k = 0; k < 3; ++k)
+                    at[0][k] = at[1][k] = c.me.pos[k];
+                at[0][2] += fxFromInt(300);
+            }
+            for (int k = 0; k < 3; ++k)
+            {
+                mouth[k] = at[0][k];
+                orifice[k] = at[1][k];
+            }
+        }
+
+        /// Its idle cry (CHAN_BODY, ATTN 0.1), 95 to 105.
+        inline void idleSound(AiCtx &c)
+        {
+            const CommonSound sound = pick(c, CommonSound::GeneWormIdle1, 4);
+            if (c.w.heard != nullptr && static_cast<std::uint16_t>(sound) < c.w.heard->commons)
+                c.w.heard->add(sound, c.me.pos, 127, kVoiceRadius, aiRandomLong(c.a, 95, 105));
+        }
+
+        /// The name the map calls something by (0: none such).
+        inline std::uint16_t nameOf(const LogicWorld &w, const char *text)
+        {
+            const std::uint32_t hash = nameHash(text);
+            for (int n = 1; w.nameHashes != nullptr && n < w.nameCount; ++n)
+            {
+                if (w.nameHashes[n] == hash)
+                    return static_cast<std::uint16_t>(n);
+            }
+            return 0;
+        }
+
+        /// Its claw's hit triggers and what goes with them, by name
+        /// (FireHurtTargets): on, all of them but a hit trigger that is on
+        /// already; off, only the hit triggers that are on -- what else has
+        /// the name (a relay, a shake) goes off once a blow.
+        inline void fireHurt(AiCtx &c, const char *text, bool on)
+        {
+            const std::uint16_t name = nameOf(c.w, text);
+            if (name == 0)
+                return;
+            for (int r = logicFirstNamed(c.w, name); r >= 0; r = logicNextNamed(c.w, r))
+            {
+                const LogicRecord &record = c.w.records[r];
+                const LogicState &state = c.w.states[r];
+                if (state.dead)
+                    continue;
+                const bool hit = record.kind == static_cast<std::uint8_t>(LogicKind::TriggerHurt);
+                // (A hurt place's `running` is "off".)
+                if (on ? (hit && !state.running) : (!hit || state.running))
+                    continue;
+                logicUse(c.w, c.player, r, -1, on ? kUseOn : kUseOff, 1);
+            }
+        }
+
+        /// The head turned to where its enemy was last seen (TrackHead):
+        /// its controller's reach, 10 degrees either way.
+        inline void trackHead(AiCtx &c, const fx *mouth)
+        {
+            c.m.value2 = clampTo(yawTo(c, mouth, c.m.vec1), -deg(10), deg(10));
+        }
+
+        /// ClawAttack: its spit, if it may yet; else a swipe at the platform
+        /// its enemy is on -- left, right or ahead, by which way they are --
+        /// if they are near enough. False if neither will do.
+        inline bool clawAttack(AiCtx &c, const fx *mouth)
+        {
+            if (c.m.enemy != kAiPlayer || c.m.time1 > c.ai.now)
+                return false;
+            for (int k = 0; k < 3; ++k)
+                c.m.vec1[k] = c.player.origin[k];
+            if (!sees(c, mouth, c.m.vec1))
+                return false;
+            const int yaw = yawTo(c, c.me.pos, c.m.vec1);
+            if (c.ai.now > c.m.time2)
+            {
+                play(c, yaw >= deg(10) ? kDattack2 : (yaw > -deg(10) ? kDattack1 : kDattack3), true);
+                set(c, kSpitDue, true);
+                c.m.time2 = c.ai.now + aiRandomMs(c.a, 10000, 15000);
+                c.m.time1 = c.ai.now + aiRandomMs(c.a, 3000, 5000);
+                return true;
+            }
+            if (!flatWithin(c.me.pos, c.player.origin, 1280))
+                return false;
+            const int seq = c.m.vec1[2] <= c.me.pos[2] ? kMelee3
+                            : yaw >= deg(10)          ? kMelee1
+                            : yaw > -deg(2)           ? kMelee3
+                                                      : kMelee2;
+            play(c, seq, true);
+            c.m.time1 = c.ai.now + aiRandomMs(c.a, 3000, 5000);
+            return true;
+        }
+
+        /// NextActivity: done with what it played, what next.
+        inline void nextActivity(AiCtx &c, const fx *mouth)
+        {
+            if (c.m.enemy == kAiPlayer && c.player.health <= 0)
+                c.m.enemy = kAiNone;
+            if (c.ai.now > c.m.lastEnemySightTime + 15000 && c.m.enemy == kAiPlayer &&
+                !flatWithin(c.me.pos, c.player.origin, 700))
+                c.m.enemy = kAiNone;
+            if (c.m.enemy == kAiNone && looksAtPlayer(c, mouth))
+                c.m.enemy = kAiPlayer;
+            if (has(c, kGetMad))
+            {
+                play(c, kMad, true);
+                set(c, kGetMad, false);
+                return;
+            }
+            if (has(c, kRightEyeHit) && has(c, kLeftEyeHit))
+            {
+                // Both eyes out: its middle open, in pain, until that is torn
+                // or the time is up; then it throws out a soldier (its
+                // event 2), and sees again.
+                if (c.ai.now <= c.m.time3 && !has(c, kOrificeHit))
+                {
+                    play(c, kBigPain2);
+                    return;
+                }
+                c.m.time3 = c.ai.now;
+                if (!has(c, kSpawningTrooper))
+                {
+                    play(c, kBigPain4, true);
+                    set(c, kSpawningTrooper, true);
+                    return;
+                }
+                set(c, kRightEyeHit | kLeftEyeHit | kOrificeHit | kSpawningTrooper, false);
+                c.me.skin = 0;
+            }
+            if (c.m.enemy == kAiPlayer)
+            {
+                if (clawAttack(c, mouth))
+                    return;
+                if (hitTimes(c) > 1 && c.ai.now > c.m.moveWaitFinished &&
+                    aiRandomLong(c.a, 0, kMostHits - hitTimes(c)) == 0 && seesPlayer(c, mouth))
+                {
+                    play(c, kMad, true);
+                    c.m.moveWaitFinished = c.ai.now + 15000;
+                    return;
+                }
+            }
+            // (Torn three times, it plays on what it played.)
+            const int times = hitTimes(c);
+            if (times < 3)
+                play(c, times == 0 ? kIdlePain : (times == 1 ? kIdlePain2 : kIdlePain3));
+            else
+                playClip(c, c.me.clip, false);
+            idleSound(c);
+        }
+
+        /// One cloud of its spit, from its mouth at its enemy's eye.
+        inline void spit(AiCtx &c, const fx *mouth)
+        {
+            int flying = 0;
+            for (const Projectile &shot : c.a.shots)
+                flying += shot.active && shot.kind == kShotGeneWormSpit ? 1 : 0;
+            if (flying >= kMostClouds)
+                return;
+            fx at[3];
+            playerEye(c, at);
+            fx d[3] = {at[0] - mouth[0], at[1] - mouth[1], at[2] - mouth[2]};
+            const fx length = fxLength(d);
+            if (length <= 0)
+                return;
+            fx velocity[3];
+            for (int k = 0; k < 3; ++k)
+                velocity[k] = static_cast<fx>((static_cast<std::int64_t>(d[k]) * kCloudSpeed << kFxShift) / length);
+            // (A hundredth of a unit up or down, at its speed: the game's.)
+            velocity[2] += aiRandomFloat(c.a, -fxFromInt(10), fxFromInt(10));
+            projectileAdd(c.a, kShotGeneWormSpit, mouth, velocity, kCloudMs);
+        }
+
+        /// Spawn and StartupThink: at its full health, unseen, held at the
+        /// start of its rising until the map uses it.
+        inline void start(AiCtx &c)
+        {
+            c.m.flag3 = true;
+            c.me.health = static_cast<std::int16_t>(skillOpfor(skillLevelOf(c.w)).genewormHealth);
+            c.m.maxHealth = c.me.health;
+            c.m.count1 = 0;
+            c.m.enemy = kAiNone;
+            c.m.deadflag = 0;
+            c.m.value2 = 0;
+            c.me.wantYaw = 0;
+            c.me.skin = 0;
+            c.me.mood = 0;
+            c.m.time1 = c.m.time2 = c.ai.now;
+            c.m.time3 = c.m.waitFinished = c.m.moveWaitFinished = 0;
+            play(c, kEntry, true);
+            c.me.frozen = true;
+            c.me.light = static_cast<std::uint8_t>(c.me.light | kActorLightUnseen);
+        }
+
+        /// CommandUse: toggled, it comes -- seen, rising from nothing.
+        inline void activate(AiCtx &c)
+        {
+            set(c, kActivated, true);
+            c.me.light = static_cast<std::uint8_t>(c.me.light & ~kActorLightUnseen);
+            c.me.cloak.value = 255;
+            play(c, kEntry, true);
+        }
+
+        /// DyingThink: its death played, fading; the map told; fifteen
+        /// seconds on, the player sent on; at its end, gone.
+        inline void dyingThink(AiCtx &c)
+        {
+            if (c.m.deadflag == 0)
+            {
+                c.m.deadflag = 1;
+                play(c, kDeath, true);
+                c.me.cloak.value = 0;
+                c.m.hungryTime = c.ai.now;
+                c.me.mood = 0;
+                set(c, kSpitting | kSpitDue, false);
+                logicFire(c.w, c.player, nameOf(c.w, "GeneWormDead"), -1, kUseToggle, 0);
+                return;
+            }
+            if (!has(c, kTeleported) && c.ai.now - c.m.hungryTime >= 15000)
+            {
+                // Through the map's teleport by that name, as if touched,
+                // and what it names fired.
+                set(c, kTeleported, true);
+                const std::uint16_t name = nameOf(c.w, "GeneWormTeleport");
+                for (int r = logicFirstNamed(c.w, name); name != 0 && r >= 0; r = logicNextNamed(c.w, r))
+                {
+                    const LogicRecord &record = c.w.records[r];
+                    if (record.kind != static_cast<std::uint8_t>(LogicKind::TriggerTeleport))
+                        continue;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        c.player.origin[k] = record.move[k];
+                        c.player.velocity[k] = 0;
+                    }
+                    c.player.onGround = false;
+                    c.player.groundMover = -1;
+                    c.w.faceSet = true;
+                    c.w.faceYaw = static_cast<std::uint16_t>(record.extra[0]);
+                }
+                logicFire(c.w, c.player, name, -1, kUseOn, 0);
+            }
+            if (c.me.cloak.value < 255)
+                ++c.me.cloak.value;
+            if (seqFinished(c))
+            {
+                c.m.deadflag = 2;
+                c.me.active = false;
+                for (Projectile &shot : c.a.shots)
+                {
+                    if (shot.kind == kShotGeneWormSpit)
+                        shot.active = false;
+                }
+            }
+        }
+
+        /// HitTouch: the player in one of its hit boxes, at most every half
+        /// second -- an arm 10, 15 or 20, the rest of it the whole of their
+        /// health; thrown up, their view rolled.
+        inline void touchTest(AiCtx &c)
+        {
+            if (c.ai.now < c.m.waitFinished || c.player.health <= 0)
+                return;
+            const int group = playerInHitbox(c, 8);
+            if (group < 0)
+                return;
+            const int damage = group == 1 ? 10 : (group == 2 ? 15 : (group == 3 ? 20 : c.player.health));
+            aiDamageTarget(c, kAiPlayer, damage, kDmgCrush | kDmgSlash);
+            c.ai.punch[2] = fxFromInt(15);
+            const fx up[3] = {0, 0, fxFromInt(200)};
+            detail::aiShove(c, kAiPlayer, up);
+            c.m.waitFinished = c.ai.now + 500;
+        }
+
+        inline void think(AiCtx &c)
+        {
+            if (!c.m.flag3)
+                start(c);
+            if (c.me.script >= 0)
+                return;
+            if (c.m.deadflag != 0)
+            {
+                dyingThink(c);
+                return;
+            }
+            // Toggled by name, it comes (only the first time).
+            if (c.me.switched != 0)
+            {
+                const int use = c.me.switched - 1;
+                c.me.switched = 0;
+                if (use == kUseToggle && !has(c, kActivated))
+                    activate(c);
+            }
+            if (!has(c, kActivated))
+                return;
+            // Fading in, 3 of 255 a think.
+            if (c.me.cloak.value != 0)
+                c.me.cloak.value = static_cast<std::uint8_t>(c.me.cloak.value > 7 ? c.me.cloak.value - 3 : 0);
+            if (wasHit(c) == 2)
+            {
+                dyingThink(c);
+                return;
+            }
+            fx mouth[3], orifice[3];
+            mouthAndOrifice(c, mouth, orifice);
+            if (wasHit(c) == 1)
+            {
+                // Its pain: an eye, or its middle opened -- or torn.
+                set(c, kSpitting | kSpitDue, false);
+                if (!has(c, kRightEyeHit))
+                    play(c, kEyePain1, true);
+                else if (!has(c, kLeftEyeHit))
+                    play(c, kEyePain2, true);
+                else if (has(c, kOrificeHit))
+                    play(c, kBigPain3, true);
+                else
+                {
+                    play(c, kBigPain1, true);
+                    c.me.mood = kGlowOn;
+                }
+                setWasHit(c, 0);
+            }
+            else if (seqFinished(c))
+            {
+                set(c, kEntered, true);
+                nextActivity(c, mouth);
+            }
+            // Its spit, from its clip's frame on, for two seconds.
+            if (has(c, kSpitDue) && (playing(c, kDattack1) || playing(c, kDattack2) || playing(c, kDattack3)) &&
+                c.me.frame >= kSpitFrame << 8)
+            {
+                set(c, kSpitDue, false);
+                set(c, kSpitting, true);
+                c.m.moveBlockedMs = c.ai.now;
+            }
+            // (Its middle's glow kept where its middle is.)
+            for (int k = 0; c.me.mood == kGlowOn && k < 3; ++k)
+                c.me.foeAt[k] = orifice[k];
+            if (c.m.enemy == kAiPlayer)
+            {
+                if (seesPlayer(c, mouth))
+                {
+                    c.m.lastEnemySightTime = c.ai.now;
+                    for (int k = 0; k < 3; ++k)
+                        c.m.vec1[k] = c.player.origin[k];
+                    c.m.vec1[2] += fxFromInt(24);
+                }
+                trackHead(c, mouth);
+            }
+            else
+            {
+                c.m.value2 = 0;
+            }
+            if (has(c, kSpitting))
+            {
+                if (c.ai.now - c.m.moveBlockedMs <= kSpitMs)
+                {
+                    if (c.m.enemy == kAiPlayer)
+                        spit(c, mouth);
+                }
+                else
+                {
+                    set(c, kSpitting, false);
+                }
+            }
+            touchTest(c);
+        }
+
+        /// Each frame: its head turned towards where it would be, and its
+        /// clouds moved -- growing, fading, gone at what they meet: the
+        /// player hurt by them, or the world.
+        inline void frame(AiCtx &c, int ms)
+        {
+            if (!c.me.active || !c.m.flag3)
+                return;
+            const int turn = deg(60) * ms / 1000;
+            const int want = static_cast<int>(c.m.value2);
+            c.me.wantYaw = want > c.me.wantYaw ? (want - c.me.wantYaw > turn ? c.me.wantYaw + turn : want)
+                                               : (c.me.wantYaw - want > turn ? c.me.wantYaw - turn : want);
+            const int damage = skillOpfor(skillLevelOf(c.w)).genewormDmgSpit;
+            const fx tall = c.player.ducked ? kCrouchedFeet : kStandingFeet;
+            const fx lo[3] = {c.player.origin[0] - fxFromInt(16), c.player.origin[1] - fxFromInt(16),
+                              c.player.origin[2] - tall};
+            const fx hi[3] = {c.player.origin[0] + fxFromInt(16), c.player.origin[1] + fxFromInt(16),
+                              c.player.origin[2] + tall};
+            for (Projectile &shot : c.a.shots)
+            {
+                if (!shot.active || shot.kind != kShotGeneWormSpit)
+                    continue;
+                shot.leftMs -= ms;
+                if (shot.leftMs <= 0)
+                {
+                    shot.active = false;
+                    continue;
+                }
+                fx to[3];
+                for (int k = 0; k < 3; ++k)
+                    to[k] = shot.pos[k] + fxTimesMs(shot.velocity[k], ms);
+                std::int64_t enter;
+                if (c.player.health > 0 && lineEntersBox(shot.pos, to, lo, hi, enter))
+                {
+                    aiDamageTarget(c, kAiPlayer, damage, kDmgAcid);
+                    shot.active = false;
+                    continue;
+                }
+                if (!lineClear(*c.w.world, shot.pos, to))
+                {
+                    shot.active = false;
+                    continue;
+                }
+                for (int k = 0; k < 3; ++k)
+                    shot.pos[k] = to[k];
+            }
+        }
+
+        inline void animEvent(AiCtx &c, int event)
+        {
+            switch (event)
+            {
+            case kEventSlashLeftOn:    fireHurt(c, "GeneWormLeftSlash", true); break;
+            case kEventSlashLeftOff:   fireHurt(c, "GeneWormLeftSlash", false); break;
+            case kEventSlashRightOn:   fireHurt(c, "GeneWormRightSlash", true); break;
+            case kEventSlashRightOff:  fireHurt(c, "GeneWormRightSlash", false); break;
+            case kEventSlashCenterOn:  fireHurt(c, "GeneWormCenterSlash", true); break;
+            case kEventSlashCenterOff: fireHurt(c, "GeneWormCenterSlash", false); break;
+            case kEventHitWall:
+            {
+                logicFire(c.w, c.player, nameOf(c.w, "GeneWormWallHit"), -1, kUseToggle, 0);
+                const fx d[3] = {c.player.origin[0] - c.me.pos[0], c.player.origin[1] - c.me.pos[1],
+                                 c.player.origin[2] - c.me.pos[2]};
+                if (fxLengthBelow(d, fxFromInt(2048)))
+                    shakeStart(c.w, fxFromInt(24), 5000);
+                break;
+            }
+            default:
+                // (2: its middle throws out a soldier -- its glow goes with
+                // it.)
+                if (event == 2)
+                    c.me.mood = 0;
+                break;
+            }
+        }
+
+        /// TraceAttack: a blast takes from its health but never all of it
+        /// (TakeDamage); what is aimed hurts only where it is weak. Its
+        /// eyes are each put out by their own laser of the map's (once it
+        /// has risen, and not while it is in pain from both, or about to go
+        /// mad); its middle, while open, by anything -- torn when its health
+        /// is gone, which it then has whole again.
+        inline bool traceAttack(AiCtx &c, AiDamage &d)
+        {
+            if (c.m.deadflag != 0 || !has(c, kActivated))
+                return false;
+            if (d.type & kDmgBlast)
+            {
+                c.me.health = static_cast<std::int16_t>(d.amount >= c.me.health ? 1 : c.me.health - d.amount);
+                return false;
+            }
+            const int group = d.group;
+            const bool laser = d.laser != 0;
+            if (group == 6)
+            {
+                if (c.m.time3 > c.ai.now && !has(c, kOrificeHit))
+                {
+                    c.me.health = static_cast<std::int16_t>(c.me.health - d.amount);
+                    if (c.me.health <= 0)
+                    {
+                        set(c, kOrificeHit, true);
+                        effectAdd(c.a, kEffectBlood, c.me.foeAt, nullptr, 1, 250);
+                        setHitTimes(c, hitTimes(c) + 1);
+                        setWasHit(c, hitTimes(c) >= kMostHits ? 2 : 1);
+                        c.me.health = static_cast<std::int16_t>(c.m.maxHealth);
+                    }
+                }
+                return false;
+            }
+            // (Anything else that is aimed does nothing: it glances off.)
+            const bool eye = group == 4 || group == 5;
+            if (!eye || !laser || !has(c, kEntered) || (has(c, kLeftEyeHit) && has(c, kRightEyeHit)) || has(c, kGetMad))
+                return false;
+            // Its left eye (group 4) by the left laser, its right (5) by the
+            // right: put out, it goes mad -- or, the other out already, its
+            // middle opens for twenty seconds.
+            const bool left = group == 4;
+            const int bit = left ? kLeftEyeHit : kRightEyeHit, other = left ? kRightEyeHit : kLeftEyeHit;
+            if (has(c, bit) || d.laser != nameOf(c.w, left ? "left_eye_laser" : "right_eye_laser"))
+                return false;
+            set(c, bit, true);
+            if (has(c, other))
+            {
+                c.me.skin = 3;
+                c.m.time3 = c.ai.now + 20000;
+            }
+            else
+            {
+                c.me.skin = left ? 1 : 2;
+                set(c, kGetMad, true);
+            }
+            setWasHit(c, 1);
+            return false;
+        }
+
+        /// (Never killed by a blow.)
+        inline bool killed(AiCtx &) { return true; }
+
+        inline const AiKind &kind()
+        {
+            static const AiKind k = []
+            {
+                AiKind k;
+                k.kind = static_cast<std::uint8_t>(ActorKind::GeneWorm);
+                k.health = skillOpfor(kSkillMedium).genewormHealth;
+                k.eye = fxFromInt(300);
+                k.fov = fxDot(0.5);
+                k.think = think;
+                k.frame = frame;
+                k.animEvent = animEvent;
+                k.traceAttack = traceAttack;
+                k.killed = killed;
+                return k;
+            }();
+            return k;
+        }
+    } // namespace geneworm
+
     /// The family's tables and hooks set (or, gone, cleared).
     inline void familyRegister(bool on)
     {
         aiFamilyKind[static_cast<int>(ActorKind::PitWorm)] = on ? &pitworm::kind : nullptr;
+        aiFamilyKind[static_cast<int>(ActorKind::GeneWorm)] = on ? &geneworm::kind : nullptr;
         familyHooks.lockUse = on ? &pitworm::lockUse : nullptr;
     }
 } // namespace hldata::opforboss
