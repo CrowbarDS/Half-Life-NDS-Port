@@ -4718,8 +4718,9 @@ namespace hldata
             }
             state.phase = kScriptHolding;
             actor.scriptPhase = kActorHeld;
-            // (An aiscripted_sequence has no idle clip of its own.)
-            if (!scriptIsAi(record) && actorPlay(*w.actors, actor, record.extra[1], false))
+            // (An aiscripted_sequence's idle too, as the game plays it while
+            // its monster waits: of1a1's zombie breathing on the table.)
+            if (actorPlay(*w.actors, actor, record.extra[1], false))
             {
                 // Waiting on the first frame of what it will do, if that is
                 // what its idle is.
@@ -4793,7 +4794,22 @@ namespace hldata
                 else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) ||
                          actor.kind == static_cast<std::uint8_t>(ActorKind::Furniture) ||
                          actor.kind == static_cast<std::uint8_t>(ActorKind::Cycler))
-                    pointToFloor(*w.world, actor.pos, fxFromInt(36));
+                {
+#if HLDS_WITH(OPFOR)
+                    // An aiscripted_sequence lets a monster_generic fall
+                    // (FL_ONGROUND cleared), onto whatever is under it, a
+                    // brush too: of1a1's zombie onto the scanner's table,
+                    // which it rides.
+                    if (scriptIsAi(record) && actor.kind == static_cast<std::uint8_t>(ActorKind::Generic))
+                    {
+                        actor.airborne = true;
+                        actor.velocity[0] = actor.velocity[1] = actor.velocity[2] = 0;
+                        actor.groundMover = -1;
+                    }
+                    else
+#endif
+                        pointToFloor(*w.world, actor.pos, fxFromInt(36));
+                }
                 else if (actor.kind != static_cast<std::uint8_t>(ActorKind::Pose) &&
                          actor.kind != static_cast<std::uint8_t>(ActorKind::Sitter))
                 {
