@@ -101,6 +101,36 @@ namespace hldata
     inline constexpr int kHud640TrainX = kHud640Width / 3 + kHud640TrainSide / 4;
     inline constexpr int kHud640TrainY = kHud640Height - kHud640TrainSide - kHud640FontHeight;
 
+#if HLDS_WITH(OPFOR)
+    // Capture the Flag. Each team's flag (38 by 42) 5 in from the left:
+    // Black Mesa's its height and 5 above a line 64 up from the bottom,
+    // Opposing Force's as far again above that; or, on a map with no flags,
+    // the team's badge (48 square) the same way. Its captures, two digits,
+    // 10 to the right of the picture's width and 5 less than half its height
+    // down. The power-up carried (64 square) 5 in, its height and 5 above
+    // the middle. Our pictures are smaller than these (HlUi.hpp,
+    // kHudCtfFile): each goes in the middle of its place.
+    inline constexpr int kHud640CtfFlagWidth = 38, kHud640CtfFlagHeight = 42, kHud640CtfBadgeSide = 48;
+    inline constexpr int kHud640PowerupSide = 64;
+    inline constexpr int kHud640CtfX = 5, kHud640CtfGap = 5, kHud640CtfLine = kHud640Height - 64;
+    /// The place of team `team`'s picture (1 Black Mesa, 2 Opposing Force),
+    /// its badge's if `badge`: its top left.
+    constexpr Hud640Place hud640CtfAt(int team, bool badge)
+    {
+        const int high = badge ? kHud640CtfBadgeSide : kHud640CtfFlagHeight;
+        return {kHud640CtfX, kHud640CtfLine - (high + kHud640CtfGap) * team};
+    }
+    /// ... and of the tens of its captures.
+    constexpr Hud640Place hud640CtfScoreAt(int team, bool badge)
+    {
+        const int wide = badge ? kHud640CtfBadgeSide : kHud640CtfFlagWidth,
+                  high = badge ? kHud640CtfBadgeSide : kHud640CtfFlagHeight;
+        return {wide + 10, hud640CtfAt(team, badge).y + high / 2 - 5};
+    }
+    inline constexpr Hud640Place kHud640PowerupAt = {kHud640CtfX,
+                                                     kHud640Height / 2 - kHud640PowerupSide - kHud640CtfGap};
+#endif
+
     /// The digits of `value` (0..999) in a field of three from `x640`: how
     /// many of the three are drawn (the last always, the others when they
     /// are not leading zeros); digit `k` (0 the hundreds) is at

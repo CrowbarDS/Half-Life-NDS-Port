@@ -274,7 +274,8 @@ namespace hlrt
 
         /// The sprites: after TopText's sixteen.
         constexpr int kFirstSprite = 16;
-        constexpr int kSprites = 32;
+        constexpr int kSprites = 34;
+        static_assert(GlowLayer::kFirstSprite == kFirstSprite + kSprites);
         std::uint16_t shadow[kSprites][3];
         std::uint16_t flashColour = 0, painColour[4][7] = {}, hurtColour[7] = {};
         /// What each of the wash's fifteen colours is this frame (fillWash).
@@ -356,8 +357,9 @@ namespace hlrt
         int shownTrain = -1;
 #if HLDS_WITH(OPFOR)
         /// A picture of Capture the Flag's (kHudCtfFile) onto the sheet at
-        /// (x, y), as blit() puts the display's.
-        void blitCtf(int x, int y, UiRect from)
+        /// (x, y), as blit() puts the display's (+ `base`: 7 for a ramp in
+        /// colours 8..14).
+        void blitCtf(int x, int y, UiRect from, int base = 0)
         {
             touchRows(y, from.h);
             for (int dy = 0; dy < from.h; ++dy)
@@ -366,7 +368,7 @@ namespace hlrt
                 {
                     const int level = ctfPictures[(from.y + dy) * kHudCtfWidth + from.x + dx] >> 5;
                     if (level != 0)
-                        sheet.pixel(x + dx, y + dy, level);
+                        sheet.pixel(x + dx, y + dy, level + base);
                 }
             }
         }
@@ -380,7 +382,7 @@ namespace hlrt
                    : flag.state == kNetFlagDropped ? kHudCtfFlagDropped
                                                    : kHudCtfFlagHome;
         }
-        /// ... what its part of the bottom row shows, as one number: -1 none.
+        /// ... what the two teams' pieces show, as one number: -1 none.
         int ctfShown()
         {
             if (!netGame.playing() || !netGame.match().rules.ctf())
@@ -388,38 +390,60 @@ namespace hlrt
             const NetMatch &match = netGame.match();
             int key = 0;
             for (int t = 1; t <= 2; ++t)
-                key = key << 10 | ctfFlagPicture(match, t) << 8 | (match.captures[t] & 0xFF);
+                key = key << 11 | (match.flags[t].actor < 0 ? 1 << 10 : 0) | ctfFlagPicture(match, t) << 8 |
+                      (match.captures[t] & 0xFF);
             return key;
         }
-        /// ... that part: each team's badge, its flag as it is, its captures,
-        /// between the armour and the ammunition. `row`: the numbers' row
-        /// of the sheet.
-        void ctfRow(int row)
+        /// Team `t`'s piece, at the lower left (kHud640CtfLine): its flag as
+        /// it is, or its badge on a map with no flags, and its captures, in
+        /// one 32 by 16 sprite. Where the sprite goes, and where in it the
+        /// tens of the captures go.
+        struct CtfPiece
         {
-            const NetMatch &match = netGame.match();
-            int x = hudDs(kHud640ArmorX) + 3 * kHud640DigitWidth + 1;
-            for (int t = 1; t <= 2; ++t)
-            {
-                const UiRect badge = hudCtfBadge(t), flag = hudCtfFlag(ctfFlagPicture(match, t));
-                blitCtf(x, row + kHud640DigitHeight - badge.h, badge);
-                x += badge.w + 1;
-                blitCtf(x, row + kHud640DigitHeight - flag.h, flag);
-                x += flag.w + 2;
-                int ones = match.captures[t] < 0 ? 0 : (match.captures[t] > 99 ? 99 : match.captures[t]), tens = 0;
-                while (ones >= 10)
-                {
-                    ones -= 10;
-                    ++tens;
-                }
-                if (tens > 0)
-                {
-                    blit(x, row, hud640Digit(tens));
-                    x += kHud640DigitWidth;
-                }
-                blit(x, row, hud640Digit(ones));
-                x += kHud640DigitWidth + 3;
-            }
+            UiRect picture;
+            int x, y, digitX, digitY;
+        };
+        CtfPiece ctfPiece(const NetMatch &match, int t)
+        {
+            const bool badge = match.flags[t].actor < 0;
+            const UiRect picture = badge ? hudCtfBadge(t) : hudCtfFlag(ctfFlagPicture(match, t));
+            const Hud640Place at = hud640CtfAt(t, badge), score = hud640CtfScoreAt(t, badge);
+            const int wide = hudDs(badge ? kHud640CtfBadgeSide : kHud640CtfFlagWidth),
+                      high = hudDs(badge ? kHud640CtfBadgeSide : kHud640CtfFlagHeight);
+            const int x = hudDs(at.x) + (wide - picture.w) / 2, y = hudDs(at.y) + (high - picture.h) / 2;
+            // (After a badge the captures would end 2 past the sprite: they
+            // are moved in.)
+            const int digitX = hudDs(score.x) - x, digitY = hudDs(score.y) - y;
+            return {picture, x, y, digitX < 32 - 2 * kHud640DigitWidth ? digitX : 32 - 2 * kHud640DigitWidth,
+                    digitY < 16 - kHud640DigitHeight ? digitY : 16 - kHud640DigitHeight};
         }
+        /// ... drawn in the sheet's 32 by 16 at (x, y), in colours 8..14:
+        /// the captures in two places, the tens left empty below ten.
+        void ctfDraw(const CtfPiece &piece, int captures, int x, int y)
+        {
+            fillSheet(x, y, 32, 16, 0);
+            blitCtf(x, y, piece.picture, 7);
+            int ones = captures < 0 ? 0 : (captures > 99 ? 99 : captures), tens = 0;
+            while (ones >= 10)
+            {
+                ones -= 10;
+                ++tens;
+            }
+            if (tens > 0)
+                blit(x + piece.digitX, y + piece.digitY, hud640Digit(tens), 7);
+            blit(x + piece.digitX + kHud640DigitWidth, y + piece.digitY, hud640Digit(ones), 7);
+        }
+        /// Each team's colour (kBankCtf's ramp), and each power-up's
+        /// (kPowerup* order).
+        constexpr std::uint16_t kCtfTeamColour[3] = {0, RGB15(31, 20, 0), RGB15(0, 20, 0)};
+        constexpr std::uint16_t kPowerupColour[6] = {0,
+                                                     RGB15(0, 31, 0),   // regeneration
+                                                     RGB15(16, 20, 31), // the portable suit
+                                                     RGB15(31, 20, 0),  // the long jump
+                                                     RGB15(31, 31, 0),  // the backpack
+                                                     RGB15(31, 0, 0)};  // the accelerator
+        static_assert(kPowerupRegeneration == 1 && kPowerupPortableHev == 2 && kPowerupLongJump == 3 &&
+                      kPowerupBackpack == 4 && kPowerupAccelerator == 5);
 #endif
 
         /// `value` in the display's digits, its last digit ending at `right`.
@@ -1198,18 +1222,22 @@ namespace hlrt
     ///   rows 64..127, x 64..127:   the marks from the right, the left
     ///   rows 64..95, x 128..255:   the other four kinds of hurt's pictures
     ///   rows 96..111, x 128..143:  the crosshair; x 160..191: the lamp
+    ///   rows 96..111, x 144..159:  (Capture the Flag) the power-up carried
+    ///   rows 112..127, x 128..191: (Capture the Flag) each team's piece
     ///   rows 96..127, x 192..223:  how a driven train is going
-    ///   rows 112..127, x 128..143: (Capture the Flag) the power-up carried
     /// The sprites: 0..3 the bottom row, 4 the lamp, 5 the crosshair, 6..13
     /// the kinds of hurt, 14..17 the marks, 18..29 the red of being hurt, 30
-    /// the train, 31 the power-up.
+    /// the train, 31 the power-up, 32 and 33 the teams' pieces.
     void HudDraw::compose640()
     {
         static int shownHealth = -1, shownArmor = -1, shownWeapon = -1, shownClip = -1, shownSpare = -1,
                    shownExtra = -2, shownLamp = -1;
 #if HLDS_WITH(OPFOR)
         static int shownCtf = -2;
-        constexpr int kPowerupCell[2] = {128, 112};
+        constexpr int kPowerupCell[2] = {144, 96}, kCtfCell[3] = {0, 128, 160}, kCtfCellY = 112;
+        // (Black Mesa's piece in white's bank, Opposing Force's in the dim
+        // one's, the power-up in red's: colours 8..14 of each.)
+        constexpr int kBankCtf[3] = {0, kBankWhite, kBankDim}, kBankPowerup = kBankRed;
 #endif
         constexpr int kMarkCell[4][2] = {{0, 32}, {64, 64}, {64, 32}, {96, 64}};
         constexpr int kLampCell[2] = {160, 96}, kCrosshairCell[2] = {128, 96}, kTrainCell[2] = {192, 96};
@@ -1256,6 +1284,8 @@ namespace hlrt
 #if HLDS_WITH(OPFOR)
             shownCtf = -2;
             shownPowerup = -1;
+            for (int t = 1; t <= 2; ++t)
+                ramp(kBankCtf[t], 8, kCtfTeamColour[t]);
 #endif
             if (hldata::activeGame != hldata::kGameHalfLife)
                 otherHudRamps(true);
@@ -1306,14 +1336,8 @@ namespace hlrt
         // The bottom row, drawn again when what it says has changed. (Screen
         // y 160 is the sheet's row 0.)
         const int healthShown = health_ <= 25 ? -1000 - health_ : health_;
-#if HLDS_WITH(OPFOR)
-        const int ctfNow = ctf_ ? ctfShown() : -1;
-        const bool ctfChanged = ctfNow != shownCtf;
-#else
-        constexpr bool ctfChanged = false;
-#endif
         if (healthShown != shownHealth || armor_ != shownArmor || weapon_ != shownWeapon || clip_ != shownClip ||
-            spare_ != shownSpare || extra_ != shownExtra || ctfChanged)
+            spare_ != shownSpare || extra_ != shownExtra)
         {
             shownHealth = healthShown;
             shownArmor = armor_;
@@ -1321,9 +1345,6 @@ namespace hlrt
             shownClip = clip_;
             shownSpare = spare_;
             shownExtra = extra_;
-#if HLDS_WITH(OPFOR)
-            shownCtf = ctfNow;
-#endif
             fillSheet(0, 0, 256, 32, 0);
             constexpr int kTop = 160;
             const int row = hudDs(kHud640NumberY) - kTop;
@@ -1361,15 +1382,26 @@ namespace hlrt
                          hud640Ammo(kHudAmmo640ArGrenade));
                 }
             }
-#if HLDS_WITH(OPFOR)
-            if (ctfNow >= 0)
-                ctfRow(row);
-#endif
         }
         for (int k = 0; k < 4; ++k)
             sprite(k, k * 64, 160, 1, 3, k * 64, 0, kBankHud);
 #if HLDS_WITH(OPFOR)
-        // The power-up carried, over the health.
+        // Capture the Flag: each team's piece at the lower left, in its
+        // colour (ctfPiece); the power-up carried at the left, half way up,
+        // in its own, in the middle of the game's place for it.
+        const int ctfNow = ctf_ ? ctfShown() : -1;
+        if (ctfNow >= 0)
+        {
+            const NetMatch &match = netGame.match();
+            for (int t = 1; t <= 2; ++t)
+            {
+                const CtfPiece piece = ctfPiece(match, t);
+                if (ctfNow != shownCtf)
+                    ctfDraw(piece, match.captures[t], kCtfCell[t], kCtfCellY);
+                sprite(31 + t, piece.x, piece.y, 1, 2, kCtfCell[t], kCtfCellY, kBankCtf[t]); // 32 by 16
+            }
+            shownCtf = ctfNow;
+        }
         const int carried = ctf_ ? powerupCarried(player.state) : 0;
         if (carried != 0)
         {
@@ -1377,9 +1409,12 @@ namespace hlrt
             {
                 shownPowerup = carried;
                 fillSheet(kPowerupCell[0], kPowerupCell[1], 16, 16, 0);
-                blitCtf(kPowerupCell[0], kPowerupCell[1], hudCtfPowerup(carried));
+                blitCtf(kPowerupCell[0], kPowerupCell[1], hudCtfPowerup(carried), 7);
+                ramp(kBankPowerup, 8, kPowerupColour[carried]);
             }
-            sprite(31, hudDs(kHud640CrossX), 161, 0, 1, kPowerupCell[0], kPowerupCell[1], kBankHud); // 16 by 16
+            constexpr int kSide = hudCtfPowerup(1).w, kRoom = hudDs(kHud640PowerupSide);
+            sprite(31, hudDs(kHud640PowerupAt.x) + (kRoom - kSide) / 2, hudDs(kHud640PowerupAt.y) + (kRoom - kSide) / 2,
+                   0, 1, kPowerupCell[0], kPowerupCell[1], kBankPowerup); // 16 by 16
         }
 #endif
 

@@ -55,6 +55,21 @@ namespace
         check(hudDs(hud640HurtAt(0).x) == 3 && hudDs(hud640HurtAt(0).y) == 141 && hudDs(hud640HurtAt(1).y) == 115 &&
                   hudDs(hud640HurtAt(2).y) == 90,
               "the pictures of kinds of hurt at the left, stacked up from 141");
+        // Capture the Flag: Black Mesa's flag at (5, 416 - 47), Opposing
+        // Force's 47 above it; the captures' tens at 48, 16 down; a badge
+        // 53 a step; the power-up at (5, 240 - 69).
+        check(hudDs(hud640CtfAt(1, false).x) == 2 && hudDs(hud640CtfAt(1, false).y) == 148 &&
+                  hudDs(hud640CtfAt(2, false).y) == 129 && hudDs(hud640CtfScoreAt(1, false).x) == 19 &&
+                  hudDs(hud640CtfScoreAt(1, false).y) == 154 && hudDs(hud640CtfScoreAt(2, false).y) == 135,
+              "the teams' flags at the lower left, Opposing Force's above, their captures beside them");
+        check(hudDs(hud640CtfAt(1, true).y) == 145 && hudDs(hud640CtfAt(2, true).y) == 124 &&
+                  hudDs(hud640CtfScoreAt(1, true).x) == 23,
+              "... a badge where a map has no flags");
+        check(hudDs(kHud640PowerupAt.x) == 2 && hudDs(kHud640PowerupAt.y) == 68,
+              "the power-up at the left, above the middle");
+        check(hudDs(kHud640CtfFlagWidth) >= hudCtfFlag(0).w && hudDs(kHud640CtfFlagHeight) >= hudCtfFlag(0).h &&
+                  hudDs(kHud640CtfBadgeSide) >= hudCtfBadge(1).w && hudDs(kHud640PowerupSide) >= hudCtfPowerup(1).w,
+              "... each of our pictures fits the game's place for it");
         check(hudDs(kHud640CrosshairX) == 123 && hudDs(kHud640CrosshairY) == 91 &&
                   hudDs(kHud640CrosshairX) + kHud640Crosshair.w / 2 == 128,
               "the crosshair in the middle");

@@ -60,7 +60,7 @@ namespace hlrt
         void onVblank();
 
         static constexpr int kSprites = 8;
-        static constexpr int kFirstSprite = 48; ///< after the display's (HudDraw: 16 + 32)
+        static constexpr int kFirstSprite = 50; ///< after the display's (HudDraw: 16 + 34)
         static constexpr int kFirstMatrix = kFirstSprite / 4;
         static constexpr int kBanks = 5;
         static constexpr int kFirstBank = 11; ///< after the display's (HudDraw: 1..10)
