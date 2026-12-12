@@ -352,7 +352,7 @@ arm9 = Arm9Binary(
         ['-Wl,--undefined=' + f for f in ('Wifi_SetLwipOps', 'dswifi_set_errno', 'Wifi_Random', 'atoi', 'socket_fn_fcntl',
                                           'socket_fn_ioctl', 'cosema_wait_timeout', 'systemCounterGetTicks',
                                           'systemCounterTaskNewSendSignal', 'systemCounterTaskRemove',
-                                          'systemCounterTaskIsActive') if NET] +
+                                          'systemCounterTaskIsActive', 'cothread_create') if NET] +
         # (A release's mark, for tools/arm9-report.sh: source/Guard.arm.cpp.)
         ['-Wl,--undefined=hlReleaseBuild'] +
         # printf and scanf without floats or 64-bit numbers (picolibc's
