@@ -47,7 +47,7 @@ TeamUnknown = ...
 TeamFull = %d (%d is full)
 
 # What each does.
-HelpMode = Deathmatch: every one for themselves. Teamplay: two teams, the frags of each added up. Co-op: coming later.
+HelpMode = Deathmatch: every one for themselves. Teamplay: two teams, the frags of each added up.
 HelpMap = Where the match is played. The top screen shows it.
 HelpFrags = The match ends when a player (in teamplay, a team) has this many frags.
 HelpMinutes = The match ends after this long.
