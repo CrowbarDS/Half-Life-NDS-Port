@@ -9,7 +9,7 @@ SendTitle = HALF-LIFE: OPPOSING FORCE
 # ... and of its demo (SEND DEMO: Boot Camp), %s its name.
 SendDemoTitle = OPPOSING FORCE: %s
 NoBootCampMaps = Boot Camp's maps are not on the card
-SendHowTo = On the other DSi and 3DS consoles, open DS Download Play and choose HALF-LIFE: OPPOSING FORCE. (A console needs a Download Play that does not check signatures.)
+SendHowTo = On the other DSi and 3DS consoles, open DS Download Play from the latest TWiLight Menu++ and choose HALF-LIFE: OPPOSING FORCE.
 
 # The mode, on a map made for it.
 Mode = capture the flag

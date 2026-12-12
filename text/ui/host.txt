@@ -68,7 +68,7 @@ SendMore = ; more can still come
 SendSending = Sending the game: %d%%. %s
 SendStarting = Starting the game on them. They join this one by themselves.
 SendFailed = It could not be sent. CANCEL, and try again.
-SendHowTo = On the other consoles, open DS Download Play and choose HALF-LIFE DS. (A console needs FlashMe, or a Download Play that does not check signatures.)
+SendHowTo = On the other consoles, open DS Download Play from the latest TWiLight Menu++ and choose HALF-LIFE DS.
 
 # The pages' titles.
 TitleSendDemo = SEND DEMO
