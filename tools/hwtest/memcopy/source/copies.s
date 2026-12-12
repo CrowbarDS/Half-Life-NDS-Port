@@ -99,6 +99,55 @@ copy4:
     strbmi  r3, [r0]
     pop     {r0, r4, pc}
 
+@ Eight words a burst in FIQ mode (Kuratius's idea): FIQ mode has r8-r14
+@ of its own, so seven of the eight registers a burst needs cost no push,
+@ and r3 is the eighth. Nothing is pushed at all: the answer waits in the
+@ caller's r12 (FIQ mode's is another), the caller's mode in FIQ mode's
+@ SPSR. Interrupts are off in FIQ mode, so it goes back to the caller's
+@ mode for a moment every 256 bytes of the source (8 bursts): an interrupt
+@ waiting comes in there. Its handler may copy this way too and so change
+@ FIQ mode's SPSR: the caller's mode is written there again each time.
+@ Nothing on a DS or a DSi raises an FIQ; F is set while in it anyway.
+    .global copyFiq
+    .type   copyFiq, %function
+copyFiq:
+    orr     r3, r0, r1
+    tst     r3, #3
+    bne     __real_memcpy
+    mov     r12, r0
+    mrs     r3, cpsr
+1:  msr     cpsr_c, #0xD1           @ FIQ mode, IRQ and FIQ off
+    msr     spsr_c, r3
+    subs    r2, r2, #32
+    blt     3f
+2:  ldm     r1!, {r3, r8-r14}
+    stm     r0!, {r3, r8-r14}
+    subs    r2, r2, #32
+    blt     3f
+    tst     r1, #0xE0               @ (on a 256-byte step of the source: a chunk done)
+    bne     2b
+    add     r2, r2, #32
+    mrs     r3, spsr
+    msr     cpsr_c, r3              @ the caller's mode: an interrupt waiting comes in
+    b       1b
+3:  lsls    r3, r2, #28             @ (the low bits are the length's still)
+    ldmcs   r1!, {r3, r8-r10}
+    stmcs   r0!, {r3, r8-r10}
+    ldmmi   r1!, {r3, r8}
+    stmmi   r0!, {r3, r8}
+    lsls    r3, r2, #30
+    ldrcs   r3, [r1], #4
+    strcs   r3, [r0], #4
+    lsls    r3, r2, #31
+    ldrhcs  r3, [r1], #2
+    strhcs  r3, [r0], #2
+    ldrbmi  r3, [r1]
+    strbmi  r3, [r0]
+    mrs     r3, spsr
+    msr     cpsr_c, r3
+    mov     r0, r12
+    bx      lr
+
     .pool
 
 @ The fills, each memset's contract: destination in r0, the byte in r1's

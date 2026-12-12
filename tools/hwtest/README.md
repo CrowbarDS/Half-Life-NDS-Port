@@ -988,6 +988,43 @@ a tail of no loop take about half the time up to 90 bytes (the stub, the
 alignment checks and the word loop it skips), a quarter less at 256, the
 same at 4096. So the game's memcpy is `8reg` (source/HwCopy.s).
 
+Then Kuratius's FIQ mode (2026-12-12): FIQ mode has r8-r14 of its own, so
+a burst of eight words (r3 and those seven) needs nothing pushed. `fiq`
+(in place of `4reg` on the copy pages) keeps the answer in the caller's
+r12 and the caller's mode in FIQ mode's SPSR, and goes back to the
+caller's mode every 256 bytes of the source so that an interrupt waiting
+comes in (FIQ mode has interrupts off). A handler may copy that way too,
+so the caller's mode is written to the SPSR again each time. A timer's
+interrupt every ~18 us (the run below; ~90 us now, which melonDS keeps up
+with), its handler copying 40 bytes the same way, runs over 64 copies of
+about 4 KB: both checked.
+
+On a DS and a DSi, 2026-12-12: bad 0 on both, and under the interrupt 0
+bad (DS 1215 taken, 184 in a copy; DSi 672 and 154). Ticks per call:
+
+| Into main RAM | | DS lib | 8reg | fiq | game | DSi lib | 8reg | fiq | game |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 16 | 30.2 | 25.5 | 25.5 | 23.4 | 21.5 | 17.3 | 15.7 | 13.5 |
+| | 90 | 86.3 | 54.0 | 60.0 | 55.6 | 49.5 | 36.5 | 40.7 | 29.9 |
+| | 256 | 149.0 | 143.0 | 157.1 | 144.1 | 101.0 | 99.9 | 105.9 | 86.1 |
+| | 4096 | 5416 | 5395 | 5417 | 5444 | 5248 | 5262 | 5289 | 5322 |
+| cold code | 16 | 180.6 | 97.5 | 122.0 | 99.0 | 175.0 | 94.7 | 119.1 | 94.3 |
+| | 90 | 220.8 | 129.5 | 168.1 | 132.7 | 195.8 | 120.2 | 160.9 | 127.0 |
+| | 256 | 285.5 | 223.2 | 268.3 | 219.1 | 228.9 | 185.6 | 252.2 | 183.0 |
+| cold all | 16 | 205.0 | 131.0 | 153.0 | 131.0 | 196.0 | 127.2 | 151.0 | 128.0 |
+| | 256 | 514.1 | 467.2 | 515.8 | 462.7 | 495.5 | 435.7 | 486.3 | 441.4 |
+
+| Into VRAM | | DS lib | 8reg | fiq | game | DSi lib | 8reg | fiq | game |
+|---|---|---|---|---|---|---|---|---|---|
+| warm | 4096 | 3306 | 3289 | 3538 | 3300 | 1760 | 1751 | 1935 | 1752 |
+| cold all | 4096 | 5774 | 5724 | 6009 | 5724 | 4363 | 4314 | 4535 | 4314 |
+
+It works, and it is slower: 20-60 ticks more than `8reg` with the code
+cold, up to 10% more at 4096 bytes into VRAM, and ahead only warm at 16
+bytes on a DSi (by under 2 ticks). The pushes it saves cost less than
+what it adds: the moves in and out of FIQ mode, the 256-byte check on
+every burst, and more code to fetch cold. The game's memcpy stays `8reg`.
+
 Then memset, the same way: the library's goes through a stub to
 `__aeabi_memset`, which aligns the destination a byte at a time, spreads the
 byte over a word, pushes six registers and stores eight words a turn. Pages

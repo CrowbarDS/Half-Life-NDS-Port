@@ -1,6 +1,7 @@
 // The copy probe: the library's memcpy and memset against ones in bursts of
 // eight and of four words (Kuratius's register choice: r3, r12 and lr carry
-// data, as the call frees them or saves them anyway), at the game's sizes,
+// data, as the call frees them or saves them anyway), a copy of eight words
+// in FIQ mode's own registers (his too: nothing pushed), at the game's sizes,
 // and the game's own (source/HwCopy.s, linked here as the game links it:
 // "lib" is the library's, called by its __real_ name).
 //
@@ -48,7 +49,7 @@ extern "C"
     std::uint32_t timeCopy(const void *routine, void *to, const void *from, std::uint32_t n);
     void copyNull();
     void *copy8(void *to, const void *from, std::size_t n);
-    void *copy4(void *to, const void *from, std::size_t n);
+    void *copyFiq(void *to, const void *from, std::size_t n);
     void *set8(void *to, int c, std::size_t n);
     void *set4(void *to, int c, std::size_t n);
     void *__real_memcpy(void *to, const void *from, std::size_t n);
@@ -86,7 +87,7 @@ namespace
     const Variant kCopies[kVariantCount] = {
         {"lib", reinterpret_cast<const void *>(__real_memcpy)},
         {"8reg", reinterpret_cast<const void *>(copy8)},
-        {"4reg", reinterpret_cast<const void *>(copy4)},
+        {"fiq", reinterpret_cast<const void *>(copyFiq)},
         {"game", reinterpret_cast<const void *>(__wrap_memcpy)},
     };
     const Variant kFills[kVariantCount] = {
@@ -206,6 +207,24 @@ namespace
         return guardKept(to, n);
     }
 
+    // The FIQ-mode copy under interrupts (checkUnderIrq): a timer's handler,
+    // every ~90 us, copies with it too while the program's copies are on.
+    constexpr int kIrqCopy = 40;
+    alignas(32) std::uint8_t irqTo[kIrqCopy + kGuard];
+    int irqTaken = 0;
+    int irqInCopy = 0; // taken while a copy was going on: a chunk let it in
+    int irqBad = 0;
+    bool copying = false;
+
+    void irqCopy()
+    {
+        ++irqTaken;
+        irqInCopy += copying;
+        clear(irqTo, kIrqCopy);
+        void *answer = copyFiq(irqTo, source + 64 + (irqTaken & 3) * 4, kIrqCopy);
+        irqBad += answer != irqTo || !copied(irqTo, source + 64 + (irqTaken & 3) * 4, kIrqCopy);
+    }
+
     // Every length 0..95 at every alignment, into main RAM.
     void checkAll()
     {
@@ -227,6 +246,30 @@ namespace
                     for (int i = 0; i < a; ++i)
                         badFill[v] += ram[i] != 0xA5;
                 }
+    }
+
+    // Long FIQ-mode copies at every alignment of both ends' words, under the
+    // timer's interrupt, whose handler copies the same way: both checked.
+    void checkUnderIrq()
+    {
+        constexpr int kFiq = 2; // (kCopies' column)
+        irqSet(IRQ_TIMER1, irqCopy);
+        TIMER_DATA(1) = static_cast<std::uint16_t>(65536 - 3000);
+        TIMER_CR(1) = TIMER_ENABLE | TIMER_DIV_1 | TIMER_IRQ_REQ;
+        irqEnable(IRQ_TIMER1);
+        for (int round = 0; round < 64; ++round)
+        {
+            const int a = (round & 3) * 4, b = ((round >> 2) & 3) * 4;
+            const int n = kMost - 16 - (round % 7);
+            clear(ram, n + a);
+            copying = true;
+            void *answer = copyFiq(ram + a, source + b, n);
+            copying = false;
+            badCopy[kFiq] += answer != ram + a || !copied(ram + a, source + b, n);
+        }
+        irqDisable(IRQ_TIMER1);
+        TIMER_CR(1) = 0;
+        badCopy[kFiq] += irqBad;
     }
 
     // Moves over every overlap and alignment, against one a byte at a time.
@@ -482,6 +525,8 @@ namespace
         for (int v = 0; v < kVariantCount; ++v)
             printf("%6d", bad[v]);
         printf("\n");
+        if (kind == CopyKind && to == ram)
+            printf("fiq under irq: %d taken, %d in a copy, %d bad\n", irqTaken, irqInCopy, irqBad);
     }
 
     void waitForA()
@@ -510,6 +555,7 @@ int main()
     fillSource();
     DC_FlushAll();
     checkAll();
+    checkUnderIrq();
     checkMoves();
     checkCompares();
     checkLengths();
