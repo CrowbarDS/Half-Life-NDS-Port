@@ -1045,6 +1045,20 @@ namespace hlrt
                               dot[2] - camera.forward[2] * 2};
             effectDraw.glow(at, 31, RGB15(31, 3, 3), 3);
         }
+#if HLDS_WITH(OPFOR)
+        // ... and the Desert Eagle's, while its tick shows it (on, and not
+        // hidden by a reload or the shot just fired): the game's spot at
+        // half scale, 4 units either way of its middle.
+        else if (player.state.inv.current == kWeaponEagle && game.logic.laser.value.on && player.state.health > 0 &&
+                 !player.noclip)
+        {
+            fx dot[3];
+            laserDot(game.world, camera.pos, camera.forward, dot);
+            const fx at[3] = {dot[0] - camera.forward[0] * 2, dot[1] - camera.forward[1] * 2,
+                              dot[2] - camera.forward[2] * 2};
+            effectDraw.glow(at, 31, RGB15(31, 3, 3), 4);
+        }
+#endif
         for (int i = 0; i < kMaxProjectiles; ++i)
         {
             const Projectile &shot = actors.shots[i];
