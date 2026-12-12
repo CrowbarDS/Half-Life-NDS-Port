@@ -1686,6 +1686,17 @@ Milestone 11, "levels of detail".
       --api GetOnlineAPI`); errno, which is each thread's own and which a
       library cannot reach, is set through the core (`dswifi_set_errno`).
       `tools/dsl_family.py` refuses a library with thread-local storage.
+    - **Threads and waits.** lwIP runs in a thread of its own. The program's
+      calls into it and the packets the wireless thread hands it take one
+      lock (lwIP's core locking, as upstream dswifi has it). A thread that
+      waits more than 2 s for that lock stops the console with "lwIP core
+      lock held too long" instead of hanging it without a word. The relay's
+      name is looked up without waiting (the fork's `Wifi_LwipResolveBegin`
+      and `Wifi_LwipResolvePoll`): polled once a frame for up to 8 s, lwIP's
+      four tries at the network's first DNS server, so the screen and Cancel
+      stay live meanwhile. Turning the local wireless off (`Wifi_Deinit`)
+      waits at most a second for the ARM7; past that it gives up and frees
+      nothing the ARM7 may still write to.
     - **On a DS** too. A DS reaches open and WEP networks only; a DSi in its
       own mode WPA and WPA2 as well. Once the library is loaded on a DS it
       and the IP stack hold more of the heap than the heaviest campaign map
