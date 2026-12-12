@@ -497,10 +497,12 @@ port = 27500
 Without the file, MULTIPLAYER's ONLINE tile is greyed out and says why.
 
 The converter writes it when it installs the game on a card that has none,
-saying the project's own relay (`hlds::install::kRelayHost`, in
-`tools/hlds-convert/install/Install.hpp`). A card that already has one keeps
-it, whatever it says: to play through another relay, edit the file, and the
-converter leaves it alone from then on.
+saying the project's own relay (`HL_RELAY_HOST`, in
+`shared/HlRelayHost.hpp`). A card that already has one keeps it, unless it
+says the project's relay's old address (`HL_RELAY_OLD_HOST`): that one is
+given the new address, the rest of the file as it was. The console, too,
+reads the old address as the new one. To play through another relay, edit
+the file, and the converter leaves it alone from then on.
 
 ## Testing on one PC
 
