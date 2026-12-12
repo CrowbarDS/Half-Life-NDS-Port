@@ -219,6 +219,9 @@ def region_block(region):
             body.append('        *(.ovl.%s.rodata .ovl.%s.rodata.*)' % (n, n))
             if files:
                 body.append('        ' + ' '.join('%s(.rodata .roda .rodata.* .gnu.linkonce.r*)' % f for f in o.files))
+            # (Its code and constants end here: what the guard checks is
+            # never written; its data, after, may be.)
+            body.append('        __ovl_%s_code_end = ABSOLUTE(.);' % n)
             body.append('        *(.ovl.%s.data .ovl.%s.data.*)' % (n, n))
             if o.mode == 'full' and files:
                 body.append('        ' + ' '.join('%s(.data .data.* .gnu.linkonce.d*)' % f for f in o.files))
@@ -230,6 +233,7 @@ def region_block(region):
             bss_at = '__ovl_%s_load_end' % n
         else:
             lines.append('    __ovl_%s_start = __ovl_%s_start;' % (n, r))
+            lines.append('    __ovl_%s_code_end = __ovl_%s_start;' % (n, r))
             lines.append('    __ovl_%s_load_end = __ovl_%s_start;' % (n, r))
             bss_at = '__ovl_%s_start' % r
         bss = ['        *(.ovl.%s.bss .ovl.%s.bss.*)' % (n, n)]
@@ -1097,6 +1101,9 @@ def self_test():
     ld = make_ld(_TEMPLATE, m)
     expect(ld.count('*/one.cpp.o */two.cpp.o') >= 7, 'the overlay files are left out of .text and .rodata')
     expect('EXCLUDE_FILE(*.twl* */two.cpp.o) .data' in ld, 'a full overlay\'s files are left out of .data')
+    expect(ld.index('__ovl_two_code_end') < ld.index('*/two.cpp.o(.data ') and
+           ld.index('*/two.cpp.o(.rodata ') < ld.index('__ovl_two_code_end') and '__ovl_buf_code_end' in ld,
+           'a code end after the constants, before the data, and one for each overlay')
     expect('ovl_one PT_LOAD FLAGS(0x200007)' in ld and 'ovl_buf PT_LOAD' not in ld, 'a header per loaded overlay')
     expect(ld.index('.ovl.one ') < ld.index('.tls ALIGN(4)'), 'the region comes before .tls (and __end__)')
     expect('ASSERT(__ovl_one_end <= __ovl_buf_end' in ld, 'the sizer is checked by the link')

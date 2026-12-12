@@ -32,6 +32,7 @@ extern "C"
 {
 #define HL_OVL_SYMBOLS(I, name, R, loads)                                                                              \
     extern char __ovl_##name##_start[];                                                                                \
+    extern char __ovl_##name##_code_end[];                                                                             \
     extern char __ovl_##name##_load_end[];                                                                             \
     extern char __ovl_##name##_end[];
     HL_OVL_OVERLAYS(HL_OVL_SYMBOLS)
@@ -62,10 +63,12 @@ namespace hlrt::ovl
             const char *name;
             std::uint8_t region;
             bool loads;
-            char *start, *loadEnd, *end;
+            /// (codeEnd: where its code and constants end, and its data, if
+            /// it has any of its own, begins.)
+            char *start, *codeEnd, *loadEnd, *end;
         };
         const Known kKnown[HL_OVL_COUNT] = {
-#define HL_OVL_KNOWN(I, n, R, loads) {#n, static_cast<std::uint8_t>(Region::R), loads != 0, __ovl_##n##_start, __ovl_##n##_load_end, __ovl_##n##_end},
+#define HL_OVL_KNOWN(I, n, R, loads) {#n, static_cast<std::uint8_t>(Region::R), loads != 0, __ovl_##n##_start, __ovl_##n##_code_end, __ovl_##n##_load_end, __ovl_##n##_end},
             HL_OVL_OVERLAYS(HL_OVL_KNOWN)
 #undef HL_OVL_KNOWN
         };
@@ -100,6 +103,13 @@ namespace hlrt::ovl
 #endif
         Id inRegion[HL_OVL_REGION_COUNT];
         LeaveCheck leaveChecks[HL_OVL_COUNT];
+        /// Each overlay's code and constants' sum, as they were read (the
+        /// guard's check: whole()). Not all it read: a library's overlay
+        /// ("full": dlplay) has data of its own that it writes -- the
+        /// Download Play offer's size and number of guests.
+        std::uint32_t codeSums[HL_OVL_COUNT];
+
+        std::uint32_t codeBytes(const Known &k) { return static_cast<std::uint32_t>(k.codeEnd - k.start); }
 
         std::uint32_t sumOf(const void *at, std::uint32_t bytes)
         {
@@ -306,6 +316,7 @@ namespace hlrt::ovl
                 IC_InvalidateRange(k.start, e.load);
                 if (sumOf(k.start, e.load) != e.sum)
                     fail("An overlay was not read whole from the card:", id);
+                codeSums[i] = sumOf(k.start, codeBytes(k));
             }
             there = id;
 #ifdef HLDS_PROFILE
@@ -347,7 +358,8 @@ namespace hlrt::ovl
             if (id == Id::None)
                 continue;
             const Entry &e = table[index(id)];
-            if (e.load != 0 && sumOf(kKnown[index(id)].start, e.load) != e.sum)
+            const Known &k = kKnown[index(id)];
+            if (e.load != 0 && sumOf(k.start, codeBytes(k)) != codeSums[index(id)])
                 return false;
         }
         return true;
