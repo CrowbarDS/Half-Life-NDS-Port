@@ -54,9 +54,9 @@ GAME = os.path.basename(HERE) if os.path.basename(os.path.dirname(HERE)) == 'rom
 GAMES = {
     'hl': {'id': 0, 'rom': 'half-life-nds-port.nds', 'title': 'HALF-LIFE DS', 'code': 'WHLD',
            'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net'), 'net': True},
-    'bshift': {'id': 1, 'rom': 'blue-shift-nds-port.nds', 'title': 'BLUE SHIFT DS', 'code': 'WHLB',
+    'bshift': {'id': 1, 'rom': 'blue-shift-nds-port.nds', 'title': 'HALF-LIFE: BLUE SHIFT', 'code': 'WHLB',
                'icon': 'LogoShift.bmp', 'families': ('boss', 'military', 'shift'), 'net': False},
-    'gearbox': {'id': 2, 'rom': 'opposing-force-nds-port.nds', 'title': 'OPPOSING FORCE DS', 'code': 'WHLO',
+    'gearbox': {'id': 2, 'rom': 'opposing-force-nds-port.nds', 'title': 'HALF-LIFE: OPPOSING FORCE', 'code': 'WHLO',
                 'icon': 'LogoOpFor.bmp', 'families': ('boss', 'military', 'opfor', 'opforboss', 'net'), 'net': True},
 }
 if GAME not in GAMES:
