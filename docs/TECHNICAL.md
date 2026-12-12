@@ -1237,10 +1237,11 @@ Milestone 11, "levels of detail".
     debug overlay says when anything in view was left out, by kind
     (`cut A0 B0 C1 D3`: A, enemies, is never to be anything but 0).
   - **Favour** (balanced / people / weapon): who keeps their detail when
-    the models have no room for all of it. *Balanced*, the default, is the
-    order above: the weapon in hand gives way first when someone is close
-    to the eye, after the far ones' detail otherwise. *People*: the weapon
-    in hand is made coarser before anyone, close or not. *Weapon*: it is
+    the models have no room for all of it. *Balanced* is the order above:
+    the weapon in hand gives way first when someone is close to the eye,
+    after the far ones' detail otherwise. *People*, the default: the weapon
+    in hand is made coarser before anyone, close or not. (A card's settings
+    already written keep their choice.) *Weapon*: it is
     never made coarser for want of room, and the people and enemies pay
     for it (coarser, then the people left out, then the enemies hidden
     behind walls).

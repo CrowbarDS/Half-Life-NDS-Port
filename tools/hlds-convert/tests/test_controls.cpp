@@ -1894,8 +1894,8 @@ namespace
             std::memcpy(file.data() + sizeof(header), buf.data, buf.size);
             SettingsData back;
             check(readSettings(file.data(), file.size(), back) && back.crouchJump == kCrouchJumpTap &&
-                      back.graphics.favour == kFavourBalanced && back.graphics.debris == kDebrisHigh,
-                  "a version 32 file is read with its crouch jump, favour balanced, decals and debris high");
+                      back.graphics.favour == kFavourNpcs && back.graphics.debris == kDebrisHigh,
+                  "a version 32 file is read with its crouch jump, favour people, decals and debris high");
         }
 
         // The settings file.

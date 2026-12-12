@@ -60,7 +60,9 @@ namespace hldata
         /// A DSi's finer light on walls (the light laid over them: HlDsiGx.hpp),
         /// 0 off or 1 on; off unless asked for (settings version 31).
         std::uint8_t dsiLight = 0;
-        std::uint8_t favour = kFavourBalanced; ///< kFavour* (settings version 33)
+        /// kFavour* (settings version 33): the people and enemies, unless
+        /// asked otherwise (a card's settings already written keep theirs).
+        std::uint8_t favour = kFavourNpcs;
         std::uint8_t debris = kDebrisHigh;     ///< kDebris* (settings version 33)
 
         constexpr bool valid() const

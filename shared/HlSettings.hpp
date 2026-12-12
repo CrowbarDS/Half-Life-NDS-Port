@@ -285,7 +285,7 @@ namespace hldata
         }
 #ifndef HLDS_CHILD
         /// ... and of version 32: no favour, nor decals and debris (read as
-        /// balanced and high, the defaults).
+        /// people and high, the defaults).
         template <class Ar>
         void serializeThirtyTwo(Ar &ar)
         {
@@ -449,7 +449,7 @@ namespace hldata
     inline constexpr char kSettingsMagic[4] = {'H', 'L', 'S', 'T'};
     inline constexpr std::uint16_t kSettingsVersion = 33;
     /// The versions before, which are still read: 32 had no favour, nor
-    /// decals and debris (read as balanced and high); 31 had no crouch jump (read
+    /// decals and debris (read as people and high); 31 had no crouch jump (read
     /// as off); 30 had no DSi light (read
     /// as off), and its fog, by default on where wanted, is read as off; 29
     /// had no game chosen

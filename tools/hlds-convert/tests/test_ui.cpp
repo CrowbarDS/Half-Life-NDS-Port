@@ -1631,9 +1631,9 @@ namespace
         check(data.graphics.valid() && data.graphics.fog == kFogOff && data.graphics.fogStrength == 7 &&
                   data.graphics.fogColour == 0 && data.graphics.modelDetail == 1 && data.graphics.worldDetail == 2 &&
                   data.graphics.modelLimit == 0 && data.graphics.drawDistance == 0 && data.graphics.dsiLight == 0 &&
-                  data.graphics.favour == kFavourBalanced && data.graphics.debris == kDebrisHigh,
+                  data.graphics.favour == kFavourNpcs && data.graphics.debris == kDebrisHigh,
               "to begin with: no fog (asked for, not quite solid, black); models' detail normal, the world's high; "
-              "no DSi light; favour balanced, decals and debris high");
+              "no DSi light; favour people, decals and debris high");
         data.graphics.fog = kFogAlways;
         data.graphics.fogStrength = 4;
         data.graphics.fogDistance = 9;
