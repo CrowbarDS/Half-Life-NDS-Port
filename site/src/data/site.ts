@@ -11,7 +11,7 @@ export const apiUrl = `https://api.github.com/repos/${repo}`;
 /** The relay's counts, over HTTPS (tools/relay/README.md, "The website's
  *  counts"). Empty: the top bar's ONLINE and the home page's counts are never
  *  shown. */
-export const relayStatusUrl = "https://164.132.255.209/status.json";
+export const relayStatusUrl = "https://vps-9c7b89aa.vps.ovh.net/status.json";
 
 /** A page of this site, under the base path GitHub Pages serves it from. */
 export function page(path: string): string {
