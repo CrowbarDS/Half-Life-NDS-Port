@@ -33,6 +33,7 @@
 #include <cstring>
 
 #include "HlNet.hpp"
+#include "HlRelayHost.hpp"
 #include "HlVoice.hpp"
 
 namespace hldata

@@ -69,7 +69,8 @@ namespace
                      "      what every map shares, the music and the manifest. The console's\n"
                      "      program built into this converter (a release's) goes to the card's\n"
                      "      root, if the one there is not that one; and server.ini, which says\n"
-                     "      where the relay for online play is, unless the card has one.\n"
+                     "      where the relay for online play is, unless the card has one (one\n"
+                     "      that says the project's relay's old address is given its new one).\n"
                      "      --device <console> the console the card is for, which the program is\n"
                      "                         made for: dsi, 3ds, ds (a DS, DS Lite or DS\n"
                      "                         flashcard) or emulator. Default ds, which every\n"
@@ -792,8 +793,9 @@ namespace
                 std::fprintf(stderr, "error: server.ini: %s\n", why.c_str());
                 return 1;
             }
-            std::printf("online play: %s\n", ini == install::IniPut::Written
-                                                  ? "server.ini says the project's relay"
+            std::printf("online play: %s\n", ini == install::IniPut::Written ? "server.ini says the project's relay"
+                                              : ini == install::IniPut::Moved
+                                                  ? "server.ini moved to the project's relay's new address"
                                                   : "the card's own server.ini is kept");
         }
         return failed == 0 ? 0 : 1;

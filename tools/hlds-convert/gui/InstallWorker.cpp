@@ -545,7 +545,9 @@ bool InstallWorker::copy(QString &why)
             return false;
         }
         emit logLine(ini == hlds::install::IniPut::Written ? QStringLiteral("Online play: the project's relay")
-                                                           : QStringLiteral("Online play: the card's own server.ini is kept"));
+                     : ini == hlds::install::IniPut::Moved
+                         ? QStringLiteral("Online play: the project's relay, at its new address")
+                         : QStringLiteral("Online play: the card's own server.ini is kept"));
     }
 #ifndef Q_OS_WIN
     // All of it on the card itself, not waiting in the system's memory.

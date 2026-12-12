@@ -94,6 +94,8 @@ namespace hlrt::relay
         HL_TWL_TEXT(kIniName, "server.ini");
         HL_TWL_TEXT(kIniHost, "host");
         HL_TWL_TEXT(kIniPort, "port");
+        HL_TWL_TEXT(kOldHost, HL_RELAY_OLD_HOST);
+        HL_TWL_TEXT(kNewHost, HL_RELAY_HOST);
         HL_TWL_TEXT(kText, "%s");
         HL_TWL_TEXT(kNoIni, "No server.ini on the card (_nds/hl_nds/data)");
         HL_TWL_TEXT(kNoStart, "The wireless would not start (%d)");
@@ -275,6 +277,10 @@ namespace hlrt::relay
             const std::size_t size = std::fread(text, 1, sizeof(text), file);
             std::fclose(file);
             iniThere = iniValue(text, size, kIniHost, s.host, sizeof(s.host)) && s.host[0] != 0;
+            // (The project's relay moved: a card that still says where it was
+            // goes where it is.)
+            if (std::strcmp(s.host, kOldHost) == 0)
+                std::snprintf(s.host, sizeof(s.host), kText, kNewHost);
             s.port = iniNumber(text, size, kIniPort, kRelayPort, 1, 65535);
         }
 

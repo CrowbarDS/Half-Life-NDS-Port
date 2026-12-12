@@ -5378,15 +5378,21 @@ namespace hlrt
         WifiPages &w = *wifiState;
         w.host[0] = 0;
         w.port = hldata::kRelayPort;
+        bool moved = false;
         if (std::FILE *file = std::fopen(global.dataPath("server.ini").c_str(), "rb"))
         {
             char text[512];
             const std::size_t size = std::fread(text, 1, sizeof(text), file);
             std::fclose(file);
             iniValue(text, size, "host", w.host, sizeof(w.host));
+            // (Where the project's relay was: shown as where it is, and
+            // written so as the page is left.)
+            moved = std::strcmp(w.host, HL_RELAY_OLD_HOST) == 0;
+            if (moved)
+                std::snprintf(w.host, sizeof(w.host), "%s", HL_RELAY_HOST);
             w.port = iniNumber(text, size, "port", hldata::kRelayPort, 1, 65535);
         }
-        w.serverChanged = false;
+        w.serverChanged = moved;
         page_ = Page::NetServer;
         wifiRows();
         draw();

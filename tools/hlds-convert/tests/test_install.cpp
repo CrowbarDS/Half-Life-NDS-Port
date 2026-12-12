@@ -530,6 +530,12 @@ namespace
         const std::string want = std::string("host = ") + kRelayHost + "\nport = " + std::to_string(kRelayPort) + "\n";
         check(putServerIni(root / "card", why) == IniPut::Written && read(file).find(want) != std::string::npos,
               "a card with no server.ini is given the project's relay");
+        put(file, std::string("# my notes\nhost = ") + kRelayOldHost + "\nport = 27600\n");
+        check(putServerIni(root / "card", why) == IniPut::Moved &&
+                  read(file) == std::string("# my notes\nhost = ") + kRelayHost + "\nport = 27600\n" &&
+                  !fs::exists(file.string() + ".new"),
+              "one that says where the project's relay was is told where it is, the rest kept");
+        check(putServerIni(root / "card", why) == IniPut::Kept, "... once");
         put(file, "host = my.own.relay\n");
         check(putServerIni(root / "card", why) == IniPut::Kept && read(file) == "host = my.own.relay\n",
               "... and one that says another relay is kept as it is");

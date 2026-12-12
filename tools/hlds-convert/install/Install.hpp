@@ -15,6 +15,7 @@
 
 #include "GameSource.hpp"
 #include "HlGame.hpp"
+#include "HlRelayHost.hpp"
 #include "RomHeader.hpp"
 
 namespace hlds::install
@@ -205,19 +206,23 @@ namespace hlds::install
                  std::string &why);
     // ------------------------------------------------------------- online
     /// The project's relay for online play (tools/relay), which a card is
-    /// given unless it says another.
-    inline constexpr const char *kRelayHost = "164.132.255.209";
+    /// given unless it says another; and where it was before.
+    inline constexpr const char *kRelayHost = HL_RELAY_HOST;
+    inline constexpr const char *kRelayOldHost = HL_RELAY_OLD_HOST;
     inline constexpr int kRelayPort = 27500;
 
     enum class IniPut
     {
         Kept,    ///< the card says where its relay is already: left as it is
         Written, ///< there was none: the project's, now
+        Moved,   ///< it said where the project's relay was: where it is, now
         Failed,
     };
     /// `<card>/_nds/hl_nds/data/server.ini`, saying where the relay is (the
     /// console's ONLINE needs it), unless the card has one: one that says
     /// another relay is the player's own choice, and is never written over.
+    /// One that says where the project's relay was is told where it is, the
+    /// rest of the file as it was.
     IniPut putServerIni(const std::filesystem::path &card, std::string &why);
     // ------------------------------------------------------------- the stage
     /// Where this user's programs keep what they can make again: $XDG_CACHE_HOME

@@ -2,12 +2,15 @@
 #include "BundledRom.hpp"
 #include "HlGame.hpp"
 #include "HlIcon.hpp"
+#include "HlIni.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -838,7 +841,43 @@ namespace hlds::install
         const fs::path file = card / "_nds" / "hl_nds" / "data" / "server.ini";
         std::error_code ec;
         if (fs::exists(file, ec))
-            return IniPut::Kept;
+        {
+            // (Where the project's relay was: where it is, now -- the rest
+            // of the file, the port and any notes, as it was.)
+            std::ifstream in(file, std::ios::binary);
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            in.close();
+            char host[256];
+            if (!hldata::iniValue(text.data(), text.size(), "host", host, sizeof(host)) ||
+                std::strcmp(host, kRelayOldHost) != 0)
+                return IniPut::Kept;
+            std::string moved(text.size() + 256, '\0');
+            const int length = hldata::iniSet(text.data(), text.size(), "host", kRelayHost, moved.data(), moved.size());
+            if (length < 0)
+                return IniPut::Kept;
+            moved.resize(static_cast<std::size_t>(length));
+            // (Beside it first: a card pulled out halfway keeps the old one.)
+            const fs::path next = file.string() + ".new";
+            {
+                std::ofstream out(next, std::ios::binary | std::ios::trunc);
+                out << moved;
+                if (!out.flush())
+                {
+                    why = "cannot write " + next.string();
+                    out.close();
+                    fs::remove(next, ec);
+                    return IniPut::Failed;
+                }
+            }
+            fs::rename(next, file, ec);
+            if (ec)
+            {
+                why = "cannot replace " + file.string() + ": " + ec.message();
+                fs::remove(next, ec);
+                return IniPut::Failed;
+            }
+            return IniPut::Moved;
+        }
         fs::create_directories(file.parent_path(), ec);
         std::ofstream out(file, std::ios::binary | std::ios::trunc);
         out << "# Where the relay for online play is: the project's own, put here by the\n"
