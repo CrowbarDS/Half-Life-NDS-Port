@@ -454,6 +454,71 @@ namespace
         check((g.logic.states[button].bits & 1u) == 0u, "... but a use from the map turns it back");
     }
 
+    /// A button with "health": a shot presses it, as a touch would (the
+    /// game's CBaseButton::TakeDamage) -- ofboot4's range targets fall by
+    /// such buttons. One without is not; one whose master is off is not.
+    void testShotButtons()
+    {
+        BoxRoom room;
+        room.mins[0] = -512, room.maxs[0] = 512;
+        room.brushes.push_back(volume("func_button", 100, -16, 0, 116, 16, 32,
+                                      "\"targetname\" \"shot\"\n\"health\" \"1\"\n\"target\" \"hit1\"\n"
+                                      "\"wait\" \"-1\"\n\"spawnflags\" \"1\"\n"));
+        room.brushes.push_back(volume("func_button", 200, -16, 0, 216, 16, 32,
+                                      "\"targetname\" \"plain\"\n\"target\" \"hit2\"\n\"spawnflags\" \"1\"\n"));
+        room.brushes.push_back(volume("func_button", 300, -16, 0, 316, 16, 32,
+                                      "\"targetname\" \"locked\"\n\"health\" \"1\"\n\"target\" \"hit3\"\n"
+                                      "\"master\" \"ms\"\n\"spawnflags\" \"1\"\n"));
+        room.brushes.push_back(volume("func_rot_button", 400, -16, 0, 416, 16, 32,
+                                      "\"targetname\" \"wheel\"\n\"health\" \"2\"\n\"target\" \"hit4\"\n"
+                                      "\"origin\" \"408 0 16\"\n\"speed\" \"360\"\n"));
+        room.extraEntities = entity("\"classname\" \"trigger_counter\"\n\"targetname\" \"hit1\"\n\"count\" \"1\"\n") +
+                             entity("\"classname\" \"trigger_counter\"\n\"targetname\" \"hit2\"\n\"count\" \"1\"\n") +
+                             entity("\"classname\" \"trigger_counter\"\n\"targetname\" \"hit3\"\n\"count\" \"1\"\n") +
+                             entity("\"classname\" \"trigger_counter\"\n\"targetname\" \"hit4\"\n\"count\" \"1\"\n") +
+                             entity("\"classname\" \"multisource\"\n\"targetname\" \"ms\"\n") +
+                             entity("\"classname\" \"trigger_relay\"\n\"targetname\" \"never\"\n\"target\" \"ms\"\n");
+        auto game = cook(room);
+        check(game->ok, "the room of shot buttons cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int shot = named(g, "shot", LogicKind::Button), plain = named(g, "plain", LogicKind::Button);
+        const int locked = named(g, "locked", LogicKind::Button), wheel = named(g, "wheel", LogicKind::Button);
+        const int hit[4] = {named(g, "hit1", LogicKind::Counter), named(g, "hit2", LogicKind::Counter),
+                            named(g, "hit3", LogicKind::Counter), named(g, "hit4", LogicKind::Counter)};
+        check(shot >= 0 && plain >= 0 && locked >= 0 && wheel >= 0 && hit[0] >= 0 && hit[1] >= 0 && hit[2] >= 0 &&
+                  hit[3] >= 0,
+              "three func_buttons and a func_rot_button");
+        if (shot < 0 || plain < 0 || locked < 0 || wheel < 0 || hit[0] < 0 || hit[1] < 0 || hit[2] < 0 || hit[3] < 0)
+            return;
+        check((g.view.logic[shot].flags & kLogicShotPresses) && !(g.view.logic[plain].flags & kLogicShotPresses) &&
+                  (g.view.logic[wheel].flags & kLogicShotPresses),
+              "... those with health are pressed by a shot");
+        standAt(g, -400, 100);
+        // As a round does: what its brush is, and the blow to that.
+        auto strike = [&](int index)
+        {
+            const int taker = hldata::detail::blowTaker(g.logic, g.view.logic[index].brush);
+            if (taker >= 0)
+                logicStrike(g.logic, g.player, taker, 8, kDmgBullet, true);
+            return taker;
+        };
+        check(strike(shot) == shot, "a round meets the button with health");
+        ticks(g, 30);
+        check(g.logic.states[hit[0]].dead, "... and it is pressed, and fires");
+        check(strike(plain) < 0, "a round goes by a button without");
+        ticks(g, 30);
+        check(!g.logic.states[hit[1]].dead, "... which is not pressed");
+        strike(locked);
+        ticks(g, 30);
+        check(!g.logic.states[hit[2]].dead, "a shot button whose master is off is not pressed");
+        strike(wheel);
+        for (int n = 0; n < 30 * 3 && !g.logic.states[hit[3]].dead; ++n)
+            ticks(g, 1);
+        check(g.logic.states[hit[3]].dead, "a func_rot_button with health turns when shot, and fires");
+    }
+
     void testBloodAndSprite()
     {
         BoxRoom room;
@@ -5284,6 +5349,7 @@ int main()
     testTrainOnTrack();
     testCameraOnUnseenTrain();
     testGunAndButtonTargets();
+    testShotButtons();
     testBloodAndSprite();
     testSpeaker();
     const char *valve = std::getenv("HLDS_VALVE_DIR");

@@ -3433,6 +3433,100 @@ namespace
         }
     }
 
+    /// ofboot4's range: each of the first three targets (a door on a
+    /// hinge, which a shot does nothing to) falls by an unseen button with
+    /// "health" just in front of it. Shot from the range's side, the button
+    /// is met, pressed, and the target falls; the three fallen, its counter
+    /// fires the sergeant's next line.
+    void testBootCampRange(const char *valve)
+    {
+        const std::string path = std::string(valve) + "/../gearbox/maps/ofboot4.bsp";
+        if (!std::ifstream(path))
+        {
+            std::printf("test_logic: no %s, Boot Camp's range not checked\n", path.c_str());
+            return;
+        }
+        auto g = std::make_unique<Game>();
+        std::string error;
+        g->bsp.load(path, error);
+        build(*g, error);
+        check(g->ok, "ofboot4 cooks");
+        if (!g->ok)
+            return;
+        const LevelView &v = g->view;
+        // (Rounds go through the world's own tree, as on the console: not
+        // the crouched hull this file's other tests make do with.)
+        g->move.nodes = v.nodes;
+        g->move.brushes = v.brushes;
+        g->move.models = v.models;
+        g->move.leaves = v.leaves;
+        g->move.headNode = v.models[0].headNode;
+        auto named = [&](const char *name, LogicKind kind)
+        {
+            for (std::uint32_t i = 0; i < v.logicCount; ++i)
+            {
+                if (v.logic[i].kind == static_cast<std::uint8_t>(kind) && v.logic[i].name < v.nameCount &&
+                    v.nameHashes[v.logic[i].name] == nameHash(name))
+                    return static_cast<int>(i);
+            }
+            return -1;
+        };
+        const int start = named("close_stationary_target_mm", LogicKind::MultiManager);
+        const int counter = named("close_rot_targets_counter", LogicKind::Counter);
+        check(start >= 0 && counter >= 0, "ofboot4: the range's start and its counter of fallen targets");
+        if (start < 0 || counter < 0)
+            return;
+        // Away from the targets: as the player waits at the firing line.
+        g->player.origin[0] = fxFromInt(1040);
+        g->player.origin[1] = fxFromInt(-1040);
+        g->player.origin[2] = fxFromInt(36);
+        g->use(start);
+        g->tick(33, 10);
+        // The firing line's floor (its volume reaches from -112 up).
+        const fx high[3] = {fxFromInt(1060), fxFromInt(-1040), fxFromInt(170)};
+        const fx low[3] = {high[0], high[1], fxFromInt(-200)};
+        const fx floor = high[2] + static_cast<fx>((static_cast<std::int64_t>(low[2] - high[2]) *
+                                                    traceShot(g->move, high, low).fraction) >> kFractionShift);
+        std::printf("test_logic: ofboot4's firing line stands at %d\n", fxToInt(floor));
+        int fallen = 0;
+        for (int n = 1; n <= 3; ++n)
+        {
+            const std::string hackName = "hack_" + std::to_string(n);
+            const std::string doorName = "close_stationary_target" + std::to_string(n);
+            const int hack = named(hackName.c_str(), LogicKind::Button);
+            const int door = named(doorName.c_str(), LogicKind::DoorRotating);
+            check(hack >= 0 && door >= 0 && (v.logic[hack].flags & kLogicShotPresses),
+                  ("ofboot4: " + hackName + " is a button a shot presses, before " + doorName).c_str());
+            if (hack < 0 || door < 0)
+                continue;
+            // From the eye of a player standing on the firing line, across
+            // the range at the target's middle (the button's box is the
+            // target's face, 2 in front of it; the door's, all it sweeps
+            // as it falls).
+            const MoverHull &face = g->movers[v.logic[hack].brush];
+            fx to[3], from[3];
+            for (int a = 0; a < 3; ++a)
+                to[a] = from[a] = (face.mins[a] + face.maxs[a]) / 2;
+            to[0] -= fxFromInt(16);
+            from[0] = fxFromInt(1060);
+            from[1] = fxFromInt(-1040);
+            from[2] = floor + fxFromInt(36 + 28); // (feet to origin, origin to eye)
+            const Shot shot = traceShot(g->move, from, to);
+            const int taker = shot.mover >= 0 ? hldata::detail::blowTaker(g->logic, shot.mover) : -1;
+            check(taker == hack, ("ofboot4: a round at " + doorName + " meets " + hackName).c_str());
+            if (taker != hack)
+                continue;
+            logicStrike(g->logic, g->player, taker, 34, kDmgBullet, true);
+            g->tick(33, 30);
+            const bool down = g->logic.states[door].move == MoveState::AtTop && g->logic.states[hack].dead;
+            check(down, ("ofboot4: shot, " + doorName + " falls and its button is gone").c_str());
+            fallen += down;
+        }
+        std::printf("test_logic: ofboot4's first targets: %d of 3 fallen, the counter %s\n", fallen,
+                    g->logic.states[counter].dead ? "fired" : "waiting");
+        check(fallen == 3 && g->logic.states[counter].dead, "ofboot4: the three fallen, the sergeant goes on");
+    }
+
 namespace
 {
     /// Blue Shift's map rules: a count (game_counter) and what sets it
@@ -3555,7 +3649,10 @@ int main()
     testHoldingCell();
     testMultisourceWithNoInputs();
     if (const char *valve = std::getenv("HLDS_VALVE_DIR"))
+    {
         testBootCampWaysOut(valve);
+        testBootCampRange(valve);
+    }
     testCookRules();
     testCookedRecords();
     testSparks();

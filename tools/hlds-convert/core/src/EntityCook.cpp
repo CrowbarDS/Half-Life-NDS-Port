@@ -2971,6 +2971,9 @@ namespace hlds
                     record.flags |= kLogicToggle;
                 if (spawnflags & kButtonTouchOnly)
                     record.flags |= kLogicTouch;
+                // ("health": a shot presses it, as a touch would.)
+                if (numberKey(entity, "health") > 0)
+                    record.flags |= kLogicShotPresses;
             }
             else if ((cls == "func_tank" || cls == "func_tanklaser" || cls == "func_tankrocket" ||
                       cls == "func_tankmortar") &&
@@ -3159,6 +3162,11 @@ namespace hlds
                     record.flags |= kLogicToggle;
                 if (spawnflags & kButtonTouchOnly)
                     record.flags |= kLogicTouch;
+                // "health": a shot presses it, as a touch would (the game's
+                // CBaseButton::TakeDamage). ofboot4's range has one, unseen,
+                // in front of each target that falls.
+                if (numberKey(entity, "health") > 0)
+                    record.flags |= kLogicShotPresses;
             }
             else if (cls == "func_train" && model != nullptr)
             {

@@ -2590,12 +2590,19 @@ namespace hldata
 
     namespace detail
     {
-        /// What shots and blows land on, of the brushes: what breaks, and the
-        /// two that only take note (a func_guntarget, a button_target).
+        /// A button that a shot presses (kLogicShotPresses).
+        inline bool shotPresses(const LogicRecord &record)
+        {
+            return record.kind == static_cast<std::uint8_t>(LogicKind::Button) && (record.flags & kLogicShotPresses);
+        }
+
+        /// What shots and blows land on, of the brushes: what breaks, and
+        /// those that only take note (a func_guntarget, a button_target, a
+        /// button with "health").
         inline bool takesBlows(const LogicRecord &record)
         {
             return isBreakable(record) || record.kind == static_cast<std::uint8_t>(LogicKind::GunTarget) ||
-                   record.kind == static_cast<std::uint8_t>(LogicKind::ButtonTarget);
+                   record.kind == static_cast<std::uint8_t>(LogicKind::ButtonTarget) || shotPresses(record);
         }
 
         /// The record whose brush is `mover` and that a blow to it can
@@ -2812,6 +2819,19 @@ namespace hldata
         if (!state.dead && record.kind == static_cast<std::uint8_t>(LogicKind::ButtonTarget))
         {
             detail::buttonTargetToggle(w, player, index, 0);
+            return;
+        }
+        if (!state.dead && detail::shotPresses(record))
+        {
+            // Pressed, as a touch would (moving, or in and not to be pressed
+            // again: nothing) -- and so on the other consoles of a match.
+            if (w.sharing && w.struckCount < 8)
+            {
+                w.struck[w.struckCount * 2] = static_cast<std::int16_t>(index);
+                w.struck[w.struckCount * 2 + 1] = 1;
+                ++w.struckCount;
+            }
+            logicUse(w, player, index, -1, kUseToggle, 0);
             return;
         }
         if (state.dead || !detail::isBreakable(record) || (record.flags & kLogicTriggerOnly) ||

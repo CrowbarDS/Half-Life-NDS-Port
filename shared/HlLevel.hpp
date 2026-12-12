@@ -1147,6 +1147,10 @@ namespace hldata
     inline constexpr std::uint16_t kLogicTriggerOnly = 256;
     inline constexpr std::uint16_t kLogicPressure = 512;    ///< standing on it breaks it
     inline constexpr std::uint16_t kLogicInstant = 1024;    ///< one blow of the crowbar does
+    /// (The same bit on a Button: a shot presses it, as a touch would --
+    /// the game's button with "health". ofboot4's range targets are
+    /// knocked down through such buttons, unseen in front of them.)
+    inline constexpr std::uint16_t kLogicShotPresses = 1024;
     /// A Pushable that is breakable too.
     inline constexpr std::uint16_t kLogicBreaks = 2048;
     /// A trigger volume that a pushed box sets off as the player does...

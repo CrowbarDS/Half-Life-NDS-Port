@@ -5704,6 +5704,10 @@ namespace hldata
             // through. (The monsters' chances are drawn where they always
             // were: which picture is lookRoll's.)
             const std::uint32_t made = breakMaterial(w.records[taker]);
+            // (A button a shot presses is no glass: a wall's hole, if it is
+            // drawn as it is; none if it is see-through or unseen, as
+            // ofboot4's in front of its targets.)
+            const bool pressed = detail::shotPresses(w.records[taker]);
             fx at[3], normal[3];
             int on = -1;
             // (Where the round met its face: not a hand's breadth in front
@@ -5711,7 +5715,7 @@ namespace hldata
             const bool found = w.actors != nullptr && traceShotWall(*w.world, eye, end, at, normal, &on, true);
             fx local[3];
             const bool placed = found && on == shot.mover && markLocal(*w.world, on, at, local);
-            if (found && on == shot.mover && !w.states[taker].dead && (made == 0 || made == 7))
+            if (found && on == shot.mover && !w.states[taker].dead && (made == 0 || made == 7) && !pressed)
             {
                 if (placed && made == 0)
                 {
@@ -5726,10 +5730,11 @@ namespace hldata
                 }
                 specksAdd(*w.actors, at, normal, 2, static_cast<std::uint16_t>(24 | 26 << 5 | 27 << 10), 60);
             }
-            else if (placed && !w.states[taker].dead && detail::isBreakable(w.records[taker]))
+            else if (placed && !w.states[taker].dead && (detail::isBreakable(w.records[taker]) || pressed))
             {
-                // Anything else that breaks takes the marks a wall takes
-                // (the game's DamageDecal), and they go with it: drawn as
+                // Anything else that breaks (or a shot button) takes the
+                // marks a wall takes (the game's DamageDecal), and they go
+                // with it: drawn as
                 // it is, a hole (a round's or a blow's); drawn see-through,
                 // the small mark of the glass that never breaks; drawn with
                 // holes in it (a grate), none.
@@ -5746,7 +5751,8 @@ namespace hldata
                     decalAdd(*w.actors, hole, local, normal, decalHalf(hole), kMarkShot, shot.mover);
                     specksAdd(*w.actors, at, normal, 2, static_cast<std::uint16_t>(13 | 13 << 5 | 13 << 10), 60);
                 }
-                else if ((drawn == RenderClass::Blend || drawn == RenderClass::Colour) && (bullet || (type & kDmgClub)))
+                else if ((drawn == RenderClass::Blend || drawn == RenderClass::Colour) && (bullet || (type & kDmgClub)) &&
+                         !pressed)
                 {
                     (void)detail::chance(*w.actors);
                     decalAdd(*w.actors, kDecalProof, local, normal, decalHalf(kDecalProof), kMarkCrack, shot.mover);
