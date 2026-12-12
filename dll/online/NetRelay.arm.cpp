@@ -18,7 +18,6 @@
 #include <arpa/inet.h>
 #include <dswifi9.h>
 #include <dswifi_lwip.h>
-#include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -111,6 +110,9 @@ namespace hlrt::relay
 
         constexpr std::uint32_t kConnectFrames = 20 * 60; ///< to join a saved network
         constexpr std::uint32_t kAnswerFrames = 5 * 60; ///< for the relay to answer
+        /// For the network's DNS to say where the relay is: lwIP's four
+        /// tries at the first server, 1, 1, 2 and 3 s apart.
+        constexpr std::uint32_t kFindFrames = 8 * 60;
         constexpr int kRingSlots = 24;
         constexpr int kHeardSlots = 12; ///< voice packets come, not yet read
         /// Nothing from the relay for this long, while listening (it answers
@@ -744,6 +746,8 @@ namespace hlrt::relay
         // as a network takes to join and the relay to answer.
         Connect phase = Connect::Off;
         std::uint32_t phaseAt = 0;
+        /// Finding: the relay's name asked of the network's DNS.
+        bool asked = false;
 
         // ONLINE SETTINGS' own connections (shared/HlWifiSlots.hpp, the
         // card's wifi.ini): looked for first, a scan's worth, and the first
@@ -826,6 +830,7 @@ namespace hlrt::relay
 
         void failConnect(int code, const char *text)
         {
+            Wifi_LwipResolveCancel();
             fail(code, text);
             closeSocket();
             wifiOff();
@@ -921,27 +926,40 @@ namespace hlrt::relay
                 }
                 const int status = Wifi_AssocStatus();
                 if (status == ASSOCSTATUS_ASSOCIATED)
+                {
                     phase = Connect::Finding;
+                    phaseAt = now;
+                    asked = false;
+                }
                 else if (status == ASSOCSTATUS_CANNOTCONNECT || now - phaseAt >= kConnectFrames)
                     failJoining();
                 return;
             }
             case Connect::Finding:
             {
-                // Where the relay is. (A name asked of the network's DNS waits
-                // for its answer: a moment.)
-                addrinfo hints = {};
-                hints.ai_family = AF_INET;
-                hints.ai_socktype = SOCK_DGRAM;
-                addrinfo *found = nullptr;
-                if (getaddrinfo(s.host, nullptr, &hints, &found) != 0 || found == nullptr)
+                // Where the relay is: asked of the network's DNS, and its
+                // answer looked at once a frame. (Waited for, a name no
+                // server knows held the screen and Cancel some seconds a
+                // server: that long before lwIP gives up on it.)
+                if (!asked)
+                {
+                    asked = true;
+                    Wifi_LwipResolveBegin(s.host);
+                }
+                std::uint32_t address = 0;
+                const int found = Wifi_LwipResolvePoll(&address);
+                if (found < 0 || (found == 0 && now - phaseAt >= kFindFrames))
                 {
                     failConnect(4, kNoName);
                     return;
                 }
-                s.server = *reinterpret_cast<const sockaddr_in *>(found->ai_addr);
+                if (found == 0)
+                    return;
+                s.server = {};
+                s.server.sin_len = sizeof(s.server);
+                s.server.sin_family = AF_INET;
+                s.server.sin_addr.s_addr = address;
                 s.server.sin_port = htons(static_cast<std::uint16_t>(s.port));
-                freeaddrinfo(found);
                 // (Never waited on: every read is MSG_DONTWAIT, and a datagram
                 // is sent at once.)
                 s.sock = socket(AF_INET, SOCK_DGRAM, 0);
@@ -1039,6 +1057,7 @@ namespace hlrt::relay
     {
         if (started || phase == Connect::Off)
             return;
+        Wifi_LwipResolveCancel();
         closeSocket();
         if (wifiUp)
             wifiOff();
