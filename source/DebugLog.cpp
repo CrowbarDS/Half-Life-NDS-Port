@@ -83,7 +83,7 @@ namespace hlrt::DebugLog::Perf
                                                 "keys", "sound", "stream", "vblank", "hblank", "radio", "card", "lamp", "tree",
                                                 "fires", "marks", "links", "clips", "movers", "lights", "hazards", "aiworld",
                                                 "pieces", "makers", "actors", "shots", "weapons", "sndstart", "speech",
-                                                "sndroom", "sndloops"};
+                                                "sndroom", "sndloops", "traces", "wtraces"};
         // Key reads since the last line: how many, the longest one, and what
         // of the worst frame was reading keys (does a read make that frame?).
         std::uint32_t keyReads = 0, keyLongest = 0, keysInWorstFrame = 0;
@@ -1078,10 +1078,23 @@ extern "C"
     std::uint32_t hlProfileAway = 0;
 }
 
+namespace
+{
+    // How many traces each thread is inside (the frame's, the worker's): a
+    // trace's time goes to Section::Traces or WTraces only when it is the
+    // outermost, so one that another calls is not counted twice.
+    std::uint32_t traceDepth[2] = {};
+} // namespace
+
+extern "C" void hlProfileTraceIn() { ++traceDepth[hlrt::think.onWorker() ? 1 : 0]; }
+
 extern "C" void hlProfileTrace(std::uint32_t at, std::uint32_t kind, std::uint32_t ticks)
 {
     using namespace hlrt::DebugLog::Perf;
-    if (hlrt::think.onWorker())
+    const bool onWorker = hlrt::think.onWorker();
+    if (--traceDepth[onWorker ? 1 : 0] == 0)
+        add(onWorker ? hlrt::DebugLog::Section::WTraces : hlrt::DebugLog::Section::Traces, ticks);
+    if (onWorker)
         kind |= hldata::kTraceOnWorker;
     const std::uint32_t hash = ((at >> 1) ^ (kind << 28)) * 2654435761u;
     for (std::uint32_t k = 0; k < 8; ++k)

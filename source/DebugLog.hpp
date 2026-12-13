@@ -49,6 +49,8 @@ namespace hlrt::DebugLog
         Speech,   ///< what is said, and the mouth's meter decoding it (inside Sound)
         SndRoom,  ///< the room the player is in, four times a second (inside Sound)
         SndLoops, ///< the loops and what has a place, ten times a second (inside Sound)
+        Traces,   ///< the traces on the frame's thread, a trace inside another not again (HlTraceCount.hpp)
+        WTraces,  ///< ... on the think worker's
         Count
     };
 
