@@ -739,8 +739,113 @@ The header's MBK settings were applied, and the slots could be taken. The
 list builds faster in NWRAM and needs no flush. The send takes the same time
 from either memory, because the geometry engine sets its pace. The owner
 stopped the study there (2026-12-04): problems showed up on the console, and
-the gain was not worth them. Results go to nwram_probe.txt at the root of the
-card.
+the gain was not worth them.
+
+### Version two (2026-12-13)
+
+Kuratius asked whether the write buffer was on for NWRAM. It was not: libnds
+sets up MPU region 3 (0x03000000, 8 MB on a DSi, all of NWRAM) neither cached
+nor buffered, and the first version left it so. Each store to NWRAM waited for
+the bus, so its build figures are the worst NWRAM can do. Its source list
+(47 KB) was also read cold from main RAM in both arms, and it copied with the
+library's `memcpy`. The hull test ran only in melonDS.
+
+The second version switches region 3 between four settings, with the data
+cache cleaned and emptied around each change:
+
+- `U`: uncached, unbuffered (libnds's);
+- `UB`: uncached, write buffer on. No flush before a DMA; a drain of the
+  write buffer instead;
+- `CT`: cached, write-through;
+- `CB`: cached, write-back. A flush before a DMA, as main RAM needs.
+
+It then measures:
+
+1. The cost of each kind of access, in CPU cycles per word: dependent loads a
+   line apart (`chase`), single loads, 8-word loads, single stores, 8-word
+   stores. In DTCM, main RAM (cached warm and cold, uncached) and NWRAM under
+   each setting. Stores count until the write buffer has drained.
+2. The 1500-triangle list built with the game's `memcpy` (`HwCopy`, linked as
+   the game links it), made ready (flush or drain) and sent by NDMA, into
+   main RAM and NWRAM `U`, `UB` and `CB`, from a warm source (a 2 KB piece
+   copied over and over) and from a cold one. In µs a frame. `poly` is the
+   geometry engine's polygon count, which must be 1500. Then a cold source
+   0, 4, 16 and 28 bytes from a cache line (Kuratius: copies from a source on
+   a line ran about 11% faster).
+3. The CPU's work during a send: main RAM read a line at a time, and NWRAM
+   loads, alone and while a list goes from main RAM or from NWRAM.
+4. The hulls in main RAM (warm, cold) and NWRAM `U` and `CB` (warm, cold).
+
+Each part is added to nwram_probe.txt at the root of the card as soon as it
+is done, so a halt keeps the parts before it. Region 3 goes back to libnds's
+setting at the end.
+
+Results on a DSi at 133 MHz, launched from SD, 2026-12-13. The cold-source
+build into main RAM and into NWRAM `U` give the first version's figures again
+(2107 and 1525 µs a frame).
+
+CPU cycles per word (`chase`: per load, each a line from the last; `w` warm
+2 KB, `c` cold 64 KB):
+
+| | chase | ldr | ldm8 | str | stm8 |
+|---|---|---|---|---|---|
+| DTCM | 2.4 | 1.5 | 1.6 | 1.5 | 1.6 |
+| main RAM cached, w | 2.4 | 1.5 | 1.5 | 2.4 | 1.5 |
+| main RAM cached, c | 92.1 | 12.5 | 11.5 | 36.0 | 11.5 |
+| main RAM uncached | 36.1 | 36.0 | 11.5 | 36.0 | 11.5 |
+| NWRAM U | 12.6 | 12.5 | 5.5 | 12.5 | 5.5 |
+| NWRAM UB | 12.6 | 12.5 | 5.5 | 8.0 | 4.5 |
+| NWRAM CT, w | 2.4 | 1.5 | 1.5 | 8.0 | 4.5 |
+| NWRAM CT, c | 40.1 | 6.5 | 5.5 | 8.0 | 4.5 |
+| NWRAM CB, w | 2.4 | 1.5 | 1.5 | 2.4 | 1.5 |
+| NWRAM CB, c | 40.1 | 6.5 | 5.5 | 8.0 | 4.5 |
+
+The list, µs a frame (1500 polygons came through in every row):
+
+| Into | source | build | ready | sent |
+|---|---|---|---|---|
+| main RAM | warm | 1074 | 124 | 1859 |
+| | cold | 2107 | 124 | 1750 |
+| NWRAM U | warm | 637 | 0 | 1749 |
+| | cold | 1525 | 0 | 1750 |
+| NWRAM UB | warm | 449 | 0 | 1749 |
+| | cold | 1435 | 0 | 1750 |
+| NWRAM CB | warm | 449 | 123 | 1749 |
+| | cold | 1436 | 124 | 1750 |
+
+A cold source 0, 4, 16 or 28 bytes from a line built in the same time, to
+within 3 µs, in both memories.
+
+CPU work during a send, µs a frame: main RAM read a line at a time takes 2861
+alone, 3816 while a list goes from main RAM, 3570 while one goes from NWRAM.
+NWRAM loads take 1573 alone, 2401 and 2262. Either list slows either work.
+
+Hulls (c1a3a, 102 KB; 4096 points, 1024 moves), µs:
+
+| | points | moves |
+|---|---|---|
+| main RAM warm | 23809 | 16771 |
+| main RAM cold | 23892 | 16867 |
+| NWRAM U | 21280 | 14669 |
+| NWRAM CB warm | 14865 | 13313 |
+| NWRAM CB cold | 14979 | 13304 |
+
+What it says:
+
+- A load from NWRAM takes a third of the time of one from uncached main RAM
+  (12.6 cycles against 36). A cache line fills from NWRAM in 40 cycles, from
+  main RAM in 92.
+- The write buffer takes a single store from 12.5 cycles to 8, and an 8-word
+  store from 5.5 to 4.5 a word. With a warm source the list then builds in
+  449 µs with nothing to flush, against 1074 + 124 in main RAM: 750 µs a
+  frame saved on a list of 47 KB. The send itself does not change.
+- Cached write-back, the hulls answer points 38% faster and traces 21% faster
+  than from main RAM. A hull of 102 KB never stays in the 4 KB data cache, so
+  main RAM warm and cold are the same.
+- The source's place in its line made no difference to this copy.
+- Counted from the BSPs (clip nodes and the planes they use), every one of the
+  125 maps' hulls is under 420 KB (B1-B7 and C1-C7 hold 448 KB), and 116 fit
+  in C1-C7 alone.
 
 ## ndma/ — feeding the geometry engine and writing video memory by NDMA (DSi)
 

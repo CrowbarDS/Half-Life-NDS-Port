@@ -154,7 +154,7 @@ CXXFLAGS	+= $(WARNFLAGS) $(INCLUDEFLAGS) $(DEFINES) \
 # ROM, so its DSi header -- and the NWRAM settings it asks for -- is the same.)
 CXXFLAGS	+= -std=gnu++26
 
-LDFLAGS		+= $(ARCH) $(LIBDIRSFLAGS) -Wl,-Map,$(MAP) $(DEFINES) \
+LDFLAGS		+= -Wl,--wrap=memcpy -Wl,--wrap=memset -Wl,--wrap=memmove -Wl,--wrap=memcmp -Wl,--wrap=strlen -Wl,--wrap=strcmp $(ARCH) $(LIBDIRSFLAGS) -Wl,-Map,$(MAP) $(DEFINES) \
 		   -Wl,--start-group $(LIBS) -Wl,--end-group -specs=$(SPECS)
 
 # Intermediate build files

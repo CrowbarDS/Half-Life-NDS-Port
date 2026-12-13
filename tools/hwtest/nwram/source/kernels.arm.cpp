@@ -1,11 +1,5 @@
 #include "kernels.hpp"
 
-void storeWords(volatile std::uint32_t *to, const std::uint32_t *from, std::uint32_t words)
-{
-    for (std::uint32_t i = 0; i < words; ++i)
-        to[i] = from[i];
-}
-
 std::uint32_t scatteredReads(const std::uint8_t *base, std::uint32_t bytes, std::uint32_t count)
 {
     // (A line at a time, in an order no prefetch or cache way guesses: an
