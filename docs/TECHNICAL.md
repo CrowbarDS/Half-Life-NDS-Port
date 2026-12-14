@@ -1908,8 +1908,8 @@ asked, on a DS and a DSi (`perf.txt`, HLDS_PROFILE: "answers taken",
 "woken for none"); its stack, 6 KB of its own, is 4.5 KB deep at most.
 
 What a walker does while its answer is coming matters as much as the
-answer. On a DS a walker going to a script's mark is asked about last, and
-its answer can come seconds later; meanwhile it goes on as it was going.
+answer. On a DS a monster's walk is asked about after the fights, and its
+answer can come seconds later; meanwhile it goes on as it was going.
 So no state may leave a walker in its walk going nowhere: a goal it is
 already standing on, while where it is going is elsewhere, is never taken
 up from the worker (it was worked out on the way there, and is asked
@@ -1932,6 +1932,25 @@ plan in the frame and never show a late answer: run them with
 `DIAG_DEFERRED=ds DIAG_DEFER_EVERY=6 DIAG_DEFER_MOST=1` for a DS's worker
 (`dsi` for a DSi's, whose answers are taken at once), and look for anyone
 standing in a walk or run; `test_talk` has the office walks both ways.
+
+A scripted walk's way is not taken up when it is ready but on a set frame.
+Its question (`kThinkScript`, `walkScriptWay`) is the game's BuildRoute
+for it: straight there, round what is in the way, by the path nodes -- and,
+with none of those, round whoever stands in it. It is asked with the frame
+it is due on: two frames on, and one more for each 64 units to go, twenty
+at most (`scriptWayAsk`). On that frame the walker takes the worker's
+answer, or, if there is none yet, the frame works it out then and the
+worker's is thrown away. It is worked out from where the walker stood and
+the node it was on as it asked, so the answer and the frame it lands on
+are the same whatever the worker's pace: the host's replays match with no
+worker, a DS's and a DSi's. Meanwhile the walker stands in its rest, not
+its walk; on from a path node it goes on by the nodes alone (a plan of no
+reach: no hull traces, only the lines to the node nearest the mark) until
+the answer says otherwise. Such a question is worked out first, with a
+fight's: one missed costs the frame up to 2,000 traces (c1a0's lobby
+walkers, 60 ms of a DSi's). Until 2026-12-13 the walker took the worker's
+plan when it came, and while it waited the frame looked for a way round
+itself: that frame took 50 to 63 ms on a DSi.
 
 ### The families
 

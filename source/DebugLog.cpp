@@ -439,7 +439,7 @@ namespace hlrt::DebugLog::Perf
                          static_cast<unsigned long>(waits.gaveUp));
             // ... by kind: answers, mean and longest wait, and the oldest
             // still waiting, in frames.
-            static const char *const kQuestionNames[hldata::kThinkKinds] = {"none", "plan", "detour", "look", "cover", "route"};
+            static const char *const kQuestionNames[hldata::kThinkKinds] = {"none", "plan", "detour", "look", "cover", "route", "script"};
             for (int k = 1; k < hldata::kThinkKinds; ++k)
             {
                 if (waits.takenOf[k] == 0 && waits.waitingOf[k] == 0)

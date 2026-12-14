@@ -571,7 +571,13 @@ namespace hldata
     /// `at`, eyes out[0] above) from its own eyes (out[1]), `least`..`reach`
     /// from it. Answered as kThinkCover is.
     inline constexpr std::uint8_t kThinkNearRoute = 5;
-    inline constexpr int kThinkKinds = 6; ///< (0, no question, and the five)
+    /// A scripted walk's way (walkScriptWay): from where it was (asked in
+    /// out[], the node it was on in `basis`) to `at`, `reach` as walkPlan's;
+    /// `least` 1 to look round what stands in it if there is no plan.
+    /// Taken up a fixed number of frames after it is asked, worked out by
+    /// then or not (scriptTick).
+    inline constexpr std::uint8_t kThinkScript = 6;
+    inline constexpr int kThinkKinds = 7; ///< (0, no question, and the six)
 
     /// How soon a question is worked out, of those waiting (ThinkSlot::band):
     /// a fight's first, then a walk's, then a walk to a mark.

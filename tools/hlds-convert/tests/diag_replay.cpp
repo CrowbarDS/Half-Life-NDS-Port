@@ -417,6 +417,17 @@ namespace
     }
 } // namespace
 
+#ifdef HLDS_PROFILE
+// DIAG_TRACE_RECORDS=N (a build with HLDS_PROFILE): the logic's parts timed by
+// the host's count of hull traces instead of a clock, so that each frame's
+// record that traced most is named on stderr when it traced N times or more:
+// what a script, a box or a trigger asks of the hulls, the same on any host.
+namespace
+{
+    std::uint32_t tracesSoFar() { return hldata::hostTraceCount; }
+} // namespace
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc < 4)
@@ -638,15 +649,16 @@ int main(int argc, char **argv)
     const int deferMost = std::getenv("DIAG_DEFER_MOST") != nullptr ? std::max(1, std::atoi(std::getenv("DIAG_DEFER_MOST"))) : 1 << 30;
     std::vector<ThinkSlot> thinkSlots(static_cast<std::size_t>(g.actors.count));
     ThinkQueue thinkQueue;
+    // (Without it, a queue all the same, not deferred: as the console has
+    // one with no worker -- Think::attach -- where a scripted walk's way is
+    // asked, and taken up when it is due.)
+    thinkQueue.slots = thinkSlots.data();
+    thinkQueue.count = g.actors.count;
+    thinkQueue.deferred = deferred;
+    thinkQueue.answersAtOnce = deferred && std::strcmp(deferredMode, "dsi") == 0;
+    g.actors.think = &thinkQueue;
     if (deferred)
-    {
-        thinkQueue.slots = thinkSlots.data();
-        thinkQueue.count = g.actors.count;
-        thinkQueue.deferred = true;
-        thinkQueue.answersAtOnce = std::strcmp(deferredMode, "dsi") == 0;
-        g.actors.think = &thinkQueue;
         std::printf("diag_replay: thinking deferred%s\n", thinkQueue.answersAtOnce ? ", answers taken at once (a DSi)" : "");
-    }
     // DIAG_TIER=ds|dsi: what the console has room for (consoleLimits: how
     // much lies about and goes on, how long it is kept; consoleActors: a DS
     // without a Pak leaves its DSi-only actors out), set as the console's
@@ -1106,15 +1118,12 @@ int main(int argc, char **argv)
         // (The worker's questions, before a kept state is laid: it brings
         // its own back, as the console's Think::attach comes first.)
         thinkSlots.assign(static_cast<std::size_t>(g.actors.count), ThinkSlot());
-        if (deferred)
-        {
-            thinkQueue = ThinkQueue();
-            thinkQueue.slots = thinkSlots.data();
-            thinkQueue.count = g.actors.count;
-            thinkQueue.deferred = true;
-            thinkQueue.answersAtOnce = std::strcmp(deferredMode, "dsi") == 0;
-            g.actors.think = &thinkQueue;
-        }
+        thinkQueue = ThinkQueue();
+        thinkQueue.slots = thinkSlots.data();
+        thinkQueue.count = g.actors.count;
+        thinkQueue.deferred = deferred;
+        thinkQueue.answersAtOnce = deferred && std::strcmp(deferredMode, "dsi") == 0;
+        g.actors.think = &thinkQueue;
         tier();
         const std::uint32_t coming = nameHash(next.c_str());
         mapNames[coming] = next;
@@ -1212,15 +1221,12 @@ int main(int argc, char **argv)
         // (The worker is there before the state is laid, as the console's
         // is: what was asked of it is laid back into it.)
         thinkSlots.assign(static_cast<std::size_t>(g.actors.count), ThinkSlot());
-        if (deferred)
-        {
-            thinkQueue = ThinkQueue();
-            thinkQueue.slots = thinkSlots.data();
-            thinkQueue.count = g.actors.count;
-            thinkQueue.deferred = true;
-            thinkQueue.answersAtOnce = std::strcmp(deferredMode, "dsi") == 0;
-            g.actors.think = &thinkQueue;
-        }
+        thinkQueue = ThinkQueue();
+        thinkQueue.slots = thinkSlots.data();
+        thinkQueue.count = g.actors.count;
+        thinkQueue.deferred = deferred;
+        thinkQueue.answersAtOnce = deferred && std::strcmp(deferredMode, "dsi") == 0;
+        g.actors.think = &thinkQueue;
         hldata::detail::StreamIn in = hldata::detail::memoryIn(bytes.data(), bytes.size());
         if (!layMapStateStream(in, g.logic, g.player, g.view.header->crc32))
         {
@@ -1352,9 +1358,36 @@ int main(int argc, char **argv)
     const int step = pace != nullptr && std::atoi(pace) > 1 ? std::atoi(pace) : 1;
     int heldButtons = 0, heldMs = 0;
     std::int32_t heldDt = 0;
+#ifdef HLDS_PROFILE
+    const std::uint32_t traceRecordsMost =
+        std::getenv("DIAG_TRACE_RECORDS") != nullptr ? static_cast<std::uint32_t>(std::atoi(std::getenv("DIAG_TRACE_RECORDS"))) : 0;
+    std::map<std::uint32_t, std::string> traceNames;
+    if (traceRecordsMost > 0)
+    {
+        hldata::partClock = tracesSoFar;
+        std::vector<hlds::Entity> entities;
+        std::string ignored;
+        if (hlds::parseEntities(g.bsp.entities, entities, ignored))
+            for (const hlds::Entity &entity : entities)
+            {
+                const std::string name(entity.value("targetname"));
+                if (!name.empty())
+                    traceNames[nameHash(name.c_str())] = name + "/" + std::string(entity.className());
+            }
+    }
+#endif
+#ifdef HLDS_PROFILE
+    // (And the frame's own traces, all of them -- the worker's apart: the
+    // most in one frame, said at the end.)
+    std::uint32_t frameTracesFrom = 0, frameTracesMost = 0, workerTracesMost = 0;
+    int frameTracesMostAt = 0, workerTracesMostAt = 0;
+#endif
     for (int f = 1 - settle; f <= scripted; ++f, ++frameAll)
     {
         Span span;
+#ifdef HLDS_PROFILE
+        frameTracesFrom = tracesSoFar();
+#endif
         if (f >= 1)
         {
             while (spanLeft == 0)
@@ -1535,6 +1568,30 @@ int main(int argc, char **argv)
         g.logic.useHeld.value = useHeld;
         itemsTouch(g.logic, g.player);
         logicTick(g.logic, g.player, ms);
+#ifdef HLDS_PROFILE
+        if (traceRecordsMost > 0)
+        {
+            if (hldata::recordWorstIndex >= 0 && hldata::recordWorst >= traceRecordsMost)
+            {
+                const LogicRecord &r = g.logic.records[hldata::recordWorstIndex];
+                auto text = [&](std::uint16_t id) -> std::string {
+                    if (id == 0 || g.logic.nameHashes == nullptr || id >= g.logic.nameCount)
+                        return "-";
+                    const auto it = traceNames.find(g.logic.nameHashes[id]);
+                    return it != traceNames.end() ? it->second : "?";
+                };
+                std::fprintf(stderr, "traces: frame %d record #%d kind %d: %lu traces (name %s, target %s); movers %lu\n", f,
+                             hldata::recordWorstIndex, hldata::recordWorstKind,
+                             static_cast<unsigned long>(hldata::recordWorst), text(r.name).c_str(),
+                             text(r.target).c_str(),
+                             static_cast<unsigned long>(hldata::partSpent[static_cast<int>(hldata::LogicPart::Movers)]));
+            }
+            hldata::recordWorst = 0;
+            hldata::recordWorstIndex = -1;
+            for (std::uint32_t &spent : hldata::partSpent)
+                spent = 0;
+        }
+#endif
         g.logic.viewTurn = 0;
         if (f >= 1)
             comes(f, t);
@@ -1631,12 +1688,27 @@ int main(int argc, char **argv)
         // and weapons (Game::frame's order, the game's: each command, then
         // the entities' thinks).
         monstersTick(g.logic, g.player, ms);
+#ifdef HLDS_PROFILE
+        const std::uint32_t workerTracesFrom = tracesSoFar();
+        if (f >= 1 && workerTracesFrom - frameTracesFrom > frameTracesMost)
+        {
+            frameTracesMost = workerTracesFrom - frameTracesFrom;
+            frameTracesMostAt = f;
+        }
+#endif
         if (deferred && f % deferEvery == 0)
         {
             for (int n = 0; n < deferMost && thinkRunOne(g.logic); ++n)
             {
             }
         }
+#ifdef HLDS_PROFILE
+        if (f >= 1 && tracesSoFar() - workerTracesFrom > workerTracesMost)
+        {
+            workerTracesMost = tracesSoFar() - workerTracesFrom;
+            workerTracesMostAt = f;
+        }
+#endif
         g.drain();
         for (; saidSoFar < g.said.size(); ++saidSoFar)
         {
@@ -1777,5 +1849,11 @@ int main(int argc, char **argv)
         std::printf("diag_replay: answers taken %u, waited %u frames each, longest %u, dropped %u, gave up %u\n",
                     thinkQueue.taken, thinkQueue.taken != 0 ? thinkQueue.takenFrames / thinkQueue.taken : 0u,
                     thinkQueue.longest, thinkQueue.dropped, thinkQueue.gaveUp);
+#ifdef HLDS_PROFILE
+    if (traceRecordsMost > 0)
+        std::fprintf(stderr, "traces: most in a frame %lu (frame %d); the worker's most after a frame %lu (frame %d)\n",
+                     static_cast<unsigned long>(frameTracesMost), frameTracesMostAt,
+                     static_cast<unsigned long>(workerTracesMost), workerTracesMostAt);
+#endif
     return 0;
 }

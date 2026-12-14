@@ -90,6 +90,9 @@ namespace hldata
                                          fxFromInt(asked.least), answer.out);
             break;
         }
+        case kThinkScript:
+            answer = walkScriptWay(a, *w.world, index, asked);
+            break;
         case kThinkCover:
         case kThinkNearRoute:
         {

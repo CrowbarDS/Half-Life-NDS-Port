@@ -1499,6 +1499,65 @@ namespace hldata
 
     } // namespace detail
 
+#ifndef HLDS_CHILD
+    /// A scripted walk's way, found as the game's BuildRoute finds one for a
+    /// scripted_sequence's walk: its plan -- straight there, round what is
+    /// in the way, by the path nodes (walkPlanInto) -- and, with none and
+    /// `asked.least` set, a way round what stands in it, people too; or,
+    /// held up only in the last of the way (someone lying by the mark, what
+    /// it stands against), a walk to where that begins, the last steps then
+    /// taken straight (scriptTick). From where the walker was and the node
+    /// it was on when it asked (`asked.out`, `asked.basis`) to `asked.at`.
+    /// The answer in a copy of `asked`: found, out, goalNode, fromNode,
+    /// door; `least` 1 if the way is a corner to make for first. Worked out
+    /// by the worker (thinkRunOne), or by the frame if the worker has not by
+    /// the time it is taken up: the same question, the same answer.
+    inline ThinkSlot walkScriptWay(const ActorWorld &a, const MoveWorld &world, int index, const ThinkSlot &asked)
+    {
+        ThinkSlot answer = asked;
+        ActorState walker = a.states[index];
+        for (int i = 0; i < 3; ++i)
+            walker.pos[i] = asked.out[i];
+        walker.hasGoal = false;
+        walker.goalNode = -1;
+        walker.fromNode = asked.basis;
+        int door = -1;
+        detail::walkPlanInto(a, world, index, walker, asked.small, asked.at, asked.reach, door);
+        answer.found = walker.hasGoal;
+        answer.goalNode = walker.goalNode;
+        answer.fromNode = walker.fromNode;
+        answer.door = static_cast<std::int16_t>(door);
+        answer.least = 0;
+        for (int i = 0; i < 3; ++i)
+            answer.out[i] = walker.goal[i];
+        if (walker.hasGoal || asked.least == 0)
+            return answer;
+        const fx d[3] = {asked.at[0] - walker.pos[0], asked.at[1] - walker.pos[1], 0};
+        const fx distance = fxLength(d);
+        fx corner[3];
+        bool found = walkLookRound(world, &a, index, kWalkStanding, walker.pos, asked.at, fxFromInt(32), distance,
+                                   corner, true);
+        if (!found)
+        {
+            const fx clear = walkClearAhead(world, walker.pos, kWalkStanding, asked.at, distance, &a, index);
+            found = clear > kWalkStep && clear < distance && clear + fxFromInt(48) >= distance;
+            for (int i = 0; found && i < 2; ++i)
+                corner[i] = walker.pos[i] + static_cast<fx>((static_cast<std::int64_t>(d[i]) * clear) / distance);
+            corner[2] = walker.pos[2];
+        }
+        if (found)
+        {
+            answer.found = true;
+            answer.least = 1;
+            answer.goalNode = answer.fromNode = -1;
+            answer.door = -1;
+            for (int i = 0; i < 3; ++i)
+                answer.out[i] = corner[i];
+        }
+        return answer;
+    }
+#endif
+
     /// One tick of the walker at `index` going to `dest` (feet) at `speed`
     /// units a second: it plans twice a second, turns to face its way, and
     /// takes the step if it can. It does not walk into `player` (if given),

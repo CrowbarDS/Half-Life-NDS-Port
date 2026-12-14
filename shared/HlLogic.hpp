@@ -4540,6 +4540,159 @@ namespace hldata
         // (event 1001).
         inline bool scriptIsAi(const LogicRecord &record) { return (record.pad & kScriptAi) != 0; }
 
+#ifndef HLDS_CHILD
+        // A walk's way (walkScriptWay) is asked of the worker and taken up a
+        // fixed number of frames on, worked out by then or not: travel[2]
+        // counts them down. Where the walker goes, and when, are then the
+        // same whatever the worker's pace -- a DS's, a DSi's, none. Meanwhile
+        // it waits where it stands, idle; or, on from a path node, goes on by
+        // the nodes alone.
+
+        /// The question, from where the walker is now.
+        inline ThinkSlot scriptWayQuestion(const LogicRecord &record, const ActorState &actor)
+        {
+            ThinkSlot asked;
+            asked.kind = kThinkScript;
+            asked.state = kThinkAsked;
+            // (First of those waiting, with a fight's: it has a frame it is
+            // due by, and missed, the frame works it out itself.)
+            asked.band = kThinkBandFight;
+            const fx *mark = record.move;
+            const bool round = actor.target[0] != mark[0] || actor.target[1] != mark[1] || actor.target[2] != mark[2];
+            const fx d[3] = {actor.target[0] - actor.pos[0], actor.target[1] - actor.pos[1], 0};
+            for (int a = 0; a < 3; ++a)
+            {
+                asked.at[a] = actor.target[a];
+                asked.out[a] = actor.pos[a];
+            }
+            asked.small = kWalkStanding;
+            // (Its first plan, and each while it has none, looks along the
+            // whole way, as the game's route does -- ofboot3's race, with no
+            // path nodes, is legs of 1,500 units.)
+            asked.reach = static_cast<std::int16_t>(actor.hasGoal ? walkReach(true) : kWalkRouteReach);
+            // (No plan: a way round what stands in it, people too -- not on
+            // the way round already, nor with the mark a few steps off.)
+            asked.least = !round && fxLength(d) > fxFromInt(48) ? 1 : 0;
+            asked.basis = actor.fromNode;
+            return asked;
+        }
+
+        /// Asked: the frames to its answer -- more the further it goes, as
+        /// a way there asks more of the hulls (c1a0's walkers, 1,200 units
+        /// round the lobby: 2,000 traces, 60 ms of a DSi's, two asked at
+        /// once): 2, and one for each 64 units, 20 at most.
+        inline void scriptWayAsk(LogicWorld &w, LogicState &state, ActorState &actor, const LogicRecord &record)
+        {
+            const int index = static_cast<int>(state.bits);
+            ThinkQueue *q = w.actors->think;
+            if (q != nullptr && q->slots != nullptr && index < q->count)
+            {
+                // (Whatever this actor's monster asked before is put away: a
+                // late answer to it is thrown away -- thinkRunOne.)
+                ThinkSlot &slot = q->slots[index];
+                slot = scriptWayQuestion(record, actor);
+                if (q->deferred)
+                    thinkAsked(*q, slot);
+                else
+                    slot.askedFrame = q->frame;
+            }
+            const fx d[3] = {actor.target[0] - actor.pos[0], actor.target[1] - actor.pos[1], 0};
+            const std::int32_t far = fxToInt(fxLength(d)) / 64;
+            state.travel[2] = 2 + (far < 18 ? far : 18);
+            actor.thinkMs = 60000;
+        }
+
+        /// Due: the worker's answer, or, if it has none yet (or none was
+        /// asked of it: no worker), the same worked out now.
+        inline void scriptWayTake(LogicWorld &w, LogicState &state, ActorState &actor, const LogicRecord &record)
+        {
+            const int index = static_cast<int>(state.bits);
+            ThinkQueue *q = w.actors->think;
+            ThinkSlot *slot = q != nullptr && q->slots != nullptr && index < q->count ? &q->slots[index] : nullptr;
+            const bool ours = slot != nullptr && slot->kind == kThinkScript;
+            ThinkSlot answer;
+            if (ours && slot->state == kThinkDone)
+            {
+                answer = *slot;
+                slot->state = kThinkFree;
+                thinkTaken(*q, answer);
+            }
+            else
+            {
+                // (Not worked out yet, or being worked out: done here, and
+                // the worker's thrown away. Lost -- a save laid back, a
+                // monster's question asked over it -- asked again as it
+                // stands now.)
+                ThinkSlot asked = ours && (slot->state == kThinkAsked || slot->state == kThinkWorking)
+                                      ? *slot
+                                      : scriptWayQuestion(record, actor);
+                if (ours && q->deferred && slot->state != kThinkFree)
+                    ++q->gaveUp;
+                if (ours)
+                    slot->state = kThinkFree;
+                answer = walkScriptWay(*w.actors, *w.world, index, asked);
+            }
+            // On from the node it asked at, by the nodes, and past the next
+            // one since: an answer for where it no longer is. Asked again.
+            if (actor.hasGoal && answer.basis != actor.fromNode)
+            {
+                actor.thinkMs = 0;
+                return;
+            }
+            actor.thinkMs = 60000;
+            if (!answer.found)
+            {
+                // (No way: looked for again in a second, waiting.)
+                actor.hasGoal = false;
+                actor.goalNode = -1;
+                actor.thinkMs = 1000;
+                return;
+            }
+            for (int a = 0; a < 3; ++a)
+                actor.goal[a] = answer.out[a];
+            actor.hasGoal = true;
+            if (answer.least != 0)
+            {
+                // A corner round what stands in the way: made for first, then
+                // on to the mark (scriptTick).
+                for (int a = 0; a < 3; ++a)
+                    actor.target[a] = answer.out[a];
+                actor.goalNode = actor.fromNode = -1;
+                state.travel[1] = 0;
+                return;
+            }
+            actor.goalNode = answer.goalNode;
+            actor.fromNode = answer.fromNode;
+            detail::walkWantDoor(*w.actors, answer.door);
+        }
+
+        /// The walk's clip (or the run's) while it walks; its rest while it
+        /// waits for its way, or is held with none.
+        inline void scriptWalkPose(LogicWorld &w, const LogicRecord &record, ActorState &actor, bool walking)
+        {
+            if (!walking)
+            {
+                if (actor.clip != actor.restClip)
+                    actorRest(actor);
+                return;
+            }
+            const ModelView *model = actorModel(*w.actors, actor);
+            const std::uint32_t clip = nameHash(record.extra[3] == kScriptMoveRun ? "run" : "walk");
+            if (model != nullptr && model->findClip(clip) != actor.clip)
+                actorPlay(*w.actors, actor, clip, false);
+        }
+
+        /// Its way put away: at its mark, or put there.
+        inline void scriptWayDone(LogicWorld &w, LogicState &state)
+        {
+            const int index = static_cast<int>(state.bits);
+            ThinkQueue *q = w.actors->think;
+            if (q != nullptr && q->slots != nullptr && index < q->count && q->slots[index].kind == kThinkScript)
+                q->slots[index].state = kThinkFree;
+            state.travel[2] = 0;
+        }
+#endif
+
         /// DelayStart: each scripted_sequence of the script's name (and the
         /// script itself, with none) has one more on its way (`more`), or
         /// one fewer -- none left, and they all start.
@@ -4775,7 +4928,14 @@ namespace hldata
                 actor.hasGoal = false;
                 actor.goalNode = actor.fromNode = -1;
                 state.travel[1] = 0;
+#ifndef HLDS_CHILD
+                // (Its walk played once it has a way, standing meanwhile:
+                // asked now, while it sets off.)
+                scriptWalkPose(w, record, actor, false);
+                scriptWayAsk(w, state, actor, record);
+#else
                 actorPlay(*w.actors, actor, clip, false);
+#endif
                 actor.scriptPhase = kActorMoving;
                 state.phase = kScriptMoving;
                 // (It sets off a think and a half on, as the game's does: its
@@ -5104,6 +5264,10 @@ namespace hldata
             if (state.phase == kScriptMoving && state.timer > 0)
             {
                 state.timer -= ms;
+#ifndef HLDS_CHILD
+                if (state.travel[2] > 1)
+                    --state.travel[2];
+#endif
                 return;
             }
             if (state.phase == kScriptMoving)
@@ -5138,6 +5302,9 @@ namespace hldata
                 {
                     for (int a = 0; a < 3; ++a)
                         actor.pos[a] = actor.target[a] = mark[a];
+#ifndef HLDS_CHILD
+                    scriptWayDone(w, state);
+#endif
                     // A mark is often drawn a little above the floor it
                     // means.
                     actorToFloorAs(*w.world, actor, fxFromInt(18), fxFromInt(36));
@@ -5169,57 +5336,62 @@ namespace hldata
                     }
                 }
 #endif
+#ifndef HLDS_CHILD
+                // Its way (straight, round what is in the way, by the nodes;
+                // with none, round whoever stands in it -- walkScriptWay):
+                // taken up when due (scriptWayAsk), and asked when it wants
+                // one -- at a node, past a corner, held up a second (walkTick),
+                // or a second after there was none.
+                if (state.travel[2] > 0 && --state.travel[2] == 0)
+                    scriptWayTake(w, state, actor, record);
+                if (!actor.hasGoal && state.travel[2] == 0)
+                    actor.thinkMs -= ms;
+                if (actor.thinkMs <= 0)
+                {
+                    // At a node, on to the next by the nodes alone meanwhile
+                    // (as the game's route goes on), not stood on it.
+                    if (actor.hasGoal && actor.goalNode == -1 && actor.fromNode >= 0)
+                    {
+                        int door = -1;
+                        detail::walkPlanInto(*w.actors, *w.world, static_cast<int>(state.bits), actor, kWalkStanding,
+                                             actor.target, 0, door);
+                        detail::walkWantDoor(*w.actors, door);
+                    }
+                    if (state.travel[2] == 0)
+                        scriptWayAsk(w, state, actor, record);
+                    actor.thinkMs = 60000;
+                }
+                // Waiting for it, with nowhere to go meanwhile: it stands.
+                // (A second held with none, as it was: below.)
+                if (!actor.hasGoal && state.travel[2] > 0)
+                {
+                    scriptWalkPose(w, record, actor, false);
+                    if (state.travel[1] > 0)
+                        state.travel[1] += ms;
+                    if (state.travel[1] >= 3000 && distance > fxFromInt(48))
+                        actor.moveMs = 0;
+                    return;
+                }
+                scriptWalkPose(w, record, actor, actor.hasGoal || distance <= fxFromInt(48));
+                const int went = actor.hasGoal
+                                     ? walkTick(*w.actors, *w.world, static_cast<int>(state.bits), false,
+                                                actor.target, actor.speed, ms, &player, fxFromInt(16),
+                                                fxFromInt(72), true, nullptr, 0)
+                                     : kWalkNoWay;
+#else
                 const int went = walkTick(*w.actors, *w.world, static_cast<int>(state.bits), false,
                                           actor.target, actor.speed, ms, &player, fxFromInt(16),
                                           fxFromInt(72), true, nullptr, actor.hasGoal ? 0 : kWalkRouteReach);
+#endif
                 if (went == kWalkMoved)
                     return;
 #ifndef HLDS_CHILD
-                // No way known -- the straight way cut, and no path node near
-                // enough (c1a0's office has none) -- it looks for a way round
-                // what is in the way, as the game's monsters do
-                // (FTriangulate): a corner clear of it, from which the mark
-                // can be walked to. Looked for once, and again each second
-                // it is still held.
-                if (went == kWalkNoWay && !round && distance > fxFromInt(48) &&
-                    (state.travel[1] == 0 || state.travel[1] / 1000 != (state.travel[1] + ms) / 1000))
-                {
-                    fx corner[3];
-                    bool found = walkLookRound(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding,
-                                               actor.pos, mark, fxFromInt(32), distance, corner, true);
-                    if (!found)
-                    {
-                        // Held up only in the last of the way (someone lying
-                        // by the mark, what it stands against): nothing to go
-                        // round. It walks to where that begins, and the last
-                        // steps are taken straight (below).
-                        const fx clear = walkClearAhead(*w.world, actor.pos, kWalkStanding, mark, distance, w.actors,
-                                                        static_cast<int>(state.bits));
-                        found = clear > kWalkStep && clear < distance && clear + fxFromInt(48) >= distance;
-                        for (int a = 0; found && a < 2; ++a)
-                            corner[a] = actor.pos[a] + static_cast<fx>((static_cast<std::int64_t>(d[a]) * clear) / distance);
-                        corner[2] = actor.pos[2];
-                    }
-                    if (found)
-                    {
-                        // (Its way there and on from there was found clear in
-                        // finding it: walked at once, with no plan to wait
-                        // for -- a worker's may come seconds later.)
-                        for (int a = 0; a < 3; ++a)
-                            actor.target[a] = actor.goal[a] = corner[a];
-                        actor.hasGoal = true;
-                        actor.goalNode = actor.fromNode = -1;
-                        actor.thinkMs = 60000;
-                        state.travel[1] = 0;
-                        return;
-                    }
-                }
                 // On its way to a path node, held up by what stands between
                 // (a corner it was put by: of0a0's medic, crouched at his
                 // door): a way round to that node, as the game's Move looks
                 // for one to its next waypoint (FTriangulate) -- then to that
-                // node (above), and on from there by the nodes. Looked for as
-                // above.
+                // node (above), and on from there by the nodes. Looked for
+                // once, and again each second it is still held.
                 if (went == kWalkBlocked && actor.goalNode >= 0 &&
                     (state.travel[1] == 0 || state.travel[1] / 1000 != (state.travel[1] + ms) / 1000))
                 {
