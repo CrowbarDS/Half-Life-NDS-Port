@@ -746,7 +746,6 @@ namespace hlrt::DebugLog::Perf
 
     void begin()
     {
-        cpuStartTiming(0);
         layOut();
         systemCounterTaskNew(&sampler, sampleTask, nullptr, systemCounterUsecsToTicks(1000000 / kSampleHz));
     }
@@ -759,9 +758,12 @@ namespace hlrt::DebugLog::Perf
         libraryBytes = codeBytes < room ? codeBytes : room;
     }
 
+    // The bus's ticks (33.5 MHz), from libnds's clock (timer 3, counting in
+    // 64s: to 1.9 us) -- not timers 0 and 1, which the DSP's feed has one of
+    // (DspAudio).
     std::uint32_t now()
     {
-        return cpuGetTiming();
+        return static_cast<std::uint32_t>(systemCounterGetTicks() << 6);
     }
 
     void noteLamp(const LampCounts &counts)

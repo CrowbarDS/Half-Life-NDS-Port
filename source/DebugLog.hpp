@@ -57,7 +57,7 @@ namespace hlrt::DebugLog
 #ifdef HLDS_PROFILE
     namespace Perf
     {
-        /// Start the clock. Timers 0 and 1 belong to the profiler from here on.
+        /// Start the clock (libnds's: no timer of its own).
         void begin();
         std::uint32_t now();
         void add(Section section, std::uint32_t ticks);

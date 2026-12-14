@@ -11,7 +11,7 @@
 #include <filesystem.h>
 #include <nds/arm9/cache.h>
 #ifdef HLDS_PROFILE
-#include <nds/timers.h>
+#include <nds/system_counter.h>
 #endif
 #endif
 
@@ -268,7 +268,8 @@ namespace hlrt::ovl
             if (inInterrupt())
                 fail("An overlay was asked for from an interrupt:", id);
 #ifdef HLDS_PROFILE
-            const std::uint32_t started = cpuGetTiming();
+            // (In the bus's ticks, as the profiler's: DebugLog::Perf::now.)
+            const std::uint32_t started = static_cast<std::uint32_t>(systemCounterGetTicks() << 6);
 #endif
 #ifdef HL_OVL_FROM_ROM
             if (!ready)
@@ -320,7 +321,7 @@ namespace hlrt::ovl
             }
             there = id;
 #ifdef HLDS_PROFILE
-            lastLoadTicks = cpuGetTiming() - started;
+            lastLoadTicks = static_cast<std::uint32_t>(systemCounterGetTicks() << 6) - started;
 #endif
             return true;
         }
