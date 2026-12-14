@@ -49,6 +49,7 @@ namespace hlaudio
         alignas(32) std::int16_t capLeft[kRing];
         alignas(32) std::int16_t capRight[kRing];
         std::int16_t roomLeft[kBlock], roomRight[kBlock];
+        std::int16_t roomSend[kBlock];
         std::int32_t mixLeft[kBlock], mixRight[kBlock];
         RoomDsp room; // (23 KB: its delay lines)
         bool roomInit = false;
@@ -86,6 +87,7 @@ namespace hlaudio
             const int was = roomInit ? room.room() : 0;
             rate = want;
             room.init(rate.hz, rate.factor);
+            room.setLines(effects != kAudioEffectsEnhanced);
             room.setRoom(was);
             roomInit = true;
         }
@@ -165,26 +167,22 @@ namespace hlaudio
         for (std::uint32_t n = 0; n < blocks; ++n, ++block)
         {
             const int from = static_cast<int>((block * kBlock) & (kRing - 1));
-            // The DSi's DSP's rooms (Enhanced): what the console played, in
-            // one channel, a quarter of the rate (47605 Hz then: 11901), sent
-            // on for its reverb -- the speakers have it as it is, and the
-            // DSP's echo of it, mixed by the DSi.
-            if (effects == kAudioEffectsEnhanced)
+            // The room on what the console played... (With the DSi's DSP's
+            // rooms, Enhanced, all of it but the reverb and the echo, and the
+            // mix at the reverb's rate -- a quarter of 47605 Hz: 11901 --
+            // sent on for the DSP to work those out: the speakers have this,
+            // and the DSP's, mixed by the DSi.)
+            if (effects != kAudioEffectsOff)
             {
-                std::uint32_t at = link.sendWrite;
-                for (int i = 0; i < kBlock; i += 4)
+                const int sent = room.process(capLeft + from, capRight + from, roomLeft, roomRight, kBlock,
+                                              effects == kAudioEffectsEnhanced ? roomSend : nullptr);
+                if (sent != 0)
                 {
-                    const std::int32_t sum = capLeft[from + i] + capLeft[from + i + 1] + capLeft[from + i + 2] +
-                                             capLeft[from + i + 3] + capRight[from + i] + capRight[from + i + 1] +
-                                             capRight[from + i + 2] + capRight[from + i + 3];
-                    link.send[at++ & (AudioLink::kSendRing - 1)] = static_cast<std::int16_t>(sum >> 3);
+                    std::uint32_t at = link.sendWrite;
+                    for (int i = 0; i < sent; ++i)
+                        link.send[at++ & (AudioLink::kSendRing - 1)] = roomSend[i];
+                    link.sendWrite = at;
                 }
-                link.sendWrite = at;
-            }
-            // The room on what the console played...
-            if (effects == kAudioEffectsClassic)
-            {
-                room.process(capLeft + from, capRight + from, roomLeft, roomRight, kBlock);
                 for (int i = 0; i < kBlock; ++i)
                 {
                     mixLeft[i] = roomLeft[i];
@@ -248,14 +246,17 @@ namespace hlaudio
     void pipelineMode(std::uint8_t newEffects, std::uint8_t newOutput, std::uint8_t newQuality)
     {
         quality = newQuality;
-        // (The room going off and on again: what it had, emptied.)
-        if (newEffects == kAudioEffectsClassic && effects != kAudioEffectsClassic && roomInit)
+        newEffects = newEffects <= kAudioEffectsEnhanced ? newEffects : kAudioEffectsOff;
+        // (The room going off and on again, or from the ARM7's lines to the
+        // DSP's: what it had, emptied.)
+        if (newEffects != kAudioEffectsOff && newEffects != effects && roomInit)
         {
             const int was = room.room();
             room.init(rate.hz, rate.factor);
+            room.setLines(newEffects != kAudioEffectsEnhanced);
             room.setRoom(was);
         }
-        effects = newEffects <= kAudioEffectsEnhanced ? newEffects : kAudioEffectsOff;
+        effects = newEffects;
         output = newOutput < 3 ? newOutput : kAudioOutputSpeakers;
     }
 
@@ -264,6 +265,7 @@ namespace hlaudio
         if (!roomInit)
         {
             room.init(rate.hz, rate.factor);
+            room.setLines(effects != kAudioEffectsEnhanced);
             roomInit = true;
         }
         room.setRoom(which);

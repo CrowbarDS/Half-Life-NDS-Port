@@ -104,6 +104,8 @@ namespace hlrt
         /// samples have been put into it, all told.
         const volatile std::int16_t *send() const { return link_ != nullptr ? link_->send : nullptr; }
         std::uint32_t sendWritten() const { return link_ != nullptr ? link_->sendWrite : 0; }
+        /// ... where that count is, for an interrupt to read.
+        const volatile std::uint32_t *sendWrittenAt() const { return link_ != nullptr ? &link_->sendWrite : nullptr; }
         /// (Diagnostic) the ARM7's blocks so far, and what it last said it
         /// was doing (HlAudioLink.hpp, where).
         std::uint32_t blocksDone() const { return link_ != nullptr ? link_->blocks : 0; }

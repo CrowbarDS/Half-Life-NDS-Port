@@ -699,6 +699,7 @@ namespace hlrt
         {
             room_ = 0;
             arm7Audio.setRoom(0);
+            dspAudio.room(0);
         }
         fading_[0] = fading_[1] = Fading();
         for (int v = 0; v < Mixer::kVoices; ++v)
@@ -1699,13 +1700,13 @@ namespace hlrt
         if (type == 0)
             return; // (in none: the last stays, as the game has it)
         type = type < 0 ? 0 : type;
-        // (The DSP's rooms, or the ARM7's: the room kept either way, for
-        // the other to be given if the player changes which.)
+        // (The ARM7's always: with the DSP's rooms too it keeps the water,
+        // the left side's lateness and the sound itself made louder; the
+        // DSP the reverb and the echo.)
         if (type != room_)
         {
             room_ = type;
-            if (!dspAudio.up())
-                arm7Audio.setRoom(type);
+            arm7Audio.setRoom(type);
         }
         if (dspAudio.up())
             dspAudio.room(type);

@@ -32,6 +32,12 @@
 // rate; the lines add only what comes round. The game's filters, at 22 kHz,
 // are said again at these rates (the same response up to 4 kHz).
 //
+// With the DSi's DSP doing the reverb and the echo (the room effects'
+// Enhanced: shared/dsp/hl_dsp.h, the same maths), the lines here are left
+// out (setLines): stages 1 and 4 still run here, and the sound itself is
+// still made louder by what of the lines is the mix at once; the mix at the
+// reverb's rate is handed out instead (process's `send`), for the DSP.
+//
 // A room changed: what the reverb and echo add fades out (a few milliseconds),
 // the lines are emptied, the new room's numbers are taken, and it fades back
 // in; the left side's lateness slides from the old to the new. Nothing clicks.
@@ -46,6 +52,54 @@
 
 namespace hldata
 {
+    /// So many milliseconds in samples at `rate`: at least one if any, at
+    /// most `most`.
+    inline int roomSamples(int ms, int rate, int most)
+    {
+        if (ms <= 0)
+            return 0;
+        const int n = (ms * rate + 500) / 1000;
+        return n < 1 ? 1 : (n > most ? most : n);
+    }
+
+    /// A room's reverb and echo at the reverb's rate `low`: the ARM7's
+    /// (RoomDsp) and the DSi's DSP's (HlDspRoom.hpp) alike.
+    struct RoomLines
+    {
+        int rvbLen1, rvbLen2; ///< the two reverb lines (0: none)
+        int rvbFb;            ///< ... how much goes round (256ths)
+        bool rvbLow;          ///< ... dulled
+        int dlyLen;           ///< the echo's line (0: none)
+        int dlyFb;            ///< ... how much comes back (256ths)
+        bool dlyLow;          ///< ... dulled
+        int zeroQ8;           ///< what of the lines is the mix at once (256ths)
+    };
+
+    inline RoomLines roomLines(int room, int low, int reverbMost, int delayMost)
+    {
+        const RoomPreset &p = kRoomPresets[room < 0 || room >= kRoomCount ? 0 : room];
+        RoomLines out{};
+        out.rvbLen1 = roomSamples(p.reverbMs, low, reverbMost);
+        out.rvbLen2 = out.rvbLen1 != 0 ? (out.rvbLen1 * 71 + 50) / 100 : 0;
+        out.rvbLen2 = out.rvbLen1 != 0 && out.rvbLen2 < 1 ? 1 : out.rvbLen2;
+        out.rvbFb = p.reverbFb * 255 / 1000;
+        out.rvbLow = p.reverbLow != 0;
+        out.dlyLen = roomSamples(p.delayMs, low, delayMost);
+        out.dlyFb = p.delayFb * 255 / 1000;
+        out.dlyLow = p.delayLow != 0;
+        // What of the lines is the mix at once: 11/64 of each reverb line,
+        // a quarter of the echo, which the reverb's feeds too.
+        const int reverbAtOnce = out.rvbLen1 != 0 ? 88 : 0;
+        out.zeroQ8 = reverbAtOnce + (out.dlyLen != 0 ? (256 + reverbAtOnce) >> 2 : 0);
+        return out;
+    }
+
+    /// The game's dulling at the reverb's rate (10909 or 11901 Hz): the
+    /// reverb's a one-pole, of what comes round (256ths) to the last; the
+    /// echo's two taps, of what comes round to the one before.
+    inline int roomReverbNewQ8(int low) { return low > 11400 ? 223 : 226; }
+    inline int roomDelayNewQ8(int low) { return low > 11400 ? 179 : 189; }
+
     class RoomDsp
     {
     public:
@@ -77,11 +131,11 @@ namespace hldata
             lpTapQ8_ = high ? 56 : 52;
             // ... and its dulling, at the reverb's rate (10909 or 11901 Hz):
             // the reverb's a one-pole, the echo's two taps.
-            const bool fine = low_ > 11400;
-            rvbNewQ8_ = fine ? 223 : 226;
-            dlyNewQ8_ = fine ? 179 : 189;
+            rvbNewQ8_ = roomReverbNewQ8(low_);
+            dlyNewQ8_ = roomDelayNewQ8(low_);
             wetGain_ = 256;
             dryQ8_ = 256;
+            lines_ = true;
             room_ = 0;
             pending_ = -1;
             apply(0);
@@ -97,71 +151,13 @@ namespace hldata
         }
         int room() const { return pending_ >= 0 ? pending_ : room_; }
 
-        /// `count` samples of the dry mix in, the room's out (the same
-        /// arrays may be given for both).
-        void process(const std::int16_t *inL, const std::int16_t *inR, std::int16_t *outL, std::int16_t *outR,
-                     int count)
-        {
-            const RoomPreset *p = &kRoomPresets[room_];
-            for (int i = 0; i < count; ++i)
-            {
-                int l = inL[i], r = inR[i];
-                // 1. The sound's own colour.
-                if (p->lowpass)
-                {
-                    sumL_ += l - histL_[lpAt_];
-                    sumR_ += r - histR_[lpAt_];
-                    histL_[lpAt_] = static_cast<std::int16_t>(l);
-                    histR_[lpAt_] = static_cast<std::int16_t>(r);
-                    const int back = lpAt_ >= lpTap_ ? lpAt_ - lpTap_ : lpAt_ - lpTap_ + taps_;
-                    lpAt_ = lpAt_ + 1 == taps_ ? 0 : lpAt_ + 1;
-                    l = clamp((sumL_ * lpBoxQ8_ + histL_[back] * lpTapQ8_) >> 8);
-                    r = clamp((sumR_ * lpBoxQ8_ + histR_[back] * lpTapQ8_) >> 8);
-                }
-                // 2, 3. Down to the reverb's rate, once in `factor_`.
-                acc_ += l + r;
-                if (++phase_ == factor_)
-                {
-                    phase_ = 0;
-                    wetFrom_ = wetTo_;
-                    // (At most 8 x 32768 x 4096: 32 bits are enough.)
-                    wetTo_ = lowSample((acc_ * meanQ15_) >> 15);
-                    acc_ = 0;
-                    p = &kRoomPresets[room_]; // (a room may have been taken)
-                }
-                // ... and what they add, drawn back up (a reverb sample late);
-                // what of it is the mix at once, on the sound itself.
-                const int wet = wetFrom_ + (((wetTo_ - wetFrom_) * stepQ8_[phase_]) >> 8);
-                l = clamp(((l * dryQ8_) >> 8) + wet);
-                r = clamp(((r * dryQ8_) >> 8) + wet);
-                // 4. The left side late.
-                leftRing_[leftAt_] = static_cast<std::int16_t>(l);
-                if (leftLen_ != 0 || leftFade_ != 0)
-                {
-                    const int now = leftRing_[(leftAt_ - leftLen_) & (kLeftRing - 1)];
-                    if (leftFade_ != 0)
-                    {
-                        // (Sliding from the old lateness to the new.)
-                        const int was = leftRing_[(leftAt_ - leftOld_) & (kLeftRing - 1)];
-                        l = was + (((now - was) * (128 - leftFade_)) >> 7);
-                        --leftFade_;
-                    }
-                    else
-                    {
-                        l = now;
-                    }
-                }
-                leftAt_ = (leftAt_ + 1) & (kLeftRing - 1);
-                outL[i] = static_cast<std::int16_t>(l);
-                outR[i] = static_cast<std::int16_t>(r);
-            }
-        }
+        /// Whether the reverb and the echo are worked out here (Classic) or
+        /// not (the DSP's: Enhanced). Before any sound, after init.
+        void setLines(bool on) { lines_ = on; }
 
-    private:
-        static int clamp(int v) { return v < -32768 ? -32768 : (v > 32767 ? 32767 : v); }
-
-        /// One sample of the mix (mono, the reverb's rate) through the reverb
-        /// and the echo: what they add.
+        /// One sample of the mix (mono, the reverb's rate) through the
+        /// reverb and the echo: what they add, faded, less what of it is the
+        /// mix at once. (Public for the tests: the DSP's model is held to it.)
         int lowSample(int m)
         {
             // A room changing: what is added fades, the room is taken, it
@@ -183,6 +179,8 @@ namespace hldata
             // (The sound itself, louder by what of the lines is the mix at
             // once: faded with the rest.)
             dryQ8_ = 256 + ((zeroQ8_ * wetGain_) >> 8);
+            if (!lines_)
+                return 0;
             int added = 0;
             if (rvbLen1_ != 0)
             {
@@ -224,31 +222,91 @@ namespace hldata
             return (clamp(added) * wetGain_) >> 8;
         }
 
-        int samplesOf(int ms, int rate, int most) const
+        /// `count` samples of the dry mix in, the room's out (the same
+        /// arrays may be given for both); and, if `send` is given, the mix
+        /// at the reverb's rate written to it (one for each `factor`
+        /// samples, as many as fell in this block): what the DSP is sent.
+        /// Returns how many.
+        int process(const std::int16_t *inL, const std::int16_t *inR, std::int16_t *outL, std::int16_t *outR,
+                    int count, std::int16_t *send = nullptr)
         {
-            if (ms <= 0)
-                return 0;
-            const int n = (ms * rate + 500) / 1000;
-            return n < 1 ? 1 : (n > most ? most : n);
+            int sent = 0;
+            const RoomPreset *p = &kRoomPresets[room_];
+            for (int i = 0; i < count; ++i)
+            {
+                int l = inL[i], r = inR[i];
+                // 1. The sound's own colour.
+                if (p->lowpass)
+                {
+                    sumL_ += l - histL_[lpAt_];
+                    sumR_ += r - histR_[lpAt_];
+                    histL_[lpAt_] = static_cast<std::int16_t>(l);
+                    histR_[lpAt_] = static_cast<std::int16_t>(r);
+                    const int back = lpAt_ >= lpTap_ ? lpAt_ - lpTap_ : lpAt_ - lpTap_ + taps_;
+                    lpAt_ = lpAt_ + 1 == taps_ ? 0 : lpAt_ + 1;
+                    l = clamp((sumL_ * lpBoxQ8_ + histL_[back] * lpTapQ8_) >> 8);
+                    r = clamp((sumR_ * lpBoxQ8_ + histR_[back] * lpTapQ8_) >> 8);
+                }
+                // 2, 3. Down to the reverb's rate, once in `factor_`.
+                acc_ += l + r;
+                if (++phase_ == factor_)
+                {
+                    phase_ = 0;
+                    wetFrom_ = wetTo_;
+                    // (At most 8 x 32768 x 4096: 32 bits are enough.)
+                    const int m = (acc_ * meanQ15_) >> 15;
+                    if (send != nullptr)
+                        send[sent++] = static_cast<std::int16_t>(m);
+                    wetTo_ = lowSample(m);
+                    acc_ = 0;
+                    p = &kRoomPresets[room_]; // (a room may have been taken)
+                }
+                // ... and what they add, drawn back up (a reverb sample late);
+                // what of it is the mix at once, on the sound itself.
+                const int wet = wetFrom_ + (((wetTo_ - wetFrom_) * stepQ8_[phase_]) >> 8);
+                l = clamp(((l * dryQ8_) >> 8) + wet);
+                r = clamp(((r * dryQ8_) >> 8) + wet);
+                // 4. The left side late.
+                leftRing_[leftAt_] = static_cast<std::int16_t>(l);
+                if (leftLen_ != 0 || leftFade_ != 0)
+                {
+                    const int now = leftRing_[(leftAt_ - leftLen_) & (kLeftRing - 1)];
+                    if (leftFade_ != 0)
+                    {
+                        // (Sliding from the old lateness to the new.)
+                        const int was = leftRing_[(leftAt_ - leftOld_) & (kLeftRing - 1)];
+                        l = was + (((now - was) * (128 - leftFade_)) >> 7);
+                        --leftFade_;
+                    }
+                    else
+                    {
+                        l = now;
+                    }
+                }
+                leftAt_ = (leftAt_ + 1) & (kLeftRing - 1);
+                outL[i] = static_cast<std::int16_t>(l);
+                outR[i] = static_cast<std::int16_t>(r);
+            }
+            return sent;
         }
+
+    private:
+        static int clamp(int v) { return v < -32768 ? -32768 : (v > 32767 ? 32767 : v); }
 
         /// A room's numbers taken (between samples: not per sample).
         void apply(int room)
         {
             room_ = room;
             const RoomPreset &p = kRoomPresets[room];
-            rvbLen1_ = samplesOf(p.reverbMs, low_, kReverbMost);
-            rvbLen2_ = rvbLen1_ != 0 ? (rvbLen1_ * 71 + 50) / 100 : 0;
-            rvbLen2_ = rvbLen1_ != 0 && rvbLen2_ < 1 ? 1 : rvbLen2_;
-            rvbFb_ = p.reverbFb * 255 / 1000;
-            rvbLow_ = p.reverbLow != 0;
-            dlyLen_ = samplesOf(p.delayMs, low_, kDelayMost);
-            dlyFb_ = p.delayFb * 255 / 1000;
-            dlyLow_ = p.delayLow != 0;
-            // What of the lines is the mix at once: 11/64 of each reverb line,
-            // a quarter of the echo, which the reverb's feeds too (Q8).
-            const int reverbAtOnce = rvbLen1_ != 0 ? 88 : 0;
-            zeroQ8_ = reverbAtOnce + (dlyLen_ != 0 ? (256 + reverbAtOnce) >> 2 : 0);
+            const RoomLines lines = roomLines(room, low_, kReverbMost, kDelayMost);
+            rvbLen1_ = lines.rvbLen1;
+            rvbLen2_ = lines.rvbLen2;
+            rvbFb_ = lines.rvbFb;
+            rvbLow_ = lines.rvbLow;
+            dlyLen_ = lines.dlyLen;
+            dlyFb_ = lines.dlyFb;
+            dlyLow_ = lines.dlyLow;
+            zeroQ8_ = lines.zeroQ8;
             std::memset(rvb1_, 0, sizeof(rvb1_));
             std::memset(rvb2_, 0, sizeof(rvb2_));
             std::memset(dly_, 0, sizeof(dly_));
@@ -258,7 +316,7 @@ namespace hldata
             std::memset(histR_, 0, sizeof(histR_));
             sumL_ = sumR_ = 0;
             lpAt_ = 0;
-            const int left = samplesOf(p.leftMs, rate_, kLeftRing - 1);
+            const int left = roomSamples(p.leftMs, rate_, kLeftRing - 1);
             if (left != leftLen_)
             {
                 leftOld_ = leftLen_;
@@ -270,6 +328,7 @@ namespace hldata
         int rate_, factor_, low_, meanQ15_;
         std::int16_t stepQ8_[4];
         int room_, pending_, wetGain_, zeroQ8_, dryQ8_;
+        bool lines_;
         int phase_, acc_, wetFrom_, wetTo_;
         // 1.
         std::int16_t histL_[kLowpassMost], histR_[kLowpassMost];

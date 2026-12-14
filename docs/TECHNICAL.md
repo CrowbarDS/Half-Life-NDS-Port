@@ -486,18 +486,28 @@ Milestone 11, "levels of detail".
   the rate where a map has more than that.
 - On a DSi the sound has more to it. SOUND: Quality high makes all of it at
   47.6 kHz (the ARM7's pipeline above). Room effects: enhanced gives the
-  rooms to the DSi's DSP instead of the ARM7: the ARM7 sends what the
-  sixteen channels play, in one channel at 11.9 kHz, the ARM9 passes it on
-  through the DSP's port (never the DSP's own bus, which jams against the
-  display lists' DMA: tools/hwtest/dsp_bus), and the DSP puts out the room
-  alone, in stereo, a quarter of the speakers to it and three to the
-  ordinary sound (made up for by the ARM7). Its room is richer than the
-  game's: the first reflections at four places back along a line the
-  room's size long, two to each side; the reverb, four lines feeding each
-  other through a Hadamard square, each dulled on the way round, two to
-  each side; and the game's echo, up to 0.4 s off; each room's numbers
-  worked out from the game's own (`shared/HlDspRoom.hpp`) and written in
-  when the player walks into it. The music is the ARM7's either way.
+  rooms' reverb and echo to the DSi's DSP: the same rooms, worked out the
+  same way to the bit (`shared/dsp/hl_dsp.h` against
+  `RoomDsp::lowSample`), and the ARM7 keeps the rest (the water, the
+  sound itself made louder, the left side late). The ARM7 sends the mix as
+  it has it, in one channel at 11.9 kHz; every 4 ms a timer's interrupt on
+  the ARM9 (timer 1, in ITCM) writes the new part of it straight into the
+  DSP's memory through its port (never the DSP's own bus, which jams
+  against the display lists' DMA: tools/hwtest/dsp_bus), then where it has
+  written to, with no command; and the DSP reads it 119 samples behind the
+  newest it was given -- held there, from the most it finds behind over a
+  sixth of a second -- so that what it adds leaves the speakers as late
+  after the sound itself as the ARM7's own would (the sound is played 512
+  samples after it was captured). It puts out the room alone, four times as
+  loud: a quarter of the speakers is its, three the ordinary sound's (made
+  up for by the ARM7); what is at the limit there is counted in `perf.txt`.
+  A room changed fades out and in, as the ARM7's does. The speakers' port
+  takes two pairs from the DSP for each of the speakers' samples (95,210 a
+  second at 47.6 kHz: measured on a DSi, `perf.txt`'s "pairs a second";
+  neither the emulators nor the library say so), so a sample of the room
+  is drawn across eight of the DSP's. The feed's period is
+  a build's (`HLDS_DSP_FEED_US=1300` or `2600`). The music is the ARM7's
+  either way.
   The DSP program is in
   `teak/`, and is assembly, all of it: compiled C runs on this chip no
   faster than on the ARM9, and what it is good at -- multiply and add in
@@ -505,12 +515,17 @@ Milestone 11, "levels of detail".
   use. What the program must work out is written in C once, in one header
   (`shared/dsp/hl_dsp.h`, its model, which the host tests run), and
   `tools/dspsim` runs the real program in an emulated DSP and holds every
-  pair of samples that comes out against the model's: a quiet scene, and
-  one with everything as loud as it goes. By the same tool the room costs
-  the DSP 5.3% of its time.
+  pair of samples that comes out against the model's -- a quiet scene, and
+  one with everything as loud as it goes, fed as the ARM9 feeds it -- and
+  when a room's first return leaves the speakers' port against when it
+  should (within 0.1 ms at each period). By the same tool the room costs
+  the DSP about 12% of its time.
   The DSP is built not to make a noise when something goes wrong: its
   interrupt only hands finished samples to the speakers (the working out is
   in its main loop, and a port left short gets the last sample, fading); a
+  send found empty -- the ARM7's mix held for a card write, say -- fades
+  to silence too, and is never held, which round an echo would build up
+  to the limit; a
   room's lengths are each held within their line whatever it is sent; and a
   DSP that stops answering is given up for the session (the game's own
   rooms then), said in `perf.txt`.

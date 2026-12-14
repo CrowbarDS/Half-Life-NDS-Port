@@ -1,12 +1,11 @@
-// The room: one sample in (hlEchoIn), two out (hlEchoOutL, hlEchoOutR) --
-// the first reflections, the reverb's four lines through their Hadamard
-// square, and the game's echo, as the room's numbers (hlRoom, taken by
-// main.s) have them. What it works out is shared/dsp/hl_dsp.h's hlReverb(),
-// bit for bit: the simulator holds the two against each other (tools/dspsim).
+// The room: the game's reverb and echo on one sample of the mix (hlLowSample),
+// the room's numbers taken (hlApply), and the next sample of the mix read off
+// the send as far behind as it should be (hlSendNext). What they work out is
+// shared/dsp/hl_dsp.h's functions of the same names, bit for bit: the
+// simulator holds the two against each other (tools/dspsim).
 //
-// Registers, for the whole of it: r4 = the reverb's dulling (damp, Q14),
-// r5 = 16384 less it. Saturation is off (the start-up code's mod0), so a
-// shift is a shift and a store is the low word.
+// Saturation is off (the start-up code's mod0): a sum wraps as the model's
+// does, and a store is the low word.
 
 #include <teak/asminc.h>
 
@@ -15,227 +14,394 @@
 
     .section .bss.hl_reverb, "aw", %nobits
     .align 2
-rv_erL:     .space 2
-rv_erR:     .space 2
-rv_lateL:   .space 2
-rv_lateR:   .space 2
-rv_echo:    .space 2
-rv_dly:     .space 2
+    .global rv_m, rv_out
+rv_m:       .space 2    // the sample in
+rv_out:     .space 2    // ... what the room adds to it
+rv_in1:     .space 2
+rv_in2:     .space 2
+rv_rvb:     .space 2    // what the reverb adds
+rv_echo:    .space 2    // ... the echo
+rv_zero:    .space 2    // ... and what of it is the mix at once
+rv_old:     .space 2
+rv_was:     .space 2
+sn_behind:  .space 2
+sn_wrong:   .space 2
 
-// a1 = a1l * [q] over 2^15, towards nothing (a0, y0 used up).
-.macro SCALE15 q
-    mov     [\q], a0
-    mov     a0l, y0
-    mpy     y0, a1l, a1             // (a1 itself is left as it is)
-    clr     a1, always
-    add     p*, a1
-    SHIFTZ  a1, 15
-.endm
-
-// One of the four places back along the first reflections' line, read into
-// hlRvTap+index: the line's place less the tap, round its length.
-.macro ERTAP index
-    mov     [hlErPos], a0
-    mov     [hlRoom+HL_DSP_ROOM_ER_TAP+\index], a1
-    sub     a1, a0
-    brr     1f, ge
-    mov     [hlRoom+HL_DSP_ROOM_ER_LEN], a1
-    add     a1, a0
-1:
-    add     hlEr, a0
-    mov     a0l, r1
-    mov     [r1], a0
-    mov     a0l, [hlRvTap+\index]
-.endm
-
-// What comes round line `index`, dulled: hlFdnLow+index (r1, r3 used up).
-.macro DULL index
-    mov     [hlFdnPos+\index], a0
-    add     hlFdn+\index*HL_DSP_FDN_LINE, a0
-    mov     a0l, r1
-    mov     [r1], a0
-    mov     a0l, [hlRvD+\index]
-    mov     a0l, r3
-    clr     a1, always
-    mov     r5, y0
-    mpy     y0, r3, a1              // p = (16384 - damp) * it
-    mov     [hlFdnLow+\index], a0
-    mov     r4, y0
-    mac     y0, a0l, a1             // a1 = p; p = damp * what it was
-    add     p*, a1
-    SHIFTZ  a1, 14
-    mov     a1l, [hlFdnLow+\index]
-.endm
-
-// Back into line `index`: its mix, quieter, with what is new added (taken
-// away on the odd lines); and the line moved on, round its length.
-.macro FEED index, sign
-    mov     [hlRvM+\index], a1
-    SCALE15 hlRoom+HL_DSP_ROOM_FDN_GAIN
-    mov     [hlEchoIn], a0
-    \sign   a0, a1
-    CLAMP
-    mov     [hlFdnPos+\index], a0
-    add     hlFdn+\index*HL_DSP_FDN_LINE, a0
-    mov     a0l, r1
-    mov     a1l, [r1]
-    mov     [hlFdnPos+\index], a0
-    addv    0x1, a0l
-    mov     [hlRoom+HL_DSP_ROOM_FDN_LEN+\index], a1
+// Line `pos` on by one, round its length (at `len`).
+.macro ADVANCE pos, len
+    mov     [\pos], a0
+    add     0x1, a0
+    mov     [\len], a1
     sub     a0, a1
     brr     1f, gt
     clr     a0, always
 1:
-    mov     a0l, [hlFdnPos+\index]
+    mov     a0l, [\pos]
 .endm
 
-// m = the four dulled lines summed with signs s1, s2, s3 (the first always
-// added), halved and held in sixteen bits, into hlRvM+index.
-.macro MIX index, s1, s2, s3
-    mov     [hlFdnLow], a1
-    mov     [hlFdnLow+1], a0
-    \s1     a0, a1
-    mov     [hlFdnLow+2], a0
-    \s2     a0, a1
-    mov     [hlFdnLow+3], a0
-    \s3     a0, a1
-    SHIFTZ  a1, 1
-    CLAMP
-    mov     a1l, [hlRvM+\index]
+// a1 = (y0 * r3) over 2^8, towards minus infinity (a0 used up).
+.macro MULQ8
+    clr     a1, always
+    mpy     y0, r3, a1
+    add     p*, a1
+    SHIFTF  a1, 8
 .endm
 
-// Two words summed, halved, held, and scaled by [q] into [out].
-.macro PAIRMIX first, second, q, out
-    mov     [\first], a1
-    mov     [\second], a0
+// What comes round a reverb line, dulled -- `new` 256ths of it, the rest of
+// the last -- into r3 and `last`; then what the line takes in, the mix and
+// that much of it again, into `in` and the line (r1 left at its place).
+.macro REVERB line, at, last, in
+    mov     0x100, a1
+    mov     [hlRoom+HL_DSP_ROOM_RVB_NEW], a0
+    sub     a0, a1
+    mov     a1l, [rv_old]
+    mov     [\at], a0
+    add     \line, a0
+    mov     a0l, r1
+    mov     [r1], a0
+    mov     a0l, r3
+    mov     [hlRoom+HL_DSP_ROOM_RVB_NEW], a0
+    mov     a0l, y0
+    clr     a1, always
+    mpy     y0, r3, a1              // p = new * it
+    mov     [rv_old], a0
+    mov     a0l, y0
+    mov     [\last], a0
+    mac     y0, a0l, a1             // a1 = p; p = (256 - new) * the last
+    add     p*, a1
+    SHIFTF  a1, 8
+    mov     a1l, [\last]
+    mov     a1l, r3
+    mov     [hlRoom+HL_DSP_ROOM_RVB_FB], a0
+    mov     a0l, y0
+    MULQ8
+    mov     [rv_m], a0
     add     a0, a1
-    SHIFTZ  a1, 1
-    CLAMP
-    SCALE15 \q
-    mov     a1l, [\out]
+    CLAMP16
+    mov     a1l, [\in]
+    mov     a1l, [r1]
 .endm
 
-BEGIN_ASM_FUNC hlReverb
+// One more time the send was found empty, or its lag put right.
+.macro SLIP
+    mov     [hlSlips], a0
+    cmp     0x7fff, a0
+    brr     1f, ge
+    add     0x1, a0
+    mov     a0l, [hlSlips]
+1:
+.endm
+
+// The room's numbers taken: copied from those the ARM9 last sent, each
+// line's length held within its line, and the lines emptied.
+BEGIN_ASM_FUNC hlApply
+
+    push    r0
+.irp i, 0, 1, 2, 3, 4, 5, 6, 7, 8
+    mov     [hlRoomNext+\i], a0
+    mov     a0l, [hlRoom+\i]
+.endr
+    mov     [hlRoom+HL_DSP_ROOM_RVB_LEN1], a0
+    cmp     0x1, a0
+    br      .Lap_norvb, lt
+    cmp     HL_DSP_RVB_WORDS, a0
+    br      .Lap_norvb, gt
+    mov     [hlRoom+HL_DSP_ROOM_RVB_LEN2], a0
+    cmp     0x1, a0
+    br      .Lap_norvb, lt
+    cmp     HL_DSP_RVB_WORDS, a0
+    br      .Lap_rvbok, le
+.Lap_norvb:
+    clr     a0, always
+    mov     a0l, [hlRoom+HL_DSP_ROOM_RVB_LEN1]
+    mov     a0l, [hlRoom+HL_DSP_ROOM_RVB_LEN2]
+.Lap_rvbok:
+    mov     [hlRoom+HL_DSP_ROOM_DLY_LEN], a0
+    cmp     0x0u8, a0
+    br      .Lap_dlybad, lt
+    cmp     HL_DSP_DLY_WORDS, a0
+    br      .Lap_dlyok, le
+.Lap_dlybad:
+    clr     a0, always
+    mov     a0l, [hlRoom+HL_DSP_ROOM_DLY_LEN]
+.Lap_dlyok:
+    mov     [hlRoom+HL_DSP_ROOM_LEFT_LEN], a0
+    cmp     0x0u8, a0
+    br      .Lap_leftbad, lt
+    cmp     HL_DSP_LEFT_WORDS, a0
+    br      .Lap_leftok, lt
+.Lap_leftbad:
+    clr     a0, always
+    mov     a0l, [hlRoom+HL_DSP_ROOM_LEFT_LEN]
+.Lap_leftok:
+    // The lines (hlRvb1 to hlLeft, one after another), then where each is
+    // and what its dulling holds (hlRvbAt1 to hlDlyLast).
+    mov     hlRvb1, r0
+    mov     HL_LINE_WORDS, a0
+    clr     a1, always
+.Lap_clear:
+    mov     a1l, [r0++]
+    sub     0x1, a0
+    br      .Lap_clear, neq
+    mov     hlRvbAt1, r0
+    mov     HL_LINE_STATE_WORDS, a0
+.Lap_clear_at:
+    mov     a1l, [r0++]
+    sub     0x1, a0
+    br      .Lap_clear_at, neq
+    pop     r0
+    ret     always
+
+// One sample of the mix ([rv_m]) through the reverb and the echo: what they
+// add, faded, less what of it is the mix at once, into [rv_out].
+BEGIN_ASM_FUNC hlLowSample
 
     push    y0
     push    r1
     push    r3
-    push    r4
-    push    r5
-    pusha   b0
 
-    // The first reflections: the line written, then read four places back.
-    mov     [hlErPos], a0
-    add     hlEr, a0
-    mov     a0l, r1
-    mov     [hlEchoIn], a0
-    mov     a0l, [r1]
-    ERTAP   0
-    ERTAP   1
-    ERTAP   2
-    ERTAP   3
-    mov     [hlErPos], a0
-    addv    0x1, a0l
-    mov     [hlRoom+HL_DSP_ROOM_ER_LEN], a1
-    sub     a0, a1
-    brr     1f, gt
+    // A room changing: what is added fades, the room is taken, it comes
+    // back.
+    mov     [hlPending], a0
+    cmp     0x0u8, a0
+    br      .Llow_up, eq
+    mov     [hlWetGain], a0
+    sub     0x10, a0
+    br      .Llow_down, gt
     clr     a0, always
-1:
-    mov     a0l, [hlErPos]
-    PAIRMIX hlRvTap, hlRvTap+2, hlRoom+HL_DSP_ROOM_ER_MIX, rv_erL
-    PAIRMIX hlRvTap+1, hlRvTap+3, hlRoom+HL_DSP_ROOM_ER_MIX, rv_erR
-
-    // The reverb: each line dulled...
-    mov     [hlRoom+HL_DSP_ROOM_FDN_DAMP], a0
-    mov     a0l, r4
-    mov     0x4000, a1
-    sub     a0, a1
-    mov     a1l, r5
-    DULL    0
-    DULL    1
-    DULL    2
-    DULL    3
-    // ... through the Hadamard square...
-    MIX     0, add, add, add
-    MIX     1, sub, add, sub
-    MIX     2, add, sub, sub
-    MIX     3, sub, sub, add
-    // ... and back in.
-    FEED    0, add
-    FEED    1, sub
-    FEED    2, add
-    FEED    3, sub
-    PAIRMIX hlFdnLow, hlFdnLow+2, hlRoom+HL_DSP_ROOM_LATE_MIX, rv_lateL
-    PAIRMIX hlFdnLow+1, hlFdnLow+3, hlRoom+HL_DSP_ROOM_LATE_MIX, rv_lateR
-
-    // The game's echo, if the room has one.
+    mov     a0l, [hlWetGain]
+    call    hlApply, always
     clr     a0, always
+    mov     a0l, [hlPending]
+    br      .Llow_faded, always
+.Llow_down:
+    mov     a0l, [hlWetGain]
+    br      .Llow_faded, always
+.Llow_up:
+    mov     [hlWetGain], a0
+    cmp     0x100, a0
+    br      .Llow_faded, ge
+    add     0x10, a0
+    mov     a0l, [hlWetGain]
+.Llow_faded:
+    clr     a0, always
+    mov     a0l, [rv_rvb]
     mov     a0l, [rv_echo]
+
+    // The reverb: two lines, what each takes in at 11/64.
+    mov     [hlRoom+HL_DSP_ROOM_RVB_LEN1], a0
+    cmp     0x0u8, a0
+    br      .Llow_echo, eq
+    REVERB  hlRvb1, hlRvbAt1, hlRvbLast1, rv_in1
+    REVERB  hlRvb2, hlRvbAt2, hlRvbLast2, rv_in2
+    ADVANCE hlRvbAt1, hlRoom+HL_DSP_ROOM_RVB_LEN1
+    ADVANCE hlRvbAt2, hlRoom+HL_DSP_ROOM_RVB_LEN2
+    mov     0xb, a0
+    mov     a0l, y0
+    mov     [rv_in1], a0
+    mov     a0l, r3
+    clr     a1, always
+    mpy     y0, r3, a1
+    mov     [rv_in2], a0
+    mac     y0, a0l, a1
+    add     p*, a1
+    SHIFTF  a1, 6
+    mov     a1l, [rv_rvb]
+
+    // The echo: fed with the mix and the reverb, what comes back dulled --
+    // `new` 256ths of it, the rest of the one before -- and what it takes in
+    // at a quarter.
+.Llow_echo:
     mov     [hlRoom+HL_DSP_ROOM_DLY_LEN], a0
     cmp     0x0u8, a0
-    br      .Lrv_out, eq
-    mov     [hlDlyPos], a0
+    br      .Llow_zero, eq
+    mov     0x100, a1
+    mov     [hlRoom+HL_DSP_ROOM_DLY_NEW], a0
+    sub     a0, a1
+    mov     a1l, [rv_old]
+    mov     [hlDlyAt], a0
     add     hlDly, a0
     mov     a0l, r1
     mov     [r1], a0
-    mov     a0l, [rv_dly]
-    mov     [hlRoom+HL_DSP_ROOM_DLY_LOW], a1
-    cmp     0x0u8, a1
-    br      .Lrv_bright, eq
-    // (Dulled: two parts of the new to one each of the last two.)
-    mov     [rv_dly], a1
-    mov     [rv_dly], a0
+    mov     a0l, [rv_was]
+    mov     a0l, r3
+    mov     [hlRoom+HL_DSP_ROOM_DLY_NEW], a0
+    mov     a0l, y0
+    clr     a1, always
+    mpy     y0, r3, a1              // p = new * it
+    mov     [rv_old], a0
+    mov     a0l, y0
+    mov     [hlDlyLast], a0
+    mac     y0, a0l, a1             // a1 = p; p = (256 - new) * the one before
+    add     p*, a1
+    SHIFTF  a1, 8
+    mov     a1l, r3
+    mov     [rv_was], a0
+    mov     a0l, [hlDlyLast]
+    mov     [hlRoom+HL_DSP_ROOM_DLY_FB], a0
+    mov     a0l, y0
+    MULQ8
+    mov     [rv_m], a0
     add     a0, a1
-    mov     [hlDlyLast1], a0
+    mov     [rv_rvb], a0
     add     a0, a1
-    mov     [hlDlyLast2], a0
-    add     a0, a1
-    mov     [hlDlyLast1], a0
-    mov     a0l, [hlDlyLast2]
-    mov     [rv_dly], a0
-    mov     a0l, [hlDlyLast1]
-    SHIFTZ  a1, 2
-    mov     a1l, [rv_dly]
-.Lrv_bright:
-    mov     [rv_dly], a1
-    SCALE15 hlRoom+HL_DSP_ROOM_DLY_GAIN
-    mov     [hlEchoIn], a0
-    add     a0, a1
-    CLAMP
+    CLAMP16
     mov     a1l, [r1]
-    mov     [hlDlyPos], a0
-    addv    0x1, a0l
-    mov     [hlRoom+HL_DSP_ROOM_DLY_LEN], a1
-    sub     a0, a1
-    brr     1f, gt
-    clr     a0, always
-1:
-    mov     a0l, [hlDlyPos]
-    mov     [rv_dly], a1
-    SCALE15 hlRoom+HL_DSP_ROOM_ECHO_MIX
+    SHIFTF  a1, 2
     mov     a1l, [rv_echo]
+    ADVANCE hlDlyAt, hlRoom+HL_DSP_ROOM_DLY_LEN
 
-.Lrv_out:
-    // Both sides: their reflections, their reverb, the echo.
-    mov     [rv_erL], a1
-    mov     [rv_lateL], a0
-    add     a0, a1
+    // What of it is the mix at once, taken away (the ARM7 has it); and all
+    // of it as loud as the fade has it.
+.Llow_zero:
+    mov     [hlRoom+HL_DSP_ROOM_ZERO], a0
+    mov     a0l, y0
+    mov     [rv_m], a0
+    mov     a0l, r3
+    MULQ8
+    mov     a1l, [rv_zero]
+    mov     [rv_rvb], a1
     mov     [rv_echo], a0
     add     a0, a1
-    CLAMP
-    mov     a1l, [hlEchoOutL]
-    mov     [rv_erR], a1
-    mov     [rv_lateR], a0
-    add     a0, a1
-    mov     [rv_echo], a0
-    add     a0, a1
-    CLAMP
-    mov     a1l, [hlEchoOutR]
+    mov     [rv_zero], a0
+    sub     a0, a1
+    CLAMP16
+    mov     a1l, r3
+    mov     [hlWetGain], a0
+    mov     a0l, y0
+    MULQ8
+    mov     a1l, [rv_out]
 
-    popa    b0
-    pop     r5
-    pop     r4
     pop     r3
     pop     r1
     pop     y0
+    ret     always
+
+// The next sample of the send into [rv_m], read as far behind the newest as
+// it should be: over each window, the most found behind is held to
+// HL_DSP_SEND_LAG, a sample at a time (one read twice, or one passed over),
+// or at once if it is far out. Found empty, the last is read again.
+BEGIN_ASM_FUNC hlSendNext
+
+    push    r1
+    mov     [hlSendWrite], a0
+    mov     [hlSendRead], a1
+    sub     a1, a0
+    and     0x7ff, a0
+    mov     a0l, [sn_behind]
+    mov     [hlLagMost], a1
+    sub     a0, a1
+    br      .Lsn_most, ge
+    mov     a0l, [hlLagMost]
+.Lsn_most:
+    mov     [hlLagHold], a0
+    cmp     0x0u8, a0
+    br      .Lsn_nohold, eq
+    sub     0x1, a0
+    mov     a0l, [hlLagHold]
+    br      .Lsn_last, always
+.Lsn_nohold:
+    mov     [sn_behind], a0
+    cmp     0x0u8, a0
+    br      .Lsn_read, neq
+    SLIP
+    // Nothing new: three quarters of the last, towards nothing -- dying to
+    // silence; held, it would build up round the echo.
+    mov     [hlSendLast], a1
+    mov     a1, a0
+    add     a0, a1
+    add     a0, a1
+    SHIFTZ  a1, 2
+    mov     a1l, [rv_m]
+    br      .Lsn_window, always
+.Lsn_last:
+    mov     [hlSendLast], a0
+    mov     a0l, [rv_m]
+    br      .Lsn_window, always
+.Lsn_read:
+    mov     [hlSendRead], a0
+    add     hlSendRing, a0
+    mov     a0l, r1
+    mov     [r1], a0
+    mov     a0l, [rv_m]
+    mov     [hlSendRead], a0
+    add     0x1, a0
+    and     0x7ff, a0
+    mov     a0l, [hlSendRead]
+    mov     [sn_behind], a0
+    sub     0x1, a0
+    mov     a0l, [sn_behind]
+
+.Lsn_window:
+    mov     [hlLagAt], a0
+    add     0x1, a0
+    mov     a0l, [hlLagAt]
+    cmp     HL_DSP_LAG_WINDOW, a0
+    br      .Lsn_done, lt
+    clr     a0, always
+    mov     a0l, [hlLagAt]
+    mov     [hlLagMost], a1
+    sub     HL_DSP_SEND_LAG, a1
+    mov     a1l, [sn_wrong]
+    mov     a0l, [hlLagMost]
+    // (Within one: as it should be.)
+    mov     a1, a0
+    add     0x1, a0
+    br      .Lsn_off, lt
+    mov     a1, a0
+    sub     0x1, a0
+    br      .Lsn_done, le
+.Lsn_off:
+    SLIP
+    mov     [sn_wrong], a1
+    mov     a1, a0
+    sub     HL_DSP_LAG_JUMP, a0
+    br      .Lsn_ahead, gt
+    mov     a1, a0
+    add     HL_DSP_LAG_JUMP, a0
+    br      .Lsn_behind, lt
+    // Near: one sample.
+    cmp     0x0u8, a1
+    br      .Lsn_skip1, gt
+    mov     0x1, a0
+    mov     a0l, [hlLagHold]
+    br      .Lsn_done, always
+.Lsn_skip1:
+    mov     [sn_behind], a0
+    cmp     0x0u8, a0
+    br      .Lsn_done, eq
+    mov     [hlSendRead], a0
+    add     0x1, a0
+    and     0x7ff, a0
+    mov     a0l, [hlSendRead]
+    br      .Lsn_done, always
+    // Far: at once -- wait so many, or pass over so many (no more than
+    // there are).
+.Lsn_behind:
+    neg     a1, always
+    mov     a1l, [hlLagHold]
+    br      .Lsn_done, always
+.Lsn_ahead:
+    mov     [sn_wrong], a0
+    mov     [sn_behind], a1
+    sub     a0, a1
+    br      .Lsn_pass, ge
+    mov     [sn_behind], a0
+.Lsn_pass:
+    mov     [hlSendRead], a1
+    add     a0, a1
+    and     0x7ff, a1
+    mov     a1l, [hlSendRead]
+
+.Lsn_done:
+    mov     [rv_m], a0
+    mov     a0l, [hlSendLast]
+    mov     [rv_m], a1
+    mov     [hlHeard], a0
+    sub     a0, a1
+    br      .Lsn_quiet, le
+    mov     [rv_m], a0
+    mov     a0l, [hlHeard]
+.Lsn_quiet:
+    pop     r1
     ret     always

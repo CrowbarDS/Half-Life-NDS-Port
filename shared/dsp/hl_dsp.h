@@ -1,9 +1,9 @@
-/* What the DSi's DSP does for the game's sound: the room (the room
- * effects' Enhanced).
+/* What the DSi's DSP does for the game's sound: the room's reverb and echo
+ * (the room effects' Enhanced).
  *
  * This file is the DSP program's MODEL. The program itself is assembly
- * (teak/source/*.s), written to give the same samples as this, bit for bit:
- * the host tests run this, and the simulator's harness (tools/dspsim) runs
+ * (the .s files in teak/source), written to give the same samples as this,
+ * bit for bit: the host tests run this, and the simulator's harness (tools/dspsim) runs
  * both -- the real program in an emulated DSP -- and compares every pair
  * that comes out. Anything the program is to do is written here first.
  * (What the two share by name -- the numbers of the commands, the sizes of
@@ -13,17 +13,17 @@
  * takes long to work out is then a moment's delay, not a missed sample. It
  * is plain C in the DSP's own terms: 16-bit words, 32-bit sums.
  *
- * It is the room, fed with what the DS's own sixteen channels are
- * playing, which the ARM7's sound program sends and the ARM9 passes on: one
- * channel, a quarter of the output rate, in a ring. Out of it come,
- * in stereo: the first reflections (one line, read at four places back,
- * two to each side); the room's long reverb (four lines feeding each other
- * through a Hadamard square, each dulled on the way round, the left side
- * from two of them, the right from the other two); and the game's echo
- * (one line, up to 0.4 s, coming back and back). How each room has them is
- * the ARM9's to work out (HlDspRoom.hpp, from the game's presets) and write
- * in (HL_DSP_INFO_ROOM). Only the room is put out: the sound itself is
- * already coming out of the ordinary channels.
+ * It is the game's rooms' reverb and echo, as the ARM7 works them out for
+ * Classic (shared/HlRoomDsp.hpp, RoomDsp::lowSample), sample for sample:
+ * two reverb lines, an echo fed with the mix and the reverb, each dulled
+ * as the game's are, what of them is the mix at once taken away (the ARM7
+ * makes the sound itself that much louder), all of it faded out and in
+ * again when the room changes. The ARM7 sends the mix, as it has it, at a
+ * quarter of the output rate (11901 Hz); the ARM9 passes it on every few
+ * milliseconds. What comes out is drawn back up in straight lines, as the
+ * ARM7's is, the left side late by the room's lateness, and four times as
+ * loud: the DSi gives the DSP a quarter of the speakers. Only the room is
+ * put out: the sound itself is coming out of the ordinary channels.
  */
 #ifndef HL_DSP_H
 #define HL_DSP_H
@@ -38,226 +38,257 @@ static volatile uint16_t hlOutRead, hlOutWrite;
 static int16_t hlPortL, hlPortR;
 static uint16_t hlStarved;
 
-static uint16_t hlSendRead, hlSendWrite;
-static uint16_t hlTick, hlHeard;
+/* The send: where the ARM9 has written to (it writes this itself), where
+ * the room reads; the most found behind over a window, how far into it, and
+ * samples to wait before reading on. */
+static volatile uint16_t hlSendWrite;
+static uint16_t hlSendRead, hlLagMost, hlLagAt, hlLagHold;
+static int16_t hlSendLast;
+static uint16_t hlTick, hlHeard, hlClipped, hlSlips;
 static int16_t hlOutL, hlOutR;
 
-/* The room: its numbers as the ARM9 writes them, and as they are taken. */
+/* The room: its numbers as the ARM9 writes them, as copied when it said
+ * so, and as taken; whether one is waiting, and how loud what is added is
+ * (out of 256: faded on a change). */
 static uint16_t hlRoomBlock[HL_DSP_ROOM_WORDS];
+static int16_t hlRoomNext[HL_DSP_ROOM_WORDS];
 static int16_t hlRoom[HL_DSP_ROOM_WORDS];
-static int16_t hlLevel;
-/* Its lines (emptied when a room is taken), and where each is. */
-static int16_t hlEr[HL_DSP_ER_WORDS];
-static int16_t hlFdn[4 * HL_DSP_FDN_LINE];
+static int16_t hlPending, hlWetGain;
+/* Its lines (emptied when a room is taken), where each is, and what each
+ * one's dulling holds. */
+static int16_t hlRvb1[HL_DSP_RVB_WORDS], hlRvb2[HL_DSP_RVB_WORDS];
 static int16_t hlDly[HL_DSP_DLY_WORDS];
-static uint16_t hlErPos, hlFdnPos[4], hlDlyPos;
-static int16_t hlFdnLow[4], hlDlyLast1, hlDlyLast2;
-/* What it puts out, drawn in straight lines over the four ticks. */
-static int16_t hlWetL, hlWetStepL, hlWetR, hlWetStepR;
+static int16_t hlLeft[HL_DSP_LEFT_WORDS];
+static uint16_t hlRvbAt1, hlRvbAt2, hlDlyAt, hlLeftAt;
+static int16_t hlRvbLast1, hlRvbLast2, hlDlyLast;
+/* What it puts out, at the room's rate: the last and the new, each side. */
+static int16_t hlWetFrom, hlWetTo, hlLeftFrom, hlLeftTo;
 
 static void hlRoomClear(void)
 {
     uint16_t i;
-    for (i = 0; i < HL_DSP_ER_WORDS; i++)
-        hlEr[i] = 0;
-    for (i = 0; i < 4 * HL_DSP_FDN_LINE; i++)
-        hlFdn[i] = 0;
+    for (i = 0; i < HL_DSP_RVB_WORDS; i++)
+        hlRvb1[i] = hlRvb2[i] = 0;
     for (i = 0; i < HL_DSP_DLY_WORDS; i++)
         hlDly[i] = 0;
-    hlErPos = hlDlyPos = 0;
-    for (i = 0; i < 4; i++)
-    {
-        hlFdnPos[i] = 0;
-        hlFdnLow[i] = 0;
-    }
-    hlDlyLast1 = hlDlyLast2 = 0;
+    for (i = 0; i < HL_DSP_LEFT_WORDS; i++)
+        hlLeft[i] = 0;
+    hlRvbAt1 = hlRvbAt2 = hlDlyAt = hlLeftAt = 0;
+    hlRvbLast1 = hlRvbLast2 = hlDlyLast = 0;
 }
 
 __attribute__((unused)) static void hlDspInit(void)
 {
     uint16_t i;
     for (i = 0; i < HL_DSP_ROOM_WORDS; i++)
-        hlRoom[i] = 0;
+        hlRoom[i] = hlRoomNext[i] = 0;
     hlRoomClear();
     hlOutRead = 0;
     hlOutWrite = 0;
     hlPortL = hlPortR = 0;
     hlStarved = 0;
-    hlSendRead = hlSendWrite = 0;
-    hlTick = hlHeard = 0;
+    hlSendRead = 0;
+    hlSendWrite = 0;
+    hlLagMost = hlLagAt = hlLagHold = 0;
+    hlSendLast = 0;
+    hlTick = hlHeard = hlClipped = hlSlips = 0;
     hlOutL = hlOutR = 0;
-    hlLevel = 0;
-    hlWetL = hlWetStepL = hlWetR = hlWetStepR = 0;
+    hlPending = 0;
+    hlWetGain = 256;
+    hlWetFrom = hlWetTo = hlLeftFrom = hlLeftTo = 0;
 }
 
 #define HL16(wide) ((int16_t)(wide))
 
-static int16_t hlSaturate(int32_t value)
+/* Held within sixteen bits, as the ARM7's is. */
+static int32_t hlClamp(int32_t value)
 {
     if (value > 32767)
         value = 32767;
-    if (value < -32767)
-        value = -32767;
-    return HL16(value);
+    if (value < -32768)
+        value = -32768;
+    return value;
 }
 
-/* `value` over two to the `bits`, towards nothing: a negative number is
- * shifted as its size is, so that the echo dies away to silence and not to
- * minus one. (`value` is worked out more than once: always a plain variable
- * here.) */
-#define hlShift(value, bits) ((value) < 0 ? -((-(value)) >> (bits)) : ((value) >> (bits)))
-
-#define hlMul(a, b) ((int32_t)(a) * (b))
-
-/* One sample of the room, from one sample of what is to echo: hlEchoIn in,
- * hlEchoOutL and hlEchoOutR out. */
-static int16_t hlEchoIn, hlEchoOutL, hlEchoOutR;
-static int16_t hlRvD[4], hlRvM[4], hlRvTap[4];
-static int32_t hlRvWide, hlRvA, hlRvB, hlRvC, hlRvE, hlRvL, hlRvR, hlRvEcho;
-static uint16_t hlRvI, hlRvAt;
-
-/* `value` * `q` over 2^`bits`, towards nothing: the multiply the DSP does. */
-#define hlScale(value, q, bits) hlShift(hlMul((value), (q)), (bits))
-
-static void hlReverb(void)
+/* The room's numbers taken: each line's length held within its line, and
+ * the lines emptied. */
+static void hlApply(void)
 {
-    /* The first reflections: the line written, then read at four places
-     * back -- left, right, left, right. */
-    hlEr[hlErPos] = hlEchoIn;
-    for (hlRvI = 0; hlRvI < 4; hlRvI++)
-    {
-        hlRvWide = (int32_t)hlErPos - hlRoom[HL_DSP_ROOM_ER_TAP + hlRvI];
-        if (hlRvWide < 0)
-            hlRvWide += hlRoom[HL_DSP_ROOM_ER_LEN];
-        hlRvTap[hlRvI] = hlEr[(uint16_t)hlRvWide];
-    }
-    hlErPos++;
-    if (hlErPos >= (uint16_t)hlRoom[HL_DSP_ROOM_ER_LEN])
-        hlErPos = 0;
-    hlRvWide = (int32_t)hlRvTap[0] + hlRvTap[2];
-    hlRvWide = hlShift(hlRvWide, 1);
-    hlRvL = hlScale(hlSaturate(hlRvWide), hlRoom[HL_DSP_ROOM_ER_MIX], 15);
-    hlRvWide = (int32_t)hlRvTap[1] + hlRvTap[3];
-    hlRvWide = hlShift(hlRvWide, 1);
-    hlRvR = hlScale(hlSaturate(hlRvWide), hlRoom[HL_DSP_ROOM_ER_MIX], 15);
+    uint16_t i;
+    for (i = 0; i < HL_DSP_ROOM_WORDS; i++)
+        hlRoom[i] = hlRoomNext[i];
+    if (hlRoom[HL_DSP_ROOM_RVB_LEN1] < 1 || hlRoom[HL_DSP_ROOM_RVB_LEN1] > HL_DSP_RVB_WORDS ||
+        hlRoom[HL_DSP_ROOM_RVB_LEN2] < 1 || hlRoom[HL_DSP_ROOM_RVB_LEN2] > HL_DSP_RVB_WORDS)
+        hlRoom[HL_DSP_ROOM_RVB_LEN1] = hlRoom[HL_DSP_ROOM_RVB_LEN2] = 0;
+    if (hlRoom[HL_DSP_ROOM_DLY_LEN] < 0 || hlRoom[HL_DSP_ROOM_DLY_LEN] > HL_DSP_DLY_WORDS)
+        hlRoom[HL_DSP_ROOM_DLY_LEN] = 0;
+    if (hlRoom[HL_DSP_ROOM_LEFT_LEN] < 0 || hlRoom[HL_DSP_ROOM_LEFT_LEN] >= HL_DSP_LEFT_WORDS)
+        hlRoom[HL_DSP_ROOM_LEFT_LEN] = 0;
+    hlRoomClear();
+}
 
-    /* The reverb: what comes round each line, dulled ((16384 - damp) of it
-     * and damp of what it was)... */
-    for (hlRvI = 0; hlRvI < 4; hlRvI++)
+/* One sample of the mix through the reverb and the echo: what they add,
+ * faded, less what of it is the mix at once. RoomDsp::lowSample's, to the
+ * bit (shifts down are a division towards minus infinity, as the ARM's). */
+static int16_t hlLowSample(int16_t m)
+{
+    int32_t added = 0, d1, d2, in1, in2, d, was, in;
+    if (hlPending != 0)
     {
-        hlRvAt = (uint16_t)(hlRvI * HL_DSP_FDN_LINE + hlFdnPos[hlRvI]);
-        hlRvD[hlRvI] = hlFdn[hlRvAt];
-        hlRvWide = hlMul(hlRvD[hlRvI], HL16(16384 - (int32_t)hlRoom[HL_DSP_ROOM_FDN_DAMP]));
-        hlRvWide += hlMul(hlFdnLow[hlRvI], hlRoom[HL_DSP_ROOM_FDN_DAMP]);
-        hlRvWide = hlShift(hlRvWide, 14);
-        hlFdnLow[hlRvI] = HL16(hlRvWide);
+        hlWetGain -= 16;
+        if (hlWetGain <= 0)
+        {
+            hlWetGain = 0;
+            hlApply();
+            hlPending = 0;
+        }
     }
-    /* ... mixed through a Hadamard square (sums and differences, halved:
-     * nothing gained, nothing lost)... */
-    hlRvA = (int32_t)hlFdnLow[0] + hlFdnLow[1];
-    hlRvB = (int32_t)hlFdnLow[0] - hlFdnLow[1];
-    hlRvC = (int32_t)hlFdnLow[2] + hlFdnLow[3];
-    hlRvE = (int32_t)hlFdnLow[2] - hlFdnLow[3];
-    hlRvWide = hlRvA + hlRvC;
-    hlRvM[0] = hlSaturate(hlShift(hlRvWide, 1));
-    hlRvWide = hlRvB + hlRvE;
-    hlRvM[1] = hlSaturate(hlShift(hlRvWide, 1));
-    hlRvWide = hlRvA - hlRvC;
-    hlRvM[2] = hlSaturate(hlShift(hlRvWide, 1));
-    hlRvWide = hlRvB - hlRvE;
-    hlRvM[3] = hlSaturate(hlShift(hlRvWide, 1));
-    /* ... and back in, quieter, with what is new (every other line the
-     * other way up: the two sides come out unlike). */
-    for (hlRvI = 0; hlRvI < 4; hlRvI++)
+    else if (hlWetGain < 256)
     {
-        hlRvAt = (uint16_t)(hlRvI * HL_DSP_FDN_LINE + hlFdnPos[hlRvI]);
-        hlRvWide = hlScale(hlRvM[hlRvI], hlRoom[HL_DSP_ROOM_FDN_GAIN], 15);
-        if (hlRvI & 1)
-            hlRvWide = hlRvWide - hlEchoIn;
-        else
-            hlRvWide = hlRvWide + hlEchoIn;
-        hlFdn[hlRvAt] = hlSaturate(hlRvWide);
-        hlFdnPos[hlRvI]++;
-        if (hlFdnPos[hlRvI] >= (uint16_t)hlRoom[HL_DSP_ROOM_FDN_LEN + hlRvI])
-            hlFdnPos[hlRvI] = 0;
+        hlWetGain += 16;
     }
-    hlRvWide = (int32_t)hlFdnLow[0] + hlFdnLow[2];
-    hlRvWide = hlShift(hlRvWide, 1);
-    hlRvL += hlScale(hlSaturate(hlRvWide), hlRoom[HL_DSP_ROOM_LATE_MIX], 15);
-    hlRvWide = (int32_t)hlFdnLow[1] + hlFdnLow[3];
-    hlRvWide = hlShift(hlRvWide, 1);
-    hlRvR += hlScale(hlSaturate(hlRvWide), hlRoom[HL_DSP_ROOM_LATE_MIX], 15);
-
-    /* The game's echo: one line, coming back quieter (and dulled, two parts
-     * of the new to one each of the last two, if the room says so). */
-    hlRvEcho = 0;
+    if (hlRoom[HL_DSP_ROOM_RVB_LEN1] != 0)
+    {
+        d1 = hlRvb1[hlRvbAt1];
+        d2 = hlRvb2[hlRvbAt2];
+        d1 = ((int32_t)hlRoom[HL_DSP_ROOM_RVB_NEW] * d1 + (int32_t)(256 - hlRoom[HL_DSP_ROOM_RVB_NEW]) * hlRvbLast1) >> 8;
+        d2 = ((int32_t)hlRoom[HL_DSP_ROOM_RVB_NEW] * d2 + (int32_t)(256 - hlRoom[HL_DSP_ROOM_RVB_NEW]) * hlRvbLast2) >> 8;
+        hlRvbLast1 = HL16(d1);
+        hlRvbLast2 = HL16(d2);
+        in1 = hlClamp(m + ((d1 * hlRoom[HL_DSP_ROOM_RVB_FB]) >> 8));
+        in2 = hlClamp(m + ((d2 * hlRoom[HL_DSP_ROOM_RVB_FB]) >> 8));
+        hlRvb1[hlRvbAt1] = HL16(in1);
+        hlRvb2[hlRvbAt2] = HL16(in2);
+        hlRvbAt1++;
+        if (hlRvbAt1 >= (uint16_t)hlRoom[HL_DSP_ROOM_RVB_LEN1])
+            hlRvbAt1 = 0;
+        hlRvbAt2++;
+        if (hlRvbAt2 >= (uint16_t)hlRoom[HL_DSP_ROOM_RVB_LEN2])
+            hlRvbAt2 = 0;
+        added += (in1 * 11 + in2 * 11) >> 6;
+    }
     if (hlRoom[HL_DSP_ROOM_DLY_LEN] != 0)
     {
-        hlRvD[0] = hlDly[hlDlyPos];
-        if (hlRoom[HL_DSP_ROOM_DLY_LOW] != 0)
-        {
-            hlRvWide = (int32_t)hlRvD[0] + hlRvD[0] + hlDlyLast1 + hlDlyLast2;
-            hlDlyLast2 = hlDlyLast1;
-            hlDlyLast1 = hlRvD[0];
-            hlRvD[0] = HL16(hlShift(hlRvWide, 2));
-        }
-        hlRvWide = hlScale(hlRvD[0], hlRoom[HL_DSP_ROOM_DLY_GAIN], 15);
-        hlRvWide = hlRvWide + hlEchoIn;
-        hlDly[hlDlyPos] = hlSaturate(hlRvWide);
-        hlDlyPos++;
-        if (hlDlyPos >= (uint16_t)hlRoom[HL_DSP_ROOM_DLY_LEN])
-            hlDlyPos = 0;
-        hlRvEcho = hlScale(hlRvD[0], hlRoom[HL_DSP_ROOM_ECHO_MIX], 15);
+        d = hlDly[hlDlyAt];
+        was = d;
+        d = ((int32_t)hlRoom[HL_DSP_ROOM_DLY_NEW] * d + (int32_t)(256 - hlRoom[HL_DSP_ROOM_DLY_NEW]) * hlDlyLast) >> 8;
+        hlDlyLast = HL16(was);
+        in = hlClamp(m + added + ((d * hlRoom[HL_DSP_ROOM_DLY_FB]) >> 8));
+        hlDly[hlDlyAt] = HL16(in);
+        hlDlyAt++;
+        if (hlDlyAt >= (uint16_t)hlRoom[HL_DSP_ROOM_DLY_LEN])
+            hlDlyAt = 0;
+        added += in >> 2;
     }
-    hlEchoOutL = hlSaturate(hlRvL + hlRvEcho);
-    hlEchoOutR = hlSaturate(hlRvR + hlRvEcho);
+    added -= ((int32_t)m * hlRoom[HL_DSP_ROOM_ZERO]) >> 8;
+    return HL16((hlClamp(added) * hlWetGain) >> 8);
+}
+
+/* The next sample of the send, read as far behind the newest as it should
+ * be (HL_DSP_SEND_LAG): over each window, the most found behind is held to
+ * it, a sample at a time (one read twice, or one passed over), or at once
+ * if it is far out. Found empty, the last fades. */
+static int16_t hlSendNext(void)
+{
+    int16_t behind, wrong, m;
+    int32_t wide;
+    behind = (int16_t)((hlSendWrite - hlSendRead) & (HL_DSP_SEND_WORDS - 1));
+    if ((uint16_t)behind > hlLagMost)
+        hlLagMost = (uint16_t)behind;
+    if (hlLagHold != 0)
+    {
+        hlLagHold--;
+        m = hlSendLast;
+    }
+    else if (behind == 0)
+    {
+        /* Nothing new: three quarters of the last, towards nothing -- dying
+         * to silence; held, it would build up round the echo. */
+        if (hlSlips < 0x7FFF)
+            hlSlips++;
+        wide = 3 * (int32_t)hlSendLast;
+        m = (int16_t)(wide < 0 ? -((-wide) >> 2) : wide >> 2);
+    }
+    else
+    {
+        m = hlSendRing[hlSendRead];
+        hlSendRead = (hlSendRead + 1) & (HL_DSP_SEND_WORDS - 1);
+        behind--;
+    }
+    hlLagAt++;
+    if (hlLagAt >= HL_DSP_LAG_WINDOW)
+    {
+        wrong = (int16_t)(hlLagMost - HL_DSP_SEND_LAG);
+        hlLagAt = 0;
+        hlLagMost = 0;
+        if (wrong > 1 || wrong < -1)
+        {
+            if (hlSlips < 0x7FFF)
+                hlSlips++;
+            if (wrong > HL_DSP_LAG_JUMP || wrong < -HL_DSP_LAG_JUMP)
+            {
+                if (wrong < 0)
+                    hlLagHold = (uint16_t)(-wrong);
+                else
+                {
+                    if (wrong > behind)
+                        wrong = behind;
+                    hlSendRead = (hlSendRead + wrong) & (HL_DSP_SEND_WORDS - 1);
+                }
+            }
+            else if (wrong < 0)
+                hlLagHold = 1;
+            else if (behind != 0)
+                hlSendRead = (hlSendRead + 1) & (HL_DSP_SEND_WORDS - 1);
+        }
+    }
+    hlSendLast = m;
+    if (m > (int16_t)hlHeard)
+        hlHeard = (uint16_t)m;
+    return m;
+}
+
+/* What is put out: four times as loud (the DSi gives the DSP a quarter of
+ * the speakers), at the limit counted. */
+static int16_t hlOut(int32_t value)
+{
+    value *= 4;
+    if (value > 32767 || value < -32768)
+    {
+        if (hlClipped < 0x7FFF)
+            hlClipped++;
+        value = hlClamp(value);
+    }
+    return HL16(value);
 }
 
 /* One pair of samples out: hlOutL and hlOutR. */
 static void hlDspTick(void)
 {
+    int16_t k;
     int32_t wide;
+    uint16_t back;
 
-    if ((hlTick & 3) == 0)
+    k = (int16_t)(hlTick & (HL_DSP_TICKS - 1));
+    if (k == 0)
     {
-        /* A new sample of the room every fourth tick, and a straight line
-         * to it over the four, on each side. */
-        int16_t wetL = 0, wetR = 0;
-        hlEchoIn = 0;
-        if (hlSendRead != hlSendWrite)
-        {
-            wide = hlSendRing[hlSendRead];
-            if (wide > (int32_t)hlHeard)
-                hlHeard = (uint16_t)wide;
-            wide = hlShift(wide, 2);
-            hlEchoIn = HL16(wide);
-            hlSendRead++;
-            if (hlSendRead >= HL_DSP_SEND_WORDS)
-                hlSendRead = 0;
-        }
-        if (hlLevel != 0)
-        {
-            hlReverb();
-            wide = hlMul(hlEchoOutL, hlLevel);
-            wide = hlShift(wide, 6);
-            wetL = hlSaturate(wide);
-            wide = hlMul(hlEchoOutR, hlLevel);
-            wide = hlShift(wide, 6);
-            wetR = hlSaturate(wide);
-        }
-        wide = (int32_t)wetL - hlWetL;
-        wide = hlShift(wide, 2);
-        hlWetStepL = HL16(wide);
-        wide = (int32_t)wetR - hlWetR;
-        wide = hlShift(wide, 2);
-        hlWetStepR = HL16(wide);
+        /* A new sample of the room every HL_DSP_TICKS ticks (and the left
+         * side's, from so far back)... */
+        hlWetFrom = hlWetTo;
+        hlWetTo = hlLowSample(hlSendNext());
+        hlLeft[hlLeftAt] = hlWetTo;
+        back = (uint16_t)((hlLeftAt - hlRoom[HL_DSP_ROOM_LEFT_LEN]) & (HL_DSP_LEFT_WORDS - 1));
+        hlLeftFrom = hlLeftTo;
+        hlLeftTo = hlLeft[back];
+        hlLeftAt = (hlLeftAt + 1) & (HL_DSP_LEFT_WORDS - 1);
     }
-    hlWetL += hlWetStepL;
-    hlWetR += hlWetStepR;
+    /* ... and a straight line to it over them: (k + 1) eighths of the way,
+     * as the ARM7 draws its own over its four. */
+    wide = ((int32_t)hlWetTo - hlWetFrom) * (k + 1);
+    hlOutR = hlOut(hlWetFrom + (wide >> HL_DSP_TICK_SHIFT));
+    wide = ((int32_t)hlLeftTo - hlLeftFrom) * (k + 1);
+    hlOutL = hlOut(hlLeftFrom + (wide >> HL_DSP_TICK_SHIFT));
     hlTick++;
-
-    hlOutL = hlSaturate((int32_t)hlWetL);
-    hlOutR = hlSaturate((int32_t)hlWetR);
 }
 
 /* The main loop's part: work out pairs until the ring between it and the
@@ -281,7 +312,7 @@ __attribute__((unused)) static void hlDspFill(void)
 /* The interrupt's part: the next pair for the speakers, in hlPortL and
  * hlPortR. If the main loop has not kept up there is none; then the last
  * pair is sent again, a quarter quieter each time, so that falling behind is
- * a dip and not a bang. */
+ * a dip and not a bang. (Shifted towards nothing, so it dies to silence.) */
 __attribute__((unused)) static void hlDspPull(void)
 {
     int32_t wide;
@@ -298,10 +329,10 @@ __attribute__((unused)) static void hlDspPull(void)
     if (hlStarved < 0x7FFF)
         hlStarved++;
     wide = hlPortL;
-    wide = hlShift(wide, 2);
+    wide = wide < 0 ? -((-wide) >> 2) : wide >> 2;
     hlPortL = HL16((int32_t)hlPortL - wide);
     wide = hlPortR;
-    wide = hlShift(wide, 2);
+    wide = wide < 0 ? -((-wide) >> 2) : wide >> 2;
     hlPortR = HL16((int32_t)hlPortR - wide);
 }
 
@@ -309,36 +340,20 @@ __attribute__((unused)) static void hlDspPull(void)
 __attribute__((unused)) static uint16_t hlDspCommand(uint16_t command, uint16_t arg1, uint16_t arg2)
 {
     uint16_t answer = 0;
+    (void)arg1;
+    (void)arg2;
     if (command == HL_DSP_CMD_PING)
     {
         answer = HL_DSP_MAGIC;
     }
-    else if (command == HL_DSP_CMD_SEND_FED)
-    {
-        if (arg1 < HL_DSP_SEND_WORDS)
-            hlSendWrite = arg1;
-        answer = hlSendRead;
-    }
     else if (command == HL_DSP_CMD_ROOM)
     {
-        /* The room's numbers taken -- the lines' lengths each held within
-         * its line -- and the lines emptied. */
+        /* Copied now (the ARM9 may write another before it is taken), taken
+         * once what is added has faded out. */
         uint16_t i;
         for (i = 0; i < HL_DSP_ROOM_WORDS; i++)
-            hlRoom[i] = (int16_t)hlRoomBlock[i];
-        if (hlRoom[HL_DSP_ROOM_ER_LEN] < 1 || hlRoom[HL_DSP_ROOM_ER_LEN] > HL_DSP_ER_WORDS)
-            hlRoom[HL_DSP_ROOM_ER_LEN] = 1;
-        for (i = 0; i < 4; i++)
-        {
-            if (hlRoom[HL_DSP_ROOM_ER_TAP + i] < 0 || hlRoom[HL_DSP_ROOM_ER_TAP + i] >= hlRoom[HL_DSP_ROOM_ER_LEN])
-                hlRoom[HL_DSP_ROOM_ER_TAP + i] = 0;
-            if (hlRoom[HL_DSP_ROOM_FDN_LEN + i] < 1 || hlRoom[HL_DSP_ROOM_FDN_LEN + i] > HL_DSP_FDN_LINE)
-                hlRoom[HL_DSP_ROOM_FDN_LEN + i] = 1;
-        }
-        if (hlRoom[HL_DSP_ROOM_DLY_LEN] < 0 || hlRoom[HL_DSP_ROOM_DLY_LEN] > HL_DSP_DLY_WORDS)
-            hlRoom[HL_DSP_ROOM_DLY_LEN] = 0;
-        hlLevel = hlRoom[HL_DSP_ROOM_LEVEL];
-        hlRoomClear();
+            hlRoomNext[i] = (int16_t)hlRoomBlock[i];
+        hlPending = 1;
     }
     else if (command == HL_DSP_CMD_STATUS)
     {
@@ -349,6 +364,16 @@ __attribute__((unused)) static uint16_t hlDspCommand(uint16_t command, uint16_t 
     {
         answer = hlHeard;
         hlHeard = 0;
+    }
+    else if (command == HL_DSP_CMD_CLIPPED)
+    {
+        answer = hlClipped;
+        hlClipped = 0;
+    }
+    else if (command == HL_DSP_CMD_SLIPS)
+    {
+        answer = hlSlips;
+        hlSlips = 0;
     }
     return answer;
 }

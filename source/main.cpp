@@ -421,7 +421,27 @@ namespace
         {
             if (std::FILE *log = std::fopen(global.dataPath("perf.txt").c_str(), "a"))
             {
-                std::fprintf(log, "dsp: ran short %lu\n", static_cast<unsigned long>(hlrt::dspAudio.dry()));
+                // (Ran short: the speakers' port; at the limit: what the room
+                // added was too loud for its quarter of the speakers; lag put
+                // right: the send found empty, or read too near or far
+                // behind -- a few at the start.)
+                std::fprintf(log, "dsp: ran short %lu, at the limit %lu, lag put right %lu\n",
+                             static_cast<unsigned long>(hlrt::dspAudio.dry()),
+                             static_cast<unsigned long>(hlrt::dspAudio.clipped()),
+                             static_cast<unsigned long>(hlrt::dspAudio.slips()));
+                // (The ARM9's side: at 4 ms, 250 calls and 11901 words a
+                // second; "made" is what the ARM7 sent, the same unless its
+                // mix was held.)
+                const hlrt::DspFeedCounts feed = hlrt::dspAudio.feedCounts();
+                std::fprintf(log,
+                             "dsp feed: %lu ms, calls %lu (fallen behind %lu), words %lu, made %lu; "
+                             "the DSP's loudest heard %d, its pairs a second %lu\n",
+                             static_cast<unsigned long>(feed.ms), static_cast<unsigned long>(feed.calls),
+                             static_cast<unsigned long>(feed.caught),
+                             static_cast<unsigned long>(feed.words), static_cast<unsigned long>(feed.made),
+                             hlrt::dspAudio.heardMost(), static_cast<unsigned long>(hlrt::dspAudio.tickRate()));
+                std::fprintf(log, "dsp send: written to %u, the DSP has %u, read to %u, most behind %u\n", feed.ours,
+                             feed.theirs, feed.read, feed.most);
                 std::fclose(log);
             }
         }

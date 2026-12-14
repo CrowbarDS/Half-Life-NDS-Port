@@ -1,5 +1,5 @@
-// The speakers' side: the interrupt that asks for a pair of samples 47,605
-// times a second, and what hands one over. The interrupt only hands over
+// The speakers' side: the interrupt that asks for pairs of samples -- two
+// for each of the speakers' (hl_dsp_proto.h) -- and what hands one over. The interrupt only hands over
 // what the main loop has worked out (tick.s) -- and as much of it as the
 // port will take, not one pair: the port then has a little in hand, and is
 // not empty the moment anything is late.

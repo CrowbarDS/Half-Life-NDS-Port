@@ -107,6 +107,10 @@ profile += ['HLDS_DEV=1'] if os.environ.get('HLDS_DEV') else []
 # lines and what each pass left out written to the card's clip.bin
 # (source/render/ClipLog.hpp, tools/emu/clipflips.py).
 profile += ['HLDS_CLIPLOG=1'] if os.environ.get('HLDS_CLIPLOG') else []
+# The DSi's DSP's rooms (Enhanced) are fed every 4 ms by a timer's interrupt
+# (source/audio/DspAudio.cpp); HLDS_DSP_FEED_US=1300 or 2600 ./make.sh, more
+# often, for an A/B by ear and by perf.txt.
+profile += ['HLDS_DSP_FEED_US=' + os.environ['HLDS_DSP_FEED_US']] if os.environ.get('HLDS_DSP_FEED_US') else []
 # HLDS_LAMPCHECK=1 (with HLDS_DEV): a DSi's check of what the hardware drew --
 # the lamp's light where it should be, cracks by liquids -- the pass drawn
 # again in flat ID colours and captured, on L+R+Select or debug_start.txt's
