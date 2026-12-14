@@ -57,8 +57,14 @@ removed when the run is over.)
 - **Needs**: Steam running (the game asks it who is playing), `Xvfb`,
   ImageMagick. The game says at every start that it has not the locale it
   wants; the script clicks that away.
-- **Sound** is not captured: what the game sounds like is read out of its
-  source (`helpSrc/`).
+- **The rooms.** `rooms.sh [out.raw]` records one short sound in each of the
+  game's 29 rooms (`ROOMS="0 5 0"` for some, `ROOMS_RESET=1` to go through
+  room 0 before each). `roomfit.py <rooms.raw> <sound.wav>` measures each:
+  the left side's lateness, how loud the sound itself is, the first returns,
+  how long it rings and how dull. `roomrender.cpp` puts the same sound
+  through the port's rooms (`shared/HlRoomDsp.hpp`) at the console's rates,
+  for `roomfit.py` to measure the same way (build it with
+  `g++ -O2 -std=c++17 -Ishared`). Recordings stay under `build/`.
 
 ## Physics, frame by frame
 
