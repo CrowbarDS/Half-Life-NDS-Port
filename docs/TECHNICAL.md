@@ -1128,9 +1128,13 @@ Milestone 11, "levels of detail".
   measured it on a DS and a DSi). The room's effect is put on what was
   captured there (`shared/HlRoomDsp.hpp`): the game's 29 rooms
   (`shared/HlRoomPresets.hpp`, its own table of numbers), the lowpass under
-  water, the wandering of weirdo 1 and the left side's lateness at the
-  output rate, the reverb and the echo at about 11 kHz, as the game's run;
-  a room changed fades out and in. The room is the nearest env_sound the
+  water and the left side's lateness at the output rate, the reverb and the
+  echo at about 11 kHz; a room changed fades out and in. Its levels and
+  filters are measured on the game itself (`tools/ref/rooms.sh` records
+  each room, `roomfit.py` measures it, `roomrender` puts our model through
+  the same): the lines give out what they take in, so the sound itself is
+  louder in a room (x1.25 with an echo, x1.34 with a reverb), and the
+  preset's wandering loudness (weirdo 1) the game does not do. The room is the nearest env_sound the
   player is within, looked at four times a second (under water, 14); the
   music is added after it, as in the game; then the sound is laid out for
   the console's speakers (a little narrower), headphones, or one channel

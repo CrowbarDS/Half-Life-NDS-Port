@@ -5,23 +5,32 @@
 // mix it captures (arm7/source), and the host tests run the same code: what
 // they check is what the console does, sample for sample.
 //
-// The engine runs its DSP on the whole mix, in stages, in this order:
-//  1. the sound's own colour: a lowpass under water, a wandering loudness
-//     (weirdo 1);
+// The engine runs its DSP on the whole mix, at 22050 Hz, in stages, in this
+// order (measured on the game itself: tools/ref/rooms.sh, roomfit.py):
+//  1. the sound's own colour: a lowpass under water (five samples, the second
+//     counted twice, a quarter each: half again as loud at the bottom). (The
+//     preset's wandering loudness, weirdo 1's, the game does not do: its
+//     weirdo 1 is its reverb and nothing more, to 0.06 dB.)
 //  2. a reverb: two delay lines fed with the mix in mono, of the room's size
 //     and seven tenths of it, each going round with its feedback (and dulled
-//     each time, if the room says so); what comes out of both, at 11/64,
-//     added to both sides;
+//     each time, if the room says so: three parts of what comes round to one
+//     of the last); what each line takes in -- the mix and what came round --
+//     at 11/64, added to both sides;
 //  3. an echo: one delay line, up to 0.4 s, fed with the mix and the reverb,
-//     its feedback dulled or not; a quarter of it added to both sides;
+//     its feedback dulled or not (two parts of what comes round to one each
+//     of the two before); what it takes in, a quarter, added to both sides;
 //  4. the left side a little late (up to a tenth of a second): wider.
+// Since the lines give out what they take in, not only what comes back, the
+// sound itself is louder in a room: x1.25 with an echo, x1.34 with a reverb,
+// x1.68 with both; and each return is one going-round quieter.
 //
 // Here stages 1 and 4 touch the sound itself, so they run at the output rate
 // (32728 or 47605 Hz); 2 and 3 only add to it, so they run at the game's own
 // base rate -- the output rate over three or four, about 11 kHz -- on the mix
-// averaged down, and what they add is drawn back up in straight lines. The
-// lowpasses inside the loops are the gentle ones a 44 kHz engine's two- and
-// three-sample averages are, said again at 11 kHz.
+// averaged down, and what they add is drawn back up in straight lines. What
+// of it is the mix at once is the sound's own, made louder at the output
+// rate; the lines add only what comes round. The game's filters, at 22 kHz,
+// are said again at these rates (the same response up to 4 kHz).
 //
 // A room changed: what the reverb and echo add fades out (a few milliseconds),
 // the lines are emptied, the new room's numbers are taken, and it fades back
@@ -43,7 +52,7 @@ namespace hldata
         static constexpr int kReverbMost = 1200; ///< 100 ms at 11.9 kHz
         static constexpr int kDelayMost = 4800;  ///< 400 ms
         static constexpr int kLeftRing = 4096;   ///< more than 50 ms at 47.6 kHz (the most a room asks)
-        static constexpr int kLowpassMost = 6;
+        static constexpr int kLowpassMost = 11;
 
         /// `rate`: the output rate (32728, 47605); `factor`: how many output
         /// samples to one of the reverb's (3 or 4).
@@ -57,14 +66,22 @@ namespace hldata
             meanQ15_ = (32768 + factor_) / (2 * factor_);
             for (int k = 0; k < factor_; ++k)
                 stepQ8_[k] = static_cast<std::int16_t>((k + 1) * 256 / factor_);
-            // The engine's lowpass is six samples at 44.1 kHz: as many here
-            // as cover the same time, its gain kept (6/4).
-            taps_ = (6 * rate_ + 22050) / 44100;
-            taps_ = taps_ < 2 ? 2 : (taps_ > kLowpassMost ? kLowpassMost : taps_);
-            lowpassQ8_ = 384 / taps_;
-            modGain_ = modTarget_ = 255;
-            random_ = 0x1234567u;
+            // The game's lowpass at this rate: so many samples summed, and one
+            // of them again (fitted to its response below 9 kHz, within 5% at
+            // 32 kHz, 8% at 47; and the top, which the game's 22 kHz has not,
+            // held under a tenth).
+            const bool high = rate_ > 40000;
+            taps_ = high ? 11 : 7;
+            lpBoxQ8_ = high ? 31 : 46;
+            lpTap_ = high ? 3 : 1;
+            lpTapQ8_ = high ? 56 : 52;
+            // ... and its dulling, at the reverb's rate (10909 or 11901 Hz):
+            // the reverb's a one-pole, the echo's two taps.
+            const bool fine = low_ > 11400;
+            rvbNewQ8_ = fine ? 223 : 226;
+            dlyNewQ8_ = fine ? 179 : 189;
             wetGain_ = 256;
+            dryQ8_ = 256;
             room_ = 0;
             pending_ = -1;
             apply(0);
@@ -96,20 +113,10 @@ namespace hldata
                     sumR_ += r - histR_[lpAt_];
                     histL_[lpAt_] = static_cast<std::int16_t>(l);
                     histR_[lpAt_] = static_cast<std::int16_t>(r);
+                    const int back = lpAt_ >= lpTap_ ? lpAt_ - lpTap_ : lpAt_ - lpTap_ + taps_;
                     lpAt_ = lpAt_ + 1 == taps_ ? 0 : lpAt_ + 1;
-                    l = clamp((sumL_ * lowpassQ8_) >> 8);
-                    r = clamp((sumR_ * lowpassQ8_) >> 8);
-                }
-                if (p->modulate)
-                {
-                    if (modGain_ == modTarget_)
-                    {
-                        random_ = random_ * 1664525u + 1013904223u;
-                        modTarget_ = 32 + static_cast<int>((random_ >> 24) * 224 >> 8);
-                    }
-                    modGain_ += modGain_ < modTarget_ ? 1 : -1;
-                    l = (l * modGain_) >> 8;
-                    r = (r * modGain_) >> 8;
+                    l = clamp((sumL_ * lpBoxQ8_ + histL_[back] * lpTapQ8_) >> 8);
+                    r = clamp((sumR_ * lpBoxQ8_ + histR_[back] * lpTapQ8_) >> 8);
                 }
                 // 2, 3. Down to the reverb's rate, once in `factor_`.
                 acc_ += l + r;
@@ -122,10 +129,11 @@ namespace hldata
                     acc_ = 0;
                     p = &kRoomPresets[room_]; // (a room may have been taken)
                 }
-                // ... and what they add, drawn back up (a reverb sample late).
+                // ... and what they add, drawn back up (a reverb sample late);
+                // what of it is the mix at once, on the sound itself.
                 const int wet = wetFrom_ + (((wetTo_ - wetFrom_) * stepQ8_[phase_]) >> 8);
-                l = clamp(l + wet);
-                r = clamp(r + wet);
+                l = clamp(((l * dryQ8_) >> 8) + wet);
+                r = clamp(((r * dryQ8_) >> 8) + wet);
                 // 4. The left side late.
                 leftRing_[leftAt_] = static_cast<std::int16_t>(l);
                 if (leftLen_ != 0 || leftFade_ != 0)
@@ -172,40 +180,47 @@ namespace hldata
             {
                 wetGain_ += 16;
             }
+            // (The sound itself, louder by what of the lines is the mix at
+            // once: faded with the rest.)
+            dryQ8_ = 256 + ((zeroQ8_ * wetGain_) >> 8);
             int added = 0;
             if (rvbLen1_ != 0)
             {
                 int d1 = rvb1_[rvbAt1_], d2 = rvb2_[rvbAt2_];
                 if (rvbLow_)
                 {
-                    // (Dulled each time round: three parts of the new to one
-                    // of the last.)
-                    d1 = (3 * d1 + rvbLast1_) >> 2;
-                    d2 = (3 * d2 + rvbLast2_) >> 2;
+                    // (Dulled each time round: mostly what comes round, a
+                    // little of the last.)
+                    d1 = (rvbNewQ8_ * d1 + (256 - rvbNewQ8_) * rvbLast1_) >> 8;
+                    d2 = (rvbNewQ8_ * d2 + (256 - rvbNewQ8_) * rvbLast2_) >> 8;
                     rvbLast1_ = d1;
                     rvbLast2_ = d2;
                 }
-                rvb1_[rvbAt1_] = static_cast<std::int16_t>(clamp(m + ((d1 * rvbFb_) >> 8)));
-                rvb2_[rvbAt2_] = static_cast<std::int16_t>(clamp(m + ((d2 * rvbFb_) >> 8)));
+                const int in1 = clamp(m + ((d1 * rvbFb_) >> 8)), in2 = clamp(m + ((d2 * rvbFb_) >> 8));
+                rvb1_[rvbAt1_] = static_cast<std::int16_t>(in1);
+                rvb2_[rvbAt2_] = static_cast<std::int16_t>(in2);
                 rvbAt1_ = rvbAt1_ + 1 == rvbLen1_ ? 0 : rvbAt1_ + 1;
                 rvbAt2_ = rvbAt2_ + 1 == rvbLen2_ ? 0 : rvbAt2_ + 1;
-                added += ((d1 + d2) * 11) >> 6;
+                added += ((in1 + in2) * 11) >> 6;
             }
             if (dlyLen_ != 0)
             {
                 int d = dly_[dlyAt_];
                 if (dlyLow_)
                 {
-                    // (Two parts of the new to one each of the last two.)
+                    // (Dulled: mostly what comes round, some of the one
+                    // before.)
                     const int was = d;
-                    d = (2 * d + dlyLast1_ + dlyLast2_) >> 2;
-                    dlyLast2_ = dlyLast1_;
-                    dlyLast1_ = was;
+                    d = (dlyNewQ8_ * d + (256 - dlyNewQ8_) * dlyLast_) >> 8;
+                    dlyLast_ = was;
                 }
-                dly_[dlyAt_] = static_cast<std::int16_t>(clamp(m + added + ((d * dlyFb_) >> 8)));
+                const int in = clamp(m + added + ((d * dlyFb_) >> 8));
+                dly_[dlyAt_] = static_cast<std::int16_t>(in);
                 dlyAt_ = dlyAt_ + 1 == dlyLen_ ? 0 : dlyAt_ + 1;
-                added += d >> 2;
+                added += in >> 2;
             }
+            // (What is the mix at once is the sound's own: dryQ8_.)
+            added -= (m * zeroQ8_) >> 8;
             return (clamp(added) * wetGain_) >> 8;
         }
 
@@ -230,11 +245,15 @@ namespace hldata
             dlyLen_ = samplesOf(p.delayMs, low_, kDelayMost);
             dlyFb_ = p.delayFb * 255 / 1000;
             dlyLow_ = p.delayLow != 0;
+            // What of the lines is the mix at once: 11/64 of each reverb line,
+            // a quarter of the echo, which the reverb's feeds too (Q8).
+            const int reverbAtOnce = rvbLen1_ != 0 ? 88 : 0;
+            zeroQ8_ = reverbAtOnce + (dlyLen_ != 0 ? (256 + reverbAtOnce) >> 2 : 0);
             std::memset(rvb1_, 0, sizeof(rvb1_));
             std::memset(rvb2_, 0, sizeof(rvb2_));
             std::memset(dly_, 0, sizeof(dly_));
             rvbAt1_ = rvbAt2_ = dlyAt_ = 0;
-            rvbLast1_ = rvbLast2_ = dlyLast1_ = dlyLast2_ = 0;
+            rvbLast1_ = rvbLast2_ = dlyLast_ = 0;
             std::memset(histL_, 0, sizeof(histL_));
             std::memset(histR_, 0, sizeof(histR_));
             sumL_ = sumR_ = 0;
@@ -248,22 +267,20 @@ namespace hldata
             }
         }
 
-        int rate_, factor_, low_, meanQ15_, taps_, lowpassQ8_;
+        int rate_, factor_, low_, meanQ15_;
         std::int16_t stepQ8_[4];
-        int room_, pending_, wetGain_;
+        int room_, pending_, wetGain_, zeroQ8_, dryQ8_;
         int phase_, acc_, wetFrom_, wetTo_;
         // 1.
         std::int16_t histL_[kLowpassMost], histR_[kLowpassMost];
-        int sumL_, sumR_, lpAt_;
-        int modGain_, modTarget_;
-        std::uint32_t random_;
+        int sumL_, sumR_, lpAt_, taps_, lpBoxQ8_, lpTap_, lpTapQ8_;
         // 2.
         std::int16_t rvb1_[kReverbMost], rvb2_[kReverbMost];
-        int rvbLen1_, rvbLen2_, rvbAt1_, rvbAt2_, rvbFb_, rvbLast1_, rvbLast2_;
+        int rvbLen1_, rvbLen2_, rvbAt1_, rvbAt2_, rvbFb_, rvbLast1_, rvbLast2_, rvbNewQ8_;
         bool rvbLow_;
         // 3.
         std::int16_t dly_[kDelayMost];
-        int dlyLen_, dlyAt_, dlyFb_, dlyLast1_, dlyLast2_;
+        int dlyLen_, dlyAt_, dlyFb_, dlyLast_, dlyNewQ8_;
         bool dlyLow_;
         // 4.
         std::int16_t leftRing_[kLeftRing];

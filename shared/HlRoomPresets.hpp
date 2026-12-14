@@ -24,7 +24,7 @@ namespace hldata
     struct RoomPreset
     {
         std::uint8_t lowpass;    ///< the sound through a lowpass (water)
-        std::uint8_t modulate;   ///< its loudness wandering (weirdo 1)
+        std::uint8_t modulate;   ///< its loudness wandering (weirdo 1): the game, measured, does nothing with it
         std::uint8_t reverbMs;   ///< the reverb's size (0: none), at most 100
         std::uint16_t reverbFb;  ///< ... how much of it goes round again, in 1000ths
         std::uint8_t reverbLow;  ///< ... dulled each time round
