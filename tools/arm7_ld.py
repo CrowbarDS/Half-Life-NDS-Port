@@ -22,7 +22,16 @@ keep its load address in step (ALIGN_WITH_INPUT), and the ITCM-named code
 with the rest of the ARM7's (it has no ITCM). And the check, after the link:
 one distance for everything the start copies, and that all of it is in a
 segment the ROM carries.
+
+And that the ARM7's main stack has room. It is what the program leaves of
+the ARM7's memory, between the end of its data and the top's stacks, with
+nothing between to stop it: grown into the data, the ARM7 hangs at boot,
+both screens blank (2026-12-14: 72 bytes left, a few hundred of code more).
 """
+
+# The least room for the ARM7's main stack (2026-12-14: about 490 bytes ran
+# on a DSi; 72 hung at boot).
+STACK_LEAST = 512
 import os
 import re
 import subprocess
@@ -111,7 +120,7 @@ def check(elf):
     marks = {}
     for line in syms.splitlines():
         p = line.split()
-        if len(p) >= 8 and p[7] in ('__arm7_start__', '__arm7_end__'):
+        if len(p) >= 8 and p[7] in ('__arm7_start__', '__arm7_end__', '__end__', '__sp_usr'):
             marks[p[7]] = int(p[1], 16)
     start, end = marks.get('__arm7_start__'), marks.get('__arm7_end__')
     if start is None or end is None:
@@ -138,10 +147,17 @@ def check(elf):
     for name, size, vma, lma, flags in copied:
         if 'CONTENTS' in flags and not any(v <= vma and vma + size <= v + n for v, n in loads):
             failed.append('%s (%08x, %d bytes) is in no loaded segment' % (name, vma, size))
+    stack = None
+    if '__end__' in marks and '__sp_usr' in marks:
+        stack = marks['__sp_usr'] - marks['__end__']
+        if stack < STACK_LEAST:
+            failed.append('the main stack has %d bytes, under %d: the program has grown into it' % (stack, STACK_LEAST))
+    else:
+        failed.append('no __end__/__sp_usr in %s: the main stack\'s room unknown' % elf)
     for f in failed:
         print('arm7_ld: ' + f)
     if not failed:
-        print('arm7_ld: %s: %d sections, one distance (%#x)' % (elf, len(copied), distance or 0))
+        print('arm7_ld: %s: %d sections, one distance (%#x); main stack %d bytes' % (elf, len(copied), distance or 0, stack))
     return 1 if failed else 0
 
 
