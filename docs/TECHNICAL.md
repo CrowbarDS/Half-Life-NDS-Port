@@ -964,7 +964,9 @@ Milestone 11, "levels of detail".
   match, and a DS, or a DSi whose loader lent NWRAM elsewhere, runs the
   main copies. On the owner's DSi, in c1a0b standing still, the frame took
   13.49 ms against 13.90 without it (-3%, a quarter fewer slow passes).
-  `HLDS_NWCODE_OFF=1` builds without it, for an A/B.
+  `HLDS_NWCODE_OFF=1` builds without it, for an A/B. `HLDS_NWCODE_KB=128`
+  fills B1-B4 instead: there the second 64 KB (18 big functions) saved
+  0.05 ms more, inside the spread from block to block, so it stays out.
 - traceShot and pointContents are in ITCM (`HL_HOT`), chosen by the
   console's own sampler: from 3.3-4.1% of a DS's time at c1a3a to about 2%.
 - A trace no longer asks every brush of the map whether the move comes near

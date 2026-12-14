@@ -127,11 +127,14 @@ profile += ['HLDS_ITCM_OFF=1'] if os.environ.get('HLDS_ITCM_OFF') else []
 profile += ['HLDS_ICACHE_PHASES'] if os.environ.get('HLDS_ICACHE_PHASES') else []
 # The DSi's hot code in NWRAM (source/platform/NwCode.hpp): the functions
 # tools/nwcode.list names, copied there at boot from the ROM's nwcode.bin.
+# It fills B1-B2, 64 KB; HLDS_NWCODE_KB=128 fills B1-B4, for an A/B (on the
+# owner's DSi the second 64 KB gained nothing measurable).
 # HLDS_NWCODE_OFF=1 leaves the file out of the ROM: all of it runs from main
 # memory, the other half of an A/B.
 NWCODE_LIST = 'tools/nwcode.list'
 NWCODE_BIN = os.path.join('build', 'ld', 'nwcode.bin')
 NWCODE_OFF = bool(os.environ.get('HLDS_NWCODE_OFF'))
+NWCODE_BYTES = int(os.environ.get('HLDS_NWCODE_KB', '64')) * 1024
 # HLDS_LIST_IN_MAIN=1: on a DSi the world's display list in main memory, as
 # before NWRAM held it (source/platform/NwSlots.hpp): the other half of an
 # A/B on the console, by perf.txt's "world list" line.
@@ -385,8 +388,8 @@ arm9 = Arm9Binary(
     # overlay table made, or (HLDS_OVL_PACK) packed for the ROM's NitroFS.
     # Last, the hot code's image for a DSi's NWRAM (tools/nwcode.py), of the
     # program as it now is.
-    post_link=('python3 tools/arm9_post_link.py %s %s --nwcode %s %s' % ('rom' if OVL_ROM else 'pack', OVL_MANIFEST,
-                                                                         NWCODE_LIST, NWCODE_BIN),
+    post_link=('python3 tools/arm9_post_link.py %s %s --nwcode %s %s %d' % ('rom' if OVL_ROM else 'pack', OVL_MANIFEST,
+                                                                            NWCODE_LIST, NWCODE_BIN, NWCODE_BYTES),
                ['tools/arm9_post_link.py', 'tools/program_id.py', 'tools/ovl.py', OVL_MANIFEST,
                 os.path.join(OVL_DIR, 'hl_arm9.ld'), os.path.join(OVL_DIR, 'hl_arm9_link.specs'),
                 'tools/nwcode.py', NWCODE_LIST],
