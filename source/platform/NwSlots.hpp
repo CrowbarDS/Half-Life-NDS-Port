@@ -4,7 +4,14 @@
 // never moved again (MBK registers):
 //
 //   B0 the DSP's code      B1-B7 the ARM9's (code, later)
-//   C0 the DSP's data      C1-C7 the ARM9's (the world's list, later)
+//   C0 the DSP's data      C1-C3 the world's display list (WorldDraw)
+//                          C4-C6 a second list, if one is ever needed
+//                          C7    spare
+//
+// To the ARM9 all of NWRAM is uncached, with the write buffer on (MPU
+// region 3): what is written there for a DMA, or before a slot changes
+// hands, waits for the buffer to drain (CP15_DrainWriteBuffer), not for a
+// cache flush.
 //
 // The DSP program fits B0 and C0 (teak.ld: its stack at data words
 // 0-0x4ff, its memory up to byte 0x7fb8), so starting it takes those two
@@ -16,8 +23,8 @@
 // cache there) or locked them: then the ARM9 takes none of them, nor B0 and
 // C0 for the DSP, and everything runs as it would without them.
 //
-// Until something uses the ARM9's slots, they hold a marker the debug
-// overlay checks (intact()): that a DSP start leaves them alone.
+// The ARM9's slots nothing uses hold a marker the debug overlay checks
+// (intact()): that a DSP start leaves them alone.
 
 #include <cstdint>
 
@@ -31,6 +38,10 @@ namespace hlrt::nw
     /// Slot `i` (1-7) of B or C, as the ARM9 sees it: nullptr if not taken.
     std::uint32_t *slotB(int i);
     std::uint32_t *slotC(int i);
+    /// Slots `first` .. `first + count - 1` of C, one after the other, for
+    /// a use of their own (out of the marker's check from then on):
+    /// nullptr if not taken.
+    std::uint32_t *useC(int first, int count);
 
     /// For the DSP's loader: B0 and C0 to the ARM9 (where to write the
     /// program), or nullptr each if a loader lent them elsewhere.
@@ -39,12 +50,14 @@ namespace hlrt::nw
     /// write buffer has drained).
     bool dspSlotsToDsp();
 
-    /// How many of the ARM9's fourteen slots still hold their marker
-    /// (-1: none taken). DSi mode only.
+    /// How many of the ARM9's slots that nothing uses still hold their
+    /// marker (-1: none taken; all fourteen unused at first, eleven once a
+    /// map's list has C1-C3). DSi mode only.
     int intact();
 #else
     inline void setUp() {}
     inline bool taken() { return false; }
     inline int intact() { return -1; }
+    inline std::uint32_t *useC(int, int) { return nullptr; }
 #endif
 } // namespace hlrt::nw

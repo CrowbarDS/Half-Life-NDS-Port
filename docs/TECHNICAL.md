@@ -677,6 +677,17 @@ Milestone 11, "levels of detail".
   FIFO, and nothing in play draws an NEA list by DMA. Whether DMA 1 keeps
   its lines there waits on the ndma probe's run on a DS. The tables are in
   the DSi's own memory.
+  The world's list itself is built in the DSi's NWRAM, slots C1-C3
+  (source/platform/NwSlots.hpp sets out all sixteen once, at boot: B0 and
+  C0 are the DSP's, its program loaded there alone). NWRAM is uncached
+  with the write buffer on, so the list needs only the buffer drained
+  before each piece goes, not a cache flush. On the owner's DSi the same
+  list took 0.30 us a word to put together and hand over, against 0.41
+  from main memory: 0.35 to 0.57 ms a pass on the first maps. No pass has
+  filled the list's 96 KB (perf.txt's "world list" line: the most was 24123
+  words of 24576, in c0a0a). Where a loader lent NWRAM elsewhere the list
+  is in main memory, as before; HLDS_LIST_IN_MAIN=1 builds it there for an
+  A/B.
 - What the maps show and shake, from their own entities
   (`shared/HlEffects.hpp`): sprites and glows (`env_sprite`, `env_glow`; a
   glow, render mode 3, by the engine's rule (`glowFalloff`, HlSprite.hpp):

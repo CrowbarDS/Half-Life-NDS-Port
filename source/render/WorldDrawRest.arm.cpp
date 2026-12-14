@@ -33,6 +33,7 @@
 #include "render/ClipLog.hpp"
 #include "render/ModelDraw.hpp"
 #include "render/WorldDrawParts.hpp"
+#include "platform/NwSlots.hpp"
 
 // The parts of the world renderer that do NOT run from fast memory. ARM code
 // still (the file name), for the 64-bit multiplies; but what is here runs a
@@ -130,10 +131,23 @@ namespace hlrt
         detailWasOn_ = false;
         camera.mapFarUnits = static_cast<int>(view.header->farUnits);
         // (Not having it is not an error: the surfaces are then written one
-        // word at a time, as on a DS. On cache lines of its own: it is
-        // flushed in pieces.)
+        // word at a time, as on a DS.) In NWRAM where the ARM9 has it
+        // (NwSlots.hpp): built there faster, through the write buffer, and
+        // with nothing to flush before the DMA (tools/hwtest/nwram: 449 us
+        // against 1074 + 124 for a 47 KB list). Otherwise in main memory, on
+        // cache lines of its own: it is flushed in pieces.
+        static_assert(kListWords * 4 == 3 * 32 * 1024, "the list is NWRAM C1-C3");
+        listStats_ = ListStats{};
         if (isDSiMode())
-            list_ = static_cast<std::uint32_t *>(memalign(32, kListWords * 4));
+        {
+#ifndef HLDS_LIST_IN_MAIN // (an A/B build's: the list in main memory again)
+            list_ = nw::useC(1, 3);
+#endif
+            listStats_.inNwram = list_ != nullptr;
+            if (list_ == nullptr)
+                list_ = static_cast<std::uint32_t *>(memalign(32, kListWords * 4));
+            listStats_.on = list_ != nullptr;
+        }
         // (The game's node rule costs surfaces a DS has no room for.)
         nodeSurfaces_ = isDSiMode();
         listStuck_ = false; // (each map tries the DMA afresh)
@@ -176,8 +190,9 @@ namespace hlrt
 #endif
         std::free(detailKept_);
         detailKept_ = nullptr;
-        std::free(list_);
-        list_ = nullptr;
+        if (!listStats_.inNwram)
+            std::free(list_);
+        list_ = nullptr; // (listStats_ kept for perf.txt: create resets it)
         brushState_ = nullptr;
         nodeFrame_ = nullptr;
         leafFrame_ = nullptr;

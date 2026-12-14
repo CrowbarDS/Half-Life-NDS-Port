@@ -232,6 +232,19 @@ namespace hlrt
         bool spend(int polygons, int vertices);
 
         const WorldStats &stats() const { return stats_; }
+        /// On a DSi, for perf.txt: how the world's display list went over
+        /// this map (reset by create).
+        struct ListStats
+        {
+            bool on = false;        ///< there is a list (a DSi's)
+            bool inNwram = false;   ///< ... in NWRAM C1-C3, not main memory
+            std::uint32_t passes = 0;
+            std::uint32_t most = 0;  ///< words in one pass, at most
+            std::uint32_t wraps = 0; ///< passes that filled it and began again
+            std::uint64_t words = 0; ///< in all
+            std::uint64_t ticks = 0; ///< in emitList, in all (system counter)
+        };
+        const ListStats &listStats() const { return listStats_; }
         /// The leaves the eye's leaf can see: changes (to a number not had
         /// just before) each time they are found again, for a new leaf.
         std::uint16_t visStamp() const { return visFrame_; }
@@ -495,6 +508,7 @@ namespace hlrt
         /// while this processor gets on with something else. Null on a DS.
         std::uint32_t *list_ = nullptr;
         bool listSent_ = false; ///< this pass's world went that way
+        ListStats listStats_;
         /// The DMA once did not finish what it was given (WorldDraw.itcm's
         /// listDone): the world is written to the geometry engine by this
         /// processor from then on, as on a DS.

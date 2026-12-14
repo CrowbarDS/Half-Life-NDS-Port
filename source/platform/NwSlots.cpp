@@ -20,6 +20,7 @@ namespace hlrt::nw
 
         // (A DS reads this too, through taken(): in its own memory.)
         bool taken_ = false;
+        std::uint8_t usedC_ = 0; // bit i: slot C i has a use (no marker)
 
         // The marker: one word every kilobyte, each its own address.
         constexpr std::uint32_t kStride = 1024 / 4;
@@ -41,6 +42,15 @@ namespace hlrt::nw
         {
             nwramSetBlockMapping(NWRAM_BLOCK_C, kWindowC, kWindowSize, NWRAM_BLOCK_IMAGE_SIZE_256K);
             nwramSetBlockMapping(NWRAM_BLOCK_B, kWindowB, kWindowSize, NWRAM_BLOCK_IMAGE_SIZE_256K);
+        }
+
+        /// MPU region 3's write buffer on. (ARM: the coprocessor is not to
+        /// be reached from Thumb.)
+        HL_TWL_CODE __attribute__((target("arm"))) void bufferRegion3()
+        {
+            std::uint32_t buffered;
+            asm volatile("mrc p15, 0, %0, c3, c0, 0" : "=r"(buffered));
+            asm volatile("mcr p15, 0, %0, c3, c0, 0" : : "r"(buffered | (1u << 3)));
         }
 
         HL_TWL_CODE void mark(std::uint32_t *slot)
@@ -77,11 +87,17 @@ namespace hlrt::nw
         if (nwramGetBlockAddress(NWRAM_BLOCK_B) != kWindowB || nwramGetBlockAddress(NWRAM_BLOCK_C) != kWindowC)
             return;
         taken_ = true;
+        // Region 3's write buffer on (it is uncached, and stays so: code
+        // run from here later reads its literals faster uncached,
+        // tools/hwtest/nwcode). Nothing in the region is the ARM9's but
+        // NWRAM: the shared WRAM below it is the ARM7's.
+        bufferRegion3();
         for (int i = 1; i < NWRAM_BC_SLOT_COUNT; ++i)
         {
             mark(slotB(i));
             mark(slotC(i));
         }
+        CP15_DrainWriteBuffer();
         if (intact() != 14)
             taken_ = false;
     }
@@ -100,6 +116,14 @@ namespace hlrt::nw
         return taken_ && i > 0 && i < NWRAM_BC_SLOT_COUNT
                    ? reinterpret_cast<std::uint32_t *>(kWindowC + static_cast<std::uint32_t>(i) * kSlotSize)
                    : nullptr;
+    }
+
+    HL_TWL_CODE std::uint32_t *useC(int first, int count)
+    {
+        if (!taken_ || first < 1 || count < 1 || first + count > NWRAM_BC_SLOT_COUNT)
+            return nullptr;
+        usedC_ |= static_cast<std::uint8_t>(((1u << count) - 1) << first);
+        return slotC(first);
     }
 
     HL_TWL_CODE bool dspSlotsToArm9(std::uint32_t *&code, std::uint32_t *&data)
@@ -131,7 +155,7 @@ namespace hlrt::nw
             return -1;
         int n = 0;
         for (int i = 1; i < NWRAM_BC_SLOT_COUNT; ++i)
-            n += (marked(slotB(i)) ? 1 : 0) + (marked(slotC(i)) ? 1 : 0);
+            n += (marked(slotB(i)) ? 1 : 0) + ((usedC_ >> i & 1) == 0 && marked(slotC(i)) ? 1 : 0);
         return n;
     }
 } // namespace hlrt::nw

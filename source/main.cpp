@@ -382,6 +382,25 @@ namespace
             std::fclose(log);
         }
 #endif
+#ifndef HLDS_CHILD
+        // On a DSi, the world's display list over that map: where it was,
+        // its size a pass (words, mean and most), the passes that filled it,
+        // and the time spent putting it together and handing it over.
+        const hlrt::WorldDraw::ListStats &list = hlrt::worldDraw.listStats();
+        if (list.on && list.passes != 0)
+        {
+            if (std::FILE *log = std::fopen(global.dataPath("perf.txt").c_str(), "a"))
+            {
+                std::fprintf(log, "world list: %s, passes %lu, words mean %lu most %lu, wraps %lu, us a pass %lu\n",
+                             list.inNwram ? "nwram" : "main", static_cast<unsigned long>(list.passes),
+                             static_cast<unsigned long>(list.words / list.passes),
+                             static_cast<unsigned long>(list.most), static_cast<unsigned long>(list.wraps),
+                             static_cast<unsigned long>(
+                                 systemCounterTicksToUsec(static_cast<std::uint32_t>(list.ticks / list.passes))));
+                std::fclose(log);
+            }
+        }
+#endif
         // With the DSi's DSP in use, how it got on over that map.
         if (hlrt::sound.extended())
         {

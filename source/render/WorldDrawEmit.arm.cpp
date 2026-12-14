@@ -38,10 +38,14 @@ namespace hlrt
         /// Start the DSi's own DMA feeding `words` words to the geometry
         /// engine, as fast as it asks for them, and come straight back. (As
         /// NEA's NEA_DisplayListDrawNDMA_GFX_FIFO does it, which waits.)
-        /// `block` words a request (emitList's choice).
-        inline void feed(const std::uint32_t *from, std::uint32_t words, std::uint32_t block)
+        /// `block` words a request (emitList's choice). A list in NWRAM is
+        /// not cached: only the write buffer is to be emptied into it.
+        inline void feed(const std::uint32_t *from, std::uint32_t words, std::uint32_t block, bool nwram)
         {
-            DC_FlushRange(from, words * 4);
+            if (nwram)
+                CP15_DrainWriteBuffer();
+            else
+                DC_FlushRange(from, words * 4);
             REG_NDMA_SRC(0) = reinterpret_cast<std::uint32_t>(from);
             REG_NDMA_DEST(0) = reinterpret_cast<std::uint32_t>(&GFX_FIFO);
             REG_NDMA_LENGTH(0) = words;
@@ -71,6 +75,11 @@ namespace hlrt
 
     void WorldDraw::emitList()
     {
+#ifndef HLDS_CHILD // (a guest has no card to write perf.txt on)
+        const std::uint64_t began = systemCounterGetTicks();
+        std::uint32_t wrapped = 0; // words sent before a wrap
+#endif
+        const bool nwram = listStats_.inNwram;
         const LevelView &view = level.view;
         std::uint32_t bound = 0xFFFFFFFFu;
         // `sent` .. `at` is put together but not yet handed over. It is
@@ -113,12 +122,16 @@ namespace hlrt
                         return;
                     }
                     if (at != sent)
-                        feed(sent, static_cast<std::uint32_t>(at - sent), block);
+                        feed(sent, static_cast<std::uint32_t>(at - sent), block, nwram);
                     if (!listDone())
                     {
                         listStuck_ = true;
                         return;
                     }
+#ifndef HLDS_CHILD
+                    wrapped += static_cast<std::uint32_t>(at - list_);
+                    ++listStats_.wraps;
+#endif
                     at = list_;
                     sent = list_;
                     if (need > static_cast<std::uint32_t>(kListWords))
@@ -148,7 +161,7 @@ namespace hlrt
                 }
                 if (at - sent >= kPiece && !ndmaBusy(0))
                 {
-                    feed(sent, static_cast<std::uint32_t>(at - sent), block);
+                    feed(sent, static_cast<std::uint32_t>(at - sent), block, nwram);
                     sent = at;
                 }
             }
@@ -160,9 +173,17 @@ namespace hlrt
                 listStuck_ = true;
                 return;
             }
-            feed(sent, static_cast<std::uint32_t>(at - sent), block);
+            feed(sent, static_cast<std::uint32_t>(at - sent), block, nwram);
         }
         listSent_ = true;
+#ifndef HLDS_CHILD
+        const std::uint32_t words = wrapped + static_cast<std::uint32_t>(at - list_);
+        ++listStats_.passes;
+        listStats_.words += words;
+        if (words > listStats_.most)
+            listStats_.most = words;
+        listStats_.ticks += systemCounterGetTicks() - began;
+#endif
     }
 
     void WorldDraw::finishList()

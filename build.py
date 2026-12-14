@@ -125,6 +125,10 @@ profile += ['HLDS_ITCM_OFF=1'] if os.environ.get('HLDS_ITCM_OFF') else []
 # sections also tell the I-cache profiler's melonDS which part of the frame
 # is running (source/DebugLog.hpp), for misses counted by phase.
 profile += ['HLDS_ICACHE_PHASES'] if os.environ.get('HLDS_ICACHE_PHASES') else []
+# HLDS_LIST_IN_MAIN=1: on a DSi the world's display list in main memory, as
+# before NWRAM held it (source/platform/NwSlots.hpp): the other half of an
+# A/B on the console, by perf.txt's "world list" line.
+profile += ['HLDS_LIST_IN_MAIN=1'] if os.environ.get('HLDS_LIST_IN_MAIN') else []
 # The overlays (below) are in the ROM's own ARM9 overlay table and its
 # files, as retail games have them (source/Overlay.arm.cpp). HLDS_OVL_PACK=1
 # ./make.sh packs them into NitroFS instead (ovl/arm9.ovl), as before.
