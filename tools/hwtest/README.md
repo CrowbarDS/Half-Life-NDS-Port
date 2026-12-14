@@ -847,6 +847,120 @@ What it says:
   125 maps' hulls is under 420 KB (B1-B7 and C1-C7 hold 448 KB), and 116 fit
   in C1-C7 alone.
 
+## nwcode/ — NWRAM as code memory beside ITCM (DSi only)
+
+ITCM is full. The hot code that has no room there runs from main RAM through
+the 8 KB instruction cache, and each miss fetches a line from main RAM. The
+profiling scenes of the ITCM rounds (tools/icache_rank.py) put those misses
+at 3,500 to 5,900 a frame, and ITCM keeps only about a fifth of all misses.
+NWRAM filled a data line in 40 cycles against main RAM's 92 (nwram/ above).
+If code fills from it as fast, that code would miss for less there. libnds
+lets the CPU run code from region 3, but with neither cache on.
+
+The probe takes B1-B7 and C1-C7 as nwram/ does, then times:
+
+1. Code written at run time (relative branches only, so it runs wherever it
+   is copied), cold (both caches emptied) and warm (just run), in CPU
+   cycles:
+   - `line chain 2 KB`: a branch at the start of each 32-byte line to the
+     next. It fits the cache: cold minus warm is one miss.
+   - `ARM straight 4 KB`, `Thumb straight 4 KB`: a cost per instruction.
+   - `scatter 64 KB`: a branch on each line to another, in a scattered order,
+     over 8 times the cache, so every line misses.
+   - `literal 64 KB`: the same, with a load from its own line, as from a
+     literal pool. That is a code miss and a data miss.
+   - `stream 64 KB`: straight code, its lines one after another.
+
+   It runs them in ITCM, in main RAM cached and through its uncached mirror,
+   and in NWRAM three ways: as libnds leaves it (`NW`, no cache), with the
+   instruction cache on (`NW I$`), and with both caches on, data write-back
+   (`NW ID$`). Then it times copying 16 KB of code into NWRAM and making it
+   ready to run.
+2. Game code: the hull's point contents and traces in three copies of one
+   source. One is in ITCM, one in main RAM, and one is moved into NWRAM.
+   `check_nwk.py` fails the build unless the moved copy runs on its own: no
+   branch out of it, no address of itself left pointing at main RAM, nothing
+   called outside it but the divide, which the game keeps in ITCM. The hull
+   is in cached main RAM, as the game has it. Each copy runs warm, cold, and
+   thrashed: 16 KB of other code is run from main RAM before each call, as
+   the rest of a frame does to the cache.
+3. The scattered chain and the thrashed traces again, while an NDMA feeds the
+   geometry engine from main RAM in blocks of 112 words, as the world's draw
+   does. Do misses from NWRAM keep clear of the main bus?
+4. With the game's DSP program running: the loader takes all of B and C, the
+   probe takes B1-B7 and C1-C7 back, and runs the chains and the thrashed
+   traces again. It then checks that the DSP still answers. This part is left
+   out of a build without `source/audio/DspProgram.gen.cpp` (made by
+   `make.sh`).
+
+It needs `nwram_hull.bin` at the card's root, made as for nwram/. Each part is
+added to `nwcode_probe.txt` there as soon as it is done. melonDS runs it to
+the end, but it models neither cache, so only the console's figures count.
+
+Results on a DSi at 133 MHz, launched from SD, 2026-12-14. The MPU's
+replacement is random (control bit 14 clear), and region 3 may run code.
+
+Code made at run time, CPU cycles (cold / warm):
+
+| | line chain, a line | ARM, an instr | Thumb, an instr | scatter, a line | literal, a line | stream, a line |
+|---|---|---|---|---|---|---|
+| ITCM | 2.9 / 2.9 | 0.9 / 0.9 | 0.9 / 0.9 | - | - | - |
+| main RAM cached | 91.8 / 2.9 | 11.5 / 0.9 | 5.7 / 0.9 | 91.9 / 89.9 | 183.9 / 175.9 | 92.0 / 89.4 |
+| main RAM uncached | 107.8 | 36.0 | 18.0 | 107.9 | 179.9 | 288.0 |
+| NWRAM, no cache | 35.9 | 12.0 | 6.0 | 35.9 | 51.9 | 96.0 |
+| NWRAM, I$ | 39.9 / 2.9 | 5.0 / 0.9 | 2.5 / 0.9 | 39.9 / 39.2 | 43.9 / 41.9 | 40.0 / 39.3 |
+| NWRAM, I$ and D$ | 39.9 / 2.9 | 5.0 / 0.9 | 2.5 / 0.9 | 39.9 / 39.2 | 67.9 / 65.3 | 40.0 / 39.1 |
+
+A miss of the instruction cache costs 88.9 cycles from main RAM and 37.0 from
+NWRAM. Copying code into NWRAM takes about 4 cycles a byte (main RAM: 5.7),
+and making it ready to run 0.3-0.6.
+
+The hull code (c1a3a), cycles a call:
+
+| | points warm | cold | thrashed | moves warm | cold | thrashed |
+|---|---|---|---|---|---|---|
+| ITCM | 776 | 777 | 929 | 1705 | 1716 | 1738 |
+| main RAM | 775 | 780 | 1715 | 1767 | 1791 | 5087 |
+| NWRAM, no cache | 2748 | 2744 | 2992 | 7541 | 7537 | 7537 |
+| NWRAM, I$ | 778 | 778 | 1362 | 1743 | 1753 | 3694 |
+| NWRAM, I$ and D$ | 776 | 775 | 1339 | 1757 | 1757 | 3775 |
+
+The three copies gave the same results. Beside a list sent from main RAM, a
+scattered line took 195.4 cycles from main RAM and 81.4 from NWRAM with I$ on
+(alone: 91.9 and 39.9). Thrashed traces took 10215 cycles from main RAM and
+7178 from NWRAM with I$ on (ITCM: 3102). With the DSP running, everything was
+within 5%, and it still answered after B1-B7 and C1-C7 were taken back.
+
+What it says:
+
+- With its instruction cache on, NWRAM fills a line of code in 37-40 cycles,
+  as it fills a line of data. Main RAM takes 89-92. Code that stays in the
+  cache runs the same from all three places.
+- Without the cache (libnds's setting), each word of code is fetched again:
+  12 cycles an ARM instruction. Code must not run from NWRAM like that.
+- Thrashed, as hot code is in a frame, the traces run 27% faster from NWRAM
+  than from main RAM, and the point tests 21% faster. That is about 40% of
+  what ITCM gives them.
+- A literal read through the data cache costs a second line fill. With the
+  data cache off for region 3, it is a single read of about 4 cycles. The
+  hull code ran a little faster that way (3694 against 3775 thrashed).
+- A DMA from main RAM doubles every miss, from either memory. NWRAM does not
+  escape it, but each miss saves 114 cycles there instead of 52.
+- The DSP program in B0 and C0 does not slow NWRAM code down.
+
+Against the six profiling scenes of the ITCM rounds (c1a3a, c3a1, c1a0,
+c2a5f, ba_elevator, of1a1), with the code chosen from the other five scenes
+each time, the game's code outside ITCM moved into NWRAM would save, in ms a
+frame without a DMA:
+
+| NWRAM for code | 32 KB | 64 KB | 128 KB | 224 KB |
+|---|---|---|---|---|
+| saved | 0.24-0.42 | 0.45-0.75 | 0.68-1.08 | 0.82-1.31 |
+
+Beside the geometry DMA those misses save about twice as much. The last
+ITCM refill saved 0.1-0.25 ms. A DS has no NWRAM: this would be the DSi's
+alone.
+
 ## ndma/ — feeding the geometry engine and writing video memory by NDMA (DSi)
 
 How should the DSi's own DMA feed the world's list, and would it beat the CPU
