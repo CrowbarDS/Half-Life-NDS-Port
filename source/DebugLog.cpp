@@ -12,6 +12,7 @@
 #include "HlProfileParts.hpp"
 #include "HlTraceCount.hpp"
 #include "game/Think.hpp"
+#include "platform/NwCode.hpp"
 
 // (The linker's: where the stack starts, under DTCM's own data, which sits
 // at the top of DTCM. It grows down to the bottom of DTCM.)
@@ -166,8 +167,9 @@ namespace hlrt::DebugLog::Perf
         {
             // What the BIOS saved as the interrupt came: r0-r3, r12 and the
             // return address, at the top of the interrupt stack -- the
-            // place broken into, plus 4.
-            const std::uint32_t pc = reinterpret_cast<const std::uint32_t *>(__sp_irq)[-1] - 4;
+            // place broken into, plus 4. (In the DSi's hot code in NWRAM:
+            // counted where the same code is in main memory, NwCode.hpp.)
+            const std::uint32_t pc = hlrt::nwcode::toMain(reinterpret_cast<const std::uint32_t *>(__sp_irq)[-1] - 4);
             if (pc - idleAt < 12u)
             {
                 idle = idle + 1;
@@ -1091,6 +1093,7 @@ extern "C" void hlProfileTraceIn() { ++traceDepth[hlrt::think.onWorker() ? 1 : 0
 extern "C" void hlProfileTrace(std::uint32_t at, std::uint32_t kind, std::uint32_t ticks)
 {
     using namespace hlrt::DebugLog::Perf;
+    at = hlrt::nwcode::toMain(at); // (a caller in NWRAM: NwCode.hpp)
     const bool onWorker = hlrt::think.onWorker();
     if (--traceDepth[onWorker ? 1 : 0] == 0)
         add(onWorker ? hlrt::DebugLog::Section::WTraces : hlrt::DebugLog::Section::Traces, ticks);

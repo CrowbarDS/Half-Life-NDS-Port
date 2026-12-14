@@ -34,6 +34,7 @@
 #include "data/TextureCache.hpp"
 #include "data/TextureStream.hpp"
 #include "data/VramWriter.hpp"
+#include "platform/NwCode.hpp"
 #include "platform/NwSlots.hpp"
 #include "platform/Rumble.hpp"
 #include "platform/Slot2.hpp"
@@ -383,6 +384,20 @@ namespace
         }
 #endif
 #ifndef HLDS_CHILD
+        // On a DSi, the hot code in NWRAM, or why not.
+        if (isDSiMode())
+        {
+            if (std::FILE *log = std::fopen(global.dataPath("perf.txt").c_str(), "a"))
+            {
+                if (hlrt::nwcode::functions() != 0)
+                    std::fprintf(log, "nwcode: %d functions, %lu bytes in NWRAM\n", hlrt::nwcode::functions(),
+                                 static_cast<unsigned long>(hlrt::nwcode::bytes()));
+                else
+                    std::fprintf(log, "nwcode: none (%s)\n",
+                                 hlrt::nwcode::notWhy() != nullptr ? hlrt::nwcode::notWhy() : "not tried");
+                std::fclose(log);
+            }
+        }
         // On a DSi, the world's display list over that map: where it was,
         // its size a pass (words, mean and most), the passes that filled it,
         // and the time spent putting it together and handing it over.
@@ -2449,6 +2464,10 @@ int main(int argc, char *argv[])
     // it sits next to the program (GameDll.arm.cpp).
     const char *gameWhy = nullptr;
     const bool gameOk = hlrt::loadGame(&gameWhy);
+    // The DSi's hot code into NWRAM (NwCode.hpp), with the ROM's files to
+    // hand and nothing yet running but this.
+    if (gameOk && isDSiMode())
+        hlrt::nwcode::start(nullptr);
     // (Before the first load, which is timed too.)
     hlrt::DebugLog::Perf::begin();
     hlrt::DebugLog::Perf::markStack();

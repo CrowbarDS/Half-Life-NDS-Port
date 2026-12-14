@@ -20,7 +20,7 @@ namespace hlrt::nw
 
         // (A DS reads this too, through taken(): in its own memory.)
         bool taken_ = false;
-        std::uint8_t usedC_ = 0; // bit i: slot C i has a use (no marker)
+        std::uint8_t usedB_ = 0, usedC_ = 0; // bit i: slot i has a use (no marker)
 
         // The marker: one word every kilobyte, each its own address.
         constexpr std::uint32_t kStride = 1024 / 4;
@@ -126,6 +126,14 @@ namespace hlrt::nw
         return slotC(first);
     }
 
+    HL_TWL_CODE std::uint32_t *useB(int first, int count)
+    {
+        if (!taken_ || first < 1 || count < 1 || first + count > NWRAM_BC_SLOT_COUNT)
+            return nullptr;
+        usedB_ |= static_cast<std::uint8_t>(((1u << count) - 1) << first);
+        return slotB(first);
+    }
+
     HL_TWL_CODE bool dspSlotsToArm9(std::uint32_t *&code, std::uint32_t *&data)
     {
         code = data = nullptr;
@@ -155,7 +163,8 @@ namespace hlrt::nw
             return -1;
         int n = 0;
         for (int i = 1; i < NWRAM_BC_SLOT_COUNT; ++i)
-            n += (marked(slotB(i)) ? 1 : 0) + ((usedC_ >> i & 1) == 0 && marked(slotC(i)) ? 1 : 0);
+            n += ((usedB_ >> i & 1) == 0 && marked(slotB(i)) ? 1 : 0) +
+                 ((usedC_ >> i & 1) == 0 && marked(slotC(i)) ? 1 : 0);
         return n;
     }
 } // namespace hlrt::nw

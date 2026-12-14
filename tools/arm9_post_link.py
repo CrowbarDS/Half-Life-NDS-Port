@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the program's link does once its ELF is written (build.py: post_link):
 
-  arm9_post_link.py pack|rom <manifest.json> <arm9.elf>
+  arm9_post_link.py pack|rom <manifest.json> [--nwcode <list> <out>] <arm9.elf>
 
 1. its overlays checked against the rules of tools/ovl.py (none in a
    manifest with no regions): the link fails, and the ELF is removed, on
@@ -13,17 +13,24 @@
    sums, so that the ID is of the program as it will be;
 4. the overlays written beside the manifest, each time (the build counts
    them made by this step): pack, arm9.ovl for the ROM's NitroFS; rom, the
-   ROM's own ARM9 overlay table (y9.bin) and its files (ovl/).
+   ROM's own ARM9 overlay table (y9.bin) and its files (ovl/);
+5. (--nwcode) the hot code's image for the DSi's NWRAM, of the ELF as it now
+   is (tools/nwcode.py).
 """
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nwcode  # noqa: E402
 import ovl  # noqa: E402
 import program_id  # noqa: E402
 
 
 def main(argv):
+    hot = None
+    if len(argv) == 7 and argv[3] == '--nwcode':
+        hot = argv[4:6]
+        argv = argv[:3] + argv[6:]
     if len(argv) != 4 or argv[1] not in ('pack', 'rom'):
         print(__doc__)
         return 2
@@ -47,6 +54,9 @@ def main(argv):
             code = ovl.cmd_pack({'elf': elf, 'manifest': manifest_path, 'out': pack})
             if code == 0:
                 os.utime(pack)
+    if code == 0 and hot is not None:
+        map_path = os.path.join(os.path.dirname(elf), 'arm9.map')
+        code = nwcode.cmd_build([elf, map_path, hot[0], hot[1]])
     if code != 0:
         os.remove(elf)
     return code

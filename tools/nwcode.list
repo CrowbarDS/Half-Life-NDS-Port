@@ -1,0 +1,532 @@
+# The DSi's hot code in NWRAM (tools/nwcode.py, source/platform/NwCode.hpp):
+# functions, hottest first, as round four of ITCM ranked them -- the
+# instruction cache's misses a byte of code over its six scenes (c1a3a,
+# c3a1, c1a0, c2a5f, ba_elevator, of1a1; tools/icache_rank.py), outside ITCM
+# and the families, summed. Mangled names; one each game's program lacks is
+# passed over. nwcode.py takes them in order until B1-B2 (64 KB) is full,
+# leaving out what cannot move (Thumb, a section of several functions, an
+# entry from outside but at the start): its report says which and why.
+_ZN4hlrt12_GLOBAL__N_1L9frontOnlyEb  # 36 B, 2922 a byte: hlrt::(anonymous namespace)::frontOnly(bool)
+_ZN6hldata11touchLayoutEbbbbi  # 404 B, 2894 a byte: hldata::touchLayout(bool, bool, bool, bool, int)
+_ZZ4mainENUlvE4_4_FUNEv  # 12 B, 2601 a byte: main::{lambda()#6}::_FUN()
+NEA_MaterialUse  # 136 B, 2480 a byte: NEA_MaterialUse
+_ZN12_GLOBAL__N_1L9drawSceneEv  # 156 B, 2478 a byte: (anonymous namespace)::drawScene()
+_ZN4hlrt9ModelDraw7lightOnEv  # 340 B, 2313 a byte: hlrt::ModelDraw::lightOn()
+fifoFillBufferFromRxFifo  # 164 B, 2307 a byte: fifoFillBufferFromRxFifo
+_ZNK4hlrt11SpriteCache3refEj  # 76 B, 2281 a byte: hlrt::SpriteCache::ref(unsigned int) const
+tanLerp  # 172 B, 2225 a byte: tanLerp
+_ZN4hlrt9ModelDraw5posedERKN6hldata10ActorStateERKNS1_9ModelViewEji  # 1012 B, 2215 a byte: hlrt::ModelDraw::posed(hldata::ActorState const&, hldata::ModelView co
+malloc_trim  # 76 B, 2172 a byte: malloc_trim
+_ZN6hldata11fxTimesMs32Eli  # 68 B, 2162 a byte: hldata::fxTimesMs32(long, int)
+_ZNK4hlrt5Think15stackOverflowedEv  # 52 B, 2154 a byte: hlrt::Think::stackOverflowed() const
+fifoGetDatamsg  # 232 B, 2142 a byte: fifoGetDatamsg
+_ZN4hlrt9GlowLayer8onVblankEv  # 176 B, 2120 a byte: hlrt::GlowLayer::onVblank()
+_ZNK6Global12heapHeadroomEv  # 22 B, 2117 a byte: Global::heapHeadroom() const
+_ZN4hlrt11WaterWobble5frameEbb  # 68 B, 2102 a byte: hlrt::WaterWobble::frame(bool, bool)
+_ZN4hlrt9GlowLayer7publishEb  # 172 B, 2077 a byte: hlrt::GlowLayer::publish(bool)
+_ZN6GlobalD1Ev  # 134 B, 2075 a byte: Global::~Global()
+_ZN6GlobalD2Ev  # 134 B, 2075 a byte: Global::~Global()
+_ZN4hlrt9ModelDraw8drawHeldEv  # 864 B, 2074 a byte: hlrt::ModelDraw::drawHeld()
+sys_trim  # 268 B, 2062 a byte: sys_trim
+glFrustumf32  # 524 B, 2057 a byte: glFrustumf32
+segment_holding  # 26 B, 2053 a byte: segment_holding
+gluPerspectivef32  # 104 B, 2053 a byte: gluPerspectivef32
+libnds_multi_heap_sbrk  # 14 B, 2052 a byte: libnds_multi_heap_sbrk
+getHeapLimit  # 12 B, 2047 a byte: getHeapLimit
+getHeapEnd  # 10 B, 2047 a byte: getHeapEnd
+_ZN4hlrt12BottomScreen8stopDoneEv  # 20 B, 2043 a byte: hlrt::BottomScreen::stopDone()
+_ZN4hlrt12BottomScreen7setLampEbbi  # 120 B, 2042 a byte: hlrt::BottomScreen::setLamp(bool, bool, int)
+dldiGetStubEnd  # 8 B, 2041 a byte: dldiGetStubEnd
+_ZN4hlrt5Sound8fadeTickEv  # 108 B, 2041 a byte: hlrt::Sound::fadeTick()
+_ZN4hlrt8SaveGame15stackOverflowedEv  # 24 B, 2041 a byte: hlrt::SaveGame::stackOverflowed()
+_ZN4hlrt6Player4turnEv  # 220 B, 2041 a byte: hlrt::Player::turn()
+_ZN4hlrt10ScreenFade4tickEv  # 32 B, 2041 a byte: hlrt::ScreenFade::tick()
+_ZN4hlrt12_GLOBAL__N_1L9spritesOnEv  # 64 B, 2040 a byte: hlrt::(anonymous namespace)::spritesOn()
+_ZN4hlrt7HudDraw9setStatusEbiiiiii  # 40 B, 2040 a byte: hlrt::HudDraw::setStatus(bool, int, int, int, int, int, int)
+_ZN4hlrt5Level12holdDsiLightEb  # 36 B, 2040 a byte: hlrt::Level::holdDsiLight(bool)
+keysUp  # 12 B, 2040 a byte: keysUp
+_ZN4hlrt8DspAudio5frameEv  # 16 B, 2040 a byte: hlrt::DspAudio::frame()
+systemSleep  # 24 B, 2037 a byte: systemSleep
+_ZN6hldata4talk5frameERNS_5AiCtxEi  # 336 B, 2028 a byte: hldata::talk::frame(hldata::AiCtx&, int)
+_ZNK4hlrt9WorldDraw9brushCostEmRiS1_  # 524 B, 2023 a byte: hlrt::WorldDraw::brushCost(unsigned long, int&, int&) const
+_ZN4hlrt8GpuStats5frameEiii  # 196 B, 2014 a byte: hlrt::GpuStats::frame(int, int, int)
+_ZNK4hlrt9ModelDraw7heldBoxEPi  # 408 B, 1988 a byte: hlrt::ModelDraw::heldBox(int*) const
+__gnu_thumb1_case_uhi  # 20 B, 1975 a byte: __gnu_thumb1_case_uhi
+_ZN4hlrt8SaveGame4busyEv  # 40 B, 1953 a byte: hlrt::SaveGame::busy()
+_ZN4hlrt9ModelDraw7prepareEv  # 256 B, 1946 a byte: hlrt::ModelDraw::prepare()
+scanKeys  # 204 B, 1945 a byte: scanKeys
+_ZN6hldata6aiDistEPKlS1_  # 52 B, 1931 a byte: hldata::aiDist(long const*, long const*)
+_ZN6hldata12actorAdvanceERKNS_10ActorWorldERNS_10ActorStateEi  # 852 B, 1901 a byte: hldata::actorAdvance(hldata::ActorWorld const&, hldata::ActorState&, i
+_ZN6hldata7aiRunAIERNS_5AiCtxE  # 1380 B, 1882 a byte: hldata::aiRunAI(hldata::AiCtx&)
+_ZN6hldata6detail14monsterVolumesERNS_10LogicWorldERNS_11PlayerStateEPKsiiPKl  # 956 B, 1877 a byte: hldata::detail::monsterVolumes(hldata::LogicWorld&, hldata::PlayerStat
+cothread_context_initialize  # 28 B, 1858 a byte: cothread_context_initialize
+_ZNK4hlrt5Sound7mouthOfEi  # 72 B, 1847 a byte: hlrt::Sound::mouthOf(int) const
+_ZN4hlrt6Camera10clampPitchEv  # 44 B, 1818 a byte: hlrt::Camera::clampPitch()
+glGetFixed  # 224 B, 1788 a byte: glGetFixed
+_ZN4hlrt9WorldDraw11drawBrushesEv  # 976 B, 1782 a byte: hlrt::WorldDraw::drawBrushes()
+_ZZN6hldata6aiLookERNS_5AiCtxEiENKUlsE_clEs  # 896 B, 1758 a byte: hldata::aiLook(hldata::AiCtx&, int)::{lambda(short)#1}::operator()(sho
+_ZN6hldata12positionFreeERKNS_9MoveWorldEbPKl  # 1080 B, 1742 a byte: hldata::positionFree(hldata::MoveWorld const&, bool, long const*)
+_GLOBAL__sub_I__ZN4hlrt4gameE  # 36 B, 1717 a byte: _GLOBAL__sub_I__ZN4hlrt4gameE
+_ZN4hlrt10EffectDraw3endEv  # 128 B, 1715 a byte: hlrt::EffectDraw::end()
+_ZN4hlrt12BottomScreen13columnChangedEv  # 28 B, 1709 a byte: hlrt::BottomScreen::columnChanged()
+_ZN6hldata15actorViewPointsERKNS_10ActorStateEiii  # 492 B, 1707 a byte: hldata::actorViewPoints(hldata::ActorState const&, int, int, int)
+_ZN4hlrt12_GLOBAL__N_1L6washOfEtb.isra.0  # 28 B, 1707 a byte: hlrt::(anonymous namespace)::washOf(unsigned short, bool) [clone .isra
+_ZNK4hlrt9WorldDraw13ballVisibleInEiPKsi  # 180 B, 1702 a byte: hlrt::WorldDraw::ballVisibleIn(int, short const*, int) const
+_ZNK4hlrt10EffectDraw7reserveERiS1_  # 384 B, 1692 a byte: hlrt::EffectDraw::reserve(int&, int&) const
+ne_process_common  # 216 B, 1686 a byte: ne_process_common
+_ZN4hlrt7HudDraw4drawEv  # 796 B, 1650 a byte: hlrt::HudDraw::draw()
+_ZN4hlrt7TopText4tickEi  # 56 B, 1637 a byte: hlrt::TopText::tick(int)
+_ZN4hlrt12BottomScreen7presentEv  # 44 B, 1628 a byte: hlrt::BottomScreen::present()
+_ZN6hldata10aiTargetOfERNS_10LogicWorldERKNS_11PlayerStateEsRNS_8AiTargetE  # 1576 B, 1615 a byte: hldata::aiTargetOf(hldata::LogicWorld&, hldata::PlayerState const&, sh
+cothread_main  # 36 B, 1582 a byte: cothread_main
+_ZN6hldata9targetBoxERKNS_10ActorStateEPlS3_  # 1012 B, 1572 a byte: hldata::targetBox(hldata::ActorState const&, long*, long*)
+_ZN4hlrt5Sound9focusTickEi  # 444 B, 1567 a byte: hlrt::Sound::focusTick(int)
+_ZN6hldata12aiGiveEventsERNS_5AiCtxERKNS_9ModelViewERKNS_9ModelClipEllblb  # 748 B, 1544 a byte: hldata::aiGiveEvents(hldata::AiCtx&, hldata::ModelView const&, hldata:
+_ZN4hlrt9WorldDraw4drawEv  # 1240 B, 1543 a byte: hlrt::WorldDraw::draw()
+sbrk  # 64 B, 1526 a byte: sbrk
+_ZN4hlrt9WorldDraw9drawBrushEmi  # 2196 B, 1513 a byte: hlrt::WorldDraw::drawBrush(unsigned long, int)
+_ZN4hlrt8SaveGame6detail10waitThreadEv  # 24 B, 1511 a byte: hlrt::SaveGame::detail::waitThread()
+_ZN4hlrt9WorldDraw6governEbbib  # 1160 B, 1508 a byte: hlrt::WorldDraw::govern(bool, bool, int, bool)
+_ZN6hldata12monstersTickERNS_10LogicWorldERNS_11PlayerStateEi  # 6184 B, 1486 a byte: hldata::monstersTick(hldata::LogicWorld&, hldata::PlayerState&, int)
+_ZN4hlrt9WorldDraw11planBrushesEv  # 2336 B, 1486 a byte: hlrt::WorldDraw::planBrushes()
+_ZN4hlrt13TextureStream6demandEv  # 752 B, 1482 a byte: hlrt::TextureStream::demand()
+_ZN4hlrt12BottomScreen13setWeaponListERKN6hldata10WeaponListE  # 166 B, 1479 a byte: hlrt::BottomScreen::setWeaponList(hldata::WeaponList const&)
+_ZNK4hlrt9GlowLayer5takenEi  # 38 B, 1448 a byte: hlrt::GlowLayer::taken(int) const
+_ZN4hlrt9ModelDraw11forgetPosesEv  # 48 B, 1447 a byte: hlrt::ModelDraw::forgetPoses()
+NEA_WaitForVBL  # 456 B, 1435 a byte: NEA_WaitForVBL
+_ZN6hldata6detail9touchedByERNS_10LogicWorldERNS_11PlayerStateEi  # 1380 B, 1419 a byte: hldata::detail::touchedBy(hldata::LogicWorld&, hldata::PlayerState&, i
+_ZN4hlrt12BottomScreen9setStatusEiiijjb  # 264 B, 1407 a byte: hlrt::BottomScreen::setStatus(int, int, int, unsigned int, unsigned in
+_ZN4hlrt12BottomScreen10setWalkingEb  # 96 B, 1406 a byte: hlrt::BottomScreen::setWalking(bool)
+_ZN4hlrt8GpuStats12takeLowLinesEv  # 14 B, 1383 a byte: hlrt::GpuStats::takeLowLines()
+__clzsi2  # 8 B, 1364 a byte: __clzsi2
+_ZN6hldata11aiMoveThinkERNS_5AiCtxE.isra.0  # 308 B, 1362 a byte: hldata::aiMoveThink(hldata::AiCtx&) [clone .isra.0]
+getHeapStart  # 12 B, 1351 a byte: getHeapStart
+mallinfo  # 20 B, 1329 a byte: mallinfo
+_ZNK4hlrt9WorldDraw8brushEyeEmPlS1_  # 1868 B, 1312 a byte: hlrt::WorldDraw::brushEye(unsigned long, long*, long*) const
+strcpy  # 16 B, 1270 a byte: strcpy
+_ZN4hlrt9WorldDraw4swayEv  # 476 B, 1267 a byte: hlrt::WorldDraw::sway()
+_ZN6hldata6aiLookERNS_5AiCtxEi  # 516 B, 1263 a byte: hldata::aiLook(hldata::AiCtx&, int)
+fifoProcessThread  # 684 B, 1237 a byte: fifoProcessThread
+_ZN4hlrt10fitNearestEPmiPA2_KsiiPhRiS5_S5_  # 294 B, 1234 a byte: hlrt::fitNearest(unsigned long*, int, short const (*) [2], int, int, u
+_ZN4hlrt5Sound12matchWarningEv  # 16 B, 1227 a byte: hlrt::Sound::matchWarning()
+_ZN12_GLOBAL__N_1L13lidWantsSleepEv  # 72 B, 1227 a byte: (anonymous namespace)::lidWantsSleep()
+_ZN4hlrt13TextureStream11freeRetiredEb  # 160 B, 1224 a byte: hlrt::TextureStream::freeRetired(bool)
+_ZN4hlrt5slot28pakBytesEv  # 24 B, 1223 a byte: hlrt::slot2::pakBytes()
+_ZN4hlrt5guard5frameEv  # 196 B, 1208 a byte: hlrt::guard::frame()
+_ZN4hlrt9WorldDraw9stepYieldEb  # 724 B, 1193 a byte: hlrt::WorldDraw::stepYield(bool)
+_ZN4hlrt12_GLOBAL__N_1L12markPiecesOfERKN6hldata10LogicWorldERKNS1_10ActorWorldEi.constprop.0  # 152 B, 1193 a byte: hlrt::(anonymous namespace)::markPiecesOf(hldata::LogicWorld const&, h
+_ZN6hldata6detail10traceBoxesERKNS_9MoveWorldEPKlS5_llRNS_5TraceE  # 1104 B, 1178 a byte: hldata::detail::traceBoxes(hldata::MoveWorld const&, long const*, long
+_ZN4hlrt12_GLOBAL__N_1L8sparksAtERKN6hldata6EffectEiPl  # 128 B, 1165 a byte: hlrt::(anonymous namespace)::sparksAt(hldata::Effect const&, int, long
+__clzdi2  # 20 B, 1141 a byte: __clzdi2
+_ZN4hlrt11WaterWobble8onVblankEv  # 116 B, 1131 a byte: hlrt::WaterWobble::onVblank()
+_ZZN4hlrt8loadGameEPPKcENUlvE_4_FUNEv  # 60 B, 1130 a byte: hlrt::loadGame(char const**)::{lambda()#1}::_FUN()
+_GLOBAL__sub_I__ZN4hlrt6cameraE  # 96 B, 1128 a byte: _GLOBAL__sub_I__ZN4hlrt6cameraE
+_ZN4hlrt9ModelDraw4planERiS1_  # 9564 B, 1106 a byte: hlrt::ModelDraw::plan(int&, int&)
+_ZZN6hldata8fxSinCosEtRlS0_ENKUltE_clEt.isra.0  # 324 B, 1056 a byte: hldata::fxSinCos(unsigned short, long&, long&)::{lambda(unsigned short
+_ZN4hlrt10ModelCache8lazyTickEv.part.0  # 988 B, 1039 a byte: hlrt::ModelCache::lazyTick() [clone .part.0]
+__retarget_lock_release  # 52 B, 1038 a byte: __retarget_lock_release
+_ZN4hlrt10ScreenFade11curtainDownEv  # 36 B, 1033 a byte: hlrt::ScreenFade::curtainDown()
+_ZN4hlrt12BottomScreen8onVblankEv  # 92 B, 1026 a byte: hlrt::BottomScreen::onVblank()
+_ZN4hlrt5Input4pollEb  # 1576 B, 997 a byte: hlrt::Input::poll(bool)
+_ZN4hlrt10EffectDraw9drawSolidEv  # 552 B, 992 a byte: hlrt::EffectDraw::drawSolid()
+_ZN6hldata6detail10boxCentredERKNS_9MoverHullEPlS4_.isra.0  # 88 B, 983 a byte: hldata::detail::boxCentred(hldata::MoverHull const&, long*, long*) [cl
+_ZN6hldata14aiCheckTriggerERNS_5AiCtxE.isra.0  # 588 B, 972 a byte: hldata::aiCheckTrigger(hldata::AiCtx&) [clone .isra.0]
+_ZN6hldata4talk16prescheduleThinkERNS_5AiCtxE  # 24 B, 962 a byte: hldata::talk::prescheduleThink(hldata::AiCtx&)
+_ZN4hlrt9WorldDraw8emitListEv  # 1280 B, 960 a byte: hlrt::WorldDraw::emitList()
+_ZN4hlrt12BottomScreen11setLongJumpEb  # 116 B, 948 a byte: hlrt::BottomScreen::setLongJump(bool)
+_ZN6hldata9aiVisibleERKNS_5AiCtxERKNS_8AiTargetE  # 668 B, 946 a byte: hldata::aiVisible(hldata::AiCtx const&, hldata::AiTarget const&)
+glResetMatrixStack  # 104 B, 914 a byte: glResetMatrixStack
+_ZN4hlrt9Arm7Audio5frameEv  # 204 B, 904 a byte: hlrt::Arm7Audio::frame()
+_ZN6hldata18aiMaintainScheduleERNS_5AiCtxE  # 1860 B, 896 a byte: hldata::aiMaintainSchedule(hldata::AiCtx&)
+_ZN6hldata8viewTickERNS_9ViewStateEillbb  # 652 B, 879 a byte: hldata::viewTick(hldata::ViewState&, int, long, long, bool, bool)
+_ZN4hlrt9WorldDraw4emitEv  # 668 B, 878 a byte: hlrt::WorldDraw::emit()
+_ZN4hlrt5Sound5frameEv  # 1848 B, 876 a byte: hlrt::Sound::frame()
+_ZN6hldata14weaponHandTickERNS_10LogicWorldERNS_10ActorStateEi  # 528 B, 871 a byte: hldata::weaponHandTick(hldata::LogicWorld&, hldata::ActorState&, int)
+_ZN6hldata6detail10itemGroundERNS_10LogicWorldERNS_10ActorStateE  # 400 B, 857 a byte: hldata::detail::itemGround(hldata::LogicWorld&, hldata::ActorState&)
+_ZN4hlrt5slot210rumbleEdgeEv  # 12 B, 842 a byte: hlrt::slot2::rumbleEdge()
+init_top  # 52 B, 827 a byte: init_top
+_ZN6hldata9logicTickERNS_10LogicWorldERNS_11PlayerStateEi  # 8104 B, 814 a byte: hldata::logicTick(hldata::LogicWorld&, hldata::PlayerState&, int)
+_ZN4hlrt4Game5frameEi  # 12588 B, 798 a byte: hlrt::Game::frame(int)
+_ZN4hlrt10EffectDraw5beginEv  # 400 B, 788 a byte: hlrt::EffectDraw::begin()
+_ZN4hlrt7HudDraw14forgetPicturesEv  # 52 B, 784 a byte: hlrt::HudDraw::forgetPictures()
+_ZNK6Global10cardOnArm9Ev  # 48 B, 784 a byte: Global::cardOnArm9() const
+_ZN4hlrt10ScreenFade9layerLostEv  # 44 B, 775 a byte: hlrt::ScreenFade::layerLost()
+_ZN6hldata12controlsStepERKNS_15ControlSettingsERKNS_10ControlsInERNS_13ControlsStateE  # 4376 B, 769 a byte: hldata::controlsStep(hldata::ControlSettings const&, hldata::ControlsI
+_ZN6Global7hasRoomEv  # 28 B, 768 a byte: Global::hasRoom()
+_ZNK6Global12ReadManifestERNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPSt6vectorIN6hldata10NetMapInfoESaIS9_EEPS5_SD_  # 60 B, 764 a byte: Global::ReadManifest(std::__cxx11::basic_string<char, std::char_traits
+_ZN6hldata12aiRideGroundERNS_5AiCtxE  # 788 B, 756 a byte: hldata::aiRideGround(hldata::AiCtx&)
+_ZN4hlrt8SaveGame8leaveMapERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEm  # 44 B, 749 a byte: hlrt::SaveGame::leaveMap(std::__cxx11::basic_string<char, std::char_tr
+_ZN6Global10waitVBlankEv  # 44 B, 744 a byte: Global::waitVBlank()
+_ZN4hlrt12_GLOBAL__N_1L10drawPiecesEPKhPKlS4_S4_liS4_ibiiiiiii.constprop.0  # 912 B, 741 a byte: hlrt::(anonymous namespace)::drawPieces(unsigned char const*, long con
+_ZN6hldata6detail5Mover8walkMoveERKNS_11MoveCommandE  # 1624 B, 735 a byte: hldata::detail::Mover::walkMove(hldata::MoveCommand const&)
+_ZN6hldata9scientist8yawSpeedERNS_5AiCtxE  # 40 B, 732 a byte: hldata::scientist::yawSpeed(hldata::AiCtx&)
+_ZN6hldata3fly7nearestERNS_5AiCtxEPKl.isra.0  # 512 B, 729 a byte: hldata::fly::nearest(hldata::AiCtx&, long const*) [clone .isra.0]
+_ZN4hlrt10EffectDraw10drawDecalsEv  # 6660 B, 715 a byte: hlrt::EffectDraw::drawDecals()
+NEA_PaletteDelete  # 84 B, 713 a byte: NEA_PaletteDelete
+_ZN6hldata10planModelsEPKNS_13DrawCandidateEiiRKNS_8DrawHeldEiiiiiiiii  # 6240 B, 709 a byte: hldata::planModels(hldata::DrawCandidate const*, int, int, hldata::Dra
+dldiGetStubDataEnd  # 32 B, 709 a byte: dldiGetStubDataEnd
+_ZN6hldata6detail10actorsTickERNS_10LogicWorldERNS_11PlayerStateEi  # 1188 B, 707 a byte: hldata::detail::actorsTick(hldata::LogicWorld&, hldata::PlayerState&, 
+NEA_VBLFunc  # 360 B, 705 a byte: NEA_VBLFunc
+_ZN6hldata11placeOfNameERKNS_10LogicWorldEtPl  # 520 B, 703 a byte: hldata::placeOfName(hldata::LogicWorld const&, unsigned short, long*)
+_ZN4hlrt6Player5frameEi  # 3968 B, 701 a byte: hlrt::Player::frame(int)
+_ZN4hlrt9WorldDraw7drawSkyEv  # 868 B, 699 a byte: hlrt::WorldDraw::drawSky()
+_ZN6hldata13aiMoveArrivesERNS_5AiCtxE  # 576 B, 694 a byte: hldata::aiMoveArrives(hldata::AiCtx&)
+_ZN4hlrt12_GLOBAL__N_1L9playerAimERKN6hldata10ActorStateERKNS1_9ModelViewEi.isra.0  # 424 B, 692 a byte: hlrt::(anonymous namespace)::playerAim(hldata::ActorState const&, hlda
+_ZN4hlrt9ModelDraw8lightOffEv  # 116 B, 691 a byte: hlrt::ModelDraw::lightOff()
+__udivmoddi4  # 398 B, 684 a byte: __udivmoddi4
+_ZN4hlrt10EffectDraw6gatherERiS1_  # 3948 B, 680 a byte: hlrt::EffectDraw::gather(int&, int&)
+_ZN6hldata4talk12relationshipERNS_5AiCtxEsi  # 32 B, 674 a byte: hldata::talk::relationship(hldata::AiCtx&, short, int)
+_ZN4hlrt10EffectDraw11forgetMarksEv  # 68 B, 655 a byte: hlrt::EffectDraw::forgetMarks()
+_ZN6hldata5slave12relationshipERNS_5AiCtxEsi  # 56 B, 653 a byte: hldata::slave::relationship(hldata::AiCtx&, short, int)
+_ZN4hlrt9GlowLayer6forgetEv  # 44 B, 649 a byte: hlrt::GlowLayer::forget()
+_ZNK4hlrt10ModelCache13heldByAnotherEi  # 156 B, 638 a byte: hlrt::ModelCache::heldByAnother(int) const
+_ZN4hlrt13TextureStream6updateEi  # 1872 B, 627 a byte: hlrt::TextureStream::update(int)
+_ZN4hlrt12BottomScreen10setPressedEi  # 204 B, 625 a byte: hlrt::BottomScreen::setPressed(int)
+_ZNK4hlrt9Arm7Audio7playingEt  # 68 B, 612 a byte: hlrt::Arm7Audio::playing(unsigned short) const
+_ZN4hlrt9WorldDraw7fogTakeEb  # 1020 B, 606 a byte: hlrt::WorldDraw::fogTake(bool)
+_ZN4hlrt12_GLOBAL__N_1L14otherHudColourEi  # 32 B, 600 a byte: hlrt::(anonymous namespace)::otherHudColour(int)
+main  # 7768 B, 596 a byte: main
+_ZN4hlrt7HudDraw10compose640Ev  # 4776 B, 589 a byte: hlrt::HudDraw::compose640()
+_ZN6hldata9itemTouchERNS_10LogicWorldERNS_11PlayerStateEi  # 2040 B, 578 a byte: hldata::itemTouch(hldata::LogicWorld&, hldata::PlayerState&, int)
+_ZN4hlrt10ScreenFade9curtainUpEi  # 38 B, 575 a byte: hlrt::ScreenFade::curtainUp(int)
+_ZN4hlrt12_GLOBAL__N_1L13crosshairBankEii.constprop.0  # 140 B, 571 a byte: hlrt::(anonymous namespace)::crosshairBank(int, int) [clone .constprop
+_ZN4hlrt6rumble4holdEi  # 48 B, 563 a byte: hlrt::rumble::hold(int)
+_ZN6hldata10aiMoveTickERNS_5AiCtxEi  # 2160 B, 557 a byte: hldata::aiMoveTick(hldata::AiCtx&, int)
+_ZN6hldata6detail12peopleGroundERNS_10LogicWorldERNS_10ActorStateEi  # 1564 B, 552 a byte: hldata::detail::peopleGround(hldata::LogicWorld&, hldata::ActorState&,
+_ZN6hldata6detail13groupReachSetERKNS_9MoveWorldEi  # 192 B, 549 a byte: hldata::detail::groupReachSet(hldata::MoveWorld const&, int)
+NEA_ShininessTableGenerate  # 216 B, 549 a byte: NEA_ShininessTableGenerate
+cothread_create_internal  # 76 B, 547 a byte: cothread_create_internal
+_ZN4hlrt9WorldDraw8applyFogEv  # 504 B, 540 a byte: hlrt::WorldDraw::applyFog()
+_ZN6hldata7aiAliveERKNS_10ActorWorldEi.isra.0  # 160 B, 536 a byte: hldata::aiAlive(hldata::ActorWorld const&, int) [clone .isra.0]
+_ZN4hlrt7HudDraw7presentEv  # 156 B, 535 a byte: hlrt::HudDraw::present()
+_ZN6hldata16actorOrientationERKNS_10ActorStateEPl  # 560 B, 533 a byte: hldata::actorOrientation(hldata::ActorState const&, long*)
+_ZNK4hlrt2ui5Label4textEv  # 128 B, 522 a byte: hlrt::ui::Label::text() const
+touchRead  # 36 B, 518 a byte: touchRead
+_ZNK4hlrt5Sound5placeEPKliiRiS3_  # 244 B, 517 a byte: hlrt::Sound::place(long const*, int, int, int&, int&) const
+_ZN6hldata11effectsTickERNS_10LogicWorldERNS_11PlayerStateEi  # 2528 B, 515 a byte: hldata::effectsTick(hldata::LogicWorld&, hldata::PlayerState&, int)
+_ZN4hlrt12BottomScreen7showPadEv  # 128 B, 510 a byte: hlrt::BottomScreen::showPad()
+_ZN6hldata9canBeHurtEh  # 200 B, 508 a byte: hldata::canBeHurt(unsigned char)
+_ZN6hldata13moverReachSetERKNS_9MoveWorldEi  # 264 B, 504 a byte: hldata::moverReachSet(hldata::MoveWorld const&, int)
+_ZN4hlrt13TextureStream6uploadEv  # 288 B, 503 a byte: hlrt::TextureStream::upload()
+_ZN4hlrt12TextureCache14detachStreamedEj  # 64 B, 502 a byte: hlrt::TextureCache::detachStreamed(unsigned int)
+_ZN4hlrt8DspAudio4roomEi  # 22 B, 498 a byte: hlrt::DspAudio::room(int)
+_GLOBAL__sub_I__ZN4hlrt10effectDrawE  # 100 B, 492 a byte: _GLOBAL__sub_I__ZN4hlrt10effectDrawE
+_ZN6hldata10playerMoveERNS_11PlayerStateERKNS_11MoveCommandERKNS_9MoveWorldEl  # 8812 B, 490 a byte: hldata::playerMove(hldata::PlayerState&, hldata::MoveCommand const&, h
+_ZN6hldata15aiStandsOnFloorERKNS_5AiCtxE  # 264 B, 477 a byte: hldata::aiStandsOnFloor(hldata::AiCtx const&)
+_ZNK6hldata6detail5Mover10findLadderEv  # 536 B, 470 a byte: hldata::detail::Mover::findLadder() const
+NEA_PaletteGetBase  # 52 B, 468 a byte: NEA_PaletteGetBase
+_ZN6hldata6detail5Mover8frictionEv  # 652 B, 468 a byte: hldata::detail::Mover::friction()
+_ZN4hlrt6Camera16applyScreenShapeEv  # 104 B, 464 a byte: hlrt::Camera::applyScreenShape()
+_ZN4hlrt12_GLOBAL__N_1L8gibAlphaERKN6hldata10ActorWorldERKNS1_3GibE.constprop.0.isra.0  # 168 B, 461 a byte: hlrt::(anonymous namespace)::gibAlpha(hldata::ActorWorld const&, hldat
+_ZN4hlrt12TextureCache14attachStreamedEjP12NEA_MaterialP11NEA_Palette  # 86 B, 457 a byte: hlrt::TextureCache::attachStreamed(unsigned int, NEA_Material*, NEA_Pa
+_ZN4hlrt10ScreenFade8drawQuadEv  # 312 B, 456 a byte: hlrt::ScreenFade::drawQuad()
+NEA_Init3D  # 120 B, 453 a byte: NEA_Init3D
+_ZN4hlrt10ModelCache5applyEv  # 808 B, 450 a byte: hlrt::ModelCache::apply()
+_ZN6hldata10piecesTickERNS_10ActorWorldERKNS_9MoveWorldEiPiPl  # 820 B, 447 a byte: hldata::piecesTick(hldata::ActorWorld&, hldata::MoveWorld const&, int,
+_ZN6hldata13actorControlsERKNS_10ActorStateEPl  # 424 B, 444 a byte: hldata::actorControls(hldata::ActorState const&, long*)
+_ZN6hldata3rat8yawSpeedERNS_5AiCtxE  # 8 B, 438 a byte: hldata::rat::yawSpeed(hldata::AiCtx&)
+_ZN12Achievements5frameEv  # 820 B, 437 a byte: Achievements::frame()
+_ZN6hldata6detail9pushBoxesERNS_10LogicWorldERNS_11PlayerStateEii  # 812 B, 436 a byte: hldata::detail::pushBoxes(hldata::LogicWorld&, hldata::PlayerState&, i
+_ZN6hldata9drawClassERKNS_10ActorStateE  # 376 B, 430 a byte: hldata::drawClass(hldata::ActorState const&)
+_ZN4hlrt9GlowLayer6chooseEv  # 3760 B, 427 a byte: hlrt::GlowLayer::choose()
+_ZN4hlrt12_GLOBAL__N_1L6washOfEtb  # 40 B, 426 a byte: hlrt::(anonymous namespace)::washOf(unsigned short, bool)
+_ZN6hldata9weaponDryERKNS_11PlayerStateEi  # 496 B, 426 a byte: hldata::weaponDry(hldata::PlayerState const&, int)
+_ZN4hlrt5Sound11warningTickEi  # 196 B, 425 a byte: hlrt::Sound::warningTick(int)
+_ZN4hlrt12BottomScreen11stopTouchedEv  # 28 B, 424 a byte: hlrt::BottomScreen::stopTouched()
+_ZN4hlrt9WorldDraw11markVisibleEi  # 564 B, 419 a byte: hlrt::WorldDraw::markVisible(int)
+NEA_ThreadProcess  # 200 B, 413 a byte: NEA_ThreadProcess
+_ZN4hlrt5Level12countDsiFineEb  # 80 B, 409 a byte: hlrt::Level::countDsiFine(bool)
+_ZN4hlrt12TextureCache8makeFlatEjt  # 176 B, 406 a byte: hlrt::TextureCache::makeFlat(unsigned int, unsigned short)
+_ZN4hlrt12_GLOBAL__N_1L10queueReadyEm  # 460 B, 394 a byte: hlrt::(anonymous namespace)::queueReady(unsigned long)
+_ZN6hldata8barnacle10takeDamageERNS_5AiCtxERNS_8AiDamageE  # 28 B, 389 a byte: hldata::barnacle::takeDamage(hldata::AiCtx&, hldata::AiDamage&)
+_ZN4hlrt5voice12_GLOBAL__N_1L10silenceAllEv  # 40 B, 387 a byte: hlrt::voice::(anonymous namespace)::silenceAll()
+_ZN4hlrt8netrelay10allowVoiceEb  # 22 B, 387 a byte: hlrt::netrelay::allowVoice(bool)
+_ZN4hlrt8netrelay9sendVoiceEiiiPKh  # 44 B, 387 a byte: hlrt::netrelay::sendVoice(int, int, int, unsigned char const*)
+_ZN4hlrt8netrelay9takeVoiceERiS1_S1_Ph  # 44 B, 387 a byte: hlrt::netrelay::takeVoice(int&, int&, int&, unsigned char*)
+_ZN4hlrt6online5funcsEv  # 24 B, 387 a byte: hlrt::online::funcs()
+_ZN4hlrt5Sound16dropMatchWarningEv  # 72 B, 385 a byte: hlrt::Sound::dropMatchWarning()
+_ZN6hldata6detail10walkerClipERKNS_9MoveWorldEPKNS_10ActorWorldEibPKlS8_RNS_5TraceE  # 84 B, 380 a byte: hldata::detail::walkerClip(hldata::MoveWorld const&, hldata::ActorWorl
+_ZN4hlrt12_GLOBAL__N_1L8askCacheERKN6hldata9ModelViewEi  # 20 B, 366 a byte: hlrt::(anonymous namespace)::askCache(hldata::ModelView const&, int)
+_ZN6hldata10sightClearIZNS_9lineClearERKNS_9MoveWorldEPKlS5_EUliE_EEbS3_S5_S5_OT_.isra.0  # 1252 B, 366 a byte: bool hldata::sightClear<hldata::lineClear(hldata::MoveWorld const&, lo
+_ZN4hlrt8KeyCache6keysOfERKN6hldata9ModelViewEi  # 116 B, 363 a byte: hlrt::KeyCache::keysOf(hldata::ModelView const&, int)
+_ZN4hlrt12_GLOBAL__N_1L10wirePointsERKN6hldata10LogicWorldEiPA3_l.constprop.0  # 216 B, 362 a byte: hlrt::(anonymous namespace)::wirePoints(hldata::LogicWorld const&, int
+_ZN6hldata6detail11crushPlacesERNS_10LogicWorldE  # 1484 B, 358 a byte: hldata::detail::crushPlaces(hldata::LogicWorld&)
+_ZN4hlrt5voice8speakingEv  # 96 B, 355 a byte: hlrt::voice::speaking()
+_ZN6Global7processEPFvvE  # 84 B, 351 a byte: Global::process(void (*)())
+_ZN12_GLOBAL__N_1L12showSpeakingERi  # 80 B, 348 a byte: (anonymous namespace)::showSpeaking(int&)
+_ZN6hldata8barnacle11tongueTouchERNS_5AiCtxERl  # 1428 B, 345 a byte: hldata::barnacle::tongueTouch(hldata::AiCtx&, long&)
+_ZN12_GLOBAL__N_1L16drawPreviewSceneEv  # 72 B, 341 a byte: (anonymous namespace)::drawPreviewScene()
+_ZN6hldata6detail12rotatingTickERNS_10LogicWorldERNS_11PlayerStateEii  # 1916 B, 338 a byte: hldata::detail::rotatingTick(hldata::LogicWorld&, hldata::PlayerState&
+_ZN4hlrt12_GLOBAL__N_1L14seeThroughLookERKN6hldata10ActorWorldERKNS1_10ActorStateEiRb.constprop.0  # 632 B, 337 a byte: hlrt::(anonymous namespace)::seeThroughLook(hldata::ActorWorld const&,
+_ZN6hldata11monsterKindEh  # 492 B, 329 a byte: hldata::monsterKind(unsigned char)
+keysCurrent  # 80 B, 329 a byte: keysCurrent
+_ZN4hlrt10EffectDraw10dropSpraysEv  # 80 B, 327 a byte: hlrt::EffectDraw::dropSprays()
+_ZN6hldata10aiGetEnemyERNS_5AiCtxE  # 932 B, 317 a byte: hldata::aiGetEnemy(hldata::AiCtx&)
+_ZNK4hlrt9WorldDraw10sightClearEPKlS2_  # 1304 B, 315 a byte: hlrt::WorldDraw::sightClear(long const*, long const*) const
+_ZN6hldata13aiBaseRunTaskERNS_5AiCtxERKNS_6AiTaskE  # 2092 B, 314 a byte: hldata::aiBaseRunTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZN4hlrt12_GLOBAL__N_1L14crosshairShiftERiS1_  # 444 B, 313 a byte: hlrt::(anonymous namespace)::crosshairShift(int&, int&)
+_ZN6hldata10aiNodeTaskERNS_5AiCtxERKNS_6AiTaskEb  # 1392 B, 309 a byte: hldata::aiNodeTask(hldata::AiCtx&, hldata::AiTask const&, bool)
+_ZN4hlrt7TopText5clearEv  # 100 B, 308 a byte: hlrt::TopText::clear()
+_ZN4hlrt7NetGame4usedEi  # 64 B, 307 a byte: hlrt::NetGame::used(int)
+_ZN4hlrt12_GLOBAL__N_1L9keepInPakEiRKN6hldata13TextureHeaderEj  # 92 B, 307 a byte: hlrt::(anonymous namespace)::keepInPak(int, hldata::TextureHeader cons
+_ZNK4hlrt9ModelDraw10levelsTextEPci  # 112 B, 300 a byte: hlrt::ModelDraw::levelsText(char*, int) const
+_ZN6hldata16aiLookupActivityERNS_5AiCtxEhb  # 504 B, 298 a byte: hldata::aiLookupActivity(hldata::AiCtx&, unsigned char, bool)
+dlclose  # 164 B, 294 a byte: dlclose
+_ZN6hldata14weaponListStepERNS_10WeaponListERKNS_11TouchLayoutEbbiim  # 740 B, 293 a byte: hldata::weaponListStep(hldata::WeaponList&, hldata::TouchLayout const&
+_ZNK4hlrt5Level10dsCutReadyEv  # 84 B, 291 a byte: hlrt::Level::dsCutReady() const
+_ZN6hldata6detail7boxSpanERKNS_10LogicWorldEiPiS4_.isra.0  # 108 B, 291 a byte: hldata::detail::boxSpan(hldata::LogicWorld const&, int, int*, int*) [c
+_ZN6hldata6detail13monsterPushesERNS_10LogicWorldEi  # 1404 B, 288 a byte: hldata::detail::monsterPushes(hldata::LogicWorld&, int)
+_ZN4hlrt5Sound12applyVolumesEv  # 120 B, 286 a byte: hlrt::Sound::applyVolumes()
+_ZNK4hlrt10EffectDraw5wiresEb  # 1692 B, 285 a byte: hlrt::EffectDraw::wires(bool) const
+__bswapsi2  # 22 B, 271 a byte: __bswapsi2
+_ZN4hlrt10EffectDraw4glowEPKliti  # 100 B, 268 a byte: hlrt::EffectDraw::glow(long const*, int, unsigned short, int)
+NEA_ToonTableSet  # 32 B, 267 a byte: NEA_ToonTableSet
+_ZN4hlrt5guard7installEv  # 92 B, 266 a byte: hlrt::guard::install()
+_ZN4hlrt6Player3flyEi  # 184 B, 266 a byte: hlrt::Player::fly(int)
+_ZN6hldata6detail8boxWorldERKNS_10LogicWorldEib  # 380 B, 262 a byte: hldata::detail::boxWorld(hldata::LogicWorld const&, int, bool)
+_ZN4hlrt8SaveGame9whyFailedEv  # 88 B, 257 a byte: hlrt::SaveGame::whyFailed()
+_ZNK4hlrt9WorldDraw15brushSeeThroughEi  # 116 B, 256 a byte: hlrt::WorldDraw::brushSeeThrough(int) const
+_ZN4hlrt12BottomScreen12drawPlayAreaEv  # 92 B, 253 a byte: hlrt::BottomScreen::drawPlayArea()
+_ZN4hlrt5Think5startEv  # 152 B, 250 a byte: hlrt::Think::start()
+_ZN4hlrt7HudDraw12setGlowShapeEPKh  # 184 B, 249 a byte: hlrt::HudDraw::setGlowShape(unsigned char const*)
+_ZN6hldata15TextureStreamer4planEmmPNS_10StreamLoadEiPiiRi  # 1364 B, 249 a byte: hldata::TextureStreamer::plan(unsigned long, unsigned long, hldata::St
+_GLOBAL__sub_I__ZN4hlrt9modelDrawE  # 92 B, 248 a byte: _GLOBAL__sub_I__ZN4hlrt9modelDrawE
+fifoFillTxFifoFromBuffer  # 172 B, 246 a byte: fifoFillTxFifoFromBuffer
+_ZN6hldata9aiFlyTickERNS_5AiCtxEi  # 1256 B, 244 a byte: hldata::aiFlyTick(hldata::AiCtx&, int)
+_ZN6hldata8headcrab7runTaskERNS_5AiCtxERKNS_6AiTaskE  # 84 B, 242 a byte: hldata::headcrab::runTask(hldata::AiCtx&, hldata::AiTask const&)
+reduceHeapSize  # 52 B, 241 a byte: reduceHeapSize
+_ZN4hlrt13TextureStream6retireEP12NEA_MaterialP11NEA_Palette  # 128 B, 241 a byte: hlrt::TextureStream::retire(NEA_Material*, NEA_Palette*)
+_ZN4hlrt9Arm7Audio7stopAllEv  # 116 B, 240 a byte: hlrt::Arm7Audio::stopAll()
+_ZN6hldata4talk9okToSpeakERNS_5AiCtxE  # 648 B, 234 a byte: hldata::talk::okToSpeak(hldata::AiCtx&)
+_ZN6hldata6detail8mineTickERNS_10LogicWorldERNS_11PlayerStateEii  # 1152 B, 232 a byte: hldata::detail::mineTick(hldata::LogicWorld&, hldata::PlayerState&, in
+_ZN4hlrt5Sound10speechTickEi  # 2572 B, 230 a byte: hlrt::Sound::speechTick(int)
+NEA_CameraSystemEnd.part.0  # 92 B, 229 a byte: NEA_CameraSystemEnd.part.0
+_ZNK4hlrt9WorldDraw6leafAtEPKs  # 212 B, 229 a byte: hlrt::WorldDraw::leafAt(short const*) const
+systemValueHandler  # 196 B, 228 a byte: systemValueHandler
+_ZN4hlrt13TextureStream3endEb  # 288 B, 227 a byte: hlrt::TextureStream::end(bool)
+_ZN6hldata9bullsquid11eatScheduleERNS_5AiCtxE  # 424 B, 223 a byte: hldata::bullsquid::eatSchedule(hldata::AiCtx&)
+_ZN4hlrt7NetGame6noticeEPci  # 444 B, 221 a byte: hlrt::NetGame::notice(char*, int)
+_ZN6hldata13traceShotWallERKNS_9MoveWorldEPKlS4_PlS5_Pibb  # 3000 B, 221 a byte: hldata::traceShotWall(hldata::MoveWorld const&, long const*, long cons
+_ZNK4hlrt9Arm7Audio6queuedEt  # 38 B, 214 a byte: hlrt::Arm7Audio::queued(unsigned short) const
+_ZZN6hldata6detail15weaponsTickBodyERNS_10LogicWorldERNS_11PlayerStateERNS_11WeaponStateEmPKlS8_S8_S8_bbibibENKUlNS_11CommonSoundEiiE_clES9_ii.isra.0  # 188 B, 213 a byte: hldata::detail::weaponsTickBody(hldata::LogicWorld&, hldata::PlayerSta
+_ZN4hlrt5Sound9loopsTickEv  # 2540 B, 212 a byte: hlrt::Sound::loopsTick()
+_ZN6hldata6detail10scriptTickERNS_10LogicWorldERNS_11PlayerStateEii  # 3336 B, 210 a byte: hldata::detail::scriptTick(hldata::LogicWorld&, hldata::PlayerState&, 
+_ZN6hldata10controller6killedERNS_5AiCtxE  # 32 B, 208 a byte: hldata::controller::killed(hldata::AiCtx&)
+memBufferIsInMainRam  # 32 B, 207 a byte: memBufferIsInMainRam
+_ZN6hldata6detail8axisTurnEPKslPl  # 672 B, 207 a byte: hldata::detail::axisTurn(short const*, long, long*)
+_ZN4hlrt10ModelCache5wieldEi  # 120 B, 205 a byte: hlrt::ModelCache::wield(int)
+_ZN4hlrt5Sound6followEv  # 284 B, 201 a byte: hlrt::Sound::follow()
+NEA_FogEnableBackground  # 40 B, 199 a byte: NEA_FogEnableBackground
+_ZN6hldata6detail15weaponsTickBodyERNS_10LogicWorldERNS_11PlayerStateERNS_11WeaponStateEmPKlS8_S8_S8_bbibib  # 16140 B, 198 a byte: hldata::detail::weaponsTickBody(hldata::LogicWorld&, hldata::PlayerSta
+_ZN6hldata8barnacle13barnacleThinkERNS_5AiCtxE  # 404 B, 198 a byte: hldata::barnacle::barnacleThink(hldata::AiCtx&)
+_ZN4hlrt11SpriteCache7destroyEv  # 80 B, 197 a byte: hlrt::SpriteCache::destroy()
+_ZN4hlrt5voice5mutedEv  # 16 B, 194 a byte: hlrt::voice::muted()
+__gnu_thumb1_case_sqi  # 18 B, 193 a byte: __gnu_thumb1_case_sqi
+_ZN4hlrt10EffectDraw8drawItemEii  # 360 B, 189 a byte: hlrt::EffectDraw::drawItem(int, int)
+_ZN6hldata6agrunt8yawSpeedERNS_5AiCtxE  # 28 B, 188 a byte: hldata::agrunt::yawSpeed(hldata::AiCtx&)
+_ZN4hlrt4Game10cameraViewEv  # 916 B, 185 a byte: hlrt::Game::cameraView()
+__gnu_thumb1_case_uqi  # 18 B, 185 a byte: __gnu_thumb1_case_uqi
+_ZN4hlrt9ModelDraw4drawERiS1_  # 4448 B, 183 a byte: hlrt::ModelDraw::draw(int&, int&)
+_ZN6hldata8headcrab16prescheduleThinkERNS_5AiCtxE  # 52 B, 183 a byte: hldata::headcrab::prescheduleThink(hldata::AiCtx&)
+_GLOBAL__sub_I__ZN4hlrt9glowLayerE  # 56 B, 183 a byte: _GLOBAL__sub_I__ZN4hlrt9glowLayerE
+_ZN6hldata6detail9moverTickERNS_10LogicWorldERNS_11PlayerStateEii  # 2604 B, 182 a byte: hldata::detail::moverTick(hldata::LogicWorld&, hldata::PlayerState&, i
+_ZN6hldata6detail10walkBottomERKNS_9MoveWorldEPKll  # 608 B, 181 a byte: hldata::detail::walkBottom(hldata::MoveWorld const&, long const*, long
+_ZN6hldata10aiPlayClipERNS_5AiCtxEib  # 264 B, 181 a byte: hldata::aiPlayClip(hldata::AiCtx&, int, bool)
+_ZZZN6hldata7generic4kindEvENKUlvE_clEvENUlRNS_5AiCtxEE_4_FUNES3_  # 24 B, 180 a byte: hldata::generic::kind()::{lambda()#1}::operator()() const::{lambda(hld
+_ZN4hlrt6rumble5frameEi  # 292 B, 180 a byte: hlrt::rumble::frame(int)
+_ZN6hldata7autoaimERNS_10LogicWorldERNS_11PlayerStateEPKlS5_S5_S5_lPl  # 2772 B, 173 a byte: hldata::autoaim(hldata::LogicWorld&, hldata::PlayerState&, long const*
+_ZN4hlrt5voice5frameEbbbi  # 388 B, 172 a byte: hlrt::voice::frame(bool, bool, bool, int)
+_ZN6hldata6detail9makerTickERNS_10LogicWorldERNS_11PlayerStateEii  # 1936 B, 167 a byte: hldata::detail::makerTick(hldata::LogicWorld&, hldata::PlayerState&, i
+_ZN6hldata10MouthMeter4feedEm  # 396 B, 163 a byte: hldata::MouthMeter::feed(unsigned long)
+_ZN6hldata6detail17playerInsideBrushERKNS_10LogicWorldERKNS_11PlayerStateEi.isra.0  # 436 B, 163 a byte: hldata::detail::playerInsideBrush(hldata::LogicWorld const&, hldata::P
+_ZN4hlrt7TopText9loadTitleEv.part.0  # 244 B, 161 a byte: hlrt::TopText::loadTitle() [clone .part.0]
+_ZN6hldata15fxVecToYawTurnsEll  # 880 B, 161 a byte: hldata::fxVecToYawTurns(long, long)
+_ZN6hldata17logicMasterAllowsERKNS_10LogicWorldEi  # 208 B, 161 a byte: hldata::logicMasterAllows(hldata::LogicWorld const&, int)
+_ZN6hldata6detail10turretTickERNS_10LogicWorldERNS_11PlayerStateEii  # 1460 B, 158 a byte: hldata::detail::turretTick(hldata::LogicWorld&, hldata::PlayerState&, 
+_ZN4hlrt8SaveGame4stepEb  # 108 B, 158 a byte: hlrt::SaveGame::step(bool)
+_ZN6hldata6detail12pushableTickERNS_10LogicWorldERNS_11PlayerStateEii  # 6492 B, 158 a byte: hldata::detail::pushableTick(hldata::LogicWorld&, hldata::PlayerState&
+_ZN6hldata6agrunt12relationshipERNS_5AiCtxEsi  # 64 B, 157 a byte: hldata::agrunt::relationship(hldata::AiCtx&, short, int)
+fifoGetValue32  # 116 B, 157 a byte: fifoGetValue32
+_ZN4hlrt5Sound9readAheadERNS0_6SpeechEi  # 388 B, 156 a byte: hlrt::Sound::readAhead(hlrt::Sound::Speech&, int)
+_ZN6hldata21logicPlaceBrushTurnedERNS_10LogicWorldEiPKlPKt  # 796 B, 155 a byte: hldata::logicPlaceBrushTurned(hldata::LogicWorld&, int, long const*, u
+_ZN6hldata6detail13momentaryTickERNS_10LogicWorldERNS_11PlayerStateEii  # 968 B, 154 a byte: hldata::detail::momentaryTick(hldata::LogicWorld&, hldata::PlayerState
+_ZN6hldata6detail10hurtPlacesERNS_10LogicWorldERNS_11PlayerStateE  # 748 B, 153 a byte: hldata::detail::hurtPlaces(hldata::LogicWorld&, hldata::PlayerState&)
+_ZN6hldata14actorToFloorAsERKNS_9MoveWorldERNS_10ActorStateEll.part.0  # 160 B, 152 a byte: hldata::actorToFloorAs(hldata::MoveWorld const&, hldata::ActorState&, 
+_ZN6hldata6detail9trainTickERNS_10LogicWorldERNS_11PlayerStateEii  # 924 B, 151 a byte: hldata::detail::trainTick(hldata::LogicWorld&, hldata::PlayerState&, i
+_ZN6hldata6detail8boxTraceERNS_10LogicWorldEibPKlS4_b  # 3996 B, 149 a byte: hldata::detail::boxTrace(hldata::LogicWorld&, int, bool, long const*, 
+_ZN6hldata6detail10boxShoveOnERNS_10LogicWorldEiPKl  # 156 B, 147 a byte: hldata::detail::boxShoveOn(hldata::LogicWorld&, int, long const*)
+_ZN6hldata18AchievementTracker5applyEmRKNS_9AchEventsERKNS_10AchContextE  # 1022 B, 144 a byte: hldata::AchievementTracker::apply(unsigned long, hldata::AchEvents con
+_ZN4hlrt12BottomScreen7readoutEiPKc  # 100 B, 144 a byte: hlrt::BottomScreen::readout(int, char const*)
+_ZN4hlrt12_GLOBAL__N_1L4rampERA7_tti  # 152 B, 143 a byte: hlrt::(anonymous namespace)::ramp(unsigned short (&) [7], unsigned sho
+_ZN4hlrt5slot210rumbleMostEv  # 12 B, 142 a byte: hlrt::slot2::rumbleMost()
+_ZN6hldata6detail5Mover10waterHurtsEi  # 2092 B, 139 a byte: hldata::detail::Mover::waterHurts(int)
+NEA_MaterialTexVramUpdate  # 120 B, 137 a byte: NEA_MaterialTexVramUpdate
+_ZN6hldata5leech5frameERNS_5AiCtxEi  # 1076 B, 137 a byte: hldata::leech::frame(hldata::AiCtx&, int)
+_ZN4hlrt7TopText6ensureEv  # 312 B, 137 a byte: hlrt::TopText::ensure()
+vramDefault  # 228 B, 136 a byte: vramDefault
+NEA_ThreadSystemEnd  # 276 B, 136 a byte: NEA_ThreadSystemEnd
+cothread_get_current  # 12 B, 134 a byte: cothread_get_current
+_ZN4hlrt12_GLOBAL__N_1L9sparksWayERN6hldata6EffectE  # 620 B, 134 a byte: hlrt::(anonymous namespace)::sparksWay(hldata::Effect&)
+_ZN6hldata6detail13moverPlaceKeyERKNS_9MoverHullEi  # 162 B, 133 a byte: hldata::detail::moverPlaceKey(hldata::MoverHull const&, int)
+_ZN6hldata6detail5Mover10ladderMoveERKNS_11MoveCommandEi  # 520 B, 131 a byte: hldata::detail::Mover::ladderMove(hldata::MoveCommand const&, int)
+_ZN6hldata5roach5frameERNS_5AiCtxEi  # 544 B, 130 a byte: hldata::roach::frame(hldata::AiCtx&, int)
+_ZN4hlrt6online9heapBytesEv  # 12 B, 129 a byte: hlrt::online::heapBytes()
+_ZN6hldata6markOnERNS_10ActorWorldERKNS_9MoveWorldEihPKlS6_it  # 272 B, 128 a byte: hldata::markOn(hldata::ActorWorld&, hldata::MoveWorld const&, int, uns
+_ZN12_GLOBAL__N_1L18sleepUntilLidOpensEv  # 116 B, 127 a byte: (anonymous namespace)::sleepUntilLidOpens()
+_ZN12Achievements14cheatsSwitchedEb  # 176 B, 126 a byte: Achievements::cheatsSwitched(bool)
+_ZN4hlrt10EffectDraw12pieceCornersERKN6hldata5PieceE  # 436 B, 125 a byte: hlrt::EffectDraw::pieceCorners(hldata::Piece const&)
+_ZN4hlrt12_GLOBAL__N_1L4rampEiit  # 144 B, 125 a byte: hlrt::(anonymous namespace)::ramp(int, int, unsigned short)
+_ZN6hldata6detail10walkLookAtERKNS_9MoveWorldEPKlS5_iRNS0_8WalkLookE  # 484 B, 124 a byte: hldata::detail::walkLookAt(hldata::MoveWorld const&, long const*, long
+_ZN6hldata16aiCheckEnemyBaseERNS_5AiCtxE  # 956 B, 123 a byte: hldata::aiCheckEnemyBase(hldata::AiCtx&)
+_ZN4hlrt12TextureCache8readFileEPKciiiRN6hldata13TextureHeaderEPhj  # 328 B, 120 a byte: hlrt::TextureCache::readFile(char const*, int, int, int, hldata::Textu
+_ZN6hldata8walkTickERNS_10ActorWorldERKNS_9MoveWorldEiiPKlliPKNS_11PlayerStateEllbPtiPl  # 1240 B, 119 a byte: hldata::walkTick(hldata::ActorWorld&, hldata::MoveWorld const&, int, i
+_ZN4hlrt12DebugOverlay5frameEv  # 2120 B, 116 a byte: hlrt::DebugOverlay::frame()
+_ZN6hldata9bullsquid11getScheduleERNS_5AiCtxE  # 704 B, 108 a byte: hldata::bullsquid::getSchedule(hldata::AiCtx&)
+tmalloc_small  # 374 B, 105 a byte: tmalloc_small
+_ZN6hldata8aiKilledERNS_5AiCtxEbb  # 548 B, 105 a byte: hldata::aiKilled(hldata::AiCtx&, bool, bool)
+_ZN4hlrt10EffectDraw10drawSpraysEv  # 936 B, 104 a byte: hlrt::EffectDraw::drawSprays()
+_ZN6hldata11aiChangeYawERNS_5AiCtxE  # 272 B, 104 a byte: hldata::aiChangeYaw(hldata::AiCtx&)
+_ZNK4hlrt10EffectDraw9pieceSeenERKN6hldata5PieceE  # 280 B, 102 a byte: hlrt::EffectDraw::pieceSeen(hldata::Piece const&) const
+_ZN4hlrt5Level7pagedGxEm  # 648 B, 102 a byte: hlrt::Level::pagedGx(unsigned long)
+_ZN4hlrt12_GLOBAL__N_1L10modelAlphaEi  # 224 B, 100 a byte: hlrt::(anonymous namespace)::modelAlpha(int)
+_ZN6hldata6detail9beamReachERKNS_10LogicWorldERKNS_11PlayerStateEPKlS8_i.isra.0  # 1424 B, 97 a byte: hldata::detail::beamReach(hldata::LogicWorld const&, hldata::PlayerSta
+cothread_yield  # 44 B, 96 a byte: cothread_yield
+try_realloc_chunk.isra.0  # 556 B, 92 a byte: try_realloc_chunk.isra.0
+_ZN4hlrt8netrelay11radioCountsEPci  # 34 B, 91 a byte: hlrt::netrelay::radioCounts(char*, int)
+_ZN4hlrt5Sound8playOnceERKN6hldata10SoundEventEi  # 292 B, 91 a byte: hlrt::Sound::playOnce(hldata::SoundEvent const&, int)
+_ZN4hlrt8netrelay6answerEib  # 26 B, 89 a byte: hlrt::netrelay::answer(int, bool)
+_GLOBAL__sub_I__ZN4hlrt9worldDrawE  # 532 B, 89 a byte: _GLOBAL__sub_I__ZN4hlrt9worldDrawE
+_ZN4hlrt5Input4fineEiiiiRN6hldata10ControlsInE  # 288 B, 89 a byte: hlrt::Input::fine(int, int, int, int, hldata::ControlsIn&)
+_ZN4hlrt12_GLOBAL__N_1L12picturesRoomEv  # 80 B, 85 a byte: hlrt::(anonymous namespace)::picturesRoom()
+_ZN6hldata6detail11boxMeetsBoxEPKlS2_S2_S2_S2_xRi  # 948 B, 84 a byte: hldata::detail::boxMeetsBox(long const*, long const*, long const*, lon
+_ZN4hlrt5Sound10mouthBeginERNS0_6SpeechEPKhmti  # 380 B, 83 a byte: hlrt::Sound::mouthBegin(hlrt::Sound::Speech&, unsigned char const*, un
+_ZN6hldata6aiInitERNS_5AiCtxE  # 1540 B, 83 a byte: hldata::aiInit(hldata::AiCtx&)
+_ZN6hldata6aiFindERKNS_10ActorWorldEi.isra.0  # 76 B, 82 a byte: hldata::aiFind(hldata::ActorWorld const&, int) [clone .isra.0]
+_ZN4hlrt12_GLOBAL__N_1L5pauseEv  # 56 B, 82 a byte: hlrt::(anonymous namespace)::pause()
+_ZN4hlrt5Sound8roomTickEv  # 292 B, 82 a byte: hlrt::Sound::roomTick()
+internal_mallinfo  # 280 B, 81 a byte: internal_mallinfo
+_ZN4hlrt12_GLOBAL__N_1L10glassAlphaEib  # 140 B, 79 a byte: hlrt::(anonymous namespace)::glassAlpha(int, bool)
+_ZN12_GLOBAL__N_1L10endScreensEv  # 340 B, 79 a byte: (anonymous namespace)::endScreens()
+_ZN6hldata6detail9linksTickERNS_10LogicWorldERKNS_11PlayerStateE  # 916 B, 79 a byte: hldata::detail::linksTick(hldata::LogicWorld&, hldata::PlayerState con
+_ZN4hlrt13TextureStream10makeCopiesEj  # 448 B, 78 a byte: hlrt::TextureStream::makeCopies(unsigned int)
+_ZN6hldata16monsterClipTraceERKNS_9MoveWorldEbPKlS4_RNS_5TraceE  # 900 B, 77 a byte: hldata::monsterClipTrace(hldata::MoveWorld const&, bool, long const*, 
+realloc  # 192 B, 76 a byte: realloc
+_ZN6hldata4talk7runTaskERNS_5AiCtxERKNS_6AiTaskE  # 2324 B, 76 a byte: hldata::talk::runTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZN4hlrt5Think6detachEv  # 132 B, 76 a byte: hlrt::Think::detach()
+_ZN12Achievements6attachERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE  # 224 B, 73 a byte: Achievements::attach(std::__cxx11::basic_string<char, std::char_traits
+_ZN4hlrt5Sound9lazyLetGoEv  # 304 B, 73 a byte: hlrt::Sound::lazyLetGo()
+_ZN6hldata6detail10floorUnderERKNS_9MoveWorldEllllRl  # 556 B, 72 a byte: hldata::detail::floorUnder(hldata::MoveWorld const&, long, long, long,
+NEA_End.part.0  # 484 B, 72 a byte: NEA_End.part.0
+_ZN4hlrt10EffectDraw8drawShotEi.part.0  # 1700 B, 72 a byte: hlrt::EffectDraw::drawShot(int) [clone .part.0]
+_ZN4hlrt6Camera17refreshProjectionEv  # 740 B, 71 a byte: hlrt::Camera::refreshProjection()
+_ZN6hldata8houndeye16prescheduleThinkERNS_5AiCtxE  # 708 B, 71 a byte: hldata::houndeye::prescheduleThink(hldata::AiCtx&)
+_ZN4hlrt7HudDraw9drawScopeEv  # 420 B, 69 a byte: hlrt::HudDraw::drawScope()
+_ZN6hldata8barnacle5frameERNS_5AiCtxEi  # 668 B, 68 a byte: hldata::barnacle::frame(hldata::AiCtx&, int)
+_ZN4hlrt12_GLOBAL__N_1L10scaledHalfEiii  # 696 B, 68 a byte: hlrt::(anonymous namespace)::scaledHalf(int, int, int)
+_ZN6hldata6sitter7startedERNS_5AiCtxE  # 44 B, 68 a byte: hldata::sitter::started(hldata::AiCtx&)
+_ZN6hldata6detail9marksNearERNS_10LogicWorldERKNS_11PlayerStateE  # 444 B, 66 a byte: hldata::detail::marksNear(hldata::LogicWorld&, hldata::PlayerState con
+_ZN4hlrt5voice12_GLOBAL__N_1L4playEm  # 120 B, 64 a byte: hlrt::voice::(anonymous namespace)::play(unsigned long)
+_ZN4hlrt5Sound7prepareEv  # 196 B, 64 a byte: hlrt::Sound::prepare()
+_ZN4hlrt8KeyCache9keepInPakERNS0_5ModelEm  # 228 B, 64 a byte: hlrt::KeyCache::keepInPak(hlrt::KeyCache::Model&, unsigned long)
+_ZN4hlrt7NetGame4tickEtlmbi  # 464 B, 63 a byte: hlrt::NetGame::tick(unsigned short, long, unsigned long, bool, int)
+_ZN6hldata12skillLevelOfERKNS_10LogicWorldE.isra.0  # 108 B, 63 a byte: hldata::skillLevelOf(hldata::LogicWorld const&) [clone .isra.0]
+_ZZN4hlrt10EffectDraw10loadSpraysERKN6hldata8NetMatchEENUlmPhmE_4_FUNEmS5_m  # 196 B, 62 a byte: hlrt::EffectDraw::loadSprays(hldata::NetMatch const&)::{lambda(unsigne
+_ZN6hldata6detail5Mover7flyMoveEv  # 1624 B, 62 a byte: hldata::detail::Mover::flyMove()
+_ZN4hlrt10ModelCache8setSlotsEPKPvim  # 320 B, 62 a byte: hlrt::ModelCache::setSlots(void* const*, int, unsigned long)
+_ZN4hlrt12_GLOBAL__N_1L6spriteEjit  # 140 B, 62 a byte: hlrt::(anonymous namespace)::sprite(unsigned int, int, unsigned short)
+_ZN6hldata5roach5thinkERNS_5AiCtxE  # 2016 B, 61 a byte: hldata::roach::think(hldata::AiCtx&)
+_ZN6hldata12anglesToAxesEPKtPl  # 1528 B, 60 a byte: hldata::anglesToAxes(unsigned short const*, long*)
+_ZN6hldata8barnacle5thinkERNS_5AiCtxE  # 2484 B, 59 a byte: hldata::barnacle::think(hldata::AiCtx&)
+_ZN6hldata8drawTextERNS_6CanvasERKNS_8FontViewEiiPKcRKNS_3InkEi.isra.0  # 604 B, 59 a byte: hldata::drawText(hldata::Canvas&, hldata::FontView const&, int, int, c
+_ZN6hldata12fxAtan2TurnsEll  # 224 B, 58 a byte: hldata::fxAtan2Turns(long, long)
+_ZN4hlrt9ModelDraw7drawGunERKN6hldata10ActorStateERKNS1_9ModelViewEPKli  # 916 B, 57 a byte: hlrt::ModelDraw::drawGun(hldata::ActorState const&, hldata::ModelView 
+_ZNK4hlrt9ModelDraw10heldMuzzleEiPl  # 948 B, 57 a byte: hlrt::ModelDraw::heldMuzzle(int, long*) const
+_ZN4hlrt7HudDraw8showMenuEv  # 1060 B, 56 a byte: hlrt::HudDraw::showMenu()
+_ZN4hlrt12_GLOBAL__N_1L6cornerEiiii  # 88 B, 56 a byte: hlrt::(anonymous namespace)::corner(int, int, int, int)
+_ZN6hldata8headcrab6jumpAtERNS_5AiCtxEb  # 776 B, 55 a byte: hldata::headcrab::jumpAt(hldata::AiCtx&, bool)
+_ZN4hlrt9WorldDraw7destroyEv  # 164 B, 55 a byte: hlrt::WorldDraw::destroy()
+_ZN6hldata13floorMaterialERKNS_9LevelViewEPKliS4_  # 1052 B, 55 a byte: hldata::floorMaterial(hldata::LevelView const&, long const*, int, long
+_ZN6hldata9aiRestartERNS_10ActorWorldE  # 572 B, 54 a byte: hldata::aiRestart(hldata::ActorWorld&)
+_ZN6hldata14aiCheckAttacksERNS_5AiCtxERKNS_8AiTargetEl  # 748 B, 53 a byte: hldata::aiCheckAttacks(hldata::AiCtx&, hldata::AiTarget const&, long)
+_ZN6hldata6agrunt16prescheduleThinkERNS_5AiCtxE  # 428 B, 53 a byte: hldata::agrunt::prescheduleThink(hldata::AiCtx&)
+_ZN6hldata9kindClassEh  # 284 B, 53 a byte: hldata::kindClass(unsigned char)
+_ZN4hlrt5Sound8stopLoopEi  # 176 B, 52 a byte: hlrt::Sound::stopLoop(int)
+_ZN4hlrt9Arm7Audio5chainEtPKvmmtiii  # 364 B, 50 a byte: hlrt::Arm7Audio::chain(unsigned short, void const*, unsigned long, uns
+_ZN6hldata8fxLengthEPKl  # 36 B, 50 a byte: hldata::fxLength(long const*)
+_ZN6hldata6detail10apartTraceERKNS_9MoveWorldEbPKlS5_h  # 96 B, 49 a byte: hldata::detail::apartTrace(hldata::MoveWorld const&, bool, long const*
+_ZN6hldata4talk9idleHelloERNS_5AiCtxE  # 668 B, 49 a byte: hldata::talk::idleHello(hldata::AiCtx&)
+_ZN6hldata6detail12monsterJumpsERNS_10LogicWorldE  # 816 B, 49 a byte: hldata::detail::monsterJumps(hldata::LogicWorld&)
+_ZN12_GLOBAL__N_1L15mountMapArchiveERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE  # 104 B, 48 a byte: (anonymous namespace)::mountMapArchive(std::__cxx11::basic_string<char
+_ZN6hldata6detail15projectilesTickERNS_10LogicWorldERNS_11PlayerStateEi  # 19036 B, 48 a byte: hldata::detail::projectilesTick(hldata::LogicWorld&, hldata::PlayerSta
+_ZN6hldata5roach4moveERNS_5AiCtxEi  # 1392 B, 46 a byte: hldata::roach::move(hldata::AiCtx&, int)
+_ZN6hldata8gibBurstERNS_10LogicWorldEi  # 1988 B, 46 a byte: hldata::gibBurst(hldata::LogicWorld&, int)
+_ZZN4hlrt5guard12_GLOBAL__N_1L6screenEPKcbPKmmmS5_ENKUliS3_miE_clEiS3_mi.constprop.0  # 156 B, 46 a byte: hlrt::guard::(anonymous namespace)::screen(char const*, bool, unsigned
+_ZN12_GLOBAL__N_1L10latestSaveEv  # 72 B, 45 a byte: (anonymous namespace)::latestSave()
+_ZN6hldata4talk9startTaskERNS_5AiCtxERKNS_6AiTaskE  # 1316 B, 45 a byte: hldata::talk::startTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZN6hldata9scientist6killedERNS_5AiCtxE  # 16 B, 44 a byte: hldata::scientist::killed(hldata::AiCtx&)
+_ZN4hlrt7TopText7coloursEiRKNS0_4SlotEi  # 160 B, 44 a byte: hlrt::TopText::colours(int, hlrt::TopText::Slot const&, int)
+_ZN6hldata6fightsEh  # 156 B, 44 a byte: hldata::fights(unsigned char)
+_ZN4hlrt9Arm7Audio4playEPKvmmtiiib  # 308 B, 41 a byte: hlrt::Arm7Audio::play(void const*, unsigned long, unsigned long, unsig
+_ZN6hldata4gman7runTaskERNS_5AiCtxERKNS_6AiTaskE  # 412 B, 41 a byte: hldata::gman::runTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZN6hldata9scientist9startTaskERNS_5AiCtxERKNS_6AiTaskE  # 932 B, 41 a byte: hldata::scientist::startTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZN6hldata6zombie5soundERNS_5AiCtxEi  # 508 B, 41 a byte: hldata::zombie::sound(hldata::AiCtx&, int)
+_ZN6hldata6detail9moveBrushERNS_10LogicWorldERNS_11PlayerStateEiPKlPb  # 2504 B, 40 a byte: hldata::detail::moveBrush(hldata::LogicWorld&, hldata::PlayerState&, i
+_ZN6hldata7tankUseERNS_10LogicWorldERKNS_11PlayerStateEPKl  # 1088 B, 39 a byte: hldata::tankUse(hldata::LogicWorld&, hldata::PlayerState const&, long 
+_ZN6hldata11monsterHullEh  # 576 B, 39 a byte: hldata::monsterHull(unsigned char)
+_ZN6hldata9scientist7runTaskERNS_5AiCtxERKNS_6AiTaskE  # 1368 B, 38 a byte: hldata::scientist::runTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZN6hldata6detail14walkClearStepsERKNS_9MoveWorldEPNS0_8WalkLookEPKNS_10ActorWorldEiiPKlSA_i  # 640 B, 38 a byte: hldata::detail::walkClearSteps(hldata::MoveWorld const&, hldata::detai
+_ZN4hlrt5Sound5startEN6hldata10SoundLayerERKNS0_4ClipEiibii  # 1236 B, 37 a byte: hlrt::Sound::start(hldata::SoundLayer, hlrt::Sound::Clip const&, int, 
+_ZNK6hldata6detail5Mover12ladderNormalEiPlS2_  # 1060 B, 37 a byte: hldata::detail::Mover::ladderNormal(int, long*, long*) const
+_ZN4hlrt5Sound8playLoopERKN6hldata10SoundEventE  # 472 B, 37 a byte: hlrt::Sound::playLoop(hldata::SoundEvent const&)
+_ZN4hlrt5Level6unloadEv  # 124 B, 36 a byte: hlrt::Level::unload()
+_ZN6hldata5slave11checkRange2ERNS_5AiCtxEll  # 8 B, 35 a byte: hldata::slave::checkRange2(hldata::AiCtx&, long, long)
+_ZN6hldata7glowAddERNS_10ActorWorldEPKliiti.part.0.constprop.0  # 188 B, 35 a byte: hldata::glowAdd(hldata::ActorWorld&, long const*, int, int, unsigned s
+_ZZN4hlrt9WorldDraw8lampPassEvEN6Sender6replayEPKmS3_  # 264 B, 35 a byte: hlrt::WorldDraw::lampPass()::Sender::replay(unsigned long const*, unsi
+_ZN6hldata5slave11checkRange1ERNS_5AiCtxEll  # 64 B, 35 a byte: hldata::slave::checkRange1(hldata::AiCtx&, long, long)
+_ZN6hldata10SoundQueue3addEtPKliihit  # 584 B, 35 a byte: hldata::SoundQueue::add(unsigned short, long const*, int, int, unsigne
+_ZN6hldata8touchHitERKNS_11TouchLayoutEii  # 518 B, 35 a byte: hldata::touchHit(hldata::TouchLayout const&, int, int)
+_ZN6hldata10voiceHeardERNS_10VoiceHeardEPKhbPs  # 428 B, 34 a byte: hldata::voiceHeard(hldata::VoiceHeard&, unsigned char const*, bool, sh
+_ZN6hldata5slave14scheduleOfTypeERNS_5AiCtxEi  # 600 B, 34 a byte: hldata::slave::scheduleOfType(hldata::AiCtx&, int)
+_ZN6hldata6detail5Mover9waterMoveERKNS_11MoveCommandE  # 1424 B, 33 a byte: hldata::detail::Mover::waterMove(hldata::MoveCommand const&)
+_ZN6hldata9bullsquid11checkRange1ERNS_5AiCtxEll  # 284 B, 32 a byte: hldata::bullsquid::checkRange1(hldata::AiCtx&, long, long)
+_ZN4hlrt12_GLOBAL__N_1L7pictureERKN6hldata9SpriteRefEiPKlS6_S6_ii  # 376 B, 32 a byte: hlrt::(anonymous namespace)::picture(hldata::SpriteRef const&, int, lo
+_ZN6hldata8headcrab9startTaskERNS_5AiCtxERKNS_6AiTaskE  # 208 B, 32 a byte: hldata::headcrab::startTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZN6hldata6detail12moverArrivedERNS_10LogicWorldERNS_11PlayerStateEi  # 680 B, 31 a byte: hldata::detail::moverArrived(hldata::LogicWorld&, hldata::PlayerState&
+_ZN4hlrt12_GLOBAL__N_1L4lookEiit  # 164 B, 31 a byte: hlrt::(anonymous namespace)::look(int, int, unsigned short)
+_ZN4hlrt12_GLOBAL__N_1L7nearCutEPKlS2_llPl  # 128 B, 31 a byte: hlrt::(anonymous namespace)::nearCut(long const*, long const*, long, l
+_ZN6hldata4talk12playSentenceERNS_5AiCtxEiiii  # 172 B, 31 a byte: hldata::talk::playSentence(hldata::AiCtx&, int, int, int, int)
+_ZN4hlrt5Sound9chainNextERNS0_6SpeechE  # 764 B, 30 a byte: hlrt::Sound::chainNext(hlrt::Sound::Speech&)
+_ZN6hldata9logicKillERNS_10LogicWorldEt  # 1096 B, 30 a byte: hldata::logicKill(hldata::LogicWorld&, unsigned short)
+_ZN6hldata6detail12pendulumTickERNS_10LogicWorldERNS_11PlayerStateEii  # 1372 B, 30 a byte: hldata::detail::pendulumTick(hldata::LogicWorld&, hldata::PlayerState&
+_ZN6hldata9scientist11setActivityERNS_5AiCtxEh  # 540 B, 29 a byte: hldata::scientist::setActivity(hldata::AiCtx&, unsigned char)
+_ZN4hlrt8DspAudio5startEv  # 56 B, 28 a byte: hlrt::DspAudio::start()
+_ZN4hlrt7NetGame5frameEv  # 4620 B, 28 a byte: hlrt::NetGame::frame()
+__wrap_malloc  # 12 B, 28 a byte: __wrap_malloc
+_ZN4hlrt12_GLOBAL__N_1L9blitTrainEiii  # 404 B, 27 a byte: hlrt::(anonymous namespace)::blitTrain(int, int, int)
+_ZN6hldata10tracePointERKNS_9MoveWorldEPKlS4_  # 524 B, 27 a byte: hldata::tracePoint(hldata::MoveWorld const&, long const*, long const*)
+_ZN4hlrt5voice12_GLOBAL__N_1L4hearEim  # 352 B, 26 a byte: hlrt::voice::(anonymous namespace)::hear(int, unsigned long)
+_ZN6hldata15TextureStreamer8makeRoomEiPiiRi  # 1504 B, 26 a byte: hldata::TextureStreamer::makeRoom(int, int*, int, int&)
+_ZN6hldata6detail11turretThinkERNS_10LogicWorldERNS_11PlayerStateEi  # 4616 B, 26 a byte: hldata::detail::turretThink(hldata::LogicWorld&, hldata::PlayerState&,
+_ZN6hldata9effectAddERNS_10ActorWorldEhPKlS3_ii  # 192 B, 25 a byte: hldata::effectAdd(hldata::ActorWorld&, unsigned char, long const*, lon
+_ZN6hldata6sitter5thinkERNS_5AiCtxE  # 1608 B, 25 a byte: hldata::sitter::think(hldata::AiCtx&)
+_ZN6hldata9scientist15stoppedActivityERNS_5AiCtxE  # 24 B, 25 a byte: hldata::scientist::stoppedActivity(hldata::AiCtx&)
+_ZN6hldata15aiBaseStartTaskERNS_5AiCtxERKNS_6AiTaskE  # 2808 B, 25 a byte: hldata::aiBaseStartTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZNK4hlrt9ModelDraw9lampShadeERKN6hldata10ActorStateE  # 684 B, 25 a byte: hlrt::ModelDraw::lampShade(hldata::ActorState const&) const
+_ZN6hldata6agrunt11traceAttackERNS_5AiCtxERNS_8AiDamageE  # 296 B, 24 a byte: hldata::agrunt::traceAttack(hldata::AiCtx&, hldata::AiDamage&)
+_ZN6hldata9aiAskNodeERNS_5AiCtxEhPKllii  # 1024 B, 22 a byte: hldata::aiAskNode(hldata::AiCtx&, unsigned char, long const*, long, in
+_ZN4hlrt12_GLOBAL__N_1L6digitsEiiii  # 152 B, 22 a byte: hlrt::(anonymous namespace)::digits(int, int, int, int)
+_ZN12_GLOBAL__N_1L5kGameMUlRN6hldata10LogicWorldEPFvvEE_4_FUNES3_S5_  # 28 B, 22 a byte: (anonymous namespace)::kGame::{lambda(hldata::LogicWorld&, void (*)())
+_ZN4hlrt5Sound4stopEi  # 136 B, 21 a byte: hlrt::Sound::stop(int)
+_ZN4hlrt7TopText4tickEi.part.0  # 632 B, 21 a byte: hlrt::TopText::tick(int) [clone .part.0]
+_ZN4hlrt4Game13placeFromSaveERKN6hldata8SaveDataE  # 1240 B, 21 a byte: hlrt::Game::placeFromSave(hldata::SaveData const&)
+_ZN6hldata6detail8arcDeltaEPKtS2_PKlS4_Pl  # 3296 B, 21 a byte: hldata::detail::arcDelta(unsigned short const*, unsigned short const*,
+_ZN6hldata9aiFlyMoveERNS_5AiCtxEbliRNS_5TraceE  # 1408 B, 21 a byte: hldata::aiFlyMove(hldata::AiCtx&, bool, long, int, hldata::Trace&)
+_ZN6hldata6detail9markPlaceERNS_10LogicWorldERKNS_11LogicRecordE  # 1180 B, 20 a byte: hldata::detail::markPlace(hldata::LogicWorld&, hldata::LogicRecord con
+_ZN6hldata6detail8tankTickERNS_10LogicWorldERNS_11PlayerStateEii  # 4388 B, 19 a byte: hldata::detail::tankTick(hldata::LogicWorld&, hldata::PlayerState&, in
+_ZN6hldata15walkTriangulateERKNS_9MoveWorldEPKNS_10ActorWorldEiiPKlS7_llPl  # 700 B, 19 a byte: hldata::walkTriangulate(hldata::MoveWorld const&, hldata::ActorWorld c
+_ZN6hldata17aiBaseGetScheduleERNS_5AiCtxE  # 960 B, 19 a byte: hldata::aiBaseGetSchedule(hldata::AiCtx&)
+_ZN6hldata5slave11traceAttackERNS_5AiCtxERNS_8AiDamageE  # 16 B, 19 a byte: hldata::slave::traceAttack(hldata::AiCtx&, hldata::AiDamage&)
+_ZN6hldata17writeAchievementsERKNS_15AchievementDataE  # 528 B, 19 a byte: hldata::writeAchievements(hldata::AchievementData const&)
+_ZN6hldata5slave9startTaskERNS_5AiCtxERKNS_6AiTaskE  # 28 B, 18 a byte: hldata::slave::startTask(hldata::AiCtx&, hldata::AiTask const&)
+_ZN6hldata11logicStrikeERNS_10LogicWorldERNS_11PlayerStateEilmb  # 548 B, 18 a byte: hldata::logicStrike(hldata::LogicWorld&, hldata::PlayerState&, int, lo
+_ZN4hlrt10EffectDraw10drawEffectEi  # 5996 B, 18 a byte: hlrt::EffectDraw::drawEffect(int)

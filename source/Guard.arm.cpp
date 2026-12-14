@@ -1,6 +1,7 @@
 #include "Guard.hpp"
 #include "Overlay.hpp"
 #include "game/Think.hpp"
+#include "platform/NwCode.hpp"
 #ifndef HLDS_CHILD
 #include "HlLevel.hpp"
 #endif
@@ -549,7 +550,9 @@ namespace hlrt::guard
 
         /// What an address is: the program's code, the library's (how far
         /// in), ITCM, an overlay's (by its name: how far into its region;
-        /// "ovl?" with none loaded there); or nothing.
+        /// "ovl?" with none loaded there), a DSi's hot code in NWRAM ("nw",
+        /// with where the same code is in main memory: NwCode.hpp); or
+        /// nothing.
         const char *place(std::uint32_t a, std::uint32_t &offset)
         {
             offset = a;
@@ -579,6 +582,11 @@ namespace hlrt::guard
             ovl::Id in = ovl::Id::None;
             if (ovl::place(a, in, offset))
                 return in != ovl::Id::None ? ovl::name(in) : "ovl?";
+            if (nwcode::inCopies(a))
+            {
+                offset = nwcode::toMain(a);
+                return "nw";
+            }
             offset = a;
             return nullptr;
         }

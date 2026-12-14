@@ -3,7 +3,8 @@
 // The DSi's NWRAM B and C: sixteen slots of 32 KB, set out once at boot and
 // never moved again (MBK registers):
 //
-//   B0 the DSP's code      B1-B7 the ARM9's (code, later)
+//   B0 the DSP's code      B1-B2 hot code (NwCode.hpp; B3-B4 if it grows)
+//                          B3-B7 spare
 //   C0 the DSP's data      C1-C3 the world's display list (WorldDraw)
 //                          C4-C6 a second list, if one is ever needed
 //                          C7    spare
@@ -42,6 +43,8 @@ namespace hlrt::nw
     /// a use of their own (out of the marker's check from then on):
     /// nullptr if not taken.
     std::uint32_t *useC(int first, int count);
+    /// ... and of B.
+    std::uint32_t *useB(int first, int count);
 
     /// For the DSP's loader: B0 and C0 to the ARM9 (where to write the
     /// program), or nullptr each if a loader lent them elsewhere.
@@ -51,8 +54,8 @@ namespace hlrt::nw
     bool dspSlotsToDsp();
 
     /// How many of the ARM9's slots that nothing uses still hold their
-    /// marker (-1: none taken; all fourteen unused at first, eleven once a
-    /// map's list has C1-C3). DSi mode only.
+    /// marker (-1: none taken; all fourteen unused at first, fewer as the
+    /// hot code and a map's list take theirs). DSi mode only.
     int intact();
 #else
     inline void setUp() {}

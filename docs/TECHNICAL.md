@@ -950,6 +950,21 @@ Milestone 11, "levels of detail".
   stack has the 10.9 KB under them. The guard's pattern is DTCM's first
   words, where the stack ends.
   Nothing takes from DTCM's heap: DTCM is the stack's.
+  On a DSi, 64 KB more of hot code runs from NWRAM, slots B1-B2, beside
+  ITCM. There a cache miss costs 37 cycles against main memory's 89
+  (tools/hwtest/nwcode). The build picks ARM functions from
+  `tools/nwcode.list` (ranked by misses a byte, like ITCM's), and
+  `tools/nwcode.py` links copies of them for B1 into `nwcode.bin`, with a
+  table of the calls to aim at them. At boot (source/platform/NwCode.cpp)
+  the copies go into NWRAM, those calls are aimed at them, and each moved
+  function's main copy starts with a jump to its NWRAM copy, for Thumb
+  callers, families and pointers. A function's address stays its main one,
+  so the crash screen and the sampler name NWRAM code by its main address.
+  The file is checked against the program and refused if it doesn't
+  match, and a DS, or a DSi whose loader lent NWRAM elsewhere, runs the
+  main copies. On the owner's DSi, in c1a0b standing still, the frame took
+  13.49 ms against 13.90 without it (-3%, a quarter fewer slow passes).
+  `HLDS_NWCODE_OFF=1` builds without it, for an A/B.
 - traceShot and pointContents are in ITCM (`HL_HOT`), chosen by the
   console's own sampler: from 3.3-4.1% of a DS's time at c1a3a to about 2%.
 - A trace no longer asks every brush of the map whether the move comes near
