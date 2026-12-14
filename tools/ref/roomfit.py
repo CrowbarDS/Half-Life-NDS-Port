@@ -4,11 +4,15 @@ game) or tools/ref/roomrender (the port's rooms, the same layout): one short
 sound played in room 0, 1, ... 28 and then 0 again, GAP seconds apart (or
 the rooms --rooms gives, as rooms.sh's ROOMS: the first is 0, the dry take).
 
-  roomfit.py <rooms.raw|.wav> <sound.wav> [--rate N] [--rooms "0 5 0"] [--out table.txt]
+  roomfit.py <rooms.raw|.wav> <sound.wav> [--rate N] [--at N] [--rooms "0 5 0"] [--out table.txt]
 
 A .raw is 16-bit stereo at --rate (or, if none is given, the rate that fits
-the sound best); a .wav says its own. For each room, against room 0's take
-(the dry sound):
+the sound best); a .wav says its own. Either is measured at the sound's own
+rate (--at another): an energy summed over a response's samples grows with
+the rate where the sound has nothing, so takes at different rates -- the
+game's 22050 Hz, the port's 47605 -- only compare at one (2026-12-14: the
+port's rooms seemed 2 dB quieter than the game's; at one rate, the same).
+For each room, against room 0's take (the dry sound):
 
 the room's impulse response (the take divided by the dry one) gives:
 
@@ -145,12 +149,14 @@ def main(argv):
         print(__doc__)
         return 2
     path, snd = argv[1], argv[2]
-    rate, outp = None, None
+    rate, outp, at = None, None, None
     rooms = list(range(29)) + [0]
     rest = argv[3:]
     while rest:
         if rest[0] == '--rate':
             rate, rest = int(rest[1]), rest[2:]
+        elif rest[0] == '--at':
+            at, rest = int(rest[1]), rest[2:]
         elif rest[0] == '--rooms':
             rooms, rest = [int(x) for x in rest[1].split()], rest[2:]
         elif rest[0] == '--out':
@@ -161,6 +167,11 @@ def main(argv):
     if rate is None and path.endswith('.raw'):
         rate = guess_rate(path, snd)
     rate, data = load(path, rate)
+    at = at or int(wavfile.read(snd)[0])
+    if at != rate:
+        g = np.gcd(int(at), int(rate))
+        data = signal.resample_poly(data, at // g, rate // g, axis=0)
+        rate = at
     tmpl = sound_at(snd, rate)
     # (Found on the right, which a room never makes late.)
     found = onsets(data[:, 1], tmpl, rate, 4.0)
@@ -174,8 +185,11 @@ def main(argv):
     span = int(np.min(np.diff(found)) * 0.95)
     segs = [data[o: o + span] for o in found]
     dry = segs[0]
+    # (By their spectra's size: a take moved to another rate lands a part of
+    # a sample from where the last did, which changes every sample.)
+    first, again = np.abs(np.fft.rfft(dry[:len(tmpl), 1])), np.abs(np.fft.rfft(segs[-1][:len(tmpl), 1]))
     lines.append('# room 0 again against room 0: %s' % (
-        'the same' if np.abs(segs[-1][:len(tmpl), 1] - dry[:len(tmpl), 1]).max() < 64 else 'NOT the same'))
+        'the same' if np.linalg.norm(again - first) < 0.02 * np.linalg.norm(first) else 'NOT the same'))
     lines.append('room   lag   gain sharp  wet dB   t99%  tail Hz wander  peaks (ms gain)')
     pre = int(0.01 * rate)
     base = None

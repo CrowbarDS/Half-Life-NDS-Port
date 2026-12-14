@@ -59,7 +59,8 @@ removed when the run is over.)
   wants; the script clicks that away.
 - **The rooms.** `rooms.sh [out.raw]` records one short sound in each of the
   game's 29 rooms (`ROOMS="0 5 0"` for some, `ROOMS_RESET=1` to go through
-  room 0 before each). `roomfit.py <rooms.raw> <sound.wav>` measures each:
+  room 0 before each). `roomfit.py <rooms.raw> <sound.wav>` measures each,
+  at the sound's own rate whatever the take's (energies only compare at one):
   the left side's lateness, how loud the sound itself is, the first returns,
   how long it rings and how dull. `roomrender.cpp` puts the same sound
   through the port's rooms (`shared/HlRoomDsp.hpp`) at the console's rates
