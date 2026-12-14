@@ -34,6 +34,7 @@
 #include "data/TextureCache.hpp"
 #include "data/TextureStream.hpp"
 #include "data/VramWriter.hpp"
+#include "platform/NwSlots.hpp"
 #include "platform/Rumble.hpp"
 #include "platform/Slot2.hpp"
 #include "game/Families.hpp"
@@ -2400,6 +2401,9 @@ int main(int argc, char *argv[])
     // whole (Guard.hpp). A photograph of it, and build/elf/<build>/, say
     // which line.
     hlrt::guard::install();
+    // (The DSi's NWRAM, set out once for the whole session: NwSlots.hpp.)
+    if (isDSiMode())
+        hlrt::nw::setUp();
     // (UiText.hpp: the thread its text may be asked for from.)
     hlrt::ui::textInit();
     // Out of memory where nothing could say so (a string, a list: what the

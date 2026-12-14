@@ -15,6 +15,7 @@
 #include "HlDspRoom.hpp"
 #include "audio/Arm7Audio.hpp"
 #include "platform/Deadline.hpp"
+#include "platform/NwSlots.hpp"
 
 extern "C"
 {
@@ -102,9 +103,46 @@ namespace hlrt
         return startDsi();
     }
 
+    // The program, into B0 and C0 alone (NwSlots.hpp): libnds's loader
+    // clears all sixteen slots and gives them to the DSP, and takes the
+    // ARM9's windows away after, which would leave none of NWRAM to the
+    // ARM9 -- and wipe what it keeps there each time the room effects are
+    // set on.
+    HL_TWL_CODE bool DspAudio::load()
+    {
+        const auto *header = reinterpret_cast<const tlf_header *>(hlDspProgram);
+        if (header->magic != TLF_MAGIC || header->version != 0)
+            return false;
+        dspPowerOff();
+        std::uint32_t *code, *data;
+        if (!nw::dspSlotsToArm9(code, data))
+            return false;
+        // (Cleared: the program's memory starts at nought -- its start-up
+        // clears nothing.)
+        std::memset(code, 0, NWRAM_BC_SLOT_SIZE);
+        std::memset(data, 0, NWRAM_BC_SLOT_SIZE);
+        for (int i = 0; i < header->num_sections; ++i)
+        {
+            const tlf_section_header &section = header->section[i];
+            const std::uint32_t at = DSP_MEM_ADDR_TO_CPU(section.address);
+            if (at + section.size > NWRAM_BC_SLOT_SIZE)
+                return false; // (more than the one slot each: not this program)
+            std::memcpy(reinterpret_cast<std::uint8_t *>(section.type == TLF_SEGMENT_CODE ? code : data) + at,
+                        hlDspProgram + section.data_offset, section.size);
+        }
+        // (All of it in the slots before they change hands.)
+        CP15_DrainWriteBuffer();
+        if (!nw::dspSlotsToDsp())
+            return false;
+        dspPowerOn();
+        dspSetCoreResetOff(0);
+        dspSetSemaphoreMask(0);
+        return true;
+    }
+
     HL_TWL_CODE bool DspAudio::startDsi()
     {
-        if (dspExecuteDefaultTLF(hlDspProgram) != DSP_EXEC_OK)
+        if (!load())
             return false;
         std::uint16_t answer = 0;
         if (!command(HL_DSP_CMD_PING, 0, 0, answer) || answer != HL_DSP_MAGIC ||

@@ -16,6 +16,7 @@
 #include "render/GpuStats.hpp"
 #include "audio/Arm7Audio.hpp"
 #include "audio/DspAudio.hpp"
+#include "platform/NwSlots.hpp"
 #include "audio/Sound.hpp"
 #include "render/BottomScreen.hpp"
 #include "render/EffectDraw.hpp"
@@ -175,10 +176,12 @@ namespace hlrt
             if (netGame.on())
                 netGame.status(line, sizeof(line));
             else if (sound.extended())
-                std::snprintf(line, sizeof(line), "dsp %lu in%5d a7 %lu%% %lu",
+                // (... and the NWRAM slots the ARM9 keeps that the DSP's
+                // starts have left alone: 14 is all, -1 none taken.)
+                std::snprintf(line, sizeof(line), "dsp %lu in%5d a7 %lu%% %lu nw%d",
                               static_cast<unsigned long>(dspAudio.dry()), dspAudio.heard(),
                               static_cast<unsigned long>(arm7Audio.loadPercent()),
-                              static_cast<unsigned long>(arm7Audio.late()));
+                              static_cast<unsigned long>(arm7Audio.late()), nw::intact());
             else
                 // (... and how many voices each layer has -- the player's,
                 // the world's, the voice, the loops, the menu -- and the
