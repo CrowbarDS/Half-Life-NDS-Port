@@ -645,8 +645,8 @@ namespace hlrt
 
     void Sound::sendMode()
     {
-        // (The DSP's rooms take what the pipeline sends them, at a quarter
-        // of 47605 Hz: the pipeline at that rate then.)
+        // (The DSP's rooms take what the pipeline sends them, at half of
+        // 47605 Hz: the pipeline at that rate then.)
         const std::uint8_t effects = extended_                         ? kAudioEffectsEnhanced
                                      : settings.roomEffects == kRoomOff ? kAudioEffectsOff
                                                                        : kAudioEffectsClassic;

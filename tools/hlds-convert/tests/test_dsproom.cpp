@@ -28,8 +28,10 @@ namespace
 {
     // The DSP's ticks a second: two for each of the speakers' samples
     // (hl_dsp_proto.h).
-    constexpr int kTickRate = 47605 * HL_DSP_TICKS / 4;
-    RoomDsp classic, arm7; // (not on the stack)
+    constexpr int kTickRate = 47605 * 2;
+    // Classic at the DSP's rate, and the ARM7's part (not on the stack).
+    RoomDspFine classic;
+    RoomDsp arm7;
 
     void dspRoom(int room)
     {
@@ -57,18 +59,22 @@ int main()
         {
             std::uint16_t b[HL_DSP_ROOM_WORDS];
             dspRoomBlock(room, b);
-            fits = fits && b[HL_DSP_ROOM_RVB_LEN1] <= HL_DSP_RVB_WORDS && b[HL_DSP_ROOM_RVB_LEN2] <= HL_DSP_RVB_WORDS &&
+            fits = fits && b[HL_DSP_ROOM_RVB_LEN1] <= HL_DSP_RVB1_WORDS && b[HL_DSP_ROOM_RVB_LEN2] <= HL_DSP_RVB2_WORDS &&
                    b[HL_DSP_ROOM_DLY_LEN] <= HL_DSP_DLY_WORDS && b[HL_DSP_ROOM_LEFT_LEN] < HL_DSP_LEFT_WORDS &&
-                   b[HL_DSP_ROOM_RVB_NEW] <= 256 && b[HL_DSP_ROOM_DLY_NEW] <= 256;
+                   b[HL_DSP_ROOM_RVB_NEW] <= 256 && b[HL_DSP_ROOM_DLY_LOW] <= 1;
+            // (Nor are any shorter than the game's: the lines hold the
+            // longest room.)
+            const RoomLines whole = roomLines(room, kDspRoomRate, 1 << 20, 1 << 20);
+            fits = fits && b[HL_DSP_ROOM_RVB_LEN1] == whole.rvbLen1 && b[HL_DSP_ROOM_DLY_LEN] == whole.dlyLen;
         }
         check(fits, "every room's numbers fit the DSP's lines");
     }
 
-    // The same reverb and echo as the ARM7's, to the bit: every room, a
-    // burst of noise as loud as it goes and then quiet, and on to the next
-    // room while it still rings.
+    // The same reverb and echo as the ARM7's would be at the DSP's rate, to
+    // the bit: every room, a burst of noise as loud as it goes and then
+    // quiet, and on to the next room while it still rings.
     {
-        classic.init(47605, 4);
+        classic.init(47605, 2);
         hlDspInit();
         long differ = 0, compared = 0;
         for (int room = 0; room <= kRoomCount; ++room)
@@ -76,7 +82,7 @@ int main()
             const int which = room % kRoomCount;
             classic.setRoom(which);
             dspRoom(which);
-            for (int n = 0; n < 11901; ++n)
+            for (int n = 0; n < kDspRoomRate; ++n)
             {
                 const std::int16_t m = n < 3000 ? noise(32767) : 0;
                 const int a = classic.lowSample(m), b = hlLowSample(m);
@@ -85,11 +91,12 @@ int main()
                     std::printf("test_dsproom: room %d sample %d: ARM7 %d, DSP %d\n", which, n, a, b);
             }
         }
-        check(differ == 0 && compared > 300000, "the DSP's reverb and echo are the ARM7's, to the bit");
+        check(differ == 0 && compared > 600000, "the DSP's reverb and echo are the ARM7's, to the bit");
     }
 
     // The ARM7's part with the lines left out, and the DSP's (a quarter of
-    // the speakers: four times as loud), are Classic's: the right side,
+    // the speakers: four times as loud), are Classic's at the DSP's rate
+    // (the ARM7's own lines at half the speakers'): the right side,
     // sample for sample, a room's change in the middle. (The send kept as
     // far behind as it is meant to be, which it then reads as it is.)
     {
@@ -104,8 +111,8 @@ int main()
         long differ = 0;
         for (int which : rooms)
         {
-            classic.init(47605, 4);
-            arm7.init(47605, 4);
+            classic.init(47605, 2);
+            arm7.init(47605, 2);
             arm7.setLines(false);
             hlDspInit();
             classic.setRoom(which);
@@ -124,11 +131,11 @@ int main()
                 const int n = arm7.process(&l[at], &r[at], &el[at], &er[at], 64, buffer);
                 sent.insert(sent.end(), buffer, buffer + n);
             }
-            // (Classic's first sample of the room comes when its fourth of
+            // (Classic's first sample of the room comes when its second of
             // the sound has. The DSP ticks twice for each of the speakers'
-            // samples, eight to a sample of the room: its odd ticks are
-            // Classic's quarters -- (2c + 2) eighths, c + 1 quarters -- tick
-            // 1 its sample 3; and the room changed before Classic's sample
+            // samples, four to a sample of the room: its odd ticks are
+            // Classic's halves -- (2c + 2) quarters, c + 1 halves -- tick 1
+            // its sample 1; and the room changed before Classic's sample
             // total / 2 is, for the DSP, before tick total.)
             const int ticks = (total - 8) * 2;
             for (int t = 0; t < ticks; ++t)
@@ -147,7 +154,7 @@ int main()
                 hlDspTick();
                 if ((t & 1) == 0)
                     continue;
-                const int i = (t - 1) / 2 + 3;
+                const int i = (t - 1) / 2 + 1;
                 const int sum = er[i] + hlOutR / 4;
                 if (sum != cr[i] && differ++ < 5)
                     std::printf("test_dsproom: room %d sample %d: Classic %d, ARM7 %d + DSP %d/4\n", which, i, cr[i],
@@ -208,11 +215,11 @@ int main()
             int most = 0, least = 1 << 20;
             for (int t = 0; t < kTickRate * 3; ++t)
             {
-                // (The ARM7 makes 16 low samples every 64 of the speakers'
+                // (The ARM7 makes 32 low samples every 64 of the speakers'
                 // samples, 128 ticks; the ARM9 passes on what there is every
                 // `period` ticks.)
                 if ((t & 127) == 127)
-                    produced += 16;
+                    produced += 32;
                 if (t % period == 0)
                 {
                     for (; delivered < produced; ++delivered)
@@ -232,7 +239,7 @@ int main()
             }
             // Behind the newest made by the lag, give or take a block of
             // the ARM7's and the slack of one sample.
-            const bool held = most <= HL_DSP_SEND_LAG + 2 && least >= HL_DSP_SEND_LAG - 16 - 2 && hlSlips == 0;
+            const bool held = most <= HL_DSP_SEND_LAG + 2 && least >= HL_DSP_SEND_LAG - 32 - 2 && hlSlips == 0;
             check(held, "fed in bursts, the send read as far behind as it should, and steadily");
             if (!held)
                 std::printf("test_dsproom: every %d: behind %d..%d, %u slips in the last second\n", period, least,

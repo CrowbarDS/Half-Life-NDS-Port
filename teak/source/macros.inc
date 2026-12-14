@@ -3,10 +3,10 @@
 // word.)
 
 // The words cleared at the start (data.s: from hlState to its end), and
-// those emptied with the lines (hlRvbAt1 to hlDlyLast).
-#define HL_STATE_WORDS (HL_DSP_OUT_WORDS + 5 + 6 + 6 + 2 * HL_DSP_ROOM_WORDS + 2 + 7 + 4)
-#define HL_LINE_STATE_WORDS 7
-#define HL_LINE_WORDS (2 * HL_DSP_RVB_WORDS + HL_DSP_DLY_WORDS + HL_DSP_LEFT_WORDS)
+// those emptied with the lines (hlRvbAt1 to hlDlyLast2).
+#define HL_STATE_WORDS (HL_DSP_OUT_WORDS + 5 + 6 + 6 + 2 * HL_DSP_ROOM_WORDS + 2 + 8 + 4)
+#define HL_LINE_STATE_WORDS 8
+#define HL_LINE_WORDS (HL_DSP_RVB1_WORDS + HL_DSP_RVB2_WORDS + HL_DSP_DLY_WORDS + HL_DSP_LEFT_WORDS)
 
 // `acc` over two to the `bits`, towards nothing (a negative number is
 // shifted as its size is: the speakers' port dies away to silence, not to

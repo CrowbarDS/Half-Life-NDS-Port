@@ -488,13 +488,16 @@ Milestone 11, "levels of detail".
   47.6 kHz (the ARM7's pipeline above). Room effects: enhanced gives the
   rooms' reverb and echo to the DSi's DSP: the same rooms, worked out the
   same way to the bit (`shared/dsp/hl_dsp.h` against
-  `RoomDsp::lowSample`), and the ARM7 keeps the rest (the water, the
+  `RoomDsp::lowSample`), at twice the ARM7's rate -- 23.8 kHz, near the
+  game's own 22 kHz, where the echo is dulled with the game's own three
+  taps and the rooms come nearer the game's in level, ring and brightness
+  (`tools/ref/roomfit.py`) -- and the ARM7 keeps the rest (the water, the
   sound itself made louder, the left side late). The ARM7 sends the mix as
-  it has it, in one channel at 11.9 kHz; every 4 ms a timer's interrupt on
+  it has it, in one channel at 23.8 kHz; every 4 ms a timer's interrupt on
   the ARM9 (timer 1, in ITCM) writes the new part of it straight into the
   DSP's memory through its port (never the DSP's own bus, which jams
   against the display lists' DMA: tools/hwtest/dsp_bus), then where it has
-  written to, with no command; and the DSP reads it 119 samples behind the
+  written to, with no command; and the DSP reads it 238 samples behind the
   newest it was given -- held there, from the most it finds behind over a
   sixth of a second -- so that what it adds leaves the speakers as late
   after the sound itself as the ARM7's own would (the sound is played 512
@@ -505,7 +508,7 @@ Milestone 11, "levels of detail".
   takes two pairs from the DSP for each of the speakers' samples (95,210 a
   second at 47.6 kHz: measured on a DSi, `perf.txt`'s "pairs a second";
   neither the emulators nor the library say so), so a sample of the room
-  is drawn across eight of the DSP's. The feed's period is
+  is drawn across four of the DSP's. The feed's period is
   a build's (`HLDS_DSP_FEED_US=1300` or `2600`). The music is the ARM7's
   either way.
   The DSP program is in
@@ -519,7 +522,9 @@ Milestone 11, "levels of detail".
   one with everything as loud as it goes, fed as the ARM9 feeds it -- and
   when a room's first return leaves the speakers' port against when it
   should (within 0.1 ms at each period). By the same tool the room costs
-  the DSP about 12% of its time.
+  the DSP about 16% of its time. Its lines fill its one slot of memory
+  but for the stack, and the send it is fed into is the bottom of the
+  stack's own room: the tool checks the stack never comes near it.
   The DSP is built not to make a noise when something goes wrong: its
   interrupt only hands finished samples to the speakers (the working out is
   in its main loop, and a port left short gets the last sample, fading); a

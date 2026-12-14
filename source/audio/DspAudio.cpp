@@ -111,12 +111,13 @@ namespace hlrt
             if (count == 0 || feed.stuck)
                 return;
             // (Fallen a long way behind -- the interrupt was held off: from
-            // near now; the DSP puts its lag right.)
-            if (count > 256)
+            // near now; the DSP puts its lag right. Half the DSP's ring at
+            // most, so that nothing it has yet to read is written over.)
+            if (count > HL_DSP_SEND_WORDS / 2)
             {
                 feed.caught = feed.caught + 1;
-                feed.passed = made - 64;
-                count = 64;
+                feed.passed = made - HL_DSP_SEND_WORDS / 8;
+                count = HL_DSP_SEND_WORDS / 8;
             }
             feed.words = feed.words + count;
             // Round the end of the ring, in two pieces if it must be.

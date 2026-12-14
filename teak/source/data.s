@@ -7,16 +7,19 @@
     .section .bss.hl_state, "aw", %nobits
     .align 2
 
-// What the ARM9 writes into: asked for by address (HL_DSP_CMD_INFO).
+// What the ARM9 writes into: asked for by address (HL_DSP_CMD_INFO). The
+// send is the bottom of the stack's room (words 0 to 0x4ff, the stack
+// growing down from the top), which leaves the stack 256 words: tools/dspsim
+// checks it never goes so deep.
     .global hlSendRing, hlRoomBlock
-hlSendRing:     .space HL_DSP_SEND_WORDS * 2
+    .set    hlSendRing, 0
 hlRoomBlock:    .space HL_DSP_ROOM_WORDS * 2
 
 // The room's lines, one after another: emptied when a room is taken
 // (reverb.s, hlApply).
     .global hlRvb1, hlRvb2, hlDly, hlLeft
-hlRvb1:         .space HL_DSP_RVB_WORDS * 2
-hlRvb2:         .space HL_DSP_RVB_WORDS * 2
+hlRvb1:         .space HL_DSP_RVB1_WORDS * 2
+hlRvb2:         .space HL_DSP_RVB2_WORDS * 2
 hlDly:          .space HL_DSP_DLY_WORDS * 2
 hlLeft:         .space HL_DSP_LEFT_WORDS * 2
 
@@ -61,7 +64,7 @@ hlWetGain:      .space 2
 
 // Where each line is and what its dulling holds: HL_LINE_STATE_WORDS words,
 // emptied with the lines.
-    .global hlRvbAt1, hlRvbAt2, hlDlyAt, hlLeftAt, hlRvbLast1, hlRvbLast2, hlDlyLast
+    .global hlRvbAt1, hlRvbAt2, hlDlyAt, hlLeftAt, hlRvbLast1, hlRvbLast2, hlDlyLast, hlDlyLast2
 hlRvbAt1:       .space 2
 hlRvbAt2:       .space 2
 hlDlyAt:        .space 2
@@ -69,6 +72,7 @@ hlLeftAt:       .space 2
 hlRvbLast1:     .space 2
 hlRvbLast2:     .space 2
 hlDlyLast:      .space 2
+hlDlyLast2:     .space 2
 
 // What it puts out, at the room's rate: the last and the new, each side.
     .global hlWetFrom, hlWetTo, hlLeftFrom, hlLeftTo

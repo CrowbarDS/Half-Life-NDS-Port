@@ -237,7 +237,7 @@ namespace
         double during = 0, after = 0, late = 0;
         // (The DSP's ticks: two for each of the speakers' samples,
         // hl_dsp_proto.h.)
-        const int second = 47605 * HL_DSP_TICKS / 4;
+        const int second = 47605 * 2;
         for (int tick = 0; tick < second * 6; ++tick)
         {
             // What is to echo arrives once a sample of the room, whether

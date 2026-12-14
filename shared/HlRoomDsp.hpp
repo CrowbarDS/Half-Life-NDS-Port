@@ -94,22 +94,34 @@ namespace hldata
         return out;
     }
 
-    /// The game's dulling at the reverb's rate (10909 or 11901 Hz): the
-    /// reverb's a one-pole, of what comes round (256ths) to the last; the
-    /// echo's two taps, of what comes round to the one before.
-    inline int roomReverbNewQ8(int low) { return low > 11400 ? 223 : 226; }
+    /// The game's dulling at the reverb's rate: the reverb's a one-pole, of
+    /// what comes round (256ths) to the last; the echo's two taps, of what
+    /// comes round to the one before (fitted to the game's at 22,050 Hz, at
+    /// 10909 or 11901 Hz) -- or, at the fine rate (23,802 Hz: the DSi's
+    /// DSP's), the game's own three: half of what comes round, a quarter of
+    /// each of the two before (within 1 dB of the game's; two taps can come
+    /// no nearer than 4.5).
+    inline constexpr int kRoomFineRate = 20000; ///< a reverb's rate above this is the fine one
+    inline int roomReverbNewQ8(int low) { return low > kRoomFineRate ? 189 : (low > 11400 ? 223 : 226); }
     inline int roomDelayNewQ8(int low) { return low > 11400 ? 179 : 189; }
+    inline bool roomDelayThreeTaps(int low) { return low > kRoomFineRate; }
+    /// How much what a room adds fades by each sample of it, on a room
+    /// changed (256ths): over 1.3 ms whatever the rate.
+    inline int roomFadeStepQ8(int low) { return low > kRoomFineRate ? 8 : 16; }
 
-    class RoomDsp
+    /// `ReverbMost`, `DelayMost`: the most the lines hold (100 ms and 400 ms
+    /// at the reverb's rate: RoomDsp's, at 11.9 kHz; RoomDspFine's at 23.8).
+    template <int ReverbMost, int DelayMost, bool Fine> class RoomDspT
     {
     public:
-        static constexpr int kReverbMost = 1200; ///< 100 ms at 11.9 kHz
-        static constexpr int kDelayMost = 4800;  ///< 400 ms
+        static constexpr int kReverbMost = ReverbMost;
+        static constexpr int kDelayMost = DelayMost;
         static constexpr int kLeftRing = 4096;   ///< more than 50 ms at 47.6 kHz (the most a room asks)
         static constexpr int kLowpassMost = 11;
 
         /// `rate`: the output rate (32728, 47605); `factor`: how many output
-        /// samples to one of the reverb's (3 or 4).
+        /// samples to one of the reverb's (3 or 4; 2 for the DSi's DSP's
+        /// rooms, which the ARM7 sends at that rate: Enhanced).
         void init(int rate, int factor)
         {
             std::memset(this, 0, sizeof(*this));
@@ -129,10 +141,12 @@ namespace hldata
             lpBoxQ8_ = high ? 31 : 46;
             lpTap_ = high ? 3 : 1;
             lpTapQ8_ = high ? 56 : 52;
-            // ... and its dulling, at the reverb's rate (10909 or 11901 Hz):
-            // the reverb's a one-pole, the echo's two taps.
+            // ... and its dulling, at the reverb's rate: the reverb's a
+            // one-pole, the echo's two taps (three at the fine rate).
             rvbNewQ8_ = roomReverbNewQ8(low_);
             dlyNewQ8_ = roomDelayNewQ8(low_);
+            dly3_ = roomDelayThreeTaps(low_);
+            fadeQ8_ = roomFadeStepQ8(low_);
             wetGain_ = 256;
             dryQ8_ = 256;
             lines_ = true;
@@ -164,7 +178,7 @@ namespace hldata
             // comes back.
             if (pending_ >= 0)
             {
-                wetGain_ -= 16;
+                wetGain_ -= fadeQ8_;
                 if (wetGain_ <= 0)
                 {
                     wetGain_ = 0;
@@ -174,7 +188,7 @@ namespace hldata
             }
             else if (wetGain_ < 256)
             {
-                wetGain_ += 16;
+                wetGain_ += fadeQ8_;
             }
             // (The sound itself, louder by what of the lines is the mix at
             // once: faded with the rest.)
@@ -207,9 +221,22 @@ namespace hldata
                 if (dlyLow_)
                 {
                     // (Dulled: mostly what comes round, some of the one
-                    // before.)
+                    // before -- or of the two before.)
+                    // (The three only where the lines may run at the fine
+                    // rate: not the ARM7's, which has no room for them.)
                     const int was = d;
-                    d = (dlyNewQ8_ * d + (256 - dlyNewQ8_) * dlyLast_) >> 8;
+                    if constexpr (Fine)
+                    {
+                        if (dly3_)
+                            d = (2 * d + dlyLast_ + dlyLast2_) >> 2;
+                        else
+                            d = (dlyNewQ8_ * d + (256 - dlyNewQ8_) * dlyLast_) >> 8;
+                        dlyLast2_ = dlyLast_;
+                    }
+                    else
+                    {
+                        d = (dlyNewQ8_ * d + (256 - dlyNewQ8_) * dlyLast_) >> 8;
+                    }
                     dlyLast_ = was;
                 }
                 const int in = clamp(m + added + ((d * dlyFb_) >> 8));
@@ -311,7 +338,7 @@ namespace hldata
             std::memset(rvb2_, 0, sizeof(rvb2_));
             std::memset(dly_, 0, sizeof(dly_));
             rvbAt1_ = rvbAt2_ = dlyAt_ = 0;
-            rvbLast1_ = rvbLast2_ = dlyLast_ = 0;
+            rvbLast1_ = rvbLast2_ = dlyLast_ = dlyLast2_ = 0;
             std::memset(histL_, 0, sizeof(histL_));
             std::memset(histR_, 0, sizeof(histR_));
             sumL_ = sumR_ = 0;
@@ -329,7 +356,7 @@ namespace hldata
         std::int16_t stepQ8_[4];
         int room_, pending_, wetGain_, zeroQ8_, dryQ8_;
         bool lines_;
-        int phase_, acc_, wetFrom_, wetTo_;
+        int phase_, acc_, wetFrom_, wetTo_, fadeQ8_;
         // 1.
         std::int16_t histL_[kLowpassMost], histR_[kLowpassMost];
         int sumL_, sumR_, lpAt_, taps_, lpBoxQ8_, lpTap_, lpTapQ8_;
@@ -339,10 +366,16 @@ namespace hldata
         bool rvbLow_;
         // 3.
         std::int16_t dly_[kDelayMost];
-        int dlyLen_, dlyAt_, dlyFb_, dlyLast_, dlyNewQ8_;
-        bool dlyLow_;
+        int dlyLen_, dlyAt_, dlyFb_, dlyLast_, dlyLast2_, dlyNewQ8_;
+        bool dlyLow_, dly3_;
         // 4.
         std::int16_t leftRing_[kLeftRing];
         int leftAt_, leftLen_, leftOld_, leftFade_;
     };
+
+    /// The ARM7's (its lines at 11.9 kHz at most: at the fine rate, in
+    /// Enhanced, it runs none); and, for the host, the same at the DSi's
+    /// DSP's fine rate, 23.8 kHz.
+    using RoomDsp = RoomDspT<1200, 4800, false>;
+    using RoomDspFine = RoomDspT<2400, 9600, true>;
 } // namespace hldata

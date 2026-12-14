@@ -104,12 +104,12 @@ BEGIN_ASM_FUNC hlApply
     mov     [hlRoom+HL_DSP_ROOM_RVB_LEN1], a0
     cmp     0x1, a0
     br      .Lap_norvb, lt
-    cmp     HL_DSP_RVB_WORDS, a0
+    cmp     HL_DSP_RVB1_WORDS, a0
     br      .Lap_norvb, gt
     mov     [hlRoom+HL_DSP_ROOM_RVB_LEN2], a0
     cmp     0x1, a0
     br      .Lap_norvb, lt
-    cmp     HL_DSP_RVB_WORDS, a0
+    cmp     HL_DSP_RVB2_WORDS, a0
     br      .Lap_rvbok, le
 .Lap_norvb:
     clr     a0, always
@@ -135,7 +135,7 @@ BEGIN_ASM_FUNC hlApply
     mov     a0l, [hlRoom+HL_DSP_ROOM_LEFT_LEN]
 .Lap_leftok:
     // The lines (hlRvb1 to hlLeft, one after another), then where each is
-    // and what its dulling holds (hlRvbAt1 to hlDlyLast).
+    // and what its dulling holds (hlRvbAt1 to hlDlyLast2).
     mov     hlRvb1, r0
     mov     HL_LINE_WORDS, a0
     clr     a1, always
@@ -166,7 +166,7 @@ BEGIN_ASM_FUNC hlLowSample
     cmp     0x0u8, a0
     br      .Llow_up, eq
     mov     [hlWetGain], a0
-    sub     0x10, a0
+    sub     HL_DSP_FADE_Q8, a0
     br      .Llow_down, gt
     clr     a0, always
     mov     a0l, [hlWetGain]
@@ -181,7 +181,7 @@ BEGIN_ASM_FUNC hlLowSample
     mov     [hlWetGain], a0
     cmp     0x100, a0
     br      .Llow_faded, ge
-    add     0x10, a0
+    add     HL_DSP_FADE_Q8, a0
     mov     a0l, [hlWetGain]
 .Llow_faded:
     clr     a0, always
@@ -208,34 +208,32 @@ BEGIN_ASM_FUNC hlLowSample
     SHIFTF  a1, 6
     mov     a1l, [rv_rvb]
 
-    // The echo: fed with the mix and the reverb, what comes back dulled --
-    // `new` 256ths of it, the rest of the one before -- and what it takes in
-    // at a quarter.
+    // The echo: fed with the mix and the reverb, what comes back dulled (if
+    // the room says) -- half of it, a quarter of each of the two before --
+    // and what it takes in at a quarter.
 .Llow_echo:
     mov     [hlRoom+HL_DSP_ROOM_DLY_LEN], a0
     cmp     0x0u8, a0
     br      .Llow_zero, eq
-    mov     0x100, a1
-    mov     [hlRoom+HL_DSP_ROOM_DLY_NEW], a0
-    sub     a0, a1
-    mov     a1l, [rv_old]
     mov     [hlDlyAt], a0
     add     hlDly, a0
     mov     a0l, r1
     mov     [r1], a0
     mov     a0l, [rv_was]
     mov     a0l, r3
-    mov     [hlRoom+HL_DSP_ROOM_DLY_NEW], a0
-    mov     a0l, y0
-    clr     a1, always
-    mpy     y0, r3, a1              // p = new * it
-    mov     [rv_old], a0
-    mov     a0l, y0
-    mov     [hlDlyLast], a0
-    mac     y0, a0l, a1             // a1 = p; p = (256 - new) * the one before
-    add     p*, a1
-    SHIFTF  a1, 8
+    mov     [hlRoom+HL_DSP_ROOM_DLY_LOW], a1
+    cmp     0x0u8, a1
+    br      .Llow_held, eq
+    mov     [hlDlyLast], a1
+    add     a0, a1
+    add     a0, a1
+    mov     [hlDlyLast2], a0
+    add     a0, a1
+    SHIFTF  a1, 2
     mov     a1l, r3
+.Llow_held:
+    mov     [hlDlyLast], a0
+    mov     a0l, [hlDlyLast2]
     mov     [rv_was], a0
     mov     a0l, [hlDlyLast]
     mov     [hlRoom+HL_DSP_ROOM_DLY_FB], a0
@@ -287,7 +285,7 @@ BEGIN_ASM_FUNC hlSendNext
     mov     [hlSendWrite], a0
     mov     [hlSendRead], a1
     sub     a1, a0
-    and     0x7ff, a0
+    and     HL_DSP_SEND_WORDS - 1, a0
     mov     a0l, [sn_behind]
     mov     [hlLagMost], a1
     sub     a0, a1
@@ -326,7 +324,7 @@ BEGIN_ASM_FUNC hlSendNext
     mov     a0l, [rv_m]
     mov     [hlSendRead], a0
     add     0x1, a0
-    and     0x7ff, a0
+    and     HL_DSP_SEND_WORDS - 1, a0
     mov     a0l, [hlSendRead]
     mov     [sn_behind], a0
     sub     0x1, a0
@@ -372,7 +370,7 @@ BEGIN_ASM_FUNC hlSendNext
     br      .Lsn_done, eq
     mov     [hlSendRead], a0
     add     0x1, a0
-    and     0x7ff, a0
+    and     HL_DSP_SEND_WORDS - 1, a0
     mov     a0l, [hlSendRead]
     br      .Lsn_done, always
     // Far: at once -- wait so many, or pass over so many (no more than
@@ -390,7 +388,7 @@ BEGIN_ASM_FUNC hlSendNext
 .Lsn_pass:
     mov     [hlSendRead], a1
     add     a0, a1
-    and     0x7ff, a1
+    and     HL_DSP_SEND_WORDS - 1, a1
     mov     a1l, [hlSendRead]
 
 .Lsn_done:

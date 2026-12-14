@@ -15,7 +15,7 @@
 tk_k:       .space 2
 tk_next:    .space 2
 
-// A straight line from `from` to `to`, (k + 1) eighths of the way, four
+// A straight line from `from` to `to`, (k + 1) quarters of the way, four
 // times as loud, held within sixteen bits (counted if it had to be): `out`.
 .macro LINE from, to, out
     mov     [tk_k], a0
@@ -84,14 +84,19 @@ BEGIN_ASM_FUNC hlDspTick
     mov     [hlLeftAt], a0
     mov     [hlRoom+HL_DSP_ROOM_LEFT_LEN], a1
     sub     a1, a0
-    and     HL_DSP_LEFT_WORDS - 1, a0
+    br      .Ltick_back, ge
+    add     HL_DSP_LEFT_WORDS, a0
+.Ltick_back:
     add     hlLeft, a0
     mov     a0l, r1
     mov     [r1], a0
     mov     a0l, [hlLeftTo]
     mov     [hlLeftAt], a0
     add     0x1, a0
-    and     HL_DSP_LEFT_WORDS - 1, a0
+    cmp     HL_DSP_LEFT_WORDS, a0
+    br      .Ltick_at, lt
+    clr     a0, always
+.Ltick_at:
     mov     a0l, [hlLeftAt]
 
 .Ltick_line:

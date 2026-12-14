@@ -107,15 +107,24 @@ int main(int argc, char **argv)
         const double v = src[i] + (src[i + 1] - src[i]) * (t - static_cast<double>(i));
         sound.push_back(static_cast<std::int16_t>(v * 0.5));
     }
-    static hldata::RoomDsp room;
-    room.init(rate, factor);
+    // (A factor of 2: the DSi's DSP's rooms, at 23.8 kHz -- the ARM7's part
+    // and the DSP's together, which are this.)
+    static hldata::RoomDsp coarse;
+    static hldata::RoomDspFine fine;
+    if (factor <= 2)
+        fine.init(rate, factor);
+    else
+        coarse.init(rate, factor);
     const int each = static_cast<int>(gap * rate);
     const int lead = rate / 50; // (the room is taken a few ms after it is asked for)
     std::vector<std::int16_t> out;
     std::vector<std::int16_t> inL(64), inR(64), outL(64), outR(64);
     for (int n = 0; n < 30; ++n)
     {
-        room.setRoom(n < 29 ? n : 0);
+        if (factor <= 2)
+            fine.setRoom(n < 29 ? n : 0);
+        else
+            coarse.setRoom(n < 29 ? n : 0);
         for (int at = 0; at < each; at += 64)
         {
             for (int i = 0; i < 64; ++i)
@@ -123,7 +132,10 @@ int main(int argc, char **argv)
                 const int k = at + i - lead;
                 inL[i] = inR[i] = k >= 0 && k < static_cast<int>(sound.size()) ? sound[k] : 0;
             }
-            room.process(inL.data(), inR.data(), outL.data(), outR.data(), 64);
+            if (factor <= 2)
+                fine.process(inL.data(), inR.data(), outL.data(), outR.data(), 64);
+            else
+                coarse.process(inL.data(), inR.data(), outL.data(), outR.data(), 64);
             for (int i = 0; i < 64; ++i)
             {
                 out.push_back(outL[i]);

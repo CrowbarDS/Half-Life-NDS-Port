@@ -56,6 +56,25 @@ namespace hlaudio
         std::uint8_t effects = kAudioEffectsClassic;
         std::uint8_t output = kAudioOutputSpeakers;
 
+        /// The room's own rate, in samples of the speakers' to one of it:
+        /// about 11 kHz on the ARM7's lines; with the DSi's DSP's (Enhanced,
+        /// always at 47605 Hz), half the speakers', 23802 Hz, near the
+        /// game's own.
+        int roomFactor(std::uint8_t with)
+        {
+            return with == kAudioEffectsEnhanced ? 2 : rate.factor;
+        }
+
+        /// The room started afresh for these effects, in the room `which`.
+        /// (Once, not where it is called: the ARM7's stack is what is left
+        /// of its memory.)
+        [[gnu::noinline]] void roomRestart(std::uint8_t with, int which)
+        {
+            room.init(rate.hz, roomFactor(with));
+            room.setLines(with != kAudioEffectsEnhanced);
+            room.setRoom(which);
+        }
+
         bool on = false;
         std::uint32_t block = 0; ///< blocks done since it was set going
         StereoMusic music;
@@ -86,9 +105,7 @@ namespace hlaudio
         {
             const int was = roomInit ? room.room() : 0;
             rate = want;
-            room.init(rate.hz, rate.factor);
-            room.setLines(effects != kAudioEffectsEnhanced);
-            room.setRoom(was);
+            roomRestart(effects, was);
             roomInit = true;
         }
         music.setOutRate(static_cast<std::uint32_t>(rate.hz));
@@ -169,7 +186,7 @@ namespace hlaudio
             const int from = static_cast<int>((block * kBlock) & (kRing - 1));
             // The room on what the console played... (With the DSi's DSP's
             // rooms, Enhanced, all of it but the reverb and the echo, and the
-            // mix at the reverb's rate -- a quarter of 47605 Hz: 11901 --
+            // mix at the reverb's rate -- half of 47605 Hz: 23802 --
             // sent on for the DSP to work those out: the speakers have this,
             // and the DSP's, mixed by the DSi.)
             if (effects != kAudioEffectsOff)
@@ -251,10 +268,7 @@ namespace hlaudio
         // DSP's: what it had, emptied.)
         if (newEffects != kAudioEffectsOff && newEffects != effects && roomInit)
         {
-            const int was = room.room();
-            room.init(rate.hz, rate.factor);
-            room.setLines(newEffects != kAudioEffectsEnhanced);
-            room.setRoom(was);
+            roomRestart(newEffects, room.room());
         }
         effects = newEffects;
         output = newOutput < 3 ? newOutput : kAudioOutputSpeakers;
@@ -264,11 +278,13 @@ namespace hlaudio
     {
         if (!roomInit)
         {
-            room.init(rate.hz, rate.factor);
-            room.setLines(effects != kAudioEffectsEnhanced);
+            roomRestart(effects, which);
             roomInit = true;
         }
-        room.setRoom(which);
+        else
+        {
+            room.setRoom(which);
+        }
     }
 
     void musicOpen(AudioLink &link, const AudioCommand &command)

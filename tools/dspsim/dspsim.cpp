@@ -144,6 +144,11 @@ int main(int argc, char **argv)
         return 2;
     }
     loadSymbols(argv[1]);
+    // The stack's room above the send (data.s): painted, to see how deep the
+    // stack ever goes.
+    constexpr uint16_t kStackLow = HL_DSP_SEND_WORDS, kStackTop = 0x500, kPaint = 0x5AA5;
+    for (uint16_t w = kStackLow; w < kStackTop; w++)
+        t.DataWrite(w, kPaint, true);
 
     uint64_t cycles = 0;
     bool dead = false;
@@ -203,7 +208,10 @@ int main(int argc, char **argv)
     const char *scene = std::getenv("DSPSIM_SCENE");
     const bool loudScene = scene != nullptr && std::string(scene) == "loud";
     const int period = std::getenv("DSPSIM_PERIOD") ? std::atoi(std::getenv("DSPSIM_PERIOD")) : 249;
-    const double tickRate = 47605.0 * HL_DSP_TICKS / 4;
+    // (Two ticks to each of the speakers' samples; the ARM7 makes a sample
+    // of the room every HL_DSP_TICKS, so many every 64 of the speakers'.)
+    const double tickRate = 47605.0 * 2;
+    constexpr size_t kMadePerBlock = 128 / HL_DSP_TICKS;
 
     // What the ARM9 did, to be done to the model at the same ticks: a room,
     // or samples written and the write place moved on.
@@ -286,7 +294,7 @@ int main(int argc, char **argv)
                 size_t at = now - startPair;
                 if (gapPairs != 0 && at >= gapFrom)
                     at = at < gapFrom + gapPairs ? gapFrom : at - gapPairs;
-                const size_t made = at / 128 * 16;
+                const size_t made = at / 128 * kMadePerBlock;
                 feed(made);
                 nextFeed = now + (size_t)period + (random() % 17) - 8;
             }
@@ -298,10 +306,10 @@ int main(int argc, char **argv)
     // or, loud, weirdo 3, a reverb going round all but whole; a quarter of a
     // second of noise, then quiet.
     // (Long enough that the send never runs dry while it plays.)
-    for (int i = 0; i < 9000; i++)
+    for (int i = 0; i < 18000; i++)
     {
         int16_t v = 0;
-        if (i < 2976)
+        if (i < 5952)
         {
             const uint32_t r = random();
             v = loudScene ? (int16_t)(r & 1 ? 32767 : -32768) : (int16_t)((int)(r & 0xFFFF) - 32768) / 2;
@@ -434,16 +442,17 @@ int main(int argc, char **argv)
         // (The send from here: what was made before is all passed on.)
         delivered = (uint32_t)send.size();
         send.clear();
-        const size_t madeFrom = (before - startPair) / 128 * 16;
+        const size_t madeFrom = (before - startPair) / 128 * kMadePerBlock;
         send.assign(madeFrom, 0);
         delivered = (uint32_t)madeFrom;
-        const size_t clickAt = madeFrom + 6000; // (half a second on)
+        const size_t clickAt = madeFrom + 12000; // (half a second on)
         send.resize(clickAt + 4000, 0);
         send[clickAt] = 20000;
         play((size_t)tickRate * 2);
-        const long clickTick = (long)startPair + HL_DSP_TICKS * (long)clickAt + 6;
+        // (Made when the last of its HL_DSP_TICKS / 2 samples of the sound is.)
+        const long clickTick = (long)startPair + HL_DSP_TICKS * (long)clickAt + HL_DSP_TICKS - 2;
         const long echo =
-            HL_DSP_TICKS * hldata::roomLines(2, hldata::kDspRoomRate, HL_DSP_RVB_WORDS, HL_DSP_DLY_WORDS).dlyLen;
+            HL_DSP_TICKS * hldata::roomLines(2, hldata::kDspRoomRate, HL_DSP_RVB1_WORDS, HL_DSP_DLY_WORDS).dlyLen;
         const long should = clickTick + 1024 + echo;
         const long first = firstSound(heard, (size_t)clickTick);
         const double ms = (first - should) * 1000.0 / tickRate;
@@ -479,7 +488,7 @@ int main(int argc, char **argv)
             const size_t now = heard.size() / 2;
             if (now >= nextFeed)
             {
-                feed((now - startPair) / 128 * 16);
+                feed((now - startPair) / 128 * kMadePerBlock);
                 nextFeed = now + (size_t)period;
             }
             run(1);
@@ -499,6 +508,25 @@ int main(int argc, char **argv)
         if (budget != nullptr && load > std::atof(budget))
         {
             std::printf("dspsim: FAIL: over the budget of %s%%\n", budget);
+            return 1;
+        }
+    }
+    // The stack never reached the send.
+    {
+        uint16_t deepest = kStackTop;
+        for (uint16_t w = kStackLow; w < kStackTop; w++)
+        {
+            if (t.DataRead(w, true) != kPaint)
+            {
+                deepest = w;
+                break;
+            }
+        }
+        std::printf("dspsim: the stack went %u words deep, of the %u above the send\n", kStackTop - deepest,
+                    kStackTop - kStackLow);
+        if (deepest < kStackLow + 64)
+        {
+            std::printf("dspsim: FAIL: the stack comes within 64 words of the send\n");
             return 1;
         }
     }
