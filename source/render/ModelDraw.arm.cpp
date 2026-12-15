@@ -691,10 +691,14 @@ namespace hlrt
                                     ? actorModel(actors, game.held)
                                     : nullptr;
         // (The player's say: with model detail high, a step of pressure is
-        // borne before any model is made coarser for it.)
+        // borne before any model is made coarser for it; full, none is --
+        // and none is made coarser for its distance either.)
+        const bool finest = settings.graphics.modelDetail == kDetailFull;
         const int weight = modelDetailWeight(settings.graphics.modelDetail);
-        const int pressure = settings.graphics.modelDetail == 2 ? (worldDraw.pressure() > 0 ? worldDraw.pressure() - 1 : 0)
-                                                                : worldDraw.pressure();
+        const int pressure = finest ? 0
+                             : settings.graphics.modelDetail == kDetailHigh
+                                 ? (worldDraw.pressure() > 0 ? worldDraw.pressure() - 1 : 0)
+                                 : worldDraw.pressure();
         DrawHeld inHand;
         if (held != nullptr)
         {
@@ -735,7 +739,7 @@ namespace hlrt
                 heldCoarse_ = false;
             heldPressed_ = heldPressed_ > 1000 ? 1000 : (heldPressed_ < -1000 ? -1000 : heldPressed_);
             // (The player favouring the weapon: at its finest always.)
-            inHand.want = settings.graphics.favour != kFavourWeapon && heldCoarse_ && levels > 1 &&
+            inHand.want = !finest && settings.graphics.favour != kFavourWeapon && heldCoarse_ && levels > 1 &&
                                   held->header->polygons > kWholeModel
                               ? 1
                               : 0;
@@ -754,7 +758,7 @@ namespace hlrt
             const ModelView &model = *actorModel(actors, actor);
             const int levels = model.levelCount() > kDrawLevels ? kDrawLevels : model.levelCount();
             int level = 0;
-            for (int l = levels - 1; l > 0; --l)
+            for (int l = finest ? 0 : levels - 1; l > 0; --l)
             {
                 if (model.header->levelError[l] * weight <= reach[n] * 3)
                 {
@@ -766,7 +770,8 @@ namespace hlrt
             // it until it is a tenth nearer than where it would take it up:
             // otherwise one standing at the line flickers between two.)
             const int last = lastLevel_[slotOf(seen[n])] - 1;
-            if (last > level && last < levels && model.header->levelError[last] * weight * 9 <= reach[n] * 3 * 10)
+            if (!finest && last > level && last < levels &&
+                model.header->levelError[last] * weight * 9 <= reach[n] * 3 * 10)
                 level = last;
             DrawCandidate &one = candidates[n];
             one.kind = seenClass[n];
@@ -855,15 +860,20 @@ namespace hlrt
         // (... and never into what the close zone needed last pass: the room
         // the eye is in is drawn before anyone is grown for. Short of it,
         // whoever is close goes a level coarser: HlDrawPlan's step 4.)
-        const int growMost = passPolygons * 9 / 10 - sharePolygons;
+        // (At their finest, as far as the close zone lets them: the world's
+        // far end gives way first. The world first, to nine tenths still --
+        // but only once all of them are as coarse as they go.)
+        const int growMost = finest ? passPolygons - sharePolygons : passPolygons * 9 / 10 - sharePolygons;
         const int growRoom = passPolygons - sharePolygons - worldDraw.nearNeed();
         const int growPolygons = growRoom < growMost ? growRoom : growMost;
-        const int growVertices = passVertices * 9 / 10 - shareVertices;
+        const int growVertices = (finest ? passVertices : passVertices * 9 / 10) - shareVertices;
+        const int mode = finest ? kPlanFinest
+                                : (settings.graphics.worldDetail == kDetailFull ? kPlanWorldFirst : kPlanUsual);
         const DrawPlan chosen = planModels(candidates, looked, limit, inHand, pressure, sharePolygons, shareVertices,
                                            kWholeModel, isDSiMode() ? kDrawMost : 12, growPolygons > 0 ? growPolygons : 0,
                                            growVertices > 0 ? growVertices : 0,
                                            isDSiMode() ? kPickupPolygonsDsi : kPickupPolygonsDs,
-                                           settings.graphics.favour);
+                                           settings.graphics.favour, mode);
         heldLevel_ = chosen.heldLevel;
         heldDrawn_ = held != nullptr;
         heldCounted_ = held != nullptr && heldLevel_ < kDrawLevels ? inHand.polygons[heldLevel_] : 0;

@@ -250,6 +250,14 @@ namespace hldata
     /// Close to the eye (DrawCandidate::close): within so many times a
     /// model's radius.
     inline constexpr int kDrawClose = 5;
+    /// How planModels weighs the models against the world (the player's
+    /// Model and World detail, HlFog.hpp): as it always was; the models at
+    /// their finest, growing into the world before any is made coarser
+    /// (Model detail full); or the world first, the models all made as
+    /// coarse as they go before they grow into it (World detail full).
+    inline constexpr int kPlanUsual = 0;
+    inline constexpr int kPlanFinest = 1;
+    inline constexpr int kPlanWorldFirst = 2;
 
     /// One actor in view. They are given in the order they would be drawn
     /// (drawBefore).
@@ -349,11 +357,16 @@ namespace hldata
     /// not at all. `favour` (kFavour*, HlFog.hpp) is the player's: as it
     /// always was; the weapon in hand coarser before anyone else, close or
     /// not; or the weapon in hand never made coarser for want of room.
+    /// `mode` (kPlan*): which of the models and the world gives way first.
     inline DrawPlan planModels(const DrawCandidate *all, int count, int limit, const DrawHeld &held, int pressure,
                                int sharePolygons, int shareVertices, int whole, int enemyMost = 12,
                                int growPolygons = kDrawGrowPolygons, int growVertices = kDrawGrowVertices,
-                               int pickupPolygons = 0, int favour = kFavourBalanced)
+                               int pickupPolygons = 0, int favour = kFavourBalanced, int mode = kPlanUsual)
     {
+        const bool finest = mode == kPlanFinest;
+        // (At their finest, nothing about the frame makes them coarser.)
+        if (finest)
+            pressure = 0;
         DrawPlan plan;
         if (count > kDrawMost * 2)
             count = kDrawMost * 2;
@@ -443,7 +456,7 @@ namespace hldata
             int level = one.want < one.levels ? one.want : one.levels - 1;
             // The game's own mesh is for whoever is nearest, in a frame
             // with room.
-            if (level == 0 && one.levels > 1 && one.polygons[0] > whole && (i != nearest || pressure > 0))
+            if (!finest && level == 0 && one.levels > 1 && one.polygons[0] > whole && (i != nearest || pressure > 0))
                 level = 1;
             // (Coarser again for each step of pressure -- not the nearest,
             // nor one close to the eye or talking. One of the people, though
@@ -475,11 +488,32 @@ namespace hldata
         };
         int capPolygons = sharePolygons, capVertices = shareVertices;
         auto over = [&]() { return sum(false, kDrawPerson) > capPolygons || sum(true, kDrawPerson) > capVertices; };
+        // (The growth out of the world's far end: once.)
+        bool tight = false; // nothing is left over for what matters less
+        bool grew = false;
+        auto grow = [&]()
+        {
+            if (grew || !over())
+                return;
+            grew = true;
+            const int needPolygons = sum(false, kDrawPerson) - capPolygons;
+            const int needVertices = sum(true, kDrawPerson) - capVertices;
+            const int morePolygons = needPolygons < 0 ? 0 : (needPolygons > growPolygons ? growPolygons : needPolygons);
+            const int moreVertices = needVertices < 0 ? 0 : (needVertices > growVertices ? growVertices : needVertices);
+            capPolygons += morePolygons;
+            capVertices += moreVertices;
+            plan.grown = morePolygons;
+            plan.strained = true;
+            tight = true;
+        };
+        if (finest)
+            grow();
         // 0. With one close to the eye, big in the picture, the weapon in
         //    hand gives way first: a coarser gun shows less than a coarser
         //    face, or a face not there at all. (The player favouring the
-        //    people: first whoever is close. The weapon: never.)
-        const bool heldGives = favour != kFavourWeapon;
+        //    people: first whoever is close. The weapon, or all at their
+        //    finest: never.)
+        const bool heldGives = favour != kFavourWeapon && !finest;
         bool closeOne = favour == kFavourNpcs;
         for (int i = 0; i < count; ++i)
             closeOne = closeOne || (plan.drawn[i] && all[i].close && all[i].kind <= kDrawPerson);
@@ -513,26 +547,34 @@ namespace hldata
             plan.strained = true;
         }
         // 2. The weapon in hand at its coarser level.
-        bool tight = false; // nothing is left over for what matters less
         while (heldGives && over() && held.active && plan.heldLevel + 1 < held.levels)
         {
             ++plan.heldLevel;
             plan.strained = true;
             tight = true;
         }
-        // 3. A little of the world's far end.
-        if (over())
+        // 3. A little of the world's far end. (At their finest, that before
+        // anything else; the world first, only once all are as coarse as
+        // they go -- rather than anyone left out.)
+        if (mode == kPlanWorldFirst)
         {
-            const int needPolygons = sum(false, kDrawPerson) - capPolygons;
-            const int needVertices = sum(true, kDrawPerson) - capVertices;
-            const int morePolygons = needPolygons < 0 ? 0 : (needPolygons > growPolygons ? growPolygons : needPolygons);
-            const int moreVertices = needVertices < 0 ? 0 : (needVertices > growVertices ? growVertices : needVertices);
-            capPolygons += morePolygons;
-            capVertices += moreVertices;
-            plan.grown = morePolygons;
-            plan.strained = true;
-            tight = true;
+            while (over())
+            {
+                int who = -1;
+                for (int i = 0; i < count; ++i)
+                {
+                    if (plan.drawn[i] && all[i].kind <= kDrawPerson && plan.level[i] + 1 < all[i].levels &&
+                        (who < 0 || all[i].far >= all[who].far))
+                        who = i;
+                }
+                if (who < 0)
+                    break;
+                ++plan.level[who];
+                plan.strained = true;
+            }
         }
+        if (!finest)
+            grow();
         // 4. And if that is still not enough (a dozen soldiers at once):
         //    the people, the farthest first; and only then -- the enemies
         //    alone being more than can be had -- the farthest enemy.

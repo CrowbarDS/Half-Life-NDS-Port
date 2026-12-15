@@ -1189,7 +1189,8 @@ namespace hlrt
         const TextRef kFogTypeName[hldata::kFogTypes] = {opt::Off, opt::FogWhenNeeded, opt::FogAlways};
         const TextRef kFogColourName[hldata::kFogColours] = {opt::FogBlack, opt::FogGrey, opt::FogBlue, opt::FogBrown,
                                                              opt::FogGreen};
-        const TextRef kDetailName[hldata::kDetailLevels] = {opt::DetailLow, opt::DetailNormal, opt::DetailHigh};
+        const TextRef kDetailName[hldata::kDetailLevels] = {opt::DetailLow, opt::DetailNormal, opt::DetailHigh,
+                                                            opt::DetailFull};
         const TextRef kFavourName[hldata::kFavourChoices] = {opt::FavourBalanced, opt::FavourPeople, opt::FavourWeapon};
         const TextRef kDebrisName[hldata::kDebrisChoices] = {opt::DebrisReduced, opt::DebrisHigh, opt::DebrisFull};
         const TextRef kDrawDistanceName[hldata::kDrawDistances] = {opt::DistanceFar, opt::DistanceMedium,

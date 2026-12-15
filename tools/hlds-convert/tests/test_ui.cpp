@@ -1723,7 +1723,7 @@ namespace
         data.graphics.fogStrength = 4;
         data.graphics.fogDistance = 9;
         data.graphics.fogColour = 3;
-        data.graphics.modelDetail = 2;
+        data.graphics.modelDetail = kDetailFull;
         data.graphics.worldDetail = 0;
         data.graphics.modelLimit = 10;
         data.graphics.drawDistance = 2;
@@ -1733,7 +1733,7 @@ namespace
         SettingsData back;
         check(readSettings(bytes.data(), bytes.size(), back) && back.graphics.fog == kFogAlways &&
                   back.graphics.fogStrength == 4 && back.graphics.fogDistance == 9 && back.graphics.fogColour == 3 &&
-                  back.graphics.modelDetail == 2 && back.graphics.worldDetail == 0 && back.graphics.modelLimit == 10 &&
+                  back.graphics.modelDetail == kDetailFull && back.graphics.worldDetail == 0 && back.graphics.modelLimit == 10 &&
                   back.graphics.drawDistance == 2 && back.graphics.favour == kFavourWeapon &&
                   back.graphics.debris == kDebrisFull,
               "every one of them is kept");
@@ -1838,7 +1838,7 @@ namespace
         bool never = true, sooner = true, gently = true;
         for (int p = 0; p <= kPressureMost; ++p)
         {
-            never = never && worldDetailRatio(2, p) == 0;
+            never = never && worldDetailRatio(2, p) == 0 && worldDetailRatio(kDetailFull, p) == 0;
             sooner = sooner && worldDetailRatio(0, p) != 0 &&
                      (worldDetailRatio(1, p) == 0 || worldDetailRatio(0, p) < worldDetailRatio(1, p));
             // (Each step leaves out a little more, never a jump: at most a

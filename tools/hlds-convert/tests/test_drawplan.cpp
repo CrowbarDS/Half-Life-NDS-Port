@@ -215,6 +215,68 @@ namespace
         }
     }
 
+    /// Model detail full: at their finest, the world's far end given up
+    /// before anyone is made coarser. World detail full: everyone as coarse
+    /// as they go before the world's far end is given up.
+    void testModes()
+    {
+        auto people = [](DrawCandidate *all, int n)
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                all[i] = model(kDrawPerson, 500, 3);
+                all[i].far = 800 + 200 * i;
+            }
+        };
+        {
+            DrawCandidate all[3];
+            people(all, 3);
+            const DrawPlan usual = planModels(all, 3, 8, DrawHeld(), 0, kShare, kShareVertices, kWhole, 12, 400, 1200);
+            const DrawPlan finest =
+                planModels(all, 3, 8, DrawHeld(), 0, kShare, kShareVertices, kWhole, 12, 400, 1200, 0, kFavourBalanced, kPlanFinest);
+            check(usual.grown == 0 && (usual.level[1] > 0 || usual.level[2] > 0),
+                  "three people over the share: as usual, the far ones coarser, nothing taken from the world");
+            check(finest.grown == 300 && finest.level[0] == 0 && finest.level[1] == 0 && finest.level[2] == 0,
+                  "... at their finest: all of them whole, the world's far end giving the 300");
+            const DrawPlan short_ =
+                planModels(all, 3, 8, DrawHeld(), 0, kShare, kShareVertices, kWhole, 12, 100, 300, 0, kFavourBalanced, kPlanFinest);
+            check(short_.grown == 100 && (short_.level[1] > 0 || short_.level[2] > 0) && short_.cut[kDrawPerson] == 0,
+                  "... with less to take: all of it taken, then the far ones coarser, nobody left out");
+        }
+        {
+            // The game's own mesh is for everyone at their finest, under
+            // pressure or not.
+            DrawCandidate all[2] = {model(kDrawPerson, 500, 3), model(kDrawPerson, 500, 3)};
+            all[0].far = 300;
+            all[1].far = 900;
+            const DrawPlan plan = planModels(all, 2, 8, DrawHeld(), 3, kShare, kShareVertices, kWhole, 12, 0, 0, 0,
+                                             kFavourBalanced, kPlanFinest);
+            check(plan.level[0] == 0 && plan.level[1] == 0, "at their finest, the far one too keeps the game's own mesh");
+            const DrawHeld held = weapon(700, 200);
+            DrawCandidate close[2] = {model(kDrawPerson, 500, 3), model(kDrawPerson, 500, 3)};
+            close[0].close = close[1].close = true;
+            const DrawPlan withGun = planModels(close, 2, 8, held, 0, 1400, 4000, kWhole, 12, 0, 0, 0, kFavourBalanced,
+                                                kPlanFinest);
+            check(withGun.heldLevel == 0, "... and the weapon in hand too");
+        }
+        {
+            DrawCandidate all[3];
+            people(all, 3);
+            const DrawPlan plan = planModels(all, 3, 8, DrawHeld(), 0, kShare, kShareVertices, kWhole, 12, 400, 1200, 0,
+                                             kFavourBalanced, kPlanWorldFirst);
+            check(plan.grown == 0 && plan.cut[kDrawPerson] == 0, "the world first: three people made coarser, the world kept");
+            DrawCandidate six[6];
+            people(six, 6);
+            const DrawPlan crowd = planModels(six, 6, 8, DrawHeld(), 0, kShare, kShareVertices, kWhole, 12, 400, 1200, 0,
+                                              kFavourBalanced, kPlanWorldFirst);
+            bool coarsest = true;
+            for (int i = 0; i < 6; ++i)
+                coarsest = coarsest && crowd.drawn[i] && crowd.level[i] == 2;
+            check(coarsest && crowd.grown == 6 * 222 - kShare,
+                  "... six, too many at their coarsest: all at it, and only then the world's far end gives what is short");
+        }
+    }
+
     /// Someone talking, though not close: the frame's pressure does not make
     /// them coarser, nor a lack of room past level 1 -- as if close.
     void testSpeaking()
@@ -819,6 +881,7 @@ int main()
     testWho();
     testClose();
     testSpeaking();
+    testModes();
     testHidden();
     testHiddenCache();
     testSteady();

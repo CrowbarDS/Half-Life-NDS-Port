@@ -23,7 +23,12 @@ namespace hldata
     inline constexpr std::uint8_t kFogAlways = 2;
     inline constexpr int kFogTypes = 3;
     inline constexpr int kFogColours = 5;
-    inline constexpr int kDetailLevels = 3; ///< low, normal, high
+    inline constexpr int kDetailLevels = 4; ///< low, normal, high, full
+    /// Full: model detail, every model at its finest wherever it is, the
+    /// world's far end giving way first; world detail, the world before
+    /// the models' growth into it (models win when both are full).
+    inline constexpr std::uint8_t kDetailHigh = 2;
+    inline constexpr std::uint8_t kDetailFull = 3;
     inline constexpr int kDrawDistances = 3; ///< far, medium, near
     inline constexpr int kGraphicsMost = 10; ///< a slider's top
     /// Who keeps their detail when the models have no room for all of it
@@ -51,7 +56,7 @@ namespace hldata
         std::uint8_t fogStrength = 7; ///< 0..10: how solid it is at its far end
         std::uint8_t fogDistance = 5; ///< 0..10: how far off (see fogAlwaysEnd, fogCutEnd)
         std::uint8_t fogColour = 0;   ///< into kFogColour
-        std::uint8_t modelDetail = 1; ///< 0 low, 1 normal, 2 high
+        std::uint8_t modelDetail = 1; ///< 0 low, 1 normal, 2 high, 3 full
         /// The same steps; high unless asked otherwise (a card's settings
         /// already written keep theirs).
         std::uint8_t worldDetail = 2;
@@ -193,7 +198,7 @@ namespace hldata
     /// for; low gives up detail at half the distance, high at twice.
     inline constexpr int modelDetailWeight(int setting)
     {
-        return setting == 0 ? 8 : (setting == 2 ? 32 : 16);
+        return setting == 0 ? 8 : (setting >= kDetailHigh ? 32 : 16);
     }
 
     /// Nothing nearer than this is left out for being small (units): a wall
@@ -222,11 +227,11 @@ namespace hldata
     /// World detail: under `pressure` (0..kPressureMost), something smaller
     /// than its distance over this is left out; 0: nothing is. Low leaves the
     /// smallest out even with no pressure; high never leaves anything out
-    /// (and the view is cut shorter instead).
+    /// (and the view is cut shorter instead); full, nor does it.
     inline constexpr int worldDetailRatio(int setting, int pressure)
     {
         constexpr int kRatio[kDetailLevels][kPressureMost + 1] = {
-            {64, 52, 44, 36, 28, 22, 16}, {0, 64, 52, 44, 36, 29, 22}, {0, 0, 0, 0, 0, 0, 0}};
+            {64, 52, 44, 36, 28, 22, 16}, {0, 64, 52, 44, 36, 29, 22}, {0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0}};
         return kRatio[setting < 0 || setting >= kDetailLevels ? 1 : setting]
                      [pressure < 0 ? 0 : (pressure > kPressureMost ? kPressureMost : pressure)];
     }

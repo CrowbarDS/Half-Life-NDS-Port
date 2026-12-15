@@ -1261,12 +1261,21 @@ Milestone 11, "levels of detail".
   - **Colour**: black, grey, blue, brown or green -- the empty distance
     behind everything takes the same colour, so a cut does not show as
     an edge.
-  - **Model detail** (low / normal / high): how far off people and
+  - **Model detail** (low / normal / high / full): how far off people and
     monsters step down to their coarser meshes -- half, as cooked for,
-    or twice the distance.
-  - **World detail**: how readily small far surfaces are left out when a
-    frame is heavy -- sooner, as before, or never (then the view is cut
-    shorter instead).
+    or twice the distance. *Full*: never; every model at its finest (the
+    game's own mesh too, not kept for the nearest), the frame's pressure
+    makes none coarser, the weapon in hand stays whole, and when the
+    models are over their share they take the world's far end first --
+    as far as the close zone lets them -- and go coarser only after that
+    (`kPlanFinest`).
+  - **World detail** (low / normal / high / full): how readily small far
+    surfaces are left out when a frame is heavy -- sooner, as before, or
+    never (then the view is cut shorter instead). *Full*: never, and the
+    world comes before the models' growth into it: people and enemies over
+    their share are all made as coarse as they go before they take any of
+    the world's far end, and are left out only after that
+    (`kPlanWorldFirst`). With both full, the models win.
   - **Models at once**: 4 to 12, or what the machine is good for (8 on a
     DS, 12 on a DSi).
     Who those are is decided by what they are before how near they are
