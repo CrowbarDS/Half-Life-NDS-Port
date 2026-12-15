@@ -607,7 +607,14 @@ Milestone 11, "levels of detail".
   that goes through its outline but between the boxes still counts, as a
   hit to the body.
 - The bullsquid is as wide as the game has it: the converter cooks the
-  world's third clip hull, and it walks only where that has room.
+  world's third clip hull, and it walks only where that has room. So do
+  the other large walkers (alien grunt, controller, gargantua, big momma,
+  voltigore). Each steps as a person's box does, then asks that hull for
+  room where it lands. On a slope the large box rests higher than the
+  person's box, its edge further up the slope, so room there is also that
+  box let down from a stair above (`largeNoRoom`). A point just over the
+  person's feet is inside a ramp, and every ramp stopped them: c2a1's
+  gargantua stood halfway up its corridor, short of its trap (issue #21).
 - A monster the map marks as a prisoner goes for nobody (what is glimpsed
   during the cascade), and a map's "kill" of a name takes people and
   monsters away as well as brushes.

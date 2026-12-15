@@ -343,6 +343,78 @@ namespace
         check(least == 100, "... and does not crush the player in it");
         check(onTable > 0 && at[2] < 40, "... who goes down with it onto the table, and on to the floor");
     }
+    /// Power Up's gargantua (issue #21): let out of its gate, it chases the
+    /// player up its corridor -- which climbs from 0 to 32 between y 900 and
+    /// 1025 -- along the hall and down the ramp into the room where
+    /// electro_hurt kills it. A large walker moved as the person's box, its
+    /// own box asked for room just over that box's feet, was refused on any
+    /// slope: it stood halfway up the corridor's rise for good, where the
+    /// game's comes up it (tools/ref/diag/garg_c2a1.txt). Put at one end of
+    /// each slope with the player in view at the other, it gets there.
+    void testGargUpTheRise(const char *dir)
+    {
+        struct Case
+        {
+            const char *what;
+            int from[2], yaw, player[2];
+            int reach; ///< y it gets past (from below or above), or x it gets west of
+            bool alongY, upward;
+        };
+        // (The player out of reach of its flames at the end: it stops to
+        // burn them from about 300 away.)
+        static const Case kCases[] = {
+            {"up the corridor's rise", {0, 850}, 16384, {0, 1700}, 1100, true, true},
+            {"down the corridor's rise", {0, 1300}, 49152, {0, 900}, 1000, true, false},
+            {"down the hall's ramp", {-200, 2128}, 32768, {-1100, 2128}, -600, false, false},
+        };
+        for (const Case &k : kCases)
+        {
+            const std::unique_ptr<Game> game = load(dir, "c2a1");
+            check(game != nullptr, "c2a1 cooks");
+            if (game == nullptr)
+                return;
+            Game &g = *game;
+            int garg = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+                if (g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Gargantua))
+                    garg = i;
+            check(garg >= 0, "c2a1 has its gargantua");
+            if (garg < 0)
+                return;
+            auto floor = [&](int x, int y, fx *at)
+            {
+                const fx from[3] = {fxFromInt(x), fxFromInt(y), fxFromInt(200)};
+                const fx down[3] = {from[0], from[1], fxFromInt(-200)};
+                const Trace t = traceAll(g.move, false, from, down);
+                for (int i = 0; i < 3; ++i)
+                    at[i] = t.endPos[i];
+            };
+            ActorState &me = g.actors.states[garg];
+            floor(k.from[0], k.from[1], me.pos);
+            me.pos[2] -= kStandingFeet;
+            me.yaw = static_cast<std::uint16_t>(k.yaw);
+            fx spot[3];
+            floor(k.player[0], k.player[1], spot);
+            const fx goal = fxFromInt(k.reach);
+            bool there = false;
+            int ms = 0;
+            for (; ms < 30000 && !there; ms += 33)
+            {
+                g.frame();
+                for (int i = 0; i < 3; ++i)
+                {
+                    g.player.origin[i] = spot[i];
+                    g.player.velocity[i] = 0;
+                }
+                g.player.health = 100;
+                const fx at = k.alongY ? me.pos[1] : me.pos[0];
+                there = (k.upward ? at > goal : at < goal);
+            }
+            std::printf("test_powerup: c2a1's gargantua %s: %s, at %d %d %d after %d ms\n", k.what,
+                        there ? "gets there" : "STUCK", fxToInt(me.pos[0]), fxToInt(me.pos[1]), fxToInt(me.pos[2]), ms);
+            check(there, (std::string("c2a1's gargantua goes ") + k.what + " after the player").c_str());
+        }
+    }
 } // namespace
 
 int main()
@@ -356,6 +428,7 @@ int main()
     testGate(dir);
     testPipe(dir);
     testLiftGrunts(dir);
+    testGargUpTheRise(dir);
     if (g_failures == 0)
         std::printf("test_powerup: ok\n");
     return g_failures == 0 ? 0 : 1;

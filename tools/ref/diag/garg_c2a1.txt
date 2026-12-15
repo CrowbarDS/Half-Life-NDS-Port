@@ -1,0 +1,9 @@
+# Power Up's gargantua up its corridor's rise (issue #21): c2a1's corridor
+# from the gargantua's gate north climbs from 0 to 32 between y 900 and
+# 1025. A gargantua at its foot, the player standing at the top of it, in
+# view: in the game it comes up the rise after the player.
+# map c2a1
+# start 0 1300 68 270
+# keep func_.*|info_node.*
+# add {"classname" "monster_gargantua" "origin" "0 850 4" "angle" "90" "spawnflags" "4"}
+1800 0 0 270 0    # thirty seconds, standing

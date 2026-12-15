@@ -612,6 +612,29 @@ namespace hldata
             }
             return true;
         }
+
+        /// Whether a large walker's own box (the world's large hull) has
+        /// room at feet `at`: let down from a stair over them onto what is
+        /// under, it starts in the open.
+        inline bool largeLetDown(const MoveWorld &world, const fx *at)
+        {
+            const fx top[3] = {at[0], at[1], at[2] + kStepSize + fxFromInt(32)};
+            const fx bottom[3] = {at[0], at[1], at[2] - kStepSize + fxFromInt(32)};
+            return !traceHull(world.large, top, bottom).startSolid;
+        }
+        /// walkStep's large walker, a point just over its feet at `landed`
+        /// in something (a slope, mostly): no room for its box there, where
+        /// it has room at `feet` (by that point, or its box let down). If it
+        /// has none where it is, it may move: out of it. (Thumb, out of the
+        /// ITCM: seldom asked.)
+        [[gnu::noinline]] HL_COLD bool largeNoRoom(const MoveWorld &world, const fx *landed, const fx *feet)
+        {
+            if (largeLetDown(world, landed))
+                return false;
+            const fx here[3] = {feet[0], feet[1], feet[2] + fxFromInt(33)};
+            return hullPointContents(world.large, world.large.root, here) != kContentsSolid ||
+                   largeLetDown(world, feet);
+        }
     } // namespace detail
 
     /// ActorState::goalNode while the goal is a corner round what was in the
@@ -755,11 +778,16 @@ namespace hldata
         if (hull == kWalkLarge && world.large.nodes != nullptr)
         {
             // Room for its width there? (If it has none where it is, it is
-            // let move all the same: out of it.)
-            const fx there[3] = {drop.endPos[0], drop.endPos[1], drop.endPos[2] - lift + fxFromInt(33)};
-            const fx here[3] = {feet[0], feet[1], feet[2] + fxFromInt(33)};
+            // let move all the same: out of it.) Its own box, 64 across,
+            // rests higher on a slope than the person's box it walked with:
+            // its edge is further up the slope. A point just over the
+            // person's feet is in the slope then, and the walk up or down
+            // any ramp was refused (issue #21: c2a1's gargantua). So, as
+            // the game moves its box, room is also its box let down onto
+            // the place (largeNoRoom).
+            const fx there[3] = {landed[0], landed[1], landed[2] + fxFromInt(33)};
             if (hullPointContents(world.large, world.large.root, there) == kContentsSolid &&
-                hullPointContents(world.large, world.large.root, here) != kContentsSolid)
+                detail::largeNoRoom(world, landed, feet))
                 return false;
         }
         feet[0] = landed[0];
