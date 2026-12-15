@@ -134,7 +134,7 @@ namespace hlrt::DebugLog::Perf
         WhoWrote whoWrote[kWhoWrote];
         // The lamp's counts since the last line (noteLamp): summed and most,
         // and in how many passes; the divides it made.
-        constexpr int kLampCounts = 12;
+        constexpr int kLampCounts = 16;
         std::uint32_t lampSum[kLampCounts], lampMost[kLampCounts], lampPasses = 0;
         // The sampler: a task of libnds's system counter (timer 2 runs its
         // tasks, for the timed waits as well; 0 and 1 are the clock above),
@@ -645,7 +645,8 @@ namespace hlrt::DebugLog::Perf
                 static const char *const kLampNames[kLampCounts] = {"polygons", "vertices", "surfaces",
                                                                     "triangles", "pieces", "divides", "reused",
                                                                     "flip-edge-on", "flip-near", "flip-room",
-                                                                    "flip-other", "step-changed"};
+                                                                    "flip-other", "step-changed", "out-polygons",
+                                                                    "out-vertices", "out-frame", "halved"};
                 std::fprintf(log, "lamp: %lu passes", static_cast<unsigned long>(lampPasses));
                 // (A pass's mean and most; the flips, rare, in all and most.)
                 constexpr int kFlipsFrom = 7;
@@ -778,7 +779,9 @@ namespace hlrt::DebugLog::Perf
             static_cast<std::uint32_t>(counts.pieces), counts.divides, static_cast<std::uint32_t>(counts.reused),
             static_cast<std::uint32_t>(counts.flipEdgeOn), static_cast<std::uint32_t>(counts.flipNear),
             static_cast<std::uint32_t>(counts.flipRoom), static_cast<std::uint32_t>(counts.flipOther),
-            static_cast<std::uint32_t>(counts.stepChanged)};
+            static_cast<std::uint32_t>(counts.stepChanged), static_cast<std::uint32_t>(counts.outPolygons),
+            static_cast<std::uint32_t>(counts.outVertices), static_cast<std::uint32_t>(counts.outFrame),
+            static_cast<std::uint32_t>(counts.halved)};
         for (int i = 0; i < kLampCounts; ++i)
         {
             lampSum[i] += values[i];

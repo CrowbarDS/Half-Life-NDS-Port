@@ -980,6 +980,9 @@ namespace hlrt
             /// What the last replay refused had (all or nothing).
             int refusedPolygons = 0, refusedVertices = 0;
 #endif
+#ifdef HLDS_PROFILE
+            int outBy = 0; ///< what ran out: 1 the light's polygons, 2 its vertices, 3 the frame's
+#endif
 
             /// A surface the light was not on the pass before: it must leave
             /// some of the light's room (kFresh*), which one already lit may
@@ -993,6 +996,9 @@ namespace hlrt
                 if (polygons + p > most - spare || vertices + v > mostVertices - spareVertices ||
                     self->stats_.polygons + p > self->polygonBudget() || self->stats_.vertices + v > self->vertexBudget())
                 {
+#ifdef HLDS_PROFILE
+                    outBy = polygons + p > most - spare ? 1 : vertices + v > mostVertices - spareVertices ? 2 : 3;
+#endif
                     return false;
                 }
                 polygons += p;
@@ -1552,6 +1558,11 @@ namespace hlrt
         counts.polygons = sender.polygons;
         counts.vertices = sender.vertices;
         counts.divides = DebugLog::Perf::dividesSoFar() - dividesBefore;
+#ifdef HLDS_PROFILE
+        if (!room)
+            ++(sender.outBy == 1 ? counts.outPolygons : sender.outBy == 2 ? counts.outVertices : counts.outFrame);
+        counts.halved = modelDraw.strained() ? 1 : 0;
+#endif
 #ifdef HLDS_LAMPCHECK_ON
         if (check_ < 0)
 #endif

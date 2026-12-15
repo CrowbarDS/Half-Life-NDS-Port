@@ -87,6 +87,10 @@ namespace hlrt::DebugLog
             /// another reason (facing away, the light off its plane).
             int flipEdgeOn = 0, flipNear = 0, flipRoom = 0, flipOther = 0;
             int stepChanged = 0; ///< 1: the grid's step is not the pass before's (the light still)
+            /// 1 if the pass ran out of room, by which: the light's own
+            /// polygons or vertices, or the frame's; 1 if the light's
+            /// polygons were halved for the models (modelDraw.strained).
+            int outPolygons = 0, outVertices = 0, outFrame = 0, halved = 0;
         };
         void noteLamp(const LampCounts &counts);
         /// The hardware divides and roots so far (source/HwMath.s's count):
@@ -233,6 +237,7 @@ namespace hlrt::DebugLog
             std::uint32_t divides = 0;
             int reused = 0;
             int flipEdgeOn = 0, flipNear = 0, flipRoom = 0, flipOther = 0, stepChanged = 0;
+            int outPolygons = 0, outVertices = 0, outFrame = 0, halved = 0;
         };
         inline void noteLamp(const LampCounts &) {}
         inline std::uint32_t dividesSoFar() { return 0; }
