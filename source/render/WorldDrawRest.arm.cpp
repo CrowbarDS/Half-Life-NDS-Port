@@ -927,9 +927,10 @@ namespace hlrt
         const LevelView &view = level.view;
         // The game ADDS its lamp's light to a wall's light (R_AddDynamicLights):
         // here the lit part of each wall in the light is drawn again, in its
-        // own texture, on the game's grid -- its light map's, every 16 texels
-        // (32 on a DS) -- each point of it as bright as the game makes it
-        // there (shared/HlLampGrid.hpp). Solid, by the ordinary depth test,
+        // own texture, on a grid of its plane -- every 16 units (32 on a
+        // DS), the same lines for every surface on it, so that two side by
+        // side meet with no gap -- each point of it as bright as the game
+        // makes it there (shared/HlLampGrid.hpp). Solid, by the ordinary depth test,
         // pulled toward the eye by a pixel's depth (lampPull, by the
         // projection: projectionPull): its wall is under it whichever the
         // hardware draws first, and nothing that stands in front of the wall
@@ -1156,6 +1157,7 @@ namespace hlrt
             const TextureRef &ref = view.textures[surface.texture];
             const LampGridTexture texture{ref.width, ref.height, ref.sourceWidth, ref.sourceHeight};
             const LampLight light{{at[0], at[1], at[2]}, strength};
+            const LampPlane lampPlane{{plane.normal[0], plane.normal[1], plane.normal[2]}, plane.dist};
             LampGridCounts made;
             ++counts.surfaces;
             projectionPull(lampcheck::pull(lampPull(cosine)));
@@ -1191,7 +1193,7 @@ namespace hlrt
                     sender.spilt = false;
                 }
 #endif
-                room = lampGrid.build(stream, streamWords, normal, light, texture, step, sender, &made);
+                room = lampGrid.build(stream, streamWords, normal, lampPlane, light, texture, step, sender, &made);
 #ifndef HLDS_CHILD
             }
             if (keeping)

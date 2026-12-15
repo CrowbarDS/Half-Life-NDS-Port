@@ -1,34 +1,43 @@
 #pragma once
 
-// The lamp's light on a wall, built as the game builds it: on the grid its
-// light map is kept on -- a point every 16 texels of the wall's texture, in
-// line with the texture's own axes (R_AddDynamicLights' luxels) -- with the
-// game's light worked out at each point of it, and the hardware running one
-// point's colour into the next across each square of the grid, as the game's
-// light map is smoothed between its points. (Every 32 texels on a DS: four
-// times fewer squares.)
+// The lamp's light on a wall, as the game adds it to the wall's light map
+// (R_AddDynamicLights): the wall drawn again where the light reaches it, on a
+// grid of points, with the game's light worked out at each and the hardware
+// running one point's colour into the next across each square, as the game's
+// light map is smoothed between its points.
+//
+// The grid is the PLANE's, not the texture's: its lines run along the two
+// world axes nearest the plane (the third dropped), every 16 units (32 on a
+// DS; HlYield.hpp may make them coarser), from the world's origin. Every
+// surface on one plane has the same lines, so where two of them meet -- two
+// textures, two faces of a floor, a brush laid in a wall -- both put the same
+// points on the side between them, and nothing shows there. (On the
+// texture's own grid, two neighbours whose textures lie differently put
+// their points apart, and the hardware leaves a pixel's gap at each.)
 //
 // The game's light at a point: (rad - dist) * strength, rad = 80 - how far
 // the light is off the plane, dist = max(sd, td) + min(sd, td) / 2 -- sd and
 // td how far the point is from where the light falls, along the texture's two
-// axes, in its texels. It is ADDED to the wall's own light before that is
-// made into what is seen (HlLampPatch.hpp: lampLift).
+// axes, in its texels (as the game had it). So the light keeps the game's
+// shape on each surface; two textures side by side may be lit unlike each
+// other along the side between them, as in the game. It is ADDED to the
+// wall's own light before that is made into what is seen (HlLampPatch.hpp:
+// lampLift).
 //
-// Why a grid and not a shape round where the light falls: the grid's lines
-// are the same lines whichever face of the wall they cross -- they are the
-// texture's -- so where two faces meet, both have the same points on their
-// edge, and nothing shows between them. A square of the grid wholly on one
-// of the surface's polygons goes as a square (a row of them as one strip);
-// one a polygon's edge crosses is cut to it, the cut points worked out from
-// the edge alone, so that the polygon on the other side makes the same ones.
+// A square of the grid wholly on one of the surface's polygons goes as a
+// square (a row of them as one strip); one a polygon's side crosses is cut to
+// it. Each point is worked out once, the same whichever polygon or surface
+// asks: a corner of the grid from the plane itself, a side's crossing of a
+// grid line from the side's two ends taken in one order. (The converter
+// welds its meshes, nearly all: a corner of the surface's own in the middle
+// of a piece's side -- one on a grid line, where a whole square would pass
+// it by -- is put in that side too.)
 //
-// The texture's coordinates as the level has them (its GxStream: sixteenths
-// of a texel of the texture as cooked, s low and t high): the game's texels
-// are worked out from those by the cooked and the game's sizes. A group of
-// faces that spans more than the hardware's coordinates hold is moved face by
-// face by whole repeats of the texture (the converter's MeshOptimize): each
-// polygon is brought back to the first one's, and its own put back as it is
-// sent.
+// Texture coordinates come from the surface's own: a map from the plane's
+// two axes to them, fitted to its widest polygon. A group of faces that spans
+// more than the hardware's coordinates hold is moved face by face by whole
+// repeats of the texture (the converter's MeshOptimize): each polygon is
+// brought back to the map's, and its own put back as it is sent.
 //
 // std-only and inline: the host tests run it (test_ui).
 
@@ -190,6 +199,15 @@ namespace hldata
         int lit = 0;      ///< ... the light reached
         int cells = 0;    ///< whole squares sent (in strips)
         int pieces = 0;   ///< squares cut to a polygon
+        int clamped = 0;  ///< axes along which the light reached farther than the grid holds (cut there)
+    };
+
+    /// The plane a surface lies on, as the level has it (either way round):
+    /// its normal, Q30, and its distance from the origin, Q12.
+    struct LampPlane
+    {
+        std::int32_t normal[3];
+        fx dist;
     };
 
     /// The light on one surface at a time. Its working room is its own (a
@@ -206,27 +224,27 @@ namespace hldata
     class LampGrid
     {
     public:
-        static constexpr int kLines = 13; ///< grid lines along each axis, at most
-        static constexpr int kCorners = 32; ///< corners on grid lines kept, at most
-        static constexpr int kCrossings = 192; ///< sides' crossings of grid lines kept, at most
+        static constexpr int kLines = 13;     ///< grid lines along each axis, at most
+        /// A polygon's sides' crossings of grid lines, at most: each side's
+        /// of each line once.
+        static constexpr int kCrossings = 4 * 2 * kLines;
+        static constexpr int kCorners = 32; ///< the surface's corners on grid lines kept, at most
 
         /// The light on the surface whose stream is `words` (`count` words),
-        /// facing `normal` (Q12 unit, toward the eye), its texture `texture`,
-        /// the grid `step` texels (16, 32 or 64: HlYield.hpp). Returns false if `out` ran out
-        /// of room (what was made is made).
+        /// facing `normal` (Q12 unit, toward the eye), on `plane`, its
+        /// texture `texture`, the grid `step` units (16, 32 or 64:
+        /// HlYield.hpp). Returns false if `out` ran out of room (what was
+        /// made is made).
         template <class Out>
-        bool build(const std::uint32_t *words, int count, const fx *normal, const LampLight &light,
-                   const LampGridTexture &texture, int step, Out &out, LampGridCounts *counts = nullptr)
+        bool build(const std::uint32_t *words, int count, const fx *normal, const LampPlane &plane,
+                   const LampLight &light, const LampGridTexture &texture, int step, Out &out,
+                   LampGridCounts *counts = nullptr)
         {
             LampGridCounts mine;
             LampGridCounts &c = counts != nullptr ? *counts : mine;
-            if (!begin(words, count, normal, light, texture, step))
+            if (!begin(words, count, normal, plane, light, texture, step, c))
                 return true;
-            // Pass 1: the corners that lie on grid lines (a square's side
-            // they lie on gets them too: no edge of one with the middle of
-            // another's on it).
             gatherCorners(words, count);
-            // Pass 2: each polygon the light reaches.
             LampPolygonReader reader(words, count);
             LampGridCorner poly[4];
             while (const int n = reader.next(poly))
@@ -305,12 +323,15 @@ namespace hldata
         }
 
         // ---- What the tests look at ------------------------------------
-        /// The lines of the last surface (stream units), and the light the
-        /// game adds at each crossing (sixteenths of the light map's).
+        /// The lines of the last surface (Q12, along its first and second
+        /// axis: axisU, axisV), and the light the game adds at each crossing
+        /// (sixteenths of the light map's).
         int columns() const { return columns_; }
         int rows() const { return rows_; }
-        std::int32_t lineS(int m) const { return lineS_[m]; }
-        std::int32_t lineT(int n) const { return lineT_[n]; }
+        int axisU() const { return uAxis_; }
+        int axisV() const { return vAxis_; }
+        fx lineU(int m) const { return lineU_[m]; }
+        fx lineV(int n) const { return lineV_[n]; }
         int addAt(int m, int n) const { return add_[m][n]; }
 
         /// The game's light (sixteenths of the light map's) for a point
@@ -335,65 +356,149 @@ namespace hldata
         }
 
     private:
-        /// One of the surface's polygons, ready: its corners (in the first
-        /// polygon's texture frame), its box there, and how position and
-        /// colour run across it.
+        /// A side's crossing of a grid line: where (u, v and the world's),
+        /// and the wall's own colour there (256ths of a level).
+        struct Crossed
+        {
+            fx u, v;
+            fx pos[3];
+            std::int16_t colour256[3];
+        };
+
+        /// One of the surface's polygons, ready: its corners (their texture
+        /// coordinates in the map's frame), where they are on the plane, its
+        /// box there, and -- once a point of the grid inside it asks -- how
+        /// the wall's colour runs across it.
         struct Polygon
         {
             LampGridCorner corner[4];
+            fx u[4], v[4];
             int n;
-            int sign; ///< which way round it goes in s, t: 1 or -1
-            std::int32_t lo[2], hi[2];
+            int sign; ///< which way round it goes in u, v: 1 or -1
+            fx lo[2], hi[2];
             std::int32_t ds, dt; ///< what it was moved by (stream units)
-            // Position at (s, t): pos0 + ((s - s0) * a + (t - t0) * b) >> 12.
-            std::int32_t a[3], b[3];
-            // Colour (256ths of a level) at (s, t), from the triangle (0, 1,
-            // 2) and, for a quad, (0, 2, 3): c0 + ((s - s0) * ca + (t - t0) * cb) >> 12.
-            std::int32_t ca[2][3], cb[2][3];
-            std::int32_t c0[2][3];
+            bool shaded;
+            // Colour (256ths of a level) at (u, v), from the triangle (0, 1,
+            // 2) and, for a quad, (0, 2, 3): c0 + ((u - u0) * cu + (v - v0)
+            // * cv) >> 26 -- per quarter unit, in 65536ths.
+            std::int32_t cu[2][3], cv[2][3], c0[2][3];
         };
 
         // ---- Setting up --------------------------------------------------
 
+        static std::int32_t absolute(std::int32_t v) { return v < 0 ? -v : v; }
+        static std::int64_t absolute64(std::int64_t v) { return v < 0 ? -v : v; }
+        /// A corner's index round a polygon of n, a in [0, 2 n): a % n
+        /// without the library's divide.
+        static int ring(int a, int n) { return a >= n ? a - n : a; }
+        static int shiftOf(int v)
+        {
+            int s = 0;
+            while ((1 << s) < v)
+                ++s;
+            return s;
+        }
+        /// Twice the area of a triangle's texture (s, t), signed: 0 if the
+        /// texture does not run across it.
+        static std::int64_t sweep(const LampGridCorner *p)
+        {
+            return static_cast<std::int64_t>(p[1].s - p[0].s) * (p[2].t - p[0].t) -
+                   static_cast<std::int64_t>(p[2].s - p[0].s) * (p[1].t - p[0].t);
+        }
+        /// Twice the triangle (p0, p1, p2)'s area on the plane's axes, in
+        /// square quarter units (its corners are whole quarters).
+        std::int64_t areaOn(const LampGridCorner &a, const LampGridCorner &b, const LampGridCorner &c) const
+        {
+            const std::int64_t u1 = (b.pos[uAxis_] - a.pos[uAxis_]) >> 10, v1 = (b.pos[vAxis_] - a.pos[vAxis_]) >> 10;
+            const std::int64_t u2 = (c.pos[uAxis_] - a.pos[uAxis_]) >> 10, v2 = (c.pos[vAxis_] - a.pos[vAxis_]) >> 10;
+            return u1 * v2 - u2 * v1;
+        }
+
+        /// The texture's s (or t: `ofT`) at (u, v) on the plane, in
+        /// sixteenths of a stream unit: the map's.
+        std::int64_t mapSum(bool ofT, fx u, fx v) const
+        {
+            return static_cast<std::int64_t>(u - mapU_) * (ofT ? tU_ : sU_) +
+                   static_cast<std::int64_t>(v - mapV_) * (ofT ? tV_ : sV_);
+        }
+        std::int32_t map16(bool ofT, std::int64_t sum) const
+        {
+            return ((ofT ? mapT_ : mapS_) << 4) + static_cast<std::int32_t>((sum + (1 << 21)) >> 22);
+        }
+        static std::int32_t streamOf(std::int32_t sixteenths) { return (sixteenths + 8) >> 4; }
+
         /// Where the light falls on the surface's plane, how big it is, the
-        /// grid's lines over it and the light at each crossing. False if the
-        /// light does not reach the plane, or the surface says nothing.
-        bool begin(const std::uint32_t *words, int count, const fx *normal, const LampLight &light,
-                   const LampGridTexture &texture, int step)
+        /// texture's map, the grid's lines over the light and the light at
+        /// each crossing. False if the light does not reach the plane, or the
+        /// surface says nothing.
+        bool begin(const std::uint32_t *words, int count, const fx *normal, const LampPlane &plane,
+                   const LampLight &light, const LampGridTexture &texture, int step, LampGridCounts &counts)
         {
             columns_ = rows_ = 0;
-            cornerCount_ = 0;
-            crossedCount_ = 0;
             if (light.strength <= 0)
                 return false;
-            // The first polygon whose texture runs across it: the frame
-            // every other is brought into, and where the light falls in it.
+            drop_ = 0;
+            for (int k = 1; k < 3; ++k)
+                drop_ = absolute(normal[k]) > absolute(normal[drop_]) ? k : drop_;
+            uAxis_ = drop_ == 0 ? 1 : 0;
+            vAxis_ = drop_ == 2 ? 1 : 2;
+            if (plane.normal[drop_] == 0)
+                return false;
+
+            // The texture's map: from the surface's widest triangle whose
+            // texture runs across it (the most exact).
             LampPolygonReader reader(words, count);
-            LampGridCorner poly[4];
-            int n;
-            for (;;)
+            LampGridCorner poly[4], best[3];
+            std::int64_t bestArea = 0;
+            while (reader.next(poly) != 0)
             {
-                n = reader.next(poly);
-                if (n == 0)
-                    return false;
-                if (sweep(poly) != 0)
-                    break;
+                const std::int64_t area = absolute64(areaOn(poly[0], poly[1], poly[2]));
+                if (area > bestArea && sweep(poly) != 0)
+                {
+                    bestArea = area;
+                    best[0] = poly[0];
+                    best[1] = poly[1];
+                    best[2] = poly[2];
+                }
             }
+            if (bestArea == 0)
+                return false;
+            {
+                const std::int64_t det = areaOn(best[0], best[1], best[2]);
+                const std::int64_t u1 = (best[1].pos[uAxis_] - best[0].pos[uAxis_]) >> 10;
+                const std::int64_t v1 = (best[1].pos[vAxis_] - best[0].pos[vAxis_]) >> 10;
+                const std::int64_t u2 = (best[2].pos[uAxis_] - best[0].pos[uAxis_]) >> 10;
+                const std::int64_t v2 = (best[2].pos[vAxis_] - best[0].pos[vAxis_]) >> 10;
+                const std::int64_t s1 = best[1].s - best[0].s, s2 = best[2].s - best[0].s;
+                const std::int64_t t1 = best[1].t - best[0].t, t2 = best[2].t - best[0].t;
+                // (Per quarter unit, in 65536ths of a stream unit.)
+                const std::int64_t su = ((s1 * v2 - s2 * v1) << 16) / det, sv = ((s2 * u1 - s1 * u2) << 16) / det;
+                const std::int64_t tu = ((t1 * v2 - t2 * v1) << 16) / det, tv = ((t2 * u1 - t1 * u2) << 16) / det;
+                if (absolute64(su) > 0x3FFFFFFF || absolute64(sv) > 0x3FFFFFFF || absolute64(tu) > 0x3FFFFFFF ||
+                    absolute64(tv) > 0x3FFFFFFF)
+                    return false;
+                sU_ = static_cast<std::int32_t>(su);
+                sV_ = static_cast<std::int32_t>(sv);
+                tU_ = static_cast<std::int32_t>(tu);
+                tV_ = static_cast<std::int32_t>(tv);
+                mapU_ = best[0].pos[uAxis_];
+                mapV_ = best[0].pos[vAxis_];
+                mapS_ = best[0].s;
+                mapT_ = best[0].t;
+            }
+
+            // Where the light falls, and how far off the plane it is.
             std::int64_t off64 = 0;
             for (int k = 0; k < 3; ++k)
-                off64 += static_cast<std::int64_t>(light.at[k] - poly[0].pos[k]) * normal[k];
+                off64 += static_cast<std::int64_t>(light.at[k] - best[0].pos[k]) * normal[k];
             const fx off = static_cast<fx>(off64 >> 12);
             const fx rad = fxFromInt(kLampPatchRadius) - (off < 0 ? -off : off);
             if (rad <= fxFromInt(1))
                 return false;
             rad16_ = rad >> 8;
+            fx impact[3];
             for (int k = 0; k < 3; ++k)
-                impact_[k] = light.at[k] - static_cast<fx>((static_cast<std::int64_t>(normal[k]) * off) >> 12);
-            drop_ = 0;
-            for (int k = 1; k < 3; ++k)
-                drop_ = absolute(normal[k]) > absolute(normal[drop_]) ? k : drop_;
-            if (!impactIn(poly, impactS_, impactT_))
-                return false;
+                impact[k] = light.at[k] - static_cast<fx>((static_cast<std::int64_t>(normal[k]) * off) >> 12);
             gain_ = lampGain(light.strength);
 
             // The texture's sizes: the game's texels are the cooked ones
@@ -404,348 +509,285 @@ namespace hldata
             sourceHeight_ = texture.sourceHeight > 0 ? texture.sourceHeight : height_;
             widthShift_ = shiftOf(width_);
             heightShift_ = shiftOf(height_);
-            stepShift_ = step >= 64 ? 10 : (step >= 32 ? 9 : 8); // (16, 32 or 64 texels, in sixteenths)
-            // Where the light falls, in the game's sixteenths of a texel.
-            const std::int32_t gs = static_cast<std::int32_t>((static_cast<std::int64_t>(impactS_) * sourceWidth_) >> (4 + widthShift_));
-            const std::int32_t gt = static_cast<std::int32_t>((static_cast<std::int64_t>(impactT_) * sourceHeight_) >> (4 + heightShift_));
-            // The lines round it, on whole steps of the game's texels.
-            const std::int32_t mLo = (gs - rad16_) >> stepShift_, mHi = -((-(gs + rad16_)) >> stepShift_);
-            const std::int32_t nLo = (gt - rad16_) >> stepShift_, nHi = -((-(gt + rad16_)) >> stepShift_);
-            columns_ = static_cast<int>(mHi - mLo + 1);
-            rows_ = static_cast<int>(nHi - nLo + 1);
-            if (columns_ < 2 || rows_ < 2 || columns_ > kLines || rows_ > kLines)
+            const fx impactU = impact[uAxis_], impactV = impact[vAxis_];
+            impactS16_ = map16(false, mapSum(false, impactU, impactV));
+            impactT16_ = map16(true, mapSum(true, impactU, impactV));
+
+            // How far across the plane the light reaches at its strongest
+            // (80 units): that many game texels each way along the
+            // texture's axes, taken back through the map (quarter units).
+            constexpr std::int64_t kFull16 = static_cast<std::int64_t>(kLampPatchRadius) * 16;
+            const std::int64_t radS = (kFull16 << widthShift_) / sourceWidth_;
+            const std::int64_t radT = (kFull16 << heightShift_) / sourceHeight_;
+            const std::int64_t d = static_cast<std::int64_t>(sU_) * tV_ - static_cast<std::int64_t>(sV_) * tU_;
+            if (d == 0)
+                return false;
+            const std::int64_t ad = absolute64(d);
+            const std::int64_t fullU = ((absolute64(tV_) * radS + absolute64(sV_) * radT) << 16) / ad + 1;
+            const std::int64_t fullV = ((absolute64(tU_) * radS + absolute64(sU_) * radT) << 16) / ad + 1;
+            // ... and at this light's, the less the farther off the plane.
+            const std::int64_t reachU = fullU * rad16_ / kFull16 + 1, reachV = fullV * rad16_ / kFull16 + 1;
+
+            // The lines round it, on whole steps from the world's origin --
+            // twice as far apart, and again, on a texture stretched more
+            // than 1.125 times (2.25, 4.5...): the game's own points are
+            // farther apart on it too, and at 16 units the light would reach
+            // past the grid's room. (By the texture alone, not the light: the
+            // same lines from pass to pass. Between the scales maps use -- 1
+            // and 1.25 -- so that two neighbours of one scale do not fall
+            // either side of it by their rounding.)
+            int quarterShift = step >= 64 ? 8 : (step >= 32 ? 7 : 6); // (16, 32 or 64 units, in quarters)
+            {
+                constexpr std::int64_t kStretched = kLampPatchRadius * 4 * 9 / 8; // (quarters, at 1.125)
+                const std::int64_t most = fullU > fullV ? fullU : fullV;
+                for (int k = 6; k < 12 && most > (kStretched << (k - 6)); ++k)
+                    quarterShift = quarterShift > k ? quarterShift : k + 1;
+            }
+            stepShift_ = quarterShift + 10;
+            const std::int64_t uq = impactU >> 10, vq = impactV >> 10;
+            auto lines = [&](std::int64_t at, std::int64_t reach, fx *line)
+            {
+                std::int64_t lo = (at - reach) >> quarterShift, hi = -((-(at + reach)) >> quarterShift);
+                if (hi - lo + 1 > kLines)
+                {
+                    // (Farther than the grid holds -- a texture stretched
+                    // over the wall: the light is cut where it ends.)
+                    ++counts.clamped;
+                    lo = (at >> quarterShift) - (kLines - 1) / 2;
+                    hi = lo + kLines - 1;
+                }
+                for (std::int64_t k = lo; k <= hi; ++k)
+                    line[k - lo] = static_cast<fx>(k << stepShift_);
+                return static_cast<int>(hi - lo + 1);
+            };
+            columns_ = lines(uq, reachU > 0x7FFFFFF ? 0x7FFFFFF : reachU, lineU_);
+            rows_ = lines(vq, reachV > 0x7FFFFFF ? 0x7FFFFFF : reachV, lineV_);
+            if (columns_ < 2 || rows_ < 2)
             {
                 columns_ = rows_ = 0;
                 return false;
             }
-            std::int32_t sd[kLines], td[kLines];
+            // The light at each crossing; the texture's coordinates there
+            // kept by line, for the points made.
             for (int m = 0; m < columns_; ++m)
             {
-                const std::int32_t g = (mLo + m) << stepShift_;
-                lineS_[m] = toStream(g, widthShift_, sourceWidth_);
-                sd[m] = g - gs;
+                sumU_[m][0] = static_cast<std::int64_t>(lineU_[m] - mapU_) * sU_;
+                sumU_[m][1] = static_cast<std::int64_t>(lineU_[m] - mapU_) * tU_;
             }
             for (int k = 0; k < rows_; ++k)
             {
-                const std::int32_t g = (nLo + k) << stepShift_;
-                lineT_[k] = toStream(g, heightShift_, sourceHeight_);
-                td[k] = g - gt;
+                sumV_[k][0] = static_cast<std::int64_t>(lineV_[k] - mapV_) * sV_;
+                sumV_[k][1] = static_cast<std::int64_t>(lineV_[k] - mapV_) * tV_;
             }
             for (int m = 0; m < columns_; ++m)
             {
                 for (int k = 0; k < rows_; ++k)
                 {
-                    add_[m][k] = static_cast<std::int16_t>(lampAdd(sd[m], td[k], rad16_, gain_));
+                    const std::int32_t s16 = map16(false, sumU_[m][0] + sumV_[k][0]);
+                    const std::int32_t t16 = map16(true, sumU_[m][1] + sumV_[k][1]);
+                    const std::int32_t sd = static_cast<std::int32_t>(
+                        (static_cast<std::int64_t>(s16 - impactS16_) * sourceWidth_) >> (4 + widthShift_));
+                    const std::int32_t td = static_cast<std::int32_t>(
+                        (static_cast<std::int64_t>(t16 - impactT16_) * sourceHeight_) >> (4 + heightShift_));
+                    add_[m][k] = static_cast<std::int16_t>(lampAdd(sd, td, rad16_, gain_));
                     made_[m][k] = false;
                 }
             }
-            // How far across the surface the light can reach, in the world
-            // (its texture's axes as the first polygon has them): a polygon
-            // clear of that box is passed over unread.
-            Polygon first;
-            first.n = n;
-            for (int i = 0; i < n; ++i)
-                first.corner[i] = poly[i];
-            if (!mapOf(first))
-                return false;
-            const std::int64_t rs = lineS_[columns_ - 1] - lineS_[0], rt = lineT_[rows_ - 1] - lineT_[0];
+            // The plane: where a point of the grid is off the two axes.
             for (int k = 0; k < 3; ++k)
-            {
-                const std::int64_t reach = (rs * absolute(first.a[k]) + rt * absolute(first.b[k])) >> 12;
-                reach_[k] = static_cast<std::int32_t>(reach > 0x7FFF0000 ? 0x7FFF0000 : reach) + fxFromInt(1);
-            }
-            return true;
-        }
-
-        static int shiftOf(int v)
-        {
-            int s = 0;
-            while ((1 << s) < v)
-                ++s;
-            return s;
-        }
-        static std::int32_t absolute(std::int32_t v) { return v < 0 ? -v : v; }
-        /// A corner's index round a polygon of n, a in [0, 2 n): a % n
-        /// without the library's divide.
-        static int ring(int a, int n) { return a >= n ? a - n : a; }
-
-        /// A line `g` game sixteenths of a texel along, in stream units (the
-        /// cooked texture's sixteenths): exact when the sizes are the same.
-        static std::int32_t toStream(std::int32_t g, int cookedShift, int source)
-        {
-            if (source == (1 << cookedShift))
-                return g;
-            const std::int64_t scaled = static_cast<std::int64_t>(g) << cookedShift;
-            // (Rounded to the nearest, the same way either side of 0.)
-            const std::int64_t half = source / 2;
-            return static_cast<std::int32_t>(scaled >= 0 ? (scaled + half) / source : -((-scaled + half) / source));
-        }
-
-        /// Twice the area of a triangle's texture (s, t), signed: 0 if the
-        /// texture does not run across it.
-        static std::int64_t sweep(const LampGridCorner *p)
-        {
-            return static_cast<std::int64_t>(p[1].s - p[0].s) * (p[2].t - p[0].t) -
-                   static_cast<std::int64_t>(p[2].s - p[0].s) * (p[1].t - p[0].t);
-        }
-
-        /// Where the light falls (impact_), in the texture coordinates of the
-        /// triangle (p[0], p[1], p[2]) carried on across its plane, in
-        /// sixteenths of a stream unit. False if it has no area seen along
-        /// the plane's axis.
-        bool impactIn(const LampGridCorner *p, std::int32_t &s, std::int32_t &t) const
-        {
-            const int u = drop_ == 0 ? 1 : 0, v = drop_ == 2 ? 1 : 2;
-            // (In 64ths of a unit: room for the products below.)
-            const std::int64_t qu = (impact_[u] - p[0].pos[u]) >> 6, qv = (impact_[v] - p[0].pos[v]) >> 6;
-            const std::int64_t e1u = (p[1].pos[u] - p[0].pos[u]) >> 6, e1v = (p[1].pos[v] - p[0].pos[v]) >> 6;
-            const std::int64_t e2u = (p[2].pos[u] - p[0].pos[u]) >> 6, e2v = (p[2].pos[v] - p[0].pos[v]) >> 6;
-            const std::int64_t d = e1u * e2v - e1v * e2u;
-            if (d == 0)
-                return false;
-            const std::int64_t l1 = qu * e2v - qv * e2u, l2 = e1u * qv - e1v * qu;
-            const std::int64_t ds1 = p[1].s - p[0].s, ds2 = p[2].s - p[0].s;
-            const std::int64_t dt1 = p[1].t - p[0].t, dt2 = p[2].t - p[0].t;
-            s = p[0].s * 16 + static_cast<std::int32_t>(((l1 * ds1 + l2 * ds2) * 16) / d);
-            t = p[0].t * 16 + static_cast<std::int32_t>(((l1 * dt1 + l2 * dt2) * 16) / d);
-            return true;
-        }
-
-        /// How position and colour run across `p` (its corners set, in its
-        /// own frame). False if its texture does not run across it, or runs
-        /// so thin that it cannot be held.
-        static bool mapOf(Polygon &p)
-        {
-            const LampGridCorner *c = p.corner;
-            const std::int64_t det = sweep(c);
-            if (det == 0)
-                return false;
-            const std::int64_t ds1 = c[1].s - c[0].s, ds2 = c[2].s - c[0].s;
-            const std::int64_t dt1 = c[1].t - c[0].t, dt2 = c[2].t - c[0].t;
-            for (int k = 0; k < 3; ++k)
-            {
-                const std::int64_t p1 = c[1].pos[k] - c[0].pos[k], p2 = c[2].pos[k] - c[0].pos[k];
-                const std::int64_t a = ((dt2 * p1 - dt1 * p2) * 4096) / det;
-                const std::int64_t b = ((ds1 * p2 - ds2 * p1) * 4096) / det;
-                if (a > 0x3FFFFFFF || a < -0x3FFFFFFF || b > 0x3FFFFFFF || b < -0x3FFFFFFF)
-                    return false;
-                p.a[k] = static_cast<std::int32_t>(a);
-                p.b[k] = static_cast<std::int32_t>(b);
-            }
-            // The colour: of the triangle (0, 1, 2), and of a quad's other
-            // half (0, 2, 3).
-            for (int half = 0; half < (p.n == 4 ? 2 : 1); ++half)
-            {
-                const LampGridCorner &x = c[0], &y = c[half == 0 ? 1 : 2], &z = c[half == 0 ? 2 : 3];
-                const std::int64_t hs1 = y.s - x.s, hs2 = z.s - x.s, ht1 = y.t - x.t, ht2 = z.t - x.t;
-                const std::int64_t hdet = hs1 * ht2 - hs2 * ht1;
-                for (int ch = 0; ch < 3; ++ch)
-                {
-                    const std::int32_t cx = ((x.colour >> (5 * ch)) & 31) * 256;
-                    p.c0[half][ch] = cx;
-                    if (hdet == 0)
-                    {
-                        p.ca[half][ch] = p.cb[half][ch] = 0;
-                        continue;
-                    }
-                    const std::int64_t c1 = ((y.colour >> (5 * ch)) & 31) * 256 - cx;
-                    const std::int64_t c2 = ((z.colour >> (5 * ch)) & 31) * 256 - cx;
-                    p.ca[half][ch] = static_cast<std::int32_t>(((ht2 * c1 - ht1 * c2) * 4096) / hdet);
-                    p.cb[half][ch] = static_cast<std::int32_t>(((hs1 * c2 - hs2 * c1) * 4096) / hdet);
-                }
-            }
+                planeNormal_[k] = plane.normal[k];
+            planeDist_ = plane.dist;
+            flat_ = plane.normal[uAxis_] == 0 && plane.normal[vAxis_] == 0;
+            if (flat_)
+                flatAt_ = static_cast<fx>((static_cast<std::int64_t>(plane.dist) << 30) / plane.normal[drop_]);
             return true;
         }
 
         /// Ready `p` from the polygon `corners` (n of them), if the light
-        /// reaches it: brought into the first polygon's frame, its box and
-        /// its map. False if it is clear of the light.
-        bool setUp(const LampGridCorner *corners, int n, Polygon &p) const
+        /// reaches it: its place on the plane, its box, brought into the
+        /// map's frame. False if it is clear of the light. (A corner of it
+        /// on a point of the grid is that point, as the polygon has it.)
+        bool setUp(const LampGridCorner *corners, int n, Polygon &p)
         {
-            // Clear of the light in the world?
-            for (int k = 0; k < 3; ++k)
-            {
-                fx lo = corners[0].pos[k], hi = lo;
-                for (int i = 1; i < n; ++i)
-                {
-                    lo = corners[i].pos[k] < lo ? corners[i].pos[k] : lo;
-                    hi = corners[i].pos[k] > hi ? corners[i].pos[k] : hi;
-                }
-                if (lo > impact_[k] + reach_[k] || hi < impact_[k] - reach_[k])
-                    return false;
-            }
-            if (sweep(corners) == 0)
-                return false;
-            // Moved by whole repeats from the first (a group too wide for
-            // the hardware's coordinates)? Brought back.
-            std::int32_t s16, t16;
-            if (!impactIn(corners, s16, t16))
-                return false;
-            const std::int32_t repeatS16 = width_ << 8, repeatT16 = height_ << 8; // (16 units a texel, 16ths)
-            const std::int32_t ks = roundDivide(s16 - impactS_, repeatS16), kt = roundDivide(t16 - impactT_, repeatT16);
-            p.ds = ks * (width_ << 4);
-            p.dt = kt * (height_ << 4);
             p.n = n;
+            for (int i = 0; i < n; ++i)
+            {
+                p.u[i] = corners[i].pos[uAxis_];
+                p.v[i] = corners[i].pos[vAxis_];
+            }
+            p.lo[0] = p.hi[0] = p.u[0];
+            p.lo[1] = p.hi[1] = p.v[0];
+            for (int i = 1; i < n; ++i)
+            {
+                p.lo[0] = p.u[i] < p.lo[0] ? p.u[i] : p.lo[0];
+                p.hi[0] = p.u[i] > p.hi[0] ? p.u[i] : p.hi[0];
+                p.lo[1] = p.v[i] < p.lo[1] ? p.v[i] : p.lo[1];
+                p.hi[1] = p.v[i] > p.hi[1] ? p.v[i] : p.hi[1];
+            }
+            if (p.hi[0] <= lineU_[0] || p.lo[0] >= lineU_[columns_ - 1] || p.hi[1] <= lineV_[0] ||
+                p.lo[1] >= lineV_[rows_ - 1])
+                return false;
+            std::int64_t area = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                const int j = ring(i + 1, n);
+                area += static_cast<std::int64_t>(p.u[i] >> 10) * (p.v[j] >> 10) -
+                        static_cast<std::int64_t>(p.u[j] >> 10) * (p.v[i] >> 10);
+            }
+            if (area == 0)
+                return false;
+            p.sign = area > 0 ? 1 : -1;
+            // Moved by whole repeats from the map's frame (a group too wide
+            // for the hardware's coordinates)? Brought back.
+            repeatsOf(corners[0], p.ds, p.dt);
             for (int i = 0; i < n; ++i)
             {
                 p.corner[i] = corners[i];
                 p.corner[i].s -= p.ds;
                 p.corner[i].t -= p.dt;
             }
-            p.lo[0] = p.hi[0] = p.corner[0].s;
-            p.lo[1] = p.hi[1] = p.corner[0].t;
-            for (int i = 1; i < n; ++i)
-            {
-                p.lo[0] = p.corner[i].s < p.lo[0] ? p.corner[i].s : p.lo[0];
-                p.hi[0] = p.corner[i].s > p.hi[0] ? p.corner[i].s : p.hi[0];
-                p.lo[1] = p.corner[i].t < p.lo[1] ? p.corner[i].t : p.lo[1];
-                p.hi[1] = p.corner[i].t > p.hi[1] ? p.corner[i].t : p.hi[1];
-            }
-            if (p.hi[0] <= lineS_[0] || p.lo[0] >= lineS_[columns_ - 1] || p.hi[1] <= lineT_[0] ||
-                p.lo[1] >= lineT_[rows_ - 1])
-                return false;
-            std::int64_t area = 0;
-            for (int i = 0; i < n; ++i)
-            {
-                const LampGridCorner &x = p.corner[i], &y = p.corner[ring(i + 1, n)];
-                area += static_cast<std::int64_t>(x.s) * y.t - static_cast<std::int64_t>(y.s) * x.t;
-            }
-            if (area == 0)
-                return false;
-            p.sign = area > 0 ? 1 : -1;
-            return mapOf(p);
+            p.shaded = false;
+            crossedCount_ = 0;
+            for (auto &edge : crossAt_)
+                for (auto &axis : edge)
+                    for (std::uint8_t &at : axis)
+                        at = 0xFF;
+            return true;
         }
 
-        /// a / b rounded to the nearest (b > 0), the same either side of 0.
-        static std::int32_t roundDivide(std::int32_t a, std::int32_t b)
+        /// By how much (stream units, whole repeats of the texture) a
+        /// polygon with the corner `c` was moved from the map's frame.
+        void repeatsOf(const LampGridCorner &c, std::int32_t &ds, std::int32_t &dt) const
         {
-            return a >= 0 ? (a + b / 2) / b : -((-a + b / 2) / b);
+            const fx u = c.pos[uAxis_], v = c.pos[vAxis_];
+            const std::int32_t s = streamOf(map16(false, mapSum(false, u, v)));
+            const std::int32_t t = streamOf(map16(true, mapSum(true, u, v)));
+            ds = ((c.s - s + (width_ << 3)) >> (widthShift_ + 4)) << (widthShift_ + 4);
+            dt = ((c.t - t + (height_ << 3)) >> (heightShift_ + 4)) << (heightShift_ + 4);
         }
 
-        /// The corners of the surface's polygons (those the light can reach,
-        /// not moved) that lie on one of the grid's lines inside it.
+        /// The surface's corners on the grid's lines, inside it (in the
+        /// map's frame): one on a crossing of two is that point of the grid,
+        /// as the surface has it there; the rest go in the sides of the
+        /// pieces they lie in the middle of.
         void gatherCorners(const std::uint32_t *words, int count)
         {
+            cornerCount_ = 0;
+            const fx mask = (static_cast<fx>(1) << stepShift_) - 1;
             LampPolygonReader reader(words, count);
             LampGridCorner poly[4];
             while (const int n = reader.next(poly))
             {
-                // (Wholly off the grid: none of its corners nor of its
-                // sides' crossings would be kept.)
-                std::int32_t lo[2] = {poly[0].s, poly[0].t}, hi[2] = {poly[0].s, poly[0].t};
-                for (int i = 1; i < n; ++i)
-                {
-                    lo[0] = poly[i].s < lo[0] ? poly[i].s : lo[0];
-                    hi[0] = poly[i].s > hi[0] ? poly[i].s : hi[0];
-                    lo[1] = poly[i].t < lo[1] ? poly[i].t : lo[1];
-                    hi[1] = poly[i].t > hi[1] ? poly[i].t : hi[1];
-                }
-                if (hi[0] < lineS_[0] || lo[0] > lineS_[columns_ - 1] || hi[1] < lineT_[0] || lo[1] > lineT_[rows_ - 1])
-                    continue;
-                for (int i = 0; i < n && cornerCount_ < kCorners; ++i)
-                {
-                    const LampGridCorner &x = poly[i];
-                    if (x.s < lineS_[0] || x.s > lineS_[columns_ - 1] || x.t < lineT_[0] || x.t > lineT_[rows_ - 1])
-                        continue;
-                    bool on = false;
-                    for (int m = 0; m < columns_ && !on; ++m)
-                        on = x.s == lineS_[m];
-                    for (int k = 0; k < rows_ && !on; ++k)
-                        on = x.t == lineT_[k];
-                    bool known = false;
-                    for (int j = 0; j < cornerCount_ && !known; ++j)
-                        known = corners_[j].s == x.s && corners_[j].t == x.t;
-                    if (on && !known)
-                        corners_[cornerCount_++] = x;
-                }
-                // Each side's crossings of the grid's lines, between its ends
-                // and inside the grid (a crossing of two lines is the grid's
-                // own point: not kept).
                 for (int i = 0; i < n; ++i)
                 {
-                    const LampGridCorner &a = poly[i], &b = poly[ring(i + 1, n)];
-                    for (int axis = 0; axis < 2; ++axis)
+                    const fx u = poly[i].pos[uAxis_], v = poly[i].pos[vAxis_];
+                    const bool onU = (u & mask) == 0, onV = (v & mask) == 0;
+                    if ((!onU && !onV) || u < lineU_[0] || u > lineU_[columns_ - 1] || v < lineV_[0] ||
+                        v > lineV_[rows_ - 1])
+                        continue;
+                    LampGridCorner q = poly[i];
+                    std::int32_t ds, dt;
+                    repeatsOf(q, ds, dt);
+                    q.s -= ds;
+                    q.t -= dt;
+                    if (onU && onV)
                     {
-                        const bool onS = axis == 0;
-                        const std::int32_t from = onS ? a.s : a.t, to = onS ? b.s : b.t;
-                        const std::int32_t lo = from < to ? from : to, hi = from < to ? to : from;
-                        const int lines = onS ? columns_ : rows_;
-                        for (int l = 0; l < lines && crossedCount_ < kCrossings; ++l)
-                        {
-                            const std::int32_t line = onS ? lineS_[l] : lineT_[l];
-                            if (line <= lo || line >= hi)
-                                continue;
-                            const SideCut cut(a, b, onS, line);
-                            LampVertex v;
-                            cut.place(onS, line, v.s, v.t);
-                            const std::int32_t other = onS ? v.t : v.s;
-                            const std::int32_t *otherLines = onS ? lineT_ : lineS_;
-                            const int otherCount = onS ? rows_ : columns_;
-                            if (other <= otherLines[0] || other >= otherLines[otherCount - 1])
-                                continue;
-                            bool grid = false;
-                            for (int k = 0; k < otherCount && !grid; ++k)
-                                grid = other == otherLines[k];
-                            bool known = false;
-                            for (int j = 0; j < crossedCount_ && !known; ++j)
-                                known = crossed_[j].s == v.s && crossed_[j].t == v.t;
-                            if (!grid && !known)
-                            {
-                                std::int32_t colour[3];
-                                cut.rest(v, colour);
-                                Crossed &c = crossed_[crossedCount_++];
-                                c.s = v.s;
-                                c.t = v.t;
-                                for (int k = 0; k < 3; ++k)
-                                {
-                                    c.pos[k] = v.pos[k];
-                                    c.colour256[k] = static_cast<std::int16_t>(colour[k]);
-                                }
-                            }
-                        }
+                        const int m = static_cast<int>((u - lineU_[0]) >> stepShift_);
+                        const int k = static_cast<int>((v - lineV_[0]) >> stepShift_);
+                        if (made_[m][k])
+                            continue;
+                        made_[m][k] = true;
+                        LampVertex &g = grid_[m][k];
+                        for (int a = 0; a < 3; ++a)
+                            g.pos[a] = q.pos[a];
+                        g.s = q.s;
+                        g.t = q.t;
+                        std::int32_t colour[3];
+                        for (int ch = 0; ch < 3; ++ch)
+                            colour[ch] = ((q.colour >> (5 * ch)) & 31) * 256;
+                        g.colour = lit(colour, add_[m][k]);
+                        continue;
                     }
+                    bool known = false;
+                    for (int j = 0; j < cornerCount_ && !known; ++j)
+                        known = corners_[j].pos[uAxis_] == u && corners_[j].pos[vAxis_] == v;
+                    if (!known && cornerCount_ < kCorners)
+                        corners_[cornerCount_++] = q;
+                }
+            }
+        }
+
+        /// How the wall's colour runs across `p`, worked out.
+        static void shade(Polygon &p)
+        {
+            p.shaded = true;
+            const LampGridCorner *c = p.corner;
+            for (int half = 0; half < (p.n == 4 ? 2 : 1); ++half)
+            {
+                const int y = half == 0 ? 1 : 2, z = half == 0 ? 2 : 3;
+                const std::int64_t u1 = (p.u[y] - p.u[0]) >> 10, v1 = (p.v[y] - p.v[0]) >> 10;
+                const std::int64_t u2 = (p.u[z] - p.u[0]) >> 10, v2 = (p.v[z] - p.v[0]) >> 10;
+                const std::int64_t det = u1 * v2 - u2 * v1;
+                for (int ch = 0; ch < 3; ++ch)
+                {
+                    const std::int32_t cx = ((c[0].colour >> (5 * ch)) & 31) * 256;
+                    p.c0[half][ch] = cx;
+                    if (det == 0)
+                    {
+                        p.cu[half][ch] = p.cv[half][ch] = 0;
+                        continue;
+                    }
+                    const std::int64_t c1 = ((c[y].colour >> (5 * ch)) & 31) * 256 - cx;
+                    const std::int64_t c2 = ((c[z].colour >> (5 * ch)) & 31) * 256 - cx;
+                    const std::int64_t cu = ((c1 * v2 - c2 * v1) << 16) / det, cv = ((c2 * u1 - c1 * u2) << 16) / det;
+                    p.cu[half][ch] = static_cast<std::int32_t>(cu > 0x7FFFFFFF ? 0x7FFFFFFF : (cu < -0x7FFFFFFF ? -0x7FFFFFFF : cu));
+                    p.cv[half][ch] = static_cast<std::int32_t>(cv > 0x7FFFFFFF ? 0x7FFFFFFF : (cv < -0x7FFFFFFF ? -0x7FFFFFFF : cv));
                 }
             }
         }
 
         // ---- Points of the light -----------------------------------------
 
-        /// Which way round `p`'s side i -> i+1 a point (s, t) is: >= 0
+        /// Which way round `p`'s side i -> i+1 a point (u, v) is: >= 0
         /// inside or on it.
-        static std::int64_t side(const Polygon &p, int i, std::int32_t s, std::int32_t t)
+        static std::int64_t side(const Polygon &p, int i, fx u, fx v)
         {
-            const LampGridCorner &x = p.corner[i], &y = p.corner[ring(i + 1, p.n)];
-            return (static_cast<std::int64_t>(y.s - x.s) * (t - x.t) - static_cast<std::int64_t>(y.t - x.t) * (s - x.s)) * p.sign;
+            const int j = ring(i + 1, p.n);
+            return (static_cast<std::int64_t>(p.u[j] - p.u[i]) * (v - p.v[i]) -
+                    static_cast<std::int64_t>(p.v[j] - p.v[i]) * (u - p.u[i])) *
+                   p.sign;
         }
-        static bool inside(const Polygon &p, std::int32_t s, std::int32_t t)
+        static bool inside(const Polygon &p, fx u, fx v)
         {
             for (int i = 0; i < p.n; ++i)
             {
-                if (side(p, i, s, t) < 0)
+                if (side(p, i, u, v) < 0)
                     return false;
             }
             return true;
         }
 
-        /// The wall's own colour at (s, t) on `p`, a channel in 256ths of a
+        /// The wall's own colour at (u, v) on `p`, a channel in 256ths of a
         /// level.
-        static void colourAt(const Polygon &p, std::int32_t s, std::int32_t t, std::int32_t *out)
+        static void colourAt(Polygon &p, fx u, fx v, std::int32_t *out)
         {
-            // (A quad: the half of it (s, t) is in, across its 0 -> 2.)
+            if (!p.shaded)
+                shade(p);
+            // (A quad: the half of it (u, v) is in, across its 0 -> 2.)
             int half = 0;
             if (p.n == 4)
             {
-                const LampGridCorner &x = p.corner[0], &y = p.corner[2];
-                const std::int64_t across = (static_cast<std::int64_t>(y.s - x.s) * (t - x.t) -
-                                             static_cast<std::int64_t>(y.t - x.t) * (s - x.s)) * p.sign;
+                const std::int64_t across = (static_cast<std::int64_t>(p.u[2] - p.u[0]) * (v - p.v[0]) -
+                                             static_cast<std::int64_t>(p.v[2] - p.v[0]) * (u - p.u[0])) *
+                                            p.sign;
                 half = across > 0 ? 1 : 0;
             }
-            const std::int32_t ds = s - p.corner[0].s, dt = t - p.corner[0].t;
+            const std::int64_t du = u - p.u[0], dv = v - p.v[0];
             for (int ch = 0; ch < 3; ++ch)
             {
-                std::int32_t v = p.c0[half][ch] + static_cast<std::int32_t>((static_cast<std::int64_t>(ds) * p.ca[half][ch] +
-                                                                             static_cast<std::int64_t>(dt) * p.cb[half][ch]) >> 12);
-                out[ch] = v < 0 ? 0 : (v > 31 * 256 ? 31 * 256 : v);
+                const std::int32_t c =
+                    p.c0[half][ch] + static_cast<std::int32_t>((du * p.cu[half][ch] + dv * p.cv[half][ch]) >> 26);
+                out[ch] = c < 0 ? 0 : (c > 31 * 256 ? 31 * 256 : c);
             }
         }
 
@@ -757,36 +799,41 @@ namespace hldata
             return colour;
         }
 
+        /// The texture's coordinates (stream units, the map's frame) at
+        /// (u, v).
+        void placeAt(fx u, fx v, LampVertex &out) const
+        {
+            out.s = streamOf(map16(false, mapSum(false, u, v)));
+            out.t = streamOf(map16(true, mapSum(true, u, v)));
+        }
+
+        /// How far off the two axes the plane is at (u, v): Q12.
+        fx planeAt(fx u, fx v) const
+        {
+            if (flat_)
+                return flatAt_;
+            const std::int64_t rest = (static_cast<std::int64_t>(planeDist_) << 30) -
+                                      static_cast<std::int64_t>(planeNormal_[uAxis_]) * u -
+                                      static_cast<std::int64_t>(planeNormal_[vAxis_]) * v;
+            return static_cast<fx>(rest / planeNormal_[drop_]);
+        }
+
         /// The crossing (m, n) of the grid, worked out on `p` (it is on it)
-        /// the first time it is asked for.
-        const LampVertex &gridPoint(const Polygon &p, int m, int n)
+        /// the first time it is asked for: on the plane, the same for every
+        /// surface on it.
+        const LampVertex &gridPoint(Polygon &p, int m, int n)
         {
             LampVertex &v = grid_[m][n];
             if (made_[m][n])
                 return v;
             made_[m][n] = true;
-            v.s = lineS_[m];
-            v.t = lineT_[n];
+            v.pos[uAxis_] = lineU_[m];
+            v.pos[vAxis_] = lineV_[n];
+            v.pos[drop_] = planeAt(lineU_[m], lineV_[n]);
+            v.s = streamOf(map16(false, sumU_[m][0] + sumV_[n][0]));
+            v.t = streamOf(map16(true, sumU_[m][1] + sumV_[n][1]));
             std::int32_t colour[3];
-            // (A polygon's corner exactly there: that corner, as it is --
-            // whichever polygon asks first.)
-            for (int j = 0; j < cornerCount_; ++j)
-            {
-                const LampGridCorner &q = corners_[j];
-                if (q.s != v.s || q.t != v.t)
-                    continue;
-                for (int k = 0; k < 3; ++k)
-                    v.pos[k] = q.pos[k];
-                for (int ch = 0; ch < 3; ++ch)
-                    colour[ch] = ((q.colour >> (5 * ch)) & 31) * 256;
-                v.colour = lit(colour, add_[m][n]);
-                return v;
-            }
-            const std::int32_t ds = v.s - p.corner[0].s, dt = v.t - p.corner[0].t;
-            for (int k = 0; k < 3; ++k)
-                v.pos[k] = p.corner[0].pos[k] + static_cast<fx>((static_cast<std::int64_t>(ds) * p.a[k] +
-                                                                 static_cast<std::int64_t>(dt) * p.b[k]) >> 12);
-            colourAt(p, v.s, v.t, colour);
+            colourAt(p, lineU_[m], lineV_[n], colour);
             v.colour = lit(colour, add_[m][n]);
             return v;
         }
@@ -794,13 +841,13 @@ namespace hldata
         /// The light at a point of the square (m, n) that is not one of its
         /// corners: run from theirs, as the game's light map runs from point
         /// to point.
-        int addInside(int m, int n, std::int32_t s, std::int32_t t) const
+        int addInside(int m, int n, fx u, fx v) const
         {
-            const std::int64_t w = lineS_[m + 1] - lineS_[m], h = lineT_[n + 1] - lineT_[n];
-            const std::int64_t x = s - lineS_[m], y = t - lineT_[n];
-            const std::int64_t sum = add_[m][n] * (w - x) * (h - y) + add_[m + 1][n] * x * (h - y) +
+            const std::int64_t w = static_cast<std::int64_t>(1) << stepShift_;
+            const std::int64_t x = u - lineU_[m], y = v - lineV_[n];
+            const std::int64_t sum = add_[m][n] * (w - x) * (w - y) + add_[m + 1][n] * x * (w - y) +
                                      add_[m][n + 1] * (w - x) * y + add_[m + 1][n + 1] * x * y;
-            return static_cast<int>(sum / (w * h));
+            return static_cast<int>(sum >> (2 * stepShift_));
         }
 
         // ---- Cutting -----------------------------------------------------
@@ -811,111 +858,78 @@ namespace hldata
         /// top).
         struct Cut
         {
-            std::int32_t s, t;
-            std::uint8_t kind; ///< kCorner, kEdge, kGrid
-            std::uint8_t which; ///< kCorner: the polygon's corner; kEdge: its side; kGrid: 0..3 the square's corner;
-                                ///< kInserted: of the corners kept; kCrossedIn: of the crossings kept
+            fx u, v;
+            std::uint8_t kind;  ///< kCorner, kEdge, kGrid
+            std::uint8_t which; ///< kCorner: the polygon's corner; kEdge: of the crossings kept; kGrid: 0..3 the square's
+                                ///< corner; kInserted: of the surface's corners kept
             std::uint8_t along; ///< the side after it
         };
-        static constexpr std::uint8_t kCorner = 0, kEdge = 1, kGrid = 2, kInserted = 3, kCrossedIn = 4;
+        static constexpr std::uint8_t kCorner = 0, kEdge = 1, kGrid = 2, kInserted = 3;
 
-        /// Where `p`'s side `e` crosses the line `s` = x (`onS`) or `t` = x:
-        /// worked out from the side's two ends taken in one order whichever
-        /// polygon asks, so that its neighbour makes the same point.
-        static void crossing(const Polygon &p, int e, bool onS, std::int32_t x, LampVertex &out,
-                             std::int32_t *colour256)
+        /// Where `p`'s side `e` crosses the line u = lineU_[l] (`onU`) or
+        /// v = lineV_[l]: worked out once, from the side's two ends taken in
+        /// one order whichever polygon asks, so that its neighbour makes the
+        /// same point.
+        const Crossed &crossing(const Polygon &p, int e, bool onU, int l)
         {
-            crossingOf(p.corner[e], p.corner[ring(e + 1, p.n)], onS, x, out, colour256);
+            std::uint8_t &at = crossAt_[e][onU ? 0 : 1][l];
+            if (at != 0xFF)
+                return crossed_[at];
+            const int f = ring(e + 1, p.n);
+            int a = e, b = f;
+            if (p.u[b] < p.u[a] || (p.u[b] == p.u[a] && p.v[b] < p.v[a]))
+            {
+                a = f;
+                b = e;
+            }
+            const fx x = onU ? lineU_[l] : lineV_[l];
+            std::int64_t along = onU ? x - p.u[a] : x - p.v[a];
+            std::int64_t whole = onU ? p.u[b] - p.u[a] : p.v[b] - p.v[a];
+            if (whole < 0)
+            {
+                along = -along;
+                whole = -whole;
+            }
+            // (How far along, in 2^24ths: one divide for the whole point.)
+            const std::int64_t part = whole != 0 ? (along << 24) / whole : 0;
+            auto run = [part](std::int64_t from, std::int64_t to)
+            {
+                return static_cast<std::int32_t>(from + (((to - from) * part + (1 << 23)) >> 24));
+            };
+            at = static_cast<std::uint8_t>(crossedCount_);
+            Crossed &c = crossed_[crossedCount_++];
+            c.u = onU ? x : run(p.u[a], p.u[b]);
+            c.v = onU ? run(p.v[a], p.v[b]) : x;
+            c.pos[uAxis_] = c.u;
+            c.pos[vAxis_] = c.v;
+            c.pos[drop_] = run(p.corner[a].pos[drop_], p.corner[b].pos[drop_]);
+            for (int ch = 0; ch < 3; ++ch)
+                c.colour256[ch] = static_cast<std::int16_t>(
+                    run(((p.corner[a].colour >> (5 * ch)) & 31) * 256, ((p.corner[b].colour >> (5 * ch)) & 31) * 256));
+            return c;
         }
 
-        /// A side from `first` to `second` and the line `s` = x (`onS`) or
-        /// `t` = x it crosses: its ends taken in one order whichever polygon
-        /// asks, so that its neighbour makes the same point, and how far
-        /// along it the line is.
-        struct SideCut
-        {
-            const LampGridCorner *a, *b;
-            std::int64_t along, whole;
-            SideCut(const LampGridCorner &first, const LampGridCorner &second, bool onS, std::int32_t x)
-                : a(&first), b(&second)
-            {
-                if (b->s < a->s || (b->s == a->s && b->t < a->t))
-                {
-                    const LampGridCorner *swap = a;
-                    a = b;
-                    b = swap;
-                }
-                along = onS ? x - a->s : x - a->t;
-                whole = onS ? b->s - a->s : b->t - a->t;
-                if (whole < 0)
-                {
-                    // (Ends the other way along this axis: both signs turned.)
-                    along = -along;
-                    whole = -whole;
-                }
-            }
-            // (In the Download Play child neither this nor rest is inlined:
-            // each run is a 64-bit divide, and it has no room for a dozen
-            // copies. Inlined, a DS's lamp is 2% quicker.)
-#ifdef HLDS_CHILD
-            [[gnu::noinline]]
-#endif
-            std::int32_t run(std::int64_t from, std::int64_t to) const
-            {
-                const std::int64_t d = (to - from) * along;
-                return static_cast<std::int32_t>(from + (d >= 0 ? (d + whole / 2) / whole : -((-d + whole / 2) / whole)));
-            }
-            /// Where on the grid: the line's own coordinate, and the other
-            /// one run along the side (one divide).
-            void place(bool onS, std::int32_t x, std::int32_t &s, std::int32_t &t) const
-            {
-                s = onS ? x : run(a->s, b->s);
-                t = onS ? run(a->t, b->t) : x;
-            }
-            /// ... and the rest of the point: where in the world, and the
-            /// wall's colour there (six more).
-#ifdef HLDS_CHILD
-            [[gnu::noinline]]
-#endif
-            void rest(LampVertex &out, std::int32_t *colour256) const
-            {
-                for (int k = 0; k < 3; ++k)
-                    out.pos[k] = run(a->pos[k], b->pos[k]);
-                for (int ch = 0; ch < 3; ++ch)
-                    colour256[ch] = run(((a->colour >> (5 * ch)) & 31) * 256, ((b->colour >> (5 * ch)) & 31) * 256);
-            }
-        };
-
-        /// The same, of the side from `first` to `second`.
-        static void crossingOf(const LampGridCorner &first, const LampGridCorner &second, bool onS, std::int32_t x,
-                               LampVertex &out, std::int32_t *colour256)
-        {
-            const SideCut cut(first, second, onS, x);
-            cut.place(onS, x, out.s, out.t);
-            cut.rest(out, colour256);
-        }
-
-        /// The square (m, n)'s side `l` (0 left s = S[m], 1 right, 2 bottom
-        /// t = T[n], 3 top): whether (s, t) is on its inner side or on it.
-        bool within(int m, int n, int l, std::int32_t s, std::int32_t t) const
+        /// The square (m, n)'s side `l` (0 left u = U[m], 1 right, 2 bottom
+        /// v = V[n], 3 top): whether (u, v) is on its inner side or on it.
+        bool within(int m, int n, int l, fx u, fx v) const
         {
             switch (l)
             {
-            case 0: return s >= lineS_[m];
-            case 1: return s <= lineS_[m + 1];
-            case 2: return t >= lineT_[n];
-            default: return t <= lineT_[n + 1];
+            case 0: return u >= lineU_[m];
+            case 1: return u <= lineU_[m + 1];
+            case 2: return v >= lineV_[n];
+            default: return v <= lineV_[n + 1];
             }
         }
 
         /// `p` cut to the square (m, n), into `out` (12 of room): how many
         /// corners.
-        int cutToSquare(const Polygon &p, int m, int n, Cut *out) const
+        int cutToSquare(const Polygon &p, int m, int n, Cut *out)
         {
             Cut a[12], b[12];
             int count = p.n;
             for (int i = 0; i < p.n; ++i)
-                a[i] = Cut{p.corner[i].s, p.corner[i].t, kCorner, static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(i)};
+                a[i] = Cut{p.u[i], p.v[i], kCorner, static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(i)};
             Cut *in = a, *made = b;
             for (int l = 0; l < 4 && count >= 3; ++l)
             {
@@ -923,13 +937,11 @@ namespace hldata
                 for (int i = 0; i < count; ++i)
                 {
                     const Cut &c = in[i], &d = in[ring(i + 1, count)];
-                    const bool cIn = within(m, n, l, c.s, c.t), dIn = within(m, n, l, d.s, d.t);
+                    const bool cIn = within(m, n, l, c.u, c.v), dIn = within(m, n, l, d.u, d.v);
                     if (cIn != dIn)
                     {
                         Cut x;
                         x.along = cIn ? static_cast<std::uint8_t>(4 + l) : c.along;
-                        const bool onS = l < 2;
-                        const std::int32_t line = l == 0 ? lineS_[m] : l == 1 ? lineS_[m + 1] : l == 2 ? lineT_[n] : lineT_[n + 1];
                         if (c.along >= 4)
                         {
                             // (Along one of the square's sides, across
@@ -938,16 +950,17 @@ namespace hldata
                             x.kind = kGrid;
                             const int right = (l == 1 || l2 == 1) ? 1 : 0, top = (l == 3 || l2 == 3) ? 1 : 0;
                             x.which = static_cast<std::uint8_t>(right + 2 * top);
-                            x.s = lineS_[m + right];
-                            x.t = lineT_[n + top];
+                            x.u = lineU_[m + right];
+                            x.v = lineV_[n + top];
                         }
                         else
                         {
+                            const int line = l == 0 ? m : l == 1 ? m + 1 : l == 2 ? n : n + 1;
+                            const Crossed &q = crossing(p, c.along, l < 2, line);
                             x.kind = kEdge;
-                            x.which = c.along;
-                            // (Only where: the rest when it is sent.)
-                            SideCut(p.corner[c.along], p.corner[ring(c.along + 1, p.n)], onS, line)
-                                .place(onS, line, x.s, x.t);
+                            x.which = static_cast<std::uint8_t>(&q - crossed_);
+                            x.u = q.u;
+                            x.v = q.v;
                         }
                         made[k++] = x;
                     }
@@ -966,20 +979,18 @@ namespace hldata
             // earlier line's crossing put on that line by its rounding, meets
             // it again past the square's corner. On the line already, it is
             // then that corner -- the grid's own vertex, which the square
-            // next to it shares: no piece reaches past its square. Done on
-            // the piece made, not on the way: each line's cut must see the
-            // points on the polygon's sides that they are.)
+            // next to it shares: no piece reaches past its square.)
             {
-                const std::int32_t sLo = lineS_[m], sHi = lineS_[m + 1], tLo = lineT_[n], tHi = lineT_[n + 1];
+                const fx uLo = lineU_[m], uHi = lineU_[m + 1], vLo = lineV_[n], vHi = lineV_[n + 1];
                 for (int i = 0; i < count; ++i)
                 {
                     Cut &x = in[i];
-                    if (x.kind != kEdge || (x.s >= sLo && x.s <= sHi && x.t >= tLo && x.t <= tHi))
+                    if (x.kind != kEdge || (x.u >= uLo && x.u <= uHi && x.v >= vLo && x.v <= vHi))
                         continue;
-                    x.s = x.s < sLo ? sLo : (x.s > sHi ? sHi : x.s);
-                    x.t = x.t < tLo ? tLo : (x.t > tHi ? tHi : x.t);
+                    x.u = x.u < uLo ? uLo : (x.u > uHi ? uHi : x.u);
+                    x.v = x.v < vLo ? vLo : (x.v > vHi ? vHi : x.v);
                     x.kind = kGrid;
-                    x.which = static_cast<std::uint8_t>((x.s == sHi ? 1 : 0) + (x.t == tHi ? 2 : 0));
+                    x.which = static_cast<std::uint8_t>((x.u == uHi ? 1 : 0) + (x.v == vHi ? 2 : 0));
                 }
             }
             // Points the same as the one before: one (a grid corner over a
@@ -988,7 +999,7 @@ namespace hldata
             for (int i = 0; i < count; ++i)
             {
                 const Cut &c = in[i];
-                if (k > 0 && out[k - 1].s == c.s && out[k - 1].t == c.t)
+                if (k > 0 && out[k - 1].u == c.u && out[k - 1].v == c.v)
                 {
                     if (c.kind == kGrid)
                     {
@@ -1000,7 +1011,7 @@ namespace hldata
                 }
                 out[k++] = c;
             }
-            while (k > 1 && out[k - 1].s == out[0].s && out[k - 1].t == out[0].t)
+            while (k > 1 && out[k - 1].u == out[0].u && out[k - 1].v == out[0].v)
             {
                 if (out[k - 1].kind == kGrid)
                 {
@@ -1019,7 +1030,7 @@ namespace hldata
                     continue;
                 for (int q = 0; q < 4; ++q)
                 {
-                    if (c.s == lineS_[m + (q & 1)] && c.t == lineT_[n + (q >> 1)])
+                    if (c.u == lineU_[m + (q & 1)] && c.v == lineV_[n + (q >> 1)])
                     {
                         c.kind = kGrid;
                         c.which = static_cast<std::uint8_t>(q);
@@ -1029,71 +1040,74 @@ namespace hldata
             return k;
         }
 
-        /// Twice the signed area of the piece `c` (n corners).
+        /// Twice the signed area of the piece `c` (n corners), about its
+        /// first corner.
         static std::int64_t areaOf(const Cut *c, int n)
         {
             std::int64_t area = 0;
-            for (int i = 0; i < n; ++i)
-            {
-                const Cut &x = c[i], &y = c[ring(i + 1, n)];
-                area += static_cast<std::int64_t>(x.s) * y.t - static_cast<std::int64_t>(y.s) * x.t;
-            }
+            for (int i = 1; i + 1 < n; ++i)
+                area += static_cast<std::int64_t>(c[i].u - c[0].u) * (c[i + 1].v - c[0].v) -
+                        static_cast<std::int64_t>(c[i + 1].u - c[0].u) * (c[i].v - c[0].v);
             return area;
         }
 
-        /// The corners of other polygons in the middle of the piece's
-        /// sides that run along a grid line: put in, in order. Returns the new
-        /// count (`c` has 16 of room).
+        /// Whether one of the surface's corners lies strictly inside one of
+        /// the square (m, n)'s sides: then it is cut, to have it.
+        bool cornerOnSquare(int m, int n) const
+        {
+            for (int j = 0; j < cornerCount_; ++j)
+            {
+                const fx u = corners_[j].pos[uAxis_], v = corners_[j].pos[vAxis_];
+                const bool onV = (u == lineU_[m] || u == lineU_[m + 1]) && v > lineV_[n] && v < lineV_[n + 1];
+                const bool onH = (v == lineV_[n] || v == lineV_[n + 1]) && u > lineU_[m] && u < lineU_[m + 1];
+                if (onV || onH)
+                    return true;
+            }
+            return false;
+        }
+
+        /// The surface's corners in the middle of the piece's sides that
+        /// run along a line of the plane's axes: put in, in order. Returns
+        /// the new count (`c` has 12 of room).
         int addCornersOnSides(Cut *c, int n) const
         {
-            if (cornerCount_ == 0 && crossedCount_ == 0)
+            if (cornerCount_ == 0)
                 return n;
-            Cut out[16];
+            Cut out[12];
             int k = 0;
-            for (int i = 0; i < n && k < 16; ++i)
+            for (int i = 0; i < n && k < 12; ++i)
             {
                 out[k++] = c[i];
                 const Cut &x = c[i], &y = c[ring(i + 1, n)];
-                // (A side along the square's, or along the polygon's own --
-                // where its edge lies on a grid line, the faces next to it
-                // may have a corner in the middle of it.)
-                const bool onS = x.s == y.s;
-                if (!onS && x.t != y.t)
+                const bool onU = x.u == y.u;
+                if (!onU && x.v != y.v)
                     continue;
-                // Those strictly between x and y, nearest x first.
-                std::int32_t from = onS ? x.t : x.s, to = onS ? y.t : y.s;
+                fx from = onU ? x.v : x.u;
+                const fx to = onU ? y.v : y.u;
                 const int way = to > from ? 1 : -1;
                 for (;;)
                 {
-                    // (Of the polygons' corners and the sides' crossings: the
-                    // next along. Two at one place are one.)
+                    // (The next along, strictly between.)
                     int best = -1;
-                    bool bestCrossed = false;
-                    std::int32_t bestAt = 0;
-                    auto consider = [&](std::int32_t qs, std::int32_t qt, int j, bool isCrossed)
+                    fx bestAt = 0;
+                    for (int j = 0; j < cornerCount_; ++j)
                     {
-                        if (onS ? qs != x.s : qt != x.t)
-                            return;
-                        const std::int32_t at = onS ? qt : qs;
+                        const fx qu = corners_[j].pos[uAxis_], qv = corners_[j].pos[vAxis_];
+                        if (onU ? qu != x.u : qv != x.v)
+                            continue;
+                        const fx at = onU ? qv : qu;
                         if ((at - from) * way <= 0 || (to - at) * way <= 0)
-                            return;
+                            continue;
                         if (best < 0 || (at - bestAt) * way < 0)
                         {
                             best = j;
-                            bestCrossed = isCrossed;
                             bestAt = at;
                         }
-                    };
-                    for (int j = 0; j < cornerCount_; ++j)
-                        consider(corners_[j].s, corners_[j].t, j, false);
-                    for (int j = 0; j < crossedCount_; ++j)
-                        consider(crossed_[j].s, crossed_[j].t, j, true);
-                    if (best < 0 || k >= 16)
+                    }
+                    if (best < 0 || k >= 12)
                         break;
-                    if (bestCrossed)
-                        out[k++] = Cut{crossed_[best].s, crossed_[best].t, kCrossedIn, static_cast<std::uint8_t>(best), x.along};
-                    else
-                        out[k++] = Cut{corners_[best].s, corners_[best].t, kInserted, static_cast<std::uint8_t>(best), x.along};
+                    out[k++] = Cut{corners_[best].pos[uAxis_], corners_[best].pos[vAxis_], kInserted,
+                                   static_cast<std::uint8_t>(best), x.along};
                     from = bestAt;
                 }
             }
@@ -1102,23 +1116,8 @@ namespace hldata
             return k;
         }
 
-        /// Whether any kept corner lies strictly inside one of the square
-        /// (m, n)'s sides.
-        bool cornerOnSquare(int m, int n) const
-        {
-            for (int j = 0; j < cornerCount_; ++j)
-            {
-                const LampGridCorner &q = corners_[j];
-                const bool onV = (q.s == lineS_[m] || q.s == lineS_[m + 1]) && q.t > lineT_[n] && q.t < lineT_[n + 1];
-                const bool onH = (q.t == lineT_[n] || q.t == lineT_[n + 1]) && q.s > lineS_[m] && q.s < lineS_[m + 1];
-                if (onV || onH)
-                    return true;
-            }
-            return false;
-        }
-
         /// The vertex for the piece's corner `c` of the square (m, n) on `p`.
-        void vertexOf(const Polygon &p, int m, int n, const Cut &c, LampVertex &v, const LampVertex *&use)
+        void vertexOf(Polygon &p, int m, int n, const Cut &c, LampVertex &v, const LampVertex *&use)
         {
             if (c.kind == kGrid)
             {
@@ -1126,33 +1125,26 @@ namespace hldata
                 return;
             }
             std::int32_t colour[3];
-            if (c.kind == kCrossedIn)
-            {
-                const Crossed &q = crossed_[c.which];
-                v.s = q.s;
-                v.t = q.t;
-                for (int k = 0; k < 3; ++k)
-                {
-                    v.pos[k] = q.pos[k];
-                    colour[k] = q.colour256[k];
-                }
-            }
-            else if (c.kind == kCorner || c.kind == kInserted)
+            if (c.kind == kCorner || c.kind == kInserted)
             {
                 const LampGridCorner &q = c.kind == kCorner ? p.corner[c.which] : corners_[c.which];
                 for (int k = 0; k < 3; ++k)
                     v.pos[k] = q.pos[k];
-                v.s = c.s;
-                v.t = c.t;
+                v.s = q.s;
+                v.t = q.t;
                 for (int ch = 0; ch < 3; ++ch)
                     colour[ch] = ((q.colour >> (5 * ch)) & 31) * 256;
             }
             else
             {
-                const bool onS = c.s == lineS_[m] || c.s == lineS_[m + 1];
-                crossing(p, c.which, onS, onS ? c.s : c.t, v, colour);
+                const Crossed *q = &crossed_[c.which];
+                for (int k = 0; k < 3; ++k)
+                    v.pos[k] = q->pos[k];
+                for (int ch = 0; ch < 3; ++ch)
+                    colour[ch] = q->colour256[ch];
+                placeAt(q->u, q->v, v);
             }
-            v.colour = lit(colour, addInside(m, n, v.s, v.t));
+            v.colour = lit(colour, addInside(m, n, c.u, c.v));
             use = &v;
         }
 
@@ -1161,15 +1153,15 @@ namespace hldata
         static bool turns(const Cut *c, int n, int i)
         {
             const Cut &x = c[ring(i + n - 1, n)], &y = c[i], &z = c[ring(i + 1, n)];
-            return static_cast<std::int64_t>(y.s - x.s) * (z.t - x.t) - static_cast<std::int64_t>(y.t - x.t) * (z.s - x.s) != 0;
+            return static_cast<std::int64_t>(y.u - x.u) * (z.v - x.v) - static_cast<std::int64_t>(y.v - x.v) * (z.u - x.u) != 0;
         }
 
         /// Send the piece `c` (n corners) of the square (m, n), cut from `p`.
         template <class Out>
-        bool sendPiece(const Polygon &p, int m, int n, Cut *c, int count, Out &out)
+        bool sendPiece(Polygon &p, int m, int n, Cut *c, int count, Out &out)
         {
-            LampVertex made[17];
-            const LampVertex *v[17];
+            LampVertex made[13];
+            const LampVertex *v[13];
             for (int i = 0; i < count; ++i)
                 vertexOf(p, m, n, c[i], made[i], v[i]);
             if (count <= 4)
@@ -1202,23 +1194,26 @@ namespace hldata
                 }
                 return true;
             }
-            // None: from the middle of it.
-            LampVertex &middle = made[16];
-            std::int64_t ss = 0, tt = 0;
+            // None: from the middle of it (the mean of its corners: on the
+            // plane, as they are).
+            LampVertex &middle = made[12];
+            std::int64_t uu = 0, vv = 0, pos[3] = {0, 0, 0};
             for (int i = 0; i < count; ++i)
             {
-                ss += c[i].s;
-                tt += c[i].t;
+                uu += c[i].u;
+                vv += c[i].v;
+                for (int k = 0; k < 3; ++k)
+                    pos[k] += v[i]->pos[k];
             }
-            middle.s = static_cast<std::int32_t>(ss / count);
-            middle.t = static_cast<std::int32_t>(tt / count);
-            const std::int32_t ds = middle.s - p.corner[0].s, dt = middle.t - p.corner[0].t;
+            const fx mu = static_cast<fx>(uu / count), mv = static_cast<fx>(vv / count);
             for (int k = 0; k < 3; ++k)
-                middle.pos[k] = p.corner[0].pos[k] + static_cast<fx>((static_cast<std::int64_t>(ds) * p.a[k] +
-                                                                      static_cast<std::int64_t>(dt) * p.b[k]) >> 12);
+                middle.pos[k] = static_cast<fx>(pos[k] / count);
+            middle.pos[uAxis_] = mu;
+            middle.pos[vAxis_] = mv;
+            placeAt(mu, mv, middle);
             std::int32_t colour[3];
-            colourAt(p, middle.s, middle.t, colour);
-            middle.colour = lit(colour, addInside(m, n, middle.s, middle.t));
+            colourAt(p, mu, mv, colour);
+            middle.colour = lit(colour, addInside(m, n, mu, mv));
             for (int i = 0; i < count; ++i)
             {
                 const LampVertex *tri[3] = {&middle, v[i], v[ring(i + 1, count)]};
@@ -1231,24 +1226,24 @@ namespace hldata
         /// The light on the polygon `p`: its whole squares in strips, row by
         /// row, and the squares its sides cross cut to it.
         template <class Out>
-        bool lightPolygon(const Polygon &p, Out &out, LampGridCounts &counts)
+        bool lightPolygon(Polygon &p, Out &out, LampGridCounts &counts)
         {
             // The squares its box covers.
             int m0 = 0, m1 = columns_ - 2, n0 = 0, n1 = rows_ - 2;
-            while (m0 <= m1 && lineS_[m0 + 1] <= p.lo[0])
+            while (m0 <= m1 && lineU_[m0 + 1] <= p.lo[0])
                 ++m0;
-            while (m1 >= m0 && lineS_[m1] >= p.hi[0])
+            while (m1 >= m0 && lineU_[m1] >= p.hi[0])
                 --m1;
-            while (n0 <= n1 && lineT_[n0 + 1] <= p.lo[1])
+            while (n0 <= n1 && lineV_[n0 + 1] <= p.lo[1])
                 ++n0;
-            while (n1 >= n0 && lineT_[n1] >= p.hi[1])
+            while (n1 >= n0 && lineV_[n1] >= p.hi[1])
                 --n1;
             // Which crossings are on it (1) or not (0).
             std::uint8_t on[kLines][kLines];
             for (int m = m0; m <= m1 + 1; ++m)
             {
                 for (int n = n0; n <= n1 + 1; ++n)
-                    on[m][n] = inside(p, lineS_[m], lineT_[n]) ? 1 : 0;
+                    on[m][n] = inside(p, lineU_[m], lineV_[n]) ? 1 : 0;
             }
             for (int n = n0; n <= n1; ++n)
             {
@@ -1285,7 +1280,7 @@ namespace hldata
                     }
                     if (!flush(m))
                         return false;
-                    Cut c[16];
+                    Cut c[12];
                     int count = cutToSquare(p, m, n, c);
                     if (count < 3 || areaOf(c, count) == 0)
                         continue;
@@ -1301,30 +1296,31 @@ namespace hldata
         }
 
         // ---- The surface's -----------------------------------------------
-        fx impact_[3] = {0, 0, 0};
-        fx reach_[3] = {0, 0, 0};
-        int drop_ = 0;
-        std::int32_t impactS_ = 0, impactT_ = 0; ///< sixteenths of a stream unit
+        int drop_ = 0, uAxis_ = 1, vAxis_ = 2;
         std::int32_t rad16_ = 0, gain_ = 0;
-        int width_ = 1, height_ = 1, sourceWidth_ = 1, sourceHeight_ = 1, widthShift_ = 0, heightShift_ = 0, stepShift_ = 8;
+        int width_ = 1, height_ = 1, sourceWidth_ = 1, sourceHeight_ = 1, widthShift_ = 0, heightShift_ = 0;
+        int stepShift_ = 16; ///< the grid's step, a power of two in Q12
+        // The texture's map: s = mapS_ + ((u - mapU_) sU_ + (v - mapV_) sV_)
+        // >> 26 (stream units; Q12 u, v), t the same.
+        fx mapU_ = 0, mapV_ = 0;
+        std::int32_t mapS_ = 0, mapT_ = 0, sU_ = 0, sV_ = 0, tU_ = 0, tV_ = 0;
+        std::int32_t impactS16_ = 0, impactT16_ = 0; ///< where the light falls, sixteenths of a stream unit
+        std::int32_t planeNormal_[3] = {0, 0, 0};
+        fx planeDist_ = 0, flatAt_ = 0;
+        bool flat_ = true; ///< the plane square to its dropped axis: one height for all
         int columns_ = 0, rows_ = 0;
-        std::int32_t lineS_[kLines], lineT_[kLines];
+        fx lineU_[kLines], lineV_[kLines];
+        std::int64_t sumU_[kLines][2], sumV_[kLines][2]; ///< the map's sums (s, t) along each line
         std::int16_t add_[kLines][kLines];
         bool made_[kLines][kLines];
         LampVertex grid_[kLines][kLines];
-        LampGridCorner corners_[kCorners];
-        int cornerCount_ = 0;
-        /// Where the surface's sides cross the grid's lines (not at a
-        /// crossing of two): worked out as the pieces work them out, for
-        /// a piece whose side runs along that line to have them too.
-        struct Crossed
-        {
-            std::int32_t s, t;
-            fx pos[3];
-            std::int16_t colour256[3]; ///< the wall's own, in 256ths of a level (up to 31 * 256)
-        };
+        // The polygon's.
         Crossed crossed_[kCrossings];
         int crossedCount_ = 0;
+        std::uint8_t crossAt_[4][2][kLines]; ///< into crossed_; 0xFF: not yet
+        // The surface's.
+        LampGridCorner corners_[kCorners];
+        int cornerCount_ = 0;
     };
     /// How much nearer the eye (of 4096) the lamp's light is drawn over its
     /// wall, solid, by the ordinary depth test: as much as the depth changes

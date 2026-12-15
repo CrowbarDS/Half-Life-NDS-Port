@@ -74,6 +74,7 @@ namespace
         /// (the first polygon's frame; the others' differ by whole repeats).
         Vec sWay, tWay;
         double s0 = 0, t0 = 0;
+        LampPlane plane{}; ///< as the level has it (its own space)
     };
 
     /// Solve the 3x3 system m x = r (Cramer's rule); false if singular.
@@ -190,6 +191,7 @@ namespace
             l.normal = {sign * plane.normal[0] / 1073741824.0, sign * plane.normal[1] / 1073741824.0,
                         sign * plane.normal[2] / 1073741824.0};
             l.dist = sign * plane.dist / 4096.0 + dot(l.normal, origin);
+            l.plane = LampPlane{{plane.normal[0], plane.normal[1], plane.normal[2]}, plane.dist};
             LampPolygonReader reader(level.gxStream.data() + s.gxOfs, s.gxWords);
             LampGridCorner c[4];
             bool mapped = false;
@@ -347,7 +349,7 @@ namespace
                                 const fx normal[3] = {static_cast<fx>(std::lround(L.normal.x * 4096)),
                                                       static_cast<fx>(std::lround(L.normal.y * 4096)),
                                                       static_cast<fx>(std::lround(L.normal.z * 4096))};
-                                grid.build(level.gxStream.data() + s.gxOfs, s.gxWords, normal, light, tex, step, got[w]);
+                                grid.build(level.gxStream.data() + s.gxOfs, s.gxWords, normal, L.plane, light, tex, step, got[w]);
                             }
                             // Each one's points on the shared stretch, along it
                             // (quarter units, in the world's space).

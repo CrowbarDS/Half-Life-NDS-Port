@@ -846,6 +846,7 @@ namespace
                   "lamp: ... but one with a corner exactly on that line, yes");
         }
         const fx up[3] = {0, 0, kFxOne};
+        const LampPlane floorPlane{{0, 0, kNormalOne}, 0};
         const LampGridTexture texture{64, 64, 64, 64};
         const LampLight light{{fxFromInt(10), fxFromInt(5), fxFromInt(10)}, 256};
 
@@ -861,16 +862,17 @@ namespace
 
         auto run = [&](const std::vector<std::uint32_t> &words, int step, Taken &taken, LampGridCounts &counts,
                        const LampGridTexture &tex) {
-            return grid.build(words.data(), static_cast<int>(words.size()), up, light, tex, step, taken, &counts);
+            return grid.build(words.data(), static_cast<int>(words.size()), up, floorPlane, light, tex, step, taken, &counts);
         };
+        // (Areas in square units: from where the points are.)
         auto areaOf = [](const std::vector<LampVertex> &q) {
             double area = 0;
             for (std::size_t i = 0; i < q.size(); ++i)
             {
                 const LampVertex &a = q[i], &b = q[(i + 1) % q.size()];
-                area += (static_cast<double>(a.s) * b.t - static_cast<double>(b.s) * a.t) / 2;
+                area += (static_cast<double>(a.pos[0]) * b.pos[1] - static_cast<double>(b.pos[0]) * a.pos[1]) / 2;
             }
-            return std::fabs(area);
+            return std::fabs(area) / (4096.0 * 4096.0);
         };
 
         // Cut three ways: whole; two quads meeting off the grid; and four,
@@ -899,7 +901,7 @@ namespace
                     {
                         if (grid.addAt(m, n) > 0 || grid.addAt(m + 1, n) > 0 || grid.addAt(m, n + 1) > 0 ||
                             grid.addAt(m + 1, n + 1) > 0)
-                            want += static_cast<double>(grid.lineS(m + 1) - grid.lineS(m)) * (grid.lineT(n + 1) - grid.lineT(n));
+                            want += (grid.lineU(m + 1) - grid.lineU(m)) / 4096.0 * ((grid.lineV(n + 1) - grid.lineV(n)) / 4096.0);
                     }
                 }
                 double area = 0;
@@ -908,7 +910,7 @@ namespace
                 char what[160];
                 std::snprintf(what, sizeof what, "grid %d, cut %zu: the light covers its lit squares, once (%.0f of %.0f)",
                               step, cut, area, want);
-                check(want > 0 && std::fabs(area - want) < 1, what);
+                check(want > 0 && std::fabs(area - want) < 0.01, what);
 
                 // Every vertex at one place is the same vertex: one place, one
                 // colour, whichever polygon or square made it.
@@ -995,16 +997,33 @@ namespace
             check(same, "a face moved by whole repeats gets the same light, in its own coordinates");
         }
 
-        // A texture cooked at half the game's size: the grid is the game's
-        // texels, twice as far apart in the cooked ones.
+        // The grid is the plane's: lines every step units from the world's
+        // origin, whatever the texture. A texture cooked at half the game's
+        // size has two of the game's texels a unit: the light (70 texels)
+        // reaches 35 units, not 70.
         {
             Taken taken;
             LampGridCounts counts;
-            run(floorOf(cuts[0]), 16, taken, counts, LampGridTexture{64, 64, 128, 128});
-            bool onGame = grid.columns() > 2;
+            run(floorOf(cuts[0]), 16, taken, counts, texture);
+            bool onPlane = grid.columns() > 2 && grid.axisU() == 0 && grid.axisV() == 1;
             for (int m = 0; m < grid.columns(); ++m)
-                onGame = onGame && grid.lineS(m) % 128 == 0;
-            check(onGame, "a texture cooked smaller: the grid on the game's texels");
+                onPlane = onPlane && grid.lineU(m) % fxFromInt(16) == 0;
+            check(onPlane, "the grid on the plane's lines, every 16 units from the origin");
+            auto reach = [&]()
+            {
+                double most = 0;
+                for (int m = 0; m < grid.columns(); ++m)
+                    for (int n = 0; n < grid.rows(); ++n)
+                        if (grid.addAt(m, n) > 0)
+                            most = std::max(most, std::fabs(grid.lineU(m) / 4096.0 - 10));
+                return most;
+            };
+            const double full = reach();
+            run(floorOf(cuts[0]), 16, taken, counts, LampGridTexture{64, 64, 128, 128});
+            const double half = reach();
+            char what[160];
+            std::snprintf(what, sizeof what, "a texture cooked smaller: the light reaches its game texels (%.0f units, not %.0f)", half, full);
+            check(full > 50 && full < 70 && half > 20 && half < 35, what);
         }
 
         // No light: 80 above the floor, or off beside it.
@@ -1013,9 +1032,9 @@ namespace
             LampGridCounts counts;
             const LampLight high{{0, 0, fxFromInt(81)}, 256};
             const std::vector<std::uint32_t> words = floorOf(cuts[0]);
-            grid.build(words.data(), static_cast<int>(words.size()), up, high, texture, 16, taken, &counts);
+            grid.build(words.data(), static_cast<int>(words.size()), up, floorPlane, high, texture, 16, taken, &counts);
             const LampLight beside{{fxFromInt(600), 0, fxFromInt(10)}, 256};
-            grid.build(words.data(), static_cast<int>(words.size()), up, beside, texture, 16, taken, &counts);
+            grid.build(words.data(), static_cast<int>(words.size()), up, floorPlane, beside, texture, 16, taken, &counts);
             check(taken.polygons.empty(), "no light 80 off the floor, or beside it");
         }
     }
@@ -1042,6 +1061,7 @@ namespace
         };
         auto upTo = [&next](int n) { return static_cast<int>(next() % static_cast<std::uint64_t>(n)); };
         const fx up[3] = {0, 0, kFxOne};
+        const LampPlane floorPlane{{0, 0, kNormalOne}, 0};
         const LampGridTexture texture{64, 64, 64, 64};
         int surfaces = 0, polygonsIn = 0, polygonsOut = 0, badSame = 0, badPlace = 0, badArea = 0, badJoin = 0;
         std::uint64_t sum = 1469598103934665603ull; // (of everything made: FNV-1a)
@@ -1138,7 +1158,7 @@ namespace
             const std::vector<std::uint32_t> words = packer.finish();
             Taken taken;
             LampGridCounts counts;
-            grid.build(words.data(), static_cast<int>(words.size()), up, light, texture, step, taken, &counts);
+            grid.build(words.data(), static_cast<int>(words.size()), up, floorPlane, light, texture, step, taken, &counts);
             ++surfaces;
             polygonsIn += sentIn;
             polygonsOut += taken.sent;
@@ -1209,17 +1229,17 @@ namespace
                 for (std::size_t i = 0; i < q.size(); ++i)
                 {
                     const LampVertex &p = q[i], &r = q[(i + 1) % q.size()];
-                    a += (static_cast<double>(p.s) * r.t - static_cast<double>(r.s) * p.t) / 2;
+                    a += (static_cast<double>(p.pos[0]) * r.pos[1] - static_cast<double>(r.pos[0]) * p.pos[1]) / 2;
                 }
-                area += std::fabs(a);
+                area += std::fabs(a) / (4096.0 * 4096.0);
             }
             // (Each piece sent lies inside one lit square and inside the
             // mesh: their area is at most the lit squares'. Covered "once"
             // is that it never goes over.)
             for (int m = 0; m + 1 < grid.columns(); ++m)
                 for (int n = 0; n + 1 < grid.rows(); ++n)
-                    want += static_cast<double>(grid.lineS(m + 1) - grid.lineS(m)) * (grid.lineT(n + 1) - grid.lineT(n));
-            if (area > want + 1)
+                    want += (grid.lineU(m + 1) - grid.lineU(m)) / 4096.0 * ((grid.lineV(n + 1) - grid.lineV(n)) / 4096.0);
+            if (area > want + 0.01)
                 ++badArea;
         }
         std::printf("test_ui: lamp grid on %d random surfaces: %d polygons in, %d out (all made: %016llx)\n", surfaces,

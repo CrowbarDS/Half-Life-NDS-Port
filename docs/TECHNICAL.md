@@ -1485,17 +1485,26 @@ Milestone 11, "levels of detail".
   every unit out, by a distance that is not round but an octagon's
   (max + min/2 of the offsets along the texture). The world's light is
   baked into its vertices and the DS cannot add one picture to another,
-  so the lit part of each wall is drawn again, in its own texture, on the
-  game's own grid: the lines of its light map, every 16 texels (32 on a
-  DS, and coarser still while the pass is short of room: `HlYield.hpp`),
+  so the lit part of each wall is drawn again, in its own texture, on a
+  grid of the wall's plane: lines along the two world axes nearest it,
+  every 16 units from the world's origin (32 on a DS, and coarser still
+  while the pass is short of room: `HlYield.hpp`; twice as far apart on a
+  texture stretched more than 1.125 times, whose light reaches farther),
   cut to the surface's own polygons -- a square of the grid wholly in one
-  is sent whole, in strips; one a side crosses is cut to the side. Each
-  point is given its colour and texture place from its polygon, and the
-  light the game adds there through the converter's own curve
-  (`shared/HlLampGrid.hpp`, `WorldDraw::lampPass`). The light is worked
-  out only where it is sent: a polygon wholly off the grid is passed
-  over, and where a side crosses a line is found by one divide, the rest
-  of the point only if it is kept. A DSi keeps what it sent, surface by
+  is sent whole, in strips; one a side crosses is cut to the side. Every
+  surface on a plane has the same lines, so two side by side -- two
+  textures, two faces of a floor, a door in its wall -- put the same
+  points on the side between them. On the texture's own grid, as it was
+  before, two neighbours whose textures lay differently put theirs apart,
+  and the hardware left a dot of unlit wall at each (`lamp_audit`, on the
+  sides two lit surfaces share: c1a0 had 7,796 such points, now 136, each
+  a quarter unit off). Each point is given its colour from its polygon,
+  its texture place from the surface's, and the light the game adds there
+  -- by the game's rule, in the surface's own texels -- through the
+  converter's own curve (`shared/HlLampGrid.hpp`, `WorldDraw::lampPass`).
+  Each point is worked out once: a corner of the grid from the plane,
+  where a side crosses a line from the side's two ends taken in one
+  order, by one divide. A DSi keeps what it sent, surface by
   surface (12 KB of its own memory): a surface whose light has not moved
   -- the same point, as strong, on the same grid -- is sent again as it
   was, not made again, so a player standing still with the lamp on pays
@@ -3076,7 +3085,7 @@ a time (`shared/HlYield.hpp`, stepped in `govern` by `WorldYield.cpp`):
 1. a DSi's finer light over the walls, when the player turned it on (its
    cost is held apart from the surfaces' while it is off: `Level::
    holdDsiLight`);
-2. the lamp's light on a grid a step coarser (16 to 32 texels on a DSi,
+2. the lamp's light on a grid a step coarser (16 to 32 units on a DSi,
    32 to 64 on a DS), with three quarters of its room;
 3. ... on its coarsest (64), with half;
 4. the far marks on the walls and the far pieces: half the marks' share

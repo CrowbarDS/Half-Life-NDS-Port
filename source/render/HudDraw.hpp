@@ -30,8 +30,8 @@ namespace hlrt
     {
     public:
         /// What the lamp's light may cost a frame, while it is alight: the
-        /// walls it lights, drawn again on the game's grid (WorldDraw::
-        /// lampPass) -- every 16 texels on a DSi, 32 on a DS: about 70 and
+        /// walls it lights, drawn again on a grid of their plane (WorldDraw::
+        /// lampPass) -- every 16 units on a DSi, 32 on a DS: about 70 and
         /// 20 polygons for one wall's light.
         static constexpr int kLampPolygonsDsi = 200;
         static constexpr int kLampVerticesDsi = 600;
