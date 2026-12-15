@@ -19,7 +19,8 @@ import sys
 
 
 # The pass's budget figures, in the log's order (ClipLog.cpp).
-FIGURES = ('budget', 'world', 'nearNeed', 'models', 'brushes', 'lamp', 'cutPolys', 'cutAt', 'yield', 'far')
+FIGURES = ('budget', 'world', 'nearNeed', 'models', 'brushes', 'lamp', 'cutPolys', 'cutAt', 'yield', 'far',
+           'took', 'overflow', 'underflow', 'lines', 'hwPolys', 'spare', 'quarters', 'autoFar')
 
 
 def read(path):

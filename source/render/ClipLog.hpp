@@ -45,7 +45,7 @@ namespace hlrt
         /// bits, and the flags.
         /// `figures`: the pass's budget, as clipflips.py names them
         /// (kFigures of them).
-        static constexpr int kFigures = 10;
+        static constexpr int kFigures = 18;
         void endPass(const std::uint32_t *chosen, std::uint32_t words, bool budgetHit, bool brushCut, int pressure,
                      const int *figures);
 #else

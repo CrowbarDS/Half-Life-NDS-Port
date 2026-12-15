@@ -342,6 +342,8 @@ namespace hlrt
         int vertexBudget() const { return kVertexBudget + budget_.extraVertices; }
         /// For the overlay: what is being held back (negative: added).
         int heldBack() const { return -budget_.extra; }
+        /// (... and how much of what may be added is let in, 0..4: govern.)
+        int spareQuarters() const { return pace_.quarters; }
         /// (tools/emu's clip log, render/ClipLog.hpp: the surfaces drawn
         /// this pass, a bit each.)
         const std::uint32_t *chosenBits() const { return chosen_; }

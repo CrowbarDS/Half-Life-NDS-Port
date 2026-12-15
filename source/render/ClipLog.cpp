@@ -16,7 +16,11 @@
 //   the pass's polygon budget, the world's polygons, the close zone's need,
 //   the models' share, the brushes' share, the lamp's, the polygons the
 //   world cut, where it was cut (whole units), the yield step, the far
-//   polygons;
+//   polygons; and what timed it and what the hardware said: the vblanks
+//   the pass took, the hardware's overflow and underflow (as latched at
+//   the last vblank), its least lines, the polygons it held, the spare
+//   added to the budget (less than 0: held back) and the quarters of it
+//   let in, and draw distance auto's far end (0: not auto);
 //   then u32 per surface cut (its index, top bit: in the close zone), u16
 //   per brush (its index, top bit: left out or cut short), 3 x i16 per
 //   model (actor; its level, 15 left out, | class << 4 | levels << 8 |

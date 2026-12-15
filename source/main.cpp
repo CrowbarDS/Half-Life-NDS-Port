@@ -3524,11 +3524,15 @@ int main(int argc, char *argv[])
                 hlrt::gpuStats.parts(stats.modelsCounted, stats.hwModelsPolygons, stats.restCounted, stats.hwRestPolygons);
 #ifdef HLDS_CLIPLOG_ON
                 {
+                    const hlrt::GpuStats::Frame &said = hlrt::gpuStats.last();
                     const int figures[hlrt::cliplog::kFigures] = {
                         hlrt::worldDraw.polygonBudget(), stats.polygons,           hlrt::worldDraw.nearNeed(),
                         hlrt::worldDraw.modelShare(),    hlrt::worldDraw.brushShare(), hlrt::worldDraw.lampShare(),
                         stats.cutPolygons,               stats.cutDistance,        stats.yieldLevel,
-                        stats.farPolygons};
+                        stats.farPolygons,               took,                     said.overflow,
+                        said.underflow,                  said.lines,               stats.hwPolygons,
+                        -hlrt::worldDraw.heldBack(),     hlrt::worldDraw.spareQuarters(),
+                        hlrt::worldDraw.autoDistance()};
                     hlrt::cliplog::endPass(hlrt::worldDraw.chosenBits(), hlrt::worldDraw.chosenWordCount(),
                                            stats.budgetHit, stats.brushCut, hlrt::worldDraw.pressure(), figures);
                 }
