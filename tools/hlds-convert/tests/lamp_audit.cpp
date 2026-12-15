@@ -24,10 +24,15 @@
 //   cover    1 to 16 units apart: the lower one's light, pulled toward the
 //            eye, may land on the upper one's edges
 //
-// usage: lamp_audit <game folder> <map>... [--list N]
+// With --cost: what the light costs to build instead -- lights where a view
+// would meet the map's walls, and each surface near built as the console
+// builds it: time on this machine, and what is sent.
+//
+// usage: lamp_audit <game folder> <map>... [--list N] [--cost [every]]
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -126,6 +131,7 @@ namespace
     };
 
     int g_list = 12;
+    int g_cost = 0; ///< --cost: every how many of the world's polygons a light is put
     int g_debugA = -1, g_debugB = -1; ///< --debug A B: the points of that pair's sides
 
     std::string textureName(const CookedLevel &level, int texture)
@@ -152,6 +158,173 @@ namespace
                 return false;
         }
         return true;
+    }
+
+    /// What the builder sent, counted as the console counts it.
+    struct Count
+    {
+        long polygons = 0, vertices = 0;
+        bool strip(const LampVertex *const *, int n, std::int32_t, std::int32_t)
+        {
+            polygons += n / 2 - 1;
+            vertices += n;
+            return true;
+        }
+        bool polygon(const LampVertex *const *, int n, std::int32_t, std::int32_t)
+        {
+            ++polygons;
+            vertices += n;
+            return true;
+        }
+    };
+
+    /// --cost: a light on every g_cost-th of the world's lit polygons (its
+    /// middle, as a view meets a wall), the eye 96 units off it and 64 aside;
+    /// each lit surface near built (the nearest the console takes, all of
+    /// them here).
+    void costMap(const CookedLevel &level, const std::vector<Lit> &lit, const char *map)
+    {
+        static LampGrid grid;
+        long spots = 0, surfaces = 0;
+        LampGridCounts made;
+        Count sent;
+        double seconds = 0, worst = 0;
+        Vec worstAt;
+        int worstSurface = -1;
+        int polygonIndex = 0;
+        for (const Lit &L : lit)
+        {
+            if (L.brush >= 0 || L.cutout)
+                continue;
+            for (const auto &poly : L.polygons)
+            {
+                if (polygonIndex++ % g_cost != 0)
+                    continue;
+                Vec middle;
+                for (const Vec &v : poly)
+                    middle = middle + v;
+                middle = middle * (1.0 / static_cast<double>(poly.size()));
+                // (Aside: along whichever world axis is most in the plane.)
+                Vec aside = std::fabs(L.normal.z) > 0.7 ? Vec{1, 0, 0} : Vec{0, 0, 1};
+                aside = aside - L.normal * dot(aside, L.normal);
+                aside = aside * (1 / length(aside));
+                const Vec eye = middle + L.normal * 96 + aside * 64;
+                ++spots;
+                const auto start = std::chrono::steady_clock::now();
+                // (LAMP_REPEAT: each light built that many times, for a profiler.)
+                static const int repeat = std::getenv("LAMP_REPEAT") != nullptr ? std::atoi(std::getenv("LAMP_REPEAT")) : 1;
+                for (int r = 0; r < repeat; ++r)
+                for (const Lit &O : lit)
+                {
+                    if (O.cutout)
+                        continue;
+                    const Surface &s = level.surfaces[O.surface];
+                    const Vec centre = Vec{double(s.center[0]), double(s.center[1]), double(s.center[2])} + O.origin;
+                    if (length(centre - middle) >= s.radius + kLampPatchRadius)
+                        continue;
+                    if (dot(O.normal, eye) - O.dist <= 0)
+                        continue;
+                    const double off = dot(O.normal, middle) - O.dist;
+                    if (std::fabs(off) >= kLampPatchRadius)
+                        continue;
+                    const TextureRef &ref = level.textures[s.texture];
+                    const LampGridTexture tex{ref.width, ref.height, ref.sourceWidth, ref.sourceHeight};
+                    const Vec local = middle - O.origin;
+                    const LampLight light{{static_cast<fx>(std::lround(local.x * 4096)), static_cast<fx>(std::lround(local.y * 4096)),
+                                           static_cast<fx>(std::lround(local.z * 4096))},
+                                          256};
+                    const fx normal[3] = {static_cast<fx>(std::lround(O.normal.x * 4096)), static_cast<fx>(std::lround(O.normal.y * 4096)),
+                                          static_cast<fx>(std::lround(O.normal.z * 4096))};
+                    ++surfaces;
+                    grid.build(level.gxStream.data() + s.gxOfs, s.gxWords, normal, O.plane, light, tex, 16, sent, &made);
+                }
+                const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+                seconds += took;
+                if (took > worst)
+                {
+                    worst = took;
+                    worstAt = middle;
+                    worstSurface = L.surface;
+                }
+            }
+        }
+        if (spots == 0)
+            return;
+        const double n = static_cast<double>(spots);
+        std::printf("%s: %ld lights; a light: %.1f surfaces, %.0f polygons read, %.0f lit, %.0f squares whole, %.0f pieces, "
+                    "%.0f sent (%.0f vertices), %d cut short; %.1f us (worst %.0f)\n",
+                    map, spots, surfaces / n, made.polygons / n, made.lit / n, made.cells / n, made.pieces / n, sent.polygons / n,
+                    sent.vertices / n, made.clamped, seconds * 1e6 / n, worst * 1e6);
+        std::printf("  the worst: on s%d at %.0f %.0f %.0f\n", worstSurface, worstAt.x, worstAt.y, worstAt.z);
+    }
+
+    /// The cooked mesh's own T-junctions: a lit polygon's corner in the
+    /// middle of another's side, on one plane (the same surface's or
+    /// another's). A light cut on a grid that shares the plane's lines
+    /// needs nothing more where there are none.
+    void tJunctions(const std::vector<Lit> &lit, const char *map)
+    {
+        struct Q
+        {
+            long long x, y, z;
+        };
+        struct Poly
+        {
+            int lit;
+            std::vector<Q> c;
+        };
+        std::map<std::array<long long, 4>, std::vector<Poly>> planes;
+        for (std::size_t k = 0; k < lit.size(); ++k)
+        {
+            const Lit &l = lit[k];
+            if (l.cutout)
+                continue;
+            const std::array<long long, 4> key = {std::llround(l.normal.x * 1000), std::llround(l.normal.y * 1000),
+                                                  std::llround(l.normal.z * 1000), std::llround(l.dist * 4)};
+            for (const auto &poly : l.polygons)
+            {
+                Poly p{static_cast<int>(k), {}};
+                for (const Vec &v : poly)
+                    p.c.push_back({std::llround(v.x * 4), std::llround(v.y * 4), std::llround(v.z * 4)});
+                planes[key].push_back(std::move(p));
+            }
+        }
+        long same = 0, other = 0;
+        for (const auto &entry : planes)
+        {
+            const auto &ps = entry.second;
+            for (std::size_t a = 0; a < ps.size(); ++a)
+            {
+                for (std::size_t b = 0; b < ps.size(); ++b)
+                {
+                    if (a == b)
+                        continue;
+                    const auto &P = ps[a].c;
+                    for (const Q &q : ps[b].c)
+                    {
+                        for (std::size_t i = 0; i < P.size(); ++i)
+                        {
+                            const Q &x = P[i], &y = P[(i + 1) % P.size()];
+                            const long long dx = y.x - x.x, dy = y.y - x.y, dz = y.z - x.z;
+                            const long long ex = q.x - x.x, ey = q.y - x.y, ez = q.z - x.z;
+                            // In line (within the quarter units' rounding) and strictly between.
+                            const long long cx = dy * ez - dz * ey, cy = dz * ex - dx * ez, cz = dx * ey - dy * ex;
+                            const long long len2 = dx * dx + dy * dy + dz * dz;
+                            if ((cx * cx + cy * cy + cz * cz) * 4 > len2)
+                                continue; // farther than half a quarter from the line
+                            const long long t = dx * ex + dy * ey + dz * ez;
+                            if (t <= 0 || t >= len2)
+                                continue;
+                            if ((q.x == x.x && q.y == x.y && q.z == x.z) || (q.x == y.x && q.y == y.y && q.z == y.z))
+                                continue;
+                            (ps[a].lit == ps[b].lit ? same : other)++;
+                        }
+                    }
+                }
+            }
+        }
+        std::printf("%s: corners in the middle of another lit polygon's side on its plane: %ld in one surface, %ld between surfaces\n",
+                    map, same, other);
     }
 
     void auditMap(const std::string &dir, const char *map)
@@ -246,6 +419,13 @@ namespace
             const Model &model = level.models[brush.model];
             for (int i = model.firstSurface; i < model.firstSurface + model.surfaceCount; ++i)
                 add(i, static_cast<int>(b), origin, rc == RenderClass::Cutout);
+        }
+
+        if (g_cost > 0)
+        {
+            costMap(level, lit, map);
+            tJunctions(lit, map);
+            return;
         }
 
         // ---- shared sides --------------------------------------------------
@@ -544,7 +724,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3)
     {
-        std::fprintf(stderr, "usage: lamp_audit <game folder> <map>... [--list N]\n");
+        std::fprintf(stderr, "usage: lamp_audit <game folder> <map>... [--list N] [--cost [every]]\n");
         return 2;
     }
     std::vector<const char *> maps;
@@ -552,6 +732,8 @@ int main(int argc, char **argv)
     {
         if (std::strcmp(argv[i], "--list") == 0 && i + 1 < argc)
             g_list = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--cost") == 0)
+            g_cost = i + 1 < argc && std::atoi(argv[i + 1]) > 0 ? std::atoi(argv[++i]) : 7;
         else if (std::strcmp(argv[i], "--debug") == 0 && i + 2 < argc)
         {
             g_debugA = std::atoi(argv[++i]);
