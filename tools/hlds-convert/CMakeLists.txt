@@ -333,6 +333,10 @@ if(HLDS_BUILD_TESTS)
     add_executable(light_audit tests/light_audit.cpp)
     target_compile_options(light_audit PRIVATE ${HLDS_TEST_OPTIMISE})
     target_link_libraries(light_audit PRIVATE hlds_convert_core)
+    # Where the lamp's light can crack or fight on a map (lamp_audit.cpp).
+    add_executable(lamp_audit tests/lamp_audit.cpp)
+    target_compile_options(lamp_audit PRIVATE ${HLDS_TEST_OPTIMISE})
+    target_link_libraries(lamp_audit PRIVATE hlds_convert_core)
     # What a map's world textures would gain from more colours, were their
     # palettes one pool (palette_study.cpp).
     add_executable(palette_study tests/palette_study.cpp)
