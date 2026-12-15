@@ -1407,8 +1407,12 @@ namespace hlrt
             const bool was = lampWasLit(index);
             if (was)
                 off -= kKeptAhead;
+            // (A brush's goes before the world's as far off: one lying on
+            // the floor is lit with it, and its light, pulled more, is the
+            // one seen -- not left out when the room ends between them.)
             int place = nearCount < kNearMost ? nearCount++ : kNearMost;
-            while (place > 0 && nearOff[place - 1] > off)
+            while (place > 0 && (nearOff[place - 1] > off || (brushAt >= 0 && nearBrush[place - 1] < 0 &&
+                                                               nearOff[place - 1] == off)))
             {
                 if (place < kNearMost)
                 {
