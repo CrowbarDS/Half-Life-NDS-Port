@@ -3019,8 +3019,13 @@ sooner. And at c1a2 the pressure stays because what is counted, with what
 it leaves out, never fits in fifteen sixteenths of the budget: the wait
 never starts.
 
-**A slow pass** takes a quarter of the spare away, and 60 passes that are
-not slow give one back (`WorldDraw::govern`). A pass is slow when it takes
+**Slow passes** take the spare away a quarter at a time, by their pace
+(`sparePaceStep`, `HlFog.hpp`): a slow pass counts two, a quick one takes
+one back, and a quarter goes at eight -- four slow on end, or more than one
+in three for a while. 120 passes with the count low give one back. (It was a
+quarter for every slow pass and one back for 60 quick on end: on a DS in
+c1a2 the first passes of the map, slow, took all four, and a view that took
+three blanks every few passes never gave them back.) A pass is slow when it takes
 longer than the game's pace, two blanks (30 a second:
 `GpuStats::kTargetBlanks`), not longer than one. On a DSi in Blue Shift
 nearly every pass took two blanks, so the spare was never added and those

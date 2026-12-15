@@ -2017,18 +2017,7 @@ namespace hlrt
 
     void WorldDraw::govern(bool overflow, bool underflow, int lines, bool slow)
     {
-        if (slow)
-        {
-            quickPasses_ = 0;
-            if (spareQuarters_ > 0)
-                --spareQuarters_;
-        }
-        else if (++quickPasses_ >= 60)
-        {
-            quickPasses_ = 0;
-            if (spareQuarters_ < 4)
-                ++spareQuarters_;
-        }
+        sparePaceStep(pace_, slow);
 
         // Pressure: up after a few passes on end that ran out of room, down
         // after a couple of seconds of passes that had room for everything.
@@ -2102,7 +2091,7 @@ namespace hlrt
         report.hwVertices = stats_.hwVertices;
         report.polygons = stats_.polygons;
         report.vertices = stats_.vertices;
-        report.spareQuarters = spareQuarters_;
+        report.spareQuarters = pace_.quarters;
         budgetStep(budget_, report);
     }
 } // namespace hlrt

@@ -1782,6 +1782,31 @@ namespace
         check(fogWanted(say, false, 8192, false, 0, 2000).end == kFogNone, "... and none with draw distance far");
     }
 
+    /// The spare's quarters by the passes' pace (HlFog.hpp sparePaceStep).
+    void testSparePace()
+    {
+        SparePace s;
+        sparePaceStep(s, true);
+        for (int i = 0; i < 10; ++i)
+            sparePaceStep(s, false);
+        check(s.quarters == 4, "pace: one slow pass (a long think) takes nothing");
+        for (int i = 0; i < 300; ++i)
+            sparePaceStep(s, i % 3 == 0);
+        check(s.quarters == 4, "... nor one in three, now and then");
+        for (int i = 0; i < 4; ++i)
+            sparePaceStep(s, true);
+        check(s.quarters == 3, "four slow on end: a quarter");
+        for (int i = 0; i < 400; ++i)
+            sparePaceStep(s, i % 2 == 0);
+        check(s.quarters == 0, "one in two for a while: all of them, a quarter at a time");
+        for (int i = 0; i < kPaceCalm - 1; ++i)
+            sparePaceStep(s, false);
+        check(s.quarters == 0, "quick again: not back at once");
+        for (int i = 0; i < kPaceCalm * 3 + 1; ++i)
+            sparePaceStep(s, i % 4 == 0);
+        check(s.quarters == 4, "... a quarter a long while, slow ones now and then not stopping it");
+    }
+
     /// The player's say about the picture (HlFog.hpp): kept, checked, and
     /// what each choice stands for.
     void testGraphics()
@@ -1925,6 +1950,7 @@ namespace
               "small far things are left out under load as they were, sooner, or never");
         check(gently, "... a little more at each step of the pressure");
         testAutoDistance();
+        testSparePace();
 
         // Left out or kept with a margin: a surface at the edge is what it
         // was, whichever way the eye moves a step.

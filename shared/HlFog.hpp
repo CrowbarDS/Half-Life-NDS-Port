@@ -384,6 +384,44 @@ namespace hldata
         int spareQuarters = 4;              ///< how much of the spare may be taken (0..4)
     };
 
+    /// How much of the spare (budgetStep) slow passes leave the world, in
+    /// quarters. A slow pass counts two, a quick one takes one back: a
+    /// quarter goes when the slow have been the more for a while (four on
+    /// end, or more than a pass in three) -- not for one long think, nor for
+    /// a view that takes three blanks a pass now and then, which took them
+    /// all on c1a2's first passes on a DS and never gave them back, the
+    /// quick passes never sixty on end. A quarter comes back after a long
+    /// while with the slow the fewer.
+    inline constexpr int kPaceSlow = 2, kPaceTake = 8, kPaceCalm = 120;
+    struct SparePace
+    {
+        int quarters = 4;
+        int score = 0; ///< the slow passes' weight, lately
+        int calm = 0;  ///< passes on end with it under half of kPaceTake
+    };
+    inline constexpr void sparePaceStep(SparePace &s, bool slow)
+    {
+        s.score = slow ? s.score + kPaceSlow : (s.score > 0 ? s.score - 1 : 0);
+        if (s.score >= kPaceTake)
+        {
+            s.score = 0;
+            s.calm = 0;
+            if (s.quarters > 0)
+                --s.quarters;
+            return;
+        }
+        if (s.score * 2 >= kPaceTake)
+        {
+            s.calm = 0;
+            return;
+        }
+        if (++s.calm < kPaceCalm)
+            return;
+        s.calm = 0;
+        if (s.quarters < 4)
+            ++s.quarters;
+    }
+
     /// A pass's word taken in. Strained (out of polygon or vertex room,
     /// lines left unfinished, or nearly), a step is taken off at once, and
     /// where that was becomes a ceiling, raised a little each pass after.

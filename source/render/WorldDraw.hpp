@@ -265,9 +265,9 @@ namespace hlrt
         ///
         /// `slow`: the pass took longer than the game's pace (GpuStats::
         /// kTargetBlanks: 30 a second). What is added
-        /// is for a console with time to draw it: a slow pass takes a
-        /// quarter of it away, and a second of passes that are not slow
-        /// gives a quarter back.
+        /// is for a console with time to draw it: slow passes, when they
+        /// have been the more for a while, take a quarter of it away, and a
+        /// long while of fewer gives a quarter back (sparePaceStep).
         void govern(bool overflow, bool underflow, int lines, bool slow);
         /// How hard the view is to fit, 0 to 3: raised while passes run out
         /// of room, let down slowly when they have room to spare. What it
@@ -556,8 +556,7 @@ namespace hlrt
         int fogSolidHold_ = 0; ///< passes it stays solid at its end after the last cut
         std::uint16_t behind_ = 0; ///< the colour behind everything, as last set
         hldata::BudgetState budget_; ///< held back from the budget, and spare added (govern)
-        int spareQuarters_ = 4; ///< how much of what could be added is (0..4)
-        int quickPasses_ = 0;
+        hldata::SparePace pace_; ///< how much of what could be added is, by the passes' pace
         WorldStats stats_;
     };
 
