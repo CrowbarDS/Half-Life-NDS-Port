@@ -306,6 +306,12 @@ namespace hlrt
         void yieldGave(int polygons) { stats_.yieldFreed += polygons; }
         /// Where the fog is whole (whole units), or 0 with no fog.
         int fogDistance() const { return fogOn_ ? fogEnd_ : 0; }
+        /// With draw distance auto, how far the world is drawn now (units);
+        /// 0 otherwise.
+        int autoDistance() const
+        {
+            return settings.graphics.drawDistance == hldata::kDistanceAuto ? autoFar_.far : 0;
+        }
         /// What the world, the models and the brushes are drawn with: with
         /// the fog on them while there is fog.
         NEA_OtherFormatEnum polygonMode() const
@@ -390,6 +396,9 @@ namespace hlrt
         /// The ladder of what gives way taken a step with this pass's word
         /// (HlYield.hpp): true when it took the cut. (WorldYield.cpp.)
         bool stepYield(bool overflow);
+        /// Draw distance auto's step between passes (WorldYield.cpp):
+        /// `yielded`, whether the ladder took this pass's cut.
+        void stepAutoDistance(bool overflow, bool yielded);
         /// The fog for what this pass cut (WorldYield.cpp): between passes
         /// (`now` false), in at once and out slowly; right after the walk
         /// (`now`), only in -- set for this very pass, when its cut is nearer
@@ -526,6 +535,9 @@ namespace hlrt
         int sinceRise_ = 0;           ///< passes since the pressure last went up
         int sinceRelax_ = 0;
         hldata::YieldState yield_; ///< what gives way first (govern)
+        /// Draw distance auto: how far the world is drawn now (govern).
+        hldata::AutoDistanceState autoFar_;
+        int yieldSpare_ = 0; ///< what the last pass had to spare, by stepYield's count
         std::uint8_t yieldSteps_ = 0; ///< the steps that changed anything, last pass
         std::uint8_t yieldRose_ = 0;  ///< takeYieldRise
         /// Where the fog is whole: just short of where the view is being cut

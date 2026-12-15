@@ -7,6 +7,7 @@
 
 #include "HlLevel.hpp"
 #include "data/LevelFile.hpp"
+#include "render/Camera.hpp"
 #include "render/HudDraw.hpp"
 
 namespace hlrt
@@ -22,6 +23,7 @@ namespace hlrt
         const int sparePolygons = polygonBudget() * 15 / 16 - (stats_.polygons + stats_.droppedPolygons);
         const int spareVertices = (vertexBudget() * 15 / 16 - (stats_.vertices + stats_.droppedVertices)) / 3;
         report.spare = sparePolygons < spareVertices ? sparePolygons : spareVertices;
+        yieldSpare_ = report.spare;
         report.freed = stats_.yieldFreed;
         report.steps = yieldSteps(level.loaded() && level.fineSurfaces() > 0, hudDraw.lampAlight(),
                                   settings.graphics.debris != kDebrisFull);
@@ -34,6 +36,29 @@ namespace hlrt
         if (took)
             yieldRose_ = yield_.why;
         return took;
+    }
+
+    void WorldDraw::stepAutoDistance(bool overflow, bool yielded)
+    {
+        const int mapFar = level.loaded() ? static_cast<int>(level.view.header->farUnits) : 0;
+        if (settings.graphics.drawDistance != kDistanceAuto)
+        {
+            // (Not asked for: back at the map's own far end, for when it is.)
+            autoFar_ = AutoDistanceState{};
+            autoFar_.far = autoDistanceTop(mapFar);
+            camera.drawFarUnits = drawDistanceFor(settings.graphics.drawDistance, mapFar);
+            return;
+        }
+        AutoDistanceReport report;
+        report.cut = stats_.budgetHit;
+        report.cutDistance = stats_.budgetHit ? stats_.cutDistance : 0;
+        report.brushCut = stats_.brushCut;
+        report.overflow = overflow;
+        report.yielded = yielded;
+        report.spare = yieldSpare_;
+        report.mapFar = mapFar;
+        autoDistanceStep(autoFar_, report);
+        camera.drawFarUnits = autoFar_.far;
     }
 
     void WorldDraw::fogTake(bool now)
@@ -50,7 +75,7 @@ namespace hlrt
         int cutDistance = stats_.budgetHit ? stats_.cutDistance : kNoFog;
         if (stats_.brushCut && stats_.brushCutDistance < cutDistance)
             cutDistance = stats_.brushCutDistance;
-        const FogWant wanted = fogWanted(say, say.fog == kFogWhenNeeded && heavy, mapFar, cut, cutDistance);
+        const FogWant wanted = fogWanted(say, say.fog == kFogWhenNeeded && heavy, mapFar, cut, cutDistance, autoDistance());
         const int want = wanted.end > kNoFog ? kNoFog : wanted.end;
         if (now)
         {

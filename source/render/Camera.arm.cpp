@@ -204,10 +204,9 @@ namespace hlrt
                          static_cast<std::uint32_t>(planes[2].normal[0]), static_cast<std::uint32_t>(roll));
         for (int p = 0; p < 4; ++p)
             planes[p].dist = dotPos(planes[p].normal, pos);
-        // (How far the world is drawn is the player's to say: no farther
-        // than kFarUnits.)
-        planes[4].dist = dotPos(planes[4].normal, pos) -
-                         (hldata::drawDistanceFor(settings.graphics.drawDistance, mapFarUnits) << 12);
+        // (How far the world is drawn is the player's to say -- or, with it
+        // auto, the passes': WorldDraw::stepAutoDistance.)
+        planes[4].dist = dotPos(planes[4].normal, pos) - (drawFarUnits << 12);
     }
 
     // (In ITCM again since round three: missed more for its size than most,

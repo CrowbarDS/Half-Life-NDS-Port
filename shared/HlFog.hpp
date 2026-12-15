@@ -29,7 +29,9 @@ namespace hldata
     /// the models' growth into it (models win when both are full).
     inline constexpr std::uint8_t kDetailHigh = 2;
     inline constexpr std::uint8_t kDetailFull = 3;
-    inline constexpr int kDrawDistances = 3; ///< far, medium, near
+    inline constexpr int kDrawDistances = 4; ///< far, medium, near, auto
+    /// Auto: as far as the passes have room for (WorldDraw's AutoDistance).
+    inline constexpr std::uint8_t kDistanceAuto = 3;
     inline constexpr int kGraphicsMost = 10; ///< a slider's top
     /// Who keeps their detail when the models have no room for all of it
     /// (HlDrawPlan.hpp planModels): as it always was -- the weapon in hand
@@ -61,7 +63,9 @@ namespace hldata
         /// already written keep theirs).
         std::uint8_t worldDetail = 2;
         std::uint8_t modelLimit = 0;  ///< how many models at once; 0: as many as the machine is good for
-        std::uint8_t drawDistance = 0; ///< 0 far, 1 medium, 2 near
+        /// 0 far, 1 medium, 2 near, 3 auto: auto unless asked otherwise (a
+        /// card's settings already written keep theirs).
+        std::uint8_t drawDistance = kDistanceAuto;
         /// A DSi's finer light on walls (the light laid over them: HlDsiGx.hpp),
         /// 0 off or 1 on; off unless asked for (settings version 31).
         std::uint8_t dsiLight = 0;
@@ -101,7 +105,8 @@ namespace hldata
             out[30] = out[31] = 127;
     }
 
-    /// How far the world is drawn at all (units).
+    /// How far the world is drawn at all (units). (Auto: as far as far, at
+    /// most; the passes then bring it in -- autoDistanceStep.)
     inline constexpr int drawDistanceUnits(int setting)
     {
         return setting == 2 ? 1536 : (setting == 1 ? 3072 : 8192);
@@ -122,6 +127,101 @@ namespace hldata
         const int end = 768 + (distance * (6144 - 768)) / kGraphicsMost;
         const int far = drawDistanceFor(drawDistance, mapFar);
         return end > far ? far : end;
+    }
+
+    /// Draw distance auto: how far the world is drawn, brought in when the
+    /// passes have no room for the view and let out again, slowly, when they
+    /// have -- a steady edge (under fog, if there is fog) rather than a view
+    /// cut short here and there, pass by pass; and the walk, stopped at it,
+    /// spared the far end. Never nearer than kAutoNearest; never farther
+    /// than the map is seen.
+    inline constexpr int kAutoNearest = 1024;
+    inline constexpr int kAutoFarthest = 8192;
+    /// Passes on end cut before it comes in; passes with room, at the least
+    /// and the most, before it goes out a step (an eighth).
+    inline constexpr int kAutoCutPasses = 3;
+    inline constexpr int kAutoWait = 90, kAutoWaitMost = kAutoWait * 16;
+    /// The room a pass must have had (polygons) to go out a step.
+    inline constexpr int kAutoSpare = 96;
+    struct AutoDistanceState
+    {
+        int far = kAutoFarthest; ///< units
+        int cutPasses = 0;
+        int easy = 0;
+        int wait = kAutoWait;
+        int sinceOut = 0xFFFF; ///< passes since it last went out (at most that)
+        int sinceIn = 0;       ///< ... since it last came in
+    };
+    /// What a pass said, for it.
+    struct AutoDistanceReport
+    {
+        bool cut = false;      ///< the world's walk ran out of room
+        int cutDistance = 0;   ///< ... where (units in front of the eye)
+        bool brushCut = false; ///< a brush entity had none left
+        bool overflow = false; ///< the hardware ran out of it
+        bool yielded = false;  ///< something else gave way for it (HlYield's ladder)
+        int spare = 0;         ///< what the pass had to spare (polygons)
+        int mapFar = 0;        ///< how far the map is seen (0: not known)
+    };
+    /// Where it starts on a map: as far as the map is seen.
+    inline constexpr int autoDistanceTop(int mapFar)
+    {
+        return mapFar > 0 && mapFar < kAutoFarthest ? (mapFar < kAutoNearest ? kAutoNearest : mapFar) : kAutoFarthest;
+    }
+    inline constexpr void autoDistanceStep(AutoDistanceState &s, const AutoDistanceReport &r)
+    {
+        const int top = autoDistanceTop(r.mapFar);
+        if (s.far > top)
+            s.far = top;
+        if (s.sinceOut < 0xFFFF)
+            ++s.sinceOut;
+        if (++s.sinceIn >= 1800)
+        {
+            // (A long while with no pull in: as ready to go out as at first.)
+            s.sinceIn = 0;
+            if (s.wait > kAutoWait)
+                s.wait = s.wait / 2;
+        }
+        // (The walk goes nearest first: brought in past where it stopped,
+        // the far end gives it nothing, and for a cut nearer than the far
+        // end at its least can reach -- the models' room, something close
+        // and costly -- it is not the far end's to answer: brought in for
+        // one, it gave the far end of a hall away and the cut stayed, c1a2
+        // on a DS. The brush entities come after the world, in what it
+        // leaves: the far end brought in, an eighth, gives them room
+        // wherever they are; the hardware's overflow likewise.)
+        const bool reach = r.cut && r.cutDistance > 0 && r.cutDistance + r.cutDistance / 8 >= kAutoNearest;
+        if ((reach || r.brushCut || r.overflow) && !r.yielded)
+        {
+            s.easy = 0;
+            if (++s.cutPasses < kAutoCutPasses)
+                return;
+            s.cutPasses = 0;
+            int to = reach ? r.cutDistance + r.cutDistance / 8 : s.far - s.far / 8;
+            if (reach && (r.brushCut || r.overflow) && s.far - s.far / 8 < to)
+                to = s.far - s.far / 8;
+            to = to < kAutoNearest ? kAutoNearest : to;
+            if (to >= s.far)
+                return;
+            s.far = to;
+            s.sinceIn = 0;
+            // (Straight back in after going out: out less readily.)
+            if (s.sinceOut < 600 && s.wait < kAutoWaitMost)
+                s.wait = s.wait * 2;
+            return;
+        }
+        s.cutPasses = 0;
+        if (s.far >= top || r.cut || r.brushCut || r.overflow || r.spare < kAutoSpare)
+        {
+            s.easy = 0;
+            return;
+        }
+        if (++s.easy < s.wait)
+            return;
+        s.easy = 0;
+        s.sinceOut = 0;
+        const int step = s.far / 8 < 64 ? 64 : s.far / 8;
+        s.far = s.far + step > top ? top : s.far + step;
     }
 
     /// A fog distance that is no fog.
@@ -163,8 +263,13 @@ namespace hldata
     /// always: most of its views are cut, and fog that came and went with
     /// the cut would pump. With the fog off (or at nothing) there is none at
     /// all, cut or not: the player said so, and the edge of a cut shows.
-    inline constexpr FogWant fogWanted(const GraphicsSettings &say, bool heavy, int mapFar, bool cut, int cutDistance)
+    inline constexpr FogWant fogWanted(const GraphicsSettings &say, bool heavy, int mapFar, bool cut, int cutDistance,
+                                       int autoFar = 0)
     {
+        // (Draw distance auto: drawn no farther than it is now, as a map seen
+        // no farther.)
+        if (say.drawDistance == kDistanceAuto && autoFar > 0 && (mapFar <= 0 || autoFar < mapFar))
+            mapFar = autoFar;
         FogWant want;
         want.strength = say.fogStrength;
         if (say.fog == kFogOff || say.fogStrength == 0)

@@ -1708,6 +1708,80 @@ namespace
               "the lamp's room 3/4 then 1/2; the marks' all until their steps, then 1/2 and 1/4");
     }
 
+    /// Draw distance auto (HlFog.hpp): in to the cut after a few passes cut,
+    /// out an eighth at a time after a while with room, never nearer than
+    /// its least nor farther than the map is seen; out less readily each
+    /// time it has to come straight back in.
+    void testAutoDistance()
+    {
+        AutoDistanceState s;
+        AutoDistanceReport cut;
+        cut.cut = true;
+        cut.cutDistance = 2000;
+        cut.mapFar = 6000;
+        autoDistanceStep(s, cut);
+        autoDistanceStep(s, cut);
+        check(s.far == 6000, "auto: as far as the map is seen, and not in for a pass or two cut");
+        autoDistanceStep(s, cut);
+        check(s.far == 2250, "... in to an eighth past the cut on the third");
+        AutoDistanceReport yielded = cut;
+        yielded.yielded = true;
+        yielded.cutDistance = 1500;
+        for (int i = 0; i < 6; ++i)
+            autoDistanceStep(s, yielded);
+        check(s.far == 2250, "... not when something else gave way for it");
+        AutoDistanceReport near = cut;
+        near.cutDistance = 40;
+        for (int i = 0; i < 6; ++i)
+            autoDistanceStep(s, near);
+        check(s.far == 2250, "... nor for a cut nearer than its least can reach");
+        near.brushCut = true;
+        for (int i = 0; i < 3; ++i)
+            autoDistanceStep(s, near);
+        check(s.far == 2250 - 2250 / 8, "... but a brush entity with no room: an eighth in, wherever it is");
+        near.brushCut = false;
+        near.overflow = true;
+        for (int i = 0; i < 3; ++i)
+            autoDistanceStep(s, near);
+        check(s.far == 1969 - 1969 / 8, "... and the hardware out of room: an eighth in");
+        near.overflow = false;
+        near.cutDistance = 911;
+        for (int i = 0; i < 3; ++i)
+            autoDistanceStep(s, near);
+        check(s.far == kAutoNearest, "... in to its least for a cut an eighth short of it");
+        AutoDistanceReport room;
+        room.spare = kAutoSpare;
+        room.mapFar = 6000;
+        const int wait = s.wait;
+        for (int i = 0; i < wait - 1; ++i)
+            autoDistanceStep(s, room);
+        check(s.far == kAutoNearest, "with room: not out at once");
+        autoDistanceStep(s, room);
+        check(s.far == kAutoNearest + kAutoNearest / 8, "... out an eighth after its wait");
+        AutoDistanceReport little = room;
+        little.spare = kAutoSpare - 1;
+        for (int i = 0; i < 3 * kAutoWait; ++i)
+            autoDistanceStep(s, little);
+        check(s.far == kAutoNearest + kAutoNearest / 8, "... not with too little room");
+        for (int i = 0; i < 3; ++i)
+            autoDistanceStep(s, near);
+        check(s.wait == wait * 2, "straight back in after going out: it waits twice as long to go out again");
+        for (int i = 0; i < 200 * kAutoWaitMost; ++i)
+            autoDistanceStep(s, room);
+        check(s.far == 6000, "given room long enough, back out to where the map is seen, no farther");
+        check(autoDistanceTop(0) == kAutoFarthest && autoDistanceTop(500) == kAutoNearest &&
+                  autoDistanceTop(3000) == 3000,
+              "it starts as far as the map is seen (all of it, not known)");
+        GraphicsSettings say;
+        say.fog = kFogWhenNeeded;
+        say.drawDistance = kDistanceAuto;
+        const FogWant edge = fogWanted(say, false, 8192, false, 0, 2000);
+        check(edge.end == 2000 && edge.hidesEdge, "the fog, when needed, is whole where auto now draws to");
+        check(fogWanted(say, false, 8192, false, 0, 0).end == kFogNone, "... none with auto as far as can be");
+        say.drawDistance = 0;
+        check(fogWanted(say, false, 8192, false, 0, 2000).end == kFogNone, "... and none with draw distance far");
+    }
+
     /// The player's say about the picture (HlFog.hpp): kept, checked, and
     /// what each choice stands for.
     void testGraphics()
@@ -1715,10 +1789,10 @@ namespace
         SettingsData data;
         check(data.graphics.valid() && data.graphics.fog == kFogOff && data.graphics.fogStrength == 7 &&
                   data.graphics.fogColour == 0 && data.graphics.modelDetail == 1 && data.graphics.worldDetail == 2 &&
-                  data.graphics.modelLimit == 0 && data.graphics.drawDistance == 0 && data.graphics.dsiLight == 0 &&
+                  data.graphics.modelLimit == 0 && data.graphics.drawDistance == kDistanceAuto && data.graphics.dsiLight == 0 &&
                   data.graphics.favour == kFavourNpcs && data.graphics.debris == kDebrisHigh,
               "to begin with: no fog (asked for, not quite solid, black); models' detail normal, the world's high; "
-              "no DSi light; favour people, decals and debris high");
+              "draw distance auto; no DSi light; favour people, decals and debris high");
         data.graphics.fog = kFogAlways;
         data.graphics.fogStrength = 4;
         data.graphics.fogDistance = 9;
@@ -1850,6 +1924,7 @@ namespace
         check(never && sooner && worldDetailRatio(1, 0) == 0 && worldDetailRatio(1, kPressureMost) == 22,
               "small far things are left out under load as they were, sooner, or never");
         check(gently, "... a little more at each step of the pressure");
+        testAutoDistance();
 
         // Left out or kept with a margin: a surface at the edge is what it
         // was, whichever way the eye moves a step.

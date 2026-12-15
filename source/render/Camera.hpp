@@ -50,6 +50,10 @@ namespace hlrt
         /// How far the map can be seen at all (LevelHeader::farUnits; 0: not
         /// known): the view is drawn no farther (HlFog.hpp's drawDistanceFor).
         int mapFarUnits = 0;
+        /// How far it is drawn now (units): the player's draw distance on
+        /// this map, or with it auto, as far as the passes have room for
+        /// (WorldDraw's stepAutoDistance, each pass).
+        int drawFarUnits = 8192;
         m4x3 view;
         CullPlane planes[kPlaneCount];
 

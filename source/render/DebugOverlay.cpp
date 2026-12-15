@@ -220,9 +220,9 @@ namespace hlrt
                     std::snprintf(line, sizeof(line), "nobody else");
                 break;
             }
-            std::snprintf(line, sizeof(line), "ln %2d u%3d o%3d %+d fog %d",
+            std::snprintf(line, sizeof(line), "ln %2d u%3d o%3d %+d f%d d%d",
                           gpuStats.takeLowLines(), gpuStats.underflows(), gpuStats.overflows(),
-                          -worldDraw.heldBack(), worldDraw.fogDistance());
+                          -worldDraw.heldBack(), worldDraw.fogDistance(), worldDraw.autoDistance());
             break;
 #ifndef HLDS_PROFILE
         case 6:

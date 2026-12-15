@@ -1194,7 +1194,7 @@ namespace hlrt
         const TextRef kFavourName[hldata::kFavourChoices] = {opt::FavourBalanced, opt::FavourPeople, opt::FavourWeapon};
         const TextRef kDebrisName[hldata::kDebrisChoices] = {opt::DebrisReduced, opt::DebrisHigh, opt::DebrisFull};
         const TextRef kDrawDistanceName[hldata::kDrawDistances] = {opt::DistanceFar, opt::DistanceMedium,
-                                                                   opt::DistanceNear};
+                                                                   opt::DistanceNear, opt::Auto};
         const Row kGraphicsRows[] = {{Kind::Value, kFog, opt::RowFog},
                                      {Kind::Slider, kFogStrength, opt::RowFogStrength},
                                      {Kind::Slider, kFogDistance, opt::RowFogDistance},

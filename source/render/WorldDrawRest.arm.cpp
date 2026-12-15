@@ -130,6 +130,12 @@ namespace hlrt
         std::memset(detailKept_, 0xFF, (chosenWords_ + 1) * 4); // (all kept, to begin with)
         detailWasOn_ = false;
         camera.mapFarUnits = static_cast<int>(view.header->farUnits);
+        // (Draw distance auto starts each map as far as it is seen.)
+        autoFar_ = hldata::AutoDistanceState{};
+        autoFar_.far = hldata::autoDistanceTop(camera.mapFarUnits);
+        camera.drawFarUnits = settings.graphics.drawDistance == hldata::kDistanceAuto
+                                  ? autoFar_.far
+                                  : hldata::drawDistanceFor(settings.graphics.drawDistance, camera.mapFarUnits);
         // (Not having it is not an error: the surfaces are then written one
         // word at a time, as on a DS.) In NWRAM where the ARM9 has it
         // (NwSlots.hpp): built there faster, through the write buffer, and
@@ -2042,6 +2048,7 @@ namespace hlrt
         // pass cut (HlYield.hpp); World detail's pressure only once all of it
         // has.
         const bool yielded = stepYield(overflow);
+        stepAutoDistance(overflow, yielded);
         if (stats_.budgetHit || stats_.brushCut)
         {
             easyPasses_ = 0;
