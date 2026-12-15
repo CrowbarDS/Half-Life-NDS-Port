@@ -810,6 +810,28 @@ namespace hldata
                                             static_cast<std::int64_t>(local[2]) * b[3 * i + 2]) >> kNormalShift) - d[i];
         }
 
+        /// The tossed things (a grenade, a satchel, a scrap thrown out) lying
+        /// on brush `index`: a bit each in the shots, found by a point a
+        /// little under each meeting it -- where its own fall stopped it.
+        [[gnu::noinline]] inline std::uint32_t tossedOn(const LogicWorld &w, int index)
+        {
+            static_assert(kMaxProjectiles <= 32, "a bit each");
+            std::uint32_t on = 0;
+            if (w.actors == nullptr || w.world == nullptr)
+                return 0;
+            for (int n = 0; n < kMaxProjectiles; ++n)
+            {
+                const Projectile &shot = w.actors->shots[n];
+                if (!shot.active || (shot.kind != kShotGrenade && shot.kind != kShotSatchel && shot.kind != kShotGib))
+                    continue;
+                const fx under[3] = {shot.pos[0], shot.pos[1], shot.pos[2] - fxFromInt(2)};
+                const Trace t = traceToss(*w.world, shot.pos, under);
+                if (!t.startSolid && t.fraction < kFractionOne && t.mover == index)
+                    on |= 1u << n;
+            }
+            return on;
+        }
+
         /// Move a brush to `pos`, carrying the player if they stand on it and
         /// pushing them if it runs into them -- and likewise the boxes that
         /// can be pushed: one standing on it goes where it goes, one in its
@@ -832,6 +854,22 @@ namespace hldata
             pushableList(w);
             std::uint64_t riding = 0;
             const MoverHull &before = w.movers[index];
+            // (... and what was thrown and lies on it: taken where it goes,
+            // once it has gone -- a grenade on a lift going up is not left
+            // in it, nor one on a train behind, as the game's pusher moves
+            // whatever rests on it.)
+            const std::uint32_t tossed = before.solid ? tossedOn(w, index) : 0;
+            auto carry = [&]()
+            {
+                for (int n = 0; n < kMaxProjectiles; ++n)
+                {
+                    if (!(tossed & (1u << n)))
+                        continue;
+                    for (int a = 0; a < 3; ++a)
+                        w.actors->shots[n].pos[a] += delta[a];
+                }
+                return true;
+            };
             for (int n = 0; n < w.pushableCount && before.solid; ++n)
             {
                 const int box = w.records[w.pushables[n]].brush;
@@ -879,7 +917,7 @@ namespace hldata
             // itself a box being shoved by another: one deep is enough.)
             static int depth = 0;
             if (depth >= 2)
-                return true;
+                return carry();
             ++depth;
             bool blocked = false;
             const MoverHull &mover = w.movers[index];
@@ -914,7 +952,7 @@ namespace hldata
                 }
             }
             --depth;
-            return blocked ? refuse() : true;
+            return blocked ? refuse() : carry();
         }
 
         HL_HOT bool playerTouchesBox(const PlayerState &player, const fx *mins, const fx *maxs,

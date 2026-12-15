@@ -1266,8 +1266,9 @@ namespace hldata
     /// thrown out), as traceAll answers for a person. It stops where the
     /// world as it is drawn is met, a 32nd of a unit short of it as the
     /// engine stops; a brush entity is met as traceShotWall meets it. In
-    /// solid at the start, it goes nowhere (`startSolid`).
-    [[gnu::noinline]] inline Trace tracePoint(const MoveWorld &world, const fx *start, const fx *end)
+    /// solid at the start, it goes nowhere (`startSolid`). `faces`: a brush
+    /// entity met by its own faces, as the world is (traceToss).
+    [[gnu::noinline]] inline Trace tracePoint(const MoveWorld &world, const fx *start, const fx *end, bool faces = false)
     {
         Trace t;
         t.allSolid = false;
@@ -1283,7 +1284,7 @@ namespace hldata
         }
         fx at[3], normal[3];
         int mover = -1;
-        if (!traceShotWall(world, start, end, at, normal, &mover))
+        if (!traceShotWall(world, start, end, at, normal, &mover, faces))
             return t;
         // (Off it by a 32nd, along the way it faces: 128 of Q12.)
         for (int i = 0; i < 3; ++i)
@@ -1316,6 +1317,15 @@ namespace hldata
         t.hit = true;
         t.mover = static_cast<std::int16_t>(mover);
         return t;
+    }
+    /// ... and what is thrown (a grenade, a satchel, a scrap): a brush
+    /// entity met by its own faces, as the game moves a point against one.
+    /// (By its hull's breadth, as tracePoint has it, a fall in short steps
+    /// began each tick within that breadth, where the brush is not looked
+    /// at, and went through: a grenade did not lie on a lift or a crate.)
+    inline Trace traceToss(const MoveWorld &world, const fx *start, const fx *end)
+    {
+        return tracePoint(world, start, end, true);
     }
 
     /// lineClear, with the brushes `seeThrough(brush)` says can be seen

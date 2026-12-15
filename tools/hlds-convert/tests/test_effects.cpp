@@ -1013,6 +1013,62 @@ namespace
             }
         }
     }
+    /// A grenade and a satchel lying on a lift: carried up with it, and
+    /// down again, as the game's pusher moves whatever rests on it -- not
+    /// left inside it on the way up.
+    void testTossedOnLift(const char *dir)
+    {
+        BoxRoom room;
+        BrushBox lift;
+        lift.mins[0] = 40, lift.mins[1] = -32, lift.mins[2] = 0;
+        lift.maxs[0] = 104, lift.maxs[1] = 32, lift.maxs[2] = 32;
+        lift.className = "func_door";
+        lift.keys = "\"angle\" \"-1\"\n\"speed\" \"80\"\n\"wait\" \"-1\"\n\"lip\" \"-32\"\n"
+                    "\"targetname\" \"lift\"\n\"spawnflags\" \"32\"\n";
+        room.brushes.push_back(lift);
+        auto game = std::make_unique<Game>();
+        std::string error;
+        game->ok = game->bsp.parse(buildBoxRoom(room), error);
+        if (game->ok)
+            finish(*game, nullptr, dir);
+        int door = -1;
+        for (std::uint32_t i = 0; game->ok && i < game->view.logicCount; ++i)
+            if (game->view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Door))
+                door = static_cast<int>(i);
+        check(door >= 0, "a room with a lift cooks");
+        if (door < 0)
+            return;
+        Game &g = *game;
+        const fx away[3] = {fxFromInt(-100), fxFromInt(-100), 0};
+        putPlayer(g, away);
+        const fx still[3] = {0, 0, 0};
+        const fx at[3] = {fxFromInt(56), 0, fxFromInt(80)}, at2[3] = {fxFromInt(88), 0, fxFromInt(80)};
+        Projectile *grenade = projectileAdd(g.actors, kShotGrenade, at, still, 60000);
+        Projectile *satchel = projectileAdd(g.actors, kShotSatchel, at2, still, 0x3FFFFFFF);
+        check(grenade != nullptr && satchel != nullptr, "a grenade and a satchel are let fall on the lift");
+        if (grenade == nullptr || satchel == nullptr)
+            return;
+        for (int t = 0; t < 30; ++t)
+            tick(g);
+        check(grenade->pos[2] >= fxFromInt(31) && grenade->pos[2] <= fxFromInt(34) && satchel->pos[2] >= fxFromInt(31) &&
+                  satchel->pos[2] <= fxFromInt(34),
+              "they lie on its top");
+        logicUse(g.logic, g.player, door, -1, kUseToggle);
+        for (int t = 0; t < 60; ++t)
+            tick(g);
+        std::printf("test_effects: on a lift gone up 64: the grenade at %d, the satchel at %d\n",
+                    fxToInt(grenade->pos[2]), fxToInt(satchel->pos[2]));
+        check(grenade->active && grenade->pos[2] >= fxFromInt(95) && grenade->pos[2] <= fxFromInt(98) &&
+                  satchel->pos[2] >= fxFromInt(95) && satchel->pos[2] <= fxFromInt(98),
+              "a lift going up takes what lies on it up with it");
+        logicUse(g.logic, g.player, door, -1, kUseToggle);
+        for (int t = 0; t < 60; ++t)
+            tick(g);
+        check(grenade->pos[2] >= fxFromInt(31) && grenade->pos[2] <= fxFromInt(34) && satchel->pos[2] >= fxFromInt(31) &&
+                  satchel->pos[2] <= fxFromInt(34),
+              "... and down again");
+    }
+
     /// A tripmine out of a crate is v_tripmine's mine alone (body 3), as a
     /// placed one is: c1a4j's crates showed the hands floating by it (#15).
     void testCrateTripmines(const char *dir)
@@ -1328,6 +1384,7 @@ int main()
     testCrateDrops(dir);
     testCrateTripmines(dir);
     testLeftOnBroken(dir);
+    testTossedOnLift(dir);
     testCrateHits(dir);
     testLightPatterns(dir);
     testStartDark(dir);

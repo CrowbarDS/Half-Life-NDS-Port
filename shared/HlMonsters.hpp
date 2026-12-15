@@ -2876,7 +2876,7 @@ namespace hldata
                     // It bounces, hardly at all, and rolls to a stop on a
                     // floor: a point, as the game moves anything this small,
                     // off the world as it is drawn.
-                    const Trace t = tracePoint(*w.world, shot.pos, to);
+                    const Trace t = traceToss(*w.world, shot.pos, to);
                     if (!t.startSolid && t.fraction < kFractionOne)
                     {
                         const int met =

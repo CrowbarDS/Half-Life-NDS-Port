@@ -337,7 +337,13 @@ Milestone 11, "levels of detail".
   stands on it. Its scrape along the floor is the game's.
   The pusher keeps their own speed, stopped by the box's face (the engine
   puts back the speed of the player's move once its touches are done), so
-  they stop when they stop pushing.
+  they stop when they stop pushing. What is thrown and lies on a door, a
+  lift or a train -- a grenade, a satchel, a scrap -- goes where it goes
+  too (`tossedOn`), as the engine's pusher moves whatever rests on it. Such
+  a thing meets a brush entity by its own faces (`traceToss`), as the game
+  moves a point: by the hull a person is met by, as the other point lines
+  have it, its fall in short steps began within that hull's breadth, where
+  the brush is not looked at, and went through lifts and crates.
   (`shared/HlLogic.hpp`, `pushableTick`; `test_boxes` shoves every box of
   four of the game's maps every way and looks; `tools/ref/diag.sh` holds
   pushes, pulls and jumps against the real game's, frame by frame.)
