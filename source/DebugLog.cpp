@@ -134,7 +134,7 @@ namespace hlrt::DebugLog::Perf
         WhoWrote whoWrote[kWhoWrote];
         // The lamp's counts since the last line (noteLamp): summed and most,
         // and in how many passes; the divides it made.
-        constexpr int kLampCounts = 7;
+        constexpr int kLampCounts = 12;
         std::uint32_t lampSum[kLampCounts], lampMost[kLampCounts], lampPasses = 0;
         // The sampler: a task of libnds's system counter (timer 2 runs its
         // tasks, for the timed waits as well; 0 and 1 are the clock above),
@@ -643,12 +643,16 @@ namespace hlrt::DebugLog::Perf
             if (lampPasses != 0)
             {
                 static const char *const kLampNames[kLampCounts] = {"polygons", "vertices", "surfaces",
-                                                                    "triangles", "pieces", "divides", "reused"};
+                                                                    "triangles", "pieces", "divides", "reused",
+                                                                    "flip-edge-on", "flip-near", "flip-room",
+                                                                    "flip-other", "step-changed"};
                 std::fprintf(log, "lamp: %lu passes", static_cast<unsigned long>(lampPasses));
+                // (A pass's mean and most; the flips, rare, in all and most.)
+                constexpr int kFlipsFrom = 7;
                 for (int i = 0; i < kLampCounts; ++i)
-                    std::fprintf(log, ", %s %lu/%lu", kLampNames[i],
-                                 static_cast<unsigned long>(lampSum[i] / lampPasses),
-                                 static_cast<unsigned long>(lampMost[i]));
+                    std::fprintf(log, ", %s %lu%s/%lu", kLampNames[i],
+                                 static_cast<unsigned long>(i >= kFlipsFrom ? lampSum[i] : lampSum[i] / lampPasses),
+                                 i >= kFlipsFrom ? " in all" : "", static_cast<unsigned long>(lampMost[i]));
                 std::fprintf(log, "\n");
             }
             writePieces(log);
@@ -771,7 +775,10 @@ namespace hlrt::DebugLog::Perf
         const std::uint32_t values[kLampCounts] = {
             static_cast<std::uint32_t>(counts.polygons), static_cast<std::uint32_t>(counts.vertices),
             static_cast<std::uint32_t>(counts.surfaces), static_cast<std::uint32_t>(counts.triangles),
-            static_cast<std::uint32_t>(counts.pieces), counts.divides, static_cast<std::uint32_t>(counts.reused)};
+            static_cast<std::uint32_t>(counts.pieces), counts.divides, static_cast<std::uint32_t>(counts.reused),
+            static_cast<std::uint32_t>(counts.flipEdgeOn), static_cast<std::uint32_t>(counts.flipNear),
+            static_cast<std::uint32_t>(counts.flipRoom), static_cast<std::uint32_t>(counts.flipOther),
+            static_cast<std::uint32_t>(counts.stepChanged)};
         for (int i = 0; i < kLampCounts; ++i)
         {
             lampSum[i] += values[i];

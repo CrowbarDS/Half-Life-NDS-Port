@@ -80,6 +80,13 @@ namespace hlrt::DebugLog
             int pieces = 0;    ///< made (a cell, a strip's quad, a piece cut to a triangle)
             std::uint32_t divides = 0; ///< hardware divides and roots (dividesSoFar's difference)
             int reused = 0;    ///< surfaces sent as the pass before made them (a DSi's)
+            /// Surfaces that went lit or unlit since the pass before while
+            /// the light stayed within 4 units -- what is seen to flicker --
+            /// by why they were unlit on the dark side: seen within
+            /// lampEdgeOn, past the nearest the pass takes, out of room, or
+            /// another reason (facing away, the light off its plane).
+            int flipEdgeOn = 0, flipNear = 0, flipRoom = 0, flipOther = 0;
+            int stepChanged = 0; ///< 1: the grid's step is not the pass before's (the light still)
         };
         void noteLamp(const LampCounts &counts);
         /// The hardware divides and roots so far (source/HwMath.s's count):
@@ -225,6 +232,7 @@ namespace hlrt::DebugLog
             int polygons = 0, vertices = 0, surfaces = 0, triangles = 0, pieces = 0;
             std::uint32_t divides = 0;
             int reused = 0;
+            int flipEdgeOn = 0, flipNear = 0, flipRoom = 0, flipOther = 0, stepChanged = 0;
         };
         inline void noteLamp(const LampCounts &) {}
         inline std::uint32_t dividesSoFar() { return 0; }

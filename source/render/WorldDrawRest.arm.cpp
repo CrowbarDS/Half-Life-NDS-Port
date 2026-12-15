@@ -824,12 +824,90 @@ namespace hlrt
         TWL_BSS LampReuse lampReuse;
 #endif
 
+#ifdef HLDS_PROFILE
+        /// What became of each surface the light was offered, a pass's
+        /// (perf.txt's flips: what goes on and off while the light stays).
+        enum : std::uint8_t
+        {
+            kChurnLit = 1,
+            kChurnEdgeOn, ///< lampEdgeOn
+            kChurnNear,   ///< past the nearest the pass takes
+            kChurnRoom,   ///< the pass out of room before it
+            kChurnOther,  ///< facing away, the light off its plane, its texture
+        };
+        struct Churn
+        {
+            std::uint16_t surface;
+            std::uint8_t why;
+        };
+        constexpr int kChurnMost = 128;
+        Churn churnNow[kChurnMost], churnLast[kChurnMost];
+        int churnNowCount = 0, churnLastCount = -1; ///< -1: no pass before to hold it against
+        fx churnLastAt[3];
+        int churnLastStep = 0;
+
+        void churnMark(std::uint32_t surface, std::uint8_t why)
+        {
+            for (int c = 0; c < churnNowCount; ++c)
+            {
+                if (churnNow[c].surface == surface)
+                {
+                    churnNow[c].why = why;
+                    return;
+                }
+            }
+            if (churnNowCount < kChurnMost)
+                churnNow[churnNowCount++] = {static_cast<std::uint16_t>(surface), why};
+        }
+
+        /// This pass's held against the one before, if the light has not
+        /// moved 4 units; then kept for the next.
+        void churnCount(const fx *at, int step, DebugLog::Perf::LampCounts &counts)
+        {
+            const fx still = 4 << 12;
+            if (churnLastCount >= 0 && at[0] - churnLastAt[0] < still && churnLastAt[0] - at[0] < still &&
+                at[1] - churnLastAt[1] < still && churnLastAt[1] - at[1] < still && at[2] - churnLastAt[2] < still &&
+                churnLastAt[2] - at[2] < still)
+            {
+                counts.stepChanged = step != churnLastStep ? 1 : 0;
+                for (int c = 0; c < churnNowCount; ++c)
+                {
+                    for (int l = 0; l < churnLastCount; ++l)
+                    {
+                        if (churnLast[l].surface != churnNow[c].surface)
+                            continue;
+                        const bool now = churnNow[c].why == kChurnLit, before = churnLast[l].why == kChurnLit;
+                        if (now != before)
+                        {
+                            const std::uint8_t dark = now ? churnLast[l].why : churnNow[c].why;
+                            ++(dark == kChurnEdgeOn ? counts.flipEdgeOn
+                               : dark == kChurnNear ? counts.flipNear
+                               : dark == kChurnRoom ? counts.flipRoom
+                                                    : counts.flipOther);
+                        }
+                        break;
+                    }
+                }
+            }
+            for (int c = 0; c < churnNowCount; ++c)
+                churnLast[c] = churnNow[c];
+            churnLastCount = churnNowCount;
+            churnNowCount = 0;
+            for (int k = 0; k < 3; ++k)
+                churnLastAt[k] = at[k];
+            churnLastStep = step;
+        }
+#endif
+
         /// Forget the light kept: a new level, or the lamp put out.
         void lampForget()
         {
 #ifndef HLDS_CHILD
             if (isDSiMode())
                 lampReuse.records = 0;
+#endif
+#ifdef HLDS_PROFILE
+            churnLastCount = -1;
 #endif
         }
     } // namespace
@@ -986,6 +1064,16 @@ namespace hlrt
         bool room = true;
         unsigned bound = ~0u;
         int lit = 0; ///< surfaces lit so far this pass (LampReuse's order)
+#ifdef HLDS_PROFILE
+        bool edgeOnHit = false; ///< (set by lightSurface: left dark by lampEdgeOn)
+        churnNowCount = 0;
+        // (What became of a surface: lit if lightSurface counted it.)
+        auto churnAfter = [&](std::uint32_t index, int before)
+        {
+            churnMark(index, counts.surfaces > before ? kChurnLit : edgeOnHit ? kChurnEdgeOn : kChurnOther);
+            edgeOnHit = false;
+        };
+#endif
 
         // One surface, in a space where the light is at `at` and the eye at
         // `eye` (Q12 units).
@@ -1021,7 +1109,12 @@ namespace hlrt
                 }
                 const std::int64_t middle = static_cast<std::int64_t>(isqrt64(static_cast<std::uint64_t>(middle2) << 12));
                 if (lampEdgeOn(front, middle - fxFromInt(surface.radius)))
+                {
+#ifdef HLDS_PROFILE
+                    edgeOnHit = true;
+#endif
                     return;
+                }
             }
             // How squarely the eye meets the far side of the light: from the
             // eye's height over the plane and how far along it that is -- to
@@ -1199,6 +1292,9 @@ namespace hlrt
             const std::int32_t centre[3] = {surface.center[0], surface.center[1], surface.center[2]};
             if (!near(centre, surface.radius, at))
                 return;
+#ifdef HLDS_PROFILE
+            churnMark(index, kChurnNear); // (until it is taken)
+#endif
             const std::uint32_t planeIndex = surface.planeRef & kSurfacePlaneMask;
             fx off = planeDistance(view.planes[planeIndex], view.planeTypes[planeIndex], at);
             off = off < 0 ? -off : off;
@@ -1244,12 +1340,19 @@ namespace hlrt
         }
 
         int brushLit = 0; ///< (for the lamp check's log)
-        for (int i = 0; i < nearCount && room; ++i)
+        int i = 0;
+        for (; i < nearCount && room; ++i)
         {
             const Surface &surface = view.surfaces[nearIndex[i]];
             if (nearBrush[i] < 0)
             {
+#ifdef HLDS_PROFILE
+                const int surfacesBefore = counts.surfaces;
                 lightSurface(surface, game.lampAt, camera.pos, false);
+                churnAfter(nearIndex[i], surfacesBefore);
+#else
+                lightSurface(surface, game.lampAt, camera.pos, false);
+#endif
                 continue;
             }
             const std::uint32_t index = lampBrushes_[nearBrush[i]];
@@ -1277,9 +1380,19 @@ namespace hlrt
             const int before = counts.surfaces;
             lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0);
             brushLit += counts.surfaces - before;
+#ifdef HLDS_PROFILE
+            churnAfter(nearIndex[i], before);
+#endif
             if (moved)
                 glPopMatrix(1);
         }
+#ifdef HLDS_PROFILE
+        for (; i < nearCount; ++i)
+            churnMark(nearIndex[i], kChurnRoom);
+        churnCount(game.lampAt, step, counts);
+#else
+        (void)i;
+#endif
 
 #ifdef HLDS_LAMPCHECK_ON
         if (check_ == lampcheck::kPassLampOver)
