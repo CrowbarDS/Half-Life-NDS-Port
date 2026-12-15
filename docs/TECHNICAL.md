@@ -1553,9 +1553,20 @@ Milestone 11, "levels of detail".
   patch is cut from it. Doors and other solid brushes are lit the same
   way, a rounding's worth nearer (`kLampBrushPull`): where a door lies on
   its wall's plane its light is the one drawn, as the game draws the door
-  over the wall, not whichever the hardware takes first. A conveyor's
-  light slides with its belt (a Download Play guest leaves conveyors
-  dark: its room is spent). On a DSi a grate (a brush in the game's
+  over the wall, not whichever the hardware takes first. What is lit is
+  what the game lights, which is what has a light map: the world's faces
+  but not its sky, liquids or other faces with no light map; brushes
+  drawn solid, and in the game's "solid" mode (grates); conveyors. Not
+  glass and other see-through brushes (the game's texture, additive and
+  colour modes), nor what is fullbright. One limit stays: in an inside
+  corner, the light of a surface seen at a slant lands on the nearer
+  surface across the corner within its pull, a line a pixel wide where
+  the two meet. A converter rule to leave such surfaces dark was tried
+  and dropped: it missed the lines the lamp check measured (a desk's thin
+  edge over the drawer below it). Nor can the "same depth" test take the
+  pull's place: cut into the grid's pieces, a wall's light by it missed
+  nearly all of its wall (P10). A conveyor's light slides with its belt
+  (a Download Play guest leaves conveyors dark: its room is spent). On a DSi a grate (a brush in the game's
   "solid" mode, holes or see-through texels in its texture) is lit as the
   game lights it: its light, in its own texture, is made with the rest
   and kept, and sent just before the grate, pulled as a brush's and
@@ -3090,7 +3101,12 @@ picture is captured through bank D, lent as for a map's picture:
 Comparing pictures pixel by pixel finds:
 - where a surface's light lost to the surface itself (depth hole);
 - where its pieces leave a gap (grid hole);
-- where it landed on what stands in front (paint-over);
+- where two surfaces' lights leave a gap where the surfaces meet, the
+  pixel being one of the two (seam hole: the dots of unlit wall the plane
+  grid closed, c1a2's eight views 62 before it, 9 after);
+- where it landed on what stands in front (paint-over), or on another
+  surface on its own plane (fight: two at one depth, which shows decided
+  by the hardware's order);
 - in P0, runs of the clear colour at most two pixels across (cracks).
 
 A pixel on the surface's outline is counted apart: there, one pixel either
@@ -3108,7 +3124,7 @@ What it changes is put back: the pass's counts, the lamp's last use, the
 picture's settings and the clear colour. The lamp's kept light is not reused
 during a check. What it does not see: models (not drawn in it), and the light
 on see-through-texel surfaces (with no texture they are solid, so they are
-skipped).
+skipped; a DSi's grates are lit in play, not in a check).
 
 **What gives way first.** A pass with no room for everything gives up what
 is only there to look better before the world's far end is cut, a step at
