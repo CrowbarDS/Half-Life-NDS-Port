@@ -788,14 +788,21 @@ namespace
             return packer.finish();
         }
 
-        /// The same floor as two triangles, cut corner to corner.
-        std::vector<std::uint32_t> floorOfTriangles()
+        /// The same floor as two triangles, cut corner to corner -- or, with
+        /// `tee`, the second cut in two at a point of the diagonal off the
+        /// grid's lines (13, 13): a corner in the middle of the first's side.
+        std::vector<std::uint32_t> floorOfTriangles(bool tee = false)
         {
             GxPacker packer;
             packer.begin(GxPrimitive::Triangles);
-            const int corners[6][2] = {{-256, -256}, {256, -256}, {256, 256}, {-256, -256}, {256, 256}, {-256, 256}};
-            for (const auto &c : corners)
+            static const int two[6][2] = {{-256, -256}, {256, -256}, {256, 256}, {-256, -256}, {256, 256}, {-256, 256}};
+            static const int three[9][2] = {{-256, -256}, {256, -256}, {256, 256}, {-256, -256}, {13, 13},
+                                            {-256, 256},  {13, 13},    {256, 256}, {-256, 256}};
+            const int(*corners)[2] = tee ? three : two;
+            const int count = tee ? 9 : 6;
+            for (int k = 0; k < count; ++k)
             {
+                const int *c = corners[k];
                 GxVertex v;
                 v.x = static_cast<std::int16_t>(c[0] * 4);
                 v.y = static_cast<std::int16_t>(c[1] * 4);
@@ -885,12 +892,14 @@ namespace
         };
         for (int step : {16, 32})
         {
-            for (std::size_t cut = 0; cut <= cuts.size(); ++cut)
+            for (std::size_t cut = 0; cut <= cuts.size() + 1; ++cut)
             {
                 Taken taken;
                 LampGridCounts counts;
-                // (The last: two triangles, their diagonal across the light.)
-                const std::vector<std::uint32_t> words = cut < cuts.size() ? floorOf(cuts[cut]) : floorOfTriangles();
+                // (The last two: two triangles, their diagonal across the
+                // light; and the same with a T on the diagonal, off the lines.)
+                const std::vector<std::uint32_t> words =
+                    cut < cuts.size() ? floorOf(cuts[cut]) : floorOfTriangles(cut > cuts.size());
                 run(words, step, taken, counts, texture);
                 // The lit squares' area, square by square, against what was
                 // sent: all of it, nothing twice.

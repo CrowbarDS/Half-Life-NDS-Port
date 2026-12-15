@@ -1491,7 +1491,10 @@ Milestone 11, "levels of detail".
   while the pass is short of room: `HlYield.hpp`; twice as far apart on a
   texture stretched more than 1.125 times, whose light reaches farther),
   cut to the surface's own polygons -- a square of the grid wholly in one
-  is sent whole, in strips; one a side crosses is cut to the side. Every
+  is sent whole, in strips; one a side crosses is cut to the side, and
+  takes any of the surface's corners that lie in the middle of that side
+  (where its mesh meets itself in a T: without it, a pixel's crack;
+  the Download Play child has no room for those off the grid's lines). Every
   surface on a plane has the same lines, so two side by side -- two
   textures, two faces of a floor, a door in its wall -- put the same
   points on the side between them. On the texture's own grid, as it was

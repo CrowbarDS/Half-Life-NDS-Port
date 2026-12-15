@@ -666,14 +666,33 @@ namespace hldata
             dt = ((c.t - t + (height_ << 3)) >> (heightShift_ + 4)) << (heightShift_ + 4);
         }
 
+        /// Whether (u, v) lies strictly inside the side a-b, all in the
+        /// map's frame (whole quarter units: exact).
+        static bool insideSide(fx u, fx v, fx au, fx av, fx bu, fx bv)
+        {
+            const std::int64_t du = (bu - au) >> 10, dv = (bv - av) >> 10;
+            const std::int64_t qu = (u - au) >> 10, qv = (v - av) >> 10;
+            if (du * qv != dv * qu)
+                return false;
+            const std::int64_t along = du * qu + dv * qv;
+            return along > 0 && along < du * du + dv * dv;
+        }
+
         /// The surface's corners on the grid's lines, inside it (in the
         /// map's frame): one on a crossing of two is that point of the grid,
         /// as the surface has it there; the rest go in the sides of the
-        /// pieces they lie in the middle of.
+        /// pieces they lie in the middle of -- as do those off the lines
+        /// that lie in the middle of another of its polygons' sides (where
+        /// its mesh meets itself in a T: the piece along that side would
+        /// pass by it, and leave a crack).
         void gatherCorners(const std::uint32_t *words, int count)
         {
             cornerCount_ = 0;
             const fx mask = (static_cast<fx>(1) << stepShift_) - 1;
+#ifndef HLDS_CHILD
+            LampGridCorner off[kCorners];
+            int offCount = 0;
+#endif
             LampPolygonReader reader(words, count);
             LampGridCorner poly[4];
             while (const int n = reader.next(poly))
@@ -682,9 +701,19 @@ namespace hldata
                 {
                     const fx u = poly[i].pos[uAxis_], v = poly[i].pos[vAxis_];
                     const bool onU = (u & mask) == 0, onV = (v & mask) == 0;
-                    if ((!onU && !onV) || u < lineU_[0] || u > lineU_[columns_ - 1] || v < lineV_[0] ||
-                        v > lineV_[rows_ - 1])
+                    if (u < lineU_[0] || u > lineU_[columns_ - 1] || v < lineV_[0] || v > lineV_[rows_ - 1])
                         continue;
+                    if (!onU && !onV)
+                    {
+#ifndef HLDS_CHILD
+                        bool known = false;
+                        for (int j = 0; j < offCount && !known; ++j)
+                            known = off[j].pos[uAxis_] == u && off[j].pos[vAxis_] == v;
+                        if (!known && offCount < kCorners)
+                            off[offCount++] = poly[i];
+#endif
+                        continue;
+                    }
                     LampGridCorner q = poly[i];
                     std::int32_t ds, dt;
                     repeatsOf(q, ds, dt);
@@ -715,6 +744,36 @@ namespace hldata
                         corners_[cornerCount_++] = q;
                 }
             }
+            // (Those off the lines kept only where they make a T. Not in the
+            // Download Play child, which has no room for it: a guest's light
+            // may crack there, at a T of its surface's own mesh.)
+#ifndef HLDS_CHILD
+            if (offCount == 0)
+                return;
+            bool tee[kCorners] = {};
+            LampPolygonReader again(words, count);
+            while (const int n = again.next(poly))
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    const LampGridCorner &a = poly[i], &b = poly[i + 1 < n ? i + 1 : 0];
+                    for (int j = 0; j < offCount; ++j)
+                        tee[j] = tee[j] || insideSide(off[j].pos[uAxis_], off[j].pos[vAxis_], a.pos[uAxis_],
+                                                      a.pos[vAxis_], b.pos[uAxis_], b.pos[vAxis_]);
+                }
+            }
+            for (int j = 0; j < offCount && cornerCount_ < kCorners; ++j)
+            {
+                if (!tee[j])
+                    continue;
+                LampGridCorner q = off[j];
+                std::int32_t ds, dt;
+                repeatsOf(q, ds, dt);
+                q.s -= ds;
+                q.t -= dt;
+                corners_[cornerCount_++] = q;
+            }
+#endif
         }
 
         /// How the wall's colour runs across `p`, worked out.
@@ -1066,10 +1125,11 @@ namespace hldata
             return false;
         }
 
-        /// The surface's corners in the middle of the piece's sides that
-        /// run along a line of the plane's axes: put in, in order. Returns
-        /// the new count (`c` has 12 of room).
-        int addCornersOnSides(Cut *c, int n) const
+        /// The surface's corners in the middle of the piece's sides -- one
+        /// that runs along a line of the plane's axes, or along one of
+        /// `p`'s sides: put in, in order. Returns the new count (`c` has 12
+        /// of room).
+        int addCornersOnSides(const Polygon &p, Cut *c, int n) const
         {
             if (cornerCount_ == 0)
                 return n;
@@ -1079,11 +1139,17 @@ namespace hldata
             {
                 out[k++] = c[i];
                 const Cut &x = c[i], &y = c[ring(i + 1, n)];
-                const bool onU = x.u == y.u;
-                if (!onU && x.v != y.v)
+                const bool onU = x.u == y.u, onV = x.v == y.v;
+                // (A slanted side is one of the polygon's, or a square's
+                // across it: none there.)
+                if (!onU && !onV && x.along >= 4)
                     continue;
-                fx from = onU ? x.v : x.u;
-                const fx to = onU ? y.v : y.u;
+                const int e = x.along & 3, f = ring(e + 1, p.n);
+                // (Ordered along the way it runs most.)
+                const bool byU = onV || (!onU && (x.u > y.u ? x.u - y.u : y.u - x.u) >=
+                                                     (x.v > y.v ? x.v - y.v : y.v - x.v));
+                fx from = byU ? x.u : x.v;
+                const fx to = byU ? y.u : y.v;
                 const int way = to > from ? 1 : -1;
                 for (;;)
                 {
@@ -1093,10 +1159,11 @@ namespace hldata
                     for (int j = 0; j < cornerCount_; ++j)
                     {
                         const fx qu = corners_[j].pos[uAxis_], qv = corners_[j].pos[vAxis_];
-                        if (onU ? qu != x.u : qv != x.v)
-                            continue;
-                        const fx at = onU ? qv : qu;
+                        const fx at = byU ? qu : qv;
                         if ((at - from) * way <= 0 || (to - at) * way <= 0)
+                            continue;
+                        if (onU ? qu != x.u
+                                : onV ? qv != x.v : !insideSide(qu, qv, p.u[e], p.v[e], p.u[f], p.v[f]))
                             continue;
                         if (best < 0 || (at - bestAt) * way < 0)
                         {
@@ -1284,7 +1351,7 @@ namespace hldata
                     int count = cutToSquare(p, m, n, c);
                     if (count < 3 || areaOf(c, count) == 0)
                         continue;
-                    count = addCornersOnSides(c, count);
+                    count = addCornersOnSides(p, c, count);
                     ++counts.pieces;
                     if (!sendPiece(p, m, n, c, count, out))
                         return false;
