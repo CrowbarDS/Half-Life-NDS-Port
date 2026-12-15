@@ -1148,8 +1148,10 @@ namespace hlrt
 #endif
 
         // One surface, in a space where the light is at `at` and the eye at
-        // `eye` (Q12 units); `was`: the light was on it the pass before.
-        auto lightSurface = [&](const Surface &surface, const fx *at, const fx *eye, bool switched, bool was)
+        // `eye` (Q12 units); `was`: the light was on it the pass before;
+        // `brush`: a brush's (kLampBrushPull).
+        auto lightSurface = [&](const Surface &surface, const fx *at, const fx *eye, bool switched, bool was,
+                                bool brush)
         {
             if (surface.texture == kNoTexture ||
                 (view.textures[surface.texture].flags & (kTextureScroll | kTextureSky | kTextureLiquid)))
@@ -1231,7 +1233,7 @@ namespace hlrt
             const LampPlane lampPlane{{plane.normal[0], plane.normal[1], plane.normal[2]}, plane.dist};
             LampGridCounts made;
             ++counts.surfaces;
-            projectionPull(lampcheck::pull(lampPull(cosine)));
+            projectionPull(lampcheck::pull(lampPull(cosine) + (brush ? kLampBrushPull : 0)));
             const std::uint32_t *stream = over != nullptr ? over : level.gxAt(surface);
             const int streamWords = over != nullptr ? overWords : surface.gxWords;
             const int k = lit++;
@@ -1474,7 +1476,7 @@ namespace hlrt
             const int surfacesBefore = counts.surfaces;
             if (nearBrush[i] < 0)
             {
-                lightSurface(surface, game.lampAt, camera.pos, false, nearWas[i]);
+                lightSurface(surface, game.lampAt, camera.pos, false, nearWas[i], false);
 #ifdef HLDS_PROFILE
                 churnAfter(nearIndex[i], surfacesBefore);
 #endif
@@ -1504,7 +1506,7 @@ namespace hlrt
                     glMultMatrix3x3(&turn);
                 }
             }
-            lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0, nearWas[i]);
+            lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0, nearWas[i], true);
             brushLit += counts.surfaces - surfacesBefore;
 #ifdef HLDS_PROFILE
             churnAfter(nearIndex[i], surfacesBefore);

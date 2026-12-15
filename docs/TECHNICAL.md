@@ -1548,7 +1548,9 @@ Milestone 11, "levels of detail".
   DS sends as it makes, and stops where the room ends. Over a DSi's finer light on a
   surface the same: that light is solid where its surface is, and the
   patch is cut from it. Doors and other solid brushes are lit the same
-  way. The light's line stops on a monster or one of the people as
+  way, a rounding's worth nearer (`kLampBrushPull`): where a door lies on
+  its wall's plane its light is the one drawn, as the game draws the door
+  over the wall, not whichever the hardware takes first. The light's line stops on a monster or one of the people as
   it does in the game (their hit boxes), and the light is then at their
   feet. A model is lit as the game lights one (R_EntityDynamicLight): by
   80 units less how far its origin is from the light, nine tenths of it

@@ -1339,6 +1339,11 @@ namespace hldata
         const int pull = 8 + tangent / 128;
         return pull > 2048 ? 2048 : pull;
     }
+    /// What a brush's light is pulled more than the world's (4096ths of the
+    /// distance, one rounding's worth): where a door lies on a wall's
+    /// plane the door's light is drawn, as the game draws the door over the
+    /// wall, and the two lights do not fight by the hardware's own order.
+    inline constexpr int kLampBrushPull = 8;
     /// Below this cosine (4096ths: under 1/8, within about 7 degrees of
     /// edge-on) a wall seen there gets no light from the lamp.
     inline constexpr int kLampEdgeOn = 512;
