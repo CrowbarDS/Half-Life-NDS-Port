@@ -1342,19 +1342,23 @@ namespace hldata
     /// Below this cosine (4096ths: under 1/8, within about 7 degrees of
     /// edge-on) a wall seen there gets no light from the lamp.
     inline constexpr int kLampEdgeOn = 512;
+    /// ... and for a wall the light was on the pass before (about 5
+    /// degrees): it goes dark a little nearer edge-on than it comes on, so
+    /// one seen at the edge does not go on and off as the eye sways.
+    inline constexpr int kLampEdgeOnKept = 384;
     /// Whether a wall is seen nearly edge-on even at its squarest: the eye
     /// `front` off its plane and its nearest point `along` the plane from
-    /// the eye's foot (Q12 units, front > 0). Its light would cover next
-    /// to nothing, and the pull it would need (lampPull) is long enough to
-    /// lay that light over what stands in front of it -- a barrel's side
-    /// over the barrel's top.
-    inline bool lampEdgeOn(std::int64_t front, std::int64_t along)
+    /// the eye's foot (Q12 units, front > 0), against `most` (kLampEdgeOn,
+    /// or kLampEdgeOnKept). Its light would cover next to nothing, and the
+    /// pull it would need (lampPull) is long enough to lay that light over
+    /// what stands in front of it -- a barrel's side over the barrel's top.
+    inline bool lampEdgeOn(std::int64_t front, std::int64_t along, int most = kLampEdgeOn)
     {
         if (along <= 0)
             return false;
         // (In sixteenths of a unit: the squares and the 4096 squared still
         // fit 63 bits for the size of any map.)
         const std::int64_t f = front >> 8, a = along >> 8;
-        return f * f * (4096 * 4096) < static_cast<std::int64_t>(kLampEdgeOn * kLampEdgeOn) * (f * f + a * a);
+        return f * f * (4096 * 4096) < static_cast<std::int64_t>(most * most) * (f * f + a * a);
     }
 } // namespace hldata

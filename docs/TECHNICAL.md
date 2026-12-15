@@ -1534,7 +1534,18 @@ Milestone 11, "levels of detail".
   before, 1 after). A wall seen within about 7 degrees of edge-on even
   at its nearest gets none (`lampEdgeOn`): it covers next to nothing, and
   the pull it would need, up to two fifths of the distance, laid its
-  light over what stood in front of it (a barrel's side over its top). Over a DSi's finer light on a
+  light over what stood in front of it (a barrel's side over its top).
+  Once lit, a wall keeps its light to about 5 degrees, so one at that
+  edge does not go on and off as the view sways. The light has room for
+  600 points on a DSi (240 on a DS), and the cost of each surface moves
+  a little with the light: a DSi makes each surface's light into what it
+  keeps and sends it only if all of it fits, so a surface is lit whole or
+  not at all. A surface lit the pass before sorts as if 16 units nearer,
+  may use the room to its end, and is still tried after another was
+  refused; a new one must leave 48 points and 16 polygons spare. On
+  t0a0 the surfaces that went on and off with the light still, for want
+  of room, fell from 99 to 17 in a thousand passes (the owner's DSi). A
+  DS sends as it makes, and stops where the room ends. Over a DSi's finer light on a
   surface the same: that light is solid where its surface is, and the
   patch is cut from it. Doors and other solid brushes are lit the same
   way. The light's line stops on a monster or one of the people as
