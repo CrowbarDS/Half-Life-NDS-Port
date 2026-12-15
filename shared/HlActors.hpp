@@ -1084,6 +1084,17 @@ namespace hldata
     /// onto the world or a brush under it, at most `down` lower. False, and
     /// nothing moved, if it starts inside something or nothing is there.
     inline bool pointToFloor(const MoveWorld &world, fx *pos, fx down);
+    /// Something put down (a dead man's gun, what a crate held): to the
+    /// floor at once, as the game drops it -- or, with none within `down`,
+    /// let fall from there (itemFall), not left in the air.
+    inline void itemToFloor(const MoveWorld &world, ActorState &item, fx down)
+    {
+        if (pointToFloor(world, item.pos, down))
+            return;
+        item.airborne = true;
+        item.velocity[0] = item.velocity[1] = item.velocity[2] = 0;
+        item.groundMover = -1;
+    }
 
     /// The five ways a scientist sits, in the order the game has them, and
     /// which he takes up after one is done: mostly plain sitting, as there.
@@ -1871,6 +1882,29 @@ namespace hldata
         {
             if (decal.active && decal.brush == brush)
                 decal.active = false;
+        }
+    }
+
+    /// What lies on the top of something that has gone (a crate broken):
+    /// the pieces and the bits of it lying from its top to 8 over it, in
+    /// its bounds (`mins`, `maxs`, where it was), fall again -- the game
+    /// lets go of whatever stood on a breakable that breaks.
+    [[gnu::noinline]] inline void wakeOnTop(ActorWorld &a, const fx *mins, const fx *maxs)
+    {
+        auto onTop = [&](const fx *pos)
+        {
+            return pos[0] >= mins[0] && pos[0] <= maxs[0] && pos[1] >= mins[1] && pos[1] <= maxs[1] &&
+                   pos[2] >= maxs[2] - fxFromInt(1) && pos[2] <= maxs[2] + fxFromInt(8);
+        };
+        for (Gib &gib : a.gibs)
+        {
+            if (gib.active && gib.resting && onTop(gib.pos))
+                gib.resting = false;
+        }
+        for (Piece &piece : a.pieces)
+        {
+            if (piece.kind != 0 && pieceLanded(piece) >= 2 && onTop(piece.pos))
+                piece.bounces = static_cast<std::uint8_t>((piece.bounces & ~3) | 1);
         }
     }
 

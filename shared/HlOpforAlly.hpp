@@ -246,7 +246,7 @@ namespace hldata::opfor::ally
             item.pos[0] = c.me.pos[0] + forward[0] * (16 + 12 * n);
             item.pos[1] = c.me.pos[1] + forward[1] * (16 + 12 * n);
             item.pos[2] = c.me.pos[2] + fxFromInt(36);
-            pointToFloor(*c.w.world, item.pos, fxFromInt(128));
+            itemToFloor(*c.w.world, item, fxFromInt(128));
             actorPlaceBox(c.a, slot);
         }
     }

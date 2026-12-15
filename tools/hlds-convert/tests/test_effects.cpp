@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "HlLightStyle.hpp"
+#include "TestBspBuilder.hpp"
 #include "TestGame.hpp"
 
 using namespace hlds;
@@ -886,6 +887,132 @@ namespace
         check(crates == 2 && spilled == 2, "c1a2a's two crates with something in them give it when they break");
         check(onFloor == 2, "... where the crate was, on the floor");
     }
+    /// What rests on a crate that breaks falls, as the game lets go of
+    /// whatever stood on a breakable (its top to 8 over it): ammo, the bits
+    /// lying there, a body; a mine fixed to it goes off; and a bolt shot
+    /// into it hurts it and stays in none of it.
+    void testLeftOnBroken(const char *dir)
+    {
+        const auto entity = [](const std::string &keys) { return "{\n" + keys + "}\n"; };
+        const auto crateRoom = [&](const std::string &entities, int health)
+        {
+            BoxRoom room;
+            BrushBox crate;
+            crate.mins[0] = 40, crate.mins[1] = -16, crate.mins[2] = 0;
+            crate.maxs[0] = 72, crate.maxs[1] = 16, crate.maxs[2] = 32;
+            crate.className = "func_breakable";
+            crate.keys = "\"material\" \"1\"\n\"health\" \"" + std::to_string(health) + "\"\n";
+            room.brushes.push_back(crate);
+            room.extraEntities = entities;
+            auto g = std::make_unique<Game>();
+            std::string error;
+            g->ok = g->bsp.parse(buildBoxRoom(room), error);
+            if (g->ok)
+                finish(*g, nullptr, dir);
+            return g;
+        };
+        const auto crateOf = [](const Game &g)
+        {
+            for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+                if (g.view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Breakable))
+                    return static_cast<int>(i);
+            return -1;
+        };
+        const auto findKind = [](const Game &g, ActorKind kind)
+        {
+            for (int i = 0; i < g.actors.count && i < g.actors.recordCount; ++i)
+                if (g.actors.records[i].kind == static_cast<std::uint8_t>(kind))
+                    return i;
+            return -1;
+        };
+        const fx away[3] = {fxFromInt(-100), fxFromInt(-100), 0};
+
+        // Ammo and a lying piece on it, and a mine on its side, its beam
+        // across the room.
+        {
+            auto game = crateRoom(entity("\"classname\" \"ammo_9mmclip\"\n\"origin\" \"56 0 40\"\n") +
+                                      entity("\"classname\" \"monster_tripmine\"\n\"origin\" \"80 0 16\"\n"
+                                             "\"angles\" \"0 0 0\"\n"),
+                                  20);
+            check(game->ok, "a room with a crate, ammo on it and a mine on its side cooks");
+            const int crate = game->ok ? crateOf(*game) : -1;
+            const int ammo = game->ok ? findKind(*game, ActorKind::Item) : -1;
+            const int mine = game->ok ? findKind(*game, ActorKind::Tripmine) : -1;
+            check(crate >= 0 && ammo >= 0 && mine >= 0, "... with all three in it");
+            if (crate >= 0 && ammo >= 0 && mine >= 0)
+            {
+                Game &g = *game;
+                putPlayer(g, away);
+                for (int t = 0; t < 100; ++t) // (the mine's beam on, at 2.5 s)
+                    tick(g);
+                ActorState &clip = g.actors.states[ammo];
+                const int brush = static_cast<int>(g.view.logic[crate].brush);
+                check(clip.groundMover == brush && clip.pos[2] >= fxFromInt(31) && !clip.airborne,
+                      "the ammo lies on the crate, on it as its ground");
+                check(g.actors.states[mine].ai == kMineArmed && g.actors.states[mine].groundMover == brush,
+                      "the mine is armed, fixed to the crate");
+                Gib &bit = g.actors.gibs[0];
+                bit = Gib{};
+                bit.active = true;
+                bit.resting = true;
+                bit.pos[0] = fxFromInt(48), bit.pos[1] = 0, bit.pos[2] = fxFromInt(32);
+                bit.leftMs = 20000;
+                logicStrike(g.logic, g.player, crate, 100000);
+                for (int t = 0; t < 30; ++t)
+                    tick(g);
+                std::printf("test_effects: a crate broken: the ammo at %d, the piece at %d; the mine %s\n",
+                            fxToInt(clip.pos[2]), fxToInt(bit.pos[2]),
+                            g.actors.states[mine].ai >= kAiDying || !g.actors.states[mine].active ? "gone off" : "still there");
+                check(clip.active && clip.pos[2] <= fxFromInt(2) && !clip.airborne,
+                      "the ammo on a crate that breaks falls to the floor");
+                check(!bit.active || bit.pos[2] <= fxFromInt(4), "... and so does a piece lying on it");
+                check(g.actors.states[mine].ai >= kAiDying || !g.actors.states[mine].active,
+                      "... and a mine fixed to it goes off");
+            }
+        }
+        // A zombie dead on it: the body falls with it.
+        {
+            auto game = crateRoom(entity("\"classname\" \"monster_zombie\"\n\"origin\" \"56 0 33\"\n\"angle\" \"0\"\n"), 20);
+            const int crate = game->ok ? crateOf(*game) : -1;
+            const int zombie = game->ok ? findKind(*game, ActorKind::Zombie) : -1;
+            check(crate >= 0 && zombie >= 0, "a room with a zombie on a crate cooks");
+            if (crate >= 0 && zombie >= 0)
+            {
+                Game &g = *game;
+                putPlayer(g, away);
+                for (int t = 0; t < 10; ++t)
+                    tick(g);
+                monsterHurt(g.logic, zombie, g.actors.states[zombie].health, true);
+                for (int t = 0; t < 150 && g.actors.states[zombie].ai != kAiDead; ++t)
+                    tick(g);
+                const ActorState &body = g.actors.states[zombie];
+                check(body.ai == kAiDead && body.pos[2] >= fxFromInt(31), "the zombie lies dead on the crate");
+                logicStrike(g.logic, g.player, crate, 100000);
+                for (int t = 0; t < 40; ++t)
+                    tick(g);
+                std::printf("test_effects: a body on a crate broken lies at %d\n", fxToInt(body.pos[2]));
+                check(body.pos[2] <= fxFromInt(2), "... and falls when it breaks");
+            }
+        }
+        // A bolt into it: it is hurt, and the bolt is gone.
+        {
+            auto game = crateRoom("", 20);
+            const int crate = game->ok ? crateOf(*game) : -1;
+            check(crate >= 0, "a room with a crate cooks");
+            if (crate >= 0)
+            {
+                Game &g = *game;
+                putPlayer(g, away);
+                const fx from[3] = {0, 0, fxFromInt(16)}, speed[3] = {fxFromInt(2000), 0, 0};
+                Projectile *bolt = projectileAdd(g.actors, kShotBolt, from, speed, 10000);
+                check(bolt != nullptr, "a bolt is let go at the crate");
+                for (int t = 0; t < 10 && bolt != nullptr; ++t)
+                    tick(g);
+                check(bolt != nullptr && !bolt->active, "a bolt into a crate stays in none of it");
+                check(g.logic.states[crate].dead, "... and breaks it, its health less than a bolt's");
+            }
+        }
+    }
     /// A tripmine out of a crate is v_tripmine's mine alone (body 3), as a
     /// placed one is: c1a4j's crates showed the hands floating by it (#15).
     void testCrateTripmines(const char *dir)
@@ -1200,6 +1327,7 @@ int main()
     testCampaign(dir);
     testCrateDrops(dir);
     testCrateTripmines(dir);
+    testLeftOnBroken(dir);
     testCrateHits(dir);
     testLightPatterns(dir);
     testStartDark(dir);

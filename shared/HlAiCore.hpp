@@ -4268,7 +4268,9 @@ namespace hldata
         AiMonster *m = aiOf(a, index);
         const ActorState &me = a.states[index];
         const AiKind *kind = aiKindOf(me.kind);
-        if (m == nullptr || kind == nullptr || !m->started || m->inAir || me.script >= 0 || me.ai == kAiDead)
+        // (A body too: carried by what it lies on, and falling when that is
+        // gone -- a crate broken under a dead soldier.)
+        if (m == nullptr || kind == nullptr || !m->started || m->inAir || me.script >= 0)
             return;
         AiCtx c = aiCtx(w, player, index, *m, *kind);
         aiRideGround(c);

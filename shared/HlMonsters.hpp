@@ -2236,6 +2236,24 @@ namespace hldata
                         if (w.heard != nullptr)
                             w.heard->add(CommonSound::XbowHitBody, shot.pos, 127, kRadiusLarge);
                     }
+                    else if (line.fraction < kFractionOne && line.mover >= 0)
+                    {
+                        // Into a brush entity: what breaks takes the blow
+                        // as from a round; the bolt stays in none of them
+                        // (BoltTouch keeps it in the world alone).
+                        shot.active = false;
+                        const int taker = blowTaker(w, line.mover);
+                        const fx speed = fxLength(shot.velocity);
+                        if (taker >= 0 && speed > 0)
+                        {
+                            for (int i = 0; i < 3; ++i)
+                                w.struckFrom[i] =
+                                    static_cast<fx>((static_cast<std::int64_t>(shot.velocity[i]) << kFxShift) / speed);
+                            logicStrike(w, player, taker, kBoltDamage, kDmgBullet, true);
+                        }
+                        if (w.heard != nullptr)
+                            w.heard->add(CommonSound::XbowHit, shot.pos, 127, kRadiusLarge);
+                    }
                     else if (line.fraction < kFractionOne)
                     {
                         // Into the wall, and stays there: 12 back along its
@@ -2290,10 +2308,13 @@ namespace hldata
                             w.heard->add(CommonSound::MineActivate, shot.pos, 64, kRadiusLarge, 75);
                         continue;
                     }
-                    // Armed: anything across its beam, and it goes.
+                    // Armed: anything across its beam, and it goes -- or its
+                    // wall gone from behind it (broken, moved away).
                     const std::int32_t reach = beamReach(w, player, shot.pos, end, -1);
                     const std::int32_t off = reach > shot.leftMs ? reach - shot.leftMs : shot.leftMs - reach;
-                    if (off > kFractionOne / 1000)
+                    const fx behind[3] = {shot.pos[0] - shot.velocity[0] * 16, shot.pos[1] - shot.velocity[1] * 16,
+                                          shot.pos[2] - shot.velocity[2] * 16};
+                    if (off > kFractionOne / 1000 || traceShot(*w.world, shot.pos, behind).fraction >= kFractionOne)
                     {
                         shot.sprite = 2;
                         shot.leftMs = 100 + static_cast<int>(chance(a) % 200);
@@ -3661,6 +3682,24 @@ namespace hldata
                                                                    mine.reach) >> kFractionShift);
                 mine.ai = kMineArmed;
                 mine.thinkMs = 0;
+#ifndef HLDS_CHILD
+                // What it is fixed to, 32 behind it (PowerupThink): a brush
+                // that moves or breaks sets it off; the world, or nothing
+                // (-3), never.
+                {
+                    const fx behind[3] = {mine.pos[0] - forward[0] * 32, mine.pos[1] - forward[1] * 32,
+                                          mine.pos[2] - forward[2] * 32};
+                    // (A line, as a shot meets a brush: by its own box, not
+                    // its hull a hand's breadth out, which it is within.)
+                    const Shot t = traceShot(*w.world, mine.pos, behind);
+                    mine.groundMover = static_cast<std::int16_t>(
+                        t.fraction <= 0 || t.fraction >= kFractionOne ? -3
+                        : t.mover >= 0 && t.mover < w.brushCount && w.brushStates != nullptr ? t.mover
+                                                                                               : -1);
+                    for (int k = 0; k < 3 && mine.groundMover >= 0; ++k)
+                        mine.groundAt[k] = w.brushStates[mine.groundMover].pos[k];
+                }
+#endif
                 // (At half of full, low: tripmine.cpp's PowerupThink.)
                 if (w.heard != nullptr)
                     w.heard->add(CommonSound::MineActivate, mine.pos, 64, kRadiusLarge, 75);
@@ -3669,6 +3708,21 @@ namespace hldata
             if ((mine.thinkMs += ms) < 100)
                 return;
             mine.thinkMs = mine.thinkMs > 200 ? 0 : mine.thinkMs - 100;
+#ifndef HLDS_CHILD
+            // (Its wall gone, moved or broken: BeamBreakThink's owner. Not
+            // on a console sent the game: no map's own mines in a match.)
+            if (mine.groundMover >= 0 && mine.groundMover < w.brushCount && w.brushStates != nullptr &&
+                w.movers != nullptr)
+            {
+                const BrushState &wall = w.brushStates[mine.groundMover];
+                if (!wall.active || !w.movers[mine.groundMover].solid || wall.pos[0] != mine.groundAt[0] ||
+                    wall.pos[1] != mine.groundAt[1] || wall.pos[2] != mine.groundAt[2])
+                {
+                    mineHurt(w, index);
+                    return;
+                }
+            }
+#endif
             const std::int32_t reach = mineReach(w, player, index, end);
             const std::int32_t off = reach > mine.reach ? reach - mine.reach : mine.reach - reach;
             // (A thousandth of the range, as the game: two units.)
@@ -4367,9 +4421,18 @@ namespace hldata
             if (actor.groundMover < 0 || actor.groundMover >= w.brushCount)
                 return;
             const BrushState &under = w.brushStates[actor.groundMover];
-            if (!under.active || !w.movers[actor.groundMover].solid)
+            // (Gone -- broken, put away -- or gone from under it in one
+            // leap, a train taken to its next corner: it falls, as the
+            // game's tossed things do once their ground is not there.)
+            auto fall = [&]()
             {
                 actor.groundMover = -1;
+                actor.airborne = true;
+                actor.velocity[0] = actor.velocity[1] = actor.velocity[2] = 0;
+            };
+            if (!under.active || !w.movers[actor.groundMover].solid)
+            {
+                fall();
                 return;
             }
             for (int k = 0; k < 3; ++k)
@@ -4377,14 +4440,36 @@ namespace hldata
                 const fx moved = under.pos[k] - actor.groundAt[k];
                 if (moved > fxFromInt(64) || moved < -fxFromInt(64))
                 {
-                    actor.groundMover = -1;
+                    fall();
                     return;
                 }
             }
+            bool moved = false;
             for (int k = 0; k < 3; ++k)
             {
+                moved = moved || under.pos[k] != actor.groundAt[k];
                 actor.pos[k] += under.pos[k] - actor.groundAt[k];
                 actor.groundAt[k] = under.pos[k];
+            }
+            // (Moved: still on it? A brush that slides away from under it
+            // -- a door, a lift going sideways -- leaves it to fall; one it
+            // is now over instead is its ground.)
+            if (moved)
+            {
+                // (A line, as a shot meets a brush: by its own box.)
+                const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(4)};
+                const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] - fxFromInt(2)};
+                const Shot t = traceShot(*w.world, from, to);
+                if (t.fraction <= 0)
+                    return;
+                if (t.fraction >= kFractionOne)
+                    fall();
+                else if (t.mover != actor.groundMover)
+                {
+                    actor.groundMover = t.mover >= 0 && t.mover < w.brushCount ? t.mover : -1;
+                    for (int k = 0; k < 3 && actor.groundMover >= 0; ++k)
+                        actor.groundAt[k] = w.brushStates[actor.groundMover].pos[k];
+                }
             }
         }
 
@@ -5049,13 +5134,13 @@ namespace hldata
                 if (actor.kind == static_cast<std::uint8_t>(ActorKind::Item))
                 {
                     if (actor.item == static_cast<std::uint8_t>(ItemKind::SodaCan))
-                    {
                         actor.cooldownMs = actor.cooldownMs > ms ? actor.cooldownMs - ms : 0;
-                        if (actor.airborne)
-                        {
-                            detail::itemFall(w, actor, ms);
-                            actorPlaceBox(a, i);
-                        }
+                    // (Any of them, its ground gone: a can out of its
+                    // machine, ammo off a crate that broke.)
+                    if (actor.airborne)
+                    {
+                        detail::itemFall(w, actor, ms);
+                        actorPlaceBox(a, i);
                     }
                     if (w.brushStates != nullptr && w.movers != nullptr)
                         detail::itemGround(w, actor);

@@ -2319,7 +2319,7 @@ namespace hldata
                 spilled.flags &= static_cast<std::uint8_t>(~kActorDormant);
                 for (int k = 0; k < 3; ++k)
                     spilled.pos[k] = here[k];
-                pointToFloor(*w.world, spilled.pos, fxFromInt(256));
+                itemToFloor(*w.world, spilled, fxFromInt(256));
                 actorPlaceBox(a, slot);
                 return;
             }
@@ -2455,7 +2455,22 @@ namespace hldata
                 // (The marks on it go with it: at once, not when its pieces
                 // are thrown.)
                 if (w.actors != nullptr)
+                {
                     decalsOffBrush(*w.actors, record.brush);
+                    // (... and what lay on it falls.)
+                    if (w.brushes != nullptr && w.brushStates != nullptr && record.brush < w.brushCount)
+                    {
+                        const Brush &brush = w.brushes[record.brush];
+                        const BrushState &now = w.brushStates[record.brush];
+                        fx mins[3], maxs[3];
+                        for (int k = 0; k < 3; ++k)
+                        {
+                            mins[k] = fxFromInt(brush.mins[k]) + now.pos[k] - brush.origin[k];
+                            maxs[k] = fxFromInt(brush.maxs[k]) + now.pos[k] - brush.origin[k];
+                        }
+                        wakeOnTop(*w.actors, mins, maxs);
+                    }
+                }
             }
             breakSpill(w, record);
             logicUseTargets(w, player, index, kUseToggle, depth);
