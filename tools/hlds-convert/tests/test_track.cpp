@@ -1197,6 +1197,78 @@ namespace
         }
     }
 
+    /// c2a1's turntable with its cart on it (issue #21): the cart, driven up
+    /// to the end of its track once the valve has switched it on, stands on the turntable, whose lever
+    /// (trackch) turns them both a quarter turn, onto the track that goes on
+    /// (tracks01) -- off which the cart is driven. The turntable's tracks are
+    /// named by the first node of each ("track01", 800 units out); the game
+    /// takes, along each, the node nearest the turntable's middle, the one
+    /// the cart stops at.
+    void testTurntableCart(const char *dir)
+    {
+        auto game = std::make_unique<Game>();
+        std::string error;
+        if (!game->bsp.load(std::string(dir) + "/maps/c2a1.bsp", error))
+        {
+            check(false, "c2a1.bsp loads");
+            return;
+        }
+        finish(*game, nullptr);
+        Game &g = *game;
+        const int train = g.ok ? recordNamed(g, "train", LogicKind::TrackTrain) : -1;
+        const int lift = g.ok ? recordNamed(g, "trackch", LogicKind::TrackChange) : -1;
+        check(train >= 0 && lift >= 0, "c2a1's cart and its turntable");
+        if (train < 0 || lift < 0)
+            return;
+        const LogicRecord &rec = g.view.logic[train];
+        const fx *at = g.brushStates[rec.brush].pos;
+        const BrushState &table = g.brushStates[g.view.logic[lift].brush];
+        std::printf("test_track: c2a1's cart starts at %.0f %.0f %.0f, the turntable at %.0f %.0f\n", toUnits(at[0]),
+                    toUnits(at[1]), toUnits(at[2]), toUnits(table.pos[0]), toUnits(table.pos[1]));
+        // (Its track is switched on past its first node by the trap's valve,
+        // transformer_gr/red, which fires track02.)
+        int valve = 0;
+        for (std::uint32_t n = 1; n < g.view.nameCount && valve == 0; ++n)
+            if (g.view.nameHashes[n] == nameHash("track02"))
+                valve = static_cast<int>(n);
+        check(valve != 0, "c2a1's track02");
+        logicFire(g.logic, g.player, static_cast<std::uint16_t>(valve), -1, kUseToggle, 0);
+        check(standOn(g, rec) && trainUse(g.logic, g.player), "the player takes the cart's controls");
+        for (int i = 0; i < 2; ++i)
+            trainControl(g.logic, g.player, 1, false, false);
+        for (int i = 0; i < 30 * 15; ++i)
+        {
+            g.frame();
+            trainControl(g.logic, g.player, 0, false, false);
+        }
+        std::printf("test_track: driven up, the cart is at %.0f %.0f, speed %.0f\n", toUnits(at[0]), toUnits(at[1]),
+                    toUnits(g.states[train].speed));
+        // Let go of, and stopped; the lever pulled.
+        trainUse(g.logic, g.player);
+        for (int i = 0; i < 30 * 2; ++i)
+            g.frame();
+        const std::uint16_t yawBefore = g.brushStates[rec.brush].angles[kYaw];
+        logicFire(g.logic, g.player, g.view.logic[lift].name, -1, kUseToggle, 0);
+        for (int i = 0; i < 30 * 8; ++i)
+            g.frame();
+        const auto turned = static_cast<std::uint16_t>(g.brushStates[rec.brush].angles[kYaw] - yawBefore);
+        std::printf("test_track: the lever pulled, the cart turned %d degrees, at %.0f %.0f\n",
+                    static_cast<int>(std::lround(turned * 360.0 / 65536.0)), toUnits(at[0]), toUnits(at[1]));
+        // (Back from its quarter turn: the cart turns a quarter turn back.)
+        check(turned > 0xB000 && turned < 0xD000, "c2a1: the turntable turns the cart on it a quarter turn");
+        // Driven off along tracks01, east.
+        const fx fromX = at[0];
+        check(standOn(g, rec) && trainUse(g.logic, g.player), "... the player takes its controls again");
+        trainControl(g.logic, g.player, 1, false, false);
+        for (int i = 0; i < 30 * 3; ++i)
+        {
+            g.frame();
+            trainControl(g.logic, g.player, 0, false, false);
+        }
+        std::printf("test_track: driven off, the cart is at %.0f %.0f\n", toUnits(at[0]), toUnits(at[1]));
+        check(at[0] - fromX > fxFromInt(60), "c2a1: ... and drives off it along the track that goes on");
+    }
+
     /// Blue Shift's ba_tram3: the tram rolls to the end of the line at the
     /// checkpoint (hiho30), whose dead end sets off a multi_manager, which
     /// sets off another, which uses the track change down to the
@@ -1339,6 +1411,7 @@ namespace
         testTheGuard(dir);
         testOnARail(dir);
         testTrackChanges(dir);
+        testTurntableCart(dir);
         {
             // (Blue Shift, where it is installed beside Half-Life.)
             const std::filesystem::path bshift = std::filesystem::path(dir).parent_path() / "bshift";

@@ -3432,8 +3432,41 @@ namespace hlds
                     record.flags |= kLogicStartOpen; // starts at the bottom
                 if (cls == "func_trackautochange")
                     record.flags |= kLogicSelfDriven;
-                record.extra[1] = trackNode(entity.value("toptrack"));
-                record.extra[2] = trackNode(entity.value("bottomtrack"));
+                // Its tracks: along each, from the node the map names, the
+                // node nearest its middle seen from above -- where the train
+                // stands on it. (c2a1's turntable names "track01", 800 units
+                // out; its cart stops on track03, on the turntable: issue #21.)
+                double middle[2] = {0, 0};
+                if (model != nullptr)
+                {
+                    for (int a = 0; a < 2; ++a)
+                        middle[a] = (model->mins[a] + model->maxs[a]) / 2 + origin[a];
+                }
+                auto nearestOn = [&](std::uint16_t first) -> std::uint16_t
+                {
+                    if (first == kNoCorner || model == nullptr)
+                        return first;
+                    std::uint16_t best = first;
+                    double bestDistance = -1;
+                    std::uint16_t node = first;
+                    for (std::size_t steps = 0; node != kNoCorner && steps < out.corners.size(); ++steps)
+                    {
+                        const double dx = static_cast<double>(out.corners[node].pos[0]) / kFxOne - middle[0];
+                        const double dy = static_cast<double>(out.corners[node].pos[1]) / kFxOne - middle[1];
+                        const double distance = dx * dx + dy * dy;
+                        if (bestDistance < 0 || distance < bestDistance)
+                        {
+                            bestDistance = distance;
+                            best = node;
+                        }
+                        node = out.corners[node].next;
+                        if (node == first)
+                            break;
+                    }
+                    return best;
+                };
+                record.extra[1] = nearestOn(trackNode(entity.value("toptrack")));
+                record.extra[2] = nearestOn(trackNode(entity.value("bottomtrack")));
                 record.extra[3] = nameId(entity.value("train"));
             }
             else if (cls == "func_rotating" && brushRecordOfEntity[e] >= 0)
