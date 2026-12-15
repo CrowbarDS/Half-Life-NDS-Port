@@ -107,7 +107,8 @@ namespace hlrt
                 {
                     lc::IdEntry &e = table[lc::kIdFirst + s];
                     e.kind = lc::kKindWorld;
-                    e.surface = s;
+                    e.surface = static_cast<std::uint16_t>(s);
+                    e.plane = static_cast<std::uint16_t>(view.surfaces[s].planeRef + 1);
                     const std::uint16_t texture = view.surfaces[s].texture;
                     if (texture != hldata::kNoTexture && texture < view.textureCount)
                     {
@@ -120,12 +121,22 @@ namespace hlrt
                 {
                     const hldata::Model &model = view.models[view.brushes[b].model];
                     const bool seeThrough = worldDraw.brushSeeThrough(static_cast<int>(b));
+                    // (Its planes are the world's only when it is not moved
+                    // from where it was built: not turned, nor carried off --
+                    // one built round a pivot has its own.)
+                    const hldata::BrushState *states = game.brushStates();
+                    const fx *pos = states != nullptr ? states[b].pos : view.brushes[b].origin;
+                    const bool atRest = pos[0] == 0 && pos[1] == 0 && pos[2] == 0 &&
+                                        (states == nullptr || (states[b].angles[0] == 0 && states[b].angles[1] == 0 &&
+                                                               states[b].angles[2] == 0));
                     for (std::uint32_t s = model.firstSurface; s < model.firstSurface + model.surfaceCount && s < surfaces;
                          ++s)
                     {
                         lc::IdEntry &e = table[lc::kIdFirst + s];
                         e.kind = lc::kKindBrush;
                         e.entity = static_cast<std::uint16_t>(b);
+                        if (!atRest)
+                            e.plane = 0;
                         e.flags = static_cast<std::uint8_t>(e.flags | (seeThrough ? lc::kFlagSeeThrough : 0));
                     }
                 }
@@ -518,12 +529,13 @@ namespace hlrt
                     return;
                 const std::uint32_t *t = result.totals;
                 std::fprintf(log,
-                             "lamp: lit %lu depth-hole %lu (edge %lu) grid-hole %lu paint-over %lu (edge %lu) "
-                             "skipped %lu surfaces %d%s\n",
+                             "lamp: lit %lu depth-hole %lu (edge %lu) grid-hole %lu seam-hole %lu paint-over %lu (edge %lu) "
+                             "fight %lu skipped %lu surfaces %d%s\n",
                              static_cast<unsigned long>(t[lc::kClassLit]), static_cast<unsigned long>(t[lc::kClassDepthHole]),
                              static_cast<unsigned long>(t[lc::kClassDepthHoleEdge]),
-                             static_cast<unsigned long>(t[lc::kClassGridHole]), static_cast<unsigned long>(t[lc::kClassOver]),
-                             static_cast<unsigned long>(t[lc::kClassOverEdge]),
+                             static_cast<unsigned long>(t[lc::kClassGridHole]), static_cast<unsigned long>(t[lc::kClassSeamHole]),
+                             static_cast<unsigned long>(t[lc::kClassOver]),
+                             static_cast<unsigned long>(t[lc::kClassOverEdge]), static_cast<unsigned long>(t[lc::kClassFight]),
                              static_cast<unsigned long>(t[lc::kClassSkipped]), result.surfaceCount,
                              result.full ? "+" : "");
                 const WorldDraw::CheckLampNote &note = worldDraw.checkLampNote();
@@ -545,13 +557,15 @@ namespace hlrt
                     const lc::SurfaceTally &s = result.surfaces[worst];
                     char what[64], onto[64];
                     describe(s.id, what, sizeof(what));
-                    std::fprintf(log, "  %s lit %lu depth %lu/%lu grid %lu over %lu/%lu", what,
+                    std::fprintf(log, "  %s lit %lu depth %lu/%lu grid %lu seam %lu over %lu/%lu fight %lu", what,
                                  static_cast<unsigned long>(s.count[lc::kClassLit]),
                                  static_cast<unsigned long>(s.count[lc::kClassDepthHole]),
                                  static_cast<unsigned long>(s.count[lc::kClassDepthHoleEdge]),
                                  static_cast<unsigned long>(s.count[lc::kClassGridHole]),
+                                 static_cast<unsigned long>(s.count[lc::kClassSeamHole]),
                                  static_cast<unsigned long>(s.count[lc::kClassOver]),
-                                 static_cast<unsigned long>(s.count[lc::kClassOverEdge]));
+                                 static_cast<unsigned long>(s.count[lc::kClassOverEdge]),
+                                 static_cast<unsigned long>(s.count[lc::kClassFight]));
                     if (s.onto != 0)
                     {
                         describe(s.onto, onto, sizeof(onto));

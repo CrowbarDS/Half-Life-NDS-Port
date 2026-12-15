@@ -24,8 +24,14 @@
 //   depth hole   P2 = S, P1 = S, P3 != S: S's light lost to S itself;
 //   grid hole    P2 has no light where S has it on both sides, P1 = S: the
 //                light's pieces leave a gap;
+//   seam hole    P2 has no light between S's light on one side and another
+//                surface's on the other, P1 one of the two: the two lights'
+//                pieces leave a gap where the surfaces meet;
 //   paint-over   P3 = S, P1 = T, T not S: S's light landed on what stands
-//                in front of S.
+//                in front of S;
+//   fight        the same, T on S's own plane: two lights (or a light and a
+//                wall) at one depth, which of them shows decided by the
+//                hardware's order.
 // A pixel on S's outline ("edge") is counted apart from one inside it:
 // one pixel either way there is the rasteriser's, not the depth's.
 //
@@ -100,7 +106,11 @@ namespace lampcheck
         std::uint8_t kind;
         std::uint8_t flags;
         std::uint16_t entity;
-        std::uint32_t surface;
+        std::uint16_t surface; ///< (IDs end before 31 * 31 * 31)
+        /// Its surface's planeRef + 1 where that is the world's plane -- a
+        /// world surface, or one of a brush that stands where it was built;
+        /// 0: not known. Two equal: the same plane, facing the same way.
+        std::uint16_t plane;
     };
 
     /// A decoded picture's ID at a pixel.
@@ -119,6 +129,8 @@ namespace lampcheck
         kClassGridHole,      ///< inside S's light, none of it drawn
         kClassOver,          ///< S's light on what stands in front, inside it
         kClassOverEdge,      ///< the same along S's outline
+        kClassSeamHole,      ///< between S's light and another's, none drawn
+        kClassFight,         ///< S's light over another surface on S's plane
         kClassCrack,         ///< a hole at most two pixels across
         kClassOtherHole,     ///< a wider hole
         kClassSkipped,       ///< on a see-through-texel surface: not judged
@@ -197,6 +209,39 @@ namespace lampcheck
             return (has(-1, 0) && has(1, 0)) || (has(0, -1) && has(0, 1));
         }
 
+        /// The other surface whose light, with `id`'s, closes in on (x, y)
+        /// within kGridReach either side, across or down -- the first lit
+        /// pixel each way, one of them `id`'s and the other another's; 0 if
+        /// none does.
+        inline std::uint16_t seamed(const std::uint16_t *p2, int x, int y, std::uint16_t id)
+        {
+            auto first = [&](int dx, int dy) -> std::uint16_t {
+                for (int k = 1; k <= kGridReach; ++k)
+                {
+                    const int u = x + dx * k, v = y + dy * k;
+                    if (u < 0 || v < 0 || u >= kWidth || v >= kHeight)
+                        return 0;
+                    const std::uint16_t got = idOf(p2[v * kWidth + u]);
+                    if (got >= kIdFirst && got != kIdInvalid)
+                        return got;
+                }
+                return 0;
+            };
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                const std::uint16_t a = first(axis == 0 ? -1 : 0, axis == 0 ? 0 : -1);
+                const std::uint16_t b = first(axis == 0 ? 1 : 0, axis == 0 ? 0 : 1);
+                if (a != 0 && b != 0 && a != b && (a == id || b == id))
+                    return a == id ? b : a;
+            }
+            return 0;
+        }
+
+        inline bool samePlane(const IdEntry *table, int tableCount, std::uint16_t a, std::uint16_t b)
+        {
+            return a < tableCount && b < tableCount && table[a].plane != 0 && table[a].plane == table[b].plane;
+        }
+
         /// Whether a 4-neighbour of (x, y) in `p` is `id` (`same`), or is
         /// not (`!same`).
         inline bool neighbour(const std::uint16_t *p, int x, int y, std::uint16_t id, bool same)
@@ -247,6 +292,8 @@ namespace lampcheck
                     whose = landed;
                     if (detail::masked(table, tableCount, front) || detail::masked(table, tableCount, landed))
                         c = kClassSkipped;
+                    else if (detail::samePlane(table, tableCount, landed, front))
+                        c = kClassFight;
                     else
                         c = detail::neighbour(p1, x, y, landed, true) ? kClassOverEdge : kClassOver;
                 }
@@ -265,6 +312,12 @@ namespace lampcheck
                 {
                     whose = front;
                     c = kClassGridHole;
+                }
+                else if (meant == kIdBackdrop && front >= kIdFirst && !detail::masked(table, tableCount, front) &&
+                         detail::seamed(p2, x, y, front) != 0)
+                {
+                    whose = front;
+                    c = kClassSeamHole;
                 }
                 if (c == kClassNone)
                     continue;
@@ -290,7 +343,8 @@ namespace lampcheck
     inline std::uint32_t tallyWrong(const SurfaceTally &t)
     {
         return t.count[kClassDepthHole] * 4 + t.count[kClassGridHole] * 4 + t.count[kClassOver] * 4 +
-               t.count[kClassDepthHoleEdge] + t.count[kClassOverEdge];
+               t.count[kClassSeamHole] * 4 + t.count[kClassFight] * 4 + t.count[kClassDepthHoleEdge] +
+               t.count[kClassOverEdge];
     }
 
     /// A hole in P0: pixels of the clear colour, 4-connected.
@@ -468,6 +522,8 @@ namespace lampcheck
         case kClassOverEdge: return 0x901010;
         case kClassCrack: return 0x00FFFF;
         case kClassOtherHole: return 0x2040FF;
+        case kClassSeamHole: return 0xFF8000;
+        case kClassFight: return 0xFFFFFF;
         default: break;
         }
         if (front == kIdBackdrop)

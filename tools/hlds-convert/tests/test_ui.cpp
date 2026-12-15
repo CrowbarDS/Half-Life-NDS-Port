@@ -1335,6 +1335,62 @@ namespace
                   "lamp check: the rest of the light where it should be");
         }
 
+        // Two walls side by side, each lit, a column between their lights
+        // (a seam); on the left one a sign on its own plane, which its light
+        // took (a fight), and a panel in front of it (paint-over).
+        {
+            constexpr std::uint16_t L = 10, R = 11, Sign = 12, Panel = 13;
+            for (int y = 0; y < kHeight; ++y)
+                for (int x = 0; x < kWidth; ++x)
+                {
+                    const int i = at(x, y);
+                    p1[i] = 0x8000 | (x < 128 ? L : R);
+                    p2[i] = 0x8000 | kIdBackdrop;
+                    p3[i] = 0x8000 | kIdWorldFlat;
+                    if (y >= 40 && y <= 120 && x >= 40 && x <= 200 && x != 128)
+                    {
+                        p2[i] = 0x8000 | (x < 128 ? L : R);
+                        p3[i] = p2[i];
+                    }
+                    if (x >= 60 && x <= 65 && y >= 60 && y <= 65)
+                        p1[i] = 0x8000 | Sign; // (p3 still L: L's light over it)
+                    if (x >= 80 && x <= 84 && y >= 60 && y <= 64)
+                        p1[i] = 0x8000 | Panel;
+                }
+            std::vector<IdEntry> planes(16, IdEntry{});
+            planes[L].plane = 5;
+            planes[R].plane = 6;
+            planes[Sign].plane = 5;
+            planes[Panel].plane = 7;
+            std::fill(classes.begin(), classes.end(), std::uint8_t(0));
+            classifyLamp(p1.data(), p2.data(), p3.data(), planes.data(), static_cast<int>(planes.size()), classes.data(),
+                         result);
+            const SurfaceTally *l = nullptr, *r = nullptr;
+            for (int n = 0; n < result.surfaceCount; ++n)
+            {
+                if (result.surfaces[n].id == L)
+                    l = &result.surfaces[n];
+                if (result.surfaces[n].id == R)
+                    r = &result.surfaces[n];
+            }
+            check(l != nullptr && r != nullptr, "lamp check: two lit walls");
+            if (l != nullptr && r != nullptr)
+            {
+                std::printf("test_ui: lamp check, two walls: seam %u/%u fight %u over %u/%u grid %u/%u\n",
+                            l->count[kClassSeamHole], r->count[kClassSeamHole], l->count[kClassFight],
+                            l->count[kClassOver], l->count[kClassOverEdge], l->count[kClassGridHole],
+                            r->count[kClassGridHole]);
+                check(r->count[kClassSeamHole] == 81 && l->count[kClassSeamHole] == 0 &&
+                          l->count[kClassGridHole] == 0 && r->count[kClassGridHole] == 0,
+                      "lamp check: the column between two walls' lights is a seam, the one in front's");
+                check(l->count[kClassFight] == 36, "lamp check: the light over a sign on its own plane is a fight");
+                check(l->count[kClassOver] + l->count[kClassOverEdge] == 25,
+                      "lamp check: ... over a panel on another plane, paint-over still");
+                check(classes[at(128, 80)] == kClassSeamHole && classes[at(62, 62)] == kClassFight,
+                      "lamp check: seam and fight marked where they are");
+            }
+        }
+
         // Holes: a crack a pixel wide down the wall beside water, a strip
         // three wide, and a wide hole.
         for (int i = 0; i < kPixels; ++i)
