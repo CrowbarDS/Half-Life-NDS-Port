@@ -352,6 +352,64 @@ namespace hlrt
         }
     }
 
+    namespace
+    {
+        /// A conveyor's belt: its picture goes the way the belt goes, so its
+        /// coordinates go the other. (In the texture as it was cooked: that
+        /// may be smaller than the game's.)
+        void slideBelt(const TextureRef &ref, fx slid)
+        {
+            const fx texels =
+                ref.sourceWidth != 0 ? static_cast<fx>((static_cast<std::int64_t>(slid) * ref.width) / ref.sourceWidth) : slid;
+            glMatrixMode(GL_TEXTURE);
+            glLoadIdentity();
+            glTranslatef32(-(texels << 4), 0, 0);
+            glMatrixMode(GL_MODELVIEW);
+        }
+
+#ifndef HLDS_CHILD
+        /// The lamp's light on a grate (a Cutout brush: holes, or see-through
+        /// texels, in its texture), as the game lights one: made with the
+        /// rest (lampPass) and kept, then sent just before the grate
+        /// (drawBrush), pulled as a brush's and setting the depth where its
+        /// texels are. The grate, see-through to the hardware and so drawn
+        /// in the order sent, is then not drawn under it: each texel in the
+        /// light is blended once, lit, over what is behind -- what is
+        /// behind, farther, drawn before it. (Laid over the grate by "same
+        /// depth" it was blended twice: a window see-through all over went
+        /// darker in the light. tools/hwtest/lamppatch P9.) A DSi's: the
+        /// light is kept in its LampReuse.
+        struct LampLater
+        {
+            const std::uint32_t *from, *end;
+            std::int32_t pull;
+            std::uint16_t brush, texture;
+        };
+        constexpr int kLampLaterMost = 32;
+        TWL_BSS LampLater lampLater[kLampLaterMost];
+        int lampLaterCount = 0;
+
+        /// Kept light sent (its room already counted): each primitive's
+        /// word, then four for each corner.
+        HL_TWL_CODE void lampSend(const std::uint32_t *w, const std::uint32_t *end)
+        {
+            while (w < end)
+            {
+                const std::uint32_t head = *w++;
+                const int n = static_cast<int>((head >> 8) & 0xFF);
+                GFX_BEGIN = head & 0xFF;
+                for (int i = 0; i < n; ++i, w += 4)
+                {
+                    GFX_COLOR = w[0];
+                    GFX_TEX_COORD = w[1];
+                    GFX_VERTEX16 = w[2];
+                    GFX_VERTEX16 = w[3];
+                }
+            }
+        }
+#endif
+    } // namespace
+
     bool WorldDraw::drawBrush(std::uint32_t index, int polygonId)
     {
         const std::uint8_t look =
@@ -430,6 +488,30 @@ namespace hlrt
         // Which face its '+' textures show, and -- a conveyor -- how far its
         // belt has slid.
         const bool switched = brushState_ != nullptr && brushState_[index].frame != 0;
+#ifndef HLDS_CHILD
+        // (A grate's light, made by lampPass: just before the grate.)
+        if (lampLaterCount > 0 && look == 0 && static_cast<RenderClass>(brush.renderClass) == RenderClass::Cutout)
+        {
+            bool sent = false;
+            for (int n = 0; n < lampLaterCount; ++n)
+            {
+                const LampLater &l = lampLater[n];
+                if (l.brush != index)
+                    continue;
+                if (!sent)
+                    NEA_PolyFormat(31, kIdLamp, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
+                                   static_cast<NEA_OtherFormatEnum>(polygonMode() | NEA_TRANS_DEPTH_UPDATE));
+                sent = true;
+                textureCache.use(textureCache.shown(l.texture, switched));
+                projectionPull(l.pull);
+                lampSend(l.from, l.end);
+                projectionBack();
+            }
+            if (sent)
+                NEA_PolyFormat(31, polygonId, static_cast<NEA_LightEnum>(0), kCull,
+                               static_cast<NEA_OtherFormatEnum>(polygonMode() | NEA_TRANS_DEPTH_UPDATE));
+        }
+#endif
         const fx slid = brushState_ != nullptr ? brushState_[index].scroll : 0;
         bool sliding = false;
         bool cutShort = false;
@@ -473,17 +555,7 @@ namespace hlrt
                 }
                 if (bound != kNoTexture && (view.textures[bound].flags & kTextureScroll))
                 {
-                    // The belt: its picture goes the way the belt goes, so
-                    // its coordinates go the other. (In the texture as it
-                    // was cooked: that may be smaller than the game's.)
-                    const TextureRef &ref = view.textures[bound];
-                    const fx texels = ref.sourceWidth != 0
-                                          ? static_cast<fx>((static_cast<std::int64_t>(slid) * ref.width) / ref.sourceWidth)
-                                          : slid;
-                    glMatrixMode(GL_TEXTURE);
-                    glLoadIdentity();
-                    glTranslatef32(-(texels << 4), 0, 0);
-                    glMatrixMode(GL_MODELVIEW);
+                    slideBelt(view.textures[bound], slid);
                     sliding = true;
                 }
                 else if (sliding)
@@ -933,6 +1005,9 @@ namespace hlrt
 
     void WorldDraw::lampPass()
     {
+#ifndef HLDS_CHILD
+        lampLaterCount = 0;
+#endif
         if (!game.lampLit)
         {
             if (lampLastPolygons_ >= 0)
@@ -979,6 +1054,8 @@ namespace hlrt
             bool hold = false;
             /// What the last replay refused had (all or nothing).
             int refusedPolygons = 0, refusedVertices = 0;
+            /// A replay only counted, not sent: a grate's (LampLater).
+            bool defer = false;
 #endif
 #ifdef HLDS_PROFILE
             int outBy = 0; ///< what ran out: 1 the light's polygons, 2 its vertices, 3 the frame's
@@ -1100,26 +1177,12 @@ namespace hlrt
                     refusedVertices = v;
                     return false;
                 }
-                send(w, end);
+                if (!defer)
+                    send(w, end);
                 return true;
             }
             /// What was kept, sent (its room already counted).
-            HL_TWL_CODE static void send(const std::uint32_t *w, const std::uint32_t *end)
-            {
-                while (w < end)
-                {
-                    const std::uint32_t head = *w++;
-                    const int n = static_cast<int>((head >> 8) & 0xFF);
-                    GFX_BEGIN = head & 0xFF;
-                    for (int i = 0; i < n; ++i, w += 4)
-                    {
-                        GFX_COLOR = w[0];
-                        GFX_TEX_COORD = w[1];
-                        GFX_VERTEX16 = w[2];
-                        GFX_VERTEX16 = w[3];
-                    }
-                }
-            }
+            static void send(const std::uint32_t *w, const std::uint32_t *end) { lampSend(w, end); }
 #endif
         };
         const int lampMost = (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0);
@@ -1149,12 +1212,18 @@ namespace hlrt
 
         // One surface, in a space where the light is at `at` and the eye at
         // `eye` (Q12 units); `was`: the light was on it the pass before;
-        // `brush`: a brush's (kLampBrushPull).
+        // `brush`: a brush's (kLampBrushPull); `grate`: a grate's brush, its
+        // light kept for after it (LampLater), or -1.
         auto lightSurface = [&](const Surface &surface, const fx *at, const fx *eye, bool switched, bool was,
-                                bool brush)
+                                bool brush, int grate)
         {
-            if (surface.texture == kNoTexture ||
-                (view.textures[surface.texture].flags & (kTextureScroll | kTextureSky | kTextureLiquid)))
+#ifdef HLDS_CHILD
+            // (A guest's room is spent: its conveyors stay dark.)
+            const std::uint32_t dark = kTextureSky | kTextureLiquid | kTextureScroll;
+#else
+            const std::uint32_t dark = kTextureSky | kTextureLiquid | (grate >= 0 ? kTextureScroll : 0);
+#endif
+            if (surface.texture == kNoTexture || (view.textures[surface.texture].flags & dark))
                 return;
             const std::uint32_t planeIndex = surface.planeRef & kSurfacePlaneMask;
             const Plane &plane = view.planes[planeIndex];
@@ -1233,7 +1302,8 @@ namespace hlrt
             const LampPlane lampPlane{{plane.normal[0], plane.normal[1], plane.normal[2]}, plane.dist};
             LampGridCounts made;
             ++counts.surfaces;
-            projectionPull(lampcheck::pull(lampPull(cosine) + (brush ? kLampBrushPull : 0)));
+            const std::int32_t pull = lampcheck::pull(lampPull(cosine) + (brush ? kLampBrushPull : 0));
+            projectionPull(pull);
             const std::uint32_t *stream = over != nullptr ? over : level.gxAt(surface);
             const int streamWords = over != nullptr ? overWords : surface.gxWords;
             const int k = lit++;
@@ -1250,7 +1320,12 @@ namespace hlrt
             if (reusing && k < reuse.records && reuse.same(k, &surface, at, strength, step))
             {
                 // As the pass before made it.
-                room = sender.replay(reuse.word + reuse.start(k), reuse.word + reuse.record[k].end);
+                const std::uint32_t *const from = reuse.word + reuse.start(k), *const end = reuse.word + reuse.record[k].end;
+                sender.defer = grate >= 0;
+                room = sender.replay(from, end);
+                sender.defer = false;
+                if (room && grate >= 0 && lampLaterCount < kLampLaterMost)
+                    lampLater[lampLaterCount++] = {from, end, pull, static_cast<std::uint16_t>(grate), surface.texture};
                 if (room)
                     ++counts.reused;
                 else
@@ -1283,7 +1358,10 @@ namespace hlrt
                 sender.hold = false;
                 if (room)
                 {
-                    Sender::send(from, sender.keep);
+                    if (grate < 0)
+                        Sender::send(from, sender.keep);
+                    else if (lampLaterCount < kLampLaterMost)
+                        lampLater[lampLaterCount++] = {from, sender.keep, pull, static_cast<std::uint16_t>(grate), surface.texture};
                     LampReuse::Record &r = reuse.record[k];
                     // (A check's is not play's to send again.)
                     r.surface = reusing ? &surface : nullptr;
@@ -1313,6 +1391,7 @@ namespace hlrt
 #endif
                 room = lampGrid.build(stream, streamWords, normal, lampPlane, light, texture, step, sender, &made);
             (void)k;
+            (void)grate;
             projectionBack();
             counts.triangles += made.polygons;
             counts.pieces += made.cells + made.pieces;
@@ -1441,6 +1520,24 @@ namespace hlrt
                 offer((w << 5) + b, game.lampAt, -1);
             }
         }
+#ifndef HLDS_CHILD
+        // A DSi's grates (the see-through list's Cutout brushes, as the game
+        // lights its "solid" ones): after the solid brushes, their light
+        // kept for after each (LampLater). (Not a check's: its brushes are
+        // flat colours.)
+#ifdef HLDS_LAMPCHECK_ON
+        const bool grates = dsi && check_ < 0;
+#else
+        const bool grates = dsi;
+#endif
+        for (int k = 0; grates && k < later.count && lampBrushCount_ < kMaxLampBrushes; ++k)
+        {
+            const std::uint32_t index = later.index[k];
+            if (view.brushes[index].renderClass == static_cast<std::uint8_t>(RenderClass::Cutout) &&
+                (brushState_ == nullptr || brushState_[index].look == 0))
+                lampBrushes_[lampBrushCount_++] = static_cast<std::uint16_t>(index);
+        }
+#endif
         static_assert(kMaxLampBrushes <= 127, "nearBrush holds a brush's place");
         for (int n = 0; n < lampBrushCount_; ++n)
         {
@@ -1480,7 +1577,7 @@ namespace hlrt
             const int surfacesBefore = counts.surfaces;
             if (nearBrush[i] < 0)
             {
-                lightSurface(surface, game.lampAt, camera.pos, false, nearWas[i], false);
+                lightSurface(surface, game.lampAt, camera.pos, false, nearWas[i], false, -1);
 #ifdef HLDS_PROFILE
                 churnAfter(nearIndex[i], surfacesBefore);
 #endif
@@ -1510,7 +1607,21 @@ namespace hlrt
                     glMultMatrix3x3(&turn);
                 }
             }
-            lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0, nearWas[i], true);
+#ifndef HLDS_CHILD
+            // (A grate's is made only: sent after it. A conveyor's slides
+            // with its belt.)
+            const bool grate = view.brushes[index].renderClass == static_cast<std::uint8_t>(RenderClass::Cutout);
+            const bool belt = !grate && brushState_ != nullptr && surface.texture != kNoTexture &&
+                              (view.textures[surface.texture].flags & kTextureScroll);
+            if (belt)
+                slideBelt(view.textures[surface.texture], brushState_[index].scroll);
+            lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0, nearWas[i], true,
+                         grate ? static_cast<int>(index) : -1);
+            if (belt)
+                sway();
+#else
+            lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0, nearWas[i], true, -1);
+#endif
             brushLit += counts.surfaces - surfacesBefore;
 #ifdef HLDS_PROFILE
             churnAfter(nearIndex[i], surfacesBefore);

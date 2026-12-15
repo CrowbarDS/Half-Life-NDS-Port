@@ -1553,7 +1553,23 @@ Milestone 11, "levels of detail".
   patch is cut from it. Doors and other solid brushes are lit the same
   way, a rounding's worth nearer (`kLampBrushPull`): where a door lies on
   its wall's plane its light is the one drawn, as the game draws the door
-  over the wall, not whichever the hardware takes first. The light's line stops on a monster or one of the people as
+  over the wall, not whichever the hardware takes first. A conveyor's
+  light slides with its belt (a Download Play guest leaves conveyors
+  dark: its room is spent). On a DSi a grate (a brush in the game's
+  "solid" mode, holes or see-through texels in its texture) is lit as the
+  game lights it: its light, in its own texture, is made with the rest
+  and kept, and sent just before the grate, pulled as a brush's and
+  setting the depth where its texels are. The grate is see-through to
+  the hardware, so drawn in the order sent, and is not drawn under its
+  light: each texel there is blended once, lit, over what is behind it,
+  which is farther and drawn first (glass behind a grate still shows).
+  Laid over the grate by the "same depth" test, the light was blended
+  twice: a c1a2 window, see-through all over, went darker in the light.
+  The probe (`tools/hwtest/lamppatch` P9, the same on a DSi as in
+  melonDS) drew its glass after the light, which this order never does.
+  The same test on a solid wall fails outright: solid polygons are drawn
+  in the hardware's own order, so the pieces of a wall's light come
+  before the wall and find nothing equal (P10). A DS keeps no light to send later, and leaves grates dark. The light's line stops on a monster or one of the people as
   it does in the game (their hit boxes), and the light is then at their
   feet. A model is lit as the game lights one (R_EntityDynamicLight): by
   80 units less how far its origin is from the light, nine tenths of it
