@@ -240,6 +240,10 @@ namespace hldstest
         }
     }
 
+    /// The cooked level's worlds and states made, as the console makes them
+    /// at a map's start (finish, restart).
+    inline void setUp(Game &g, Globals *globals);
+
     inline void finish(Game &g, Globals *globals, const char *modelsFrom = nullptr)
     {
         std::string error;
@@ -297,6 +301,45 @@ namespace hldstest
             std::fprintf(stderr, "game failed: %s\n", error.c_str());
             return;
         }
+        setUp(g, globals);
+    }
+
+    /// The same map set up again as it starts, without cooking it again: a
+    /// new game on it.
+    inline void restart(Game &g, Globals *globals)
+    {
+        g.move = MoveWorld();
+        g.logic = LogicWorld();
+        g.actors = ActorWorld();
+        g.ai = AiWorld();
+        g.breakGibs = BreakGibs();
+        for (auto *list : {&g.reach, &g.groupReach})
+            list->clear();
+        for (auto *list : {&g.moverOrder, &g.moverSlot, &g.ladderModels, &g.nameFirst, &g.nameNext, &g.nameSources})
+            list->clear();
+        g.movers.clear();
+        g.brushStates.clear();
+        g.states.clear();
+        g.boxPlanes.clear();
+        g.ladders.clear();
+        g.cornerState.clear();
+        g.actorStates.clear();
+        g.actorBoxes.clear();
+        g.linkShut.clear();
+        g.aiMonsters.clear();
+        g.aiSlots.clear();
+        g.aiHeld.clear();
+        g.heard = SoundQueue();
+        g.timesHeard.clear();
+        g.loudestHeard.clear();
+        g.sentencesHeard = g.loudestSentence = 0;
+        g.said.clear();
+        g.saidBy.clear();
+        setUp(g, globals);
+    }
+
+    inline void setUp(Game &g, Globals *globals)
+    {
         const LevelView &v = g.view;
         g.move.standing = Hull{v.clipNodes, v.planes, v.planeTypes, v.models[0].clipStanding};
         g.move.crouched = Hull{v.clipNodes, v.planes, v.planeTypes, v.models[0].clipCrouched};

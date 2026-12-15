@@ -679,6 +679,8 @@ int main(int argc, char **argv)
         in >> verb >> arg;
         if (verb == "god")
             cheats.god = !cheats.god;
+        else if (verb == "notarget")
+            cheats.notarget = !cheats.notarget;
         else if (verb == "give" && give(g.player, arg))
             ;
         else if (verb == "impulse" && arg == "100")

@@ -1,0 +1,12 @@
+# t0a0's cjumphole (test_arrivals): cjumper walks from 2014 628 -8 to his
+# mark at 1904 700 -8. In the game he gets there; the port's never sets off,
+# and is put on it.
+# The whole map, the player at its start out of the way (notarget); the
+# script fired a second in, a minute played.
+# map t0a0
+# start -1380 -1964 -24 90
+# keep .*
+cmd notarget
+60 0 0 90 0    # a second
+cmd diag_fire cjumphole
+3600 0 0 90 0    # a minute, standing

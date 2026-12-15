@@ -1,0 +1,14 @@
+# c1a3a's scientists' runs (test_arrivals): dead2's (lucky2) from
+# -1240 -3416 -128 to its mark at -568 -3216 0. In the game he runs onto it;
+# the port's runs up to z 176 instead and is put on it. (dead's, lucky, runs
+# to his death in both.)
+# The whole map, the player at its start out of the way (notarget); the
+# script fired a second in, a minute played.
+# map c1a3a
+# start 756 -1092 -80 275
+# keep .*
+cmd notarget
+60 0 0 275 0    # a second
+cmd diag_fire dead
+cmd diag_fire dead2
+3600 0 0 275 0    # a minute, standing
