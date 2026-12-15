@@ -1019,13 +1019,21 @@ namespace
     void testTossedOnLift(const char *dir)
     {
         BoxRoom room;
+        room.maxs[2] = 256;
         BrushBox lift;
         lift.mins[0] = 40, lift.mins[1] = -32, lift.mins[2] = 0;
-        lift.maxs[0] = 104, lift.maxs[1] = 32, lift.maxs[2] = 32;
+        lift.maxs[0] = 120, lift.maxs[1] = 32, lift.maxs[2] = 32;
         lift.className = "func_door";
         lift.keys = "\"angle\" \"-1\"\n\"speed\" \"80\"\n\"wait\" \"-1\"\n\"lip\" \"-32\"\n"
                     "\"targetname\" \"lift\"\n\"spawnflags\" \"32\"\n";
         room.brushes.push_back(lift);
+        // (A box on it, which it carries: what lies on the box goes too.)
+        BrushBox crate;
+        crate.className = "func_pushable";
+        crate.mins[0] = 84, crate.mins[1] = -16, crate.mins[2] = 32;
+        crate.maxs[0] = 116, crate.maxs[1] = 16, crate.maxs[2] = 56;
+        crate.keys = "\"friction\" \"0\"\n";
+        room.brushes.push_back(crate);
         auto game = std::make_unique<Game>();
         std::string error;
         game->ok = game->bsp.parse(buildBoxRoom(room), error);
@@ -1042,30 +1050,42 @@ namespace
         const fx away[3] = {fxFromInt(-100), fxFromInt(-100), 0};
         putPlayer(g, away);
         const fx still[3] = {0, 0, 0};
-        const fx at[3] = {fxFromInt(56), 0, fxFromInt(80)}, at2[3] = {fxFromInt(88), 0, fxFromInt(80)};
+        const fx at[3] = {fxFromInt(52), 0, fxFromInt(80)}, at2[3] = {fxFromInt(76), 0, fxFromInt(80)};
+        const fx at3[3] = {fxFromInt(100), 0, fxFromInt(120)}, at4[3] = {fxFromInt(64), 0, fxFromInt(80)};
         Projectile *grenade = projectileAdd(g.actors, kShotGrenade, at, still, 60000);
         Projectile *satchel = projectileAdd(g.actors, kShotSatchel, at2, still, 0x3FFFFFFF);
-        check(grenade != nullptr && satchel != nullptr, "a grenade and a satchel are let fall on the lift");
-        if (grenade == nullptr || satchel == nullptr)
+        Projectile *boxed = projectileAdd(g.actors, kShotGrenade, at3, still, 60000);
+        Gib &gib = gibAdd(g.actors, 0xFFF0, 0, at4, still, 60000);
+        check(grenade != nullptr && satchel != nullptr && boxed != nullptr,
+              "a grenade, a satchel and a gib are let fall on the lift, and a grenade on the box on it");
+        if (grenade == nullptr || satchel == nullptr || boxed == nullptr)
             return;
-        for (int t = 0; t < 30; ++t)
+        for (int t = 0; t < 60; ++t)
             tick(g);
-        check(grenade->pos[2] >= fxFromInt(31) && grenade->pos[2] <= fxFromInt(34) && satchel->pos[2] >= fxFromInt(31) &&
-                  satchel->pos[2] <= fxFromInt(34),
-              "they lie on its top");
+        auto onTop = [](const fx *pos, int top) { return pos[2] >= fxFromInt(top - 1) && pos[2] <= fxFromInt(top + 2); };
+        std::printf("test_effects: let fall on a lift: the grenade at %d, the satchel at %d, the gib at %d (%s), on "
+                    "the box %d\n",
+                    fxToInt(grenade->pos[2]), fxToInt(satchel->pos[2]), fxToInt(gib.pos[2]),
+                    gib.resting ? "lying" : "not lying", fxToInt(boxed->pos[2]));
+        check(onTop(grenade->pos, 32) && onTop(satchel->pos, 32), "they lie on its top");
+        check(gib.active && gib.resting && onTop(gib.pos, 32), "... a gib too");
+        // (A box stands on its bounds grown by a unit, and is met by them:
+        // its top 58, as the game's.)
+        check(onTop(boxed->pos, 58), "... and a grenade on a box, not through it");
         logicUse(g.logic, g.player, door, -1, kUseToggle);
         for (int t = 0; t < 60; ++t)
             tick(g);
-        std::printf("test_effects: on a lift gone up 64: the grenade at %d, the satchel at %d\n",
-                    fxToInt(grenade->pos[2]), fxToInt(satchel->pos[2]));
-        check(grenade->active && grenade->pos[2] >= fxFromInt(95) && grenade->pos[2] <= fxFromInt(98) &&
-                  satchel->pos[2] >= fxFromInt(95) && satchel->pos[2] <= fxFromInt(98),
+        std::printf("test_effects: on a lift gone up 64: the grenade at %d, the satchel at %d, the gib at %d, on the "
+                    "box %d\n",
+                    fxToInt(grenade->pos[2]), fxToInt(satchel->pos[2]), fxToInt(gib.pos[2]), fxToInt(boxed->pos[2]));
+        check(grenade->active && onTop(grenade->pos, 96) && onTop(satchel->pos, 96),
               "a lift going up takes what lies on it up with it");
+        check(gib.active && onTop(gib.pos, 96), "... a gib too");
+        check(boxed->active && onTop(boxed->pos, 122), "... and what lies on a box it carries");
         logicUse(g.logic, g.player, door, -1, kUseToggle);
         for (int t = 0; t < 60; ++t)
             tick(g);
-        check(grenade->pos[2] >= fxFromInt(31) && grenade->pos[2] <= fxFromInt(34) && satchel->pos[2] >= fxFromInt(31) &&
-                  satchel->pos[2] <= fxFromInt(34),
+        check(onTop(grenade->pos, 32) && onTop(satchel->pos, 32) && onTop(gib.pos, 32) && onTop(boxed->pos, 58),
               "... and down again");
     }
 

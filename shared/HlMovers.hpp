@@ -1046,6 +1046,72 @@ namespace hldata
             }
             return enter;
         }
+        /// ... and, for a line from outside it, which face it comes in by:
+        /// the fraction, and `axis` that face's axis (it faces against the
+        /// line on it); -1 for a line that misses it or begins in it.
+        inline std::int64_t lineFaceOfBox(const fx *a, const fx *b, const fx *mins, const fx *maxs, int &axis)
+        {
+            std::int64_t enter = -(std::int64_t(1) << 62), leave = kFractionOne;
+            axis = -1;
+            for (int k = 0; k < 3; ++k)
+            {
+                const fx d = b[k] - a[k];
+                if (d == 0)
+                {
+                    if (a[k] <= mins[k] || a[k] >= maxs[k])
+                        return -1;
+                    continue;
+                }
+                std::int64_t t0 = (static_cast<std::int64_t>(mins[k] - a[k]) << kFractionShift) / d;
+                std::int64_t t1 = (static_cast<std::int64_t>(maxs[k] - a[k]) << kFractionShift) / d;
+                if (t0 > t1)
+                {
+                    const std::int64_t swap = t0;
+                    t0 = t1;
+                    t1 = swap;
+                }
+                if (t0 > enter)
+                {
+                    enter = t0;
+                    axis = k;
+                }
+                leave = t1 < leave ? t1 : leave;
+            }
+            if (axis < 0 || enter < 0 || enter > leave)
+                return -1;
+            return enter;
+        }
+        /// What is thrown against a box (traceShotWall's `toss`): where the
+        /// line `a`..`b`, in the box's own space, comes into it -- its
+        /// bounds a unit out, as the engine has a box's (SV_HullForBox at no
+        /// size) -- and the face's normal in the world; -1 if it misses it
+        /// or begins in it. (Thumb, out of the shots' way: few lines meet a
+        /// box.)
+        [[gnu::noinline]] HL_COLD std::int64_t tossIntoBox(const MoveWorld &world, const MoverHull &mover, int m,
+                                                           const fx *a, const fx *b, fx *normal)
+        {
+            const Model &model = world.models[world.brushes[m].model];
+            fx mins[3], maxs[3];
+            for (int i = 0; i < 3; ++i)
+            {
+                mins[i] = fxFromInt(model.mins[i]);
+                maxs[i] = fxFromInt(model.maxs[i]);
+            }
+            boxCentred(mover, mins, maxs);
+            for (int i = 0; i < 3; ++i)
+            {
+                mins[i] -= kFxOne;
+                maxs[i] += kFxOne;
+            }
+            int axis = -1;
+            const std::int64_t enter = lineFaceOfBox(a, b, mins, maxs, axis);
+            if (enter < 0)
+                return -1;
+            std::int32_t local[3] = {0, 0, 0};
+            local[axis] = b[axis] > a[axis] ? -kFxOne : kFxOne;
+            turnToWorld(mover, local, normal);
+            return enter;
+        }
         /// How far a line goes through the world alone, its movers left out
         /// (kFractionOne the whole way): traceShot's first part.
         inline std::int32_t shotWorld(const MoveWorld &world, const fx *start, const fx *end)
@@ -1149,7 +1215,8 @@ namespace hldata
     /// mark goes on it.
     // (One copy, not one in every monster that looks for a wall.)
     [[gnu::noinline]] inline bool traceShotWall(const MoveWorld &world, const fx *start, const fx *end, fx *at, fx *normal,
-                                                int *metMover = nullptr, bool asShot = false, bool noSky = false)
+                                                int *metMover = nullptr, bool asShot = false, bool noSky = false,
+                                                bool toss = false)
     {
         std::int32_t fraction = kFractionOne;
         int wall = -1;
@@ -1193,8 +1260,26 @@ namespace hldata
             // through its box but not through it (an L of a brush, a hollow
             // one) has not met it. (A turned brush, a box -- its space is its
             // box's, not its tree's -- or one with no tree: its hull, below.)
-            if (asShot && !mover.turned && !moverIsBox(mover) && world.nodes != nullptr && world.models != nullptr &&
-                world.brushes != nullptr)
+            // What is thrown (`toss`) meets a box by its bounds (tossIntoBox)
+            // and a turned brush by its own faces too: a fall begun within
+            // the hull's breadth would go through either.
+            if (toss && moverIsBox(mover) && world.brushes != nullptr && world.models != nullptr)
+            {
+                fx faced[3];
+                const std::int64_t exact = detail::tossIntoBox(world, mover, m, a, b, faced);
+                if (exact < 0 || exact >= fraction)
+                    continue;
+                fraction = static_cast<std::int32_t>(exact);
+                on = metMover != nullptr ? m : -1;
+                back = 0;
+                for (int i = 0; i < 3; ++i)
+                    normal[i] = faced[i];
+                found = true;
+                byWorld = false;
+                continue;
+            }
+            if (asShot && (!mover.turned || toss) && !moverIsBox(mover) && world.nodes != nullptr &&
+                world.models != nullptr && world.brushes != nullptr)
             {
                 const std::int32_t head = world.models[world.brushes[m].model].headNode;
                 if (head >= 0)
@@ -1208,8 +1293,10 @@ namespace hldata
                     on = metMover != nullptr ? m : -1;
                     back = 0;
                     const Plane &plane = world.standing.planes[face >> 1];
+                    std::int32_t local[3];
                     for (int i = 0; i < 3; ++i)
-                        normal[i] = (face & 1) ? -(plane.normal[i] >> 18) : (plane.normal[i] >> 18);
+                        local[i] = (face & 1) ? -(plane.normal[i] >> 18) : (plane.normal[i] >> 18);
+                    detail::turnToWorld(mover, local, normal);
                     found = true;
                     byWorld = false;
                     continue;
@@ -1267,7 +1354,8 @@ namespace hldata
     /// world as it is drawn is met, a 32nd of a unit short of it as the
     /// engine stops; a brush entity is met as traceShotWall meets it. In
     /// solid at the start, it goes nowhere (`startSolid`). `faces`: a brush
-    /// entity met by its own faces, as the world is (traceToss).
+    /// entity met by its own faces, as the world is, a box by its bounds,
+    /// turned or not (traceToss).
     [[gnu::noinline]] inline Trace tracePoint(const MoveWorld &world, const fx *start, const fx *end, bool faces = false)
     {
         Trace t;
@@ -1284,7 +1372,7 @@ namespace hldata
         }
         fx at[3], normal[3];
         int mover = -1;
-        if (!traceShotWall(world, start, end, at, normal, &mover, faces))
+        if (!traceShotWall(world, start, end, at, normal, &mover, faces, false, faces))
             return t;
         // (Off it by a 32nd, along the way it faces: 128 of Q12.)
         for (int i = 0; i < 3; ++i)

@@ -207,7 +207,10 @@ namespace hldata
     // Raised 3,584 bytes, with the child 3,224 over after Model and World
     // detail full, draw distance auto, and what lay on a broken crate
     // falling (15 Dec 2026): as above.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 4608;
+    // Raised 2,048 bytes, with the child 1,784 over after thrown things and
+    // gibs lie on lifts, boxes and turned brushes and ride them (15 Dec
+    // 2026): as above.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 6656;
     /// The heap's end: the end of main RAM less what the start-up code keeps
     /// (48 KB) -- a DS's, and a DSi's in DSi mode (Opposing Force's guests
     /// are no other).

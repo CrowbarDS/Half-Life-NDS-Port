@@ -810,24 +810,48 @@ namespace hldata
                                             static_cast<std::int64_t>(local[2]) * b[3 * i + 2]) >> kNormalShift) - d[i];
         }
 
-        /// The tossed things (a grenade, a satchel, a scrap thrown out) lying
-        /// on brush `index`: a bit each in the shots, found by a point a
-        /// little under each meeting it -- where its own fall stopped it.
-        [[gnu::noinline]] inline std::uint32_t tossedOn(const LogicWorld &w, int index)
+        /// The tossed things lying on brush `index`: a bit each, in the shots
+        /// (a grenade, a satchel, a scrap thrown out) and in the gibs that lie
+        /// still, found by a point a little under each meeting it -- where
+        /// its own fall stopped it. Only those over the brush's top are
+        /// looked at.
+        struct Tossed
         {
-            static_assert(kMaxProjectiles <= 32, "a bit each");
-            std::uint32_t on = 0;
+            std::uint32_t shots = 0;
+            std::uint32_t gibs = 0;
+        };
+        [[gnu::noinline]] HL_COLD Tossed tossedOn(const LogicWorld &w, int index)
+        {
+            static_assert(kMaxProjectiles <= 32 && kMaxGibs <= 32, "a bit each");
+            Tossed on;
             if (w.actors == nullptr || w.world == nullptr)
-                return 0;
+                return on;
+            const MoverHull &mover = w.movers[index];
+            auto lies = [&](const fx *pos)
+            {
+                for (int a = 0; a < 2; ++a)
+                {
+                    if (pos[a] < mover.mins[a] - kFxOne || pos[a] > mover.maxs[a] + kFxOne)
+                        return false;
+                }
+                if (pos[2] < mover.mins[2] || pos[2] > mover.maxs[2] + fxFromInt(4))
+                    return false;
+                const fx under[3] = {pos[0], pos[1], pos[2] - fxFromInt(2)};
+                const Trace t = traceToss(*w.world, pos, under);
+                return !t.startSolid && t.fraction < kFractionOne && t.mover == index;
+            };
             for (int n = 0; n < kMaxProjectiles; ++n)
             {
                 const Projectile &shot = w.actors->shots[n];
-                if (!shot.active || (shot.kind != kShotGrenade && shot.kind != kShotSatchel && shot.kind != kShotGib))
-                    continue;
-                const fx under[3] = {shot.pos[0], shot.pos[1], shot.pos[2] - fxFromInt(2)};
-                const Trace t = traceToss(*w.world, shot.pos, under);
-                if (!t.startSolid && t.fraction < kFractionOne && t.mover == index)
-                    on |= 1u << n;
+                if (shot.active && (shot.kind == kShotGrenade || shot.kind == kShotSatchel || shot.kind == kShotGib) &&
+                    lies(shot.pos))
+                    on.shots |= 1u << n;
+            }
+            for (int n = 0; n < kMaxGibs; ++n)
+            {
+                const Gib &gib = w.actors->gibs[n];
+                if (gib.active && gib.resting && lies(gib.pos))
+                    on.gibs |= 1u << n;
             }
             return on;
         }
@@ -854,19 +878,22 @@ namespace hldata
             pushableList(w);
             std::uint64_t riding = 0;
             const MoverHull &before = w.movers[index];
-            // (... and what was thrown and lies on it: taken where it goes,
-            // once it has gone -- a grenade on a lift going up is not left
-            // in it, nor one on a train behind, as the game's pusher moves
-            // whatever rests on it.)
-            const std::uint32_t tossed = before.solid ? tossedOn(w, index) : 0;
+            // (... and what was thrown and lies on it, and the pieces of what
+            // came apart: taken where it goes, once it has gone -- a grenade
+            // on a lift going up is not left in it, nor one on a train
+            // behind, as the game's pusher moves whatever rests on it.)
+            const Tossed tossed = before.solid ? tossedOn(w, index) : Tossed{};
             auto carry = [&]()
             {
                 for (int n = 0; n < kMaxProjectiles; ++n)
                 {
-                    if (!(tossed & (1u << n)))
-                        continue;
-                    for (int a = 0; a < 3; ++a)
+                    for (int a = 0; (tossed.shots & (1u << n)) && a < 3; ++a)
                         w.actors->shots[n].pos[a] += delta[a];
+                }
+                for (int n = 0; n < kMaxGibs; ++n)
+                {
+                    for (int a = 0; (tossed.gibs & (1u << n)) && a < 3; ++a)
+                        w.actors->gibs[n].pos[a] += delta[a];
                 }
                 return true;
             };

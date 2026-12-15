@@ -1969,7 +1969,7 @@ namespace hldata
         /// on along where it now goes, nine tenths of what time is left (as
         /// the game's toss does), so it does not stick where it touched --
         /// which would make how far it rolls depend on the frame rate.
-        /// `point`: it moves as a point (tracePoint), not a crouched person.
+        /// `point`: it moves as a point (traceToss), not a crouched person.
         inline void tossOn(const MoveWorld &world, const Trace &t, const fx *velocity, int ms, fx *at, bool point = false)
         {
             const std::int64_t left = (static_cast<std::int64_t>(kFractionOne - t.fraction) * 58982) >> 16; // (0.9)
@@ -1982,7 +1982,7 @@ namespace hldata
             }
             if (to[0] == at[0] && to[1] == at[1] && to[2] == at[2])
                 return;
-            const Trace on = point ? tracePoint(world, at, to) : traceAll(world, true, at, to);
+            const Trace on = point ? traceToss(world, at, to) : traceAll(world, true, at, to);
             if (on.startSolid)
                 return;
             for (int i = 0; i < 3; ++i)
@@ -2098,7 +2098,7 @@ namespace hldata
                 gib.pitch = static_cast<std::uint16_t>(gib.pitch + (gib.spin / 2) * ms);
                 // (A point, as the game's gibs are: CGib::Spawn's size of
                 // nothing, a break model's pieces.)
-                const Trace t = tracePoint(*w.world, gib.pos, to);
+                const Trace t = traceToss(*w.world, gib.pos, to);
                 if (t.startSolid)
                 {
                     // Thrown from inside something (a monster hard against a

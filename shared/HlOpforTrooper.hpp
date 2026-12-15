@@ -179,7 +179,7 @@ namespace hldata::opfor::spore
         const int damage = skillOpfor(skillLevelOf(w)).plrSpore;
         std::int64_t reach;
         const int struck = struckOn(w, player, shot, to, reach);
-        const Trace t = tracePoint(*w.world, shot.pos, to);
+        const Trace t = traceToss(*w.world, shot.pos, to);
         if (struck >= 0 && (t.startSolid || reach <= t.fraction))
         {
             strike(w, player, shot, to, struck, reach);
