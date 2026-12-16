@@ -11,6 +11,7 @@
 #include "Guard.hpp"
 #include "HlProfileParts.hpp"
 #include "HlTraceCount.hpp"
+#include "data/LevelFile.hpp"
 #include "game/Think.hpp"
 #include "platform/NwCode.hpp"
 
@@ -420,13 +421,14 @@ namespace hlrt::DebugLog::Perf
         {
             std::fprintf(log,
                          "time: %s %s %d frames, stack %d, irq stack %d, waiter stack %lu, divides %lu (library %lu), "
-                         "roots %lu",
+                         "roots %lu, water %s",
                          map, global.isDSi ? "DSi" : "DS", framesIn, static_cast<int>((top - low) * 4),
                          static_cast<int>((irqTop - irqLow) * 4),
                          static_cast<unsigned long>(Global::vblankWaiterPeak()),
                          static_cast<unsigned long>(hlHwCount[0] / static_cast<unsigned>(framesIn)),
                          static_cast<unsigned long>(hlHwCount[2] / static_cast<unsigned>(framesIn)),
-                         static_cast<unsigned long>(hlHwCount[1] / static_cast<unsigned>(framesIn)));
+                         static_cast<unsigned long>(hlHwCount[1] / static_cast<unsigned>(framesIn)),
+                         level.waterRipples() ? "ripple" : "still");
             for (int i = 0; i < kCount; ++i)
                 std::fprintf(log, ", %s %lu/%lu", kNames[i],
                              static_cast<unsigned long>(toMicros(summed[i] / static_cast<unsigned>(framesIn))),

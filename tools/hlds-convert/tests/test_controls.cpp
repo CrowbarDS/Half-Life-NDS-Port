@@ -1873,6 +1873,30 @@ namespace
             check(out.jump && !out.duck, "... two taps held, no crouch");
         }
 
+        // A version 33 file: no water setting.
+        {
+            constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
+            SettingsData old;
+            old.graphics.debris = kDebrisFull;
+            old.graphics.water = kWaterStill; // (not in a version 33 file)
+            yas::mem_ostream os;
+            yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
+            serializeSettings(kSettingsVersionThirtyThree, old, oa);
+            const auto buf = os.get_intrusive_buffer();
+            SettingsHeader header{};
+            std::memcpy(header.magic, kSettingsMagic, sizeof(header.magic));
+            header.version = kSettingsVersionThirtyThree;
+            header.payloadBytes = static_cast<std::uint16_t>(buf.size);
+            header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data), static_cast<std::uint32_t>(buf.size));
+            std::vector<std::uint8_t> file(sizeof(header) + buf.size);
+            std::memcpy(file.data(), &header, sizeof(header));
+            std::memcpy(file.data() + sizeof(header), buf.data, buf.size);
+            SettingsData back;
+            check(readSettings(file.data(), file.size(), back) && back.graphics.debris == kDebrisFull &&
+                      back.graphics.water == kWaterAsConsole,
+                  "a version 33 file is read with its debris, the water as the console's");
+        }
+
         // A version 32 file: no favour, nor decals and debris.
         {
             constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;

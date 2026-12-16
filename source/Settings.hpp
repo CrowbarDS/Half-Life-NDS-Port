@@ -102,6 +102,9 @@ public:
     bool viewBob = false;
     /// The fog, and how much detail is given up for speed (HlFog.hpp).
     hldata::GraphicsSettings graphics;
+    /// Whether the water ripples (graphics.water): as chosen, or until then
+    /// as good for the console -- a DSi's does, a DS's is still.
+    bool waterRipples() const;
     /// The top screen's shape (hldata::kScreen*): auto follows the
     /// console (a 3DS's wide TwlBg: 16:10).
     std::uint8_t screenShape = hldata::kScreenAuto;

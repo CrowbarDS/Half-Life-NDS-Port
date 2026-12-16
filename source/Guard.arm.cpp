@@ -1,5 +1,6 @@
 #include "Guard.hpp"
 #include "Overlay.hpp"
+#include "data/LevelFile.hpp"
 #include "game/Think.hpp"
 #include "platform/NwCode.hpp"
 #ifndef HLDS_CHILD
@@ -679,6 +680,11 @@ namespace hlrt::guard
                     bytes(11, "end+8 ", block + size + 8, 8);
                 }
             }
+#ifndef HLDS_CHILD
+            // (The water, rippling or still: a crash in its runs shows here.)
+            at(0, 13);
+            print(hlrt::level.waterRipples() ? "water ripple" : "water still");
+#endif
             // Code addresses on the stack, nearest first: what called what,
             // most likely.
             at(0, 14);

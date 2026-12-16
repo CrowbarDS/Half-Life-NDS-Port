@@ -2500,6 +2500,9 @@ int main(int argc, char *argv[])
 
     // (The console's own, whichever game: first.)
     settings.load();
+#ifndef HLDS_CHILD
+    hlrt::level.setWater(settings.waterRipples());
+#endif
     // The manifest says what the converter put on the card and which map to start in.
     std::string startMap;
     std::vector<hldata::NetMapInfo> multiplayerMaps;

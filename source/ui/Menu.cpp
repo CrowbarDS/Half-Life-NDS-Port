@@ -134,6 +134,7 @@ namespace hlrt
             kDebris,
             kDrawDistance,
             kDsiLight,
+            kWater,
             kScreen,
             kDuck,
             kWalk,
@@ -1206,6 +1207,9 @@ namespace hlrt
                                      {Kind::Value, kDebris, opt::RowDebris},
                                      {Kind::Value, kDrawDistance, opt::RowDrawDistance},
                                      {Kind::Value, kDsiLight, opt::RowDsiLight},
+#ifndef HLDS_CHILD // (a console sent the game is never sent the water's runs)
+                                     {Kind::Value, kWater, opt::RowWater},
+#endif
                                      {Kind::Value, kScreen, opt::RowScreen}};
         const Row kControlRows[] = {{Kind::Value, kScheme, opt::RowLayout},          {Kind::Value, kHand, opt::RowHand},
                                     {Kind::Value, kDuck, opt::RowCrouch},            {Kind::Value, kWalk, opt::RowWalk},
@@ -1761,6 +1765,9 @@ namespace hlrt
             case kDsiLight:
                 ui::putText(out, size, !isDSiMode() ? opt::DsiOnly : settings.graphics.dsiLight ? opt::On : opt::Off);
                 break;
+#ifndef HLDS_CHILD
+            case kWater: ui::putText(out, size, settings.waterRipples() ? opt::WaterRipple : opt::WaterStill); break;
+#endif
             case kScreen:
                 if (settings.screenShape == hldata::kScreenAuto)
                     std::snprintf(out, size, uiText(opt::ScreenAuto), uiText(camera.wide ? opt::ScreenWide : opt::ScreenNarrow));
@@ -1845,6 +1852,9 @@ namespace hlrt
             case kDebris: return opt::HelpDebris.at;
             case kDrawDistance: return opt::HelpDrawDistance.at;
             case kDsiLight: return opt::HelpDsiLight.at;
+#ifndef HLDS_CHILD
+            case kWater: return opt::HelpWater.at;
+#endif
             case kScreen: return opt::HelpScreen.at;
             case kScheme: return opt::HelpLayout.at;
             case kHand: return opt::HelpHand.at;
@@ -2022,6 +2032,13 @@ namespace hlrt
                 settings.graphics.dsiLight = settings.graphics.dsiLight != 0 ? 0 : 1;
                 level.setDsiLight(settings.graphics.dsiLight != 0);
                 return true;
+#ifndef HLDS_CHILD
+            case kWater:
+                // (Still or rippling at once, in the map in play too.)
+                settings.graphics.water = settings.waterRipples() ? hldata::kWaterStill : hldata::kWaterRipple;
+                level.setWater(settings.waterRipples());
+                return true;
+#endif
             case kScreen:
                 cycle(settings.screenShape, hldata::kScreenChoices);
                 camera.applyScreenShape();

@@ -49,6 +49,13 @@ namespace hldata
     inline constexpr std::uint8_t kDebrisHigh = 1;
     inline constexpr std::uint8_t kDebrisFull = 2;
     inline constexpr int kDebrisChoices = 3;
+    /// The water (HlRipple.hpp): still, or rippling as the game's; or, until
+    /// chosen, as good for the console (a DSi's ripples, a DS's is still:
+    /// Settings::waterRipples).
+    inline constexpr std::uint8_t kWaterStill = 0;
+    inline constexpr std::uint8_t kWaterRipple = 1;
+    inline constexpr std::uint8_t kWaterAsConsole = 2;
+    inline constexpr int kWaterChoices = 3;
 
     struct GraphicsSettings
     {
@@ -73,13 +80,14 @@ namespace hldata
         /// asked otherwise (a card's settings already written keep theirs).
         std::uint8_t favour = kFavourNpcs;
         std::uint8_t debris = kDebrisHigh;     ///< kDebris* (settings version 33)
+        std::uint8_t water = kWaterAsConsole;  ///< kWater* (settings version 34)
 
         constexpr bool valid() const
         {
             return fog < kFogTypes && fogStrength <= kGraphicsMost && fogDistance <= kGraphicsMost &&
                    fogColour < kFogColours && modelDetail < kDetailLevels && worldDetail < kDetailLevels &&
                    (modelLimit == 0 || (modelLimit >= 4 && modelLimit <= 12)) && drawDistance < kDrawDistances &&
-                   dsiLight <= 1 && favour < kFavourChoices && debris < kDebrisChoices;
+                   dsiLight <= 1 && favour < kFavourChoices && debris < kDebrisChoices && water < kWaterChoices;
         }
     };
 

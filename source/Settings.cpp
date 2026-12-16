@@ -35,6 +35,13 @@ namespace
 } // namespace
 #endif
 
+#ifndef HLDS_CHILD
+bool Settings::waterRipples() const
+{
+    return graphics.water == hldata::kWaterRipple || (graphics.water == hldata::kWaterAsConsole && global.isDSi);
+}
+#endif
+
 void Settings::load()
 {
 #ifndef HLDS_SETTINGS_IN_MEMORY
