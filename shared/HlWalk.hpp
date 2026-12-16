@@ -865,7 +865,7 @@ namespace hldata
         /// frame, which moves the movers and the actors: as a walk on all of
         /// it would find them then.
         inline bool walkClearSteps(const MoveWorld &whole, WalkLook *look, const ActorWorld *a, int index, int small,
-                                   const fx *from, const fx *to, int steps)
+                                   const fx *from, const fx *to, int steps, bool mark)
         {
             if (look != nullptr)
                 walkLookAt(whole, from, to, steps, *look);
@@ -887,7 +887,7 @@ namespace hldata
                 if (distance <= kWalkStep)
                 {
                     const fx dz = to[2] - at[2];
-                    return dz < fxFromInt(40) && dz > -fxFromInt(40);
+                    return mark || (dz < fxFromInt(40) && dz > -fxFromInt(40));
                 }
                 const fx dx = static_cast<fx>((static_cast<std::int64_t>(d[0]) * kWalkStep) / distance);
                 const fx dy = static_cast<fx>((static_cast<std::int64_t>(d[1]) * kWalkStep) / distance);
@@ -916,17 +916,20 @@ namespace hldata
 
     /// Whether something that size can walk from `from` to `to` (feet, both)
     /// in a straight line, in at most `steps` steps of 16 units. (Asking
-    /// only what is near the way: walkLookAt.)
+    /// only what is near the way: walkLookAt.) It must end level with `to`,
+    /// unless `to` is a `mark`: a script's, which stands on nothing -- the
+    /// game's walk goes to under or over it, and puts it on (c2a5f's Barney,
+    /// to a mark 240 below the walkway he goes along).
     inline HL_TRACE_NOINLINE bool walkClear(const MoveWorld &world, const ActorWorld *a, int index, int small,
-                          const fx *from, const fx *to, int steps)
+                          const fx *from, const fx *to, int steps, bool mark = false)
     {
         HL_TRACE_SPENT(kTraceWalkClear);
         detail::WalkLook look;
-        const bool clear = detail::walkClearSteps(world, &look, a, index, small, from, to, steps);
+        const bool clear = detail::walkClearSteps(world, &look, a, index, small, from, to, steps, mark);
 #ifndef __arm__
         // (Off the console: what it finds is what a walk asking everything
         // finds.)
-        if (clear != detail::walkClearSteps(world, nullptr, a, index, small, from, to, steps))
+        if (clear != detail::walkClearSteps(world, nullptr, a, index, small, from, to, steps, mark))
         {
             std::fprintf(stderr, "walkClear: asking what is near the way found %d, asking all %d\n", clear, !clear);
             std::abort();
@@ -1340,9 +1343,10 @@ namespace hldata
         /// Work out where the walker at `index` should be making for on its
         /// way to `dest` (feet): `dest` itself, or a path node -- into
         /// `actor` (the walker, or a copy of it), with a shut door on the way
-        /// to be asked to open left in `door` (a brush, or -1).
+        /// to be asked to open left in `door` (a brush, or -1). `mark`: `dest`
+        /// is a script's (walkClear).
         inline void walkPlanInto(const ActorWorld &a, const MoveWorld &world, int index, ActorState &actor,
-                                 int small, const fx *dest, int reach, int &door)
+                                 int small, const fx *dest, int reach, int &door, bool mark = false)
         {
             door = -1;
             const fx d[3] = {dest[0] - actor.pos[0], dest[1] - actor.pos[1], 0};
@@ -1358,7 +1362,7 @@ namespace hldata
 #endif
             const bool near = fxLengthBelow(d, fxFromInt(reach));
             // Straight there, if that is a walk that can be made.
-            if (near && walkClear(world, &a, index, small, actor.pos, dest, reach / 16))
+            if (near && walkClear(world, &a, index, small, actor.pos, dest, reach / 16, mark))
             {
                 for (int i = 0; i < 3; ++i)
                     actor.goal[i] = dest[i];
@@ -1550,7 +1554,7 @@ namespace hldata
         walker.goalNode = -1;
         walker.fromNode = asked.basis;
         int door = -1;
-        detail::walkPlanInto(a, world, index, walker, asked.small, asked.at, asked.reach, door);
+        detail::walkPlanInto(a, world, index, walker, asked.small, asked.at, asked.reach, door, true);
         answer.found = walker.hasGoal;
         answer.goalNode = walker.goalNode;
         answer.fromNode = walker.fromNode;

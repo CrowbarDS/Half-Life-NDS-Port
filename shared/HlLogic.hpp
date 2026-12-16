@@ -5451,7 +5451,7 @@ namespace hldata
                         const fx to[3] = {actor.target[0], actor.target[1], actor.target[2] - lift};
                         actor.pos[2] -= lift;
                         detail::walkPlanInto(*w.actors, *w.world, static_cast<int>(state.bits), actor, kWalkStanding,
-                                             to, 0, door);
+                                             to, 0, door, true);
                         actor.pos[2] += lift;
                         detail::walkWantDoor(*w.actors, door);
                     }
