@@ -215,8 +215,6 @@ namespace
         bool inside = true;
         for (std::size_t t = 0; t < many.size(); ++t)
         {
-            if (rects[t].flat)
-                continue;
             for (int y = 0; y < many[t].height; ++y)
                 for (int x = 0; x < many[t].width; ++x)
                 {
@@ -254,7 +252,6 @@ namespace
             add(rect.y);
             add(rect.w);
             add(rect.h);
-            add(rect.flat ? 1 : 0);
             add(rect.rotated ? 1 : 0);
             for (int y = 0; y < textures[t].height; ++y)
                 for (int x = 0; x < textures[t].width; ++x)
@@ -272,7 +269,7 @@ namespace
     {
         // Change these only with a change to how atlases are made (and
         // recook: the skins on the cards change with them).
-        constexpr std::uint32_t kRoomy = 0xD889C8FDu, kTight = 0xE6004A0Bu, kTiny = 0x5160C27Du;
+        constexpr std::uint32_t kRoomy = 0xBB2D89A7u, kTight = 0x9C9161FEu, kTiny = 0x3E4520E3u;
         const std::vector<MdlTexture> textures = someTextures();
         const std::uint32_t roomy = fingerprint(textures, 256 * 256);
         const std::uint32_t tight = fingerprint(textures, 128 * 128);

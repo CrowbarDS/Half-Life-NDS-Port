@@ -409,6 +409,9 @@ namespace
                         "seen worst %d polygons / %d vertices, on a DSi %d / %d\n",
                         r.waterSurfaces, r.waterRefused, r.waterPolygons, r.waterVertices, r.waterKb,
                         r.waterWorstPolygons, r.waterWorstVertices, r.dsiWaterWorstPolygons, r.dsiWaterWorstVertices);
+        if (r.chromeModels != 0)
+            std::printf("  chrome: %d models (%d batches), its pictures %d texels of their skins\n", r.chromeModels,
+                        r.chromeBatches, r.chromeTexels);
         if (verboseHotspots)
         {
             for (const auto &spot : r.hotspots)

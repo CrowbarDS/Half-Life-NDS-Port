@@ -32,7 +32,7 @@ namespace hlds
     {
         int width = 0;
         int height = 0;
-        bool flat = false; ///< chrome: one colour, as the cook makes it
+        bool flat = false; ///< one colour (none since chrome is a picture of its own in the skin)
         RgbaImage picture; ///< brightened, as the cook sees it
         /// For each texel: whether a triangle's texture coordinates reach it.
         std::vector<std::uint8_t> seen;

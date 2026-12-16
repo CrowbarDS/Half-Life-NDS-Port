@@ -463,7 +463,6 @@ namespace hlds
             AtlasStudyTexture &texture = out.textures[t];
             texture.width = from.width;
             texture.height = from.height;
-            texture.flat = (from.flags & kMdlTextureChrome) != 0;
             texture.picture.width = from.width;
             texture.picture.height = from.height;
             texture.picture.rgba.resize(from.pixels.size() * 4);

@@ -34,7 +34,6 @@ namespace hlds
     struct AtlasRect
     {
         int x = 0, y = 0, w = 4, h = 4; ///< its texels in the atlas (border not counted)
-        bool flat = false;              ///< chrome: one colour, every corner at its middle
         /// Lying on its side: the texture's x goes down the atlas, its y
         /// across (w is then its height scaled, h its width).
         bool rotated = false;

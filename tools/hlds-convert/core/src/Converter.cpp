@@ -586,6 +586,7 @@ namespace hlds
             double reach = 0;   ///< ModelNeed::reach: units; 0 if not asked, or it has no attachment
             bool lazy = false; ///< a weapon the map has not: in the common archive (kModelRefLazy)
             int size = 0;      ///< the longest side of its box at rest (whole units)
+            int chromeBatches = 0, chromeTexels = 0; ///< ModelCookReport's
         };
         std::vector<ModelOut> models;
         // The weapons the player cannot have by now in this map: named in it
@@ -902,6 +903,8 @@ namespace hlds
                 out.size = std::max(out.size, cooked.header.maxs[i] - cooked.header.mins[i]);
             out.triangles = modelReport.triangles;
             out.fullTriangles = modelReport.sourceTriangles;
+            out.chromeBatches = modelReport.chromeBatches;
+            out.chromeTexels = modelReport.chromeTexels;
             out.far = modelReport.levels.empty() ? modelReport.triangles : modelReport.levels.back().triangles;
             // A DSi's file, where the game's own mesh is more than that, or
             // it has more clips.
@@ -1264,6 +1267,17 @@ namespace hlds
             }
         }
         result.modelTexelKb = modelTexels / 1024;
+        // Chrome: the models that have it, and what its pictures take of
+        // their skins (of those in video memory: not a weapon kept apart).
+        for (const ModelOut &model : models)
+        {
+            if (model.chromeBatches == 0)
+                continue;
+            ++result.chromeModels;
+            result.chromeBatches += model.chromeBatches;
+            if (!model.lazy)
+                result.chromeTexels += model.chromeTexels;
+        }
         // A skin kept larger than its share because its textures fit no
         // smaller atlas: said, with what the skins came to.
         for (const std::string &name : skinsAtFloor)

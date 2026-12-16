@@ -203,6 +203,7 @@ if(HLDS_BUILD_TESTS)
     foreach(test_name
             test_anim
             test_atlas
+            test_chrome
             test_brush
             test_bsp
             test_cook

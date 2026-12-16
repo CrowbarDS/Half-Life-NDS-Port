@@ -111,6 +111,9 @@ namespace hlds
         /// worst view with them (on a DSi, with its finer runs too).
         int waterSurfaces = 0, waterRefused = 0, waterPolygons = 0, waterVertices = 0, waterKb = 0;
         int waterWorstPolygons = 0, waterWorstVertices = 0, dsiWaterWorstPolygons = 0, dsiWaterWorstVertices = 0;
+        /// Models with chrome, their chrome batches, and the texels of
+        /// their skins its pictures take (ModelCookReport::chrome*).
+        int chromeModels = 0, chromeBatches = 0, chromeTexels = 0;
         int pvsWorstVertices = 0;
         int farUnits = 0;
         int portals = 0;

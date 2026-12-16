@@ -42,7 +42,8 @@ namespace hldata
     /// 9: a first-person model may say how many of its polygons each clip
     /// can show at once (kModelScreenCounts); one of 7 or 8 says nothing.
     /// 10: a model's skin may be the half of a finer one (kModelSkinHalved).
-    inline constexpr std::uint16_t kModelVersion = 10;
+    /// 11: a model may have chrome (kModelChrome).
+    inline constexpr std::uint16_t kModelVersion = 11;
     inline constexpr std::uint16_t kModelMinVersion = 7;
     /// A model comes at up to this many levels of detail: 0 the finest the
     /// file has, each after it of fewer triangles. A level's error is how
@@ -141,6 +142,9 @@ namespace hldata
     /// the texture matrix at a half. Both have the same layout, the finer
     /// the coarser's texels each made four.
     inline constexpr std::uint16_t kModelSkinHalved = 4;
+    /// Some of its batches are chrome (kModelBatchChrome): one more section
+    /// after the rest says how each is drawn (ModelChrome).
+    inline constexpr std::uint16_t kModelChrome = 8;
     inline constexpr char kModelKeysFile[] = ".hmk";
 
     /// One body part: how an entity's "body" number picks a sub-model of it,
@@ -168,7 +172,10 @@ namespace hldata
         std::uint8_t level; ///< which level of detail it is of
         std::uint8_t flags; ///< kModelBatch* (0 in a model cooked before there were any)
         /// The bones it uses. The stream's "use slot N" is N-th of these.
-        std::uint8_t bones[kModelBatchBones + 2];
+        std::uint8_t bones[kModelBatchBones];
+        /// A chrome batch's (kModelBatchChrome): where its ModelChrome is,
+        /// in words of the chrome section. 0 in any other.
+        std::uint16_t chrome;
     };
 
     /// The batch is drawn with its back faces left out, as the game draws
@@ -177,6 +184,37 @@ namespace hldata
     /// Drawn both ways, as the rest of a model is, the two would fight for
     /// the same depth.
     inline constexpr std::uint8_t kModelBatchFrontOnly = 1;
+    /// The batch is chrome, as the game draws it: a picture of what is
+    /// round the model, which slides over it as the bone turns against the
+    /// eye. Its stream has one texture coordinate, the picture's middle,
+    /// before its runs: the hardware makes the rest from each NORMAL,
+    /// through a texture matrix made for each bone (HlChrome.hpp). (Drawn
+    /// as any other batch, the picture's middle colour is all of it.) Its
+    /// ModelChrome says where in the skin the picture is and where in the
+    /// stream each bone's run of vertices starts.
+    inline constexpr std::uint8_t kModelBatchChrome = 2;
+
+    /// How a chrome batch is drawn: its picture's middle in the skin and
+    /// half its size, in 16ths of a texel (of the finer skin, where it comes
+    /// in two sizes), and its runs, each a ModelChromeRun.
+    struct ModelChrome
+    {
+        std::int16_t middleS, middleT;
+        std::uint16_t halfS, halfT;
+        std::uint16_t runCount;
+        /// kChromeOnItsSide: the picture lies on its side in the skin (its
+        /// across goes down the skin), as AtlasRect::rotated.
+        std::uint16_t flags;
+    };
+    inline constexpr std::uint16_t kChromeOnItsSide = 1;
+    /// A run of the batch's stream under one bone: from `word` (of the
+    /// batch's own) to the next run's, or the end. Each starts a command
+    /// word, so a texture matrix can be loaded before it.
+    struct ModelChromeRun
+    {
+        std::uint16_t word;
+        std::uint16_t slot; ///< which of the batch's bones (its "use slot N")
+    };
 
     inline constexpr std::uint16_t kClipLoops = 1;
     /// The clip has the game's "dead" event (1000): whoever plays it to its
@@ -389,6 +427,19 @@ namespace hldata
         const ModelHitbox *hitboxes = nullptr;
         const ModelAttachment *attachments = nullptr;
         const std::uint32_t *screenCounts = nullptr; ///< two per clip (kModelScreenCounts); none: not said
+        /// The chrome section (kModelChrome): ModelChrome records, each
+        /// followed by its runs. Null in a model with none.
+        const std::uint32_t *chrome = nullptr;
+
+        /// A chrome batch's record, its runs after it. (Checked by open.)
+        const ModelChrome &chromeOf(const ModelBatch &batch) const
+        {
+            return *reinterpret_cast<const ModelChrome *>(chrome + batch.chrome);
+        }
+        static const ModelChromeRun *chromeRuns(const ModelChrome &record)
+        {
+            return reinterpret_cast<const ModelChromeRun *>(&record + 1);
+        }
 
         /// What of the model clip `clip` can show at once, at the usual view
         /// or the widest -- on its last frame alone, `ended`; 0 when the
@@ -447,7 +498,20 @@ namespace hldata
             const auto *screen = (h->flags & kModelScreenCounts) != 0
                                      ? reinterpret_cast<const std::uint32_t *>(take(h->clipCount * 8ull))
                                      : nullptr;
-            if (at != size || (h->flags & ~(kModelKeysApart | kModelScreenCounts | kModelSkinHalved)) != 0 ||
+            // (The chrome section: its length in words, then them.)
+            std::uint32_t chromeWords = 0;
+            const std::uint32_t *chromeAt = nullptr;
+            if ((h->flags & kModelChrome) != 0)
+            {
+                if (at + 4 > size)
+                    return false;
+                chromeWords = *reinterpret_cast<const std::uint32_t *>(take(4));
+                if (chromeWords > (size - at) / 4)
+                    return false;
+                chromeAt = reinterpret_cast<const std::uint32_t *>(take(chromeWords * 4ull));
+            }
+            if (at != size ||
+                (h->flags & ~(kModelKeysApart | kModelScreenCounts | kModelSkinHalved | kModelChrome)) != 0 ||
                 ((h->flags & kModelSkinHalved) != 0 && h->atlasWidth == 0))
                 return false;
             for (int i = 0; i < h->attachmentCount; ++i)
@@ -489,6 +553,25 @@ namespace hldata
                     if (b[i].bones[n] >= h->boneCount)
                         return false;
                 }
+#ifndef HLDS_CHILD // (a console sent the game draws chrome as any other batch: its section unread)
+                if ((b[i].flags & kModelBatchChrome) == 0)
+                    continue;
+                // A chrome batch's record and runs are in the section; its
+                // runs go on up its stream, each under one of its bones.
+                constexpr std::uint32_t head = sizeof(ModelChrome) / 4;
+                if (chromeAt == nullptr || std::uint64_t{b[i].chrome} + head > chromeWords)
+                    return false;
+                const auto &record = *reinterpret_cast<const ModelChrome *>(chromeAt + b[i].chrome);
+                if (record.runCount == 0 || std::uint64_t{b[i].chrome} + head + record.runCount > chromeWords)
+                    return false;
+                const auto *runs = reinterpret_cast<const ModelChromeRun *>(&record + 1);
+                for (int r = 0; r < record.runCount; ++r)
+                {
+                    if (runs[r].slot >= b[i].boneCount || runs[r].word >= b[i].gxWords ||
+                        (r > 0 && runs[r].word <= runs[r - 1].word))
+                        return false;
+                }
+#endif
             }
             for (int i = 0; i < h->clipCount; ++i)
             {
@@ -520,6 +603,9 @@ namespace hldata
             hitboxes = hb;
             attachments = att;
             screenCounts = screen;
+#ifndef HLDS_CHILD
+            chrome = chromeAt;
+#endif
             return true;
         }
 

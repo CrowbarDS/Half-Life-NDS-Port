@@ -147,12 +147,11 @@ namespace hlds
             for (std::size_t t = 0; t < textures.size(); ++t)
             {
                 AtlasRect &rect = rects[t];
-                rect.flat = (textures[t].flags & kMdlTextureChrome) != 0;
                 const int own = onHead != nullptr && t < onHead->size() && (*onHead)[t]
                                     ? std::min(kAtlasScaleOne, 2 * scale)
                                     : scale;
-                rect.w = rect.flat ? 4 : scaled(textures[t].width, own);
-                rect.h = rect.flat ? 4 : scaled(textures[t].height, own);
+                rect.w = scaled(textures[t].width, own);
+                rect.h = scaled(textures[t].height, own);
                 boxes[t] = {(rect.w + 2 * kAtlasBorder + mask) & ~mask, (rect.h + 2 * kAtlasBorder + mask) & ~mask};
             }
             std::vector<Spot> at;
@@ -251,7 +250,7 @@ namespace hlds
                        std::int16_t &t16)
     {
         std::int64_t u = 16 * rect.x + 8 * rect.w, v = 16 * rect.y + 8 * rect.h;
-        if (!rect.flat && width > 0 && height > 0)
+        if (width > 0 && height > 0)
         {
             // (s + 1/2) / width of the way across, times 16 a texel.
             const std::int64_t across = 2 * static_cast<std::int64_t>(s) + 1, down = 2 * static_cast<std::int64_t>(t) + 1;
@@ -322,38 +321,23 @@ namespace hlds
             source.width = texture.width;
             source.height = texture.height;
             source.rgba.resize(texture.pixels.size() * 4);
-            std::uint64_t sum[3] = {0, 0, 0};
             for (std::size_t i = 0; i < texture.pixels.size(); ++i)
             {
                 for (int c = 0; c < 3; ++c)
-                {
                     source.rgba[i * 4 + c] = brightened(texture.palette[texture.pixels[i] * 3 + c]);
-                    sum[c] += source.rgba[i * 4 + c];
-                }
                 source.rgba[i * 4 + 3] = 255;
             }
             // Upright, what it holds at its size.
             const int across = rect.rotated ? rect.h : rect.w, down = rect.rotated ? rect.w : rect.h;
-            const RgbaImage made = rect.flat ? RgbaImage() : resampleExact(source, across, down);
-            const std::uint64_t pixels = std::max<std::uint64_t>(1, texture.pixels.size());
+            const RgbaImage made = resampleExact(source, across, down);
             for (int y = -kAtlasBorder; y < rect.h + kAtlasBorder; ++y)
             {
                 for (int x = -kAtlasBorder; x < rect.w + kAtlasBorder; ++x)
                 {
                     std::uint8_t *to = atlas.at(rect.x + x, rect.y + y);
-                    if (rect.flat)
-                    {
-                        // Chrome is a reflection the DS does not do: its
-                        // average colour stands in.
-                        for (int c = 0; c < 3; ++c)
-                            to[c] = static_cast<std::uint8_t>(sum[c] / pixels);
-                    }
-                    else
-                    {
-                        const int cx = std::clamp(x, 0, rect.w - 1), cy = std::clamp(y, 0, rect.h - 1);
-                        const std::uint8_t *from = rect.rotated ? made.at(cy, cx) : made.at(cx, cy);
-                        to[0] = from[0], to[1] = from[1], to[2] = from[2];
-                    }
+                    const int cx = std::clamp(x, 0, rect.w - 1), cy = std::clamp(y, 0, rect.h - 1);
+                    const std::uint8_t *from = rect.rotated ? made.at(cy, cx) : made.at(cx, cy);
+                    to[0] = from[0], to[1] = from[1], to[2] = from[2];
                     to[3] = 255;
                 }
             }

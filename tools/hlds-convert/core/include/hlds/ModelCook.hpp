@@ -84,6 +84,9 @@ namespace hlds
         /// half) and the widest (high half): kModelScreenCounts. Empty for
         /// any other.
         std::vector<std::uint32_t> screenCounts;
+        /// The chrome section (kModelChrome): each chrome batch's ModelChrome
+        /// and its runs. Empty for a model with none.
+        std::vector<std::uint32_t> chrome;
         /// The skin, before it is encoded: empty for a model with no textures.
         RgbaImage atlas;
         /// The same skin as 256 colours, for a model a player's colours are
@@ -117,6 +120,10 @@ namespace hlds
         };
         std::vector<Level> levels;
         int batches = 0;
+        /// Its chrome (kModelBatchChrome): batches, and the texels of the
+        /// skin its pictures take (at their size there).
+        int chromeBatches = 0;
+        int chromeTexels = 0;
         int clips = 0;
         int sourceFrames = 0;  ///< frames * bones of the clips, as the model had them
         int keys = 0;          ///< ... and as cooked

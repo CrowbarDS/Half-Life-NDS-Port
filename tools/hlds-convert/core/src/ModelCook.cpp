@@ -217,8 +217,7 @@ namespace hlds
                         const int sx = rect.rotated ? cy * texture.width / rect.h : cx * texture.width / rect.w;
                         const int sy = rect.rotated ? cx * texture.height / rect.w : cy * texture.height / rect.h;
                         const std::uint8_t index =
-                            rect.flat ? mapped[0]
-                                      : mapped[texture.pixels[static_cast<std::size_t>(sy) * texture.width + sx]];
+                            mapped[texture.pixels[static_cast<std::size_t>(sy) * texture.width + sx]];
                         out.texels[static_cast<std::size_t>(ay) * atlas.width + ax] = index;
                     }
                 }
@@ -391,6 +390,8 @@ namespace hlds
             int currentBone = -1;
             std::uint32_t currentNormal = 0xFFFFFFFFu;
             std::uint8_t batchFlags = 0;
+            // (A chrome batch's picture, in the skin.)
+            AtlasRect chromeRect;
             auto flush = [&]()
             {
                 currentBone = -1;
@@ -399,7 +400,54 @@ namespace hlds
                     return;
                 ModelBatch record{};
                 record.gxOfs = static_cast<std::uint32_t>(out.gx.size());
-                pack(batch.commands, out.gx);
+                if ((batchFlags & kModelBatchChrome) != 0)
+                {
+                    // The picture's middle first, alone; then a run from
+                    // each bone's "use slot N" (the first with what comes
+                    // before it), each packed apart so that it starts a
+                    // command word (HlModel.hpp's ModelChrome).
+                    ModelChrome chrome{};
+                    chrome.middleS = static_cast<std::int16_t>(16 * chromeRect.x + 8 * chromeRect.w);
+                    chrome.middleT = static_cast<std::int16_t>(16 * chromeRect.y + 8 * chromeRect.h);
+                    chrome.halfS = static_cast<std::uint16_t>(8 * chromeRect.w);
+                    chrome.halfT = static_cast<std::uint16_t>(8 * chromeRect.h);
+                    chrome.flags = chromeRect.rotated ? kChromeOnItsSide : 0;
+                    pack({Command{kGxTexCoord, 1,
+                                  {static_cast<std::uint16_t>(chrome.middleS) |
+                                       (static_cast<std::uint32_t>(static_cast<std::uint16_t>(chrome.middleT)) << 16),
+                                   0}}},
+                         out.gx);
+                    std::vector<std::size_t> starts;
+                    for (std::size_t c = 0; c < batch.commands.size(); ++c)
+                    {
+                        if (batch.commands[c].code == kGxMtxRestore)
+                            starts.push_back(c);
+                    }
+                    std::vector<ModelChromeRun> runs;
+                    for (std::size_t r = 0; r < starts.size(); ++r)
+                    {
+                        const std::size_t from = r == 0 ? 0 : starts[r], to = r + 1 < starts.size() ? starts[r + 1]
+                                                                                                     : batch.commands.size();
+                        ModelChromeRun run{};
+                        run.word = static_cast<std::uint16_t>(out.gx.size() - record.gxOfs);
+                        run.slot = static_cast<std::uint16_t>(batch.commands[starts[r]].params[0] - kModelFirstSlot);
+                        runs.push_back(run);
+                        pack(std::vector<Command>(batch.commands.begin() + static_cast<std::ptrdiff_t>(from),
+                                                  batch.commands.begin() + static_cast<std::ptrdiff_t>(to)),
+                             out.gx);
+                    }
+                    chrome.runCount = static_cast<std::uint16_t>(runs.size());
+                    record.chrome = static_cast<std::uint16_t>(out.chrome.size());
+                    std::uint32_t words[sizeof(ModelChrome) / 4];
+                    std::memcpy(words, &chrome, sizeof(chrome));
+                    out.chrome.insert(out.chrome.end(), words, words + sizeof(ModelChrome) / 4);
+                    for (const ModelChromeRun &run : runs)
+                        out.chrome.push_back(run.word | (static_cast<std::uint32_t>(run.slot) << 16));
+                }
+                else
+                {
+                    pack(batch.commands, out.gx);
+                }
                 record.gxWords = static_cast<std::uint16_t>(out.gx.size() - record.gxOfs);
                 record.polygons = static_cast<std::uint16_t>(batch.polygons);
                 record.vertices = static_cast<std::uint16_t>(batch.vertices);
@@ -419,22 +467,48 @@ namespace hlds
                 mdl.skins.empty() ? std::vector<int>()
                                   : mdl.skins[family < static_cast<int>(mdl.skins.size()) ? family : 0];
             // Those drawn both ways first, then the twins, in batches of
-            // their own.
+            // their own; and in each, the chrome apart, a batch for each
+            // picture (kModelBatchChrome) -- in a model with a skin.
             const std::vector<SidedStrips> sided = splitTwins(model);
-            for (int pass = 0; pass < 2; ++pass)
+            auto textureOf = [&](const MdlMesh &mesh)
             {
-                if (pass == 1)
+                return mesh.skinRef >= 0 && mesh.skinRef < static_cast<int>(skin.size()) ? skin[mesh.skinRef] : -1;
+            };
+            auto chromeOf = [&](const MdlMesh &mesh)
+            {
+                const int t = textureOf(mesh);
+                return out.atlas.width != 0 && t >= 0 && (mdl.textures[t].flags & kMdlTextureChrome) != 0 ? t : -1;
+            };
+            std::vector<int> groups = {-1};
+            for (const MdlMesh &mesh : model.meshes)
+            {
+                if (chromeOf(mesh) >= 0 && std::find(groups.begin(), groups.end(), chromeOf(mesh)) == groups.end())
+                    groups.push_back(chromeOf(mesh));
+            }
+            for (int pass = 0; pass < 2; ++pass)
+            for (const int group : groups)
+            {
+                const std::uint8_t flags = static_cast<std::uint8_t>((pass == 1 ? kModelBatchFrontOnly : 0) |
+                                                                     (group >= 0 ? kModelBatchChrome : 0));
+                if (flags != batchFlags)
                 {
                     flush();
-                    batchFlags = kModelBatchFrontOnly;
+                    batchFlags = flags;
                 }
+                else if (group >= 0)
+                {
+                    flush(); // (another picture)
+                }
+                if (group >= 0)
+                    chromeRect = rects[static_cast<std::size_t>(group)];
                 for (std::size_t m = 0; m < model.meshes.size(); ++m)
                 {
                     const MdlMesh &mesh = model.meshes[m];
-                    const int textureIndex =
-                        mesh.skinRef >= 0 && mesh.skinRef < static_cast<int>(skin.size()) ? skin[mesh.skinRef] : -1;
+                    if (chromeOf(mesh) != group)
+                        continue;
+                    const int textureIndex = textureOf(mesh);
                     const AtlasRect rect = textureIndex >= 0 ? rects[textureIndex] : AtlasRect();
-                    const MdlTexture *texture = textureIndex >= 0 ? &mdl.textures[textureIndex] : nullptr;
+                    const MdlTexture *texture = textureIndex >= 0 && group < 0 ? &mdl.textures[textureIndex] : nullptr;
 
                     for (const MdlStrip &strip : pass == 0 ? sided[m].both : sided[m].front)
                     {
@@ -476,6 +550,11 @@ namespace hlds
                                     std::find(batch.bones.begin(), batch.bones.end(), bone) -
                                     batch.bones.begin() + kModelFirstSlot);
                                 batch.commands.push_back(Command{kGxMtxRestore, 1, {slot, 0}});
+                                // (Chrome's coordinates are made at each
+                                // NORMAL by the bone's texture matrix: one
+                                // under the new bone is said again.)
+                                if (group >= 0)
+                                    currentNormal = 0xFFFFFFFFu;
                             }
                             const auto &n = model.normals[corner.normal];
                             const double length = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
@@ -986,6 +1065,16 @@ namespace hlds
                                     : kModelNoLevel;
         }
         report.batches = static_cast<int>(out.batches.size());
+        for (const ModelBatch &batch : out.batches)
+            report.chromeBatches += (batch.flags & kModelBatchChrome) != 0 ? 1 : 0;
+        if (textured)
+        {
+            for (std::size_t t = 0; t < mdl.textures.size(); ++t)
+            {
+                if ((mdl.textures[t].flags & kMdlTextureChrome) != 0)
+                    report.chromeTexels += rects[t].w * rects[t].h;
+            }
+        }
 
         // ---- its size, from how it stands in its first sequence
         double lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9}, radius = 1;
@@ -1548,6 +1637,13 @@ namespace hlds
         {
             append(model.screenCounts.data(), model.screenCounts.size() * 4);
             header.flags = static_cast<std::uint16_t>(header.flags | kModelScreenCounts);
+        }
+        if (!model.chrome.empty())
+        {
+            const auto words = static_cast<std::uint32_t>(model.chrome.size());
+            append(&words, 4);
+            append(model.chrome.data(), model.chrome.size() * 4);
+            header.flags = static_cast<std::uint16_t>(header.flags | kModelChrome);
         }
 
         header.fileSize = static_cast<std::uint32_t>(out.size());
