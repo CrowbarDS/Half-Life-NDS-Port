@@ -1106,6 +1106,22 @@ namespace hldata
             }
             return true;
         }
+        /// Whether a line (in brush `m`'s own space) that its clip hull
+        /// stops meets the brush's drawn box: that hull is the brush grown
+        /// by a crouched person's size, and a line is a point -- the game's
+        /// TraceLine. One that only passes within that size of it goes by,
+        /// as a shot does (traceShot). True where the box is not known.
+        /// (Thumb, out of the way: few lines come that near a brush.)
+        [[gnu::noinline]] HL_COLD bool lineMeetsModel(const MoveWorld &world, int m, const fx *a, const fx *b)
+        {
+            if (world.brushes == nullptr || world.models == nullptr)
+                return true;
+            const Model &model = world.models[world.brushes[m].model];
+            fx mins[3] = {fxFromInt(model.mins[0]), fxFromInt(model.mins[1]), fxFromInt(model.mins[2])};
+            fx maxs[3] = {fxFromInt(model.maxs[0]), fxFromInt(model.maxs[1]), fxFromInt(model.maxs[2])};
+            boxCentred(world.movers[m], mins, maxs);
+            return lineMeetsBox(a, b, mins, maxs);
+        }
         /// What is thrown against a box (traceShotWall's `toss`): where the
         /// line `a`..`b`, in the box's own space, comes into it -- its
         /// bounds a unit out, as the engine has a box's (SV_HullForBox at no
@@ -1486,8 +1502,16 @@ namespace hldata
             detail::toMoverSpace(mover, start, a);
             detail::toMoverSpace(mover, end, b);
             const Trace t = traceHull(mover.crouched, a, b);
+            // (Only if the line meets what is drawn: ba_power1's slave,
+            // under a wall a hand high, saw no node past it and never ran.)
+#ifndef HLDS_CHILD
+            if (!t.startSolid && !t.allSolid && t.fraction < kFractionOne && detail::lineMeetsModel(world, m, a, b))
+                return false;
+#else
+            // (The child, at its size's end, by the clip hull alone.)
             if (!t.startSolid && !t.allSolid && t.fraction < kFractionOne)
                 return false;
+#endif
         }
         return true;
     }
