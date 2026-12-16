@@ -4620,6 +4620,14 @@ namespace hldata
         // (event 1001).
         inline bool scriptIsAi(const LogicRecord &record) { return (record.pad & kScriptAi) != 0; }
 
+        /// How far above its feet a walker's place is: a hologram's (and any
+        /// monster_generic of the player's shape) is the middle of its body,
+        /// as the game has it -- its box is moved from there, 36 below
+        /// (t0a0's cjumper, crouched under a pipe: its feet's box clears it,
+        /// one lifted 36 more did not). The walk's own (HlWalk.hpp) go by
+        /// the feet; the script's mark is where its place is to be.
+        inline fx scriptLift(const ActorState &actor) { return actorCentred(actor) ? fxFromInt(36) : 0; }
+
 #ifndef HLDS_CHILD
         // A walk's way (walkScriptWay) is asked of the worker and taken up a
         // fixed number of frames on, worked out by then or not: travel[2]
@@ -4645,6 +4653,10 @@ namespace hldata
                 asked.at[a] = actor.target[a];
                 asked.out[a] = actor.pos[a];
             }
+            // (A walk is worked out from the feet: a hologram's place is its
+            // middle -- scriptLift.)
+            asked.at[2] -= scriptLift(actor);
+            asked.out[2] -= scriptLift(actor);
             asked.small = kWalkStanding;
             // (Its first plan, and each while it has none, looks along the
             // whole way, as the game's route does -- ofboot3's race, with no
@@ -4737,6 +4749,7 @@ namespace hldata
                 // on to the mark (scriptTick).
                 for (int a = 0; a < 3; ++a)
                     actor.target[a] = answer.out[a];
+                actor.target[2] += scriptLift(actor);
                 actor.goalNode = actor.fromNode = -1;
                 state.travel[1] = 0;
                 return;
@@ -5368,6 +5381,7 @@ namespace hldata
                     // Its plan is made again meanwhile.)
                     for (int a = 0; a < 3; ++a)
                         actor.target[a] = actor.goal[a] = mark[a];
+                    actor.goal[2] -= scriptLift(actor);
                     actor.hasGoal = true;
                     actor.goalNode = actor.fromNode = -1;
                     actor.thinkMs = 0;
@@ -5433,8 +5447,12 @@ namespace hldata
                     if (actor.hasGoal && actor.goalNode == -1 && actor.fromNode >= 0)
                     {
                         int door = -1;
+                        const fx lift = scriptLift(actor);
+                        const fx to[3] = {actor.target[0], actor.target[1], actor.target[2] - lift};
+                        actor.pos[2] -= lift;
                         detail::walkPlanInto(*w.actors, *w.world, static_cast<int>(state.bits), actor, kWalkStanding,
-                                             actor.target, 0, door);
+                                             to, 0, door);
+                        actor.pos[2] += lift;
                         detail::walkWantDoor(*w.actors, door);
                     }
                     if (state.travel[2] == 0)
@@ -5453,16 +5471,24 @@ namespace hldata
                     return;
                 }
                 scriptWalkPose(w, record, actor, actor.hasGoal || distance <= fxFromInt(48));
+#endif
+                // (The walk goes by the feet, the script by its place.)
+                const fx lift = scriptLift(actor);
+                const fx to[3] = {actor.target[0], actor.target[1], actor.target[2] - lift};
+                actor.pos[2] -= lift;
+#ifndef HLDS_CHILD
                 const int went = actor.hasGoal
                                      ? walkTick(*w.actors, *w.world, static_cast<int>(state.bits), false,
-                                                actor.target, actor.speed, ms, &player, fxFromInt(16),
+                                                to, actor.speed, ms, &player, fxFromInt(16),
                                                 fxFromInt(72), true, nullptr, 0)
                                      : kWalkNoWay;
 #else
                 const int went = walkTick(*w.actors, *w.world, static_cast<int>(state.bits), false,
-                                          actor.target, actor.speed, ms, &player, fxFromInt(16),
+                                          to, actor.speed, ms, &player, fxFromInt(16),
                                           fxFromInt(72), true, nullptr, actor.hasGoal ? 0 : kWalkRouteReach);
 #endif
+                const fx feet[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
+                actor.pos[2] += lift;
                 if (went == kWalkMoved)
                     return;
 #ifndef HLDS_CHILD
@@ -5476,7 +5502,7 @@ namespace hldata
                     (state.travel[1] == 0 || state.travel[1] / 1000 != (state.travel[1] + ms) / 1000))
                 {
                     fx corner[3];
-                    if (walkTriangulate(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding, actor.pos,
+                    if (walkTriangulate(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding, feet,
                                         actor.goal, fxFromInt(32), 0, corner))
                     {
                         // (The node kept meanwhile where no plan reads it:
@@ -5496,7 +5522,7 @@ namespace hldata
                 // -- but not while it is the player in the way, right by it:
                 // it waits for them to move, as the game's do.
                 const bool byPlayer = went == kWalkBlocked &&
-                                      detail::boxInPlayer(player, actor.pos, fxFromInt(16) + kWalkStep, fxFromInt(72));
+                                      detail::boxInPlayer(player, feet, fxFromInt(16) + kWalkStep, fxFromInt(72));
                 if (!byPlayer)
                     state.travel[1] += ms;
                 if (distance > fxFromInt(48))
