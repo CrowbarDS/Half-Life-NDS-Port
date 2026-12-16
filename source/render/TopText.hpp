@@ -16,8 +16,10 @@
 // writing, a fade is nothing but their colours.
 //
 // Two messages at once at most (a title and a name, say), each in 64 rows:
-// as many lines as fit them, wrapped. A lesson (kMessageLesson) is in the
-// game's console letters, and the keys it names are the DS's (HlKeyWords.hpp).
+// as many lines as fit them, wrapped, in the game's faces. One that fits none
+// of them there takes both slots, 128 rows, and is the only one shown. A
+// Hazard Course lesson (kMessageLesson) is in the game's console letters, and
+// the keys any message names are the DS's (HlKeyWords.hpp).
 
 #include <cstdint>
 
@@ -76,7 +78,12 @@ namespace hlrt
             int lineCount = 0;
             int font = 0;  ///< one face for all its lines (-1: the console's letters)
             int top = 0;   ///< on the screen
-            int rows = 0;  ///< of its 64 that it takes
+            int rows = 0;  ///< of its 64 (128 if tall) that it takes
+#ifndef HLDS_CHILD
+            bool tall = false; ///< in both slots' rows (slot 0 only)
+#else
+            static constexpr bool tall = false; // (one slot each on a console sent the game)
+#endif
             bool badge = false; ///< the trophy before its first line (announce)
             int letters = 0;  ///< in all its lines
             int elapsed = 0;  ///< ms
@@ -92,7 +99,11 @@ namespace hlrt
 #endif
         int noticeSlot_ = -1; ///< the slot the notice is in, if it is up
         int font_ = -1;       ///< for the next layout: this face, not the largest that fits
-        void layout(Slot &slot, int index, const hldata::MessageRecord &message, const char *text);
+        /// Lay `text` out in slot `index`, or in both (slot 0) if it needs
+        /// them: the slot it went in.
+        int layout(int index, const hldata::MessageRecord &message, const char *text);
+        /// Slot `s` has nothing in it, nor the rows of a tall slot 0.
+        bool open(int s) const;
         std::uint32_t orders_ = 0;
         bool ready_ = false;
         hldata::Canvas canvas_;

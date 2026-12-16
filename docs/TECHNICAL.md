@@ -1536,8 +1536,13 @@ Milestone 11, "levels of detail".
   into the level; the console writes them on sprites of the top screen,
   in front of the 3D picture and added to it as the game adds its own
   (`source/render/TopText.cpp`: video bank G, no texture memory, the same
-  in all three rendering modes), in the game's title face, faded or
-  written out letter by letter as the file asks.
+  in all three rendering modes), faded or written out letter by letter as
+  the file asks. Two messages at once, each in 64 rows, in the largest of
+  the game's faces it fits whole (`shared/HlTopLayout.hpp`); one that
+  needs more (Boot Camp's lessons, the endings' names) takes both slots,
+  128 rows, in the game's small face, its lines closer if they must be.
+  Only what that cannot hold goes in the console's letters, and the
+  Hazard Course's lessons, as the game shows them.
 - The suit's lamp, by the game's rules: it wants the suit; two minutes
   alight, twenty seconds to be full again; it starts at 99 of a hundred,
   lights with whatever is in it, and what is in it is kept from map to

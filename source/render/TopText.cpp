@@ -108,7 +108,7 @@ namespace hlrt
     void TopText::place(const Slot &slot, int index)
     {
         std::uint16_t *sprite = oam();
-        for (int b = 0; b < kSlotBands; ++b)
+        for (int b = 0; b < (slot.tall ? 2 : 1) * kSlotBands; ++b)
         {
             const int band = index * kSlotBands + b;
             // (The second only if the writing reaches into it.)
@@ -218,11 +218,12 @@ namespace hlrt
         }
         for (int s = 0; s < kSlots && index < 0; ++s)
         {
-            if (!slots_[s].busy)
+            if (open(s))
                 index = s;
         }
+        // (A tall one gives way to whatever comes after it.)
         if (index < 0)
-            index = slots_[0].order < slots_[1].order ? 0 : 1;
+            index = slots_[0].tall || slots_[0].order < slots_[1].order ? 0 : 1;
         if (index == noticeSlot_)
             noticeSlot_ = -1; // (what the map writes comes first)
 #ifndef HLDS_CHILD
@@ -234,17 +235,76 @@ namespace hlrt
             text = words_[index];
         }
 #endif
-        layout(slots_[index], index, message, text);
+        layout(index, message, text);
     }
 
-    void TopText::layout(Slot &slot, int index, const MessageRecord &message, const char *text)
+    bool TopText::open(int s) const
+    {
+        return !slots_[s].busy && !(s == 1 && slots_[0].busy && slots_[0].tall);
+    }
+
+    int TopText::layout(int index, const MessageRecord &message, const char *text)
     {
         const bool logo = (message.flags & kMessageLogo) != 0;
+        TopBlock block;
+        bool tall = false;
+        int font = -1;
+        if (!logo)
+        {
+            // Its lines, wrapped to the screen, all in the largest of the
+            // game's faces they fit the slot in; else in both slots, in its
+            // small face; else in the console's own letters
+            // (shared/HlTopLayout.hpp).
+            // (The console's face, smaller than the game's others, only on
+            // a card that has it: else the 8x8 letters come next.)
+            const FontView &console = touchCanvas.font(kFontConsole);
+            const bool hasConsole = &console != &touchCanvas.plain();
+            const FontView *faces[] = {&touchCanvas.font(kFontTitle), &touchCanvas.font(kFontMedium),
+                                       &touchCanvas.font(kFontSmall), hasConsole ? &console : &touchCanvas.plain(),
+                                       &touchCanvas.plain()};
+            const int kFaceOf[] = {kFontTitle, kFontMedium, kFontSmall, hasConsole ? kFontConsole : -1, -1};
+            int forced = -1;
+            for (int f = 0; f < 3 && font_ >= 0; ++f)
+                forced = kFaceOf[f] == font_ ? f : forced;
+            // (A Hazard Course lesson in the console's letters, every one
+            // alike.)
+            if (forced < 0 && hasConsole && (message.flags & kMessageLesson))
+                forced = 3;
+#ifndef HLDS_CHILD
+            if (forced < 0)
+            {
+                faces[3] = hasConsole ? &console : nullptr;
+                block = topPlace(faces, text, message.x, message.y, tall, 252, kSlotRows);
+            }
+            else
+#endif
+            {
+                // (On a console sent the game, in one slot: it has neither
+                // lessons nor endings.)
+                block = topLayout(faces, hasConsole ? 5 : 4, forced, text, message.x, message.y, 252, kSlotRows);
+            }
+            font = kFaceOf[block.face];
+        }
+        if (tall)
+        {
+            // In slot 0, and over slot 1's rows: what was in either goes.
+            index = 0;
+            slots_[1].busy = false;
+            noticeSlot_ = -1;
+        }
+        Slot &slot = slots_[index];
+        // (Its rows, and those of a tall one it takes the place of.)
+        canvas_.fill(0, index * kSlotRows, 256, (tall || slot.tall ? 2 : 1) * kSlotRows, 0);
+        const bool wasTall = slot.tall;
         slot = Slot();
         slot.busy = true;
+#ifndef HLDS_CHILD
+        slot.tall = tall;
+#endif
         slot.message = message;
         slot.order = ++orders_;
-        canvas_.fill(0, index * kSlotRows, 256, kSlotRows, 0);
+        if (wasTall && !tall)
+            place(slots_[1], 1); // (the bands it had of slot 1's, out of sight)
         if (logo)
         {
             // The game's own title: a picture, which comes and goes as the
@@ -254,31 +314,12 @@ namespace hlrt
             if (!title.ok())
             {
                 slot.busy = false;
-                return;
+                return index;
             }
         }
         else
         {
-            // Its lines, wrapped to the screen, all in the largest of the
-            // game's faces they fit the slot in -- or, if none, in the
-            // console's own letters (shared/HlTopLayout.hpp).
-            // (The console's face, the smallest of the game's, only on a
-            // card that has it: else the 8x8 letters come next.)
-            const FontView &console = touchCanvas.font(kFontConsole);
-            const bool hasConsole = &console != &touchCanvas.plain();
-            const FontView *faces[] = {&touchCanvas.font(kFontTitle), &touchCanvas.font(kFontMedium),
-                                       &touchCanvas.font(kFontSmall), hasConsole ? &console : &touchCanvas.plain(),
-                                       &touchCanvas.plain()};
-            const int kFaceOf[] = {kFontTitle, kFontMedium, kFontSmall, hasConsole ? kFontConsole : -1, -1};
-            const int faceCount = hasConsole ? 5 : 4;
-            int forced = -1;
-            for (int f = 0; f < faceCount - 1 && font_ >= 0; ++f)
-                forced = kFaceOf[f] == font_ ? f : forced;
-            // (A lesson in the console's letters, every one alike.)
-            if (forced < 0 && hasConsole && (message.flags & kMessageLesson))
-                forced = 3;
-            const TopBlock block = topLayout(faces, faceCount, forced, text, message.x, message.y, 252, kSlotRows);
-            slot.font = kFaceOf[block.face];
+            slot.font = font;
             slot.top = block.top;
             slot.rows = block.pitch * block.lineCount;
             for (int l = 0; l < block.lineCount; ++l)
@@ -294,12 +335,13 @@ namespace hlrt
             if (slot.lineCount == 0)
             {
                 slot.busy = false;
-                return;
+                return index;
             }
         }
         colours(index, slot, 0);
         place(slot, index);
         tick(0);
+        return index;
     }
 
     HL_ARM void TopText::tick(int ms)
@@ -345,8 +387,11 @@ namespace hlrt
             if (going >= m.fadeOutMs)
             {
                 slot.busy = false;
-                canvas_.fill(0, s * kSlotRows, 256, kSlotRows, 0);
+                canvas_.fill(0, s * kSlotRows, 256, (slot.tall ? 2 : 1) * kSlotRows, 0);
                 place(slot, s);
+#ifndef HLDS_CHILD
+                slot.tall = false;
+#endif
                 continue;
             }
             colours(s, slot, strength);
@@ -360,7 +405,7 @@ namespace hlrt
         const bool up = index >= 0;
         for (int s = 0; s < kSlots && index < 0; ++s)
         {
-            if (!slots_[s].busy)
+            if (open(s))
                 index = s;
         }
         if (index < 0)
@@ -376,9 +421,8 @@ namespace hlrt
         m.fadeInMs = 200;
         m.holdMs = 60000; // (until endNotice)
         m.fadeOutMs = 500;
-        canvas_.fill(0, index * kSlotRows, 256, kSlotRows, 0);
         font_ = kFontSmall;
-        layout(slots_[index], index, m, text);
+        layout(index, m, text);
         font_ = -1;
         if (!slots_[index].busy)
             return;
@@ -407,7 +451,7 @@ namespace hlrt
         int index = -1;
         for (int s = 0; s < kSlots && index < 0; ++s)
         {
-            if (!slots_[s].busy)
+            if (open(s))
                 index = s;
         }
         if (index < 0)
@@ -423,7 +467,7 @@ namespace hlrt
         m.holdMs = static_cast<std::uint16_t>(holdMs);
         m.fadeOutMs = 600;
         font_ = kFontMedium;
-        layout(slots_[index], index, m, text);
+        layout(index, m, text);
         font_ = -1;
         if (!slots_[index].busy)
             return false;
@@ -465,9 +509,12 @@ namespace hlrt
             slots_[s].busy = false;
             if (ready_)
             {
-                canvas_.fill(0, s * kSlotRows, 256, kSlotRows, 0);
+                canvas_.fill(0, s * kSlotRows, 256, (slots_[s].tall ? 2 : 1) * kSlotRows, 0);
                 place(slots_[s], s);
             }
+#ifndef HLDS_CHILD
+            slots_[s].tall = false;
+#endif
         }
     }
 } // namespace hlrt

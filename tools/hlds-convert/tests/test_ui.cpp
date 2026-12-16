@@ -222,8 +222,9 @@ namespace
               "the console's own 8x8 letters make a font of the same form");
     }
 
-    /// A face of `height` rows whose every letter is `width` across.
-    std::vector<std::uint32_t> evenFace(int height, int width)
+    /// A face of `height` rows whose every letter is `width` across (with
+    /// an edge round it, if `outlined`).
+    std::vector<std::uint32_t> evenFace(int height, int width, bool outlined = false)
     {
         std::vector<std::uint32_t> words((12 + 96 + 96 * height * 4) / 4, 0);
         FontHeader header{};
@@ -232,6 +233,7 @@ namespace
         header.height = static_cast<std::uint8_t>(height);
         header.first = 32;
         header.count = 96;
+        header.outlined = outlined ? 1 : 0;
         auto *bytes = reinterpret_cast<std::uint8_t *>(words.data());
         std::memcpy(bytes, &header, sizeof(header));
         std::memset(bytes + sizeof(header), width, 96);
@@ -300,6 +302,50 @@ namespace
         block = topLayout(faces, 4, 2, move, 4, 6);
         check(block.face == 2 && block.lineCount == 4, "... and what it cannot hold is left out, not drawn over");
         check(topLayout(faces, 4, -1, "\n\n", -1, -1).lineCount == 0, "empty lines are no lines");
+
+        // What fits none of the game's faces in a slot: in two, in its small
+        // face, its lines closer if they must be; else the console's.
+        {
+            const std::vector<std::uint32_t> game[5] = {evenFace(19, 12, true), evenFace(14, 9, true),
+                                                        evenFace(12, 6, true), evenFace(10, 6), evenFace(8, 8)};
+            FontView five[5];
+            for (int f = 0; f < 5; ++f)
+                five[f].open(reinterpret_cast<const std::uint8_t *>(game[f].data()), game[f].size() * 4);
+            const FontView *placeFaces[5] = {&five[0], &five[1], &five[2], &five[3], &five[4]};
+            // (Each line 30 letters: whole in all but the larger two faces.)
+            const std::string line30(30, 'A');
+            auto lines = [&](int n)
+            {
+                std::string text;
+                for (int l = 0; l < n; ++l)
+                    text += (l ? "\n" : "") + line30;
+                return text;
+            };
+            bool tall = true;
+            TopBlock two = topPlace(placeFaces, lines(4).c_str(), -1, -1, tall);
+            check(!tall && two.face == 2 && two.lineCount == 4 && two.pitch == 14,
+                  "four lines of the small face fit one slot, with the room between them");
+            // (A line that wraps in the small face, two in all: that face,
+            // not the console's.)
+            two = topPlace(placeFaces, (line30 + line30).c_str(), -1, -1, tall);
+            check(!tall && two.face == 2 && two.lineCount == 2, "a line wrapped stays in the small face, in one slot");
+            const std::string six = lines(6);
+            two = topPlace(placeFaces, six.c_str(), -1, -1, tall);
+            check(tall && two.face == 2 && two.lineCount == 6 && two.pitch == 14 && two.top == (192 - 6 * 14) / 2,
+                  "six lines take both slots, in the small face, as far apart as ever, in the middle");
+            two = topPlace(placeFaces, lines(10).c_str(), -1, -1, tall);
+            check(tall && two.face == 2 && two.lineCount == 10 && two.pitch == 12 && two.lines[9].row == 108,
+                  "ten take both, their lines closer: as close as the face's rows");
+            two = topPlace(placeFaces, lines(11).c_str(), -1, -1, tall);
+            check(tall && two.face == 3 && two.lineCount == 11 && two.pitch == 10,
+                  "... more than the small face holds go in the console's letters");
+            const FontView *noConsole[5] = {&five[0], &five[1], &five[2], nullptr, &five[4]};
+            const TopBlock plain = topPlace(noConsole, lines(11).c_str(), -1, -1, tall);
+            two = topPlace(placeFaces, lines(13).c_str(), -1, -1, tall);
+            check(plain.face == 4 && plain.lineCount == 11 && plain.pitch == 9 && two.face == 4 &&
+                      two.lineCount == kTopLines,
+                  "... with no console's face, or more again, in the 8x8 letters, as many lines as there can be");
+        }
 
         // A computer's keys, in the DS's: the layout's buttons, else the
         // touch screen's.
@@ -2302,6 +2348,48 @@ namespace
                       "every Hazard lesson fits the game's console face, all but the widest with its own lines, on "
                       "the screen");
                 check(rewrittenFit == lessons, "... and with the DS's keys named, all of it still fits");
+            }
+            // Everything else the games write, Boot Camp's lessons and the
+            // endings among it: in the game's faces, two slots' rows if it
+            // must; the console's letters only for what they cannot hold.
+            int others = 0, allShown = 0, inGameFace = 0, bootCamp = 0, bootCampGame = 0;
+            for (const char *game : {"valve", "bshift", "gearbox"})
+            {
+                std::vector<std::uint8_t> bytes;
+                if (!read || !readFile(valve + "/../" + game + "/titles.txt", bytes, why))
+                    continue;
+                const TitlesBook theirs = parseTitles(toCp1252(std::string(bytes.begin(), bytes.end())));
+                for (const auto &[name, title] : theirs.titles)
+                {
+                    if (name.rfind("HZ", 0) == 0)
+                        continue;
+                    ++others;
+                    const int y = title.y < 0 ? -1 : static_cast<int>(title.y * 256);
+                    bool tall = false;
+                    const FontView *placeFaces[5] = {faces[0], faces[1], faces[2], faces[3], faces[4]};
+                    const TopBlock block = topPlace(placeFaces, title.text.c_str(), -1, y, tall);
+                    TopBlock wrapped;
+                    const int need = hldata::detail::topWrap(*faces[block.face], title.text.c_str(), 252, wrapped);
+                    const bool shown = need == block.lineCount && block.top + block.lineCount * block.pitch <= 192;
+                    allShown += shown;
+                    inGameFace += block.face < 3;
+                    if (name.rfind("BC", 0) == 0 && need > 0)
+                    {
+                        ++bootCamp;
+                        bootCampGame += shown && block.face < 3;
+                    }
+                    if (!shown || block.face >= 3 || name.rfind("BC", 0) == 0)
+                        std::printf("test_ui: %s %s: face %d, %d lines of %d, %d apart%s\n", game, name.c_str(),
+                                    block.face, block.lineCount, need, block.pitch, tall ? ", both slots" : "");
+                }
+            }
+            std::printf("test_ui: %d other titles: %d in the game's faces, %d all shown\n", others, inGameFace,
+                        allShown);
+            if (others > 0)
+            {
+                check(allShown >= others - 1,
+                      "every other title the games write is shown whole, but the spectator's help (17 lines)");
+                check(bootCamp == 0 || bootCampGame == bootCamp, "each of Boot Camp's lessons is all in the game's faces");
             }
         }
         {
