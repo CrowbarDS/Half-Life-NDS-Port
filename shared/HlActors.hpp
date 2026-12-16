@@ -1054,6 +1054,29 @@ namespace hldata
 
     /// The game's ACT_IDLE (HlAi.hpp's kActIdle: HlXen.hpp checks they agree).
     inline constexpr std::uint8_t kXenIdleActivity = 1;
+    /// The game's ACT_WALK and ACT_RUN (HlAi.hpp's kActWalk and kActRun:
+    /// HlXen.hpp checks they agree).
+    inline constexpr std::uint8_t kMoveWalkActivity = 3;
+    inline constexpr std::uint8_t kMoveRunActivity = 4;
+
+    /// The clip a scripted walk (or run) plays, and goes at the pace of: as
+    /// the game asks it, by activity, the model's first for walking
+    /// (running); the one called "walk" ("run") in a model that does not
+    /// say. (By name alone, an alien slave -- "walk1", "run1" -- or a grunt
+    /// walking glided with neither, at the 60 or 270 units a second of no
+    /// clip: a slave ran half as fast again as the game's, 172.)
+    inline std::uint32_t actorMoveClip(const ModelView *model, bool run)
+    {
+#ifndef HLDS_CHILD
+        const int c = model != nullptr ? clipOfActivity(*model, run ? kMoveRunActivity : kMoveWalkActivity) : -1;
+        if (c >= 0)
+            return model->clips[c].name;
+#else
+        // (The child, at its size's end, by name alone.)
+        (void)model;
+#endif
+        return nameHash(run ? "run" : "walk");
+    }
 
     /// A plant of Xen as the map starts it: somewhere in its sway, at a
     /// pace of its own (0.7 to 1.4 of its clip's), as the game starts them

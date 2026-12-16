@@ -4771,7 +4771,7 @@ namespace hldata
                 return;
             }
             const ModelView *model = actorModel(*w.actors, actor);
-            const std::uint32_t clip = nameHash(record.extra[3] == kScriptMoveRun ? "run" : "walk");
+            const std::uint32_t clip = actorMoveClip(model, record.extra[3] == kScriptMoveRun);
             if (model != nullptr && model->findClip(clip) != actor.clip)
                 actorPlay(*w.actors, actor, clip, false);
         }
@@ -5000,7 +5000,7 @@ namespace hldata
             case kScriptMoveRun:
             {
                 const bool run = record.extra[3] == kScriptMoveRun;
-                const std::uint32_t clip = nameHash(run ? "run" : "walk");
+                const std::uint32_t clip = actorMoveClip(actorModel(*w.actors, actor), run);
                 actor.speed = actorClipSpeed(*w.actors, actor, clip, fxFromInt(run ? 270 : 60));
                 for (int a = 0; a < 3; ++a)
                     actor.target[a] = record.move[a];

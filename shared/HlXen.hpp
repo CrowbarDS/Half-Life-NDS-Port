@@ -23,6 +23,7 @@
 namespace hldata
 {
     static_assert(kXenIdleActivity == kActIdle, "HlActors.hpp's idle is the AI's");
+    static_assert(kMoveWalkActivity == kActWalk && kMoveRunActivity == kActRun, "HlActors.hpp's walk and run");
 
     inline constexpr int kXenHideMs = 5000; ///< a light stays drawn in this long after the player
     inline constexpr int kXenTreeDamage = 25;
