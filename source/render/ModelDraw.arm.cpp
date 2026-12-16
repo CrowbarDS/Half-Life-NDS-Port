@@ -10,6 +10,7 @@
 
 #include "DebugLog.hpp"
 #include "Global.hpp"
+#include "HlChrome.hpp"
 #include "HlFog.hpp"
 #include "HlLamp.hpp"
 #include "HlPolygonIds.hpp"
@@ -46,6 +47,75 @@ namespace hlrt
         /// away: bits of people went missing. Drawn both ways, the depth
         /// buffer does the hiding.
         constexpr NEA_CullingEnum kCull = NEA_CULL_NONE;
+
+#ifndef HLDS_CHILD
+        /// A chrome batch (kModelBatchChrome), its bones in their slots: its
+        /// texture coordinates made by the hardware from each NORMAL, through
+        /// a texture matrix for each bone, loaded before the bone's run
+        /// (HlChrome.hpp). The bones' matrices as drawActor makes them, from
+        /// the same `turned`, `base` and `shrink`. Out of ITCM: few batches
+        /// are chrome. A model with no skin in video memory sends it as it
+        /// is, bare as the rest of it. (A console sent the game draws the
+        /// batch as any other: the picture's middle colour.)
+        __attribute__((noinline)) void drawChrome(const ModelView &model, const ModelBatch &batch,
+                                                  const BoneMatrix *pose, const int *turned, const int *base,
+                                                  int shrink, unsigned modelIndex)
+        {
+            const std::uint32_t *words = model.gx + batch.gxOfs;
+            const NEA_Material *skin = modelCache.skin(modelIndex);
+            const std::uint32_t param = skin != nullptr ? NEA_MaterialGetTexParam(skin) : 0;
+            if (param == 0 || model.chrome == nullptr)
+            {
+                for (int n = 0; n < batch.gxWords; ++n)
+                    GFX_FIFO = words[n];
+                return;
+            }
+            const ModelChrome &record = model.chromeOf(batch);
+            const ModelChromeRun *runs = ModelView::chromeRuns(record);
+            // (The half of a skin in two sizes, its coordinates through the
+            // texture matrix at a half: the picture's place and size halved.)
+            const int half = (param >> 30) == 1 ? 1 : 0;
+            GFX_TEX_FORMAT = (param & ~(3u << 30)) | (2u << 30);
+            GFX_TEX_COORD = static_cast<std::uint16_t>(record.middleS >> half) |
+                            (static_cast<std::uint32_t>(static_cast<std::uint16_t>(record.middleT >> half)) << 16);
+            MATRIX_CONTROL = GL_TEXTURE;
+            MATRIX_PUSH = 0;
+            for (int r = 0; r < record.runCount; ++r)
+            {
+                const BoneMatrix &bone = pose[batch.bones[runs[r].slot]];
+                // The bone's axes and origin in view space (drawActor's
+                // `direction` and `position`).
+                std::int32_t axes[9], at[3];
+                for (int i = 0; i < 3; ++i)
+                {
+                    for (int j = 0; j < 3; ++j)
+                        axes[i * 3 + j] = (bone.r[i] * turned[j] + bone.r[3 + i] * turned[3 + j] +
+                                           bone.r[6 + i] * turned[6 + j]) >> (kBoneRotShift + 3);
+                }
+                for (int j = 0; j < 3; ++j)
+                {
+                    const std::int64_t sum = static_cast<std::int64_t>(bone.t[0]) * turned[j] +
+                                             static_cast<std::int64_t>(bone.t[1]) * turned[3 + j] +
+                                             static_cast<std::int64_t>(bone.t[2]) * turned[6 + j];
+                    at[j] = base[j] + static_cast<int>(sum >> (22 + shrink));
+                }
+                std::int32_t m[12];
+                chromeMatrix(axes, at, record.halfS >> half, record.halfT >> half,
+                             (record.flags & kChromeOnItsSide) != 0, m);
+                MATRIX_CONTROL = GL_TEXTURE;
+                for (int k = 0; k < 12; ++k)
+                    MATRIX_LOAD4x3 = m[k];
+                MATRIX_CONTROL = GL_MODELVIEW;
+                const int end = r + 1 < record.runCount ? runs[r + 1].word : batch.gxWords;
+                for (int n = runs[r].word; n < end; ++n)
+                    GFX_FIFO = words[n];
+            }
+            GFX_TEX_FORMAT = param;
+            MATRIX_CONTROL = GL_TEXTURE;
+            MATRIX_POP = 1;
+            MATRIX_CONTROL = GL_MODELVIEW;
+        }
+#endif
 
         /// An actor's place in the per-actor caches (ModelDraw::kActorSlots:
         /// one each; a level with more actors is not read).
@@ -485,9 +555,16 @@ namespace hlrt
             MATRIX_CONTROL = GL_MODELVIEW;
             if (batch.flags & kModelBatchFrontOnly)
                 frontOnly(true);
-            const std::uint32_t *word = model.gx + batch.gxOfs;
-            for (int count = batch.gxWords; count > 0; --count)
-                GFX_FIFO = *word++;
+#ifndef HLDS_CHILD
+            if (batch.flags & kModelBatchChrome)
+                drawChrome(model, batch, pose, turned, base, shrink, modelIndex);
+            else
+#endif
+            {
+                const std::uint32_t *word = model.gx + batch.gxOfs;
+                for (int count = batch.gxWords; count > 0; --count)
+                    GFX_FIFO = *word++;
+            }
             if (batch.flags & kModelBatchFrontOnly)
                 frontOnly(false);
         }
