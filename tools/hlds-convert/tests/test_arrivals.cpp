@@ -4,7 +4,8 @@
 // came down into the room that kills it.
 //
 // - Every scripted walk or run (a scripted_sequence's or an
-//   aiscripted_sequence's move to its mark), fired by its name: its actor,
+//   aiscripted_sequence's move to its mark), fired by its name -- or by the
+//   multi_manager that starts it with another, as the story does: its actor,
 //   from where the map starts it, must walk onto the mark -- not be put
 //   there, which this port does to a walker held up out of the player's
 //   sight (the game's never jumps: it stays where it is held). One that does
@@ -17,9 +18,13 @@
 // A report: one line for each that does not get there. Only a case in
 // kChases, or one named in kMustArrive, fails the suite -- the others are to
 // be held up against the game's own (tools/ref/diag), where the game's may
-// not get there either. Held up so, most do not: of those that do, and that
-// the port's does not, there are tools/ref/diag/arr_*.txt -- c1a3a's dead2,
-// c2a5f's barney_door2, of1a5's chase1, t0a0's cjumphole (December 2026).
+// not get there either. Held up so, most do not (December 2026). Those that
+// did only in the game have a scene in tools/ref/diag/arr_*.txt, and those
+// that now do here too are in kMustArrive. c1a3a's dead2 is caught by a
+// barnacle on his way, or not, in both: as the game's, it thinks only every
+// second or so with the player out of its sight, and he runs under it in a
+// fifth of that. Caught, he stays caught (the port's was put on his mark,
+// out of its mouth, until then).
 // (Walkers sent along a path_corner chain are not looked at: the port's do
 // not follow one.)
 //
@@ -69,7 +74,9 @@ namespace
         int mark[3];
     };
     const MustArrive kMustArrive[] = {
-        {"-", "-", {0, 0, 0}}, // (none yet)
+        {"valve", "t0a0", {1904, 700, -8}},       // cjumphole: a hologram, crouched under a pipe
+        {"valve", "c2a5f", {1140, 1397, -1664}},  // barney_door2: to a mark well below his walkway
+        {"gearbox", "of1a5", {-1976, -640, 336}}, // chase1: after the slave ahead of him (runn1)
     };
 
     struct Totals
@@ -181,6 +188,37 @@ namespace
         }
     };
 
+    /// The multi_manager that starts the script named `name` together with
+    /// another (of1a5's startrunning: the slave ahead, then the one that
+    /// chases him) -- fired in its place, as the story does; -1 if none.
+    int storyManager(const Game &g, std::uint16_t name)
+    {
+        if (name == 0)
+            return -1;
+        for (int i = 0; i < g.logic.recordCount; ++i)
+        {
+            const LogicRecord &r = g.view.logic[i];
+            if (r.kind != static_cast<std::uint8_t>(LogicKind::MultiManager))
+                continue;
+            bool ours = false, other = false;
+            for (int k = 0; k < r.auxCount; ++k)
+            {
+                const std::uint16_t target = g.logic.aux[r.firstAux + k].target;
+                if (target == name)
+                {
+                    ours = true;
+                    continue;
+                }
+                for (int j = 0; j < g.logic.recordCount && !other; ++j)
+                    other = g.view.logic[j].name == target &&
+                            g.view.logic[j].kind == static_cast<std::uint8_t>(LogicKind::Script);
+            }
+            if (ours && other)
+                return i;
+        }
+        return -1;
+    }
+
     /// One scripted walk: fired a second in (if it has not taken its actor
     /// by itself by then), and watched until its actor is on its mark, or
     /// held, or out of time. From where the map starts its actor; or, with
@@ -216,7 +254,9 @@ namespace
             // name together, which wait for each other.)
             if (w.ms == 990 && state.phase == hldata::detail::kScriptIdle && !state.running && !state.dead)
             {
-                if (record.name != 0)
+                if (const int manager = storyManager(g, record.name); manager >= 0)
+                    logicUse(g.logic, g.player, manager, -1, kUseToggle);
+                else if (record.name != 0)
                     logicFire(g.logic, g.player, record.name, -1, kUseToggle, 0);
                 else
                     logicUse(g.logic, g.player, index, -1, kUseToggle);

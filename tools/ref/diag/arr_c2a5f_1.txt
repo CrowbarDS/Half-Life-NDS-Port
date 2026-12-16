@@ -1,6 +1,8 @@
 # c2a5f's barney_door2 (test_arrivals): barney1 walks from 744 1109 -1424
-# to his mark at 1140 1397 -1664. In the game he gets there; the port's is
-# held near 1089 1028 and put on it after about 28 seconds.
+# to his mark at 1140 1397 -1664, 240 below the walkway. In the game he
+# walks straight along it to over the mark and is put down onto it; the
+# port's, refused a walk that ends that far below, wandered off by the
+# nodes and was put on it after about 28 seconds (fixed, December 2026).
 # The whole map, the player at its start out of the way (notarget); the
 # script fired a second in, a minute played.
 # map c2a5f

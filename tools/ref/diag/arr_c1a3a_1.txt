@@ -1,7 +1,11 @@
 # c1a3a's scientists' runs (test_arrivals): dead2's (lucky2) from
-# -1240 -3416 -128 to its mark at -568 -3216 0. In the game he runs onto it;
-# the port's runs up to z 176 instead and is put on it. (dead's, lucky, runs
-# to his death in both.)
+# -1240 -3416 -128 to its mark at -568 -3216 0, up the stairs under the
+# barnacle at 40 -3280. In this run of the game he runs past it onto his
+# mark; the port's is caught, pulled up and eaten (until December 2026 it
+# was then put on its mark, out of the barnacle's mouth). Chance in both:
+# with the player out of its sight a barnacle thinks only every second or
+# so, and he is under it a fifth of that. (dead's, lucky, runs to his death
+# in both.)
 # The whole map, the player at its start out of the way (notarget); the
 # script fired a second in, a minute played.
 # map c1a3a

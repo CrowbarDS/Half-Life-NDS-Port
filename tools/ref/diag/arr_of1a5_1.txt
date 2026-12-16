@@ -1,6 +1,8 @@
 # of1a5's chase1 (test_arrivals): the alien slave chaseslave runs from
-# -1544 -600 336 to its mark at -1976 -640 336. In the game it gets there;
-# the port's is held near -1548 -654 and put on it.
+# -1544 -600 336 to its mark at -1976 -640 336, after runningman (runn1),
+# who stands in his way: startrunning sets both off, a tenth of a second
+# apart. Both get there in the game and in the port. (With chase1 alone,
+# the slave waits in both, the game's until runningman runs.)
 # The whole map, the player at its start out of the way (notarget); the
 # script fired a second in, a minute played.
 # map of1a5
@@ -9,5 +11,5 @@
 # keep .*
 cmd notarget
 60 0 0 177 0    # a second
-cmd diag_fire chase1
+cmd diag_fire startrunning
 3600 0 0 177 0    # a minute, standing

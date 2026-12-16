@@ -1,6 +1,7 @@
 # t0a0's cjumphole (test_arrivals): cjumper walks from 2014 628 -8 to his
-# mark at 1904 700 -8. In the game he gets there; the port's never sets off,
-# and is put on it.
+# mark at 1904 700 -8, crouched under a pipe. In the game he gets there; the
+# port's never set off and was put on it, its box lifted to the hologram's
+# middle and into the pipe (fixed, December 2026).
 # The whole map, the player at its start out of the way (notarget); the
 # script fired a second in, a minute played.
 # map t0a0
