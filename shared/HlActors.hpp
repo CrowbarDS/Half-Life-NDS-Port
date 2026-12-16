@@ -1122,8 +1122,37 @@ namespace hldata
     /// prop (its model's box, actorPlaceBox) and for those whose box is
     /// not a box on the floor (a barnacle's hangs, a flier's or a boss's is
     /// its own): they keep the one they have.
+#if HLDS_WITH(OPFOR)
+    /// actorGameSize's Opposing Force kinds, apart: in the hot copy of it
+    /// (actorPlaceBox, in ITCM) their cases would stretch the switch's
+    /// table over every kind after the game's own.
+    [[gnu::noinline]] inline bool actorGameSizeOpFor(std::uint8_t kind, int &half, int &height)
+    {
+        switch (static_cast<ActorKind>(kind))
+        {
+        case ActorKind::Otis:
+        case ActorKind::GruntAlly:
+        case ActorKind::MedicAlly:
+        case ActorKind::TorchAlly:
+        case ActorKind::MaleAssassin:
+        case ActorKind::Gonome:
+        case ActorKind::DrillSergeant:
+        case ActorKind::Recruit:    half = 16; height = 72; return true;
+        case ActorKind::ShockTrooper: half = 24; height = 72; return true;
+        case ActorKind::ShockRoach: half = 12; height = 4; return true;
+        case ActorKind::PitDrone:   half = 16; height = 48; return true;
+        case ActorKind::Voltigore:  half = 80; height = 90; return true;
+        case ActorKind::BabyVoltigore: half = 32; height = 36; return true;
+        default:                    return false;
+        }
+    }
+#endif
     inline bool actorGameSize(std::uint8_t kind, int &half, int &height)
     {
+#if HLDS_WITH(OPFOR)
+        if (kind >= kFirstOpForKind)
+            return actorGameSizeOpFor(kind, half, height);
+#endif
         switch (static_cast<ActorKind>(kind))
         {
         case ActorKind::Headcrab:
@@ -1143,24 +1172,63 @@ namespace hldata
         case ActorKind::Cockroach:
         case ActorKind::Leech:      half = 1; height = 2; return true;
         case ActorKind::Snark:      half = 4; height = 8; return true;
-#if HLDS_WITH(OPFOR)
-        case ActorKind::Otis:
-        case ActorKind::GruntAlly:
-        case ActorKind::MedicAlly:
-        case ActorKind::TorchAlly:
-        case ActorKind::MaleAssassin:
-        case ActorKind::Gonome:
-        case ActorKind::DrillSergeant:
-        case ActorKind::Recruit:    half = 16; height = 72; return true;
-        case ActorKind::ShockTrooper: half = 24; height = 72; return true;
-        case ActorKind::ShockRoach: half = 12; height = 4; return true;
-        case ActorKind::PitDrone:   half = 16; height = 48; return true;
-        case ActorKind::Voltigore:  half = 80; height = 90; return true;
-        case ActorKind::BabyVoltigore: half = 32; height = 36; return true;
-#endif
         default:                    return false;
         }
     }
+
+    /// A prop's box from its model, within reason (a forklift is not a
+    /// pillar 16 units wide, nor a wall).
+    inline void actorModelBox(const ModelView &model, fx &half, fx &height)
+    {
+        int reach = 0;
+        for (int i = 0; i < 2; ++i)
+        {
+            reach = reach > -model.header->mins[i] ? reach : -model.header->mins[i];
+            reach = reach > model.header->maxs[i] ? reach : model.header->maxs[i];
+        }
+        half = fxFromInt(reach < 8 ? 8 : (reach > 48 ? 48 : reach));
+        const int top = model.header->maxs[2];
+        height = fxFromInt(top < 8 ? 8 : (top > 96 ? 96 : top));
+    }
+    /// A box `half` either way about the actor's feet and `height` up.
+    inline void actorStandBox(const ActorState &actor, fx half, fx height, SolidBox &box)
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            box.mins[i] = actor.pos[i] - half;
+            box.maxs[i] = actor.pos[i] + half;
+        }
+        box.mins[2] = actor.pos[2];
+        box.maxs[2] = actor.pos[2] + height;
+    }
+#if HLDS_WITH(OPFOR)
+    /// actorPlaceBox for Opposing Force's kinds, apart and out of the ITCM:
+    /// in it, they made the hot copy a third bigger.
+    [[gnu::noinline]] inline void actorPlaceBoxOpFor(const ActorWorld &a, const ActorState &actor, SolidBox &box)
+    {
+        fx half = fxFromInt(16), height = fxFromInt(72);
+        // (A spore plant's is the game's 32 each way about where it is,
+        // whichever way it grows.)
+        if (isOpForIn(actor.kind, kOpForPlants))
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                box.mins[i] = actor.pos[i] - half;
+                box.maxs[i] = actor.pos[i] + half;
+            }
+            return;
+        }
+        int gameHalf = 0, gameHeight = 0;
+        if (actorGameSizeOpFor(actor.kind, gameHalf, gameHeight))
+        {
+            half = fxFromInt(gameHalf);
+            height = fxFromInt(gameHeight);
+        }
+        else if (const ModelView *model = actorModel(a, actor))
+            actorModelBox(*model, half, height);
+        actorStandBox(actor, half, height, box);
+    }
+#endif
 
     /// The box the player cannot walk into, kept where the actor is.
     HL_HOT void actorPlaceBox(const ActorWorld &a, int index)
@@ -1175,15 +1243,9 @@ namespace hldata
         // forklift is not a pillar 16 units wide, nor a wall).
         fx half = fxFromInt(16), height = fxFromInt(72);
 #if HLDS_WITH(OPFOR)
-        // (A spore plant's is the game's 32 each way about where it is,
-        // whichever way it grows.)
-        if (isOpForIn(actor.kind, kOpForPlants))
+        if (actor.kind >= kFirstOpForKind)
         {
-            for (int i = 0; i < 3; ++i)
-            {
-                box.mins[i] = actor.pos[i] - half;
-                box.maxs[i] = actor.pos[i] + half;
-            }
+            actorPlaceBoxOpFor(a, actor, box);
             return;
         }
 #endif
@@ -1211,24 +1273,8 @@ namespace hldata
             height = fxFromInt(gameHeight);
         }
         else if (model != nullptr && actor.kind >= static_cast<std::uint8_t>(ActorKind::Generic))
-        {
-            int reach = 0;
-            for (int i = 0; i < 2; ++i)
-            {
-                reach = reach > -model->header->mins[i] ? reach : -model->header->mins[i];
-                reach = reach > model->header->maxs[i] ? reach : model->header->maxs[i];
-            }
-            half = fxFromInt(reach < 8 ? 8 : (reach > 48 ? 48 : reach));
-            const int top = model->header->maxs[2];
-            height = fxFromInt(top < 8 ? 8 : (top > 96 ? 96 : top));
-        }
-        for (int i = 0; i < 2; ++i)
-        {
-            box.mins[i] = actor.pos[i] - half;
-            box.maxs[i] = actor.pos[i] + half;
-        }
-        box.mins[2] = actor.pos[2];
-        box.maxs[2] = actor.pos[2] + height;
+            actorModelBox(*model, half, height);
+        actorStandBox(actor, half, height, box);
         // (Another player in a match: their origin is their middle, as the
         // game's player's is, and theirs is its box -- crouched, half.)
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Player))
