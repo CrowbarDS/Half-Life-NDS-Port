@@ -4507,6 +4507,14 @@ namespace hldata
             ActorState &actor = w.actors->states[index];
             if (!actor.active || actor.ai >= kAiDying)
                 return;
+            // (Only one that moved: the game's monster touches what it
+            // moves into, and one that stands in a trigger, or against
+            // it, never sets it off -- ba_power1's guard, by the one the
+            // slave runs into to start his death. One a script walks has
+            // moved already, in the logic's tick: where it is, it went.)
+            if (from[0] == actor.pos[0] && from[1] == actor.pos[1] && from[2] == actor.pos[2] &&
+                (actor.script < 0 || actor.scriptPhase != kActorMoving))
+                return;
             int lo[3], hi[3];
             for (int k = 0; k < 3; ++k)
             {
@@ -5206,12 +5214,16 @@ namespace hldata
                 }
                 if (!actorThinks(actor.kind))
                     continue;
+    #ifndef HLDS_CHILD
+                // (Where it was before what carries it and its own legs moved
+                // it: what it moved into, it touches.)
+                const fx was[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
+    #endif
                 // (Only one on a brush, or yet to look: one on the world has
                 // nothing to ride.)
                 if (actor.groundMover != -1)
                     aiRide(w, player, i);
     #ifndef HLDS_CHILD
-                const fx was[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
                 aiTick(w, player, i, ms);
                 if (volumeCount > 0)
                     detail::monsterVolumes(w, player, volumes, volumeCount, i, was);

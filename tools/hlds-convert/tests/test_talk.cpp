@@ -203,6 +203,61 @@ namespace
         return game->ok ? std::move(game) : nullptr;
     }
 
+    /// A trigger only monsters set off (flags 1 and 2) is set off by one
+    /// that moves into it, never by one that stands in it, or against it,
+    /// from the start: ba_power1's guard stands against the one the slave
+    /// runs into, which starts the guard's death and the slave's flight.
+    void testStandingInTrigger()
+    {
+        FakeGame fake("trigger", "", "");
+        auto game = std::make_unique<Game>();
+        std::string error;
+        game->pretendModels = {"barney"};
+        BoxRoom room;
+        room.brushes = {BrushBox(), BrushBox()};
+        const float boxes[2][6] = {{-100, -100, 0, -40, -40, 64}, {76, 40, 0, 120, 80, 64}};
+        for (int n = 0; n < 2; ++n)
+        {
+            BrushBox &b = room.brushes[n];
+            b.className = "trigger_once";
+            b.keys = "\"target\" \"nothing\"\n\"spawnflags\" \"3\"\n";
+            std::copy(boxes[n], boxes[n] + 3, b.mins);
+            std::copy(boxes[n] + 3, boxes[n] + 6, b.maxs);
+        }
+        // (In the first; against the second's side, his box's edge on its.)
+        room.extraEntities = "{\n\"classname\" \"monster_barney\"\n\"origin\" \"-70 -70 36\"\n}\n"
+                             "{\n\"classname\" \"monster_barney\"\n\"origin\" \"60 60 36\"\n}\n";
+        check(game->bsp.parse(buildBoxRoom(room), error), "the room of two triggers parses");
+        finish(*game, nullptr, fake.dir.c_str());
+        check(game->ok, "... and cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int guards[2] = {-1, -1}, found = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            if (g.actors.states[i].active && g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Guard) &&
+                found < 2)
+                guards[found++] = i;
+        }
+        check(found == 2, "(its two guards)");
+        if (found < 2)
+            return;
+        g.player.origin[0] = 0, g.player.origin[1] = 0, g.player.origin[2] = kStandingFeet + fxFromInt(1);
+        const int first = g.recordOfKind(LogicKind::TriggerOnce), second = g.recordOfKind(LogicKind::TriggerOnce, 1);
+        check(first >= 0 && second >= 0 && (g.view.logic[first].flags & kLogicMonsters),
+              "(two triggers the monsters set off)");
+        if (first < 0 || second < 0)
+            return;
+        const fx at[2] = {g.actors.states[guards[0]].pos[0], g.actors.states[guards[1]].pos[0]};
+        for (int i = 0; i < 150; ++i)
+            g.frame();
+        check(g.actors.states[guards[0]].pos[0] == at[0] && g.actors.states[guards[1]].pos[0] == at[1],
+              "(the guards stood still)");
+        check(!g.logic.states[first].dead && !g.logic.states[second].dead,
+              "a monster that stands in a trigger, or against it, does not set it off");
+    }
+
     /// What is cooked for people to say, from lists made up here. (Models
     /// are wanted for anyone to be in a room, so nobody speaks here: what
     /// they do with it needs the game.)
@@ -1943,6 +1998,7 @@ int main()
         return g_failures == 0 ? 0 : 1;
     }
     testLists();
+    testStandingInTrigger();
     if (valve == nullptr)
     {
         std::printf("test_talk: HLDS_VALVE_DIR not set, the game's maps were not read\n");
