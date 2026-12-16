@@ -1229,6 +1229,7 @@ namespace hldata
     }
 
     inline void aiSquadLeave(ActorWorld &a, int index); // (HlAi.hpp)
+    inline bool aiHeld(const ActorWorld &a, int index);  // (HlAi.hpp)
 
     /// Remove every entity called `name`: it stops working, and if it is a
     /// brush it is gone from the map.
@@ -5363,6 +5364,18 @@ namespace hldata
 #endif
                 return;
             }
+#ifndef HLDS_CHILD
+            // Caught on its way by a barnacle (or on a rope): what holds it
+            // moves it, and it does not walk on, nor is it put on its mark
+            // out of the barnacle's mouth -- the game's victim leaves its
+            // walk for the barnacle's (c1a3a's lucky2, under the one on the
+            // stairs). Let go, it walks on from where it lands.
+            if (state.phase == kScriptMoving && aiHeld(*w.actors, static_cast<int>(state.bits)))
+            {
+                state.travel[1] = 0;
+                return;
+            }
+#endif
             if (state.phase == kScriptMoving)
             {
                 // The mark is the record's; `target` is the mark too, or, on
