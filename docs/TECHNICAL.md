@@ -73,6 +73,32 @@ Milestone 11, "levels of detail".
   put most light right for each polygon first (hldemo2: 34 surfaces,
   +1,215 polygons, their light off by 30.1 of 255 before and 10.8 after;
   its worst view 877 to 993).
+  Liquids ripple as the game's do (the Water setting). Watched in the
+  game, a liquid is cut on a grid of 64 units, and at each corner its
+  texture moves by s += 8 sin(t/8 + time), t += 8 sin(s/8 + time), in the
+  face's texture coordinates, the time in seconds (a turn in 2 pi of
+  them), straight between corners; those coordinates are 64 to the
+  texture whatever its size, so a 128-wide liquid shows twice as dense as
+  its scale says. The converter cooks every liquid so (still too), and
+  cuts each liquid surface again on that grid, in the model's own space,
+  each point of a cut worked out from its edge's ends taken in one order
+  so that neighbours meet. Each corner's two angles come from its
+  coordinate as it is drawn (to the sixteenth of a texel), not as the
+  face has it: two faces' points a hundredth of a texel apart are drawn
+  at one place, and must move alike. The runs are a member of their own
+  (`water.gx`, HlWaterGx.hpp), read only while Water is Ripple, the
+  surfaces' counts made theirs (`Level::setWater`); a DS reads them only
+  with 96 KB of its heap left after. Drawing, each corner's TEXCOORD word
+  is moved by a 256-step sine of its angle plus the draw clock (174 turns
+  of 65536 a blank), a corner on the same row as the one before using its
+  sine again (`HlRipple.hpp`: `rippleCopy` into the DSi's list,
+  `rippleSend` to the FIFO); the texture matrix stays still meanwhile.
+  What it costs (worst view, polygons/vertices, still to rippling): t0a0b
+  997/3306 to 1212/3853, c4a1 988/3276 to 1019/3374, c3a1a 790/2640 to
+  1180/3644; on c2a5's dam 1094/3692 to 2651/7630 and Nihilanth's
+  c4a3 628/2122 to 3718/8488, more than a pass holds, so the ripples are
+  a step of the ladder of what gives way (see "What gives way first").
+  `test_cook` checks that where two corners meet they move as one.
   Neighbouring faces share vertices in
   quad strips, and faces are merged only where that provably changes nothing
   on screen (about 12% fewer vertices over the campaign).
@@ -367,7 +393,8 @@ Milestone 11, "levels of detail".
   with the crouch pressed under a second ago, a jump goes 560 units a second
   along the view, about 450 on the flat with the legs tucked.
 - Water: swimming, sinking, jumping out onto a ledge, drowning, slime and
-  lava; liquid surfaces sway. The sky, as a box of six pictures behind the
+  lava; liquid surfaces sway, or ripple as the game's (the Water setting).
+  The sky, as a box of six pictures behind the
   world: the game's `desert` for a map with open sky that names none
   (crossfire), as the game gives it.
   Water need not stand still, nor be a `func_water`: anything made of
@@ -1340,6 +1367,10 @@ Milestone 11, "levels of detail".
     edge stays put: under fog when there is fog, shown when it is off. The
     debug overlay's `d` is where it is now (0: not auto).
   - **DSi light** (a DSi's alone): the light on the walls drawn finer.
+  - **Water** (still / ripple): the liquids still, swaying as they always
+    did, or rippling as the game's. Until chosen, as the console is good
+    for: a DSi's ripples, a DS's is still (its heap). Each console has its
+    own in a match.
   The hardware's fog is 32 steps of density over a band of fixed widths:
   a light or near fog shows its steps.
 - Textures that change, the game's four kinds:
@@ -3172,14 +3203,16 @@ a time (`shared/HlYield.hpp`, stepped in `govern` by `WorldYield.cpp`):
 1. a DSi's finer light over the walls, when the player turned it on (its
    cost is held apart from the surfaces' while it is off: `Level::
    holdDsiLight`);
-2. the lamp's light on a grid a step coarser (16 to 32 units on a DSi,
+2. the water's ripples, when it ripples: still and swaying instead
+   (`Level::holdWater`);
+3. the lamp's light on a grid a step coarser (16 to 32 units on a DSi,
    32 to 64 on a DS), with three quarters of its room;
-3. ... on its coarsest (64), with half;
-4. the far marks on the walls and the far pieces: half the marks' share
+4. ... on its coarsest (64), with half;
+5. the far marks on the walls and the far pieces: half the marks' share
    (`markChoose` keeps the nearest), half the gibs' and casings' allowances
    (now filled nearest first: `fitNearest`), no specks, pieces within 150
    units;
-5. ... a quarter, pieces within 75 (neither 4 nor 5 with Decals/debris
+6. ... a quarter, pieces within 75 (neither 5 nor 6 with Decals/debris
    full);
 
 and only then the world: World detail's pressure (small, far surfaces),
@@ -3189,8 +3222,8 @@ after passes on end that would have had room for what that step gave back
 (each reader counts it: `WorldDraw::yieldGave`) -- let down less readily
 each time it has to go straight back up, as the pressure is. (It does not
 wait for the pressure to go first: on c1a2 the pressure never relaxes,
-and the ladder sat at its top with nothing cut.) Steps that change nothing (no DSi light, no lamp lit)
-are passed over.
+and the ladder sat at its top with nothing cut.) Steps that change nothing (no DSi light, still
+water, no lamp lit) are passed over.
 
 **A cut is fogged while there is fog.** With the fog off (the default) or
 at nothing there is no fog at all, cut or not: the player said so, and the
@@ -3206,7 +3239,7 @@ second after, so that a view on the edge does not make it flicker). What
 the hardware itself drops on an overflow is the one thing no fog can hide.
 `test_ui` checks every mode, strength, distance and cut.
 
-`perf.txt` says what gave way: `yield-1` to `yield-5` (passes at each
+`perf.txt` says what gave way: `yield-1` to `yield-6` (passes at each
 step), `cut-while-optional` (passes cut while something was still left to
 give way: the pass before the ladder climbs), `cut-at-yield-top` (cut with
 nothing left to give), `yield-rise-cut`/`yield-rise-overflow` (why the
