@@ -177,11 +177,13 @@ namespace hlrt
         // (What gave way before the world's far end: HlYield.hpp. A child has
         // no card to write this to.)
         std::fprintf(file,
-                     " yield-1 %lu yield-2 %lu yield-3 %lu yield-4 %lu yield-5 %lu cut-while-optional %lu cut-at-yield-top %lu "
+                     " yield-1 %lu yield-2 %lu yield-3 %lu yield-4 %lu yield-5 %lu yield-6 %lu cut-while-optional %lu "
+                     "cut-at-yield-top %lu "
                      "yield-rise-cut %lu yield-rise-overflow %lu overlay-held-poly-mean %lu yield-freed-mean %lu marks-cut-mean %lu.%02lu",
                      static_cast<unsigned long>(map_.yieldPasses[1]), static_cast<unsigned long>(map_.yieldPasses[2]),
                      static_cast<unsigned long>(map_.yieldPasses[3]), static_cast<unsigned long>(map_.yieldPasses[4]),
-                     static_cast<unsigned long>(map_.yieldPasses[5]), static_cast<unsigned long>(map_.cutWhileOptional),
+                     static_cast<unsigned long>(map_.yieldPasses[5]), static_cast<unsigned long>(map_.yieldPasses[6]),
+                     static_cast<unsigned long>(map_.cutWhileOptional),
                      static_cast<unsigned long>(map_.cutAtYieldTop), static_cast<unsigned long>(map_.yieldRiseCut),
                      static_cast<unsigned long>(map_.yieldRiseOverflow),
                      static_cast<unsigned long>(map_.overlayHeldSum / map_.frames),

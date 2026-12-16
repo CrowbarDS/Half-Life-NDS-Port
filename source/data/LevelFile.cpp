@@ -3,6 +3,7 @@
 #include "HlDsiGx.hpp"
 
 #include "DebugLog.hpp"
+#include "Guard.hpp"
 #include "Global.hpp"
 #include "Settings.hpp"
 #include "global_header.hpp"
@@ -36,6 +37,7 @@ namespace hlrt
         pakBytes_ = 0;
         freeDsCut();
         freeDsiFine();
+        freeWaterGx();
 #endif
     }
 
@@ -255,6 +257,97 @@ namespace hlrt
         if (!fineHeld_)
             countDsiFine(false);
         freeDsiFine();
+    }
+
+    void Level::readWaterGx()
+    {
+        // (Of a level as it was packed with it, whole: else its water is
+        // drawn still.)
+        constexpr std::uint32_t kMostWater = 512 * 1024;
+        NEA_NpacMember member;
+        if (view.header == nullptr ||
+            NEA_NpacMemberFind(global.mapPath(hldata::kWaterGxMember).c_str(), &member) != 0 ||
+            !cardMemberReadable(member) || member.size < sizeof(hldata::WaterGxHeader) || member.size > kMostWater)
+            return;
+        // (A DS's heap is the map's: the runs only if what the game will
+        // still ask of it stays free after them.)
+        constexpr std::uint32_t kDsKeepFree = 96 * 1024;
+        const std::uint32_t needs = member.size + view.surfaceCount * sizeof(std::uint16_t);
+        if (!global.isDSi)
+        {
+            const guard::HeapRoom room = guard::heapRoom();
+            const std::uint32_t largest = room.top > room.largestHole ? room.top : room.largestHole;
+            if (largest < needs + 4096 || room.top + room.inHoles < needs + kDsKeepFree)
+                return;
+        }
+        auto *bytes = static_cast<std::uint8_t *>(std::malloc(member.size));
+        auto *of = static_cast<std::uint16_t *>(std::malloc(view.surfaceCount * sizeof(std::uint16_t)));
+        if (bytes == nullptr || of == nullptr || !cardReadMember(member, 0, bytes, member.size) ||
+            !hldata::waterGxValid(bytes, member.size, view.surfaceCount, view.header->crc32))
+        {
+            std::free(bytes);
+            std::free(of);
+            return;
+        }
+        hldata::WaterGxHeader header;
+        std::memcpy(&header, bytes, sizeof(header));
+        std::uint8_t *at = bytes + sizeof(header);
+        waterTable_ = reinterpret_cast<hldata::WaterGxSurface *>(at);
+        at += header.count * sizeof(hldata::WaterGxSurface);
+        waterWords_ = reinterpret_cast<const std::uint32_t *>(at);
+        at += header.words * 4u;
+        waterPoints_ = reinterpret_cast<const hldata::WaterGxPoint *>(at);
+        waterBlock_ = bytes;
+        waterCount_ = header.count;
+        waterOf_ = of;
+        std::memset(of, 0xFF, view.surfaceCount * sizeof(std::uint16_t));
+        for (std::uint32_t i = 0; i < header.count; ++i)
+            of[waterTable_[i].surface] = static_cast<std::uint16_t>(i);
+        waterHeld_ = false;
+        swapWaterCounts();
+    }
+
+    void Level::swapWaterCounts()
+    {
+        // (The level's block is the console's own: the counts are written in
+        // place, as countDsiFine's.)
+        auto *surfaces = const_cast<hldata::Surface *>(view.surfaces);
+        for (std::uint32_t i = 0; i < waterCount_; ++i)
+        {
+            hldata::Surface &s = surfaces[waterTable_[i].surface];
+            std::swap(s.polygons, waterTable_[i].polygons);
+            std::swap(s.vertices, waterTable_[i].vertices);
+        }
+    }
+
+    void Level::freeWaterGx()
+    {
+        std::free(waterBlock_);
+        waterBlock_ = nullptr;
+        std::free(waterOf_);
+        waterOf_ = nullptr;
+        waterTable_ = nullptr;
+        waterWords_ = nullptr;
+        waterPoints_ = nullptr;
+        waterCount_ = 0;
+        waterHeld_ = false;
+    }
+
+    void Level::setWater(bool ripple)
+    {
+        waterWanted_ = ripple;
+        // (Without a map, it is read with the next.)
+        if (!loaded() || ripple == (waterBlock_ != nullptr))
+            return;
+        if (ripple)
+        {
+            readWaterGx();
+            return;
+        }
+        // (Held, the counts are the level's again already.)
+        if (!waterHeld_)
+            swapWaterCounts();
+        freeWaterGx();
     }
 
     bool Level::dsCutHeader(NEA_NpacMember &member, hldata::DsCutHeader &cut) const
@@ -648,6 +741,9 @@ namespace hlrt
         // (A DSi's finer light on the walls, if the player has it on.)
         if (settings.graphics.dsiLight != 0)
             readDsiFine();
+        // (Its water's ripples, if the player has them.)
+        if (waterWanted_)
+            readWaterGx();
 #endif
         return true;
     }

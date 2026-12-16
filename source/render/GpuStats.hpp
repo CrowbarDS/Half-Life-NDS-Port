@@ -21,6 +21,8 @@
 
 #include <cstdint>
 
+#include "HlYield.hpp"
+
 namespace hlrt
 {
     class GpuStats
@@ -212,7 +214,7 @@ namespace hlrt
         /// what the step gave back, and the marks in view not drawn.
         void yield(int level, bool cut, bool optionalLeft, int rose, int overlayHeld, int freed, int marksCut)
         {
-            ++map_.yieldPasses[level < 0 ? 0 : (level > 5 ? 5 : level)];
+            ++map_.yieldPasses[level < 0 ? 0 : (level > hldata::kYieldMost ? hldata::kYieldMost : level)];
             if (cut && optionalLeft)
                 ++map_.cutWhileOptional;
             if (cut && !optionalLeft)
@@ -302,7 +304,7 @@ namespace hlrt
             std::uint32_t farPolygonsSum = 0;
             std::uint32_t sphereOutSum = 0, boxOutSum = 0, boxOutPolygonsSum = 0, boxSkipped = 0;
             // (yield(): passes at each step, and why.)
-            std::uint32_t yieldPasses[6] = {};
+            std::uint32_t yieldPasses[hldata::kYieldMost + 1] = {};
             std::uint32_t cutWhileOptional = 0, cutAtYieldTop = 0, yieldRiseCut = 0, yieldRiseOverflow = 0;
             std::uint32_t overlayHeldSum = 0, yieldFreedSum = 0, marksCutSum = 0;
             // (clipping(): the walk's count less the hardware's.)

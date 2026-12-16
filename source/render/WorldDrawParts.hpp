@@ -7,7 +7,9 @@
 
 #include <cstdint>
 
+#include "Global.hpp"
 #include "HlPlaneMath.hpp"
+#include "HlRipple.hpp"
 #include "data/LevelFile.hpp"
 #include "render/Camera.hpp"
 
@@ -34,6 +36,14 @@ namespace hlrt::worldparts
         {
             return cullSphereOutside(planes, planeCount, center, radius);
         }
+
+        /// Where rippling water is in its swell (HlRipple.hpp), by the draw
+        /// clock: one moment for the whole picture.
+        inline std::uint32_t rippleClock() { return Global::drawClock() * kRipplePerBlank; }
+        /// A surface's run of rippling water to the FIFO (rippleSend, at
+        /// rippleClock): one copy for the world's and the brushes' senders
+        /// (WorldDrawRest.arm.cpp).
+        void sendWater(const std::uint32_t *words, const WaterGxSurface &entry, const WaterGxPoint *points);
 
         /// Descend the render tree to the leaf holding `pos`.
         inline int findLeaf(const LevelView &view, const fx *pos)

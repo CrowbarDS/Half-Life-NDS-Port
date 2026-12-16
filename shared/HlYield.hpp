@@ -6,21 +6,23 @@
 // look better gives way, a step at a time --
 //
 //   1. a DSi's finer light on the walls (when the player turned it on),
-//   2. the lamp's light on a coarser grid, and less of it,
-//   3. ... on its coarsest,
-//   4. the far marks on the walls and the far pieces (half the marks' share
+//   2. the water's ripples (when it ripples: it is still instead),
+//   3. the lamp's light on a coarser grid, and less of it,
+//   4. ... on its coarsest,
+//   5. the far marks on the walls and the far pieces (half the marks' share
 //      and the pieces' allowances: the nearest are kept),
-//   5. ... down to a quarter,
+//   6. ... down to a quarter,
 //
 // and only then the world: World detail's pressure (small, far surfaces
 // left out), and last the cut at a distance, under fog. (With Decals/debris
-// full, steps 4 and 5 are not there: the world goes first.)
+// full, steps 5 and 6 are not there: the world goes first.)
 //
 // The ladder goes up a step for each pass that was cut, at once (a cut is
 // seen); and down a step only after passes on end that would have had room
 // for what that step gives back -- let down less readily each time it has to
 // go straight back up, as the pressure is (WorldDraw::govern). Steps that
-// change nothing (no DSi light, no lamp lit) are passed over both ways.
+// change nothing (no DSi light, still water, no lamp lit) are passed over
+// both ways.
 //
 // std-only and inline: the host tests drive it (test_ui).
 
@@ -31,11 +33,12 @@
 namespace hldata
 {
     inline constexpr int kYieldOverlay = 1;      ///< the DSi's light over the walls left off
-    inline constexpr int kYieldLampCoarse = 2;   ///< the lamp's grid a step coarser, 3/4 of its room
-    inline constexpr int kYieldLampCoarsest = 3; ///< ... at its coarsest, half its room
-    inline constexpr int kYieldMarksHalf = 4;    ///< the far marks and pieces: half their share
-    inline constexpr int kYieldMarksLeast = 5;   ///< ... a quarter
-    inline constexpr int kYieldMost = 5;
+    inline constexpr int kYieldWater = 2;        ///< the water still, not rippling
+    inline constexpr int kYieldLampCoarse = 3;   ///< the lamp's grid a step coarser, 3/4 of its room
+    inline constexpr int kYieldLampCoarsest = 4; ///< ... at its coarsest, half its room
+    inline constexpr int kYieldMarksHalf = 5;    ///< the far marks and pieces: half their share
+    inline constexpr int kYieldMarksLeast = 6;   ///< ... a quarter
+    inline constexpr int kYieldMost = 6;
 
     /// Passes the ladder waits, at the least and at the most, with room for a
     /// step before it comes down that step.
@@ -43,10 +46,10 @@ namespace hldata
 
     /// Which steps change anything on this map, now (bit n: step n).
     /// `marks`: whether the marks and pieces may give way (not with
-    /// Decals/debris full).
-    inline constexpr std::uint8_t yieldSteps(bool overlay, bool lamp, bool marks = true)
+    /// Decals/debris full); `water`: whether its water ripples.
+    inline constexpr std::uint8_t yieldSteps(bool overlay, bool lamp, bool marks = true, bool water = false)
     {
-        return static_cast<std::uint8_t>((overlay ? 1u << kYieldOverlay : 0u) |
+        return static_cast<std::uint8_t>((overlay ? 1u << kYieldOverlay : 0u) | (water ? 1u << kYieldWater : 0u) |
                                          (lamp ? (1u << kYieldLampCoarse) | (1u << kYieldLampCoarsest) : 0u) |
                                          (marks ? (1u << kYieldMarksHalf) | (1u << kYieldMarksLeast) : 0u));
     }

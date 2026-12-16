@@ -26,12 +26,13 @@ namespace hlrt
         yieldSpare_ = report.spare;
         report.freed = stats_.yieldFreed;
         report.steps = yieldSteps(level.loaded() && level.fineSurfaces() > 0, hudDraw.lampAlight(),
-                                  settings.graphics.debris != kDebrisFull);
+                                  settings.graphics.debris != kDebrisFull, level.waterRead());
         // (Down on its own word: room for what its step gave back. Waiting
         // for World detail's pressure to go first held it at its top on
         // c1a2, whose pressure never relaxes -- docs/TECHNICAL.md.)
         const bool took = yieldStep(yield_, report);
         level.holdDsiLight(yield_.level >= kYieldOverlay);
+        level.holdWater(yield_.level >= kYieldWater);
         yieldSteps_ = report.steps;
         if (took)
             yieldRose_ = yield_.why;

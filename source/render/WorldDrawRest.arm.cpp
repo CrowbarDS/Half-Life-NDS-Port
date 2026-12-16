@@ -168,8 +168,22 @@ namespace hlrt
     // matrix a texel is 16: the hardware feeds it a sixteenth where a vertex
     // has a one. (Once a frame: not in ITCM with the rest of the drawing,
     // which runs for every node and surface.)
+    void worldparts::sendWater(const std::uint32_t *words, const WaterGxSurface &entry, const WaterGxPoint *points)
+    {
+        rippleSend(words, entry, points, rippleClock(), [](std::uint32_t word) { GFX_FIFO = word; });
+    }
+
     void WorldDraw::sway()
     {
+        // (Water that ripples moves its corners itself, as the game's: no
+        // sway over it.)
+        if (level.waterRipples())
+        {
+            glMatrixMode(GL_TEXTURE);
+            glLoadIdentity();
+            glMatrixMode(GL_MODELVIEW);
+            return;
+        }
         const auto phase = static_cast<std::uint16_t>(Global::drawClock() * 273u);
         fx sine, cosine;
         fxSinCos(phase, sine, cosine);
@@ -577,9 +591,18 @@ namespace hlrt
                 solid ? level.overlayOf(static_cast<std::uint32_t>(surface - view.surfaces), overWords) : nullptr;
             if (over != nullptr)
                 projectionPull(-kUnderPush);
-            const std::uint32_t *word = level.gxAt(*surface);
-            for (int k = surface->gxWords; k > 0; --k)
-                GFX_FIFO = *word++;
+            // (Its water's run, rippling, instead of its own: HlRipple.hpp.)
+            const WaterGxSurface *wave = nullptr;
+            const WaterGxPoint *wavePoints = nullptr;
+            if (const std::uint32_t *waveWords =
+                    level.waterOf(static_cast<std::uint32_t>(surface - view.surfaces), wave, wavePoints))
+                sendWater(waveWords, *wave, wavePoints);
+            else
+            {
+                const std::uint32_t *word = level.gxAt(*surface);
+                for (int k = surface->gxWords; k > 0; --k)
+                    GFX_FIFO = *word++;
+            }
             if (over != nullptr)
             {
                 projectionBack();

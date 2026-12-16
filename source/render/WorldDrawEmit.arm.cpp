@@ -111,7 +111,13 @@ namespace hlrt
                 // surface pushed away under it -- kUnderPush.)
                 std::uint16_t overWords = 0;
                 const std::uint32_t *over = level.overlayOf(static_cast<std::uint32_t>((w << 5) + b), overWords);
-                const std::uint32_t need = surface.gxWords + 4u + (over != nullptr ? overWords + 10u : 0u);
+                // (Its water's run, rippling, instead of its own: HlRipple.hpp.)
+                const WaterGxSurface *wave = nullptr;
+                const WaterGxPoint *wavePoints = nullptr;
+                const std::uint32_t *waveWords =
+                    level.waterOf(static_cast<std::uint32_t>((w << 5) + b), wave, wavePoints);
+                const std::uint32_t own = waveWords != nullptr ? wave->words : surface.gxWords;
+                const std::uint32_t need = own + 4u + (over != nullptr ? overWords + 10u : 0u);
                 if (at + need > end)
                 {
                     // No room left (it does not happen: see kListWords): all
@@ -151,8 +157,13 @@ namespace hlrt
                 }
                 if (over != nullptr)
                     at = projectionPullWords(at, -kUnderPush);
-                std::memcpy(at, level.gxAt(surface), surface.gxWords * 4u);
-                at += surface.gxWords;
+                if (waveWords != nullptr)
+                    at = rippleCopy(at, waveWords, *wave, wavePoints, rippleClock());
+                else
+                {
+                    std::memcpy(at, level.gxAt(surface), surface.gxWords * 4u);
+                    at += surface.gxWords;
+                }
                 if (over != nullptr)
                 {
                     at = projectionBackWords(at);
@@ -239,11 +250,19 @@ namespace hlrt
                 const std::uint32_t *over = level.overlayOf(static_cast<std::uint32_t>((w << 5) + b), overWords);
                 if (over != nullptr)
                     projectionPull(-kUnderPush);
-                const std::uint32_t *word = level.gxAt(surface);
-                // The FIFO takes packed command words as they are; a write
-                // simply waits while it is full.
-                for (int n = surface.gxWords; n > 0; --n)
-                    GFX_FIFO = *word++;
+                const WaterGxSurface *wave = nullptr;
+                const WaterGxPoint *wavePoints = nullptr;
+                if (const std::uint32_t *waveWords =
+                        level.waterOf(static_cast<std::uint32_t>((w << 5) + b), wave, wavePoints))
+                    sendWater(waveWords, *wave, wavePoints);
+                else
+                {
+                    const std::uint32_t *word = level.gxAt(surface);
+                    // The FIFO takes packed command words as they are; a
+                    // write simply waits while it is full.
+                    for (int n = surface.gxWords; n > 0; --n)
+                        GFX_FIFO = *word++;
+                }
                 if (over != nullptr)
                 {
                     projectionBack();
@@ -343,6 +362,17 @@ namespace hlrt
                 stats_.overlaySkipped = skipped;
                 if (yield_.level == hldata::kYieldOverlay)
                     yieldGave(skipped);
+            }
+            // (... and the water's ripples held back.)
+            if (level.waterHeld() && yield_.level == hldata::kYieldWater)
+            {
+                int skipped = 0;
+                for (std::uint32_t w = 0; w < chosenWords_; ++w)
+                {
+                    for (std::uint32_t bits = chosen_[w]; bits != 0; bits &= bits - 1)
+                        skipped += level.waterExtra((w << 5) + static_cast<std::uint32_t>(__builtin_ctz(bits)));
+                }
+                yieldGave(skipped);
             }
             // ... and the models' share is counted with the world's from here
             // on, so that the brushes are held to what is really left.

@@ -1599,7 +1599,7 @@ namespace
     /// it, and less readily after going straight back up.
     void testYield()
     {
-        const std::uint8_t all = yieldSteps(true, true);
+        const std::uint8_t all = yieldSteps(true, true, true, true);
         const std::uint8_t ds = yieldSteps(false, true);
         const std::uint8_t dark = yieldSteps(false, false);
         YieldReport cut;
@@ -1614,9 +1614,10 @@ namespace
                 took = took && yieldStep(s, cut);
                 order[n] = s.level;
             }
-            check(took && order[1] == kYieldOverlay && order[2] == kYieldLampCoarse && order[3] == kYieldLampCoarsest &&
-                      order[4] == kYieldMarksHalf && order[5] == kYieldMarksLeast,
-                  "cut pass after cut pass: the DSi's light, the lamp's grid, its coarsest, the far marks, fewer");
+            check(took && order[1] == kYieldOverlay && order[2] == kYieldWater && order[3] == kYieldLampCoarse &&
+                      order[4] == kYieldLampCoarsest && order[5] == kYieldMarksHalf && order[6] == kYieldMarksLeast,
+                  "cut pass after cut pass: the DSi's light, the water's ripples, the lamp's grid, its coarsest, the "
+                  "far marks, fewer");
             check(!yieldStep(s, cut) && s.level == kYieldMost, "... and then the world gives way (nothing left above)");
             check(s.why == kYieldWhyCut, "why it went up is kept");
         }
@@ -1658,12 +1659,14 @@ namespace
         }
         {
             // Down: only with room for what the step gave back, and after a
-            // wait.
+            // wait. (No water: the lamp's step two above none.)
+            YieldReport dry = cut;
+            dry.steps = yieldSteps(true, true);
             YieldState s;
-            yieldStep(s, cut);
-            yieldStep(s, cut); // lamp coarse
+            yieldStep(s, dry);
+            yieldStep(s, dry); // lamp coarse
             YieldReport easy;
-            easy.steps = all;
+            easy.steps = dry.steps;
             easy.spare = 50;
             easy.freed = 80;
             for (int n = 0; n < 4 * kYieldWait; ++n)
@@ -1683,7 +1686,7 @@ namespace
                   "room for it, a while on end: down one step, the one below");
             // Straight back up: the next wait is longer.
             const int wait = s.wait;
-            yieldStep(s, cut);
+            yieldStep(s, dry);
             check(s.level == kYieldLampCoarse && s.wait > wait, "back up straight away: let down less readily");
             int guard = 0;
             for (; s.level != 0 && guard < 1000000; ++guard)
