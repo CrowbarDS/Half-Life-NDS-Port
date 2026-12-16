@@ -26,6 +26,7 @@
 
 #include "HlDsCut.hpp"
 #include "HlDsiGx.hpp"
+#include "HlWaterGx.hpp"
 #include "HlLz77Stream.hpp"
 
 namespace hldata
@@ -426,8 +427,9 @@ namespace hldata
 
     /// What a map's archive holds for a console with the card that a console
     /// sent the game never reads: a DS's cut of a level too big for it and
-    /// its sections (HlDsCut.hpp), a DSi's finer runs (HlDsiGx.hpp), a
-    /// model's keys kept apart (HlModel.hpp's .hmk). Never sent to one: in
+    /// its sections (HlDsCut.hpp), a DSi's finer runs (HlDsiGx.hpp), the
+    /// rippling water's (HlWaterGx.hpp), a model's keys kept apart
+    /// (HlModel.hpp's .hmk). Never sent to one: in
     /// its stream, read in the loaders' order, one would stand in the way of
     /// all that comes after it -- never asked for, and of a kind no loader's
     /// question goes past.
@@ -436,6 +438,9 @@ namespace hldata
         const std::size_t length = std::strlen(name);
         return std::strcmp(name, kDsCutMember) == 0 || std::strcmp(name, kDsVisMember) == 0 ||
                std::strcmp(name, kDsGxMember) == 0 || std::strcmp(name, kDsiGxMember) == 0 ||
+#ifndef HLDS_CHILD // (no converter that makes it ever sends it: a console sent the game never meets it)
+               std::strcmp(name, kWaterGxMember) == 0 ||
+#endif
                (length > 4 && std::strcmp(name + length - 4, ".hmk") == 0);
     }
 } // namespace hldata

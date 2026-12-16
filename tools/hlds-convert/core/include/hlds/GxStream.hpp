@@ -81,6 +81,9 @@ namespace hlds
         /// After finish(): which word of what it returned is each colour
         /// command's parameter, in the order the vertices were given.
         const std::vector<std::uint32_t> &colourWords() const { return colourWords_; }
+        /// After finish(): which word is each texture coordinate command's
+        /// parameter, one for each vertex, in the order they were given.
+        const std::vector<std::uint32_t> &texCoordWords() const { return texCoordWords_; }
 
     private:
         struct Command
@@ -96,6 +99,7 @@ namespace hlds
         bool haveColour_ = false;
         bool everyColour_ = false;
         std::vector<std::uint32_t> colourWords_;
+        std::vector<std::uint32_t> texCoordWords_;
         std::uint16_t colour_ = 0;
         bool havePrevious_ = false;
         std::int16_t previous_[3] = {0, 0, 0};

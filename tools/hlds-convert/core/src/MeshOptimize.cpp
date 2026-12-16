@@ -788,6 +788,7 @@ namespace hlds
         // The group's vertices, each once: same place, same light, same
         // texture coordinates.
         std::vector<GxVertex> verts;
+        std::vector<std::array<double, 2>> sourceST; ///< each vertex's texture coordinates as the face has them
         std::map<std::array<int, 6>, int> vertexIds;
         auto vertexId = [&](const FacePoint &p)
         {
@@ -816,6 +817,7 @@ namespace hlds
                 return it->second;
             vertexIds[id] = static_cast<int>(verts.size());
             verts.push_back(v);
+            sourceST.push_back({p.s, p.t});
             return static_cast<int>(verts.size()) - 1;
         };
 
@@ -1070,6 +1072,12 @@ namespace hlds
         };
 
         GxPacker packer;
+        std::vector<int> sent; ///< the vertices given the packer, in order
+        auto send = [&](int id)
+        {
+            packer.vertex(verts[id]);
+            sent.push_back(id);
+        };
         std::vector<int> singles;
         for (std::size_t q = 0; q < quads.size(); ++q)
         {
@@ -1093,8 +1101,8 @@ namespace hlds
             packer.begin(GxPrimitive::QuadStrip);
             for (const auto &row : best.first)
             {
-                packer.vertex(verts[row.first]);
-                packer.vertex(verts[row.second]);
+                send(row.first);
+                send(row.second);
             }
             out.polygons += static_cast<int>(best.second.size());
             out.vertices += static_cast<int>(best.first.size()) * 2;
@@ -1119,7 +1127,7 @@ namespace hlds
                     }
                 }
                 for (int c = 0; c < 4; ++c)
-                    packer.vertex(verts[quads[q][(from + c) % 4]]);
+                    send(quads[q][(from + c) % 4]);
             }
             out.polygons += static_cast<int>(singles.size());
             out.vertices += static_cast<int>(singles.size()) * 4;
@@ -1130,7 +1138,7 @@ namespace hlds
             for (const auto &tri : triangles)
             {
                 for (int c = 0; c < 3; ++c)
-                    packer.vertex(verts[tri[c]]);
+                    send(tri[c]);
             }
             out.polygons += static_cast<int>(triangles.size());
             out.vertices += static_cast<int>(triangles.size()) * 3;
@@ -1156,6 +1164,10 @@ namespace hlds
             out.area += areaOf(t.data(), 3);
 
         out.words = packer.finish();
+        const std::vector<std::uint32_t> &texWords = packer.texCoordWords();
+        out.corners.reserve(sent.size());
+        for (std::size_t k = 0; k < sent.size() && k < texWords.size(); ++k)
+            out.corners.push_back({texWords[k], sourceST[sent[k]][0], sourceST[sent[k]][1]});
         return out;
     }
 

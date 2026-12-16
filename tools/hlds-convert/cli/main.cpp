@@ -404,6 +404,11 @@ namespace
                         "seen worst %d polygons / %d vertices\n",
                         r.dsiFineSurfaces, r.dsiFinePolygons, r.dsiFineKb, r.dsiErrorBefore, r.dsiErrorAfter,
                         r.dsiWorstPolygons, r.dsiWorstVertices);
+        if (r.waterSurfaces != 0 || r.waterRefused != 0)
+            std::printf("  water: %d liquid surfaces cut to ripple (%d could not be; +%d polygons / +%d vertices, %d KB); "
+                        "seen worst %d polygons / %d vertices, on a DSi %d / %d\n",
+                        r.waterSurfaces, r.waterRefused, r.waterPolygons, r.waterVertices, r.waterKb,
+                        r.waterWorstPolygons, r.waterWorstVertices, r.dsiWaterWorstPolygons, r.dsiWaterWorstVertices);
         if (verboseHotspots)
         {
             for (const auto &spot : r.hotspots)

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "HlLevel.hpp"
+#include "HlWaterGx.hpp"
 
 namespace hlds
 {
@@ -85,6 +86,18 @@ namespace hlds
             double before = 0, after = 0, texels = 0;
         };
         std::vector<FineSurface> dsiFine;
+        /// Liquid surfaces cut on the game's grid, for water that ripples
+        /// (WaterGrid.hpp): not in the level either, but a member of their
+        /// own (HlWaterGx.hpp).
+        struct WaterRun
+        {
+            std::uint16_t surface = 0; ///< into `surfaces`
+            std::vector<std::uint32_t> words;
+            int polygons = 0, vertices = 0;
+            std::uint16_t ampS = 0, ampT = 0;
+            std::vector<hldata::WaterGxPoint> points;
+        };
+        std::vector<WaterRun> water;
         std::vector<hldata::SpriteRef> sprites;
         /// Not written: the game's path of each of `sprites`, and whether it
         /// is drawn as light (Converter cooks them and fills `sprites` in).
@@ -106,4 +119,8 @@ namespace hlds
     /// "dsi.gx" holds them (HlDsiGx.hpp), for a level of checksum
     /// `levelCrc` (0: the packer sets it). Empty if there are none.
     std::vector<std::uint8_t> dsiGxBytes(const CookedLevel &level, std::uint32_t levelCrc = 0);
+    /// Its liquids cut for water that ripples (CookedLevel::water) as the
+    /// member "water.gx" holds them (HlWaterGx.hpp), likewise. Empty if
+    /// there are none.
+    std::vector<std::uint8_t> waterGxBytes(const CookedLevel &level, std::uint32_t levelCrc = 0);
 } // namespace hlds

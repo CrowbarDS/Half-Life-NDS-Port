@@ -112,6 +112,7 @@ namespace hlds
     {
         std::vector<std::uint32_t> words;
         colourWords_.clear();
+        texCoordWords_.clear();
         for (std::size_t i = 0; i < commands_.size(); i += 4)
         {
             std::uint32_t header = 0;
@@ -125,6 +126,8 @@ namespace hlds
                 const Command &c = commands_[i + k];
                 if (c.code == kCmdColor)
                     colourWords_.push_back(static_cast<std::uint32_t>(words.size()));
+                else if (c.code == kCmdTexCoord)
+                    texCoordWords_.push_back(static_cast<std::uint32_t>(words.size()));
                 for (int p = 0; p < c.paramCount; ++p)
                     words.push_back(c.params[p]);
             }

@@ -103,6 +103,11 @@ namespace hlds
         int dsiFinePolygons = 0; ///< ... and the polygons that adds
         int dsiWorstPolygons = 0, dsiWorstVertices = 0; ///< the worst view on a DSi, with them
         double dsiErrorBefore = 0, dsiErrorAfter = 0;   ///< their faces' light error, of 255, before and after
+        int waterSurfaces = 0; ///< liquid surfaces given a run cut on the game's grid ...
+        int waterRefused = 0;  ///< ... and those that could not be
+        int waterPolygons = 0, waterVertices = 0; ///< what those runs add to the plain ones
+        int waterWorstPolygons = 0, waterWorstVertices = 0;       ///< the worst view, rippling
+        int dsiWaterWorstPolygons = 0, dsiWaterWorstVertices = 0; ///< ... and on a DSi, with its light too
         int removedVertices = 0; ///< mid-edge vertices dropped
         int weldedVertices = 0;  ///< vertices given to sides that ran past them
         int sheetPieces = 0;     ///< pieces of see-through sheets cut over the floor polygons under them

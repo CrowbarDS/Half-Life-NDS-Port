@@ -27,6 +27,7 @@
 #include "hlds/LightRefine.hpp"
 #include "hlds/MapStats.hpp"
 #include "hlds/MeshOptimize.hpp"
+#include "hlds/WaterGrid.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/Stop.hpp"
 
@@ -675,6 +676,10 @@ namespace hlds
             ref.height = size.height;
             ref.sourceWidth = static_cast<std::uint16_t>(src.width);
             ref.sourceHeight = static_cast<std::uint16_t>(src.height);
+            // (A liquid's coordinates are 64 to the texture, whatever its
+            // size, as the game draws them: WaterGrid.hpp.)
+            if (isWarpedTexture(src.name))
+                ref.sourceWidth = ref.sourceHeight = hldata::kWaterRepeat;
             if (!src.name.empty() && src.name[0] == '{')
                 ref.flags |= kTextureColourKey;
             if (a3i5)
@@ -1083,8 +1088,13 @@ namespace hlds
                 std::unique_ptr<DrawnMeasure> drawn;
                 if (!flatColour && !fullBright)
                     drawn = std::make_unique<DrawnMeasure>(members, bsp, light, placed);
+                // (A liquid at 64 of its coordinates to the texture,
+                // whatever its size: the game's renderer has them so.)
+                const bool warped = isWarpedTexture(tex.name);
+                const std::uint32_t sourceWidth = warped ? hldata::kWaterRepeat : tex.width;
+                const std::uint32_t sourceHeight = warped ? hldata::kWaterRepeat : tex.height;
                 BuiltSurface built = buildGroupSurface(
-                    members, sizeOf(bspTexture, form), tex.width, tex.height, drawn.get());
+                    members, sizeOf(bspTexture, form), sourceWidth, sourceHeight, drawn.get());
                 if (m == 0 && meshFaces[group[0]].normal[2] > 0.7)
                 {
                     std::vector<GxRun> runs;
@@ -1323,7 +1333,7 @@ namespace hlds
                 // carry falls inside its faces (LightRefine.hpp): steady light
                 // only -- a LightPatch names words of the plain run, and the
                 // overlay's light would not change with it.
-                if (!changing && !flatColour && !fullBright && options.dsiRefine)
+                if (!changing && !warped && !flatColour && !fullBright && options.dsiRefine)
                 {
                     auto texelsOf = [](const MeshFace &f)
                     {
@@ -1368,6 +1378,24 @@ namespace hlds
                             level.dsiFine.push_back(std::move(entry));
                         }
                     }
+                }
+
+                // A liquid cut on the game's grid, for water that ripples:
+                // steady light only, as the DSi's overlay (a LightPatch names
+                // words of the plain run).
+                if (warped && !changing && !flatColour && texture != kNoTexture)
+                {
+                    CookedLevel::WaterRun run;
+                    run.surface = static_cast<std::uint16_t>(level.surfaces.size());
+                    if (buildWaterSurface(members, sizeOf(bspTexture, form), run))
+                    {
+                        report.waterSurfaces += 1;
+                        report.waterPolygons += run.polygons - built.polygons;
+                        report.waterVertices += run.vertices - built.vertices;
+                        level.water.push_back(std::move(run));
+                    }
+                    else
+                        report.waterRefused += 1;
                 }
 
                 Surface surface{};
@@ -2135,6 +2163,26 @@ namespace hlds
             level.farUnits = static_cast<std::uint32_t>(seen.farUnits);
             report.seenGivenUp = seen.givenUp;
             report.hotspots = seen.hotspots;
+            // (The level with each liquid drawn as its rippling run instead,
+            // and the DSi's light laid over the rest too.)
+            auto withWater = [&](CookedLevel &copy, bool fine)
+            {
+                copy.surfaces = level.surfaces;
+                for (const CookedLevel::WaterRun &run : level.water)
+                {
+                    copy.surfaces[run.surface].polygons = static_cast<std::uint16_t>(run.polygons);
+                    copy.surfaces[run.surface].vertices = static_cast<std::uint16_t>(run.vertices);
+                }
+                if (!fine)
+                    return;
+                for (const CookedLevel::FineSurface &entry : level.dsiFine)
+                {
+                    copy.surfaces[entry.surface].polygons =
+                        static_cast<std::uint16_t>(copy.surfaces[entry.surface].polygons + entry.polygons);
+                    copy.surfaces[entry.surface].vertices =
+                        static_cast<std::uint16_t>(copy.surfaces[entry.surface].vertices + entry.vertices);
+                }
+            };
             // ... and a DSi's, with the light laid over its surfaces: as many
             // as keep its worst view within kDsiFineMore polygons of this one, those
             // that put most light right for each polygon kept first (a tenth
@@ -2179,6 +2227,20 @@ namespace hlds
                 }
                 report.dsiErrorBefore = texels > 0 ? before / texels : 0;
                 report.dsiErrorAfter = texels > 0 ? after / texels : 0;
+            }
+            if (!level.water.empty())
+            {
+                CookedLevel rippling = level;
+                withWater(rippling, false);
+                const SeenWorst seenWater = seenWorst(bsp, rippling, portals);
+                report.waterWorstPolygons = seenWater.polygons;
+                report.waterWorstVertices = seenWater.vertices;
+                withWater(rippling, true);
+                const SeenWorst seenBoth = seenWorst(bsp, rippling, portals);
+                if (stopped())
+                    return false;
+                report.dsiWaterWorstPolygons = seenBoth.polygons;
+                report.dsiWaterWorstVertices = seenBoth.vertices;
             }
         }
         return true;

@@ -63,6 +63,14 @@ namespace hlds
         std::uint16_t radius = 0;
         bool texCoordsClamped = false; ///< the face spans more texels than 12.4 holds
         bool outOfRange = false;       ///< a vertex does not fit a 16-bit coordinate
+        /// Each vertex sent, in order: its TEXCOORD's parameter word, and its
+        /// texture coordinates as the face has them (source texels).
+        struct Corner
+        {
+            std::uint32_t word;
+            double s, t;
+        };
+        std::vector<Corner> corners;
     };
 
     /// The rotation of a polygon (index of the vertex to start the zig-zag from)

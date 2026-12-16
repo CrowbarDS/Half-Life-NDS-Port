@@ -2655,6 +2655,19 @@ namespace hlds
                     return result;
             }
         }
+        // ... and its liquids cut for water that ripples (HlWaterGx.hpp).
+        {
+            const fs::path waterPath = stageDir() / "maps" / (result.name + ".watergx");
+            std::error_code gone;
+            if (level.water.empty())
+                fs::remove(waterPath, gone);
+            else
+            {
+                const std::vector<std::uint8_t> bytes = waterGxBytes(level);
+                if (!writeFileAtomic(waterPath, bytes, result.error))
+                    return result;
+            }
+        }
 
         // The level last: it is what makes the map loadable, so it lands only
         // once everything it names is on the card.
@@ -2716,6 +2729,21 @@ namespace hlds
             result.dsiFineKb = static_cast<int>(words * 4 / 1024);
         }
         result.pvsWorstVertices = report.pvsWorstVertices;
+        result.waterSurfaces = report.waterSurfaces;
+        result.waterRefused = report.waterRefused;
+        result.waterPolygons = report.waterPolygons;
+        result.waterVertices = report.waterVertices;
+        result.waterWorstPolygons = report.waterWorstPolygons;
+        result.waterWorstVertices = report.waterWorstVertices;
+        result.dsiWaterWorstPolygons = report.dsiWaterWorstPolygons;
+        result.dsiWaterWorstVertices = report.dsiWaterWorstVertices;
+        {
+            std::size_t bytes = 0;
+            for (const CookedLevel::WaterRun &run : level.water)
+                bytes += run.words.size() * 4 + run.points.size() * sizeof(hldata::WaterGxPoint) +
+                         sizeof(hldata::WaterGxSurface);
+            result.waterKb = static_cast<int>((bytes + 1023) / 1024);
+        }
         result.farUnits = static_cast<int>(level.farUnits);
         result.portals = report.portals;
         result.surfacesSpanningLeaves = report.surfacesSpanningLeaves;

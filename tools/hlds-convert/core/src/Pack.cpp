@@ -11,6 +11,7 @@
 #include "HlGuest.hpp"
 #include "HlDsCut.hpp"
 #include "HlDsiGx.hpp"
+#include "HlWaterGx.hpp"
 #include "HlLevelReader.hpp"
 #include "HlModel.hpp"
 #include "HlSound.hpp"
@@ -637,6 +638,31 @@ namespace hlds
                 member.data = std::move(fine);
                 packing.named.insert(member.path);
                 // (At the root, before any folder's members.)
+                auto at = std::find_if(packing.members.begin(), packing.members.end(),
+                                       [](const NpacMember &m) { return m.path.find('/') != std::string::npos; });
+                packing.members.insert(at, std::move(member));
+            }
+            // Its liquids cut for water that ripples (HlWaterGx.hpp), likewise.
+            std::vector<std::uint8_t> water;
+            if (!air && readFile(stage / "maps" / (map + ".watergx"), water, none) &&
+                water.size() >= sizeof(hldata::WaterGxHeader))
+            {
+                hldata::WaterGxHeader header;
+                std::memcpy(&header, water.data(), sizeof(header));
+                const auto *level0 = reinterpret_cast<const hldata::LevelHeader *>(level.data());
+                const auto *dir = reinterpret_cast<const hldata::SectionDir *>(level.data() + sizeof(hldata::LevelHeader));
+                header.levelCrc = level0->crc32;
+                std::memcpy(water.data(), &header, sizeof(header));
+                if (!hldata::waterGxValid(water.data(), water.size(),
+                                          dir[static_cast<int>(hldata::Section::Surfaces)].count, level0->crc32))
+                {
+                    error = "the staged water runs do not match their level: " + map;
+                    return false;
+                }
+                NpacMember member;
+                member.path = hldata::kWaterGxMember;
+                member.data = std::move(water);
+                packing.named.insert(member.path);
                 auto at = std::find_if(packing.members.begin(), packing.members.end(),
                                        [](const NpacMember &m) { return m.path.find('/') != std::string::npos; });
                 packing.members.insert(at, std::move(member));

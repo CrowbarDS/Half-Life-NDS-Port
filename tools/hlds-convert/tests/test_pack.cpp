@@ -15,6 +15,7 @@
 
 #include "HlDsCut.hpp"
 #include "HlDsiGx.hpp"
+#include "HlWaterGx.hpp"
 #include <tuple>
 #include "HlLevelReader.hpp"
 #include "HlSound.hpp"
@@ -150,6 +151,16 @@ namespace
             check(hldata::dsiGxValid(fine.data.data(), fine.data.size(), dir[static_cast<int>(hldata::Section::Surfaces)].count,
                                      reinterpret_cast<const hldata::LevelHeader *>(joined.data())->crc32),
                   "a DSi's finer runs are ones a DSi reads, of this level");
+        }
+        // ... and its liquids cut for water that ripples (HlWaterGx.hpp).
+        if (next < members.size() && members[next].path == hldata::kWaterGxMember)
+        {
+            const hlds::NpacMember &water = members[next++];
+            const auto *dir = reinterpret_cast<const hldata::SectionDir *>(joined.data() + sizeof(hldata::LevelHeader));
+            check(hldata::waterGxValid(water.data.data(), water.data.size(),
+                                       dir[static_cast<int>(hldata::Section::Surfaces)].count,
+                                       reinterpret_cast<const hldata::LevelHeader *>(joined.data())->crc32),
+                  "its water runs are ones a console reads, of this level");
         }
 
         // Folders in the order of a load, each one's files together.

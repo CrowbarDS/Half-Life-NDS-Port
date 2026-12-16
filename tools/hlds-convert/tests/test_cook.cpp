@@ -16,6 +16,9 @@
 #include <cstring>
 
 #include "HlDsiGx.hpp"
+#include "HlRipple.hpp"
+#include "HlWaterGx.hpp"
+#include "hlds/WaterGrid.hpp"
 #include "HlLevelReader.hpp"
 #include "TestBspBuilder.hpp"
 #include "hlds/AtomicWrite.hpp"
@@ -516,8 +519,211 @@ void testDsiFine(const char *dir)
           "... and not for another level, nor cut short");
 }
 
+// The area the runs `decoded` draw (in the stream's quarter units, squared).
+static double areaOfRuns(const std::vector<GxRun> &decoded)
+{
+    double area = 0;
+    auto add = [&](const GxVertex &p, const GxVertex &q, const GxVertex &r)
+    {
+        const double e1[3] = {double(q.x - p.x), double(q.y - p.y), double(q.z - p.z)};
+        const double e2[3] = {double(r.x - p.x), double(r.y - p.y), double(r.z - p.z)};
+        const double c[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+        area += std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) / 2;
+    };
+    for (const GxRun &run : decoded)
+    {
+        const std::vector<GxVertex> &v = run.vertices;
+        switch (run.type)
+        {
+        case GxPrimitive::Triangles:
+            for (std::size_t i = 0; i + 2 < v.size(); i += 3)
+                add(v[i], v[i + 1], v[i + 2]);
+            break;
+        case GxPrimitive::Quads:
+            for (std::size_t i = 0; i + 3 < v.size(); i += 4)
+            {
+                add(v[i], v[i + 1], v[i + 2]);
+                add(v[i], v[i + 2], v[i + 3]);
+            }
+            break;
+        case GxPrimitive::TriangleStrip:
+            for (std::size_t i = 0; i + 2 < v.size(); ++i)
+                add(v[i], v[i + 1], v[i + 2]);
+            break;
+        case GxPrimitive::QuadStrip:
+            for (std::size_t i = 0; i + 3 < v.size(); i += 2)
+            {
+                add(v[i], v[i + 1], v[i + 3]);
+                add(v[i], v[i + 3], v[i + 2]);
+            }
+            break;
+        }
+    }
+    return area;
+}
+
+// The grid alone: two faces side by side, one mapping, cut on 64 units.
+static void testWaterGrid()
+{
+    auto face = [](double x0, double x1)
+    {
+        MeshFace f;
+        f.key = 1;
+        f.normal[2] = 1;
+        const double xs[4] = {x0, x0, x1, x1}, ys[4] = {-40, 100, 100, -40};
+        for (int k = 0; k < 4; ++k)
+            f.points.push_back(FacePoint{{xs[k], ys[k], 0}, xs[k] + 4, -ys[k] - 40, 0x7FFF});
+        return f;
+    };
+    const MeshFace left = face(-90, 30), right = face(30, 170);
+    const std::vector<MeshFace> pieces = cutOnGrid({&left, &right}, 64);
+    // x cut at -64, 0, 64, 128; y at 0 and 64: 3 x 3 cells on the left, 3 x 3 on the right.
+    check(pieces.size() == 18, "two faces cut on a 64-unit grid: a piece for each cell they cover");
+    bool inCell = true;
+    for (const MeshFace &p : pieces)
+    {
+        double lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9};
+        for (const FacePoint &q : p.points)
+            for (int a = 0; a < 3; ++a)
+            {
+                lo[a] = std::min(lo[a], q.pos[a]);
+                hi[a] = std::max(hi[a], q.pos[a]);
+                // (Texture coordinates follow the position, as the mapping has them.)
+                inCell = inCell && std::fabs(q.s - (q.pos[0] + 4)) < 1e-9 && std::fabs(q.t - (-q.pos[1] - 40)) < 1e-9;
+            }
+        for (int a = 0; a < 2; ++a)
+            inCell = inCell && std::floor(lo[a] / 64 + 1e-9) == std::floor((hi[a] - 1e-9) / 64);
+    }
+    check(inCell, "... each within one cell, its texture coordinates where the face has them");
+    std::uint16_t a = waterPhase(8 * 3.14159265358979 * 2), b = waterPhase(-8 * 3.14159265358979 / 2);
+    check((a == 0 || a == 0xFFFF) && b == 0xC000, "a corner's angle is its coordinate / 8, in turns");
+    check(kRippleSine[0] == 0 && kRippleSine[64] == 4096 && kRippleSine[128] == 0 && kRippleSine[192] == -4096,
+          "the ripple's sine: 256 steps to the circle, Q12");
+    check(rippleMove(256, 0x4000, 0) == 256 && rippleMove(256, 0, 0x4000) == 256 && rippleMove(256, 0xC000, 0) == -256 &&
+              rippleMove(256, 0x4000, 0x8000) == -256,
+          "a corner moves by its amplitude times the sine of its angle and the clock");
+    check(rippleWord(0xFFF00010u, -32, 48) == 0x0020FFF0u, "... its TEXCOORD word's halves moved apart");
+    // (One radian a second: a turn in 2 pi seconds, at the DS's 59.83 blanks a second.)
+    const double turnSeconds = 65536.0 / kRipplePerBlank / 59.8261;
+    check(std::fabs(turnSeconds - 2 * 3.14159265358979) < 0.02, "... and the clock goes round once in 2 pi seconds");
+}
+
+// A map's liquids cut to ripple: runs a console reads, covering their
+// surfaces, and meeting their neighbours as they move.
+static void testWater(const char *dir)
+{
+    BspFile bsp;
+    std::string error;
+    if (!bsp.load(std::string(dir) + "/maps/hldemo3.bsp", error))
+    {
+        check(false, "hldemo3 loads");
+        return;
+    }
+    CookedLevel level;
+    CookReport report;
+    check(cookLevel(bsp, CookOptions(), {}, level, report, error), "hldemo3 cooks");
+    std::printf("test_cook: hldemo3: %d liquid surfaces to ripple (%d refused), +%d polygons / +%d vertices; "
+                "worst view %d / %d -> %d / %d\n",
+                report.waterSurfaces, report.waterRefused, report.waterPolygons, report.waterVertices,
+                level.worstPolygons, level.worstVertices, report.waterWorstPolygons, report.waterWorstVertices);
+    check(!level.water.empty() && report.waterRefused == 0, "... its water is cut to ripple, all of it");
+    const std::vector<std::uint8_t> bytes = waterGxBytes(level, 0x1234u);
+    const auto surfaces = static_cast<std::uint32_t>(level.surfaces.size());
+    check(waterGxValid(bytes.data(), bytes.size(), surfaces, 0x1234u), "the member is one a console takes, for its level");
+    check(!waterGxValid(bytes.data(), bytes.size(), surfaces, 0x1235u) &&
+              !waterGxValid(bytes.data(), bytes.size() - 2, surfaces, 0x1234u),
+          "... and not for another level, nor cut short");
+
+    // Each corner, as it is drawn at a few times: where two corners are at
+    // one place with one texture, and one still picture there (whole
+    // repeats apart), they move alike.
+    struct Seen
+    {
+        std::uint16_t texture;
+        int stillS, stillT;
+        int movedS[4], movedT[4];
+    };
+    std::map<std::array<int, 3>, std::vector<Seen>> at;
+    bool decodes = true, counted = true, words = true, covers = true;
+    const std::uint32_t clocks[4] = {0, 9000, 30000, 51234};
+    for (const CookedLevel::WaterRun &run : level.water)
+    {
+        const Surface &surface = level.surfaces[run.surface];
+        const TextureRef &ref = level.textures[surface.texture];
+        const int repeatS = ref.width * 16, repeatT = ref.height * 16;
+        WaterGxSurface s{};
+        s.words = static_cast<std::uint16_t>(run.words.size());
+        s.count = static_cast<std::uint16_t>(run.points.size());
+        s.ampS = run.ampS;
+        s.ampT = run.ampT;
+        std::vector<GxRun> still;
+        std::vector<std::vector<GxRun>> moved(4);
+        std::string why;
+        decodes = decodes && decodeGxStream(run.words.data(), run.words.size(), still, why);
+        for (int c = 0; c < 4; ++c)
+        {
+            std::vector<std::uint32_t> to(run.words.size());
+            rippleCopy(to.data(), run.words.data(), s, run.points.data(), clocks[c]);
+            // (What the stream gives the FIFO, word for word, is the copy.)
+            std::vector<std::uint32_t> sent;
+            rippleSend(run.words.data(), s, run.points.data(), clocks[c], [&](std::uint32_t w) { sent.push_back(w); });
+            words = words && sent == to;
+            decodes = decodes && decodeGxStream(to.data(), to.size(), moved[c], why);
+        }
+        if (!decodes)
+            break;
+        std::size_t corners = 0;
+        for (std::size_t r = 0; r < still.size(); ++r)
+            for (std::size_t v = 0; v < still[r].vertices.size(); ++v)
+            {
+                ++corners;
+                const GxVertex &p = still[r].vertices[v];
+                Seen seen{surface.texture, ((p.s % repeatS) + repeatS) % repeatS, ((p.t % repeatT) + repeatT) % repeatT, {}, {}};
+                for (int c = 0; c < 4; ++c)
+                {
+                    const GxVertex &q = moved[c][r].vertices[v];
+                    seen.movedS[c] = ((q.s - p.s + seen.stillS) % repeatS + repeatS) % repeatS;
+                    seen.movedT[c] = ((q.t - p.t + seen.stillT) % repeatT + repeatT) % repeatT;
+                }
+                at[{p.x, p.y, p.z}].push_back(seen);
+            }
+        counted = counted && corners == run.points.size();
+        // (It covers what the surface's own run does.)
+        std::vector<GxRun> plain;
+        if (decodeGxStream(level.gxStream.data() + surface.gxOfs, surface.gxWords, plain, why))
+        {
+            const double a = areaOfRuns(plain), b = areaOfRuns(still);
+            covers = covers && std::fabs(a - b) <= 0.01 * a + 64;
+        }
+    }
+    check(decodes, "... each run, still or moving, one the console reads");
+    check(words, "... sent word by word as it is copied");
+    check(counted, "... a corner for each texture coordinate");
+    check(covers, "... each covering what its surface does");
+    int shared = 0, apart = 0, worst = 0;
+    for (const auto &[place, list] : at)
+        for (std::size_t i = 0; i < list.size(); ++i)
+            for (std::size_t j = i + 1; j < list.size(); ++j)
+            {
+                const Seen &a = list[i], &b = list[j];
+                if (a.texture != b.texture || a.stillS != b.stillS || a.stillT != b.stillT)
+                    continue;
+                ++shared;
+                for (int c = 0; c < 4; ++c)
+                {
+                    const int off = std::max(std::abs(a.movedS[c] - b.movedS[c]), std::abs(a.movedT[c] - b.movedT[c]));
+                    worst = std::max(worst, off);
+                    apart += off > 1;
+                }
+            }
+    std::printf("test_cook: hldemo3's water: %d corners shared, %d apart as they move (most %d/16 texel)\n", shared,
+                apart, worst);
+    check(shared > 0 && apart == 0, "... and where corners meet, they move as one");
+}
+
 int main()
 {
+    testWaterGrid();
     testCdTracks();
     testChapters();
     testMaterials();
@@ -528,7 +734,10 @@ int main()
     testTooLarge();
     testSizesOverride();
     if (const char *dir = std::getenv("HLDS_VALVE_DIR"); dir != nullptr && dir[0] != '\0')
+    {
         testDsiFine(dir);
+        testWater(dir);
+    }
     if (g_failures == 0)
         std::printf("test_cook: ok\n");
     return g_failures == 0 ? 0 : 1;

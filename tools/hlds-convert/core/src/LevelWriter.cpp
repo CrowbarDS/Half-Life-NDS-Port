@@ -194,4 +194,46 @@ namespace hlds
                     words.size() * 4);
         return bytes;
     }
+
+    std::vector<std::uint8_t> waterGxBytes(const CookedLevel &level, std::uint32_t levelCrc)
+    {
+        if (level.water.empty())
+            return {};
+        hldata::WaterGxHeader header{};
+        std::memcpy(header.magic, hldata::kWaterGxMagic, sizeof(header.magic));
+        header.version = hldata::kWaterGxVersion;
+        header.count = static_cast<std::uint16_t>(level.water.size());
+        header.levelCrc = levelCrc;
+        std::vector<hldata::WaterGxSurface> table;
+        std::vector<std::uint32_t> words;
+        std::vector<hldata::WaterGxPoint> points;
+        for (const CookedLevel::WaterRun &run : level.water)
+        {
+            hldata::WaterGxSurface s{};
+            s.surface = run.surface;
+            s.words = static_cast<std::uint16_t>(run.words.size());
+            s.polygons = static_cast<std::uint16_t>(run.polygons);
+            s.vertices = static_cast<std::uint16_t>(run.vertices);
+            s.ofs = static_cast<std::uint32_t>(words.size());
+            s.first = static_cast<std::uint32_t>(points.size());
+            s.count = static_cast<std::uint16_t>(run.points.size());
+            s.ampS = run.ampS;
+            s.ampT = run.ampT;
+            table.push_back(s);
+            words.insert(words.end(), run.words.begin(), run.words.end());
+            points.insert(points.end(), run.points.begin(), run.points.end());
+        }
+        header.words = static_cast<std::uint32_t>(words.size());
+        header.points = static_cast<std::uint32_t>(points.size());
+        std::vector<std::uint8_t> bytes(hldata::waterGxBytes(header));
+        std::uint8_t *at = bytes.data();
+        std::memcpy(at, &header, sizeof(header));
+        at += sizeof(header);
+        std::memcpy(at, table.data(), table.size() * sizeof(hldata::WaterGxSurface));
+        at += table.size() * sizeof(hldata::WaterGxSurface);
+        std::memcpy(at, words.data(), words.size() * 4);
+        at += words.size() * 4;
+        std::memcpy(at, points.data(), points.size() * sizeof(hldata::WaterGxPoint));
+        return bytes;
+    }
 } // namespace hlds

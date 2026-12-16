@@ -91,6 +91,7 @@ add_library(hlds_convert_core STATIC
     core/src/TextureSize.cpp
     core/src/TextureVariants.cpp
     core/src/WadFile.cpp
+    core/src/WaterGrid.cpp
 )
 
 # The version, from `git describe`: the same one the ROM gets (tools/buildid.py).
