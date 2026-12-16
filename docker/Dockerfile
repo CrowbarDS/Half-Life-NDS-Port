@@ -40,7 +40,7 @@ COPY versions.env fetch.sh /opt/hlds/
 # ndstool... at their v2.0.2 versions). The version.txt written reads
 # BLOCKSDS_VERSION, which every build checks (tools/blocksds_pin.py). Its
 # libnds is taken at BLOCKSDS_LIBNDS_COMMIT when that is set: a fix there the
-# SDK does not point at yet.
+# SDK does not point at yet, or an earlier commit when the SDK's breaks us.
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
     sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds && \
