@@ -3485,6 +3485,32 @@ round, and the model is drawn with its half again. `fitSkins` counts the
 halves; the world's plan, and the region `begin` reserves, keep room for the
 two largest wholes and their palettes.
 
+**Chrome.** A texture the game marks chrome (the gloves of every view
+model, a scientist's glasses, the hologram, metal on weapons and props) is a
+picture of what is round the model, which slides over it as each bone turns
+against the eye. The game gives each vertex its coordinates afresh every
+frame: for each bone, `ahead` from the eye to the bone, "up" as ahead crossed
+with the view's right, "right" as ahead crossed with that up, both turned into
+the bone's space; across = (n . right + 1) / 2 of the texture, down = (n . up
++ 1) / 2. Since n is a unit the coordinates never leave the picture, so it
+needs no repeating: it is laid out in the model's skin like any other texture,
+at the skin's scale (`ModelAtlas`), and costs the skin that room -- 41K to 63K
+texels on each hazard course map. The model's chrome parts are batches of
+their own (`kModelBatchChrome`, model files from version 11), one per picture,
+whose streams have no texture coordinates but one, the picture's middle, then
+a run under each bone, each packed apart so that it starts a command word;
+the section after the rest (`ModelChrome`) gives the picture's middle and half
+size in the skin and where each run starts. `ModelDraw` draws such a batch
+with the skin's texture coordinates made from normals: the hardware gives
+each NORMAL S + n . (m0 m4 m8) and T + n . (m1 m5 m9), the TEXCOORD sent being
+the middle, so a bone's texture matrix (`chromeMatrix`, `shared/HlChrome.hpp`)
+holds right and up in its space times the picture's half size, and is loaded
+before its run. Normals are said again under each new bone, since the
+coordinates are made at the NORMAL. That code is out of ITCM and out of the
+Download Play child: a guest draws the batch as any other, the middle's one
+colour for all of it, as every console drew chrome before. `test_chrome`
+holds the matrix to the game's sum within 3/16 texel.
+
 `TextureStream::begin` leaves room for the largest weapon skin
 (`ModelCache::reservedBytes`) before it shares out the rest. The converter counts
 in a parallel way: models' video memory total is all base skins plus the largest
