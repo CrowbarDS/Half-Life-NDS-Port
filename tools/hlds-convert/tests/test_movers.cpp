@@ -269,6 +269,39 @@ namespace
 
     const double kFloor = 36 + 1.0 / 32;
 
+    /// lineMeetsBox (no divide) answers as lineIntoBox (which divides) does,
+    /// for lines that meet a box, miss it, graze it, or lie in a face.
+    void testLineMeetsBox()
+    {
+        std::mt19937 random(2026);
+        std::uniform_int_distribution<int> place(-160, 160), size(1, 96);
+        int differ = 0, met = 0, tried = 0;
+        for (int n = 0; n < 200000; ++n)
+        {
+            fx mins[3], maxs[3], a[3], b[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                mins[k] = fxFromInt(place(random) / 4);
+                maxs[k] = mins[k] + fxFromInt(size(random));
+                // (Whole units, often in a face's plane; now and then a
+                // line along an axis.)
+                a[k] = fxFromInt(place(random));
+                b[k] = n % 7 == 0 && k != n % 3 ? a[k] : fxFromInt(place(random));
+            }
+            if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2])
+                continue;
+            ++tried;
+            const bool into = hldata::detail::lineIntoBox(a, b, mins, maxs) >= 0;
+            const bool meets = hldata::detail::lineMeetsBox(a, b, mins, maxs);
+            met += meets ? 1 : 0;
+            differ += into != meets ? 1 : 0;
+        }
+        std::printf("test_movers: lineMeetsBox: %d lines, %d meet their box, %d answered otherwise than lineIntoBox\n",
+                    tried, met, differ);
+        check(met > tried / 20 && met < tried - tried / 20, "(lines that meet the box and lines that miss it)");
+        check(differ == 0, "lineMeetsBox answers as lineIntoBox does");
+    }
+
     void testTraces()
     {
         // A wall across the middle of the room from y = -64 to 64, floor to
@@ -623,6 +656,7 @@ namespace
 
 int main()
 {
+    testLineMeetsBox();
     testTraces();
     testAgainstReference();
     testWalking();

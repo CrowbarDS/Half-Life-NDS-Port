@@ -945,8 +945,12 @@ namespace hldata
     /// then twice its size further out each time, eight times. `size` is
     /// its width (held to 24..48, as the game holds it); `checked` how far
     /// ahead the way was clear. Into `apex`; false if there is none.
+    /// `keepOut`, if given, is a box (low corner, then high) that neither
+    /// leg may cross, the walker's own size already added: the player's,
+    /// for a walk they stand in the way of, which the game's local move
+    /// sees as it sees a wall.
     inline bool walkTriangulate(const MoveWorld &world, const ActorWorld *a, int index, int small, const fx *from,
-                                const fx *far, fx size, fx checked, fx *apex)
+                                const fx *far, fx size, fx checked, fx *apex, const fx (*keepOut)[3] = nullptr)
     {
         if (size < fxFromInt(24))
             size = fxFromInt(24);
@@ -966,6 +970,14 @@ namespace hldata
         {
             const fx e[3] = {p[0] - from[0], p[1] - from[1], 0};
             const fx g[3] = {far[0] - p[0], far[1] - p[1], 0};
+#ifndef HLDS_CHILD
+            // (The child's walks go round nobody: scriptTick.)
+            if (keepOut != nullptr && (detail::lineMeetsBox(from, p, keepOut[0], keepOut[1]) ||
+                                       detail::lineMeetsBox(p, far, keepOut[0], keepOut[1])))
+                return false;
+#else
+            (void)keepOut;
+#endif
             return walkClear(world, a, index, small, from, p, (fxLength(e) >> (kFxShift + 4)) + 2) &&
                    walkClear(world, a, index, small, p, far, (fxLength(g) >> (kFxShift + 4)) + 2);
         };

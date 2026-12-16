@@ -1081,6 +1081,31 @@ namespace hldata
                 return -1;
             return enter;
         }
+        /// Whether the line from `a` to `b` meets the box `mins`..`maxs` at
+        /// all: lineIntoBox's answer without where, and without a divide --
+        /// the box and the line apart along no axis of either, nor across
+        /// them (each sum doubled, to stay whole).
+        inline bool lineMeetsBox(const fx *a, const fx *b, const fx *mins, const fx *maxs)
+        {
+            std::int64_t d[3], w[3], h[3], aw[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                d[k] = static_cast<std::int64_t>(a[k]) + b[k] - mins[k] - maxs[k];
+                w[k] = static_cast<std::int64_t>(b[k]) - a[k];
+                h[k] = static_cast<std::int64_t>(maxs[k]) - mins[k];
+                aw[k] = w[k] < 0 ? -w[k] : w[k];
+                if ((d[k] < 0 ? -d[k] : d[k]) > h[k] + aw[k])
+                    return false;
+            }
+            for (int k = 0; k < 3; ++k)
+            {
+                const int i = k == 2 ? 0 : k + 1, j = k == 0 ? 2 : k - 1;
+                const std::int64_t across = d[i] * w[j] - d[j] * w[i];
+                if ((across < 0 ? -across : across) > h[i] * aw[j] + h[j] * aw[i])
+                    return false;
+            }
+            return true;
+        }
         /// What is thrown against a box (traceShotWall's `toss`): where the
         /// line `a`..`b`, in the box's own space, comes into it -- its
         /// bounds a unit out, as the engine has a box's (SV_HullForBox at no

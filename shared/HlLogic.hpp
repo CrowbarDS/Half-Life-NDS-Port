@@ -5504,22 +5504,37 @@ namespace hldata
                 actor.pos[2] += lift;
                 if (went == kWalkMoved)
                     return;
+                const bool byPlayer = went == kWalkBlocked &&
+                                      detail::boxInPlayer(player, feet, fxFromInt(16) + kWalkStep, fxFromInt(72));
 #ifndef HLDS_CHILD
                 // On its way to a path node, held up by what stands between
                 // (a corner it was put by: of0a0's medic, crouched at his
-                // door): a way round to that node, as the game's Move looks
-                // for one to its next waypoint (FTriangulate) -- then to that
-                // node (above), and on from there by the nodes. Looked for
-                // once, and again each second it is still held.
-                if (went == kWalkBlocked && actor.goalNode >= 0 &&
-                    (state.travel[1] == 0 || state.travel[1] / 1000 != (state.travel[1] + ms) / 1000))
+                // door), or anywhere on its way by the player: a way round to
+                // where it was going, as the game's Move looks for one to its
+                // next waypoint (FTriangulate) -- then on to it (above), and
+                // on from there. Looked for once, and again each second it is
+                // still held (by the player, whose wait is not counted: as
+                // the walk's own held-up second begins). (c1a1b's scientist,
+                // led to the retinal scanner, goes round the player stood
+                // between him and his mark.)
+                if (went == kWalkBlocked && (actor.goalNode >= 0 || byPlayer) && actor.goalNode != kWalkDetour &&
+                    (byPlayer ? actor.stuckMs <= ms
+                              : state.travel[1] == 0 || state.travel[1] / 1000 != (state.travel[1] + ms) / 1000))
                 {
                     fx corner[3];
+                    // (Clear of the player, by the walker's size too.)
+                    const fx tall = kPlayerHalfHeight[player.ducked ? 1 : 0];
+                    const fx keepOut[2][3] = {
+                        {player.origin[0] - kPlayerHalfWidth - fxFromInt(16),
+                         player.origin[1] - kPlayerHalfWidth - fxFromInt(16), player.origin[2] - tall - fxFromInt(72)},
+                        {player.origin[0] + kPlayerHalfWidth + fxFromInt(16),
+                         player.origin[1] + kPlayerHalfWidth + fxFromInt(16), player.origin[2] + tall}};
                     if (walkTriangulate(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding, feet,
-                                        actor.goal, fxFromInt(32), 0, corner))
+                                        actor.goal, fxFromInt(32), 0, corner, byPlayer ? keepOut : nullptr))
                     {
                         // (The node kept meanwhile where no plan reads it:
-                        // none is made while it walks there.)
+                        // none is made while it walks there. None on the way
+                        // straight to its mark: from the corner, on to it.)
                         actor.fromNode = actor.goalNode;
                         for (int a = 0; a < 3; ++a)
                             actor.goal[a] = corner[a];
@@ -5529,13 +5544,35 @@ namespace hldata
                         state.travel[1] = 0;
                         return;
                     }
+                    // No way round the player on its way straight to the
+                    // mark: its way made again, as the game's Move does, by
+                    // the nodes -- the game's route sees the player in the
+                    // way of a straight walk, where the plan does not.
+                    if (byPlayer && actor.goalNode == -1 && w.actors->nodeCount > 0)
+                    {
+                        const fx kept[3] = {actor.goal[0], actor.goal[1], actor.goal[2]};
+                        int door = -1;
+                        actor.fromNode = -1;
+                        actor.pos[2] -= lift;
+                        detail::walkPlanInto(*w.actors, *w.world, static_cast<int>(state.bits), actor, kWalkStanding,
+                                             to, 0, door, true);
+                        actor.pos[2] += lift;
+                        if (actor.hasGoal && actor.goalNode >= 0)
+                        {
+                            detail::walkWantDoor(*w.actors, door);
+                            actor.thinkMs = 60000;
+                            return;
+                        }
+                        for (int a = 0; a < 3; ++a)
+                            actor.goal[a] = kept[a];
+                        actor.goalNode = -1;
+                        actor.hasGoal = true;
+                    }
                 }
 #endif
                 // Held up, or no way known. state.travel[1] counts how long
-                // -- but not while it is the player in the way, right by it:
-                // it waits for them to move, as the game's do.
-                const bool byPlayer = went == kWalkBlocked &&
-                                      detail::boxInPlayer(player, feet, fxFromInt(16) + kWalkStep, fxFromInt(72));
+                // -- but not while it is the player in the way, right by it,
+                // with no way round them: it waits for them to move.
                 if (!byPlayer)
                     state.travel[1] += ms;
                 if (distance > fxFromInt(48))
