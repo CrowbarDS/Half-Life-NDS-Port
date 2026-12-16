@@ -25,7 +25,12 @@ namespace hldata
 {
     /// The heap free as a DS begins to load a map, before its families, less
     /// a margin for arriving by a level change rather than at a start.
-    /// Measured 2,293,800 bytes on 2026-12-08 with BlocksDS v2.0.2 (c1a0,
+    /// Measured 2,269,344 bytes on 2026-12-16 (c1a0, t0a0b alike; a
+    /// development build's 2,265,088 and the 4,256 bytes its program is
+    /// longer): 24,456 fewer than on 2026-12-08, the program 24,468 bytes
+    /// longer (the game's Enhanced rooms, the lamp's grates and conveyors,
+    /// Opposing Force's work).
+    /// Before: 2,293,800 bytes on 2026-12-08 with BlocksDS v2.0.2 (c1a0,
     /// t0a0b alike; a development build's 2,289,704 and the 4,096 bytes its
     /// program is longer): 21,572 fewer than on 2026-11-29, the program
     /// 24,608 bytes longer (nine days of the game's work: map decals,
@@ -58,7 +63,7 @@ namespace hldata
     /// program and its families apart; 2,175,824 with them linked in,
     /// 2,110,768 with the whole game a library). Measure again
     /// (tools/emu/room.sh ds) whenever the program grows.
-    inline constexpr std::size_t kDsMapHeap = 2293800 - 32 * 1024;
+    inline constexpr std::size_t kDsMapHeap = 2269344 - 32 * 1024;
     /// Where the program ended (its __end__, where the heap begins) when
     /// kDsMapHeap was measured. Each byte the program has grown since is a
     /// byte less of that heap: tools/arm9-report.sh --check fails when what
@@ -68,7 +73,7 @@ namespace hldata
     /// heap measured is the reference -- tools/emu/room.sh ds, before every
     /// release and in every full DS sweep, says the real margin, and which
     /// maps are within 4 KB of the 128 KB floor for their sounds.
-    inline constexpr std::uint32_t kDsMapHeapProgramEnd = 0x0219db94;
+    inline constexpr std::uint32_t kDsMapHeapProgramEnd = 0x021a3b28;
     /// What each family takes of the heap loaded (GameFamily's order):
     /// measured in melonDS's DS mode on 2026-11-16, 70,764 and 60,724 bytes
     /// for the bosses and the soldiers (perf.txt's room line), the rules
