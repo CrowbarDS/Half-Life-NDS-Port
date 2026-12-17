@@ -515,7 +515,9 @@ Milestone 11, "levels of detail".
   or a line, whose pitch or volume is changed after it has ended is heard
   again from the start, as the game's engine does: c1a0c's broken airlock
   says its warbling "access denied" over and over; a Download Play
-  guest's program leaves all this out, for its size); the announcer
+  guest's program leaves all this out, for its size); a fan's hum rising
+  and falling with its spin, from 30% of its pitch standing to all of it
+  at speed and as loud as it is fast, until it stands still; the announcer
   and the scripted lines of scientists and guards (from the game's
   sentences.txt), read off the card as they are spoken --
   three lines at once, each speaker with one voice as each of the game's

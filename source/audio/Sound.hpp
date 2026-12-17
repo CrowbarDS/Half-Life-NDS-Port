@@ -417,7 +417,7 @@ namespace hlrt
         };
 #ifdef HLDS_CHILD
         /// (Left out of a guest's program, for its size: its ambient sounds
-        /// are heard at one pitch and volume.)
+        /// and fans' hums are heard at one pitch and volume.)
         static constexpr bool kRamps = false;
 #else
         static constexpr bool kRamps = true;

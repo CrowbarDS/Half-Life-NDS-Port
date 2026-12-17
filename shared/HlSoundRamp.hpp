@@ -260,4 +260,32 @@ namespace hldata
         }
         return said;
     }
+
+    /// A func_rotating's hum while it winds up or down (the game's
+    /// RampPitchVol): 30% of its pitch at a standstill to all of it at full
+    /// speed, and as loud as it is fast. `speed` and `full` as the sim keeps
+    /// them; `volume` 0..127. Full speed is as recorded; on the way, never
+    /// quite (the game's 100 is "as recorded").
+    inline void fanPitchVolume(std::int32_t speed, std::int32_t full, int volume, int &pitch, int &loud)
+    {
+        std::uint32_t at = static_cast<std::uint32_t>(speed < 0 ? -speed : speed);
+        std::uint32_t top = static_cast<std::uint32_t>(full < 0 ? -full : full);
+        if (top == 0 || at >= top)
+        {
+            pitch = 100;
+            loud = volume;
+            return;
+        }
+        // (Its divides: the sim's speed changes ten times a second at most
+        // while it winds. Kept to 24 bits, so that 127 times it fits.)
+        while (top > 0xFFFFFFu)
+        {
+            at >>= 1;
+            top >>= 1;
+        }
+        pitch = 30 + static_cast<int>(70u * at / top);
+        if (pitch == 100)
+            pitch = 99;
+        loud = static_cast<int>(static_cast<std::uint32_t>(volume) * at / top);
+    }
 } // namespace hldata

@@ -1796,16 +1796,18 @@ namespace hlrt
             // (Something that turns hums for as long as it does; a track
             // train's engine runs for as long as it goes.)
             const bool train = record.kind == static_cast<std::uint8_t>(LogicKind::TrackTrain);
-            const bool turning = (record.kind == static_cast<std::uint8_t>(LogicKind::Rotating) || train) &&
-                                 view.logicSoundCount > i && view.logicSounds[i].move != kNoSound;
+            const bool fan = record.kind == static_cast<std::uint8_t>(LogicKind::Rotating);
+            const bool turning =
+                (fan || train) && view.logicSoundCount > i && view.logicSounds[i].move != kNoSound;
             if (!ambient && !turning)
                 continue;
             const std::uint32_t sample = ambient ? record.extra[0] : view.logicSounds[i].move;
             while (ramped < rampCount_ && ramps_[ramped].logic < i)
                 ++ramped;
             const Ramped *ramp = kRamps && ambient && ramped < rampCount_ && ramps_[ramped].logic == i ? &ramps_[ramped] : nullptr;
+            // (A fan hums while it winds down, until it stands still.)
             const bool on = ramp != nullptr ? ramp->sounding
-                                            : (train ? game.logic.states[i].speed != 0 : game.logic.states[i].running) &&
+                                            : (turning ? game.logic.states[i].speed != 0 : game.logic.states[i].running) &&
                                                   !game.logic.states[i].dead;
             if (!on && played_ != nullptr)
                 played_[i >> 5] &= ~(1u << (i & 31));
@@ -1822,10 +1824,13 @@ namespace hlrt
                          : ambient       ? static_cast<int>(record.extra[2])
                                          : moverVolume(record),
                 pan = 64;
-            // How fast it plays: a train's engine higher the faster it goes.
+            // How fast it plays: a train's engine higher the faster it goes;
+            // a fan's hum higher and louder as it winds up, as the game's.
             int pitch = ramp != nullptr ? ramp->state.outPitch : (ambient && record.pad != 0 ? record.pad : 100);
             if (train)
                 pitch = trainPitch(game.logic.states[i].speed);
+            else if (kRamps && fan)
+                fanPitchVolume(game.logic.states[i].speed, record.speed, volume, pitch, volume);
             if (turning && record.brush != kNoBrush)
             {
                 const MoverHull &hull = game.logic.movers[record.brush];
@@ -1906,8 +1911,8 @@ namespace hlrt
                 arm7Audio.setPanning(voice.handle, static_cast<int>(voice.pan * 2));
             }
             // (A train's engine is higher the faster it goes: told of a
-            // change worth telling. An ambient sound's spin and wobble: each
-            // of its steps.)
+            // change worth telling. A fan's wind and an ambient sound's spin
+            // and wobble: each of their steps.)
             const int rate = rateOf(wantPitch[found]);
             const int band =
                 view.logic[want[found]].kind == static_cast<std::uint8_t>(LogicKind::TrackTrain) ? 16 : 0;

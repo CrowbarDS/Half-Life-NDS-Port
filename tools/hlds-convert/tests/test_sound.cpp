@@ -834,11 +834,31 @@ static void testAmbientRampSteps()
           "a spin whose top is under its start is cut at its first step");
 }
 
+/// A fan's hum as it winds (the take: 0.2 of full a step at friction 20%).
+static void testFanHum()
+{
+    using hldstest::check;
+    int pitch = 0, loud = 0;
+    const int fanPitch[] = {44, 58, 72, 86};
+    bool fan = true;
+    for (int k = 1; k <= 4; ++k)
+    {
+        hldata::fanPitchVolume(k * 2000, 10000, 127, pitch, loud);
+        fan = fan && pitch == fanPitch[k - 1] && loud == (127 * k * 2000 / 10000);
+    }
+    hldata::fanPitchVolume(-10000, -10000, 127, pitch, loud);
+    fan = fan && pitch == 100 && loud == 127;
+    hldata::fanPitchVolume(0, 10000, 127, pitch, loud);
+    fan = fan && pitch == 30 && loud == 0;
+    check(fan, "a fan hums at 30% of its pitch standing to all of it at speed, as loud as it is fast");
+}
+
 int main()
 {
     testTwin();
     testAmbientRampCook();
     testAmbientRampSteps();
+    testFanHum();
     testWav();
     testEncode();
     testSentences();
