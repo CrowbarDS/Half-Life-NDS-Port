@@ -1212,9 +1212,11 @@ namespace hlrt
             if (modelCache.halved(actor.model))
             {
                 const ModelHeader &h = *actorModel(actors, actor)->header;
-                const std::int32_t side = h.atlasWidth > h.atlasHeight ? h.atlasWidth : h.atlasHeight;
-                if (static_cast<std::int32_t>(h.radius) * 254 >= side * reach[n])
-                    textureStream.wantSkin(actor.model, reach[n]);
+                const std::uint32_t side = h.atlasWidth > h.atlasHeight ? h.atlasWidth : h.atlasHeight;
+                const std::uint32_t looks = static_cast<std::uint32_t>(h.radius) * 254u;
+                const std::uint32_t skin = side * static_cast<std::uint32_t>(reach[n] < 1 ? 1 : reach[n]);
+                if (looks >= skin)
+                    textureStream.wantSkin(actor.model, looks, skin);
             }
         }
         // (What was left out while they were looked over is not known to be

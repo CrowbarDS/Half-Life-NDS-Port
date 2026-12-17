@@ -111,9 +111,13 @@ namespace hlrt
         void update(int budgetBytes);
 
         /// ModelDraw, as it plans a frame: model `index` (ModelCache::halved)
-        /// is drawn `reach` units off, close enough that its half shows --
-        /// its finer skin is read in, if room is left by the walls in view.
-        void wantSkin(unsigned index, std::int32_t reach);
+        /// is drawn `looks` tall on the screen (its radius by 254 pixels a
+        /// unit at a unit away), against `skin` (its half's skin side by how
+        /// far off it is) -- big enough that its half shows: its finer skin
+        /// is read in, if room is left by the walls in view. Of two models
+        /// so, the one the larger on the screen for its skin first: a big
+        /// wreck before a body nearer the eye.
+        void wantSkin(unsigned index, std::uint32_t looks, std::uint32_t skin);
 
         /// The staging buffer, `bytes` of it, for another reader to use
         /// at once (BankD: the textures it writes again) -- if nothing waits

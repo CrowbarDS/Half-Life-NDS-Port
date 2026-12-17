@@ -86,7 +86,7 @@ namespace hlrt
         /// them, `skinCount` models' finer skins (ModelCache::halved): plan
         /// id worldCount + k is model skinModel[k]'s, wanted while it was
         /// drawn close (wantSkin) in the frame skinWantAt[k], skinNear[k]
-        /// the nearer the more. (None for a console sent the game: its maps
+        /// the larger on the screen for its skin the more. (None for a console sent the game: its maps
         /// have no halved skins.)
 #ifdef HLDS_CHILD
         constexpr int kMostSkins = 1;
@@ -1274,14 +1274,29 @@ namespace hlrt
         queueReady(blank_);
     }
 
-    void TextureStream::wantSkin(unsigned index, std::int32_t reach)
+    namespace
+    {
+        /// log2 of `v` (not 0) in 256ths: its top bit's place, and the 8
+        /// bits under it as a straight line between -- near enough to rank.
+        std::int32_t log2Fine(std::uint32_t v)
+        {
+            const int top = 31 - __builtin_clz(v);
+            const std::uint32_t below = top >= 8 ? v >> (top - 8) : v << (8 - top);
+            return top * 256 + static_cast<std::int32_t>(below & 255u);
+        }
+    }
+
+    void TextureStream::wantSkin(unsigned index, std::uint32_t looks, std::uint32_t skin)
     {
         for (int k = 0; k < skinCount; ++k)
         {
             if (skinModel[k] != index)
                 continue;
-            const std::uint16_t near = static_cast<std::uint16_t>(reach >= 4095 ? 0 : 4095 - (reach < 0 ? 0 : reach));
-            // (Two of it in view: the nearer says.)
+            // How many times larger on the screen than its half's skin is
+            // wide, as a log: 256 each doubling, up to 16 of them.
+            const std::int32_t over = log2Fine(looks | 1u) - log2Fine(skin | 1u);
+            const std::uint16_t near = static_cast<std::uint16_t>(over <= 0 ? 0 : (over > 4095 ? 4095 : over));
+            // (Two of it in view: the larger says.)
             if (skinWantAt[k] != frameNo || near > skinNear[k])
                 skinNear[k] = near;
             skinWantAt[k] = frameNo;
