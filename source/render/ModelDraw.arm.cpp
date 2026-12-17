@@ -623,8 +623,12 @@ namespace hlrt
 #if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
     namespace
     {
-        /// A glow shell's colour, as Opposing Force adds it (63, 152, 208).
-        constexpr std::uint16_t kShellColour = RGB15(8, 19, 26);
+        /// A glow shell's colour, as Opposing Force adds it (63, 152, 208),
+        /// brought up to a full blue, and how solid it is. The game adds
+        /// it to the body; blended at half, the body still shows through,
+        /// and the brighter colour keeps the lines as bright.
+        constexpr std::uint16_t kShellColour = RGB15(10, 23, 31);
+        constexpr int kShellAlpha = 16;
         /// Each bone's texture matrix for the batch drawShell is sending, by
         /// its slot.
         std::int32_t shellMatrices[kModelBatchBones][12];
@@ -673,7 +677,7 @@ namespace hlrt
         actorInView(actor, turn, id, shrink, turned, base);
         NEA_MaterialUse(picture); // (its palette; the colours are set below)
         GFX_TEX_FORMAT = (param & ~(3u << 30)) | (2u << 30);
-        GFX_POLY_FORMAT = POLY_ALPHA(31) | POLY_ID(kIdShell) | NEA_CULL_FRONT | NEA_DEPTH_TEST_EQUAL |
+        GFX_POLY_FORMAT = POLY_ALPHA(kShellAlpha) | POLY_ID(kIdShell) | NEA_CULL_FRONT | NEA_DEPTH_TEST_EQUAL |
                           static_cast<std::uint32_t>(worldDraw.polygonMode());
         // (Lit by nothing: a NORMAL gives a vertex the emission's colour.)
         GFX_DIFFUSE_AMBIENT = 0;

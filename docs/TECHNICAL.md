@@ -3531,7 +3531,9 @@ batch's flags the size of the skin most of its triangles were on, as powers
 of two (`kModelBatchSkinWidth`). `ModelDraw::drawShell` leaves the push out:
 after the model it sends the same vertices through the same bone matrices,
 drawn only where their depth equals the model's and on the faces turned to
-the eye, unlit, under a polygon ID of their own (`kIdShell`). The picture is
+the eye, unlit, under a polygon ID of their own (`kIdShell`), half solid
+in a brighter blue of the same hue, so the body shows through as it does
+under the game's added shell. The picture is
 a common sprite (`CommonSprite::ShellChrome`, cooked for Opposing Force's
 maps only, as light, like the other sprites); the coordinates are the
 chrome's, from that point, through each bone's texture matrix, spread as
