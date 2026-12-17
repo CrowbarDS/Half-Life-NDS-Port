@@ -401,8 +401,9 @@ namespace hlrt
 
     private:
         /// The ladder of what gives way taken a step with this pass's word
-        /// (HlYield.hpp): true when it took the cut. (WorldYield.cpp.)
-        bool stepYield(bool overflow);
+        /// (HlYield.hpp): true when it took the cut. `strain`: the
+        /// rasteriser (nearly) left lines unfinished. (WorldYield.cpp.)
+        bool stepYield(bool overflow, bool strain);
         /// Draw distance auto's step between passes (WorldYield.cpp):
         /// `yielded`, whether the ladder took this pass's cut.
         void stepAutoDistance(bool overflow, bool yielded);

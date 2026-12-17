@@ -2059,7 +2059,7 @@ namespace hlrt
         // What is only there to look better gives way first, a step for each
         // pass cut (HlYield.hpp); World detail's pressure only once all of it
         // has.
-        const bool yielded = stepYield(overflow);
+        const bool yielded = stepYield(overflow, underflow || lines < hldata::kBudgetLowLines);
         stepAutoDistance(overflow, yielded);
         if (stats_.budgetHit || stats_.brushCut)
         {

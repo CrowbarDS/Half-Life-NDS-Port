@@ -1668,6 +1668,22 @@ namespace
             check(s.why == kYieldWhyCut, "why it went up is kept");
         }
         {
+            // Lines (nearly) left unfinished, nothing cut: the ripples and
+            // the rest give way all the same, and it does not come down
+            // while the strain lasts, room or not.
+            YieldReport strained;
+            strained.strain = true;
+            strained.steps = all;
+            strained.spare = 1000;
+            YieldState s;
+            const bool took = yieldStep(s, strained) && yieldStep(s, strained);
+            check(took && s.level == kYieldWater && s.why == kYieldWhyLines,
+                  "unfinished lines: a step a pass, the water still by the second");
+            for (int pass = 0; pass < 2000; ++pass)
+                yieldStep(s, strained);
+            check(s.level == kYieldMost, "... and not down while they are");
+        }
+        {
             // Decals/debris full: the marks' steps are not there.
             YieldReport fullCut = cut;
             fullCut.steps = yieldSteps(true, true, false);

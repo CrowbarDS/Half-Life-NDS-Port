@@ -357,6 +357,9 @@ namespace hldata
     /// times as many vertices).
     inline constexpr int kBudgetMostSparePolygons = 600, kBudgetMostSpareVertices = 1500;
     inline constexpr int kBudgetClimb = 10;
+    /// The rasteriser's lead (of 46 lines) under which a pass is strained:
+    /// a line or two more and it leaves lines unfinished.
+    inline constexpr int kBudgetLowLines = 6;
     /// What the hardware's polygon list holds. It is 40 KB: 20 bytes a
     /// triangle, 24 a quad, and 4 more for each clip -- so 2048 triangles,
     /// but only 1706 quads, fewer still when much is clipped, and the walk's
@@ -447,7 +450,7 @@ namespace hldata
     {
         constexpr int kMostSparePolygons = kBudgetMostSparePolygons, kMostSpareVertices = kBudgetMostSpareVertices;
         constexpr int kMostHeld = 900;
-        constexpr int kLowLines = 6, kEasyLines = 14;
+        constexpr int kLowLines = kBudgetLowLines, kEasyLines = 14;
         constexpr int kClimb = kBudgetClimb;
         int drop = 0;
         // Out of polygon room: the registers stopped where the list was full,

@@ -3243,7 +3243,11 @@ a time (`shared/HlYield.hpp`, stepped in `govern` by `WorldYield.cpp`):
 
 and only then the world: World detail's pressure (small, far surfaces),
 and last the cut at a distance. The ladder goes up a step for each pass
-cut (or overflowed), before the pressure may; it comes down a step only
+cut (or overflowed), or whose lines the rasteriser left unfinished or
+nearly (a lead under 6 of its 46: `kBudgetLowLines`), before the pressure
+may: rippling water and the lamp's grid are many small polygons across a
+line, which is what runs it short, and cutting the world's far end barely
+eases it (ba_canal3 on a DSi left lines unfinished 7 times); it comes down a step only
 after passes on end that would have had room for what that step gave back
 (each reader counts it: `WorldDraw::yieldGave`) -- let down less readily
 each time it has to go straight back up, as the pressure is. (It does not

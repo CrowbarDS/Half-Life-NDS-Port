@@ -17,8 +17,9 @@
 // left out), and last the cut at a distance, under fog. (With Decals/debris
 // full, steps 5 and 6 are not there: the world goes first.)
 //
-// The ladder goes up a step for each pass that was cut, at once (a cut is
-// seen); and down a step only after passes on end that would have had room
+// The ladder goes up a step for each pass that was cut, or whose lines the
+// rasteriser (nearly) left unfinished, at once (either is seen); and down a
+// step only after passes on end that would have had room
 // for what that step gives back -- let down less readily each time it has to
 // go straight back up, as the pressure is (WorldDraw::govern). Steps that
 // change nothing (no DSi light, still water, no lamp lit) are passed over
@@ -66,12 +67,18 @@ namespace hldata
     };
     inline constexpr std::uint8_t kYieldWhyCut = 1;      ///< the walk ran out of room
     inline constexpr std::uint8_t kYieldWhyOverflow = 2; ///< the hardware did
+    inline constexpr std::uint8_t kYieldWhyLines = 3;    ///< the rasteriser (nearly) left lines unfinished
 
     /// What a pass said, for the ladder.
     struct YieldReport
     {
         bool cut = false;      ///< the walk or the brushes ran out of room
         bool overflow = false; ///< the hardware ran out of it
+        /// The rasteriser left lines unfinished, or nearly (kBudgetLowLines):
+        /// too many polygons across some lines, not too many in all. What
+        /// gives way first is what lies in many small pieces -- rippling
+        /// water, the lamp's grid, marks -- before the world is cut for it.
+        bool strain = false;
         /// What the pass had to spare (its budget's 15/16, less what was
         /// counted and what World detail left out); less than 0: none.
         int spare = 0;
@@ -119,14 +126,14 @@ namespace hldata
         // not stood on.)
         while (s.level > 0 && !(r.steps & (1u << s.level)))
             s.level = static_cast<std::uint8_t>(yieldBelow(s.level, r.steps));
-        if (r.cut || r.overflow)
+        if (r.cut || r.overflow || r.strain)
         {
             s.easy = 0;
             const int up = yieldAbove(s.level, r.steps);
             if (up > kYieldMost)
                 return false;
             s.level = static_cast<std::uint8_t>(up);
-            s.why = r.overflow ? kYieldWhyOverflow : kYieldWhyCut;
+            s.why = r.overflow ? kYieldWhyOverflow : (r.cut ? kYieldWhyCut : kYieldWhyLines);
             s.sinceRise = 0;
             if (s.sinceDrop < 600 && s.wait < kYieldWaitMost)
                 s.wait = static_cast<std::uint16_t>(s.wait * 2);

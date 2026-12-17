@@ -221,6 +221,7 @@ namespace hlrt
                 ++map_.cutAtYieldTop;
             map_.yieldRiseCut += rose == 1;
             map_.yieldRiseOverflow += rose == 2;
+            map_.yieldRiseLines += rose == 3;
             map_.overlayHeldSum += static_cast<std::uint32_t>(overlayHeld);
             map_.yieldFreedSum += static_cast<std::uint32_t>(freed < 0 ? 0 : freed);
             map_.marksCutSum += static_cast<std::uint32_t>(marksCut);
@@ -305,7 +306,7 @@ namespace hlrt
             std::uint32_t sphereOutSum = 0, boxOutSum = 0, boxOutPolygonsSum = 0, boxSkipped = 0;
             // (yield(): passes at each step, and why.)
             std::uint32_t yieldPasses[hldata::kYieldMost + 1] = {};
-            std::uint32_t cutWhileOptional = 0, cutAtYieldTop = 0, yieldRiseCut = 0, yieldRiseOverflow = 0;
+            std::uint32_t cutWhileOptional = 0, cutAtYieldTop = 0, yieldRiseCut = 0, yieldRiseOverflow = 0, yieldRiseLines = 0;
             std::uint32_t overlayHeldSum = 0, yieldFreedSum = 0, marksCutSum = 0;
             // (clipping(): the walk's count less the hardware's.)
             std::uint32_t gapSum = 0, gaps[kBuckets] = {};

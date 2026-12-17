@@ -14,11 +14,12 @@ namespace hlrt
 {
     using namespace hldata;
 
-    bool WorldDraw::stepYield(bool overflow)
+    bool WorldDraw::stepYield(bool overflow, bool strain)
     {
         YieldReport report;
         report.cut = stats_.budgetHit || stats_.brushCut;
         report.overflow = overflow;
+        report.strain = strain;
         // (What the pass had to spare, by the scarcer of the two.)
         const int sparePolygons = polygonBudget() * 15 / 16 - (stats_.polygons + stats_.droppedPolygons);
         const int spareVertices = (vertexBudget() * 15 / 16 - (stats_.vertices + stats_.droppedVertices)) / 3;
