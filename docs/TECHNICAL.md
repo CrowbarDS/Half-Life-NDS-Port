@@ -3524,13 +3524,18 @@ draws the model again, every mesh as chrome in `sprites/shellchrome.spr`,
 unlit, in (63, 152, 208), added to the picture, each vertex pushed out along
 its normal by under a pixel; its chrome's "eye" is a point going round the
 world's origin 4000 units off, (cos 2.2t, sin 2.2t, cos 0.73t), so the
-picture slides over the body. `ModelDraw::drawShell` leaves the push out:
+picture slides over the body. Its coordinates are the chrome's 0 to 64 over
+the mesh's own skin size, so a 256-wide skin shows a 16-texel corner of the
+picture: broad pale washes, not its thin lines. The converter puts in each
+batch's flags the size of the skin most of its triangles were on, as powers
+of two (`kModelBatchSkinWidth`). `ModelDraw::drawShell` leaves the push out:
 after the model it sends the same vertices through the same bone matrices,
 drawn only where their depth equals the model's and on the faces turned to
 the eye, unlit, under a polygon ID of their own (`kIdShell`). The picture is
 a common sprite (`CommonSprite::ShellChrome`, cooked for Opposing Force's
 maps only, as light, like the other sprites); the coordinates are the
-chrome's, from that point, through each bone's texture matrix. A batch's own
+chrome's, from that point, through each bone's texture matrix, spread as
+the batch's skin size says. A batch's own
 texture coordinates would be added to the chrome's, so its commands are sent
 one at a time without them, and a normal is said again after each new bone.
 `ModelDraw::plan` counts a shell as the model again and gives it only what

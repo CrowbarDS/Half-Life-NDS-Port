@@ -382,6 +382,9 @@ namespace hlds
                 std::vector<Command> commands;
                 int polygons = 0;
                 int vertices = 0;
+                /// Its triangles by the size of the game's skin they are on
+                /// (kModelBatchSkinWidth's classes, width * 8 + height).
+                std::array<int, 64> skinSizes{};
             };
             Open batch;
             // (Which bone's matrix and which normal the hardware has: they
@@ -455,7 +458,12 @@ namespace hlds
                 record.subModel = static_cast<std::uint8_t>(subModel);
                 record.skin = static_cast<std::uint8_t>(tag);
                 record.level = static_cast<std::uint8_t>(level);
-                record.flags = batchFlags;
+                // (What most of it is on; none: as the game's usual skin.)
+                const auto most = std::max_element(batch.skinSizes.begin(), batch.skinSizes.end());
+                const int size = *most > 0 ? static_cast<int>(most - batch.skinSizes.begin())
+                                           : modelSkinSizeClass(256) * 9;
+                record.flags = static_cast<std::uint8_t>(batchFlags | (size / 8) << kModelBatchSkinWidth |
+                                                         (size % 8) << kModelBatchSkinHeight);
                 record.boneCount = static_cast<std::uint8_t>(batch.bones.size());
                 for (std::size_t i = 0; i < batch.bones.size(); ++i)
                     record.bones[i] = static_cast<std::uint8_t>(batch.bones[i]);
@@ -612,6 +620,10 @@ namespace hlds
                                 emit(corner);
                         }
                         batch.polygons += n - 2;
+                        if (textureIndex >= 0)
+                            batch.skinSizes[static_cast<std::size_t>(
+                                modelSkinSizeClass(mdl.textures[textureIndex].width) * 8 +
+                                modelSkinSizeClass(mdl.textures[textureIndex].height))] += n - 2;
                     }
                 }
             }

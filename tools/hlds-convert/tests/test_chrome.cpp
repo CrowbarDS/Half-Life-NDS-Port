@@ -224,6 +224,23 @@ namespace
         if (view.chrome == nullptr)
             return;
 
+        // Each batch says the size of a skin of the game's model (what a
+        // glow shell spreads its picture by).
+        bool skinSized = view.header->batchCount > 0;
+        for (int b = 0; b < view.header->batchCount; ++b)
+        {
+            const int width = (view.batches[b].flags >> hldata::kModelBatchSkinWidth) & 7;
+            const int height = (view.batches[b].flags >> hldata::kModelBatchSkinHeight) & 7;
+            skinSized = skinSized && std::any_of(mdl.textures.begin(), mdl.textures.end(),
+                                                 [&](const MdlTexture &texture)
+                                                 {
+                                                     return hldata::modelSkinSizeClass(texture.width) == width &&
+                                                            hldata::modelSkinSizeClass(texture.height) == height;
+                                                 });
+        }
+        std::snprintf(text, sizeof(text), "%s's batches each say the size of one of its skins", name);
+        check(skinSized, text);
+
         int chromeBatches = 0;
         std::vector<int> middles;
         bool startsWithMiddle = true, oneBonePerRun = true, normalUnderBone = true, noOtherCoords = true, sized = true;

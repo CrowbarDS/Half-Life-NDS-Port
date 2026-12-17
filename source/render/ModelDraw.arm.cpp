@@ -679,11 +679,7 @@ namespace hlrt
         GFX_DIFFUSE_AMBIENT = 0;
         GFX_SPECULAR_EMISSION = static_cast<std::uint32_t>(kShellColour) << 16;
         GFX_COLOR = kShellColour;
-        // The picture's middle, and half of it each way (16ths of a texel;
-        // half a texel in, to stay on it).
-        const int halfS = ref->cellWidth * 8 - 8, halfT = ref->cellHeight * 8 - 8;
-        GFX_TEX_COORD = static_cast<std::uint32_t>(ref->cellWidth * 8) |
-                        (static_cast<std::uint32_t>(ref->cellHeight * 8) << 16);
+        const int cellS = ref->cellWidth, cellT = ref->cellHeight;
 
         // The point going round, in view space as `base` is. (2.2 and 0.73
         // radians a second at 60 frames a second, in 16ths of the sine
@@ -710,6 +706,20 @@ namespace hlrt
             const ModelBatch &batch = model.batches[n];
             if (!model.batchInBody(batch, actor.body, actor.skin, level))
                 continue;
+            // How much of the picture: the game's coordinates, 0 to 1 of
+            // the skin's width across a 64-texel picture, run from its
+            // corner over 64 * 64 / width of its texels, a corner of it on
+            // any wider skin. A middle that far in, and as much each way
+            // (16ths of a texel, of a cell of `cellS`; half a texel in where
+            // that is the whole picture, to stay on it). A model cooked
+            // before says no size: as the game's usual 256.
+            int classS = (batch.flags >> kModelBatchSkinWidth) & 7, classT = (batch.flags >> kModelBatchSkinHeight) & 7;
+            if (classS == 0)
+                classS = classT = modelSkinSizeClass(256);
+            const int middleS = (cellS << 5) >> classS, middleT = (cellT << 5) >> classT;
+            const int halfS = middleS >= cellS * 8 ? cellS * 8 - 8 : middleS;
+            const int halfT = middleT >= cellT * 8 ? cellT * 8 - 8 : middleT;
+            GFX_TEX_COORD = static_cast<std::uint32_t>(middleS) | (static_cast<std::uint32_t>(middleT) << 16);
             MATRIX_CONTROL = GL_POSITION;
             for (int k = 0; k < batch.boneCount; ++k)
             {

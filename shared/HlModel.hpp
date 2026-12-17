@@ -193,6 +193,29 @@ namespace hldata
     /// ModelChrome says where in the skin the picture is and where in the
     /// stream each bone's run of vertices starts.
     inline constexpr std::uint8_t kModelBatchChrome = 2;
+    /// The rest of the flags: the size of the game's skin most of the
+    /// batch's triangles were on, before it went in the atlas, its width
+    /// at bit 2 and its height at bit 5, each three bits, n for 2^(4+n)
+    /// texels (the nearest), 0 in a model cooked before. A glow shell
+    /// (Opposing Force's) spreads its picture by it: the game makes a
+    /// shell's coordinates as chrome's, then takes them in the mesh's own
+    /// skin, so on a wide skin a little of the picture covers the body.
+    inline constexpr int kModelBatchSkinWidth = 2;
+    inline constexpr int kModelBatchSkinHeight = 5;
+
+    /// The nearest power of two to `texels`, as kModelBatchSkinWidth says
+    /// it: n for 2^(4+n), 1 to 7.
+    constexpr int modelSkinSizeClass(int texels)
+    {
+        // (The nearest: 2^(k-1/2) <= texels < 2^(k+1/2), squared.)
+        const std::int64_t square = static_cast<std::int64_t>(texels) * texels;
+        int k = 5;
+        while (k < 11 && square >= (std::int64_t{1} << (2 * k + 1)))
+            ++k;
+        return k - 4;
+    }
+    static_assert(modelSkinSizeClass(16) == 1 && modelSkinSizeClass(100) == 3 && modelSkinSizeClass(188) == 4 &&
+                  modelSkinSizeClass(256) == 4 && modelSkinSizeClass(512) == 5 && modelSkinSizeClass(4096) == 7);
 
     /// How a chrome batch is drawn: its picture's middle in the skin and
     /// half its size, in 16ths of a texel (of the finer skin, where it comes
