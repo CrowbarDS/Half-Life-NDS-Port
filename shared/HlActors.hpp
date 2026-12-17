@@ -171,6 +171,13 @@ namespace hldata
         /// (HlAnim.hpp clipBlend). Set as it shoots; not kept in a save, the
         /// next shot sets it again.
         Unsaved<std::uint8_t> blend;
+#if HLDS_WITH(OPFOR)
+        /// How long its glow shell lasts yet, ms (0: none): what Opposing
+        /// Force's shock bolt leaves on whoever it strikes and leaves alive,
+        /// half a second more for each (shock::kShellPerHitMs). Gone at
+        /// once when it dies. Not kept in a save. (In what was padding.)
+        Unsaved<std::uint16_t> shellMs;
+#endif
         std::uint8_t attack = 0;     ///< which of its kind's attacks it is making (kAttack*)
         std::uint8_t item = 0;       ///< ItemKind, for something to pick up
         std::uint16_t fires = 0;     ///< ... and the name id of what taking it fires

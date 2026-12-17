@@ -5139,6 +5139,14 @@ namespace hldata
                 // long before they hurt them again: whoever they are.)
                 if (actor.hurtMs > 0)
                     actor.hurtMs -= ms;
+#if HLDS_WITH(OPFOR)
+                // (A shock bolt's glow shell: as long as it was given, and
+                // gone at once when it dies, as the game clears it then.)
+                if (actor.shellMs.value != 0)
+                    actor.shellMs.value = actor.ai >= kAiDying || actor.shellMs.value <= ms
+                                              ? 0
+                                              : static_cast<std::uint16_t>(actor.shellMs.value - ms);
+#endif
                 if (actor.kind == static_cast<std::uint8_t>(ActorKind::Item))
                 {
                     if (actor.item == static_cast<std::uint8_t>(ItemKind::SodaCan))

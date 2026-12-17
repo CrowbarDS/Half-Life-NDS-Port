@@ -8,7 +8,8 @@
 // The bolt flies straight at 2000 units a second until it meets something:
 // what can be hurt takes the shock roach's damage (a monster as a blast, the
 // player as a shock), the wall sparks; under water it goes off, 100 to 150
-// units round. It is heard landing either way.
+// units round. It is heard landing either way. Whoever it strikes and
+// leaves alive glows for a while (its glow shell: kShellPerHitMs).
 //
 // The cannon aims as the game's does: at its target's origin (a monster's
 // feet), "zoffset" higher, with the height of the way turned over -- the
@@ -26,6 +27,12 @@ namespace hldata::opfor::shock
     /// A bolt's `sprite` when the player fired it (their shock rifle): it
     /// does not strike them.
     inline constexpr std::uint16_t kThePlayers = 1;
+    /// The glow shell a bolt leaves on whoever it strikes and leaves alive
+    /// (ActorState::shellMs): half a second more for each, as the real game
+    /// adds them up (a volley of six lasts three seconds from the first);
+    /// at most a minute, which its field holds.
+    inline constexpr int kShellPerHitMs = 500;
+    inline constexpr int kShellMostMs = 60000;
 
     /// A bolt from `from`, along `way` (any length, not 0).
     inline Projectile *fire(ActorWorld &a, const fx *from, const fx *way)
@@ -117,6 +124,12 @@ namespace hldata::opfor::shock
         {
             monsterHurt(w, struck, damage, false, kHitBody, kDmgBlast,
                         shot.sprite == kThePlayers ? kAiPlayer : kAiNone, shot.pos);
+            ActorState &hit = a.states[struck];
+            if (hit.ai < kAiDying)
+            {
+                const int left = hit.shellMs.value + kShellPerHitMs;
+                hit.shellMs.value = static_cast<std::uint16_t>(left < kShellMostMs ? left : kShellMostMs);
+            }
             land(w, shot, false);
         }
         else if (line.fraction < kFractionOne)

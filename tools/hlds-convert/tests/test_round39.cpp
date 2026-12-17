@@ -2164,6 +2164,77 @@ namespace
               "... and under water lets it all go at once, heard");
     }
 
+    /// A shock bolt's glow shell (ActorState::shellMs): whoever it strikes
+    /// and leaves alive glows half a second more for each bolt, as the real
+    /// game adds them up; it goes as it runs out, and at once at death.
+    void testOpForShockShell(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its glow shell was not tried\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities = entity("\"classname\" \"monster_zombie\"\n\"angle\" \"180\"\n\"origin\" \"100 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the glow shell cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            zed = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+        check(zed >= 0, "a zombie to shoot at");
+        if (zed < 0)
+            return;
+        ActorState &z = g.actors.states[zed];
+        z.health = 1000; // (to live through every bolt)
+        g.player.origin[0] = fxFromInt(-300);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        // The player's bolt, from in front of the zombie, at it.
+        auto bolt = [&]()
+        {
+            const fx from[3] = {fxFromInt(-60), 0, fxFromInt(36)};
+            const fx way[3] = {kFxOne, 0, 0};
+            if (Projectile *shot = opfor::shock::fire(g.actors, from, way))
+                shot->sprite = opfor::shock::kThePlayers;
+        };
+        auto run = [&](int ticks)
+        {
+            for (int t = 0; t < ticks; ++t)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+                g.drain();
+            }
+        };
+        check(z.shellMs.value == 0, "no shell before a bolt");
+        bolt();
+        run(6); // (0.2 s: a bolt goes 2000 units a second)
+        const int one = z.shellMs.value;
+        char text[160];
+        std::snprintf(text, sizeof(text), "a bolt into a living monster leaves it a shell of half a second (%d ms left)", one);
+        check(z.health < 1000 && one > 300 && one <= opfor::shock::kShellPerHitMs, text);
+        run(15);
+        check(z.shellMs.value == 0, "... gone half a second on");
+        // Four, 0.2 s apart (the shock rifle's pace): two seconds from the
+        // first, 0.7 s of them gone by the end.
+        for (int b = 0; b < 4; ++b)
+        {
+            bolt();
+            run(6);
+        }
+        const int four = z.shellMs.value;
+        std::snprintf(text, sizeof(text), "four bolts add up, half a second each, from the first (%d ms left)", four);
+        check(four > 1150 && four < 1450, text);
+        monsterHurt(g.logic, zed, 5000, true);
+        run(1);
+        check(z.ai >= kAiDying && z.shellMs.value == 0, "... and dying, it has none at once");
+    }
+
     /// Opposing Force's engineer: cooked with his Desert Eagle in his hands
     /// (and kept where he stands, to drop) or his torch; with the gun he
     /// shoots, with the torch alone not; his torch's flame lit burns blue
@@ -5370,6 +5441,7 @@ int main()
         testOpForCannon(valve);
         testOpForTrooper(valve);
         testOpForShockRifle(valve);
+        testOpForShockShell(valve);
         testOpForTorch(valve);
         testOpForMaleAssassin(valve);
         testOpForPitDrone(valve);

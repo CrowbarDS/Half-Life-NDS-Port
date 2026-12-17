@@ -57,7 +57,11 @@ namespace hldata
     HL_FIELDS(Hull, 4);
     HL_FIELDS(MoverHull, 11);
     HL_FIELDS(LadderVolume, 3);
+#if HLDS_WITH(OPFOR)
+    HL_FIELDS(ActorState, 73); // (its glow shell: Unsaved)
+#else
     HL_FIELDS(ActorState, 72);
+#endif
     HL_FIELDS(Projectile, 6);
     HL_FIELDS(Effect, 8);
     HL_FIELDS(Gib, 10);
