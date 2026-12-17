@@ -1653,6 +1653,22 @@ namespace
             check(all, "a trigger Anna walks into fires on every console, by where each sees her");
         }
 
+#if HLDS_WITH(OPFOR)
+        // ---- a shock bolt's glow shell, as HlOpforShock gives it on Bob as
+        // Anna's console sees him: his console is told with the hit, and
+        // tells the others; gone everywhere once it has run out.
+        anna.other(2).shellMs.value = 1500;
+        monsterHurt(anna.g().logic, anna.match->firstActor + 2, 1, true, kHitBody);
+        room.run(30);
+        check(bob.match->shellMs > 0 && bob.match->shellMs <= 1500 && (bob.match->mine.flags & kNetShocked) != 0,
+              "a shock bolt's shell on Bob, as Anna's console sees him, is on his own console");
+        check(host.other(2).shellMs.value != 0 && anna.other(2).shellMs.value != 0, "... and seen on the others'");
+        room.run(80);
+        check(bob.match->shellMs == 0 && (bob.match->mine.flags & kNetShocked) == 0 && host.other(2).shellMs.value == 0 &&
+                  anna.other(2).shellMs.value == 0,
+              "... and gone from all of them once it has run out");
+#endif
+
         // ---- someone leaves
         bob.gone = true;
         netHostLeave(host.match->host(), 2);

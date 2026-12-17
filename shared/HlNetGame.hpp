@@ -317,6 +317,11 @@ namespace hldata
         std::int32_t deadMs = 0;
         int blamed = kNetPlayers;  ///< who last hit them
         std::int32_t blameMs = 0;  ///< ... and for how much longer that counts
+#if HLDS_WITH(OPFOR)
+        /// How long this console's player's glow shell shows yet, ms (a
+        /// shock bolt's: the Hits say so), told the others by kNetShocked.
+        std::int32_t shellMs = 0;
+#endif
         /// Set when the player has just been put back into the map: the
         /// console puts the view and the weapon in hand to rights, and
         /// clears it.
@@ -438,6 +443,12 @@ namespace hldata
 #endif
         return 0;
     }
+
+#if HLDS_WITH(OPFOR)
+    /// How long another player's glow shell is kept on after the last frame
+    /// of theirs that said it shows (kNetShocked), ms.
+    inline constexpr std::uint16_t kNetShellHoldMs = 150;
+#endif
 
     inline NetEvent netEvent(NetEventType type, int a = 0, int v0 = 0, int v1 = 0, int v2 = 0, int v3 = 0,
                              int v4 = 0, int v5 = 0)
@@ -1041,6 +1052,10 @@ namespace hldata
                     playerHurt(player, event.v[0], from < kNetPlayers ? match.glide[from].pos : nullptr);
                     match.blamed = from;
                     match.blameMs = kNetBlameMs;
+#if HLDS_WITH(OPFOR)
+                    if (event.v[2] > match.shellMs)
+                        match.shellMs = event.v[2];
+#endif
                 }
                 break;
 #if HLDS_WITH(OPFOR)
@@ -1599,6 +1614,9 @@ namespace hldata
         match.deadMs = 0;
         match.blamed = kNetPlayers;
         match.blameMs = 0;
+#if HLDS_WITH(OPFOR)
+        match.shellMs = 0;
+#endif
         match.respawned = true;
         if (w.actors != nullptr)
             w.actors->wanted = -1;
@@ -2467,8 +2485,15 @@ namespace hldata
                 // (Which of their lives it was: a hit on one that is over
                 // by the time it arrives is not taken by the next.)
                 // (Nor on a teammate, without friendly fire.)
+                // (And the glow shell a shock bolt gave them here, for their
+                // console to show the others.)
                 if (hurt > 0 && player.health > 0 && !match.over && !netTeammates(match, match.me, p))
-                    netSay(match, netEvent(NetEventType::Hit, p, hurt > 30000 ? 30000 : hurt, netPlayer(match, p).spawns));
+                    netSay(match, netEvent(NetEventType::Hit, p, hurt > 30000 ? 30000 : hurt, netPlayer(match, p).spawns,
+#if HLDS_WITH(OPFOR)
+                                           actor.shellMs.value > 30000 ? 30000 : actor.shellMs.value));
+#else
+                                           0));
+#endif
             }
             // What they struck of the map's.
             for (int n = 0; n < w.struckCount; ++n)
@@ -2510,6 +2535,10 @@ namespace hldata
             // Their death; and after a while, their return.
             if (match.blameMs > 0)
                 match.blameMs -= ms;
+#if HLDS_WITH(OPFOR)
+            // (Their glow shell: gone at once when they die.)
+            match.shellMs = player.health <= 0 || match.shellMs <= ms ? 0 : match.shellMs - ms;
+#endif
             if (player.health <= 0)
             {
                 if (match.wasAlive && !match.over)
@@ -2556,6 +2585,10 @@ namespace hldata
                                                (player.ducked ? kNetCrouched : 0) | (player.onGround ? kNetOnGround : 0) |
                                                ((did & (kWeaponFired | kWeaponBeam)) ? kNetFiring : 0) |
                                                (lamp ? kNetLamp : 0));
+#if HLDS_WITH(OPFOR)
+        if (match.shellMs > 0)
+            mine.flags = static_cast<std::uint8_t>(mine.flags | kNetShocked);
+#endif
 
         // ---- what the others did
         detail::netEvents(match, w, player);
@@ -2609,6 +2642,13 @@ namespace hldata
             actor.flags = alive ? kActorSolid : 0;
             // (Dead, they are no longer shot at: what is dead is passed by.)
             actor.ai = alive ? 0 : kAiDead;
+#if HLDS_WITH(OPFOR)
+            // (Their glow shell, while their console says it shows: kept on
+            // a little past each frame that says so, for one that is lost;
+            // one a bolt gave them here runs as it was given.)
+            if (alive && (heard.flags & kNetShocked) && actor.shellMs.value < kNetShellHoldMs)
+                actor.shellMs.value = kNetShellHoldMs;
+#endif
             // What they are doing, as a body does it.
             const int speed = (heard.velocity[0] < 0 ? -heard.velocity[0] : heard.velocity[0]) +
                               (heard.velocity[1] < 0 ? -heard.velocity[1] : heard.velocity[1]);

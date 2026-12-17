@@ -46,7 +46,7 @@ namespace hldata
     /// frame of another game, or of another build of this one, is not read.
     /// (Version 2: eight players, profiles, the rules, teams, sprays.)
     inline constexpr std::uint16_t kNetMagic = 0x4C48; // "HL"
-    inline constexpr std::uint8_t kNetVersion = 13;
+    inline constexpr std::uint8_t kNetVersion = 14;
 
     // ------------------------------------------------------------ the state
 
@@ -57,6 +57,9 @@ namespace hldata
     inline constexpr std::uint8_t kNetFiring = 16;
     inline constexpr std::uint8_t kNetLamp = 32;
     inline constexpr std::uint8_t kNetInGame = 64;   ///< its map is loaded: it is playing
+    /// A shock bolt's glow shell shows on them (Opposing Force: their own
+    /// console's say, from the Hits that told it so).
+    inline constexpr std::uint8_t kNetShocked = 128;
 
     /// Where a player is and what they are doing.
     struct NetPlayer
@@ -86,7 +89,8 @@ namespace hldata
                   ///< v[4] how hard
         End,      ///< host: the match is over
         Shot,     ///< `from` fired weapon `a`: v[0] yaw, v[1] pitch (65536 to the circle), v[2] 1 = second trigger
-        Hit,      ///< `from` hit player `a`: v[0] damage, v[1] which of a's lives (their spawn count)
+        Hit,      ///< `from` hit player `a`: v[0] damage, v[1] which of a's lives (their spawn count),
+                  ///< v[2] how long their glow shell shows yet, ms, as `from` sees it (Opposing Force)
         Throw,    ///< `from` threw a grenade: v[0..2] from where (quarter units), v[3..5] how fast (units a second)
         Burst,    ///< `from`'s grenade went off at v[0..2] (quarter units); `a` what it was (kNetBurst*)
         Died,     ///< `from` died; `a` = who did it (kNetPlayers: nobody else)
