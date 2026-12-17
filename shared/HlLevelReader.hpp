@@ -549,6 +549,18 @@ namespace hldata
         }
         for (std::uint32_t i = 0; i < logicSoundCount; ++i)
         {
+            // (An ambient_generic's holds its AmbientRamp, not sounds.)
+            AmbientRamp ramp;
+            if (ambientRampOf(logic[i], logicSounds[i], ramp))
+            {
+                if (ramp.volRun > 100 || ramp.volStart > 100 || ramp.spinUp > 100 || ramp.spinDown > 100 ||
+                    ramp.fadeIn > 100 || ramp.fadeOut > 100 || lfoPitch(ramp.lfo) > 100 ||
+                    lfoVolume(ramp.lfo) > 100 || lfoSpinSteps(ramp.lfo) > 100)
+                    return LevelError::BadIndex;
+                continue;
+            }
+            if (logic[i].kind == static_cast<std::uint8_t>(LogicKind::Ambient))
+                continue;
             if ((logicSounds[i].move != 0xFFFF && logicSounds[i].move >= soundCount) ||
                 (logicSounds[i].stop != 0xFFFF && logicSounds[i].stop >= soundCount) ||
                 (logicSounds[i].locked != 0xFFFF && logicSounds[i].locked >= soundCount) ||

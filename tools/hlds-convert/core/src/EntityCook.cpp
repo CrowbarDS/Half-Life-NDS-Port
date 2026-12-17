@@ -2372,6 +2372,92 @@ namespace hlds
             out[a] = direction[a] * distance;
     }
 
+    namespace
+    {
+        /// An ambient_generic's presets ("preset" 1 to 27: sound.cpp's), as
+        /// its keys would say them: pitch, pitchstart, spinup, spindown,
+        /// health (volume, tenths), volstart (tenths), fadein, fadeout,
+        /// lfotype, lforate, lfomodpitch, lfomodvol, cspinup.
+        constexpr std::uint16_t kAmbientPresets[27][13] = {
+            {255, 75, 95, 95, 10, 1, 50, 95, 0, 0, 0, 0, 0},  {255, 85, 70, 88, 10, 1, 20, 88, 0, 0, 0, 0, 0},
+            {255, 100, 50, 75, 10, 1, 10, 75, 0, 0, 0, 0, 0}, {100, 100, 0, 0, 10, 1, 90, 90, 0, 0, 0, 0, 0},
+            {100, 100, 0, 0, 10, 1, 80, 80, 0, 0, 0, 0, 0},   {100, 100, 0, 0, 10, 1, 50, 70, 0, 0, 0, 0, 0},
+            {100, 100, 0, 0, 5, 1, 40, 50, 1, 50, 0, 10, 0},  {100, 100, 0, 0, 5, 1, 40, 50, 1, 150, 0, 10, 0},
+            {100, 100, 0, 0, 5, 1, 40, 50, 1, 750, 0, 10, 0}, {128, 100, 50, 75, 10, 1, 30, 40, 2, 8, 20, 0, 0},
+            {128, 100, 50, 75, 10, 1, 30, 40, 2, 25, 20, 0, 0}, {128, 100, 50, 75, 10, 1, 30, 40, 2, 70, 20, 0, 0},
+            {50, 50, 0, 0, 10, 1, 20, 50, 0, 0, 0, 0, 0},     {70, 70, 0, 0, 10, 1, 20, 50, 0, 0, 0, 0, 0},
+            {90, 90, 0, 0, 10, 1, 20, 50, 0, 0, 0, 0, 0},     {120, 120, 0, 0, 10, 1, 20, 50, 0, 0, 0, 0, 0},
+            {180, 180, 0, 0, 10, 1, 20, 50, 0, 0, 0, 0, 0},   {255, 255, 0, 0, 10, 1, 20, 50, 0, 0, 0, 0, 0},
+            {200, 75, 90, 90, 10, 1, 50, 90, 2, 100, 20, 0, 0}, {255, 75, 97, 90, 10, 1, 50, 90, 1, 40, 50, 0, 0},
+            {100, 100, 0, 0, 10, 1, 30, 50, 3, 15, 20, 0, 0}, {160, 160, 0, 0, 10, 1, 50, 50, 3, 500, 25, 0, 0},
+            {255, 75, 88, 0, 10, 1, 40, 0, 0, 0, 0, 0, 5},    {200, 20, 95, 70, 10, 1, 70, 70, 3, 20, 50, 0, 0},
+            {180, 100, 50, 60, 10, 1, 40, 60, 2, 90, 100, 100, 0}, {60, 60, 0, 0, 10, 1, 40, 70, 3, 80, 20, 50, 0},
+            {128, 90, 10, 10, 10, 1, 20, 40, 1, 5, 10, 20, 0},
+        };
+    } // namespace
+
+    bool ambientRampOfEntity(const Entity &entity, AmbientRamp &ramp)
+    {
+        // (The game reads them as whole numbers: "fadein" ".2" is none.)
+        auto key = [&](std::string_view name, int lo, int hi)
+        {
+            const std::string text(entity.value(name));
+            return std::clamp(std::atoi(text.c_str()), lo, hi);
+        };
+        const int preset = std::atoi(std::string(entity.value("preset")).c_str());
+        int keys[13];
+        if (preset >= 1 && preset <= 27)
+        {
+            for (int k = 0; k < 13; ++k)
+                keys[k] = kAmbientPresets[preset - 1][k];
+        }
+        else
+        {
+            keys[0] = key("pitch", 0, 255);
+            keys[1] = key("pitchstart", 0, 255);
+            keys[2] = key("spinup", 0, 100);
+            keys[3] = key("spindown", 0, 100);
+            keys[4] = 0; // (health: below)
+            keys[5] = key("volstart", 0, 10);
+            keys[6] = key("fadein", 0, 100);
+            keys[7] = key("fadeout", 0, 100);
+            keys[8] = std::atoi(std::string(entity.value("lfotype")).c_str());
+            keys[9] = key("lforate", 0, 1000);
+            keys[10] = key("lfomodpitch", 0, 100);
+            keys[11] = key("lfomodvol", 0, 100);
+            keys[12] = key("cspinup", 0, 100);
+        }
+        // Its volume, in percent: a preset's own; else ten times "health"
+        // (a fraction, cut to a whole), held to 0..100.
+        const int volume = preset >= 1 && preset <= 27
+                               ? keys[4] * 10
+                               : static_cast<int>(std::clamp(numberKey(entity, "health") * 10.0, 0.0, 100.0));
+        // (The wobble: square, triangle or random -- any other than these
+        // three is a triangle; its speed beyond 255 swings end to end each
+        // step, as 255 does.)
+        const int shape = keys[8] == 0 ? 0 : (keys[8] == 1 || keys[8] == 3 ? keys[8] : 2);
+        ramp.pitchRun = static_cast<std::uint8_t>(keys[0]);
+        ramp.pitchStart = static_cast<std::uint8_t>(keys[1]);
+        ramp.volRun = static_cast<std::uint8_t>(volume);
+        ramp.volStart = static_cast<std::uint8_t>(keys[5] * 10);
+        ramp.spinUp = static_cast<std::uint8_t>(keys[2]);
+        ramp.spinDown = static_cast<std::uint8_t>(keys[3]);
+        ramp.fadeIn = static_cast<std::uint8_t>(keys[6]);
+        ramp.fadeOut = static_cast<std::uint8_t>(keys[7]);
+        ramp.lfo = lfoPack(static_cast<std::uint32_t>(shape), static_cast<std::uint32_t>(std::min(keys[9], 255)),
+                           static_cast<std::uint32_t>(keys[10]), static_cast<std::uint32_t>(keys[11]),
+                           static_cast<std::uint32_t>(keys[12]));
+        // Worth the record's place: a preset, a ramp, a fade, a wobble that
+        // moves something, or a pitch its record does not hold (30..255; the
+        // game's 0 is as recorded).
+        const bool wobbles = shape != 0 && (keys[10] != 0 || keys[11] != 0);
+        const bool changes = keys[2] != 0 || keys[3] != 0 || keys[6] != 0 || keys[7] != 0 || wobbles || keys[12] != 0;
+        const long held = std::lround(numberKey(entity, "pitch", 100)); // (as the record has it)
+        const int recordPitch = held >= 30 && held <= 255 ? static_cast<int>(held) : 100;
+        const bool otherPitch = (keys[0] == 0 ? 100 : keys[0]) != recordPitch;
+        return (preset >= 1 && preset <= 27) || changes || otherPitch;
+    }
+
     void cookLogic(const BspFile &bsp, const std::vector<Entity> &entities,
                    const std::vector<int> &brushRecordOfEntity,
                    const std::vector<std::string> &models, LogicCook &out, const SentenceBook *book,
@@ -5074,6 +5160,10 @@ namespace hlds
             }
             if (heardSpark != kNoSound)
                 sound.move = heardSpark;
+            // (An ambient_generic's has none: it is how it plays, if it changes.)
+            AmbientRamp ramp;
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::Ambient) && ambientRampOfEntity(entity, ramp))
+                std::memcpy(&sound, &ramp, sizeof(sound));
             heard.push_back(sound);
 
             out.recordOfEntity[e] = static_cast<int>(out.records.size());

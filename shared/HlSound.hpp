@@ -1164,6 +1164,10 @@ namespace hldata
         }
         for (std::uint32_t i = 0; i < logicSoundCount; ++i)
         {
+            // (An ambient_generic's is its AmbientRamp: its sound is its own
+            // record's, above.)
+            if (i < logicCount && logic[i].kind == static_cast<std::uint8_t>(LogicKind::Ambient))
+                continue;
             if (logicSounds[i].move < soundCount)
                 kept[logicSounds[i].move] = true;
             if (logicSounds[i].stop < soundCount)

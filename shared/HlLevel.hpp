@@ -47,6 +47,7 @@
 #include "HlGame.hpp"
 #include <array>
 #include <cstdint>
+#include <cstring>
 
 #include "HlFixed.hpp"
 #include "HlTexture.hpp"
@@ -54,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 125;
+    inline constexpr std::uint16_t kLevelVersion = 126;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -208,8 +209,11 @@ namespace hldata
     /// 124: Opposing Force's capture points -- a logic kind
     /// (LogicKind::CtfGeneric), which a build before refuses. 125: one
     /// more common sprite (a glow shell's picture: CommonSprite::
-    /// ShellChrome), which a build before takes for the map's first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 125;
+    /// ShellChrome), which a build before takes for the map's first own.
+    /// 126: an ambient_generic's LogicSound holds how its pitch and volume
+    /// change as it plays (AmbientRamp), which a build before takes for
+    /// sounds it has not got.)
+    inline constexpr std::uint16_t kLevelMinReader = 126;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -2225,7 +2229,8 @@ namespace hldata
     /// something that breaks sounds like breaking (in `move`); what
     /// something that turns hums like (in `move`). And what a door or a
     /// button that will not work for the player answers with: a sound, and
-    /// a spoken line (into Sentences).
+    /// a spoken line (into Sentences). An ambient_generic's is not sounds at
+    /// all, but its AmbientRamp.
     struct LogicSound
     {
         std::uint16_t move;
@@ -2237,6 +2242,47 @@ namespace hldata
         std::uint16_t unlockedLine;
     };
     static_assert(sizeof(LogicSound) == 12);
+    /// How an ambient_generic's pitch and volume change as it plays (its
+    /// "preset" worked out, or its own keys), in the place of its LogicSound
+    /// (ambientRampOf). Pitch is in percent, volume 0..100; a ramp's or a
+    /// fade's speed is its key's 0..100 (none 0): it moves (101 - x) / 4
+    /// percent a step, a step every fifth of a second. The wobble's speed is
+    /// its key's 0..1000, kept to 255 (beyond, it swings end to end each
+    /// step all the same).
+    struct AmbientRamp
+    {
+        std::uint8_t pitchRun, pitchStart;
+        std::uint8_t volRun;   ///< 0..100; kAmbientNoRamp: none, it plays as its record says
+        std::uint8_t volStart; ///< 0..100
+        std::uint8_t spinUp, spinDown, fadeIn, fadeOut;
+        /// The wobble: bits 0-1 its shape (kLfo*), 2-9 its speed, 10-16
+        /// how much of the pitch and 17-23 of the volume it moves (0..100),
+        /// 24-30 the steps of a spin that each use takes further (cspinup).
+        std::uint32_t lfo;
+    };
+    static_assert(sizeof(AmbientRamp) == sizeof(LogicSound));
+    inline constexpr std::uint8_t kAmbientNoRamp = 0xFF;
+    inline constexpr std::uint32_t kLfoNone = 0, kLfoSquare = 1, kLfoTriangle = 2, kLfoRandom = 3;
+    inline constexpr std::uint32_t lfoShape(std::uint32_t lfo) { return lfo & 3; }
+    inline constexpr std::uint32_t lfoSpeed(std::uint32_t lfo) { return (lfo >> 2) & 0xFF; }
+    inline constexpr std::uint32_t lfoPitch(std::uint32_t lfo) { return (lfo >> 10) & 0x7F; }
+    inline constexpr std::uint32_t lfoVolume(std::uint32_t lfo) { return (lfo >> 17) & 0x7F; }
+    inline constexpr std::uint32_t lfoSpinSteps(std::uint32_t lfo) { return (lfo >> 24) & 0x7F; }
+    inline constexpr std::uint32_t lfoPack(std::uint32_t shape, std::uint32_t speed, std::uint32_t pitch,
+                                           std::uint32_t volume, std::uint32_t spinSteps)
+    {
+        return (shape & 3) | (speed & 0xFF) << 2 | (pitch & 0x7F) << 10 | (volume & 0x7F) << 17 |
+               (spinSteps & 0x7F) << 24;
+    }
+    /// Record `record`'s ramp, if it is an ambient_generic with one: its
+    /// LogicSound read as an AmbientRamp.
+    inline bool ambientRampOf(const LogicRecord &record, const LogicSound &sound, AmbientRamp &ramp)
+    {
+        if (record.kind != static_cast<std::uint8_t>(LogicKind::Ambient))
+            return false;
+        std::memcpy(&ramp, &sound, sizeof(ramp));
+        return ramp.volRun != kAmbientNoRamp;
+    }
     /// A spoken line: `wordCount` words from SentenceWords, one after
     /// another, at the line's `volume`.
     struct SentenceRecord

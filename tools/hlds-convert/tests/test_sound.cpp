@@ -17,6 +17,7 @@
 #include "HlSound.hpp"
 #include "HlStereoMusic.hpp"
 #include "TestBspBuilder.hpp"
+#include "hlds/EntityCook.hpp"
 #include "hlds/SoundCook.hpp"
 
 // The DSP program's arithmetic, as the DSP runs it (tools/dspsim checks that
@@ -693,9 +694,63 @@ static void testTwin()
                 "the converter names it the same way");
 }
 
+static hlds::Entity ambientEntity(std::initializer_list<std::pair<const char *, const char *>> keys)
+{
+    hlds::Entity e;
+    e.pairs.emplace_back("classname", "ambient_generic");
+    for (const auto &k : keys)
+        e.pairs.emplace_back(k.first, k.second);
+    return e;
+}
+
+/// An ambient_generic's ramps, fades and wobble, cooked as the game reads its
+/// keys.
+static void testAmbientRampCook()
+{
+    using hldstest::check;
+    hldata::AmbientRamp ramp{};
+    // A preset is all of it: "health" and "pitch" are not looked at.
+    check(hlds::ambientRampOfEntity(ambientEntity({{"preset", "13"}, {"health", "1"}, {"pitch", "100"}}), ramp),
+          "a preset makes a ramp");
+    check(ramp.volRun == 100 && ramp.pitchRun == 50 && ramp.pitchStart == 50 && ramp.volStart == 10 &&
+              ramp.fadeIn == 20 && ramp.fadeOut == 50,
+          "preset 13: full volume whatever its health, half its pitch, a fade each way");
+    check(hlds::ambientRampOfEntity(ambientEntity({{"preset", "25"}}), ramp) &&
+              hldata::lfoShape(ramp.lfo) == hldata::kLfoTriangle && hldata::lfoSpeed(ramp.lfo) == 90 &&
+              hldata::lfoPitch(ramp.lfo) == 100 && hldata::lfoVolume(ramp.lfo) == 100,
+          "preset 25: a triangle wobble of both, at 90");
+    check(!hlds::ambientRampOfEntity(ambientEntity({{"health", "5"}, {"pitch", "100"}, {"pitchstart", "100"}}), ramp),
+          "the editor's pitchstart alone is nothing");
+    check(!hlds::ambientRampOfEntity(ambientEntity({{"health", "5"}, {"fadein", ".2"}}), ramp),
+          "a key the game reads as a whole number: .2 is none");
+    check(hlds::ambientRampOfEntity(ambientEntity({{"health", "10"}, {"pitch", "500"}}), ramp) && ramp.pitchRun == 255,
+          "a pitch over 255 is 255 (c2a3's 500), which the record cannot say");
+    check(hlds::ambientRampOfEntity(ambientEntity({{"health", "10"}, {"pitch", "25"}}), ramp) && ramp.pitchRun == 25,
+          "a pitch under 30 is as low as that");
+    check(!hlds::ambientRampOfEntity(ambientEntity({{"health", "10"}, {"pitch", "150"}}), ramp),
+          "a pitch the record holds needs no ramp");
+    check(hlds::ambientRampOfEntity(ambientEntity({{"lfotype", "4"}, {"lforate", "1000"}, {"lfomodvol", "10"}}), ramp) &&
+              hldata::lfoShape(ramp.lfo) == hldata::kLfoTriangle && hldata::lfoSpeed(ramp.lfo) == 255,
+          "a wobble of an unknown shape is a triangle; past 255 its speed is 255");
+    {
+        // (Held in a LogicSound, read back as the record's ramp.)
+        hldata::LogicRecord record{};
+        record.kind = static_cast<std::uint8_t>(hldata::LogicKind::Ambient);
+        hldata::LogicSound sound{0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF};
+        hldata::AmbientRamp back{};
+        check(!hldata::ambientRampOf(record, sound, back), "an ambient's empty LogicSound is no ramp");
+        std::memcpy(&sound, &ramp, sizeof(sound));
+        check(hldata::ambientRampOf(record, sound, back) && std::memcmp(&back, &ramp, sizeof(ramp)) == 0,
+              "... and a cooked one is read back as it was");
+        record.kind = static_cast<std::uint8_t>(hldata::LogicKind::Door);
+        check(!hldata::ambientRampOf(record, sound, back), "... and only an ambient's");
+    }
+}
+
 int main()
 {
     testTwin();
+    testAmbientRampCook();
     testWav();
     testEncode();
     testSentences();

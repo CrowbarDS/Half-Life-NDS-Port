@@ -255,4 +255,10 @@ namespace hlds
     /// The direction an entity's "angles" / "angle" key means for a mover: -1
     /// is up and -2 is down, anything else is a compass heading.
     void moverDirection(const Entity &entity, double *out);
+
+    /// How an ambient_generic's pitch and volume change as it plays, as the
+    /// game reads its keys: its "preset" (which takes the place of all the
+    /// rest, "health" too), or its own ramps, fades and wobble. False if it
+    /// plays as its record says (none of them, and a pitch the record holds).
+    bool ambientRampOfEntity(const Entity &entity, hldata::AmbientRamp &ramp);
 } // namespace hlds
