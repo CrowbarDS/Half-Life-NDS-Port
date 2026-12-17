@@ -9,11 +9,21 @@
 // last polygon drawn (and the clear plane's, which is solid: a see-through
 // polygon is held back only over a see-through pixel of its own ID).
 
+#include "HlGameBuild.hpp"
+
 namespace hldata
 {
     /// See-through brushes and effects, far to near, round and round.
     inline constexpr int kIdSeeThroughFirst = 1;
+#if HLDS_WITH(OPFOR)
+    inline constexpr int kIdSeeThroughCount = 46; ///< 1..46
+    /// Glow shells (ModelDraw's drawShell): one for all of them, since a
+    /// shell is only where its model's own surface is seen, and one model's
+    /// faces must not blend twice.
+    inline constexpr int kIdShell = 47;
+#else
     inline constexpr int kIdSeeThroughCount = 47; ///< 1..47
+#endif
     /// Models fading away (ModelDraw), round and round: two overlapping
     /// show through each other.
     inline constexpr int kIdFadeFirst = 48;
@@ -31,6 +41,9 @@ namespace hldata
     inline constexpr int kIdScreenFade = 63; ///< a fade's colour over the picture (ScreenFade)
 
     static_assert(kIdSeeThroughFirst + kIdSeeThroughCount <= kIdFadeFirst);
+#if HLDS_WITH(OPFOR)
+    static_assert(kIdSeeThroughFirst + kIdSeeThroughCount <= kIdShell && kIdShell < kIdFadeFirst);
+#endif
     static_assert(kIdFadeFirst + kIdFadeCount <= kIdMarks);
     static_assert(kIdMarks < kIdGlassFirst && kIdGlassFirst + kIdGlassCount <= kIdLamp);
     static_assert(kIdGlassFirst + kIdGlassCount <= kIdMarksFirst && kIdMarksFirst + kIdMarksCount <= kIdLamp);

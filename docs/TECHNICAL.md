@@ -3516,6 +3516,31 @@ Download Play child: a guest draws the batch as any other, the middle's one
 colour for all of it, as every console drew chrome before. `test_chrome`
 holds the matrix to the game's sum within 3/16 texel.
 
+**Glow shells.** Of the three games only Opposing Force gives anything a
+glow shell (renderfx 19): a shock bolt that strikes someone living, half a
+second for each bolt, added up, gone at once when they die
+(`ActorState::shellMs`, `shared/HlOpforShock.hpp`). No map sets one. The game
+draws the model again, every mesh as chrome in `sprites/shellchrome.spr`,
+unlit, in (63, 152, 208), added to the picture, each vertex pushed out along
+its normal by under a pixel; its chrome's "eye" is a point going round the
+world's origin 4000 units off, (cos 2.2t, sin 2.2t, cos 0.73t), so the
+picture slides over the body. `ModelDraw::drawShell` leaves the push out:
+after the model it sends the same vertices through the same bone matrices,
+drawn only where their depth equals the model's and on the faces turned to
+the eye, unlit, under a polygon ID of their own (`kIdShell`). The picture is
+a common sprite (`CommonSprite::ShellChrome`, cooked for Opposing Force's
+maps only, as light, like the other sprites); the coordinates are the
+chrome's, from that point, through each bone's texture matrix. A batch's own
+texture coordinates would be added to the chrome's, so its commands are sent
+one at a time without them, and a normal is said again after each new bone.
+`ModelDraw::plan` counts a shell as the model again and gives it only what
+room is left after every model has its own: the first thing to go when a
+pass is full. In a match the shooter's console, where the bolt strikes, says
+how long the shell lasts with its hit (`NetEventType::Hit`); the struck
+player's console then tells everyone (`kNetShocked`). It is out of the ITCM
+and out of the Download Play child, and no view model takes the shell, as in
+the game.
+
 `TextureStream::begin` leaves room for the largest weapon skin
 (`ModelCache::reservedBytes`) before it shares out the rest. The converter counts
 in a parallel way: models' video memory total is all base skins plus the largest

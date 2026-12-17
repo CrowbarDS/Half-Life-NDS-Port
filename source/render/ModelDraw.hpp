@@ -115,6 +115,13 @@ namespace hlrt
         void drawGun(const hldata::ActorState &actor, const hldata::ModelView &model, const hldata::fx *turn, int id);
         void drawActor(const hldata::ActorState &actor, const hldata::ModelView &model,
                        unsigned modelIndex, const hldata::fx *turn, int id, int level, int shrink = 0);
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+        /// The actors of order_ whose glow shell is drawn (plan() found
+        /// room for it), a bit each.
+        std::uint32_t shellOn_ = 0;
+        void drawShell(const hldata::ActorState &actor, const hldata::ModelView &model, const hldata::fx *turn, int id,
+                       int level);
+#endif
         const hldata::BoneMatrix *posed(const hldata::ActorState &actor,
                                         const hldata::ModelView &model, unsigned modelIndex,
                                         int id);

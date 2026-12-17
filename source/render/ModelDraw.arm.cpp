@@ -17,6 +17,8 @@
 #include "Settings.hpp"
 #include "audio/Sound.hpp"
 #include "data/ModelCache.hpp"
+#include "data/SpriteCache.hpp"
+#include "HlSprite.hpp"
 #include "net/NetGame.hpp"
 #include "game/Game.hpp"
 #include "game/Player.hpp"
@@ -47,6 +49,79 @@ namespace hlrt
         /// away: bits of people went missing. Drawn both ways, the depth
         /// buffer does the hiding.
         constexpr NEA_CullingEnum kCull = NEA_CULL_NONE;
+
+        /// The actor's turn and the view together, as drawActor draws it
+        /// (`turn`, `id`, `shrink` as it has them): `turned` row m is where
+        /// the MODEL's axis m goes in view space (times 8, Q12, as the
+        /// view's rows are); `base` where the actor's own origin goes. One
+        /// place for both, since a glow shell (drawShell) must put each
+        /// vertex where the model did, to the bit.
+        ///
+        /// As camera.apply does for the level: a Q12 unit is 1024 of the
+        /// level's vertex units.
+        ///
+        /// (Every turn drawn is a Q12 rotation, and the view's rows are Q12
+        /// times 8: without the 8, both are 16-bit, and (sum of turn * view)
+        /// >> 12 is (sum of turn * axis) >> 9, three 16-bit products.)
+        [[gnu::always_inline]] inline void actorInView(const ActorState &actor, const fx *turn, int id, int shrink,
+                                                       int *turned, int *base)
+        {
+            const int *view = camera.view.m; // row k: where world axis k goes, times 8; row 3: translation
+            std::int32_t axes[9];
+            for (int k = 0; k < 9; ++k)
+                axes[k] = view[k] >> 3;
+            for (int j = 0; j < 3; ++j)
+            {
+                for (int m = 0; m < 3; ++m)
+                    turned[m * 3 + j] = dotShort(turn + m, 3, axes + j, 3) >> 9;
+                if (id == -1)
+                {
+                    // What is held (drawHeld): where it is from the eye, whole --
+                    // not its place in the world rounded to a quarter unit and the
+                    // eye's taken off again, which moved it against the view by
+                    // as much as that rounding as the player walked and turned
+                    // (the weapon shook).
+                    const std::int64_t sum = static_cast<std::int64_t>(actor.pos[0] - camera.pos[0]) * view[0 + j] +
+                                             static_cast<std::int64_t>(actor.pos[1] - camera.pos[1]) * view[3 + j] +
+                                             static_cast<std::int64_t>(actor.pos[2] - camera.pos[2]) * view[6 + j];
+                    base[j] = static_cast<int>(sum >> 22) >> shrink;
+                    continue;
+                }
+                const std::int64_t sum = static_cast<std::int64_t>(actor.pos[0] >> 10) * view[0 + j] +
+                                         static_cast<std::int64_t>(actor.pos[1] >> 10) * view[3 + j] +
+                                         static_cast<std::int64_t>(actor.pos[2] >> 10) * view[6 + j];
+                base[j] = (static_cast<int>(sum >> 12) + view[9 + j]) >> shrink;
+            }
+        }
+
+        /// A bone's two matrices as drawActor sends them (see there): where
+        /// its vertices go in view space, and its normals. One place for
+        /// both, since a glow shell (drawShell) must put each vertex where
+        /// the model did, to the bit.
+        [[gnu::always_inline]] inline void boneMatrices(const BoneMatrix &bone, const int *turned, const int *base,
+                                                        int shift, int shrink, m4x3 &position, m4x3 &direction)
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                for (int j = 0; j < 3; ++j)
+                {
+                    const int sum = bone.r[i] * turned[j] + bone.r[3 + i] * turned[3 + j] +
+                                    bone.r[6 + i] * turned[6 + j]; // Q14 * (Q12 * 8)
+                    position.m[i * 3 + j] = sum >> (kBoneRotShift + shift + shrink);
+                    direction.m[i * 3 + j] = sum >> (kBoneRotShift + 3);
+                }
+            }
+            for (int j = 0; j < 3; ++j)
+            {
+                // The bone's origin: Q12 units against rows that are for
+                // 1/1024ths of one.
+                const std::int64_t sum = static_cast<std::int64_t>(bone.t[0]) * turned[j] +
+                                         static_cast<std::int64_t>(bone.t[1]) * turned[3 + j] +
+                                         static_cast<std::int64_t>(bone.t[2]) * turned[6 + j];
+                position.m[9 + j] = base[j] + static_cast<int>(sum >> (22 + shrink));
+                direction.m[9 + j] = 0;
+            }
+        }
 
 #ifndef HLDS_CHILD
         /// A chrome batch (kModelBatchChrome), its bones in their slots: its
@@ -417,46 +492,13 @@ namespace hlrt
         const BoneMatrix *pose = posed(actor, model, modelIndex, id);
         const DebugLog::Perf::Scope scope(DebugLog::Section::Models);
 
-        const int *view = camera.view.m; // row k: where world axis k goes, times 8; row 3: translation
         const int shift = 5 - model.header->vertexShift; // see below
 
-        // The actor's turn and the view together, once: row m is where the
-        // MODEL's axis m goes in view space (times 8, Q12, as the view's
-        // rows are). And where the actor's own origin goes.
-        //
-        // As camera.apply does for the level: a Q12 unit is 1024 of the
-        // level's vertex units.
-        //
-        // (Every turn drawn is a Q12 rotation, and the view's rows are Q12
-        // times 8: without the 8, both are 16-bit, and (sum of turn * view)
-        // >> 12 is (sum of turn * axis) >> 9, three 16-bit products.)
-        std::int32_t axes[9];
-        for (int k = 0; k < 9; ++k)
-            axes[k] = view[k] >> 3;
+        // The actor's turn and the view together, once, and where its own
+        // origin goes (actorInView).
         int turned[9];
         int base[3];
-        for (int j = 0; j < 3; ++j)
-        {
-            for (int m = 0; m < 3; ++m)
-                turned[m * 3 + j] = dotShort(turn + m, 3, axes + j, 3) >> 9;
-            if (id == -1)
-            {
-                // What is held (drawHeld): where it is from the eye, whole --
-                // not its place in the world rounded to a quarter unit and the
-                // eye's taken off again, which moved it against the view by
-                // as much as that rounding as the player walked and turned
-                // (the weapon shook).
-                const std::int64_t sum = static_cast<std::int64_t>(actor.pos[0] - camera.pos[0]) * view[0 + j] +
-                                         static_cast<std::int64_t>(actor.pos[1] - camera.pos[1]) * view[3 + j] +
-                                         static_cast<std::int64_t>(actor.pos[2] - camera.pos[2]) * view[6 + j];
-                base[j] = static_cast<int>(sum >> 22) >> shrink;
-                continue;
-            }
-            const std::int64_t sum = static_cast<std::int64_t>(actor.pos[0] >> 10) * view[0 + j] +
-                                     static_cast<std::int64_t>(actor.pos[1] >> 10) * view[3 + j] +
-                                     static_cast<std::int64_t>(actor.pos[2] >> 10) * view[6 + j];
-            base[j] = (static_cast<int>(sum >> 12) + view[9 + j]) >> shrink;
-        }
+        actorInView(actor, turn, id, shrink, turned, base);
 
         const NEA_Material *skin = modelCache.skin(modelIndex);
         if (skin != nullptr)
@@ -524,26 +566,7 @@ namespace hlrt
                 // Q14 and a row of `turned` one of length 8 in Q12, so their
                 // product is at most 2^29.
                 m4x3 position, direction;
-                for (int i = 0; i < 3; ++i)
-                {
-                    for (int j = 0; j < 3; ++j)
-                    {
-                        const int sum = bone.r[i] * turned[j] + bone.r[3 + i] * turned[3 + j] +
-                                        bone.r[6 + i] * turned[6 + j]; // Q14 * (Q12 * 8)
-                        position.m[i * 3 + j] = sum >> (kBoneRotShift + shift + shrink);
-                        direction.m[i * 3 + j] = sum >> (kBoneRotShift + 3);
-                    }
-                }
-                for (int j = 0; j < 3; ++j)
-                {
-                    // The bone's origin: Q12 units against rows that are for
-                    // 1/1024ths of one.
-                    const std::int64_t sum = static_cast<std::int64_t>(bone.t[0]) * turned[j] +
-                                             static_cast<std::int64_t>(bone.t[1]) * turned[3 + j] +
-                                             static_cast<std::int64_t>(bone.t[2]) * turned[6 + j];
-                    position.m[9 + j] = base[j] + static_cast<int>(sum >> (22 + shrink));
-                    direction.m[9 + j] = 0;
-                }
+                boneMatrices(bone, turned, base, shift, shrink, position, direction);
                 // Both matrices at once takes the directions; then the
                 // positions alone are replaced; the slot keeps the pair.
                 MATRIX_CONTROL = GL_MODELVIEW;
@@ -596,6 +619,174 @@ namespace hlrt
             effectDraw.glow(at, static_cast<int>(actor.reach) * 31 / 255, colour, 16);
         }
     }
+
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+    namespace
+    {
+        /// A glow shell's colour, as Opposing Force adds it (63, 152, 208).
+        constexpr std::uint16_t kShellColour = RGB15(8, 19, 26);
+        /// Each bone's texture matrix for the batch drawShell is sending, by
+        /// its slot.
+        std::int32_t shellMatrices[kModelBatchBones][12];
+    } // namespace
+
+    /// A glow shell over `actor`, just drawn by drawActor as the draw loop
+    /// has it (`turn`, `id`, `level`): Opposing Force's, on whoever a shock
+    /// bolt struck (ActorState::shellMs).
+    ///
+    /// The game draws the model again, every mesh as chrome in
+    /// shellchrome.spr, unlit, in the shell's colour, added to the picture,
+    /// each vertex pushed out along its normal by a fraction of a unit. The
+    /// "eye" its chrome is made from is a point going round the world's
+    /// origin, 4000 units off: (cos 2.2t, sin 2.2t, cos 0.73t), t in
+    /// seconds, so the picture slides over the body however it stands.
+    ///
+    /// Here the push, under a pixel, is left out: the same vertices go
+    /// through the same matrices again, and the shell is drawn only where
+    /// its depth is the model's (the depth test's "equal"), on the faces
+    /// that look at the eye. Its coordinates are the chrome's (HlChrome.hpp)
+    /// from that point, through each bone's texture matrix. Its picture is
+    /// cooked as light, as the sprites are: how bright it is, how solid.
+    /// A batch's commands are sent one at a time to the hardware's ports,
+    /// but its own texture coordinates, which would be added to the chrome's:
+    /// so a normal is said again after each bone changes, when the batch did
+    /// not need to (the coordinates are made at each NORMAL).
+    ///
+    /// Out of the ITCM, and called from the draw loop, not drawActor, which
+    /// is in it: few are ever drawn, and none on a DS. (The gun a player in
+    /// a match holds has none.)
+    [[gnu::noinline]] void ModelDraw::drawShell(const ActorState &actor, const ModelView &model, const fx *turn, int id,
+                                                int level)
+    {
+        constexpr auto kShell = static_cast<unsigned>(CommonSprite::ShellChrome);
+        const SpriteRef *ref = spriteCache.ref(kShell);
+        const NEA_Material *picture = spriteCache.material(kShell);
+        const std::uint32_t param = picture != nullptr ? NEA_MaterialGetTexParam(picture) : 0;
+        if (ref == nullptr || param == 0 || !modelCache.drawable(actor.model))
+            return;
+        // (Its pose as drawActor had it: the one kept for this frame.)
+        const BoneMatrix *pose = posed(actor, model, actor.model, id);
+        const DebugLog::Perf::Scope scope(DebugLog::Section::Models);
+        constexpr int shrink = 0; // (an actor in its place: never what is in hand)
+        int turned[9];
+        int base[3];
+        actorInView(actor, turn, id, shrink, turned, base);
+        NEA_MaterialUse(picture); // (its palette; the colours are set below)
+        GFX_TEX_FORMAT = (param & ~(3u << 30)) | (2u << 30);
+        GFX_POLY_FORMAT = POLY_ALPHA(31) | POLY_ID(kIdShell) | NEA_CULL_FRONT | NEA_DEPTH_TEST_EQUAL |
+                          static_cast<std::uint32_t>(worldDraw.polygonMode());
+        // (Lit by nothing: a NORMAL gives a vertex the emission's colour.)
+        GFX_DIFFUSE_AMBIENT = 0;
+        GFX_SPECULAR_EMISSION = static_cast<std::uint32_t>(kShellColour) << 16;
+        GFX_COLOR = kShellColour;
+        // The picture's middle, and half of it each way (16ths of a texel;
+        // half a texel in, to stay on it).
+        const int halfS = ref->cellWidth * 8 - 8, halfT = ref->cellHeight * 8 - 8;
+        GFX_TEX_COORD = static_cast<std::uint32_t>(ref->cellWidth * 8) |
+                        (static_cast<std::uint32_t>(ref->cellHeight * 8) << 16);
+
+        // The point going round, in view space as `base` is. (2.2 and 0.73
+        // radians a second at 60 frames a second, in 16ths of the sine
+        // table's steps, 32768 of which make a turn.)
+        const std::uint32_t clock = Global::drawClock();
+        const auto fast = static_cast<s16>(((clock * 3059u) >> 4) & 0x7FFF);
+        const auto slow = static_cast<s16>(((clock * 1015u) >> 4) & 0x7FFF);
+        const std::int32_t round[3] = {4000 * cosLerp(fast), 4000 * sinLerp(fast), 4000 * cosLerp(slow)}; // Q12
+        const int *view = camera.view.m;
+        std::int32_t from[3];
+        for (int j = 0; j < 3; ++j)
+        {
+            const std::int64_t sum = static_cast<std::int64_t>(round[0] >> 10) * view[0 + j] +
+                                     static_cast<std::int64_t>(round[1] >> 10) * view[3 + j] +
+                                     static_cast<std::int64_t>(round[2] >> 10) * view[6 + j];
+            from[j] = (static_cast<int>(sum >> 12) + view[9 + j]) >> shrink;
+        }
+
+        MATRIX_CONTROL = GL_TEXTURE;
+        MATRIX_PUSH = 0;
+        const int shift = 5 - model.header->vertexShift;
+        for (int n = 0; n < model.header->batchCount; ++n)
+        {
+            const ModelBatch &batch = model.batches[n];
+            if (!model.batchInBody(batch, actor.body, actor.skin, level))
+                continue;
+            MATRIX_CONTROL = GL_POSITION;
+            for (int k = 0; k < batch.boneCount; ++k)
+            {
+                m4x3 position, direction;
+                boneMatrices(pose[batch.bones[k]], turned, base, shift, shrink, position, direction);
+                glLoadMatrix4x3(&position);
+                MATRIX_STORE = static_cast<std::uint32_t>(kModelFirstSlot + k);
+                std::int32_t axes[9];
+                for (int i = 0; i < 9; ++i)
+                    axes[i] = direction.m[i];
+                const std::int32_t at[3] = {position.m[9] - from[0], position.m[10] - from[1],
+                                            position.m[11] - from[2]};
+                chromeMatrix(axes, at, halfS, halfT, false, shellMatrices[k]);
+            }
+            MATRIX_CONTROL = GL_MODELVIEW;
+            const std::uint32_t *word = model.gx + batch.gxOfs;
+            const std::uint32_t *const end = word + batch.gxWords;
+            std::uint32_t normal = 0;
+            bool said = true; // (the normal said under this bone's matrix)
+            while (word < end)
+            {
+                std::uint32_t head = *word++;
+                for (int c = 0; c < 4; ++c, head >>= 8)
+                {
+                    switch (head & 0xFF)
+                    {
+                    case 0:
+                        break;
+                    case kGxBegin:
+                        GFX_BEGIN = *word++;
+                        break;
+                    case kGxMtxRestore:
+                    {
+                        const std::uint32_t slot = *word++;
+                        const std::uint32_t k = slot - kModelFirstSlot;
+                        if (k >= static_cast<std::uint32_t>(batch.boneCount))
+                            goto done;
+                        MATRIX_RESTORE = slot;
+                        MATRIX_CONTROL = GL_TEXTURE;
+                        for (int i = 0; i < 12; ++i)
+                            MATRIX_LOAD4x3 = shellMatrices[k][i];
+                        MATRIX_CONTROL = GL_MODELVIEW;
+                        said = false;
+                        break;
+                    }
+                    case kGxNormal:
+                        normal = *word++;
+                        GFX_NORMAL = normal;
+                        said = true;
+                        break;
+                    case kGxTexCoord:
+                        ++word;
+                        break;
+                    case kGxVtx16:
+                        if (!said)
+                        {
+                            GFX_NORMAL = normal;
+                            said = true;
+                        }
+                        GFX_VERTEX16 = word[0];
+                        GFX_VERTEX16 = word[1];
+                        word += 2;
+                        break;
+                    default: // (nothing a batch has: the rest of it would be read wrong)
+                        goto done;
+                    }
+                }
+            }
+        }
+    done:
+        MATRIX_CONTROL = GL_TEXTURE;
+        MATRIX_POP = 1;
+        MATRIX_CONTROL = GL_MODELVIEW;
+        GFX_POLY_FORMAT = NEA_PolyFormatGet();
+        GFX_TEX_FORMAT = 0;
+    }
+#endif
 
     void ModelDraw::plan(int &polygons, int &vertices)
     {
@@ -962,6 +1153,9 @@ namespace hlrt
         // (What is in someone's hand goes only when people have gone too.)
         handsCut_ = chosen.cut[kDrawPerson] > 0 || chosen.cut[kDrawEnemy] > 0;
         int kept = 0;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+        std::uint8_t shelled[kMaxDrawn]; ///< one more than its candidate, for one whose glow shell is on
+#endif
         for (int n = 0; n < looked; ++n)
         {
             if (!chosen.drawn[n] || kept >= kMaxDrawn)
@@ -998,6 +1192,9 @@ namespace hlrt
             // As tall on the screen as the half of its skin is wide (127
             // pixels a unit at a unit away): its finer skin is wanted.
             const ActorState &actor = actors.states[seen[n]];
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+            shelled[kept - 1] = static_cast<std::uint8_t>(actor.shellMs.value != 0 ? n + 1 : 0);
+#endif
             if (modelCache.halved(actor.model))
             {
                 const ModelHeader &h = *actorModel(actors, actor)->header;
@@ -1015,6 +1212,30 @@ namespace hlrt
             cut += cutClass_[c];
         }
         found = kept;
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+        // Glow shells (drawShell): each its model again, at its level --
+        // counted whole, though the faces turned away are left out -- in
+        // what room the models may have, after all of them have theirs: the
+        // first to go when a pass is full.
+        shellOn_ = 0;
+        if (spriteCache.ref(static_cast<unsigned>(CommonSprite::ShellChrome)) != nullptr)
+        {
+            const int mostPolygons = sharePolygons + (growPolygons > 0 ? growPolygons : 0);
+            const int mostVertices = shareVertices + (growVertices > 0 ? growVertices : 0);
+            for (int k = 0; k < kept; ++k)
+            {
+                if (shelled[k] == 0)
+                    continue;
+                const DrawCandidate &one = candidates[shelled[k] - 1];
+                const int p = one.polygons[level_[k]], v = one.vertices[level_[k]];
+                if (polygons + p > mostPolygons || vertices + v > mostVertices)
+                    continue;
+                polygons += p;
+                vertices += v;
+                shellOn_ |= 1u << k;
+            }
+        }
+#endif
 
         // The pieces of what has come apart, each its model at its coarsest,
         // and the spent casings (the game's model of each at its coarsest: a
@@ -1295,6 +1516,10 @@ namespace hlrt
             if (seeThrough < 0)
                 continue;
             drawActor(actor, model, actor.model, turn, order[n], level_[n]);
+#if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
+            if ((shellOn_ >> n) & 1)
+                drawShell(actor, model, turn, order[n], level_[n]);
+#endif
             drawGun(actor, model, turn, order[n]);
             glow_ = false;
             if (seeThrough > 0)
