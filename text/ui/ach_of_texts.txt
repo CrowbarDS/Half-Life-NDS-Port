@@ -1,0 +1,22 @@
+# What each of Opposing Force's achievements asks, in the order of their ids
+# (shared/HlAchOpfor.hpp): the rule the port gives it.
+@home resident
+@enum shared/HlAchOpfor.hpp AchOpfor kAchOpforCount
+
+kAchOfNotDead = Prove your drill instructor wrong: finish Boot Camp.
+kAchOfUnstoppable = Get the most broken gun in the game: the M249.
+kAchOfWrench = Kill a scientist with the pipe wrench.
+kAchOfOneShot = Kill 15 enemies with a shot to the head from the Desert Eagle.
+kAchOfOpposingForce = Kill one of your fellow marines "accidentally".
+kAchOfOneAndOnly = Leave the last stand of We Are Pulling Out with Otis alive.
+kAchOfForeseen = Blow up the nuke in Friendly Fire.
+kAchOfFriendlyFire = Leave a map with every Black Ops in it dead (five at least).
+kAchOfBlueLaser = Set off a tripmine you laid yourself.
+kAchOfFollowFreeman = Enter the same portal Freeman does.
+kAchOfNotAlone = Damn, right click instead of left: send yourself away with the displacer.
+kAchOfDeathFromAbove = Get the second most broken gun in the game: the sniper rifle.
+kAchOfAlienKiller = Kill one of every alien, the bosses aside.
+kAchOfForgottenHero = Kill the Gene Worm.
+kAchOfGoodShepherd = Finish a chapter, played from its start without loading, with no scientist, guard or marine dying.
+kAchOfBadShepherd = Leave a map having killed every scientist, guard and marine in it yourself (four at least).
+kAchOfInAndOut = Reach the end within two hours of play from a new game.

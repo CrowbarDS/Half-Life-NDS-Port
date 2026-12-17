@@ -1,0 +1,25 @@
+# Blue Shift's achievements' names, in the order of their ids
+# (shared/HlAchShift.hpp): RetroAchievements' set's.
+@home resident
+@unique
+@enum shared/HlAchShift.hpp AchShift kAchShiftCount
+
+kAchBsTraining = Certified Security Training Graduate
+kAchBsOneOfThoseDays = One Of Those Days
+kAchBsNoHevSuit = It's No HEV Suit
+kAchBsStandardIssue = Standard Issue
+kAchBsDischarged = Dishonorably Discharged
+kAchBsInjuryLawyers = https://www.injurylawyers4u.co.uk
+kAchBsChum = Hey, Chum.
+kAchBsRiseAndShine = Rise And Shine
+kAchBsWorkingOvertime = Working Overtime
+kAchBsGraveyardShift = Graveyard Shift
+kAchBsGuyWithTheGuns = Good, Bad, I'm The Guy With The Gun(s)
+kAchBsLiveCargo = Live Cargo
+kAchBsSteelCoffin = Steel Coffin
+kAchBsSpaceOddity = Space Oddity
+kAchBsFragmentedReality = Fragmented Reality
+kAchBsSpaceRanger = Space Ranger
+kAchBsClockingOut = Clocking Out
+kAchBsOnlyFreeMen = The Only Free Men
+kAchBsBeer = I Could Really Use A Beer

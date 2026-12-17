@@ -1,7 +1,7 @@
-# What each achievement asks, in the order of their ids (shared/HlAchievements.hpp),
+# What each achievement asks, in the order of their ids (shared/HlAchHalfLife.hpp),
 # then the ACHIEVEMENTS sheet's other words.
 @home resident
-@enum shared/HlAchievements.hpp Achievement kAchievementCount
+@enum shared/HlAchHalfLife.hpp Achievement kAchievementCount
 
 kAchTestAchievement = Kill a scientist.
 kAchC2a1Complete = Complete Power Up.
@@ -71,15 +71,3 @@ kAchC1a4iBarnacle = In Blast Pit, find the hidden chargers.
 kAchC2a3aPipe = In Apprehension, find the hidden cache.
 kAchC3a1Secret = In Forget About Freeman, find the secret room.
 kAchC4a1eSpiral = In Interloper, find the spiral.
-
-# A hidden one, until it is earned: its name, and what it asks.
-HiddenTitle = Hidden achievement
-HiddenText = Earned somewhere along the way.
-# A row's end, once it is earned.
-Earned = earned
-# The box under the list, before one is touched.
-Tally = This chapter: %d of %d - in all: %d of %d
-Hint = Touch one to read it. Slide the list, or touch < >, for another chapter.
-# The bar's button: whether the pop-ups are shown.
-PopUpsOn = POP-UPS: ON
-PopUpsOff = POP-UPS: OFF

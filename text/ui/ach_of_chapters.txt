@@ -1,0 +1,12 @@
+# Opposing Force's ACHIEVEMENTS sheet's chapters, in its order
+# (shared/HlAchOpfor.hpp: kAchOpforChapterStart): Boot Camp, the chapters
+# that have one of their own, then those of no one place.
+@home resident
+@unique
+
+BootCamp = BOOT CAMP
+WeArePullingOut = WE ARE PULLING OUT
+FriendlyFire = FRIENDLY FIRE
+WeAreNotAlone = WE ARE NOT ALONE
+WorldsCollide = WORLDS COLLIDE
+General = GENERAL

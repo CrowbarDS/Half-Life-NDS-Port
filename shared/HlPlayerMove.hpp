@@ -364,6 +364,9 @@ namespace hldata
     inline constexpr std::uint32_t kDmgAcid = 1u << 20;
     inline constexpr std::uint32_t kDmgSlowBurn = 1u << 21;
     inline constexpr std::uint32_t kDmgSlowFreeze = 1u << 22;
+    /// (Not the game's: PlayerState::killedBy's mark that they died, kept
+    /// beside the kind of what did it, which may be none.)
+    inline constexpr std::uint32_t kDmgKilled = 1u << 31;
     /// What hurts on over time (DMG_TIMEBASED).
     inline constexpr std::uint32_t kDmgTimeBased = kDmgParalyze | kDmgNerveGas | kDmgPoison | kDmgRadiation |
                                                    kDmgDrownRecover | kDmgAcid | kDmgSlowBurn | kDmgSlowFreeze;
@@ -483,6 +486,9 @@ namespace hldata
         /// Killed far enough below nothing to be in pieces (Killed's
         /// GibMonster): set by the hurt, taken by whoever throws the pieces.
         Unsaved<std::uint8_t> gib;
+        /// The kind of hurt (kDmg*) that killed them, for the achievements
+        /// to read: 0 while they live.
+        Unsaved<std::uint32_t> killedBy;
         /// How hard the world pulls them, in percent of sv_gravity (Xen's
         /// trigger_gravity); 0: all of it. Not saved here: it is kept with
         /// the game's switches (kGlobalPlayerGravity), which logicTick puts
@@ -663,6 +669,7 @@ namespace hldata
             // Killed: GIB_ALWAYS, or GIB_NORMAL below -40.
             if ((type & kDmgAlwaysGib) || (player.health < -40 && !(type & kDmgNeverGib)))
                 player.gib.value = 1;
+            player.killedBy.value = type | kDmgKilled;
             return lost;
         }
         if (lost <= 0)

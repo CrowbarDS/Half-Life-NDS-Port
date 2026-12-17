@@ -371,6 +371,10 @@ namespace hldata::opfor::displacer
         }
         if (w.heard != nullptr)
             w.heard->add(CommonSound::DisplacerSelf, nullptr, 127, 0);
+#ifndef HLDS_CHILD
+        if (w.achievements != nullptr)
+            w.achievements->push(AchEventType::Displaced, 0);
+#endif
         if (spot != nullptr)
         {
             // (A match's place is where a player stands, not a floor: as

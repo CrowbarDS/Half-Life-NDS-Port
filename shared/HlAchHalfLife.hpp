@@ -1,0 +1,419 @@
+#pragma once
+
+// Half-Life's achievements: the 68 of Half-Life: Legacy (a mod of the game,
+// on Steam as app 3619040), earned in the original maps. The places are
+// those of Valve's maps -- the mod changed some of its own -- each found in
+// the map's entities (docs/TECHNICAL.md has the list). Read through
+// HlAchievements.hpp, which includes this after the rules' kinds.
+
+#include <cstdint>
+
+namespace hldata
+{
+    /// In the order of the mod's own list. A number is what the file keeps:
+    /// new ones go at the end, and none is ever taken away.
+    enum Achievement : std::uint8_t
+    {
+        kAchTestAchievement,
+        kAchC2a1Complete,
+        kAchC4a2Complete,
+        kAchUplinkComplete,
+        kAchTrainingComplete,
+        kAchC0a0Complete,
+        kAchC1a0Complete,
+        kAchC1a1Complete,
+        kAchC1a2Complete,
+        kAchC1a3Complete,
+        kAchC1a4Complete,
+        kAchC2a2Complete,
+        kAchC2a3Complete,
+        kAchC2a4Complete,
+        kAchC2a5Complete,
+        kAchC2a5eComplete,
+        kAchC3a1Complete,
+        kAchC3a2Complete,
+        kAchC4a1Complete,
+        kAchC4a3Complete,
+        kAchC4a4Complete,
+        kAchC5a1Failed,
+        kAchC5a1Complete,
+        kAchC1a1BarnDie,
+        kAchC1a2dBarney,
+        kAchC1a2Turret,
+        kAchC1a2aTurret,
+        kAchC1a2Grenades,
+        kAch5Barn,
+        kAch5Tur,
+        kAchC1a0dStopit,
+        kAchFridgefreezer,
+        kAchHeadhumpers,
+        kAchFreed,
+        kAchC1a0dAol,
+        kAchC1a0dDyson,
+        kAchC1a0dToldoff,
+        kAchC1a3aConveyorbase,
+        kAchFemdead,
+        kAchC2a4dPeta,
+        kAchC2a4dDeathmachine,
+        kAchC2a4fGauss,
+        kAchC2a4fSolved,
+        kAchC2a5Apache1,
+        kAchC2a5aApache2,
+        kAchC2a5dLift,
+        kAchC2a5gGarg,
+        kAchC3a2Entry,
+        kAchC3a2aStation1,
+        kAchC3a2aStation2,
+        kAchC3a2dPeak,
+        kAchControlDie,
+        kAchInit,
+        kAchC2a5aApache3,
+        kAchBeverages,
+        kAchMarathon,
+        kAchC1a0Naughty,
+        kAchCheater,
+        kAchUplinkExplorer,
+        kAchNihilSci,
+        kAchRiller,
+        kAchLoperGarg,
+        kAchLoperEggz,
+        kAchC2a2b2Lift,
+        kAchC1a4iBarnacle,
+        kAchC2a3aPipe,
+        kAchC3a1Secret,
+        kAchC4a1eSpiral,
+        kAchievementCount
+    };
+
+    /// One achievement's rules. Its name and what it asks are the game's
+
+    /// Each one's rules, by id. Its name and what it asks are the game's UI
+    /// text (text/ui/ach_names.txt, ach_texts.txt), by its id.
+    inline constexpr AchievementInfo kAchievements[kAchievementCount] = {
+        {false, 0}, // kAchTestAchievement
+        {false, 0}, // kAchC2a1Complete
+        {false, 0}, // kAchC4a2Complete
+        {false, 0}, // kAchUplinkComplete
+        {false, 0}, // kAchTrainingComplete
+        {false, 0}, // kAchC0a0Complete
+        {false, 0}, // kAchC1a0Complete
+        {false, 0}, // kAchC1a1Complete
+        {false, 0}, // kAchC1a2Complete
+        {false, 0}, // kAchC1a3Complete
+        {false, 0}, // kAchC1a4Complete
+        {false, 0}, // kAchC2a2Complete
+        {false, 0}, // kAchC2a3Complete
+        {false, 0}, // kAchC2a4Complete
+        {false, 0}, // kAchC2a5Complete
+        {false, 0}, // kAchC2a5eComplete
+        {false, 0}, // kAchC3a1Complete
+        {false, 0}, // kAchC3a2Complete
+        {false, 0}, // kAchC4a1Complete
+        {false, 0}, // kAchC4a3Complete
+        {false, 0}, // kAchC4a4Complete
+        {true, 0}, // kAchC5a1Failed
+        {true, 0}, // kAchC5a1Complete
+        {false, 0}, // kAchC1a1BarnDie
+        {false, 0}, // kAchC1a2dBarney
+        {false, 0}, // kAchC1a2Turret
+        {false, 0}, // kAchC1a2aTurret
+        {false, 0}, // kAchC1a2Grenades
+        {false, 15}, // kAch5Barn
+        {false, 5}, // kAch5Tur
+        {false, 0}, // kAchC1a0dStopit
+        {false, 0}, // kAchFridgefreezer
+        {false, 500}, // kAchHeadhumpers
+        {false, 100}, // kAchFreed
+        {false, 0}, // kAchC1a0dAol
+        {false, 0}, // kAchC1a0dDyson
+        {false, 0}, // kAchC1a0dToldoff
+        {false, 0}, // kAchC1a3aConveyorbase
+        {false, 0}, // kAchFemdead
+        {false, 0}, // kAchC2a4dPeta
+        {false, 0}, // kAchC2a4dDeathmachine
+        {false, 0}, // kAchC2a4fGauss
+        {false, 0}, // kAchC2a4fSolved
+        {false, 0}, // kAchC2a5Apache1
+        {false, 0}, // kAchC2a5aApache2
+        {false, 0}, // kAchC2a5dLift
+        {false, 0}, // kAchC2a5gGarg
+        {false, 0}, // kAchC3a2Entry
+        {false, 0}, // kAchC3a2aStation1
+        {false, 0}, // kAchC3a2aStation2
+        {false, 0}, // kAchC3a2dPeak
+        {false, 0}, // kAchControlDie
+        {false, 0}, // kAchInit
+        {false, 0}, // kAchC2a5aApache3
+        {false, 0}, // kAchBeverages
+        {false, 0}, // kAchMarathon
+        {false, 0}, // kAchC1a0Naughty
+        {true, 0}, // kAchCheater
+        {false, 0}, // kAchUplinkExplorer
+        {false, 0}, // kAchNihilSci
+        {true, 0}, // kAchRiller
+        {false, 0}, // kAchLoperGarg
+        {false, 250}, // kAchLoperEggz
+        {false, 0}, // kAchC2a2b2Lift
+        {false, 0}, // kAchC1a4iBarnacle
+        {false, 0}, // kAchC2a3aPipe
+        {false, 0}, // kAchC3a1Secret
+        {false, 0}, // kAchC4a1eSpiral
+    };
+
+#if !defined(__NDS__)
+    /// Each one's name in the mod (its Steam API name), by row: for the host's
+    /// tools and tests alone -- the console never reads it, and has none.
+    inline constexpr const char *kAchievementApis[kAchievementCount] = {
+        "TEST_ACHIEVEMENT",
+        "C2A1_COMPLETE",
+        "C4A2_COMPLETE",
+        "UPLINK_COMPLETE",
+        "TRAINING_COMPLETE",
+        "C0A0_COMPLETE",
+        "C1A0_COMPLETE",
+        "C1A1_COMPLETE",
+        "C1A2_COMPLETE",
+        "C1A3_COMPLETE",
+        "C1A4_COMPLETE",
+        "C2A2_COMPLETE",
+        "C2A3_COMPLETE",
+        "C2A4_COMPLETE",
+        "C2A5_COMPLETE",
+        "C2A5E_COMPLETE",
+        "C3A1_COMPLETE",
+        "C3A2_COMPLETE",
+        "C4A1_COMPLETE",
+        "C4A3_COMPLETE",
+        "C4A4_COMPLETE",
+        "C5A1_FAILED",
+        "C5A1_COMPLETE",
+        "C1A1_BARN_DIE",
+        "C1A2D_BARNEY",
+        "C1A2_TURRET",
+        "C1A2A_TURRET",
+        "C1A2_GRENADES",
+        "5BARN",
+        "5TUR",
+        "C1A0D_STOPIT",
+        "FRIDGEFREEZER",
+        "HEADHUMPERS",
+        "FREED",
+        "C1A0D_AOL",
+        "C1A0D_DYSON",
+        "C1A0D_TOLDOFF",
+        "C1A3A_CONVEYORBASE",
+        "FEMDEAD",
+        "C2A4D_PETA",
+        "C2A4D_DEATHMACHINE",
+        "C2A4F_GAUSS",
+        "C2A4F_SOLVED",
+        "C2A5_APACHE1",
+        "C2A5A_APACHE2",
+        "C2A5D_LIFT",
+        "C2A5G_GARG",
+        "C3A2_ENTRY",
+        "C3A2A_STATION1",
+        "C3A2A_STATION2",
+        "C3A2D_PEAK",
+        "CONTROL_DIE",
+        "INIT",
+        "C2A5A_APACHE3",
+        "BEVERAGES",
+        "MARATHON",
+        "C1A0_NAUGHTY",
+        "CHEATER",
+        "UPLINK_EXPLORER",
+        "NIHIL_SCI",
+        "RILLER",
+        "LOPER_GARG",
+        "LOPER_EGGZ",
+        "C2A2B2_LIFT",
+        "C1A4I_BARNACLE",
+        "C2A3A_PIPE",
+        "C3A1_SECRET",
+        "C4A1E_SPIRAL",
+    };
+#endif
+
+    // The achievements by chapter, for the list the player reads: the
+    // chapters in the order they are played, then Uplink, then those that
+    // belong to no one place (their names: text/ui/ach_chapters.txt).
+    inline constexpr int kAchChapterCount = 21;
+    /// Every achievement once, chapter by chapter ...
+    inline constexpr std::uint8_t kAchByChapter[kAchievementCount] = {
+        kAchTrainingComplete,
+        kAchC0a0Complete,
+        kAchC1a0Complete, kAchC1a0dStopit, kAchC1a0Naughty, kAchC1a0dAol, kAchC1a0dDyson, kAchC1a0dToldoff,
+        kAchC1a1Complete, kAchC1a1BarnDie,
+        kAchC1a2Complete, kAchC1a2Turret, kAchC1a2dBarney, kAchC1a2aTurret, kAchC1a2Grenades, kAchFridgefreezer,
+        kAchC1a3Complete, kAchC1a3aConveyorbase,
+        kAchC1a4Complete, kAchC1a4iBarnacle,
+        kAchC2a1Complete,
+        kAchC2a2Complete, kAchC2a2b2Lift, kAchRiller,
+        kAchC2a3Complete, kAchC2a3aPipe,
+        kAchC2a4Complete,
+        kAchC2a5Complete, kAchC2a4dPeta, kAchC2a4dDeathmachine, kAchC2a4fGauss, kAchC2a4fSolved,
+        kAchC2a5eComplete, kAchC2a5Apache1, kAchC2a5aApache2, kAchC2a5aApache3, kAchC2a5dLift, kAchC2a5gGarg,
+        kAchC3a1Complete, kAchC3a1Secret,
+        kAchC3a2Complete, kAchC3a2Entry, kAchC3a2aStation1, kAchC3a2aStation2, kAchC3a2dPeak,
+        kAchC4a1Complete,
+        kAchC4a2Complete,
+        kAchC4a3Complete, kAchLoperGarg, kAchC4a1eSpiral,
+        kAchC4a4Complete, kAchNihilSci, kAchC5a1Complete, kAchC5a1Failed,
+        kAchUplinkComplete, kAchUplinkExplorer,
+        kAchInit, kAchTestAchievement, kAchFemdead, kAchControlDie, kAchBeverages, kAch5Barn, kAch5Tur, kAchHeadhumpers, kAchFreed, kAchLoperEggz, kAchMarathon, kAchCheater,
+    };
+    /// ... where each chapter's begin in it (and, last, the end).
+    inline constexpr std::uint8_t kAchChapterStart[kAchChapterCount + 1] = {0, 1, 2, 8, 10, 16, 18, 20, 21, 24, 26, 27, 32, 38, 40, 45, 46, 47, 50, 54, 56, 68};
+
+    // What is counted towards an achievement, across every game played.
+    enum AchCounter : std::uint8_t
+    {
+        kCountHeadcrabs,
+        kCountSlaves,
+        kCountBarnacles,
+        kCountSentries,
+        kCountBroken,
+        kAchCounterCount
+    };
+    inline constexpr std::uint8_t kCounterAchievement[kAchCounterCount] = {
+        kAchHeadhumpers, kAchFreed, kAch5Barn, kAch5Tur, kAchLoperEggz};
+
+    namespace ach
+    {
+        inline constexpr ChapterEnd kChapterEnds[] = {
+            {nameHash("c0a0e"), nameHash("c1a0"), kAchC0a0Complete},
+            {nameHash("c1a0b"), nameHash("c1a0c"), kAchC1a0Complete},
+            {nameHash("c1a0e"), nameHash("c1a0c"), kAchC1a0Complete},
+            {nameHash("c1a1c"), nameHash("c1a2"), kAchC1a1Complete},
+            {nameHash("c1a2b"), nameHash("c1a3"), kAchC1a2Complete},
+            {nameHash("c1a3"), nameHash("c1a4"), kAchC1a3Complete},
+            {nameHash("c1a4j"), nameHash("c2a1"), kAchC1a4Complete},
+            {nameHash("c2a1"), nameHash("c2a2"), kAchC2a1Complete},
+            {nameHash("c2a2g"), nameHash("c2a3"), kAchC2a2Complete},
+            {nameHash("c2a3e"), nameHash("c2a4"), kAchC2a3Complete},
+            {nameHash("c2a4c"), nameHash("c2a4d"), kAchC2a4Complete},
+            {nameHash("c2a4g"), nameHash("c2a5"), kAchC2a5Complete},
+            {nameHash("c2a5g"), nameHash("c3a1"), kAchC2a5eComplete},
+            {nameHash("c3a1b"), nameHash("c3a2e"), kAchC3a1Complete},
+            {nameHash("c3a2d"), nameHash("c4a1"), kAchC3a2Complete},
+            {nameHash("c4a1"), nameHash("c4a2"), kAchC4a1Complete},
+            {nameHash("c4a2b"), nameHash("c4a1a"), kAchC4a2Complete},
+            {nameHash("c4a1f"), nameHash("c4a3"), kAchC4a3Complete},
+            {nameHash("c4a3"), nameHash("c5a1"), kAchC4a4Complete},
+        };
+
+        inline constexpr FireRule kFireRules[] = {
+            // The ends of the Hazard Course and of Uplink: their
+            // trigger_endsection; and the two ends of the game.
+            {nameHash("t0a0d"), nameHash("tr_endchange"), kAchTrainingComplete},
+            {nameHash("hldemo1"), nameHash("end"), kAchUplinkComplete},
+            {nameHash("c5a1"), nameHash("end_mm"), kAchC5a1Complete},
+            {nameHash("c5a1"), nameHash("loser_mm"), kAchC5a1Failed},
+            // Anomalous Materials: the casserole (all five buttons of the
+            // microwave), the security desk's alarm, the terminal by the
+            // start, the hand dryer, and Barney's telling-off for going
+            // on without the suit.
+            {nameHash("c1a0d"), nameHash("microwavepopmm1"), kAchC1a0dStopit},
+            {nameHash("c1a0"), nameHash("buzzerlightsonmm"), kAchC1a0Naughty},
+            {nameHash("c1a0"), nameHash("introroomgizmomm"), kAchC1a0dAol},
+            {nameHash("c1a0d"), nameHash("hand_dryermm"), kAchC1a0dDyson},
+            {nameHash("c1a0d"), nameHash("airlockbarneyleanspeak1"), kAchC1a0dToldoff},
+            // Office Complex: the lever that turns the first turret off, and
+            // the wheel that opens the freezer.
+            {nameHash("c1a2"), nameHash("turret_off"), kAchC1a2Turret},
+            {nameHash("c1a2c"), nameHash("freezdor"), kAchFridgefreezer},
+            // Questionable Ethics: the alien grunt's glass, the steriliser,
+            // the laser through the wall.
+            {nameHash("c2a4d"), nameHash("glassbreak_mm"), kAchC2a4dPeta},
+            {nameHash("c2a4d"), nameHash("ster1_mm"), kAchC2a4dDeathmachine},
+            {nameHash("c2a4f"), nameHash("explode"), kAchC2a4fSolved},
+            // Surface Tension: the lift down past the tripmines (only with
+            // every one the map laid still there: AchContext).
+            {nameHash("c2a5d"), nameHash("lift_1"), kAchC2a5dLift},
+            // Lambda Core: the two pumps, and the top of the complex.
+            {nameHash("c3a2a"), nameHash("mm1"), kAchC3a2aStation1},
+            {nameHash("c3a2a"), nameHash("mm2"), kAchC3a2aStation2},
+            {nameHash("c3a2d"), nameHash("heymaster"), kAchC3a2dPeak},
+            // Uplink: the room the shotguns fall into.
+            {nameHash("hldemo2"), nameHash("shotgun_ceiling"), kAchUplinkExplorer},
+        };
+
+        inline constexpr KillRule kKillRules[] = {
+            {0, ActorKind::Scientist, 0, true, kAchTestAchievement},
+            {0, ActorKind::Assassin, 0, true, kAchFemdead},
+            {0, ActorKind::Controller, 0, true, kAchControlDie},
+            // The guard fighting the zombie, early in Unforeseen
+            // Consequences.
+            {nameHash("c1a1"), ActorKind::Guard, nameHash("fighting_barney"), true, kAchC1a1BarnDie},
+            // Surface Tension's three Apaches: by the dam; past it (in
+            // either of the two maps that overlap there); on the cliffs.
+            {nameHash("c2a5"), ActorKind::Apache, nameHash("apache"), false, kAchC2a5Apache1},
+            {nameHash("c2a5w"), ActorKind::Apache, 0, false, kAchC2a5aApache2},
+            {nameHash("c2a5x"), ActorKind::Apache, 0, false, kAchC2a5aApache2},
+            {nameHash("c2a5a"), ActorKind::Apache, nameHash("apache"), false, kAchC2a5aApache3},
+            // The Gargantuas: Surface Tension's, whom the airstrike kills,
+            // and Interloper's.
+            {nameHash("c2a5g"), ActorKind::Gargantua, nameHash("terror"), false, kAchC2a5gGarg},
+            {nameHash("c4a1b"), ActorKind::Gargantua, 0, false, kAchLoperGarg},
+        };
+
+        inline constexpr CountRule kCountRules[] = {
+            {ActorKind::Headcrab, kCountHeadcrabs},
+            {ActorKind::BabyCrab, kCountHeadcrabs},
+            {ActorKind::Slave, kCountSlaves},
+            {ActorKind::Barnacle, kCountBarnacles},
+            // The turret on the floor: monster_turret and
+            // monster_miniturret are the ones on ceilings.
+            {ActorKind::Sentry, kCountSentries},
+        };
+
+        inline constexpr BoxRule kBoxRules[] = {
+            // Office Complex: Barney's room behind the door he opens; the
+            // maintenance area's turret room; the grenades by the last
+            // health charger.
+            {nameHash("c1a2d"), {80, -2370, -580}, {290, -2200, -480}, kAchC1a2dBarney},
+            {nameHash("c1a2a"), {1560, -800, 230}, {1760, -660, 340}, kAchC1a2aTurret},
+            {nameHash("c1a2b"), {720, -230, 80}, {860, -30, 170}, kAchC1a2Grenades},
+            // We've Got Hostiles: the chargers between the conveyors.
+            {nameHash("c1a3a"), {-2296, -1848, -128}, {-2136, -1600, -24}, kAchC1a3aConveyorbase},
+            // Blast Pit: the two chargers by the barnacle.
+            {nameHash("c1a4i"), {-700, -1790, -800}, {-590, -1700, -680}, kAchC1a4iBarnacle},
+            // On a Rail: behind the false wall by the lift; and the room under
+            // the stairs (a crate, a vent) with RILLER on its wall.
+            {nameHash("c2a2b2"), {1280, -1700, 200}, {1600, -1440, 300}, kAchC2a2b2Lift},
+            {nameHash("c2a2c"), {-120, -1280, 900}, {30, -1030, 1000}, kAchRiller},
+            // Apprehension: past the grate over the pipe.
+            {nameHash("c2a3a"), {540, -440, 560}, {860, -270, 660}, kAchC2a3aPipe},
+            // Forget About Freeman: behind the snark doorway.
+            {nameHash("c3a1"), {-2040, -1420, 370}, {-1850, -1080, 480}, kAchC3a1Secret},
+            // Lambda Core: the big lift's lowest stop.
+            {nameHash("c3a2e"), {1696, 2848, 100}, {2016, 3168, 260}, kAchC3a2Entry},
+            // Interloper: the foot of the pillar the way spirals round.
+            {nameHash("c4a1e"), {390, -2130, -816}, {650, -1840, -700}, kAchC4a1eSpiral},
+            // Nihilanth: the one scientist left alive, on his pillar.
+            {nameHash("c4a3"), {-920, 1990, -2070}, {-620, 2200, -1950}, kAchNihilSci},
+        };
+
+        inline constexpr PickRule kPickRules[] = {
+            {nameHash("c2a4f"), ItemKind::Gauss, kAchC2a4fGauss},
+        };
+
+        inline constexpr std::uint32_t kLiftMap = nameHash("c2a5d");
+    } // namespace ach
+
+    /// Marathon: the Hazard Course, Uplink and the game, each to its end, in
+    /// whatever order and however far apart.
+    inline constexpr AllOfRule kHalfLifeAllOf[] = {
+        {kAchMarathon, {kAchTrainingComplete, kAchUplinkComplete, kAchC5a1Complete}, {kAchNone, kAchNone, kAchC5a1Failed}},
+    };
+
+    inline constexpr AchSet kHalfLifeAchievements = {
+        kAchievements, kAchievementCount, kAchByChapter, kAchChapterStart, kAchChapterCount,
+        AchList<ach::ChapterEnd>(ach::kChapterEnds), AchList<ach::FireRule>(ach::kFireRules),
+        AchList<ach::KillRule>(ach::kKillRules), AchList<ach::CountRule>(ach::kCountRules),
+        AchList<ach::BoxRule>(ach::kBoxRules), AchList<ach::PickRule>(ach::kPickRules),
+        AchList<AllOfRule>(kHalfLifeAllOf), kCounterAchievement, kAchCounterCount,
+        /*broken*/ kCountBroken, /*soda*/ kAchBeverages, /*cheater*/ kAchCheater, /*started*/ kAchInit,
+        /*liftMap*/ ach::kLiftMap, /*kinds*/ false};
+} // namespace hldata

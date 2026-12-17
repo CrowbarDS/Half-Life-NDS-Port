@@ -5,6 +5,7 @@
 
 #include "ui/Menu.hpp"
 #include "ui/UiText.hpp"
+#include "ui/AchText.hpp"
 #include "HlNetNext.hpp"
 
 #include "HlCommands.hpp"
@@ -412,7 +413,7 @@ namespace hlrt
         {
 #ifndef HLDS_CHILD
             // (Matches are Half-Life's and Opposing Force's, achievements
-            // Half-Life's: the game's own table says.)
+            // the games' with a set: the game's own table says.)
             if ((id == kMultiplayer && !activeGameInfo().multiplayer) ||
                 (id == kAchievementsOpen && !activeGameInfo().achievements))
                 return true;
@@ -1054,32 +1055,31 @@ namespace hlrt
 
         // --- The achievements.
 
-        static_assert(ui::txt::ach_chapters::kCount == hldata::kAchChapterCount, "a name a chapter");
-        static_assert(ui::txt::ach_chapters::line(hldata::kAchChapterCount - 1).at == ui::txt::ach_chapters::General.at,
-                      "the general ones last, as kAchChapterStart has them");
         int achCount(int chapter)
         {
-            return hldata::kAchChapterStart[chapter + 1] - hldata::kAchChapterStart[chapter];
+            const hldata::AchSet &set = hldata::achSet();
+            return set.chapterStart[chapter + 1] - set.chapterStart[chapter];
         }
         int achOf(int chapter, int n)
         {
-            const int id = hldata::kAchByChapter[hldata::kAchChapterStart[chapter] + n];
-            return id < hldata::kAchievementCount ? id : 0;
+            const hldata::AchSet &set = hldata::achSet();
+            const int id = set.byChapter[set.chapterStart[chapter] + n];
+            return id < set.count ? id : 0;
         }
         /// A hidden one says nothing of itself until it is earned.
         const char *achTitle(const hldata::AchievementTracker &tracker, int id)
         {
-            return uiText(hldata::kAchievements[id].hidden && !tracker.has(id)
-                              ? ui::txt::ach_texts::HiddenTitle
-                              : ui::txt::ach_names::line(static_cast<unsigned>(id)));
+            return uiText(tracker.set().infos[id].hidden && !tracker.has(id)
+                              ? ui::txt::ach_ui::HiddenTitle
+                              : ui::ach::name(id));
         }
         /// What a row says at its end: earned, how far along, or nothing.
         void achStatus(const hldata::AchievementTracker &tracker, int id, char *out, std::size_t size)
         {
             if (tracker.has(id))
-                ui::putText(out, size, ui::txt::ach_texts::Earned);
-            else if (hldata::kAchievements[id].goal != 0)
-                std::snprintf(out, size, "%d/%d", tracker.progress(id), hldata::kAchievements[id].goal);
+                ui::putText(out, size, ui::txt::ach_ui::Earned);
+            else if (tracker.set().infos[id].goal != 0)
+                std::snprintf(out, size, "%d/%d", tracker.progress(id), tracker.set().infos[id].goal);
             else
                 out[0] = '\0';
         }
@@ -1090,9 +1090,9 @@ namespace hlrt
         }
         const char *achText(const hldata::AchievementTracker &tracker, int id)
         {
-            return uiText(hldata::kAchievements[id].hidden && !tracker.has(id)
-                              ? ui::txt::ach_texts::HiddenText
-                              : ui::txt::ach_texts::line(static_cast<unsigned>(id)));
+            return uiText(tracker.set().infos[id].hidden && !tracker.has(id)
+                              ? ui::txt::ach_ui::HiddenText
+                              : ui::ach::text(id));
         }
 
         /// The trophy of the top screen's pop-up, small: lit, or not yet.
@@ -2359,7 +2359,7 @@ namespace hlrt
 
     int Menu::sheetChapters() const
     {
-        return onPage(Page::Achievements) ? hldata::kAchChapterCount
+        return onPage(Page::Achievements) ? hldata::achSet().chapterCount
                : onPage(Page::Settings)   ? kSettingsChapters
                : onPage(Page::NetHost)    ? kHostPlayers + 1
                                            : 1;
@@ -2399,7 +2399,7 @@ namespace hlrt
             drawSheetButton(kSheetRightBox, ">", sheetPressed_ == kSheetRight);
         }
         const int chapter = sheetChapter();
-        const char *name = onPage(Page::Achievements) ? uiText(ui::txt::ach_chapters::line(static_cast<unsigned>(chapter)))
+        const char *name = onPage(Page::Achievements) ? uiText(ui::ach::chapter(chapter))
                            : onPage(Page::Settings)   ? uiText(kSettingsChapterNames[chapter])
                            : onPage(Page::Profile)    ? uiText(lob::TitleProfile)
                            : onPage(Page::NetHost)    ? uiText(chapter == kHostMatch     ? lob::TitleMatch
@@ -2689,10 +2689,10 @@ namespace hlrt
             for (int n = 0; n < achCount(chapter); ++n)
                 here += tracker.has(achOf(chapter, n)) ? 1 : 0;
             char earned[48];
-            std::snprintf(earned, sizeof(earned), uiText(ui::txt::ach_texts::Tally), here, achCount(chapter),
-                          tracker.earned(), static_cast<int>(hldata::kAchievementCount));
+            std::snprintf(earned, sizeof(earned), uiText(ui::txt::ach_ui::Tally), here, achCount(chapter),
+                          tracker.earned(), tracker.set().count);
             drawFitted(canvas, small, x, y, earned, inkFor(small, kUiOrange), kWidth);
-            drawWrapped(canvas, small, x, y, g.line, 1, kLast, uiText(ui::txt::ach_texts::Hint), inkFor(small, kUiGrey),
+            drawWrapped(canvas, small, x, y, g.line, 1, kLast, uiText(ui::txt::ach_ui::Hint), inkFor(small, kUiGrey),
                         kWidth);
             return;
         }
@@ -2972,7 +2972,7 @@ namespace hlrt
         if (onPage(Page::Achievements))
         {
             drawSheetButton(sheetBarBox(0, 2),
-                            uiText(settings.achievementPopups ? ui::txt::ach_texts::PopUpsOn : ui::txt::ach_texts::PopUpsOff),
+                            uiText(settings.achievementPopups ? ui::txt::ach_ui::PopUpsOn : ui::txt::ach_ui::PopUpsOff),
                             sheetPressed_ == kSheetBar);
             drawSheetButton(sheetBarBox(1, 2), "BACK", sheetPressed_ == kSheetBar - 1);
             return;

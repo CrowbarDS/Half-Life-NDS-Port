@@ -970,6 +970,8 @@ namespace
         {
             if (!leavingAbandoned)
                 hlrt::game.rememberMap(hldata::nameHash(currentMap.c_str()));
+            if (changing)
+                achievements.leaving();
             if (changing && !hlrt::netGame.playing())
                 stored = hlrt::SaveGame::leaveMap(currentMap, hlrt::level.view.header->crc32);
             if (perfLogging())
@@ -1215,12 +1217,12 @@ namespace
         currentMap = name;
         hlrt::debugOverlay.setMapName(currentMap.c_str());
         hlrt::input.dropWeaponList();
-        achievements.attach(name);
+        // (The way out first: the chapter it ends is judged by the map left.)
         if (changing)
-        {
             achievements.travelled(left, name);
+        achievements.attach(name, changing);
+        if (changing)
             achievements.flush();
-        }
 
         // (What they carry of the later weapons comes along as the rest does:
         // it is not in the Arrival, which is as it always was.)
@@ -2948,6 +2950,7 @@ int main(int argc, char *argv[])
         leavingAbandoned = true;
         // (A new game is played straight: the COMMAND line's cheats are off.)
         freshSession();
+        achievements.newGame();
         // Where: the game's own start, or the Hazard Course's, or Uplink's
         // (NEW GAME's choice).
         const std::string first = chosen && !hlrt::menu.map().empty() ? hlrt::menu.map() : startMap;

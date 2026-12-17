@@ -15,6 +15,7 @@
 #include "net/NetGame.hpp"
 #include "render/TopText.hpp"
 #include "ui/UiText.hpp"
+#include "ui/AchText.hpp"
 #include "DebugLog.hpp"
 
 Achievements achievements;
@@ -27,7 +28,8 @@ Achievements achievements;
 void Achievements::load() {}
 bool Achievements::save() { return false; }
 void Achievements::flush() {}
-void Achievements::attach(const std::string &) { hlrt::game.logic.achievements = nullptr; }
+void Achievements::leaving() {}
+void Achievements::attach(const std::string &, bool) { hlrt::game.logic.achievements = nullptr; }
 void Achievements::travelled(const std::string &, const std::string &) {}
 void Achievements::frame() {}
 void Achievements::cheated() {}
@@ -38,6 +40,9 @@ bool Achievements::off() const { return true; }
 #else
 namespace
 {
+    /// The game is on Hard.
+    bool hard() { return hlrt::game.globals.get(hldata::kGlobalSkill) == hldata::kSkillHard; }
+
     /// How long one earned is shown: in, held, out (TopText::announce).
     constexpr int kShownMs = 3000;
     constexpr std::uint32_t kShownVblanks = (250 + kShownMs + 600) * 60 / 1000 + 12;
@@ -62,7 +67,7 @@ void Achievements::load()
 {
     if (!global.hasFat)
         return;
-    std::FILE *file = std::fopen(global.dataPath("achievements.dat").c_str(), "rb");
+    std::FILE *file = std::fopen(global.gamePath("achievements.dat").c_str(), "rb");
     if (file == nullptr)
         return;
     std::uint8_t bytes[hldata::kAchievementsMostBytes];
@@ -78,7 +83,7 @@ bool Achievements::save()
     if (!global.hasFat)
         return false;
     const std::vector<std::uint8_t> bytes = hldata::writeAchievements(tracker.data);
-    std::FILE *file = std::fopen(global.dataPath("achievements.dat").c_str(), "wb");
+    std::FILE *file = std::fopen(global.gamePath("achievements.dat").c_str(), "wb");
     if (file == nullptr)
         return false;
     const bool ok = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
@@ -94,18 +99,60 @@ void Achievements::flush()
 bool Achievements::off() const
 {
     // (Not in a game between consoles, from its lobby to its end: none are
-    // earned there, and none are shown over it. Nor in a game they are not
-    // of: an expansion -- they are Half-Life: Legacy's.)
-    return hlrt::netGame.on() || hldata::activeGame != hldata::kGameHalfLife;
+    // earned there, and none are shown over it. Nor in a game that has none.)
+    return hlrt::netGame.on() || !hldata::activeGameInfo().achievements;
 }
 
-void Achievements::attach(const std::string &map)
+void Achievements::leaving()
 {
+    journey_ = {};
+    if (off())
+        return;
+    // (Standing: in the map, not yet dead; one still asleep for its maker
+    // or its trigger has not come into it.)
+    const hldata::ActorWorld &actors = hlrt::game.actors;
+    int r = 0;
+    for (const hldata::ach::MapClearRule &rule : tracker.set().mapClears)
+    {
+        int standing = 0;
+        for (int i = 0; i < actors.count && r < hldata::kAchMapClearsMost; ++i)
+        {
+            const hldata::ActorState &actor = actors.states[i];
+            if (actor.kind < 64 && (rule.kinds >> actor.kind & 1u) && actor.active && actor.ai < hldata::kAiDying &&
+                !(actor.flags & hldata::kActorDormant))
+                ++standing;
+        }
+        if (r < hldata::kAchMapClearsMost)
+            journey_.standing[r] = static_cast<std::uint8_t>(standing < 255 ? standing : 255);
+        ++r;
+    }
+    // (Alive: in the map, not dying; by its name in this map.)
+    const hldata::LogicWorld &logic = hlrt::game.logic;
+    r = 0;
+    for (const hldata::ach::SurviveRule &rule : tracker.set().survivors)
+    {
+        for (int i = 0; i < actors.count && rule.left == map_ && r < 8; ++i)
+        {
+            const hldata::ActorState &actor = actors.states[i];
+            if (actor.active && actor.ai < hldata::kAiDying && logic.nameHashes != nullptr &&
+                actor.name < logic.nameCount && logic.nameHashes[actor.name] == rule.name)
+                journey_.alive |= static_cast<std::uint8_t>(1u << r);
+        }
+        ++r;
+    }
+}
+
+void Achievements::attach(const std::string &map, bool changing)
+{
+    const bool newGame = newGame_;
+    newGame_ = false;
     if (off())
     {
         hlrt::game.logic.achievements = nullptr;
         return;
     }
+    alive_ = true;
+    tracker.entered(!changing && !newGame, newGame, hard());
     map_ = hldata::nameHash(map.c_str());
     hldata::AchEvents &events = hlrt::game.achievements;
     events.count = 0;
@@ -134,7 +181,9 @@ void Achievements::travelled(const std::string &left, const std::string &entered
 {
     if (off() || held())
         return;
-    tracker.travelled(hldata::nameHash(left.c_str()), hldata::nameHash(entered.c_str()));
+    journey_.hard = hard();
+    journey_.playMs = hlrt::game.playMs();
+    tracker.travelled(hldata::nameHash(left.c_str()), hldata::nameHash(entered.c_str()), journey_);
 }
 
 void Achievements::frame()
@@ -150,10 +199,16 @@ void Achievements::frame()
     if (!held())
     {
         hldata::AchContext context;
-        if (map_ == hldata::ach::kLiftMap && events.count > 0)
+        if (map_ == tracker.set().liftMap && events.count > 0)
             context.minesIntact = minesIntact();
+        context.weapon = hlrt::player.state.inv.current;
         tracker.apply(map_, events, context);
         tracker.standing(map_, hlrt::player.state.origin);
+        // (Their death, once: what did it, as the hurt that did it says.)
+        const bool alive = hlrt::player.state.health > 0;
+        if (alive_ && !alive)
+            tracker.died(map_, hlrt::player.state.killedBy.value);
+        alive_ = alive;
     }
     events.count = 0;
     if (tracker.unsaved)
@@ -174,8 +229,8 @@ void Achievements::frame()
         return;
     }
     // (A copy: the pop-up keeps it.)
-    std::snprintf(shown_, sizeof(shown_), hlrt::ui::uiText(hlrt::ui::txt::ach_names::Unlocked),
-                  hlrt::ui::uiText(hlrt::ui::txt::ach_names::line(static_cast<unsigned>(id))));
+    std::snprintf(shown_, sizeof(shown_), hlrt::ui::uiText(hlrt::ui::txt::ach_ui::Unlocked),
+                  hlrt::ui::uiText(hlrt::ui::ach::name(id)));
     if (hlrt::topText.announce(shown_, kShownMs))
     {
         hlrt::sound.ui(hldata::kUiSoundPress);
@@ -194,14 +249,14 @@ void Achievements::cheated()
 {
     if (off())
         return;
-    tracker.unlock(hldata::kAchCheater);
+    tracker.unlock(tracker.set().cheater);
 }
 
 void Achievements::started()
 {
     if (held() || off())
         return;
-    tracker.unlock(hldata::kAchInit);
+    tracker.unlock(tracker.set().started);
     flush();
 }
 #endif

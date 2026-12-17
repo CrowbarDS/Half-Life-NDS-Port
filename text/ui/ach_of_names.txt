@@ -1,0 +1,23 @@
+# Opposing Force's achievements' names, in the order of their ids
+# (shared/HlAchOpfor.hpp): a player's own list's, TheLazyPotato's.
+@home resident
+@unique
+@enum shared/HlAchOpfor.hpp AchOpfor kAchOpforCount
+
+kAchOfNotDead = As you can see, you are not dead!
+kAchOfUnstoppable = Undoubtedly Unstoppable
+kAchOfWrench = No! Stahp! Hack!
+kAchOfOneShot = One Shot; One Kill
+kAchOfOpposingForce = Opposing Force
+kAchOfOneAndOnly = The One & Only
+kAchOfForeseen = Foreseen Consequences
+kAchOfFriendlyFire = Friendly Fire
+kAchOfBlueLaser = Blue Laser Equals Danger
+kAchOfFollowFreeman = Follow Freeman!
+kAchOfNotAlone = We Are Not Alone
+kAchOfDeathFromAbove = Death From Above
+kAchOfAlienKiller = Natural Born Alien Killer
+kAchOfForgottenHero = The Forgotten Hero
+kAchOfGoodShepherd = The Good Shepherd
+kAchOfBadShepherd = The Bad Shepherd
+kAchOfInAndOut = In & Out

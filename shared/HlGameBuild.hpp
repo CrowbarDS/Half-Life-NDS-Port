@@ -20,7 +20,8 @@
 //
 // HALFLIFE, SHIFT, OPFOR: the game's own code. NET: matches between
 // consoles, Download Play, online play: Half-Life's and Opposing Force's.
-// ACHIEVEMENTS: Half-Life's.
+// ACHIEVEMENTS: every game's (HlAchievements.hpp: achSet), not a Download
+// Play child's, which has no card to keep them on.
 //
 // Preprocessor only, and includes nothing: any header may include it.
 
@@ -33,7 +34,11 @@
 #define HLDS_WITH_SHIFT (HLDS_GAME == 1)
 #define HLDS_WITH_OPFOR (HLDS_GAME == 2)
 #define HLDS_WITH_NET (HLDS_GAME == 0 || HLDS_GAME == 2)
-#define HLDS_WITH_ACHIEVEMENTS (HLDS_GAME == 0)
+#ifdef HLDS_CHILD
+#define HLDS_WITH_ACHIEVEMENTS 0
+#else
+#define HLDS_WITH_ACHIEVEMENTS 1
+#endif
 #else
 #define HLDS_WITH_HALFLIFE 1
 #define HLDS_WITH_SHIFT 1

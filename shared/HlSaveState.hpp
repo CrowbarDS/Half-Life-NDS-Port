@@ -75,9 +75,9 @@ namespace hldata
     HL_FIELDS(Inventory, 12);
 #if HLDS_WITH(OPFOR)
     HL_FIELDS(RopeKeys, 7);
-    HL_FIELDS(PlayerState, 45); // (the grapple's hold, the rope's keys: Unsaved; the keys kept apart, mapState)
+    HL_FIELDS(PlayerState, 46); // (the grapple's hold, the rope's keys: Unsaved; the keys kept apart, mapState)
 #else
-    HL_FIELDS(PlayerState, 43);
+    HL_FIELDS(PlayerState, 44);
 #endif
     HL_FIELDS(ViewState, 8);
     HL_FIELDS(WeaponState, 26);

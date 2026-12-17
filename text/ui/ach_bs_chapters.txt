@@ -1,0 +1,14 @@
+# Blue Shift's ACHIEVEMENTS sheet's chapters, in its order
+# (shared/HlAchShift.hpp: kAchShiftChapterStart): the Hazard Course, the
+# chapters that have one of their own, then those of no one place.
+@home resident
+@unique
+
+HazardCourse = HAZARD COURSE
+LivingQuarters = LIVING QUARTERS OUTBOUND
+Insecurity = INSECURITY
+DutyCalls = DUTY CALLS
+CaptiveFreight = CAPTIVE FREIGHT
+FocalPoint = FOCAL POINT
+LeapOfFaith = A LEAP OF FAITH
+General = GENERAL

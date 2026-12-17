@@ -1,8 +1,8 @@
-# The achievements' names, in the order of their ids (shared/HlAchievements.hpp):
+# The achievements' names, in the order of their ids (shared/HlAchHalfLife.hpp):
 # the top screen's pop-up shows one when it is earned, in play.
 @home resident
 @unique
-@enum shared/HlAchievements.hpp Achievement kAchievementCount
+@enum shared/HlAchHalfLife.hpp Achievement kAchievementCount
 
 kAchTestAchievement = You're just as bad as them.
 kAchC2a1Complete = Zapped to oblivion
@@ -72,6 +72,3 @@ kAchC1a4iBarnacle = Explorer VI
 kAchC2a3aPipe = Explorer VII
 kAchC3a1Secret = Explorer VIII
 kAchC4a1eSpiral = Explorer IX
-
-# The pop-up, over the name.
-Unlocked = ACHIEVEMENT UNLOCKED\n%s

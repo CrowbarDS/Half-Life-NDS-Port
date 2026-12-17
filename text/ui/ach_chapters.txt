@@ -1,4 +1,4 @@
-# The ACHIEVEMENTS sheet's chapters, in its order (shared/HlAchievements.hpp:
+# The ACHIEVEMENTS sheet's chapters, in its order (shared/HlAchHalfLife.hpp:
 # kAchChapterStart): the game's, then Uplink, then those of no one place.
 @home resident
 @unique

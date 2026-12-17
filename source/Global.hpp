@@ -134,8 +134,8 @@ public:
     // Half-Life's files are in that folder itself, as they always were; an
     // expansion's in a folder of its own under it (HlGame.hpp: cardDir):
     // gameDir. What is the console's or Half-Life's alone -- the settings,
-    // perf.txt, the relay's server.ini, the achievements, a match's maps --
-    // is in dataDir, as it always was.
+    // perf.txt, the relay's server.ini, a match's maps -- is in dataDir, as
+    // it always was. The achievements are each game's: gameDir.
 #ifdef HLDS_CHILD
     // (Sent the game: what it was sent is laid out as on a card.)
     std::string dataDir() const { return "air:/"; }

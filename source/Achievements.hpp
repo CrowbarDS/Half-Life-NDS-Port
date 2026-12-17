@@ -22,10 +22,17 @@ public:
     /// Write it if anything has been counted since it was last written.
     void flush();
 
+    /// A new game is about to load its first map (NEW GAME).
+    void newGame() { newGame_ = true; }
+    /// The map in play is about to be left by a way out of it: who of what
+    /// the rules count still stands in it.
+    void leaving();
     /// `map` has been loaded: the game is told where to report, and what
-    /// this map's achievements listen for.
-    void attach(const std::string &map);
-    /// The player went from `left` to `entered` by a way between them.
+    /// this map's achievements listen for. `changing`: come to by a way
+    /// from another (else from a save, or a new game).
+    void attach(const std::string &map, bool changing);
+    /// The player went from `left` to `entered` by a way between them
+    /// (before `entered` is attached).
     void travelled(const std::string &left, const std::string &entered);
     /// After each frame of the game: what it reported, and where the player
     /// is; and one earned, shown, if nothing else is being.
@@ -46,6 +53,9 @@ public:
 
 private:
     std::uint32_t map_ = 0;
+    bool newGame_ = false;
+    bool alive_ = true;              ///< the player, at the last frame
+    hldata::AchJourney journey_ = {}; ///< leaving()'s count
     std::uint32_t shownUntil_ = 0; ///< a blank count: until the last one shown has gone
     char shown_[96] = {};          ///< what it says (TopText keeps a pointer to it)
 };

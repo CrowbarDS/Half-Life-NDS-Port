@@ -1,0 +1,24 @@
+# What each of Blue Shift's achievements asks, in the order of their ids
+# (shared/HlAchShift.hpp): the rule the port gives it.
+@home resident
+@enum shared/HlAchShift.hpp AchShift kAchShiftCount
+
+kAchBsTraining = Complete all tasks in the Black Mesa Training Facility.
+kAchBsOneOfThoseDays = Have a good one, Calhoun! Complete Living Quarters Outbound.
+kAchBsNoHevSuit = Equip your helmet and Kevlar vest.
+kAchBsStandardIssue = Equip your 9mm pistol.
+kAchBsDischarged = During Insecurity, lose your job.
+kAchBsInjuryLawyers = In the first map of Insecurity, die of a fall.
+kAchBsChum = In Insecurity, find an Easter... toad?
+kAchBsRiseAndShine = LOW PRIORITY: SELF PRESERVATION. Complete Insecurity.
+kAchBsWorkingOvertime = Hope you're ready for a long shift. Complete Duty Calls.
+kAchBsGraveyardShift = Complete Duty Calls on Hard, played on Hard from its start.
+kAchBsGuyWithTheGuns = Complete Duty Calls on Hard without swinging the crowbar, from its start without loading.
+kAchBsLiveCargo = Can anyone hear me..? Complete Captive Freight.
+kAchBsSteelCoffin = Complete Captive Freight on Hard, played on Hard from its start.
+kAchBsSpaceOddity = In Focal Point, fail to return home.
+kAchBsFragmentedReality = You must make the jump now, Calhoun! Complete Focal Point.
+kAchBsSpaceRanger = Complete Focal Point on Hard, played on Hard from its start.
+kAchBsClockingOut = We made it, Mr. Calhoun, we made it! Complete A Leap of Faith.
+kAchBsOnlyFreeMen = Complete A Leap of Faith on Hard, played on Hard from its start.
+kAchBsBeer = Finish the game on Hard within one hour of play from a new game.

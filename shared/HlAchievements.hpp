@@ -1,17 +1,16 @@
 #pragma once
 
-// The achievements: the 68 of Half-Life: Legacy (a mod of the game, on
-// Steam as app 3619040), earned in the original maps.
+// The achievements: a set for each game, earned in its maps (Half-Life's:
+// HlAchHalfLife.hpp). This is what every set shares: the kinds of rule,
+// the file, and the tracker that applies the game being played's set.
 //
-// Kept on the card as <card>/_nds/hl_nds/data/achievements.dat, one for the
-// console and not one per save (as Steam keeps them, for the player):
-// written by the game, behind the same kind of fixed header as the settings
-// (HlSettings.hpp), and for the same reason.
+// Kept on the card as achievements.dat, one for the console and not one per
+// save (as Steam keeps them, for the player): written by the game, behind
+// the same kind of fixed header as the settings (HlSettings.hpp), and for
+// the same reason.
 //
 // How they are earned is all here, for the tests to try: the game reports
-// what happens (HlAchEvents.hpp) and AchievementTracker decides. The places
-// are those of Valve's maps -- the mod changed some of its own -- each found
-// in the map's entities (docs/TECHNICAL.md has the list).
+// what happens (HlAchEvents.hpp) and AchievementTracker decides.
 
 #include <cstdint>
 #include <cstring>
@@ -20,301 +19,261 @@
 #include "HlYas.hpp"
 
 #include "HlAchEvents.hpp"
+#include "HlGame.hpp"
+#include "HlGameBuild.hpp"
 #include "HlLevel.hpp"
+#include "HlPlayerMove.hpp"
 
 namespace hldata
 {
-    /// In the order of the mod's own list. A number is what the file keeps:
-    /// new ones go at the end, and none is ever taken away.
-    enum Achievement : std::uint8_t
-    {
-        kAchTestAchievement,
-        kAchC2a1Complete,
-        kAchC4a2Complete,
-        kAchUplinkComplete,
-        kAchTrainingComplete,
-        kAchC0a0Complete,
-        kAchC1a0Complete,
-        kAchC1a1Complete,
-        kAchC1a2Complete,
-        kAchC1a3Complete,
-        kAchC1a4Complete,
-        kAchC2a2Complete,
-        kAchC2a3Complete,
-        kAchC2a4Complete,
-        kAchC2a5Complete,
-        kAchC2a5eComplete,
-        kAchC3a1Complete,
-        kAchC3a2Complete,
-        kAchC4a1Complete,
-        kAchC4a3Complete,
-        kAchC4a4Complete,
-        kAchC5a1Failed,
-        kAchC5a1Complete,
-        kAchC1a1BarnDie,
-        kAchC1a2dBarney,
-        kAchC1a2Turret,
-        kAchC1a2aTurret,
-        kAchC1a2Grenades,
-        kAch5Barn,
-        kAch5Tur,
-        kAchC1a0dStopit,
-        kAchFridgefreezer,
-        kAchHeadhumpers,
-        kAchFreed,
-        kAchC1a0dAol,
-        kAchC1a0dDyson,
-        kAchC1a0dToldoff,
-        kAchC1a3aConveyorbase,
-        kAchFemdead,
-        kAchC2a4dPeta,
-        kAchC2a4dDeathmachine,
-        kAchC2a4fGauss,
-        kAchC2a4fSolved,
-        kAchC2a5Apache1,
-        kAchC2a5aApache2,
-        kAchC2a5dLift,
-        kAchC2a5gGarg,
-        kAchC3a2Entry,
-        kAchC3a2aStation1,
-        kAchC3a2aStation2,
-        kAchC3a2dPeak,
-        kAchControlDie,
-        kAchInit,
-        kAchC2a5aApache3,
-        kAchBeverages,
-        kAchMarathon,
-        kAchC1a0Naughty,
-        kAchCheater,
-        kAchUplinkExplorer,
-        kAchNihilSci,
-        kAchRiller,
-        kAchLoperGarg,
-        kAchLoperEggz,
-        kAchC2a2b2Lift,
-        kAchC1a4iBarnacle,
-        kAchC2a3aPipe,
-        kAchC3a1Secret,
-        kAchC4a1eSpiral,
-        kAchievementCount
-    };
-
-    /// One achievement's rules. Its name and what it asks are the game's
-    /// UI text (text/ui/ach_names.txt, ach_texts.txt), by its id.
+    /// One achievement's rules. Its name and what it asks are its game's UI
+    /// text, by its id.
     struct AchievementInfo
     {
-        bool hidden;       ///< not described until it is earned
+        bool hidden;        ///< not described until it is earned
         std::uint16_t goal; ///< how many, for one that counts; 0: once is enough
     };
 
-    inline constexpr AchievementInfo kAchievements[kAchievementCount] = {
-        {false, 0}, // kAchTestAchievement
-        {false, 0}, // kAchC2a1Complete
-        {false, 0}, // kAchC4a2Complete
-        {false, 0}, // kAchUplinkComplete
-        {false, 0}, // kAchTrainingComplete
-        {false, 0}, // kAchC0a0Complete
-        {false, 0}, // kAchC1a0Complete
-        {false, 0}, // kAchC1a1Complete
-        {false, 0}, // kAchC1a2Complete
-        {false, 0}, // kAchC1a3Complete
-        {false, 0}, // kAchC1a4Complete
-        {false, 0}, // kAchC2a2Complete
-        {false, 0}, // kAchC2a3Complete
-        {false, 0}, // kAchC2a4Complete
-        {false, 0}, // kAchC2a5Complete
-        {false, 0}, // kAchC2a5eComplete
-        {false, 0}, // kAchC3a1Complete
-        {false, 0}, // kAchC3a2Complete
-        {false, 0}, // kAchC4a1Complete
-        {false, 0}, // kAchC4a3Complete
-        {false, 0}, // kAchC4a4Complete
-        {true, 0}, // kAchC5a1Failed
-        {true, 0}, // kAchC5a1Complete
-        {false, 0}, // kAchC1a1BarnDie
-        {false, 0}, // kAchC1a2dBarney
-        {false, 0}, // kAchC1a2Turret
-        {false, 0}, // kAchC1a2aTurret
-        {false, 0}, // kAchC1a2Grenades
-        {false, 15}, // kAch5Barn
-        {false, 5}, // kAch5Tur
-        {false, 0}, // kAchC1a0dStopit
-        {false, 0}, // kAchFridgefreezer
-        {false, 500}, // kAchHeadhumpers
-        {false, 100}, // kAchFreed
-        {false, 0}, // kAchC1a0dAol
-        {false, 0}, // kAchC1a0dDyson
-        {false, 0}, // kAchC1a0dToldoff
-        {false, 0}, // kAchC1a3aConveyorbase
-        {false, 0}, // kAchFemdead
-        {false, 0}, // kAchC2a4dPeta
-        {false, 0}, // kAchC2a4dDeathmachine
-        {false, 0}, // kAchC2a4fGauss
-        {false, 0}, // kAchC2a4fSolved
-        {false, 0}, // kAchC2a5Apache1
-        {false, 0}, // kAchC2a5aApache2
-        {false, 0}, // kAchC2a5dLift
-        {false, 0}, // kAchC2a5gGarg
-        {false, 0}, // kAchC3a2Entry
-        {false, 0}, // kAchC3a2aStation1
-        {false, 0}, // kAchC3a2aStation2
-        {false, 0}, // kAchC3a2dPeak
-        {false, 0}, // kAchControlDie
-        {false, 0}, // kAchInit
-        {false, 0}, // kAchC2a5aApache3
-        {false, 0}, // kAchBeverages
-        {false, 0}, // kAchMarathon
-        {false, 0}, // kAchC1a0Naughty
-        {true, 0}, // kAchCheater
-        {false, 0}, // kAchUplinkExplorer
-        {false, 0}, // kAchNihilSci
-        {true, 0}, // kAchRiller
-        {false, 0}, // kAchLoperGarg
-        {false, 250}, // kAchLoperEggz
-        {false, 0}, // kAchC2a2b2Lift
-        {false, 0}, // kAchC1a4iBarnacle
-        {false, 0}, // kAchC2a3aPipe
-        {false, 0}, // kAchC3a1Secret
-        {false, 0}, // kAchC4a1eSpiral
+    /// No achievement (a rule's spare place).
+    inline constexpr std::uint8_t kAchNone = 0xFF;
+
+    /// A set's table of rules of one kind.
+    template <class T>
+    struct AchList
+    {
+        const T *items = nullptr;
+        int count = 0;
+
+        constexpr AchList() = default;
+        template <int N>
+        constexpr AchList(const T (&list)[N]) : items(list), count(N)
+        {
+        }
+        constexpr const T *begin() const { return items; }
+        constexpr const T *end() const { return items + count; }
     };
 
-#if !defined(__NDS__)
-    /// Each one's name in the mod (its Steam API name), by row: for the host's
-    /// tools and tests alone -- the console never reads it, and has none.
-    inline constexpr const char *kAchievementApis[kAchievementCount] = {
-        "TEST_ACHIEVEMENT",
-        "C2A1_COMPLETE",
-        "C4A2_COMPLETE",
-        "UPLINK_COMPLETE",
-        "TRAINING_COMPLETE",
-        "C0A0_COMPLETE",
-        "C1A0_COMPLETE",
-        "C1A1_COMPLETE",
-        "C1A2_COMPLETE",
-        "C1A3_COMPLETE",
-        "C1A4_COMPLETE",
-        "C2A2_COMPLETE",
-        "C2A3_COMPLETE",
-        "C2A4_COMPLETE",
-        "C2A5_COMPLETE",
-        "C2A5E_COMPLETE",
-        "C3A1_COMPLETE",
-        "C3A2_COMPLETE",
-        "C4A1_COMPLETE",
-        "C4A3_COMPLETE",
-        "C4A4_COMPLETE",
-        "C5A1_FAILED",
-        "C5A1_COMPLETE",
-        "C1A1_BARN_DIE",
-        "C1A2D_BARNEY",
-        "C1A2_TURRET",
-        "C1A2A_TURRET",
-        "C1A2_GRENADES",
-        "5BARN",
-        "5TUR",
-        "C1A0D_STOPIT",
-        "FRIDGEFREEZER",
-        "HEADHUMPERS",
-        "FREED",
-        "C1A0D_AOL",
-        "C1A0D_DYSON",
-        "C1A0D_TOLDOFF",
-        "C1A3A_CONVEYORBASE",
-        "FEMDEAD",
-        "C2A4D_PETA",
-        "C2A4D_DEATHMACHINE",
-        "C2A4F_GAUSS",
-        "C2A4F_SOLVED",
-        "C2A5_APACHE1",
-        "C2A5A_APACHE2",
-        "C2A5D_LIFT",
-        "C2A5G_GARG",
-        "C3A2_ENTRY",
-        "C3A2A_STATION1",
-        "C3A2A_STATION2",
-        "C3A2D_PEAK",
-        "CONTROL_DIE",
-        "INIT",
-        "C2A5A_APACHE3",
-        "BEVERAGES",
-        "MARATHON",
-        "C1A0_NAUGHTY",
-        "CHEATER",
-        "UPLINK_EXPLORER",
-        "NIHIL_SCI",
-        "RILLER",
-        "LOPER_GARG",
-        "LOPER_EGGZ",
-        "C2A2B2_LIFT",
-        "C1A4I_BARNACLE",
-        "C2A3A_PIPE",
-        "C3A1_SECRET",
-        "C4A1E_SPIRAL",
+    namespace ach
+    {
+        /// A chapter is done when the way out of its last map is taken into
+        /// the next chapter's first (worldspawn's chaptertitle says which
+        /// maps begin one; its message is wrong in places).
+        /// kAchNone: a chapter's end that earns nothing, only begins the
+        /// next (where AchievementTracker's chapter tallies start again).
+        struct ChapterEnd
+        {
+            std::uint32_t left, entered;
+            std::uint8_t id;
+            std::uint8_t flags = 0;    ///< kEnd*
+            std::uint16_t minutes = 0; ///< within that many minutes of the game's play; 0: any
+        };
+        /// On Hard as the chapter began and as it ends (a load: the save's).
+        inline constexpr std::uint8_t kEndHard = 1;
+        /// The set's `unusedWeapon` not used since the chapter began, with no
+        /// save loaded in between.
+        inline constexpr std::uint8_t kEndUnused = 2;
+        /// A way out of a map that ends no chapter (one off the game's own
+        /// way): the chapter's tallies go on.
+        inline constexpr std::uint8_t kEndWay = 4;
+
+        /// Something in a map is used: a button, the relay behind it, a
+        /// trigger. Only when something there by that name is still there
+        /// to answer (the hook is in logicFire).
+        struct FireRule
+        {
+            std::uint32_t map, name;
+            std::uint8_t id;
+        };
+
+        /// Any kind of monster, for a rule that names one.
+        inline constexpr ActorKind kAnyKind = ActorKind::Count;
+
+        /// A monster dies. `map` 0: anywhere; `name` 0: any of that kind.
+        struct KillRule
+        {
+            std::uint32_t map;
+            ActorKind kind;
+            std::uint32_t name;
+            bool byPlayer;          ///< only if the player did it
+            std::uint8_t id;
+            std::uint8_t weapon = 0; ///< only with the player holding it (kWeapon*); 0: any
+            std::uint8_t need = 0;   ///< and only with these of its flags (kAchHead, kAchClub)
+        };
+
+        /// What the player's kills count towards (as KillRule's weapon and
+        /// need say).
+        struct CountRule
+        {
+            ActorKind kind;
+            std::uint8_t counter;
+            std::uint8_t weapon = 0;
+            std::uint8_t need = 0;
+        };
+
+        /// The player is in a place: a secret, a hidden cache. A box in the
+        /// map's units, which the player's own (32 wide, 72 high) has only
+        /// to touch.
+        struct BoxRule
+        {
+            std::uint32_t map;
+            std::int16_t mins[3], maxs[3];
+            std::uint8_t id;
+        };
+
+        /// The player takes an item, in a map (0: any).
+        struct PickRule
+        {
+            std::uint32_t map;
+            ItemKind item;
+            std::uint8_t id;
+        };
+
+        /// The player has taken both, in this sitting.
+        struct PickBothRule
+        {
+            ItemKind first, second;
+            std::uint8_t id;
+        };
+
+        /// The player dies, in a map (0: any), of a hurt with these kinds
+        /// (kDmg*; 0: any).
+        struct DeathRule
+        {
+            std::uint32_t map;
+            std::uint32_t hurt;
+            std::uint8_t id;
+        };
+
+        /// The player has killed one of each of these kinds (a bit each, by
+        /// ActorKind), in any game: AchievementData::kinds.
+        struct KindsRule
+        {
+            std::uint64_t kinds;
+            std::uint8_t id;
+        };
+
+        /// A map is left with none of these kinds standing, and at least
+        /// `least` of them dead there (all by the player, if `byPlayer`).
+        struct MapClearRule
+        {
+            std::uint64_t kinds;
+            std::uint8_t least;
+            bool byPlayer;
+            std::uint8_t id;
+        };
+
+        /// The way out of `left` is taken into `entered` with the one named
+        /// `name` still alive in `left`.
+        struct SurviveRule
+        {
+            std::uint32_t left, entered, name;
+            std::uint8_t id;
+        };
+
+        constexpr std::uint64_t kindBit(ActorKind kind)
+        {
+            return std::uint64_t{1} << static_cast<int>(kind);
+        }
+        static_assert(static_cast<int>(ActorKind::Count) <= 64, "a kind a bit");
+    } // namespace ach
+
+    /// Earned once each of `need` is (or, in its place, `orNeed`'s, where
+    /// that is not kAchNone).
+    struct AllOfRule
+    {
+        std::uint8_t id;
+        std::uint8_t need[3];
+        std::uint8_t orNeed[3];
     };
+
+    /// The most a set counts towards (AchievementData::counts).
+    inline constexpr int kAchCountersMost = 8;
+
+    /// A game's achievements: their table, the order its ACHIEVEMENTS sheet
+    /// lists them in (a chapter at a time, the general ones last), and its
+    /// rules. kAchNone where a set has no such one.
+    struct AchSet
+    {
+        const AchievementInfo *infos;
+        int count;
+        const std::uint8_t *byChapter;    ///< every achievement once, chapter by chapter ...
+        const std::uint8_t *chapterStart; ///< ... where each chapter's begin in it (and, last, the end)
+        int chapterCount;
+        AchList<ach::ChapterEnd> chapterEnds;
+        AchList<ach::FireRule> fires;
+        AchList<ach::KillRule> kills;
+        AchList<ach::CountRule> counts;
+        AchList<ach::BoxRule> boxes;
+        AchList<ach::PickRule> picks;
+        AchList<AllOfRule> allOf;
+        const std::uint8_t *counterAchievement; ///< what each counter counts towards
+        int counterCount;
+        std::uint8_t brokenCounter; ///< what a break counts towards
+        std::uint8_t soda;          ///< a soda can's health
+        std::uint8_t cheater;       ///< the COMMAND line's cheats
+        std::uint8_t started;       ///< the game started (the title)
+        std::uint32_t liftMap;      ///< whose rules want AchContext::minesIntact; 0: none
+        bool kinds;                 ///< its file keeps a kind bit set (AchievementData::kinds)
+        AchList<ach::PickBothRule> pickBoth = {};
+        AchList<ach::DeathRule> deaths = {};
+        AchList<ach::KindsRule> kindRules = {};
+        AchList<ach::MapClearRule> mapClears = {};
+        std::uint8_t tripped = kAchNone;   ///< a tripmine the player laid, set off by them
+        std::uint8_t unusedWeapon = 0;     ///< ach::kEndUnused's (kWeapon*); 0: none
+        /// A chapter ended, begun from its start without a load, with none
+        /// of `allies` dying in it (a death in a scene is not one).
+        std::uint8_t cleanChapter = kAchNone;
+        std::uint64_t allies = 0;
+        AchList<ach::SurviveRule> survivors = {};
+        std::uint8_t displaced = kAchNone; ///< the player sent away by their own displacer
+        /// Its file's first four bytes: one set's is never read as another's.
+        char magic[4] = {'H', 'L', 'A', 'C'};
+    };
+} // namespace hldata
+
+#if HLDS_WITH(HALFLIFE)
+#include "HlAchHalfLife.hpp"
+#endif
+#if HLDS_WITH(SHIFT)
+#include "HlAchShift.hpp"
+#endif
+#if HLDS_WITH(OPFOR)
+#include "HlAchOpfor.hpp"
 #endif
 
-    // The achievements by chapter, for the list the player reads: the
-    // chapters in the order they are played, then Uplink, then those that
-    // belong to no one place (their names: text/ui/ach_chapters.txt).
-    inline constexpr int kAchChapterCount = 21;
-    /// Every achievement once, chapter by chapter ...
-    inline constexpr std::uint8_t kAchByChapter[kAchievementCount] = {
-        kAchTrainingComplete,
-        kAchC0a0Complete,
-        kAchC1a0Complete, kAchC1a0dStopit, kAchC1a0Naughty, kAchC1a0dAol, kAchC1a0dDyson, kAchC1a0dToldoff,
-        kAchC1a1Complete, kAchC1a1BarnDie,
-        kAchC1a2Complete, kAchC1a2Turret, kAchC1a2dBarney, kAchC1a2aTurret, kAchC1a2Grenades, kAchFridgefreezer,
-        kAchC1a3Complete, kAchC1a3aConveyorbase,
-        kAchC1a4Complete, kAchC1a4iBarnacle,
-        kAchC2a1Complete,
-        kAchC2a2Complete, kAchC2a2b2Lift, kAchRiller,
-        kAchC2a3Complete, kAchC2a3aPipe,
-        kAchC2a4Complete,
-        kAchC2a5Complete, kAchC2a4dPeta, kAchC2a4dDeathmachine, kAchC2a4fGauss, kAchC2a4fSolved,
-        kAchC2a5eComplete, kAchC2a5Apache1, kAchC2a5aApache2, kAchC2a5aApache3, kAchC2a5dLift, kAchC2a5gGarg,
-        kAchC3a1Complete, kAchC3a1Secret,
-        kAchC3a2Complete, kAchC3a2Entry, kAchC3a2aStation1, kAchC3a2aStation2, kAchC3a2dPeak,
-        kAchC4a1Complete,
-        kAchC4a2Complete,
-        kAchC4a3Complete, kAchLoperGarg, kAchC4a1eSpiral,
-        kAchC4a4Complete, kAchNihilSci, kAchC5a1Complete, kAchC5a1Failed,
-        kAchUplinkComplete, kAchUplinkExplorer,
-        kAchInit, kAchTestAchievement, kAchFemdead, kAchControlDie, kAchBeverages, kAch5Barn, kAch5Tur, kAchHeadhumpers, kAchFreed, kAchLoperEggz, kAchMarathon, kAchCheater,
-    };
-    /// ... where each chapter's begin in it (and, last, the end).
-    inline constexpr std::uint8_t kAchChapterStart[kAchChapterCount + 1] = {0, 1, 2, 8, 10, 16, 18, 20, 21, 24, 26, 27, 32, 38, 40, 45, 46, 47, 50, 54, 56, 68};
-
-    // What is counted towards an achievement, across every game played.
-    enum AchCounter : std::uint8_t
+namespace hldata
+{
+    /// The set of the game being played (in a game's own program, its own
+    /// alone: the others are not built into it).
+    inline const AchSet &achSet()
     {
-        kCountHeadcrabs,
-        kCountSlaves,
-        kCountBarnacles,
-        kCountSentries,
-        kCountBroken,
-        kAchCounterCount
-    };
-    inline constexpr std::uint8_t kCounterAchievement[kAchCounterCount] = {
-        kAchHeadhumpers, kAchFreed, kAch5Barn, kAch5Tur, kAchLoperEggz};
+#if HLDS_WITH(SHIFT)
+        if (activeGame == kGameBlueShift)
+            return kShiftAchievements;
+#endif
+#if HLDS_WITH(OPFOR)
+        if (activeGame == kGameOpFor)
+            return kOpforAchievements;
+#endif
+#if HLDS_WITH(HALFLIFE)
+        return kHalfLifeAchievements;
+#elif HLDS_WITH(SHIFT)
+        return kShiftAchievements;
+#else
+        return kOpforAchievements;
+#endif
+    }
 
     struct AchievementData
     {
-        /// A bit for each one earned (by Achievement).
+        /// A bit for each one earned (by its id).
         std::uint32_t unlocked[3] = {};
-        std::uint16_t counts[kAchCounterCount] = {};
-
-        template <class Ar>
-        void serialize(Ar &ar)
-        {
-            for (std::uint32_t &bits : unlocked)
-                ar &bits;
-            for (std::uint16_t &count : counts)
-                ar &count;
-        }
+        std::uint16_t counts[kAchCountersMost] = {};
+        /// A bit for each kind of monster killed, for a set that asks for
+        /// one of each (AchSet::kinds).
+        std::uint32_t kinds[2] = {};
     };
-    static_assert(kAchievementCount <= 3 * 32);
 
-    inline constexpr char kAchievementsMagic[4] = {'H', 'L', 'A', 'C'};
     inline constexpr std::uint16_t kAchievementsVersion = 1;
     /// The most an achievements file can be (what the console reads it into).
     inline constexpr std::size_t kAchievementsMostBytes = 64;
@@ -328,17 +287,32 @@ namespace hldata
     };
     static_assert(sizeof(AchievementsHeader) == 12);
 
-    inline std::vector<std::uint8_t> writeAchievements(const AchievementData &data)
+    /// What `set`'s file holds after its header: the earned bits, its own
+    /// counters, and the kinds if it asks for them.
+    inline constexpr std::size_t achievementsPayload(const AchSet &set)
+    {
+        return 3 * 4 + static_cast<std::size_t>(set.counterCount) * 2 + (set.kinds ? 2 * 4 : 0);
+    }
+
+    inline std::vector<std::uint8_t> writeAchievements(const AchievementData &data, const AchSet &set = achSet())
     {
         constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
         yas::mem_ostream os;
         yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
         AchievementData copy = data;
-        oa &copy;
+        for (std::uint32_t &bits : copy.unlocked)
+            oa &bits;
+        for (int c = 0; c < set.counterCount; ++c)
+            oa &copy.counts[c];
+        if (set.kinds)
+        {
+            for (std::uint32_t &bits : copy.kinds)
+                oa &bits;
+        }
         const auto buf = os.get_intrusive_buffer();
 
         AchievementsHeader header{};
-        std::memcpy(header.magic, kAchievementsMagic, sizeof(header.magic));
+        std::memcpy(header.magic, set.magic, sizeof(header.magic));
         header.version = kAchievementsVersion;
         header.payloadBytes = static_cast<std::uint16_t>(buf.size);
         header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data),
@@ -350,214 +324,68 @@ namespace hldata
     }
 
     /// False -- leaving `out` as it was -- for anything that is not an
-    /// achievements file of this version. Bits past the last achievement
-    /// there is are dropped.
-    inline bool readAchievements(const std::uint8_t *bytes, std::size_t size, AchievementData &out)
+    /// achievements file of this version and set. Bits past the last
+    /// achievement there is are dropped.
+    inline bool readAchievements(const std::uint8_t *bytes, std::size_t size, AchievementData &out,
+                                 const AchSet &set = achSet())
     {
         constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
         AchievementsHeader header;
         if (size < sizeof(header))
             return false;
         std::memcpy(&header, bytes, sizeof(header));
-        if (std::memcmp(header.magic, kAchievementsMagic, sizeof(header.magic)) != 0 ||
+        if (std::memcmp(header.magic, set.magic, sizeof(header.magic)) != 0 ||
             header.version != kAchievementsVersion || header.payloadBytes != size - sizeof(header) ||
-            header.payloadBytes != 3 * 4 + kAchCounterCount * 2 ||
+            header.payloadBytes != achievementsPayload(set) ||
             crc32(bytes + sizeof(header), header.payloadBytes) != header.crc32)
             return false;
         AchievementData read;
         yas::mem_istream is(bytes + sizeof(header), header.payloadBytes);
         yas::binary_iarchive<yas::mem_istream, flags> ia(is);
-        ia &read;
-        for (int bit = kAchievementCount; bit < 3 * 32; ++bit)
+        for (std::uint32_t &bits : read.unlocked)
+            ia &bits;
+        for (int c = 0; c < set.counterCount; ++c)
+            ia &read.counts[c];
+        if (set.kinds)
+        {
+            for (std::uint32_t &bits : read.kinds)
+                ia &bits;
+        }
+        for (int bit = set.count; bit < 3 * 32; ++bit)
             read.unlocked[bit / 32] &= ~(1u << (bit % 32));
         out = read;
         return true;
     }
 
-    // ------------------------------------------------------------ the rules
-
-    namespace ach
-    {
-        /// A chapter is done when the way out of its last map is taken into
-        /// the next chapter's first (worldspawn's chaptertitle says which
-        /// maps begin one; its message is wrong in places).
-        struct ChapterEnd
-        {
-            std::uint32_t left, entered;
-            std::uint8_t id;
-        };
-        inline constexpr ChapterEnd kChapterEnds[] = {
-            {nameHash("c0a0e"), nameHash("c1a0"), kAchC0a0Complete},
-            {nameHash("c1a0b"), nameHash("c1a0c"), kAchC1a0Complete},
-            {nameHash("c1a0e"), nameHash("c1a0c"), kAchC1a0Complete},
-            {nameHash("c1a1c"), nameHash("c1a2"), kAchC1a1Complete},
-            {nameHash("c1a2b"), nameHash("c1a3"), kAchC1a2Complete},
-            {nameHash("c1a3"), nameHash("c1a4"), kAchC1a3Complete},
-            {nameHash("c1a4j"), nameHash("c2a1"), kAchC1a4Complete},
-            {nameHash("c2a1"), nameHash("c2a2"), kAchC2a1Complete},
-            {nameHash("c2a2g"), nameHash("c2a3"), kAchC2a2Complete},
-            {nameHash("c2a3e"), nameHash("c2a4"), kAchC2a3Complete},
-            {nameHash("c2a4c"), nameHash("c2a4d"), kAchC2a4Complete},
-            {nameHash("c2a4g"), nameHash("c2a5"), kAchC2a5Complete},
-            {nameHash("c2a5g"), nameHash("c3a1"), kAchC2a5eComplete},
-            {nameHash("c3a1b"), nameHash("c3a2e"), kAchC3a1Complete},
-            {nameHash("c3a2d"), nameHash("c4a1"), kAchC3a2Complete},
-            {nameHash("c4a1"), nameHash("c4a2"), kAchC4a1Complete},
-            {nameHash("c4a2b"), nameHash("c4a1a"), kAchC4a2Complete},
-            {nameHash("c4a1f"), nameHash("c4a3"), kAchC4a3Complete},
-            {nameHash("c4a3"), nameHash("c5a1"), kAchC4a4Complete},
-        };
-
-        /// Something in a map is used: a button, the relay behind it, a
-        /// trigger. Only when something there by that name is still there
-        /// to answer (the hook is in logicFire).
-        struct FireRule
-        {
-            std::uint32_t map, name;
-            std::uint8_t id;
-        };
-        inline constexpr FireRule kFireRules[] = {
-            // The ends of the Hazard Course and of Uplink: their
-            // trigger_endsection; and the two ends of the game.
-            {nameHash("t0a0d"), nameHash("tr_endchange"), kAchTrainingComplete},
-            {nameHash("hldemo1"), nameHash("end"), kAchUplinkComplete},
-            {nameHash("c5a1"), nameHash("end_mm"), kAchC5a1Complete},
-            {nameHash("c5a1"), nameHash("loser_mm"), kAchC5a1Failed},
-            // Anomalous Materials: the casserole (all five buttons of the
-            // microwave), the security desk's alarm, the terminal by the
-            // start, the hand dryer, and Barney's telling-off for going
-            // on without the suit.
-            {nameHash("c1a0d"), nameHash("microwavepopmm1"), kAchC1a0dStopit},
-            {nameHash("c1a0"), nameHash("buzzerlightsonmm"), kAchC1a0Naughty},
-            {nameHash("c1a0"), nameHash("introroomgizmomm"), kAchC1a0dAol},
-            {nameHash("c1a0d"), nameHash("hand_dryermm"), kAchC1a0dDyson},
-            {nameHash("c1a0d"), nameHash("airlockbarneyleanspeak1"), kAchC1a0dToldoff},
-            // Office Complex: the lever that turns the first turret off, and
-            // the wheel that opens the freezer.
-            {nameHash("c1a2"), nameHash("turret_off"), kAchC1a2Turret},
-            {nameHash("c1a2c"), nameHash("freezdor"), kAchFridgefreezer},
-            // Questionable Ethics: the alien grunt's glass, the steriliser,
-            // the laser through the wall.
-            {nameHash("c2a4d"), nameHash("glassbreak_mm"), kAchC2a4dPeta},
-            {nameHash("c2a4d"), nameHash("ster1_mm"), kAchC2a4dDeathmachine},
-            {nameHash("c2a4f"), nameHash("explode"), kAchC2a4fSolved},
-            // Surface Tension: the lift down past the tripmines (only with
-            // every one the map laid still there: AchContext).
-            {nameHash("c2a5d"), nameHash("lift_1"), kAchC2a5dLift},
-            // Lambda Core: the two pumps, and the top of the complex.
-            {nameHash("c3a2a"), nameHash("mm1"), kAchC3a2aStation1},
-            {nameHash("c3a2a"), nameHash("mm2"), kAchC3a2aStation2},
-            {nameHash("c3a2d"), nameHash("heymaster"), kAchC3a2dPeak},
-            // Uplink: the room the shotguns fall into.
-            {nameHash("hldemo2"), nameHash("shotgun_ceiling"), kAchUplinkExplorer},
-        };
-
-        /// A monster dies. `map` 0: anywhere; `name` 0: any of that kind.
-        struct KillRule
-        {
-            std::uint32_t map;
-            ActorKind kind;
-            std::uint32_t name;
-            bool byPlayer; ///< only if the player did it
-            std::uint8_t id;
-        };
-        inline constexpr KillRule kKillRules[] = {
-            {0, ActorKind::Scientist, 0, true, kAchTestAchievement},
-            {0, ActorKind::Assassin, 0, true, kAchFemdead},
-            {0, ActorKind::Controller, 0, true, kAchControlDie},
-            // The guard fighting the zombie, early in Unforeseen
-            // Consequences.
-            {nameHash("c1a1"), ActorKind::Guard, nameHash("fighting_barney"), true, kAchC1a1BarnDie},
-            // Surface Tension's three Apaches: by the dam; past it (in
-            // either of the two maps that overlap there); on the cliffs.
-            {nameHash("c2a5"), ActorKind::Apache, nameHash("apache"), false, kAchC2a5Apache1},
-            {nameHash("c2a5w"), ActorKind::Apache, 0, false, kAchC2a5aApache2},
-            {nameHash("c2a5x"), ActorKind::Apache, 0, false, kAchC2a5aApache2},
-            {nameHash("c2a5a"), ActorKind::Apache, nameHash("apache"), false, kAchC2a5aApache3},
-            // The Gargantuas: Surface Tension's, whom the airstrike kills,
-            // and Interloper's.
-            {nameHash("c2a5g"), ActorKind::Gargantua, nameHash("terror"), false, kAchC2a5gGarg},
-            {nameHash("c4a1b"), ActorKind::Gargantua, 0, false, kAchLoperGarg},
-        };
-
-        /// What the player's kills count towards.
-        struct CountRule
-        {
-            ActorKind kind;
-            std::uint8_t counter;
-        };
-        inline constexpr CountRule kCountRules[] = {
-            {ActorKind::Headcrab, kCountHeadcrabs},
-            {ActorKind::BabyCrab, kCountHeadcrabs},
-            {ActorKind::Slave, kCountSlaves},
-            {ActorKind::Barnacle, kCountBarnacles},
-            // The turret on the floor: monster_turret and
-            // monster_miniturret are the ones on ceilings.
-            {ActorKind::Sentry, kCountSentries},
-        };
-
-        /// The player is in a place: a secret, a hidden cache. A box in the
-        /// map's units, which the player's own (32 wide, 72 high) has only
-        /// to touch.
-        struct BoxRule
-        {
-            std::uint32_t map;
-            std::int16_t mins[3], maxs[3];
-            std::uint8_t id;
-        };
-        inline constexpr BoxRule kBoxRules[] = {
-            // Office Complex: Barney's room behind the door he opens; the
-            // maintenance area's turret room; the grenades by the last
-            // health charger.
-            {nameHash("c1a2d"), {80, -2370, -580}, {290, -2200, -480}, kAchC1a2dBarney},
-            {nameHash("c1a2a"), {1560, -800, 230}, {1760, -660, 340}, kAchC1a2aTurret},
-            {nameHash("c1a2b"), {720, -230, 80}, {860, -30, 170}, kAchC1a2Grenades},
-            // We've Got Hostiles: the chargers between the conveyors.
-            {nameHash("c1a3a"), {-2296, -1848, -128}, {-2136, -1600, -24}, kAchC1a3aConveyorbase},
-            // Blast Pit: the two chargers by the barnacle.
-            {nameHash("c1a4i"), {-700, -1790, -800}, {-590, -1700, -680}, kAchC1a4iBarnacle},
-            // On a Rail: behind the false wall by the lift; and the room under
-            // the stairs (a crate, a vent) with RILLER on its wall.
-            {nameHash("c2a2b2"), {1280, -1700, 200}, {1600, -1440, 300}, kAchC2a2b2Lift},
-            {nameHash("c2a2c"), {-120, -1280, 900}, {30, -1030, 1000}, kAchRiller},
-            // Apprehension: past the grate over the pipe.
-            {nameHash("c2a3a"), {540, -440, 560}, {860, -270, 660}, kAchC2a3aPipe},
-            // Forget About Freeman: behind the snark doorway.
-            {nameHash("c3a1"), {-2040, -1420, 370}, {-1850, -1080, 480}, kAchC3a1Secret},
-            // Lambda Core: the big lift's lowest stop.
-            {nameHash("c3a2e"), {1696, 2848, 100}, {2016, 3168, 260}, kAchC3a2Entry},
-            // Interloper: the foot of the pillar the way spirals round.
-            {nameHash("c4a1e"), {390, -2130, -816}, {650, -1840, -700}, kAchC4a1eSpiral},
-            // Nihilanth: the one scientist left alive, on his pillar.
-            {nameHash("c4a3"), {-920, 1990, -2070}, {-620, 2200, -1950}, kAchNihilSci},
-        };
-
-        /// The player takes an item, in a map.
-        struct PickRule
-        {
-            std::uint32_t map;
-            ItemKind item;
-            std::uint8_t id;
-        };
-        inline constexpr PickRule kPickRules[] = {
-            {nameHash("c2a4f"), ItemKind::Gauss, kAchC2a4fGauss},
-        };
-
-        inline constexpr std::uint32_t kLiftMap = nameHash("c2a5d");
-    } // namespace ach
-
     /// What the engine knows that the rules need.
     struct AchContext
     {
-        /// In c2a5d: every tripmine the map laid is still on its wall.
+        /// In the set's liftMap (Half-Life's c2a5d): every tripmine the map
+        /// laid is still on its wall.
         bool minesIntact = false;
+        /// The weapon the player holds (kWeapon*).
+        std::uint8_t weapon = 0;
     };
 
+    /// ... and at a way from one map into the next.
+    struct AchJourney
+    {
+        bool hard = false;       ///< the game is on Hard
+        std::uint64_t playMs = 0; ///< how long the game has been played, from NEW GAME
+        /// For each of the set's MapClearRule: how many of its kinds stand
+        /// in the map being left.
+        std::uint8_t standing[4] = {};
+        /// A bit for each of the set's SurviveRule whose one is alive in the
+        /// map being left.
+        std::uint8_t alive = 0;
+    };
+    inline constexpr int kAchMapClearsMost = 4;
+
     /// The names `map`'s rules listen for; how many (at most `most`).
-    inline int achievementsWatched(std::uint32_t map, std::uint32_t *out, int most)
+    inline int achievementsWatched(std::uint32_t map, std::uint32_t *out, int most, const AchSet &set = achSet())
     {
         int n = 0;
-        for (const ach::FireRule &rule : ach::kFireRules)
+        for (const ach::FireRule &rule : set.fires)
         {
             if (rule.map == map && n < most)
                 out[n++] = rule.name;
@@ -570,23 +398,27 @@ namespace hldata
     public:
         AchievementData data;
 
+        explicit AchievementTracker(const AchSet &set = achSet()) : set_(&set) {}
+
+        const AchSet &set() const { return *set_; }
+
         bool has(int id) const
         {
-            return id >= 0 && id < kAchievementCount && (data.unlocked[id / 32] >> (id % 32) & 1u) != 0;
+            return id >= 0 && id < set_->count && (data.unlocked[id / 32] >> (id % 32) & 1u) != 0;
         }
         int earned() const
         {
             int n = 0;
-            for (int i = 0; i < kAchievementCount; ++i)
+            for (int i = 0; i < set_->count; ++i)
                 n += has(i) ? 1 : 0;
             return n;
         }
         /// How far along one that counts is (0 for the rest).
         int progress(int id) const
         {
-            for (int c = 0; c < kAchCounterCount; ++c)
+            for (int c = 0; c < set_->counterCount; ++c)
             {
-                if (kCounterAchievement[c] == id)
+                if (set_->counterAchievement[c] == id)
                     return data.counts[c];
             }
             return 0;
@@ -596,17 +428,21 @@ namespace hldata
         /// (next()), and the file is due to be written (unsaved).
         bool unlock(int id)
         {
-            if (id < 0 || id >= kAchievementCount || has(id))
+            if (id < 0 || id >= set_->count || has(id))
                 return false;
             data.unlocked[id / 32] |= 1u << (id % 32);
             unsaved = true;
             if (freshCount_ < kFreshMost)
                 fresh_[freshCount_++] = static_cast<std::uint8_t>(id);
-            // Marathon: the Hazard Course, Uplink and the game, each to its
-            // end, in whatever order and however far apart.
-            if (has(kAchTrainingComplete) && has(kAchUplinkComplete) &&
-                (has(kAchC5a1Complete) || has(kAchC5a1Failed)))
-                unlock(kAchMarathon);
+            for (const AllOfRule &rule : set_->allOf)
+            {
+                bool all = true;
+                for (int k = 0; k < 3 && all; ++k)
+                    all = rule.need[k] == kAchNone || has(rule.need[k]) ||
+                          (rule.orNeed[k] != kAchNone && has(rule.orNeed[k]));
+                if (all)
+                    unlock(rule.id);
+            }
             return true;
         }
         /// The next one earned and not yet shown; -1: none.
@@ -632,13 +468,76 @@ namespace hldata
             ++freshCount_;
         }
 
-        /// The way out of `left` was taken into `entered`.
-        void travelled(std::uint32_t left, std::uint32_t entered)
+        /// A map is in play: come to from another (`loaded` false), or from
+        /// a save or a new game (`loaded`), the game `hard` or not then. A
+        /// save loaded spoils the chapter's tallies (but for Hard, which
+        /// goes by the save); a new game begins them.
+        void entered(bool loaded, bool newGame, bool hard)
         {
-            for (const ach::ChapterEnd &end : ach::kChapterEnds)
+            for (int r = 0; r < kAchMapClearsMost; ++r)
+                killed_[r] = killedByPlayer_[r] = 0;
+            if (newGame)
+                chapterBegins(hard);
+            else if (loaded)
             {
-                if (end.left == left && end.entered == entered)
-                    unlock(end.id);
+                unbroken_ = false;
+                hardSince_ = hard;
+            }
+        }
+
+        /// The way out of `left` was taken into `entered`.
+        void travelled(std::uint32_t left, std::uint32_t entered, const AchJourney &journey = {})
+        {
+            int r = 0;
+            for (const ach::MapClearRule &rule : set_->mapClears)
+            {
+                if (r < kAchMapClearsMost && journey.standing[r] == 0 && killed_[r] >= rule.least &&
+                    (!rule.byPlayer || killedByPlayer_[r] == killed_[r]))
+                    unlock(rule.id);
+                ++r;
+            }
+            r = 0;
+            for (const ach::SurviveRule &rule : set_->survivors)
+            {
+                if (rule.left == left && rule.entered == entered && r < 8 && (journey.alive >> r & 1u))
+                    unlock(rule.id);
+                ++r;
+            }
+            bool ended = false;
+            for (const ach::ChapterEnd &end : set_->chapterEnds)
+            {
+                if (end.left != left || end.entered != entered)
+                    continue;
+                ended = ended || !(end.flags & ach::kEndWay);
+                if ((end.flags & ach::kEndHard) && !(hardSince_ && journey.hard))
+                    continue;
+                if ((end.flags & ach::kEndUnused) && !(unbroken_ && !weaponUsed_))
+                    continue;
+                if (end.minutes != 0 && journey.playMs > std::uint64_t{end.minutes} * 60000)
+                    continue;
+                unlock(end.id);
+            }
+            if (!ended)
+                return;
+            if (unbroken_ && clean_)
+                unlock(set_->cleanChapter);
+            chapterBegins(journey.hard);
+        }
+
+        /// The player used `weapon` (kWeapon*): swung or fired it.
+        void used(int weapon)
+        {
+            if (weapon != 0 && weapon == set_->unusedWeapon)
+                weaponUsed_ = true;
+        }
+
+        /// The player died in `map`, of a hurt of these kinds (kDmg*).
+        void died(std::uint32_t map, std::uint32_t hurt)
+        {
+            for (const ach::DeathRule &rule : set_->deaths)
+            {
+                if ((rule.map == 0 || rule.map == map) && (rule.hurt == 0 || (hurt & rule.hurt) != 0))
+                    unlock(rule.id);
             }
         }
 
@@ -651,41 +550,96 @@ namespace hldata
                 switch (e.type)
                 {
                 case AchEventType::Fired:
-                    for (const ach::FireRule &rule : ach::kFireRules)
+                    for (const ach::FireRule &rule : set_->fires)
                     {
-                        if (rule.map == map && rule.name == e.hash &&
-                            (map != ach::kLiftMap || context.minesIntact))
+                        if (rule.map == map && rule.name == e.hash && (map != set_->liftMap || context.minesIntact))
                             unlock(rule.id);
                     }
                     break;
                 case AchEventType::Killed:
                 {
                     const bool byPlayer = (e.flags & kAchByPlayer) != 0;
-                    for (const ach::KillRule &rule : ach::kKillRules)
+                    // (By what the player holds as it dies, and how it was
+                    // hit.)
+                    auto how = [&](std::uint8_t weapon, std::uint8_t need)
+                    { return (weapon == 0 || weapon == context.weapon) && (e.flags & need) == need; };
+                    auto kindIs = [&](ActorKind kind)
+                    { return kind == ach::kAnyKind || static_cast<std::uint8_t>(kind) == e.kind; };
+                    for (const ach::KillRule &rule : set_->kills)
                     {
-                        if (static_cast<std::uint8_t>(rule.kind) == e.kind && (rule.map == 0 || rule.map == map) &&
-                            (rule.name == 0 || rule.name == e.hash) && (byPlayer || !rule.byPlayer))
+                        if (kindIs(rule.kind) && (rule.map == 0 || rule.map == map) &&
+                            (rule.name == 0 || rule.name == e.hash) && (byPlayer || !rule.byPlayer) &&
+                            (!rule.byPlayer || how(rule.weapon, rule.need)))
                             unlock(rule.id);
                     }
-                    for (const ach::CountRule &rule : ach::kCountRules)
+                    for (const ach::CountRule &rule : set_->counts)
                     {
-                        if (byPlayer && static_cast<std::uint8_t>(rule.kind) == e.kind)
+                        if (byPlayer && kindIs(rule.kind) && how(rule.weapon, rule.need))
                             count(rule.counter);
+                    }
+                    if (e.kind >= 64)
+                        break;
+                    const std::uint64_t bit = std::uint64_t{1} << e.kind;
+                    if (set_->allies & bit)
+                        clean_ = false;
+                    int r = 0;
+                    for (const ach::MapClearRule &rule : set_->mapClears)
+                    {
+                        if (r < kAchMapClearsMost && (rule.kinds & bit))
+                        {
+                            killed_[r] = static_cast<std::uint8_t>(killed_[r] < 255 ? killed_[r] + 1 : 255);
+                            if (byPlayer)
+                                killedByPlayer_[r] = static_cast<std::uint8_t>(
+                                    killedByPlayer_[r] < 255 ? killedByPlayer_[r] + 1 : 255);
+                        }
+                        ++r;
+                    }
+                    if (byPlayer && set_->kinds)
+                    {
+                        const bool fresh = (data.kinds[e.kind / 32] >> (e.kind % 32) & 1u) == 0;
+                        data.kinds[e.kind / 32] |= 1u << (e.kind % 32);
+                        counted = counted || fresh;
+                        const std::uint64_t have = data.kinds[0] | std::uint64_t{data.kinds[1]} << 32;
+                        for (const ach::KindsRule &rule : set_->kindRules)
+                        {
+                            if ((have & rule.kinds) == rule.kinds)
+                                unlock(rule.id);
+                        }
                     }
                     break;
                 }
                 case AchEventType::Broke:
-                    count(kCountBroken);
+                    if (set_->brokenCounter != kAchNone)
+                        count(set_->brokenCounter);
                     break;
                 case AchEventType::Soda:
-                    unlock(kAchBeverages);
+                    if (set_->soda != kAchNone)
+                        unlock(set_->soda);
                     break;
                 case AchEventType::Picked:
-                    for (const ach::PickRule &rule : ach::kPickRules)
+                    for (const ach::PickRule &rule : set_->picks)
                     {
-                        if (rule.map == map && static_cast<std::uint8_t>(rule.item) == e.kind)
+                        if ((rule.map == 0 || rule.map == map) && static_cast<std::uint8_t>(rule.item) == e.kind)
                             unlock(rule.id);
                     }
+                    if (e.kind < 64)
+                        picked_ |= std::uint64_t{1} << e.kind;
+                    for (const ach::PickBothRule &rule : set_->pickBoth)
+                    {
+                        const std::uint64_t both = std::uint64_t{1} << static_cast<int>(rule.first) |
+                                                   std::uint64_t{1} << static_cast<int>(rule.second);
+                        if ((picked_ & both) == both)
+                            unlock(rule.id);
+                    }
+                    break;
+                case AchEventType::Tripped:
+                    unlock(set_->tripped);
+                    break;
+                case AchEventType::Used:
+                    used(e.kind);
+                    break;
+                case AchEventType::Displaced:
+                    unlock(set_->displaced);
                     break;
                 }
             }
@@ -696,7 +650,7 @@ namespace hldata
         void standing(std::uint32_t map, const fx origin[3])
         {
             static constexpr int kHalf[3] = {16, 16, 36};
-            for (const ach::BoxRule &rule : ach::kBoxRules)
+            for (const ach::BoxRule &rule : set_->boxes)
             {
                 if (rule.map != map || has(rule.id))
                     continue;
@@ -717,16 +671,37 @@ namespace hldata
         bool unsaved = false;
 
     private:
+        /// A chapter begins: what is tallied over one starts again.
+        void chapterBegins(bool hard)
+        {
+            unbroken_ = clean_ = true;
+            weaponUsed_ = false;
+            hardSince_ = hard;
+        }
+
         void count(int counter)
         {
+            if (counter < 0 || counter >= set_->counterCount)
+                return;
             std::uint16_t &n = data.counts[counter];
             if (n < 0xFFFF)
                 ++n;
             counted = true;
-            if (n >= kAchievements[kCounterAchievement[counter]].goal)
-                unlock(kCounterAchievement[counter]);
+            const int id = set_->counterAchievement[counter];
+            if (n >= set_->infos[id].goal)
+                unlock(id);
         }
 
+        const AchSet *set_;
+        // In this sitting: the chapter's tallies (a load spoils them), the
+        // map's kills, the items taken.
+        bool unbroken_ = false;  ///< the chapter played from its start, no save loaded since
+        bool clean_ = false;     ///< none of the set's allies has died in it
+        bool weaponUsed_ = false; ///< the set's unusedWeapon has been
+        bool hardSince_ = false; ///< on Hard since it began (or the save loaded was)
+        std::uint8_t killed_[kAchMapClearsMost] = {};
+        std::uint8_t killedByPlayer_[kAchMapClearsMost] = {};
+        std::uint64_t picked_ = 0;
         static constexpr int kFreshMost = 8;
         std::uint8_t fresh_[kFreshMost] = {};
         int freshCount_ = 0;

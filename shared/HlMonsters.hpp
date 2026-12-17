@@ -3727,7 +3727,24 @@ namespace hldata
             const std::int32_t off = reach > mine.reach ? reach - mine.reach : mine.reach - reach;
             // (A thousandth of the range, as the game: two units.)
             if (off > kFractionOne / 1000)
+            {
+#ifndef HLDS_CHILD
+                // (One the player laid -- it comes after the map's own
+                // actors -- whose beam the player is in: theirs to tell.)
+                if (w.achievements != nullptr && index >= a.recordCount && player.health > 0)
+                {
+                    const fx tall = player.ducked ? kCrouchedFeet : kStandingFeet;
+                    const fx mins[3] = {player.origin[0] - fxFromInt(16), player.origin[1] - fxFromInt(16),
+                                        player.origin[2] - tall};
+                    const fx maxs[3] = {player.origin[0] + fxFromInt(16), player.origin[1] + fxFromInt(16),
+                                        player.origin[2] + tall};
+                    std::int64_t enter = 0;
+                    if (lineEntersBox(mine.pos, end, mins, maxs, enter) && enter < reach + kFractionOne / 1000)
+                        w.achievements->push(AchEventType::Tripped, 0);
+                }
+#endif
                 mineHurt(w, index);
+            }
         }
     } // namespace detail
 
@@ -6972,6 +6989,8 @@ namespace hldata
             fx aimed[3];
             autoaim(w, player, eye, forward, right, up, autoaimCone(player.inv.current, false), aimed);
         }
+        if ((did & kWeaponFired) && w.achievements != nullptr)
+            w.achievements->push(AchEventType::Used, 0, held);
         if ((did & kWeaponFired) && held != kWeaponCrowbar)
         {
             const int volume = weaponVolume(held, (did & kWeaponSecondary) != 0);

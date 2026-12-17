@@ -16,9 +16,17 @@ namespace hldata
         Broke,  ///< something breakable broke
         Soda,   ///< a soda can gave the player health
         Picked, ///< the player took an item: `kind` its ItemKind
+        Tripped, ///< a tripmine the player laid, set off by the player
+        Used,    ///< the player swung or fired a weapon: `kind` it (kWeapon*)
+        Displaced, ///< the player sent themselves away with the displacer's other fire
     };
 
+    /// A kill's flags: the player did it ...
     inline constexpr std::uint8_t kAchByPlayer = 1;
+    /// ... the last hurt in the head ...
+    inline constexpr std::uint8_t kAchHead = 2;
+    /// ... by a blow, not a shot (a crowbar's, a wrench's, a knife's).
+    inline constexpr std::uint8_t kAchClub = 4;
 
     struct AchEvent
     {

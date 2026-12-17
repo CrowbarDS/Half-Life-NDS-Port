@@ -2406,32 +2406,66 @@ neighbour whose links had been zeroed) -- the culprit long gone.
 
 ## Achievements
 
-The 68 achievements of Half-Life: Legacy (a mod on Steam, app 3619040), with
-the mod's names and descriptions, earned in Valve's own maps. They are one
-set for the console (`data/achievements.dat`), not one per save: earned once,
-kept through every new game, and what counts towards one (500 headcrabs, 250
-broken things) adds up across all of them. Not in a game between consoles.
+Each game has a set of its own:
 
-- **What earns them** is `shared/HlAchievements.hpp`: the table, the file,
-  and the rules, by map. A chapter is done when the way out of its last map
-  is taken into the next chapter's first (worldspawn's `chaptertitle` marks
-  those; its `message` is wrong in places). The rest is a name used in a map
-  (a button's target, a relay, a trigger), a monster killed (by the player,
-  for most), an item taken, or a place stood in.
+- Half-Life: the 68 of Half-Life: Legacy (a mod on Steam, app 3619040),
+  with the mod's names and descriptions, earned in Valve's own maps;
+- Blue Shift: 19 of RetroAchievements' set for the game (made for its
+  PlayStation 2 port);
+- Opposing Force: the 17 of a player's list on Steam (TheLazyPotato's guide
+  "Half-Life Achievements"), with rules of the port's where the list gives
+  none.
+
+A game's set is kept for the console in its own folder
+(`data/achievements.dat`, `data/bshift/achievements.dat`,
+`data/gearbox/achievements.dat`), not one per save: earned once, kept
+through every new game, and what counts towards one (500 headcrabs, 250
+broken things) adds up across all of them. Each file begins with its set's
+own mark, so one is never read as another's. Not in a game between
+consoles, nor in a Download Play guest, which has no card to keep them on.
+
+- **What earns them** is `shared/HlAchievements.hpp`: the file and the
+  rules' kinds, and the tracker that applies a set (`AchSet`). Each game's
+  table and rules are in a header of its own (`HlAchHalfLife.hpp`,
+  `HlAchShift.hpp`, `HlAchOpfor.hpp`), built only into its own program;
+  `achSet()` is the one being played. The rules go by map. A chapter is
+  done when the way out of its last map is taken into the next chapter's
+  first (worldspawn's `chaptertitle` marks those; its `message` is wrong in
+  places). The rest is a name used in a map (a button's target, a relay, a
+  trigger), a monster killed (by the player,
+  for most; with a weapon, a blow or in the head, for some), an item taken,
+  or a place stood in. The expansions add:
+  - a chapter's end on Hard: Hard as the chapter began and as it ends (after
+    a load, the save's skill), or within so many minutes of the save's play
+    time;
+  - a weapon not used, or no ally dead, from a chapter's start to its end
+    with no save loaded in between;
+  - a map left with every one of some kinds in it dead (`MapClearRule`:
+    judged as the map is let go, with those still standing counted), or with
+    someone named still alive (`SurviveRule`);
+  - one of each of some kinds killed, in any game: a bit a kind, kept in the
+    file;
+  - the player's death, of a kind of hurt, in a map; a tripmine of theirs
+    set off by them; the player sent away by their displacer.
 - **What the game reports** goes through `shared/HlAchEvents.hpp`, a short
   list the logic adds to and the engine empties after each frame: in
   `logicFire` (a name the map's rules listen for, and only when something
   there by that name answered: c5a1's `loser_mm` is still fired at nothing
   after the offer is taken), at a monster's death (`aiTakeDamage`), a
-  turret's (`monsterHurt`), a pickup, a break, a soda. `killall` is muted.
+  turret's (`monsterHurt`), a pickup, a break, a soda, a weapon used, a
+  tripmine of the player's set off by them, the displacer's other fire.
+  `killall` is muted.
 - **The engine's half** is `source/Achievements.cpp`: the file read at boot
   and written when one is earned (counts alone at a change of map or the end
   of a pause), the list handed to the logic at each load, and each one earned
   shown on the top screen with a trophy (`TopText::announce`), one at a time.
   The COMMAND line's cheats earn the hidden Cheater and spoil nothing else.
   The pause and title menus have an ACHIEVEMENTS page:
-  - a chapter at a time, in the order they are played, then Uplink, then
-    the general ones (`kAchByChapter`)
+  - a chapter at a time, in the order they are played, then (Half-Life's)
+    Uplink, then the general ones (the set's `byChapter`); each game's
+    names, texts and chapters are UI text groups of its own
+    (`text/ui/ach_*`, `ach_bs_*`, `ach_of_*`; the sheet's own words in
+    `ach_ui`)
   - each achievement a row to touch, with its trophy and how far along it
     is; the box under the list reads out the one touched
   - the list slides aside (or < >, L/R) for another chapter, and drags up
@@ -2465,8 +2499,57 @@ Where the mod's own maps differ, the original's nearest is used:
 - **Marathon** is the Hazard Course, Uplink (hldemo1-3) and the game, each
   to its end, in any order.
 
-`test_achievements` tries every rule. With `HLDS_VALVE_DIR` set, it also
-checks that every name, monster and place is in the map it is given for, and
+**Blue Shift's** chapters end on the ways into ba_security1 (Living
+Quarters Outbound), ba_canal1 (Insecurity), ba_yard1 (Duty Calls), ba_xen1
+(Captive Freight) and ba_teleport2 from ba_xen6 (Focal Point); A Leap of
+Faith begins as ba_teleport2 is come back to from ba_power1, and ends in
+ba_outro. Of RetroAchievements' set:
+
+- three are left out: its secret crossbow, its secret Hivehand and its
+  Vortigaunt cheat, which the PC's maps have not got;
+- **Dishonorably Discharged** is the GAME OVER of Insecurity's maps
+  (`reload_game`, fired when one of the player's own side is killed);
+- **Hey, Chum.** is the locker broken open in ba_security2
+  (`whats_in_the_box`);
+- **https://www.injurylawyers4u.co.uk** is a death by a fall in
+  ba_security1;
+- **Space Oddity** is ba_xen6's way back that fails (`failure_1_loadsaved`);
+- **Good, Bad, I'm The Guy With The Gun(s)** is Duty Calls on Hard with the
+  crowbar not swung from its start, without a load;
+- **I Could Really Use A Beer** is A Leap of Faith on Hard, ended within an
+  hour of the save's play since NEW GAME.
+
+**Opposing Force's** list says what to do but rarely how it is judged. The
+port's rules:
+
+- **As you can see, you are not dead!** is Boot Camp's end (ofboot4's
+  `end`), not its court-martial;
+- **No! Stahp! Hack!** is a scientist killed by a blow of the pipe wrench;
+  **One Shot; One Kill** counts 15 killed by the Desert Eagle with the last
+  hurt in the head;
+- **Opposing Force** is a fellow marine (a grunt, medic or engineer of the
+  player's side) killed by the player;
+- **The One & Only** is Otis (`gleason`) still alive as the player leaves
+  of1a5b for of1a6;
+- **Foreseen Consequences** is the nuke's casing broken in of2a5
+  (`nukeblastmm`);
+- **Friendly Fire** is a map left with every Black Ops in it dead, at least
+  five; **The Bad Shepherd** one left with every scientist, guard and
+  marine of the player's side in it killed by the player, at least four;
+- **Follow Freeman!** is the way from of3a1 into of3a1b, Freeman's portal;
+  **We Are Not Alone** ("right click instead of left") is the player sent
+  away by their displacer's other fire;
+- **Natural Born Alien Killer** is one of each of fifteen alien kinds,
+  across every game: the bosses, the tentacles and what is born of another
+  (shock roaches, snarks) are not asked for;
+- **The Good Shepherd** is a chapter played from its start without a load,
+  with no scientist, guard or marine dying;
+- **In & Out** is the game's end (of6a5 into of7a0) within two hours of the
+  save's play.
+
+`test_achievements` tries every rule of each set. With `HLDS_VALVE_DIR`
+set, it also checks that every name, monster, place and way is in the map it
+is given for (the expansions' with `bshift` and `gearbox` beside it), and
 plays a few: the hand dryer, `loser_mm` after the offer, the guard in c1a1.
 
 ## Widescreen on a 3DS
@@ -2555,8 +2638,8 @@ stops at once and says it needs a DSi or a 3DS. The settings' `lastGame`,
 from when one ROM held every game, is still read and written back, so the
 file stays the same. Blue
 Shift has no matches between consoles; Opposing Force's demo is its Boot
-Camp (SEND DEMO), Blue Shift has none; neither expansion has
-achievements (Half-Life: Legacy's are Half-Life's), and its display and menus are in its
+Camp (SEND DEMO), Blue Shift has none; each has achievements of its own
+(Achievements), and its display and menus are in its
 own colour: Blue Shift's blue, Opposing Force's green.
 
 **One ROM a game** (being made, December 2026). `build.py` builds
@@ -2631,8 +2714,8 @@ leaves the rest out. It holds no match: a call for one outside
 the voices' and SEND THE GAME's calls with nothing, and PROFILE's model and
 the lobby's map card (`ProfileView`, `MapCard`) are empty classes. The
 menu's pages of matches, the lobby, PROFILE and ONLINE are not built:
-`Menu::onPage` is false for a page its program has not (`Menu::built`),
-as for ACHIEVEMENTS without `HLDS_WITH(ACHIEVEMENTS)`. Blue Shift's DS has
+`Menu::onPage` is false for a page its program has not (`Menu::built`).
+Blue Shift's DS has
 about 145 KB more for a map than when it carried them.
 
 **Opposing Force's matches** are Half-Life's, with the game's own maps,

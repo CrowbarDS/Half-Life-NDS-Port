@@ -1,0 +1,18 @@
+# The ACHIEVEMENTS sheet's words and the pop-up's, every game's
+# (an achievement's own name and what it asks are its game's: ach_names,
+# ach_bs_names, ach_of_names and their texts).
+@home resident
+
+# The pop-up, over the name.
+Unlocked = ACHIEVEMENT UNLOCKED\n%s
+# A hidden one, until it is earned: its name, and what it asks.
+HiddenTitle = Hidden achievement
+HiddenText = Earned somewhere along the way.
+# A row's end, once it is earned.
+Earned = earned
+# The box under the list, before one is touched.
+Tally = This chapter: %d of %d - in all: %d of %d
+Hint = Touch one to read it. Slide the list, or touch < >, for another chapter.
+# The bar's button: whether the pop-ups are shown.
+PopUpsOn = POP-UPS: ON
+PopUpsOff = POP-UPS: OFF

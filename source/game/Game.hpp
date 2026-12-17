@@ -210,6 +210,7 @@ namespace hlrt
         std::uint8_t placed() const { return placed_; }
         /// Seconds played, this game.
         std::uint32_t playSeconds() const { return static_cast<std::uint32_t>(playMs_ / 1000); }
+        std::uint64_t playMs() const { return playMs_; }
 
         /// Where each brush entity is, for the renderer.
         const hldata::BrushState *brushStates() const { return brushStates_; }
