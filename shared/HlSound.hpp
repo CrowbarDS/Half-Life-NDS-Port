@@ -1220,6 +1220,10 @@ namespace hldata
     /// are heard a tick.
     inline constexpr std::uint8_t kSoundImpact = 16;
     inline constexpr int kMaxImpactSounds = 2;
+    /// Played once by a logic record (an ambient_generic): `tag` is the
+    /// record's, for the sound's own use alone (its pitch and volume may
+    /// move as it plays: HlSoundRamp.hpp).
+    inline constexpr std::uint8_t kSoundLogic = 32;
     /// A loop's tag is its logic record's; one an actor makes as it goes
     /// (an osprey's rotors) is this and the actor's number. Heard again while
     /// it goes round, a loop is moved to where it is now, not started again.

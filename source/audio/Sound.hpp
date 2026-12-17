@@ -32,6 +32,7 @@
 #include "HlFrameClock.hpp"
 #include "HlMixer.hpp"
 #include "HlMouth.hpp"
+#include "HlSoundRamp.hpp"
 #include "HlUi.hpp"
 
 namespace hlrt
@@ -187,6 +188,11 @@ namespace hlrt
             int at = 0;
             int volume = 127;
             int pitch = 100;
+            /// The line's own loudness (SentenceRecord), and the word in the
+            /// air's and the queued one's pitch and loudness (SentenceWord),
+            /// for a line whose pitch and volume move as it is said.
+            std::uint8_t lineVolume = 127;
+            std::uint8_t wordPitch = 100, wordVolume = 100, chainPitch = 100, chainVolume = 100;
             bool placed = false;
             hldata::fx pos[3] = {0, 0, 0};
             std::int16_t radius = 0;
@@ -260,8 +266,10 @@ namespace hlrt
         void chainNext(Speech &speech);
         void stop(int voice);
         /// `tag`: whose move sound it is (stopLoop cuts it), or -1.
-        void playOnce(const hldata::SoundEvent &event, int tag = -1);
-        void say(const hldata::SoundEvent &event);
+        /// The voice it is on, or -1.
+        int playOnce(const hldata::SoundEvent &event, int tag = -1);
+        /// The speaker saying it, or -1.
+        int say(const hldata::SoundEvent &event);
         void speechTick(int ms);
         /// A word begins to be said: its mouth read from its start, going
         /// on from the last word's if the sentence goes on.
@@ -389,6 +397,40 @@ namespace hlrt
         /// round has been played, and is not played again until it has been
         /// switched off.
         std::uint32_t *played_ = nullptr;
+        /// An ambient_generic whose pitch and volume move as it plays
+        /// (hldata::AmbientRamp), one a map's at most a dozen or so: which
+        /// logic record, what its logic last said, and whether it is heard
+        /// (switched on, or still winding down or fading out).
+        struct Ramped
+        {
+            std::uint16_t logic = 0;
+            bool running = false;
+            bool sounding = false;
+            hldata::AmbientRamp ramp{};
+            hldata::AmbientRampState state;
+            // One played once: what it played (to play again), and on
+            // which voice, or by which speaker, while it is still that one's
+            // (its token, or its line's `born`).
+            hldata::SoundEvent heard;
+            std::int8_t voice = -1, speech = -1;
+            std::uint32_t mark = 0;
+        };
+#ifdef HLDS_CHILD
+        /// (Left out of a guest's program, for its size: its ambient sounds
+        /// are heard at one pitch and volume.)
+        static constexpr bool kRamps = false;
+#else
+        static constexpr bool kRamps = true;
+#endif
+        Ramped *ramps_ = nullptr; ///< by logic record, in order
+        int rampCount_ = 0;
+        int rampMs_ = 0; ///< the game's time since they were last moved on
+        Ramped *rampOf(int logic);
+        void rampsTick();
+        bool rampHeard(const hldata::SoundEvent &event);
+        void rampPlay(Ramped &r);
+        void rampTell(Ramped &r);
+        void rampHush(Ramped &r);
 
         // The music (the ARM7's way: its stereo file, in blocks).
         std::FILE *music_ = nullptr;

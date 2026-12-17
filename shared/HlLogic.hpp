@@ -6570,15 +6570,18 @@ namespace hldata
                 }
                 // (Whose it is: their mouth moves as it is heard.)
                 w.heard->add(static_cast<std::uint16_t>(record.extra[0]), from, static_cast<int>(record.extra[2]),
-                             from != nullptr ? kRadiusLarge : kRadiusEverywhere, kSoundSentence, record.pad,
-                             speaker >= 0 ? static_cast<std::uint16_t>(kSoundTagActor | speaker) : std::uint16_t(0));
+                             from != nullptr ? kRadiusLarge : kRadiusEverywhere,
+                             speaker >= 0 ? kSoundSentence : std::uint8_t(kSoundSentence | kSoundLogic), record.pad,
+                             speaker >= 0 ? static_cast<std::uint16_t>(kSoundTagActor | speaker)
+                                          : static_cast<std::uint16_t>(index));
             }
             else if (w.heard != nullptr && useType != kUseOff)
             {
                 w.heard->add(static_cast<std::uint16_t>(record.extra[0]),
                              record.extra[1] == 0 ? nullptr : record.move,
                              static_cast<int>(record.extra[2]), static_cast<int>(record.extra[1]),
-                             record.extra[3] != 0 ? kSoundSentence : std::uint8_t(0), record.pad);
+                             static_cast<std::uint8_t>((record.extra[3] != 0 ? kSoundSentence : 0) | kSoundLogic),
+                             record.pad, static_cast<std::uint16_t>(index));
             }
             // (A scripted_sentence's target fires as the line starts.)
             if (record.target != 0 || record.killTarget != 0)

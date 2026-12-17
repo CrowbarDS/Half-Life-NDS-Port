@@ -506,8 +506,18 @@ Milestone 11, "levels of detail".
 - Sound: the game's own, converted to the 4-bit ADPCM the DS's sound chip
   plays by itself. Weapons, monsters, doors, buttons, breakage, footsteps and
   pick-ups; the maps' ambient sounds, louder and to one side as the player
-  nears them; the announcer and the scripted lines of scientists and guards
-  (from the game's sentences.txt), read off the card as they are spoken --
+  nears them, and those that spin up, wind down, fade or wobble (an
+  ambient_generic's preset or its own keys) doing so in the game's steps,
+  five a second, by the channel's own speed and volume -- no more than a
+  message to the ARM7 a step, and the sim never sees it
+  (`shared/HlSoundRamp.hpp`; a preset's sound is as loud as the preset
+  says, whatever the map's volume, as in the game -- and one played once,
+  or a line, whose pitch or volume is changed after it has ended is heard
+  again from the start, as the game's engine does: c1a0c's broken airlock
+  says its warbling "access denied" over and over; a Download Play
+  guest's program leaves all this out, for its size); the announcer
+  and the scripted lines of scientists and guards (from the game's
+  sentences.txt), read off the card as they are spoken --
   three lines at once, each speaker with one voice as each of the game's
   entities has its own voice channel, so a panel's "access denied" said
   beside someone talking leaves them to finish (a panel says its group's

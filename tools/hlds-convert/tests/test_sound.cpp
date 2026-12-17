@@ -15,6 +15,7 @@
 #include "HlDspRoom.hpp"
 #include "HlMouth.hpp"
 #include "HlSound.hpp"
+#include "HlSoundRamp.hpp"
 #include "HlStereoMusic.hpp"
 #include "TestBspBuilder.hpp"
 #include "hlds/EntityCook.hpp"
@@ -747,10 +748,97 @@ static void testAmbientRampCook()
     }
 }
 
+/// ... and stepped as the game steps them: the numbers are the game's own,
+/// measured in tools/ref/ramps.sh's take.
+static void testAmbientRampSteps()
+{
+    using hldstest::check;
+    hldata::AmbientRamp ramp{};
+    // The game's spin, step by step (its take: 50, 61, 74, 87, 100, 113 ...).
+    hlds::ambientRampOfEntity(
+        ambientEntity({{"health", "8"}, {"pitch", "200"}, {"pitchstart", "50"}, {"spinup", "50"}, {"spindown", "50"}}),
+        ramp);
+    hldata::AmbientRampState s;
+    hldata::ambientRampOn(ramp, s);
+    check(s.outPitch == 50 && s.outVol == 80, "a spin starts at its pitchstart, at its volume");
+    const int up[] = {62, 75, 88, 101, 113, 126, 139, 152, 164, 177, 190, 200};
+    bool spun = hldata::ambientRampTick(ramp, s, 99) == hldata::RampStep::Same;
+    for (int i = 0; i < 12; ++i)
+        spun = spun && hldata::ambientRampTick(ramp, s, i == 0 ? 1 : 200) == hldata::RampStep::Changed &&
+               s.outPitch == up[i];
+    check(spun, "a step a tenth of a second after it is used, then every fifth: 12.75 a step, as the game's");
+    check(hldata::ambientRampTick(ramp, s, 200) == hldata::RampStep::Same && !s.stepping,
+          "at its pitch, nothing more moves");
+    check(!hldata::ambientRampOff(ramp, s), "switched off, it winds down first");
+    int downSteps = 0;
+    hldata::RampStep step = hldata::RampStep::Same;
+    for (int t = 0; t < 100 && step != hldata::RampStep::Stop; ++t)
+    {
+        step = hldata::ambientRampTick(ramp, s, t == 0 ? 100 : 200);
+        downSteps += step == hldata::RampStep::Changed;
+        if (t == 0)
+            check(s.outPitch == 190, "the way down starts from where the way up overshot: 190, as the game's");
+    }
+    check(step == hldata::RampStep::Stop && downSteps == 12, "... down to its pitchstart, and stops under it");
+
+    // A fade in and out (the game's take: 20% to full in seven steps).
+    hlds::ambientRampOfEntity(
+        ambientEntity({{"health", "10"}, {"volstart", "2"}, {"fadein", "50"}, {"fadeout", "50"}}), ramp);
+    hldata::ambientRampOn(ramp, s);
+    const int in[] = {32, 45, 58, 71, 83, 96, 100};
+    bool faded = s.outVol == 20 && s.outPitch == 100;
+    for (int i = 0; i < 7; ++i)
+        faded = faded && hldata::ambientRampTick(ramp, s, i == 0 ? 100 : 200) == hldata::RampStep::Changed &&
+                s.outVol == in[i];
+    check(faded, "a fade from volstart to its health, 12.75 a step");
+    check(!hldata::ambientRampOff(ramp, s), "... switched off, it fades out");
+    for (int t = 0; t < 100 && step != hldata::RampStep::Stop; ++t)
+        step = hldata::ambientRampTick(ramp, s, t == 0 ? 100 : 200);
+    check(step == hldata::RampStep::Stop, "... and stops under volstart");
+    hldata::ambientRampOn(ramp, s);
+    hldata::AmbientRamp plain = ramp;
+    plain.fadeOut = 0;
+    check(hldata::ambientRampOff(plain, s), "with nothing to wind down, switched off is off");
+
+    // Preset 4 (c1a4e's silo fan): full after 33 steps, six and a half seconds.
+    hlds::ambientRampOfEntity(ambientEntity({{"preset", "4"}, {"health", "4"}}), ramp);
+    hldata::ambientRampOn(ramp, s);
+    int steps = 0;
+    while (s.outVol < 100 && steps < 100)
+    {
+        hldata::ambientRampTick(ramp, s, steps == 0 ? 100 : 200);
+        ++steps;
+    }
+    check(steps == 33, "preset 4 is at full after 33 steps");
+
+    // Preset 25 (c1a0c's broken airlock): a wobble six steps round.
+    hlds::ambientRampOfEntity(ambientEntity({{"preset", "25"}}), ramp);
+    hldata::ambientRampOn(ramp, s);
+    int pitches[24];
+    for (int i = 0; i < 24; ++i)
+    {
+        hldata::ambientRampTick(ramp, s, i == 0 ? 100 : 200);
+        pitches[i] = s.outPitch;
+    }
+    bool round = true;
+    for (int i = 12; i < 18; ++i)
+        round = round && pitches[i] == pitches[i + 6];
+    check(round && pitches[12] != pitches[15], "preset 25's wobble comes round every six steps (1.2 s, as the take's)");
+
+    // A one-shot that spins past where it is to stop (c4a1's claws: pitch
+    // 65 from 100) stops at its first step, as the game's does.
+    hlds::ambientRampOfEntity(ambientEntity({{"health", "7"}, {"pitch", "65"}, {"pitchstart", "100"}, {"spinup", "50"}}),
+                              ramp);
+    hldata::ambientRampOn(ramp, s);
+    check(s.outPitch == 101 && hldata::ambientRampTick(ramp, s, 100) == hldata::RampStep::Stop,
+          "a spin whose top is under its start is cut at its first step");
+}
+
 int main()
 {
     testTwin();
     testAmbientRampCook();
+    testAmbientRampSteps();
     testWav();
     testEncode();
     testSentences();
