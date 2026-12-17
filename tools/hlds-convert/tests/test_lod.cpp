@@ -365,7 +365,10 @@ namespace
     /// sheet of paper, both its pages) are in batches drawn with their back
     /// faces left out (kModelBatchFrontOnly), at every level; nothing else
     /// is. `pairs`: how many the model has, -1 if it is not to be counted.
-    void testTwins(const std::string &path, const char *name, int pairs)
+    /// `pairs` twins on the same corners drawn front only, and with them
+    /// those back to back with another a hair apart: `wanted` triangles in
+    /// all, and nothing else.
+    void testTwins(const std::string &path, const char *name, int pairs, int wanted)
     {
         MdlFile mdl;
         std::string error;
@@ -404,9 +407,10 @@ namespace
                 if (l != 0 || report.levels[0].triangles != report.sourceTriangles)
                     continue;
                 char text[160];
-                std::snprintf(text, sizeof(text), "%s%s: its %d twin pairs drawn front only, and nothing else",
+                std::snprintf(text, sizeof(text),
+                              "%s%s: its %d twin pairs and what is back to back drawn front only, and nothing else",
                               name, full ? " (full)" : "", pairs);
-                check(front[l] == 2 * pairs, text);
+                check(front[l] == wanted && wanted >= 2 * pairs, text);
             }
         }
     }
@@ -503,19 +507,29 @@ int main()
         testCooked(dir, "w_9mmar", 3, false);
         for (const char *name : {"shell", "shotgunshell", "w_9mmclip", "w_medkit", "w_battery", "woodgibs"})
             testCoarse(dir, name);
-        testTwins(std::string(dir) + "/models/w_crossbow_clip.mdl", "w_crossbow_clip", 20);
-        testTwins(std::string(dir) + "/models/headcrab.mdl", "headcrab", 0);
+        testTwins(std::string(dir) + "/models/w_crossbow_clip.mdl", "w_crossbow_clip", 20, 45);
+        testTwins(std::string(dir) + "/models/headcrab.mdl", "headcrab", 0, 0);
         // Blue Shift's, beside it: the newspaper a scientist reads (ba_maint)
         // and the guard's magazine (ba_security2).
         const std::string bshift = std::string(dir) + "/../bshift/models/";
         if (FILE *probe = std::fopen((bshift + "gun_mag.mdl").c_str(), "rb"))
         {
             std::fclose(probe);
-            testTwins(bshift + "civ_paper_scientist.mdl", "civ_paper_scientist", 9);
-            testTwins(bshift + "gun_mag.mdl", "gun_mag", 8);
+            testTwins(bshift + "civ_paper_scientist.mdl", "civ_paper_scientist", 9, 38);
+            testTwins(bshift + "gun_mag.mdl", "gun_mag", 8, 20);
         }
         else
             std::printf("test_lod: no Blue Shift beside the game, its models were not read\n");
+        // Opposing Force's crashed osprey (of1a2): its hull lined inside a
+        // tenth of a unit under it, roof, sides and floor.
+        const std::string gearbox = std::string(dir) + "/../gearbox/models/";
+        if (FILE *probe = std::fopen((gearbox + "crashed_osprey.mdl").c_str(), "rb"))
+        {
+            std::fclose(probe);
+            testTwins(gearbox + "crashed_osprey.mdl", "crashed_osprey", 0, 147);
+        }
+        else
+            std::printf("test_lod: no Opposing Force beside the game, its models were not read\n");
     }
     else
     {

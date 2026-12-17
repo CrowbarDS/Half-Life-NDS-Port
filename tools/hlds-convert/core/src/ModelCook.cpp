@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <set>
 
 #include "HlLevelReader.hpp"
 
@@ -251,7 +252,8 @@ namespace hlds
 
         /// A sub-model's strips, mesh by mesh, in two: those drawn both ways,
         /// as models are on the DS, and those of triangles that have a twin
-        /// on the same corners facing the other way (kModelBatchFrontOnly).
+        /// on the same corners facing the other way, or one back to back over
+        /// them a hair apart (kModelBatchFrontOnly).
         /// The game leaves out every back face; drawn both ways, such a pair
         /// is two pictures at one depth, and they show through each other in
         /// patches (Blue Shift's newspaper, both of its pages on the same
@@ -320,11 +322,125 @@ namespace hlds
                               });
                 }
             }
+            // And those back to back with another, not on the same corners
+            // but over it, a hair apart: a hull and the lining of the cabin
+            // it is the outside of (Opposing Force's crashed osprey, its
+            // roof's lining a tenth of a unit under it). Drawn both ways, the
+            // lining shows through the hull from outside in specks.
+            std::set<std::pair<Key, int>> near;
+            {
+                struct Flat
+                {
+                    std::array<std::array<double, 3>, 3> p;
+                    std::array<double, 3> n, lo, hi;
+                    double d;
+                    int bone;
+                    Key key;
+                    int way;
+                };
+                std::vector<Flat> flats;
+                for (const MdlMesh &mesh : model.meshes)
+                {
+                    for (const MdlStrip &strip : mesh.strips)
+                    {
+                        triangles(strip, [&](const MdlCorner &a, const MdlCorner &b, const MdlCorner &c)
+                                  {
+                                      Flat f;
+                                      if (!keyOf(a, b, c, f.key, f.way))
+                                          return;
+                                      f.bone = model.vertexBone[a.vertex];
+                                      if (model.vertexBone[b.vertex] != f.bone || model.vertexBone[c.vertex] != f.bone)
+                                          return; // (bent between bones: not flat in one place)
+                                      const MdlCorner *corners[3] = {&a, &b, &c};
+                                      for (int i = 0; i < 3; ++i)
+                                      {
+                                          const auto &v = model.vertices[corners[i]->vertex];
+                                          f.p[i] = {v[0], v[1], v[2]};
+                                      }
+                                      const std::array<double, 3> e1 = {f.p[1][0] - f.p[0][0], f.p[1][1] - f.p[0][1],
+                                                                        f.p[1][2] - f.p[0][2]};
+                                      const std::array<double, 3> e2 = {f.p[2][0] - f.p[0][0], f.p[2][1] - f.p[0][1],
+                                                                        f.p[2][2] - f.p[0][2]};
+                                      f.n = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+                                             e1[0] * e2[1] - e1[1] * e2[0]};
+                                      const double length = std::sqrt(f.n[0] * f.n[0] + f.n[1] * f.n[1] + f.n[2] * f.n[2]);
+                                      if (length < 1e-3)
+                                          return;
+                                      for (double &x : f.n)
+                                          x /= length;
+                                      f.d = f.n[0] * f.p[0][0] + f.n[1] * f.p[0][1] + f.n[2] * f.p[0][2];
+                                      for (int k = 0; k < 3; ++k)
+                                      {
+                                          f.lo[k] = std::min({f.p[0][k], f.p[1][k], f.p[2][k]});
+                                          f.hi[k] = std::max({f.p[0][k], f.p[1][k], f.p[2][k]});
+                                      }
+                                      flats.push_back(f);
+                                  });
+                    }
+                }
+                // (A unit apart at most; and over each other by more than a
+                // sixteenth of a unit, not two meeting at an edge.)
+                constexpr double kGap = 1.0, kOver = 1.0 / 16;
+                auto overlap = [&](const Flat &f, const Flat &g)
+                {
+                    // On f's plane, along the two axes it is the flattest on.
+                    const int drop = std::fabs(f.n[0]) > std::fabs(f.n[1])
+                                         ? (std::fabs(f.n[0]) > std::fabs(f.n[2]) ? 0 : 2)
+                                         : (std::fabs(f.n[1]) > std::fabs(f.n[2]) ? 1 : 2);
+                    const int u = drop == 0 ? 1 : 0, v = drop == 2 ? 1 : 2;
+                    const std::array<double, 2> a[3] = {{f.p[0][u], f.p[0][v]}, {f.p[1][u], f.p[1][v]},
+                                                        {f.p[2][u], f.p[2][v]}};
+                    const std::array<double, 2> b[3] = {{g.p[0][u], g.p[0][v]}, {g.p[1][u], g.p[1][v]},
+                                                        {g.p[2][u], g.p[2][v]}};
+                    for (const auto *t : {a, b})
+                    {
+                        for (int i = 0; i < 3; ++i)
+                        {
+                            const double ax = -(t[(i + 1) % 3][1] - t[i][1]), ay = t[(i + 1) % 3][0] - t[i][0];
+                            const double length = std::sqrt(ax * ax + ay * ay);
+                            if (length < 1e-6)
+                                continue;
+                            double loA = 1e30, hiA = -1e30, loB = 1e30, hiB = -1e30;
+                            for (int k = 0; k < 3; ++k)
+                            {
+                                const double pa = (a[k][0] * ax + a[k][1] * ay) / length;
+                                const double pb = (b[k][0] * ax + b[k][1] * ay) / length;
+                                loA = std::min(loA, pa), hiA = std::max(hiA, pa);
+                                loB = std::min(loB, pb), hiB = std::max(hiB, pb);
+                            }
+                            if (hiA <= loB + kOver || hiB <= loA + kOver)
+                                return false;
+                        }
+                    }
+                    return true;
+                };
+                for (std::size_t i = 0; i < flats.size(); ++i)
+                {
+                    const Flat &f = flats[i];
+                    for (std::size_t j = i + 1; j < flats.size(); ++j)
+                    {
+                        const Flat &g = flats[j];
+                        if (g.bone != f.bone || f.n[0] * g.n[0] + f.n[1] * g.n[1] + f.n[2] * g.n[2] > -0.98)
+                            continue;
+                        if (g.lo[0] > f.hi[0] + kGap || g.hi[0] < f.lo[0] - kGap || g.lo[1] > f.hi[1] + kGap ||
+                            g.hi[1] < f.lo[1] - kGap || g.lo[2] > f.hi[2] + kGap || g.hi[2] < f.lo[2] - kGap)
+                            continue;
+                        bool close = true;
+                        for (int k = 0; k < 3 && close; ++k)
+                            close = std::fabs(f.n[0] * g.p[k][0] + f.n[1] * g.p[k][1] + f.n[2] * g.p[k][2] - f.d) <= kGap &&
+                                    std::fabs(g.n[0] * f.p[k][0] + g.n[1] * f.p[k][1] + g.n[2] * f.p[k][2] - g.d) <= kGap;
+                        if (!close || !overlap(f, g))
+                            continue;
+                        near.insert({f.key, f.way});
+                        near.insert({g.key, g.way});
+                    }
+                }
+            }
             auto twinned = [&](const MdlCorner &a, const MdlCorner &b, const MdlCorner &c)
             {
                 Key key;
                 int way;
-                return keyOf(a, b, c, key, way) && seen[key][way ^ 1] > 0;
+                return keyOf(a, b, c, key, way) && (seen[key][way ^ 1] > 0 || near.count({key, way}) != 0);
             };
 
             std::vector<SidedStrips> out(model.meshes.size());
