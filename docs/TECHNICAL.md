@@ -3098,6 +3098,15 @@ polygons a pass) and the cuts and the pressure went. ba_canal1 still
 misses 30 a second on 20 to 58% of its passes, so it still cuts there.
 `perf.txt` gives `over-target`, the passes under 30 a second, and
 `spare-mean`.
+The brush entities -- walls, floors, lifts, water, drawn after the world --
+are not paced: they fit against the budget with all of the spare
+(`BudgetState::extraNear`, `WorldDraw::nearPolygonBudget`). What is counted
+and clipped away off the screen costs the hardware nothing either way, and
+those are what the eye is on; only the world's far end waits for quick
+passes. On a DSi, ba_canal3 (94% of passes slow) had 356 polygons a pass
+counted off the screen against a spare of 93, and left a brush entity out
+on 119 passes, near ones among them; of1a6, 500. A strain still takes
+both down alike.
 
 **Where a slow pass goes** (a profiling build). The game simulates as much
 time as the last pass took, up to four blanks, so a pass after a slow one

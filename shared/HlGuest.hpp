@@ -215,7 +215,10 @@ namespace hldata
     // chrome, which a guest's reads past (16 Dec 2026): as above.
     // Raised 512 bytes, with the child 52 over after libnds's locks for the
     // C library's files are made right (17 Dec 2026): as above.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 7680;
+    // Raised 512 bytes, with the child 168 over after the brush entities
+    // take all of the spare off the screen and unfinished lines step what
+    // gives way (17 Dec 2026): as above.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 8192;
     /// The heap's end: the end of main RAM less what the start-up code keeps
     /// (48 KB) -- a DS's, and a DSi's in DSi mode (Opposing Force's guests
     /// are no other).

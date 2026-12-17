@@ -340,6 +340,11 @@ namespace hlrt
         void applyFog();
         int polygonBudget() const { return kPolygonBudget + budget_.extra; }
         int vertexBudget() const { return kVertexBudget + budget_.extraVertices; }
+        /// What the brush entities, drawn after the world, fit against: the
+        /// pass's budget with all of the spare, slow passes or not
+        /// (BudgetState::extraNear).
+        int nearPolygonBudget() const { return kPolygonBudget + budget_.extraNear; }
+        int nearVertexBudget() const { return kVertexBudget + budget_.extraNearVertices; }
         /// For the overlay: what is being held back (negative: added).
         int heldBack() const { return -budget_.extra; }
         /// (... and how much of what may be added is let in, 0..4: govern.)

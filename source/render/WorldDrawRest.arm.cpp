@@ -545,8 +545,8 @@ namespace hlrt
                 continue;
             if (cull && cullSphereOutside(planes, Camera::kPlaneCount, surface->center, surface->radius))
                 continue;
-            if (stats_.polygons + surface->polygons > polygonBudget() ||
-                stats_.vertices + surface->vertices > vertexBudget())
+            if (stats_.polygons + surface->polygons > nearPolygonBudget() ||
+                stats_.vertices + surface->vertices > nearVertexBudget())
             {
                 stats_.brushCut = true;
                 cutShort = true;
@@ -801,7 +801,7 @@ namespace hlrt
         std::int32_t nearestCut = 0x7FFFFFFF;
         auto fits = [&](const std::int16_t *cost, std::int32_t distance)
         {
-            if (stats_.polygons + cost[0] <= polygonBudget() && stats_.vertices + cost[1] <= vertexBudget())
+            if (stats_.polygons + cost[0] <= nearPolygonBudget() && stats_.vertices + cost[1] <= nearVertexBudget())
                 return true;
             stats_.brushCut = true;
             ++stats_.brushesDropped;
@@ -810,7 +810,7 @@ namespace hlrt
         };
         // The solid ones nearest first, each that fits (HlBrushPlan.hpp).
         bool take[kMaxSolid];
-        brushesThatFit(solid, polygonBudget() - stats_.polygons, vertexBudget() - stats_.vertices, take);
+        brushesThatFit(solid, nearPolygonBudget() - stats_.polygons, nearVertexBudget() - stats_.vertices, take);
         for (int n = 0; n < solid.count; ++n)
         {
             if (!take[n])
@@ -1776,7 +1776,7 @@ namespace hlrt
         // left, which the lamp then has too.
         stats_ = checkStats_;
         bool take[kMaxSolid];
-        brushesThatFit(solid, polygonBudget() - stats_.polygons, vertexBudget() - stats_.vertices, take);
+        brushesThatFit(solid, nearPolygonBudget() - stats_.polygons, nearVertexBudget() - stats_.vertices, take);
         lampBrushCount_ = 0;
         for (int n = 0; n < solid.count; ++n)
         {

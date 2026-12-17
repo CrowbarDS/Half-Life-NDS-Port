@@ -2133,6 +2133,31 @@ namespace
             check(state.extra == kBudgetMostSparePolygons && state.extraVertices == kBudgetMostSpareVertices,
                   "... up to the most spare, and no further");
         }
+        {
+            // A map whose passes are all slow (Blue Shift's canals on a
+            // DSi): none of the spare for the world's far end, but all of it
+            // for the brush entities -- what is clipped away off the screen
+            // costs the hardware nothing either way. Strained, both drop.
+            BudgetState state;
+            BudgetReport slow;
+            slow.polygons = 1900;
+            slow.vertices = 5400;
+            slow.hwPolygons = 1412; // (488 off the screen, as ba_canal3's cut passes)
+            slow.hwVertices = 4000;
+            slow.spareQuarters = 0;
+            for (int pass = 0; pass < 1000; ++pass)
+                budgetStep(state, slow);
+            check(state.extra == 0 && state.extraVertices == 0, "slow passes: the world gets none of the spare");
+            check(state.extraNear == 366 && state.extraNearVertices == 1050,
+                  "... the brush entities all of it (three quarters of what was clipped away)");
+            BudgetReport overflowed = slow;
+            overflowed.overflow = true;
+            budgetStep(state, overflowed);
+            check(state.extraNear == state.extra && state.extra == -240, "... and an overflow takes both down alike");
+            for (int pass = 0; pass < 100; ++pass)
+                budgetStep(state, slow);
+            check(state.extraNear <= state.ceiling, "... the near spare no higher than where it strained");
+        }
     }
 
     /// The touch screen's table: every control where the other hand's is

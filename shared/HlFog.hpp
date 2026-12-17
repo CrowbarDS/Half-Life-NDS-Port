@@ -375,6 +375,12 @@ namespace hldata
     struct BudgetState
     {
         int extra = 0, extraVertices = 0;        ///< added to the budget (less than 0: held back)
+        /// ... and for what is drawn after the world, near first (the brush
+        /// entities: walls, floors, lifts, water): the same, but all of the
+        /// spare, slow passes or not. What is counted and clipped away off
+        /// the screen costs the hardware nothing, and those are what the
+        /// eye is on; only the world's far end waits for quick passes.
+        int extraNear = 0, extraNearVertices = 0;
         /// Where it last strained: not gone past at once.
         int ceiling = kBudgetMostSparePolygons, ceilingVertices = kBudgetMostSpareVertices;
         int unusedPolygons = 0, unusedVertices = 0; ///< what the pass before did not use
@@ -481,10 +487,10 @@ namespace hldata
         const int v = vertices < s.unusedVertices ? vertices : s.unusedVertices;
         s.unusedPolygons = polygons;
         s.unusedVertices = vertices;
-        int targetPolygons = p * 3 / 4 > kMostSparePolygons ? kMostSparePolygons : p * 3 / 4;
-        int targetVertices = v * 3 / 4 > kMostSpareVertices ? kMostSpareVertices : v * 3 / 4;
-        targetPolygons = targetPolygons * r.spareQuarters / 4;
-        targetVertices = targetVertices * r.spareQuarters / 4;
+        const int nearPolygons = p * 3 / 4 > kMostSparePolygons ? kMostSparePolygons : p * 3 / 4;
+        const int nearVertices = v * 3 / 4 > kMostSpareVertices ? kMostSpareVertices : v * 3 / 4;
+        const int targetPolygons = nearPolygons * r.spareQuarters / 4;
+        const int targetVertices = nearVertices * r.spareQuarters / 4;
 
         if (drop != 0)
         {
@@ -494,6 +500,8 @@ namespace hldata
             s.extraVertices = s.extraVertices < -kMostHeld * 3 ? -kMostHeld * 3 : s.extraVertices;
             s.ceiling = s.extra;
             s.ceilingVertices = s.extraVertices;
+            s.extraNear = s.extra;
+            s.extraNearVertices = s.extraVertices;
             return;
         }
         s.ceiling += s.ceiling < kMostSparePolygons ? 1 : 0;
@@ -511,5 +519,17 @@ namespace hldata
             s.extraVertices = aimVertices;
         else if (easy)
             s.extraVertices += aimVertices - s.extraVertices < kClimb * 3 ? aimVertices - s.extraVertices : kClimb * 3;
+        // (The same for what is drawn near, unpaced: BudgetState::extraNear.)
+        const int aimNear = nearPolygons < s.ceiling ? nearPolygons : s.ceiling;
+        const int aimNearVertices = nearVertices < s.ceilingVertices ? nearVertices : s.ceilingVertices;
+        if (s.extraNear > aimNear)
+            s.extraNear = aimNear;
+        else if (easy)
+            s.extraNear += aimNear - s.extraNear < kClimb ? aimNear - s.extraNear : kClimb;
+        if (s.extraNearVertices > aimNearVertices)
+            s.extraNearVertices = aimNearVertices;
+        else if (easy)
+            s.extraNearVertices +=
+                aimNearVertices - s.extraNearVertices < kClimb * 3 ? aimNearVertices - s.extraNearVertices : kClimb * 3;
     }
 } // namespace hldata
