@@ -102,8 +102,18 @@ namespace
             const double axes[9] = {1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y),
                                     2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x),
                                     2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)};
-            // Somewhere in front of the eye, at the view's scale.
-            const double at[3] = {lcg.next() * 3000, lcg.next() * 3000, -200 - (lcg.next() + 1) * 4000};
+            // Somewhere in front of the eye, at the view's scale; or (a
+            // glow shell's: a bone's place less the point the game circles
+            // far off) any way at all, from 1000 to 32000 off.
+            double at[3] = {lcg.next() * 3000, lcg.next() * 3000, -200 - (lcg.next() + 1) * 4000};
+            if ((i & 2) != 0)
+            {
+                double way[3] = {lcg.next(), lcg.next(), lcg.next()};
+                unit(way);
+                const double off = 1000 + (lcg.next() + 1) * 15500;
+                for (int k = 0; k < 3; ++k)
+                    at[k] = way[k] * off;
+            }
             const int halfS = 512, halfT = 256;
             const bool side = (i & 1) != 0;
             std::int32_t axesQ[9], atQ[3], m[12];
@@ -138,9 +148,10 @@ namespace
             worst = std::max({worst, static_cast<int>(std::lround(std::fabs(s - wantS))),
                               static_cast<int>(std::lround(std::fabs(t - wantT)))});
         }
-        char text[128];
+        char text[160];
         std::snprintf(text, sizeof(text),
-                      "the hardware's coordinates from a bone's matrix are the game's chrome to 3/16 texel (worst %d)", worst);
+                      "the hardware's coordinates from a bone's matrix are the game's chrome to 3/16 texel, seen "
+                      "from the eye or from any way (worst %d)", worst);
         check(worst <= 3, text);
     }
 
