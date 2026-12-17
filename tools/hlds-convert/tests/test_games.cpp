@@ -12,7 +12,9 @@
 
 #include "HlFont.hpp"
 #include "HlGame.hpp"
+#include "HlLevelReader.hpp"
 #include "HlManifest.hpp"
+#include "HlSprite.hpp"
 #include "TestBspBuilder.hpp"
 #include "hlds/AtomicWrite.hpp"
 #include "hlds/Converter.hpp"
@@ -24,6 +26,52 @@ using namespace hldstest;
 
 namespace
 {
+    /// A sprite file of one frame, `size` square, its picture a few greys:
+    /// as sprites/shellchrome.spr is.
+    std::vector<std::uint8_t> buildSprite(int size)
+    {
+        std::vector<std::uint8_t> out = {'I', 'D', 'S', 'P'};
+        auto put32 = [&](std::int32_t v)
+        {
+            for (int b = 0; b < 4; ++b)
+                out.push_back(static_cast<std::uint8_t>(static_cast<std::uint32_t>(v) >> (8 * b)));
+        };
+        put32(2);
+        put32(2);
+        put32(1); // additive
+        put32(0);
+        put32(size);
+        put32(size);
+        put32(1);
+        put32(0);
+        put32(0);
+        out.push_back(0);
+        out.push_back(1); // 256 colours
+        for (int c = 0; c < 256; ++c)
+            for (int k = 0; k < 3; ++k)
+                out.push_back(static_cast<std::uint8_t>(c));
+        put32(0);
+        put32(-size / 2);
+        put32(size / 2);
+        put32(size);
+        put32(size);
+        for (int i = 0; i < size * size; ++i)
+            out.push_back(static_cast<std::uint8_t>((i * 37) & 255));
+        return out;
+    }
+
+    /// A map's glow shell picture (CommonSprite::ShellChrome), as the
+    /// converter put it in the stage's `level`: null if it has none.
+    const SpriteRef *shellOf(const fs::path &level, std::vector<std::uint8_t> &bytes, LevelView &view)
+    {
+        std::string error;
+        if (!hlds::readFile(level, bytes, error) ||
+            view.open(bytes.data(), static_cast<std::uint32_t>(bytes.size())) != LevelError::Ok ||
+            view.spriteCount <= static_cast<std::uint32_t>(CommonSprite::ShellChrome))
+            return nullptr;
+        return &view.sprites[static_cast<int>(CommonSprite::ShellChrome)];
+    }
+
     /// A WAD3 file holding one 16x8 mip texture named `texName`.
     std::vector<std::uint8_t> buildWad(const std::string &texName)
     {
@@ -210,6 +258,41 @@ int main()
         check(maps.size() == 1 && maps[0] == "c0a0", "and its map is listed by its lower-case name");
         std::string error;
         check(converter.cookMaps({"c0a0"}, nullptr, nullptr, nullptr, error) == 0, "and cooks");
+    }
+    // A glow shell's picture: Opposing Force's maps have it, cooked from
+    // Half-Life's folder as light, at the game's size; Half-Life's maps
+    // leave its place empty, though the file is there.
+    {
+        write(root / "valve" / "sprites" / "shellchrome.spr", buildSprite(64));
+        write(root / "gearbox" / "maps" / "of0a0.bsp", buildBoxRoom());
+        writeText(root / "gearbox" / "liblist.gam", "// Opposing Force\ngame \"Opposing Force\"\nstartmap \"of0a0\"\n");
+        std::string error;
+        hlds::ConvertOptions options;
+        options.gameDir = root / "gearbox";
+        options.cardRoot = root / "card-of";
+        options.textures = false;
+        fs::create_directories(options.cardRoot);
+        hlds::Converter opFor(options);
+        check(opFor.game() == kGameOpFor && opFor.cookMaps({"of0a0"}, nullptr, nullptr, nullptr, error) == 0,
+              "an Opposing Force map cooks");
+        std::vector<std::uint8_t> bytes;
+        LevelView view;
+        const SpriteRef *shell =
+            shellOf(hlds::Converter::gameDataDir(root / "card-of-stage", kGameOpFor) / "maps" / "of0a0.hlm", bytes, view);
+        check(shell != nullptr && shell->frames == 1 && shell->width == 64 && shell->height == 64 &&
+                  std::string(shell->name) == "shellchrome-l",
+              "its glow shell's picture is there, 64 square, cooked as light");
+
+        options.gameDir = root / "valve";
+        options.cardRoot = root / "card-hl";
+        fs::create_directories(options.cardRoot);
+        hlds::Converter halfLife(options);
+        check(halfLife.cookMaps({"c0a0"}, nullptr, nullptr, nullptr, error) == 0, "a Half-Life map cooks");
+        std::vector<std::uint8_t> hlBytes;
+        LevelView hlView;
+        const SpriteRef *none =
+            shellOf(hlds::Converter::gameDataDir(root / "card-hl-stage", kGameHalfLife) / "maps" / "c0a0.hlm", hlBytes, hlView);
+        check(none != nullptr && none->frames == 0, "a Half-Life map has none");
     }
     activeGame = kGameHalfLife;
 

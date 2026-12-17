@@ -54,7 +54,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 124;
+    inline constexpr std::uint16_t kLevelVersion = 125;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -206,8 +206,10 @@ namespace hldata
     /// which a build before refuses, and three more common sounds (its
     /// ticking and its button's: CommonSound::NukeTicking on), likewise.
     /// 124: Opposing Force's capture points -- a logic kind
-    /// (LogicKind::CtfGeneric), which a build before refuses.)
-    inline constexpr std::uint16_t kLevelMinReader = 124;
+    /// (LogicKind::CtfGeneric), which a build before refuses. 125: one
+    /// more common sprite (a glow shell's picture: CommonSprite::
+    /// ShellChrome), which a build before takes for the map's first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 125;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as

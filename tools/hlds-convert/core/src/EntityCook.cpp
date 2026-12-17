@@ -2411,7 +2411,8 @@ namespace hlds
             const auto sprite = static_cast<CommonSprite>(c);
             out.sprites.push_back(commonSpritePath(sprite));
             out.spriteLights.push_back(sprite == CommonSprite::Beam || sprite == CommonSprite::Lightning ||
-                                       sprite == CommonSprite::EgonBeam || sprite == CommonSprite::EgonFlare);
+                                       sprite == CommonSprite::EgonBeam || sprite == CommonSprite::EgonFlare ||
+                                       sprite == CommonSprite::ShellChrome);
         }
         auto spriteIndex = [&](std::string path, bool light) -> std::uint16_t
         {

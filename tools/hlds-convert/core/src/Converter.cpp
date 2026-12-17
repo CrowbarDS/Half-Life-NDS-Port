@@ -2199,7 +2199,7 @@ namespace hlds
         };
         std::vector<SpriteOut> sprites;
         {
-            static const int kCommon[][2] = {{32, 8}, {32, 2}, {16, 6}, {32, 1}, {32, 1}, {32, 3}, {16, 4}, {32, 1}, {32, 1}, {16, 4}, {32, 8}, {32, 1}};
+            static const int kCommon[][2] = {{32, 8}, {32, 2}, {16, 6}, {32, 1}, {32, 1}, {32, 3}, {16, 4}, {32, 1}, {32, 1}, {16, 4}, {32, 8}, {32, 1}, {64, 1}};
             static_assert(sizeof(kCommon) / sizeof(kCommon[0]) == static_cast<std::size_t>(hldata::CommonSprite::Count));
             int texels = 0;
             // (The map's signs are pictures of decals.wad, made sprites.)
@@ -2240,6 +2240,11 @@ namespace hlds
                     sprites.push_back(std::move(one));
                     continue;
                 }
+                // (A glow shell's picture: only Opposing Force puts one on
+                // anything. The other games' maps leave it with no frames.)
+                if (n == static_cast<std::size_t>(hldata::CommonSprite::ShellChrome) &&
+                    options_.game != hldata::kGameOpFor)
+                    continue;
                 const fs::path file = findGameFile(options_, path);
                 if (file.empty() || !readFile(file, source, why) || !one.spr.parse(source, why))
                 {
@@ -2253,6 +2258,11 @@ namespace hlds
                 {
                     one.cell = kCommon[n][0];
                     one.frames = kCommon[n][1];
+                    // (The shell's picture as the game's, 64 square; a
+                    // quarter of that on a map sent over the air, whose
+                    // sprites have half the room.)
+                    if (n == static_cast<std::size_t>(hldata::CommonSprite::ShellChrome) && airMap)
+                        one.cell = 32;
                 }
                 one.sourceHash = hldata::crc32(source.data(), static_cast<std::uint32_t>(source.size()));
                 if (!cookSprite(one.spr, one.cell, one.frames, level.spriteLights[n], one.cooked, why))
