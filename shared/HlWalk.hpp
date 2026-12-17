@@ -541,10 +541,39 @@ namespace hldata
             return t;
         }
 
+        /// Where a point falling through brush `m`'s box from `top` to
+        /// `bottom` meets the brush itself, as the game's point trace does
+        /// (its own tree, its point hull): into `at`; false if it falls
+        /// past it -- a box across a walkway that is two railings either
+        /// side of it, one entity's (ba_canal3's, where the plate ends) is
+        /// no floor between them. Begun in it: where it began. (A turned
+        /// brush, a box, or one with no tree: the box's top, as it was.
+        /// Thumb, out of the walk's way: few points fall through a box.)
+        [[gnu::noinline]] HL_COLD bool moverFloorUnder(const MoveWorld &world, int m, fx x, fx y, fx top, fx bottom,
+                                                       fx &at)
+        {
+            const MoverHull &mover = world.movers[m];
+            if (mover.turned || moverIsBox(mover) || world.brushes == nullptr || world.models == nullptr ||
+                world.nodes == nullptr)
+                return true;
+            const std::int32_t head = world.models[world.brushes[m].model].headNode;
+            if (head < 0)
+                return true;
+            const fx from[3] = {x, y, top}, to[3] = {x, y, bottom};
+            fx a[3], b[3];
+            toMoverSpace(mover, from, a);
+            toMoverSpace(mover, to, b);
+            std::int32_t hit = kFractionOne;
+            if (lineThrough(world, head, 0, kFractionOne, a, b, hit, 0))
+                return false;
+            at = top - static_cast<fx>((static_cast<std::int64_t>(top - bottom) * hit) >> kFractionShift);
+            return true;
+        }
+
         /// The floor under (x, y) between `top` and `bottom`, as a point
         /// falls (the engine's MOVE_NOMONSTERS: the world and the brushes,
         /// no actors): into `z`; false if there is none that near. A brush
-        /// is taken as its box -- what monsters stand on is.
+        /// is its own shape where its box is met (moverFloorUnder).
         inline bool floorUnder(const MoveWorld &world, fx x, fx y, fx top, fx bottom, fx &z)
         {
             const fx from[3] = {x, y, top}, to[3] = {x, y, bottom};
@@ -570,8 +599,8 @@ namespace hldata
                     y > mover.maxs[1] || mover.mins[2] > top)
                     continue;
                 // (Begun inside it: stopped where it began.)
-                const fx at = mover.maxs[2] < top ? mover.maxs[2] : top;
-                if (at >= z && at >= bottom)
+                fx at = mover.maxs[2] < top ? mover.maxs[2] : top;
+                if (at >= z && at >= bottom && moverFloorUnder(world, m, x, y, top, bottom, at) && at >= z)
                 {
                     z = at;
                     found = true;

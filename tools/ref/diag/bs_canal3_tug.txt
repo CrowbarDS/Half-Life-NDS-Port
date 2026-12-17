@@ -1,0 +1,18 @@
+# Blue Shift's ba_canal3: the tug of war. Three tug_script scripted
+# sequences share one mark and put their actors there at once: two zombies
+# pull a guard between them till he dies, and are their own again, on one
+# spot. The player at the east end of their corridor, facing them; the
+# scene fired three seconds in (its trigger left out: the player is not
+# there, and at once the scripts would not have their actors yet). The
+# two come down the corridor one behind the other: does either stand in a
+# walk, or flick between it and idle?
+# game bshift
+# map ba_canal3
+# start -600 752 292 180
+# keep func_.*|monster_zombie|monster_barney|scripted_sequence|multi_manager|info_node.*
+# unarmed
+180 0 0 180 0     # three seconds: the scripts have their actors
+cmd diag_fire tug_script_mm
+1000 0 0 180 0    # the scene; the zombies their own again
+60 300 0 180 0    # a few steps towards them: heard
+1500 0 0 180 0    # stand: they come

@@ -1,0 +1,17 @@
+# Two zombies in Blue Shift ba_canal3's long corridor (y 768), one behind
+# the other, and the player at its east end: a few steps are heard, both
+# come, the second held up by the first all the way. Does either stand in
+# a walk, or flick between it and idle? (The game's own Move: it waits for
+# one on its way, goes round one that is not, or makes its route again.)
+# game bshift
+# map ba_canal3
+# start -600 752 292 180
+# keep func_.*|info_node.*
+# add {"classname" "monster_zombie" "origin" "-1400 768 280" "angle" "0"}
+# add {"classname" "monster_zombie" "origin" "-1500 768 280" "angle" "0"}
+# unarmed
+60 0 0 180 0      # stand a second
+40 300 0 180 0    # a few steps towards them: heard
+900 0 0 180 0     # stand: they come and claw
+60 -300 0 180 0   # back off
+600 0 0 180 0     # stand

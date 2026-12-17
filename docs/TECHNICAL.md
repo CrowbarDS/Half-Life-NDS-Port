@@ -2888,6 +2888,15 @@ What the engine moves as a point (hull 0, for what is 8 units across or
 less) the port moves as one too: a roach, a leech and a snark their own
 ways, and a rat -- which has no size, and walks as a monster -- by the
 walk's point trace (`monsterIsPoint`).
+A step is kept off a drop as the engine's SV_CheckBottom keeps it: a point
+let fall under the middle and each corner of the walker's box finds floor
+within a stair of its feet. A brush entity there is met by its own tree,
+as that point trace meets it, not as its box (`moverFloorUnder`): one
+func_wall can be two railings either side of a walkway, and its box across
+the way is no floor. Taken as one, at ba_canal3's walkway end, it barred
+the straight way to the player from some spots and not others, and the
+zombies paced short of the player (`mon_zombie_pair`); a grunt of c2a5's
+stood still on its way to a script.
 A move ends as the game's Move ends it: at a think, by where the monster
 was when that think began -- within 8 units of its goal
 (MONSTER_CUT_CORNER_DIST) and nearer than a fifth of a second of its pace
