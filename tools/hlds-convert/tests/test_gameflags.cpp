@@ -51,8 +51,8 @@ int main(int argc, char **argv)
     }
 #ifdef HLDS_GAME
     check(HLDS_WITH(HALFLIFE) + HLDS_WITH(SHIFT) + HLDS_WITH(OPFOR) == 1, "a console's program is one game's");
-    check(HLDS_WITH(NET) == (HLDS_WITH(HALFLIFE) || HLDS_WITH(OPFOR)) && HLDS_WITH(ACHIEVEMENTS) == HLDS_WITH(HALFLIFE),
-          "matches are Half-Life's and Opposing Force's, achievements Half-Life's");
+    check(HLDS_WITH(NET) == (HLDS_WITH(HALFLIFE) || HLDS_WITH(OPFOR)) && HLDS_WITH(ACHIEVEMENTS),
+          "matches are Half-Life's and Opposing Force's, achievements every game's");
 #else
     check(HLDS_WITH(HALFLIFE) && HLDS_WITH(SHIFT) && HLDS_WITH(OPFOR) && HLDS_WITH(NET) && HLDS_WITH(ACHIEVEMENTS),
           "the converter's build has every game");

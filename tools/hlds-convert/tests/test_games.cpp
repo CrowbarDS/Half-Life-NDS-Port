@@ -135,10 +135,10 @@ int main()
     check(gameInfo(kGameHalfLife).weaponSlots == 5 && gameInfo(kGameBlueShift).weaponSlots == 5 &&
               gameInfo(kGameOpFor).weaponSlots == 7,
           "Opposing Force has seven slots of weapons, the others five");
-    check(gameInfo(kGameHalfLife).achievements && !gameInfo(kGameBlueShift).achievements &&
-              !gameInfo(kGameOpFor).achievements && gameInfo(kGameHalfLife).multiplayer &&
+    check(gameInfo(kGameHalfLife).achievements && gameInfo(kGameBlueShift).achievements &&
+              gameInfo(kGameOpFor).achievements && gameInfo(kGameHalfLife).multiplayer &&
               !gameInfo(kGameBlueShift).multiplayer && gameInfo(kGameOpFor).multiplayer,
-          "achievements are Half-Life's, matches Half-Life's and Opposing Force's");
+          "achievements in every game, matches Half-Life's and Opposing Force's");
 
     // Half-Life's colours are what they were before there were games: the
     // display's (HudDraw) and the menus' (uiColour).
