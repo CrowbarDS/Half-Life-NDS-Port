@@ -215,6 +215,11 @@ namespace hldata
         /// shot meets of a mover is its model's own box. None: its hull.
         const Brush *brushes = nullptr;
         const Model *models = nullptr;
+        /// The brushes have the large hull too (their models' clipLarge: the
+        /// converter's, in a map with a box wider than 36), and such a box
+        /// meets them by it, as it meets the world (boxWorld). Not so: by
+        /// person-wide shapes across it, as before.
+        bool largeBrushes = false;
     };
 
     /// The leaf of the world's tree `p` is in; 0 (the solid leaf) on a world

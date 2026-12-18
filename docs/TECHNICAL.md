@@ -356,15 +356,26 @@ Milestone 11, "levels of detail".
   box 42 across stays 20 units off a wall on its far side, and one 112
   long goes 50 into one, as in the game. What moves -- a door, a lift, a
   train -- is met by the box as wide as it is, a person-wide shape at each
-  of its corners and between (the converter keeps no large hull for a
-  brush). Against other boxes it is box against box. As `CPushable::Spawn`
+  of its corners and between. But in a map with a box wider than 36 the
+  converter keeps the brushes' large hull as well, and such a box meets
+  them by it, at the same corner as the world (`largeBrushes`,
+  `boxLargeBrushes`), as the engine does: of1a4b's cart rides hidden
+  rails 2 units wide over a pit, which that hull makes 66 wide; between
+  person-wide shapes 44 apart it fell through. As the engine links them,
+  a brush is asked only once the box's own bounds come within its own
+  (each spread a unit), so a box whose hull reaches past it is asked
+  late, already inside the brush's hull, and stops there (ba_canal1b's
+  crate by the big crate, now where the game's stops). Against other
+  boxes it is box against box. As `CPushable::Spawn`
   has it, a box is picked up a unit and settles back, and its first slide
   is not slowed (`LogicState::phase`, reused for a pushable). A box rests
   only on what it touches; with floor a little way under it, it falls.
   Going along, it also stands while a point a unit under any corner of its
   grown bounds is in the world's solid, as the engine's step physics has
-  it: pushed over an edge, it falls once its last corner is past it. (The
-  world's solid only: a ledge that is a brush entity is not asked.)
+  it: pushed over an edge, it falls once its last corner is past it; and,
+  stopped so, it stays (the engine moves a box on the ground with no
+  speed not at all). (The world's solid only: a ledge that is a brush
+  entity is not asked.)
   The player and a box are never left in each other: a box that finds the
   player inside it gets out of them by the shortest way, and if it cannot,
   they are moved out of it. A door, a lift or a train pushes a box in its

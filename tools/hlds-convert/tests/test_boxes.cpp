@@ -1134,6 +1134,68 @@ namespace
               "ba_canal1b's crate stays on the walkway, neither up the raised floor nor over the edge");
     }
 
+    /// Opposing Force's of1a4b: the cart (152 x 210) on hidden rails 2 units
+    /// wide over the pit. The engine meets a box that wide by its third hull
+    /// at its lower corner, the rails as the world, and that hull makes a
+    /// rail 66 wide: pushed south till its corner is over the rail at y
+    /// -959 (where the game's stops, its middle at y -852), then east along
+    /// it, it stays up. (By shapes a person wide across it, it fell between
+    /// them into the pit.)
+    void testOf1a4bCart(const std::string &gearbox)
+    {
+        std::unique_ptr<Game> game = load(gearbox.c_str(), "of1a4b");
+        if (game == nullptr)
+            return;
+        Game &g = *game;
+        check(g.move.largeBrushes, "of1a4b's brushes have the large hull (it has a box wider than 36)");
+        int box = -1;
+        for (const int b : boxesOf(g))
+        {
+            const MoverHull &h = g.movers[g.view.logic[b].brush];
+            if (fxToInt((h.mins[0] + h.maxs[0]) / 2) == -1268 && fxToInt((h.mins[1] + h.maxs[1]) / 2) == -755)
+                box = b;
+        }
+        check(box >= 0, "of1a4b has its cart");
+        if (box < 0)
+            return;
+        const MoverHull &hull = g.movers[g.view.logic[box].brush];
+        g.player.origin[2] += fxFromInt(6000); // (out of it: this is the box's)
+        FrameClock clock;
+        for (int n = 0; n < 60; ++n)
+        {
+            logicTick(g.logic, g.player, clock.ms(1));
+            g.drain();
+        }
+        const fx restZ = hull.mins[2];
+        fx lowest = restZ;
+        // South at 100 a second till its middle is at y -852, then east.
+        for (int n = 0; n < 600 && (hull.mins[1] + hull.maxs[1]) / 2 > fxFromInt(-852); ++n)
+        {
+            g.logic.states[box].travel[0] = 0;
+            g.logic.states[box].travel[1] = fxFromInt(-100);
+            logicTick(g.logic, g.player, clock.ms(1));
+            g.drain();
+            lowest = std::min(lowest, hull.mins[2]);
+            if (lowest < restZ - fxFromInt(8))
+                break;
+        }
+        const fx startX = hull.mins[0];
+        for (int n = 0; n < 300 && lowest >= restZ - fxFromInt(8); ++n)
+        {
+            g.logic.states[box].travel[0] = fxFromInt(100);
+            g.logic.states[box].travel[1] = 0;
+            logicTick(g.logic, g.player, clock.ms(1));
+            g.drain();
+            lowest = std::min(lowest, hull.mins[2]);
+        }
+        std::printf("test_boxes: of1a4b's cart on its rail: its middle at %d %d, %.2f below its rest at the lowest, "
+                    "%d east\n",
+                    fxToInt((hull.mins[0] + hull.maxs[0]) / 2), fxToInt((hull.mins[1] + hull.maxs[1]) / 2),
+                    (restZ - lowest) / 4096.0, fxToInt(hull.mins[0] - startX));
+        check(lowest > restZ - kFxOne / 2, "of1a4b's cart stays on its rail over the pit");
+        check(hull.mins[0] - startX > fxFromInt(200), "of1a4b's cart goes east along its rail");
+    }
+
     /// A box's hulls are not in a save (only where in their tables they
     /// begin): laid back, it is met as a box again -- from a save made
     /// before boxes were boxes, too, whose crate is its brush.
@@ -1398,6 +1460,15 @@ int main()
     }
     else
         std::printf("test_boxes: no Blue Shift beside Half-Life, ba_canal2 was not tried\n");
+    // (Opposing Force, likewise.)
+    const std::string gearbox = std::string(dir) + "/../gearbox";
+    if (std::FILE *f = std::fopen((gearbox + "/maps/of1a4b.bsp").c_str(), "rb"))
+    {
+        std::fclose(f);
+        testOf1a4bCart(gearbox);
+    }
+    else
+        std::printf("test_boxes: no Opposing Force beside Half-Life, of1a4b was not tried\n");
     if (g_failures == 0)
         std::printf("test_boxes: ok\n");
     return g_failures == 0 ? 0 : 1;

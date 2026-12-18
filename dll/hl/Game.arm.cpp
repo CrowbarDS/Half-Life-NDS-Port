@@ -226,6 +226,9 @@ namespace hlrt
         world.movers = movers_;
         world.brushes = view.brushes;
         world.models = view.models;
+        world.largeBrushes = false;
+        for (std::uint32_t b = 0; b < view.brushCount && !world.largeBrushes; ++b)
+            world.largeBrushes = view.models[view.brushes[b].model].clipLarge >= 0;
         world.monsterClips = 0;
         for (std::uint32_t b = 0; b < view.brushCount; ++b)
             world.monsterClips += (view.brushes[b].flags & kBrushMonsterClip) ? 1 : 0;

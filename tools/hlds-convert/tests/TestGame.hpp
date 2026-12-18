@@ -365,6 +365,9 @@ namespace hldstest
         for (std::uint32_t b = 0; b < v.brushCount; ++b)
             g.move.monsterClips += (v.brushes[b].flags & kBrushMonsterClip) ? 1 : 0;
         g.move.models = v.models;
+        g.move.largeBrushes = false;
+        for (std::uint32_t b = 0; b < v.brushCount && !g.move.largeBrushes; ++b)
+            g.move.largeBrushes = v.models[v.brushes[b].model].clipLarge >= 0;
         g.move.leaves = v.leaves;
         g.move.headNode = v.models[0].headNode;
         g.move.vis = v.vis;

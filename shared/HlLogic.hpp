@@ -3022,6 +3022,77 @@ namespace hldata
             return out;
         }
 
+        /// The brushes, as the engine meets a box it meets by the large hull
+        /// (boxWorld) in a map whose brushes have it (largeBrushes): each by
+        /// its own, the box's point where the world's is (`a` to `b`, in the
+        /// world) -- a turned one turned round it, as the engine does. Other
+        /// boxes are not met here (boxTrace's box against box), nor box
+        /// `self`. `best` is what was met nearest so far, if `any`.
+        /// A brush is asked only once the box's own bounds, swept by the move
+        /// (`lo`, `hi`: where it starts; and `b` - `a`), come within its bounds,
+        /// each spread a unit as the engine links them (SV_ClipToLinks): so a
+        /// box whose hull reaches past it is asked late, already in the
+        /// brush's hull, and there it stops (ba_canal1b's crate by the big
+        /// crate). A move that only starts in one gets out of it.
+        [[gnu::noinline]] inline Trace boxStopped(const fx *a, const fx *b);
+        [[gnu::noinline]] inline void boxLargeBrushes(const LogicWorld &w, int self, const fx *a, const fx *b,
+                                                      const fx *lo, const fx *hi, Trace &best, bool &any)
+        {
+            const MoveWorld &world = *w.world;
+            fx sweptLo[3], sweptHi[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                const fx d = b[k] - a[k];
+                sweptLo[k] = (d < 0 ? lo[k] + d : lo[k]) - kFxOne;
+                sweptHi[k] = (d > 0 ? hi[k] + d : hi[k]) + kFxOne;
+            }
+            for (int m = 0; m < world.moverCount; ++m)
+            {
+                const MoverHull &mover = world.movers[m];
+                if (m == self || !mover.solid || moverIsBox(mover))
+                    continue;
+                const std::int32_t root = world.models[world.brushes[m].model].clipLarge;
+                if (root < 0)
+                    continue;
+                bool apart = false;
+                for (int k = 0; k < 3 && !apart; ++k)
+                    apart = sweptHi[k] < mover.mins[k] - kFxOne || sweptLo[k] > mover.maxs[k] + kFxOne;
+                if (apart)
+                    continue;
+                fx la[3], lb[3];
+                toMoverSpace(mover, a, la);
+                toMoverSpace(mover, b, lb);
+                const Trace t =
+                    traceHull(Hull{world.standing.nodes, world.standing.planes, world.standing.planeTypes, root}, la, lb);
+                if (t.allSolid)
+                {
+                    // (In it all the way: the engine's box is stuck, and goes
+                    // nowhere.)
+                    best = boxStopped(a, b);
+                    best.mover = static_cast<std::int16_t>(m);
+                    any = true;
+                    return;
+                }
+                if (t.startSolid || (any && t.fraction >= best.fraction))
+                    continue;
+                best = t;
+                best.startSolid = best.allSolid = false;
+                turnToWorld(mover, t.normal, best.normal);
+                std::int64_t shift = 0;
+                for (int i = 0; i < 3; ++i)
+                {
+                    const std::int64_t along = static_cast<std::int64_t>(b[i] - a[i]) * t.fraction;
+                    best.endPos[i] = mover.turned ? a[i] + static_cast<fx>(along >= 0 ? along >> kFractionShift
+                                                                                  : -((-along) >> kFractionShift))
+                                                  : t.endPos[i] + mover.origin[i];
+                    shift += static_cast<std::int64_t>(best.normal[i]) * mover.origin[i];
+                }
+                best.dist = t.dist + static_cast<fx>(shift >> kNormalShift);
+                best.mover = static_cast<std::int16_t>(m);
+                any = true;
+            }
+        }
+
         /// Whether a box (by its record) is inside the solid of brush
         /// `mover`, as the box is wide: any of the person-wide shapes it is
         /// made of (boxTrace) is.
@@ -3034,6 +3105,23 @@ namespace hldata
             const MoverHull &hull = w.movers[mover];
             fx middle[3];
             boxMiddle(w, brush, crouched, middle);
+            // (A box the brushes meet by their large hull: that hull, at its
+            // one point -- boxLargeBrushes.)
+            if (w.world->largeBrushes && !moverIsBox(hull))
+            {
+                const BoxWorld engine = boxWorld(w, brush, crouched);
+                const std::int32_t root = w.world->models[w.world->brushes[mover].model].clipLarge;
+                if (engine.hull == &w.world->large && root >= 0)
+                {
+                    const fx at[3] = {middle[0] + engine.offset[0], middle[1] + engine.offset[1],
+                                      middle[2] + engine.offset[2]};
+                    fx local[3];
+                    toMoverSpace(hull, at, local);
+                    return !hullPositionFree(
+                        Hull{w.world->standing.nodes, w.world->standing.planes, w.world->standing.planeTypes, root},
+                        local);
+                }
+            }
             const int over[2] = {hi[0] - lo[0] - 32, hi[1] - lo[1] - 32};
             int count[2];
             for (int a = 0; a < 2; ++a)
@@ -3227,6 +3315,10 @@ namespace hldata
             const bool single = engine.hull != nullptr && engine.hull != &w.world->large;
             if (single)
                 count[0] = count[1] = 1;
+            // (Met by the large hull, and the brushes have it too: they are
+            // met by it, below, as the world is -- the shapes meet neither,
+            // only the actors.)
+            const bool largeBrushes = engine.hull != nullptr && !single && w.world->largeBrushes;
             // (Which of a person's hulls the shapes are.)
             const bool low = single ? engine.hull == &w.world->crouched : crouched;
             MoveWorld others;
@@ -3235,6 +3327,11 @@ namespace hldata
             {
                 others = *w.world;
                 others.standing.root = others.crouched.root = kContentsEmpty;
+                if (largeBrushes)
+                {
+                    others.moverCount = 0;
+                    others.moversOnly = nullptr;
+                }
                 shapes = &others;
             }
             const fx lift3 = single ? engine.offset[2] : 0;
@@ -3245,7 +3342,7 @@ namespace hldata
             // clear of it (c2a3's barrels). The corners pass it by.
             int turned[8];
             int turnedCount = 0;
-            if (count[0] > 1 || count[1] > 1)
+            if ((count[0] > 1 || count[1] > 1) && !largeBrushes)
             {
                 for (int m = 0; m < w.world->moverCount && turnedCount < 8; ++m)
                 {
@@ -3351,6 +3448,25 @@ namespace hldata
                     t.mover = -1;
                     best = t;
                     any = true;
+                }
+                if (largeBrushes)
+                {
+                    // (Back from the hull's point to the box's middle, as
+                    // the world's.)
+                    Trace near = best;
+                    bool met = false;
+                    const fx boxLo[3] = {from[0] - fxFromInt(hi[0] - lo[0]) / 2, from[1] - fxFromInt(hi[1] - lo[1]) / 2,
+                                         from[2] - kPlayerHalfHeight[crouched ? 1 : 0]};
+                    const fx boxHi[3] = {boxLo[0] + fxFromInt(hi[0] - lo[0]), boxLo[1] + fxFromInt(hi[1] - lo[1]),
+                                         boxLo[2] + fxFromInt(hi[2] - lo[2])};
+                    boxLargeBrushes(w, brush, a, b, boxLo, boxHi, near, met);
+                    if (met && (!any || near.fraction < best.fraction))
+                    {
+                        for (int k = 0; k < 3; ++k)
+                            near.endPos[k] -= engine.offset[k];
+                        best = near;
+                        any = true;
+                    }
                 }
             }
             // Against the other boxes, box against box: what is above is
@@ -3596,6 +3712,8 @@ namespace hldata
             }
             if (record.speed > 0 && !atIt)
                 wet = boxInWater(w, brush, &depth);
+            // (At rest on the world when last looked at: see byCorner.)
+            const bool onWorld = state.bits == 1;
 
             const bool crouched = record.extra[3] != 0;
             const Brush &built = w.brushes[brush];
@@ -3667,10 +3785,14 @@ namespace hldata
             // corner of its bounds, as it is met, is in the world's solid. So
             // a box pushed over an edge stands till its last corner is past
             // it -- not till the hull its size picks is, a unit or two sooner.
+            // And still, once on the ground so: the engine moves a box on the
+            // ground with no speed not at all, nor looks for its floor again
+            // (of1a4b's cart, stopped with its hull's point just off the
+            // rail it was pushed along, stays where it is).
             // (The world only: a point in a brush entity is not asked. Not
             // afloat, where the water has its say.)
             bool byCorner = false;
-            if (!resting && wet == 0 && (v[0] != 0 || v[1] != 0) && moverIsBox(w.movers[brush]))
+            if (!resting && wet == 0 && (v[0] != 0 || v[1] != 0 || onWorld) && moverIsBox(w.movers[brush]))
             {
                 const MoverHull &met = w.movers[brush];
                 for (int corner = 0; corner < 4 && !byCorner; ++corner)

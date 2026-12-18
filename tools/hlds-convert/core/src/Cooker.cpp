@@ -1550,6 +1550,27 @@ namespace hlds
 
         // --- Clip hulls 1 (standing) and 3 (crouched); and of the world,
         // hull 2, which says where something large (a bullsquid) has room.
+        // In a map with a box wider than 36 (a func_pushable the engine meets
+        // by hull 2, laid at its lower corner: boxWorld), the solid brushes'
+        // hull 2 too, which is what that box meets them by: of1a4b's cart
+        // rides rails 2 units wide that way, the hull 66 wide.
+        bool wideBox = false;
+        for (const BrushInfo &info : brushes)
+        {
+            if (info.className == "func_pushable" && info.model > 0 &&
+                static_cast<std::size_t>(info.model) < bsp.models.size())
+            {
+                const BspModel &box = bsp.models[static_cast<std::size_t>(info.model)];
+                wideBox = wideBox || box.maxs[0] - box.mins[0] > 36.0f;
+            }
+        }
+        std::vector<char> largeOf(bsp.models.size(), 0);
+        largeOf[0] = 1;
+        for (const BrushInfo &info : brushes)
+        {
+            if (wideBox && info.solid && info.model > 0 && static_cast<std::size_t>(info.model) < bsp.models.size())
+                largeOf[static_cast<std::size_t>(info.model)] = 1;
+        }
         std::vector<int> clipRemap(bsp.clipNodes.size(), kNone);
         for (std::size_t m = 0; m < bsp.models.size(); ++m)
         {
@@ -1558,8 +1579,9 @@ namespace hlds
             level.models[m].clipCrouched = compactClipHull(
                 bsp, bsp.clipHullRoot(static_cast<int>(m), 3), planes, clipRemap, level.clipNodes);
             level.models[m].clipLarge =
-                m == 0 ? compactClipHull(bsp, bsp.clipHullRoot(0, 2), planes, clipRemap, level.clipNodes)
-                       : kContentsEmpty;
+                largeOf[m] ? compactClipHull(bsp, bsp.clipHullRoot(static_cast<int>(m), 2), planes, clipRemap,
+                                             level.clipNodes)
+                           : kContentsEmpty;
         }
         report.droppedClipNodes =
             static_cast<int>(bsp.clipNodes.size() - level.clipNodes.size());

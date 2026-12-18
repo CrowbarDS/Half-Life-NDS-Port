@@ -678,8 +678,9 @@ namespace hlds
         /// for what they say to each other names records by number -- with
         /// only what it has no use for taken out:
         ///  - the hull of something large (a bullsquid's: the world's hull
-        ///    2), which only the monsters walk by, where nothing else reaches
-        ///    into its nodes;
+        ///    2, and the brushes' where a box is that wide), which only the
+        ///    monsters walk by, and those boxes are met by, where nothing else
+        ///    reaches into its nodes;
         ///  (Its sounds are the host's own, at the host's own rate: a guest
         ///  never carries more of one than the host.)
         bool guestLevel(std::vector<std::uint8_t> &level)
@@ -700,12 +701,21 @@ namespace hlds
                 std::vector<hldata::ClipNode> nodes(at(hldata::Section::ClipNodes).count);
                 std::memcpy(nodes.data(), bytes[static_cast<int>(hldata::Section::ClipNodes)].data(),
                             nodes.size() * sizeof(hldata::ClipNode));
-                const std::int32_t root = modelCount > 0 ? models[0].clipLarge : -1;
+                // (The world's, and the brushes' in a map with a wide box:
+                // Cooker.cpp.)
+                std::vector<std::int32_t> open;
+                bool alone = true;
+                for (std::uint32_t m = 0; m < modelCount; ++m)
+                {
+                    const std::int32_t root = models[m].clipLarge;
+                    if (root >= 0)
+                        open.push_back(root);
+                    alone = alone && root < static_cast<std::int32_t>(nodes.size());
+                }
                 std::vector<char> large(nodes.size(), 0);
-                bool alone = root >= 0 && static_cast<std::size_t>(root) < nodes.size();
+                alone = alone && !open.empty();
                 if (alone)
                 {
-                    std::vector<std::int32_t> open{root};
                     while (!open.empty())
                     {
                         const std::int32_t n = open.back();
@@ -749,7 +759,8 @@ namespace hlds
                         for (std::int32_t *r : {&models[m].clipStanding, &models[m].clipCrouched})
                             *r = *r < 0 ? *r : moved[static_cast<std::size_t>(*r)];
                     }
-                    models[0].clipLarge = hldata::kContentsEmpty;
+                    for (std::uint32_t m = 0; m < modelCount; ++m)
+                        models[m].clipLarge = hldata::kContentsEmpty;
                     auto &clip = bytes[static_cast<int>(hldata::Section::ClipNodes)];
                     clip.assign(reinterpret_cast<const std::uint8_t *>(kept.data()),
                                 reinterpret_cast<const std::uint8_t *>(kept.data() + kept.size()));

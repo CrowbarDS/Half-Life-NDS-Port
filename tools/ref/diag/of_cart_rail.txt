@@ -1,0 +1,11 @@
+# Opposing Force's of1a4b: the cart (func_pushable *212, 152 x 210, "cart"),
+# on hidden 2-unit rails (func_wall *215, *216, *218) by the pit. Pushed
+# south from its spot, out over the pit's edge, to where only the rail at
+# y -959 can hold it. The engine meets a box this wide by its third hull,
+# at its low corner, against the rails as against the world.
+# game gearbox
+# map of1a4b
+# start -1268 -600 -230 270
+60 0 0 270 0
+240 400 0 270 0
+120 0 0 270 0
