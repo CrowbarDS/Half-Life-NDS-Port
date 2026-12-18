@@ -341,12 +341,14 @@ namespace hldata
     /// than its distance over this is left out; 0: nothing is. Low leaves the
     /// smallest out even with no pressure; high never leaves anything out
     /// (and the view is cut shorter instead); full, nor does it.
+    /// (Out here, not in the function: a table in it was copied onto the
+    /// stack each call.)
+    inline constexpr std::uint8_t kWorldDetailRatio[kDetailLevels][kPressureMost + 1] = {
+        {64, 52, 44, 36, 28, 22, 16}, {0, 64, 52, 44, 36, 29, 22}, {0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0}};
     inline constexpr int worldDetailRatio(int setting, int pressure)
     {
-        constexpr int kRatio[kDetailLevels][kPressureMost + 1] = {
-            {64, 52, 44, 36, 28, 22, 16}, {0, 64, 52, 44, 36, 29, 22}, {0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0}};
-        return kRatio[setting < 0 || setting >= kDetailLevels ? 1 : setting]
-                     [pressure < 0 ? 0 : (pressure > kPressureMost ? kPressureMost : pressure)];
+        return kWorldDetailRatio[setting < 0 || setting >= kDetailLevels ? 1 : setting]
+                                [pressure < 0 ? 0 : (pressure > kPressureMost ? kPressureMost : pressure)];
     }
     /// What the hardware's word on the passes leaves the next one: how much
     /// more (or less, held back) than the pass's own budget may be counted,
