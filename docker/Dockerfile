@@ -43,7 +43,9 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 # SDK does not point at yet, or an earlier commit when the SDK's breaks us.
 # Then its patches (blocksds-libnds-*.patch): its loader's reach for a
 # library's ARM branches (BL, B) is their whole 32 MB, not a quarter of it --
-# a family on a DSi's heap can call the program by plain BL.
+# a family on a DSi's heap can call the program by plain BL; and it sets aside
+# veneer room for each B, the only branch that can need one, not for each
+# relocation.
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
     sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds && \

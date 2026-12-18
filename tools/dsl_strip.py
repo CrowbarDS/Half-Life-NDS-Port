@@ -6,12 +6,14 @@
   dsl_strip.py --self-test           the same on a made-up library (ctest)
 
 libnds's loader keeps two things on the heap for as long as the library is
-loaded: 8 bytes per relocation, set aside for branch veneers, and the whole
-symbol table. Half of hl.dsl's relocations are branches inside the library,
-which the loader leaves alone; they cost their 8 bytes all the same. The
-symbol table holds a name for every symbol any relocation points at, though
-the loader only reads a name to hand it to the program's resolver, and only
-uses the value of one that is outside the library.
+loaded: 8 bytes per B (R_ARM_JUMP24), set aside for a veneer into Thumb, and
+the whole symbol table. (8 bytes for every relocation before
+docker/blocksds-libnds-dlfcn-veneers.patch.) It reads the relocations twice,
+from the card. Half of hl.dsl's relocations were branches inside the
+library, which the loader leaves alone. The symbol table holds a name for
+every symbol any relocation points at, though the loader only reads a name to
+hand it to the program's resolver, and only uses the value of one that is
+outside the library.
 
 So, in OUT:
 - a relocation the loader does nothing with is gone (a call or jump within
@@ -78,9 +80,13 @@ class Dsl:
             end = table.index(b'\0', offset)
             self.symbols.append([table[offset:end].decode('latin-1'), value, attributes])
 
+    def veneer_room(self):
+        """What the loader sets aside for veneers: 8 bytes a B."""
+        return 8 * sum(1 for _, info in self.relocs if info & 0xFF == R_JUMP24)
+
     def heap_bytes(self):
-        """What the loader keeps: the image, 8 bytes a relocation, the table."""
-        return self.space + 8 * len(self.relocs) + len(self.table_bytes(self.symbols))
+        """What the loader keeps: the image, its veneer room, the table."""
+        return self.space + self.veneer_room() + len(self.table_bytes(self.symbols))
 
     @staticmethod
     def table_bytes(symbols):
@@ -176,7 +182,7 @@ def resolver(name, value, attributes):
 def load(dsl, base):
     """The library as it would be in memory at `base`: its image and veneer
     pool, the names the resolver was asked for, and its public symbols."""
-    pool = 8 * len(dsl.relocs)
+    pool = dsl.veneer_room()
     mem = bytearray(dsl.space + pool)
     for i, (address, size, _, kind) in enumerate(dsl.sections):
         if kind == PROGBITS:

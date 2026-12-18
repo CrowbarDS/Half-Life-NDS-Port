@@ -1,0 +1,64 @@
+diff --git a/source/arm9/dlfcn.c b/source/arm9/dlfcn.c
+index 943ae5a4..3dcca1e5 100644
+--- a/source/arm9/dlfcn.c
++++ b/source/arm9/dlfcn.c
+@@ -189,14 +189,53 @@ void *dlopen_FILE(FILE *f, int mode)
+         goto cleanup;
+     }
+ 
+-    // Count total number of relocations as a safe baseline for amount of veneer memory to allocate
+-    size_t total_relocs = 0;
+-    for (unsigned int s = 0; s < num_sections; s++)
++    // A veneer (8 bytes, described below) is only ever made for an
++    // R_ARM_JUMP24, so set aside room for those alone. The relocations are
++    // read twice, but the library doesn't keep 8 bytes for each of the others
++    // (calls, words) for as long as it is loaded.
++    size_t jump_relocs = 0;
+     {
+-        if (section[s].type == DSL_SEGMENT_RELOCATIONS)
+-            total_relocs += section[s].size / sizeof(Elf32_Rel);
++        long int after_headers = ftell(f);
++
++        for (unsigned int s = 0; s < num_sections; s++)
++        {
++            if (section[s].type != DSL_SEGMENT_RELOCATIONS)
++                continue;
++
++            if (fseek(f, section[s].data_offset, SEEK_SET) != 0)
++            {
++                dl_err_str = "can't seek relocations";
++                goto cleanup;
++            }
++
++            size_t left = section[s].size / sizeof(Elf32_Rel);
++            while (left > 0)
++            {
++                Elf32_Rel rel[16];
++                size_t count = left < 16 ? left : 16;
++                if (fread(rel, sizeof(Elf32_Rel), count, f) != count)
++                {
++                    dl_err_str = "can't read relocation";
++                    goto cleanup;
++                }
++
++                for (size_t r = 0; r < count; r++)
++                {
++                    if ((rel[r].r_info & 0xFF) == R_ARM_JUMP24)
++                        jump_relocs++;
++                }
++
++                left -= count;
++            }
++        }
++
++        if (fseek(f, after_headers, SEEK_SET) != 0)
++        {
++            dl_err_str = "can't seek sections";
++            goto cleanup;
++        }
+     }
+-    const size_t veneer_pool_size = total_relocs * 8; // a veneer is 8 bytes as described below
++    const size_t veneer_pool_size = jump_relocs * 8;
+ 
+     const size_t loaded_mem_size = addr_space_size + veneer_pool_size;
+     loaded_mem = malloc(loaded_mem_size);
