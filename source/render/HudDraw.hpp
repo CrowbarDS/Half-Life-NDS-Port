@@ -207,8 +207,7 @@ namespace hlrt
         bool menuLogoOn_ = true;
         // The title screen's (showMenu): its background, its animated title
         // (a texture rewritten as it moves, the file it moves through), and
-        // which of its pictures is shown, which is due, and which is read
-        // and waiting in the texture's own copy for the next blank.
+        // which of its pictures is shown and which is due.
         void *menuMaterial_ = nullptr;
         void *menuPalette_ = nullptr;
         void *logoMaterial_ = nullptr;
@@ -217,13 +216,27 @@ namespace hlrt
         int logoFrames_ = 0;
         int logoFrame_ = -1; ///< shown (-1: none yet)
         int logoDue_ = 0;    ///< due, by the clock
-        int logoReady_ = -1; ///< read, not yet shown (-1: none)
         // Its clock, in sixtieths of a microsecond (a blank adds a million):
         // the time since the picture due began, and how long each lasts.
         std::uint32_t logoClock_ = 0;
         std::uint32_t logoStep_ = 0;
         std::uint32_t logoLast_ = 0; ///< the blank the clock last saw
-        bool readLogo(int picture);
+#if !defined(HLDS_CHILD)
+        // The pictures unpacked ahead of the clock, a few frames' worth, so a
+        // slow frame (the music's reading, the menu's drawing) costs none:
+        // where each is in the file (none: one after the other, as they are),
+        // a packed one as read, and the unpacked ones with which each is.
+        static constexpr int kLogoAhead = 3;
+        static constexpr int kLogoBytes = hldata::kLogoWidth * hldata::kLogoHeight;
+        std::uint32_t *logoAt_ = nullptr;
+        std::uint32_t *logoPacked_ = nullptr;
+        std::uint8_t *logoRing_ = nullptr;
+        std::int16_t logoHeld_[kLogoAhead] = {-1, -1, -1};
+        void openLogo();
+        void fillLogo();
+        bool readLogo(int picture, std::uint8_t *into);
+        void closeLogo();
+#endif
         bool playIntroBody(); ///< playIntro's work, in the intro overlay
         bool suit_ = false;
         bool lampOn_ = false;

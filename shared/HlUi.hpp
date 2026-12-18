@@ -551,11 +551,20 @@ namespace hldata
 
     /// The animated title: `frames` pictures of `width` x `height` texels, a
     /// byte each, A3I5 -- how bright as both the alpha (top 3 bits) and the
-    /// colour (a grey of 32: the low 5) -- one after the other after the
-    /// header, each shown `frameMicros`.
+    /// colour (a grey of 32: the low 5) -- each shown `frameMicros`.
+    ///
+    /// After the header, `frames + 1` words: where each picture begins in
+    /// the file, and where the last ends. Each is packed on its own (the
+    /// BIOS's LZ77), so the console reads and unpacks one at a time, any of
+    /// them first: a few kilobytes read for each, never the whole title
+    /// unpacked at once (the archive holds the file as it is).
+    ///
+    /// kLogoVersionRaw (cards from before): the pictures as they are, one
+    /// after the other after the header.
     inline constexpr const char *kLogoFile = "ui/logo.hlo";
     inline constexpr char kLogoMagic[4] = {'H', 'L', 'L', 'G'};
-    inline constexpr std::uint16_t kLogoVersion = 1;
+    inline constexpr std::uint16_t kLogoVersion = 2;
+    inline constexpr std::uint16_t kLogoVersionRaw = 1;
     inline constexpr int kLogoWidth = 256;
     inline constexpr int kLogoHeight = 40;
     inline constexpr int kLogoTextureHeight = 64; ///< the texture it is drawn from

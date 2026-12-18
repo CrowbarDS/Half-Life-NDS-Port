@@ -183,6 +183,6 @@ namespace hlds
 
     /// The animated title as the console has it (HlUi.hpp, kLogoFile):
     /// `frames` scaled to kLogoWidth x kLogoHeight, how bright each texel is
-    /// as its alpha and its grey.
+    /// as its alpha and its grey, each picture packed on its own.
     std::vector<std::uint8_t> logoFile(const std::vector<RgbaImage> &frames, std::uint32_t frameMicros);
 } // namespace hlds

@@ -1688,52 +1688,21 @@ namespace hlrt
             menuMaterial_ = material;
             menuPalette_ = palette;
         }
+#if !defined(HLDS_CHILD)
         // The animated title: its pictures read from the card as they come.
         if (logoMaterial_ == nullptr)
-        {
-            std::FILE *file = std::fopen(global.commonPath(kLogoFile).c_str(), "rb");
-            LogoHeader header;
-            NEA_Material *material = NEA_MaterialCreate();
-            NEA_Palette *palette = NEA_PaletteCreate();
-            // (A grey ramp: what the texels say of their brightness.)
-            static std::uint16_t greys[32];
-            for (int n = 0; n < 32; ++n)
-                greys[n] = static_cast<std::uint16_t>(n | n << 5 | n << 10);
-            if (file != nullptr && std::fread(&header, sizeof(header), 1, file) == 1 &&
-                std::memcmp(header.magic, kLogoMagic, 4) == 0 && header.version == kLogoVersion &&
-                header.width == kLogoWidth && header.height == kLogoHeight && header.frames > 0 &&
-                header.frameMicros > 0 && header.frameMicros <= 1000000u && material != nullptr && palette != nullptr &&
-                NEA_MaterialTexBlank(material, NEA_A3PAL32, kLogoWidth, kLogoTextureHeight,
-                                     static_cast<NEA_TextureFlags>(0)) == 1 &&
-                NEA_PaletteLoad(palette, greys, 32, NEA_A3PAL32) == 1)
-            {
-                NEA_MaterialSetPalette(material, palette);
-                logoMaterial_ = material;
-                logoPalette_ = palette;
-                logoFile_ = file;
-                logoFrames_ = header.frames;
-                // (No picture shorter than a blank: one a blank at most, and
-                // the clock's catching up below a few steps at most.)
-                logoStep_ = (header.frameMicros < 16667u ? 16667u : header.frameMicros) * 60u;
-            }
-            else
-            {
-                if (file != nullptr)
-                    std::fclose(file);
-                if (material != nullptr)
-                    NEA_MaterialDelete(material);
-                if (palette != nullptr)
-                    NEA_PaletteDelete(palette);
-            }
-        }
-        // The title from its first picture, that one read now: the first
-        // frame has only to put it in place.
+            openLogo();
+        // The title from its first picture: the first frame has only to put
+        // it in place.
         logoLast_ = Global::vblanks();
         logoClock_ = 0;
         logoDue_ = 0;
-        logoFrame_ = logoReady_ = -1;
+        logoFrame_ = -1;
+        for (std::int16_t &held : logoHeld_)
+            held = -1;
         if (logoFile_ != nullptr)
-            readLogo(0);
+            fillLogo();
+#endif
         menuShown = static_cast<NEA_Material *>(menuMaterial_);
         logoShown = nullptr;
         // (The picture hideMenu left on the screen gives way to it: a map
@@ -1747,6 +1716,7 @@ namespace hlrt
     {
         if (menuShown == nullptr)
             return;
+#if !defined(HLDS_CHILD)
         // The title's clock: the blanks since it last looked, a second of
         // them at most (after a longer wait -- a load, the lid -- it goes on
         // from where it was), each picture due in turn, round and round.
@@ -1770,43 +1740,170 @@ namespace hlrt
             logoShown = nullptr;
             logoFrame_ = -1;
         }
-        else if (logoMaterial_ != nullptr && logoReady_ >= 0 && logoFrame_ != logoDue_)
+        else if (logoMaterial_ != nullptr && logoFrame_ != logoDue_)
         {
-            // In this blank, only the picture read before it into place (the
-            // due one, or after a wait the one just before it).
-            auto *material = static_cast<NEA_Material *>(logoMaterial_);
-            NEA_MaterialTexSetDirty(material);
-            NEA_MaterialTexVramUpdate(material);
-            logoFrame_ = logoReady_;
-            logoReady_ = -1;
-            logoShown = material;
+            // In this blank, only the due picture, unpacked before it, into
+            // place (none ready: the one shown stays a frame more).
+            for (int slot = 0; slot < kLogoAhead; ++slot)
+            {
+                if (logoHeld_[slot] != logoDue_)
+                    continue;
+                auto *material = static_cast<NEA_Material *>(logoMaterial_);
+                std::memcpy(NEA_MaterialTexGetData(material), logoRing_ + slot * kLogoBytes, kLogoBytes);
+                NEA_MaterialTexSetDirty(material);
+                NEA_MaterialTexVramUpdate(material);
+                logoFrame_ = logoDue_;
+                logoHeld_[slot] = -1;
+                logoShown = material;
+                break;
+            }
         }
+#endif
         NEA_Process(drawMenu);
-        // The next picture from the card, now the frame is handed over.
-        if (menuLogoOn_ && logoFile_ != nullptr && logoReady_ < 0)
-            readLogo(logoDue_ + 1 == logoFrames_ ? 0 : logoDue_ + 1);
+#if !defined(HLDS_CHILD)
+        // The next pictures from the card, now the frame is handed over.
+        if (menuLogoOn_ && logoFile_ != nullptr)
+            fillLogo();
+#endif
     }
 
-    bool HudDraw::readLogo(int picture)
+#if !defined(HLDS_CHILD)
+    void HudDraw::openLogo()
+    {
+        std::FILE *file = std::fopen(global.commonPath(kLogoFile).c_str(), "rb");
+        LogoHeader header;
+        NEA_Material *material = NEA_MaterialCreate();
+        NEA_Palette *palette = NEA_PaletteCreate();
+        // (A grey ramp: what the texels say of their brightness.)
+        static std::uint16_t greys[32];
+        for (int n = 0; n < 32; ++n)
+            greys[n] = static_cast<std::uint16_t>(n | n << 5 | n << 10);
+        bool ok = file != nullptr && std::fread(&header, sizeof(header), 1, file) == 1 &&
+                  std::memcmp(header.magic, kLogoMagic, 4) == 0 &&
+                  (header.version == kLogoVersion || header.version == kLogoVersionRaw) &&
+                  header.width == kLogoWidth && header.height == kLogoHeight && header.frames > 0 &&
+                  header.frameMicros > 0 && header.frameMicros <= 1000000u && material != nullptr &&
+                  palette != nullptr;
+        // Where each picture is (packed: the table; as they are: one after
+        // the other), and room for the largest packed and those unpacked
+        // ahead -- a menu's, given back by hideMenu.
+        std::uint32_t largest = 0;
+        if (ok && header.version == kLogoVersion)
+        {
+            logoAt_ = static_cast<std::uint32_t *>(std::malloc((header.frames + 1u) * 4u));
+            ok = logoAt_ != nullptr && std::fread(logoAt_, 4, header.frames + 1u, file) == header.frames + 1u;
+            for (int n = 0; ok && n < header.frames; ++n)
+            {
+                const std::uint32_t from = logoAt_[n], to = logoAt_[n + 1];
+                ok = to > from && (from & 3) == 0 && to - from <= 2u * kLogoBytes;
+                if (ok && to - from > largest)
+                    largest = to - from;
+            }
+            ok = ok && (logoPacked_ = static_cast<std::uint32_t *>(std::malloc(largest))) != nullptr;
+        }
+        ok = ok && (logoRing_ = static_cast<std::uint8_t *>(std::malloc(kLogoAhead * kLogoBytes))) != nullptr &&
+             NEA_MaterialTexBlank(material, NEA_A3PAL32, kLogoWidth, kLogoTextureHeight,
+                                  static_cast<NEA_TextureFlags>(0)) == 1 &&
+             NEA_MaterialTexGetData(material) != nullptr && NEA_PaletteLoad(palette, greys, 32, NEA_A3PAL32) == 1;
+        if (ok)
+        {
+            NEA_MaterialSetPalette(material, palette);
+            logoMaterial_ = material;
+            logoPalette_ = palette;
+            logoFile_ = file;
+            logoFrames_ = header.frames;
+            // (No picture shorter than a blank: one a blank at most, and
+            // the clock's catching up below a few steps at most.)
+            logoStep_ = (header.frameMicros < 16667u ? 16667u : header.frameMicros) * 60u;
+            return;
+        }
+        if (file != nullptr)
+            std::fclose(file);
+        if (material != nullptr)
+            NEA_MaterialDelete(material);
+        if (palette != nullptr)
+            NEA_PaletteDelete(palette);
+        closeLogo();
+    }
+
+    void HudDraw::fillLogo()
+    {
+        // The pictures from the due one on (the one shown not again), as
+        // many as there is room for: one a frame, so no frame waits long on
+        // the card -- the clock, at most a picture every other blank, never
+        // runs past them but after a wait.
+        const int first = logoFrame_ == logoDue_ ? logoDue_ + 1 : logoDue_;
+        auto ahead = [&](int picture)
+        {
+            int after = picture - first;
+            if (after < 0)
+                after += logoFrames_;
+            return after;
+        };
+        int free = -1, want = -1;
+        for (int slot = 0; slot < kLogoAhead; ++slot)
+        {
+            // (One gone by, or too far ahead after a jump, makes room.)
+            if (logoHeld_[slot] >= 0 && ahead(logoHeld_[slot]) >= kLogoAhead)
+                logoHeld_[slot] = -1;
+            if (logoHeld_[slot] < 0)
+                free = slot;
+        }
+        if (free < 0)
+            return;
+        for (int after = 0; after < kLogoAhead && want < 0; ++after)
+        {
+            const int picture = (first + after) % logoFrames_;
+            bool held = false;
+            for (const std::int16_t had : logoHeld_)
+                held = held || had == picture;
+            if (!held)
+                want = picture;
+        }
+        if (want >= 0 && readLogo(want, logoRing_ + free * kLogoBytes))
+            logoHeld_[free] = static_cast<std::int16_t>(want);
+    }
+
+    bool HudDraw::readLogo(int picture, std::uint8_t *into)
     {
         auto *file = static_cast<std::FILE *>(logoFile_);
-        auto *texels = static_cast<std::uint8_t *>(NEA_MaterialTexGetData(static_cast<NEA_Material *>(logoMaterial_)));
-        constexpr int kBytes = kLogoWidth * kLogoHeight;
-        if (texels != nullptr &&
-            std::fseek(file, static_cast<long>(sizeof(LogoHeader) + static_cast<std::size_t>(picture) * kBytes),
-                       SEEK_SET) == 0 &&
-            std::fread(texels, kBytes, 1, file) == 1)
+        if (logoAt_ == nullptr)
         {
-            logoReady_ = picture;
-            return true;
+            if (std::fseek(file, static_cast<long>(sizeof(LogoHeader) + static_cast<std::size_t>(picture) * kLogoBytes),
+                           SEEK_SET) == 0 &&
+                std::fread(into, kLogoBytes, 1, file) == 1)
+                return true;
+        }
+        else
+        {
+            const std::uint32_t from = logoAt_[picture], size = logoAt_[picture + 1] - from;
+            // (The BIOS unpacks what it is told is there: a picture's size it
+            // must say, or it is not handed over.)
+            if (std::fseek(file, static_cast<long>(from), SEEK_SET) == 0 && std::fread(logoPacked_, size, 1, file) == 1 &&
+                logoPacked_[0] == (0x10u | static_cast<std::uint32_t>(kLogoBytes) << 8))
+            {
+                swiDecompressLZSSWram(logoPacked_, into);
+                return true;
+            }
         }
         // (The card would not give it: the title stays as it is, still, not
         // asked again every frame.)
         std::fclose(file);
         logoFile_ = nullptr;
-        logoReady_ = -1;
         return false;
     }
+
+    void HudDraw::closeLogo()
+    {
+        std::free(logoAt_);
+        std::free(logoPacked_);
+        std::free(logoRing_);
+        logoAt_ = logoPacked_ = nullptr;
+        logoRing_ = nullptr;
+        for (std::int16_t &held : logoHeld_)
+            held = -1;
+    }
+#endif
 
     void HudDraw::hideMenu()
     {
@@ -1837,7 +1934,10 @@ namespace hlrt
         if (logoFile_ != nullptr)
             std::fclose(static_cast<std::FILE *>(logoFile_));
         menuMaterial_ = menuPalette_ = logoMaterial_ = logoPalette_ = logoFile_ = nullptr;
-        logoFrame_ = logoReady_ = -1;
+        logoFrame_ = -1;
+#if !defined(HLDS_CHILD)
+        closeLogo();
+#endif
     }
 
     void HudDraw::hideLoading()

@@ -10,6 +10,7 @@
 #include "HlLevel.hpp"
 #include "HlPlayerMove.hpp"
 #include "hlds/AtomicWrite.hpp"
+#include "hlds/Lz77.hpp"
 
 namespace hlds
 {
@@ -1072,11 +1073,21 @@ namespace hlds
         header.width = hldata::kLogoWidth;
         header.height = hldata::kLogoHeight;
         header.frameMicros = frameMicros;
-        std::vector<std::uint8_t> out(sizeof(header));
+        // The header, where each picture begins (and the last ends), then
+        // the pictures, each packed on its own (whole words, so each begins
+        // on one).
+        const std::size_t table = sizeof(header) + (frames.size() + 1) * 4;
+        std::vector<std::uint8_t> out(table, 0);
         std::memcpy(out.data(), &header, sizeof(header));
-        for (const RgbaImage &frame : frames)
+        auto mark = [&](std::size_t n)
         {
-            const RgbaImage small = resample(frame, hldata::kLogoWidth, hldata::kLogoHeight);
+            const auto at = static_cast<std::uint32_t>(out.size());
+            std::memcpy(out.data() + sizeof(header) + n * 4, &at, 4);
+        };
+        std::vector<std::uint8_t> picture(static_cast<std::size_t>(hldata::kLogoWidth) * hldata::kLogoHeight);
+        for (std::size_t n = 0; n < frames.size(); ++n)
+        {
+            const RgbaImage small = resample(frames[n], hldata::kLogoWidth, hldata::kLogoHeight);
             for (int y = 0; y < hldata::kLogoHeight; ++y)
             {
                 for (int x = 0; x < hldata::kLogoWidth; ++x)
@@ -1084,10 +1095,15 @@ namespace hlds
                     const std::uint8_t *p = small.at(x, y);
                     // (How bright: its alpha, three bits, and its grey, five.)
                     const int light = std::max({p[0], p[1], p[2]});
-                    out.push_back(static_cast<std::uint8_t>((light >> 5) << 5 | (light >> 3)));
+                    picture[static_cast<std::size_t>(y) * hldata::kLogoWidth + x] =
+                        static_cast<std::uint8_t>((light >> 5) << 5 | (light >> 3));
                 }
             }
+            mark(n);
+            const std::vector<std::uint8_t> packed = lz77Compress(picture.data(), picture.size());
+            out.insert(out.end(), packed.begin(), packed.end());
         }
+        mark(frames.size());
         return out;
     }
 } // namespace hlds

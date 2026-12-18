@@ -1542,7 +1542,9 @@ namespace hlds
             const std::string member = "ui/" + file.filename().string();
             if (member == "ui/decals.256x64.htx")
                 continue;
-            packing.add(file, member, true);
+            // (The animated title's pictures are packed each on its own, to
+            // be read one at a time: the archive keeps it as it is.)
+            packing.add(file, member, member != hldata::kLogoFile);
         }
         // The common sounds' stems, for the console to name them by (a level
         // has them by their rate alone): stored, read a record at a time.

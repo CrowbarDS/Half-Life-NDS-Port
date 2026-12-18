@@ -35,6 +35,7 @@
 #include "hlds/AtomicWrite.hpp"
 #include "hlds/TitlesFile.hpp"
 #include "hlds/GxStream.hpp"
+#include "hlds/Lz77.hpp"
 
 using namespace hlds;
 using namespace hldata;
@@ -2949,6 +2950,55 @@ namespace
         RgbaImage nothing;
         check(!hudCtfPictures(none, sheetOf, nothing), "... and none made from a hud.txt without them");
     }
+
+    /// The animated title (HlUi.hpp, kLogoFile): each picture packed on its
+    /// own, where the table says, beginning on a word, saying the size of a
+    /// picture (what the console checks before the BIOS unpacks it), and
+    /// coming back to its brightness: a dark left half, a light right half,
+    /// lighter in each picture after.
+    void testLogoFile()
+    {
+        std::vector<RgbaImage> frames(3);
+        for (std::size_t n = 0; n < frames.size(); ++n)
+        {
+            RgbaImage &frame = frames[n];
+            frame.width = kLogoWidth;
+            frame.height = kLogoHeight;
+            frame.rgba.assign(static_cast<std::size_t>(kLogoWidth) * kLogoHeight * 4, 255);
+            for (int y = 0; y < kLogoHeight; ++y)
+                for (int x = 0; x < kLogoWidth / 2; ++x)
+                    frame.at(x, y)[0] = frame.at(x, y)[1] = frame.at(x, y)[2] = static_cast<std::uint8_t>(n * 32);
+        }
+        const std::vector<std::uint8_t> file = logoFile(frames, 41667);
+        LogoHeader header{};
+        std::memcpy(&header, file.data(), sizeof(header));
+        check(header.version == kLogoVersion && header.frames == 3 && header.frameMicros == 41667,
+              "the title says its pictures and how long each lasts");
+        auto word = [&](std::size_t at)
+        {
+            std::uint32_t value = 0;
+            std::memcpy(&value, file.data() + at, 4);
+            return value;
+        };
+        bool whole = word(sizeof(header) + 3 * 4) == file.size(), aligned = true, sized = true, back = true;
+        for (int n = 0; n < 3; ++n)
+        {
+            const std::uint32_t from = word(sizeof(header) + n * 4), to = word(sizeof(header) + (n + 1) * 4);
+            aligned = aligned && (from & 3) == 0 && to > from;
+            sized = sized && word(from) == (0x10u | static_cast<std::uint32_t>(kLogoWidth * kLogoHeight) << 8);
+            std::vector<std::uint8_t> picture;
+            std::string why;
+            const auto dark = static_cast<std::uint8_t>((n * 32 >> 5) << 5 | (n * 32 >> 3));
+            back = back && lz77Decompress(file.data() + from, to - from, picture, why) &&
+                   picture.size() == static_cast<std::size_t>(kLogoWidth) * kLogoHeight && picture[0] == dark &&
+                   picture[kLogoWidth / 2 - 1] == dark && picture[kLogoWidth / 2] == 0xFF &&
+                   picture.back() == 0xFF;
+        }
+        std::printf("test_ui: a title of 3 pictures: %zu bytes\n", file.size());
+        check(whole && aligned, "each picture is where the table says, on a word, the last ending the file");
+        check(sized, "each says the size of a picture");
+        check(back, "each comes back to its own picture");
+    }
 } // namespace
 
 int main()
@@ -2972,6 +3022,7 @@ int main()
     testLampCheck();
     testLogos();
     testTitleRows();
+    testLogoFile();
     testNightVision();
     testHudScript();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
