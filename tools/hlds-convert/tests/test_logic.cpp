@@ -3144,6 +3144,14 @@ namespace
                 brush("func_pendulum", "\"spawnflags\" \"17\"\n\"distance\" \"90\"\n\"speed\" \"90\"\n"
                                        "\"origin\" \"80 80 32\"\n",
                       72, 72, 0, 88, 88, 64),
+                // 4: of0a0's door, hung at -85 by its angles and swaying 5
+                //    from there; 5: the same, not started.
+                brush("func_pendulum", "\"spawnflags\" \"9\"\n\"distance\" \"5\"\n\"speed\" \"5\"\n"
+                                       "\"angles\" \"0 -85 0\"\n\"origin\" \"-80 80 32\"\n",
+                      -88, 72, 0, -72, 88, 64),
+                brush("func_pendulum", "\"spawnflags\" \"8\"\n\"distance\" \"5\"\n\"speed\" \"5\"\n"
+                                       "\"angles\" \"0 -85 0\"\n\"origin\" \"0 80 32\"\n",
+                      -8, 72, 0, 8, 88, 64),
             };
             Game g;
             build(g, room);
@@ -3162,6 +3170,17 @@ namespace
                 most = std::max(most, degrees(1));
             }
             std::printf("test_logic: a pendulum of 90: swung between %.1f and %.1f degrees\n", least, most);
+            check(std::fabs(degrees(5) + 85) < 0.5, "a pendulum not yet started hangs at its angles");
+            double doorLeast = 1e9, doorMost = -1e9;
+            for (int i = 0; i < 300; ++i) // (ten more seconds: a swing of 5 at 5 a second)
+            {
+                g.tick(33);
+                doorLeast = std::min(doorLeast, degrees(4));
+                doorMost = std::max(doorMost, degrees(4));
+            }
+            std::printf("test_logic: a door hung at -85: swung between %.1f and %.1f degrees\n", doorLeast, doorMost);
+            check(doorLeast > -86 && doorLeast < -84 && doorMost > -81 && doorMost < -79,
+                  "a pendulum swings from its angles, not from shut");
             check(least > -1 && least < 2 && most > 88 && most < 91 && g.states[free].running,
                   "a pendulum swings from where it began to its distance, and on");
             g.tick(33, 300);

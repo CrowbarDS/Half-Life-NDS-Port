@@ -3442,6 +3442,16 @@ namespace hlds
                 record.extra[2] = (spawnflags & 16) ? 1u : 0u; // (stopped, it goes back)
                 if (spawnflags & 1)
                     record.flags |= kLogicStartOpen;
+                // Turned as its "angles" say, and swung from there (CPendulum
+                // keeps them as m_start): of0a0's door, hanging half open.
+                {
+                    double angles[3] = {0, 0, 0};
+                    entity.vec3("angles", angles);
+                    auto turns = [](double degrees)
+                    { return static_cast<std::uint32_t>(static_cast<std::uint16_t>(std::lround(degrees * 65536.0 / 360.0))); };
+                    record.move[1] = static_cast<fx>(turns(angles[kPitch]) | (turns(angles[kYaw]) << 16));
+                    record.move[2] = static_cast<fx>(turns(angles[kRoll]));
+                }
                 // What it does to whoever it swings into (CPendulum::Touch).
                 record.damage = static_cast<std::uint16_t>(std::clamp(numberKey(entity, "dmg"), 0.0, 65535.0));
             }

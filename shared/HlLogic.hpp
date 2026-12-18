@@ -6059,6 +6059,18 @@ namespace hldata
             }
         }
 
+        /// Where a pendulum began, turned as its "angles" were (the cook's
+        /// move[1] and move[2]; none on a map cooked before), and `at` (Q8)
+        /// round its axis from there.
+        inline void pendulumAngles(const LogicRecord &record, std::int64_t at, std::uint16_t *angles)
+        {
+            const auto start = static_cast<std::uint32_t>(record.move[1]);
+            angles[kPitch] = static_cast<std::uint16_t>(start);
+            angles[kYaw] = static_cast<std::uint16_t>(start >> 16);
+            angles[kRoll] = static_cast<std::uint16_t>(record.move[2]);
+            angles[record.extra[0] % 3] = static_cast<std::uint16_t>(angles[record.extra[0] % 3] + (at >> 8));
+        }
+
         /// A brush that swings (CPendulum::Swing): pulled towards the middle
         /// of its distance, so hard that from rest at one end it just reaches
         /// the other at its speed, and never faster; with damping, that most
@@ -6110,8 +6122,8 @@ namespace hldata
             }
             state.travel[0] = static_cast<fx>(at);
             state.speed = static_cast<fx>(speed);
-            std::uint16_t angles[3] = {0, 0, 0};
-            angles[record.extra[0] % 3] = static_cast<std::uint16_t>(at >> 8);
+            std::uint16_t angles[3];
+            pendulumAngles(record, at, angles);
             logicPlaceBrushTurned(w, record.brush, state.base, angles);
             // What it swings into is pushed out of its way; and what it
             // touches, its "dmg" hurts by how fast it goes -- dmg * speed /
@@ -7229,6 +7241,13 @@ namespace hldata
                 {
                     for (int a = 0; a < 3; ++a)
                         state.base[a] = w.brushes[record.brush].origin[a];
+                    // (Turned where it begins, swinging or not.)
+                    if (record.move[1] != 0 || record.move[2] != 0)
+                    {
+                        std::uint16_t angles[3];
+                        detail::pendulumAngles(record, 0, angles);
+                        logicPlaceBrushTurned(w, record.brush, state.base, angles);
+                    }
                 }
             }
             if (record.kind == static_cast<std::uint8_t>(LogicKind::TriggerAuto))
