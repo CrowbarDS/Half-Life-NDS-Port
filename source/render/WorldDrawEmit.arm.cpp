@@ -3,6 +3,7 @@
 // In main memory: the instruction cache profiler (tools/icache_rank.py) found
 // these miss little for what ITCM they would take -- about 30 us a frame out
 // of it, where the AI's and the traces' own misses cost several times that.
+#include "HlFullGuest.hpp"
 #include "render/HudDraw.hpp"
 #include "render/WorldDraw.hpp"
 
@@ -73,7 +74,8 @@ namespace hlrt
         }
     } // namespace
 
-    void WorldDraw::emitList()
+    // (A DSi's alone: list_ is never made on a DS, nor on a DS sent the game.)
+    HL_FULL_CODE void WorldDraw::emitList()
     {
 #ifndef HLDS_CHILD // (a guest has no card to write perf.txt on)
         const std::uint64_t began = systemCounterGetTicks();
@@ -368,16 +370,17 @@ namespace hlrt
                     yieldGave(skipped);
             }
             // (... and the water's ripples held back.)
+            // (A DSi's alone, sent the game.)
             if (level.waterHeld() && yield_.level == hldata::kYieldWater)
-            {
-                int skipped = 0;
-                for (std::uint32_t w = 0; w < chosenWords_; ++w)
-                {
-                    for (std::uint32_t bits = chosen_[w]; bits != 0; bits &= bits - 1)
-                        skipped += level.waterExtra((w << 5) + static_cast<std::uint32_t>(__builtin_ctz(bits)));
-                }
-                yieldGave(skipped);
-            }
+                [&]() HL_FULL_CODE {
+                    int skipped = 0;
+                    for (std::uint32_t w = 0; w < chosenWords_; ++w)
+                    {
+                        for (std::uint32_t bits = chosen_[w]; bits != 0; bits &= bits - 1)
+                            skipped += level.waterExtra((w << 5) + static_cast<std::uint32_t>(__builtin_ctz(bits)));
+                    }
+                    yieldGave(skipped);
+                }();
             // ... and the models' share is counted with the world's from here
             // on, so that the brushes are held to what is really left.
             stats_.polygons += modelPolygons_;

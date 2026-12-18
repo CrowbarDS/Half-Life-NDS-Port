@@ -462,11 +462,52 @@ namespace
                 inArchive = firstColour(member.data);
         check(inArchive == marks[0], "the map's archive packs the card list's file");
 
+        // (Its water's runs too -- none, but runs all the same: HlWaterGx.hpp.)
+        {
+            WaterGxHeader water{};
+            std::memcpy(water.magic, kWaterGxMagic, 4);
+            water.version = kWaterGxVersion;
+            const auto *w = reinterpret_cast<const std::uint8_t *>(&water);
+            hlds::writeFileAtomic(stage / "maps" / "boxroom.watergx", Bytes(w, w + sizeof(water)), error);
+        }
         std::size_t bytes = 0, memory = 0;
         check(hlds::packAirFull(stage, card, "boxroom", bytes, memory, error), "sent at full quality");
         check(firstColour(sentMember(card / "air" / "boxroom.dsi.hgs", card / "air" / "boxroom.dsi.bank",
                                      "tex/" + name)) == marks[1],
               "... a console sent the map at full quality has the base list's file, not the card's");
+        // A DSi sent the map reads the water's runs after the level and the
+        // marks' sheet, before any folder's file; of the level's kind, so a
+        // console that does not ask for them goes past them.
+        {
+            Bytes file;
+            hlds::readFile(card / "air" / "boxroom.dsi.hgs", file, error);
+            GuestHeader header{};
+            if (file.size() >= sizeof(header))
+                std::memcpy(&header, file.data(), sizeof(header));
+            std::size_t at = sizeof(header);
+            int waterAt = -1, firstFolder = -1, lastRoot = -1;
+            GuestKind waterKind = GuestKind::Ui;
+            for (std::uint32_t m = 0; m < header.members && at + sizeof(GuestMember) <= file.size(); ++m)
+            {
+                GuestMember member;
+                std::memcpy(&member, file.data() + at, sizeof(member));
+                at += sizeof(member);
+                const std::string path(reinterpret_cast<const char *>(file.data() + at), member.nameBytes);
+                at += member.nameBytes + member.packedSize;
+                if (path == kWaterGxMember)
+                {
+                    waterAt = static_cast<int>(m);
+                    waterKind = static_cast<GuestKind>(member.kind);
+                }
+                else if (path.find('/') == std::string::npos && firstFolder < 0)
+                    lastRoot = static_cast<int>(m);
+                else if (path.find('/') != std::string::npos && firstFolder < 0)
+                    firstFolder = static_cast<int>(m);
+            }
+            check(waterAt > lastRoot && (firstFolder < 0 || waterAt < firstFolder) && waterKind == GuestKind::Level &&
+                      !guestNeverReads(kWaterGxMember),
+                  "... with its water's runs after the level and the marks' sheet, of the level's kind");
+        }
 
         hlds::AirReport air;
         check(hlds::packAir(stage, card, "test", {"boxroom"}, false, air, error), "sent to a guest");

@@ -6,6 +6,7 @@
 #include "ui/Menu.hpp"
 #include "ui/UiText.hpp"
 #include "ui/AchText.hpp"
+#include "HlFullGuest.hpp"
 #include "HlNetNext.hpp"
 
 #include "HlCommands.hpp"
@@ -1207,9 +1208,7 @@ namespace hlrt
                                      {Kind::Value, kDebris, opt::RowDebris},
                                      {Kind::Value, kDrawDistance, opt::RowDrawDistance},
                                      {Kind::Value, kDsiLight, opt::RowDsiLight},
-#ifndef HLDS_CHILD // (a console sent the game is never sent the water's runs)
                                      {Kind::Value, kWater, opt::RowWater},
-#endif
                                      {Kind::Value, kScreen, opt::RowScreen}};
         const Row kControlRows[] = {{Kind::Value, kScheme, opt::RowLayout},          {Kind::Value, kHand, opt::RowHand},
                                     {Kind::Value, kDuck, opt::RowCrouch},            {Kind::Value, kWalk, opt::RowWalk},
@@ -1765,9 +1764,11 @@ namespace hlrt
             case kDsiLight:
                 ui::putText(out, size, !isDSiMode() ? opt::DsiOnly : settings.graphics.dsiLight ? opt::On : opt::Off);
                 break;
-#ifndef HLDS_CHILD
-            case kWater: ui::putText(out, size, settings.waterRipples() ? opt::WaterRipple : opt::WaterStill); break;
-#endif
+            case kWater:
+                // (A DS sent the game is never sent the water's runs.)
+                ui::putText(out, size, !hldata::fullGuest() ? opt::DsiOnly
+                                       : settings.waterRipples() ? opt::WaterRipple : opt::WaterStill);
+                break;
             case kScreen:
                 if (settings.screenShape == hldata::kScreenAuto)
                     std::snprintf(out, size, uiText(opt::ScreenAuto), uiText(camera.wide ? opt::ScreenWide : opt::ScreenNarrow));
@@ -2032,13 +2033,15 @@ namespace hlrt
                 settings.graphics.dsiLight = settings.graphics.dsiLight != 0 ? 0 : 1;
                 level.setDsiLight(settings.graphics.dsiLight != 0);
                 return true;
-#ifndef HLDS_CHILD
             case kWater:
-                // (Still or rippling at once, in the map in play too.)
+                // (Still or rippling at once, in the map in play too; sent
+                // the game, rippling from the next map on, the runs read as
+                // they come.)
+                if (!hldata::fullGuest())
+                    return false;
                 settings.graphics.water = settings.waterRipples() ? hldata::kWaterStill : hldata::kWaterRipple;
                 level.setWater(settings.waterRipples());
                 return true;
-#endif
             case kScreen:
                 cycle(settings.screenShape, hldata::kScreenChoices);
                 camera.applyScreenShape();

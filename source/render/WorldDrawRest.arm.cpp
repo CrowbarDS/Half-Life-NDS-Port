@@ -1,5 +1,6 @@
 #include "render/WorldDraw.hpp"
 #include "HlGameBuild.hpp"
+#include "HlFullGuest.hpp"
 #include "Hot.hpp"
 #include "HlBrushPlan.hpp"
 #include "HlDsp.hpp"
@@ -144,7 +145,8 @@ namespace hlrt
         // cache lines of its own: it is flushed in pieces.
         static_assert(kListWords * 4 == 3 * 32 * 1024, "the list is NWRAM C1-C3");
         listStats_ = ListStats{};
-        if (isDSiMode())
+        // (emitList is DSi code: HlFullGuest.hpp.)
+        if (isDSiMode() && hldata::fullGuest())
         {
 #ifndef HLDS_LIST_IN_MAIN // (an A/B build's: the list in main memory again)
             list_ = nw::useC(1, 3);
@@ -168,28 +170,23 @@ namespace hlrt
     // matrix a texel is 16: the hardware feeds it a sixteenth where a vertex
     // has a one. (Once a frame: not in ITCM with the rest of the drawing,
     // which runs for every node and surface.)
-    void worldparts::sendWater(const std::uint32_t *words, const WaterGxSurface &entry, const WaterGxPoint *points)
+    HL_FULL_CODE void worldparts::sendWater(const std::uint32_t *words, const WaterGxSurface &entry, const WaterGxPoint *points)
     {
         rippleSend(words, entry, points, rippleClock(), [](std::uint32_t word) { GFX_FIFO = word; });
     }
 
     void WorldDraw::sway()
     {
-        // (Water that ripples moves its corners itself, as the game's: no
-        // sway over it.)
-        if (level.waterRipples())
-        {
-            glMatrixMode(GL_TEXTURE);
-            glLoadIdentity();
-            glMatrixMode(GL_MODELVIEW);
-            return;
-        }
         const auto phase = static_cast<std::uint16_t>(Global::drawClock() * 273u);
         fx sine, cosine;
         fxSinCos(phase, sine, cosine);
         glMatrixMode(GL_TEXTURE);
         glLoadIdentity();
-        glTranslatef32(sine << 5, cosine << 5, 0);
+        // (Water that ripples moves its corners itself, as the game's: no
+        // sway over it. One way through, not two: a test at the head is
+        // copied into every caller.)
+        if (!level.waterRipples())
+            glTranslatef32(sine << 5, cosine << 5, 0);
         glMatrixMode(GL_MODELVIEW);
     }
 

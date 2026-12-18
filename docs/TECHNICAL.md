@@ -88,7 +88,12 @@ Milestone 11, "levels of detail".
   at one place, and must move alike. The runs are a member of their own
   (`water.gx`, HlWaterGx.hpp), read only while Water is Ripple, the
   surfaces' counts made theirs (`Level::setWater`); a DS reads them only
-  with 96 KB of its heap left after. Drawing, each corner's TEXCOORD word
+  with 96 KB of its heap left after. A DSi sent the map has them in its
+  stream after the level and the marks' sheet, before the textures, of
+  the level's kind: it asks for them after `HudDraw::loadDecals`, and a
+  guest that does not want them (a DS, Water still) goes past them at
+  its first texture. Sent the game, Ripple takes hold from the next map:
+  the stream has gone past them. Drawing, each corner's TEXCOORD word
   is moved by a 256-step sine of its angle plus the draw clock (174 turns
   of 65536 a blank), a corner on the same row as the one before using its
   sine again (`HlRipple.hpp`: `rippleCopy` into the DSi's list,
@@ -1403,7 +1408,7 @@ Milestone 11, "levels of detail".
   - **Water** (still / ripple): the liquids still, swaying as they always
     did, or rippling as the game's. Until chosen, as the console is good
     for: a DSi's ripples, a DS's is still (its heap). Each console has its
-    own in a match.
+    own in a match; a DS sent the game has no ripples (DSi only).
   The hardware's fog is 32 steps of density over a band of fixed widths:
   a light or near fog shows its steps.
 - Textures that change, the game's four kinds:
@@ -2268,9 +2273,10 @@ to a DS as well as to a DSi, and a DS has only the program's room for code:
 every byte of it is a byte less of a guest's map (`kGuestImageBytes`). So
 what the card's game draws and does beyond what play needs is a DSi's in the
 child: chrome, sparks and the white bolt of a live wire, the picture's
-wobble under water, the ambient sounds' and fans' ramps, the lamp's light
-mended at its surfaces' T-joins, kept and sent again, on grates and the
-long top text with the DS's key words. (`shared/HlFullGuest.hpp`.)
+wobble under water, rippling water, the ambient sounds' and fans' ramps,
+the lamp's light mended at its surfaces' T-joins, kept and sent again, on
+grates and the long top text with the DS's key words.
+(`shared/HlFullGuest.hpp`.)
 - `tools/dlp_twl_child.py` puts the child's DSi sections after its program,
   where a DS guest's heap begins: the DS never reads them, the DSi gets
   them at no cost to the DS. Code goes there with `HL_FULL_CODE` (a

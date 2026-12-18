@@ -118,22 +118,6 @@ namespace hlrt
         bool fineHeld_ = false;
         /// The surfaces' counts without (false) or with it (true).
         void countDsiFine(bool with);
-        /// Liquids cut for water that ripples (HlWaterGx.hpp): read with the
-        /// level while it is wanted (setWater), those surfaces drawn as their
-        /// runs there instead, and their counts made the runs' (the table
-        /// keeps the level's own meanwhile: swapWaterCounts).
-        void readWaterGx();
-        void freeWaterGx();
-        void swapWaterCounts();
-        std::uint8_t *waterBlock_ = nullptr;
-        hldata::WaterGxSurface *waterTable_ = nullptr;
-        const std::uint32_t *waterWords_ = nullptr;
-        const hldata::WaterGxPoint *waterPoints_ = nullptr;
-        std::uint16_t *waterOf_ = nullptr; ///< by surface: its place in the table, 0xFFFF for none
-        std::uint16_t waterCount_ = 0;
-        bool waterWanted_ = false;
-        /// The ripples kept but not drawn, the water still (holdWater).
-        bool waterHeld_ = false;
     public:
         /// A surface's geometry words: in the level, or (a DS reading them
         /// from the card) in the slot its page was read into -- valid until
@@ -168,6 +152,42 @@ namespace hlrt
         /// The DSi light (the setting) switched on or off: the light over the
         /// walls read now, or let go and the surfaces' counts as they were.
         void setDsiLight(bool on);
+        /// Pages of geometry read from the card since the map began.
+        std::uint32_t gxPagesRead() const { return pagesRead_; }
+        /// Bytes of the level kept in the Expansion Pak, not in main memory.
+        std::size_t pakBytes() const { return pakBytes_; }
+        /// What of the level a DS left out (HlDsCut.hpp's flags).
+        std::uint16_t dsCut() const { return cutFlags_; }
+        /// The visibility row of `leaf` (its leaves seen, run-length as the
+        /// BSP has them), and in `end` where it may be read to: in the level,
+        /// or read from the card on a DS that left them there (the last
+        /// leaf's kept). Null if there is none to be had.
+        const std::uint8_t *visRow(int leaf, const std::uint8_t *&end);
+    private:
+        std::size_t pakBytes_ = 0;
+#else
+    public:
+        std::size_t pakBytes() const { return 0; }
+        std::uint16_t dsCut() const { return 0; }
+        const std::uint32_t *gxAt(const hldata::Surface &surface) { return view.gxStream + surface.gxOfs; }
+        const std::uint32_t *overlayOf(std::uint32_t, std::uint16_t &) const { return nullptr; }
+        std::uint16_t fineSurfaces() const { return 0; }
+        int overlayPolygons(std::uint32_t) const { return 0; }
+        void holdDsiLight(bool) {}
+        bool dsiLightHeld() const { return false; }
+        void setDsiLight(bool) {}
+        std::uint32_t gxPagesRead() const { return 0; }
+        const std::uint8_t *visRow(int leaf, const std::uint8_t *&end)
+        {
+            end = view.vis + view.visSize;
+            return view.vis + view.leaves[leaf].visOfs;
+        }
+    private:
+#endif
+    public:
+        // (Sent the game, a DSi reads the water's runs where they come in
+        // its stream, after the marks' sheet: setWater after
+        // HudDraw::loadDecals, not load.)
         /// Surface `index`'s run of rippling water (HlWaterGx.hpp), drawn
         /// instead of its own, with `entry` and `points` for HlRipple.hpp;
         /// null if it has none, or the water is still.
@@ -209,48 +229,23 @@ namespace hlrt
             const int extra = waterHeld_ ? other - drawn : drawn - other;
             return extra > 0 ? extra : 0;
         }
-        /// Pages of geometry read from the card since the map began.
-        std::uint32_t gxPagesRead() const { return pagesRead_; }
-        /// Bytes of the level kept in the Expansion Pak, not in main memory.
-        std::size_t pakBytes() const { return pakBytes_; }
-        /// What of the level a DS left out (HlDsCut.hpp's flags).
-        std::uint16_t dsCut() const { return cutFlags_; }
-        /// The visibility row of `leaf` (its leaves seen, run-length as the
-        /// BSP has them), and in `end` where it may be read to: in the level,
-        /// or read from the card on a DS that left them there (the last
-        /// leaf's kept). Null if there is none to be had.
-        const std::uint8_t *visRow(int leaf, const std::uint8_t *&end);
     private:
-        std::size_t pakBytes_ = 0;
-#else
-    public:
-        std::size_t pakBytes() const { return 0; }
-        std::uint16_t dsCut() const { return 0; }
-        const std::uint32_t *gxAt(const hldata::Surface &surface) { return view.gxStream + surface.gxOfs; }
-        const std::uint32_t *overlayOf(std::uint32_t, std::uint16_t &) const { return nullptr; }
-        std::uint16_t fineSurfaces() const { return 0; }
-        int overlayPolygons(std::uint32_t) const { return 0; }
-        void holdDsiLight(bool) {}
-        bool dsiLightHeld() const { return false; }
-        void setDsiLight(bool) {}
-        const std::uint32_t *waterOf(std::uint32_t, const hldata::WaterGxSurface *&, const hldata::WaterGxPoint *&) const
-        {
-            return nullptr;
-        }
-        void setWater(bool) {}
-        bool waterRipples() const { return false; }
-        bool waterRead() const { return false; }
-        void holdWater(bool) {}
-        bool waterHeld() const { return false; }
-        int waterExtra(std::uint32_t) const { return 0; }
-        std::uint32_t gxPagesRead() const { return 0; }
-        const std::uint8_t *visRow(int leaf, const std::uint8_t *&end)
-        {
-            end = view.vis + view.visSize;
-            return view.vis + view.leaves[leaf].visOfs;
-        }
-    private:
-#endif
+        /// Liquids cut for water that ripples (HlWaterGx.hpp): read with the
+        /// level while it is wanted (setWater), those surfaces drawn as their
+        /// runs there instead, and their counts made the runs' (the table
+        /// keeps the level's own meanwhile: swapWaterCounts).
+        void readWaterGx();
+        void freeWaterGx();
+        void swapWaterCounts();
+        std::uint8_t *waterBlock_ = nullptr;
+        hldata::WaterGxSurface *waterTable_ = nullptr;
+        const std::uint32_t *waterWords_ = nullptr;
+        const hldata::WaterGxPoint *waterPoints_ = nullptr;
+        std::uint16_t *waterOf_ = nullptr; ///< by surface: its place in the table, 0xFFFF for none
+        std::uint16_t waterCount_ = 0;
+        bool waterWanted_ = false;
+        /// The ripples kept but not drawn, the water still (holdWater).
+        bool waterHeld_ = false;
 
         std::uint8_t *block_ = nullptr;
         std::size_t size_ = 0;

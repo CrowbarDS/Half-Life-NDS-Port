@@ -1,5 +1,6 @@
 #include <ctime>
 
+#include "HlFullGuest.hpp"
 #include "HlManifest.hpp"
 #include "net/NetGame.hpp"
 #include "net/NetLink.hpp"
@@ -1142,6 +1143,10 @@ namespace
         hlrt::hudDraw.loadDecals();
         hlrt::modelDraw.forgetPoses();
 #ifdef HLDS_CHILD
+        // (A DSi sent the game: the water's runs, if it ripples. They come
+        // after the marks' sheet in the stream, before the textures.)
+        if (hldata::fullGuest())
+            hlrt::level.setWater(settings.waterRipples());
         // (Sent the game, every texture is in video memory at once: the
         // weapon in hand has its slots first, or it is the one left bare.
         // A guest's weapons' skins are all of one size.)

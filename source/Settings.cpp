@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "Global.hpp"
+#include "HlFullGuest.hpp"
 #include "net/NetLink.hpp"
 #include "Achievements.hpp"
 #include "DebugLog.hpp"
@@ -35,12 +36,12 @@ namespace
 } // namespace
 #endif
 
-#ifndef HLDS_CHILD
 bool Settings::waterRipples() const
 {
-    return graphics.water == hldata::kWaterRipple || (graphics.water == hldata::kWaterAsConsole && global.isDSi);
+    // (Sent the game, a DS is never sent the runs: HlFullGuest.hpp.)
+    return hldata::fullGuest() &&
+           (graphics.water == hldata::kWaterRipple || (graphics.water == hldata::kWaterAsConsole && global.isDSi));
 }
-#endif
 
 void Settings::load()
 {

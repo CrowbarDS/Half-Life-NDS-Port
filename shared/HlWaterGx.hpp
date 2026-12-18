@@ -32,6 +32,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "HlFullGuest.hpp"
+
 namespace hldata
 {
     inline constexpr char kWaterGxMember[] = "water.gx";
@@ -85,7 +87,7 @@ namespace hldata
 
     /// Whether `data` is a whole, well-formed member for a level of
     /// `surfaceCount` surfaces whose checksum is `levelCrc`.
-    inline bool waterGxValid(const std::uint8_t *data, std::size_t size, std::uint32_t surfaceCount, std::uint32_t levelCrc)
+    HL_FULL_INLINE inline bool waterGxValid(const std::uint8_t *data, std::size_t size, std::uint32_t surfaceCount, std::uint32_t levelCrc)
     {
         if (data == nullptr || size < sizeof(WaterGxHeader))
             return false;

@@ -16,6 +16,7 @@
 #include <cstring>
 
 #include "HlFixed.hpp"
+#include "HlFullGuest.hpp"
 #include "HlWaterGx.hpp"
 
 namespace hldata
@@ -36,7 +37,8 @@ namespace hldata
     } // namespace detail
 
     /// sin, Q12, 256 steps to the circle.
-    inline constexpr std::array<std::int16_t, 256> kRippleSine = detail::makeRippleSine();
+    /// (Read by DSi code alone in the child: HlFullGuest.hpp.)
+    HL_FULL_RODATA inline constexpr std::array<std::int16_t, 256> kRippleSine = detail::makeRippleSine();
 
     /// The ripple's clock goes round once in 2 pi seconds (one radian a
     /// second, as the game's): in turns of 65536, 174 a vertical blank (the
