@@ -647,8 +647,9 @@ namespace hldata
         /// base % count (0 for a body under 0). The divides only where they
         /// change the answer: most parts have one choice, most bodies are
         /// under the part's base or within its count of it. (One copy: it is
-        /// called from many places.)
-        HL_HOT __attribute__((noinline)) static int bodyChoice(const ModelBodyPart &part, int body)
+        /// called from many places. Not cloned either: a file's own clone
+        /// would be another copy in ITCM.)
+        [[gnu::noinline, gnu::noclone]] HL_HOT static int bodyChoice(const ModelBodyPart &part, int body)
         {
             if (part.count <= 1 || body < static_cast<int>(part.base))
                 return 0;
