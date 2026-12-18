@@ -23,7 +23,6 @@ namespace hldata
     /// actor, as the game's entity would answer for it.
     struct AiTarget
     {
-        std::int16_t id = kAiNone;
         bool valid = false;
         bool isPlayer = false;
         std::uint8_t kind = 0;
@@ -35,6 +34,9 @@ namespace hldata
         fx half = 0;
         fx velocity[3] = {0, 0, 0};
         std::uint16_t yaw = 0;
+        /// (Not first: what is zero from the start, word-aligned, is set
+        /// by a word at a time -- one made per look and per check.)
+        std::int16_t id = kAiNone;
         /// The way it faces, flat (Q12, unit): its yaw's -- a player's as it
         /// is kept, with no angle worked out of it (`yaw` is not set for the
         /// player).
