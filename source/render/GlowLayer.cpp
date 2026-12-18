@@ -197,7 +197,7 @@ namespace hlrt
         hudDraw.setGlowShape(nullptr);
     }
 
-    bool GlowLayer::taken(int index) const
+    HL_ARM bool GlowLayer::taken(int index) const
     {
         for (int k = 0; k < takenCount_; ++k)
         {
@@ -207,7 +207,8 @@ namespace hlrt
         return false;
     }
 
-    void GlowLayer::choose()
+    // (Every frame, over every glow and blast in sight, with its sums: ARM.)
+    HL_ARM void GlowLayer::choose()
     {
         takenCount_ = 0;
         takenEffects_ = 0;
