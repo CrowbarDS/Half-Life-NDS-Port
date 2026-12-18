@@ -393,16 +393,18 @@ namespace hlrt::air
         /// what is read again later -- the title's background each time it
         /// is shown, the logos for the profile and the spray; on a DSi,
         /// Opposing Force's rifle sight, read by each map (HudDraw's
-        /// loadDecals). (41 KB: HlGuest.hpp's reserve. Not the loading
-        /// picture: a load goes dark here -- FrameFreeze -- and it would be
-        /// garbled.)
+        /// loadDecals), the profile's finer suit and its pistol, and the
+        /// loading picture shown over each load (HudDraw::showLoading). (41
+        /// KB on a DS: HlGuest.hpp's reserve. Not the loading picture there:
+        /// a DS's load goes dark.)
         bool keptCommon(const char *name)
         {
             return std::strcmp(name, hldata::kMenuFile) == 0 || std::strcmp(name, hldata::kLogosFile) == 0 ||
                    std::strcmp(name, hldata::kProfileModelFile) == 0 || std::strcmp(name, hldata::kProfileSkinFile) == 0 ||
                    (global.twlChild &&
                     (std::strcmp(name, hldata::kProfileFineModelFile) == 0 || std::strcmp(name, hldata::kProfileFineSkinFile) == 0 ||
-                     std::strcmp(name, hldata::kProfileGunModelFile) == 0 || std::strcmp(name, hldata::kProfileGunSkinFile) == 0
+                     std::strcmp(name, hldata::kProfileGunModelFile) == 0 || std::strcmp(name, hldata::kProfileGunSkinFile) == 0 ||
+                     std::strcmp(name, hldata::kLoadingFile) == 0
 #if HLDS_WITH(OPFOR)
                      || std::strcmp(name, hldata::kScopeFile) == 0
 #endif

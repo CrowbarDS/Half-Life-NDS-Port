@@ -13,6 +13,7 @@
 #include "Global.hpp"
 #include "Overlay.hpp"
 #include "HlFont.hpp"
+#include "HlFullGuest.hpp"
 #include "HlHudLayout.hpp"
 #include "HlLamp.hpp"
 #include "HlPlayerMove.hpp"
@@ -708,7 +709,7 @@ namespace hlrt
             corner(introX + introW, introY, introW, 0);
         }
 
-        void drawLoading()
+        HL_FULL_CODE void drawLoading()
         {
             if (loadingShown == nullptr)
                 return;
@@ -1502,38 +1503,40 @@ namespace hlrt
 
     bool HudDraw::showLoading()
     {
-#ifdef HLDS_CHILD
-        // (Sent the game, a load goes dark: the picture could not be held on
-        // the screen while the map's textures are written -- FrameFreeze's
-        // bank is the ARM7's -- and is not kept.)
-        return false;
-#endif
-        if (loadingMaterial_ == nullptr)
-        {
-            NEA_Material *material = nullptr;
-            NEA_Palette *palette = nullptr;
-            if (!global.hasData || !TextureCache::loadFile(global.commonPath(kLoadingFile).c_str(), false, kLoadingSize,
-                                                          kLoadingSize, 0, material, palette))
-                return false;
-            loadingMaterial_ = material;
-            loadingPalette_ = palette;
-        }
-        loadingShown = static_cast<NEA_Material *>(loadingMaterial_);
-        // Enough pictures of it that it is what the screen shows.
-        for (int n = 0; n < 2; ++n)
-        {
+        // (Sent the game, a DS's load goes dark: its memory is short of
+        // what FrameFreeze's picture takes, and the loading picture is not
+        // kept. A DSi's has both: AirDevice's keptCommon.)
+        if (!fullGuest())
+            return false;
+        // (The DSi's code: HlFullGuest.hpp.)
+        return [&]() HL_FULL_CODE -> bool {
+            if (loadingMaterial_ == nullptr)
+            {
+                NEA_Material *material = nullptr;
+                NEA_Palette *palette = nullptr;
+                if (!global.hasData || !TextureCache::loadFile(global.commonPath(kLoadingFile).c_str(), false, kLoadingSize,
+                                                              kLoadingSize, 0, material, palette))
+                    return false;
+                loadingMaterial_ = material;
+                loadingPalette_ = palette;
+            }
+            loadingShown = static_cast<NEA_Material *>(loadingMaterial_);
+            // Enough pictures of it that it is what the screen shows.
+            for (int n = 0; n < 2; ++n)
+            {
+                NEA_WaitForVBL(static_cast<NEA_UpdateFlags>(0));
+                global.process(drawLoading);
+            }
             NEA_WaitForVBL(static_cast<NEA_UpdateFlags>(0));
-            global.process(drawLoading);
-        }
-        NEA_WaitForVBL(static_cast<NEA_UpdateFlags>(0));
-        // What is on the screen now is kept as a picture (FrameFreeze), as
-        // the last frame of a map is when one map gives way to another, and
-        // the texture goes: nothing drawn out of texture memory is on the
-        // screen while a map's textures are written into it, and the map
-        // has all of video memory to itself.
-        frameFreeze.freeze();
-        hideLoading();
-        return true;
+            // What is on the screen now is kept as a picture (FrameFreeze), as
+            // the last frame of a map is when one map gives way to another, and
+            // the texture goes: nothing drawn out of texture memory is on the
+            // screen while a map's textures are written into it, and the map
+            // has all of video memory to itself.
+            frameFreeze.freeze();
+            hideLoading();
+            return true;
+        }();
     }
 
     HL_OVL_GATED bool HudDraw::playIntro()
