@@ -7,13 +7,15 @@
 // The game's lines are kept as they are but for those words; a line the
 // change makes too wide is wrapped where it is shown (HlTopLayout.hpp).
 //
-// std-only and inline.
+// std-only and inline. (Not on a DS sent the game, fullGuest(): in the DSi's
+// memory there, words and all.)
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
 #include "HlControls.hpp"
+#include "HlFullGuest.hpp"
 
 namespace hldata
 {
@@ -22,9 +24,9 @@ namespace hldata
         /// An action's word: its button ("SELECT", "UP"), the shift and a
         /// button under BUTTONS ONLY ("R+UP"), or its touch-screen button
         /// ("TOUCH JUMP").
-        inline void keyWord(const ControlSettings &set, int action, char *out, std::size_t size)
+        HL_FULL_INLINE inline void keyWord(const ControlSettings &set, int action, char *out, std::size_t size)
         {
-            static const char *const kTouch[kActionCount] = {
+            HL_FULL_RODATA static const char kTouch[kActionCount][16] = {
                 "TOUCH FORWARD", "TOUCH BACK", "TOUCH LEFT", "TOUCH RIGHT", "TOUCH FIRE", "TOUCH ALT FIRE",
                 "TOUCH JUMP",    "TOUCH DUCK", "TOUCH RELOAD", "TOUCH USE", "TOUCH NEXT", "TOUCH BEFORE",
                 "TOUCH LIGHT",   "TOUCH WALK", "TOUCH LOOK UP", "TOUCH LOOK DOWN", "TOUCH TURN", "TOUCH TURN"};
@@ -60,7 +62,7 @@ namespace hldata
             {
                 // (Of two, the pad's: CLASSIC's face buttons are a second
                 // pad, and its arrows say it better.)
-                static const std::uint32_t kOrder[] = {kButtonUp, kButtonDown, kButtonLeft, kButtonRight,
+                HL_FULL_RODATA static const std::uint32_t kOrder[] = {kButtonUp, kButtonDown, kButtonLeft, kButtonRight,
                                                        kButtonA,  kButtonB,    kButtonX,    kButtonY,
                                                        kButtonL,  kButtonR,    kButtonSelect};
                 std::uint32_t one = button & (0u - button);
@@ -82,16 +84,16 @@ namespace hldata
 
     /// `text` with a computer's key words put in the DS's, into `out` (of
     /// `size` bytes, always ended). What it does not know is copied as it is.
-    inline void topKeyWords(const char *text, const ControlSettings &set, char *out, std::size_t size)
+    HL_FULL_INLINE inline void topKeyWords(const char *text, const ControlSettings &set, char *out, std::size_t size)
     {
         struct Phrase
         {
-            const char *pc;
+            char pc[20];
             int first, second; ///< actions; second -1 for one
-            const char *lead = ""; ///< what of `pc` stays, before the button
+            char lead[12];     ///< what of `pc` stays, before the button
         };
         // (Longest first, so a pair is taken before its halves.)
-        static const Phrase kPhrases[] = {
+        HL_FULL_RODATA static const Phrase kPhrases[] = {
             {"THEN PRESS JUMP", kActionJump, -1, "THEN PRESS "},
             {"THE DUCK KEY", kActionDuck, -1},
             {"USE + BACKWARD KEYS", kActionUse, kActionBack},

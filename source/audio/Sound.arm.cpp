@@ -19,6 +19,7 @@
 #include "Settings.hpp"
 #include "HlRoomPresets.hpp"
 #include "HlStereoMusic.hpp"
+#include "HlFullGuest.hpp"
 #include "audio/Arm7Audio.hpp"
 #include "audio/DspAudio.hpp"
 #include "game/Player.hpp"
@@ -225,27 +226,10 @@ namespace hlrt
         count_ = count;
         played_ = static_cast<std::uint32_t *>(std::calloc(view.logicCount / 32 + 1, sizeof(std::uint32_t)));
         // The ambient sounds whose pitch and volume move as they play.
-        if constexpr (kRamps)
-        {
-            rampCount_ = 0;
-            rampMs_ = 0;
-            AmbientRamp ramp;
-            const std::uint32_t sounds =
-                view.logicSoundCount < view.logicCount ? view.logicSoundCount : view.logicCount;
-            int ramped = 0;
-            for (std::uint32_t i = 0; i < sounds; ++i)
-                ramped += ambientRampOf(view.logic[i], view.logicSounds[i], ramp) ? 1 : 0;
-            ramps_ = ramped != 0 ? static_cast<Ramped *>(std::calloc(ramped, sizeof(Ramped))) : nullptr;
-            for (std::uint32_t i = 0; i < sounds && ramps_ != nullptr; ++i)
-            {
-                if (!ambientRampOf(view.logic[i], view.logicSounds[i], ramp))
-                    continue;
-                Ramped &r = ramps_[rampCount_++];
-                r = Ramped();
-                r.logic = static_cast<std::uint16_t>(i);
-                r.ramp = ramp;
-            }
-        }
+        rampCount_ = 0;
+        rampMs_ = 0;
+        if (fullGuest())
+            rampsMake();
         lazy_ = static_cast<std::uint8_t *>(std::calloc(count + 1, 1));
     }
 
@@ -747,12 +731,9 @@ namespace hlrt
         }
         std::free(played_);
         played_ = nullptr;
-        if constexpr (kRamps)
-        {
-            std::free(ramps_);
-            ramps_ = nullptr;
-            rampCount_ = 0;
-        }
+        std::free(ramps_);
+        ramps_ = nullptr;
+        rampCount_ = 0;
         std::free(lazy_);
         lazy_ = nullptr;
         for (int k = 0; k < kLazyClips; ++k)
@@ -914,8 +895,9 @@ namespace hlrt
     }
 
     /// A weapon's sound the map has not, about to be played: read now if it
-    /// is not in memory (a frame's wait, once), and said to be played.
-    bool Sound::fetchAhead()
+    /// is not in memory (a frame's wait, once), and said to be played. (A
+    /// DSi guest's alone: TextureStream's fetchNext.)
+    HL_FULL_CODE bool Sound::fetchAhead()
     {
 #ifdef HLDS_CHILD
         for (; lazy_ != nullptr && aheadNext_ < count_; ++aheadNext_)
@@ -935,8 +917,17 @@ namespace hlrt
     void Sound::askGun(const char *viewModel)
     {
 #ifdef HLDS_CHILD
-        if (!global.twlChild || lazy_ == nullptr || viewModel == nullptr)
-            return;
+        if (global.twlChild && lazy_ != nullptr && viewModel != nullptr)
+            askGunSounds(viewModel);
+#else
+        (void)viewModel;
+#endif
+    }
+
+#ifdef HLDS_CHILD
+    /// askGun's, in a DSi guest's memory.
+    HL_FULL_CODE void Sound::askGunSounds(const char *viewModel)
+    {
         for (const GunSounds &gun : kGunSounds)
         {
             if (std::strcmp(gun.viewModel, viewModel) != 0)
@@ -950,10 +941,8 @@ namespace hlrt
                     netGame.fetchFile(path.c_str(), true);
             }
         }
-#else
-        (void)viewModel;
-#endif
     }
+#endif
 
     void Sound::lazyTouch(int sound)
     {
@@ -1202,8 +1191,7 @@ namespace hlrt
         // (As loud as the line is said and as whoever says it is far off:
         // a line from somewhere comes from there.)
         speech->volume = (record.volume * event.volume) / 127;
-        if constexpr (kRamps)
-            speech->lineVolume = record.volume;
+        speech->lineVolume = record.volume;
         speech->pitch = event.pitch; // (each word has its own on top: SentenceWord)
         speech->placed = placed;
         speech->radius = event.radius;
@@ -1295,11 +1283,8 @@ namespace hlrt
         speech.chainMs = static_cast<std::int32_t>(clip.ms * 100 / (pitch > 0 ? pitch : 100));
         speech.chainLoud = loud;
         speech.chainRate = static_cast<std::uint16_t>(rate);
-        if constexpr (kRamps)
-        {
-            speech.chainPitch = word.pitch != 0 ? word.pitch : 100;
-            speech.chainVolume = word.volume;
-        }
+        speech.chainPitch = word.pitch != 0 ? word.pitch : 100;
+        speech.chainVolume = word.volume;
         speech.chainData = clip.data;
         speech.chainBytes = clip.bytes;
         speech.chainHz = clip.rate;
@@ -1339,11 +1324,8 @@ namespace hlrt
                 voice.handle = speech.chained;
                 voice.rate = speech.chainRate;
                 voice.volume = static_cast<std::uint8_t>(speech.chainLoud);
-                if constexpr (kRamps)
-                {
-                    speech.wordPitch = speech.chainPitch;
-                    speech.wordVolume = speech.chainVolume;
-                }
+                speech.wordPitch = speech.chainPitch;
+                speech.wordVolume = speech.chainVolume;
                 speech.leftMs = speech.chainMs * 2 + 500; // (only if its end is never heard)
                 mixer_.voices[speech.voice].leftMs = speech.leftMs;
                 mouthBegin(speech, speech.chainData, speech.chainBytes, speech.chainHz, speech.chainRate);
@@ -1415,11 +1397,8 @@ namespace hlrt
                     continue;
                 const int pitch = (speech.pitch * (word.pitch != 0 ? word.pitch : 100)) / 100;
                 const int loud = (speech.volume * word.volume) / 100;
-                if constexpr (kRamps)
-                {
-                    speech.wordPitch = word.pitch != 0 ? word.pitch : 100;
-                    speech.wordVolume = word.volume;
-                }
+                speech.wordPitch = word.pitch != 0 ? word.pitch : 100;
+                speech.wordVolume = word.volume;
                 int volume = loud, pan = 64;
                 if (speech.placed)
                     place(speech.pos, loud, speech.radius, volume, pan);
@@ -1562,7 +1541,43 @@ namespace hlrt
         }
     } // namespace
 
-    Sound::Ramped *Sound::rampOf(int logic)
+    HL_FULL_CODE void Sound::rampsMake()
+    {
+        const LevelView &view = level.view;
+        AmbientRamp ramp;
+        const std::uint32_t sounds = view.logicSoundCount < view.logicCount ? view.logicSoundCount : view.logicCount;
+        int ramped = 0;
+        for (std::uint32_t i = 0; i < sounds; ++i)
+            ramped += ambientRampOf(view.logic[i], view.logicSounds[i], ramp) ? 1 : 0;
+        ramps_ = ramped != 0 ? static_cast<Ramped *>(std::calloc(ramped, sizeof(Ramped))) : nullptr;
+        for (std::uint32_t i = 0; i < sounds && ramps_ != nullptr; ++i)
+        {
+            if (!ambientRampOf(view.logic[i], view.logicSounds[i], ramp))
+                continue;
+            Ramped &r = ramps_[rampCount_++];
+            r = Ramped();
+            r.logic = static_cast<std::uint16_t>(i);
+            r.ramp = ramp;
+        }
+    }
+
+    /// Logic record `logic`'s ambient sound, if its pitch and volume move:
+    /// whether it is heard, and as loud and as fast as it is now. `ramped`:
+    /// the first of ramps_ not yet passed (the records are asked in order).
+    HL_FULL_CODE bool Sound::rampNow(int logic, int &ramped, bool &on, int &volume, int &pitch) const
+    {
+        while (ramped < rampCount_ && ramps_[ramped].logic < logic)
+            ++ramped;
+        if (ramped >= rampCount_ || ramps_[ramped].logic != logic)
+            return false;
+        const Ramped &r = ramps_[ramped];
+        on = r.sounding;
+        volume = r.state.outVol * 127 / 100;
+        pitch = r.state.outPitch;
+        return true;
+    }
+
+    HL_FULL_CODE Sound::Ramped *Sound::rampOf(int logic)
     {
         for (int k = 0; k < rampCount_; ++k)
         {
@@ -1575,7 +1590,7 @@ namespace hlrt
     /// The ambient sounds whose pitch and volume move: switched on and off
     /// as their logic says, and moved on by the game's time since the last
     /// look, as the game moves them (HlSoundRamp.hpp).
-    void Sound::rampsTick()
+    HL_FULL_CODE void Sound::rampsTick()
     {
         const LevelView &view = level.view;
         const int ms = rampMs_;
@@ -1651,7 +1666,7 @@ namespace hlrt
     /// An ambient sound played once, whose pitch and volume move as it
     /// plays: from the start, as the game starts it (what it played before
     /// is stopped first). False: not one of those.
-    bool Sound::rampHeard(const SoundEvent &event)
+    HL_FULL_CODE bool Sound::rampHeard(const SoundEvent &event)
     {
         Ramped *r = rampOf(event.tag);
         if (r == nullptr || (level.view.logic[r->logic].flags & kLogicToggle))
@@ -1665,7 +1680,7 @@ namespace hlrt
     }
 
     /// It played as it is now.
-    void Sound::rampPlay(Ramped &r)
+    HL_FULL_CODE void Sound::rampPlay(Ramped &r)
     {
         SoundEvent event = r.heard;
         event.flags &= static_cast<std::uint8_t>(~kSoundLogic);
@@ -1695,7 +1710,7 @@ namespace hlrt
 
     /// Its new pitch and volume, to what plays it; or, if it has ended and
     /// can be heard from here, played again.
-    void Sound::rampTell(Ramped &r)
+    HL_FULL_CODE void Sound::rampTell(Ramped &r)
     {
         const int loud = r.state.outVol * 127 / 100;
         if (r.speech >= 0 && speech_[r.speech].born == r.mark &&
@@ -1756,7 +1771,7 @@ namespace hlrt
     }
 
     /// What it played stopped, if it is still that.
-    void Sound::rampHush(Ramped &r)
+    HL_FULL_CODE void Sound::rampHush(Ramped &r)
     {
         if (r.voice >= 0 && voices_[r.voice].handle == r.mark && r.mark != 0 && mixer_.voices[r.voice].active)
             retire(r.voice);
@@ -1780,7 +1795,7 @@ namespace hlrt
     void Sound::loopsTick()
     {
         const LevelView &view = level.view;
-        if constexpr (kRamps)
+        if (rampCount_ != 0)
             rampsTick();
         int ramped = 0; // (the next of ramps_, as the records go by in order)
         // The loudest of the loops that are on, where the camera is: up to
@@ -1802,13 +1817,16 @@ namespace hlrt
             if (!ambient && !turning)
                 continue;
             const std::uint32_t sample = ambient ? record.extra[0] : view.logicSounds[i].move;
-            while (ramped < rampCount_ && ramps_[ramped].logic < i)
-                ++ramped;
-            const Ramped *ramp = kRamps && ambient && ramped < rampCount_ && ramps_[ramped].logic == i ? &ramps_[ramped] : nullptr;
-            // (A fan hums while it winds down, until it stands still.)
-            const bool on = ramp != nullptr ? ramp->sounding
-                                            : (turning ? game.logic.states[i].speed != 0 : game.logic.states[i].running) &&
-                                                  !game.logic.states[i].dead;
+            // (One whose pitch and volume move as it plays: as it is now.)
+            bool on;
+            int volume = -1, pitch;
+            if (!(ambient && rampCount_ != 0 && rampNow(i, ramped, on, volume, pitch)))
+            {
+                // (A fan hums while it winds down, until it stands still.)
+                on = (turning ? game.logic.states[i].speed != 0 : game.logic.states[i].running) &&
+                     !game.logic.states[i].dead;
+                pitch = ambient && record.pad != 0 ? record.pad : 100;
+            }
             if (!on && played_ != nullptr)
                 played_[i >> 5] &= ~(1u << (i & 31));
             if (!on || sample >= static_cast<std::uint32_t>(count_) || clips_[sample].data == nullptr)
@@ -1819,17 +1837,14 @@ namespace hlrt
                 (played_[i >> 5] & (1u << (i & 31))))
                 continue;
             // (A fan's or a train's engine as loud as its map says.)
-            // (One whose volume moves as it plays: as loud as it is now.)
-            int volume = ramp != nullptr ? ramp->state.outVol * 127 / 100
-                         : ambient       ? static_cast<int>(record.extra[2])
-                                         : moverVolume(record),
-                pan = 64;
+            if (volume < 0)
+                volume = ambient ? static_cast<int>(record.extra[2]) : moverVolume(record);
+            int pan = 64;
             // How fast it plays: a train's engine higher the faster it goes;
             // a fan's hum higher and louder as it winds up, as the game's.
-            int pitch = ramp != nullptr ? ramp->state.outPitch : (ambient && record.pad != 0 ? record.pad : 100);
             if (train)
                 pitch = trainPitch(game.logic.states[i].speed);
-            else if (kRamps && fan)
+            else if (fan && fullGuest())
                 fanPitchVolume(game.logic.states[i].speed, record.speed, volume, pitch, volume);
             if (turning && record.brush != kNoBrush)
             {
@@ -2346,8 +2361,7 @@ namespace hlrt
         }
         // (The ambient sounds' ramps move on in the game's time: not while
         // it is paused.)
-        if constexpr (kRamps)
-            rampMs_ = rampMs_ + ms > 1000 ? 1000 : rampMs_ + ms;
+        rampMs_ = rampMs_ + ms > 1000 ? 1000 : rampMs_ + ms;
         // Of the four looked at every so often -- the logic's marks and
         // ways, and below, the room and the loops -- one a frame at most: the
         // others, due as well, wait for the next. (The logic's put their
@@ -2372,7 +2386,7 @@ namespace hlrt
             for (int i = 0; i < queue.count; ++i)
             {
                 const SoundEvent &event = queue.events[i];
-                if (kRamps && (event.flags & kSoundLogic) && rampHeard(event))
+                if (rampCount_ != 0 && (event.flags & kSoundLogic) && rampHeard(event))
                     continue; // (one whose pitch and volume move as it plays)
                 if (event.flags & kSoundSentence)
                     say(event);

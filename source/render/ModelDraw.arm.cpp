@@ -11,6 +11,7 @@
 #include "DebugLog.hpp"
 #include "Global.hpp"
 #include "HlChrome.hpp"
+#include "HlFullGuest.hpp"
 #include "HlFog.hpp"
 #include "HlLamp.hpp"
 #include "HlPolygonIds.hpp"
@@ -123,16 +124,16 @@ namespace hlrt
             }
         }
 
-#ifndef HLDS_CHILD
         /// A chrome batch (kModelBatchChrome), its bones in their slots: its
         /// texture coordinates made by the hardware from each NORMAL, through
         /// a texture matrix for each bone, loaded before the bone's run
         /// (HlChrome.hpp). The bones' matrices as drawActor makes them, from
         /// the same `turned`, `base` and `shrink`. Out of ITCM: few batches
         /// are chrome. A model with no skin in video memory sends it as it
-        /// is, bare as the rest of it. (A console sent the game draws the
-        /// batch as any other: the picture's middle colour.)
-        __attribute__((noinline)) void drawChrome(const ModelView &model, const ModelBatch &batch,
+        /// is, bare as the rest of it. (A DS sent the game reads no chrome
+        /// section, fullGuest(), and draws the batch as any other: the
+        /// picture's middle colour.)
+        HL_FULL_CODE void drawChrome(const ModelView &model, const ModelBatch &batch,
                                                   const BoneMatrix *pose, const int *turned, const int *base,
                                                   int shrink, unsigned modelIndex)
         {
@@ -190,7 +191,6 @@ namespace hlrt
             MATRIX_POP = 1;
             MATRIX_CONTROL = GL_MODELVIEW;
         }
-#endif
 
         /// An actor's place in the per-actor caches (ModelDraw::kActorSlots:
         /// one each; a level with more actors is not read).
@@ -578,11 +578,9 @@ namespace hlrt
             MATRIX_CONTROL = GL_MODELVIEW;
             if (batch.flags & kModelBatchFrontOnly)
                 frontOnly(true);
-#ifndef HLDS_CHILD
-            if (batch.flags & kModelBatchChrome)
+            if ((batch.flags & kModelBatchChrome) && fullGuest())
                 drawChrome(model, batch, pose, turned, base, shrink, modelIndex);
             else
-#endif
             {
                 const std::uint32_t *word = model.gx + batch.gxOfs;
                 for (int count = batch.gxWords; count > 0; --count)

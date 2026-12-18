@@ -10,6 +10,7 @@
 
 #include "Global.hpp"
 #include "HlDsp.hpp"
+#include "HlFullGuest.hpp"
 #include "HlSprite.hpp"
 #include "HlUi.hpp"
 #include "HlMarkPlan.hpp"
@@ -379,7 +380,6 @@ namespace hlrt
         // nor a guest).
         constexpr std::uint16_t kSparkColour = 31 | 20 << 5 | 2 << 10;
 
-#ifndef HLDS_CHILD
         /// Sparks' way (kEffectSparks), worked out when they are first seen:
         /// thrown as the game throws them, falling at half the world's
         /// gravity (MOVETYPE_BOUNCE at a gravity of 0.5, FTENT_SLOWGRAVITY),
@@ -414,9 +414,7 @@ namespace hlrt
             }
             effect.size = static_cast<std::int16_t>((static_cast<std::int64_t>(life) * fraction) >> kFractionShift);
         }
-#endif
 
-#ifndef HLDS_CHILD
         /// Where sparks that left `effect.a` are after `ms`: along to `b`,
         /// where they stopped. (A DSi's only, as all of the sparks: in its
         /// memory, not a DS's.)
@@ -427,9 +425,7 @@ namespace hlrt
             for (int k = 0; k < 3; ++k)
                 at[k] = effect.a[k] + static_cast<fx>((static_cast<std::int64_t>(effect.b[k] - effect.a[k]) * along) >> 12);
         }
-#endif
 
-#ifndef HLDS_CHILD
         /// What of each sparks effect (by its place) this pass draws, as
         /// gather() costed it: its bursts (a bit each), how many of each
         /// one's streaks, and the streaks in all -- no more are drawn.
@@ -551,7 +547,6 @@ namespace hlrt
                 }
             }
         }
-#endif
 
         /// An egon's beam (kEffectEgon), as the game's is drawn: a bright
         /// core out of the gun, strongest near it; a thinner beam about it
@@ -987,42 +982,44 @@ namespace hlrt
                             span ? (effect.a[2] + effect.b[2]) / 2 : effect.a[2]};
             // (Sparks: only the streaks of their bursts in view and over a
             // pixel, as many as there is room for -- sparksPlan -- and
-            // nothing when there are none. Each costs a triangle.)
-            const bool sparked = effect.kind == kEffectSparks;
-            if (sparked)
+            // nothing when there are none. Each costs a triangle. One add for
+            // them and the rest: it is long, and each call a copy of it.)
+            int quads = 0, corners = 4;
+            if (effect.kind == kEffectSparks)
             {
-#ifndef HLDS_CHILD
-                const int streaks = isDSiMode() ? sparksPlan(game.actors.effects[n], sparkPlan[n], detail,
-                                                             worldDraw.yieldLevel(), middle)
-                                                : 0;
-                if (streaks > 0)
-                    add(kEffect, n, middle, 1 << 14, streaks, 3);
-#endif
-                continue;
-            }
-            const fx *const ball = line ? effect.a : middle;
-            const std::int16_t a16[3] = {static_cast<std::int16_t>(fxToInt(ball[0])),
-                                         static_cast<std::int16_t>(fxToInt(ball[1])),
-                                         static_cast<std::int16_t>(fxToInt(ball[2]))};
-            const int reach =
-                smoke ? effect.size * 3 + fxToInt(effect.b[2] - effect.a[2]) / 2 : (effect.size > 16 ? effect.size : 16);
-            if (line)
-            {
-                const std::int16_t b16[3] = {static_cast<std::int16_t>(fxToInt(effect.b[0])),
-                                             static_cast<std::int16_t>(fxToInt(effect.b[1])),
-                                             static_cast<std::int16_t>(fxToInt(effect.b[2]))};
-                if (!worldDraw.ballVisible(a16, 32) && !worldDraw.ballVisible(b16, 32))
+                quads = isDSiMode() ? sparksPlan(game.actors.effects[n], sparkPlan[n], detail, worldDraw.yieldLevel(),
+                                                 middle)
+                                    : 0;
+                if (quads <= 0)
                     continue;
+                corners = 3;
             }
-            else if (!worldDraw.ballVisible(a16, reach))
+            else
             {
-                continue;
+                const fx *const ball = line ? effect.a : middle;
+                const std::int16_t a16[3] = {static_cast<std::int16_t>(fxToInt(ball[0])),
+                                             static_cast<std::int16_t>(fxToInt(ball[1])),
+                                             static_cast<std::int16_t>(fxToInt(ball[2]))};
+                const int reach = smoke ? effect.size * 3 + fxToInt(effect.b[2] - effect.a[2]) / 2
+                                        : (effect.size > 16 ? effect.size : 16);
+                if (line)
+                {
+                    const std::int16_t b16[3] = {static_cast<std::int16_t>(fxToInt(effect.b[0])),
+                                                 static_cast<std::int16_t>(fxToInt(effect.b[1])),
+                                                 static_cast<std::int16_t>(fxToInt(effect.b[2]))};
+                    if (!worldDraw.ballVisible(a16, 32) && !worldDraw.ballVisible(b16, 32))
+                        continue;
+                }
+                else if (!worldDraw.ballVisible(a16, reach))
+                {
+                    continue;
+                }
+                quads = effect.kind == kEffectBolt   ? 4
+                        : effect.kind == kEffectEgon ? kEgonQuads
+                        : smoke                      ? 2
+                                                     : 1;
             }
-            add(kEffect, n, middle, 1 << 14,
-                effect.kind == kEffectBolt    ? 4
-                : effect.kind == kEffectEgon  ? kEgonQuads
-                : smoke                       ? 2
-                                              : 1);
+            add(kEffect, n, middle, 1 << 14, quads, corners);
         }
         for (int i = 0; i < logic.recordCount; ++i)
         {
@@ -2319,11 +2316,9 @@ namespace hlrt
                            effect.colour != 0x7FFF ? effect.colour
                            : effect.size == 1      ? RGB15(31, 31, 31)
                                                    : RGB15(14, 31, 14)))
-#elif !defined(HLDS_CHILD)
-            if (const SpriteRef *ref =
-                    sprite(CommonSprite::Lightning, 31, effect.size == 1 ? RGB15(31, 31, 31) : RGB15(14, 31, 14)))
 #else
-            if (const SpriteRef *ref = sprite(CommonSprite::Lightning, 31, RGB15(14, 31, 14)))
+            if (const SpriteRef *ref = sprite(CommonSprite::Lightning, 31,
+                                              effect.size == 1 && fullGuest() ? RGB15(31, 31, 31) : RGB15(14, 31, 14)))
 #endif
             {
                 lightning(*ref, effect.a, effect.b, 5 * 16, 6);
@@ -2502,10 +2497,8 @@ namespace hlrt
             break;
         }
         case kEffectSparks:
-#ifndef HLDS_CHILD
             if (isDSiMode())
                 sparks(effect, sparkPlan[n]);
-#endif
             break;
         case kEffectGlow:
         {

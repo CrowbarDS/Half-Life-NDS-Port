@@ -45,6 +45,7 @@
 
 #include "HlFixed.hpp"
 #include "HlLampPatch.hpp"
+#include "HlFullGuest.hpp"
 
 namespace hldata
 {
@@ -689,10 +690,6 @@ namespace hldata
         {
             cornerCount_ = 0;
             const fx mask = (static_cast<fx>(1) << stepShift_) - 1;
-#ifndef HLDS_CHILD
-            LampGridCorner off[kCorners];
-            int offCount = 0;
-#endif
             LampPolygonReader reader(words, count);
             LampGridCorner poly[4];
             while (const int n = reader.next(poly))
@@ -704,16 +701,7 @@ namespace hldata
                     if (u < lineU_[0] || u > lineU_[columns_ - 1] || v < lineV_[0] || v > lineV_[rows_ - 1])
                         continue;
                     if (!onU && !onV)
-                    {
-#ifndef HLDS_CHILD
-                        bool known = false;
-                        for (int j = 0; j < offCount && !known; ++j)
-                            known = off[j].pos[uAxis_] == u && off[j].pos[vAxis_] == v;
-                        if (!known && offCount < kCorners)
-                            off[offCount++] = poly[i];
-#endif
-                        continue;
-                    }
+                        continue; // (teeCorners)
                     LampGridCorner q = poly[i];
                     std::int32_t ds, dt;
                     repeatsOf(q, ds, dt);
@@ -744,10 +732,38 @@ namespace hldata
                         corners_[cornerCount_++] = q;
                 }
             }
-            // (Those off the lines kept only where they make a T. Not in the
-            // Download Play child, which has no room for it: a guest's light
-            // may crack there, at a T of its surface's own mesh.)
-#ifndef HLDS_CHILD
+            // (Those off the lines kept only where they make a T. Not on a
+            // DS sent the game, fullGuest(), which has no room for it: a DS
+            // guest's light may crack there, at a T of its surface's mesh.)
+            if (fullGuest())
+                teeCorners(words, count);
+        }
+
+        /// Of the surface's corners inside the grid and on none of its
+        /// lines, those that lie in the middle of a side of another of its
+        /// polygons: kept with the rest (gatherCorners).
+        HL_FULL_INLINE void teeCorners(const std::uint32_t *words, int count)
+        {
+            const fx mask = (static_cast<fx>(1) << stepShift_) - 1;
+            LampGridCorner off[kCorners];
+            int offCount = 0;
+            LampGridCorner poly[4];
+            LampPolygonReader reader(words, count);
+            while (const int n = reader.next(poly))
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    const fx u = poly[i].pos[uAxis_], v = poly[i].pos[vAxis_];
+                    if ((u & mask) == 0 || (v & mask) == 0 || u < lineU_[0] || u > lineU_[columns_ - 1] ||
+                        v < lineV_[0] || v > lineV_[rows_ - 1])
+                        continue;
+                    bool known = false;
+                    for (int j = 0; j < offCount && !known; ++j)
+                        known = off[j].pos[uAxis_] == u && off[j].pos[vAxis_] == v;
+                    if (!known && offCount < kCorners)
+                        off[offCount++] = poly[i];
+                }
+            }
             if (offCount == 0)
                 return;
             bool tee[kCorners] = {};
@@ -773,7 +789,6 @@ namespace hldata
                 q.t -= dt;
                 corners_[cornerCount_++] = q;
             }
-#endif
         }
 
         /// How the wall's colour runs across `p`, worked out.

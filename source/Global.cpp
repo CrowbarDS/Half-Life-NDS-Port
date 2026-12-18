@@ -14,6 +14,7 @@
 #include "HlRtcom.hpp"
 #include "HlManifest.hpp"
 #include "HlGuest.hpp"
+#include "HlFullGuest.hpp"
 #include "net/AirDevice.hpp"
 #include "net/GuestLoad.hpp"
 #include "data/VramWriter.hpp"
@@ -264,6 +265,10 @@ namespace
 } // namespace
 #endif
 
+#if defined(HLDS_CHILD) && !HLDS_WITH(OPFOR)
+bool hldata::gFullGuest = false;
+#endif
+
 void Global::Init(const char *launchedFrom)
 {
     // First, before anything is timed against the CPU: every later measurement
@@ -272,6 +277,9 @@ void Global::Init(const char *launchedFrom)
     isDSi = isDSiMode();
     #ifdef HLDS_CHILD
     twlChild = isDSi && *reinterpret_cast<const volatile std::uint32_t *>(0x02FFDFF8) == 0x434C5754;
+    #if !HLDS_WITH(OPFOR)
+    hldata::gFullGuest = twlChild;
+    #endif
     #endif
     if (isDSi)
     {

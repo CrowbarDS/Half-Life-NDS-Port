@@ -345,6 +345,11 @@ namespace hlrt
         /// ... and now what goes with a gun (its view model's name): one
         /// picked up, or in someone's hand.
         void askGun(const char *viewModel);
+#ifdef HLDS_CHILD
+    private:
+        void askGunSounds(const char *viewModel);
+    public:
+#endif
         private:
         int aheadNext_ = 0;
         LoadStats stats_;
@@ -415,16 +420,13 @@ namespace hlrt
             std::int8_t voice = -1, speech = -1;
             std::uint32_t mark = 0;
         };
-#ifdef HLDS_CHILD
-        /// (Left out of a guest's program, for its size: its ambient sounds
-        /// and fans' hums are heard at one pitch and volume.)
-        static constexpr bool kRamps = false;
-#else
-        static constexpr bool kRamps = true;
-#endif
+        // (None in a DS guest, for its room: its ambient sounds and fans'
+        // hums are heard at one pitch and volume -- hldata::fullGuest().)
         Ramped *ramps_ = nullptr; ///< by logic record, in order
         int rampCount_ = 0;
         int rampMs_ = 0; ///< the game's time since they were last moved on
+        void rampsMake();
+        bool rampNow(int logic, int &ramped, bool &on, int &volume, int &pitch) const;
         Ramped *rampOf(int logic);
         void rampsTick();
         bool rampHeard(const hldata::SoundEvent &event);

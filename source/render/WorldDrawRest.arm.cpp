@@ -387,7 +387,6 @@ namespace hlrt
             glMatrixMode(GL_MODELVIEW);
         }
 
-#ifndef HLDS_CHILD
         /// The lamp's light on a grate (a Cutout brush: holes, or see-through
         /// texels, in its texture), as the game lights one: made with the
         /// rest (lampPass) and kept, then sent just before the grate
@@ -427,7 +426,6 @@ namespace hlrt
                 }
             }
         }
-#endif
     } // namespace
 
     bool WorldDraw::drawBrush(std::uint32_t index, int polygonId)
@@ -508,30 +506,32 @@ namespace hlrt
         // Which face its '+' textures show, and -- a conveyor -- how far its
         // belt has slid.
         const bool switched = brushState_ != nullptr && brushState_[index].frame != 0;
-#ifndef HLDS_CHILD
-        // (A grate's light, made by lampPass: just before the grate.)
+        // (A grate's light, made by lampPass: just before the grate. A
+        // DSi's, in its memory.)
         if (lampLaterCount > 0 && look == 0 && static_cast<RenderClass>(brush.renderClass) == RenderClass::Cutout)
         {
-            bool sent = false;
-            for (int n = 0; n < lampLaterCount; ++n)
+            [&]() HL_TWL_CODE
             {
-                const LampLater &l = lampLater[n];
-                if (l.brush != index)
-                    continue;
-                if (!sent)
-                    NEA_PolyFormat(31, kIdLamp, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
+                bool sent = false;
+                for (int n = 0; n < lampLaterCount; ++n)
+                {
+                    const LampLater &l = lampLater[n];
+                    if (l.brush != index)
+                        continue;
+                    if (!sent)
+                        NEA_PolyFormat(31, kIdLamp, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
+                                       static_cast<NEA_OtherFormatEnum>(polygonMode() | NEA_TRANS_DEPTH_UPDATE));
+                    sent = true;
+                    textureCache.use(textureCache.shown(l.texture, switched));
+                    projectionPull(l.pull);
+                    lampSend(l.from, l.end);
+                    projectionBack();
+                }
+                if (sent)
+                    NEA_PolyFormat(31, polygonId, static_cast<NEA_LightEnum>(0), kCull,
                                    static_cast<NEA_OtherFormatEnum>(polygonMode() | NEA_TRANS_DEPTH_UPDATE));
-                sent = true;
-                textureCache.use(textureCache.shown(l.texture, switched));
-                projectionPull(l.pull);
-                lampSend(l.from, l.end);
-                projectionBack();
-            }
-            if (sent)
-                NEA_PolyFormat(31, polygonId, static_cast<NEA_LightEnum>(0), kCull,
-                               static_cast<NEA_OtherFormatEnum>(polygonMode() | NEA_TRANS_DEPTH_UPDATE));
+            }();
         }
-#endif
         const fx slid = brushState_ != nullptr ? brushState_[index].scroll : 0;
         bool sliding = false;
         bool cutShort = false;
@@ -905,7 +905,6 @@ namespace hlrt
             return false;
         }
 
-#ifndef HLDS_CHILD
         /// A DSi's lamp light of the pass before, surface by surface, as it
         /// was sent: a surface whose light has not moved (the same light on
         /// the same place, as strong, on the same grid) is sent again from
@@ -941,7 +940,6 @@ namespace hlrt
             }
         };
         TWL_BSS LampReuse lampReuse;
-#endif
 
 #ifdef HLDS_PROFILE
         /// What became of each surface the light was offered, a pass's
@@ -1022,10 +1020,8 @@ namespace hlrt
         void lampForget()
         {
             lampKeptCount = 0;
-#ifndef HLDS_CHILD
             if (isDSiMode())
                 lampReuse.records = 0;
-#endif
 #ifdef HLDS_PROFILE
             churnLastCount = -1;
 #endif
@@ -1034,9 +1030,7 @@ namespace hlrt
 
     void WorldDraw::lampPass()
     {
-#ifndef HLDS_CHILD
         lampLaterCount = 0;
-#endif
         if (!game.lampLit)
         {
             if (lampLastPolygons_ >= 0)
@@ -1074,7 +1068,6 @@ namespace hlrt
             WorldDraw *self;
             int most, mostVertices;
             int polygons, vertices;
-#ifndef HLDS_CHILD
             /// Where what is sent is kept as well (a DSi's: LampReuse), and
             /// whether it ran out of room there.
             std::uint32_t *keep = nullptr, *keepEnd = nullptr;
@@ -1085,7 +1078,6 @@ namespace hlrt
             int refusedPolygons = 0, refusedVertices = 0;
             /// A replay only counted, not sent: a grate's (LampLater).
             bool defer = false;
-#endif
 #ifdef HLDS_PROFILE
             int outBy = 0; ///< what ran out: 1 the light's polygons, 2 its vertices, 3 the frame's
 #endif
@@ -1129,16 +1121,13 @@ namespace hlrt
 #else
                 const std::uint32_t colour = c.colour;
 #endif
-#ifndef HLDS_CHILD
                 if (!hold)
-#endif
                 {
                     GFX_COLOR = colour;
                     GFX_TEX_COORD = place;
                     GFX_VERTEX16 = xy;
                     GFX_VERTEX16 = z;
                 }
-#ifndef HLDS_CHILD
                 if (keep != nullptr)
                 {
                     keep[0] = colour;
@@ -1147,16 +1136,12 @@ namespace hlrt
                     keep[3] = z;
                     keep += 4;
                 }
-#endif
             }
             /// A primitive of `n` corners begun, `cost` polygons.
             void open(int kind, int n, int cost)
             {
-#ifndef HLDS_CHILD
                 if (!hold)
-#endif
                     GFX_BEGIN = kind;
-#ifndef HLDS_CHILD
                 if (keep != nullptr)
                 {
                     if (keepEnd - keep < 1 + 4 * n)
@@ -1167,7 +1152,6 @@ namespace hlrt
                     else
                         *keep++ = static_cast<std::uint32_t>(kind | n << 8 | cost << 16);
                 }
-#endif
             }
             // (Neither inlined: the grid sends from many places, and a
             // copy each is a DS's memory for a DSi's keeping.)
@@ -1189,7 +1173,6 @@ namespace hlrt
                     vertex(*v[i], ds, dt);
                 return true;
             }
-#ifndef HLDS_CHILD
             /// What was kept, sent again if all of it fits (counted as
             /// strip and polygon count).
             HL_TWL_CODE bool replay(const std::uint32_t *w, const std::uint32_t *end)
@@ -1212,7 +1195,6 @@ namespace hlrt
             }
             /// What was kept, sent (its room already counted).
             static void send(const std::uint32_t *w, const std::uint32_t *end) { lampSend(w, end); }
-#endif
         };
         const int lampMost = (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0);
         Sender sender{this, hldata::yieldLampRoom(lampMost, yield_.level),
@@ -1246,12 +1228,7 @@ namespace hlrt
         auto lightSurface = [&](const Surface &surface, const fx *at, const fx *eye, bool switched, bool was,
                                 bool brush, int grate)
         {
-#ifdef HLDS_CHILD
-            // (A guest's room is spent: its conveyors stay dark.)
-            const std::uint32_t dark = kTextureSky | kTextureLiquid | kTextureScroll;
-#else
             const std::uint32_t dark = kTextureSky | kTextureLiquid | (grate >= 0 ? kTextureScroll : 0);
-#endif
             if (surface.texture == kNoTexture || (view.textures[surface.texture].flags & dark))
                 return;
             const std::uint32_t planeIndex = surface.planeRef & kSurfacePlaneMask;
@@ -1337,87 +1314,97 @@ namespace hlrt
             const int streamWords = over != nullptr ? overWords : surface.gxWords;
             const int k = lit++;
             sender.fresh = dsi && !was;
-#ifndef HLDS_CHILD
-            // (One call of the builder each way: it is long, and each call
-            // is a copy of it in a DS's memory as well.)
-            LampReuse &reuse = lampReuse;
+            // A DSi's light is kept, and sent again from there while it has
+            // not moved (LampReuse), or made into it: true. In the DSi's
+            // memory.
+            const auto kept = [&]() HL_TWL_CODE -> bool
+            {
+                LampReuse &reuse = lampReuse;
 #ifdef HLDS_LAMPCHECK_ON
-            const bool reusing = dsi && check_ < 0; // (a check's colours are not play's)
+                const bool reusing = dsi && check_ < 0; // (a check's colours are not play's)
 #else
-            const bool reusing = dsi;
+                const bool reusing = dsi;
 #endif
-            if (reusing && k < reuse.records && reuse.same(k, &surface, at, strength, step))
-            {
-                // As the pass before made it.
-                const std::uint32_t *const from = reuse.word + reuse.start(k), *const end = reuse.word + reuse.record[k].end;
-                sender.defer = grate >= 0;
-                room = sender.replay(from, end);
-                sender.defer = false;
-                if (room && grate >= 0 && lampLaterCount < kLampLaterMost)
-                    lampLater[lampLaterCount++] = {from, end, pull, static_cast<std::uint16_t>(grate), surface.texture};
-                if (room)
-                    ++counts.reused;
-                else
+                if (reusing && k < reuse.records && reuse.same(k, &surface, at, strength, step))
                 {
-                    shortPolygons = sender.refusedPolygons;
-                    shortVertices = sender.refusedVertices;
-                    --counts.surfaces;
-                    reuse.records = k; // (what follows is no longer in its order)
-                    --lit;
+                    // As the pass before made it.
+                    const std::uint32_t *const from = reuse.word + reuse.start(k),
+                                              *const end = reuse.word + reuse.record[k].end;
+                    sender.defer = grate >= 0;
+                    room = sender.replay(from, end);
+                    sender.defer = false;
+                    if (room && grate >= 0 && lampLaterCount < kLampLaterMost)
+                        lampLater[lampLaterCount++] = {from, end, pull, static_cast<std::uint16_t>(grate),
+                                                       surface.texture};
+                    if (room)
+                        ++counts.reused;
+                    else
+                    {
+                        shortPolygons = sender.refusedPolygons;
+                        shortVertices = sender.refusedVertices;
+                        --counts.surfaces;
+                        reuse.records = k; // (what follows is no longer in its order)
+                        --lit;
+                    }
+                    return true;
                 }
-            }
-            else if (dsi && k <= reuse.records && k < LampReuse::kRecords)
-            {
-                // A DSi's is made into what is kept, in its place (what came
-                // after it is forgotten: it is in the order of the pass
-                // before), and sent only if all of it fits: a surface is lit
-                // whole or not at all, so the one at the end of the room is
-                // not cut somewhere new each pass. (A DS, with no room to
-                // keep it, sends it as it is made.)
-                reuse.records = k;
-                std::uint32_t *const from = reuse.word + reuse.start(k);
-                sender.keep = from;
-                sender.keepEnd = reuse.word + LampReuse::kWords;
-                sender.spilt = false;
-                sender.hold = true;
-                const int polygonsBefore = sender.polygons, verticesBefore = sender.vertices;
-                const int framePolygons = stats_.polygons, frameVertices = stats_.vertices;
-                room = lampGrid.build(stream, streamWords, normal, lampPlane, light, texture, step, sender, &made) &&
-                       !sender.spilt;
-                sender.hold = false;
-                if (room)
+                if (dsi && k <= reuse.records && k < LampReuse::kRecords)
                 {
-                    if (grate < 0)
-                        Sender::send(from, sender.keep);
-                    else if (lampLaterCount < kLampLaterMost)
-                        lampLater[lampLaterCount++] = {from, sender.keep, pull, static_cast<std::uint16_t>(grate), surface.texture};
-                    LampReuse::Record &r = reuse.record[k];
-                    // (A check's is not play's to send again.)
-                    r.surface = reusing ? &surface : nullptr;
-                    r.at[0] = at[0];
-                    r.at[1] = at[1];
-                    r.at[2] = at[2];
-                    r.strength = strength;
-                    r.step = step;
-                    r.end = static_cast<std::uint32_t>(sender.keep - reuse.word);
-                    reuse.records = k + 1;
+                    // A DSi's is made into what is kept, in its place (what came
+                    // after it is forgotten: it is in the order of the pass
+                    // before), and sent only if all of it fits: a surface is lit
+                    // whole or not at all, so the one at the end of the room is
+                    // not cut somewhere new each pass. (A DS, with no room to
+                    // keep it, sends it as it is made.)
+                    reuse.records = k;
+                    std::uint32_t *const from = reuse.word + reuse.start(k);
+                    sender.keep = from;
+                    sender.keepEnd = reuse.word + LampReuse::kWords;
+                    sender.spilt = false;
+                    sender.hold = true;
+                    const int polygonsBefore = sender.polygons, verticesBefore = sender.vertices;
+                    const int framePolygons = stats_.polygons, frameVertices = stats_.vertices;
+                    room = lampGrid.build(stream, streamWords, normal, lampPlane, light, texture, step, sender, &made);
+                    room = room && !sender.spilt;
+                    sender.hold = false;
+                    if (room)
+                    {
+                        if (grate < 0)
+                            Sender::send(from, sender.keep);
+                        else if (lampLaterCount < kLampLaterMost)
+                            lampLater[lampLaterCount++] = {from, sender.keep, pull,
+                                                           static_cast<std::uint16_t>(grate), surface.texture};
+                        LampReuse::Record &r = reuse.record[k];
+                        // (A check's is not play's to send again.)
+                        r.surface = reusing ? &surface : nullptr;
+                        r.at[0] = at[0];
+                        r.at[1] = at[1];
+                        r.at[2] = at[2];
+                        r.strength = strength;
+                        r.step = step;
+                        r.end = static_cast<std::uint32_t>(sender.keep - reuse.word);
+                        reuse.records = k + 1;
+                    }
+                    else
+                    {
+                        shortPolygons = sender.polygons - polygonsBefore;
+                        shortVertices = sender.vertices - verticesBefore;
+                        sender.polygons = polygonsBefore;
+                        sender.vertices = verticesBefore;
+                        stats_.polygons = framePolygons;
+                        stats_.vertices = frameVertices;
+                        --counts.surfaces;
+                        --lit; // (the next takes its place in what is kept)
+                        made = LampGridCounts{};
+                    }
+                    sender.keep = nullptr;
+                    return true;
                 }
-                else
-                {
-                    shortPolygons = sender.polygons - polygonsBefore;
-                    shortVertices = sender.vertices - verticesBefore;
-                    sender.polygons = polygonsBefore;
-                    sender.vertices = verticesBefore;
-                    stats_.polygons = framePolygons;
-                    stats_.vertices = frameVertices;
-                    --counts.surfaces;
-                    --lit; // (the next takes its place in what is kept)
-                    made = LampGridCounts{};
-                }
-                sender.keep = nullptr;
-            }
-            else
-#endif
+                return false;
+            };
+            // (Else made and sent as it is made, as a DS's. One call of the
+            // builder each way: it is long, and each call is a copy of it.)
+            if (!dsi || !kept())
                 room = lampGrid.build(stream, streamWords, normal, lampPlane, light, texture, step, sender, &made);
             (void)k;
             (void)grate;
@@ -1549,7 +1536,6 @@ namespace hlrt
                 offer((w << 5) + b, game.lampAt, -1);
             }
         }
-#ifndef HLDS_CHILD
         // A DSi's grates (the see-through list's Cutout brushes, as the game
         // lights its "solid" ones): after the solid brushes, their light
         // kept for after each (LampLater). (Not a check's: its brushes are
@@ -1566,7 +1552,6 @@ namespace hlrt
                 (brushState_ == nullptr || brushState_[index].look == 0))
                 lampBrushes_[lampBrushCount_++] = static_cast<std::uint16_t>(index);
         }
-#endif
         static_assert(kMaxLampBrushes <= 127, "nearBrush holds a brush's place");
         for (int n = 0; n < lampBrushCount_; ++n)
         {
@@ -1636,7 +1621,6 @@ namespace hlrt
                     glMultMatrix3x3(&turn);
                 }
             }
-#ifndef HLDS_CHILD
             // (A grate's is made only: sent after it. A conveyor's slides
             // with its belt.)
             const bool grate = view.brushes[index].renderClass == static_cast<std::uint8_t>(RenderClass::Cutout);
@@ -1648,9 +1632,6 @@ namespace hlrt
                          grate ? static_cast<int>(index) : -1);
             if (belt)
                 sway();
-#else
-            lightSurface(surface, at, eye, brushState_ != nullptr && brushState_[index].frame != 0, nearWas[i], true, -1);
-#endif
             brushLit += counts.surfaces - surfacesBefore;
 #ifdef HLDS_PROFILE
             churnAfter(nearIndex[i], surfacesBefore);

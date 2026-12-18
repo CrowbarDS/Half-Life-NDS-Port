@@ -21,14 +21,16 @@
 #include "HlGame.hpp"
 #include "HlNetMaps.hpp"
 
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) || !HLDS_WITH(OPFOR)
 /// DSi-only code (a DS has none of this), and never folded into a caller
 /// that is not: the compiler pays no heed to where a function it inlines
-/// was to go.
+/// was to go. (In Half-Life's child, called on a DSi in DSi mode alone, as
+/// the card's game does: Download Play puts it after the program, where a
+/// DS guest's heap is -- HlFullGuest.hpp.)
 #ifndef HL_TWL_CODE
 #define HL_TWL_CODE TWL_CODE __attribute__((noinline))
 #endif
-#elif HLDS_WITH(OPFOR)
+#else
 // (Opposing Force's child runs in DSi mode alone: its DSi code is in the
 // program with the rest, as Download Play sends it.)
 #define HL_TWL_CODE __attribute__((noinline))

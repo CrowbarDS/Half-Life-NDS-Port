@@ -534,8 +534,9 @@ Milestone 11, "levels of detail".
   says, whatever the map's volume, as in the game -- and one played once,
   or a line, whose pitch or volume is changed after it has ended is heard
   again from the start, as the game's engine does: c1a0c's broken airlock
-  says its warbling "access denied" over and over; a Download Play
-  guest's program leaves all this out, for its size); a fan's hum rising
+  says its warbling "access denied" over and over; a DS that was sent the
+  game leaves all this out, for its room, and a DSi's guest has it); a
+  fan's hum rising
   and falling with its spin, from 30% of its pitch standing to all of it
   at speed and as loud as it is fast, until it stands still; the announcer
   and the scripted lines of scientists and guards (from the game's
@@ -1596,7 +1597,8 @@ Milestone 11, "levels of detail".
   is sent whole, in strips; one a side crosses is cut to the side, and
   takes any of the surface's corners that lie in the middle of that side
   (where its mesh meets itself in a T: without it, a pixel's crack;
-  the Download Play child has no room for those off the grid's lines). Every
+  a DS that was sent the game has no room for those off the grid's lines).
+  Every
   surface on a plane has the same lines, so two side by side -- two
   textures, two faces of a floor, a door in its wall -- put the same
   points on the side between them. On the texture's own grid, as it was
@@ -1667,8 +1669,8 @@ Milestone 11, "levels of detail".
   and dropped: it missed the lines the lamp check measured (a desk's thin
   edge over the drawer below it). Nor can the "same depth" test take the
   pull's place: cut into the grid's pieces, a wall's light by it missed
-  nearly all of its wall (P10). A conveyor's light slides with its belt
-  (a Download Play guest leaves conveyors dark: its room is spent). On a DSi a grate (a brush in the game's
+  nearly all of its wall (P10). A conveyor's light slides with its belt.
+  On a DSi a grate (a brush in the game's
   "solid" mode, holes or see-through texels in its texture) is lit as the
   game lights it: its light, in its own texture, is made with the rest
   and kept, and sent just before the grate, pulled as a brush's and
@@ -2260,6 +2262,36 @@ the tree's: `child/build.py` takes the game from its folder) as
   and the great beasts' is left out, as no match map has one, nor Boot
   Camp, its demo; so it is sent no family;
 - whether a map fits a guest is judged for a DSi.
+
+**A DSi's guest does what the card's game does.** Half-Life's child is sent
+to a DS as well as to a DSi, and a DS has only the program's room for code:
+every byte of it is a byte less of a guest's map (`kGuestImageBytes`). So
+what the card's game draws and does beyond what play needs is a DSi's in the
+child: chrome, sparks and the white bolt of a live wire, the picture's
+wobble under water, the ambient sounds' and fans' ramps, the lamp's light
+mended at its surfaces' T-joins, kept and sent again, on grates and the
+long top text with the DS's key words. (`shared/HlFullGuest.hpp`.)
+- `tools/dlp_twl_child.py` puts the child's DSi sections after its program,
+  where a DS guest's heap begins: the DS never reads them, the DSi gets
+  them at no cost to the DS. Code goes there with `HL_FULL_CODE` (a
+  function in a source file), `HL_FULL_INLINE` (a header's function: its
+  one copy goes there) or `HL_TWL_CODE` (what the card's game keeps for a
+  DSi already); its tables with `HL_FULL_RODATA`, its data with
+  `HL_FULL_BSS`. `HL_FULL_FLAT` copies what such a function calls into it,
+  so that no copy of a header's function stays in the DS's part.
+- A DS guest must never call it: `fullGuest()` says whether the child runs
+  in DSi mode with its 16 MB (`global.twlChild`), and every call is behind
+  it, or behind `isDSiMode()`. In the card's game and Opposing Force's
+  child it is a constant true.
+- A test in a hot loop costs the DS too. Better one call into the DSi's
+  code than several branches in the DS's: a lambda can go there as well
+  (`[&]() HL_TWL_CODE { ... }`).
+- What a DSi guest alone ever ran -- what it asks the host for, a texture,
+  a model, a gun's sounds -- is there too: the DS's part came out smaller
+  than before the DSi's guests had any of this.
+- `tools/child_size.py` still holds the DS's part to `kGuestImageBytes`;
+  compare the child's symbols below `__end__` with the build before to see
+  what a change put there.
 
 `./make.sh` builds each net game's child after its parent, and the parent
 again with it; CI ships it beside the ROM.
@@ -3648,9 +3680,10 @@ each NORMAL S + n . (m0 m4 m8) and T + n . (m1 m5 m9), the TEXCOORD sent being
 the middle, so a bone's texture matrix (`chromeMatrix`, `shared/HlChrome.hpp`)
 holds right and up in its space times the picture's half size, and is loaded
 before its run. Normals are said again under each new bone, since the
-coordinates are made at the NORMAL. That code is out of ITCM and out of the
-Download Play child: a guest draws the batch as any other, the middle's one
-colour for all of it, as every console drew chrome before. `test_chrome`
+coordinates are made at the NORMAL. That code is out of ITCM, and a DS that
+was sent the game has none of it: it draws the batch as any other, the
+middle's one colour for all of it, as every console drew chrome before. A
+DSi's guest draws it as the card's game does. `test_chrome`
 holds the matrix to the game's sum within 3/16 texel.
 
 **Glow shells.** Of the three games only Opposing Force gives anything a

@@ -1,6 +1,7 @@
 #include <cstring>
 #include "data/ModelCache.hpp"
 #include "Guard.hpp"
+#include "HlFullGuest.hpp"
 #include "data/TextureStream.hpp"
 
 #include <cstdio>
@@ -720,7 +721,8 @@ namespace hlrt
         return false;
     }
 
-    bool ModelCache::fetchAhead()
+    // (A DSi guest's alone: TextureStream's fetchNext.)
+    HL_FULL_CODE bool ModelCache::fetchAhead()
     {
         for (; lazy_ != nullptr && aheadNext_ < count_; ++aheadNext_)
         {

@@ -14,6 +14,7 @@
 #include <cstdint>
 
 #include "HlLevel.hpp"
+#include "HlFullGuest.hpp"
 
 namespace hldata
 {
@@ -240,7 +241,8 @@ namespace hldata
 
     /// `ms` on: the steps due in them, the last that told the voice
     /// something (a Stop over all).
-    inline RampStep ambientRampTick(const AmbientRamp &ramp, AmbientRampState &s, int ms)
+    // (A DS sent the game has none: fullGuest().)
+    HL_FULL_INLINE inline RampStep ambientRampTick(const AmbientRamp &ramp, AmbientRampState &s, int ms)
     {
         RampStep said = RampStep::Same;
         while (s.stepping && ms > 0)
@@ -266,7 +268,7 @@ namespace hldata
     /// speed, and as loud as it is fast. `speed` and `full` as the sim keeps
     /// them; `volume` 0..127. Full speed is as recorded; on the way, never
     /// quite (the game's 100 is "as recorded").
-    inline void fanPitchVolume(std::int32_t speed, std::int32_t full, int volume, int &pitch, int &loud)
+    HL_FULL_INLINE inline void fanPitchVolume(std::int32_t speed, std::int32_t full, int volume, int &pitch, int &loud)
     {
         std::uint32_t at = static_cast<std::uint32_t>(speed < 0 ? -speed : speed);
         std::uint32_t top = static_cast<std::uint32_t>(full < 0 ? -full : full);

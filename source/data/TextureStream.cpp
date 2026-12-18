@@ -3,6 +3,7 @@
 #include "net/NetGame.hpp"
 #include "audio/Sound.hpp"
 #include "Guard.hpp"
+#include "HlFullGuest.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -555,38 +556,50 @@ namespace hlrt
         ++ramCount;
     }
 
+#ifdef HLDS_CHILD
+    namespace
+    {
+        /// The texture to ask the host for next, if any, asked for (a DSi
+        /// guest's: in its memory).
+        HL_FULL_CODE void fetchNext()
+        {
+            int best = -1, bestScore = -1;
+            for (int id = 0; id < worldCount; ++id)
+            {
+                if (!infos[id].streamed || ram[id] != nullptr || fetchNever[id] != 0)
+                    continue;
+                const int score = (fetchWanted[id] != 0 ? 1000 : 0) + level.view.textures[id].share;
+                if (score > bestScore)
+                {
+                    best = id;
+                    bestScore = score;
+                }
+            }
+            // (All here: on with what is not wanted yet, while it is quiet. And
+            // nothing wanted just now: in turn with the rest of the textures.)
+            static bool heardTurn = false;
+            heardTurn = !heardTurn;
+            if (best < 0 || (bestScore < 1000 && heardTurn && textureStream.prerolled()))
+            {
+                if ((sound.fetchAhead() || modelCache.fetchAhead()) || best < 0)
+                    return;
+            }
+            const TextureRef &ref = level.view.textures[best];
+            char name[48] = "tex/";
+            hldata::textureFileName(ref.name, ref.width, ref.height, false, name + 4);
+            fetchAsked = best;
+            netGame.fetchMap(hldata::nameHash(name));
+        }
+    } // namespace
+#endif
+
     void TextureStream::fetchTick()
     {
 #ifdef HLDS_CHILD
         // (A demo's map came with all of its textures: nothing to ask for.)
         if (!global.twlChild || !active_ || netGame.fetchBusy() || air::bankMounted())
             return;
-        int best = -1, bestScore = -1;
-        for (int id = 0; id < worldCount; ++id)
-        {
-            if (!infos[id].streamed || ram[id] != nullptr || fetchNever[id] != 0)
-                continue;
-            const int score = (fetchWanted[id] != 0 ? 1000 : 0) + level.view.textures[id].share;
-            if (score > bestScore)
-            {
-                best = id;
-                bestScore = score;
-            }
-        }
-        // (All here: on with what is not wanted yet, while it is quiet. And
-        // nothing wanted just now: in turn with the rest of the textures.)
-        static bool heardTurn = false;
-        heardTurn = !heardTurn;
-        if (best < 0 || (bestScore < 1000 && heardTurn && prerolled()))
-        {
-            if ((sound.fetchAhead() || modelCache.fetchAhead()) || best < 0)
-                return;
-        }
-        const TextureRef &ref = level.view.textures[best];
-        char name[48] = "tex/";
-        hldata::textureFileName(ref.name, ref.width, ref.height, false, name + 4);
-        fetchAsked = best;
-        netGame.fetchMap(hldata::nameHash(name));
+        fetchNext();
 #endif
     }
 

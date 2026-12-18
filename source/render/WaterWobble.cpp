@@ -16,7 +16,6 @@ namespace hlrt
         constexpr int kLines = 192;
         constexpr int kChannel = 1;
 
-#ifndef HLDS_CHILD
         /// The two tables (one shown, one being made): each line's scroll,
         /// line 0's first (set in the vertical blank), then one for each
         /// horizontal blank. The DSi's memory.
@@ -62,15 +61,10 @@ namespace hlrt
             }
             DC_FlushRange(table, sizeof(tables[0]));
         }
-#endif
     } // namespace
 
     void WaterWobble::frame(bool under, bool monitor)
     {
-#ifdef HLDS_CHILD
-        (void)under;
-        (void)monitor;
-#else
         if ((!under && !monitor) || !isDSiMode())
         {
             fresh_ = 0;
@@ -84,12 +78,10 @@ namespace hlrt
             build(next);
         table_ = next;
         fresh_ = 3;
-#endif
     }
 
     void WaterWobble::onVblank()
     {
-#ifndef HLDS_CHILD
         // (fresh_ is only ever set on a DSi: the tables are its memory.)
         if (fresh_ > 0 && table_ >= 0)
         {
@@ -103,7 +95,6 @@ namespace hlrt
             armed_ = true;
             return;
         }
-#endif
         if (armed_)
         {
             DMA_CR(kChannel) = 0;

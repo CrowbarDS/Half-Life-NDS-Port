@@ -79,11 +79,7 @@ namespace hlrt
             int font = 0;  ///< one face for all its lines (-1: the console's letters)
             int top = 0;   ///< on the screen
             int rows = 0;  ///< of its 64 (128 if tall) that it takes
-#ifndef HLDS_CHILD
             bool tall = false; ///< in both slots' rows (slot 0 only)
-#else
-            static constexpr bool tall = false; // (one slot each on a console sent the game)
-#endif
             bool badge = false; ///< the trophy before its first line (announce)
             int letters = 0;  ///< in all its lines
             int elapsed = 0;  ///< ms
@@ -92,11 +88,6 @@ namespace hlrt
             std::uint32_t order = 0;
         };
         Slot slots_[kSlots];
-        /// What each slot shows of what the map wrote, its key words the
-        /// DS's (its lines point into it).
-#ifndef HLDS_CHILD
-        char words_[kSlots][320] = {};
-#endif
         int noticeSlot_ = -1; ///< the slot the notice is in, if it is up
         int font_ = -1;       ///< for the next layout: this face, not the largest that fits
         /// Lay `text` out in slot `index`, or in both (slot 0) if it needs

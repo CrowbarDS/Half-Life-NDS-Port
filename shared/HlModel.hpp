@@ -33,6 +33,7 @@
 #include <cstring>
 
 #include "HlLevel.hpp"
+#include "HlFullGuest.hpp"
 
 namespace hldata
 {
@@ -477,6 +478,27 @@ namespace hldata
 
         /// False for anything that is not a whole, consistent model of this
         /// version.
+        /// A chrome batch's record and runs are in the section (`words`
+        /// long), its runs going on up its stream, each under one of its
+        /// bones.
+        HL_FULL_INLINE static bool chromeFits(const ModelBatch &batch, const std::uint32_t *section, std::uint32_t words)
+        {
+            constexpr std::uint32_t head = sizeof(ModelChrome) / 4;
+            if (section == nullptr || std::uint64_t{batch.chrome} + head > words)
+                return false;
+            const auto &record = *reinterpret_cast<const ModelChrome *>(section + batch.chrome);
+            if (record.runCount == 0 || std::uint64_t{batch.chrome} + head + record.runCount > words)
+                return false;
+            const auto *runs = reinterpret_cast<const ModelChromeRun *>(&record + 1);
+            for (int r = 0; r < record.runCount; ++r)
+            {
+                if (runs[r].slot >= batch.boneCount || runs[r].word >= batch.gxWords ||
+                    (r > 0 && runs[r].word <= runs[r - 1].word))
+                    return false;
+            }
+            return true;
+        }
+
         bool open(const std::uint8_t *data, std::uint32_t size)
         {
             *this = ModelView();
@@ -576,25 +598,10 @@ namespace hldata
                     if (b[i].bones[n] >= h->boneCount)
                         return false;
                 }
-#ifndef HLDS_CHILD // (a console sent the game draws chrome as any other batch: its section unread)
-                if ((b[i].flags & kModelBatchChrome) == 0)
-                    continue;
-                // A chrome batch's record and runs are in the section; its
-                // runs go on up its stream, each under one of its bones.
-                constexpr std::uint32_t head = sizeof(ModelChrome) / 4;
-                if (chromeAt == nullptr || std::uint64_t{b[i].chrome} + head > chromeWords)
+                // (A DS sent the game draws chrome as any other batch: its
+                // section unread, fullGuest().)
+                if ((b[i].flags & kModelBatchChrome) != 0 && fullGuest() && !chromeFits(b[i], chromeAt, chromeWords))
                     return false;
-                const auto &record = *reinterpret_cast<const ModelChrome *>(chromeAt + b[i].chrome);
-                if (record.runCount == 0 || std::uint64_t{b[i].chrome} + head + record.runCount > chromeWords)
-                    return false;
-                const auto *runs = reinterpret_cast<const ModelChromeRun *>(&record + 1);
-                for (int r = 0; r < record.runCount; ++r)
-                {
-                    if (runs[r].slot >= b[i].boneCount || runs[r].word >= b[i].gxWords ||
-                        (r > 0 && runs[r].word <= runs[r - 1].word))
-                        return false;
-                }
-#endif
             }
             for (int i = 0; i < h->clipCount; ++i)
             {
@@ -626,9 +633,7 @@ namespace hldata
             hitboxes = hb;
             attachments = att;
             screenCounts = screen;
-#ifndef HLDS_CHILD
-            chrome = chromeAt;
-#endif
+            chrome = fullGuest() ? chromeAt : nullptr;
             return true;
         }
 

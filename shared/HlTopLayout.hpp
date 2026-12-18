@@ -19,17 +19,13 @@
 // std-only and inline.
 
 #include "HlFont.hpp"
+#include "HlFullGuest.hpp"
 
 namespace hldata
 {
-    // (Twelve: what takes both of TopText's slots, an ending's names. A
-    // console sent the game shows no lessons nor endings, and has one slot's
-    // eight.)
-#ifdef HLDS_CHILD
-    inline constexpr int kTopLines = 8;
-#else
+    // (Twelve: what takes both of TopText's slots, an ending's names. A DS
+    // sent the game, fullGuest(), has one slot's eight at most.)
     inline constexpr int kTopLines = 12;
-#endif
 
     struct TopLine
     {
@@ -81,7 +77,10 @@ namespace hldata
     /// Lay `text` out in one of `faces` (largest first, the last only for what
     /// fits none of the others), within `width` pixels and `rows` rows. A
     /// `forced` face (0 or more) is used whatever it comes to. `x` and `y` are
-    /// a MessageRecord's.
+    /// a MessageRecord's. `Close`: wrapped, or with more lines than `rows`
+    /// hold, its lines as close as its rows (a DS sent the game, for its
+    /// room: never -- fullGuest()).
+    template <bool Close = true>
     inline TopBlock topLayout(const FontView *const *faces, int faceCount, int forced, const char *text, int x, int y,
                               int width = 252, int rows = 64, int screenWidth = 256, int screenHeight = 192)
     {
@@ -111,12 +110,8 @@ namespace hldata
             {
                 const int f = pass == 0 ? n : faceCount - 2 - n;
                 lines = detail::topWrap(*faces[f], text, width, block);
-#ifndef HLDS_CHILD
                 // (Wrapped, its lines may be closer: as close as its rows.)
-                const int pitch = pass == 0 ? pitchOf(f) : faces[f]->height();
-#else
-                const int pitch = pitchOf(f);
-#endif
+                const int pitch = pass == 0 || !Close ? pitchOf(f) : faces[f]->height();
                 if (lines <= kTopLines && lines * pitch <= rows && (pass == 1 || lines == whole))
                     face = f;
             }
@@ -125,10 +120,8 @@ namespace hldata
             face = faceCount - 1;
         lines = detail::topWrap(*faces[face], text, width, block);
         int pitch = pitchOf(face);
-#ifndef HLDS_CHILD
-        if (lines > 0 && lines * pitch > rows && rows / lines >= faces[face]->height())
+        if (Close && lines > 0 && lines * pitch > rows && rows / lines >= faces[face]->height())
             pitch = rows / lines;
-#endif
         const int most = rows / pitch < kTopLines ? rows / pitch : kTopLines;
         block.face = face;
         block.pitch = pitch;
@@ -149,14 +142,13 @@ namespace hldata
         return block;
     }
 
-#ifndef HLDS_CHILD
     /// Lay out what a map writes, not a lesson: `faces` are the game's three
     /// (title, medium, small), its console's (or null) and the 8x8 letters.
     /// In `rows`, in the game's faces as topLayout has it; if none holds it,
     /// in twice the rows (`tall`), in the small face; else there in the
     /// console's letters; else in the 8x8, cut short. The block's face is
     /// which of the five.
-    inline TopBlock topPlace(const FontView *const *faces, const char *text, int x, int y, bool &tall,
+    HL_FULL_INLINE HL_FULL_FLAT inline TopBlock topPlace(const FontView *const *faces, const char *text, int x, int y, bool &tall,
                              int width = 252, int rows = 64)
     {
         const FontView *game[] = {faces[0], faces[1], faces[2], faces[4]};
@@ -178,5 +170,4 @@ namespace hldata
         block.face = 4;
         return block;
     }
-#endif
 } // namespace hldata

@@ -7,10 +7,9 @@
 #include "HlUi.hpp"
 #include "render/ScreenFade.hpp"
 #include "ui/TouchCanvas.hpp"
-#ifndef HLDS_CHILD
+#include "HlFullGuest.hpp"
 #include "HlKeyWords.hpp"
 #include "Settings.hpp"
-#endif
 
 namespace hlrt
 {
@@ -25,6 +24,34 @@ namespace hlrt
         // Each slot's: one under the other, 64 rows.
         constexpr int kSlotBands = 2;
         constexpr int kSlotRows = kSlotBands * kBandHeight;
+
+        /// What each slot shows of what the map wrote, its key words the
+        /// DS's (its lines point into it). Not a DS guest's (fullGuest()):
+        /// what it is sent is shown as it is.
+        HL_FULL_BSS char words[2][320];
+
+        /// `text` with a computer's keys in the DS's (HlKeyWords.hpp), in
+        /// slot `index`'s room.
+        HL_FULL_CODE const char *keyWords(int index, const char *text)
+        {
+            topKeyWords(text, settings.controls(), words[index], sizeof(words[index]));
+            return words[index];
+        }
+
+        /// Laid out as the card's game lays it out: in the face given
+        /// (`forced`), its lines as close as its rows if need be; else in a
+        /// slot, or both (`tall`), with the console's face (`faces[3]`) if
+        /// there is one -- topPlace.
+        HL_FULL_CODE HL_FULL_FLAT TopBlock layoutFull(const FontView **faces, bool hasConsole, int forced, const char *text,
+                                                      int x, int y, bool &tall)
+        {
+            if (forced >= 0)
+                return topLayout<true>(faces, hasConsole ? 5 : 4, forced, text, x, y, 252, kSlotRows);
+            if (!hasConsole)
+                faces[3] = nullptr;
+            return topPlace(faces, text, x, y, tall, 252, kSlotRows);
+        }
+
         // A slot's colours on the sprites' palette: three of its final
         // colour (a letter's faint edge, its half, its whole), then three of
         // the colour a letter is while it is new.
@@ -226,15 +253,11 @@ namespace hlrt
             index = slots_[0].tall || slots_[0].order < slots_[1].order ? 0 : 1;
         if (index == noticeSlot_)
             noticeSlot_ = -1; // (what the map writes comes first)
-#ifndef HLDS_CHILD
-        // (A computer's keys in the DS's: HlKeyWords.hpp. Not on a console
-        // sent the game: a match has no lessons.)
-        if (!logo)
-        {
-            hldata::topKeyWords(text, settings.controls(), words_[index], sizeof(words_[index]));
-            text = words_[index];
-        }
-#endif
+        // (A computer's keys in the DS's: HlKeyWords.hpp. Not on a DS sent
+        // the game: it has no room for them.)
+        static_assert(kSlots == sizeof(words) / sizeof(words[0]));
+        if (!logo && fullGuest())
+            text = keyWords(index, text);
         layout(index, message, text);
     }
 
@@ -270,18 +293,13 @@ namespace hlrt
             // alike.)
             if (forced < 0 && hasConsole && (message.flags & kMessageLesson))
                 forced = 3;
-#ifndef HLDS_CHILD
-            if (forced < 0)
-            {
-                faces[3] = hasConsole ? &console : nullptr;
-                block = topPlace(faces, text, message.x, message.y, tall, 252, kSlotRows);
-            }
+            if (fullGuest())
+                block = layoutFull(faces, hasConsole, forced, text, message.x, message.y, tall);
             else
-#endif
             {
-                // (On a console sent the game, in one slot: it has neither
-                // lessons nor endings.)
-                block = topLayout(faces, hasConsole ? 5 : 4, forced, text, message.x, message.y, 252, kSlotRows);
+                // (On a DS sent the game, in one slot, its lines no closer:
+                // it has no room for more.)
+                block = topLayout<false>(faces, hasConsole ? 5 : 4, forced, text, message.x, message.y, 252, kSlotRows);
             }
             font = kFaceOf[block.face];
         }
@@ -298,9 +316,7 @@ namespace hlrt
         const bool wasTall = slot.tall;
         slot = Slot();
         slot.busy = true;
-#ifndef HLDS_CHILD
         slot.tall = tall;
-#endif
         slot.message = message;
         slot.order = ++orders_;
         if (wasTall && !tall)
@@ -389,9 +405,7 @@ namespace hlrt
                 slot.busy = false;
                 canvas_.fill(0, s * kSlotRows, 256, (slot.tall ? 2 : 1) * kSlotRows, 0);
                 place(slot, s);
-#ifndef HLDS_CHILD
                 slot.tall = false;
-#endif
                 continue;
             }
             colours(s, slot, strength);
@@ -512,9 +526,7 @@ namespace hlrt
                 canvas_.fill(0, s * kSlotRows, 256, (slots_[s].tall ? 2 : 1) * kSlotRows, 0);
                 place(slots_[s], s);
             }
-#ifndef HLDS_CHILD
             slots_[s].tall = false;
-#endif
         }
     }
 } // namespace hlrt
