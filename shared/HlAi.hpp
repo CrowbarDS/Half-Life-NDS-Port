@@ -407,9 +407,12 @@ namespace hldata
     {
         int amount = 0;
         std::uint32_t type = kDmgGeneric;
-        std::int16_t attacker = kAiNone; ///< who did it: an actor, the player, or nothing (the world)
-        bool hasFrom = false;            ///< where it came from (the inflictor's middle)
+        /// Where it came from (the inflictor's middle), if hasFrom. (Before
+        /// the smaller ones: what is zero from the start, word-aligned, is
+        /// set by a word at a time -- one made per hit.)
         fx from[3] = {0, 0, 0};
+        std::int16_t attacker = kAiNone; ///< who did it: an actor, the player, or nothing (the world)
+        bool hasFrom = false;
         std::uint8_t group = kHitGeneric;
         /// Nothing taken, but felt (a grunt's helmet: the game's 0.01).
         bool graze = false;
