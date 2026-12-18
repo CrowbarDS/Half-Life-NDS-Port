@@ -173,13 +173,15 @@ namespace hldata
         bool tapJump = true;     ///< two taps on the aim pad jump (tapJumps)
         bool tapUse = false;     ///< a quick tap on the aim pad is USE (the modern layout)
         std::uint8_t crouchJump = 0; ///< which jumps, held in the air, crouch too (kCrouchJump*: THE CROUCH JUMP)
-        /// The player has the long jump module: the screen has LONG JUMP. Not
-        /// a setting: the game's state.
-        bool longJump = false;
         std::uint8_t firmness = 0; ///< 0..kFirmnessMost
         std::uint8_t firmPress = kFirmOff;
         /// CUSTOM: each action's buttons (kButton*; any of them does it).
         std::uint16_t keys[kActionCount] = {};
+        /// The player has the long jump module: the screen has LONG JUMP. Not
+        /// a setting: the game's state. (After the settings, which Settings::
+        /// controls() sets: its clear of the rest, every frame, then starts
+        /// on a word.)
+        bool longJump = false;
         /// A match between consoles is on: the touch screen has SPRAY
         /// (HlTouchLayout.hpp). Not a setting: the game's state.
         bool match = false;
