@@ -3,6 +3,8 @@
 #include "net/GuestLoad.hpp"
 
 #include "HlDsRoom.hpp"
+#include "HlFullGuest.hpp"
+#include "HlUi.hpp"
 
 #include <cstdlib>
 #include <cstring>
@@ -880,7 +882,10 @@ namespace hlrt::guest
     {
         return receiveWhole(supply, [](const char *name, std::uint8_t *block, std::uint32_t size)
                             {
-                                if (!air::putOwned(name, block, size))
+                                // (The pistol PROFILE's suit holds: a DSi's alone.)
+                                const bool gun = std::strcmp(name, hldata::kProfileGunModelFile) == 0 ||
+                                                 std::strcmp(name, hldata::kProfileGunSkinFile) == 0;
+                                if ((gun && !hldata::fullGuest()) || !air::putOwned(name, block, size))
                                     std::free(block);
                             });
     }

@@ -1726,6 +1726,18 @@ namespace hlds
                 packing.add(stage / "gst" / hldata::modelSkinFile(kPlayerModel, header.atlasWidth, header.atlasHeight),
                             hldata::kProfileFineSkinFile, false, false);
         }
+        // (... and the pistol in its hand, as on the card: a DSi keeps it, a
+        // DS lets it go as it comes.)
+        if (packing.add(stage / "wpn" / (std::string(hldata::kLobbyGun) + ".hmd"), hldata::kProfileGunModelFile, false,
+                        false) &&
+            packing.members.back().data.size() >= sizeof(hldata::ModelHeader))
+        {
+            hldata::ModelHeader header;
+            std::memcpy(&header, packing.members.back().data.data(), sizeof(header));
+            if (header.atlasWidth != 0)
+                packing.add(stage / "mdl" / hldata::modelSkinFile(hldata::kLobbyGun, header.atlasWidth, header.atlasHeight),
+                            hldata::kProfileGunSkinFile, false, false);
+        }
         fs::create_directories(card / "air");
         // Who a player may be seen as, each a stream of its own: sent to those
         // without the game when someone in the match has chosen them.

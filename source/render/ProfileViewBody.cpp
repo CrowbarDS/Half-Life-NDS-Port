@@ -18,6 +18,7 @@
 #include "Global.hpp"
 #include "Guard.hpp"
 #include "HlAnim.hpp"
+#include "HlFullGuest.hpp"
 #include "HlModel.hpp"
 #include "HlRemap.hpp"
 #include "HlUi.hpp"
@@ -50,14 +51,51 @@ namespace hlrt
         /// menus' share of the heap's margin, not the program's own memory
         /// (9 KB a DS would otherwise lose during every map).
         BoneMatrix *pose = nullptr;
-#ifndef HLDS_CHILD
         BoneMatrix *aimPose = nullptr;
-        constexpr int kPoses = 2;
-        /// What they hold (a console with the game: the pistol).
-        constexpr const char *kLobbyGun = "p_9mmhandgun";
+
+        /// What they hold, the pistol (kLobbyGun): its file, its view and its
+        /// skin, all or none; false without it. (A console with the game
+        /// reads the game's, one sent it -- a DSi -- the one sent with the
+        /// lobby: HlUi.hpp.)
+        HL_FULL_CODE bool readGun(std::uint8_t *&data, ModelView *&view, NEA_Material *&skin, NEA_Palette *&colours)
+        {
+#ifdef HLDS_CHILD
+            const std::string modelFile = global.commonPath(kProfileGunModelFile);
 #else
-        constexpr int kPoses = 1;
+            const std::string modelFile = global.commonPath(std::string("wpn/") + kLobbyGun + ".hmd");
 #endif
+            std::FILE *gun = std::fopen(modelFile.c_str(), "rb");
+            if (gun == nullptr)
+                return false;
+            std::fseek(gun, 0, SEEK_END);
+            const long bytes = std::ftell(gun);
+            std::fseek(gun, 0, SEEK_SET);
+            auto *block = bytes > 0 && bytes <= kMostBytes ? static_cast<std::uint8_t *>(std::malloc(static_cast<std::size_t>(bytes))) : nullptr;
+            const bool whole = block != nullptr && cardRead(block, static_cast<std::size_t>(bytes), gun) == static_cast<std::size_t>(bytes);
+            std::fclose(gun);
+            auto *gunView = new ModelView();
+            skin = nullptr;
+            colours = nullptr;
+            if (whole && gunView->open(block, static_cast<std::uint32_t>(bytes)) && gunView->header->atlasWidth != 0)
+            {
+#ifdef HLDS_CHILD
+                const std::string skinFile = global.commonPath(kProfileGunSkinFile);
+#else
+                const std::string skinFile = global.commonPath(
+                    "wpn/" + modelSkinFile(kLobbyGun, gunView->header->atlasWidth, gunView->header->atlasHeight));
+#endif
+                if (TextureCache::loadFile(skinFile.c_str(), false, gunView->header->atlasWidth,
+                                           gunView->header->atlasHeight, 0, skin, colours))
+                {
+                    data = block;
+                    view = gunView;
+                    return true;
+                }
+            }
+            std::free(block);
+            delete gunView;
+            return false;
+        }
     } // namespace
 
     bool ProfileView::openBody(int top, int bottom, int character)
@@ -121,7 +159,9 @@ namespace hlrt
             delete view;
             return false;
         }
-        pose = static_cast<BoneMatrix *>(std::malloc(sizeof(BoneMatrix) * kModelMaxBones * kPoses));
+        // (... the second, holding the pistol: not a DS sent the game's.)
+        const int poses = fullGuest() ? 2 : 1;
+        pose = static_cast<BoneMatrix *>(std::malloc(sizeof(BoneMatrix) * kModelMaxBones * poses));
         if (pose == nullptr)
         {
             NEA_MaterialDelete(material);
@@ -131,9 +171,7 @@ namespace hlrt
             delete view;
             return false;
         }
-#ifndef HLDS_CHILD
-        aimPose = pose + kModelMaxBones;
-#endif
+        aimPose = fullGuest() ? pose + kModelMaxBones : nullptr;
         data_ = block;
         view_ = view;
         material_ = material;
@@ -145,37 +183,22 @@ namespace hlrt
         yaw_ = 0;
         since_ = Global::vblanks();
         setColoursBody(top, bottom);
-#ifndef HLDS_CHILD
         // In their hand, if there is one to have.
-        aim_ = view->findClip(nameHash("ref_aim_onehanded"));
-        if (std::FILE *gun = std::fopen(global.commonPath(std::string("wpn/") + kLobbyGun + ".hmd").c_str(), "rb"))
-        {
-            std::fseek(gun, 0, SEEK_END);
-            const long bytes = std::ftell(gun);
-            std::fseek(gun, 0, SEEK_SET);
-            auto *gunBlock = bytes > 0 && bytes <= kMostBytes ? static_cast<std::uint8_t *>(std::malloc(static_cast<std::size_t>(bytes))) : nullptr;
-            const bool whole = gunBlock != nullptr && cardRead(gunBlock, static_cast<std::size_t>(bytes), gun) == static_cast<std::size_t>(bytes);
-            std::fclose(gun);
-            auto *gunView = new ModelView();
-            NEA_Material *gunSkin = nullptr;
-            NEA_Palette *gunColours = nullptr;
-            if (whole && gunView->open(gunBlock, static_cast<std::uint32_t>(bytes)) && gunView->header->atlasWidth != 0 &&
-                view->header->handBone >= 0 &&
-                TextureCache::loadFile(global.commonPath("wpn/" + modelSkinFile(kLobbyGun, gunView->header->atlasWidth, gunView->header->atlasHeight)).c_str(),
-                                       false, gunView->header->atlasWidth, gunView->header->atlasHeight, 0, gunSkin, gunColours))
-            {
-                gunData_ = gunBlock;
+        aim_ = -1;
+        if (fullGuest() && view->header->handBone >= 0)
+            [&]() HL_FULL_CODE {
+                std::uint8_t *gunData = nullptr;
+                ModelView *gunView = nullptr;
+                NEA_Material *gunSkin = nullptr;
+                NEA_Palette *gunColours = nullptr;
+                if (!readGun(gunData, gunView, gunSkin, gunColours))
+                    return;
+                aim_ = view->findClip(nameHash("ref_aim_onehanded"));
+                gunData_ = gunData;
                 gunView_ = gunView;
                 gunMaterial_ = gunSkin;
                 gunPalette_ = gunColours;
-            }
-            else
-            {
-                std::free(gunBlock);
-                delete gunView;
-            }
-        }
-#endif
+            }();
         return true;
     }
 
@@ -203,16 +226,18 @@ namespace hlrt
 
     void ProfileView::closeBody()
     {
-#ifndef HLDS_CHILD
-        if (gunMaterial_ != nullptr)
-            NEA_MaterialDelete(static_cast<NEA_Material *>(gunMaterial_));
-        if (gunPalette_ != nullptr)
-            NEA_PaletteDelete(static_cast<NEA_Palette *>(gunPalette_));
-        delete static_cast<ModelView *>(gunView_);
-        std::free(gunData_);
-        gunData_ = nullptr;
-        gunView_ = gunMaterial_ = gunPalette_ = nullptr;
-#endif
+        // (Only with one: a DS sent the game never has it.)
+        if (gunView_ != nullptr)
+            [&]() HL_FULL_CODE {
+                NEA_MaterialDelete(static_cast<NEA_Material *>(gunMaterial_));
+                if (gunPalette_ != nullptr)
+                    NEA_PaletteDelete(static_cast<NEA_Palette *>(gunPalette_));
+                delete static_cast<ModelView *>(gunView_);
+                std::free(gunData_);
+                gunData_ = nullptr;
+                gunView_ = gunMaterial_ = gunPalette_ = nullptr;
+            }();
+        aim_ = -1;
         if (colours_ != nullptr)
             NEA_PaletteDelete(static_cast<NEA_Palette *>(colours_));
         if (material_ != nullptr)
@@ -225,9 +250,7 @@ namespace hlrt
         view_ = material_ = palette_ = colours_ = nullptr;
         std::free(pose);
         pose = nullptr;
-#ifndef HLDS_CHILD
         aimPose = nullptr;
-#endif
     }
 
     // (The pose worked out in here, not called: a copy of poseModel of its
@@ -247,10 +270,9 @@ namespace hlrt
             frame_ = 0;
         yaw_ = static_cast<std::uint16_t>(yaw_ + blanks * kTurnPerBlank);
         poseModel(model, clip_, frame_, pose);
-#ifndef HLDS_CHILD
+        // (Only with the pistol in hand: a DSi's, sent the game.)
         if (aim_ >= 0)
-            overlayAimPose(model, pose, aim_, 128, aimPose);
-#endif
+            [&]() HL_FULL_CODE HL_FULL_FLAT { overlayAimPose(model, pose, aim_, 128, aimPose); }();
 
         // Where each of the model's axes goes in view space (Q12): its
         // forward (x) turned about its up out of the screen at first, its
@@ -335,14 +357,13 @@ namespace hlrt
         }
         };
         batches(model, pose);
-#ifndef HLDS_CHILD
+        // (A DSi's, sent the game: the batches' work a copy of its own.)
         if (gunView_ != nullptr)
-        {
-            NEA_MaterialUse(static_cast<const NEA_Material *>(gunMaterial_));
-            BoneMatrix hand = pose[model.header->handBone];
-            batches(*static_cast<const ModelView *>(gunView_), &hand);
-        }
-#endif
+            [&]() HL_FULL_CODE HL_FULL_FLAT {
+                NEA_MaterialUse(static_cast<const NEA_Material *>(gunMaterial_));
+                BoneMatrix hand = pose[model.header->handBone];
+                batches(*static_cast<const ModelView *>(gunView_), &hand);
+            }();
     }
 } // namespace hlrt
 #endif // HLDS_WITH(NET)

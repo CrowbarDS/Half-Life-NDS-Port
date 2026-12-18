@@ -78,13 +78,12 @@ namespace hlrt
         int atX_ = 0;
         int character_ = 0;
         bool hidden_ = false;
-#ifndef HLDS_CHILD
+        // (What they hold: on a DS sent the game, nothing.)
         int aim_ = -1;             ///< the pose of holding what they hold
         std::uint8_t *gunData_ = nullptr;
         void *gunView_ = nullptr;
         void *gunMaterial_ = nullptr;
         void *gunPalette_ = nullptr;
-#endif
     };
 
 #endif

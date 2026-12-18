@@ -2275,8 +2275,9 @@ what the card's game draws and does beyond what play needs is a DSi's in the
 child: chrome, sparks and the white bolt of a live wire, the picture's
 wobble under water, rippling water, the ambient sounds' and fans' ramps,
 the lamp's light mended at its surfaces' T-joins, kept and sent again, on
-grates and the long top text with the DS's key words.
-(`shared/HlFullGuest.hpp`.)
+grates, the long top text with the DS's key words, and the pistol in
+the hand of PROFILE's suit (sent in the lobby's stream as `ply/gun.*`; a DS
+guest lets it go as it comes). (`shared/HlFullGuest.hpp`.)
 - `tools/dlp_twl_child.py` puts the child's DSi sections after its program,
   where a DS guest's heap begins: the DS never reads them, the DSi gets
   them at no cost to the DS. Code goes there with `HL_FULL_CODE` (a

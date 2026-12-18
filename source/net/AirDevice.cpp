@@ -401,7 +401,8 @@ namespace hlrt::air
             return std::strcmp(name, hldata::kMenuFile) == 0 || std::strcmp(name, hldata::kLogosFile) == 0 ||
                    std::strcmp(name, hldata::kProfileModelFile) == 0 || std::strcmp(name, hldata::kProfileSkinFile) == 0 ||
                    (global.twlChild &&
-                    (std::strcmp(name, hldata::kProfileFineModelFile) == 0 || std::strcmp(name, hldata::kProfileFineSkinFile) == 0
+                    (std::strcmp(name, hldata::kProfileFineModelFile) == 0 || std::strcmp(name, hldata::kProfileFineSkinFile) == 0 ||
+                     std::strcmp(name, hldata::kProfileGunModelFile) == 0 || std::strcmp(name, hldata::kProfileGunSkinFile) == 0
 #if HLDS_WITH(OPFOR)
                      || std::strcmp(name, hldata::kScopeFile) == 0
 #endif
