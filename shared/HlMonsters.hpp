@@ -26,6 +26,7 @@
 // std-only and inline: the host tests run it.
 
 #include "HlGameBuild.hpp"
+#include "HlFullGuest.hpp"
 #include <cstdlib>
 #include <cstring>
 
@@ -1508,13 +1509,9 @@ namespace hldata
             // tenant is dead and has lain a while.
             int slot = -1;
             // (A maker of an item: c2a1's ammo in a crate, of3a2's displacer.
-            // Not on a console sent the game: no map of a match has one.)
-    #ifndef HLDS_CHILD
-            const bool made = count > 0 && makerPlace(record, 0) < a.recordCount &&
+            // Not on a DS sent the game: no map of a match has one.)
+            const bool made = fullGuest() && count > 0 && makerPlace(record, 0) < a.recordCount &&
                               a.records[makerPlace(record, 0)].kind == static_cast<std::uint8_t>(ActorKind::Item);
-    #else
-            constexpr bool made = false;
-    #endif
             for (int n = 0; n < count; ++n)
             {
                 const int place = makerPlace(record, n);
@@ -3636,6 +3633,42 @@ namespace hldata
             return beamReach(w, player, w.actors->states[index].pos, end, index);
         }
 
+        /// What a mine is fixed to, 32 behind it (PowerupThink): a brush that
+        /// moves or breaks sets it off; the world, or nothing (-3), never.
+        HL_FULL_PART void mineFix(LogicWorld &w, ActorState &mine, const fx *forward)
+#if HL_FULL_HAS_BODY
+        {
+            const fx behind[3] = {mine.pos[0] - forward[0] * 32, mine.pos[1] - forward[1] * 32,
+                                  mine.pos[2] - forward[2] * 32};
+            // (A line, as a shot meets a brush: by its own box, not its hull
+            // a hand's breadth out, which it is within.)
+            const Shot t = traceShot(*w.world, mine.pos, behind);
+            mine.groundMover = static_cast<std::int16_t>(
+                t.fraction <= 0 || t.fraction >= kFractionOne ? -3
+                : t.mover >= 0 && t.mover < w.brushCount && w.brushStates != nullptr ? t.mover
+                                                                                       : -1);
+            for (int k = 0; k < 3 && mine.groundMover >= 0; ++k)
+                mine.groundAt[k] = w.brushStates[mine.groundMover].pos[k];
+        }
+#else
+        ;
+#endif
+
+        /// Its wall gone, moved or broken (BeamBreakThink's owner).
+        HL_FULL_PART bool mineWallGone(const LogicWorld &w, const ActorState &mine)
+#if HL_FULL_HAS_BODY
+        {
+            if (mine.groundMover < 0 || mine.groundMover >= w.brushCount || w.brushStates == nullptr ||
+                w.movers == nullptr)
+                return false;
+            const BrushState &wall = w.brushStates[mine.groundMover];
+            return !wall.active || !w.movers[mine.groundMover].solid || wall.pos[0] != mine.groundAt[0] ||
+                   wall.pos[1] != mine.groundAt[1] || wall.pos[2] != mine.groundAt[2];
+        }
+#else
+        ;
+#endif
+
         inline void mineTick(LogicWorld &w, PlayerState &player, int index, int ms)
         {
             ActorWorld &a = *w.actors;
@@ -3682,24 +3715,10 @@ namespace hldata
                                                                    mine.reach) >> kFractionShift);
                 mine.ai = kMineArmed;
                 mine.thinkMs = 0;
-#ifndef HLDS_CHILD
-                // What it is fixed to, 32 behind it (PowerupThink): a brush
-                // that moves or breaks sets it off; the world, or nothing
-                // (-3), never.
-                {
-                    const fx behind[3] = {mine.pos[0] - forward[0] * 32, mine.pos[1] - forward[1] * 32,
-                                          mine.pos[2] - forward[2] * 32};
-                    // (A line, as a shot meets a brush: by its own box, not
-                    // its hull a hand's breadth out, which it is within.)
-                    const Shot t = traceShot(*w.world, mine.pos, behind);
-                    mine.groundMover = static_cast<std::int16_t>(
-                        t.fraction <= 0 || t.fraction >= kFractionOne ? -3
-                        : t.mover >= 0 && t.mover < w.brushCount && w.brushStates != nullptr ? t.mover
-                                                                                               : -1);
-                    for (int k = 0; k < 3 && mine.groundMover >= 0; ++k)
-                        mine.groundAt[k] = w.brushStates[mine.groundMover].pos[k];
-                }
-#endif
+                // What it is fixed to. (Not on a DS sent the game: no map's
+                // own mines in a match.)
+                if (fullGuest())
+                    mineFix(w, mine, forward);
                 // (At half of full, low: tripmine.cpp's PowerupThink.)
                 if (w.heard != nullptr)
                     w.heard->add(CommonSound::MineActivate, mine.pos, 64, kRadiusLarge, 75);
@@ -3708,21 +3727,12 @@ namespace hldata
             if ((mine.thinkMs += ms) < 100)
                 return;
             mine.thinkMs = mine.thinkMs > 200 ? 0 : mine.thinkMs - 100;
-#ifndef HLDS_CHILD
-            // (Its wall gone, moved or broken: BeamBreakThink's owner. Not
-            // on a console sent the game: no map's own mines in a match.)
-            if (mine.groundMover >= 0 && mine.groundMover < w.brushCount && w.brushStates != nullptr &&
-                w.movers != nullptr)
+            // (Its wall gone, moved or broken: BeamBreakThink's owner.)
+            if (fullGuest() && mineWallGone(w, mine))
             {
-                const BrushState &wall = w.brushStates[mine.groundMover];
-                if (!wall.active || !w.movers[mine.groundMover].solid || wall.pos[0] != mine.groundAt[0] ||
-                    wall.pos[1] != mine.groundAt[1] || wall.pos[2] != mine.groundAt[2])
-                {
-                    mineHurt(w, index);
-                    return;
-                }
+                mineHurt(w, index);
+                return;
             }
-#endif
             const std::int32_t reach = mineReach(w, player, index, end);
             const std::int32_t off = reach > mine.reach ? reach - mine.reach : mine.reach - reach;
             // (A thousandth of the range, as the game: two units.)
@@ -4498,7 +4508,8 @@ namespace hldata
 
         /// The triggers the monsters set off (kLogicMonsters): a teleport,
         /// a trigger_once or trigger_multiple, as they are now.
-        inline int monsterVolumesOf(const LogicWorld &w, std::int16_t *out)
+        HL_FULL_APART int monsterVolumesOf(const LogicWorld &w, std::int16_t *out)
+#if HL_FULL_HAS_BODY
         {
             int count = 0;
             for (int r = 0; r < w.recordCount && count < kMonsterVolumes; ++r)
@@ -4513,13 +4524,17 @@ namespace hldata
             }
             return count;
         }
+#else
+        ;
+#endif
 
         /// A monster that has moved from `from` to where it is now, through
         /// any of `volumes` (CBaseTrigger's touches, for a monster): a
         /// teleport sends it on, a trigger fires. Its box is a person's;
         /// the whole way it went is looked at, as one that falls is fast.
-        inline void monsterVolumes(LogicWorld &w, PlayerState &player, const std::int16_t *volumes, int count,
+        HL_FULL_APART void monsterVolumes(LogicWorld &w, PlayerState &player, const std::int16_t *volumes, int count,
                                    int index, const fx *from)
+#if HL_FULL_HAS_BODY
         {
             ActorState &actor = w.actors->states[index];
             if (!actor.active || actor.ai >= kAiDying)
@@ -4594,6 +4609,9 @@ namespace hldata
                     state.timer = record.waitMs;
             }
         }
+#else
+        ;
+#endif
 
         inline void hurtPlaces(LogicWorld &w, PlayerState &player)
         {
@@ -5141,12 +5159,11 @@ namespace hldata
         {
             HL_LOGIC_PART(Actors);
             // (The triggers the monsters set off, as they are this frame. Not on
-            // a console sent the game: a match has no monsters, and it has no
-            // room to spare.)
-    #ifndef HLDS_CHILD
+            // a DS sent the game: a match has no monsters, and it has no room
+            // to spare.)
             std::int16_t volumes[detail::kMonsterVolumes];
-            const int volumeCount = w.records != nullptr && w.states != nullptr ? detail::monsterVolumesOf(w, volumes) : 0;
-    #endif
+            const int volumeCount =
+                fullGuest() && w.records != nullptr && w.states != nullptr ? detail::monsterVolumesOf(w, volumes) : 0;
             for (int i = 0; i < a.count; ++i)
             {
                 ActorState &actor = a.states[i];
@@ -5239,22 +5256,16 @@ namespace hldata
                 }
                 if (!actorThinks(actor.kind))
                     continue;
-    #ifndef HLDS_CHILD
                 // (Where it was before what carries it and its own legs moved
                 // it: what it moved into, it touches.)
                 const fx was[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
-    #endif
                 // (Only one on a brush, or yet to look: one on the world has
                 // nothing to ride.)
                 if (actor.groundMover != -1)
                     aiRide(w, player, i);
-    #ifndef HLDS_CHILD
                 aiTick(w, player, i, ms);
                 if (volumeCount > 0)
                     detail::monsterVolumes(w, player, volumes, volumeCount, i, was);
-    #else
-                aiTick(w, player, i, ms);
-    #endif
                 actor.lastFrame = actor.frame;
                 actorPlaceBox(a, i);
             }

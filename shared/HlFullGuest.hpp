@@ -33,6 +33,27 @@
 #define HL_FULL_FLAT __attribute__((flatten))
 /// Data such a function alone uses, likewise.
 #define HL_FULL_BSS TWL_BSS
+/// The game's rules a DS guest leaves out (the game's core, dll/hl/): a
+/// block taken out of a header's function (HL_FULL_PART), or a header's
+/// function of its own (HL_FULL_APART), called behind fullGuest(). Here
+/// only declared (HL_FULL_HAS_BODY 0: the body is left out by #if), and
+/// given its body in dll/hl/GameFull.arm.cpp alone: not even its size is
+/// in the game's file, whose inlining it would otherwise change -- GCC lets
+/// a file grow by inlining in proportion to all its code, so DSi code there
+/// would have the DS code inlined more, and grow. Anywhere else the part is
+/// put back in its caller, so that the card's game is what it was (some of
+/// those callers are in ITCM), and the function is as it was.
+#ifdef HL_FULL_BODIES
+#define HL_FULL_PART TWL_CODE __attribute__((noinline))
+#define HL_FULL_HAS_BODY 1
+#else
+#define HL_FULL_PART TWL_CODE __attribute__((noinline))
+#define HL_FULL_HAS_BODY 0
+#endif
+#define HL_FULL_APART HL_FULL_PART
+/// A header's function that only asks fullGuest() before a part, called in
+/// many places: one copy, so that each of them is a call alone.
+#define HL_FULL_GATE __attribute__((noinline))
 namespace hldata
 {
     /// Set at start-up (Global::Init): this child runs in DSi mode, its DSi
@@ -49,6 +70,10 @@ namespace hldata
 #define HL_FULL_RODATA
 #define HL_FULL_FLAT
 #define HL_FULL_BSS
+#define HL_FULL_PART inline __attribute__((always_inline))
+#define HL_FULL_APART inline
+#define HL_FULL_HAS_BODY 1
+#define HL_FULL_GATE
 namespace hldata
 {
     inline constexpr bool fullGuest()

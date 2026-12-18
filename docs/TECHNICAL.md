@@ -2279,7 +2279,13 @@ wobble under water, rippling water, the ambient sounds' and fans' ramps,
 the lamp's light mended at its surfaces' T-joins, kept and sent again, on
 grates, the long top text with the DS's key words, the loading picture
 over a load, and the pistol in the hand of PROFILE's suit (sent in the lobby's stream as `ply/gun.*`; a DS
-guest lets it go as it comes). (`shared/HlFullGuest.hpp`.)
+guest lets it go as it comes); and the game's rules a match has no use
+for: what the monsters hear, the monsters' triggers, item makers, a mine's
+wall, conveyors and trigger_hurts on boxes, clips by activity, the seated,
+lines that pass by a brush's drawn shape, walks deeper into nobody, off
+someone's head, a script's people on brushes that move, and what the maps
+share across a level change (env_global, visitors' minds).
+(`shared/HlFullGuest.hpp`.)
 - `tools/dlp_twl_child.py` puts the child's DSi sections after its program,
   where a DS guest's heap begins: the DS never reads them, the DSi gets
   them at no cost to the DS. Code goes there with `HL_FULL_CODE` (a
@@ -2292,6 +2298,21 @@ guest lets it go as it comes). (`shared/HlFullGuest.hpp`.)
   in DSi mode with its 16 MB (`global.twlChild`), and every call is behind
   it, or behind `isDSiMode()`. In the card's game and Opposing Force's
   child it is a constant true.
+- The game's rules are another matter: the game's core is one file (`dll/
+  hl/Game.arm.cpp`), and GCC lets a file grow by inlining in proportion to
+  all its code -- DSi code in it, measured, had the DS's code inlined more
+  by 9 KB. So a rule's DSi part is `HL_FULL_PART` (a block taken out of a
+  header's function: put back in its caller anywhere else, so the card's
+  game is what it was) or `HL_FULL_APART` (a header's function of its
+  own), its body behind `#if HL_FULL_HAS_BODY`: the game's file has its
+  declaration only, and `dll/hl/GameFull.arm.cpp` alone, in the child, its
+  body. A family calls it in the program as it calls the rest.
+  `HL_FULL_GATE` makes one copy of a header's function that only asks
+  `fullGuest()` before a part (`aiSound`), so that each of its callers is
+  a call alone.
+- What the DS still pays for is the calls and their tests, and what they
+  move of the inlining: 5.4 KB for the rules above, against nothing for
+  what is drawn.
 - A test in a hot loop costs the DS too. Better one call into the DSi's
   code than several branches in the DS's: a lambda can go there as well
   (`[&]() HL_TWL_CODE { ... }`).

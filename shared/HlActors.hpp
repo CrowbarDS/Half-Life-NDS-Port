@@ -19,6 +19,7 @@
 #include <cstring>
 
 #include "HlAnim.hpp"
+#include "HlFullGuest.hpp"
 #include "HlDiag.hpp"
 #include "HlFields.hpp"
 #include "HlMovers.hpp"
@@ -1074,14 +1075,12 @@ namespace hldata
     /// clip: a slave ran half as fast again as the game's, 172.)
     inline std::uint32_t actorMoveClip(const ModelView *model, bool run)
     {
-#ifndef HLDS_CHILD
-        const int c = model != nullptr ? clipOfActivity(*model, run ? kMoveRunActivity : kMoveWalkActivity) : -1;
+        // (A DS sent the game, at its room's end, by name alone.)
+        const int c = fullGuest() && model != nullptr
+                          ? clipOfActivity(*model, run ? kMoveRunActivity : kMoveWalkActivity)
+                          : -1;
         if (c >= 0)
             return model->clips[c].name;
-#else
-        // (The child, at its size's end, by name alone.)
-        (void)model;
-#endif
         return nameHash(run ? "run" : "walk");
     }
 
@@ -1465,12 +1464,10 @@ namespace hldata
         // chair, a func_pushable, round the scientist the map sits on it):
         // the game's drop finds no room and leaves him where the map put
         // him. (A trace leaves out a brush it starts inside: it would go on
-        // through the chair to the floor. Not in the Download Play child: no
-        // map sent to a guest has anyone seated.)
-#ifndef HLDS_CHILD
-        if (hullPositionFree(world.crouched, from) && !positionFree(world, true, from))
+        // through the chair to the floor. Not on a DS sent the game: no map
+        // sent to one has anyone seated.)
+        if (fullGuest() && hullPositionFree(world.crouched, from) && !positionFree(world, true, from))
             return;
-#endif
         Trace tr = traceAll(world, true, from, to);
         // Started inside something (the cubicle round c1a0d's second sitter):
         // the game's trace goes on out of it to what is under it; this one

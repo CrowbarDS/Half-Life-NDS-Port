@@ -27,6 +27,7 @@
 
 #include <cstdint>
 
+#include "HlFullGuest.hpp"
 #include "HlPlayerMove.hpp"
 #include "HlRelation.hpp"
 #include "HlSoundEnt.hpp"
@@ -890,31 +891,32 @@ namespace hldata
         a.ai->held[index] = 0;
     }
 
+    HL_FULL_PART void aiSoundInsert(AiWorld &ai, std::uint8_t type, const fx *origin, int volume, int durationMs)
+#if HL_FULL_HAS_BODY
+    {
+        soundInsert(ai.sounds, ai.now, type, origin, volume, durationMs);
+    }
+#else
+    ;
+#endif
     /// A sound into the monsters' world (CSoundEnt::InsertSound); nothing if
     /// there is no side table.
-    /// (Not on a console sent the game: a match has no monsters to hear
-    /// anything, and it has no room to spare.)
-    inline void aiSound(ActorWorld &a, std::uint8_t type, const fx *origin, int volume, int durationMs)
+    /// (Not on a DS sent the game: a match has no monsters to hear anything,
+    /// and it has no room to spare -- HlFullGuest.hpp.)
+    HL_FULL_GATE inline void aiSound(ActorWorld &a, std::uint8_t type, const fx *origin, int volume, int durationMs)
     {
-#ifndef HLDS_CHILD
-        if (a.ai != nullptr)
-            soundInsert(a.ai->sounds, a.ai->now, type, origin, volume, durationMs);
-#else
-        (void)a, (void)type, (void)origin, (void)volume, (void)durationMs;
-#endif
+        if (fullGuest() && a.ai != nullptr)
+            aiSoundInsert(*a.ai, type, origin, volume, durationMs);
     }
-    inline void aiSound(LogicWorld &w, std::uint8_t type, const fx *origin, int volume, int durationMs)
+    HL_FULL_GATE inline void aiSound(LogicWorld &w, std::uint8_t type, const fx *origin, int volume, int durationMs)
     {
         if (w.actors != nullptr)
             aiSound(*w.actors, type, origin, volume, durationMs);
     }
     /// The player's sound is also `types` for `ms` (m_iExtraSoundTypes).
-    inline void aiPlayerExtraSound(LogicWorld &w, std::uint8_t types, int ms)
+    HL_FULL_GATE inline void aiPlayerExtraSound(LogicWorld &w, std::uint8_t types, int ms)
     {
-#ifdef HLDS_CHILD
-        return;
-#endif
-        if (w.actors != nullptr && w.actors->ai != nullptr)
+        if (fullGuest() && w.actors != nullptr && w.actors->ai != nullptr)
         {
             w.actors->ai->sounds.extraTypes = types;
             w.actors->ai->sounds.extraMs = ms;

@@ -1687,6 +1687,7 @@ namespace hldata
 } // namespace hldata
 
 #include "HlGameBuild.hpp"
+#include "HlFullGuest.hpp"
 #include "HlAiSchedules.hpp"
 
 namespace hldata
@@ -3607,6 +3608,34 @@ namespace hldata
         return met;
     }
 
+    /// In the air on someone's head: not a floor (the game's SV_CheckBottom
+    /// asks the world alone). Off it, outwards from their middle, and on
+    /// down. (Not on a DS sent the game: a match has no monsters.)
+    HL_FULL_PART void aiOffHead(AiCtx &c, const SolidBox &under)
+#if HL_FULL_HAS_BODY
+    {
+        fx out[3] = {c.me.pos[0] - (under.mins[0] + under.maxs[0]) / 2,
+                     c.me.pos[1] - (under.mins[1] + under.maxs[1]) / 2, 0};
+        const fx length = fxLength(out);
+        if (length < fxFromInt(1))
+        {
+            out[0] = kFxOne;
+            out[1] = 0;
+        }
+        else
+        {
+            out[0] = static_cast<fx>((static_cast<std::int64_t>(out[0]) << kFxShift) / length);
+            out[1] = static_cast<fx>((static_cast<std::int64_t>(out[1]) << kFxShift) / length);
+        }
+        c.me.velocity[0] = out[0] * 120;
+        c.me.velocity[1] = out[1] * 120;
+        if (c.me.velocity[2] < 0)
+            c.me.velocity[2] = 0;
+    }
+#else
+    ;
+#endif
+
     /// In the air (a leap, a hop): it falls -- gravity first, then the move
     /// (SV_Physics_Step's SV_AddGravity, then SV_FlyMove), so along what it
     /// meets -- and lands, going on as far as the floor lets it
@@ -3636,32 +3665,8 @@ namespace hldata
                     c.me.velocity[2] = 0;
             }
         }
-#ifndef HLDS_CHILD
-        if (onHead.box >= 0 && onHead.box < c.w.world->boxCount)
-        {
-            // On someone's head: not a floor (the game's SV_CheckBottom asks
-            // the world alone). Off it, outwards from their middle, and on
-            // down.
-            const SolidBox &under = c.w.world->boxes[onHead.box];
-            fx out[3] = {c.me.pos[0] - (under.mins[0] + under.maxs[0]) / 2,
-                         c.me.pos[1] - (under.mins[1] + under.maxs[1]) / 2, 0};
-            const fx length = fxLength(out);
-            if (length < fxFromInt(1))
-            {
-                out[0] = kFxOne;
-                out[1] = 0;
-            }
-            else
-            {
-                out[0] = static_cast<fx>((static_cast<std::int64_t>(out[0]) << kFxShift) / length);
-                out[1] = static_cast<fx>((static_cast<std::int64_t>(out[1]) << kFxShift) / length);
-            }
-            c.me.velocity[0] = out[0] * 120;
-            c.me.velocity[1] = out[1] * 120;
-            if (c.me.velocity[2] < 0)
-                c.me.velocity[2] = 0;
-        }
-#endif
+        if (fullGuest() && onHead.box >= 0 && onHead.box < c.w.world->boxCount)
+            aiOffHead(c, c.w.world->boxes[onHead.box]);
         if (c.m.touchArmed && c.kind.touch != nullptr)
         {
             fx mins[3], maxs[3];

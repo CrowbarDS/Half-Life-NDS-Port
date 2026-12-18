@@ -98,12 +98,14 @@ extern "C" std::uint32_t hlHwSqrt64(std::uint64_t value) __attribute__((const));
 #endif
 // HL_COLD: Thumb code in main memory, a third smaller than ARM: what runs
 // seldom and for few (a monster in the air), in a file built as ARM.
+// (HL_COLD_CODE: the same for a function that is not inline.)
 #ifndef HL_COLD
 #if defined(__arm__) && defined(HL_HW_MATH)
-#define HL_COLD inline __attribute__((target("thumb")))
+#define HL_COLD_CODE __attribute__((target("thumb")))
 #else
-#define HL_COLD inline
+#define HL_COLD_CODE
 #endif
+#define HL_COLD inline HL_COLD_CODE
 #endif
 
 namespace hldata

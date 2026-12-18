@@ -30,6 +30,7 @@
 //
 // std-only and inline: the host tests run it.
 
+#include "HlFullGuest.hpp"
 #include <vector>
 
 #include "HlTransition.hpp"
@@ -70,7 +71,8 @@ namespace hldata
 
     namespace detail
     {
-        inline GlobalEnt *globalFind(std::vector<GlobalEnt> &table, std::uint32_t name)
+        HL_FULL_APART GlobalEnt *globalFind(std::vector<GlobalEnt> &table, std::uint32_t name)
+#if HL_FULL_HAS_BODY
         {
             for (GlobalEnt &entry : table)
             {
@@ -79,14 +81,22 @@ namespace hldata
             }
             return nullptr;
         }
-        inline const GlobalEnt *globalFind(const std::vector<GlobalEnt> &table, std::uint32_t name)
+#else
+        ;
+#endif
+        HL_FULL_APART const GlobalEnt *globalFind(const std::vector<GlobalEnt> &table, std::uint32_t name)
+#if HL_FULL_HAS_BODY
         {
             return globalFind(const_cast<std::vector<GlobalEnt> &>(table), name);
         }
+#else
+        ;
+#endif
 
         /// The record or actor an entity record of the map names, if it
         /// is one of its global ones and names something it has; -1 if not.
-        inline int globalIndex(const LogicWorld &w, const EntityRecord &entity, bool &actor)
+        HL_FULL_APART int globalIndex(const LogicWorld &w, const EntityRecord &entity, bool &actor)
+#if HL_FULL_HAS_BODY
         {
             if (entity.classId != static_cast<std::uint16_t>(EntityClass::GlobalName) || entity.reserved[0] == 0)
                 return -1;
@@ -98,20 +108,28 @@ namespace hldata
                            : -1;
             return i < static_cast<std::uint32_t>(w.recordCount) ? static_cast<int>(i) : -1;
         }
+#else
+        ;
+#endif
 
         /// Whether it is here: an actor not taken away (a body is still
         /// one); a record not taken away -- dead, and its brush gone with it
         /// (a breakable broken; one only used up still stands).
-        inline bool globalHere(const LogicWorld &w, int i, bool actor)
+        HL_FULL_APART bool globalHere(const LogicWorld &w, int i, bool actor)
+#if HL_FULL_HAS_BODY
         {
             if (actor)
                 return w.actors->states[i].active;
             const std::uint16_t brush = w.records[i].brush;
             return !w.states[i].dead || (brush != kNoBrush && brush < w.brushCount && w.brushStates[brush].active);
         }
+#else
+        ;
+#endif
 
         /// Not here: gone, or in another map.
-        inline void globalAway(LogicWorld &w, int i, bool actor)
+        HL_FULL_APART void globalAway(LogicWorld &w, int i, bool actor)
+#if HL_FULL_HAS_BODY
         {
             if (actor)
             {
@@ -133,11 +151,15 @@ namespace hldata
                     decalsOffBrush(*w.actors, brush);
             }
         }
+#else
+        ;
+#endif
 
         /// Whether a box is where it would go with the player: seen from
         /// the landmark's leaf (at its middle or a corner), and in one of
         /// the landmark's transition volumes if the map has any.
-        inline bool globalGoes(const LogicWorld &w, const Landmark &here, const fx *mins, const fx *maxs)
+        HL_FULL_APART bool globalGoes(const LogicWorld &w, const Landmark &here, const fx *mins, const fx *maxs)
+#if HL_FULL_HAS_BODY
         {
             bool any = false, in = false;
             for (int r = 0; r < w.recordCount && !in; ++r)
@@ -170,6 +192,9 @@ namespace hldata
             }
             return false;
         }
+#else
+        ;
+#endif
     } // namespace detail
 
     /// What the table says, made so in the map `map` (its name's hash): as
@@ -177,8 +202,9 @@ namespace hldata
     /// (a save's, a map come back to), which may have from before what has
     /// gone or moved on since. What is here and not in the table goes into
     /// it.
-    inline void globalsSettle(LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
+    HL_FULL_APART void globalsSettle(LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
                               std::vector<GlobalEnt> &table, std::uint32_t map)
+#if HL_FULL_HAS_BODY
     {
         if (map == 0)
             return;
@@ -205,11 +231,15 @@ namespace hldata
                 detail::globalAway(w, i, actor);
         }
     }
+#else
+    ;
+#endif
 
     /// What of the map's own has gone from it since, gone for good in the
     /// table: as it is left, and before a save of it.
-    inline void globalsNote(const LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
+    HL_FULL_APART void globalsNote(const LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
                             std::vector<GlobalEnt> &table, std::uint32_t map)
+#if HL_FULL_HAS_BODY
     {
         if (map == 0)
             return;
@@ -224,12 +254,16 @@ namespace hldata
                 entry->state = kGlobalDead;
         }
     }
+#else
+    ;
+#endif
 
     /// Those of the map's own that go with the player by the landmark
     /// `here`, into `out` (emptied first).
-    inline void globalsCarry(const LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
+    HL_FULL_APART void globalsCarry(const LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
                              const std::vector<GlobalEnt> &table, std::uint32_t map, const Landmark *here,
                              std::vector<GlobalCarried> &out)
+#if HL_FULL_HAS_BODY
     {
         out.clear();
         if (map == 0 || here == nullptr)
@@ -287,12 +321,16 @@ namespace hldata
             out.push_back(one);
         }
     }
+#else
+    ;
+#endif
 
     /// Someone of the map's own who is one of its global entities does not
     /// go along as a visitor as well: out of `arrival` (and `from`, which of
     /// the map's actors each visitor is: makeArrival's).
-    inline void globalsOffVisitors(const LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
+    HL_FULL_APART void globalsOffVisitors(const LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
                                    Arrival &arrival, std::int16_t *from)
+#if HL_FULL_HAS_BODY
     {
         if (from == nullptr)
             return;
@@ -309,15 +347,19 @@ namespace hldata
             }
         }
     }
+#else
+    ;
+#endif
 
     /// Come into the map `map` by the landmark `here`: what came along is
     /// put in its namesakes, and is in this map now. Then whoever of the
     /// map's own came back as a visitor (its own actor, here again) is in
     /// this map in the table too. Call after the visitors are placed
     /// (applyArrival), and after globalsSettle.
-    inline void globalsArrive(LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
+    HL_FULL_APART void globalsArrive(LogicWorld &w, const EntityRecord *entities, std::uint32_t count,
                               std::vector<GlobalEnt> &table, std::uint32_t map, const Landmark *here,
                               const std::vector<GlobalCarried> &carried)
+#if HL_FULL_HAS_BODY
     {
         if (map == 0)
             return;
@@ -402,4 +444,7 @@ namespace hldata
             entry->map = map;
         }
     }
+#else
+    ;
+#endif
 } // namespace hldata

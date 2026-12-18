@@ -28,6 +28,7 @@
 // std-only and inline, like the collision it sits on: the host tests run it.
 
 #include "HlGameBuild.hpp"
+#include "HlFullGuest.hpp"
 #include <cstring>
 
 #include "HlAchEvents.hpp"
@@ -3619,7 +3620,8 @@ namespace hldata
         /// What brush `brush` carries whatever stands on it at, if it is a
         /// conveyor that runs (units a second, Q12): into `out`. False, and
         /// `out` untouched, if it carries nothing.
-        inline bool conveyorCarry(const LogicWorld &w, int brush, fx *out)
+        HL_FULL_APART bool conveyorCarry(const LogicWorld &w, int brush, fx *out)
+#if HL_FULL_HAS_BODY
         {
             if (brush < 0 || brush >= w.brushCount)
                 return false;
@@ -3636,6 +3638,9 @@ namespace hldata
                 out[a] = record.move[a] * way;
             return true;
         }
+#else
+        ;
+#endif
 
         inline void pushableTick(LogicWorld &w, PlayerState &player, int index, int ms)
         {
@@ -3861,10 +3866,8 @@ namespace hldata
             // not slowed by friction (ba_canal2's canal floor takes the
             // crates that drop into it down the canal).
             fx carry[3] = {0, 0, 0};
-#ifndef HLDS_CHILD
-            if (resting && !byCorner && floor.mover >= 0)
+            if (fullGuest() && resting && !byCorner && floor.mover >= 0)
                 conveyorCarry(w, floor.mover, carry);
-#endif
             if (v[0] == 0 && v[1] == 0 && v[2] == 0 && !raised && carry[0] == 0 && carry[1] == 0 && carry[2] == 0)
                 return;
             for (int a = 0; a < 3; ++a)
@@ -5110,6 +5113,30 @@ namespace hldata
         /// with an idle clip is as the map starts, long before it is told to
         /// play: the scientist is already at the console when the player
         /// comes in.
+        /// A brush that moves under one put where the script is is their
+        /// ground, from where they are: ba_maint's G-Man, put in the passing
+        /// tram as it sets off, rides it away -- the game's push takes him --
+        /// not left behind. (Not on a DS sent the game: what it has no room
+        /// for.)
+        HL_FULL_PART void scriptGround(LogicWorld &w, ActorState &actor)
+#if HL_FULL_HAS_BODY
+        {
+            const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36 + 1)};
+            const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
+            const Trace tr = traceAll(*w.world, false, from, to);
+            actor.groundMover = -1;
+            if (!tr.startSolid && !tr.allSolid && tr.fraction < kFractionOne && tr.mover >= 0 &&
+                tr.mover < w.brushCount)
+            {
+                actor.groundMover = tr.mover;
+                for (int k = 0; k < 3; ++k)
+                    actor.groundAt[k] = w.brushStates[tr.mover].pos[k];
+            }
+        }
+#else
+        ;
+#endif
+
         inline void scriptApproach(LogicWorld &w, PlayerState &player, int index)
         {
             const LogicRecord &record = w.records[index];
@@ -5201,26 +5228,8 @@ namespace hldata
                     // fall (FL_ONGROUND cleared): onto the floor.
                     if (scriptIsAi(record))
                         actorToFloor(*w.world, actor, fxFromInt(18), fxFromInt(36));
-#ifndef HLDS_CHILD
-                    else
-                    {
-                        // (A brush that moves under them is their ground, from
-                        // where they are: ba_maint's G-Man, put in the passing
-                        // tram as it sets off, rides it away -- the game's
-                        // push takes him -- not left behind.)
-                        const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36 + 1)};
-                        const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
-                        const Trace tr = traceAll(*w.world, false, from, to);
-                        actor.groundMover = -1;
-                        if (!tr.startSolid && !tr.allSolid && tr.fraction < kFractionOne && tr.mover >= 0 &&
-                            tr.mover < w.brushCount)
-                        {
-                            actor.groundMover = tr.mover;
-                            for (int k = 0; k < 3; ++k)
-                                actor.groundAt[k] = w.brushStates[tr.mover].pos[k];
-                        }
-                    }
-#endif
+                    else if (fullGuest())
+                        scriptGround(w, actor);
                 }
                 actor.yaw = yaw;
                 break;
@@ -5249,6 +5258,30 @@ namespace hldata
             return true;
         }
 
+
+        /// Where one a script lets go drops from `from` to `to`: onto the
+        /// world or a brush (scriptDone).
+        HL_FULL_PART Trace scriptDrop(const LogicWorld &w, const ActorState &actor, const fx *from, const fx *to)
+#if HL_FULL_HAS_BODY
+        {
+            Trace tr = traceAll(*w.world, false, from, to);
+            // (Begun in the roof -- of0a0's sergeant, in the Osprey's low
+            // cabin: the game's drop, from a unit up, goes on out of it to
+            // the floor, which this does a step at a time.)
+            if (tr.startSolid)
+            {
+                ActorState lower = actor;
+                if (actorToFloorThrough(*w.world, lower, fxFromInt(1), fxFromInt(256)))
+                {
+                    const fx at[3] = {actor.pos[0], actor.pos[1], lower.pos[2] + fxFromInt(36)};
+                    tr = traceAll(*w.world, false, at, to);
+                }
+            }
+            return tr;
+        }
+#else
+        ;
+#endif
 
         inline void scriptDone(LogicWorld &w, PlayerState &player, int index)
         {
@@ -5321,27 +5354,12 @@ namespace hldata
                 actorRest(actor);
                 // (Onto the world or a brush, as the game drops them: a
                 // brush that moves takes them along -- ba_maint's G-Man, put
-                // on the passing tram, rides it away. A console sent the game
+                // on the passing tram, rides it away. A DS sent the game
                 // keeps the world alone: what it has no room for.)
                 const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36 + 18)};
                 const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36 - 256)};
-#ifndef HLDS_CHILD
-                Trace tr = traceAll(*w.world, false, from, to);
-                // (Begun in the roof -- of0a0's sergeant, in the Osprey's low
-                // cabin: the game's drop, from a unit up, goes on out of it
-                // to the floor, which this does a step at a time.)
-                if (tr.startSolid)
-                {
-                    ActorState lower = actor;
-                    if (actorToFloorThrough(*w.world, lower, fxFromInt(1), fxFromInt(256)))
-                    {
-                        const fx at[3] = {actor.pos[0], actor.pos[1], lower.pos[2] + fxFromInt(36)};
-                        tr = traceAll(*w.world, false, at, to);
-                    }
-                }
-#else
-                const Trace tr = traceHull(w.world->standing, from, to);
-#endif
+                const Trace tr =
+                    fullGuest() ? scriptDrop(w, actor, from, to) : traceHull(w.world->standing, from, to);
                 if (tr.startSolid || tr.allSolid)
                 {
                     // (In something: back where the clip began.)
@@ -5351,9 +5369,8 @@ namespace hldata
                 else if (tr.fraction < kFractionOne)
                 {
                     actor.pos[2] = tr.endPos[2] - fxFromInt(36);
-#ifndef HLDS_CHILD
-                    actor.groundMover = -2; // (what is under them, looked for again)
-#endif
+                    if (fullGuest())
+                        actor.groundMover = -2; // (what is under them, looked for again)
                 }
                 else if (played)
                 {
@@ -7422,6 +7439,36 @@ namespace hldata
     inline constexpr std::int32_t kMarksEveryMs = 500, kLinksEveryMs = 250;
 
     /// Advance everything by `ms` milliseconds.
+    namespace detail
+    {
+        /// A trigger_hurt's blow, due now, to whatever is in it that can be
+        /// hurt: a box that breaks, too (ba_canal2's mixer shreds the crates
+        /// the canal brings it; CTriggerHurt's touch is anyone's). (Not on a
+        /// DS sent the game: no match has one.)
+        HL_FULL_PART void hurtBoxes(LogicWorld &w, PlayerState &player, int i, bool inside)
+#if HL_FULL_HAS_BODY
+        {
+            const LogicRecord &record = w.records[i];
+            pushableList(w);
+            if (w.pushableCount <= 0 || !logicMasterAllows(w, i))
+                return;
+            bool struck = false;
+            for (int n = 0; n < w.pushableCount; ++n)
+            {
+                const int box = w.pushables[n];
+                if (!isBreakable(w.records[box]) || !boxInVolume(w, box, record))
+                    continue;
+                logicStrike(w, player, box, static_cast<std::int32_t>(record.extra[0]) / 2, hurtKindsOf(record.extra[1]));
+                struck = true;
+            }
+            if (struck && !inside)
+                w.states[i].phase = 500;
+        }
+#else
+        ;
+#endif
+    } // namespace detail
+
     inline void logicTick(LogicWorld &w, PlayerState &player, int ms)
     {
         {
@@ -7700,29 +7747,9 @@ namespace hldata
 #else
                         constexpr bool claw = false;
 #endif
-#ifndef HLDS_CHILD // (boxes in a canal: the campaign's, not a match's)
-                        if (!state.running && state.phase <= 0 && !claw)
-                            detail::pushableList(w);
-                        if (!state.running && state.phase <= 0 && !claw && w.pushableCount > 0 && logicMasterAllows(w, i))
-                        {
-                            // ... to whatever is in it that can be hurt: a box
-                            // that breaks, too (ba_canal2's mixer shreds the
-                            // crates the canal brings it; CTriggerHurt's touch
-                            // is anyone's).
-                            bool struck = false;
-                            for (int n = 0; n < w.pushableCount; ++n)
-                            {
-                                const int box = w.pushables[n];
-                                if (!detail::isBreakable(w.records[box]) || !detail::boxInVolume(w, box, record))
-                                    continue;
-                                logicStrike(w, player, box, static_cast<std::int32_t>(record.extra[0]) / 2,
-                                            hurtKindsOf(record.extra[1]));
-                                struck = true;
-                            }
-                            if (struck && !inside)
-                                state.phase = 500;
-                        }
-#endif
+                        // (Boxes in a canal: the campaign's, not a match's.)
+                        if (fullGuest() && !state.running && state.phase <= 0 && !claw)
+                            detail::hurtBoxes(w, player, i, inside);
 #if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
                         if (inside && !state.running && state.phase <= 0 && claw)
                         {

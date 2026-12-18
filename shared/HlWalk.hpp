@@ -17,6 +17,7 @@
 // std-only and inline: the host tests run it.
 
 #include "HlGameBuild.hpp"
+#include "HlFullGuest.hpp"
 #include "HlActors.hpp"
 #include "HlPlayerMove.hpp"
 #include "HlUi.hpp"
@@ -675,6 +676,40 @@ namespace hldata
     inline constexpr int kWalkLarge = 2;
 
 
+    namespace detail
+    {
+        /// Whose box (if any) a step of (dx, dy) from `start` (a body's
+        /// middle, `lift` over its feet) goes deeper into, by more than a
+        /// hand's breadth: -1 for none. (All of them, not a walk's own few
+        /// (MoveWorld::boxesOnly): a dozen instructions each, against
+        /// ITCM's room for both ways.)
+        HL_FULL_PART int walkDeeperInto(const MoveWorld &world, int index, const fx *start, fx lift, fx dx, fx dy)
+#if HL_FULL_HAS_BODY
+        {
+            for (int n = 0; n < world.boxCount; ++n)
+            {
+                const SolidBox &box = world.boxes[n];
+                if (n == index || !box.active || start[2] - lift > box.maxs[2] || start[2] - lift + fxFromInt(64) < box.mins[2])
+                    continue;
+                const fx cx = (box.mins[0] + box.maxs[0]) / 2, cy = (box.mins[1] + box.maxs[1]) / 2;
+                // (Its body in theirs by more than a hand's breadth: a
+                // touch is the look ahead's to see to -- it waits, or goes
+                // round.)
+                const fx rx = (box.maxs[0] - box.mins[0]) / 2 + fxFromInt(8), ry = (box.maxs[1] - box.mins[1]) / 2 + fxFromInt(8);
+                const fx ox = start[0] - cx, oy = start[1] - cy;
+                if (ox <= -rx || ox >= rx || oy <= -ry || oy >= ry)
+                    continue;
+                // (Inside it: towards its middle is deeper.)
+                if (static_cast<std::int64_t>(ox) * dx + static_cast<std::int64_t>(oy) * dy < 0)
+                    return n;
+            }
+            return -1;
+        }
+#else
+        ;
+#endif
+    } // namespace detail
+
     /// One step of a walk: `feet` moved by (dx, dy) if something that size
     /// can make it -- lifted a stair's height, nothing in the way; then let
     /// down, floor within two stairs' height. `feet` is changed only if so.
@@ -753,49 +788,29 @@ namespace hldata
         // Not deeper into someone it is already inside of (a move out of
         // them is let through, as the trace lets it: nobody is held fast
         // in another) -- two that go for one spot do not merge into one.
-        // (Not on a console sent the game: a match has no monsters.)
-#ifndef HLDS_CHILD
-        if (index >= 0)
+        // (Not on a DS sent the game: a match has no monsters.)
+        if (fullGuest() && index >= 0)
         {
-            // (All of them, not a walk's own few (MoveWorld::boxesOnly): a
-            // dozen instructions each, against ITCM's room for both ways.)
-            for (int n = 0; n < world.boxCount; ++n)
+            const int deeper = detail::walkDeeperInto(world, index, start, lift, dx, dy);
+            if (deeper >= 0)
             {
-                const SolidBox &box = world.boxes[n];
-                if (n == index || !box.active || start[2] - lift > box.maxs[2] || start[2] - lift + fxFromInt(64) < box.mins[2])
-                    continue;
-                const fx cx = (box.mins[0] + box.maxs[0]) / 2, cy = (box.mins[1] + box.maxs[1]) / 2;
-                // (Its body in theirs by more than a hand's breadth: a
-                // touch is the look ahead's to see to -- it waits, or goes
-                // round.)
-                const fx rx = (box.maxs[0] - box.mins[0]) / 2 + fxFromInt(8), ry = (box.maxs[1] - box.mins[1]) / 2 + fxFromInt(8);
-                const fx ox = start[0] - cx, oy = start[1] - cy;
-                if (ox <= -rx || ox >= rx || oy <= -ry || oy >= ry)
-                    continue;
-                // (Inside it: towards its middle is deeper.)
-                if (static_cast<std::int64_t>(ox) * dx + static_cast<std::int64_t>(oy) * dy < 0)
-                {
-                    if (blockedBy != nullptr)
-                        *blockedBy = n;
-                    return false;
-                }
+                if (blockedBy != nullptr)
+                    *blockedBy = deeper;
+                return false;
             }
         }
-#endif
         const fx down[3] = {along[0], along[1], start[2] - kStepSize};
         const Trace drop = detail::walkerTrace(world, a, index, small, along, down);
         if (drop.startSolid || drop.fraction >= kFractionOne)
             return false; // nothing to stand on: it does not walk off edges
         // Nor onto someone: no one stands on another's head (the game's
         // SV_CheckBottom asks the world alone).
-#ifndef HLDS_CHILD
-        if (drop.box >= 0)
+        if (fullGuest() && drop.box >= 0)
         {
             if (blockedBy != nullptr)
                 *blockedBy = drop.box;
             return false;
         }
-#endif
         // Nor over them (SV_CheckBottom) -- unless it is over one already:
         // then, as the engine's FL_PARTIALGROUND lets it, it may move, and
         // so get off it.
@@ -927,15 +942,13 @@ namespace hldata
                     // it walks to is in their very body: they are what it goes
                     // for -- as good as there (CheckLocalMove: a step into the
                     // target is legal).
-#ifndef HLDS_CHILD
-                    if (by >= 0 && by < world.boxCount)
+                    if (fullGuest() && by >= 0 && by < world.boxCount)
                     {
                         const SolidBox &box = world.boxes[by];
                         return to[0] >= box.mins[0] && to[0] <= box.maxs[0] && to[1] >= box.mins[1] &&
                                to[1] <= box.maxs[1] && to[2] >= box.mins[2] - fxFromInt(40) &&
                                to[2] <= box.maxs[2] + fxFromInt(40);
                     }
-#endif
                     return false;
                 }
             }

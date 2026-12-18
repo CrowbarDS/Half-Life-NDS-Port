@@ -7,6 +7,7 @@
 //
 // std-only and inline: the host tests run it.
 
+#include "HlFullGuest.hpp"
 #include "HlSaveState.hpp"
 #include "HlVisitorMinds.hpp"
 
@@ -14,8 +15,9 @@ namespace hldata
 {
     /// Taken as the map is left: of each of `arrival`'s visitors that has a
     /// mind (`from`: makeArrival's, which actor each is).
-    inline void visitorMindsCarry(const ActorWorld &a, const Arrival &arrival, const std::int16_t *from,
+    HL_FULL_APART void visitorMindsCarry(const ActorWorld &a, const Arrival &arrival, const std::int16_t *from,
                                   const Landmark *landmark, VisitorMinds &out)
+#if HL_FULL_HAS_BODY
     {
         out = VisitorMinds();
         if (a.ai == nullptr || from == nullptr || landmark == nullptr)
@@ -42,13 +44,17 @@ namespace hldata
             out.minds.push_back(carried);
         }
     }
+#else
+    ;
+#endif
 
     /// Given to those who found a place in the map just arrived in (`at`:
     /// where each of the Arrival's visitors is here, -1 not; applyArrival's),
     /// by the landmark `landmark`. Instead of what applyArrival gave them of
     /// the Arrival's.
-    inline void visitorMindsArrive(ActorWorld &a, const VisitorMinds &carried, const std::int16_t *at,
+    HL_FULL_APART void visitorMindsArrive(ActorWorld &a, const VisitorMinds &carried, const std::int16_t *at,
                                    const Landmark *landmark)
+#if HL_FULL_HAS_BODY
     {
         if (a.ai == nullptr || at == nullptr || landmark == nullptr)
             return;
@@ -154,4 +160,99 @@ namespace hldata
             actor.ai = one.ai;
         }
     }
+#else
+    ;
+#endif
+
+    // What goes along across a level change, and into a save, of what the
+    // maps share and of the visitors' minds: the game's core's (dll/hl/
+    // Game.arm.cpp) own steps, here as parts (HlFullGuest.hpp) that a DS
+    // guest leaves out.
+
+    /// As the map is left: those of the map's own global entities that go
+    /// by the Arrival's landmark (none of them among its visitors), and the
+    /// visitors' minds.
+    HL_FULL_PART void carryLeave(const LogicWorld &w, const ActorWorld &a, const EntityRecord *entities,
+                                 std::uint32_t count, const Landmark *landmarks, std::uint32_t landmarkCount,
+                                 const std::vector<GlobalEnt> &table, std::uint32_t map, Arrival &arrival,
+                                 std::int16_t *from, std::vector<GlobalCarried> &carried, VisitorMinds &minds)
+#if HL_FULL_HAS_BODY
+    {
+        globalsOffVisitors(w, entities, count, arrival, from);
+        const Landmark *at = arrival.landmark != 0 ? findLandmark(landmarks, landmarkCount, arrival.landmark) : nullptr;
+        globalsCarry(w, entities, count, table, map, at, carried);
+        visitorMindsCarry(a, arrival, from, at, minds);
+    }
+#else
+    ;
+#endif
+
+    /// ... and in the map arrived in (`landed`: applyArrival found the
+    /// landmark; `at`: where each visitor is here): what they thought, given
+    /// to those who came along, and what came along of what the maps share
+    /// (only by a landmark: without one there is nowhere to put it).
+    HL_FULL_PART void carryArrive(LogicWorld &w, ActorWorld &a, const EntityRecord *entities, std::uint32_t count,
+                                  const Landmark *landmarks, std::uint32_t landmarkCount, std::uint32_t landmark,
+                                  bool landed, const std::int16_t *at, std::vector<GlobalEnt> &table,
+                                  std::uint32_t map, std::vector<GlobalCarried> &carried, VisitorMinds &minds)
+#if HL_FULL_HAS_BODY
+    {
+        const Landmark *here = landed ? findLandmark(landmarks, landmarkCount, landmark) : nullptr;
+        if (landed)
+            visitorMindsArrive(a, minds, at, here);
+        minds = VisitorMinds();
+        globalsArrive(w, entities, count, table, map, here, landed ? carried : std::vector<GlobalCarried>());
+        std::vector<GlobalCarried>().swap(carried);
+    }
+#else
+    ;
+#endif
+
+    /// Each list in no more room than it needs (Game::settleVisited's).
+    HL_FULL_PART void carryTighten(std::vector<GlobalEnt> &table, std::vector<GlobalCarried> &carried,
+                                   VisitorMinds &minds)
+#if HL_FULL_HAS_BODY
+    {
+        std::vector<GlobalEnt> fresh = table;
+        table.swap(fresh);
+        std::vector<GlobalCarried> going = carried;
+        carried.swap(going);
+        std::vector<VisitorMind> thinking = minds.minds;
+        minds.minds.swap(thinking);
+    }
+#else
+    ;
+#endif
+
+    /// The table of what the maps share, into a save ...
+    HL_FULL_PART void globalsToSave(const std::vector<GlobalEnt> &table, SaveData &save)
+#if HL_FULL_HAS_BODY
+    {
+        for (const GlobalEnt &entry : table)
+        {
+            save.entName.push_back(entry.name);
+            save.entMap.push_back(entry.map);
+            save.entState.push_back(entry.state);
+        }
+    }
+#else
+    ;
+#endif
+
+    /// ... and out of one.
+    HL_FULL_PART void globalsFromSave(const SaveData &save, std::vector<GlobalEnt> &table)
+#if HL_FULL_HAS_BODY
+    {
+        for (std::size_t i = 0; i < save.entName.size(); ++i)
+        {
+            GlobalEnt entry;
+            entry.name = save.entName[i];
+            entry.map = save.entMap[i];
+            entry.state = save.entState[i] == kGlobalDead ? kGlobalDead : kGlobalOn;
+            table.push_back(entry);
+        }
+    }
+#else
+    ;
+#endif
 } // namespace hldata

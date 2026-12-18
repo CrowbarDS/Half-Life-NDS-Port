@@ -382,11 +382,10 @@ namespace hlrt
             ai_.talkVoices = static_cast<int>(view.talkVoices);
             ai_.ownLines = static_cast<int>(view.ownLineCount);
         }
-#ifndef HLDS_CHILD
-        // What the maps share is where the game says it is. (Not in a
-        // Download Play guest's: its maps begin afresh, with no card.)
-        globalsSettle(logic, view.entities, view.entityCount, globalEnts, mapHash);
-#endif
+        // What the maps share is where the game says it is. (Not on a DS
+        // sent the game: its maps begin afresh, and it has no room to spare.)
+        if (fullGuest())
+            globalsSettle(logic, view.entities, view.entityCount, globalEnts, mapHash);
         // (Their long thinking, outside the frame: game/Think.cpp.)
         hlrt::think.attach(logic);
         return true;
@@ -468,13 +467,9 @@ namespace hlrt
         arrival.yaw = camera.yaw;
         arrival.pitch = camera.pitch;
         trainCarried_ = arrival.train != 0 && trainDriven(logic) >= 0;
-#ifndef HLDS_CHILD
-        globalsOffVisitors(logic, view.entities, view.entityCount, arrival, leftWith_);
-        const Landmark *at =
-            arrival.landmark != 0 ? findLandmark(view.landmarks, view.landmarkCount, arrival.landmark) : nullptr;
-        globalsCarry(logic, view.entities, view.entityCount, globalEnts, mapHash, at, carried_);
-        visitorMindsCarry(actors, arrival, leftWith_, at, minds_);
-#endif
+        if (fullGuest())
+            carryLeave(logic, actors, view.entities, view.entityCount, view.landmarks, view.landmarkCount, globalEnts,
+                       mapHash, arrival, leftWith_, carried_, minds_);
         return arrival;
     }
 
@@ -485,18 +480,10 @@ namespace hlrt
         std::int16_t at[kMaxVisitors];
         const bool landed = hldata::applyArrival(logic, view.landmarks, view.landmarkCount, view.nameHashes,
                                                  view.nameCount, player.state, arrival, view.modelRefs, &placed_, at);
-#ifndef HLDS_CHILD
-        // What they thought, given to those who came along.
-        if (landed)
-            visitorMindsArrive(actors, minds_, at, findLandmark(view.landmarks, view.landmarkCount, arrival.landmark));
-        minds_ = VisitorMinds();
-        // What came along of what the maps share is here now (only by a
-        // landmark: without one there is nowhere to put it).
-        globalsArrive(logic, view.entities, view.entityCount, globalEnts, mapHash,
-                      landed ? findLandmark(view.landmarks, view.landmarkCount, arrival.landmark) : nullptr,
-                      landed ? carried_ : std::vector<GlobalCarried>());
-        std::vector<GlobalCarried>().swap(carried_);
-#endif
+        // What they thought, and what came along of what the maps share.
+        if (fullGuest())
+            carryArrive(logic, actors, view.entities, view.entityCount, view.landmarks, view.landmarkCount,
+                        arrival.landmark, landed, at, globalEnts, mapHash, carried_, minds_);
         if (!landed)
             return false;
         camera.yaw = arrival.yaw;
@@ -537,9 +524,8 @@ namespace hlrt
             slot->map = mapHash;
         }
         mapRemember(*slot, logic, actors);
-#ifndef HLDS_CHILD
-        globalsNote(logic, level.view.entities, level.view.entityCount, globalEnts, mapHash);
-#endif
+        if (fullGuest())
+            globalsNote(logic, level.view.entities, level.view.entityCount, globalEnts, mapHash);
     }
 
     void Game::settleVisited()
@@ -554,14 +540,8 @@ namespace hlrt
             std::vector<SaveMapState> fresh;
             fresh = visited_;
             visited_.swap(fresh);
-#ifndef HLDS_CHILD
-            std::vector<GlobalEnt> table = globalEnts;
-            globalEnts.swap(table);
-            std::vector<GlobalCarried> going = carried_;
-            carried_.swap(going);
-            std::vector<VisitorMind> thinking = minds_.minds;
-            minds_.minds.swap(thinking);
-#endif
+            if (fullGuest())
+                carryTighten(globalEnts, carried_, minds_);
         }
     }
 
@@ -635,14 +615,8 @@ namespace hlrt
             save.globalHash.push_back(globals.hash[i]);
             save.globalState.push_back(globals.state[i]);
         }
-#ifndef HLDS_CHILD
-        for (const GlobalEnt &entry : globalEnts)
-        {
-            save.entName.push_back(entry.name);
-            save.entMap.push_back(entry.map);
-            save.entState.push_back(entry.state);
-        }
-#endif
+        if (fullGuest())
+            globalsToSave(globalEnts, save);
         for (int i = 0; i < logic.recordCount; ++i)
         {
             const LogicRecord &train = logic.records[i];
@@ -818,10 +792,9 @@ namespace hlrt
         inHand_ = -1;
         consoleLimits(actors, logic, isDSiMode());
         consoleActors(logic, Global::hasRoom());
-#ifndef HLDS_CHILD
         // (What the maps share: as the game says now, not as it was then.)
-        globalsSettle(logic, level.view.entities, level.view.entityCount, globalEnts, mapHash);
-#endif
+        if (fullGuest())
+            globalsSettle(logic, level.view.entities, level.view.entityCount, globalEnts, mapHash);
     }
 
     std::uint32_t Game::storedBytes()
@@ -875,16 +848,8 @@ namespace hlrt
                                                 ? kGlobalOff
                                                 : save.globalState[i]);
         visited_ = save.maps;
-#ifndef HLDS_CHILD
-        for (std::size_t i = 0; i < save.entName.size(); ++i)
-        {
-            GlobalEnt entry;
-            entry.name = save.entName[i];
-            entry.map = save.entMap[i];
-            entry.state = save.entState[i] == kGlobalDead ? kGlobalDead : kGlobalOn;
-            globalEnts.push_back(entry);
-        }
-#endif
+        if (fullGuest())
+            globalsFromSave(save, globalEnts);
     }
 
     void Game::placeFromSave(const SaveData &save)
