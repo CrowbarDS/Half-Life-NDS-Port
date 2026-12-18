@@ -260,6 +260,7 @@ if(HLDS_BUILD_TESTS)
             test_markpieces
             test_effects
             test_manifest
+            test_cardmodes
             test_npac
             test_writes
             test_graph

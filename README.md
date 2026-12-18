@@ -55,6 +55,8 @@ hlds-convert cook-all <path to>/Half-Life/valve -o <SD card root> --device <dsi|
 hlds-convert cook-all <path to>/Half-Life/valve --game bshift -o <SD card root> --device <console>
 ```
 
+Some maps only: `cook <game folder> --maps c1a0,c1a0d -o <SD card root>` adds them to the game's maps on the card, `--mode replace` keeps those alone, and `remove -o <SD card root> <map>...` takes maps off.
+
 The [player guide](https://crowbards.github.io/Half-Life-NDS-Port/guide.html) covers the controls, matches, Download Play, online play and the 3DS's wide screen; the [FAQ](https://crowbards.github.io/Half-Life-NDS-Port/faq.html) covers updating, saves and translations.
 
 ## Building from source

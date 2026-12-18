@@ -11,6 +11,8 @@
 // HLDS_CHECK_STOP_AFTER=<seconds>: the run stopped that long after it starts.
 // HLDS_CHECK_SKIP=<map,map,...>: those maps left out, as Choose maps would;
 // the Choose maps window's picture taken too, with Half-Life's maps.
+// HLDS_CHECK_MODE=add|remove: the maps named added to the card's, or taken
+// off it, in place of replacing them.
 
 #include <QApplication>
 #include <QDir>
@@ -55,6 +57,13 @@ int main(int argc, char *argv[])
     const QByteArray skip = qgetenv("HLDS_CHECK_SKIP");
     if (!skip.isEmpty())
         wizard.skipMaps(QString::fromLocal8Bit(skip).split(QLatin1Char(',')));
+    const QByteArray mode = qgetenv("HLDS_CHECK_MODE");
+    if (mode == "add")
+        wizard.presetCardMode(hlds::install::CardMode::Add);
+    else if (mode == "remove")
+        wizard.presetCardMode(hlds::install::CardMode::Remove);
+    else if (!mode.isEmpty() && mode != "replace")
+        return 2;
     wizard.show();
     const QByteArray unfinished = qgetenv("HLDS_CHECK_UNFINISHED");
     if (!unfinished.isEmpty())

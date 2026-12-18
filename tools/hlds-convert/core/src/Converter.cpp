@@ -141,41 +141,51 @@ namespace hlds
         // The groups a console with no card can be sent: the maps of a game
         // between consoles (those with a place to come into one), the
         // Hazard Course's, Uplink's and Boot Camp's (AirGroup's order).
+        // (The card's maps, not the stage's: a group is made again only if
+        // the stage has every map of it; else what the card has of it is
+        // kept as it is.)
         constexpr int kGroups = static_cast<int>(hldata::AirGroup::Count) - 1;
         std::vector<std::string> groups[kGroups];
+        std::string unstaged[kGroups];
         std::error_code ec;
-        for (auto it = fs::directory_iterator(stageDir() / "maps", ec); !ec && it != fs::directory_iterator();
-             it.increment(ec))
+        for (const std::string &name : cardMaps())
         {
-            if (it->path().extension() != ".hlm")
-                continue;
-            const std::string name = it->path().stem().string();
+            const fs::path staged = stageDir() / "maps" / (name + ".hlm");
+            const bool there = fs::is_regular_file(staged, ec);
+            const auto note = [&](int g)
+            {
+                groups[g].push_back(name);
+                if (!there && unstaged[g].empty())
+                    unstaged[g] = name;
+            };
             if (name.rfind("t0a0", 0) == 0)
             {
-                groups[1].push_back(name);
+                note(1);
                 continue;
             }
             if (name.rfind("hldemo", 0) == 0)
             {
-                groups[2].push_back(name);
+                note(2);
                 continue;
             }
             if (name.rfind("ofboot", 0) == 0)
             {
-                groups[3].push_back(name);
+                note(3);
                 continue;
             }
             std::vector<std::uint8_t> level;
             std::string ignored;
             hldata::LevelView view;
-            if (!readFile(it->path(), level, ignored) ||
+            std::size_t archiveBytes = 0;
+            if ((there ? !readFile(staged, level, ignored)
+                       : !unpackLevel(cardDir() / "maps" / (name + ".npac"), level, archiveBytes, ignored)) ||
                 view.open(level.data(), static_cast<std::uint32_t>(level.size())) != hldata::LevelError::Ok)
                 continue;
             for (std::uint32_t e = 0; e < view.entityCount; ++e)
             {
                 if (view.entities[e].classId == static_cast<std::uint16_t>(hldata::EntityClass::InfoPlayerDeathmatch))
                 {
-                    groups[0].push_back(name);
+                    note(0);
                     break;
                 }
             }
@@ -189,6 +199,20 @@ namespace hlds
         for (int g = 0; g < kGroups; ++g)
         {
             std::sort(groups[g].begin(), groups[g].end());
+            if (!unstaged[g].empty())
+            {
+                common_.warnings.push_back(std::string("the air archives of ") + hldata::kAirGroupNames[g + 1] +
+                                           " are kept as they were: " + unstaged[g] +
+                                           " is not in the stage (cook it again to make them again)");
+                continue;
+            }
+            // (None left of the group: its base goes with them.)
+            if (groups[g].empty())
+            {
+                std::error_code gone;
+                fs::remove(cardDir() / "air" / (std::string(hldata::kAirGroupNames[g + 1]) + ".base.hgs"), gone);
+                continue;
+            }
             AirReport report;
             std::string why;
             if (!packAir(stageDir(), cardDir(), hldata::kAirGroupNames[g + 1], groups[g], g == 0, report,
@@ -3418,7 +3442,8 @@ namespace hlds
                             const std::function<void(std::size_t, const std::string &)> &progress,
                             const std::function<void(const MapResult &)> &done,
                             const std::atomic<bool> *cancel, std::string &error,
-                            const std::function<MapResult(const std::string &)> &cookOne)
+                            const std::function<MapResult(const std::string &)> &cookOne,
+                     const std::vector<std::string> &drop)
     {
         int failed = 0;
         const auto say = [&](const char *what)
@@ -3445,9 +3470,12 @@ namespace hlds
         if (cancelled())
             return failed;
         {
+            // (Of the card's maps: what it had that the stage has not got
+            // is kept, for the archive made again at the end.)
+            const std::vector<std::string> maps = cardMaps();
             PackReport report;
             std::string why;
-            if (!packCommon(stageDir(), cardDir(), options_.compress, report, why))
+            if (!packCommon(stageDir(), cardDir(), options_.compress, report, why, &maps))
                 common_.warnings.push_back("the common archive was not made: " + why);
         }
         // Process several maps at once. (Fewer in a 32-bit program: a big
@@ -3505,25 +3533,142 @@ namespace hlds
         failed += failedCount.load();
         if (cancelled())
             return failed;
+        // (The card to have these maps alone: the others go, now that these
+        // are there.)
+        if (!drop.empty())
+        {
+            say("Taking the other maps off the card");
+            forgetMaps(drop);
+        }
+        if (!finishCard(error))
+            return failed + 1;
+        return failed;
+    }
+
+    std::vector<std::string> Converter::cardMaps() const
+    {
+        std::vector<std::string> names;
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(cardDir() / "maps", ec); !ec && it != fs::directory_iterator();
+             it.increment(ec))
+        {
+            if (it->path().extension() == ".npac")
+                names.push_back(it->path().stem().string());
+        }
+        std::sort(names.begin(), names.end());
+        return names;
+    }
+
+    int Converter::forgetMaps(const std::vector<std::string> &names)
+    {
+        int gone = 0;
+        std::error_code ec;
+        for (const std::string &asked : names)
+        {
+            const std::string name = lower(asked);
+            // (A map's name, not a path.)
+            if (name.empty() || name.find_first_of("/\\:") != std::string::npos || name == "." || name == "..")
+                continue;
+            gone += fs::remove(cardDir() / "maps" / (name + ".npac"), ec) ? 1 : 0;
+            // Its streams for a console with no card: <map>.hgs, .dsi.hgs,
+            // .dsi.bank (another map's start with its own name).
+            std::vector<fs::path> air;
+            for (auto it = fs::directory_iterator(cardDir() / "air", ec); !ec && it != fs::directory_iterator();
+                 it.increment(ec))
+            {
+                if (it->path().filename().string().rfind(name + ".", 0) == 0)
+                    air.push_back(it->path());
+            }
+            ec.clear();
+            for (const fs::path &file : air)
+                fs::remove(file, ec);
+            // (Its level in the stage, or packing the stage again would
+            // put it back: the rest of what was cooked is kept, for a cook
+            // to come.)
+            fs::remove(stageDir() / "maps" / (name + ".hlm"), ec);
+            fs::remove(stageDir() / "maps" / (name + ".dsneed"), ec);
+        }
+        return gone;
+    }
+
+    int Converter::removeMaps(const std::vector<std::string> &names, std::string &error)
+    {
+        const int gone = forgetMaps(names);
+        return finishCard(error) ? gone : -1;
+    }
+
+    void Converter::dropUnusedMusic()
+    {
+        // The tracks the card's maps start (and the intro's): the rest of
+        // the music folder goes, as the maps that started it have.
+        std::set<int> used{hldata::kIntroTrack};
+        bool readAll = true;
+        for (const std::string &name : cardMaps())
+        {
+            std::vector<std::uint8_t> level;
+            std::string ignored;
+            std::size_t archiveBytes = 0;
+            hldata::LevelView view;
+            if ((!readFile(stageDir() / "maps" / (name + ".hlm"), level, ignored) &&
+                 !unpackLevel(cardDir() / "maps" / (name + ".npac"), level, archiveBytes, ignored)) ||
+                view.open(level.data(), static_cast<std::uint32_t>(level.size())) != hldata::LevelError::Ok)
+            {
+                readAll = false;
+                continue;
+            }
+            for (std::uint32_t i = 0; i < view.logicCount; ++i)
+            {
+                if (view.logic[i].kind == static_cast<std::uint8_t>(hldata::LogicKind::Music))
+                    used.insert(static_cast<int>(view.logic[i].extra[0]));
+            }
+        }
+        // (A level that could not be read may want any of them.)
+        if (!readAll)
+            return;
+        std::vector<fs::path> spare;
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(cardDir() / "music", ec); !ec && it != fs::directory_iterator();
+             it.increment(ec))
+        {
+            const std::string file = it->path().filename().string();
+            int track = 0;
+            if (file.size() == 11 && file.rfind("track", 0) == 0 && file.compare(7, 4, ".hsd") == 0 &&
+                std::isdigit(static_cast<unsigned char>(file[5])) && std::isdigit(static_cast<unsigned char>(file[6])))
+                track = (file[5] - '0') * 10 + (file[6] - '0');
+            if (track != 0 && used.count(track) == 0)
+                spare.push_back(it->path());
+        }
+        ec.clear();
+        for (const fs::path &file : spare)
+            fs::remove(file, ec);
+    }
+
+    bool Converter::finishCard(std::string &error)
+    {
+        const auto say = [&](const char *what)
+        {
+            if (options_.status)
+                options_.status(what);
+        };
         say("Packing what all the maps share");
-        // (Again, now that the maps are: what their people say is in it.)
+        // (Again, now that the maps are: what their people say is in it --
+        // the card's maps', whichever run cooked them.)
+        const std::vector<std::string> maps = cardMaps();
         {
             PackReport report;
             std::string why;
-            if (!packCommon(stageDir(), cardDir(), options_.compress, report, why))
+            if (!packCommon(stageDir(), cardDir(), options_.compress, report, why, &maps))
                 common_.warnings.push_back("the common archive was not made: " + why);
         }
-
         say("Packing the maps for Download Play");
         if (hldata::gameInfo(options_.game).multiplayer)
             packAirGroups();
+        dropUnusedMusic();
         writeIcon();
         say("Writing the list of maps");
         // (Nothing after this reads them again.)
         forgetReadFiles();
-        if (!writeManifest(error))
-            return failed + 1;
-        return failed;
+        return writeManifest(error);
     }
 
     int Converter::packAll(const std::function<void(const MapResult &)> &done, std::string &error)
@@ -3531,7 +3676,8 @@ namespace hlds
         int failed = 0;
         PackReport commonReport;
         std::string why;
-        if (!packCommon(stageDir(), cardDir(), options_.compress, commonReport, why))
+        const std::vector<std::string> onCard = cardMaps();
+        if (!packCommon(stageDir(), cardDir(), options_.compress, commonReport, why, &onCard))
             common_.warnings.push_back("the common archive was not made: " + why);
         std::vector<std::string> names;
         std::error_code ec;
@@ -3553,16 +3699,17 @@ namespace hlds
             if (done)
                 done(result);
         }
-        if (hldata::gameInfo(options_.game).multiplayer)
-            packAirGroups();
-        writeIcon();
-        if (!writeManifest(error))
+        if (!finishCard(error))
             return failed + 1;
         return failed;
     }
 
     void Converter::writeIcon()
     {
+        // (No game folder -- maps taken off, or packed again -- : the icon
+        // it has stays.)
+        if (options_.gameDir.empty())
+            return;
         const fs::path to = cardDir() / hldata::kIconFile;
         std::error_code ec;
         const fs::path from = findNoCase(options_.gameDir, "game.ico");
@@ -3596,10 +3743,12 @@ namespace hlds
         // was -- an Uplink-only card's hldemo1 -- and gives way to the
         // game's own once that is there.)
         bool previousChosen = false;
+        // (What it said of each map, for what this run has not reckoned
+        // again: a map on the card cooked with another stage.)
+        hldata::Manifest previous;
         {
             std::vector<std::uint8_t> old;
             std::string ignored;
-            hldata::Manifest previous;
             if (readFile(dir / "manifest.bin", old, ignored) &&
                 hldata::readManifest(old.data(), old.size(), previous) ==
                     hldata::ManifestError::Ok)
@@ -3654,7 +3803,13 @@ namespace hlds
                 std::uint32_t need = 0;
                 if (readFile(stageDir() / "maps" / (map.name + ".dsneed"), word, none) && word.size() == 4)
                     std::memcpy(&need, word.data(), 4);
-                map.dsFits = need <= hldata::kDsMapHeap;
+                else if (const hldata::ManifestMap *was = previous.find(map.name))
+                {
+                    map.dsFits = was->dsFits;
+                    map.dsSpareKb = was->dsSpareKb;
+                }
+                if (need != 0 || previous.find(map.name) == nullptr)
+                    map.dsFits = need <= hldata::kDsMapHeap;
                 // (And how much it leaves over, for a DS going online:
                 // HlManifest.hpp's dsSpareKb.)
                 if (need != 0)
@@ -3674,6 +3829,11 @@ namespace hlds
                 {
                     map.guestPeakBytes = guest->second.peak;
                     map.guestFits = guest->second.fits;
+                }
+                else if (const hldata::ManifestMap *was = previous.find(map.name))
+                {
+                    map.guestPeakBytes = was->guestPeakBytes;
+                    map.guestFits = was->guestFits;
                 }
                 map.airGroup = static_cast<std::uint8_t>(
                     map.name.rfind("t0a0", 0) == 0 ? hldata::AirGroup::Hazard
@@ -3720,8 +3880,14 @@ namespace hlds
         if (manifest.startMap.empty() && !manifest.maps.empty())
             manifest.startMap = manifest.maps.front().name;
 
-        if (!manifest.maps.empty() &&
-            !writeFileAtomic(dir / "manifest.bin", hldata::writeManifest(manifest), error))
+        // (No map left: no list, which would name maps that are gone.)
+        if (manifest.maps.empty())
+        {
+            std::error_code gone;
+            fs::remove(dir / "manifest.bin", gone);
+            return true;
+        }
+        if (!writeFileAtomic(dir / "manifest.bin", hldata::writeManifest(manifest), error))
             return false;
         return true;
     }

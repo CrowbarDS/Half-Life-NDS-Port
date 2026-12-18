@@ -613,6 +613,27 @@ namespace
         check(noCampaign.campaign == 0, "no campaign at all: no level change goes nowhere");
         check(leftOut(kGameHalfLife, {"C0A0", "t0a0"}, {"c0a0"}).count == 1, "names in any case");
     }
+
+    void testCardModes(const fs::path &card)
+    {
+        using V = std::vector<std::string>;
+        const fs::path data = card / "_nds" / "hl_nds" / "data";
+        put(data / "maps" / "c1a0.npac");
+        put(data / "maps" / "C0A0.npac");
+        put(data / "maps" / "c0a0.hlm");
+        put(data / "bshift" / "maps" / "ba_tram1.npac");
+        check(mapsOnCard(card, hldata::kGameHalfLife) == V{"c0a0", "c1a0"},
+              "a game's maps on the card: by their archives, lower-case, not another game's");
+        check(mapsOnCard(card, hldata::kGameBlueShift) == V{"ba_tram1"}, "an expansion's, in its folder");
+        check(mapsOnCard(card / "none", hldata::kGameHalfLife).empty(), "no card: none");
+        const V there = {"c0a0", "c1a0", "c2a1"};
+        check(mapsAfter(CardMode::Replace, {"c3a1", "c1a0"}, there) == V{"c1a0", "c3a1"}, "replace: the chosen alone");
+        check(mapsAfter(CardMode::Add, {"c3a1", "c1a0"}, there) == V{"c0a0", "c1a0", "c2a1", "c3a1"},
+              "add: the chosen with those there");
+        check(mapsAfter(CardMode::Remove, {"c3a1", "c1a0"}, there) == V{"c0a0", "c2a1"},
+              "remove: those there less the chosen (one not there changes nothing)");
+        check(mapsAfter(CardMode::Remove, there, there).empty(), "... all of them: none");
+    }
 } // namespace
 
 int main()
@@ -634,6 +655,7 @@ int main()
     testStage(root / "st");
     testParts();
     testMapChoice();
+    testCardModes(root / "m");
     fs::remove_all(root, ec);
     if (failures == 0)
         std::printf("test_install: ok\n");

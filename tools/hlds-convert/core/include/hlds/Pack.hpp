@@ -78,13 +78,18 @@ namespace hlds
     bool packAirCommon(const std::filesystem::path &stage, const std::filesystem::path &card, PackReport &report,
                        std::string &error);
 
-    /// <stage>/ui/* and the menu's sounds -> <card>/common.npac.
     /// Which of a level's sounds are only words of what its people say
     /// (its talk table): those are in the common archive, not the map's.
     void talkWords(const hldata::LevelView &view, std::vector<char> &word);
 
+    /// <stage>/ui/* and the menu's sounds -> <card>/common.npac, with the
+    /// words and the weapons of the staged maps' levels -- or, given `maps`,
+    /// of those maps (the card's): a level the stage has not got is read
+    /// out of the map's archive, and a member the stage has not got is
+    /// taken from the common archive the card had.
     bool packCommon(const std::filesystem::path &stage, const std::filesystem::path &card,
-                    bool compress, PackReport &report, std::string &error);
+                    bool compress, PackReport &report, std::string &error,
+                    const std::vector<std::string> *maps = nullptr);
 
     /// <card>/air/<map>.dsi.hgs: the whole of a map at the quality this card
     /// has it, for a console sent the game that runs in DSi mode with its

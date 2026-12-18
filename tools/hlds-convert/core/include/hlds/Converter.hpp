@@ -299,24 +299,46 @@ namespace hlds
         int packAll(const std::function<void(const MapResult &)> &done, std::string &error);
 
         /// Cook several maps and then write the manifest, which lists every
-        /// map cooked now or by an earlier run that is still on the card.
-        /// `progress` is called before each map with its index; `cancel`, if
-        /// given, is checked between maps and between a map's textures (a map
-        /// stopped that way has failed), and a run cancelled leaves its
-        /// archives as they are, with no new manifest. `cookOne`, if given,
-        /// cooks a map and makes its archive in place of cookOneSafely (the
-        /// installer's, in a program of its own: a map that brings that down
-        /// takes nothing else with it). Returns the number that failed.
+        /// map cooked now or by an earlier run that is still on the card
+        /// (the others are kept: cardMode Add). `progress` is called before
+        /// each map with its index; `cancel`, if given, is checked between
+        /// maps and between a map's textures (a map stopped that way has
+        /// failed), and a run cancelled leaves its archives as they are, with
+        /// no new manifest. `cookOne`, if given, cooks a map and makes its
+        /// archive in place of cookOneSafely (the installer's, in a program
+        /// of its own: a map that brings that down takes nothing else with
+        /// it). `drop`: maps taken off the card once these are cooked (the
+        /// rest of the game's, to have these alone: Replace). Returns the
+        /// number that failed.
         int cookMaps(const std::vector<std::string> &names,
                      const std::function<void(std::size_t, const std::string &)> &progress,
                      const std::function<void(const MapResult &)> &done,
                      const std::atomic<bool> *cancel, std::string &error,
-                     const std::function<MapResult(const std::string &)> &cookOne = {});
+                     const std::function<MapResult(const std::string &)> &cookOne = {},
+                     const std::vector<std::string> &drop = {});
+
+        /// The maps on the card, by their archives: lower-case, sorted.
+        std::vector<std::string> cardMaps() const;
+        /// Take `names` off the card -- each map's archive, its streams for
+        /// a console with no card, its level in the stage -- and make what
+        /// the card's maps share again from those left: the common archive,
+        /// Download Play's, the music they start, the manifest. Cooks
+        /// nothing, and needs no game folder. Returns how many were there,
+        /// or -1 if the manifest was not written (`error`).
+        int removeMaps(const std::vector<std::string> &names, std::string &error);
 
     private:
         bool findMap(const std::string &name, std::filesystem::path &out) const;
         void packInto(MapResult &result) const;
         bool writeManifest(std::string &error) const;
+        /// What a run ends with, of the card's maps (cardMaps), whichever
+        /// run cooked them: the common archive, Download Play's, the music
+        /// none of them starts gone, the icon, the manifest.
+        bool finishCard(std::string &error);
+        /// Each map of `names` off the card and out of the stage's levels;
+        /// how many archives went.
+        int forgetMaps(const std::vector<std::string> &names);
+        void dropUnusedMusic();
         /// The game's game.ico as its icon on the card (HlIcon.hpp); none if
         /// it has none to use.
         void writeIcon();

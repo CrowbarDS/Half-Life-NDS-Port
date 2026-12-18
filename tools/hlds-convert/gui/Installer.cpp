@@ -2,6 +2,7 @@
 #include "hlds/Converter.hpp"
 
 #include <algorithm>
+#include <set>
 #include <atomic>
 
 #include <QApplication>
@@ -627,6 +628,18 @@ public:
             row->addWidget(chosen_[g], 1);
             layout->addLayout(row);
             connect(choose_[g], &QPushButton::clicked, this, [this, g]() { chooseMaps(g); });
+            // What becomes of the game's maps already on the card (CardMode's
+            // order).
+            auto *modeRow = new QHBoxLayout;
+            modeRow->setContentsMargins(24, 0, 0, 0);
+            mode_[g] = new QComboBox;
+            mode_[g]->addItem(QStringLiteral("Install these maps, in place of the game's maps on the card"));
+            mode_[g]->addItem(QStringLiteral("Add these maps, keeping the game's others on the card"));
+            mode_[g]->addItem(QStringLiteral("Take these maps off the card"));
+            modeRow->addWidget(mode_[g]);
+            modeRow->addStretch(1);
+            layout->addLayout(modeRow);
+            connect(mode_[g], qOverload<int>(&QComboBox::currentIndexChanged), this, &ChoosePage::update);
             layout->addSpacing(8);
         }
         layout->addStretch();
@@ -717,6 +730,12 @@ public:
             notes_[g]->setText(note);
             notes_[g]->setStyleSheet(QStringLiteral("color: gray;"));
             notes_[g]->setVisible(!note.isEmpty());
+            // (Each time in place of what is there, unless a run carried on
+            // said otherwise: taking maps off is never what is left chosen.)
+            const QSignalBlocker quietMode(mode_[g]);
+            mode_[g]->setCurrentIndex(owner_->presetMapsOn_    ? static_cast<int>(owner_->presetModes_[g])
+                                      : owner_->modePreset_ >= 0 ? owner_->modePreset_
+                                                                 : static_cast<int>(hlds::install::CardMode::Replace));
         }
         update();
     }
@@ -760,10 +779,13 @@ private:
         {
             owner_->gameFolders_[g] = folders_[g];
             owner_->gameMaps_[g].clear();
+            owner_->cardMode_[g] = static_cast<hlds::install::CardMode>(mode_[g]->currentIndex());
             const bool on = games_[g]->isEnabled() && games_[g]->isChecked();
             choose_[g]->setVisible(!maps_[g].isEmpty());
             chosen_[g]->setVisible(!maps_[g].isEmpty());
+            mode_[g]->setVisible(!maps_[g].isEmpty());
             choose_[g]->setEnabled(on);
+            mode_[g]->setEnabled(on);
             if (!on)
             {
                 chosen_[g]->clear();
@@ -780,8 +802,10 @@ private:
                     owner_->gameMaps_[g] << map;
             }
             const int count = static_cast<int>(owner_->gameMaps_[g].size());
-            chosen_[g]->setText(out == 0 ? QStringLiteral("%1 maps").arg(count)
-                                         : QStringLiteral("%1 maps, %2 left out").arg(count).arg(out));
+            const QString what = owner_->cardMode_[g] == hlds::install::CardMode::Remove
+                                     ? QStringLiteral("%1 maps to take off").arg(count)
+                                     : QStringLiteral("%1 maps").arg(count);
+            chosen_[g]->setText(out == 0 ? what : QStringLiteral("%1, %2 left out").arg(what).arg(out));
         }
         if (owner_->chosenMapCount() == 0)
             say(total_, QStringLiteral("Choose at least one game."), kOrange);
@@ -865,6 +889,7 @@ private:
     QCheckBox *parts_[4] = {};
     QPushButton *choose_[hldata::kGameCount] = {};
     QLabel *chosen_[hldata::kGameCount] = {};
+    QComboBox *mode_[hldata::kGameCount] = {};
     QLabel *total_ = nullptr;
     QString folders_[hldata::kGameCount];
     QStringList maps_[hldata::kGameCount];
@@ -980,13 +1005,50 @@ private:
             if (it->is_regular_file(ec))
                 ours += it->file_size(ec);
         }
-        // The games, and their programs this converter has for the console.
+        // The games, what becomes of their maps on the card, and their
+        // programs this converter has for the console.
         QStringList games, missing;
+        QString modeProblem;
+        bool converting = false;
         for (int g = 0; g < hldata::kGameCount; ++g)
         {
             if (owner_->gameMaps_[g].isEmpty())
                 continue;
-            games << QStringLiteral("%1 (%2 maps)").arg(gameTitle(g)).arg(owner_->gameMaps_[g].size());
+            using hlds::install::CardMode;
+            const CardMode mode = owner_->cardMode_[g];
+            std::vector<std::string> chosen;
+            for (const QString &map : owner_->gameMaps_[g])
+                chosen.push_back(map.toLower().toStdString());
+            const std::vector<std::string> there = hlds::install::mapsOnCard(owner_->card_.toStdWString(), g);
+            const std::vector<std::string> after = hlds::install::mapsAfter(mode, chosen, there);
+            const std::set<std::string> was(there.begin(), there.end());
+            int stay = 0;
+            for (const std::string &map : after)
+                stay += was.count(map) != 0 && std::find(chosen.begin(), chosen.end(), map) == chosen.end() ? 1 : 0;
+            const int count = static_cast<int>(chosen.size());
+            QString line;
+            if (mode == CardMode::Remove)
+            {
+                const int off = static_cast<int>(there.size() - after.size());
+                line = QStringLiteral("%1 (%2 maps taken off, %3 stay)").arg(gameTitle(g)).arg(off).arg(after.size());
+                if (after.empty())
+                    modeProblem = QStringLiteral("That would take every map of %1 off the card. Keep at least one.").arg(gameTitle(g));
+                else if (off == 0)
+                    modeProblem = QStringLiteral("None of the maps of %1 chosen to take off is on the card.").arg(gameTitle(g));
+            }
+            else
+            {
+                converting = true;
+                // (Replace: those on the card not chosen go.)
+                const int replaced = mode == CardMode::Replace ? static_cast<int>(there.size()) - stay -
+                                                                     static_cast<int>(std::count_if(there.begin(), there.end(), [&](const std::string &m)
+                                                                                                    { return std::find(chosen.begin(), chosen.end(), m) != chosen.end(); }))
+                                                               : 0;
+                line = mode == CardMode::Add ? QStringLiteral("%1 (%2 maps added, %3 others on the card stay)").arg(gameTitle(g)).arg(count).arg(stay)
+                       : replaced == 0       ? QStringLiteral("%1 (%2 maps)").arg(gameTitle(g)).arg(count)
+                                             : QStringLiteral("%1 (%2 maps, in place of the %3 others on the card)").arg(gameTitle(g)).arg(count).arg(replaced);
+            }
+            games << line;
             if (detect::findRom(g, owner_->device_).isEmpty())
                 missing << QStringLiteral("<b>%1</b>").arg(QLatin1String(hlds::install::kRomNames[g]));
         }
@@ -997,14 +1059,16 @@ private:
             "<tr><td><b>To</b></td><td>%2</td></tr>"
             "<tr><td><b>For</b></td><td>%6</td></tr>"
             "<tr><td><b>On the card</b></td><td>about %3 (%4 free)</td></tr>"
-            "<tr><td><b>Time</b></td><td>around half an hour a game; less if some was done before</td></tr>"
+            "<tr><td><b>Time</b></td><td>%8</td></tr>"
             "</table><p>Your saved games and settings on the card are kept.</p>%5")
             .arg(owner_->game_.toHtmlEscaped(), owner_->card_.toHtmlEscaped(), sizeText(needed), sizeText(card.free),
                  missing.isEmpty() ? QString()
                                    : QStringLiteral("<p>The console's program, %1, was not found beside this "
                                                     "application: you will have to copy it to the card yourself.</p>")
                                          .arg(listed(missing)),
-                 QString::fromLatin1(hlds::install::deviceTitle(owner_->device_)), listed(games).toHtmlEscaped()));
+                 QString::fromLatin1(hlds::install::deviceTitle(owner_->device_)), listed(games).toHtmlEscaped(),
+                 converting ? QStringLiteral("around half an hour a game; less if some was done before")
+                            : QStringLiteral("a few minutes, more if the card's maps were converted on another computer")));
 
         const QString cache = owner_->cacheFolder();
         QDir().mkpath(cache);
@@ -1021,6 +1085,8 @@ private:
         QString problem;
         if (owner_->chosenMapCount() == 0)
             problem = QStringLiteral("Nothing is chosen to install.");
+        else if (!modeProblem.isEmpty())
+            problem = modeProblem;
         else if (card.free + ours < needed)
             problem = QStringLiteral("The card is too small: about %1 is needed, and it has %2 free.").arg(sizeText(needed), sizeText(card.free + ours));
         else if (cacheFree < needed * 2)
@@ -1302,11 +1368,12 @@ int Installer::chosenMapCount() const
 std::uint64_t Installer::neededSpace() const
 {
     // (Each game has its own shared archive: spaceFor counts it.)
+    // (Maps taken off take nothing.)
     std::uint64_t needed = 0;
-    for (const QStringList &maps : gameMaps_)
+    for (int g = 0; g < hldata::kGameCount; ++g)
     {
-        if (!maps.isEmpty())
-            needed += spaceFor(static_cast<int>(maps.size()));
+        if (!gameMaps_[g].isEmpty() && cardMode_[g] != hlds::install::CardMode::Remove)
+            needed += spaceFor(static_cast<int>(gameMaps_[g].size()));
     }
     return needed;
 }
@@ -1326,7 +1393,7 @@ void Installer::start()
         for (const QString &map : gameMaps_[g])
             maps.push_back(map.toStdString());
         job.games.push_back({gameFolders_[g], gameMaps_[g],
-                             QString::fromStdString(startMapOf(static_cast<hldata::GameId>(g), maps))});
+                             QString::fromStdString(startMapOf(static_cast<hldata::GameId>(g), maps)), cardMode_[g]});
     }
     job.card = card_;
     job.cache = cacheFolder();
@@ -1424,6 +1491,7 @@ void Installer::writeMarker(const QString &stage) const
         const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
         note.setValue(QStringLiteral("folders/%1").arg(QLatin1String(info.steamDir)), gameFolders_[g]);
         note.setValue(QStringLiteral("maps/%1").arg(QLatin1String(info.steamDir)), gameMaps_[g]);
+        note.setValue(QStringLiteral("modes/%1").arg(QLatin1String(info.steamDir)), static_cast<int>(cardMode_[g]));
     }
     note.sync();
 }
@@ -1448,6 +1516,8 @@ Installer::Unfinished Installer::unfinished() const
     {
         const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
         was.maps[g] = note.value(QStringLiteral("maps/%1").arg(QLatin1String(info.steamDir))).toStringList();
+        const int mode = note.value(QStringLiteral("modes/%1").arg(QLatin1String(info.steamDir)), 0).toInt();
+        was.modes[g] = mode >= 0 && mode <= 2 ? static_cast<hlds::install::CardMode>(mode) : hlds::install::CardMode::Replace;
         const QString folder = note.value(QStringLiteral("folders/%1").arg(QLatin1String(info.steamDir))).toString();
         was.total += static_cast<int>(was.maps[g].size());
         if (!was.maps[g].isEmpty() && !folder.isEmpty())
@@ -1482,6 +1552,7 @@ void Installer::carryOn(const Unfinished &was)
     for (int g = 0; g < hldata::kGameCount; ++g)
     {
         presetMaps_[g] = was.maps[g];
+        presetModes_[g] = was.modes[g];
         if (was.maps[g].isEmpty())
             continue;
         preset_ << QLatin1String(hldata::gameInfo(static_cast<hldata::GameId>(g)).steamDir);

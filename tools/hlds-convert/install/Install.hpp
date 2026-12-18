@@ -186,6 +186,21 @@ namespace hlds::install
 
     /// Game `game`'s data (its manifest) in `data`, a _nds/hl_nds/data.
     bool gameDataIn(const std::filesystem::path &data, int game);
+
+    /// What an install does with a game's maps already on the card.
+    enum class CardMode
+    {
+        Replace, ///< the card has the maps chosen, and no others of the game's
+        Add,     ///< the maps chosen are put on it; the others there stay
+        Remove,  ///< the maps chosen are taken off it; nothing is converted
+    };
+    /// Game `game`'s maps on the card whose root is `card`, by their
+    /// archives: lower-case, sorted.
+    std::vector<std::string> mapsOnCard(const std::filesystem::path &card, int game);
+    /// The maps of a game the card has after an install, `chosen` given
+    /// and `onCard` there before: sorted, each once.
+    std::vector<std::string> mapsAfter(CardMode mode, const std::vector<std::string> &chosen,
+                                       const std::vector<std::string> &onCard);
     /// Game `game`'s icon in `data` (the converter's, shared/HlIcon.hpp),
     /// into `out`; false if there is none whole.
     bool iconIn(const std::filesystem::path &data, int game, std::vector<std::uint8_t> &out);

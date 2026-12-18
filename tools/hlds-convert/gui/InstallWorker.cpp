@@ -348,6 +348,21 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     QDir().mkpath(cardCache);
     QDir().mkpath(stamps);
 
+    // The maps the card is to have of this game: those chosen, with or
+    // without those on it (or those on it less those chosen).
+    const hlds::install::CardMode mode = chosen.mode;
+    std::vector<std::string> chosenNames, onCard = hlds::install::mapsOnCard(toPath(job_.card), id);
+    for (const QString &map : maps)
+        chosenNames.push_back(map.toLower().toStdString());
+    const std::vector<std::string> after = hlds::install::mapsAfter(mode, chosenNames, onCard);
+    if (after.empty())
+    {
+        why = QStringLiteral("Every map of the game in %1 would be taken off the card: nothing is changed.").arg(game);
+        return false;
+    }
+    if (mode != hlds::install::CardMode::Replace)
+        emit logLine(QStringLiteral("%1 maps on the card, %2 after").arg(onCard.size()).arg(after.size()));
+
     hlds::ConvertOptions options;
     options.gameDir = toPath(game);
     options.cardRoot = toPath(cardCache);
@@ -356,8 +371,10 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     options.pakTier = job_.pakTier;
     options.jobs = job_.threads;
     // (Said each time: with some maps left out, the game's own first may be
-    // one of them.)
-    options.startMap = chosen.startMap.toStdString();
+    // one of them. Adding maps or taking some off: the converter's choice,
+    // the start the card had if it is still there -- adding a match's map
+    // does not start a new game in it.)
+    options.startMap = mode == hlds::install::CardMode::Replace ? chosen.startMap.toStdString() : std::string();
     if (!job_.language.isEmpty())
     {
         if (!hlds::chooseLanguage(options, job_.language.toStdString()))
@@ -379,27 +396,91 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     }
 
     // What was wanted before and is not now goes, or it would be listed.
+    const QString cacheData = cardCache + QStringLiteral("/_nds/hl_nds/data/") + own;
     const auto forget = [&](const QString &map)
     {
-        const QString data = cardCache + QStringLiteral("/_nds/hl_nds/data/") + own;
-        QFile::remove(data + QStringLiteral("maps/") + map + QStringLiteral(".npac"));
-        QDir air(data + QStringLiteral("air"));
+        QFile::remove(cacheData + QStringLiteral("maps/") + map + QStringLiteral(".npac"));
+        QDir air(cacheData + QStringLiteral("air"));
         for (const QString &file : air.entryList({map + QStringLiteral(".*")}, QDir::Files))
             air.remove(file);
         QFile::remove(stage + QStringLiteral("/_nds/hl_nds/data/") + own + QStringLiteral("maps/") + map + QStringLiteral(".hlm"));
         QFile::remove(stamps + QLatin1Char('/') + map);
     };
-    const std::set<QString> wanted(maps.begin(), maps.end());
+    std::set<QString> wanted;
+    for (const std::string &map : after)
+        wanted.insert(QString::fromStdString(map));
     for (const QString &stamp : QDir(stamps).entryList(QDir::Files))
     {
         if (!wanted.count(stamp))
             forget(stamp);
     }
+    // (... and one an earlier run took off the card, with no stamp.)
+    for (const QString &archive : QDir(cacheData + QStringLiteral("maps")).entryList({QStringLiteral("*.npac")}, QDir::Files))
+    {
+        const QString map = QFileInfo(archive).completeBaseName().toLower();
+        if (!wanted.count(map))
+            forget(map);
+    }
 
-    // Those still good from a past run, and those to do.
+    // The maps to convert: those chosen -- and, to add to the card or take
+    // some off it, those it keeps that this computer has not converted (a
+    // card converted on another): what they all share, Download Play's
+    // above all, is made of every one. Those still good from a past run are
+    // not done again.
+    const std::vector<std::string> inGame = converter.listMaps();
+    QStringList toDo;
+    if (mode != hlds::install::CardMode::Remove)
+        toDo = maps;
+    {
+        const QString cardData = QDir::cleanPath(job_.card) + QStringLiteral("/_nds/hl_nds/data/") + own;
+        int taken = 0;
+        for (const std::string &name : after)
+        {
+            const QString map = QString::fromStdString(name);
+            if (toDo.contains(map, Qt::CaseInsensitive))
+                continue;
+            if (std::find(inGame.begin(), inGame.end(), name) != inGame.end())
+            {
+                toDo << map;
+                continue;
+            }
+            if (QFile::exists(cacheData + QStringLiteral("maps/") + map + QStringLiteral(".npac")))
+                continue;
+            // (Not one of the game folder's: taken off the card as it is,
+            // with what it is sent as. Its group for Download Play is then
+            // kept as the card has it.)
+            QDir().mkpath(cacheData + QStringLiteral("maps"));
+            QDir().mkpath(cacheData + QStringLiteral("air"));
+            if (!QFile::copy(cardData + QStringLiteral("maps/") + map + QStringLiteral(".npac"),
+                             cacheData + QStringLiteral("maps/") + map + QStringLiteral(".npac")))
+            {
+                why = QStringLiteral("%1 could not be read off the card.").arg(map);
+                return false;
+            }
+            const QDir air(cardData + QStringLiteral("air"));
+            for (const QString &file : air.entryList({map + QStringLiteral(".*"), QStringLiteral("*.base.hgs")}, QDir::Files))
+            {
+                if (!QFile::exists(cacheData + QStringLiteral("air/") + file))
+                    QFile::copy(air.filePath(file), cacheData + QStringLiteral("air/") + file);
+            }
+            ++taken;
+        }
+        if (taken != 0)
+        {
+            const QDir music(cardData + QStringLiteral("music"));
+            QDir().mkpath(cacheData + QStringLiteral("music"));
+            for (const QString &file : music.entryList({QStringLiteral("*.hsd")}, QDir::Files))
+            {
+                if (!QFile::exists(cacheData + QStringLiteral("music/") + file))
+                    QFile::copy(music.filePath(file), cacheData + QStringLiteral("music/") + file);
+            }
+            emit logLine(QStringLiteral("%1 maps not in the game folder kept as they are on the card").arg(taken));
+        }
+    }
+
     std::vector<std::string> names;
     QStringList todo;
-    for (const QString &map : maps)
+    for (const QString &map : toDo)
     {
         QFile stamp(stamps + QLatin1Char('/') + map);
         const QString now = stampOf(bspOf(game, map), job_.textures, job_.language, job_.pakTier);
@@ -409,8 +490,10 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
         todo << map;
     }
     const int total = static_cast<int>(names.size());
-    const bool someKept = total < maps.size();
-    emit logLine(QStringLiteral("%1 maps to convert, %2 still good from last time").arg(total).arg(maps.size() - total));
+    const bool someKept = total < static_cast<int>(after.size());
+    if (mode == hlds::install::CardMode::Remove)
+        emit logLine(QStringLiteral("%1 maps taken off the card").arg(onCard.size() - after.size()));
+    emit logLine(QStringLiteral("%1 maps to convert, %2 still good from last time").arg(total).arg(toDo.size() - total));
 
     std::string error;
     if (total > 0)

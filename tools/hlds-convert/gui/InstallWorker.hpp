@@ -12,6 +12,8 @@
 #include <atomic>
 #include <string>
 
+#include "Install.hpp"
+
 namespace hlds
 {
     struct MapResult;
@@ -26,8 +28,10 @@ public:
         struct Game
         {
             QString folder;   ///< its folder: valve, bshift, gearbox
-            QStringList maps; ///< those to install
+            QStringList maps; ///< those to install (to take off, `mode` Remove)
             QString startMap; ///< where NEW GAME starts (install::startMapOf); empty: the converter's choice
+            /// What becomes of its maps already on the card.
+            hlds::install::CardMode mode = hlds::install::CardMode::Replace;
         };
         QList<Game> games; ///< those to install, Half-Life first if it is one
         QString card;     ///< the card's root

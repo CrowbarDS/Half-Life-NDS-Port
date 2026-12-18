@@ -61,6 +61,9 @@ public:
         skipPreset_ = maps;
         skipPresetOn_ = true;
     }
+    /// (hlds-install-check) what becomes of every game's maps on the card,
+    /// in place of Replace.
+    void presetCardMode(hlds::install::CardMode mode) { modePreset_ = static_cast<int>(mode); }
     void setCacheFolder(const QString &folder) { cache_ = folder; }
     QString cacheFolder() const;
     void start();
@@ -80,6 +83,7 @@ public:
         hlds::install::Device device = hlds::install::kDefaultDevice;
         bool textures = true, pakTier = false;
         QStringList maps[hldata::kGameCount]; ///< each game's to install; empty: not one
+        hlds::install::CardMode modes[hldata::kGameCount] = {}; ///< ... and what of its maps on the card
         int done = 0, total = 0; ///< maps converted, as their stamps say, of all
         std::uint64_t cacheBytes = 0;
     };
@@ -117,6 +121,11 @@ private:
     /// to install (ChoosePage; empty: the game is not installed).
     QString gameFolders_[hldata::kGameCount];
     QStringList gameMaps_[hldata::kGameCount];
+    /// What becomes of each game's maps on the card: replaced by those
+    /// chosen, added to, or those chosen taken off (ChoosePage).
+    hlds::install::CardMode cardMode_[hldata::kGameCount] = {};
+    hlds::install::CardMode presetModes_[hldata::kGameCount] = {}; ///< (carryOn, presetMapsOn_)
+    int modePreset_ = -1; ///< (presetCardMode) -1: none
     QStringList preset_;
     int presetParts_ = -1;      ///< Half-Life's parts (bits of Part) to tick; -1: as chosen last
     QStringList presetMaps_[hldata::kGameCount]; ///< (carryOn) each game's maps exactly, presetMapsOn_

@@ -50,6 +50,10 @@ namespace hlds
             };
             std::map<std::string, PaletteMeta> paletteMeta;
             bool anyLazy = false;
+            /// What the archive held before, by member: taken for a file the
+            /// stage has not got (a map on the card cooked with another
+            /// stage, or none now). Null: the stage alone.
+            const std::map<std::string, std::vector<std::uint8_t>> *before = nullptr;
 
             /// False if the file is not in the stage (and that is counted,
             /// unless it was only something to try).
@@ -61,9 +65,13 @@ namespace hlds
                 std::string ignored;
                 if (!readFile(file, member.data, ignored))
                 {
-                    if (expected)
-                        ++report->missing;
-                    return false;
+                    if (before == nullptr || before->count(path) == 0)
+                    {
+                        if (expected)
+                            ++report->missing;
+                        return false;
+                    }
+                    member.data = before->at(path);
                 }
                 member.path = path;
                 member.mayCompress = mayCompress;
@@ -1471,11 +1479,26 @@ namespace hlds
     }
 
     bool packCommon(const fs::path &stage, const fs::path &card, bool compress, PackReport &report,
-                    std::string &error)
+                    std::string &error, const std::vector<std::string> *maps)
     {
         report = PackReport();
         Packing packing;
         packing.report = &report;
+        // (What it held, for what the stage has not got: the card's maps,
+        // not the stage's, say what goes in.)
+        std::map<std::string, std::vector<std::uint8_t>> before;
+        if (maps != nullptr)
+        {
+            std::vector<std::uint8_t> bytes;
+            std::vector<NpacMember> members;
+            std::string ignored;
+            if (readFile(card / "common.npac", bytes, ignored) && readNpac(bytes, members, ignored))
+            {
+                for (NpacMember &member : members)
+                    before[member.path] = std::move(member.data);
+            }
+            packing.before = &before;
+        }
         // (Sorted: a folder is listed in whatever order the disk likes.)
         std::vector<fs::path> files;
         std::error_code ec;
@@ -1486,6 +1509,16 @@ namespace hlds
                 files.push_back(it->path());
         }
         std::sort(files.begin(), files.end());
+        // (No stage's pictures at all -- maps taken off a card with no game
+        // folder at hand: those it had.)
+        if (files.empty())
+        {
+            for (const auto &[path, data] : before)
+            {
+                if (path.rfind("ui/", 0) == 0)
+                    files.push_back(stage / "ui" / path.substr(3));
+            }
+        }
         for (const fs::path &file : files)
         {
             // A font is looked at as the console will before it goes in: one
@@ -1495,7 +1528,10 @@ namespace hlds
             {
                 std::vector<std::uint8_t> bytes;
                 std::string why;
-                if (!readFile(file, bytes, why) || !fontWhole(bytes))
+                // (... or the card's own, taken for it: no stage's.)
+                const auto had = before.find("ui/" + file.filename().string());
+                const bool read = readFile(file, bytes, why) || (had != before.end() && (bytes = had->second, true));
+                if (!read || !fontWhole(bytes))
                 {
                     error = file.filename().string() + " is damaged; convert again" + (why.empty() ? "" : " (" + why + ")");
                     return false;
@@ -1547,11 +1583,19 @@ namespace hlds
             std::set<std::string> words, weapons, weaponSounds;
             std::vector<fs::path> levels;
             ec.clear();
-            for (auto it = fs::directory_iterator(stage / "maps", ec); !ec && it != fs::directory_iterator();
-                 it.increment(ec))
+            if (maps != nullptr)
             {
-                if (it->path().extension() == ".hlm")
-                    levels.push_back(it->path());
+                for (const std::string &map : *maps)
+                    levels.push_back(stage / "maps" / (map + ".hlm"));
+            }
+            else
+            {
+                for (auto it = fs::directory_iterator(stage / "maps", ec); !ec && it != fs::directory_iterator();
+                     it.increment(ec))
+                {
+                    if (it->path().extension() == ".hlm")
+                        levels.push_back(it->path());
+                }
             }
             ec.clear();
             for (const fs::path &file : levels)
@@ -1559,7 +1603,11 @@ namespace hlds
                 std::vector<std::uint8_t> level;
                 std::string ignored;
                 hldata::LevelView view;
-                if (!readFile(file, level, ignored) ||
+                // (A map the stage has not got: its level out of its archive.)
+                std::size_t archiveBytes = 0;
+                if ((!readFile(file, level, ignored) &&
+                     (maps == nullptr ||
+                      !unpackLevel(card / "maps" / file.filename().replace_extension(".npac"), level, archiveBytes, ignored))) ||
                     view.open(level.data(), static_cast<std::uint32_t>(level.size())) != hldata::LevelError::Ok)
                     continue;
                 std::vector<char> talk;

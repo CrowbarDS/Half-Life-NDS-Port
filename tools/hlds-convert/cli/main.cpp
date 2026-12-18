@@ -55,6 +55,7 @@ namespace
                      "      --valve also checks that every texture can be found.\n"
                      "  hlds-convert cook-map <game folder | disc image> <map name> -o <card root> [options]\n"
                      "  hlds-convert cook-all <game folder | disc image> -o <card root> [options]\n"
+                     "  hlds-convert cook <game folder | disc image> --maps <a,b,...> -o <card root> [options]\n"
                      "      The game folder is Half-Life's (valve) or an expansion's beside it\n"
                      "      (bshift; gearbox, DSi only), which takes what it has not got of\n"
                      "      its own from valve, as the game does. An expansion goes to a folder\n"
@@ -118,6 +119,12 @@ namespace
                      "                         face: fewer textures and polygons, and\n"
                      "                         floors that repeat\n"
                      "      --start <map>      the map a new game starts in (c0a0)\n"
+                     "      --mode <add|replace>  add (default): the game's other maps already\n"
+                     "                         on the card stay there. replace: the card keeps\n"
+                     "                         the game's maps cooked now, and no others\n"
+                     "      What all the maps share, Download Play's archives, the music and\n"
+                     "      the manifest are made again from every map of the game on the card,\n"
+                     "      whichever run cooked it.\n"
                      "  hlds-convert put-rom -o <card root> [--device <console>]\n"
                      "      Only the console's program, made for that console, at the card's\n"
                      "      root: for a card whose game is converted already. Each game's\n"
@@ -129,6 +136,11 @@ namespace
                      "      (Half-Life's, unless --game names an expansion). --palettes prints\n"
                      "      what each map's 4x4 palettes would come to as one pool;\n"
                      "      --palette-csv writes it for every map to <file>.\n"
+                     "  hlds-convert remove -o <card root> [--game valve|bshift|gearbox] [--stage <folder>]\n"
+                     "                     <map>...\n"
+                     "      Take maps off the card, with what they are sent as for Download\n"
+                     "      Play and the music no map left starts; what the maps left share\n"
+                     "      and the manifest are made again. Cooks nothing.\n"
                      "  hlds-convert verify <level.hlm | map.npac> [--brushes]\n"
                      "      Open a cooked level with the DS's own reader, decode every\n"
                      "      surface, and print what it costs.\n"
@@ -634,11 +646,33 @@ namespace
         return false;
     }
 
-    int cmdCook(const std::vector<std::string> &args, bool all)
+    /// `a,b,c`: lower-case, each once, in order.
+    std::vector<std::string> mapList(const std::string &given)
+    {
+        std::vector<std::string> out;
+        std::string one;
+        for (std::size_t i = 0; i <= given.size(); ++i)
+        {
+            if (i == given.size() || given[i] == ',')
+            {
+                if (!one.empty() && std::find(out.begin(), out.end(), one) == out.end())
+                    out.push_back(one);
+                one.clear();
+            }
+            else
+                one += static_cast<char>(std::tolower(static_cast<unsigned char>(given[i])));
+        }
+        return out;
+    }
+
+    /// cook-map (`list` false, `all` false), cook-all, cook (`list`).
+    int cmdCook(const std::vector<std::string> &args, bool all, bool list = false)
     {
         std::string gameName;
         ConvertOptions options;
         std::string mapName;
+        std::vector<std::string> listed;
+        bool replace = false;
         std::string language;
         install::Device device = install::kDefaultDevice;
         bool deviceTold = false;
@@ -698,6 +732,18 @@ namespace
                 options.stageRoot = args[++i];
             else if (args[i] == "--no-compress")
                 options.compress = false;
+            else if (args[i] == "--maps" && list && i + 1 < args.size())
+                listed = mapList(args[++i]);
+            else if (args[i] == "--mode" && i + 1 < args.size())
+            {
+                const std::string &mode = args[++i];
+                if (mode != "add" && mode != "replace")
+                {
+                    std::fprintf(stderr, "--mode wants add or replace (not \"%s\")\n", mode.c_str());
+                    return 2;
+                }
+                replace = mode == "replace";
+            }
             else if (args[i] == "--language" && i + 1 < args.size())
                 language = args[++i];
             else if (args[i] == "--sprite-format" && i + 1 < args.size())
@@ -715,13 +761,17 @@ namespace
             }
             else if (options.gameDir.empty())
                 options.gameDir = args[i];
-            else if (!all && mapName.empty())
+            else if (!all && !list && mapName.empty())
+            {
                 mapName = args[i];
+                for (char &c : mapName)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
             else
                 return usage();
         }
         if (options.gameDir.empty() || options.cardRoot.empty() || options.lightScale <= 0 ||
-            (!all && mapName.empty()))
+            (!all && !list && mapName.empty()) || (list && listed.empty()))
             return usage();
         if (!resolveGame(options.gameDir, gameName))
             return 1;
@@ -758,7 +808,32 @@ namespace
         }
 
         const std::vector<std::string> names =
-            all ? converter.listMaps() : std::vector<std::string>{mapName};
+            all ? converter.listMaps() : list ? listed : std::vector<std::string>{mapName};
+        if (list)
+        {
+            // (Every one named is the game's: none cooked otherwise.)
+            const std::vector<std::string> game = converter.listMaps();
+            for (const std::string &name : names)
+            {
+                if (std::find(game.begin(), game.end(), name) == game.end())
+                {
+                    std::fprintf(stderr, "error: %s is not one of the game folder's maps\n", name.c_str());
+                    return 1;
+                }
+            }
+        }
+        // (Replace: those on the card not cooked now go, once these are.)
+        std::vector<std::string> drop;
+        if (replace)
+        {
+            for (const std::string &there : converter.cardMaps())
+            {
+                if (std::find(names.begin(), names.end(), there) == names.end())
+                    drop.push_back(there);
+            }
+            if (!drop.empty())
+                std::printf("replace: %zu maps of the game's on the card go once these are cooked\n", drop.size());
+        }
         std::string error;
         const int failed = converter.cookMaps(
             names,
@@ -767,7 +842,7 @@ namespace
                 std::printf("[%zu/%zu] %s\n", index + 1, names.size(), name.c_str());
                 std::fflush(stdout);
             },
-            printResult, nullptr, error);
+            printResult, nullptr, error, {}, drop);
         if (!error.empty())
             std::fprintf(stderr, "error: %s\n", error.c_str());
         // What was made for the card as a whole.
@@ -787,7 +862,7 @@ namespace
             std::printf("sent to a console with no card (its memory, textures aside):\n");
         for (const std::string &line : common.guest)
             std::printf("%s\n", line.c_str());
-        if (all)
+        if (all || list)
             std::printf("%zu maps, %d failed\n", names.size(), failed);
         // The program the data is for, if one is built in, made for the console.
         if (!install::bundledRom(hldata::kGameHalfLife).empty() && putConsoleProgram(options.cardRoot, device, deviceTold) != 0)
@@ -885,6 +960,62 @@ namespace
         std::printf("%d maps packed, %d failed: %ld MB on the card for %ld MB of files\n", maps, failed,
                     cardKb / 1024, rawKb / 1024);
         return failed == 0 ? 0 : 1;
+    }
+
+    /// remove: maps off the card, what the rest share made again.
+    int cmdRemove(const std::vector<std::string> &args)
+    {
+        ConvertOptions options;
+        std::vector<std::string> names;
+        for (std::size_t i = 0; i < args.size(); ++i)
+        {
+            if (args[i] == "-o" && i + 1 < args.size())
+                options.cardRoot = args[++i];
+            else if (args[i] == "--stage" && i + 1 < args.size())
+                options.stageRoot = args[++i];
+            else if (args[i] == "--no-compress")
+                options.compress = false;
+            else if (args[i] == "--game" && i + 1 < args.size())
+            {
+                options.game = hldata::gameFromFolder(args[++i].c_str());
+                if (options.game >= hldata::kGameCount)
+                    return usage();
+            }
+            else if (!args[i].empty() && args[i][0] != '-')
+            {
+                for (const std::string &one : mapList(args[i]))
+                    names.push_back(one);
+            }
+            else
+                return usage();
+        }
+        if (options.cardRoot.empty() || names.empty())
+            return usage();
+        if (options.game >= hldata::kGameCount)
+            options.game = hldata::kGameHalfLife;
+        chooseStage(options);
+        Converter converter(options);
+        const std::vector<std::string> there = converter.cardMaps();
+        int missing = 0;
+        for (const std::string &name : names)
+        {
+            if (std::find(there.begin(), there.end(), name) == there.end())
+            {
+                std::printf("%s is not on the card\n", name.c_str());
+                ++missing;
+            }
+        }
+        std::string error;
+        const int gone = converter.removeMaps(names, error);
+        if (gone < 0)
+        {
+            std::fprintf(stderr, "error: %s\n", error.c_str());
+            return 1;
+        }
+        for (const std::string &warning : converter.common().warnings)
+            std::printf("  warning: %s\n", warning.c_str());
+        std::printf("%d maps taken off the card, %zu left\n", gone, converter.cardMaps().size());
+        return missing == 0 ? 0 : 1;
     }
 
     int cmdVerify(const std::vector<std::string> &allArgs)
@@ -1238,6 +1369,10 @@ int main(int argc, char *argv[])
         return cmdCook(args, false);
     if (command == "cook-all")
         return cmdCook(args, true);
+    if (command == "cook")
+        return cmdCook(args, false, true);
+    if (command == "remove")
+        return cmdRemove(args);
     if (command == "pack")
         return cmdPack(args);
     if (command == "put-rom")

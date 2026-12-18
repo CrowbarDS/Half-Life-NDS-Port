@@ -570,6 +570,45 @@ namespace hlds::install
                                    ec);
     }
 
+    std::vector<std::string> mapsOnCard(const fs::path &card, int game)
+    {
+        std::vector<std::string> names;
+        if (game < 0 || game >= hldata::kGameCount)
+            return names;
+        std::error_code ec;
+        const fs::path maps = card / "_nds" / "hl_nds" / "data" /
+                              (std::string(hldata::gameInfo(static_cast<hldata::GameId>(game)).cardDir) + "maps");
+        for (auto it = fs::directory_iterator(maps, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+        {
+            if (it->path().extension() != ".npac")
+                continue;
+            std::string name = it->path().stem().string();
+            for (char &c : name)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            names.push_back(name);
+        }
+        std::sort(names.begin(), names.end());
+        return names;
+    }
+
+    std::vector<std::string> mapsAfter(CardMode mode, const std::vector<std::string> &chosen,
+                                       const std::vector<std::string> &onCard)
+    {
+        const std::set<std::string> picked(chosen.begin(), chosen.end());
+        std::set<std::string> after;
+        if (mode != CardMode::Remove)
+            after = picked;
+        if (mode != CardMode::Replace)
+        {
+            for (const std::string &map : onCard)
+            {
+                if (mode == CardMode::Add || picked.count(map) == 0)
+                    after.insert(map);
+            }
+        }
+        return {after.begin(), after.end()};
+    }
+
     bool iconIn(const fs::path &data, int game, std::vector<std::uint8_t> &out)
     {
         out.clear();

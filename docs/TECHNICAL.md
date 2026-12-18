@@ -3906,6 +3906,27 @@ wanted are removed, after the new manifests are in place (before, only
 when the card would not have the room otherwise), so a copy stopped part
 way leaves each old manifest with every map it lists.
 
+**A game's maps on the card** are replaced by those chosen (the default),
+added to, or the chosen are taken off (`install::CardMode`; the command
+line's `cook --maps a,b --mode add|replace` and `remove`). Whatever the
+mode, what the maps share is made again from the maps the card ends with,
+whichever run, computer or stage cooked them (`Converter::finishCard`):
+- the common archive gathers the words and weapons of those maps' levels,
+  read from the stage or, when it has not got one, out of the map's own
+  archive; a member the stage has not got is taken from the common archive
+  the card had;
+- a Download Play group is made again only if the stage has every map of
+  it; else it is kept as the card has it, and the converter says so;
+- a track no map left starts goes, the intro's apart;
+- the manifest keeps what it said of a map the stage has not reckoned (a
+  DS's room, what a guest has room for).
+
+The installer cooks into its cache and copies that as it stands, so it
+first makes the cache hold the card's maps: a map the card keeps that this
+computer has not converted (a card converted on another) is converted
+again if it is in the game folder, or copied off the card if it is not.
+Taking maps off cooks nothing else, and never every map of a game.
+
 Each map is converted by the installer's program started again for it
 (`--cook-one`), so a map that brings the converter down takes nothing else
 with it. **Stop** tells each of those programs, by closing what it reads
