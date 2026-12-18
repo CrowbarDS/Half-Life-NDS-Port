@@ -186,11 +186,12 @@ def self_test():
     out, problems = make(made_up(), ident)
     failed += problems
     if out is not None:
-        names = {s[0]: s for s in out.symbols}
-        if 'program_unused' in names:
+        # (The program's symbols by address: they have no names left.)
+        at = {s[1]: s for s in out.symbols}
+        if 0x02008000 in at:
             failed.append('a program symbol nothing reads was kept')
-        if names.get('program_fn', [0, 0, 0])[2] != MAIN_BINARY:
-            failed.append('the program function called is not marked the program\'s')
+        if at.get(0x02001000, [0, 0, 0])[2] != MAIN_BINARY or at.get(0x02001000, ['?'])[0]:
+            failed.append('the program function called is not the program\'s, nameless')
         public = sorted(s[0] for s in out.symbols if s[2] & PUBLIC)
         if public != sorted(EXPORTS):
             failed.append('public: %s' % public)

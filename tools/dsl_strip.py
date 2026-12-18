@@ -22,11 +22,16 @@ So, in OUT:
   on something of the library) points at one nameless private symbol;
 - the symbols left are that one, those outside the library (the loader puts
   their address in), the public ones (dlsym looks them up by name), and any a
-  remaining relocation still reads.
+  remaining relocation still reads;
+- a symbol of the program's (MAIN_BINARY) has no name: the loader takes its
+  address as written, and the name only goes to a resolver, which the game
+  does not set in a release, and whose debug one goes by the address
+  (source/game/Families.cpp). The names were a quarter of a family's table.
 
 The check (a model of the loader, from the DSL format, libnds dsl.h, and the
 ARM relocations' meaning) loads both files at two addresses through the same
-resolver: the loading test wants the same bytes and the same public symbols;
+resolver: the loading test wants the same bytes, the same addresses for the
+resolver and the same public symbols;
 the checksum test wants the same sum over the library's code and constants,
 the guard's (source/Guard.arm.cpp: from where it is put to hlDslData).
 """
@@ -133,7 +138,10 @@ def strip(full):
     def keep(i):
         if i not in index:
             index[i] = len(new_symbols)
-            new_symbols.append(list(syms[i]))
+            name, value, attributes = syms[i]
+            if attributes & MAIN_BINARY and not attributes & PUBLIC:
+                name = ''  # (its address is all that is read)
+            new_symbols.append([name, value, attributes])
         return index[i]
 
     # Public and outside symbols first, in their order (dlsym, the resolver).
@@ -168,20 +176,18 @@ def strip(full):
 # --- The model of the loader -------------------------------------------------
 
 def resolver(name, value, attributes):
-    """The game's: the heap's functions to the guarded ones. (ITCM needs
-    nothing: it sits just under main RAM, BlocksDS's ds_arm9.mem since
-    v1.25.0-74.)"""
-    if external(attributes):
-        wrapped = {'malloc': 0x0200F000, 'calloc': 0x0200F010, 'realloc': 0x0200F020, 'free': 0x0200F030,
-                   'memalign': 0x0200F040, 'aligned_alloc': 0x0200F050, 'posix_memalign': 0x0200F060}
-        if name in wrapped:
-            value = wrapped[name]
+    """The game's: none in a release, and in a debug build one that only
+    looks at the address (source/game/Families.cpp). A family finds the
+    guarded heap by the wrapped names it is linked with (build.py), and ITCM
+    sits just under main RAM (BlocksDS's ds_arm9.mem since v1.25.0-74): the
+    address as written is the one."""
     return value
 
 
 def load(dsl, base):
     """The library as it would be in memory at `base`: its image and veneer
-    pool, the names the resolver was asked for, and its public symbols."""
+    pool, what the resolver was asked for (address, attributes), and its
+    public symbols."""
     pool = dsl.veneer_room()
     mem = bytearray(dsl.space + pool)
     for i, (address, size, _, kind) in enumerate(dsl.sections):
@@ -205,7 +211,7 @@ def load(dsl, base):
         s[1] = resolver(s[0], s[1], s[2])  # (the loader lets it change the value for good)
         outside = external(s[2])
         if outside:
-            asked.append(s[0])
+            asked.append((s[1], s[2]))
         here = base + offset
         if kind in MOVED:
             put(offset, s[1] if outside else word(offset) + base)
@@ -272,7 +278,7 @@ def check(full, out, data_symbol='hlDslData'):
         if va != vb:
             failed.append('loading at %#x: the veneers differ' % base)
         if asked_a != asked_b:
-            failed.append('loading at %#x: the resolver is asked other names' % base)
+            failed.append('loading at %#x: the resolver is asked other addresses' % base)
         if pub_a != pub_b:
             failed.append('loading at %#x: the public symbols differ' % base)
         if data_symbol is not None:
@@ -295,7 +301,7 @@ def made_up():
     words[3] = 0xEB000000      # bl thumb_fn (Thumb, outside)
     words[4] = 0xEA000000      # b thumb_tail (Thumb, outside: a veneer)
     words[5] = 0x00000040      # .word data (internal)
-    words[6] = 0x00000000      # .word malloc (outside, wrapped by the resolver)
+    words[6] = 0x00000000      # .word malloc (outside)
     words[7] = 0x00000044      # .word data+4 (TARGET1, internal)
     words[8] = 0x00000000      # .word hw_divide (ITCM, outside)
     words[9] = 0xE12FFF1E      # bx lr (V4BX)
@@ -342,14 +348,20 @@ def self_test():
     names = [s[0] for s in out.symbols]
     if 'local_a' in names or 'unused_private' in names or 'data' in names:
         failed.append('made-up: private names kept: %s' % names)
-    if names[0] != '' or 'GetGameAPI' not in names or 'malloc' not in names or 'tls_var' not in names:
+    if names[0] != '' or 'GetGameAPI' not in names or 'tls_var' not in names:
         failed.append('made-up: symbols wrong: %s' % names)
+    # (The program's are there, by address, without their names.)
+    program = sorted((s[1], s[0]) for s in out.symbols if s[2] & MAIN_BINARY)
+    if [v for v, _ in program] != [0x01FF0120, 0x02001000, 0x02002001, 0x02003001, 0x02004000] or \
+            any(n for _, n in program):
+        failed.append('made-up: the program\'s symbols wrong: %s' % program)
     failed += check(full, out)
     _, veneers, _, _ = load(out, 0x02100000)
     if len(veneers) != 8:
         failed.append('made-up: %d bytes of veneers, expected one (8)' % len(veneers))
     # The test must see a fault: one byte changed in the code, then in a
-    # relocation that moves a word, then a public name.
+    # relocation that moves a word, then a public name, then a program
+    # symbol's address.
     bad = Dsl(out.write(), 'bad')
     bad.data[0] = bytes([bad.data[0][0] ^ 1]) + bad.data[0][1:]
     if not check(full, bad):
@@ -365,6 +377,12 @@ def self_test():
             s[2] = 0
     if not check(full, Dsl(bad.write(), 'bad')):
         failed.append('made-up: hlDslData no longer public went unseen')
+    bad = Dsl(out.write(), 'bad')
+    for s in bad.symbols:
+        if s[1] == 0x02004000:
+            s[1] = 0x02004004
+    if not check(full, Dsl(bad.write(), 'bad')):
+        failed.append('made-up: a program symbol moved went unseen')
     return failed
 
 

@@ -99,7 +99,8 @@ namespace hlrt::families
 #ifdef HLDS_DEBUG_BUILD
         /// (A debug build's extra check, beside the ID's: every address a
         /// family is given is the program's -- its code and data in main
-        /// RAM, ITCM or DTCM. One that is not came from another program.)
+        /// RAM, ITCM or DTCM. One that is not came from another program.
+        /// It has no name to go by: tools/dsl_strip.py leaves them out.)
         bool programs(const char *, std::uint32_t *value, std::uint32_t attributes)
         {
             if ((attributes & (DSL_SYMBOL_MAIN_BINARY | DSL_SYMBOL_UNRESOLVED)) == 0)
