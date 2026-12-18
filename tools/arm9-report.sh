@@ -11,7 +11,10 @@
 # And the game's families, build/<family>/<family>.elf (dsl/<family>.dsl in
 # the ROM: see source/game/FamilyApi.hpp), the same way, with what a family
 # must not have: Thumb code (an ARM-to-Thumb jump in it goes through a linker
-# stub the loader cannot move), and a copy of anything the program has --
+# stub the loader cannot move), a branch into a linker stub that the loader
+# does not aim past (one to the program has its relocation: the loader sends
+# it to the program's function, and the stub, made because a library linked
+# at 0 is far from the program, is left unused), and a copy of anything the program has --
 # a function it should have called, or worse, data it should have shared.
 # And the program must have none of the families' code.
 #
@@ -166,8 +169,18 @@ head = re.compile(r"^([0-9a-f]{8}) <(.*)>:$")
 branch = re.compile(r"\tblx?\t[0-9a-f]+ <([^>+]+)>")
 relocated = re.compile(r": R_ARM_(?:CALL|JUMP24)\t(\S+)")
 word = re.compile(r"\t\.word\t0x([0-9a-f]{8})")
+# (A branch into a linker stub, and whether a relocation sends it elsewhere.)
+to_stub = re.compile(r"\tb(?:l|lx)?(?:eq|ne|cs|cc|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)?\t[0-9a-f]+ <([^>+]+(?:_from_arm|_from_thumb|_veneer))>")
+stub_branch = None
+stubs_kept = set()  # stubs some branch goes through as it is
 for line in sys.stdin:
     line = line.rstrip("\n")
+    if stub_branch is not None and not relocated.search(line):
+        stubs_kept.add(stub_branch)
+    stub_branch = None
+    m = to_stub.search(line)
+    if m and current is not None:
+        stub_branch = m.group(1)
     m = head.match(line)
     if m:
         current = m.group(2)
@@ -290,12 +303,11 @@ for name in HOT_ARM:
         if bare(function) == name and (at & 1):
             failed.append("%s is Thumb" % function)
 if kind_of_elf == "dsl":
-    # The library: ARM throughout, and no linker stub (see the top).
+    # The library: ARM throughout, and no linker stub it goes through (see the top).
     for size, name in thumb_game:
         failed.append("%s is Thumb, in the library" % name)
-    for at, size, kind, name in symbols:
-        if name.endswith("_from_arm") or name.endswith("_from_thumb"):
-            failed.append("a linker stub in the library: %s" % name)
+    for name in sorted(stubs_kept):
+        failed.append("a linker stub the library goes through: %s" % name)
     # A copy of what the program has: data of its own where the program'"'"'s
     # is meant (two of one thing, each half of the game seeing its own), or
     # a function the link should have taken from the program. (A clone the

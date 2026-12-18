@@ -133,6 +133,7 @@ arm9.generate_elf()
 # The bosses and the soldiers, built against this program as the parent's are
 # against the parent (../build.py: THE FAMILIES), with this program's
 # defines: the parent puts them in its NitroFS as dlplay/<family>.dsl.
+# (Plain BL calls, as the parent's families': ../build.py says why they reach.)
 FAMILY_WRAPS = ['malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign',
                 '__aeabi_ldivmod', '__aeabi_uldivmod', 'memcpy', 'memset', 'memmove']
 families = []
@@ -149,7 +150,7 @@ for family in CHILD['families']:
             '${BLOCKSDSEXT}/dswifi_dl',
             '${BLOCKSDSEXT}/nitro-engine-advanced',
         ],
-        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -mlong-calls -D_LITTLE_ENDIAN '
+        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -D_LITTLE_ENDIAN '
                  '-include yas/detail/config/endian.hpp',
         ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
         link_deps=[arm9.elf_path],

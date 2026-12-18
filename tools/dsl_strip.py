@@ -230,6 +230,8 @@ def load(dsl, base):
                     to = base + veneer
                     veneer += 8
                 delta = to - (here + 8)
+                if not -(1 << 25) <= delta < (1 << 25):
+                    raise ValueError('B out of reach')
                 put(offset, (word(offset) & 0xFF000000) | ((delta >> 2) & 0xFFFFFF))
         elif kind == R_THM_CALL:
             if outside:
@@ -257,7 +259,11 @@ def guard_sum(image, size):
 def check(full, out, data_symbol='hlDslData'):
     """Problems found loading `out` in place of `full`; none is good."""
     failed = []
-    for base in (0x02100000, 0x0213A9C4 & ~7):
+    # (Also at either end of where a library can be: just after the
+    # program's start, and at the top of a DSi's 16 MB -- every branch to the
+    # program within reach from both: libnds's loader, as patched in docker/,
+    # takes a BL or B anywhere in 32 MB, as this load() does.)
+    for base in (0x02100000, 0x0213A9C4 & ~7, 0x02000800, 0x02FF0000):
         a, va, asked_a, pub_a = load(full, base)
         b, vb, asked_b, pub_b = load(out, base)
         if a != b:

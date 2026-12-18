@@ -408,8 +408,12 @@ arm9.generate_elf()
 # (source/game/Families.cpp). Each is linked against the program's ELF,
 # taken first: what it calls of the core, of libc and the rest is the
 # program's, at the program's addresses, and none of it is copied in.
-# -mlong-calls: a call into the program is to an address in a word, which
-# reaches anywhere (a branch from the heap of a 16 MB DSi might not).
+# Its calls are plain BL, into the program too: the loader aims those at it,
+# and a BL reaches 32 MB either way -- from anywhere on a DSi's 16 MB heap to
+# the program, in main memory or ITCM, is 16 MB at most. (Its code in NWRAM
+# is called by its entry in main memory.) libnds's loader checked a quarter
+# of that until docker/blocksds-libnds-dlfcn-reach.patch; tools/dsl_strip.py
+# loads each family at both ends of the heap to prove it.
 # Then tools/dsl_family.py: the program's symbols marked as such, what the
 # loader would keep for nothing dropped, the program's ID stamped in.
 FAMILY_WRAPS = ['malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign'] + HW_MATH_WRAPS + HW_COPY_WRAPS
@@ -433,7 +437,7 @@ for family in THE_GAME['families']:
             '${BLOCKSDSEXT}/dswifi_dl',
             '${BLOCKSDSEXT}/nitro-engine-advanced',
         ],
-        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -mlong-calls -D_LITTLE_ENDIAN '
+        cxxflags='-Wall -Werror=stack-usage=4096 -O2 -std=gnu++26 -ftrivial-auto-var-init=uninitialized -fno-tree-loop-distribute-patterns -fno-threadsafe-statics -masm-syntax-unified -D_LITTLE_ENDIAN '
                  '-include yas/detail/config/endian.hpp',
         ldflags_first='-Wl,--just-symbols=' + arm9.elf_path,
         link_deps=[arm9.elf_path],
