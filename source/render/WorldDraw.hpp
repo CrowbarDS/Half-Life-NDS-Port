@@ -534,6 +534,10 @@ namespace hlrt
         std::uint32_t chosenWords_ = 0;
         std::uint16_t visFrame_ = 0;
         int visLeaf_ = -1; ///< the leaf visFrame_ was built for
+        /// Surface::flags that leave a surface out this pass: what lies
+        /// under a liquid's top (kSurfaceUnderLiquid), while the eye is not
+        /// in liquid itself; nothing, while it is.
+        std::uint8_t hideFlags_ = 0;
         int modelPolygons_ = 0; ///< what this pass's models cost (ModelDraw::plan)
         int modelVertices_ = 0;
         int pressure_ = 0;

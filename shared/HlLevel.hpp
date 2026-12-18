@@ -443,6 +443,13 @@ namespace hldata
     inline constexpr std::uint16_t kNoTexture = 0xFFFF;
     inline constexpr std::uint16_t kSurfacePlaneBack = 0x8000;
     inline constexpr std::uint16_t kSurfacePlaneMask = 0x7FFF;
+    /// Surface::flags: the surface lies inside a body of liquid, under its
+    /// top -- only leaves full of liquid list it. The game's liquids in the
+    /// world are opaque, so from out of the liquid it cannot be seen, and is
+    /// not drawn (a floor 2 units under a pool would otherwise show through
+    /// it: of1a4's slime). Set at load, not by the converter
+    /// (markUnderLiquid).
+    inline constexpr std::uint8_t kSurfaceUnderLiquid = 1;
 
     struct Model
     {

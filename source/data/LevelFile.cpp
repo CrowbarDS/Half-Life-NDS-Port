@@ -745,6 +745,9 @@ namespace hlrt
         if (waterWanted_)
             readWaterGx();
 #endif
+        // (What lies under a liquid's top, which is not drawn from out of
+        // it: kSurfaceUnderLiquid. The block is the level's own.)
+        hldata::markUnderLiquid(view, const_cast<hldata::Surface *>(view.surfaces));
         return true;
     }
 } // namespace hlrt

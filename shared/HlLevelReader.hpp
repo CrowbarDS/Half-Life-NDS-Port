@@ -703,4 +703,32 @@ namespace hldata
         }
         return LevelError::Ok;
     }
+
+    /// Mark each surface that only leaves full of liquid list
+    /// (kSurfaceUnderLiquid), in the level's own surfaces (`surfaces`: the
+    /// view's, writable). A liquid's top is listed by the leaf above it as
+    /// well, so it is never marked; a surface no leaf lists is not either.
+    /// (The flags field holds nothing else, so it is its own scratch: set
+    /// by every liquid leaf, then cleared by every other.)
+    inline void markUnderLiquid(const LevelView &view, Surface *surfaces)
+    {
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            for (std::uint32_t l = 0; l < view.leafCount; ++l)
+            {
+                const Leaf &leaf = view.leaves[l];
+                const bool liquid = leaf.contents <= kContentsWater && leaf.contents >= kContentsLava;
+                if (liquid != (pass == 0))
+                    continue;
+                for (std::uint32_t m = 0; m < leaf.markCount; ++m)
+                {
+                    const std::uint16_t s = view.marks[leaf.firstMark + m];
+                    if (s >= view.surfaceCount)
+                        continue;
+                    surfaces[s].flags = pass == 0 ? static_cast<std::uint8_t>(surfaces[s].flags | kSurfaceUnderLiquid)
+                                                  : static_cast<std::uint8_t>(surfaces[s].flags & ~kSurfaceUnderLiquid);
+                }
+            }
+        }
+    }
 } // namespace hldata

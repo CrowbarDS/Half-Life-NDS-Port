@@ -41,6 +41,7 @@ namespace hlrt
     {
         const LevelView &view = level.view;
         const std::uint16_t frame = visFrame_;
+        const std::uint8_t hide = hideFlags_;
         const CullPlane *planes = camera.planes;
         const fx *eye = camera.pos;
 
@@ -133,6 +134,9 @@ namespace hlrt
             const fx facing = (surface.planeRef & kSurfacePlaneBack) ? -side : side;
             if (facing <= 0 && (facing <= -fxFromInt(kSeenBehind) || surface.texture == kNoTexture ||
                                 (view.textures[surface.texture].flags & kSeenThrough) != 0))
+                return true;
+            // (Under a liquid's top, seen from out of it: kSurfaceUnderLiquid.)
+            if (surface.flags & hide)
                 return true;
             if (sphereOutside(planes, surface.center, surface.radius))
             {

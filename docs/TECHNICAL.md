@@ -126,6 +126,15 @@ Milestone 11, "levels of detail".
   except water, sky and see-through textures, which stay out. (Found by
   the lamp check on ba_canal1: three cracks, then none, for 0 to 17
   polygons more on its views; 64 units cost up to a quarter more.)
+  What lies under a liquid's top -- a surface only leaves full of liquid
+  list -- is not drawn while the eye is out of liquid
+  (`kSurfaceUnderLiquid`, marked at load): the game's liquids in the
+  world are opaque, so nothing of it could be seen, and drawn, a floor
+  just under a shallow pool came through it. The pool and the floor are
+  the same kind of polygon to the hardware, each corner put on a whole
+  pixel, and on a floor seen aslant a pixel is worth far more depth than
+  their gap (of1a4's slime, 2 units over its floor: stripes of floor
+  from some 200 units away).
   The hardware does not draw a quad as two triangles, nor blend it from
   corner to corner: it walks the polygon's left and right sides down the
   screen and blends along each line between them. A triangle, or a quad

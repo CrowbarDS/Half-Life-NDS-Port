@@ -291,6 +291,10 @@ namespace hlrt
         stats_.leaf = leaf;
         if (leaf != visLeaf_)
             markVisible(leaf);
+        {
+            const int contents = leaf >= 0 ? level.view.leaves[leaf].contents : kContentsEmpty;
+            hideFlags_ = contents <= kContentsWater && contents >= kContentsLava ? 0 : kSurfaceUnderLiquid;
+        }
 
         // The sky, behind everything, where any of it can be seen from here.
         const bool sky = level.view.header->skyTexture != 0 && leaf >= 0 &&
