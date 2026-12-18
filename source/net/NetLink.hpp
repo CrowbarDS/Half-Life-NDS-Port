@@ -69,6 +69,9 @@ namespace hlrt::netlink
     void admit(bool allow);
     /// Send client `c` away (one that stopped answering).
     void kick(int c);
+    /// The radio's own address of client `c`, as the radio heard it (not as
+    /// the client says it is); false where there is none to give (online).
+    bool clientAddress(int c, std::uint8_t out[6]);
 
     // ----------------------------------------------------------- a client
     /// Look for hosts.

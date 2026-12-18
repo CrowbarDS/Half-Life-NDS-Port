@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "HlDemo.hpp"
 #include "HlLevel.hpp"
 #include "HlNet.hpp"
 
@@ -23,6 +24,26 @@ namespace hldata
     inline constexpr std::uint32_t kDemoFileMost = 256 * 1024;
     /// The files: these two, or the map's own, by the hash of its name.
     inline constexpr std::uint32_t kDemoFileAuto = 1, kDemoFileArrival = 2;
+    /// The most consoles a host keeps a demo's progress for: one more is not
+    /// kept (what a console keeps is a few files of a few dozen KB at most,
+    /// so this bounds what a demo takes of the host's card).
+    inline constexpr int kDemoGuestsMost = 64;
+
+    /// Whether a console playing demo `group` may keep file `what` with the
+    /// host, and have it back: its saves, or one of the demo's own maps'
+    /// state -- nothing else goes on the host's card.
+    inline bool demoFileAllowed(int group, std::uint32_t what)
+    {
+        if (what == kDemoFileAuto || what == kDemoFileArrival)
+            return true;
+        const char *const *maps = netDemoMaps(group);
+        for (int n = 0; n < kDemoMapsMost && maps[n] != nullptr; ++n)
+        {
+            if (nameHash(maps[n]) == what)
+                return true;
+        }
+        return false;
+    }
 
     struct DemoUpHead
     {

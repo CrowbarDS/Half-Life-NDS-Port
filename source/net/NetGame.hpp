@@ -576,6 +576,7 @@ namespace hlrt
         void demoUpHeardBody(int from, const std::uint8_t *bytes, int size);
         std::string demoFolder(int c) const;
         std::string demoFilePath(int c, std::uint32_t what) const;
+        bool demoRoomFor(int c) const; ///< whether the host keeps, or will keep, what console `c` sends up
         int fetchWho_ = 0;            ///< (who asked for what fetchFind is finding)
         std::uint16_t demoTokens_[hldata::kNetPlayers] = {};
         std::uint8_t demoMapOf_[hldata::kNetPlayers] = {}; ///< (its place among the demo's maps, + 1)

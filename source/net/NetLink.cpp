@@ -337,6 +337,29 @@ namespace hlrt::netlink
             Wifi_MultiplayerKickClientByAID(c);
     }
 
+#ifndef HLDS_CHILD
+    bool clientAddress(int c, std::uint8_t out[6])
+    {
+        if (relay || !hosting || c < 1 || c >= kNetPlayers)
+            return false;
+        Wifi_ConnectedClient clients[WIFI_MAX_MULTIPLAYER_CLIENTS];
+        const int count = Wifi_MultiplayerGetClients(WIFI_MAX_MULTIPLAYER_CLIENTS, clients);
+        for (int n = 0; n < count; ++n)
+        {
+            if (clients[n].association_id != c || clients[n].state != WIFI_CLIENT_ASSOCIATED)
+                continue;
+            // (Each half-word low byte first, as the radio's own address is.)
+            for (int i = 0; i < 3; ++i)
+            {
+                out[i * 2] = static_cast<std::uint8_t>(clients[n].macaddr[i]);
+                out[i * 2 + 1] = static_cast<std::uint8_t>(clients[n].macaddr[i] >> 8);
+            }
+            return true;
+        }
+        return false;
+    }
+#endif
+
     bool scan()
     {
         if (relay)

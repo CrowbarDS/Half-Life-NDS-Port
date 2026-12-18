@@ -138,6 +138,23 @@ namespace
                c.taking.crc == crc32(c.arena.data(), static_cast<std::uint32_t>(f.bytes.size()));
     }
 
+    /// What a console playing a demo may keep on the host's card: its two
+    /// saves and its demo's own maps' state, and nothing else -- not another
+    /// demo's maps, not anything it makes up.
+    void testFilesAllowed()
+    {
+        check(demoFileAllowed(kDemoUplink, kDemoFileAuto) && demoFileAllowed(kDemoUplink, kDemoFileArrival),
+              "a demo's saves are kept");
+        check(demoFileAllowed(kDemoUplink, nameHash("hldemo2")) && demoFileAllowed(kDemoHazard, nameHash("t0a0d")) &&
+                  demoFileAllowed(kDemoBootCamp, nameHash("ofboot4")),
+              "... and the state of each of its maps");
+        check(!demoFileAllowed(kDemoUplink, nameHash("t0a0")) && !demoFileAllowed(kDemoHazard, nameHash("hldemo1")),
+              "... not another demo's maps'");
+        check(!demoFileAllowed(kDemoUplink, 0) && !demoFileAllowed(kDemoUplink, 3) &&
+                  !demoFileAllowed(kDemoUplink, 0xDEADBEEFu),
+              "... nor anything else a console asks to keep");
+    }
+
     void testRefusal()
     {
         check(netDemoRefusal(true) == nullptr, "a console in DSi mode may be sent it");
@@ -763,6 +780,7 @@ namespace
 
 int main()
 {
+    testFilesAllowed();
     // The demos' maps, the first where each begins.
     check(std::strcmp(netDemoMaps(kDemoUplink)[0], "hldemo1") == 0, "Uplink begins on hldemo1");
     check(netDemoMaps(kDemoUplink)[3] == nullptr, "Uplink has three maps");

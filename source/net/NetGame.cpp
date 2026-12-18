@@ -1038,13 +1038,17 @@ namespace hlrt
         }
         if (asked.from == FetchFrom::DemoSave)
         {
+            if (!demoFileAllowed(match_.rules.demo, asked.what))
+                return false;
             std::FILE *file = std::fopen(demoFilePath(fetchWho_, asked.what).c_str(), "rb");
             if (file == nullptr)
                 return false;
             std::fseek(file, 0, SEEK_END);
             const long length = std::ftell(file);
             std::fseek(file, 0, SEEK_SET);
-            data = length > 0 ? static_cast<std::uint8_t *>(std::malloc(static_cast<std::size_t>(length))) : nullptr;
+            data = length > 0 && static_cast<unsigned long>(length) <= kDemoFileMost
+                       ? static_cast<std::uint8_t *>(std::malloc(static_cast<std::size_t>(length)))
+                       : nullptr;
             const bool got = data != nullptr && std::fread(data, 1, static_cast<std::size_t>(length), file) ==
                                                     static_cast<std::size_t>(length);
             std::fclose(file);
@@ -3487,12 +3491,37 @@ namespace hlrt
         return demoFolder(c) + name;
     }
 
+    HL_OVL_CODE(front) bool NetGame::demoRoomFor(int c) const
+    {
+        const std::string folder = demoFolder(c);
+        if (DIR *dir = opendir(folder.c_str()))
+        {
+            closedir(dir);
+            return true;
+        }
+        int kept = 0;
+        if (DIR *dir = opendir((global.savesDir() + "demo/" + kAirGroupNames[match_.rules.demo]).c_str()))
+        {
+            while (const dirent *entry = readdir(dir))
+                kept += entry->d_name[0] != '.' ? 1 : 0;
+            closedir(dir);
+        }
+        return kept < kDemoGuestsMost;
+    }
+
     void NetGame::demoHello(const NetEvent &event)
     {
         const int c = event.from;
         if (c < 1 || c >= kNetPlayers)
             return;
-        demoIds_[c] = static_cast<std::uint16_t>(event.v[0]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
+        // (Known by the address the radio heard it from, the same four bytes
+        // of it the console says: one cannot say it is another, and have its
+        // progress. Online, where there is none, by what it says.)
+        std::uint8_t mac[6];
+        if (netlink::clientAddress(c, mac))
+            demoIds_[c] = mac[2] | mac[3] << 8 | mac[4] << 16 | static_cast<std::uint32_t>(mac[5]) << 24;
+        else
+            demoIds_[c] = static_cast<std::uint16_t>(event.v[0]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
         // Its progress let go of: at the end of the demo, or to begin again.
         if (event.a != 0)
         {
@@ -3530,11 +3559,15 @@ namespace hlrt
     {
         DemoUpHead head;
         if (from < 1 || from >= kNetPlayers || demoIds_[from] == 0 || !demoUpRead(bytes, size, head) ||
-            head.total > kDemoFileMost)
+            head.total > kDemoFileMost || !demoFileAllowed(match_.rules.demo, head.what))
             return;
         DemoUpTaker &taker = demoTakers_[from];
         if (!taker.taking(head))
         {
+            // (A console the host keeps nothing for yet, with as many kept
+            // as it keeps: not kept, and never said to have come.)
+            if (!demoRoomFor(from))
+                return;
             std::free(taker.room);
             taker = DemoUpTaker();
             auto *room = static_cast<std::uint8_t *>(std::malloc(head.total > 0 ? head.total : 1));
