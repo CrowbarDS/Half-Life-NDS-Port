@@ -73,6 +73,12 @@ namespace hldata
     HL_WARM bool aiTargetOf(LogicWorld &w, const PlayerState &player, std::int16_t id, AiTarget &t)
     {
         t = AiTarget();
+        // (Cleared whole: else the compiler leaves out the bytes the player's
+        // part sets after, and the clear starts off a word -- the library's
+        // slow one, not ours.)
+#if defined(__arm__)
+        asm("" : "+m"(t));
+#endif
         t.id = id;
         if (id == kAiPlayer)
         {
