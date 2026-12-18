@@ -795,9 +795,13 @@ namespace hldata
                 return false;
             if (length == 0xFFFFFFFFu)
             {
-                missing = true;
+                missing = known ? missing : true;
                 return true;
             }
+            // (Its length is the first said: a frame saying another is not
+            // this file's, and its piece is not taken.)
+            if (known && length != total)
+                return true;
             total = length;
             known = true;
             // (Not yet a buffer for it, or one too small: the length is

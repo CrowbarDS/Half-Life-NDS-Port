@@ -341,6 +341,58 @@ namespace
         sender.asked(2, frame, receiver.ask(frame));
         receiver.piece(2, frame, sender.piece(0, 0, nullptr, 0, frame), nullptr, 0);
         check(receiver.done() && !receiver.missing && receiver.total == 0, "a file of no bytes is there, and done");
+        // A frame saying another length, after the first said one: not this
+        // file's, its piece not taken, the length as it was.
+        std::uint8_t room[2 * kNetFilePiece] = {};
+        receiver.open("map:/c");
+        sender.asked(2, frame, receiver.ask(frame));
+        receiver.piece(2, frame, sender.piece(sizeof(room), 1, file.data(), 10, frame), room, sizeof(room));
+        const int longer = sender.piece(sizeof(room) + 1, 0, file.data(), kNetFilePiece, frame);
+        receiver.piece(2, frame, longer, room, sizeof(room));
+        check(receiver.total == sizeof(room) && receiver.base == 0 && room[0] == 0,
+              "a file's length is the first said: a frame saying another is not taken");
+        receiver.piece(2, frame, sender.piece(0xFFFFFFFFu, 0, nullptr, 0, frame), nullptr, 0);
+        check(!receiver.missing, "... nor, once it is known, one saying there is no such file");
+    }
+
+    /// What a console is told that no game of ours says: refused, or
+    /// brought within what the game knows, never used to reach past a table.
+    void testBadEvents()
+    {
+        NetMatch match;
+        netBegin(match, testLinks(), NetMatch::Role::Client, 1, "Client");
+        match.me = 1;
+        LogicWorld w;
+        PlayerState player;
+        player.health = 100;
+        player.inv.armor = 0;
+        auto apply = [&](NetEventType type, int from, int a, int v0, int v1 = 0)
+        {
+            NetEvent event = netEvent(type, a, v0, v1);
+            event.from = static_cast<std::uint8_t>(from);
+            hldata::detail::netApply(match, w, player, event);
+        };
+        apply(NetEventType::Died, 200, 0, 0);
+        check(match.noticeCount == 0, "an event of no player's is refused");
+        apply(NetEventType::NextTurn, 0, 200, 0);
+        check(match.vote.chooser == -1, "a vote's chooser who is no player is nobody");
+        apply(NetEventType::NextTurn, 0, 3, 0);
+        check(match.vote.chooser == 3, "... and one who is, them");
+        apply(NetEventType::NextDecided, 0, 200, 0);
+        check(match.vote.decided == -1, "a map decided that is not on the vote's list is none of it");
+        apply(NetEventType::Team, 0, 2, 9);
+        check(match.profiles[2].team == 0, "a team that is not one is none");
+        apply(NetEventType::Team, 0, 2, 2);
+        check(match.profiles[2].team == 2, "... and one that is, that");
+        apply(NetEventType::Profile, 2, 0, 250);
+        check(match.profiles[2].model == 0, "a character that is not one is the first");
+        apply(NetEventType::Profile, 2, 0, 3);
+        check(match.profiles[2].model == 3, "... and one that is, that one");
+        match.playing = true;
+        apply(NetEventType::Hit, 2, 1, -50, match.spawns);
+        check(player.health == 100, "a hit of less than nothing heals nobody");
+        apply(NetEventType::Hit, 2, 1, 30, match.spawns);
+        check(player.health == 70, "... and a hit hurts");
     }
 
     /// One stream sent to guests at once (HlNetAir.hpp), each hearing the
@@ -2372,6 +2424,7 @@ int main()
     testPacking();
     testEvents();
     testFile();
+    testBadEvents();
     testAir();
     testGlide();
     testLobby();

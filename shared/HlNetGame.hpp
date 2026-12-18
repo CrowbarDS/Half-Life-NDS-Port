@@ -962,6 +962,10 @@ namespace hldata
             // that touches one.)
             const int from = event.from;
             const bool host = match.role == NetMatch::Role::Host;
+            // (Every event is a player's: one said to be no one's is not
+            // the game's, whatever else it says.)
+            if (from >= kNetPlayers)
+                return;
             switch (event.type)
             {
             case NetEventType::Hello:
@@ -1047,7 +1051,8 @@ namespace hldata
                 break;
             case NetEventType::Hit:
                 if (event.a == match.me && from != match.me && match.playing && !match.over && player.health > 0 &&
-                    static_cast<std::uint8_t>(event.v[1]) == match.spawns && !netTeammates(match, from, match.me))
+                    event.v[0] > 0 && static_cast<std::uint8_t>(event.v[1]) == match.spawns &&
+                    !netTeammates(match, from, match.me))
                 {
                     playerHurt(player, event.v[0], from < kNetPlayers ? match.glide[from].pos : nullptr);
                     match.blamed = from;
@@ -1150,14 +1155,14 @@ namespace hldata
                     if (event.a >= 1 && event.a <= match.vote.count)
                         std::memcpy(match.nextName, match.vote.names[event.a - 1], NetVote::kNameBytes);
                     ++match.final.stamp;
-                    match.vote.decided = static_cast<std::int8_t>(event.a - 1);
+                    match.vote.decided = static_cast<std::int8_t>(event.a >= 1 && event.a <= NetVote::kMost ? event.a - 1 : -1);
                     ++match.vote.stamp;
                 }
                 break;
             case NetEventType::NextTurn:
                 if (!host)
                 {
-                    match.vote.chooser = static_cast<std::int8_t>(event.a);
+                    match.vote.chooser = static_cast<std::int8_t>(event.a < kNetPlayers ? event.a : -1);
                     ++match.vote.stamp;
                 }
                 break;
@@ -1208,7 +1213,7 @@ namespace hldata
                     if (hash != profile.sprayHash)
                         profile.pieces = 0;
                     profile.known = true;
-                    profile.model = static_cast<std::uint8_t>(event.v[0]);
+                    profile.model = static_cast<std::uint8_t>(event.v[0] >= 0 && event.v[0] < kCharacterCount ? event.v[0] : 0);
                     profile.top = static_cast<std::uint8_t>(event.v[1] & 0xFF);
                     profile.bottom = static_cast<std::uint8_t>((event.v[1] >> 8) & 0xFF);
                     profile.asked = static_cast<std::uint8_t>(event.v[2]);
@@ -1259,7 +1264,7 @@ namespace hldata
             case NetEventType::Team:
                 if (!host && event.a < kNetPlayers)
                 {
-                    match.profiles[event.a].team = static_cast<std::uint8_t>(event.v[0]);
+                    match.profiles[event.a].team = static_cast<std::uint8_t>(event.v[0] == 1 || event.v[0] == 2 ? event.v[0] : 0);
                     ++match.profileStamp;
                 }
                 break;
