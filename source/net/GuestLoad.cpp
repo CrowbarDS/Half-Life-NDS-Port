@@ -93,6 +93,9 @@ namespace hlrt::guest
         /// How long (vblanks) a guest waits for the host to say anything.
         constexpr std::uint32_t kAirQuietVblanks = 600;
         constexpr std::uint32_t kAirStoppedVblanks = 240;
+        /// The longest map bank a guest takes: more than a DSi has (a length
+        /// near 4 GB, rounded up, would come to a few bytes).
+        constexpr std::uint32_t kBankMostBytes = 16u * 1024 * 1024;
         std::uint32_t pumpedAt = 0; ///< when the radio was last listened to
         /// ... and how many times it says it has all of a stream once it
         /// has, before it goes back to the game's frames (one lost answer
@@ -1002,7 +1005,9 @@ namespace hlrt::guest
             if (bankData != nullptr && level.loaded())
                 return false;
             bankDrop();
-            auto *room = static_cast<std::uint8_t *>(memalign(32, (head.length + 31u) & ~31u));
+            auto *room = head.length != 0 && head.length <= kBankMostBytes
+                             ? static_cast<std::uint8_t *>(memalign(32, (head.length + 31u) & ~31u))
+                             : nullptr;
             if (room == nullptr)
             {
                 replySize = hldata::airHave(head.stream, head.serve, head.length, reply);
