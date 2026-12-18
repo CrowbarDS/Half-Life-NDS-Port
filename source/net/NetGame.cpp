@@ -2034,14 +2034,7 @@ namespace hlrt
     {
         if (!isHost() || p < 1 || p >= kNetPlayers || !netHere(match_, p) || kickAt_[p] != 0)
             return;
-        for (std::uint16_t &token : match_.banned)
-        {
-            if (token == 0)
-            {
-                token = match_.host().clients[p].token;
-                break;
-            }
-        }
+        netBan(match_, p);
         match_.host().out.add(netEvent(NetEventType::Bye, p, kNetRefuseKicked));
         // (A second for it to hear why, then the link.)
         kickAt_[p] = Global::vblanks() + 60;
@@ -2736,6 +2729,11 @@ namespace hlrt
                 {
                     netHostJoin(match_.host(), c);
 #ifndef HLDS_CHILD
+                    // (Who it is, by the radio, for a host that sent it away.)
+                    std::uint8_t mac[6];
+                    if (netlink::clientAddress(c, mac))
+                        match_.host().clients[c].console =
+                            mac[2] | mac[3] << 8 | mac[4] << 16 | static_cast<std::uint32_t>(mac[5]) << 24;
                     mapHave_[c] = kMapUnheard;
                     mapHeardAt_[c] = Global::vblanks();
 #endif

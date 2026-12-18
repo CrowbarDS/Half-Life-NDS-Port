@@ -511,6 +511,9 @@ namespace hldata
             std::uint16_t acked = 0;    ///< what it has of the host's stream
             std::uint16_t joinedAt = 0; ///< ... and where it started
             std::uint16_t token = 0;    ///< what it calls itself (0: not heard yet)
+            /// Who it is from one joining to the next: its address as the
+            /// radio heard it (0: none known -- online, where there is none).
+            std::uint32_t console = 0;
             std::uint32_t heard = 0;    ///< frames since it was last heard
             /// A bit a frame of the host's, the newest lowest: whether it
             /// was answered (how good the link is: netLinkShare).

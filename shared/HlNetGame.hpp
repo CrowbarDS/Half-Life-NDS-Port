@@ -295,9 +295,14 @@ namespace hldata
         std::int32_t mortarAimMs = 0;
 #endif
         std::uint8_t refused = 0;
-        /// The host's: those it has let go (their tokens), who are not let
-        /// back in while its game lasts.
-        std::uint16_t banned[8] = {};
+        /// The host's: those it has let go, who are not let back in while its
+        /// game lasts -- by the radio's address where there is one (a token
+        /// is new each time a console joins), else by their token.
+        struct NetBan
+        {
+            std::uint32_t console = 0;
+            std::uint16_t token = 0;
+        } banned[8];
         NetSprayMark sprays[kNetPlayers];
         std::int32_t sprayWaitMs = 0; ///< until this console's player may spray again
         std::int32_t playedMs = 0;
@@ -563,6 +568,34 @@ namespace hldata
             n = n >= 512 ? n - 1024 : n;
             normal[i] = n << 3;
         }
+    }
+
+    /// The host: client `p` is let go, and not let back in while its game
+    /// lasts (the oldest forgotten when there are more than it keeps).
+    inline void netBan(NetMatch &match, int p)
+    {
+        if (p < 1 || p >= kNetPlayers)
+            return;
+        const NetHost::Client &client = match.host().clients[p];
+        NetMatch::NetBan ban;
+        ban.console = client.console;
+        ban.token = client.console != 0 ? 0 : client.token;
+        constexpr int kMost = sizeof(match.banned) / sizeof(match.banned[0]);
+        for (int n = kMost - 1; n > 0; --n)
+            match.banned[n] = match.banned[n - 1];
+        match.banned[0] = ban;
+    }
+
+    /// ... whether client `p` is one it let go.
+    inline bool netBanned(const NetMatch &match, int p)
+    {
+        const NetHost::Client &client = match.host().clients[p];
+        for (const NetMatch::NetBan &ban : match.banned)
+        {
+            if ((ban.console != 0 && ban.console == client.console) || (ban.token != 0 && ban.token == client.token))
+                return true;
+        }
+        return false;
     }
 
     namespace detail
@@ -983,10 +1016,7 @@ namespace hldata
                         break;
                     }
                     // (One it has let go, come back.)
-                    bool banned = false;
-                    for (const std::uint16_t token : match.banned)
-                        banned = banned || (token != 0 && token == match.host().clients[from].token);
-                    if (banned)
+                    if (netBanned(match, from))
                     {
                         match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseKicked));
                         break;

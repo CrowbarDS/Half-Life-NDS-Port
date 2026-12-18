@@ -1265,6 +1265,50 @@ namespace
         check(four, "... and the four play on, knowing each other");
     }
 
+    /// A player the host sends away stays away while its game lasts: known
+    /// by the radio's address, though the console calls itself something new
+    /// each time it joins; online, where there is no address, by its token.
+    void testBans()
+    {
+        NetMatch match;
+        LogicWorld w;
+        PlayerState player;
+        netBegin(match, testLinks(), NetMatch::Role::Host, 0, "Host");
+        auto hello = [&](int c, std::uint32_t console, std::uint16_t token)
+        {
+            netHostJoin(match.host(), c);
+            match.host().clients[c].console = console;
+            match.host().clients[c].token = token;
+            match.host().players[c].flags = kNetHere;
+            const int before = match.host().out.count;
+            NetEvent event = netEvent(NetEventType::Hello);
+            std::strcpy(event.text, "Back");
+            event.from = static_cast<std::uint8_t>(c);
+            hldata::detail::netApply(match, w, player, event);
+            for (int n = before; n < match.host().out.count; ++n)
+            {
+                const NetEvent &said = match.host().out.at(static_cast<std::uint16_t>(match.host().out.first + n));
+                if (said.type == NetEventType::Bye && said.a == c && said.v[0] == kNetRefuseKicked)
+                    return false;
+            }
+            return true;
+        };
+        check(hello(2, 0xAABBCCDDu, 7), "a console is let in");
+        netBan(match, 2);
+        netHostLeave(match.host(), 2);
+        check(!hello(3, 0xAABBCCDDu, 9), "sent away, it is not let back in, though it calls itself something new");
+        check(hello(4, 0x11223344u, 7), "... and another console is, though it calls itself what that one did");
+        netBan(match, 4);
+        netHostLeave(match.host(), 4);
+        check(hello(5, 0, 12), "online, a console is let in");
+        netBan(match, 5);
+        netHostLeave(match.host(), 5);
+        check(!hello(5, 0, 12), "... and sent away, it is known by its token");
+        for (int n = 0; n < 8; ++n)
+            netBan(match, 6);
+        check(hello(3, 0xAABBCCDDu, 9), "the host keeps the latest it sent away: the oldest are let back in");
+    }
+
     /// The scores of a teamplay match, as the host keeps them.
     void testTeamScore()
     {
@@ -2431,6 +2475,7 @@ int main()
     testWire();
     testLobbyOfEight();
     testTooMany();
+    testBans();
     testChat();
     testTeamScore();
     testMatchEnd();
