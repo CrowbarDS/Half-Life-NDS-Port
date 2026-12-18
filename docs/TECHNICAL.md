@@ -2242,13 +2242,26 @@ without `HL_NET_APART`), which took 92 KB off its image (1,517 KB to 1,425;
   its defines and its own ID, and the parent carries them as
   `dlplay/<family>.dsl`.
 - Only Uplink's maps need them (hldemo1 the bosses, hldemo2 and hldemo3 the
-  soldiers). A demo's console asks the host for one, as it asks for a track of
-  the music, once the map's level is read (a guest does not know a map's
-  header before that). It comes as a stream of its own (`AirStream::Library`,
-  by the family's name) into a block of its own, is loaded from there
-  (`dlopen_FILE` on `fmemopen`), and the block is let go.
+  soldiers). A demo's console asks the host for one once the map's level is
+  read (a guest does not know a map's header before that). It comes as a
+  stream of its own (`AirStream::Library`, by the family's name) into a
+  block of its own, is loaded from there (`dlopen_FILE` on `fmemopen`), and
+  the block is let go.
 - `demoBegin` keeps room for it: the received block and the largest family
   beside it.
+- A demo's music comes as it is played, never whole (a track is up to 3 MB):
+  when a map starts a track, the guest asks for it from the block it takes
+  it up at, and the host reads it off its card piece by piece (`Music`, by
+  "trackNN"; the stream's crc field says the track's pairs). The guest's
+  room for it is two rings, 64 pieces as they come and 64 blocks for the
+  ARM7 (about 5 s): the guest asks for no more than the first holds, and
+  moves a piece on into the second only as it is played, so a track goes no
+  faster than it plays, about 24 KB/s
+  (`HlDemo.hpp`'s `DemoMusicFeed`). It starts once 12 blocks (a second) are
+  in; what has not come is silence and the music goes on when it does. A
+  track gives up its stream to a map someone waits for. Each console has a
+  stream of its own for its track, as no two are at one place in it; a
+  guest's two wants, its map and its track, are kept apart by the server.
 - A guest's loading page says where a stream has stopped, once it has not
   moved on for two seconds or was refused (`guest::airStalled`), in its grey
   line: `k<kind> <name> <had>/<pieces> r<refused> c<re-fetches> q<seconds>`.

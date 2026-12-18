@@ -129,16 +129,27 @@ namespace hlrt::guest
     // -------------------------------------------------------------- a demo
 
     /// A console in DSi mode playing a demo: its memory for the demo's streams
-    /// (longest: the longest; music: the room its tracks need), its first map
-    /// asked for and offered. All its streams at full quality, till demoEnd.
-    /// False: not enough memory.
-    bool demoBegin(std::uint32_t longest, std::uint32_t music, const char *map);
+    /// (longest: the longest) and the rings its music comes through, its first
+    /// map asked for and offered. All its streams at full quality, till
+    /// demoEnd. False: not enough memory.
+    bool demoBegin(std::uint32_t longest, const char *map);
     void demoEnd();
+    /// A track of the demo's music, from the host as it is played (Sound's,
+    /// in DSi mode: fullGuest()), taken up at block `block`. False: not in a
+    /// demo, or no room was had for its rings.
+    bool demoMusicStart(int track, std::uint32_t block);
+    /// ... once a frame: what has come into the ARM7's ring, and the ARM7
+    /// told to play once enough has (at `volume`). False once it is over.
+    bool demoMusicTick(int volume);
+    /// ... no longer played (the host told).
+    void demoMusicStop();
+    /// ... its pairs played since it was taken up.
+    std::uint32_t demoMusicPlayed();
     /// ... and when there was not: what the smallest way needed, and what
     /// there was (KB).
     void demoRoomSaid(std::uint32_t &needKb, std::uint32_t &hadKb);
     /// What a map's load is waiting for besides the map ("Receiving the
-    /// music"); null: the map.
+    /// game"); null: the map.
     const char *demoStep();
     // Its progress, kept by the host (HlDemoSave.hpp).
     /// Room in the outbox for a file of `size`, waiting for what is before it

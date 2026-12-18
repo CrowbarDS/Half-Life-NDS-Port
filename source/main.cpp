@@ -2711,7 +2711,7 @@ int main(int argc, char *argv[])
                     const char *first = hldata::netDemoMaps(demo)[0];
                     leaving();
                     hlrt::netGame.forMapLoad();
-                    bool started = hlrt::guest::demoBegin(hlrt::netGame.demoLongest(), hlrt::netGame.demoMusicBytes(), first);
+                    bool started = hlrt::guest::demoBegin(hlrt::netGame.demoLongest(), first);
                     if (started)
                     {
                         hlrt::game.resetProgress();

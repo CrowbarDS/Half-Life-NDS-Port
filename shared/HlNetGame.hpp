@@ -114,7 +114,7 @@ namespace hldata
         std::uint8_t voteSeconds = 10;       ///< how long a vote stays open
         std::uint8_t demo = 0;               ///< the demo being served (HlDemo.hpp); 0: a game
         std::uint16_t demoLongest = 0;       ///< ... its longest stream, in 16 KB
-        std::uint8_t demoMusic = 0;          ///< ... the room its tracks need, in 64 KB (0: none)
+        std::uint8_t demoMusic = 0;          ///< ... once the room its tracks needed: 0 (they come as they are played)
         bool teams() const { return mode == kNetModeTeamplay || ctf(); }
 #if HLDS_WITH(OPFOR)
         bool ctf() const { return mode == kNetModeCtf; }

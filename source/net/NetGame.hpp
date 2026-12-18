@@ -255,10 +255,9 @@ namespace hlrt
         bool demoRow(int row, char *line, int room, int &bars);
 #else
         /// A console in DSi mode playing a demo: this map wanted, from this piece
-        /// (`track`: not a map, the music's track of that number).
+        /// (`track`: not a map, the music's track of that number, played from
+        /// that piece on; from 0xFFFFFFFF, no longer played).
         void demoAsk(std::uint32_t map, bool now, std::uint32_t from, int track = 0);
-        /// The room the demo's tracks need (0: it has none).
-        std::uint32_t demoMusicBytes() const { return static_cast<std::uint32_t>(match_.rules.demoMusic) * 65536u; }
         /// Who this console is, to the host (which says whether it holds its
         /// progress: demoKnown); or that its progress is let go of.
         void demoHello(bool letGo);
@@ -558,7 +557,7 @@ namespace hlrt
         struct DemoTrack
         {
             int track = 0;
-            std::uint32_t length = 0, crc = 0;
+            std::uint32_t length = 0, pairs = 0;
         };
         static constexpr int kDemoTracks = 8;
         DemoTrack demoTracks_[kDemoTracks];

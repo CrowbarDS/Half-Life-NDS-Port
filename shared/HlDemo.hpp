@@ -17,8 +17,9 @@
 // A map's stream is all a console needs of it, so that nothing is asked for
 // once it is played: its .dsi.hgs, then (at demoBankAt) its .dsi.bank -- the
 // textures that stream, every sound, the weapons it has not -- which the
-// console keeps where it came and reads its files out of. The tracks its
-// bank names (kDemoTracksFile) come after it, each a stream of its own.
+// console keeps where it came and reads its files out of. A track of its
+// music is sent as it is played: a stream of its own, from where the console
+// takes it up, no faster than it plays it (DemoMusicFeed).
 //
 // std-only: the host tests run it, over a radio that loses frames.
 
@@ -26,6 +27,7 @@
 #include <cstdint>
 
 #include "HlNetAir.hpp"
+#include "HlSound.hpp"
 
 namespace hldata
 {
@@ -65,6 +67,65 @@ namespace hldata
         name[6] = static_cast<char>('0' + t % 10);
         name[7] = 0;
     }
+    // -------------------------------------------------------------- the music
+    /// A track of a demo's music, as it comes: its file (HlSound.hpp's
+    /// StereoHeader, then its blocks) from the piece where the block it is
+    /// taken up at begins, handed on a block at a time into the ARM7's ring.
+    /// The stream's length says how many blocks there are, and its crc field
+    /// how many pairs (a track's stream is never checked: it is never whole);
+    /// its rate is the converter's, kStereoRate.
+    struct DemoMusicFeed
+    {
+        static constexpr std::uint32_t kHeadBytes = sizeof(StereoHeader);
+        static constexpr std::uint32_t kBlockBytes = (kMusicBlockWords + 4) * 2;
+        std::uint32_t at = 0;     ///< where in the file the next byte handed on is
+        std::uint32_t from = 0;   ///< where the first block wanted begins
+        std::uint32_t filled = 0; ///< bytes of the block being filled
+        /// Taken up at block `block`: the piece to ask for from.
+        std::uint32_t start(std::uint32_t block)
+        {
+            from = kHeadBytes + block * kBlockBytes;
+            at = from / kAirPiece * kAirPiece;
+            filled = 0;
+            return from / kAirPiece;
+        }
+        /// The blocks of a track `length` bytes long, and those of them left
+        /// from block `block`.
+        static std::uint32_t blocksOf(std::uint32_t length)
+        {
+            return length > kHeadBytes ? (length - kHeadBytes) / kBlockBytes : 0;
+        }
+        /// `size` bytes handed on (the next of the file, at `at`), into `slot`
+        /// (a block of the ring): how many of them were taken. `whole` once the
+        /// block is full; the rest of the bytes go into the next.
+        std::size_t take(const std::uint8_t *data, std::size_t size, std::uint8_t *slot, bool &whole)
+        {
+            whole = false;
+            std::size_t used = 0;
+            if (at < from)
+            {
+                const std::uint32_t skip = from - at < size ? from - at : static_cast<std::uint32_t>(size);
+                used += skip;
+                at += skip;
+            }
+            if (used < size)
+            {
+                const std::uint32_t room = kBlockBytes - filled;
+                const std::uint32_t step = size - used < room ? static_cast<std::uint32_t>(size - used) : room;
+                std::memcpy(slot + filled, data + used, step);
+                used += step;
+                at += step;
+                filled += step;
+                if (filled == kBlockBytes)
+                {
+                    filled = 0;
+                    whole = true;
+                }
+            }
+            return used;
+        }
+    };
+
     /// What a beacon's `mode` says of a demo.
     inline constexpr std::uint8_t kNetModeDemoBase = 2;
     inline const char *netDemoTitle(int group)
@@ -219,12 +280,16 @@ namespace hldata
 
     struct DemoServer
     {
-        static constexpr int kStreams = 3;
-        static constexpr int kReceivers = kNetPlayers;
+        /// (A track for each console playing, besides the maps: each its own,
+        /// as no two are at one place in it. Files open at once on the card,
+        /// a map's two.)
+        static constexpr int kStreams = 4;
+        static constexpr int kReceivers = kNetPlayers * 2; ///< (a map and a track each)
         struct Receiver
         {
             bool on = false;
             std::uint16_t token = 0; ///< who they are, whichever seat they come back on
+            bool music = false;      ///< the track they play (a console has one of each)
             int seat = 0;
             bool live = false;       ///< wanted now, not for later
             std::uint32_t map = 0;   ///< what they want (0: nothing)
@@ -246,11 +311,11 @@ namespace hldata
         Stream streams[kStreams];
         int nextStream = 0;
 
-        Receiver *receiverOf(std::uint16_t token)
+        Receiver *receiverOf(std::uint16_t token, bool music = false)
         {
             for (Receiver &r : receivers)
             {
-                if (r.on && r.token == token)
+                if (r.on && r.token == token && r.music == music)
                     return &r;
             }
             return nullptr;
@@ -272,7 +337,8 @@ namespace hldata
         void want(std::uint16_t token, int seat, std::uint32_t map, bool live, std::uint32_t from, const char *name,
                   std::uint32_t length, std::uint32_t crc, std::uint16_t serve, AirStream kind = AirStream::MapFull)
         {
-            Receiver *r = receiverOf(token);
+            const bool music = kind == AirStream::Music;
+            Receiver *r = receiverOf(token, music);
             if (r == nullptr)
             {
                 for (Receiver &free : receivers)
@@ -296,6 +362,7 @@ namespace hldata
             release(*r);
             r->on = true;
             r->token = token;
+            r->music = music;
             r->seat = seat;
             r->live = live;
             r->map = map;
@@ -312,19 +379,28 @@ namespace hldata
         /// Gone for good: nothing kept of them.
         void leave(std::uint16_t token)
         {
-            if (Receiver *r = receiverOf(token))
+            for (const bool music : {false, true})
             {
-                release(*r);
-                *r = Receiver();
+                if (Receiver *r = receiverOf(token, music))
+                {
+                    release(*r);
+                    *r = Receiver();
+                }
             }
         }
         /// Their link is lost: not sent to, but kept for when they come back.
-        void lost(std::uint16_t token)
+        /// (`music` alone: they play no track now.)
+        void lost(std::uint16_t token, bool musicAlone = false)
         {
-            if (Receiver *r = receiverOf(token))
+            for (const bool music : {false, true})
             {
-                release(*r);
-                r->map = 0;
+                if (musicAlone && !music)
+                    continue;
+                if (Receiver *r = receiverOf(token, music))
+                {
+                    release(*r);
+                    r->map = 0;
+                }
             }
         }
 
@@ -425,10 +501,12 @@ namespace hldata
 
         void attach(Receiver &r)
         {
-            // One being sent already: heard by all, so shared.
-            for (int s = 0; s < kStreams; ++s)
+            // One being sent already: heard by all, so shared. (Not a track:
+            // two consoles are never at one place in it, and a stream goes
+            // no further than the slowest wants.)
+            for (int s = 0; s < kStreams && !r.music; ++s)
             {
-                if (streams[s].on && streams[s].map == r.map)
+                if (streams[s].on && streams[s].map == r.map && streams[s].air.stream != AirStream::Music)
                 {
                     join(r, s);
                     return;
@@ -438,11 +516,12 @@ namespace hldata
             for (int s = 0; s < kStreams && free < 0; ++s)
                 free = streams[s].on ? -1 : s;
             // None free: what is wanted now takes the place of what is wanted
-            // for later. (What has come of that is kept, and it goes on later
-            // from where it stopped.)
+            // for later -- and a map waited for, that of a track (whoever
+            // waits for a map plays nothing meanwhile). (What has come of it
+            // is kept, and it goes on later from where it stopped.)
             for (int s = 0; s < kStreams && free < 0 && r.live; ++s)
             {
-                if (!streamIsLive(s))
+                if (!streamIsLive(s) || (!r.music && streams[s].air.stream == AirStream::Music))
                 {
                     for (Receiver &other : receivers)
                     {

@@ -14,10 +14,12 @@
 #include <nds.h>
 
 #include "Global.hpp"
+#include "audio/Arm7Audio.hpp"
 #include "data/LevelFile.hpp"
 #include "HlAirBank.hpp"
 #include "HlLevelReader.hpp"
 #include "HlSound.hpp"
+#include "HlStereoMusic.hpp"
 #include "net/AirDevice.hpp"
 #include "net/NetGame.hpp"
 #include "net/NetLink.hpp"
@@ -114,6 +116,31 @@ namespace hlrt::guest
 
         volatile bool heardInIrq = false; ///< a piece taken by sinkTake since pump last looked
 
+        /// A track of a demo's music, played as it comes (HlDemo.hpp's
+        /// DemoMusicFeed): its pieces into a ring of their own, from the
+        /// radio's interrupt as the map's are; handed on a block at a time
+        /// into the ARM7's ring, which plays from it once a second of it is
+        /// in. Both rings in the demo's room, and kept with it.
+        constexpr std::uint32_t kMusicBlocks = 64; ///< the ARM7's ring: five and a half seconds
+        constexpr std::uint32_t kMusicStartBlocks = 12;
+        constexpr std::uint32_t kMusicRingBytes = (kMusicBlocks * hldata::DemoMusicFeed::kBlockBytes + 31u) & ~31u;
+        constexpr std::uint32_t kMusicBytes = kMusicRingBytes + hldata::kAirWindow * hldata::kAirPiece;
+        hldata::AirReceiver musicReceiver;
+        std::uint8_t *musicRoom = nullptr; ///< the two rings (null: no music)
+        hldata::DemoMusicFeed musicFeed;
+        int musicTrackNow = 0;             ///< the track played (0: none)
+        std::uint32_t musicHash = 0;
+        std::uint32_t musicFirst = 0;      ///< the block it was taken up at
+        bool musicOpened = false;          ///< the ARM7 told: it plays
+        std::uint32_t musicWritten = 0;    ///< blocks into the ARM7's ring
+        const std::uint8_t *musicPiece = nullptr; ///< the piece being handed on
+        std::size_t musicPieceSize = 0, musicPieceUsed = 0;
+        volatile bool heardMusic = false;  ///< a piece of it has come since the host was last answered
+        volatile std::uint32_t musicQuiet = 0;
+        std::uint32_t musicAskedAt = 0;
+        std::uint32_t musicAnswered = 0;   ///< how far it had handed on, when the host was last answered
+        bool musicTurn = false;
+
         /// What the radio's interrupt does with a frame of the host's: a
         /// piece of the stream being taken goes where it belongs, at once
         /// (a loader busy for a few frames would otherwise see the radio's
@@ -123,10 +150,20 @@ namespace hlrt::guest
         bool sinkTake(const std::uint8_t *bytes, int size)
         {
             // (No ring: frame takes nothing.)
-            if (!receiver.known || size < 4 || bytes[3] != hldata::kNetFrameAirData)
+            if ((!receiver.known && !musicReceiver.known) || size < 4 || bytes[3] != hldata::kNetFrameAirData)
                 return false;
             hldata::AirHead head;
-            if (!hldata::airRead(bytes, size, head) || head.stream != receiver.stream || head.serve != receiver.serve)
+            if (!hldata::airRead(bytes, size, head))
+                return false;
+            // (A demo's track, as it is played, beside the map's stream.)
+            if (musicReceiver.known && head.stream == musicReceiver.stream && head.serve == musicReceiver.serve &&
+                musicReceiver.frame(head))
+            {
+                musicQuiet = Global::vblanks();
+                heardMusic = true;
+                return true;
+            }
+            if (!receiver.known || head.stream != receiver.stream || head.serve != receiver.serve)
                 return false;
             receiver.frame(head);
             quietSince = Global::vblanks();
@@ -309,19 +346,7 @@ namespace hlrt::guest
         /// How far each place got, if it was left for something more urgent.
         std::uint32_t demoFrom[hldata::DemoArena::kPlaces] = {};
         std::uint32_t demoFromMap[hldata::DemoArena::kPlaces] = {};
-        /// The map's tracks (HlAirBank.hpp's kDemoTracksFile): in the block's
-        /// last part, each put on the drive as music/trackNN.hsd once whole
-        /// and checked, and kept from map to map while there is room.
-        std::uint8_t *demoMusicRoom = nullptr;
-        std::uint32_t demoMusicBytes = 0;
-        struct DemoTrack
-        {
-            int track;
-            std::uint32_t at, length;
-        };
-        DemoTrack demoTracks[hldata::kDemoTracksMost];
-        int demoTrackCount = 0;
-        int demoTakingTrack = 0; ///< the track the receiver is on (0: a map's stream)
+        int demoTakingTrack = 0; ///< the family the receiver is on (kFamilyAsk on; 0: a map's stream)
         /// beginMap waits for all of the map: it checks what has come, not
         /// demoAnswer, and nothing else is asked for meanwhile.
         bool demoWaiting = false;
@@ -504,132 +529,6 @@ namespace hlrt::guest
             }
         };
 
-        void demoForgetTrack(int index)
-        {
-            char name[24] = "music/";
-            hldata::musicFileName(demoTracks[index].track, name + 6, sizeof(name) - 6);
-            air::forget(name);
-            for (int k = index; k + 1 < demoTrackCount; ++k)
-                demoTracks[k] = demoTracks[k + 1];
-            --demoTrackCount;
-        }
-
-        /// Track `track` to the music's room, after those held (or, if there
-        /// is not room for it there, after those of them the map plays too,
-        /// moved down: the others let go of). Done without, if it cannot be
-        /// had: the host has it not, or there is no room.
-        /// (Not folded into its caller: it puts the radio's sink in, which
-        /// tools/irq-divider.py knows it for.)
-        __attribute__((noinline)) void demoGetTrack(int track, const int *wanted, int wantedCount)
-        {
-            char named[hldata::kAirNameBytes];
-            hldata::demoTrackName(track, named, sizeof(named));
-            const std::uint32_t hash = hldata::nameHash(named);
-            for (int attempt = 0, wrong = 0; attempt < 2 && wrong < 3;)
-            {
-                if (attempt == 1)
-                {
-                    // (Only what the map plays: moved down, lowest first.)
-                    for (int k = 0; k < demoTrackCount;)
-                    {
-                        bool keep = false;
-                        for (int w = 0; w < wantedCount; ++w)
-                            keep = keep || wanted[w] == demoTracks[k].track;
-                        if (keep)
-                            ++k;
-                        else
-                            demoForgetTrack(k);
-                    }
-                    std::uint32_t at = 0;
-                    for (int k = 0; k < demoTrackCount; ++k)
-                    {
-                        DemoTrack &held = demoTracks[k];
-                        if (held.at != at)
-                        {
-                            std::memmove(demoMusicRoom + at, demoMusicRoom + held.at, held.length);
-                            DC_FlushRange(demoMusicRoom + at, held.length);
-                            held.at = at;
-                            char name[24] = "music/";
-                            hldata::musicFileName(held.track, name + 6, sizeof(name) - 6);
-                            air::put(name, demoMusicRoom + at, held.length);
-                        }
-                        at += (held.length + 31u) & ~31u;
-                    }
-                }
-                std::uint32_t end = 0;
-                for (int k = 0; k < demoTrackCount; ++k)
-                {
-                    const std::uint32_t after = demoTracks[k].at + ((demoTracks[k].length + 31u) & ~31u);
-                    end = after > end ? after : end;
-                }
-                if (end >= demoMusicBytes || demoTrackCount == hldata::kDemoTracksMost)
-                {
-                    ++attempt;
-                    continue;
-                }
-                {
-                    const Hold hold;
-                    receiver.wantDirect(hldata::AirStream::Music, named, demoMusicRoom + end, 0, demoMusicBytes - end);
-                }
-                demoTaking = hash;
-                demoTakingTrack = track;
-                streamSince = demoAskedAt = Global::vblanks();
-                quietSince = streamSince;
-                demoCrcAt = 0;
-                demoCrcSoFar = hldata::kCrcStart;
-                demoSaidDone = 0;
-                netlink::setSink(sinkTake);
-                netGame.demoAsk(hash, true, 0, track);
-                Shown shown;
-                std::uint32_t lastBase = 0, lastAt = Global::vblanks();
-                int result = 0;
-                while (result == 0)
-                {
-                    if (!netGame.on())
-                        return;
-                    bool done, refused;
-                    std::uint32_t base;
-                    {
-                        const Hold hold;
-                        done = receiver.done();
-                        refused = receiver.refused;
-                        base = receiver.base;
-                    }
-                    if (refused)
-                        break;
-                    if (done)
-                        result = demoCheck(demoMusicRoom + end, kDemoCheckBytes);
-                    shown.tell();
-                    if (base != lastBase)
-                    {
-                        lastBase = base;
-                        lastAt = Global::vblanks();
-                    }
-                    else if (Global::vblanks() - lastAt > (base == 0 ? kDemoTrackGiveUpVblanks : kDemoGiveUpVblanks))
-                        return;
-                    netGame.frame();
-                    Global::waitVBlank();
-                }
-                if (result == 0) // (refused: no room there)
-                {
-                    ++attempt;
-                    continue;
-                }
-                if (result < 0)
-                {
-                    ++wrong;
-                    continue;
-                }
-                // Here and right: played where it lies, by the ARM7.
-                DC_FlushRange(demoMusicRoom + end, receiver.length);
-                char name[24] = "music/";
-                hldata::musicFileName(track, name + 6, sizeof(name) - 6);
-                if (air::put(name, demoMusicRoom + end, receiver.length))
-                    demoTracks[demoTrackCount++] = DemoTrack{track, end, receiver.length};
-                return;
-            }
-        }
-
         /// The most a family of the game's may come to (its stream is
         /// refused if longer): what the child's builds are, with room to grow.
         constexpr std::uint32_t kFamilyMostBytes = 128 * 1024;
@@ -713,7 +612,7 @@ namespace hlrt::guest
             // receiver with no ring takes nothing, and the radio's thread is
             // not broken into.)
             receiver.ring = nullptr;
-            // (Back to the map, as the music's fetch leaves it.)
+            // (Back to the map.)
             demoTaking = demoMap;
             demoTakingTrack = 0;
             demoSaidDone = 0;
@@ -729,9 +628,8 @@ namespace hlrt::guest
             return true;
         }
 
-        /// beginMap's, for a demo's map: all of its stream here and right, its
-        /// bank mounted, and the tracks it plays here too. False: the host has
-        /// gone quiet.
+        /// beginMap's, for a demo's map: all of its stream here and right, and
+        /// its bank mounted. False: the host has gone quiet.
         bool demoAwait(std::uint32_t map)
         {
             struct Waiting
@@ -797,37 +695,7 @@ namespace hlrt::guest
             const std::uint32_t bankAt = hldata::demoBankAt(header.streamBytes);
             if (bankAt < length)
                 air::mountBank(place + bankAt, length - bankAt);
-            // The tracks it plays.
-            const std::uint8_t *list = nullptr;
-            std::uint32_t listSize = 0;
-            int wanted[hldata::kDemoTracksMost];
-            int wantedCount = 0;
-            if (demoMusicRoom != nullptr && air::bankMember(hldata::kDemoTracksFile, list, listSize))
-            {
-                for (std::uint32_t n = 0; n < listSize && wantedCount < hldata::kDemoTracksMost; ++n)
-                {
-                    if (list[n] >= 2 && list[n] <= 99)
-                        wanted[wantedCount++] = list[n];
-                }
-            }
-            for (int w = 0; w < wantedCount; ++w)
-            {
-                bool held = false;
-                for (int k = 0; k < demoTrackCount; ++k)
-                    held = held || demoTracks[k].track == wanted[w];
-                if (held)
-                    continue;
-                demoStepNow = "Receiving the music";
-                demoGetTrack(wanted[w], wanted, wantedCount);
-            }
-            // (What comes next is asked for once the map is played, after it
-            // has been said that the last has all come.)
-            if (demoTakingTrack != 0)
-            {
-                demoTaking = map;
-                demoTakingTrack = 0;
-                demoSaidDone = 0;
-            }
+            // (The tracks it plays come as they are played: demoMusicStart.)
             return true;
         }
 
@@ -1109,6 +977,11 @@ namespace hlrt::guest
             const Hold hold;
             if (receiver.direct && receiver.frame(head))
                 quietSince = Global::vblanks();
+            else if (musicReceiver.ring != nullptr && musicReceiver.frame(head))
+            {
+                musicQuiet = Global::vblanks();
+                heardMusic = true;
+            }
             return false;
         }
         // The match's map's bank: for a console in DSi mode alone, whole,
@@ -1304,20 +1177,19 @@ namespace hlrt::guest
         return ok;
     }
 
-    bool demoBegin(std::uint32_t longest, std::uint32_t music, const char *map)
+    bool demoBegin(std::uint32_t longest, const char *map)
     {
-        // This map and the next, and the music, if there is the room; else
-        // this map and the music (the next comes as it is gone to); else this
-        // map without its music. Kept once had: a block this size let go of
-        // may not be had again, and it is wanted again by a console that
-        // comes back. (Its places and its music on 32-byte boundaries: the
-        // bank's sounds and the tracks are played where they lie.)
+        // This map and the next, and the rings its music comes through, if
+        // there is the room; else this map and the music (the next comes as
+        // it is gone to); else this map alone. Kept once had: a block this
+        // size let go of may not be had again, and it is wanted again by a
+        // console that comes back. (Its places on 32-byte boundaries: the
+        // bank's sounds are played where they lie.)
         longest = (longest + 31u) & ~31u;
-        music = (music + 31u) & ~31u;
         const struct
         {
             std::uint32_t places, music;
-        } ways[] = {{2, music}, {1, music}, {1, 0}};
+        } ways[] = {{2, kMusicBytes}, {1, kMusicBytes}, {1, 0}};
         demoNeedKb = demoHadKb = 0;
         // (Uplink's maps have the bosses' and the soldiers' monsters: room
         // left for a family as it comes -- received whole, then loaded beside
@@ -1334,8 +1206,7 @@ namespace hlrt::guest
             if (demoRoom != nullptr && demoRoomBytes >= bytes)
             {
                 demoArena.plan(arena, kDemoFolderBytes, longest);
-                demoMusicRoom = way.music != 0 ? demoRoom + arena : nullptr;
-                demoMusicBytes = way.music;
+                musicRoom = way.music != 0 ? demoRoom + arena : nullptr;
                 demoOn = true;
                 break;
             }
@@ -1357,14 +1228,12 @@ namespace hlrt::guest
             {
                 demoRoomBytes = bytes;
                 demoArena.plan(arena, kDemoFolderBytes, longest);
-                demoMusicRoom = way.music != 0 ? demoRoom + arena : nullptr;
-                demoMusicBytes = way.music;
+                musicRoom = way.music != 0 ? demoRoom + arena : nullptr;
                 demoOn = true;
             }
         }
         if (!demoOn)
             return false;
-        demoTrackCount = 0;
         demoTakingTrack = 0;
         for (std::uint32_t &at : demoFromMap)
             at = 0;
@@ -1383,8 +1252,7 @@ namespace hlrt::guest
         if (!demoOn)
             return;
         air::mountBank(nullptr, 0);
-        while (demoTrackCount > 0)
-            demoForgetTrack(demoTrackCount - 1);
+        demoMusicStop();
         demoTakingTrack = 0;
         {
             const Hold hold;
@@ -1402,6 +1270,123 @@ namespace hlrt::guest
     }
 
     bool demoPlaying() { return demoOn; }
+
+    HL_FULL_CODE bool demoMusicStart(int track, std::uint32_t block)
+    {
+        demoMusicStop();
+        if (!demoOn || musicRoom == nullptr || track < 2 || track > 99)
+            return false;
+        char named[hldata::kAirNameBytes];
+        hldata::demoTrackName(track, named, sizeof(named));
+        musicTrackNow = track;
+        musicHash = hldata::nameHash(named);
+        musicFirst = block;
+        const std::uint32_t from = musicFeed.start(block);
+        {
+            const Hold hold;
+            musicReceiver.wantFrom(hldata::AirStream::Music, named, musicRoom + kMusicRingBytes, from);
+            heardMusic = false;
+        }
+        musicPiece = nullptr;
+        musicPieceSize = musicPieceUsed = 0;
+        musicOpened = false;
+        musicWritten = 0;
+        musicAnswered = from;
+        musicQuiet = musicAskedAt = Global::vblanks();
+        // (What was played before is not this track's: counted from here.)
+        arm7Audio.musicPrepare();
+        netGame.demoAsk(musicHash, true, from, musicTrackNow);
+        return true;
+    }
+
+    HL_FULL_CODE bool demoMusicTick(int volume)
+    {
+        if (musicTrackNow == 0)
+            return false;
+        bool known;
+        std::uint32_t length, pairs, base;
+        {
+            const Hold hold;
+            known = musicReceiver.known;
+            length = musicReceiver.length;
+            pairs = musicReceiver.crc;
+            base = musicReceiver.base;
+        }
+        // (Nothing coming: the host has not heard, or has lost track of this
+        // console, and hears again.)
+        const std::uint32_t now = Global::vblanks();
+        if (now - musicQuiet >= kDemoAskVblanks && now - musicAskedAt >= kDemoAskVblanks)
+        {
+            musicAskedAt = now;
+            netGame.demoAsk(musicHash, true, base, musicTrackNow);
+        }
+        if (!known)
+            return true;
+        const std::uint32_t blocks = hldata::DemoMusicFeed::blocksOf(length);
+        if (musicFirst >= blocks)
+            return false; // (taken up past its end)
+        // What has come, into the ARM7's ring, as far as it has played.
+        std::uint8_t *const ring = musicRoom;
+        const std::uint32_t reading = musicOpened ? arm7Audio.musicRead() / hldata::StereoMusic::kPairsPerBlock : 0;
+        while (musicWritten < reading + kMusicBlocks && musicFirst + musicWritten < blocks)
+        {
+            if (musicPiece == nullptr || musicPieceUsed == musicPieceSize)
+            {
+                const std::uint8_t *data;
+                std::size_t size;
+                bool came;
+                {
+                    const Hold hold;
+                    came = musicReceiver.next(data, size);
+                }
+                musicPiece = came ? data : nullptr;
+                musicPieceSize = came ? size : 0;
+                musicPieceUsed = 0;
+                if (!came)
+                    break;
+            }
+            std::uint8_t *slot = ring + (musicWritten % kMusicBlocks) * hldata::DemoMusicFeed::kBlockBytes;
+            bool whole;
+            musicPieceUsed += musicFeed.take(musicPiece + musicPieceUsed, musicPieceSize - musicPieceUsed, slot, whole);
+            if (whole)
+            {
+                DC_FlushRange(slot, hldata::DemoMusicFeed::kBlockBytes);
+                arm7Audio.musicWrote(1);
+                ++musicWritten;
+            }
+        }
+        // Played once a second of it is in (or all there is): from there on,
+        // what has not come is silence, and it goes on when it comes.
+        if (!musicOpened && musicWritten != 0 &&
+            (musicWritten >= kMusicStartBlocks || musicFirst + musicWritten >= blocks))
+        {
+            const std::uint32_t skipped = musicFirst * hldata::StereoMusic::kPairsPerBlock;
+            arm7Audio.musicOpen(ring, kMusicBlocks, hldata::kStereoRate, pairs > skipped ? pairs - skipped : 0, volume);
+            musicOpened = true;
+        }
+        return !(musicOpened && arm7Audio.musicOver());
+    }
+
+    HL_FULL_CODE void demoMusicStop()
+    {
+        if (musicTrackNow == 0)
+            return;
+        // (The host lets it go, and sends the next map instead.)
+        netGame.demoAsk(musicHash, true, 0xFFFFFFFFu, musicTrackNow);
+        {
+            const Hold hold;
+            musicReceiver = hldata::AirReceiver();
+            heardMusic = false;
+        }
+        musicTrackNow = 0;
+        musicPiece = nullptr;
+        musicOpened = false;
+    }
+
+    HL_FULL_CODE std::uint32_t demoMusicPlayed()
+    {
+        return musicOpened ? arm7Audio.musicRead() : 0;
+    }
 
     const char *demoStep() { return demoStepNow; }
 
@@ -1556,6 +1541,18 @@ namespace hlrt::guest
     {
         if (!demoOn)
             return 0;
+        // The track's answer, in turn with the rest, once some of it has come
+        // or been handed on: what it has room for is what the host sends it.
+        if (musicTrackNow != 0 && (musicTurn = !musicTurn))
+        {
+            const Hold hold;
+            if (musicReceiver.known && (heardMusic || musicReceiver.given != musicAnswered))
+            {
+                heardMusic = false;
+                musicAnswered = musicReceiver.given;
+                return musicReceiver.ask(reply);
+            }
+        }
         // (Its progress, in turn with how the map is coming.)
         demoFlip = !demoFlip;
         if (demoUp.on && (demoFlip || demoTaking == 0))

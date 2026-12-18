@@ -45,8 +45,9 @@ namespace hlrt
         /// musicTick keeps filled ahead of it (two thirds of a second: a
         /// frame of the game's held up by the card does not run it dry).
 #ifdef HLDS_CHILD
-        // (A console sent the game has music only in a demo, whose tracks are
-        // in memory whole and played where they lie: nothing to keep ahead of.)
+        // (A console sent the game has music only in a demo, whose tracks come
+        // from the host as they are played, through rings of their own:
+        // guest::demoMusicStart.)
         constexpr std::uint32_t kMusicRingBlocks = 1;
 #else
         constexpr std::uint32_t kMusicRingBlocks = 8;
@@ -583,13 +584,14 @@ namespace hlrt
     {
         // Put down where it is, to be taken up again: where it is is kept in
         // milliseconds.
-        if (music_ != nullptr)
+        if (music_ != nullptr || musicLive_)
         {
             // (What has been handed over, less what the stream still has
-            // in hand, less any silence after the end.)
+            // in hand, less any silence after the end. One as it comes that
+            // has not begun has not ended.)
             const std::uint32_t played = musicPlayed();
             const int track = musicTrack_;
-            const bool over = arm7Audio.musicOver();
+            const bool over = musicLive_ ? played != 0 && arm7Audio.musicOver() : arm7Audio.musicOver();
             const std::uint32_t before = musicSkipped_;
             stopMusic();
             if (!over)
@@ -2149,7 +2151,7 @@ namespace hlrt
     {
         if (musicHeld_)
             return musicHeldMs_;
-        if (music_ == nullptr)
+        if (music_ == nullptr && !musicLive_)
             return 0;
         const std::uint32_t played = musicPlayed();
         return static_cast<std::uint32_t>((static_cast<std::uint64_t>(musicSkipped_ + played) * 1000) / musicRate_);
@@ -2173,11 +2175,28 @@ namespace hlrt
     void Sound::startMusic(int track, std::uint32_t skip)
     {
         const DebugLog::Perf::CardWho cardWho("music");
-        if (track == musicTrack_ && music_ != nullptr)
+        if (track == musicTrack_ && (music_ != nullptr || musicLive_))
             return;
         stopMusic();
         if (!up_)
             return;
+#ifdef HLDS_CHILD
+        // A demo's track, on a console in DSi mode: from the host, as it is
+        // played, at the block that holds the moment.
+        if (fullGuest())
+        {
+            const std::uint32_t block = skip / StereoMusic::kPairsPerBlock;
+            if (guest::demoMusicStart(track, block))
+            {
+                musicLive_ = true;
+                musicTrack_ = track;
+                musicRate_ = kStereoRate;
+                musicSkipped_ = block * StereoMusic::kPairsPerBlock;
+                musicShown_ = (musicGain() * mixer_.focus) >> 8;
+                return;
+            }
+        }
+#endif
         // The ARM7 plays it, in stereo: the track's stereo file, its blocks
         // into the ring as they are.
         char name[16];
@@ -2216,27 +2235,6 @@ namespace hlrt
         musicLeft_ = header.blocks - block;
         musicSkipped_ = block * StereoMusic::kPairsPerBlock;
         const std::uint32_t pairs = header.pairs > musicSkipped_ ? header.pairs - musicSkipped_ : 0;
-#ifdef HLDS_CHILD
-        // A demo's track, all of it in memory (on a 32-byte boundary, flushed
-        // as it came): the ARM7's ring is the rest of it, every block written.
-        // (The file stays open: it is what says music is playing.)
-        {
-            const std::uint8_t *whole = nullptr;
-            std::uint32_t wholeSize = 0;
-            if (air::memoryOf(path.c_str(), whole, wholeSize) && wholeSize == static_cast<std::uint32_t>(size) &&
-                musicLeft_ <= 0xFFFF)
-            {
-                arm7Audio.musicPrepare();
-                arm7Audio.musicWrote(musicLeft_);
-                const std::uint32_t blocks = musicLeft_;
-                musicLeft_ = 0;
-                musicShown_ = (musicGain() * mixer_.focus) >> 8;
-                arm7Audio.musicOpen(whole + sizeof(header) + block * static_cast<std::uint32_t>(blockBytes), blocks,
-                                    header.rate, pairs, musicShown_);
-                return;
-            }
-        }
-#endif
         // The ring filled first, then the ARM7 told: it begins on music.
         arm7Audio.musicPrepare();
         for (std::uint32_t n = 0; n < kMusicRingBlocks && musicLeft_ != 0; ++n)
@@ -2257,11 +2255,26 @@ namespace hlrt
 
     std::uint32_t Sound::musicPlayed() const
     {
+#ifdef HLDS_CHILD
+        if (musicLive_)
+            return guest::demoMusicPlayed();
+#endif
         return arm7Audio.musicRead();
     }
 
     void Sound::stopMusic()
     {
+#ifdef HLDS_CHILD
+        if (musicLive_)
+        {
+            guest::demoMusicStop();
+            arm7Audio.musicStop();
+            musicLive_ = false;
+            musicTrack_ = -1;
+            musicSkipped_ = 0;
+            return;
+        }
+#endif
         if (music_ == nullptr)
             return;
         arm7Audio.musicStop();
@@ -2274,6 +2287,14 @@ namespace hlrt
     void Sound::musicTick()
     {
         const DebugLog::Perf::CardWho cardWho("music");
+#ifdef HLDS_CHILD
+        if (musicLive_)
+        {
+            if (!guest::demoMusicTick(musicShown_))
+                stopMusic();
+            return;
+        }
+#endif
         if (music_ == nullptr)
             return;
         // The ring kept full: a block may be written over once the ARM7 has

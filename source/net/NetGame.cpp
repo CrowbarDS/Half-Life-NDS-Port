@@ -3293,6 +3293,19 @@ namespace hlrt
             musicFileName(track, name, sizeof(name));
             return global.gamePath(std::string("music/") + name);
         }
+        /// How long a track is, in pairs (its StereoHeader's): what a track's
+        /// stream says in its crc's place (DemoMusicFeed). 0: no such track.
+        HL_OVL_CODE(front) std::uint32_t demoTrackPairs(int track)
+        {
+            StereoHeader header;
+            std::FILE *file = std::fopen(demoTrackPath(track).c_str(), "rb");
+            if (file == nullptr)
+                return 0;
+            const bool ok = std::fread(&header, sizeof(header), 1, file) == 1 &&
+                            std::memcmp(header.magic, kStereoMagic, 4) == 0 && header.version == kSoundVersion;
+            std::fclose(file);
+            return ok ? header.pairs : 0;
+        }
         /// The tracks a demo's map plays, as its bank says (kDemoTracksFile).
         HL_OVL_CODE(front) int demoBankTracks(const std::string &bank, int *tracks)
         {
@@ -3376,7 +3389,7 @@ namespace hlrt
         // How long the longest is: what a receiver makes its room by. A map's
         // stream is all of it: its .dsi.hgs, then its bank.
         const char *const *maps = netDemoMaps(group);
-        std::uint32_t longest = 0, music = 0;
+        std::uint32_t longest = 0;
         for (DemoTrack &track : demoTracks_)
             track = DemoTrack();
         for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr; ++m)
@@ -3390,34 +3403,30 @@ namespace hlrt
             demoGuest_[m] = guest;
             demoLength_[m] = demoBankAt(guest) + bank;
             longest = demoLength_[m] > longest ? demoLength_[m] : longest;
-            // ... and the music it plays, all held at once (and what is held
-            // from the map before may stay: the room is the most any map's
-            // tracks come to).
+            // ... and the tracks it plays: sent as they are played, a console
+            // keeping no room for them.
             int tracks[kDemoTracksMost];
             const int count = demoBankTracks(global.gamePath(air + ".dsi.bank"), tracks);
-            std::uint32_t mapMusic = 0;
             for (int t = 0; t < count; ++t)
             {
                 const std::uint32_t length = demoFileLength(demoTrackPath(tracks[t]));
-                mapMusic += (length + 31u) & ~31u;
                 for (DemoTrack &track : demoTracks_)
                 {
                     if (track.track == tracks[t] || track.track == 0)
                     {
                         track.track = tracks[t];
                         track.length = length;
+                        track.pairs = demoTrackPairs(tracks[t]);
                         break;
                     }
                 }
             }
-            music = mapMusic > music ? mapMusic : music;
         }
         if (longest == 0 || !host())
             return false;
         match_.rules.demo = static_cast<std::uint8_t>(group);
         match_.rules.demoLongest = static_cast<std::uint16_t>((longest + 16383) / 16384);
-        const std::uint32_t musicUnits = (music + 65535) / 65536;
-        match_.rules.demoMusic = static_cast<std::uint8_t>(musicUnits > 255 ? 0 : musicUnits);
+        match_.rules.demoMusic = 0;
         demoServer_ = DemoServer();
         for (int c = 0; c < kNetPlayers; ++c)
         {
@@ -3625,21 +3634,20 @@ namespace hlrt
         {
             for (DemoTrack &track : demoTracks_)
             {
-                if (track.track != event.v[4] || track.length == 0)
+                if (track.track != event.v[4] || track.length == 0 || track.pairs == 0)
                     continue;
                 char name[kAirNameBytes];
                 demoTrackName(track.track, name, sizeof(name));
                 if (nameHash(name) != map)
                     return;
-                if (track.crc == 0)
-                    track.crc = demoStreamCrc(demoTrackPath(track.track), std::string());
                 demoTokens_[c] = match_.host().clients[c].token;
+                // (Its music stopped: its track alone let go of.)
                 if (from == 0xFFFFFFFFu)
                 {
-                    demoServer_.lost(demoTokens_[c]);
+                    demoServer_.lost(demoTokens_[c], true);
                     return;
                 }
-                demoServer_.want(demoTokens_[c], c, map, event.a != 0, from, name, track.length, track.crc,
+                demoServer_.want(demoTokens_[c], c, map, true, from, name, track.length, track.pairs,
                                  static_cast<std::uint16_t>(0x200 | track.track), AirStream::Music);
                 return;
             }

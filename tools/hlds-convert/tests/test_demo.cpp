@@ -363,37 +363,39 @@ namespace
     void testLiveFirst()
     {
         const File a = file("a", 30 * kAirPiece, 3), b = file("b", 30 * kAirPiece, 4), c = file("c", 30 * kAirPiece, 5),
-                   d = file("d", 20 * kAirPiece, 6);
+                   d = file("d", 20 * kAirPiece, 6), e = file("e", 25 * kAirPiece, 12);
         DemoServer server;
         const auto ask = [&](std::uint16_t token, int seat, const File &f, bool live, std::uint32_t from = 0)
         { server.want(token, seat, f.map, live, from, f.name, static_cast<std::uint32_t>(f.bytes.size()), f.crc, f.serve); };
-        Console ca{1, 1}, cb{2, 2}, cc{3, 3}, cd{4, 4};
+        Console ca{1, 1}, cb{2, 2}, cc{3, 3}, cd{4, 4}, ce{5, 5};
         ca.want(a);
         cb.want(b);
         cc.want(c);
         cd.want(d);
+        ce.want(e);
         ask(1, 1, a, false);
         ask(2, 2, b, false);
+        ask(5, 5, e, false);
         ask(3, 3, c, true);
-        std::vector<Console *> consoles{&ca, &cb, &cc};
+        std::vector<Console *> consoles{&ca, &cb, &cc, &ce};
         // What is wanted now has the air until it can take no more.
         int stream;
         std::uint32_t index;
         check(server.next(stream, index) && server.streams[stream].map == c.map, "what is wanted now goes first");
         server.streams[stream].air.cursor = 0; // (only looked at: not sent)
-        air(server, {&a, &b, &c, &d}, consoles, 10, 1);
-        check(cc.taking.base >= 8 && ca.taking.base == 0 && cb.taking.base == 0, "... before what is wanted for later");
-        // All three streams busy: a live request puts out one for later, which goes on after.
+        air(server, {&a, &b, &c, &d, &e}, consoles, 10, 1);
+        check(cc.taking.base >= 8 && ca.taking.base == 0 && cb.taking.base == 0 && ce.taking.base == 0, "... before what is wanted for later");
+        // All the streams busy: a live request puts out one for later, which goes on after.
         ask(4, 4, d, true);
         check(server.receiverOf(4)->stream >= 0, "a live request takes the place of one for later");
         int waiting = 0;
-        for (const std::uint16_t token : {1, 2})
+        for (const std::uint16_t token : {1, 2, 5})
             waiting += server.receiverOf(token)->stream < 0 ? 1 : 0;
         check(waiting == 1, "... which waits");
         consoles.push_back(&cd);
-        air(server, {&a, &b, &c, &d}, consoles, 300);
-        check(same(ca, a) && same(cb, b) && same(cc, c) && same(cd, d), "and everyone has all of theirs in the end");
-        // All live and full: the fourth live request waits its turn.
+        air(server, {&a, &b, &c, &d, &e}, consoles, 400);
+        check(same(ca, a) && same(cb, b) && same(cc, c) && same(cd, d) && same(ce, e), "and everyone has all of theirs in the end");
+        // All live and full: one live request more waits its turn.
         DemoServer full;
         const auto fill = [&](std::uint16_t token, const File &f)
         { full.want(token, token, f.map, true, 0, f.name, static_cast<std::uint32_t>(f.bytes.size()), f.crc, f.serve); };
@@ -401,7 +403,8 @@ namespace
         fill(2, b);
         fill(3, c);
         fill(4, d);
-        check(full.receiverOf(4)->stream < 0, "no stream to spare: it waits");
+        fill(5, e);
+        check(full.receiverOf(5)->stream < 0, "no stream to spare: it waits");
     }
 
     void testSharing()
@@ -611,6 +614,151 @@ namespace
               "a table longer than the bank: nothing");
         check(!airBankFind(nullptr, 0, lastName, entry), "no bank: nothing");
     }
+    /// A track's file: its header, then `blocks` blocks.
+    File trackFile(const char *name, std::uint32_t blocks, unsigned seed)
+    {
+        return file(name, DemoMusicFeed::kHeadBytes + blocks * DemoMusicFeed::kBlockBytes, seed);
+    }
+
+    /// Bytes of a track's pieces, as they come, through a feed: true if each
+    /// block handed on is the file's own, `got` counting on from the first.
+    bool feedOn(DemoMusicFeed &feed, const File &track, const std::uint8_t *data, std::size_t size, Bytes &slot,
+                std::uint32_t &got)
+    {
+        bool right = true;
+        std::size_t used = 0;
+        while (used < size)
+        {
+            bool whole = false;
+            used += feed.take(data + used, size - used, slot.data(), whole);
+            if (whole)
+            {
+                const std::size_t at = DemoMusicFeed::kHeadBytes + got * DemoMusicFeed::kBlockBytes;
+                right = right && at + DemoMusicFeed::kBlockBytes <= track.bytes.size() &&
+                        std::memcmp(slot.data(), track.bytes.data() + at, DemoMusicFeed::kBlockBytes) == 0;
+                ++got;
+            }
+        }
+        return right;
+    }
+
+    void testMusicFeed()
+    {
+        constexpr std::uint32_t kBlocks = 9;
+        const File track = trackFile("track03", kBlocks, 7);
+        check(DemoMusicFeed::blocksOf(static_cast<std::uint32_t>(track.bytes.size())) == kBlocks,
+              "a track's blocks, by its length");
+        check(DemoMusicFeed::blocksOf(DemoMusicFeed::kHeadBytes) == 0 && DemoMusicFeed::blocksOf(3) == 0,
+              "... none in a header alone");
+        const std::uint32_t pieces = airPieces(static_cast<std::uint32_t>(track.bytes.size()));
+        for (const std::uint32_t block : {0u, 1u, 3u, 7u, 8u})
+        {
+            DemoMusicFeed feed;
+            std::uint32_t piece = feed.start(block);
+            check(piece * kAirPiece <= DemoMusicFeed::kHeadBytes + block * DemoMusicFeed::kBlockBytes &&
+                      (piece + 1) * kAirPiece > DemoMusicFeed::kHeadBytes + block * DemoMusicFeed::kBlockBytes,
+                  "taken up at a block: asked from the piece it begins in");
+            Bytes slot(DemoMusicFeed::kBlockBytes);
+            std::uint32_t got = block;
+            bool right = true;
+            for (; piece < pieces; ++piece)
+            {
+                const std::size_t at = static_cast<std::size_t>(piece) * kAirPiece;
+                const std::size_t size = std::min<std::size_t>(kAirPiece, track.bytes.size() - at);
+                right = feedOn(feed, track, track.bytes.data() + at, size, slot, got) && right;
+            }
+            check(right && got == kBlocks, "taken up at any block: each block after it whole and right, in order");
+        }
+    }
+
+    void testMusicLive()
+    {
+        // A track played as it comes, from block 5, through 15% loss: the
+        // console takes a piece a frame, slower than the air could send.
+        constexpr std::uint32_t kBlocks = 40;
+        const File track = trackFile("track04", kBlocks, 8);
+        DemoServer server;
+        Console c{100, 1};
+        c.kind = AirStream::Music;
+        c.arena.assign(kAirWindow * kAirPiece, 0);
+        DemoMusicFeed feed;
+        const std::uint32_t from = feed.start(5);
+        c.taking.wantFrom(AirStream::Music, track.name, c.arena.data(), from);
+        server.want(c.token, c.seat, track.map, true, from, track.name, static_cast<std::uint32_t>(track.bytes.size()),
+                    kBlocks * kMusicBlockWords, 0x204, AirStream::Music);
+        std::vector<Console *> consoles{&c};
+        c.loss = 15;
+        Bytes slot(DemoMusicFeed::kBlockBytes);
+        std::uint32_t got = 5;
+        bool right = true;
+        bool behind = true;
+        int sent = 0;
+        for (int f = 0; f < 2000 && got < kBlocks; ++f)
+        {
+            air(server, {&track}, consoles, 1, 3, &sent);
+            behind = behind && c.taking.base <= c.taking.given + kAirWindow;
+            const std::uint8_t *data;
+            std::size_t size;
+            if (c.taking.next(data, size))
+                right = feedOn(feed, track, data, size, slot, got) && right;
+        }
+        check(right && got == kBlocks, "a track played as it comes: each block whole and right, in order");
+        check(behind, "... never more come than its ring holds");
+        const std::uint32_t wanted = airPieces(static_cast<std::uint32_t>(track.bytes.size())) - from;
+        check(sent < static_cast<int>(wanted * 2), "... and not sent over and over");
+        const std::uint8_t *data;
+        std::size_t size;
+        c.taking.next(data, size);
+        check(c.taking.done(), "the end of it: done");
+        server.frame();
+        check(!server.streams[0].on, "... and its stream stops");
+    }
+
+    void testMusicBeside()
+    {
+        // Each console a map and a track: two wants of one token, a track
+        // never shared, and a map waited for put before a track.
+        const File map = file("hldemo1", 30 * kAirPiece, 9);
+        const File track = trackFile("track05", 30, 10);
+        DemoServer server;
+        const auto wantMap = [&](std::uint16_t token, bool live)
+        { server.want(token, token, map.map, live, 0, map.name, static_cast<std::uint32_t>(map.bytes.size()), map.crc, 4); };
+        const auto wantTrack = [&](std::uint16_t token, std::uint32_t from)
+        {
+            server.want(token, token, track.map, true, from, track.name, static_cast<std::uint32_t>(track.bytes.size()),
+                        30 * kMusicBlockWords, 0x205, AirStream::Music);
+        };
+        wantTrack(1, 0);
+        wantTrack(2, 20);
+        wantMap(1, true);
+        check(server.receiverOf(1) != nullptr && server.receiverOf(1, true) != nullptr &&
+                  server.receiverOf(1) != server.receiverOf(1, true),
+              "a map and a track: two wants of one console");
+        check(server.receiverOf(1, true)->stream >= 0 && server.receiverOf(2, true)->stream >= 0 &&
+                  server.receiverOf(1, true)->stream != server.receiverOf(2, true)->stream,
+              "one track for two consoles: a stream each");
+        wantMap(2, true);
+        check(server.receiverOf(2)->stream == server.receiverOf(1)->stream, "... a map is still shared");
+        // The music alone given up: the map goes on.
+        server.lost(1, true);
+        server.frame();
+        check(server.receiverOf(1)->stream >= 0 && server.receiverOf(1, true)->map == 0,
+              "the track given up, not the map");
+        wantTrack(1, 3);
+        // All four streams busy (the map, three tracks): a map waited for
+        // takes a track's place.
+        wantTrack(3, 0);
+        const File other = file("hldemo2", 20 * kAirPiece, 11);
+        server.want(4, 4, other.map, true, 0, other.name, static_cast<std::uint32_t>(other.bytes.size()), other.crc, 6);
+        check(server.receiverOf(4)->stream >= 0, "a map waited for takes a track's place");
+        int playing = 0;
+        for (const std::uint16_t token : {1, 2, 3})
+            playing += server.receiverOf(token, true)->stream >= 0 ? 1 : 0;
+        check(playing == 2, "... whose console waits for it");
+        // Gone for good: both its wants with it.
+        server.leave(2);
+        check(server.receiverOf(2) == nullptr && server.receiverOf(2, true) == nullptr, "gone: neither kept");
+    }
 } // namespace
 
 int main()
@@ -638,6 +786,9 @@ int main()
     testLiveFirst();
     testSharing();
     testTrack();
+    testMusicFeed();
+    testMusicLive();
+    testMusicBeside();
     testFamily();
     testTooLong();
     testLayout();

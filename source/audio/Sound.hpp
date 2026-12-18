@@ -443,6 +443,7 @@ namespace hlrt
         std::uint32_t musicSkipped_ = 0; ///< pairs of the track before where it was taken up
         bool musicHeld_ = false;
         bool musicWaits_ = false; ///< holdMusic
+        bool musicLive_ = false;  ///< a demo's track, from the host as it is played (guest::demoMusicStart)
     };
 
     HL_ENGINE_OBJECT(Sound, sound);
