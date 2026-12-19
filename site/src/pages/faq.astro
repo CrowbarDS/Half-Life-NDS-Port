@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import PageHead from "../components/PageHead.astro";
 import Section from "../components/Section.astro";
+import Next from "../components/Next.astro";
 import { games } from "../data/games";
 import { issuesUrl, page, releasesUrl } from "../data/site";
 ---
@@ -78,6 +79,7 @@ Get-FileHash .\\hlds-convert-*.zip -Algorithm SHA256`}</code></pre>
         </div>
       </details>
     </div>
+    <Next href={page("contribute.html")} title="Contribute" description="Try the latest commit, get its debug builds, report a bug, build it yourself." />
   </Section>
 
   <script>

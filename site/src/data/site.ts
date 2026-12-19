@@ -7,6 +7,11 @@ export const latestReleaseUrl = `${releasesUrl}/latest`;
 export const issuesUrl = `${repoUrl}/issues`;
 export const licenceUrl = `${repoUrl}#licence`;
 export const apiUrl = `https://api.github.com/repos/${repo}`;
+/** CI's runs on main: each leaves the converter and the ROMs it built
+ *  (.github/workflows/ci.yml). */
+export const actionsUrl = `${repoUrl}/actions/workflows/ci.yml?query=branch%3Amain`;
+export const contributingUrl = `${repoUrl}/blob/main/CONTRIBUTING.md`;
+export const technicalUrl = `${repoUrl}/blob/main/docs/TECHNICAL.md`;
 
 /** The relay's counts, over HTTPS (tools/relay/README.md, "The website's
  *  counts"). Empty: the top bar's ONLINE and the home page's counts are never
@@ -24,4 +29,5 @@ export const pages = [
   { path: "download.html", label: "Download" },
   { path: "guide.html", label: "Guide" },
   { path: "faq.html", label: "FAQ" },
+  { path: "contribute.html", label: "Contribute" },
 ] as const;

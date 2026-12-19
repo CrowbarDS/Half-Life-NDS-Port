@@ -1,0 +1,107 @@
+---
+import Base from "../layouts/Base.astro";
+import PageHead from "../components/PageHead.astro";
+import Section from "../components/Section.astro";
+import { actionsUrl, contributingUrl, issuesUrl, repoUrl, technicalUrl } from "../data/site";
+
+const parts = [
+  { id: "latest", label: "Latest build" },
+  { id: "debug", label: "Debug builds" },
+  { id: "report", label: "Reporting a bug" },
+  { id: "build", label: "Building" },
+  { id: "rules", label: "Contributing" },
+];
+
+// The files each CI run on main leaves (.github/workflows/rom.yml,
+// converter.yml, relay.yml). <game>: hl, bshift or gearbox.
+const artifacts = [
+  { name: "converter-<system>", what: "The converter, with that commit's three ROMs inside it. Same systems as the download page." },
+  { name: "rom-<game>", what: "The ROM as a release has it. The converter already carries it." },
+  { name: "dev-rom-<game>", what: "A development ROM: it also reads debug_start.txt, debug_net.txt and debug_reopen.txt, which the emulator tools use to start and steer the game. With its arm9.elf." },
+  { name: "profile-rom-<game>", what: "A development ROM that also times itself: the frame-time readout, and more lines in perf.txt. With its arm9.elf." },
+  { name: "relay-linux-<arch>", what: "The relay, for anyone running their own online server." },
+];
+---
+<Base title="Contribute" description="Try the latest commit of the Half-Life DS port, get its debug builds, report a crash, build it yourself and contribute.">
+  <PageHead label="Contribute" title="Testing and helping">
+    <p class="lede">Every commit on <code>main</code> is built by CI. You can try it before a release, help find what broke, or send a fix.</p>
+    <ul class="toc">
+      {parts.map((p) => <li><a href={`#${p.id}`}>{p.label}</a></li>)}
+    </ul>
+  </PageHead>
+
+  <Section id="latest" label="Before a release" title="Try the latest commit">
+    <p class="intro dim">These builds are not releases. They may be broken, and a card they convert may not work with a release until you convert it again.</p>
+    <ol class="steps section-body">
+      <li><h3>Open the latest run</h3><p class="dim">Go to <a href={actionsUrl}>CI on main</a> and open the newest run with a green tick. Its files are at the bottom of the run's page. GitHub only lets you download them while signed in, and deletes them after a while.</p></li>
+      <li><h3>Take the converter</h3><p class="dim">Download <code>converter-</code> for your computer, such as <code>converter-windows-x64</code> or <code>converter-linux-x86_64</code>. GitHub wraps it in a zip: unpack it and you have the same package a release has.</p></li>
+      <li><h3>Convert a spare card</h3><p class="dim">Use it as you would a release's converter, on a spare card or a copy of your card's folder. Saves, settings and achievements are kept, but copy <code>_nds/hl_nds/data/</code> somewhere safe first.</p></li>
+      <li><h3>Keep ROMs and data together</h3><p class="dim">A ROM only plays data from the same converter. If the title screen says the data is from another version, the two came from different runs.</p></li>
+    </ol>
+  </Section>
+
+  <Section id="debug" label="For finding bugs" title="Debug builds">
+    <p class="intro dim">Each run also leaves these files. <code>&lt;game&gt;</code> is <code>hl</code> for Half-Life, <code>bshift</code> for Blue Shift and <code>gearbox</code> for Opposing Force.</p>
+    <div class="table-wrap section-body artifacts">
+      <table>
+        <thead><tr><th scope="col">File</th><th scope="col">What it is</th></tr></thead>
+        <tbody>
+          {artifacts.map((a) => (
+            <tr>
+              <th scope="row"><code>{a.name}</code></th>
+              <td>{a.what}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="dim">To use a development or profiling ROM, convert the card with the converter from <b>the same run</b>, then copy the ROM over the game's own at the card's root (keep the name, such as <code>half-life-nds-port.nds</code>). The <code>child</code> folder holds the Download Play guest; the ROM already has it inside.</p>
+  </Section>
+
+  <Section id="report" label="Something broke" title="Reporting a bug">
+    <ul class="section-body">
+      <li>Say the console (DS, DSi, 3DS), the loader, which build (a release, or the link to the CI run), the game and the map.</li>
+      <li>If the game stops on a crash screen, take a photo of all of it. Its first line, <code>CRASH</code> and the build's name, says which build it was; the rest says where the code was.</li>
+      <li>Turn on <b>OPTIONS &gt; OTHER &gt; Debug readout</b> before playing: the game then writes <code>perf.txt</code> in its folder under <code>_nds/hl_nds/data/</code>. Attach it.</li>
+      <li>Say what you checked on real hardware and what only in an emulator.</li>
+    </ul>
+    <details>
+      <summary>Reading the crash screen's addresses</summary>
+      <div class="inner">
+        <p class="dim">With the <code>arm9.elf</code> from the same CI run as the ROM, the toolchain names the code at an address:</p>
+        <pre><code>arm-none-eabi-addr2line -f -C -e arm9.elf 0x02012345</code></pre>
+        <p class="dim small">An address given as an offset into a family or an overlay needs that part's own file. <a href={technicalUrl}>docs/TECHNICAL.md</a> ("Guards, and the crash screen") explains each line.</p>
+      </div>
+    </details>
+    <p><a href={issuesUrl}>Open an issue on GitHub</a></p>
+  </Section>
+
+  <Section id="build" label="From source" title="Build it yourself">
+    <p class="intro dim">The easiest way is the project's Docker image, which has the whole toolchain at the commits the build needs.</p>
+    <pre class="section-body"><code>{`git clone ${repoUrl}.git
+cd Half-Life-NDS-Port
+./docker.sh ./make.sh        # the three ROMs
+
+# The converter (needs Qt 6 for its window)
+cmake -S tools/hlds-convert -B build/convert
+cmake --build build/convert -j4
+ctest --test-dir build/convert`}</code></pre>
+    <p class="dim">On Windows, use <code>docker compose run --rm dev ./make.sh</code>. Building without Docker, and the tests that need your own game files, are in <a href={contributingUrl}>CONTRIBUTING.md</a>.</p>
+  </Section>
+
+  <Section id="rules" label="Pull requests" title="Contributing">
+    <ul class="section-body">
+      <li><b>No game data.</b> Never commit Valve's or a mod's files, or anything the converter made from them.</li>
+      <li><b>No AI-generated art or audio.</b> AI may help with menus and simple icons only. Textures, models, sounds, music, pictures and videos of the game are made by a person or come from the player's own game files.</li>
+      <li>AI-assisted code is welcome if you review it, test it and say so in the pull request.</li>
+      <li>Say in the pull request what you checked on real hardware. An emulator run is not a hardware check.</li>
+      <li>One commit is one topic, titled <code>area: what it does</code>.</li>
+    </ul>
+    <p class="dim">The full rules are in <a href={contributingUrl}>CONTRIBUTING.md</a>. How and why things work is in <a href={technicalUrl}>docs/TECHNICAL.md</a>.</p>
+  </Section>
+</Base>
+
+<style>
+  /* (An artifact's name in one piece: the table scrolls on a narrow screen.) */
+  .artifacts th code { white-space: nowrap; overflow-wrap: normal; }
+</style>
