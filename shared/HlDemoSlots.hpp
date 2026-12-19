@@ -52,6 +52,17 @@ namespace hldata
 
     namespace detail
     {
+        /// A slot's folder made, if it is not there. (Windows' C library,
+        /// for the converter's tests there, takes no mode.)
+        inline void demoMakeFolder(const std::string &path)
+        {
+#ifdef _WIN32
+            mkdir(path.c_str());
+#else
+            mkdir(path.c_str(), 0777);
+#endif
+        }
+
         inline std::string demoName(std::uint32_t what)
         {
             char name[12];
@@ -122,7 +133,7 @@ namespace hldata
     HL_DEMO_SLOTS_CODE inline bool demoSlotKeep(const std::string &folder, int n)
     {
         const std::string slot = detail::demoSlotFolder(folder, n);
-        mkdir(slot.substr(0, slot.size() - 1).c_str(), 0777);
+        detail::demoMakeFolder(slot.substr(0, slot.size() - 1));
         return detail::demoCopyMaps(folder, slot);
     }
 
@@ -138,7 +149,7 @@ namespace hldata
             return false;
         const std::string slot = detail::demoSlotFolder(folder, n);
         if (m == 0)
-            mkdir(slot.substr(0, slot.size() - 1).c_str(), 0777);
+            detail::demoMakeFolder(slot.substr(0, slot.size() - 1));
         const std::string name = detail::demoName(nameHash(maps[m]));
         if (!detail::demoCopy(folder + name, slot + name))
             std::remove((slot + name).c_str());

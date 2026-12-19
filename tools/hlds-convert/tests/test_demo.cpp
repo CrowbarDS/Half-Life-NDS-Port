@@ -5,7 +5,9 @@
 #include <cstdlib>
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -193,13 +195,17 @@ namespace
     /// the run go, not the slots.
     void testSlots()
     {
-        char made[] = "/tmp/hlds-demo-slots-XXXXXX";
-        if (mkdtemp(made) == nullptr)
+        // (A folder of its own: std::filesystem, as macOS and Windows have
+        // no mkdtemp in what this includes, or none at all.)
+        std::error_code failed;
+        const std::filesystem::path made =
+            std::filesystem::temp_directory_path(failed) / ("hlds-demo-slots-" + std::to_string(std::random_device{}()));
+        if (failed || !std::filesystem::create_directory(made, failed))
         {
             check(false, "a folder to try the slots in");
             return;
         }
-        const std::string folder = std::string(made) + "/";
+        const std::string folder = made.generic_string() + "/";
         const std::string a = folder + detail::demoName(nameHash("hldemo1"));
         const std::string b = folder + detail::demoName(nameHash("hldemo2"));
         const std::string slot2 = folder + detail::demoName(kDemoFileSlot1 + 1);
@@ -229,7 +235,7 @@ namespace
             const std::string s1 = detail::demoSlotFolder(folder, 0);
             const std::string kept = s1 + detail::demoName(nameHash("hldemo1"));
             const std::string stale = s1 + detail::demoName(nameHash("hldemo2"));
-            mkdir(s1.substr(0, s1.size() - 1).c_str(), 0777);
+            detail::demoMakeFolder(s1.substr(0, s1.size() - 1));
             writeAll(stale, "an older slot's");
             int maps = 0;
             while (netDemoMaps(kDemoUplink)[maps] != nullptr && maps < kDemoMapsMost)
@@ -271,10 +277,7 @@ namespace
                   demoRunFile(detail::demoName(kDemoFileAuto).c_str()),
               "... by its name");
 
-        std::remove((detail::demoSlotFolder(folder, 1) + detail::demoName(nameHash("hldemo1"))).c_str());
-        std::remove(detail::demoSlotFolder(folder, 1).c_str());
-        std::remove(slot2.c_str());
-        std::remove(made);
+        std::filesystem::remove_all(made, failed);
     }
 
     void testRefusal()
