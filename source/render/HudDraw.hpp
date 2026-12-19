@@ -61,6 +61,11 @@ namespace hlrt
         /// cells, the last map's let go: as a map loads, in Bank D with the
         /// map's textures that are not 4x4 (BankD).
         void loadDecals();
+        /// The map's marks' sheet (and the sight's) let go, with the map
+        /// (main.cpp's dropMap): kept until the next map's were read, each
+        /// sat where it was made, mid-heap, and parted the room the next
+        /// level's block needs whole (c2a5e into c2a5f on a DS).
+        void dropDecals();
         void forget();
 
         /// What to show. `suit`: the player has one (without it, nothing).

@@ -727,10 +727,8 @@ namespace hlrt
         }
     } // namespace
 
-    void HudDraw::loadDecals()
+    void HudDraw::dropDecals()
     {
-        // (The last map's let go: each map has its own -- its pictures, and
-        // its size.)
         if (decalMaterial_ != nullptr)
             NEA_MaterialDelete(static_cast<NEA_Material *>(decalMaterial_));
         if (decalPalette_ != nullptr)
@@ -745,6 +743,17 @@ namespace hlrt
         if (scopePalette_ != nullptr)
             NEA_PaletteDelete(static_cast<NEA_Palette *>(scopePalette_));
         scopeMaterial_ = scopePalette_ = nullptr;
+#endif
+    }
+
+    void HudDraw::loadDecals()
+    {
+        // (The last map's let go, if they are not already: each map has its
+        // own -- its pictures, and its size.)
+        dropDecals();
+#if HLDS_WITH(OPFOR)
+        // (The sniper rifle's sight, with them in Bank D: read again with
+        // each map, as they are.)
         if (global.hasData)
         {
             NEA_Material *material = nullptr;

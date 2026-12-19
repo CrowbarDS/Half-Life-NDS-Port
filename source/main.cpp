@@ -881,6 +881,11 @@ namespace
         hlrt::modelCache.destroy();
         hlrt::effectDraw.dropSprays();
         hlrt::effectDraw.forgetMarks();
+#ifndef HLDS_CHILD
+        // (Its marks' sheet: left to the next map's load, it sat mid-heap
+        // through the level change, parting the room its level needs.)
+        hlrt::hudDraw.dropDecals();
+#endif
         // (What the map kept in the Expansion Pak: its textures, its sounds.)
         hlrt::slot2::reset();
 #ifdef HLDS_DEV
