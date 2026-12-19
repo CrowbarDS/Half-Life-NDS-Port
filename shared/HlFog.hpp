@@ -70,9 +70,9 @@ namespace hldata
         /// already written keep theirs).
         std::uint8_t worldDetail = 2;
         std::uint8_t modelLimit = 0;  ///< how many models at once; 0: as many as the machine is good for
-        /// 0 far, 1 medium, 2 near, 3 auto: auto unless asked otherwise (a
+        /// 0 far, 1 medium, 2 near, 3 auto: far unless asked otherwise (a
         /// card's settings already written keep theirs).
-        std::uint8_t drawDistance = kDistanceAuto;
+        std::uint8_t drawDistance = 0;
         /// A DSi's finer light on walls (the light laid over them: HlDsiGx.hpp),
         /// 0 off or 1 on; off unless asked for (settings version 31).
         std::uint8_t dsiLight = 0;

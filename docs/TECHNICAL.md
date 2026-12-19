@@ -1393,9 +1393,9 @@ Milestone 11, "levels of detail".
     and they never give way -- not for the people and enemies, nor on the
     ladder of what goes before the world's far end (see "What gives way
     first"): the world is cut first.
-  - **Draw distance**: far (8192 units), medium (3072), near (1536) or
-    *auto*, the default for a new card (a card's settings already written
-    keep theirs). Auto starts each map as far as the map is seen; three
+  - **Draw distance**: far (8192 units), the default for a new card (a
+    card's settings already written keep theirs), medium (3072), near
+    (1536) or *auto*. Auto starts each map as far as the map is seen; three
     passes cut on end that the ladder of what gives way first could not
     take, or the hardware's overflow, bring it in to an eighth past where
     the view was cut (never nearer than 1024); after a while with room to
