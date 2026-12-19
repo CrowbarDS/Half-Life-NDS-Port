@@ -2150,11 +2150,15 @@ namespace hldata
         // (A save from before this counted units in it, and far more.)
         if (s.stepLeft > 600)
             s.stepLeft = 600;
+        // (The time a step came late by, at 30 frames a second, taken off
+        // the wait for the next: the steps as evenly apart as the game's.)
+        int late = 0;
         if (s.stepLeft > 0)
         {
             s.stepLeft -= ms;
             if (s.stepLeft > 0)
                 return heard;
+            late = -s.stepLeft;
             s.stepLeft = 0;
         }
         const fx speed = fxLength(s.velocity);
@@ -2181,7 +2185,7 @@ namespace hldata
         }
         if (s.ducked || s.onLadder)
             wait += 100;
-        s.stepLeft = wait;
+        s.stepLeft = late < wait ? wait - late : 1;
         heard.count = 1;
         return heard;
     }

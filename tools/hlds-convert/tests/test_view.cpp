@@ -1002,6 +1002,15 @@ void testBloodAndSteps()
         while (playerSteps(old, 33).count == 0 && waited < 100)
             ++waited;
         check(waited <= 19, "what an old save kept there does not silence the player");
+        // (Ten seconds of a run at 30 frames a second: a step each 0.3 s
+        // all the same, not each 11 frames, 0.33.)
+        PlayerState run;
+        run.onGround = true;
+        run.velocity[0] = fxFromInt(320);
+        int ran = 0;
+        for (int n = 0; n < 300; ++n)
+            ran += playerSteps(run, 33).count;
+        check(ran == 33, "the time a step comes late by is taken off the next wait");
     }
 }
 

@@ -1545,13 +1545,13 @@ namespace hlrt
                     first = CommonSound::Step1;
             }
             for (int n = steps.count; n > 0; --n)
-                heard.add(static_cast<std::uint16_t>(static_cast<int>(first) + (stepCount_++ & 3)), nullptr,
+                heard.add(static_cast<std::uint16_t>(static_cast<int>(first) + nextStep()), nullptr,
                           stepVolume(steps, floorLouder), 0);
             // Into the water to the waist, or out of it: heard.
             const bool deep = player.state.waterLevel >= 2;
             if (deep != wasDeep_)
-                heard.add(static_cast<std::uint16_t>(static_cast<int>(CommonSound::Wade1) + (stepCount_++ & 3)),
-                          nullptr, 127, 0);
+                heard.add(static_cast<std::uint16_t>(static_cast<int>(CommonSound::Wade1) + nextStep()), nullptr, 127,
+                          0);
             wasDeep_ = deep;
             // Under, short of breath: now and then a swimming sound, the
             // more often the less air is left (WaterMove: one frame in 32,

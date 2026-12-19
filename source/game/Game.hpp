@@ -273,6 +273,16 @@ namespace hlrt
         /// negative: it has been, or is not to be.
         int startMessagesMs_ = -1;
         std::uint32_t stepCount_ = 0;
+        std::uint32_t stepSeed_ = 0x2545F491u;
+        /// Which of a step's four sounds is the next (PM_PlayStepSound):
+        /// one foot then the other, each one of its two at random -- the
+        /// first and third, the second and fourth. (A draw of its own:
+        /// nothing of the game's chances is used up.)
+        int nextStep()
+        {
+            stepSeed_ = stepSeed_ * 1664525u + 1013904223u;
+            return static_cast<int>((stepCount_++ & 1) | ((stepSeed_ >> 30) & 2));
+        }
         std::uint8_t *linkShut_ = nullptr; ///< ActorWorld::linkShut
         /// What the monsters think and hear (HlAi.hpp; ActorWorld::ai): a
         /// monster's worth for each actor that thinks, and a place for each
