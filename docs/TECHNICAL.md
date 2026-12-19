@@ -2310,6 +2310,14 @@ without `HL_NET_APART`), which took 92 KB off its image (1,517 KB to 1,425;
     after each slot's save arrives.
   - Uplink's first page also asks how hard a fresh run is; CONTINUE and a
     slot keep their save's difficulty.
+  - What a guest sends up never holds its game up. Its saves wait in a 256
+    KB block, moved down when its end is reached; a game's own save not yet
+    going makes way for a later file, and is made again at the next map.
+    Only a map's state (behind the level change's curtain) and a slot's save
+    (shown going) wait for room.
+  - The host writes a file that has come up 16 KB a frame, outside the frame
+    the radio is heard in, then a slot's map states one a frame, and says
+    the file has come only then: the others are served meanwhile.
 - The host never reads a stream whole in one frame. What a map's stream, or
   a family's, comes to (its checksum, given with it) is worked out 32 KB a
   frame, from when a guest first asks for it; the guest asks again until it
