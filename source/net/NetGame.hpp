@@ -588,6 +588,34 @@ namespace hlrt
         std::uint32_t demoLength_[hldata::kDemoMapsMost] = {};
         std::uint32_t demoGuest_[hldata::kDemoMapsMost] = {}; ///< its .dsi.hgs's length
         std::uint32_t demoCrc_[hldata::kDemoMapsMost] = {};
+        // What is read of a stream before it is sent: its checksum, a piece
+        // a frame (the card's reads are long, and the others are served
+        // meanwhile); on a DSi, a map's whole stream with it, sent from
+        // memory, not the card, which its consoles' saves and music share.
+        struct DemoPrep
+        {
+            std::FILE *file = nullptr;
+            int what = -1;              ///< a map's place among the demo's, or 0x100 + a family
+            std::uint32_t at = 0, crc = 0;
+            std::uint8_t *to = nullptr; ///< (a map, whole, as it comes)
+            std::uint8_t *chunk = nullptr; ///< (else what is read, a piece at a time)
+            bool bankNext = false;      ///< (a map's: its .dsi.hgs being read, its bank after)
+        };
+        DemoPrep demoPrep_;
+        std::uint32_t demoAsked_ = 0; ///< bit m: map m's checksum asked for; bit 8 + f: family f's
+        std::uint8_t *demoRam_[hldata::kDemoMapsMost] = {}; ///< a map's stream, whole
+        // (What is read from the card, a block at a time, ahead of what is sent.)
+        static constexpr std::uint32_t kDemoAhead = 16 * 1024;
+        static constexpr std::uint32_t kDemoPrepChunk = 4096;
+        std::uint8_t *demoAhead_[hldata::DemoServer::kStreams] = {};
+        std::uint32_t demoAheadAt_[hldata::DemoServer::kStreams] = {};
+        std::uint32_t demoAheadBytes_[hldata::DemoServer::kStreams] = {};
+        void demoPrepFrame();
+        bool demoPrepBegin(int what, std::uint8_t *to);
+        void demoPrepEnd(bool good);
+        std::uint8_t *demoRamNext(int &map); ///< (a DSi's) the map to hold next, its room made; null: none
+        void demoLetGo();                    ///< all of it, the demo over
+        bool demoReadCard(int stream, std::uint32_t at, std::uint8_t *to, int count);
         struct DemoTrack
         {
             int track = 0;

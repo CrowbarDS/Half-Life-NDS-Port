@@ -42,6 +42,7 @@
 #endif
 #include "HlNpacIndex.hpp"
 #include <dirent.h>
+#include <malloc.h>
 #include <sys/stat.h>
 #ifndef HLDS_CHILD
 // (Its slots' files, the front end's alone: in its overlay.)
@@ -3592,34 +3593,6 @@ namespace hlrt
             std::fclose(file);
             return count;
         }
-        /// The checksum of what is sent of a stream: `first`, then (if any)
-        /// `second` at demoBankAt.
-        HL_OVL_CODE(front) std::uint32_t demoStreamCrc(const std::string &first, const std::string &second)
-        {
-            static std::uint8_t chunk[4096] HL_OVL_BSS(front);
-            std::uint32_t crc = kCrcStart, length = 0;
-            if (std::FILE *file = std::fopen(first.c_str(), "rb"))
-            {
-                for (std::size_t got; (got = std::fread(chunk, 1, sizeof(chunk), file)) > 0;)
-                {
-                    crc = crc32Update(crc, chunk, got);
-                    length += static_cast<std::uint32_t>(got);
-                }
-                std::fclose(file);
-            }
-            if (!second.empty())
-            {
-                std::memset(chunk, 0, 32);
-                crc = crc32Update(crc, chunk, demoBankAt(length) - length);
-                if (std::FILE *file = std::fopen(second.c_str(), "rb"))
-                {
-                    for (std::size_t got; (got = std::fread(chunk, 1, sizeof(chunk), file)) > 0;)
-                        crc = crc32Update(crc, chunk, got);
-                    std::fclose(file);
-                }
-            }
-            return crc32Finish(crc);
-        }
     } // namespace
 
     HL_OVL_GATED bool NetGame::demoHost(int group)
@@ -3640,6 +3613,8 @@ namespace hlrt
         // stream is all of it: its .dsi.hgs, then its bank.
         const char *const *maps = netDemoMaps(group);
         std::uint32_t longest = 0;
+        // (Another demo's maps, if any were held, are not this one's.)
+        demoLetGo();
         for (DemoTrack &track : demoTracks_)
             track = DemoTrack();
         for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr; ++m)
@@ -3697,6 +3672,7 @@ namespace hlrt
         demoLiveNow_ = false;
         for (int c = 0; c < kNetPlayers; ++c)
             demoWriteDrop(c);
+        demoLetGo();
     }
 
     void NetGame::demoWriteDrop(int c)
@@ -3996,12 +3972,15 @@ namespace hlrt
             if (path == nullptr || nameHash(kFamilyNames[f]) != map)
                 return;
             if (demoFamilyLength_[f] == 0)
-            {
                 demoFamilyLength_[f] = demoFileLength(path);
-                demoFamilyCrc_[f] = demoFamilyLength_[f] != 0 ? demoStreamCrc(path, std::string()) : 0;
-            }
             if (demoFamilyLength_[f] == 0)
                 return;
+            // (Its checksum worked out in the frames to come: it asks again.)
+            if (demoFamilyCrc_[f] == 0)
+            {
+                demoAsked_ |= 1u << (8 + f);
+                return;
+            }
             demoTokens_[c] = match_.host().clients[c].token;
             if (from == 0xFFFFFFFFu)
             {
@@ -4041,12 +4020,6 @@ namespace hlrt
         {
             if (nameHash(maps[m]) != map)
                 continue;
-            // What it is said to come to, worked out the first time it is asked for.
-            if (demoCrc_[m] == 0 && demoLength_[m] != 0)
-            {
-                const std::string air = std::string("air/") + maps[m];
-                demoCrc_[m] = demoStreamCrc(global.gamePath(air + ".dsi.hgs"), global.gamePath(air + ".dsi.bank"));
-            }
             demoTokens_[c] = match_.host().clients[c].token;
             // (What it is playing: whose textures it will ask for. All of it
             // held already: that is all it says.)
@@ -4055,6 +4028,14 @@ namespace hlrt
             if (from == 0xFFFFFFFFu)
             {
                 demoServer_.lost(demoTokens_[c]);
+                return;
+            }
+            // What it is said to come to, worked out in the frames after it is
+            // first asked for (or before: demoPrepFrame). It asks again.
+            if (demoCrc_[m] == 0)
+            {
+                if (demoLength_[m] != 0)
+                    demoAsked_ |= 1u << m;
                 return;
             }
             demoServer_.want(demoTokens_[c], c, map, event.a != 0, from, maps[m], demoLength_[m], demoCrc_[m],
@@ -4072,9 +4053,46 @@ namespace hlrt
         demoFile_[stream] = demoBank_[stream] = nullptr;
         demoFileMap_[stream] = 0;
         demoFileGuest_[stream] = 0;
+        demoAheadBytes_[stream] = 0;
     }
 
-    bool NetGame::demoRead(int stream, std::uint32_t at, std::uint8_t *to, int count)
+    HL_OVL_CODE(front) bool NetGame::demoRead(int stream, std::uint32_t at, std::uint8_t *to, int count)
+    {
+        // A map held whole (a DSi's): from memory.
+        const char *const *maps = netDemoMaps(match_.rules.demo);
+        for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr; ++m)
+        {
+            if (demoRam_[m] == nullptr || nameHash(maps[m]) != demoFileMap_[stream])
+                continue;
+            if (at + static_cast<std::uint32_t>(count) > demoLength_[m])
+                return false;
+            std::memcpy(to, demoRam_[m] + at, static_cast<std::size_t>(count));
+            return true;
+        }
+        // Else from the card, a block read ahead of what is sent: one long
+        // read, not a seek and a short read for each piece.
+        const std::uint32_t length = demoServer_.streams[stream].air.length;
+        std::uint8_t *&ahead = demoAhead_[stream];
+        if (ahead == nullptr)
+            ahead = static_cast<std::uint8_t *>(std::malloc(kDemoAhead));
+        if (ahead == nullptr)
+            return demoReadCard(stream, at, to, count);
+        if (at + static_cast<std::uint32_t>(count) > length)
+            return false;
+        if (at < demoAheadAt_[stream] || at + static_cast<std::uint32_t>(count) > demoAheadAt_[stream] + demoAheadBytes_[stream])
+        {
+            const std::uint32_t bytes = length - at < kDemoAhead ? length - at : kDemoAhead;
+            demoAheadBytes_[stream] = 0;
+            if (!demoReadCard(stream, at, ahead, static_cast<int>(bytes)))
+                return false;
+            demoAheadAt_[stream] = at;
+            demoAheadBytes_[stream] = bytes;
+        }
+        std::memcpy(to, ahead + (at - demoAheadAt_[stream]), static_cast<std::size_t>(count));
+        return true;
+    }
+
+    bool NetGame::demoReadCard(int stream, std::uint32_t at, std::uint8_t *to, int count)
     {
         // The first file; the gap to the bank, nothing; then the bank.
         const std::uint32_t guest = demoFileGuest_[stream];
@@ -4118,6 +4136,206 @@ namespace hlrt
         return true;
     }
 
+    HL_OVL_CODE(front) bool NetGame::demoPrepBegin(int what, std::uint8_t *to)
+    {
+        std::string path;
+        if (what >= 0x100)
+        {
+            const char *family = families::sentPath(static_cast<GameFamily>(what - 0x100));
+            if (family == nullptr)
+                return false;
+            path = family;
+        }
+        else
+            path = global.gamePath(std::string("air/") + netDemoMaps(match_.rules.demo)[what] + ".dsi.hgs");
+        demoPrep_ = DemoPrep();
+        if (to == nullptr)
+        {
+            demoPrep_.chunk = static_cast<std::uint8_t *>(std::malloc(kDemoPrepChunk));
+            if (demoPrep_.chunk == nullptr)
+                return false;
+        }
+        demoPrep_.file = std::fopen(path.c_str(), "rb");
+        if (demoPrep_.file == nullptr)
+        {
+            std::free(demoPrep_.chunk);
+            demoPrep_.chunk = nullptr;
+            return false;
+        }
+        demoPrep_.what = what;
+        demoPrep_.crc = kCrcStart;
+        demoPrep_.to = to;
+        demoPrep_.bankNext = what < 0x100;
+        return true;
+    }
+
+    HL_OVL_CODE(front) void NetGame::demoPrepEnd(bool good)
+    {
+        DemoPrep &prep = demoPrep_;
+        if (prep.file != nullptr)
+            std::fclose(prep.file);
+        std::free(prep.chunk);
+        const int what = prep.what;
+        if (what >= 0x100)
+        {
+            if (good)
+                demoFamilyCrc_[what - 0x100] = crc32Finish(prep.crc);
+            demoAsked_ &= ~(1u << (8 + what - 0x100));
+        }
+        else
+        {
+            if (good)
+                demoCrc_[what] = crc32Finish(prep.crc);
+            if (good && prep.to != nullptr)
+                demoRam_[what] = prep.to;
+            else
+                std::free(prep.to);
+            demoAsked_ &= ~(1u << what);
+        }
+        prep = DemoPrep();
+    }
+
+    HL_OVL_CODE(front) void NetGame::demoPrepFrame()
+    {
+        DemoPrep &prep = demoPrep_;
+        if (prep.file == nullptr)
+        {
+            // What a console waits for, first; then (a DSi) the maps they
+            // are on and come to next, held whole.
+            for (int bit = 0; bit < 32; ++bit)
+            {
+                if (((demoAsked_ >> bit) & 1) == 0)
+                    continue;
+                const int what = bit < 8 ? bit : 0x100 + bit - 8;
+                int map = bit;
+                std::uint8_t *to = bit < 8 && global.isDSi ? demoRamNext(map) : nullptr;
+                if (!demoPrepBegin(what, to))
+                {
+                    std::free(to);
+                    demoAsked_ &= ~(1u << bit);
+                }
+                return;
+            }
+            // (Not every frame: room is looked for, the heap gone through.)
+            if ((ticks_ & 31) != 0)
+                return;
+            int map = -1;
+            std::uint8_t *to = global.isDSi ? demoRamNext(map) : nullptr;
+            if (to != nullptr && !demoPrepBegin(map, to))
+                std::free(to);
+            return;
+        }
+        // Up to 32 KB a frame (into memory, in one read): the file's part,
+        // then (a map's) the gap to its bank, nothing, and the bank -- as it
+        // is sent.
+        const int m = prep.what;
+        const std::uint32_t most = m >= 0x100 ? demoFamilyLength_[m - 0x100] : demoLength_[m];
+        for (std::uint32_t budget = 32 * 1024; budget > 0;)
+        {
+            const std::uint32_t end = prep.bankNext ? demoGuest_[m] : most;
+            if (prep.at >= end)
+            {
+                if (!prep.bankNext)
+                {
+                    demoPrepEnd(prep.at == most);
+                    return;
+                }
+                std::fclose(prep.file);
+                prep.file = nullptr;
+                prep.bankNext = false;
+                const std::uint32_t gap = demoBankAt(prep.at) - prep.at;
+                std::uint8_t *zeros = prep.to != nullptr ? prep.to + prep.at : prep.chunk;
+                std::memset(zeros, 0, gap);
+                prep.crc = crc32Update(prep.crc, zeros, gap);
+                prep.at += gap;
+                prep.file = std::fopen(
+                    global.gamePath(std::string("air/") + netDemoMaps(match_.rules.demo)[m] + ".dsi.bank").c_str(), "rb");
+                if (prep.file == nullptr)
+                {
+                    demoPrepEnd(false);
+                    return;
+                }
+                continue;
+            }
+            std::uint32_t want = end - prep.at < budget ? end - prep.at : budget;
+            want = prep.to == nullptr && want > kDemoPrepChunk ? kDemoPrepChunk : want;
+            budget -= want;
+            std::uint8_t *into = prep.to != nullptr ? prep.to + prep.at : prep.chunk;
+            if (std::fread(into, 1, want, prep.file) != want)
+            {
+                demoPrepEnd(false);
+                return;
+            }
+            prep.crc = crc32Update(prep.crc, into, want);
+            prep.at += want;
+        }
+    }
+
+    TWL_CODE __attribute__((noinline)) std::uint8_t *NetGame::demoRamNext(int &map)
+    {
+        // The maps the consoles are on, and the next of each; none on one
+        // yet: the first. (`map` given: that one, if it is one of them.)
+        const char *const *maps = netDemoMaps(match_.rules.demo);
+        unsigned wanted = 0;
+        for (int c = 1; c < kNetPlayers; ++c)
+        {
+            const int on = demoMapOf_[c] - 1;
+            if (on < 0)
+                continue;
+            wanted |= 1u << on;
+            if (on + 1 < kDemoMapsMost && maps[on + 1] != nullptr)
+                wanted |= 1u << (on + 1);
+        }
+        // (One asked for, besides.)
+        wanted |= map >= 0 ? 1u << map : 0u;
+        wanted = wanted != 0 ? wanted : 1u;
+        int next = -1;
+        for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr && next < 0; ++m)
+        {
+            if (((wanted >> m) & 1) != 0 && demoRam_[m] == nullptr && demoLength_[m] != 0 && (map < 0 || map == m))
+                next = m;
+        }
+        if (next < 0)
+            return nullptr;
+        // Room for it, 2 MB kept besides: what no console is on or coming to
+        // makes way.
+        constexpr std::size_t kKeep = 2 * 1024 * 1024;
+        const auto room = [] { return global.heapHeadroom() + static_cast<std::size_t>(mallinfo().fordblks); };
+        for (int m = 0; m < kDemoMapsMost && room() < demoLength_[next] + kKeep; ++m)
+        {
+            if (demoRam_[m] != nullptr && ((wanted >> m) & 1) == 0)
+            {
+                std::free(demoRam_[m]);
+                demoRam_[m] = nullptr;
+            }
+        }
+        if (room() < demoLength_[next] + kKeep)
+            return nullptr;
+        map = next;
+        return static_cast<std::uint8_t *>(std::malloc(demoLength_[next]));
+    }
+
+    void NetGame::demoLetGo()
+    {
+        if (demoPrep_.file != nullptr)
+            std::fclose(demoPrep_.file);
+        std::free(demoPrep_.to);
+        std::free(demoPrep_.chunk);
+        demoPrep_ = DemoPrep();
+        demoAsked_ = 0;
+        for (std::uint8_t *&ram : demoRam_)
+        {
+            std::free(ram);
+            ram = nullptr;
+        }
+        for (int s = 0; s < DemoServer::kStreams; ++s)
+        {
+            std::free(demoAhead_[s]);
+            demoAhead_[s] = nullptr;
+            demoAheadBytes_[s] = 0;
+        }
+    }
+
     HL_OVL_GATED int NetGame::demoFrame()
     {
 #if HL_OVL_COUNT > 0
@@ -4133,6 +4351,7 @@ namespace hlrt
     HL_OVL_CODE(front) int NetGame::demoFrameBody()
     {
         demoWriteStep();
+        demoPrepFrame();
         // Who has gone is kept for when they come back, and not sent to.
         const unsigned present = netlink::clients();
         for (int c = 1; c < kNetPlayers; ++c)

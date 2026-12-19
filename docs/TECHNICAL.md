@@ -2310,6 +2310,14 @@ without `HL_NET_APART`), which took 92 KB off its image (1,517 KB to 1,425;
     after each slot's save arrives.
   - Uplink's first page also asks how hard a fresh run is; CONTINUE and a
     slot keep their save's difficulty.
+- The host never reads a stream whole in one frame. What a map's stream, or
+  a family's, comes to (its checksum, given with it) is worked out 32 KB a
+  frame, from when a guest first asks for it; the guest asks again until it
+  is known. A DSi host holds the maps it sends whole in memory, read the
+  same way (`demoPrepFrame`): the first when the demo begins, then the map
+  each guest is on and the next. It keeps 2 MB free besides; a map no guest
+  is on or coming to makes way. A map it does not hold, a track and a
+  family are read from the card a 16 KB block ahead of what is sent.
 
 **Opposing Force's child** is a program of its own, built from
 `roms/gearbox/child/` (links to `child/`'s files, as `roms/gearbox/` is to
