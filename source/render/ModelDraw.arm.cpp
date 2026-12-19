@@ -1070,7 +1070,12 @@ namespace hlrt
             // (Once not seen, not yet twice: the first to give way if room
             // is short.)
             one.hidden = !one.close && hiddenRun_[slotOf(seen[n])] != 0;
-            one.shown = drawnAt_[slotOf(seen[n])] == static_cast<std::uint16_t>(planFrame_ - 1);
+            {
+                // (A body: drawn lately, not only the pass before.)
+                const auto since = static_cast<std::uint16_t>(planFrame_ - drawnAt_[slotOf(seen[n])]);
+                one.shown = since == 1 || (one.kind == kDrawBody && since != 0 && since <= kDrawBodyHeld &&
+                                           lastLevel_[slotOf(seen[n])] != 0);
+            }
             one.wasNearest = slotOf(seen[n]) == nearestSlot_;
             // (Each batch once, to its own level's count.)
             {

@@ -38,6 +38,10 @@ namespace hldata
     inline constexpr int kDrawPickup = 2; ///< something to take
     inline constexpr int kDrawBody = 3;   ///< dead: kept while it was drawn
     inline constexpr int kDrawProp = 4;   ///< furniture, the rest: first to go
+    /// How many passes a body drawn keeps its place after it was last drawn:
+    /// turned away from and back to (some three seconds at 30 a second), it
+    /// is drawn again, not left out for whatever came into view meanwhile.
+    inline constexpr std::uint16_t kDrawBodyHeld = 90;
     inline constexpr int kDrawClasses = 5;
 
     inline int drawClass(const ActorState &actor)
@@ -58,6 +62,11 @@ namespace hldata
         // (And one of Blue Shift's people made of a monster_generic -- a
         // head that turns to whom it talks, kActorHeadTurns: two of them
         // ride ba_elevator's lift with the player, between their scripts.)
+        // (One of the map's dead -- a scientist lying where the disaster
+        // left him -- is a body, not furniture: he does not vanish as the
+        // view turns.)
+        if (actor.kind == static_cast<std::uint8_t>(ActorKind::Pose))
+            return kDrawBody;
         if (isPerson(actor.kind) || actor.kind == static_cast<std::uint8_t>(ActorKind::Gman) ||
             (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && (actor.flags & kActorHeadTurns)))
             return dead ? kDrawBody : kDrawPerson;

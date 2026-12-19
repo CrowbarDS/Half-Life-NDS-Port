@@ -81,6 +81,9 @@ namespace
         check(drawClass(a) == kDrawPickup, "a medkit is something to pick up");
         a.kind = kind(ActorKind::Furniture);
         check(drawClass(a) == kDrawProp, "a chair is a prop");
+        ActorState dead{};
+        dead.kind = kind(ActorKind::Pose);
+        check(drawClass(dead) == kDrawBody, "one of the map's dead (monster_scientist_dead) is a body, not a prop");
         a.script = 3;
         a.scriptPhase = kActorPlaying;
         check(drawClass(a) == kDrawPerson, "... unless a scene is playing it");
