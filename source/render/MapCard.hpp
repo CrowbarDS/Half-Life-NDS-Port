@@ -110,6 +110,7 @@ namespace hlrt
         void *picture_ = nullptr; ///< (NEA_Material), when there is a picture
         void *text_ = nullptr;    ///< (NEA_Material)
         void *textPalette_ = nullptr;
+        std::uint32_t pictureTicket_ = 0, textTicket_ = 0; ///< written once these are (lobbyVram)
         void release();
     };
 

@@ -232,6 +232,10 @@ namespace hlrt
         std::uint32_t *logoPacked_ = nullptr;
         std::uint8_t *logoRing_ = nullptr;
         std::int16_t logoHeld_[kLogoAhead] = {-1, -1, -1};
+        /// The slot being written into place in the blanks (VramWriter), and
+        /// its ticket: -1 none. (Not filled again until it is written.)
+        int logoWriting_ = -1;
+        std::uint32_t logoTicket_ = 0;
         void openLogo();
         void fillLogo();
         bool readLogo(int picture, std::uint8_t *into);

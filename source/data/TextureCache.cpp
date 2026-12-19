@@ -14,6 +14,8 @@
 #include "HlTextureStream.hpp"
 #include "data/LevelFile.hpp"
 #include "render/BankD.hpp"
+#include "render/LobbyVram.hpp"
+#include "HlFullGuest.hpp"
 
 namespace hlrt
 {
@@ -409,10 +411,13 @@ namespace hlrt
                                                ((b / header.paletteColours) << 10));
         }
         bool ok = material != nullptr && palette != nullptr;
+        // (The front end's: written in the blanks, lobbyVram -- a DSi's, sent
+        // the game.)
+        const bool blank = !ramBacked && hldata::fullGuest() && lobbyVram::inBlank();
         if (ok && (header.flags & hldata::kTexturePal256))
         {
-            ok = NEA_MaterialTexLoad(material, NEA_PAL256, header.width, header.height, flags, data) == 1 &&
-                 NEA_PaletteLoad(palette, paletteData, 256, NEA_PAL256) == 1;
+            ok = lobbyVram::make(material, palette, NEA_PAL256, header.width, header.height, flags, data,
+                                 header.texelBytes, paletteData, 256, blank);
             // (Its palette as it came, for the players' own to be made from:
             // the skin is read once.)
             if (ok && (header.flags & hldata::kTextureRemapRuns))
@@ -434,8 +439,8 @@ namespace hlrt
         {
             // (A5I3 is laid out alike: a byte a texel, then the palette.)
             const NEA_TextureFormat format = (header.flags & hldata::kTextureA5I3) ? NEA_A5PAL8 : NEA_A3PAL32;
-            ok = NEA_MaterialTexLoad(material, format, header.width, header.height, flags, data) == 1 &&
-                 NEA_PaletteLoad(palette, paletteData, header.paletteColours, format) == 1;
+            ok = lobbyVram::make(material, palette, format, header.width, header.height, flags, data,
+                                 header.texelBytes, paletteData, header.paletteColours, blank);
         }
         else if (ok)
         {
@@ -448,11 +453,12 @@ namespace hlrt
         if (!ok)
         {
             // Most likely out of texture or palette memory. Give back whatever
-            // half of it was taken.
+            // half of it was taken (once nothing is still to be written to it).
+            if (blank)
+                lobbyVram::settle();
             if (material != nullptr)
                 NEA_MaterialDelete(material);
-            if (palette != nullptr)
-                NEA_PaletteDelete(palette);
+            lobbyVram::paletteDelete(palette);
             return false;
         }
         NEA_MaterialSetPalette(material, palette);

@@ -15,6 +15,7 @@
 #include "HlPreview.hpp"
 #include "HlNetGame.hpp"
 #include "net/NetGame.hpp"
+#include "render/LobbyVram.hpp"
 #include "ui/TouchCanvas.hpp"
 
 namespace hlrt
@@ -75,12 +76,14 @@ namespace hlrt
 
     void MapCard::release()
     {
+        // (Nothing still to be written to what is let go.)
+        if (picture_ != nullptr || text_ != nullptr)
+            lobbyVram::settle();
         if (picture_ != nullptr)
             NEA_MaterialDelete(static_cast<NEA_Material *>(picture_));
         if (text_ != nullptr)
             NEA_MaterialDelete(static_cast<NEA_Material *>(text_));
-        if (textPalette_ != nullptr)
-            NEA_PaletteDelete(static_cast<NEA_Palette *>(textPalette_));
+        lobbyVram::paletteDelete(static_cast<NEA_Palette *>(textPalette_));
         picture_ = text_ = textPalette_ = nullptr;
     }
 
@@ -196,11 +199,13 @@ namespace hlrt
                 for (int y = 0; y < pictureH_; ++y)
                     std::memcpy(texels + y * 128, bytes + sizeof(PreviewHeader) + static_cast<std::size_t>(y) * pictureW_ * 2,
                                 static_cast<std::size_t>(pictureW_) * 2);
+                // (Written in the blanks, as the words are: lobbyVram.)
                 NEA_Material *material = NEA_MaterialCreate();
                 if (material != nullptr &&
-                    NEA_MaterialTexLoad(material, NEA_A1RGB5, 128, 128, NEA_TEXGEN_TEXCOORD, texels) == 1)
+                    lobbyVram::texture(material, NEA_A1RGB5, 128, 128, NEA_TEXGEN_TEXCOORD, texels, 128 * 128 * 2))
                 {
                     picture_ = material;
+                    pictureTicket_ = lobbyVram::last();
                     pictured = true;
                 }
                 else if (material != nullptr)
@@ -293,19 +298,21 @@ namespace hlrt
         NEA_Material *material = NEA_MaterialCreate();
         NEA_Palette *palette = NEA_PaletteCreate();
         if (material != nullptr && palette != nullptr &&
-            NEA_MaterialTexLoad(material, NEA_A3PAL32, kTextW, kTextureH, NEA_TEXGEN_TEXCOORD, texels) == 1 &&
-            NEA_PaletteLoad(palette, colours, 32, NEA_A3PAL32) == 1)
+            lobbyVram::texture(material, NEA_A3PAL32, kTextW, kTextureH, NEA_TEXGEN_TEXCOORD, texels,
+                               static_cast<std::uint32_t>(kTextW * kTextureH)) &&
+            lobbyVram::palette(palette, colours, 32, NEA_A3PAL32))
         {
             NEA_MaterialSetPalette(material, palette);
             text_ = material;
             textPalette_ = palette;
+            textTicket_ = lobbyVram::last();
         }
         else
         {
+            lobbyVram::settle();
             if (material != nullptr)
                 NEA_MaterialDelete(material);
-            if (palette != nullptr)
-                NEA_PaletteDelete(palette);
+            lobbyVram::paletteDelete(palette);
         }
         std::free(tiles);
         std::free(texels);
@@ -313,14 +320,16 @@ namespace hlrt
 
     void MapCard::draw(void (*corner)(int sx, int sy, int s, int t))
     {
-        if (text_ == nullptr)
+        // (Not before its words are all there; its picture likewise, a plain
+        // plate meanwhile.)
+        if (text_ == nullptr || !lobbyVram::done(textTicket_))
             return;
         // Over the title's picture, at its depth, as the title's own logo is
         // -- and as it is, see-through (by a hair): an opaque polygon drawn
         // where another is, at that depth, was not seen.
         NEA_PolyFormat(30, 2, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE, NEA_DEPTH_TEST_EQUAL);
         GFX_COLOR = 0x7FFF;
-        if (picture_ != nullptr)
+        if (picture_ != nullptr && lobbyVram::done(pictureTicket_))
         {
             NEA_MaterialUse(static_cast<const NEA_Material *>(picture_));
         }

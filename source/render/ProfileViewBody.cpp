@@ -23,6 +23,7 @@
 #include "HlRemap.hpp"
 #include "HlUi.hpp"
 #include "data/CardRead.hpp"
+#include "render/LobbyVram.hpp"
 #include "data/TextureCache.hpp"
 
 #include "HlCharacters.hpp"
@@ -101,6 +102,9 @@ namespace hlrt
     bool ProfileView::openBody(int top, int bottom, int character)
     {
         closeBody();
+        // (Its skins and colours written in the blanks: nothing drawn from
+        // the banks they are in comes out wrong meanwhile.)
+        const lobbyVram::InBlank inBlank;
         character_ = character;
         hidden_ = false;
         const bool other = character > 0 && character < kCharacterCount;
@@ -151,10 +155,10 @@ namespace hlrt
                                     view->header->atlasHeight, 0, material, palette) ||
             !TextureCache::takeRemapBase(base_))
         {
+            lobbyVram::settle();
             if (material != nullptr)
                 NEA_MaterialDelete(material);
-            if (palette != nullptr)
-                NEA_PaletteDelete(palette);
+            lobbyVram::paletteDelete(palette);
             std::free(block);
             delete view;
             return false;
@@ -164,9 +168,9 @@ namespace hlrt
         pose = static_cast<BoneMatrix *>(std::malloc(sizeof(BoneMatrix) * kModelMaxBones * poses));
         if (pose == nullptr)
         {
+            lobbyVram::settle();
             NEA_MaterialDelete(material);
-            if (palette != nullptr)
-                NEA_PaletteDelete(palette);
+            lobbyVram::paletteDelete(palette);
             std::free(block);
             delete view;
             return false;
@@ -199,6 +203,7 @@ namespace hlrt
                 gunMaterial_ = gunSkin;
                 gunPalette_ = gunColours;
             }();
+        ticket_ = lobbyVram::last();
         return true;
     }
 
@@ -215,35 +220,42 @@ namespace hlrt
         }
         std::uint16_t colours[256];
         playerPalette(base, remapRunsOf("DM_Base"), top, bottom, colours);
-        if (colours_ == nullptr)
-            colours_ = NEA_PaletteCreate();
-        if (colours_ != nullptr && NEA_PaletteLoad(static_cast<NEA_Palette *>(colours_), colours, 256, NEA_PAL256) != 1)
+        // (Written in the blanks, as its skin is: the first time into memory
+        // of its own, then over it.)
+        auto *palette = static_cast<NEA_Palette *>(colours_);
+        if (palette != nullptr)
         {
-            NEA_PaletteDelete(static_cast<NEA_Palette *>(colours_));
-            colours_ = nullptr;
+            lobbyVram::recolour(palette, colours, 256, NEA_PAL256);
+            return;
         }
+        palette = NEA_PaletteCreate();
+        if (palette != nullptr && !lobbyVram::palette(palette, colours, 256, NEA_PAL256))
+        {
+            lobbyVram::paletteDelete(palette);
+            palette = nullptr;
+        }
+        colours_ = palette;
     }
 
     void ProfileView::closeBody()
     {
+        // (Nothing still to be written to what is let go.)
+        lobbyVram::settle();
         // (Only with one: a DS sent the game never has it.)
         if (gunView_ != nullptr)
             [&]() HL_FULL_CODE {
                 NEA_MaterialDelete(static_cast<NEA_Material *>(gunMaterial_));
-                if (gunPalette_ != nullptr)
-                    NEA_PaletteDelete(static_cast<NEA_Palette *>(gunPalette_));
+                lobbyVram::paletteDelete(static_cast<NEA_Palette *>(gunPalette_));
                 delete static_cast<ModelView *>(gunView_);
                 std::free(gunData_);
                 gunData_ = nullptr;
                 gunView_ = gunMaterial_ = gunPalette_ = nullptr;
             }();
         aim_ = -1;
-        if (colours_ != nullptr)
-            NEA_PaletteDelete(static_cast<NEA_Palette *>(colours_));
+        lobbyVram::paletteDelete(static_cast<NEA_Palette *>(colours_));
         if (material_ != nullptr)
             NEA_MaterialDelete(static_cast<NEA_Material *>(material_));
-        if (palette_ != nullptr)
-            NEA_PaletteDelete(static_cast<NEA_Palette *>(palette_));
+        lobbyVram::paletteDelete(static_cast<NEA_Palette *>(palette_));
         delete static_cast<ModelView *>(view_);
         std::free(data_);
         data_ = nullptr;
@@ -257,7 +269,8 @@ namespace hlrt
     // own, so that ModelDraw's stays where it is, in its caller.)
     __attribute__((flatten)) void ProfileView::drawBody()
     {
-        if (data_ == nullptr || hidden_)
+        // (Not before its skins are all there.)
+        if (data_ == nullptr || hidden_ || !lobbyVram::done(ticket_))
             return;
         const ModelView &model = *static_cast<const ModelView *>(view_);
         // On by the blanks gone by, however many frames that was.

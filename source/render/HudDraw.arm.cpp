@@ -20,6 +20,7 @@
 #include "HlUi.hpp"
 #include "HlPolygonIds.hpp"
 #include "data/TextureCache.hpp"
+#include "data/VramWriter.hpp"
 #include "render/ScreenFade.hpp"
 #include "game/Game.hpp"
 #include "game/Player.hpp"
@@ -1740,18 +1741,28 @@ namespace hlrt
             logoShown = nullptr;
             logoFrame_ = -1;
         }
-        else if (logoMaterial_ != nullptr && logoFrame_ != logoDue_)
+        else if (logoMaterial_ != nullptr && logoFrame_ != logoDue_ &&
+                 (logoWriting_ < 0 || vramWriter.done(logoTicket_)))
         {
-            // In this blank, only the due picture, unpacked before it, into
-            // place (none ready: the one shown stays a frame more).
+            // The due picture, unpacked before it, into place in the next
+            // blank (VramWriter: never while the 3D engine draws from its
+            // bank), its slot kept until it is; none ready, or the last not
+            // written yet: the one shown stays a frame more.
+            logoWriting_ = -1;
             for (int slot = 0; slot < kLogoAhead; ++slot)
             {
                 if (logoHeld_[slot] != logoDue_)
                     continue;
                 auto *material = static_cast<NEA_Material *>(logoMaterial_);
-                std::memcpy(NEA_MaterialTexGetData(material), logoRing_ + slot * kLogoBytes, kLogoBytes);
-                NEA_MaterialTexSetDirty(material);
-                NEA_MaterialTexVramUpdate(material);
+                const std::uint32_t param = NEA_MaterialGetTexParam(material);
+                const std::uint32_t ticket =
+                    param != 0 ? vramWriter.write(reinterpret_cast<void *>(0x06800000u + ((param & 0xFFFFu) << 3)),
+                                                  logoRing_ + slot * kLogoBytes, kLogoBytes)
+                               : 0;
+                if (ticket == 0)
+                    break;
+                logoWriting_ = slot;
+                logoTicket_ = ticket;
                 logoFrame_ = logoDue_;
                 logoHeld_[slot] = -1;
                 logoShown = material;
@@ -1843,6 +1854,9 @@ namespace hlrt
         int free = -1, want = -1;
         for (int slot = 0; slot < kLogoAhead; ++slot)
         {
+            // (Not the one still being written into place.)
+            if (slot == logoWriting_ && !vramWriter.done(logoTicket_))
+                continue;
             // (One gone by, or too far ahead after a jump, makes room.)
             if (logoHeld_[slot] >= 0 && ahead(logoHeld_[slot]) >= kLogoAhead)
                 logoHeld_[slot] = -1;
@@ -1895,6 +1909,10 @@ namespace hlrt
 
     void HudDraw::closeLogo()
     {
+        // (Nothing still to be written from what is let go.)
+        for (int n = 0; n < 8 && logoWriting_ >= 0 && !vramWriter.done(logoTicket_); ++n)
+            Global::waitVBlank();
+        logoWriting_ = -1;
         std::free(logoAt_);
         std::free(logoPacked_);
         std::free(logoRing_);

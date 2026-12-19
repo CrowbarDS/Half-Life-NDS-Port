@@ -3630,6 +3630,14 @@ as described in `shared/HlTextureStream.hpp`, testable on PC (`test_texturestrea
   limit, the profiler's sampler, online play's IP stack) run in the timer 2
   interrupt: kept short, since one running as the blank begins holds up
   `VramWriter` and shortens its window.
+- The menus write through it too, since the 3D engine draws the title and
+  the lobby while they change. The title's moving logo sends each frame as
+  a write and starts the next only when it is done. PROFILE's figure, its
+  colours and the lobby's map card (`render/LobbyVram.hpp`) take their
+  place in video memory at once, are written in the blanks, and are drawn
+  only once their writes are done; a palette is let go only after its
+  writes. A DS guest has no room for the bookkeeping and writes them at
+  once, as before.
 
 The debug readout shows it: `tex 72/75 +63 -0 flat 0 210/211K` is textures
 in memory of those streamed, loaded and let go since the map began, how many

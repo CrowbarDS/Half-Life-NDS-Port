@@ -70,6 +70,7 @@ namespace hlrt
         void *material_ = nullptr; ///< (NEA_Material)
         void *palette_ = nullptr;  ///< (NEA_Palette): the skin's own
         void *colours_ = nullptr;  ///< (NEA_Palette): in the profile's colours
+        std::uint32_t ticket_ = 0; ///< its skins written once this is (lobbyVram)
         std::uint16_t base_[256] = {};
         int clip_ = 0;
         std::uint32_t frame_ = 0;
