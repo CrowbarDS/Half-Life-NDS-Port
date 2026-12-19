@@ -1,0 +1,49 @@
+# A CI or Release run some of whose jobs GitHub never started -- no macOS
+# runner found in time ("The job was not acquired by Runner of type hosted
+# even after multiple attempts"), the job cancelled after about 15 minutes
+# with no step run -- is run again: its failed and cancelled jobs, at most
+# twice more. A run with no such job (a real failure, or one cancelled by
+# hand) is left alone. No setting makes GitHub wait longer for a runner.
+name: Retry
+
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Run again the jobs no runner took
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          # (Cancelled before any step ran; and said by GitHub to be for want
+          # of a runner, not cancelled by hand.)
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "cancelled" and ([.steps[]? | select(.conclusion == "success" or .conclusion == "failure")] | length) == 0) | .id')
+          found=""
+          for job in $jobs; do
+            if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' |
+                grep -q "not acquired by Runner"; then
+              found="$found $job"
+            fi
+          done
+          if [ -z "$found" ]; then
+            echo "No job was left for want of a runner: nothing to do."
+            exit 0
+          fi
+          echo "Not taken by a runner:$found. Running again, attempt $((ATTEMPT + 1))."
+          gh run rerun "$RUN" --failed --repo "$REPO"
