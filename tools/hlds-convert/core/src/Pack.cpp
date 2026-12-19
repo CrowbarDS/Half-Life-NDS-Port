@@ -85,6 +85,10 @@ namespace hlds
         // biggest of it undone.)
         constexpr int kGuestPacked = static_cast<int>(hldata::GuestKind::Count);
         constexpr int kGuestUnpackedMost = kGuestPacked + 1;
+        /// How long a `raw` given to writeGuest must be.
+        constexpr int kGuestRawSlots = kGuestUnpackedMost + 1;
+        static_assert(sizeof(AirReport::Map::raw) / sizeof(std::size_t) >= kGuestRawSlots,
+                      "a map's report has room for what writeGuest says");
 
         /// A guest stream (HlGuest.hpp) of `members`, in their order: each
         /// LZ77 where that makes it a good deal smaller (not a sound: they
@@ -1315,7 +1319,7 @@ namespace hlds
         fs::create_directories(card / "air");
         if (!writeBank(asked, card / "air" / (map + ".dsi.bank"), error, demo, bankBytes))
             return false;
-        std::size_t raw[static_cast<int>(hldata::GuestKind::Count) + 2] = {};
+        std::size_t raw[kGuestRawSlots] = {};
         fs::create_directories(card / "air");
         if (!writeGuest(members, card / "air" / (map + ".dsi.hgs"), raw, bytes, error))
             return false;
@@ -1804,7 +1808,7 @@ namespace hlds
                 fine.report = packing.report;
                 fine.add(stage / "chr" / (name + ".dsi.hmd"), "chr/" + name + ".hmd", true, false);
                 fine.add(stage / "chr" / (name + ".dsi.htx"), "chr/" + name + ".htx", true, false);
-                std::size_t none[static_cast<int>(hldata::GuestKind::Count) + 2] = {};
+                std::size_t none[kGuestRawSlots] = {};
                 std::size_t fineBytes = 0;
                 if (!fine.members.empty() &&
                     !writeGuest(fine.members, card / "air" / ("chr_" + name + ".dsi.hgs"), none, fineBytes, error))
@@ -1812,7 +1816,7 @@ namespace hlds
             }
             if (person.members.empty())
                 continue;
-            std::size_t ignored[static_cast<int>(hldata::GuestKind::Count) + 2] = {};
+            std::size_t ignored[kGuestRawSlots] = {};
             std::size_t bytes = 0;
             if (!writeGuest(person.members, card / "air" / ("chr_" + name + ".hgs"), ignored, bytes, error))
                 return false;
@@ -1834,7 +1838,7 @@ namespace hlds
                 !writeBank(fine.members, card / "air" / "chr.dsi.bank", error))
                 return false;
         }
-        std::size_t raw[static_cast<int>(hldata::GuestKind::Count)] = {};
+        std::size_t raw[kGuestRawSlots] = {};
         for (const NpacMember &member : packing.members)
             report.rawBytes += member.data.size();
         report.members = static_cast<int>(packing.members.size());
