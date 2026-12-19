@@ -93,12 +93,24 @@ namespace hlrt::guard
     /// time. (A debug build has none: all zero.)
     struct ReserveState
     {
+        bool kept = false; ///< the build has one (a release build)
         bool held = false;
         std::uint32_t letGoLoad = 0;
         std::uint32_t letGoPlay = 0;
         std::uint32_t lastAsked = 0;
     };
     ReserveState reserveState();
+    /// In play: that room taken back, if it was let go and the heap has it
+    /// again. Whether it is held now (always, in a build without it).
+    bool takeReserveBack();
+    /// What the game lets go of when a block cannot be had: called, before
+    /// the last room above is let go, until the block can be had or it
+    /// says it let go of nothing (false). `size`: the block's. Asked only
+    /// on the thread that set it, and never from inside itself; null: none.
+    using ShedHook = bool (*)(std::size_t size);
+#ifndef HLDS_CHILD
+    void setShedHook(ShedHook hook);
+#endif
     std::uint32_t playRise();
 
     /// Room in the heap: above its top, and in the holes inside it (the

@@ -64,6 +64,29 @@ namespace hlrt::guard
         /// The most `bytes` has been since markPlay(), and what it was then.
         std::uint32_t playBase = 0, playPeak = 0;
 
+        // ---- what the game lets go of when a block cannot be had (both
+        // builds): setShedHook. Asked only on the thread that set it (the
+        // main one: what it lets go of is that thread's), and never from
+        // inside itself. (The child sets none: it is sent maps that fit.)
+#ifndef HLDS_CHILD
+        ShedHook shedHook = nullptr;
+        cothread_t shedThread = -1;
+        bool shedding = false;
+
+        /// Something let go to make room for `size` bytes: whether anything was.
+        bool shed(std::size_t size)
+        {
+            if (shedHook == nullptr || shedding || cothread_get_current() != shedThread)
+                return false;
+            shedding = true;
+            const bool gone = shedHook(size);
+            shedding = false;
+            return gone;
+        }
+#else
+        constexpr bool shed(std::size_t) { return false; }
+#endif
+
 #ifndef HLDS_GUARD_FULL
         /// A block of the allocator's taken (+1) or given back (-1): what it
         /// holds, as the allocator says.
@@ -260,12 +283,22 @@ namespace hlrt::guard
                 return nullptr;
             const std::size_t lead = align <= 8 ? sizeof(Block) : (sizeof(Block) + align - 1) & ~(align - 1);
             const std::size_t whole = lead + size + sizeof(kTail);
-            const int saved = enterCriticalSection();
+            int saved = enterCriticalSection();
             void *raw = align <= 8 ? __real_malloc(whole) : __real_memalign(align, whole);
             if (raw == nullptr && heldCount > 0)
             {
                 // (Short: what is held goes first.)
                 releaseAll();
+                raw = align <= 8 ? __real_malloc(whole) : __real_memalign(align, whole);
+            }
+            // (Then what the game can do without: shed, with interrupts on.)
+            while (raw == nullptr)
+            {
+                leaveCriticalSection(saved);
+                const bool gone = shed(size);
+                saved = enterCriticalSection();
+                if (!gone)
+                    break;
                 raw = align <= 8 ? __real_malloc(whole) : __real_memalign(align, whole);
             }
             if (raw == nullptr)
@@ -400,6 +433,9 @@ namespace hlrt::guard
             (void)caller;
 #endif
             void *p = align <= 8 ? __real_malloc(whole) : __real_memalign(align, whole);
+            // (What the game can do without goes before the last room.)
+            while (p == nullptr && shed(size))
+                p = align <= 8 ? __real_malloc(whole) : __real_memalign(align, whole);
             if (p == nullptr && reserve != nullptr)
             {
                 __real_free(reserve);
@@ -1083,10 +1119,30 @@ namespace hlrt::guard
 #endif
     }
 
+    bool takeReserveBack()
+    {
+#ifndef HLDS_GUARD_FULL
+        if (reserve == nullptr)
+            reserve = __real_malloc(kReserve);
+        return reserve != nullptr;
+#else
+        return true;
+#endif
+    }
+
+#ifndef HLDS_CHILD
+    void setShedHook(ShedHook hook)
+    {
+        shedThread = cothread_get_current();
+        shedHook = hook;
+    }
+#endif
+
     ReserveState reserveState()
     {
         ReserveState state;
 #ifndef HLDS_GUARD_FULL
+        state.kept = true;
         state.held = reserve != nullptr;
         state.letGoLoad = letGoLoad;
         state.letGoPlay = letGoPlay;
@@ -1151,6 +1207,8 @@ extern "C"
             std::memset(p, 0, count * size);
 #else
         void *p = __real_calloc(count, size);
+        while (p == nullptr && hlrt::guard::shed(count * size))
+            p = __real_calloc(count, size);
         if (p != nullptr)
             hlrt::guard::counted(p, 1);
 #endif
@@ -1231,6 +1289,8 @@ extern "C"
 #endif
         hlrt::guard::counted(p, -1);
         void *q = __real_realloc(p, size);
+        while (q == nullptr && hlrt::guard::shed(size))
+            q = __real_realloc(p, size);
         hlrt::guard::counted(q != nullptr ? q : p, 1);
         return q;
 #endif
