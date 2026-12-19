@@ -2041,6 +2041,38 @@ namespace hlrt
                 pitch = trainPitch(game.logic.states[i].speed);
             else if (fan && fullGuest())
                 fanPitchVolume(game.logic.states[i].speed, record.speed, volume, pitch, volume);
+            // Something that does not go round is a sound heard once, the
+            // world's (as one played each time it is used is): the place's
+            // loops give way, a story's alarm or announcement does not.
+            if (!clips_[sample].loops())
+            {
+                if (played_ == nullptr)
+                    continue;
+                SoundEvent once;
+                once.sound = static_cast<std::uint16_t>(sample);
+                once.volume = static_cast<std::uint8_t>(volume);
+                once.pitch = static_cast<std::uint8_t>(pitch < 255 ? pitch : 255);
+                if (turning && record.brush != kNoBrush)
+                {
+                    const MoverHull &hull = game.logic.movers[record.brush];
+                    once.pos[0] = (hull.mins[0] + hull.maxs[0]) / 2;
+                    once.pos[1] = (hull.mins[1] + hull.maxs[1]) / 2;
+                    once.pos[2] = (hull.mins[2] + hull.maxs[2]) / 2;
+                }
+                else if (ambient && record.extra[1] != 0)
+                {
+                    for (int k = 0; k < 3; ++k)
+                        once.pos[k] = record.move[k];
+                    once.radius = static_cast<std::int16_t>(record.extra[1]);
+                }
+                else
+                {
+                    once.flags = kSoundHere;
+                }
+                if (playOnce(once, static_cast<int>(i)) >= 0)
+                    played_[i >> 5] |= 1u << (i & 31);
+                continue;
+            }
             if (turning && record.brush != kNoBrush)
             {
                 const MoverHull &hull = game.logic.movers[record.brush];
@@ -2139,11 +2171,7 @@ namespace hlrt
             const LogicRecord &record = view.logic[want[n]];
             const bool ambient = record.kind == static_cast<std::uint8_t>(LogicKind::Ambient);
             const int sample = static_cast<int>(ambient ? record.extra[0] : view.logicSounds[want[n]].move);
-            const Clip &clip = clips_[sample];
-            const bool round = clip.loops();
-            const int v = start(SoundLayer::Ambience, clip, wantVolume[n], wantPan[n], round, want[n], wantPitch[n]);
-            if (v >= 0 && !round && played_ != nullptr)
-                played_[want[n] >> 5] |= 1u << (want[n] & 31);
+            start(SoundLayer::Ambience, clips_[sample], wantVolume[n], wantPan[n], true, want[n], wantPitch[n]);
         }
         // What something made for as long as it moved (going round, or
         // played once and longer than the move), and is no longer there to
