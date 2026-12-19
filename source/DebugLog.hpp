@@ -91,6 +91,9 @@ namespace hlrt::DebugLog
             /// polygons or vertices, or the frame's; 1 if the light's
             /// polygons were halved for the models (modelDraw.strained).
             int outPolygons = 0, outVertices = 0, outFrame = 0, halved = 0;
+            /// (HLDS_LAMPREUSE_CHECK) surfaces sent from what was kept that,
+            /// made again, came out otherwise: light sent stale. 0, always.
+            int reuseWrong = 0;
         };
         void noteLamp(const LampCounts &counts);
         /// The hardware divides and roots so far (source/HwMath.s's count):
@@ -238,6 +241,9 @@ namespace hlrt::DebugLog
             int reused = 0;
             int flipEdgeOn = 0, flipNear = 0, flipRoom = 0, flipOther = 0, stepChanged = 0;
             int outPolygons = 0, outVertices = 0, outFrame = 0, halved = 0;
+            /// (HLDS_LAMPREUSE_CHECK) surfaces sent from what was kept that,
+            /// made again, came out otherwise: light sent stale. 0, always.
+            int reuseWrong = 0;
         };
         inline void noteLamp(const LampCounts &) {}
         inline std::uint32_t dividesSoFar() { return 0; }

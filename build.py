@@ -119,6 +119,14 @@ if os.environ.get('HLDS_LAMPCHECK'):
     if not os.environ.get('HLDS_DEV'):
         raise SystemExit('HLDS_LAMPCHECK needs HLDS_DEV=1 (its views come from debug_start.txt)')
     profile += ['HLDS_LAMPCHECK=1']
+# HLDS_LAMPREUSE_CHECK=1 (with HLDS_PROFILE): each surface a DSi's lamp sends
+# again as the pass before made it is made again as well, and the two held
+# against each other: perf.txt's lamp line counts those that differ
+# ("reuse-wrong", 0 if nothing stale is ever sent). Slower: to check, not play.
+if os.environ.get('HLDS_LAMPREUSE_CHECK'):
+    if not os.environ.get('HLDS_PROFILE'):
+        raise SystemExit('HLDS_LAMPREUSE_CHECK needs HLDS_PROFILE=1 (its count is in perf.txt)')
+    profile += ['HLDS_LAMPREUSE_CHECK=1']
 # HLDS_ITCM_OFF=1 ./make.sh: a build to measure with, not to play -- the
 # program's code out of ITCM, but for the interrupts' (HL_ITCM_IRQ) and the
 # divide's (HwMath.s), so that the I-cache profiler (build/tools/melonds-icache,

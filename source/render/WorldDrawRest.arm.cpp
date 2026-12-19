@@ -904,11 +904,13 @@ namespace hlrt
 
         /// A DSi's lamp light of the pass before, surface by surface, as it
         /// was sent: a surface whose light has not moved (the same light on
-        /// the same place, as strong, on the same grid) is sent again from
-        /// here, not made again -- the making is most of the pass. In the
-        /// order the pass lights them: the first that differs, and all after
-        /// it, are made again and kept in their place. In the DSi's own
-        /// memory: a DS makes its light every pass.
+        /// the same place, as strong, on the same grid, over the same colours
+        /// of its own) is sent again from there, not made again -- the making
+        /// is most of the pass. Two sides, the pass before's (read, by
+        /// surface: one that differs leaves the rest as they were) and this
+        /// pass's (written, what was sent again copied into it), which the
+        /// next pass reads. In the DSi's own memory: a DS makes its light
+        /// every pass.
         struct LampReuse
         {
             static constexpr int kRecords = 64;
@@ -922,18 +924,62 @@ namespace hlrt
                 const Surface *surface;
                 fx at[3];
                 std::int32_t strength, step;
-                std::uint32_t end; ///< its words end here (they start where the one before ends)
+                /// What its light was made from, summed (streamSum): the
+                /// surface's own colours change as its lights flicker or are
+                /// switched (LightPatch writes them in place), and the light
+                /// made over the old ones is not sent again.
+                std::uint32_t sum;
+                std::uint32_t begin, end; ///< its words
             };
-            Record record[kRecords];
-            int records; ///< kept, made whole (none cut short for room)
-            std::uint32_t word[kWords];
-
-            std::uint32_t start(int k) const { return k > 0 ? record[k - 1].end : 0; }
-            bool same(int k, const Surface *surface, const fx *at, int strength, int step) const
+            struct Side
             {
-                const Record &r = record[k];
-                return r.surface == surface && r.at[0] == at[0] && r.at[1] == at[1] && r.at[2] == at[2] &&
-                       r.strength == strength && r.step == step;
+                Record record[kRecords];
+                int records; ///< kept, made whole (none cut short for room)
+                std::uint32_t used; ///< words
+                std::uint32_t word[kWords];
+            };
+            Side side[2];
+            int now; ///< the side this pass writes
+
+            /// A new pass: what the last wrote is read, and the other side
+            /// written afresh.
+            HL_TWL_CODE void turn()
+            {
+                now ^= 1;
+                side[now].records = 0;
+                side[now].used = 0;
+            }
+            HL_TWL_CODE void forget()
+            {
+                side[0].records = side[1].records = 0;
+                side[0].used = side[1].used = 0;
+            }
+            /// The pass before's light of `surface`, if it is as it would be
+            /// made now: its record, or null.
+            const Record *find(const Surface *surface, const fx *at, int strength, int step,
+                               const std::uint32_t *stream, int words) const
+            {
+                const Side &before = side[now ^ 1];
+                for (int i = 0; i < before.records; ++i)
+                {
+                    const Record &r = before.record[i];
+                    if (r.surface != surface)
+                        continue;
+                    if (r.at[0] == at[0] && r.at[1] == at[1] && r.at[2] == at[2] && r.strength == strength &&
+                        r.step == step && r.sum == streamSum(stream, words))
+                        return &r;
+                    return nullptr;
+                }
+                return nullptr;
+            }
+            /// A surface's stream (its places and colours), summed: one word
+            /// changed, the sum changes.
+            static std::uint32_t streamSum(const std::uint32_t *w, int words)
+            {
+                std::uint32_t sum = static_cast<std::uint32_t>(words);
+                for (int i = 0; i < words; ++i)
+                    sum = ((sum << 5) | (sum >> 27)) + w[i];
+                return sum;
             }
         };
         TWL_BSS LampReuse lampReuse;
@@ -1018,7 +1064,7 @@ namespace hlrt
         {
             lampKeptCount = 0;
             if (isDSiMode())
-                lampReuse.records = 0;
+                lampReuse.forget();
 #ifdef HLDS_PROFILE
             churnLastCount = -1;
 #endif
@@ -1037,6 +1083,9 @@ namespace hlrt
         }
         const DebugLog::Perf::Scope scope(DebugLog::Section::Lamp);
         DebugLog::Perf::LampCounts counts;
+        // (A DSi's light of the pass before is read; this pass's written.)
+        if (isDSiMode())
+            lampReuse.turn();
         const std::uint32_t dividesBefore = DebugLog::Perf::dividesSoFar();
         const LevelView &view = level.view;
         // The game ADDS its lamp's light to a wall's light (R_AddDynamicLights):
@@ -1203,7 +1252,6 @@ namespace hlrt
         // keeps for the light can grow to it.)
         int shortPolygons = 0, shortVertices = 0;
         unsigned bound = ~0u;
-        int lit = 0; ///< surfaces lit so far this pass (LampReuse's order)
 #ifdef HLDS_PROFILE
         bool edgeOnHit = false; ///< (set by lightSurface: left dark by lampEdgeOn)
         churnNowCount = 0;
@@ -1309,7 +1357,6 @@ namespace hlrt
             projectionPull(pull);
             const std::uint32_t *stream = over != nullptr ? over : level.gxAt(surface);
             const int streamWords = over != nullptr ? overWords : surface.gxWords;
-            const int k = lit++;
             sender.fresh = dsi && !was;
             // A DSi's light is kept, and sent again from there while it has
             // not moved (LampReuse), or made into it: true. In the DSi's
@@ -1322,41 +1369,89 @@ namespace hlrt
 #else
                 const bool reusing = dsi;
 #endif
-                if (reusing && k < reuse.records && reuse.same(k, &surface, at, strength, step))
+                LampReuse::Side &now = reuse.side[reuse.now];
+                const LampReuse::Record *was =
+                    reusing ? reuse.find(&surface, at, strength, step, stream, streamWords) : nullptr;
+                if (was != nullptr)
                 {
                     // As the pass before made it.
-                    const std::uint32_t *const from = reuse.word + reuse.start(k),
-                                              *const end = reuse.word + reuse.record[k].end;
+                    const std::uint32_t *const words = reuse.side[reuse.now ^ 1].word;
+                    const std::uint32_t *const from = words + was->begin, *const end = words + was->end;
+#ifdef HLDS_LAMPREUSE_CHECK
+                    const int replayPolygons = sender.polygons, replayVertices = sender.vertices;
+                    const int replayFramePolygons = stats_.polygons, replayFrameVertices = stats_.vertices;
+#endif
                     sender.defer = grate >= 0;
                     room = sender.replay(from, end);
                     sender.defer = false;
+#ifdef HLDS_LAMPREUSE_CHECK
+                    // (A check build's: made again as if nothing were kept,
+                    // only kept aside, and held against what was sent.)
+                    if (room)
+                    {
+                        static TWL_BSS std::uint32_t fresh[LampReuse::kWords];
+                        const int afterPolygons = sender.polygons, afterVertices = sender.vertices;
+                        const int afterFramePolygons = stats_.polygons, afterFrameVertices = stats_.vertices;
+                        sender.polygons = replayPolygons;
+                        sender.vertices = replayVertices;
+                        stats_.polygons = replayFramePolygons;
+                        stats_.vertices = replayFrameVertices;
+                        sender.keep = fresh;
+                        sender.keepEnd = fresh + LampReuse::kWords;
+                        sender.spilt = false;
+                        sender.hold = true;
+                        LampGridCounts again;
+                        const bool whole = lampGrid.build(stream, streamWords, normal, lampPlane, light, texture,
+                                                          step, sender, &again) &&
+                                           !sender.spilt;
+                        const auto made = static_cast<std::uint32_t>(sender.keep - fresh);
+                        if (whole && (made != static_cast<std::uint32_t>(end - from) ||
+                                      std::memcmp(fresh, from, made * 4) != 0))
+                            ++counts.reuseWrong;
+                        sender.hold = false;
+                        sender.keep = nullptr;
+                        sender.polygons = afterPolygons;
+                        sender.vertices = afterVertices;
+                        stats_.polygons = afterFramePolygons;
+                        stats_.vertices = afterFrameVertices;
+                    }
+#endif
                     if (room && grate >= 0 && lampLaterCount < kLampLaterMost)
                         lampLater[lampLaterCount++] = {from, end, pull, static_cast<std::uint16_t>(grate),
                                                        surface.texture};
                     if (room)
+                    {
                         ++counts.reused;
+                        // (Kept for the next pass: into this pass's side.)
+                        const auto length = static_cast<std::uint32_t>(end - from);
+                        if (now.records < LampReuse::kRecords && now.used + length <= LampReuse::kWords)
+                        {
+                            std::memcpy(now.word + now.used, from, length * 4);
+                            LampReuse::Record &r = now.record[now.records++];
+                            r = *was;
+                            r.begin = now.used;
+                            r.end = now.used + length;
+                            now.used += length;
+                        }
+                    }
                     else
                     {
                         shortPolygons = sender.refusedPolygons;
                         shortVertices = sender.refusedVertices;
                         --counts.surfaces;
-                        reuse.records = k; // (what follows is no longer in its order)
-                        --lit;
                     }
                     return true;
                 }
-                if (dsi && k <= reuse.records && k < LampReuse::kRecords)
+                if (dsi && now.records < LampReuse::kRecords)
                 {
-                    // A DSi's is made into what is kept, in its place (what came
-                    // after it is forgotten: it is in the order of the pass
-                    // before), and sent only if all of it fits: a surface is lit
-                    // whole or not at all, so the one at the end of the room is
-                    // not cut somewhere new each pass. (A DS, with no room to
-                    // keep it, sends it as it is made.)
-                    reuse.records = k;
-                    std::uint32_t *const from = reuse.word + reuse.start(k);
+                    // A DSi's is made into what is kept, and sent only if
+                    // all of it fits: a surface is lit whole or not at all,
+                    // so the one at the end of the room is not cut somewhere
+                    // new each pass. (A DS, with no room to keep it, sends it
+                    // as it is made.)
+                    std::uint32_t *const from = now.word + now.used;
                     sender.keep = from;
-                    sender.keepEnd = reuse.word + LampReuse::kWords;
+                    sender.keepEnd = now.word + LampReuse::kWords;
                     sender.spilt = false;
                     sender.hold = true;
                     const int polygonsBefore = sender.polygons, verticesBefore = sender.vertices;
@@ -1371,7 +1466,7 @@ namespace hlrt
                         else if (lampLaterCount < kLampLaterMost)
                             lampLater[lampLaterCount++] = {from, sender.keep, pull,
                                                            static_cast<std::uint16_t>(grate), surface.texture};
-                        LampReuse::Record &r = reuse.record[k];
+                        LampReuse::Record &r = now.record[now.records++];
                         // (A check's is not play's to send again.)
                         r.surface = reusing ? &surface : nullptr;
                         r.at[0] = at[0];
@@ -1379,8 +1474,10 @@ namespace hlrt
                         r.at[2] = at[2];
                         r.strength = strength;
                         r.step = step;
-                        r.end = static_cast<std::uint32_t>(sender.keep - reuse.word);
-                        reuse.records = k + 1;
+                        r.sum = LampReuse::streamSum(stream, streamWords);
+                        r.begin = now.used;
+                        r.end = static_cast<std::uint32_t>(sender.keep - now.word);
+                        now.used = r.end;
                     }
                     else
                     {
@@ -1391,7 +1488,6 @@ namespace hlrt
                         stats_.polygons = framePolygons;
                         stats_.vertices = frameVertices;
                         --counts.surfaces;
-                        --lit; // (the next takes its place in what is kept)
                         made = LampGridCounts{};
                     }
                     sender.keep = nullptr;
@@ -1403,7 +1499,6 @@ namespace hlrt
             // builder each way: it is long, and each call is a copy of it.)
             if (!dsi || !kept())
                 room = lampGrid.build(stream, streamWords, normal, lampPlane, light, texture, step, sender, &made);
-            (void)k;
             (void)grate;
             projectionBack();
             counts.triangles += made.polygons;
