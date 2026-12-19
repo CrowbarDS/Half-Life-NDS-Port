@@ -13,6 +13,7 @@
 #include "HlDemo.hpp"
 #include "HlManifest.hpp"
 #include "HlDemoSave.hpp"
+#include "HlDemoSlots.hpp"
 #include "HlLevel.hpp"
 
 using namespace hldata;
@@ -150,9 +151,110 @@ namespace
               "... and the state of each of its maps");
         check(!demoFileAllowed(kDemoUplink, nameHash("t0a0")) && !demoFileAllowed(kDemoHazard, nameHash("hldemo1")),
               "... not another demo's maps'");
-        check(!demoFileAllowed(kDemoUplink, 0) && !demoFileAllowed(kDemoUplink, 3) &&
+        check(demoFileAllowed(kDemoUplink, kDemoFileSlot1) && demoFileAllowed(kDemoHazard, kDemoFileSlot1 + kDemoSlots - 1),
+              "... and its slots' saves");
+        check(!demoFileAllowed(kDemoUplink, 0) && !demoFileAllowed(kDemoUplink, kDemoFileSlot1 + kDemoSlots) &&
                   !demoFileAllowed(kDemoUplink, 0xDEADBEEFu),
               "... nor anything else a console asks to keep");
+    }
+
+    // ------------------------------------------------------------ its slots
+
+    std::string readAll(const std::string &path)
+    {
+        std::string out;
+        if (std::FILE *file = std::fopen(path.c_str(), "rb"))
+        {
+            char piece[256];
+            for (std::size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) > 0;)
+                out.append(piece, got);
+            std::fclose(file);
+        }
+        return out;
+    }
+    void writeAll(const std::string &path, const std::string &bytes)
+    {
+        if (std::FILE *file = std::fopen(path.c_str(), "wb"))
+        {
+            std::fwrite(bytes.data(), 1, bytes.size(), file);
+            std::fclose(file);
+        }
+    }
+    bool there(const std::string &path)
+    {
+        std::FILE *file = std::fopen(path.c_str(), "rb");
+        if (file != nullptr)
+            std::fclose(file);
+        return file != nullptr;
+    }
+
+    /// A slot keeps the maps left when it was saved, and gives them back
+    /// when it is loaded, whatever the run did since; beginning again lets
+    /// the run go, not the slots.
+    void testSlots()
+    {
+        char made[] = "/tmp/hlds-demo-slots-XXXXXX";
+        if (mkdtemp(made) == nullptr)
+        {
+            check(false, "a folder to try the slots in");
+            return;
+        }
+        const std::string folder = std::string(made) + "/";
+        const std::string a = folder + detail::demoName(nameHash("hldemo1"));
+        const std::string b = folder + detail::demoName(nameHash("hldemo2"));
+        const std::string slot2 = folder + detail::demoName(kDemoFileSlot1 + 1);
+        const std::string autoSave = folder + detail::demoName(kDemoFileAuto);
+        const std::string arrival = folder + detail::demoName(kDemoFileArrival);
+
+        check(demoSlotWord(folder, 1, kDemoUplink) == 0, "an empty slot: nothing said of it");
+        check(!demoSlotBack(folder, 1), "an empty slot does not load");
+
+        // The run so far: hldemo1 left, a save of hldemo2 put in slot 2.
+        writeAll(a, "hldemo1 as left");
+        writeAll(autoSave, "the run's own");
+        SaveHeading heading;
+        std::snprintf(heading.map, sizeof(heading.map), "hldemo2");
+        heading.playSeconds = 754;
+        const std::vector<std::uint8_t> save = writeSave(SaveData(), heading);
+        writeAll(slot2, std::string(save.begin(), save.end()));
+        check(demoSlotKeep(folder, 1), "slot 2 kept");
+        const std::uint16_t word = demoSlotWord(folder, 1, kDemoUplink);
+        check((word & kDemoSlotHeld) != 0 && demoSlotPlace(word) == 2 && demoSlotMinutes(word) == 12,
+              "slot 2 said: on the second map, 12 minutes in");
+        check(demoSlotWord(folder, 0, kDemoUplink) == 0 && demoSlotWord(folder, 2, kDemoUplink) == 0, "the others empty");
+
+        // The run goes on: hldemo1 again, hldemo2 left too.
+        writeAll(a, "hldemo1 later");
+        writeAll(b, "hldemo2 later");
+        writeAll(arrival, "arrived later");
+        check(demoSlotBack(folder, 1), "slot 2 loaded");
+        check(readAll(a) == "hldemo1 as left", "hldemo1 as it was when slot 2 was saved");
+        check(!there(b), "hldemo2 as then: not left yet");
+        check(!there(arrival), "an arrival of later let go");
+        check(readAll(autoSave) == readAll(slot2), "the slot the run's own save: CONTINUE goes on from it");
+
+        // Beginning again: the run let go, the slot kept.
+        bool slotKept = true, runGone = true;
+        if (DIR *dir = opendir(folder.c_str()))
+        {
+            while (const dirent *entry = readdir(dir))
+            {
+                if (demoRunFile(entry->d_name))
+                    std::remove((folder + entry->d_name).c_str());
+            }
+            closedir(dir);
+        }
+        slotKept = there(slot2) && there(detail::demoSlotFolder(folder, 1) + detail::demoName(nameHash("hldemo1")));
+        runGone = !there(a) && !there(autoSave);
+        check(slotKept && runGone, "beginning again lets the run go, not the slot");
+        check(!demoRunFile(".") && !demoRunFile(detail::demoName(kDemoFileSlot1).c_str()) &&
+                  demoRunFile(detail::demoName(kDemoFileAuto).c_str()),
+              "... by its name");
+
+        std::remove((detail::demoSlotFolder(folder, 1) + detail::demoName(nameHash("hldemo1"))).c_str());
+        std::remove(detail::demoSlotFolder(folder, 1).c_str());
+        std::remove(slot2.c_str());
+        std::remove(made);
     }
 
     void testRefusal()
@@ -781,6 +883,7 @@ namespace
 int main()
 {
     testFilesAllowed();
+    testSlots();
     // The demos' maps, the first where each begins.
     check(std::strcmp(netDemoMaps(kDemoUplink)[0], "hldemo1") == 0, "Uplink begins on hldemo1");
     check(netDemoMaps(kDemoUplink)[3] == nullptr, "Uplink has three maps");

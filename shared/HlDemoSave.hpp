@@ -24,6 +24,15 @@ namespace hldata
     inline constexpr std::uint32_t kDemoFileMost = 256 * 1024;
     /// The files: these two, or the map's own, by the hash of its name.
     inline constexpr std::uint32_t kDemoFileAuto = 1, kDemoFileArrival = 2;
+    /// ... and its three slots' saves (HlDemoSlots.hpp).
+    inline constexpr int kDemoSlots = 3;
+    inline constexpr std::uint32_t kDemoFileSlot1 = 3;
+    inline bool demoSlotFile(std::uint32_t what) { return what >= kDemoFileSlot1 && what < kDemoFileSlot1 + kDemoSlots; }
+    /// A slot as its console is told of it (demoSlotWord): held, the place
+    /// among the demo's maps of the one it is on (+ 1), the minutes played.
+    inline constexpr std::uint16_t kDemoSlotHeld = 0x8000;
+    inline int demoSlotPlace(std::uint16_t word) { return word >> 10 & 7; }
+    inline int demoSlotMinutes(std::uint16_t word) { return word & 1023; }
     /// The most consoles a host keeps a demo's progress for: one more is not
     /// kept (what a console keeps is a few files of a few dozen KB at most,
     /// so this bounds what a demo takes of the host's card).
@@ -34,7 +43,7 @@ namespace hldata
     /// state -- nothing else goes on the host's card.
     inline bool demoFileAllowed(int group, std::uint32_t what)
     {
-        if (what == kDemoFileAuto || what == kDemoFileArrival)
+        if (what == kDemoFileAuto || what == kDemoFileArrival || demoSlotFile(what))
             return true;
         const char *const *maps = netDemoMaps(group);
         for (int n = 0; n < kDemoMapsMost && maps[n] != nullptr; ++n)

@@ -43,6 +43,9 @@
 #include "HlNpacIndex.hpp"
 #include <dirent.h>
 #include <sys/stat.h>
+#ifndef HLDS_CHILD
+#include "HlDemoSlots.hpp"
+#endif
 #ifdef HLDS_CHILD
 #include "net/GuestLoad.hpp"
 #endif
@@ -1977,6 +1980,9 @@ namespace hlrt
         guest::demoEnd();
         demoKnown_ = -1;
         demoChoice_ = 0;
+#ifdef HLDS_CHILD
+        demoSlots_[0] = demoSlots_[1] = demoSlots_[2] = 0;
+#endif
 #endif
     }
 
@@ -3254,7 +3260,11 @@ namespace hlrt
             if (event.type == NetEventType::DemoHave)
             {
                 if (event.a == match_.me)
+                {
                     demoKnown_ = event.v[0] != 0 ? 1 : 0;
+                    for (int n = 0; n < kDemoSlots; ++n)
+                        demoSlots_[n] = static_cast<std::uint16_t>(event.v[1 + n]);
+                }
                 continue;
             }
 #endif
@@ -3749,24 +3759,58 @@ namespace hlrt
         else
             demoIds_[c] = static_cast<std::uint16_t>(event.v[0]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
         // Its progress let go of: at the end of the demo, or to begin again.
-        if (event.a != 0)
+        // (Not its slots: those it keeps until it puts another save there.)
+        if (event.a == 1)
         {
             const std::string folder = demoFolder(c);
             if (DIR *dir = opendir(folder.c_str()))
             {
                 while (const dirent *entry = readdir(dir))
                 {
-                    if (entry->d_name[0] != '.')
+                    if (demoRunFile(entry->d_name))
                         std::remove((folder + entry->d_name).c_str());
                 }
                 closedir(dir);
             }
             return;
         }
+        demoSlots(c, event.a);
+    }
+
+    HL_OVL_GATED void NetGame::demoSlots(int c, int ask)
+    {
+#if HL_OVL_COUNT > 0
+        // (Only while serving a demo, with no map up: the console asks again.)
+        if (!ovl::tryLoad(ovl::Id::Front))
+            return;
+#endif
+        HL_OVL_GATE(Front);
+        demoSlotsBody(c, ask);
+    }
+
+    HL_OVL_CODE(front) void NetGame::demoSlotsBody(int c, int ask)
+    {
+        // Slot `ask - 2` to be loaded: its maps the run's, before the console
+        // asks for its save. (Said once it is read, and when it is read
+        // again: the same files copied again.)
+        if (ask >= 2 && ask < 2 + kDemoSlots)
+        {
+            demoSlotBack(demoFolder(c), ask - 2);
+            return;
+        }
+        demoHaveSay(c);
+    }
+
+    HL_OVL_CODE(front) void NetGame::demoHaveSay(int c)
+    {
+        // Whether its progress is held, and what is in its slots.
         std::FILE *file = std::fopen(demoFilePath(c, kDemoFileAuto).c_str(), "rb");
         if (file != nullptr)
             std::fclose(file);
-        match_.host().out.add(netEvent(NetEventType::DemoHave, c, file != nullptr ? 1 : 0));
+        const std::string folder = demoFolder(c);
+        const int group = match_.rules.demo;
+        match_.host().out.add(netEvent(NetEventType::DemoHave, c, file != nullptr ? 1 : 0, demoSlotWord(folder, 0, group),
+                                       demoSlotWord(folder, 1, group), demoSlotWord(folder, 2, group)));
     }
 
     HL_OVL_GATED void NetGame::demoUpHeard(int from, const std::uint8_t *bytes, int size)
@@ -3828,6 +3872,13 @@ namespace hlrt
                 std::free(taker.room);
                 taker = DemoUpTaker();
                 return;
+            }
+            // (A slot's: the maps left so far kept with it, and the console
+            // told what its slots hold now.)
+            if (demoSlotFile(head.what))
+            {
+                demoSlotKeep(folder, static_cast<int>(head.what - kDemoFileSlot1));
+                demoHaveSay(from);
             }
             std::free(taker.room);
             taker.room = nullptr;
@@ -4084,11 +4135,11 @@ namespace hlrt
         return sent;
     }
 #else
-    void NetGame::demoHello(bool letGo)
+    void NetGame::demoHello(int ask)
     {
         std::uint8_t mac[6];
         netlink::address(mac);
-        netSay(match_, netEvent(NetEventType::DemoHello, letGo ? 1 : 0, static_cast<std::int16_t>(mac[2] | mac[3] << 8),
+        netSay(match_, netEvent(NetEventType::DemoHello, ask, static_cast<std::int16_t>(mac[2] | mac[3] << 8),
                                 static_cast<std::int16_t>(mac[4] | mac[5] << 8)));
     }
 

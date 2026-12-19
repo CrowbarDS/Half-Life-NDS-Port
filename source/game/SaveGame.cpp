@@ -13,7 +13,9 @@
 
 #include "game/Game.hpp"
 #include "net/GuestLoad.hpp"
+#include "net/NetGame.hpp"
 #include "HlDemoSave.hpp"
+#include "HlFullGuest.hpp"
 #include "HlMapStore.hpp"
 #include "HlSave.hpp"
 
@@ -28,9 +30,14 @@ namespace hlrt::SaveGame
             std::uint8_t mask;
         };
         Landed landedMaps[8];
+        /// (The player's first three: the demo's slots.)
         std::uint32_t slotFile(int slot)
         {
-            return slot == hldata::kSlotAuto ? hldata::kDemoFileAuto : slot == hldata::kSlotArrival ? hldata::kDemoFileArrival : 0;
+            const int n = slot - hldata::kSlotManual;
+            return slot == hldata::kSlotAuto      ? hldata::kDemoFileAuto
+                   : slot == hldata::kSlotArrival ? hldata::kDemoFileArrival
+                   : n >= 0 && n < hldata::kDemoSlots ? hldata::kDemoFileSlot1 + static_cast<std::uint32_t>(n)
+                                                      : 0;
         }
         bool sinkTo(void *context, const std::uint8_t *bytes, std::size_t size)
         {
@@ -54,13 +61,24 @@ namespace hlrt::SaveGame
             return take;
         }
         alignas(4) std::uint8_t piece[1024];
+        /// A slot to be read: its maps made the run's by the host first, once
+        /// all that was on its way has got there. (DSi code: a DS plays no demo.)
+        HL_FULL_CODE void slotAsk(std::uint32_t file)
+        {
+            guest::demoSent();
+            netGame.demoHello(2 + static_cast<int>(file - hldata::kDemoFileSlot1));
+        }
     } // namespace
 
     bool read(hldata::SaveData &out, int slot)
     {
         std::uint8_t *data = nullptr;
         std::uint32_t size = 0;
-        if (!guest::demoPlaying() || slotFile(slot) == 0 || !guest::demoFetch(slotFile(slot), data, size))
+        if (!guest::demoPlaying() || slotFile(slot) == 0)
+            return false;
+        if (hldata::demoSlotFile(slotFile(slot)))
+            slotAsk(slotFile(slot));
+        if (!guest::demoFetch(slotFile(slot), data, size))
             return false;
         // (No room check, as a card's read has: the map is let go before a
         // save is read, and a guest's program has not the room for it.)

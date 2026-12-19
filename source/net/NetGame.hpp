@@ -259,11 +259,15 @@ namespace hlrt
         /// that piece on; from 0xFFFFFFFF, no longer played).
         void demoAsk(std::uint32_t map, bool now, std::uint32_t from, int track = 0);
         /// Who this console is, to the host (which says whether it holds its
-        /// progress: demoKnown); or that its progress is let go of.
-        void demoHello(bool letGo);
+        /// progress: demoKnown, and its slots); 1: that its progress is let
+        /// go of; 2 + n: that its slot n is to be loaded (HlDemoSlots.hpp).
+        void demoHello(int ask);
         /// -1 not told yet, 0 nothing held, 1 held.
         int demoKnown() const { return demoKnown_; }
-        /// 0 not chosen yet, 1 from the start, 2 from where it was left.
+        /// What its slot n holds, as the host said (demoSlotWord; 0: nothing).
+        std::uint16_t demoSlot(int n) const { return demoSlots_[n]; }
+        bool demoSlotsHeld() const { return (demoSlots_[0] | demoSlots_[1] | demoSlots_[2]) != 0; }
+        /// 0 not chosen yet, 1 from the start, 2 from where it was left, 3 + n from slot n.
         int demoChoice() const { return demoChoice_; }
         void setDemoChoice(int choice) { demoChoice_ = choice; }
         /// A file of its progress asked for: guest::demoFileCame.
@@ -371,6 +375,9 @@ namespace hlrt
         std::uint32_t backSoonAt_ = 0;
         std::uint32_t kickAt_[hldata::kNetPlayers] = {};
         int demoKnown_ = -1, demoChoice_ = 0;
+#ifdef HLDS_CHILD
+        std::uint16_t demoSlots_[3] = {};
+#endif
         int joinFrames_ = 0;
         bool fullGuests_ = true;
         bool fullTried_ = false;
@@ -598,6 +605,9 @@ namespace hlrt
         std::uint32_t demoIds_[hldata::kNetPlayers] = {}; ///< who they are, from one day to the next
         hldata::DemoUpTaker demoTakers_[hldata::kNetPlayers];
         void demoHello(const hldata::NetEvent &event);
+        void demoSlots(int c, int ask);     ///< its saves' slots: what they hold said, or one loaded (`ask` 2..)
+        void demoSlotsBody(int c, int ask); ///< (its work, in the front end's overlay)
+        void demoHaveSay(int c);
         void demoUpHeard(int from, const std::uint8_t *bytes, int size);
         void demoUpHeardBody(int from, const std::uint8_t *bytes, int size);
         std::string demoFolder(int c) const;

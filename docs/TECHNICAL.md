@@ -2292,6 +2292,24 @@ without `HL_NET_APART`), which took 92 KB off its image (1,517 KB to 1,425;
   family, 10 a match map's bank); `c` counts a demo's streams that came wrong
   and were asked for again; `q` is how long the host has been quiet. The page
   is drawn again once a second while it waits, so `q` counts on.
+- A demo's progress is kept on the host's card, under
+  `saves/demo/<demo>/<console>/` (`HlDemoSave.hpp`): its own save, its
+  arrival save and the state of each map left.
+  - The guest has three slots there too, from the pause page's SAVE GAME and
+    LOAD GAME, or LOAD GAME on the demo's first page.
+  - A slot is the save sent up, plus a copy of the map states the run had
+    when it came (`HlDemoSlots.hpp`). Loading it puts those back as the
+    run's, and its save becomes the run's own save, so CONTINUE goes on from
+    there. The arrival save, of another time, is let go.
+  - The guest asks for that before it fetches the slot's save, once all it
+    was sending has arrived. A map state queued before a slot's save is never
+    replaced by a later one sent after it.
+  - RESTART, and the demo's end, let the run go but keep the slots.
+  - The host says what each slot holds with its answer to who the console
+    is (`DemoHave`): the demo's map and the minutes played. It says it again
+    after each slot's save arrives.
+  - Uplink's first page also asks how hard a fresh run is; CONTINUE and a
+    slot keep their save's difficulty.
 
 **Opposing Force's child** is a program of its own, built from
 `roms/gearbox/child/` (links to `child/`'s files, as `roms/gearbox/` is to

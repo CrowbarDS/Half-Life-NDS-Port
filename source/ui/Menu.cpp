@@ -233,6 +233,10 @@ namespace hlrt
             kWifiConsoleDsi,   ///< ... one a DS cannot join (WPA)
             kChat,             ///< the match's pause page: CHAT
             kNetIdle,          ///< HOST's MATCH: players doing nothing sent away after
+            // (Last, so that no switch on the others changes for them.)
+            kDemoSlot1,        ///< a demo's slots (Page::DemoSlots)
+            kDemoSlot2,
+            kDemoSlot3,
         };
         struct Row
         {
@@ -313,6 +317,7 @@ namespace hlrt
         // keeps the save's. The training courses are the same at any.)
         const Row kDemoChoiceRows[] = {{Kind::Value, kNewSkill, ui::txt::menu::Difficulty},
                                        {Kind::Button, kDemoContinue, ui::txt::front::Continue},
+                                       {Kind::Button, kLoadGame, ui::txt::front::LoadGame},
                                        {Kind::Button, kDemoRestart, ui::txt::front::Restart},
                                        {Kind::Button, kDemoNew, ui::txt::front::NewGame}};
         const Row kServeRows[] = {{Kind::Button, kDemoSend, ui::txt::front::SendTheGame}, {Kind::Button, kStopDemo, ui::txt::front::Stop}};
@@ -321,6 +326,9 @@ namespace hlrt
 #ifndef HLDS_CHILD
                                      {Kind::Button, kChat, ui::txt::menu::Chat},     {Kind::Button, kSpray, ui::txt::menu::Spray},
                                      {Kind::Button, kMic, ui::txt::menu::Mic},
+#else
+                                     // (A demo's: into the slots its host keeps.)
+                                     {Kind::Button, kSaveGame, ui::txt::menu::SaveGame}, {Kind::Button, kLoadGame, ui::txt::menu::LoadGame},
 #endif
                                      {Kind::Button, kOptions, ui::txt::menu::Options},
                                      {Kind::Button, kEndMatch, ui::txt::menu::EndMatch}, {Kind::Button, kLeave, ui::txt::menu::LeaveGame}};
@@ -418,14 +426,24 @@ namespace hlrt
 
         /// A row that is not shown at all: one that depends on what is not
         /// on the card (rule: nothing is offered that is not there).
+#ifdef HLDS_CHILD
+        /// A demo's page: how hard only for Uplink; CONTINUE or RESTART if the
+        /// host holds progress, else NEW GAME. SAVE in a demo only; LOAD when
+        /// a slot holds something.
+        HL_FULL_CODE bool demoRowHidden(Id id)
+        {
+            return (id == kNewSkill && netGame.demo() != hldata::kDemoUplink) ||
+                   ((id == kDemoContinue || id == kDemoRestart) && netGame.demoKnown() != 1) ||
+                   (id == kDemoNew && netGame.demoKnown() == 1) || (id == kSaveGame && netGame.demo() == 0) ||
+                   (id == kLoadGame && !netGame.demoSlotsHeld());
+        }
+#endif
+
         bool hiddenRow(Id id)
         {
 #ifdef HLDS_CHILD
-            // (A demo's page: how hard only for Uplink; CONTINUE or RESTART
-            // if the host holds progress, else NEW GAME.)
-            if ((id == kNewSkill && netGame.demo() != hldata::kDemoUplink) ||
-                ((id == kDemoContinue || id == kDemoRestart) && netGame.demoKnown() != 1) ||
-                (id == kDemoNew && netGame.demoKnown() == 1))
+            // (A demo's rows: a DSi's only -- a DS plays no demo.)
+            if (hldata::fullGuest() ? demoRowHidden(id) : id == kSaveGame || id == kLoadGame)
                 return true;
 #endif
 #ifndef HLDS_CHILD
@@ -450,6 +468,29 @@ namespace hlrt
         }
 
         const Row *tableOf(int page, int &count);
+
+#ifdef HLDS_CHILD
+        /// A demo's slots, as its host said what they hold (NetGame::demoSlot);
+        /// then BACK. (DSi code: only a console in DSi mode plays a demo.)
+        HL_FULL_CODE const Row *demoSlotRows(int &count)
+        {
+            HL_FULL_BSS static char lines[hldata::kDemoSlots][32];
+            HL_FULL_BSS static Row rows[hldata::kDemoSlots + 1];
+            for (int n = 0; n < hldata::kDemoSlots; ++n)
+            {
+                const std::uint16_t word = netGame.demoSlot(n);
+                if (word != 0)
+                    std::snprintf(lines[n], sizeof(lines[n]), uiText(ui::txt::menu::DemoSlot), n + 1,
+                                  hldata::demoSlotPlace(word), hldata::demoSlotMinutes(word));
+                else
+                    std::snprintf(lines[n], sizeof(lines[n]), uiText(ui::txt::menu::DemoSlotEmpty), n + 1);
+                rows[n] = Row{Kind::Button, static_cast<Id>(kDemoSlot1 + n), lines[n]};
+            }
+            rows[hldata::kDemoSlots] = Row{Kind::Button, kBack, ui::txt::menu::Back};
+            count = hldata::kDemoSlots + 1;
+            return rows;
+        }
+#endif
 
 #ifdef HLDS_CHILD
         inline const char *gameHeading() { return uiText(front::Heading); }
@@ -524,7 +565,10 @@ namespace hlrt
                 count = wifiState != nullptr ? wifiState->rowCount : 0;
                 return wifiState != nullptr ? wifiState->rows : kMain;
 #endif
-            case 23: count = 4; return kDemoChoiceRows;
+            case 23: count = 5; return kDemoChoiceRows;
+#ifdef HLDS_CHILD
+            case 27: return demoSlotRows(count);
+#endif
             case 22: count = 2; return kServeRows;
             case 7: count = static_cast<int>(sizeof(kMultiRows) / sizeof(kMultiRows[0])); return kMultiRows;
             case 9: count = foundCount + 1; return foundRows;
@@ -560,6 +604,32 @@ namespace hlrt
         draw();
     }
 
+
+#ifdef HLDS_CHILD
+    // (DSi code: only a console in DSi mode plays a demo.)
+    HL_FULL_CODE void Menu::openDemoSlots(bool saving)
+    {
+        saving_ = saving;
+        asker_ = page_;
+        page_ = Page::DemoSlots;
+        active_ = -1;
+        draw();
+    }
+
+    HL_FULL_CODE Menu::Action Menu::demoSlotFire(int n)
+    {
+        // (Loaded: one that holds something.)
+        if (!saving_ && netGame.demoSlot(n) == 0)
+        {
+            showReason(uiText(ui::txt::menu::DemoSlotNone));
+            return Action::None;
+        }
+        slot_ = hldata::kSlotManual + n;
+        if (saving_)
+            return Action::SaveTo;
+        return asker_ == Page::DemoChoice ? Action::DemoLoad : Action::Load;
+    }
+#endif
 
     void Menu::openHand()
     {
@@ -822,6 +892,7 @@ namespace hlrt
                                    : wifiPage()                 ? wifiTitle()
 #endif
                                    : onPage(Page::DemoChoice)  ? netDemoTitle(netGame.demo())
+                                   : onPage(Page::DemoSlots)   ? uiText(saving_ ? mtx::SaveGame : mtx::LoadGame)
                                                                 : question),
                             inkFor(title, kUiOrange));
         }
@@ -4529,6 +4600,12 @@ namespace hlrt
         case kDemoContinue: return Action::DemoContinue;
         case kDemoRestart:
         case kDemoNew:      return Action::DemoRestart;
+#ifdef HLDS_CHILD
+        case kDemoSlot1:
+        case kDemoSlot2:
+        case kDemoSlot3:
+            return demoSlotFire(item.id - kDemoSlot1);
+#endif
         case kHandLeft:
         case kHandRight:
             settings.leftHanded = item.id == kHandLeft;
@@ -4586,6 +4663,11 @@ namespace hlrt
             break;
         case kSaveGame:
         case kLoadGame:
+#ifdef HLDS_CHILD
+            // (A demo's: the slots its host keeps.)
+            openDemoSlots(item.id == kSaveGame);
+            break;
+#endif
             saving_ = item.id == kSaveGame;
             asker_ = page_;
             openSheet(Page::Saves);
@@ -4653,6 +4735,15 @@ namespace hlrt
                 outOfGame();
                 break;
             }
+#ifdef HLDS_CHILD
+            // (A demo's slots: back to where they were asked for.)
+            if (onPage(Page::DemoSlots))
+            {
+                page_ = asker_;
+                draw();
+                break;
+            }
+#endif
             // (From which game, back to where it was asked for.)
             page_ = title_ ? Page::Title : (netGame.playing() || netGame.demo() != 0 ? Page::NetPause : Page::Main);
             draw();

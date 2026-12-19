@@ -1421,8 +1421,13 @@ namespace hlrt::guest
 
     void demoSendReady(std::uint32_t what, std::uint8_t *at, std::uint32_t size)
     {
-        // (A later one of what has not begun to go: only the later is sent.)
+        // (A later one of what has not begun to go: only the later is sent --
+        // unless a slot's save goes between them, which is made of what went
+        // up before it.)
+        int slotAt = 0;
         for (int n = 1; n < demoOutCount; ++n)
+            slotAt = hldata::demoSlotFile(demoOut[n].what) ? n : slotAt;
+        for (int n = slotAt + 1; n < demoOutCount; ++n)
         {
             if (demoOut[n].what == what)
             {

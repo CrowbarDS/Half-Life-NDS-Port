@@ -1616,7 +1616,18 @@ namespace
     /// a little every frame (stepSave) with a small sign in the corner of the
     /// top screen: the game goes on meanwhile. It is never said in the middle
     /// of the screen, even when it has to be written at once.
-    bool saveNow(int slot, bool quiet = false)
+    bool saveNow(int slot, bool quiet = false);
+#ifdef HLDS_CHILD
+    /// A demo's slot saved: with the host before play goes on, so that the
+    /// slots are shown as they now are. (DSi code: a DS plays no demo.)
+    HL_FULL_CODE void demoSlotSaved()
+    {
+        hlrt::bottomScreen.showMessage("SAVING", "with the host");
+        hlrt::guest::demoSent();
+        hlrt::bottomScreen.showPad();
+    }
+#endif
+    bool saveNow(int slot, bool quiet)
     {
 #ifdef HLDS_CHILD
         if (hlrt::netGame.demo() == 0)
@@ -2446,6 +2457,94 @@ namespace
         hlrt::sound.holdPipeline(false);
         lidShutPasses = 0;
     }
+#ifdef HLDS_CHILD
+    /// A console in DSi mode sent a demo, in its lobby: who it is told to
+    /// the host, then how it begins (from the start, where it was left, or a
+    /// slot), and its first map loaded. 1: in play; -1: it could not be,
+    /// and the game is left; 0: not yet. (DSi code: a DS plays no demo.)
+    HL_FULL_CODE int demoLobby(std::string &error)
+    {
+        const int demo = hlrt::netGame.demo();
+        // (Who it is told to the host; back from where it was left, or
+        // from the start, if the host holds its progress.)
+        static std::uint32_t saidAt = 0;
+        if (hlrt::netGame.demoKnown() < 0)
+        {
+            if (Global::vblanks() - saidAt >= 120)
+            {
+                saidAt = Global::vblanks();
+                hlrt::netGame.demoHello(0);
+            }
+        }
+        else if (hlrt::netGame.demoChoice() == 0)
+        {
+            // (Uplink asks how hard first, even with nothing held; any demo
+            // asks with a slot to load.)
+            if (hlrt::netGame.demoKnown() == 0 && demo != hldata::kDemoUplink && !hlrt::netGame.demoSlotsHeld())
+                hlrt::netGame.setDemoChoice(1);
+            else if (!hlrt::menu.onDemoChoice())
+                hlrt::menu.openDemoChoice();
+        }
+        if (hlrt::netGame.demoChoice() == 0)
+            return 0;
+        // (Where it was left, or a slot: demoChoice 3 + n.)
+        const int choice = hlrt::netGame.demoChoice();
+        const int from = choice == 2 ? hldata::kSlotAuto : choice >= 3 ? hldata::kSlotManual + choice - 3 : -1;
+        const char *first = hldata::netDemoMaps(demo)[0];
+        hlrt::hudDraw.hideMenu();
+        hlrt::guard::traceGeneration(); // (a trace build: the title's is a generation of its own)
+        hlrt::netGame.forMapLoad();
+        bool started = hlrt::guest::demoBegin(hlrt::netGame.demoLongest(), first);
+        if (started)
+        {
+            hlrt::game.resetProgress();
+            hlrt::game.globals.set(hldata::kGlobalSkill, demo == hldata::kDemoUplink ? hlrt::menu.skill() : hldata::kSkillMedium);
+            hlrt::SaveGame::newRun(Global::vblanks() * 2654435761u + 1u);
+            leavingAbandoned = true;
+            freshSession();
+            guestMapName = first;
+            hlrt::guest::onMapProgress(guestMapProgress);
+            holdLoad = true;
+            started = from >= 0 && loadSave(error, from) == SaveLoad::Loaded;
+            if (!started)
+                started = loadLevel(first, nullptr, error) == LoadResult::Ok;
+            holdLoad = false;
+            // (A stream cut short loads as far as it goes.)
+            if (started && !hlrt::guest::demoMapHere())
+            {
+                started = false;
+                error = "The host has gone quiet";
+            }
+        }
+        else
+        {
+            std::uint32_t need = 0, had = 0;
+            hlrt::guest::demoRoomSaid(need, had);
+            char line[64];
+            std::snprintf(line, sizeof(line), "Not enough memory: needs %lu KB, has %lu KB",
+                          static_cast<unsigned long>(need), static_cast<unsigned long>(had));
+            error = line;
+        }
+        if (started)
+        {
+            demoReady();
+            saveNow(hldata::kSlotArrival, true);
+            saveNow(hldata::kSlotAuto, true);
+            return 1;
+        }
+        hlrt::bottomScreen.showMessage("CANNOT LOAD", error.c_str());
+        for (int n = 0; n < 180; ++n)
+            Global::waitVBlank();
+        if (hlrt::level.loaded())
+        {
+            dropMap();
+            hlrt::level.unload();
+        }
+        hlrt::netGame.leave();
+        hlrt::menu.openJoin();
+        return -1;
+    }
+#endif
 } // namespace
 
 // The overlay loader's halt (source/Overlay.hpp): the game's own.
@@ -2687,85 +2786,15 @@ int main(int argc, char *argv[])
             }
             // A demo: once which hand is answered, its base, then its first
             // map, as it comes -- no waiting for anyone to start it.
-            const int demo = hlrt::netGame.demo();
-            if (demo != 0 && global.twlChild && !hlrt::menu.onHand() && hlrt::netGame.on() &&
-                hlrt::netGame.phase() == hlrt::NetGame::Phase::Lobby)
+            if (hlrt::netGame.demo() != 0 && global.twlChild && hldata::fullGuest() && !hlrt::menu.onHand() &&
+                hlrt::netGame.on() && hlrt::netGame.phase() == hlrt::NetGame::Phase::Lobby)
             {
-                // (Who it is told to the host; back from where it was left, or
-                // from the start, if the host holds its progress.)
-                static std::uint32_t saidAt = 0;
-                if (hlrt::netGame.demoKnown() < 0)
+                const int went = demoLobby(error);
+                if (went > 0)
+                    break;
+                if (went < 0)
                 {
-                    if (Global::vblanks() - saidAt >= 120)
-                    {
-                        saidAt = Global::vblanks();
-                        hlrt::netGame.demoHello(false);
-                    }
-                }
-                else if (hlrt::netGame.demoChoice() == 0)
-                {
-                    // (Uplink asks how hard first, even with nothing held.)
-                    if (hlrt::netGame.demoKnown() == 0 && demo != hldata::kDemoUplink)
-                        hlrt::netGame.setDemoChoice(1);
-                    else if (!hlrt::menu.onDemoChoice())
-                        hlrt::menu.openDemoChoice();
-                }
-                if (hlrt::netGame.demoChoice() != 0)
-                {
-                    const bool again = hlrt::netGame.demoChoice() == 2;
-                    const char *first = hldata::netDemoMaps(demo)[0];
-                    leaving();
-                    hlrt::netGame.forMapLoad();
-                    bool started = hlrt::guest::demoBegin(hlrt::netGame.demoLongest(), first);
-                    if (started)
-                    {
-                        hlrt::game.resetProgress();
-                        hlrt::game.globals.set(hldata::kGlobalSkill,
-                                               demo == hldata::kDemoUplink ? hlrt::menu.skill() : hldata::kSkillMedium);
-                        hlrt::SaveGame::newRun(Global::vblanks() * 2654435761u + 1u);
-                        leavingAbandoned = true;
-                        freshSession();
-                        guestMapName = first;
-                        hlrt::guest::onMapProgress(guestMapProgress);
-                        holdLoad = true;
-                        started = again && loadSave(error, hldata::kSlotAuto) == SaveLoad::Loaded;
-                        if (!started)
-                            started = loadLevel(first, nullptr, error) == LoadResult::Ok;
-                        holdLoad = false;
-                        // (A stream cut short loads as far as it goes.)
-                        if (started && !hlrt::guest::demoMapHere())
-                        {
-                            started = false;
-                            error = "The host has gone quiet";
-                        }
-                    }
-                    else
-                    {
-                        std::uint32_t need = 0, had = 0;
-                        hlrt::guest::demoRoomSaid(need, had);
-                        char line[64];
-                        std::snprintf(line, sizeof(line), "Not enough memory: needs %lu KB, has %lu KB",
-                                      static_cast<unsigned long>(need), static_cast<unsigned long>(had));
-                        error = line;
-                    }
-                    if (started)
-                    {
-                        demoReady();
-                        saveNow(hldata::kSlotArrival, true);
-                        saveNow(hldata::kSlotAuto, true);
-                        break;
-                    }
-                    hlrt::bottomScreen.showMessage("CANNOT LOAD", error.c_str());
-                    for (int n = 0; n < 180; ++n)
-                        Global::waitVBlank();
-                    if (hlrt::level.loaded())
-                    {
-                        dropMap();
-                        hlrt::level.unload();
-                    }
                     back();
-                    hlrt::netGame.leave();
-                    hlrt::menu.openJoin();
                     continue;
                 }
             }
@@ -2861,9 +2890,11 @@ int main(int argc, char *argv[])
                 hlrt::netGame.setDemoChoice(2);
             else if (item == Menu::Action::DemoRestart)
             {
-                hlrt::netGame.demoHello(true);
+                hlrt::netGame.demoHello(1);
                 hlrt::netGame.setDemoChoice(1);
             }
+            else if (item == Menu::Action::DemoLoad)
+                hlrt::netGame.setDemoChoice(3 + hlrt::menu.slot() - hldata::kSlotManual);
 #endif
             if (item == Menu::Action::Continue || item == Menu::Action::Load)
             {
@@ -3023,7 +3054,7 @@ int main(int argc, char *argv[])
         if (hlrt::netGame.demo() == 0)
             return;
         hlrt::bottomScreen.showMessage("END OF THE DEMO", hldata::netDemoTitle(hlrt::netGame.demo()));
-        hlrt::netGame.demoHello(true);
+        hlrt::netGame.demoHello(1);
         for (int n = 0; n < 300; ++n)
         {
             Global::waitVBlank();
@@ -3280,6 +3311,10 @@ int main(int argc, char *argv[])
                         // picked (a new one, or one put in another's place).
                         hlrt::bottomScreen.showPad();
                         saveNow(item == Menu::Action::Save ? hldata::kSlotQuick : hlrt::menu.slot());
+#ifdef HLDS_CHILD
+                        if (hlrt::netGame.demo() != 0)
+                            demoSlotSaved();
+#endif
                         logPerformance();
                         hlrt::gpuStats.beginMap();
                         paused = false;

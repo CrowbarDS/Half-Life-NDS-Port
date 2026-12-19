@@ -130,8 +130,8 @@ namespace hldata
         NextTally,///< host: v[0] have chosen the vote's map `a`
         NextOpen, ///< host: the vote is open
         NextTurn, ///< host: player `a` alone chooses the next map, from the vote's list
-        DemoHello, ///< client: `a` 0 who it is, 1 its progress let go of: the console v[0..1]
-        DemoHave,  ///< host: to player `a`, v[0] 1 if its progress is held
+        DemoHello, ///< client: `a` 0 who it is, 1 its progress let go of, 2.. its slot `a`-2 loaded: the console v[0..1]
+        DemoHave,  ///< host: to player `a`, v[0] 1 if its progress is held, v[1..3] its slots (demoSlotWord)
         DemoWant, ///< client: `a` 1 wanted now, 0 for later: the demo's map of hash v[0..1], from piece v[2..3]
         MapSum,   ///< host: its map, hash v[0..1], sends as FetchFrom::MapCard: v[2..3] its crc32, v[4..5] its bytes
         MapHave,  ///< client: of the host's map (hash v[1..2]), `a` kMapHave*; v[0] per mille of it received
