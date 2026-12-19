@@ -127,11 +127,21 @@ namespace hlrt
             int lateFailed = 0;       ///< ... tried, and not read
             int inPak = 0;            ///< not in memory, kept in the Expansion Pak
             int twinsInPak = 0;       ///< ... of them, with their better copy there too
+#ifndef HLDS_CHILD
+            int letGo = 0;            ///< let go since, for room (letGoOne)
+#endif
         };
         const LoadStats &loadStats() const { return stats_; }
         /// How many voices each layer has just now (for the readout).
         int voicesOf(hldata::SoundLayer layer) const { return mixer_.count(layer); }
         int bytes() const { return bytes_; }
+        /// A DS short of memory (room::shed): one of the map's sounds that
+        /// nothing is playing let go, the one begun longest ago -- read again
+        /// when it is next played, if there is room then; else not heard.
+        /// False if there is none to let go. (Not sent the game.)
+#ifndef HLDS_CHILD
+        bool letGoOne();
+#endif
 
         /// Pairs of the track played since it started (or was taken up).
         std::uint32_t musicPlayed() const;
@@ -156,6 +166,9 @@ namespace hlrt
             std::uint32_t bytes = 0;
             std::uint32_t loopWord = hldata::kSoundNoLoop;
             std::uint16_t rate = 0;
+            /// When it was last begun (stamp(); in the padding beside
+            /// `rate`): which of the map's goes first, when one must.
+            mutable std::uint16_t playedAt = 0;
             std::uint32_t ms = 0; ///< how long it lasts
             /// Whether it goes round (from loopWord: a channel's loop start
             /// is sixteen bits of words).
@@ -177,6 +190,11 @@ namespace hlrt
             std::uint8_t pan = 64;
             std::uint16_t rate = 1024; ///< how fast it is played (1024 is as recorded)
             std::uint16_t hz = 11025;  ///< what it was recorded at
+#ifndef HLDS_CHILD
+            /// The samples it plays (the ARM7 reads them while it does):
+            /// what may not be let go (clipInUse).
+            const std::uint8_t *data = nullptr;
+#endif
         };
         /// Someone speaking: the words of their line still to come, the one
         /// in the air, and the next, read off the card while that one is
@@ -304,6 +322,21 @@ namespace hlrt
         /// clip played longest ago, and over, let go (a voice comes before
         /// an effect). False if there was none to let go.
         bool lazyLetGo();
+#ifndef HLDS_CHILD
+        /// Whether `data` is being played: by a voice, one fading out, or
+        /// queued behind a word. (Its time alone does not say: a loop's
+        /// goes on.)
+        bool clipInUse(const std::uint8_t *data) const;
+        /// The time playedAt counts in: sixteen vertical blanks (a quarter
+        /// of a second; round in four and a half hours).
+        static std::uint16_t stamp();
+        /// In load() and unload(): nothing let go for room meanwhile.
+        bool loading_ = false;
+#else
+        /// (The child keeps no track: its reads when first played wait for
+        /// a clip's time, and are none of the map's loops.)
+        bool clipInUse(const std::uint8_t *) const { return false; }
+#endif
         /// With an Expansion Pak (a DS's GBA slot): where in it each of the
         /// map's sounds not in memory is kept -- its SoundHeader, then its
         /// samples -- or null. Taken from it when played instead of off the
@@ -393,6 +426,9 @@ namespace hlrt
         {
             std::uint16_t handle = 0;
             std::uint8_t level = 0;
+#ifndef HLDS_CHILD
+            const std::uint8_t *data = nullptr; ///< (still played until it is gone)
+#endif
         };
         static constexpr int kFading = 2;
         Fading fading_[kFading];

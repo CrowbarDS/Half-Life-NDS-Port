@@ -237,6 +237,16 @@ namespace hlrt
     void Sound::load(std::size_t keepBack)
     {
         const LevelView &view = level.view;
+#ifndef HLDS_CHILD
+        // (Nothing of the map's let go for room while it is read: until the
+        // end, whichever way it comes.)
+        loading_ = true;
+        struct Loading
+        {
+            bool &on;
+            ~Loading() { on = false; }
+        } loading{loading_};
+#endif
         if (!prepared_)
             prepare();
         prepared_ = false;
@@ -346,10 +356,15 @@ namespace hlrt
                 ++stats_.skippedRoom;
             else
                 ++stats_.failed;
-            // (Read when first played, then: lazyTouch. Not the map's own
-            // things': those loop -- a lift, an ambient -- and a clip read
-            // that way can be let go while a loop of it still plays.)
+            // (Read when first played, then: lazyTouch. The map's own
+            // things' too, which loop -- a lift, an ambient: one read that way
+            // is not let go while a loop of it plays, clipInUse. The child
+            // does not know what plays: not those, there.)
+#ifndef HLDS_CHILD
+            if (lazy_ != nullptr)
+#else
             if (lazy_ != nullptr && pass > 0)
+#endif
                 lazy_[i] = 1;
         }
         std::free(kept);
@@ -819,6 +834,10 @@ namespace hlrt
         }
         voices_[v] = Voice();
         voices_[v].handle = handle;
+#ifndef HLDS_CHILD
+        voices_[v].data = clip.data;
+        clip.playedAt = stamp();
+#endif
         voices_[v].shown = static_cast<std::uint8_t>(gain);
         voices_[v].pan = static_cast<std::uint8_t>(pan);
         voices_[v].rate = static_cast<std::uint16_t>(rate);
@@ -841,6 +860,9 @@ namespace hlrt
     {
         const std::uint16_t handle = voices_[v].handle;
         const int level = voices_[v].shown;
+#ifndef HLDS_CHILD
+        const std::uint8_t *data = voices_[v].data;
+#endif
         voices_[v] = Voice();
         mixer_.stop(v);
         if (handle == 0)
@@ -862,6 +884,9 @@ namespace hlrt
         }
         fading_[slot].handle = handle;
         fading_[slot].level = static_cast<std::uint8_t>(level / 2);
+#ifndef HLDS_CHILD
+        fading_[slot].data = data;
+#endif
         arm7Audio.setVolume(handle, static_cast<int>(level));
     }
 
@@ -981,7 +1006,7 @@ namespace hlrt
             {
                 const std::uint32_t ago = now - lazyPlayed_[k];
                 const std::uint32_t lasts = clips_[lazyClip_[k]].ms * 2 * 60 / 1000 + 30;
-                if (ago > lasts && ago >= oldest)
+                if (ago > lasts && ago >= oldest && !clipInUse(clips_[lazyClip_[k]].data))
                 {
                     oldest = ago;
                     place = k;
@@ -1028,7 +1053,7 @@ namespace hlrt
                 continue;
             const std::uint32_t ago = now - lazyPlayed_[k];
             const std::uint32_t lasts = clips_[lazyClip_[k]].ms * 2 * 60 / 1000 + 30;
-            if (ago > lasts && ago >= oldest)
+            if (ago > lasts && ago >= oldest && !clipInUse(clips_[lazyClip_[k]].data))
             {
                 oldest = ago;
                 place = k;
@@ -1043,6 +1068,82 @@ namespace hlrt
         lazyClip_[place] = -1;
         return true;
     }
+
+#ifndef HLDS_CHILD
+    std::uint16_t Sound::stamp()
+    {
+        return static_cast<std::uint16_t>(Global::vblanks() >> 4);
+    }
+
+    bool Sound::clipInUse(const std::uint8_t *data) const
+    {
+        if (data == nullptr)
+            return false;
+        for (const Voice &voice : voices_)
+        {
+            if (voice.data == data)
+                return true;
+        }
+        for (const Fading &fading : fading_)
+        {
+            if (fading.handle != 0 && fading.data == data)
+                return true;
+        }
+        for (const Speech &speech : speech_)
+        {
+            if (speech.chained != 0 && speech.chainData == data)
+                return true;
+        }
+        return false;
+    }
+
+    bool Sound::letGoOne()
+    {
+        if (clips_ == nullptr || lazy_ == nullptr || loading_ || global.twlChild)
+            return false;
+        // Those read when first played, first: they are read so again.
+        if (lazyLetGo())
+        {
+            ++stats_.letGo;
+            return true;
+        }
+        // Then the map's own, nothing playing them: the one begun longest
+        // ago (one never played, first of all). Not one begun this quarter
+        // second or the last: a voice stopped a moment ago may not be off
+        // the ARM7's channel yet.
+        const std::uint16_t now = stamp();
+        int pick = -1;
+        std::uint16_t oldest = 0;
+        for (int i = 0; i < count_; ++i)
+        {
+            const Clip &clip = clips_[i];
+            if (clip.data == nullptr || clip.shared || clipInUse(clip.data))
+                continue;
+            const std::uint16_t age = static_cast<std::uint16_t>(now - clip.playedAt);
+            if (clip.playedAt != 0 && age < 2)
+                continue;
+            const std::uint16_t weight = clip.playedAt == 0 ? 0xFFFF : age;
+            if (pick < 0 || weight > oldest)
+            {
+                pick = i;
+                oldest = weight;
+            }
+        }
+        if (pick < 0)
+            return false;
+        // (Out of a place read when first played, too: it is gone.)
+        for (int k = 0; k < kLazyClips; ++k)
+            lazyClip_[k] = lazyClip_[k] == pick ? -1 : lazyClip_[k];
+        bytes_ -= static_cast<int>(clips_[pick].bytes);
+        --loaded_;
+        std::free(clips_[pick].data);
+        clips_[pick] = Clip();
+        // Read when it is next played, as a later weapon's is: lazyTouch.
+        lazy_[pick] = 1;
+        ++stats_.letGo;
+        return true;
+    }
+#endif
 
     int Sound::playOnce(const SoundEvent &event, int tag)
     {
@@ -1281,6 +1382,9 @@ namespace hlrt
         if (token == 0)
             return;
         speech.chained = token;
+#ifndef HLDS_CHILD
+        clip.playedAt = stamp();
+#endif
         speech.chainBuffer = borrowed ? -1 : speech.cur ^ 1;
         speech.chainMs = static_cast<std::int32_t>(clip.ms * 100 / (pitch > 0 ? pitch : 100));
         speech.chainLoud = loud;
@@ -1324,6 +1428,9 @@ namespace hlrt
                     speech.cur = speech.chainBuffer;
                 Voice &voice = voices_[speech.voice];
                 voice.handle = speech.chained;
+#ifndef HLDS_CHILD
+                voice.data = speech.chainData;
+#endif
                 voice.rate = speech.chainRate;
                 voice.volume = static_cast<std::uint8_t>(speech.chainLoud);
                 speech.wordPitch = speech.chainPitch;

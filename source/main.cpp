@@ -31,6 +31,7 @@
 #include "data/KeyCache.hpp"
 #include "data/LevelFile.hpp"
 #include "data/ModelCache.hpp"
+#include "data/RoomKeeper.hpp"
 #include "data/SpriteCache.hpp"
 #include "data/TextureCache.hpp"
 #include "data/TextureStream.hpp"
@@ -1037,6 +1038,9 @@ namespace
         // (A trace build: what this load takes is a generation of its own.)
         hlrt::guard::traceGeneration();
         hlrt::guard::traceLoadBegin();
+#ifndef HLDS_CHILD
+        hlrt::room::beginLoad();
+#endif
         if (!hlrt::Level::peekHeader(name, header))
         {
             leavingAbandoned = false;
@@ -1302,6 +1306,9 @@ namespace
         hlrt::guard::markPlay();
 #ifdef HLDS_DEV
         devSqueeze(hlrt::player.debugSqueezeKb);
+#endif
+#ifndef HLDS_CHILD
+        hlrt::room::beginPlay();
 #endif
         clock.write(name.c_str());
         if (perfLogging())
@@ -2638,6 +2645,11 @@ int main(int argc, char *argv[])
     // an exception nobody catches does.
     std::set_new_handler([] { haltWith("Cannot go on:", "Not enough memory for this map.", loadingMap); });
     global.Init(argc > 0 ? argv[0] : nullptr);
+#ifndef HLDS_CHILD
+    // (A DS without an Expansion Pak, now that it is known: what it gives up
+    // rather than stop for want of memory -- RoomKeeper.hpp.)
+    hlrt::room::setUp();
+#endif
 #if HLDS_WITH(OPFOR)
     // (Opposing Force is a DSi's: its maps, its people and its weapons do
     // not fit a DS's memory. Sent by Download Play, in DSi mode with its
@@ -3187,6 +3199,9 @@ int main(int argc, char *argv[])
         hlrt::hudDraw.present();
         hlrt::bottomScreen.present();
         hlrt::guard::frame();
+#ifndef HLDS_CHILD
+        hlrt::room::frameTick();
+#endif
         // The lid shut: on its own, the game paused as START pauses it, and
         // the console asleep until it opens.
         if (lidWantsSleep())
