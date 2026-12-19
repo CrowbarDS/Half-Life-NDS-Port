@@ -281,7 +281,7 @@ namespace hldata
     /// `from`, if given (kMaxVisitors of them): which actor each of the
     /// visitors is of this map, -1 for none -- those who go are to be taken
     /// out of it when it is kept for coming back to (HlMapStore.hpp).
-    inline Arrival makeArrival(const LogicWorld &w, const Landmark *landmarks,
+    HL_COLD_CODE inline Arrival makeArrival(const LogicWorld &w, const Landmark *landmarks,
                                std::uint32_t landmarkCount, const PlayerState &player, int index,
                                const ModelRef *modelRefs = nullptr, std::int16_t *from = nullptr)
     {
@@ -520,7 +520,7 @@ namespace hldata
     /// `placed`, if given: a bit for each of the arrival's visitors who
     /// found a place here (bit v: visitors[v]); `at`, if given: the actor
     /// each is here, -1 none (kMaxVisitors of them).
-    inline bool applyArrival(LogicWorld &w, const Landmark *landmarks, std::uint32_t landmarkCount,
+    HL_COLD_CODE inline bool applyArrival(LogicWorld &w, const Landmark *landmarks, std::uint32_t landmarkCount,
                              const std::uint32_t *nameHashes, std::uint32_t nameCount,
                              PlayerState &player, const Arrival &arrival,
                              const ModelRef *modelRefs = nullptr, std::uint8_t *placed = nullptr,

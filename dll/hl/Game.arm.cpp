@@ -153,7 +153,7 @@ namespace hlrt
         // with what is left in it.)
     }
 
-    bool Game::create()
+    HL_COLD_CODE bool Game::create()
     {
         // (What reserve() took for this level stays through the clearing.)
         std::uint8_t *const reserved = arrays_;
@@ -580,7 +580,7 @@ namespace hlrt
         return streamMapState(out, logic, player.state, level.view.header->crc32) && out.flush();
     }
 
-    SaveData Game::snapshotParts(const std::string &map, bool split, std::size_t &middleAt, std::uint32_t &middleBytes)
+    HL_COLD_CODE SaveData Game::snapshotParts(const std::string &map, bool split, std::size_t &middleAt, std::uint32_t &middleBytes)
     {
         rememberMap(nameHash(map.c_str()));
         SaveData save;
@@ -692,7 +692,7 @@ namespace hlrt
         return h;
     }
 
-    bool Game::layState(const SaveData &save)
+    HL_COLD_CODE bool Game::layState(const SaveData &save)
     {
         const std::uint8_t *bytes = save.state.data();
         const std::size_t size = save.state.size();

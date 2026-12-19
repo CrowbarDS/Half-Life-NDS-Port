@@ -1483,7 +1483,7 @@ namespace hldata
 
     /// Set one actor to how its record starts it: where it stands (let down
     /// onto the floor under it), which way it faces, in which clip.
-    inline void actorSetup(ActorWorld &a, int index, const ActorRecord &record, const MoveWorld &world)
+    HL_COLD_CODE inline void actorSetup(ActorWorld &a, int index, const ActorRecord &record, const MoveWorld &world)
     {
         ActorState &actor = a.states[index];
         actor = ActorState();
