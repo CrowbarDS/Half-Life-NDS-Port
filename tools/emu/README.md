@@ -70,6 +70,10 @@ An eleventh number makes that death come again, that many times, the sixth
 number's seconds after each time back; a twelfth holds that many KB of the
 heap once each map is up, as play would (`... -1 20 0 0 0 2 20 120`: twenty
 deaths, each on a heap 120 KB fuller): how a DS fares going back to a save.
+A thirteenth holds that many KB from just before each map's load, the old
+map gone (`... 0 0 0 2 0 0 900`): a DS with that much less heap, to see what
+it gives up for room rather than stop -- a second, lean load, sounds let go
+in play (`source/data/RoomKeeper.hpp`; perf.txt's room and play lines).
 
 ## Clipping under quick turns
 

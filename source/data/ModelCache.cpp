@@ -14,6 +14,7 @@
 #include "data/CardRead.hpp"
 #include "data/KeyCache.hpp"
 #include "data/LevelFile.hpp"
+#include "data/RoomKeeper.hpp"
 #include "data/TextureCache.hpp"
 #include "data/VramWriter.hpp"
 #include "game/Game.hpp"
@@ -35,8 +36,10 @@ namespace hlrt
         constexpr long kMaxModelBytes = 1024 * 1024;
 
         /// A model file, read whole into a block of its own; null if it is
-        /// not there, too big, or `spare` bytes would not be left after it.
-        std::uint8_t *readModel(const std::string &path, std::uint32_t &size, std::size_t spare = 0)
+        /// not there, too big, or `spare` bytes would not be left after it
+        /// -- which `noRoom`, if given, says (left as it was otherwise).
+        std::uint8_t *readModel(const std::string &path, std::uint32_t &size, std::size_t spare = 0,
+                                bool *noRoom = nullptr)
         {
 #ifndef HLDS_CHILD
             // In an archive: its size from the index, and read (undone, if
@@ -50,6 +53,9 @@ namespace hlrt
                 if (member.size > 0 && member.size <= static_cast<std::uint32_t>(kMaxModelBytes) &&
                     global.heapHeadroom() >= member.size + spare)
                     block = static_cast<std::uint8_t *>(std::malloc(member.size));
+                if (block == nullptr && noRoom != nullptr && member.size > 0 &&
+                    member.size <= static_cast<std::uint32_t>(kMaxModelBytes))
+                    *noRoom = true;
                 if (block == nullptr || !cardReadMember(member, 0, block, member.size))
                 {
                     std::free(block);
@@ -72,6 +78,12 @@ namespace hlrt
             if (length > 0 && length <= kMaxModelBytes &&
                 global.heapHeadroom() >= static_cast<std::size_t>(length) + spare)
                 block = static_cast<std::uint8_t *>(std::malloc(static_cast<std::size_t>(length)));
+#ifndef HLDS_CHILD
+            if (block == nullptr && noRoom != nullptr && length > 0 && length <= kMaxModelBytes)
+                *noRoom = true;
+#else
+            (void)noRoom; // (the child is sent maps that fit)
+#endif
             const bool got = block != nullptr && cardRead(block, static_cast<std::size_t>(length), file) ==
                                                      static_cast<std::size_t>(length);
             std::fclose(file);
@@ -903,6 +915,36 @@ namespace hlrt
         count_ = count;
         aheadNext_ = 0;
         gunsAsked_ = 0;
+        shortOfRoom_ = false;
+#ifndef HLDS_CHILD
+        // A DS's second try at a map (RoomKeeper.hpp): the debris of what
+        // breaks left out -- the models only the breakables' pieces are,
+        // none of the map's actors. (What breaks then breaks to nothing.)
+        hldata::BreakGibs debris{};
+        if (room::lean())
+        {
+            hldata::breakGibsFind(debris, level.view.logic, static_cast<int>(level.view.logicCount), count);
+            int kept = 0;
+            for (int k = 0; k < debris.count; ++k)
+            {
+                bool worn = false;
+                for (std::uint32_t a = 0; a < level.view.actorCount && !worn; ++a)
+                    worn = level.view.actors[a].model == debris.model[k];
+                if (!worn)
+                    debris.model[kept++] = debris.model[k];
+            }
+            debris.count = kept;
+        }
+        auto isDebris = [&](int i)
+        {
+            for (int k = 0; k < debris.count; ++k)
+            {
+                if (debris.model[k] == i)
+                    return true;
+            }
+            return false;
+        };
+#endif
         heldRefs_ = static_cast<std::int16_t *>(std::malloc(hldata::kWeaponCount * sizeof(std::int16_t)));
         for (int w = 0; heldRefs_ != nullptr && w < hldata::kWeaponCount; ++w)
         {
@@ -929,6 +971,10 @@ namespace hlrt
             // (Worn only by what a DS leaves out of the map: consoleActors.)
             if (!Global::hasRoom() && hldata::modelRefDsiOnly(level.view.modelRefs[i]))
                 continue;
+#ifndef HLDS_CHILD
+            if (isDebris(i))
+                continue;
+#endif
 #ifdef HLDS_CHILD
             // (Sent the game: a model of the group's base was kept when it
             // came, and is borrowed -- never this cache's to free.)
@@ -947,7 +993,7 @@ namespace hlrt
             if (global.isDSi)
                 block = readModel(global.mapPath("mdl/") + name + ".dsi.hmd", size);
             if (block == nullptr)
-                block = readModel(global.mapPath("mdl/") + name + ".hmd", size);
+                block = readModel(global.mapPath("mdl/") + name + ".hmd", size, 0, &shortOfRoom_);
             if (block == nullptr || !views_[i].open(block, size))
             {
                 std::free(block);

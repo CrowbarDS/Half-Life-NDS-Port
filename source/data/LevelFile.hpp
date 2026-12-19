@@ -35,6 +35,9 @@ namespace hlrt
         /// `error` holds a line fit to show the player.
         bool load(std::string &error);
         void unload();
+        /// Whether the last load failed for want of memory (not the card's
+        /// fault, nor the file's): a DS may try it again, lean (RoomKeeper.hpp).
+        bool shortOfRoom() const { return shortOfRoom_; }
 
         /// Read just a level's header out of map `name`'s archive, without
         /// loading it or disturbing the map that is mounted. False if the
@@ -52,6 +55,7 @@ namespace hlrt
         Level &operator=(const Level &) = delete;
 
     private:
+        bool shortOfRoom_ = false;
         /// The level read as files (load's way when it is not in an
         /// archive): false, with `error`, if it was found but could not be
         /// had; `got`, whether it was found.
@@ -80,6 +84,9 @@ namespace hlrt
         bool applyDsCut();
         /// Whether what applyDsCut set out to read from the card has its room.
         bool dsCutReady() const;
+        /// The lights that change let go: the map's lights stay as it was
+        /// lit (kDsCutLightPatch). The block is packed after, by the caller.
+        void cutLightPatch();
         NEA_NpacMember visMember_{};
         std::uint8_t *visRow_ = nullptr;
         std::uint32_t visRowCap_ = 0;

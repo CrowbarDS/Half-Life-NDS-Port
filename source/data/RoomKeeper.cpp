@@ -12,6 +12,7 @@ namespace hlrt::room
     namespace
     {
         bool on_ = false;
+        bool lean_ = false;
         Counts counts_;
         /// Live bytes past which sounds go (beginPlay); 0: not in play.
         std::uint32_t ceiling_ = 0;
@@ -48,12 +49,16 @@ namespace hlrt::room
 
     bool on() { return on_; }
 
-    void beginLoad()
+    void beginLoad(bool lean)
     {
+        lean_ = on_ && lean;
         counts_ = Counts();
+        counts_.lean = lean_;
         ceiling_ = 0;
         stuckAt_ = 0;
     }
+
+    bool lean() { return lean_; }
 
     void beginPlay()
     {

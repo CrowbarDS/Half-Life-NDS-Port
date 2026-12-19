@@ -1,4 +1,5 @@
 #include "data/LevelFile.hpp"
+#include "data/RoomKeeper.hpp"
 #include "data/CardRead.hpp"
 #include "HlDsiGx.hpp"
 #include "HlFullGuest.hpp"
@@ -336,12 +337,7 @@ namespace hlrt
         // (Those the Pak has are kept, unless the geometry is paged.)
         const int patchesAt = static_cast<int>(hldata::Section::LightPatch);
         if (((cut.flags & hldata::kDsCutLightPatch) != 0 && inPak_[patchesAt] == nullptr) || gxOut)
-        {
-            hldata::SectionDir &patches = dir[patchesAt];
-            patches.count = patches.size = 0;
-            inPak_[patchesAt] = nullptr;
-            cutFlags_ |= hldata::kDsCutLightPatch;
-        }
+            cutLightPatch();
         if (!wantVis && !gxOut && cutFlags_ == 0)
             return false;
         packTogether();
@@ -375,6 +371,15 @@ namespace hlrt
         }
         // (No room even for those: the map cannot be played on this DS.)
         return true;
+    }
+
+    void Level::cutLightPatch()
+    {
+        auto *dir = reinterpret_cast<hldata::SectionDir *>(block_ + sizeof(hldata::LevelHeader));
+        const int at = static_cast<int>(hldata::Section::LightPatch);
+        dir[at].count = dir[at].size = 0;
+        inPak_[at] = nullptr;
+        cutFlags_ |= hldata::kDsCutLightPatch;
     }
 
     bool Level::dsCutReady() const
@@ -588,6 +593,7 @@ namespace hlrt
             {
                 std::fclose(file);
                 error = "Not enough memory for this map.";
+                shortOfRoom_ = true;
                 return false;
             }
             std::memcpy(block_, &header, sizeof(header));
@@ -624,6 +630,7 @@ namespace hlrt
     bool Level::load(std::string &error)
     {
         unload();
+        shortOfRoom_ = false;
 
         // The first piece says how long the level is: the card's word, so
         // it is checked before it is trusted with an allocation. No cooked
@@ -666,6 +673,7 @@ namespace hlrt
             if (block_ == nullptr)
             {
                 error = "Not enough memory for this map.";
+                shortOfRoom_ = true;
                 return false;
             }
             std::memcpy(block_, first, sizeof(first));
@@ -755,11 +763,31 @@ namespace hlrt
             {
                 unload();
                 error = "Not enough memory for this map.";
+                shortOfRoom_ = true;
                 return false;
             }
             const std::uint32_t whole = size;
             // (Looked at as the file was, the sections now where they are.)
             if (view.open(block_, whole, false, inPak_) != hldata::LevelError::Ok)
+            {
+                unload();
+                error = "Map file is damaged. Convert again.";
+                return false;
+            }
+            if ((cutFlags_ & hldata::kDsCutVis) != 0)
+                view.vis = nullptr;
+            if ((cutFlags_ & hldata::kDsCutGx) != 0)
+                view.gxStream = nullptr;
+        }
+        // A DS's second try at a map it had not the room for (RoomKeeper.hpp):
+        // its lights that change let go as well, if the cut kept them.
+        if (room::lean() && (cutFlags_ & hldata::kDsCutLightPatch) == 0 &&
+            reinterpret_cast<const hldata::SectionDir *>(block_ + sizeof(hldata::LevelHeader))
+                    [static_cast<int>(hldata::Section::LightPatch)].size != 0)
+        {
+            cutLightPatch();
+            packTogether();
+            if (view.open(block_, size, false, inPak_) != hldata::LevelError::Ok)
             {
                 unload();
                 error = "Map file is damaged. Convert again.";

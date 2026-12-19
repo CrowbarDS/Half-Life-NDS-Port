@@ -506,7 +506,7 @@ namespace
                           "%d not tried for room, %d failed, %d in the Pak (%d better, %lu KB of it used, level %lu KB, %lu KB kept)%s; reserve %s; "
                           "before the map live %lu, free %lu, now live %lu; families %s%s%s (live after %lu); "
                           "live after level %lu, textures %lu, models %lu (files %lu, skins %lu, keys kept %lu, "
-                          "MISSING %d), game %lu\n",
+                          "MISSING %d), game %lu%s\n",
                      map, static_cast<unsigned long>(room.top), static_cast<unsigned long>(room.largestHole),
                      static_cast<unsigned long>(room.inHoles), st.copies, st.copiesKb,
                      snd.tableFailed ? "NONE (no room for their list), " : "", snd.loaded, snd.kept,
@@ -525,9 +525,34 @@ namespace
                      static_cast<unsigned long>(hlrt::modelCache.fileBytes()),
                      static_cast<unsigned long>(hlrt::modelCache.skinBytes()),
                      static_cast<unsigned long>(hlrt::keyCache.bytes()), hlrt::modelCache.missing(),
-                     static_cast<unsigned long>(loadLive.game));
+                     static_cast<unsigned long>(loadLive.game), hlrt::room::lean() ? "; LEAN (second try)" : "");
         std::fclose(log);
     }
+
+#ifndef HLDS_CHILD
+    /// A try at a map's load that ran short of memory (perf.txt), `at` the
+    /// step: the heap then, and what was held after each part before it
+    /// (0: not reached) -- where a DS's map stops, as a player can send it.
+    void writeNoRoom(const char *map, const char *at)
+    {
+        const hlrt::guard::HeapRoom room = hlrt::guard::heapRoom();
+        std::FILE *log = std::fopen(global.dataPath("perf.txt").c_str(), "a");
+        if (log == nullptr)
+            return;
+        std::fprintf(log, "noroom: %s at %s%s; top %lu, largest hole %lu, %lu in holes; before the map live %lu, "
+                          "free %lu, now live %lu; live after families %lu, level %lu, textures %lu, models %lu "
+                          "(MISSING %d); level block %lu, ds cut %u\n",
+                     map, at, hlrt::room::lean() ? " (lean)" : "", static_cast<unsigned long>(room.top),
+                     static_cast<unsigned long>(room.largestHole), static_cast<unsigned long>(room.inHoles),
+                     static_cast<unsigned long>(beforeMap.live), static_cast<unsigned long>(beforeMap.free),
+                     static_cast<unsigned long>(hlrt::guard::liveBytes()),
+                     static_cast<unsigned long>(loadLive.families), static_cast<unsigned long>(loadLive.level),
+                     static_cast<unsigned long>(loadLive.textures), static_cast<unsigned long>(loadLive.models),
+                     hlrt::modelCache.missing(), static_cast<unsigned long>(hlrt::level.sizeBytes()),
+                     static_cast<unsigned>(hlrt::level.dsCut()));
+        std::fclose(log);
+    }
+#endif
 
 #if defined(HLDS_DEBUG_BUILD) && !defined(HLDS_CHILD)
     /// A debug build: an archive that seeks the slow way (in more pieces on
@@ -790,6 +815,9 @@ namespace
         Ok,
         NotOnCard, ///< nothing was touched: the game goes on where it is
         Failed,    ///< the old map is gone and the new one is not there
+        /// ... for want of memory (loadTry only: loadLevel tries again, or
+        /// says Failed)
+        NoRoom,
     };
 
     /// Until what was last said on the touch screen gives way to the pad
@@ -836,32 +864,55 @@ namespace
     bool consoleJump = false;
 
 #ifdef HLDS_DEV
+    /// (HLDS_DEV) Blocks held to make the heap smaller.
+    struct DevHold
+    {
+        void *held[64];
+        int count = 0;
+    };
+    /// `kb` of the heap held in `h`, in pieces of `piece` bytes (0: let go).
+    void devHold(DevHold &h, int kb, std::uint32_t piece)
+    {
+        while (h.count > 0)
+            std::free(h.held[--h.count]);
+        if (kb <= 0)
+            return;
+        // (Not past what is free, which would take the last room the Guard
+        // keeps.)
+        const hlrt::guard::HeapRoom room = hlrt::guard::heapRoom();
+        const std::uint32_t spare = room.top + room.inHoles;
+        std::uint32_t want = static_cast<std::uint32_t>(kb) * 1024u;
+        if (want + 16u * 1024u > spare)
+            want = spare > 16u * 1024u ? spare - 16u * 1024u : 0;
+        for (; want >= 1024 && h.count < 64; want = want > piece ? want - piece : 0)
+        {
+            void *block = std::malloc(want > piece ? piece : want);
+            if (block == nullptr)
+                break;
+            h.held[h.count++] = block;
+        }
+    }
     /// (HLDS_DEV) debug_start.txt's twelfth number: so many KB of the heap
     /// held from the end of a map's load, as play takes them (lazy models,
     /// late sounds, speech), and let go with the map. A death tried on a
     /// heap as full as play leaves it, without playing. 0: let go.
     void devSqueeze(int kb)
     {
-        static void *held[64];
-        static int count = 0;
-        while (count > 0)
-            std::free(held[--count]);
-        if (kb <= 0)
-            return;
-        // (In 8 KB pieces, as play's are: not past what is free, which would
-        // take the last room the Guard keeps.)
-        const hlrt::guard::HeapRoom room = hlrt::guard::heapRoom();
-        const std::uint32_t spare = room.top + room.inHoles;
-        std::uint32_t want = static_cast<std::uint32_t>(kb) * 1024u;
-        if (want + 16u * 1024u > spare)
-            want = spare > 16u * 1024u ? spare - 16u * 1024u : 0;
-        for (; want >= 1024 && count < 64; want = want > 8192 ? want - 8192 : 0)
-        {
-            void *block = std::malloc(want > 8192 ? 8192 : want);
-            if (block == nullptr)
-                break;
-            held[count++] = block;
-        }
+        // (In 8 KB pieces, as play's are.)
+        static DevHold held;
+        devHold(held, kb, 8192);
+    }
+    /// (HLDS_DEV) debug_start.txt's thirteenth number: so many KB of the heap
+    /// held from just before each map's load, the old map gone, until the
+    /// next -- a DS with that much less, to try what it gives up for room
+    /// (RoomKeeper.hpp). 0: none.
+    int devLoadSqueezeKb = 0;
+    void devLoadSqueeze()
+    {
+        // (In 32 KB pieces, low on the heap: up to 2 MB.)
+        static DevHold held;
+        devHold(held, 0, 0);
+        devHold(held, devLoadSqueezeKb, 32 * 1024);
     }
 #endif
 
@@ -1025,9 +1076,27 @@ namespace
     /// sounds and the texture copies take what is left: a save's state laid
     /// over the map (loadSave). Null: none.
     using LayStep = void (*)();
-
-    LoadResult loadLevel(const std::string &name, const hldata::Arrival *arrival, std::string &error,
-                         LayStep lay = nullptr)
+    /// One try at a map's load (loadTry), and what the first found out for
+    /// the second -- the old map let go by the first.
+    struct LoadTry
+    {
+#ifndef HLDS_CHILD
+        bool again = false; ///< the second: the old map already left
+        bool lean = false;  ///< without what a DS short of room gives up (RoomKeeper.hpp)
+#else
+        static constexpr bool again = false, lean = false; // (one try only)
+#endif
+        bool changing = false;
+        bool stored = false;
+        bool kept = false;
+        std::string left;
+    };
+#ifdef HLDS_CHILD
+    // (One try only, in the child: loadLevel is this, as it was before.)
+    [[gnu::always_inline]] inline
+#endif
+    LoadResult loadTry(const std::string &name, const hldata::Arrival *arrival, std::string &error, LayStep lay,
+                       LoadTry &t)
     {
         hldata::LevelHeader header{};
         LoadClock clock;
@@ -1039,8 +1108,22 @@ namespace
         hlrt::guard::traceGeneration();
         hlrt::guard::traceLoadBegin();
 #ifndef HLDS_CHILD
-        hlrt::room::beginLoad();
+        hlrt::room::beginLoad(t.lean);
+        loadLive = LoadLive();
 #endif
+        // (Short of memory: said in perf.txt, where.)
+        auto noRoom = [&](const char *at)
+        {
+#ifndef HLDS_CHILD
+            if (perfLogging())
+                writeNoRoom(name.c_str(), at);
+            // (A trace build: who holds the heap then.)
+            traceWrite([&](std::FILE *out) { hlrt::guard::traceDump(out, "short of memory", name.c_str()); });
+#else
+            (void)at;
+#endif
+            return LoadResult::NoRoom;
+        };
         if (!hlrt::Level::peekHeader(name, header))
         {
             leavingAbandoned = false;
@@ -1048,19 +1131,29 @@ namespace
             return LoadResult::NotOnCard;
         }
         clock.mark("peek");
-        sayLoading(name.c_str());
-        const bool changing = hlrt::level.loaded() && !leavingAbandoned && arrival != nullptr && !consoleJump;
-        consoleJump = false;
-        const std::string left = currentMap;
-        // (Let go already if a save was read first: loadSave.)
-        const bool stored = !mapLeft && leaveLevel(name.c_str(), changing);
-        mapLeft = false;
-        const bool kept = leftKept;
-        leavingAbandoned = false;
+        if (!t.again)
+        {
+            sayLoading(name.c_str());
+            t.changing = hlrt::level.loaded() && !leavingAbandoned && arrival != nullptr && !consoleJump;
+            consoleJump = false;
+            t.left = currentMap;
+            // (Let go already if a save was read first: loadSave.)
+            t.stored = !mapLeft && leaveLevel(name.c_str(), t.changing);
+            mapLeft = false;
+            t.kept = leftKept;
+            leavingAbandoned = false;
+#ifdef HLDS_DEV
+            devLoadSqueeze();
+#endif
+        }
+        const bool changing = t.changing;
+        const std::string &left = t.left;
+        const bool stored = t.stored;
+        const bool kept = t.kept;
         // With no picture kept: the game's loading picture, on the screen
         // and left there while the map is read (video memory is empty just
         // now: there is room). That is the first load, and little else.
-        if (!kept && !quietLoad && hlrt::hudDraw.showLoading())
+        if (!t.again && !kept && !quietLoad && hlrt::hudDraw.showLoading())
             hlrt::screenFade.curtainUp();
 
         // The game's families this map needs (Families.hpp): those of its
@@ -1108,8 +1201,14 @@ namespace
         };
 #ifndef HLDS_CHILD
         // Loaded now, the old map gone and before anything of the new one, so
-        // they sit low on the heap.
-        if (!takeFamilies(header))
+        // they sit low on the heap. (The lean try: after its level, whose
+        // block comes first, before any hole the old map left.)
+        if (t.lean)
+        {
+            const char *why = nullptr;
+            hlrt::families::want(0, &why);
+        }
+        else if (!takeFamilies(header))
             return LoadResult::Failed;
 #endif
         clock.mark("down");
@@ -1126,17 +1225,30 @@ namespace
 #ifndef HLDS_CHILD
         // The display's pictures, in the map's overlay with its archive's
         // index (HudDraw.arm.cpp): first, while nothing of the map is on the
-        // heap to be parted by the block they are read through.
-        hlrt::hudDraw.loadPictures();
+        // heap to be parted by the block they are read through. (The lean
+        // try: after the level's block.)
+        if (!t.lean)
+            hlrt::hudDraw.loadPictures();
 #endif
         if (!hlrt::level.load(error))
+#ifndef HLDS_CHILD
+            return hlrt::level.shortOfRoom() ? noRoom("level") : LoadResult::Failed;
+#else
             return LoadResult::Failed;
+#endif
 #ifdef HLDS_CHILD
         // (Sent the game, the map's header is not known before the map is
         // read: its families after it, from the host -- the bosses and the
         // soldiers, to a demo's console; the match's rules are linked in.)
         if (!takeFamilies(*hlrt::level.view.header))
             return LoadResult::Failed;
+#else
+        if (t.lean)
+        {
+            hlrt::hudDraw.loadPictures();
+            if (!takeFamilies(*hlrt::level.view.header))
+                return LoadResult::Failed;
+        }
 #endif
         // The game's arrays for this level next, in one block, while the
         // heap is still in one piece: the rest of the load breaks it up.
@@ -1183,6 +1295,15 @@ namespace
         made = made && hlrt::spriteCache.create();
         clock.mark("spr");
         made = made && hlrt::modelCache.create();
+#ifndef HLDS_CHILD
+        // (A DS: a model of the map's left out for want of room is someone
+        // missing from it. Tried again lean, first: RoomKeeper.hpp.)
+        if (made && !t.lean && hlrt::room::on() && hlrt::modelCache.shortOfRoom())
+        {
+            error = "Not enough memory for this map.";
+            return noRoom("models");
+        }
+#endif
         if (made)
             hlrt::modelCache.loadCharacters();
         clock.mark("mdl");
@@ -1198,7 +1319,7 @@ namespace
         if (!made)
         {
             error = "Not enough memory for this map.";
-            return LoadResult::Failed;
+            return noRoom(loadLive.textures == 0 ? "world or textures" : loadLive.models == 0 ? "sprites or models" : "game");
         }
         hlrt::worldDraw.setBrushStates(hlrt::game.brushStates());
         // Come back to by a way in: as it was left, if it was kept; else as
@@ -1213,7 +1334,7 @@ namespace
             if (!hlrt::game.create())
             {
                 error = "Not enough memory for this map.";
-                return LoadResult::Failed;
+                return noRoom("game again");
             }
             hlrt::worldDraw.setBrushStates(hlrt::game.brushStates());
         }
@@ -1292,6 +1413,8 @@ namespace
             lay();
             clock.mark("laid");
         }
+        // (The lean try's too: play lets them go as it needs the room --
+        // RoomKeeper.hpp.)
         hlrt::sound.load(kPlayReserve);
         clock.mark("snd");
 #ifndef HLDS_CHILD
@@ -1377,6 +1500,32 @@ namespace
         }
 #endif
         return LoadResult::Ok;
+    }
+
+    /// A map loaded (loadTry). A DS that has not the room for it lets go of
+    /// what the first try made, and loads it once more, lean: without its
+    /// lights that change and the debris of what breaks, its level's block
+    /// taken first (RoomKeeper.hpp). Not in a match.
+    LoadResult loadLevel(const std::string &name, const hldata::Arrival *arrival, std::string &error,
+                         LayStep lay = nullptr)
+    {
+        LoadTry first;
+        LoadResult result = loadTry(name, arrival, error, lay, first);
+#ifndef HLDS_CHILD
+        if (result == LoadResult::NoRoom && hlrt::room::on() && !hlrt::netGame.on())
+        {
+            dropMap();
+            hlrt::level.unload();
+            hlrt::guard::renewReserve();
+            LoadTry lean = first;
+            lean.again = true;
+            lean.lean = true;
+            result = loadTry(name, arrival, error, lay, lean);
+            if (result == LoadResult::NoRoom)
+                error = "Not enough memory for this map, even without its lights.";
+        }
+#endif
+        return result == LoadResult::NoRoom ? LoadResult::Failed : result;
     }
 
 #ifndef HLDS_CHILD
@@ -2106,6 +2255,7 @@ namespace
             case LoadResult::NotOnCard:
                 return "no such map on the card";
             case LoadResult::Failed:
+            case LoadResult::NoRoom: // (loadTry's only: never from loadLevel)
                 haltWith("Cannot go on:", error.c_str(), name.c_str());
             }
             return "";
@@ -2431,12 +2581,15 @@ namespace
         // Player. The seventh is how many models may be drawn at once.)
         // (The eighth and ninth, a weapon and god mode, are Player's too.
         // The tenth is how hard the game is.)
-        int n[10] = {0, 0, 0, 0, -1, 0, 0, 0, 0, hldata::kSkillMedium};
-        const int given = std::fscanf(file, "%d %d %d %d %d %d %d %d %d %d", &n[0], &n[1], &n[2], &n[3], &n[4], &n[5],
-                                      &n[6], &n[7], &n[8], &n[9]);
+        // (The eleventh and twelfth are Player's; the thirteenth, the KB held
+        // before each map's load, devLoadSqueeze's.)
+        int n[13] = {0, 0, 0, 0, -1, 0, 0, 0, 0, hldata::kSkillMedium, 0, 0, 0};
+        const int given = std::fscanf(file, "%d %d %d %d %d %d %d %d %d %d %d %d %d", &n[0], &n[1], &n[2], &n[3], &n[4],
+                                      &n[5], &n[6], &n[7], &n[8], &n[9], &n[10], &n[11], &n[12]);
+        devLoadSqueezeKb = given >= 13 && n[12] > 0 ? n[12] : 0;
         if (given >= 7 && n[6] > 0)
             hlrt::modelDraw.setLimit(n[6]);
-        if (given == 10 && n[9] >= hldata::kSkillEasy && n[9] <= hldata::kSkillHard)
+        if (given >= 10 && n[9] >= hldata::kSkillEasy && n[9] <= hldata::kSkillHard)
             debugSkill = n[9];
         int f[8];
         if (std::fscanf(file, " fade %d %d %d %d %d %d %d %d", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6],
@@ -3611,6 +3764,7 @@ int main(int argc, char *argv[])
                         hlrt::bottomScreen.showMessage(error.c_str(), next.c_str());
                         break;
                     case LoadResult::Failed:
+                    case LoadResult::NoRoom: // (loadTry's only: never from loadLevel)
                         haltWith("Cannot go on:", error.c_str(), next.c_str());
                     }
                     lastVblank = Global::vblanks();

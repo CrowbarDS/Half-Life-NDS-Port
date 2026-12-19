@@ -103,6 +103,9 @@ namespace hlrt
         void setPlayerColours(int slot, int top, int bottom);
         static constexpr int kPlayerColours = 8;
         int missing() const { return missing_; }
+        /// Whether create() left out a map model for want of memory (not
+        /// one not on the card): the map's people may be missing.
+        bool shortOfRoom() const { return shortOfRoom_; }
 
         /// `index`: weapon in hand; -1: none. A weapon the map has not is
         /// loaded there and then (too little memory: it is not drawn).
@@ -227,6 +230,7 @@ namespace hlrt
         std::uint32_t slotBytes_ = 0; ///< how big each slot is (a skin larger is drawn bare)
         int count_ = 0;
         int missing_ = 0;
+        bool shortOfRoom_ = false;
         std::uint32_t fileBytes_ = 0;
         std::uint32_t skinBytes_ = 0;
     public:
