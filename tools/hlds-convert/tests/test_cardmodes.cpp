@@ -215,6 +215,11 @@ int main()
         const Manifest manifest = manifestOf(root / "split");
         const ManifestMap *alpha = manifest.find("alpha");
         const ManifestMap *same = manifestOf(root / "whole").find("alpha");
+        // (Fails on macOS alone: what each said, to see which is wrong.)
+        if (alpha != nullptr && same != nullptr && (alpha->dsSpareKb != same->dsSpareKb || alpha->dsFits != same->dsFits))
+            std::printf("note: alpha split %u KB spare, fits %d; whole %u KB spare, fits %d\n",
+                        static_cast<unsigned>(alpha->dsSpareKb), alpha->dsFits ? 1 : 0,
+                        static_cast<unsigned>(same->dsSpareKb), same->dsFits ? 1 : 0);
         check(alpha != nullptr && same != nullptr && alpha->dsSpareKb == same->dsSpareKb && alpha->dsFits == same->dsFits,
               "what a DS has room for, of a map the stage has not got: as the manifest said");
     }
