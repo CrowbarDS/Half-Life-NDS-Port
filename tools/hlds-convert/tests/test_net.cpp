@@ -1309,6 +1309,137 @@ namespace
         check(hello(3, 0xAABBCCDDu, 9), "the host keeps the latest it sent away: the oldest are let back in");
     }
 
+    /// A match on: a console the host holds no place for is told so; one back
+    /// to its place is let in, its place moved to where the radio put it,
+    /// and told the match as it stands once its map is up.
+    void testComeBack()
+    {
+        NetMatch match;
+        LogicWorld w;
+        PlayerState player;
+        netBegin(match, testLinks(), NetMatch::Role::Host, 0, "Host");
+        auto said = [&](int before, NetEventType type, int a, int v0 = -1)
+        {
+            for (int n = before; n < match.host().out.count; ++n)
+            {
+                const NetEvent &e = match.host().out.at(static_cast<std::uint16_t>(match.host().out.first + n));
+                if (e.type == type && e.a == a && (v0 < 0 || e.v[0] == v0))
+                    return true;
+            }
+            return false;
+        };
+        auto hello = [&](int c)
+        {
+            netHostJoin(match.host(), c);
+            match.host().players[c].flags = kNetHere;
+            const int before = match.host().out.count;
+            NetEvent event = netEvent(NetEventType::Hello);
+            std::strcpy(event.text, "Back");
+            event.from = static_cast<std::uint8_t>(c);
+            hldata::detail::netApply(match, w, player, event);
+            return !said(before, NetEventType::Bye, c, kNetRefuseMatchOn);
+        };
+        check(hello(2), "in the lobby, a console is let in");
+        match.frags[2] = 5;
+        match.deaths[2] = 2;
+        match.profiles[2].model = 3;
+        match.playing = true;
+        match.strangers = 1u << 3;
+        check(!hello(3), "a match on: a console with no place held is told so");
+        match.strangers = 0;
+        match.names[3][0] = 0;
+
+        // Player 2's link lost, their place held; their console back as 3.
+        netHostLeave(match.host(), 2);
+        int before = match.host().out.count;
+        netSwapSeats(match, 2, 3);
+        check(std::strcmp(match.names[3], "Back") == 0 && match.frags[3] == 5 && match.deaths[3] == 2 &&
+                  match.profiles[3].model == 3 && match.names[2][0] == 0 && match.frags[2] == 0,
+              "a place moved: name, score and look go with it");
+        check(said(before, NetEventType::Roster, 2) && said(before, NetEventType::Score, 3, 5),
+              "... and everyone is told who is where");
+        check(hello(3), "... and back to it, the console is let in");
+
+        // Its map up: everyone's score, and what is taken.
+        match.frags[0] = 4;
+        match.taken[0].actor = 12;
+        match.taken[0].ms = 9000;
+        before = match.host().out.count;
+        netCatchUp(match);
+        check(said(before, NetEventType::Score, 0, 4) && said(before, NetEventType::Score, 3, 5) &&
+                  said(before, NetEventType::Taken, kNetPlayers, 12),
+              "come back: told the scores and what is taken");
+
+        // A client told a match is on.
+        NetMatch client;
+        netBegin(client, testLinks(), NetMatch::Role::Client, 5, "New");
+        client.me = 4;
+        NetEvent no = netEvent(NetEventType::Bye, 4, kNetRefuseMatchOn);
+        hldata::detail::netApply(client, w, player, no);
+        check(client.refused == kNetRefuseMatchOn, "a console told a match is on is out, and knows why");
+    }
+
+    /// A console come back mid-match, loading its map: the stream goes on
+    /// without it, past more events than the host can hold; heard again, it
+    /// follows from there, and has what is said after.
+    void testWaitless()
+    {
+        NetHost host;
+        NetClient a, b;
+        a.token = 11;
+        b.token = 22;
+        netHostJoin(host, 1);
+        netHostJoin(host, 2);
+        NetPlayer mine;
+        std::uint8_t frame[kNetCmdBytes], reply[kNetReplyBytes];
+        auto exchange = [&](NetClient &client, int who)
+        {
+            const int size = netHostWrite(host, mine, frame);
+            netClientRead(client, frame, size);
+            const int back = netClientWrite(client, mine, reply);
+            netHostRead(host, who, reply, back);
+        };
+        // Both in step.
+        for (int n = 0; n < 3; ++n)
+        {
+            exchange(a, 1);
+            exchange(b, 2);
+        }
+        check(a.me == 1 && b.me == 2, "(both have their places)");
+        NetEvent event;
+        while (a.in.take(event) || b.in.take(event))
+        {
+        }
+        // B loads: not waited for, while A takes 200 events.
+        host.clients[2].waitless = true;
+        int lost = host.out.lost;
+        for (int n = 0; n < 200; ++n)
+        {
+            host.out.add(numbered(NetEventType::Shot, 0, n));
+            exchange(a, 1);
+            while (a.in.take(event))
+            {
+            }
+        }
+        check(host.out.lost == lost, "one loading is not waited for: nothing is lost for the rest");
+        // B back: it follows from here, and has what is said now.
+        const int back = netClientWrite(b, mine, reply);
+        netHostRead(host, 2, reply, back);
+        check(!host.clients[2].waitless, "heard again, it is waited for");
+        host.out.add(numbered(NetEventType::Go, 0, 7));
+        for (int n = 0; n < 3; ++n)
+        {
+            exchange(a, 1);
+            exchange(b, 2);
+        }
+        bool go = false;
+        while (b.in.take(event))
+            go = go || (event.type == NetEventType::Go && event.v[0] == 7);
+        check(go, "... and has what is said after");
+        netHostWrite(host, mine, frame); // (what both have, forgotten)
+        check(host.out.count == 0, "... and says it has it, as A does");
+    }
+
     /// The scores of a teamplay match, as the host keeps them.
     void testTeamScore()
     {
@@ -2476,6 +2607,8 @@ int main()
     testLobbyOfEight();
     testTooMany();
     testBans();
+    testComeBack();
+    testWaitless();
     testChat();
     testTeamScore();
     testMatchEnd();

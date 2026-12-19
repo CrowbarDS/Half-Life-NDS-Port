@@ -46,7 +46,7 @@ namespace hldata
     /// frame of another game, or of another build of this one, is not read.
     /// (Version 2: eight players, profiles, the rules, teams, sprays.)
     inline constexpr std::uint16_t kNetMagic = 0x4C48; // "HL"
-    inline constexpr std::uint8_t kNetVersion = 14;
+    inline constexpr std::uint8_t kNetVersion = 15;
 
     // ------------------------------------------------------------ the state
 
@@ -515,6 +515,10 @@ namespace hldata
             /// radio heard it (0: none known -- online, where there is none).
             std::uint32_t console = 0;
             std::uint32_t heard = 0;    ///< frames since it was last heard
+            /// Not waited for: a console come back mid-match, silent while it
+            /// loads the map (the stream goes on without it). Heard again, it
+            /// follows the stream from there (netClientRead takes it up).
+            bool waitless = false;
             /// A bit a frame of the host's, the newest lowest: whether it
             /// was answered (how good the link is: netLinkShare).
             std::uint64_t answered = 0;
@@ -549,7 +553,7 @@ namespace hldata
         std::uint16_t oldest = host.out.next();
         for (int c = 1; c < kNetPlayers; ++c)
         {
-            if (!host.clients[c].here)
+            if (!host.clients[c].here || host.clients[c].waitless)
                 continue;
             const std::uint16_t behind = static_cast<std::uint16_t>(host.out.next() - host.clients[c].acked);
             if (!any || behind > static_cast<std::uint16_t>(host.out.next() - oldest))
@@ -636,7 +640,9 @@ namespace hldata
         else if (tokens[client.me] != client.token)
             return true; // (a frame from before this console had its place)
         client.out.acked(has[client.me]);
-        if (!client.in.synced)
+        // (Following from where it joined -- or again, from where the host
+        // took it up after a load it did not wait for: what it wanted is gone.)
+        if (!client.in.synced || static_cast<std::int16_t>(first - client.in.expected) > 0)
         {
             client.in.expected = joined[client.me];
             client.in.synced = true;
@@ -704,6 +710,12 @@ namespace hldata
         client.token = token;
         client.heard = 0;
         client.answered |= 1;
+        // (Back from a load the stream did not wait for: it follows from here.)
+        if (client.waitless)
+        {
+            client.waitless = false;
+            client.joinedAt = client.acked = host.out.next();
+        }
         host.players[who] = player;
         host.players[who].flags |= kNetHere;
         // (Only a number that is between where it began and where the

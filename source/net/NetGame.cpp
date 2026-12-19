@@ -1994,6 +1994,13 @@ namespace hlrt
 #endif
         for (std::uint32_t &at : kickAt_)
             at = 0;
+#ifndef HLDS_CHILD
+        away_ = sentAway_ = 0;
+        for (std::uint8_t &stage : backStage_)
+            stage = 0;
+        cameBack_ = false;
+        seeking_ = false; // (lostLink's says otherwise after)
+#endif
 #ifdef HLDS_CHILD
         airPending_ = false;
         airReplySize_ = 0;
@@ -2019,6 +2026,162 @@ namespace hlrt
                 kickAt_[c] = now + 60;
             }
         }
+    }
+#endif
+
+#ifndef HLDS_CHILD
+    void NetGame::holdPlace(int c)
+    {
+        const unsigned bit = 1u << c;
+        away_ |= bit;
+        awayConsole_[c] = match_.host().clients[c].console;
+        // (Its body leaves the world; its name and its score stay.)
+        netHostLeave(match_.host(), c);
+        if (match_.noticeCount < NetMatch::kMostNotices)
+        {
+            match_.notices[match_.noticeCount].type = NetEventType::Bye;
+            match_.notices[match_.noticeCount].who = static_cast<std::uint8_t>(c);
+            match_.notices[match_.noticeCount++].other = 1; // (lost, not gone)
+        }
+        // (So that it can come back: anyone else is told a match is on.)
+        netlink::admit(true);
+    }
+
+    void NetGame::comeBack(int c)
+    {
+        const unsigned bit = 1u << c;
+        const std::uint32_t console = match_.host().clients[c].console;
+        int held = -1;
+        for (int h = 1; h < kNetPlayers; ++h)
+        {
+            if (((away_ >> h) & 1) && console != 0 && awayConsole_[h] == console)
+                held = h;
+        }
+        if (held < 0)
+        {
+            // Nobody's place: its Hello is told a match is on, then the link goes.
+            match_.strangers |= bit;
+            kickAt_[c] = Global::vblanks() + 90;
+            return;
+        }
+        // (The radio may give it another number: its place goes there, and
+        // whoever's was held there goes to its old one.)
+        if (held != c)
+        {
+            const bool other = (away_ & bit) != 0;
+            netSwapSeats(match_, held, c);
+            std::swap(awayConsole_[held], awayConsole_[c]);
+            if (other)
+                away_ |= 1u << held;
+            else
+                away_ &= ~(1u << held);
+        }
+        away_ &= ~bit;
+        backStage_[c] = 1;
+        ready_ &= ~bit;
+        // The map, to it alone: it loads it, and says Ready.
+        startAt_[c] = match_.host().out.next();
+        match_.host().out.add(netEvent(NetEventType::Start, c, static_cast<std::int16_t>(matchHash_ & 0xFFFF),
+                                       static_cast<std::int16_t>(matchHash_ >> 16), match_.fragLimit, match_.minuteLimit,
+                                       pendingSkill_));
+        if (away_ == 0)
+            netlink::admit(false);
+    }
+
+    void NetGame::releaseHeld()
+    {
+        for (int c = 1; c < kNetPlayers; ++c)
+        {
+            if (!((away_ >> c) & 1))
+                continue;
+            match_.names[c][0] = 0;
+            NetEvent gone;
+            gone.type = NetEventType::Roster;
+            gone.a = static_cast<std::uint8_t>(c);
+            match_.host().out.add(gone);
+        }
+        away_ = 0;
+        match_.strangers = 0;
+        for (std::uint8_t &stage : backStage_)
+            stage = 0;
+    }
+
+    void NetGame::hostLinks()
+    {
+        NetHost &host = match_.host();
+        const std::uint32_t now = Global::vblanks();
+        // (Not online: the relay takes a session up again on its own, and one
+        // let go there could not come back -- it has no radio address.)
+        if (!matchOn() || online())
+        {
+            for (std::uint32_t &at : heardAt_)
+                at = now;
+            return;
+        }
+        constexpr std::uint32_t kMost = 10u * 60u;
+        int lagging = -1;
+        std::uint16_t lag = 0;
+        for (int c = 1; c < kNetPlayers; ++c)
+        {
+            NetHost::Client &client = host.clients[c];
+            if (!client.here)
+                continue;
+            // Silent too long in a match (one come back has its map to load):
+            // let go -- and so held, if it can come back.
+            if (client.heard <= 1)
+                heardAt_[c] = now;
+            else if (now - heardAt_[c] >= (backStage_[c] == 1 ? 90u * 60u : kMost) && kickAt_[c] == 0)
+            {
+                client.here = false;
+                netlink::kick(c);
+                continue;
+            }
+            // One come back, told the map and gone quiet to load it: the stream
+            // goes on without it (and takes it up when it is heard again).
+            if (backStage_[c] == 1 && !client.waitless && client.heard >= 30 &&
+                static_cast<std::int16_t>(client.acked - startAt_[c]) > 0)
+                client.waitless = true;
+            if (client.waitless)
+                continue;
+            const std::uint16_t behind = static_cast<std::uint16_t>(host.out.next() - client.acked);
+            if (behind > lag)
+            {
+                lag = behind;
+                lagging = c;
+            }
+        }
+        // The stream full for one that has stopped taking it: that one is let
+        // go (and held), not everyone's events lost.
+        if (lagging > 0 && host.out.count >= NetOutbox::kMost - 4)
+        {
+            host.clients[lagging].here = false;
+            netlink::kick(lagging);
+        }
+    }
+
+    void NetGame::lostLink(const char *why)
+    {
+        // (A console with the game, its link to the host lost in a match --
+        // or lost again while it tries to come back: looked for again, and
+        // joined -- to its own place.)
+        const bool again = seeking_;
+        if ((matchOn() || again) && !isHost() && !online() && (again || match_.names[0][0] != 0))
+        {
+            if (!again)
+                std::memcpy(seekHost_, match_.names[0], sizeof(seekHost_));
+            seekHost_[kNetTextBytes - 1] = 0;
+            lost("The link to the host was lost: looking for it again.");
+            std::snprintf(backSoon_, sizeof(backSoon_), "%s", seekHost_);
+            backSoonAt_ = Global::vblanks();
+            seeking_ = true;
+            return;
+        }
+        lost(why);
+    }
+#else
+    void NetGame::lostLink(const char *why)
+    {
+        lost(why);
     }
 #endif
 
@@ -2130,6 +2293,7 @@ namespace hlrt
         netSay(match_, netEvent(NetEventType::Start, 0, static_cast<std::int16_t>(hash & 0xFFFF),
                                 static_cast<std::int16_t>(hash >> 16), fragLimit, minuteLimit, skill));
         pendingSkill_ = skill;
+        matchHash_ = hash;
         match_.fragLimit = fragLimit;
         match_.minuteLimit = minuteLimit;
         netlink::admit(false);
@@ -2609,6 +2773,17 @@ namespace hlrt
         profilesSeen_ = 0;
         overMs_ = 0;
         lobbyAsked_ = false;
+#ifndef HLDS_CHILD
+        seeking_ = false; // (in a match again)
+        // (Come back mid-match: the match's time, and the host told the map
+        // is up, for the scores and what has been taken.)
+        if (cameBack_)
+        {
+            cameBack_ = false;
+            match_.playedMs = cameBackMs_;
+            netSay(match_, netEvent(NetEventType::Ready));
+        }
+#endif
 
         // A development aid (tools/emu/play.sh with two consoles; HLDS_DEV):
         // "x y z yaw" in debug_net.txt, whole units and degrees, puts the host
@@ -2719,6 +2894,9 @@ namespace hlrt
                 {
                     kickAt_[c] = 0;
                     netlink::kick(c);
+#ifndef HLDS_CHILD
+                    sentAway_ |= 1u << c; // (on purpose: no place held)
+#endif
                 }
             }
             const unsigned now = netlink::clients();
@@ -2736,14 +2914,32 @@ namespace hlrt
                             mac[2] | mac[3] << 8 | mac[4] << 16 | static_cast<std::uint32_t>(mac[5]) << 24;
                     mapHave_[c] = kMapUnheard;
                     mapHeardAt_[c] = Global::vblanks();
+                    heardAt_[c] = Global::vblanks();
+                    // (A match on: a player back to their place, or nobody.)
+                    if (matchOn())
+                        comeBack(c);
 #endif
                 }
                 else if (!(now & bit) && (clientsWere_ & bit))
                 {
 #ifndef HLDS_CHILD
+                    // (Its link lost in a match, not sent away, a console with
+                    // the game: its place kept for it, as it was.)
+                    const bool hold = matchOn() && !(sentAway_ & bit) && !(guests_ & bit) && !online() &&
+                                      match_.host().clients[c].console != 0 && match_.names[c][0] != 0;
+                    sentAway_ &= ~bit;
+                    backStage_[c] = 0;
+                    match_.strangers &= ~bit;
                     air_.drop(c);
                     fetch_.forget(c);
                     guests_ &= ~bit;
+                    if (hold)
+                    {
+                        rooms_[c] = 0;
+                        tiers_[c] = 0;
+                        holdPlace(c);
+                        continue;
+                    }
 #endif
                     rooms_[c] = 0;
                     tiers_[c] = 0;
@@ -2756,20 +2952,22 @@ namespace hlrt
                     if (match_.noticeCount < NetMatch::kMostNotices)
                     {
                         match_.notices[match_.noticeCount].type = NetEventType::Bye;
-                        match_.notices[match_.noticeCount++].who = static_cast<std::uint8_t>(c);
+                        match_.notices[match_.noticeCount].who = static_cast<std::uint8_t>(c);
+                        match_.notices[match_.noticeCount++].other = 0;
                     }
                 }
             }
             clientsWere_ = now;
 #ifndef HLDS_CHILD
             idleCheck();
+            hostLinks();
 #endif
         }
         else if (!netlink::joined())
         {
             if (++lostFrames_ >= kLostFrames)
             {
-                lost("The link to the host was lost.");
+                lostLink("The link to the host was lost.");
                 return;
             }
         }
@@ -2791,7 +2989,7 @@ namespace hlrt
             silentLooked_ = now;
             if (now - silentSince_ >= (phase_ == Phase::Playing ? 20u : 60u) * 60u)
             {
-                lost("The host has gone quiet.");
+                lostLink("The host has gone quiet.");
                 return;
             }
         }
@@ -2997,6 +3195,7 @@ namespace hlrt
                  : match_.refused == kNetRefuseIdle ? "The host sent you away: idle too long."
                  : match_.refused == kNetRefuseLate ? "This console took too long to load the map."
                  : match_.refused == kNetRefuseNoRoom ? netDemoRefusal(false)
+                 : match_.refused == kNetRefuseMatchOn ? "A match is on: try again when it is over."
                                                     : "The game is full.");
             return;
         }
@@ -3008,6 +3207,22 @@ namespace hlrt
             if (event.type == NetEventType::Ready && isHost() && event.from > 0 && event.from < kNetPlayers)
             {
                 ready_ |= 1u << event.from;
+#ifndef HLDS_CHILD
+                // One come back: its map up, it is told to go, with the match's
+                // time; begun, it is told the match as it stands.
+                const int c = event.from;
+                if (backStage_[c] == 1 && matchOn())
+                {
+                    match_.host().out.add(netEvent(NetEventType::Go, c, static_cast<std::int16_t>(match_.playedMs & 0xFFFF),
+                                                   static_cast<std::int16_t>(match_.playedMs >> 16)));
+                    backStage_[c] = 2;
+                }
+                else if (backStage_[c] == 2 && matchOn())
+                {
+                    netCatchUp(match_);
+                    backStage_[c] = 0;
+                }
+#endif
                 continue;
             }
             if (event.type == NetEventType::Room && isHost() && event.from > 0 && event.from < kNetPlayers)
@@ -3099,8 +3314,21 @@ namespace hlrt
                     fetchGaveUp(true);
                 continue;
             }
+            // (A Start or a Go to one player alone -- one come back mid-match
+            // -- is that one's.)
+            if ((event.type == NetEventType::Go || event.type == NetEventType::Start) && !isHost() && event.a != 0 &&
+                event.a != match_.me)
+                continue;
             if (event.type == NetEventType::Go && !isHost())
             {
+#ifndef HLDS_CHILD
+                if (event.a != 0)
+                {
+                    cameBack_ = true;
+                    cameBackMs_ = static_cast<std::int32_t>(static_cast<std::uint16_t>(event.v[0]) |
+                                                            static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16);
+                }
+#endif
                 goAsked_ = true;
                 continue;
             }
@@ -4273,6 +4501,11 @@ namespace hlrt
         // (The pictures asked for again: a console sent the game let go of
         // them for the match.)
         pictureNext_ = 0;
+#ifndef HLDS_CHILD
+        // (The places held for those whose link was lost: free again.)
+        if (isHost())
+            releaseHeld();
+#endif
         // (The host takes newcomers again, between matches.)
         if (isHost())
             netlink::admit(true);
@@ -4326,7 +4559,11 @@ namespace hlrt
             std::snprintf(line, static_cast<std::size_t>(room), "%s is here", name(notice.who));
             break;
         case NetEventType::Bye:
-            std::snprintf(line, static_cast<std::size_t>(room), "A player has left");
+            // (`other` 1: their link lost, their place kept for them.)
+            if (notice.other == 1)
+                std::snprintf(line, static_cast<std::size_t>(room), "%s lost the link", name(notice.who));
+            else
+                std::snprintf(line, static_cast<std::size_t>(room), "A player has left");
             break;
         case NetEventType::End:
             std::snprintf(line, static_cast<std::size_t>(room), "THE MATCH IS OVER");

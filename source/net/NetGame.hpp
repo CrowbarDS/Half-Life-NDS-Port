@@ -525,6 +525,32 @@ namespace hlrt
         // seen doing, and since when it has not changed.
         hldata::NetIdleWatch idle_[hldata::kNetPlayers];
         void idleCheck();
+        // (The host's.) A player whose link is lost in a match keeps their
+        // place until it ends -- name, frags, look -- and comes back to it,
+        // known by the radio's address: those held (bit n: place n), whose
+        // each is, and those sent away on purpose (not held). Each come back:
+        // 1 told the map, 2 told to go, then told the match (netCatchUp).
+        // And when each was last heard (vblanks): one silent too long in a
+        // match is let go (and held).
+        unsigned away_ = 0, sentAway_ = 0;
+        std::uint32_t matchHash_ = 0; ///< (the host's) the match's map, by its name's hash
+        std::uint32_t awayConsole_[hldata::kNetPlayers] = {};
+        std::uint8_t backStage_[hldata::kNetPlayers] = {};
+        std::uint16_t startAt_[hldata::kNetPlayers] = {}; ///< (where in the stream its Start is)
+        std::uint32_t heardAt_[hldata::kNetPlayers] = {};
+        bool matchOn() const { return phase_ == Phase::Playing && match_.playing && !match_.over; }
+        void hostLinks();
+        void comeBack(int c);
+        void holdPlace(int c);
+        void releaseHeld();
+        // (A client's.) Told to go as one come back: the match's time then,
+        // for once the map is up (mapLoaded), which then says so.
+        bool cameBack_ = false;
+        std::int32_t cameBackMs_ = 0;
+        /// Looking for the host again after a link lost in a match, until back
+        /// in it: a try that is lost too looks again (`seekHost_`, its name).
+        bool seeking_ = false;
+        char seekHost_[hldata::kNetTextBytes] = {};
         // (The host's.) What it sends the consoles it gave the game to.
         hldata::AirSender air_;
         // What comes after the match.
@@ -607,6 +633,8 @@ namespace hlrt
         void send(bool always = false);
         void sayRules();
         void lost(const char *why);
+        /// ... the link to the host: in a match, looked for again (backSoon).
+        void lostLink(const char *why);
         void forgetGuest(); ///< out of a game: nothing kept of what the last host said
     };
 } // namespace hlrt

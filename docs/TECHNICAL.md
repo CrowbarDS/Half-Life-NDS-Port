@@ -1979,6 +1979,23 @@ Milestone 11, "levels of detail".
     (`Global::setMapFile`), and kept, one version a map, so the next time
     nothing is sent. A DSi's alone: the code and its tables are in the
     DSi's memory, and a DS goes by the map's name as before.
+  - **A link lost in a match** (the local wireless; a console with the
+    game, not one sent it). The host keeps the player's place until the
+    match ends: name, frags, look, known by the radio's address. Its body
+    leaves the world and the others read "NAME lost the link". A client
+    silent ten seconds is let go and kept so; so is the one holding the
+    host's events back when they near the most it keeps, rather than every
+    console losing them. The console that lost the link looks for its host
+    again, by name, on the join page, and joins it (BACK gives up). The
+    radio may give it another number: its place moves there, and everyone
+    is told who is where. Told the map alone (a Start to it), it loads it;
+    meanwhile, once it has gone quiet, the host's events go on without it
+    (`NetHost::Client::waitless`), and heard again it follows them from
+    there. Ready, it is told to go with the match's time; begun, it is told
+    the match as it stands (`netCatchUp`: names, looks, teams, scores, what
+    is taken). A console with no place held is told a match is on. Online
+    there is no address to know a console by, and the relay takes a session
+    up again itself: a player whose link is lost there is gone, as before.
   - **Chat** (a DSi's: CHAT in the lobby's bar and on a match's pause
     page, the menu's own keyboard, the match going on meanwhile). A line of
     up to 59 letters goes as Chat events, twelve bytes each, in order and

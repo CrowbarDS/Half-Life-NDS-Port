@@ -2617,6 +2617,10 @@ int main(int argc, char *argv[])
 #ifdef HLDS_CHILD
             hlrt::menu.openJoin(); // (out of the game: there is no title here)
 #else
+        // (The link to the host lost in a match: it is looked for, and joined.)
+        if (hlrt::netGame.backSoon()[0] != 0)
+            hlrt::menu.openJoin();
+        else
             hlrt::menu.openTitle();
 #endif
 #ifdef HLDS_CHILD

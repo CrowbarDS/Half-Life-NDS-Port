@@ -46,7 +46,8 @@ namespace hldata
     /// it will not have it (the game is full, or it has let it go); to all,
     /// it is off to send the game, and will be back.
     inline constexpr int kNetRefuseFull = 1, kNetRefuseKicked = 2, kNetByeBackSoon = 3, kNetRefuseLate = 4, kNetRefuseNoRoom = 5,
-                         kNetRefuseIdle = 6; ///< (sent away for doing nothing: the host's setting)
+                         kNetRefuseIdle = 6, ///< (sent away for doing nothing: the host's setting)
+                         kNetRefuseMatchOn = 7; ///< (a match is on: only a player back to their own place comes in)
 
     inline constexpr int kNetSprayWaitMs = 30000; ///< a spray, then none until this long after (decalfrequency)
     inline constexpr int kNetSprayReach = 128;    ///< how far off a wall may be sprayed
@@ -303,6 +304,9 @@ namespace hldata
             std::uint32_t console = 0;
             std::uint16_t token = 0;
         } banned[8];
+        /// The host's, in a match: the places of consoles come while it is on
+        /// with no place held for them (bit p: place p), told so (their Hello).
+        std::uint32_t strangers = 0;
         NetSprayMark sprays[kNetPlayers];
         std::int32_t sprayWaitMs = 0; ///< until this console's player may spray again
         std::int32_t playedMs = 0;
@@ -886,6 +890,88 @@ namespace hldata
             if (match.myProfile.sprayHash != 0)
                 match.sprayNext = 0;
         }
+    } // namespace detail
+
+    /// The host: places `a` and `b` change players -- one held for a player
+    /// whose link was lost comes back where the radio now puts their console
+    /// (and whoever's was held there, if anyone's, goes to theirs). All of
+    /// each moves; everyone is told who is where now (a name comes again
+    /// with its player's Hello, a score with netCatchUp).
+    inline void netSwapSeats(NetMatch &match, int a, int b)
+    {
+        if (a == b || a < 1 || b < 1 || a >= kNetPlayers || b >= kNetPlayers)
+            return;
+        auto swap = [](auto &x, auto &y)
+        {
+            const auto was = x;
+            x = y;
+            y = was;
+        };
+        char name[kNetTextBytes];
+        std::memcpy(name, match.names[a], kNetTextBytes);
+        std::memcpy(match.names[a], match.names[b], kNetTextBytes);
+        std::memcpy(match.names[b], name, kNetTextBytes);
+        swap(match.frags[a], match.frags[b]);
+        swap(match.deaths[a], match.deaths[b]);
+        swap(match.kills[a], match.kills[b]);
+        swap(match.streaks[a], match.streaks[b]);
+        swap(match.bestStreaks[a], match.bestStreaks[b]);
+        swap(match.suicides[a], match.suicides[b]);
+        swap(match.sessionFrags[a], match.sessionFrags[b]);
+        swap(match.sessionDeaths[a], match.sessionDeaths[b]);
+        swap(match.profiles[a], match.profiles[b]);
+        swap(match.characterModel[a], match.characterModel[b]);
+        match.sprays[a] = match.sprays[b] = NetSprayMark();
+        match.relayed[a] = match.relayed[b] = 0;
+        ++match.profileStamp;
+        for (int p : {a, b})
+        {
+            NetEvent roster;
+            roster.type = NetEventType::Roster;
+            roster.a = static_cast<std::uint8_t>(p);
+            std::memcpy(roster.text, match.names[p], kNetTextBytes);
+            match.host().out.add(roster);
+            match.host().out.add(netEvent(NetEventType::Score, p, match.frags[p], match.deaths[p], match.teamFrags[1],
+                                          match.teamFrags[2]));
+        }
+    }
+
+    /// The host: what a player come back mid-match needs once their map is up
+    /// (whose match began at nought there, and who heard nothing while it
+    /// loaded): everyone's name, look and team, everyone's score, and what has
+    /// been taken and is not back yet -- as much of that as leaves the stream
+    /// room (the rest shows where it lay, and is not theirs to take).
+    inline void netCatchUp(NetMatch &match)
+    {
+        NetOutbox &out = match.host().out;
+        for (int p = 0; p < kNetPlayers; ++p)
+        {
+            if (match.names[p][0] == 0)
+                continue;
+            NetEvent roster;
+            roster.type = NetEventType::Roster;
+            roster.a = static_cast<std::uint8_t>(p);
+            std::memcpy(roster.text, match.names[p], kNetTextBytes);
+            out.add(roster);
+        }
+        detail::netTellAll(match);
+        for (int p = 0; p < kNetPlayers; ++p)
+        {
+            if (match.names[p][0] != 0 || match.frags[p] != 0 || match.deaths[p] != 0)
+                out.add(netEvent(NetEventType::Score, p, match.frags[p], match.deaths[p], match.teamFrags[1],
+                                 match.teamFrags[2]));
+        }
+        for (const NetMatch::Taken &slot : match.taken)
+        {
+            if (out.count >= NetOutbox::kMost - 16)
+                break;
+            if (slot.actor >= 0)
+                out.add(netEvent(NetEventType::Taken, kNetPlayers, slot.actor, 0));
+        }
+    }
+
+    namespace detail
+    {
 
         /// A player's spray is put on the wall at `at`, facing `normal`: in
         /// the place of their last.
@@ -1019,6 +1105,12 @@ namespace hldata
                     if (netBanned(match, from))
                     {
                         match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseKicked));
+                        break;
+                    }
+                    // (A match on, and no place held for it: nobody new.)
+                    if (match.strangers & 1u << from)
+                    {
+                        match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseMatchOn));
                         break;
                     }
                     std::memcpy(match.names[from], event.text, kNetTextBytes);
@@ -1374,7 +1466,8 @@ namespace hldata
                 // (The host's to a client it will not have: for that one
                 // alone, and the match goes on for the rest.)
                 if (from == 0 && (event.v[0] == kNetRefuseFull || event.v[0] == kNetRefuseKicked || event.v[0] == kNetRefuseLate ||
-                                  event.v[0] == kNetRefuseNoRoom || event.v[0] == kNetRefuseIdle))
+                                  event.v[0] == kNetRefuseNoRoom || event.v[0] == kNetRefuseIdle ||
+                                  event.v[0] == kNetRefuseMatchOn))
                 {
                     if (event.a != match.me || match.me == 0)
                         break;
@@ -1678,6 +1771,7 @@ namespace hldata
         match.nextName[0] = 0;
         match.vote = NetVote();
         match.playedMs = 0;
+        match.strangers = 0;
         for (int p = 0; p < kNetPlayers; ++p)
         {
             match.kills[p] = match.streaks[p] = match.bestStreaks[p] = match.suicides[p] = 0;

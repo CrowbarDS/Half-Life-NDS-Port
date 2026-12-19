@@ -693,6 +693,11 @@ namespace hlrt
         netTick_ = 0;
         // (Said under the list for as long as it is looked at.)
         std::snprintf(joinWhy, sizeof(joinWhy), "%s", netGame.ended());
+#ifndef HLDS_CHILD
+        // (Its host looked for, to join again: said so.)
+        if (joinWhy[0] == 0 && netGame.backSoon()[0] != 0)
+            std::snprintf(joinWhy, sizeof(joinWhy), "Looking for %s...", netGame.backSoon());
+#endif
         page_ = Page::NetJoin;
         netGame.scan();
         showFound();
