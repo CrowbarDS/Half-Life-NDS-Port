@@ -326,11 +326,12 @@ namespace hlrt
             if (hudDraw.lampAlight())
             {
                 const bool dsi = isDSiMode();
+                lampHold();
                 const int mostPolygons = hldata::yieldLampRoom(
-                    (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0),
-                    yield_.level);
+                    (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (lampHeld_.halvedFor != 0 ? 1 : 0),
+                    lampHeld_.yield);
                 const int mostVertices =
-                    hldata::yieldLampRoom(dsi ? HudDraw::kLampVerticesDsi : HudDraw::kLampVerticesDs, yield_.level);
+                    hldata::yieldLampRoom(dsi ? HudDraw::kLampVerticesDsi : HudDraw::kLampVerticesDs, lampHeld_.yield);
                 lampPolygons_ = lampLastPolygons_ < 0 ? mostPolygons : lampLastPolygons_ + 24;
                 lampVertices_ = lampLastPolygons_ < 0 ? mostVertices : lampLastVertices_ + 64;
                 lampPolygons_ = lampPolygons_ > mostPolygons ? mostPolygons : lampPolygons_;

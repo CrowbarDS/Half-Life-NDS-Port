@@ -450,6 +450,24 @@ namespace hlrt
         int lampVertices_ = 0;
         int lampLastPolygons_ = -1; ///< what it lit last pass; -1: it was not lit
         int lampLastVertices_ = 0;
+        /// What the lamp's grid and room go by (lampHold), held so that they
+        /// do not change from pass to pass -- each change makes all of its
+        /// light again, and what it costs then moves the frame's pressure:
+        /// the yield level (its grid and room), coarser at once, finer only
+        /// once asked for kLampFinerAfter passes in a row; and its room
+        /// halved for the models (modelDraw.strained) once they have been
+        /// short kLampStrainAfter passes running, whole again after
+        /// kLampEaseAfter without.
+        static constexpr int kLampFinerAfter = 45, kLampStrainAfter = 3, kLampEaseAfter = 30;
+        struct alignas(4) LampHeld
+        {
+            std::uint8_t yield;     ///< the level its grid and room go by
+            std::uint8_t finerFor;  ///< passes a finer one has been asked for
+            std::uint8_t strainFor; ///< passes the models have been short
+            std::uint8_t halvedFor; ///< passes its room stays halved
+        };
+        /// Once a pass, before its room is kept: lampHeld_.
+        void lampHold();
         int nearNeed_ = 0;  ///< what the close zone's world surfaces needed last pass (nearNeed)
         int brushNear_ = 0; ///< ... and its brushes (planBrushes)
         /// The lamp's light, projected onto what of the world is in its
@@ -570,6 +588,7 @@ namespace hlrt
         hldata::BudgetState budget_; ///< held back from the budget, and spare added (govern)
         hldata::SparePace pace_; ///< how much of what could be added is, by the passes' pace
         WorldStats stats_;
+        LampHeld lampHeld_{}; ///< (last: the rest keep their places, and their code its size)
     };
 
     extern WorldDraw worldDraw;

@@ -219,6 +219,7 @@ namespace hlrt
         cutPasses_ = easyPasses_ = sinceRelax_ = 0;
         relaxWait_ = kRelaxWait;
         yield_ = hldata::YieldState{};
+        lampHeld_ = LampHeld{};
         fogEnd_ = kNoFog;
         fogOn_ = false;
         fogCut_ = false;
@@ -1071,6 +1072,30 @@ namespace hlrt
         }
     } // namespace
 
+    HL_COLD_CODE void WorldDraw::lampHold() // (once a pass: Thumb, smaller)
+    {
+        LampHeld &h = lampHeld_;
+        // (Its grid and room change at kYieldLampCoarse and kYieldLampCoarsest.)
+        const auto tier = [](int level)
+        { return int{level >= hldata::kYieldLampCoarse} + int{level >= hldata::kYieldLampCoarsest}; };
+        if (tier(yield_.level) >= tier(h.yield) || ++h.finerFor >= kLampFinerAfter)
+        {
+            h.yield = yield_.level;
+            h.finerFor = 0;
+        }
+        if (!modelDraw.strained())
+        {
+            h.strainFor = 0;
+            h.halvedFor -= h.halvedFor != 0;
+        }
+        else
+        {
+            h.strainFor += h.strainFor < kLampStrainAfter;
+            if (h.strainFor >= kLampStrainAfter || h.halvedFor != 0)
+                h.halvedFor = kLampEaseAfter;
+        }
+    }
+
     void WorldDraw::lampPass()
     {
         lampLaterCount = 0;
@@ -1103,7 +1128,7 @@ namespace hlrt
         // where its surface is (kUnderPush), and the lamp's is built from it.
         const bool dsi = isDSiMode();
         // (Coarser, and less of it, while the pass has no room: HlYield.hpp.)
-        const int step = hldata::yieldLampStep(dsi, yield_.level);
+        const int step = hldata::yieldLampStep(dsi, lampHeld_.yield);
         const int strength = lampFalloff(game.lampDistance);
 
         // (What a surface new to the light leaves of its room: Sender::fresh.)
@@ -1242,9 +1267,9 @@ namespace hlrt
             /// What was kept, sent (its room already counted).
             static void send(const std::uint32_t *w, const std::uint32_t *end) { lampSend(w, end); }
         };
-        const int lampMost = (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (modelDraw.strained() ? 1 : 0);
-        Sender sender{this, hldata::yieldLampRoom(lampMost, yield_.level),
-                      hldata::yieldLampRoom(dsi ? HudDraw::kLampVerticesDsi : HudDraw::kLampVerticesDs, yield_.level),
+        const int lampMost = (dsi ? HudDraw::kLampPolygonsDsi : HudDraw::kLampPolygonsDs) >> (lampHeld_.halvedFor != 0 ? 1 : 0);
+        Sender sender{this, hldata::yieldLampRoom(lampMost, lampHeld_.yield),
+                      hldata::yieldLampRoom(dsi ? HudDraw::kLampVerticesDsi : HudDraw::kLampVerticesDs, lampHeld_.yield),
                       0, 0};
         bool room = true;
         // (What a surface refused whole had made when it ran out: asked for
@@ -1757,7 +1782,7 @@ namespace hlrt
             checkLampNote_.brushSurfaces = brushLit;
             checkLampNote_.brushes = lampBrushCount_;
             checkLampNote_.polygons = sender.polygons;
-            checkLampNote_.most = hldata::yieldLampRoom(lampMost, yield_.level);
+            checkLampNote_.most = hldata::yieldLampRoom(lampMost, lampHeld_.yield);
             checkLampNote_.full = !room;
         }
 #else
@@ -1780,7 +1805,7 @@ namespace hlrt
 #ifdef HLDS_PROFILE
         if (!room)
             ++(sender.outBy == 1 ? counts.outPolygons : sender.outBy == 2 ? counts.outVertices : counts.outFrame);
-        counts.halved = modelDraw.strained() ? 1 : 0;
+        counts.halved = lampHeld_.halvedFor != 0 ? 1 : 0;
 #endif
 #ifdef HLDS_LAMPCHECK_ON
         if (check_ < 0)
