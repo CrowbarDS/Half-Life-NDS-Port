@@ -13,6 +13,7 @@ namespace hlrt::room
     {
         bool on_ = false;
         bool lean_ = false;
+        bool told_ = false;
         Counts counts_;
         /// Live bytes past which sounds go (beginPlay); 0: not in play.
         std::uint32_t ceiling_ = 0;
@@ -52,6 +53,7 @@ namespace hlrt::room
     void beginLoad(bool lean)
     {
         lean_ = on_ && lean;
+        told_ = false;
         counts_ = Counts();
         counts_.lean = lean_;
         ceiling_ = 0;
@@ -99,5 +101,13 @@ namespace hlrt::room
     }
 
     Counts counts() { return counts_; }
+
+    const char *sayOnce()
+    {
+        if (told_ || (!counts_.lean && counts_.soundsLetGo == 0))
+            return nullptr;
+        told_ = true;
+        return counts_.lean ? "lights fixed, no debris" : "some sounds left out";
+    }
 #endif
 } // namespace hlrt::room

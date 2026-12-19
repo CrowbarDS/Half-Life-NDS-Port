@@ -16,8 +16,8 @@
 //             the debris of what breaks; its level's block taken first,
 //             before the old map's holes, the game's families after it.
 //
-// A DSi, a DS with a Pak, and a console sent the game (whose maps were
-// measured to fit) do none of it.
+// The player is told once a map (sayOnce). A DSi, a DS with a Pak, and a
+// console sent the game (whose maps were measured to fit) do none of it.
 
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +49,9 @@ namespace hlrt::room
     /// Every pass of the main loop, out of drawing.
     void frameTick();
     Counts counts();
+    /// Once a map, the first time something was given up in it: what to
+    /// say of it (under "LOW MEMORY"). Null otherwise.
+    const char *sayOnce();
 #else
     // (The child gives nothing up: none of it is there.)
     inline void setUp() {}
@@ -58,5 +61,6 @@ namespace hlrt::room
     inline void beginPlay() {}
     inline void frameTick() {}
     inline Counts counts() { return Counts(); }
+    inline const char *sayOnce() { return nullptr; }
 #endif
 } // namespace hlrt::room

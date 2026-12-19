@@ -627,9 +627,10 @@ namespace
         std::FILE *log = std::fopen(global.dataPath("perf.txt").c_str(), "a");
         if (log == nullptr)
             return;
+        const hlrt::room::Counts given = hlrt::room::counts();
         std::fprintf(log, "play: %s rise %lu, live %lu, top %lu, largest hole %lu; reserve %s (%lu, last %lu bytes); "
                           "ds cut %u, geometry pages read %lu; keys apart %d models, clips read %lu (%lu KB), %lu failed; "
-                          "keys in the Pak %lu KB\n",
+                          "keys in the Pak %lu KB; given up: %s, sounds let go %u, reserve taken back %u\n",
                      map, static_cast<unsigned long>(rise), static_cast<unsigned long>(live),
                      static_cast<unsigned long>(room.top), static_cast<unsigned long>(room.largestHole),
                      reserve.letGoPlay > 0 ? "LET GO in play" : (reserve.held ? "held" : "none"),
@@ -638,7 +639,8 @@ namespace
                      hlrt::keyCache.models(), static_cast<unsigned long>(hlrt::keyCache.reads()),
                      static_cast<unsigned long>(hlrt::keyCache.readBytes() / 1024),
                      static_cast<unsigned long>(hlrt::keyCache.failed()),
-                     static_cast<unsigned long>(hlrt::keyCache.pakBytes() / 1024));
+                     static_cast<unsigned long>(hlrt::keyCache.pakBytes() / 1024), given.lean ? "LEAN" : "full",
+                     static_cast<unsigned>(given.soundsLetGo), static_cast<unsigned>(given.reserveTaken));
         std::fclose(log);
 #endif
     }
@@ -3697,6 +3699,14 @@ int main(int argc, char *argv[])
                     saidUntil = 0;
                     hlrt::bottomScreen.showPad();
                 }
+#ifndef HLDS_CHILD
+                // A DS that gave something up for room says so, once a map.
+                else if (const char *given = saidUntil == 0 && !paused ? hlrt::room::sayOnce() : nullptr)
+                {
+                    say("LOW MEMORY", given);
+                    saidUntil = Global::vblanks() + 240;
+                }
+#endif
 
 #if !defined(HLDS_CHILD) && defined(HLDS_DEV)
                 // (A walk's: no way out but the go's -- cleared first, or a
