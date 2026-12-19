@@ -1988,6 +1988,12 @@ Milestone 11, "levels of detail".
     the lobby's box for a while and, in a match, low on the picture as
     "NAME: text", apart from who killed whom. One line every two seconds a
     console.
+  - **Spray** (the game's impulse 201). Where it is, is the player's
+    choice (CONTROLS, Spray): on the touch bar, on a button of its own
+    (BUTTONS, Spray; the bar's place goes back to WALK and USE), or off.
+    Away from the bar, or with TALK in its place, the pause page has SPRAY
+    (not on a console sent the game, whose pause page has none).
+    Others' sprays are drawn whichever.
   - **Voice** (online, a DSi's, if the host turns it on in its match
     sheet: TALK in SPRAY's place on the touch bar, or a key bound to Talk).
     While TALK is held the ARM7 empties the microphone's FIFO into a ring

@@ -47,6 +47,16 @@ namespace hlrt
     namespace
     {
         using namespace hldata;
+        /// The bar has a match's place (SPRAY, or TALK in it): HlControls.hpp's
+        /// matchBar, as this console's settings and match have it.
+        bool barOfMatch()
+        {
+#ifndef HLDS_CHILD
+            return matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed());
+#else
+            return matchBar(netGame.playing(), settings.sprayWay);
+#endif
+        }
         // showProgress's STOP, and whether it has been touched since.
         constexpr int kStopX = 88, kStopY = 152, kStopW = 80, kStopH = 22;
         volatile bool stopShown = false, stopHit = false;
@@ -186,7 +196,7 @@ namespace hlrt
         Canvas &canvas = touchCanvas.canvas();
         // (The bar has other buttons in a match: what was there before is
         // cleared, not drawn over.)
-        matchBar_ = netGame.playing();
+        matchBar_ = barOfMatch();
 #ifndef HLDS_CHILD
         talkBar_ = netGame.talkAllowed();
 #endif
@@ -216,7 +226,7 @@ namespace hlrt
     void BottomScreen::drawPad()
     {
         Canvas &canvas = touchCanvas.canvas();
-        const TouchRect r = touchLayout(mirrored_, netGame.playing(), settings.jumpWalks, longJump_).pad;
+        const TouchRect r = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_).pad;
         canvas.plate(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 6, kUiBack, kUiOrange);
         // The mark of the place in its middle, as faint as a line can be:
         // it is where the stylus rests, not something to read.
@@ -238,7 +248,7 @@ namespace hlrt
     HL_ARM void BottomScreen::drawColumn()
     {
         Canvas &canvas = touchCanvas.canvas();
-        const TouchLayout at = touchLayout(mirrored_, netGame.playing(), settings.jumpWalks, longJump_);
+        const TouchLayout at = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_);
         const FontView &font = touchCanvas.font(kFontSmall);
         // (The jump button asked to walk: WALK is where JUMP was.)
         const bool walkOnTop = at.walk.y != 0;
@@ -322,7 +332,7 @@ namespace hlrt
 #endif
         };
         Canvas &canvas = touchCanvas.canvas();
-        const TouchLayout at = touchLayout(mirrored_, netGame.playing(), settings.jumpWalks, longJump_);
+        const TouchLayout at = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_);
         const FontView &font = touchCanvas.font(kFontSmall);
         loadIcons();
         // (Lit, besides the one in hand: the slot touched, and the one whose
@@ -464,7 +474,7 @@ namespace hlrt
                                                         "PENGUINS",
 #endif
         };
-        const TouchLayout at = touchLayout(mirrored_, netGame.playing(), settings.jumpWalks, longJump_);
+        const TouchLayout at = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_);
         const TouchRect r = weaponListRect(list_, at);
         const int drop = (256 - list_.slide) * (r.h + 4) / 256;
         // (Drawn into the screen's rows down to the pad's bottom edge, and no
@@ -526,9 +536,9 @@ namespace hlrt
     void BottomScreen::setStatus(int weapon, int clip, int spare, unsigned have, unsigned empty, bool canReload)
     {
 #ifndef HLDS_CHILD
-        const bool bar = canReload != canReload_ || netGame.playing() != matchBar_ || netGame.talkAllowed() != talkBar_;
+        const bool bar = canReload != canReload_ || barOfMatch() != matchBar_ || netGame.talkAllowed() != talkBar_;
 #else
-        const bool bar = canReload != canReload_ || netGame.playing() != matchBar_;
+        const bool bar = canReload != canReload_ || barOfMatch() != matchBar_;
 #endif
         const bool slots = weapon != weapon_ || clip != clip_ || spare != spare_ || have != have_;
         empty_ = empty;
@@ -552,7 +562,7 @@ namespace hlrt
         walking_ = walking;
         if (shown_ != Shown::Pad)
             return;
-        if (touchLayout(mirrored_, netGame.playing(), settings.jumpWalks, longJump_).walk.y == 0)
+        if (touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_).walk.y == 0)
             drawBar();
         else
             columnChanged();
@@ -567,7 +577,7 @@ namespace hlrt
             return;
         // (The top of the column is cut differently: what was there before is
         // cleared, not drawn over.)
-        const TouchRect lamp = touchLayout(mirrored_, netGame.playing(), settings.jumpWalks, longJump_).lamp;
+        const TouchRect lamp = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_).lamp;
         touchCanvas.canvas().fill(lamp.x, kTouchBarHeight, lamp.w, lamp.y - kTouchBarHeight, kUiBack);
         columnChanged();
     }

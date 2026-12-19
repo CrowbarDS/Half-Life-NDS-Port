@@ -1678,6 +1678,53 @@ namespace
         out = touch(set, open, at.spray.x + 2, at.spray.y + 2, blank);
         check(out.sprayPressed && !out.talkHeld && !out.micToggle, "... and the touch screen's SPRAY sprays");
     }
+
+    /// Where SPRAY is: the bar's place (SPRAY, or TALK in it) only with the
+    /// spray on the bar or talking let; SPRAY's own button only in a match,
+    /// and nothing with it off.
+    void testSpray()
+    {
+        check(matchBar(true, kSprayBar) && !matchBar(true, kSprayKey) && !matchBar(true, kSprayOff) &&
+                  !matchBar(false, kSprayBar),
+              "the bar has a match's place only in a match, the spray on it");
+        check(matchBar(true, kSprayKey, true) && matchBar(true, kSprayOff, true), "... or talking let: TALK keeps it");
+        const TouchLayout bar = touchLayout(false, true), none = touchLayout(false, false);
+        check(bar.spray.w > 0 && none.spray.w == 0 && none.walk.w > 0, "(without it, the bar is as out of a match)");
+
+        ControlSettings set;
+        set.scheme = kControlsCustom;
+        set.keys[kActionSpray] = kButtonSelect;
+        set.match = true;
+        std::uint32_t blank = 100;
+        for (std::uint8_t way : {kSprayBar, kSprayKey, kSprayOff})
+        {
+            set.sprayWay = way;
+            ControlsState state;
+            ControlsOut out = press(set, state, kButtonSelect, blank);
+            check(out.sprayPressed == (way != kSprayOff), "SPRAY's button sprays unless SPRAY is off");
+            out = press(set, state, kButtonSelect, blank);
+            check(!out.sprayPressed, "... once a press");
+            press(set, state, 0, blank);
+            // The bar's place: SPRAY's on the bar; else what is there now (WALK).
+            out = touch(set, state, bar.spray.x + 2, bar.spray.y + 2, blank);
+            check(out.sprayPressed == (way == kSprayBar), "the bar's SPRAY sprays only with SPRAY on the bar");
+            press(set, state, 0, blank);
+        }
+        set.match = false;
+        set.sprayWay = kSprayKey;
+        ControlsState state;
+        check(!press(set, state, kButtonSelect, blank).sprayPressed, "no match: SPRAY's button does nothing");
+
+        // Talking let, SPRAY on its button: the bar's place is TALK.
+        set.match = true;
+        set.talk = true;
+        ControlsState talking;
+        ControlsOut out = touch(set, talking, bar.spray.x + 2, bar.spray.y + 2, blank);
+        check(out.talkHeld && !out.sprayPressed, "talking let: the bar's place is TALK, SPRAY on its button or off");
+        press(set, talking, 0, blank);
+        out = press(set, talking, kButtonSelect, blank);
+        check(out.sprayPressed && !out.talkHeld, "... and SPRAY's button sprays");
+    }
     // ---- the crouch jump --------------------------------------------------
 
     /// One frame with `held` down, no stylus, in the air or not.
@@ -1873,6 +1920,47 @@ namespace
             check(out.jump && !out.duck, "... two taps held, no crouch");
         }
 
+        // This version's: SPRAY's own button and where SPRAY is.
+        {
+            SettingsData data;
+            data.keys[kActionSpray] = static_cast<std::uint16_t>(kButtonSelect);
+            data.sprayWay = kSprayKey;
+            const std::vector<std::uint8_t> written = writeSettings(data);
+            SettingsData back;
+            check(readSettings(written.data(), written.size(), back) && back.keys[kActionSpray] == kButtonSelect &&
+                      back.sprayWay == kSprayKey,
+                  "SPRAY's button and where SPRAY is are kept");
+            data.sprayWay = kSprayWays;
+            const std::vector<std::uint8_t> wrong = writeSettings(data);
+            check(!readSettings(wrong.data(), wrong.size(), back), "... and a place there is not, refused");
+        }
+
+        // A version 34 file: SPRAY only on the touch screen's bar.
+        {
+            constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
+            SettingsData old;
+            old.graphics.water = kWaterStill;
+            old.keys[kActionTalk] = static_cast<std::uint16_t>(kButtonR);
+            old.keys[kActionSpray] = static_cast<std::uint16_t>(kButtonSelect); // (not in a version 34 file)
+            old.sprayWay = kSprayOff;                                           // (nor this)
+            yas::mem_ostream os;
+            yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
+            serializeSettings(kSettingsVersionThirtyFour, old, oa);
+            const auto buf = os.get_intrusive_buffer();
+            SettingsHeader header{};
+            std::memcpy(header.magic, kSettingsMagic, sizeof(header.magic));
+            header.version = kSettingsVersionThirtyFour;
+            header.payloadBytes = static_cast<std::uint16_t>(buf.size);
+            header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data), static_cast<std::uint32_t>(buf.size));
+            std::vector<std::uint8_t> file(sizeof(header) + buf.size);
+            std::memcpy(file.data(), &header, sizeof(header));
+            std::memcpy(file.data() + sizeof(header), buf.data, buf.size);
+            SettingsData back;
+            check(readSettings(file.data(), file.size(), back) && back.graphics.water == kWaterStill &&
+                      back.keys[kActionTalk] == kButtonR && back.keys[kActionSpray] == 0 && back.sprayWay == kSprayBar,
+                  "a version 34 file is read with its water and TALK, SPRAY on the bar and on no button");
+        }
+
         // A version 33 file: no water setting.
         {
             constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
@@ -2060,6 +2148,7 @@ int main()
     testSensitivity();
     testUseHeld();
     testTalk();
+    testSpray();
     testCrouchJump();
     if (g_failures == 0)
         std::printf("test_controls: ok\n");

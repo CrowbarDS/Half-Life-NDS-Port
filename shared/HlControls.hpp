@@ -131,6 +131,7 @@ namespace hldata
         kActionTurnLeft,
         kActionTurnRight,
         kActionTalk, ///< (online, the host letting it: held, what the microphone hears is sent)
+        kActionSpray, ///< (a match's, the spray on a button of its own: kSprayKey)
         kActionCount
     };
     /// How many a settings file before version 18 keeps (HlSettings.hpp).
@@ -139,6 +140,8 @@ namespace hldata
     inline constexpr int kActionsBeforeLook = kActionLookUp;
     /// ... and before version 26.
     inline constexpr int kActionsBeforeTalk = kActionTalk;
+    /// ... and before version 35.
+    inline constexpr int kActionsBeforeSpray = kActionSpray;
     /// The buttons that may be given an action: all but Start.
     inline constexpr std::uint32_t kAssignable = 0xFFFu & ~(1u << 3);
 
@@ -161,6 +164,12 @@ namespace hldata
     inline constexpr std::uint8_t kCrouchJumpOff = 0, kCrouchJumpBoth = 1, kCrouchJumpButton = 2, kCrouchJumpTap = 3,
                                   kCrouchJumpChoices = 4;
 
+    /// Where a match's SPRAY is: on the touch screen's bar (as it always
+    /// was), on a button of its own (kActionSpray: the bar's place goes to
+    /// the others), or nowhere. (Online with talking, TALK keeps the bar's
+    /// place whichever. Others' sprays are drawn whichever.)
+    inline constexpr std::uint8_t kSprayBar = 0, kSprayKey = 1, kSprayOff = 2, kSprayWays = 3;
+
     struct ControlSettings
     {
         std::uint8_t scheme = kControlsClassic;
@@ -175,6 +184,7 @@ namespace hldata
         std::uint8_t crouchJump = 0; ///< which jumps, held in the air, crouch too (kCrouchJump*: THE CROUCH JUMP)
         std::uint8_t firmness = 0; ///< 0..kFirmnessMost
         std::uint8_t firmPress = kFirmOff;
+        std::uint8_t sprayWay = kSprayBar; ///< where a match's SPRAY is (kSpray*)
         /// CUSTOM: each action's buttons (kButton*; any of them does it).
         std::uint16_t keys[kActionCount] = {};
         /// The player has the long jump module: the screen has LONG JUMP. Not
@@ -183,7 +193,8 @@ namespace hldata
         /// on a word.)
         bool longJump = false;
         /// A match between consoles is on: the touch screen has SPRAY
-        /// (HlTouchLayout.hpp). Not a setting: the game's state.
+        /// (HlTouchLayout.hpp) if it is on the bar (sprayWay). Not a
+        /// setting: the game's state.
         bool match = false;
 #ifndef HLDS_CHILD
         /// ... and its host lets its players talk (online): SPRAY's place on
@@ -195,6 +206,13 @@ namespace hldata
         bool openMic = false;
 #endif
     };
+
+    /// The touch screen's bar has a match's place (SPRAY, or TALK in it):
+    /// in a match, with the spray on the bar or talking allowed.
+    inline constexpr bool matchBar(bool match, std::uint8_t sprayWay, bool talk = false)
+    {
+        return match && (sprayWay == kSprayBar || talk);
+    }
 
     /// Each action's buttons in a layout (not CUSTOM, whose are its own).
     inline void defaultKeys(std::uint8_t scheme, bool leftHanded, std::uint16_t *keys, bool jumpWalks = false)
@@ -549,7 +567,13 @@ namespace hldata
         else if (!set.walkToggle)
             state.walking = false;
         // The stylus.
-        const TouchLayout layout = touchLayout(set.leftHanded, set.match, set.jumpWalks, set.longJump);
+#ifndef HLDS_CHILD
+        const bool talk = set.talk;
+#else
+        constexpr bool talk = false;
+#endif
+        const TouchLayout layout =
+            touchLayout(set.leftHanded, matchBar(set.match, set.sprayWay, talk), set.jumpWalks, set.longJump);
         int dragX = 0, dragY = 0;   // its travel this frame, on the aim pad
         int stickX = 0, stickY = 0; // ... and how far it is from where it came down
         if (in.touching)
@@ -567,11 +591,7 @@ namespace hldata
                 out.menuPressed = state.touch == kTouchMenu;
                 out.reloadPressed = out.reloadPressed || state.touch == kTouchReload;
                 out.lampPressed = out.lampPressed || state.touch == kTouchLamp;
-#ifndef HLDS_CHILD
-                out.sprayPressed = state.touch == kTouchSpray && !set.talk;
-#else
-                out.sprayPressed = state.touch == kTouchSpray;
-#endif
+                out.sprayPressed = state.touch == kTouchSpray && !talk;
                 if (touchSlotOf(state.touch) >= 0)
                     out.weaponPick = touchSlotOf(state.touch) + 1;
                 // The button on the screen: held to crouch (and then slid off
@@ -831,6 +851,8 @@ namespace hldata
                                       : (state.duckSlide ? kTouchDuck : (state.walkSlide ? kTouchWalk : state.touch));
         out.useHeld = on(kActionUse) || (state.touching && state.touch == kTouchUse) ||
                       (firmNow && set.firmPress == kFirmUse);
+        // (SPRAY's own button: any layout's, but only a custom one has it.)
+        out.sprayPressed = out.sprayPressed || (set.match && set.sprayWay != kSprayOff && now(kActionSpray));
 #ifndef HLDS_CHILD
         out.talkHeld = set.talk && (on(kActionTalk) || (state.touching && state.touch == kTouchSpray));
         out.micToggle = set.openMic && !set.talk && now(kActionTalk);

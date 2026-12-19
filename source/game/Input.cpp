@@ -82,7 +82,12 @@ namespace hlrt
         // A slot's list of weapons first: a touch that is the list's is not
         // the controls'.
         const bool longJump = (player.arsenal.have & hldata::kArsenalLongJump) != 0;
-        const hldata::TouchLayout at = hldata::touchLayout(settings.leftHanded, netGame.playing(), settings.jumpWalks, longJump);
+#ifndef HLDS_CHILD
+        const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed());
+#else
+        const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay);
+#endif
+        const hldata::TouchLayout at = hldata::touchLayout(settings.leftHanded, matchBar, settings.jumpWalks, longJump);
         const bool landed = in.touching && !touchWas_;
         touchWas_ = in.touching;
         const hldata::WeaponListTouch list =

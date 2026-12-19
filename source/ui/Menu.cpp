@@ -144,6 +144,7 @@ namespace hlrt
             kTapJump,
             kTapUse,
             kCrouchJump,
+            kSprayWay, ///< where a match's SPRAY is (kSpray*)
             kButtons,
             kTouchAim,
             kAimSpeed,
@@ -360,6 +361,7 @@ namespace hlrt
         using ui::TextRef;
         using ui::uiText;
         const TextRef kFirmName[kFirmActions] = {opt::Off, opt::FirmFire, opt::FirmUse, opt::FirmJump, opt::FirmAltFire};
+        const TextRef kSprayWayName[kSprayWays] = {opt::SprayBar, opt::SprayKey, opt::Off};
 
         // Where the rows are: the first page's are big and few, the
         // others' as many as the screen holds.
@@ -425,8 +427,10 @@ namespace hlrt
                    (id == kContinue && !saveThere) || (id == kQuit && !quitThere) || (id == kEndMatch && (!netGame.isHost() || netGame.match().over)) ||
                    // (CHAT: online only, not in a demo, and not on a console sent the game.)
                    (id == kChat && (childConsole || !isDSiMode() || !netGame.online() || netGame.demo() != 0)) ||
-                   // (SPRAY: here only when TALK has its place on the touch screen.)
-                   (id == kSpray && (childConsole || !netGame.talkAllowed())) ||
+                   // (SPRAY: here only when it is not on the touch screen -- TALK has
+                   // its place, or it is on a button of its own -- and never when off.)
+                   (id == kSpray && (childConsole || settings.sprayWay == kSprayOff ||
+                                     (settings.sprayWay == kSprayBar && !netGame.talkAllowed()))) ||
                    // (MIC: here when the room's microphones are open.)
                    (id == kMic && (childConsole || !netGame.openMic()));
         }
@@ -1215,7 +1219,7 @@ namespace hlrt
                                     {Kind::Value, kJumpButton, opt::RowJumpButton}, {Kind::Value, kTapJump, opt::RowTapJump},
                                     {Kind::Value, kTapUse, opt::RowTapUse},          {Kind::Value, kCrouchJump, opt::RowCrouchJump},
                                     {Kind::Value, kPadSide, opt::RowPadSide},        {Kind::Value, kPadUp, opt::RowPadUp},
-                                    {Kind::Value, kAutoaim, opt::RowAutoaim}};
+                                    {Kind::Value, kAutoaim, opt::RowAutoaim},        {Kind::Value, kSprayWay, opt::RowSprayWay}};
         const Row kTouchRows[] = {{Kind::Slider, kAimSpeed, opt::RowAimSpeed},
                                   {Kind::Slider, kPitchSpeed, opt::RowPitchSpeed},
                                   {Kind::Value, kInvert, opt::RowInvert},
@@ -1237,7 +1241,7 @@ namespace hlrt
             opt::ActionForward, opt::ActionBack,       opt::ActionLeft,       opt::ActionRight,      opt::ActionFire,
             opt::ActionAltFire, opt::ActionJump,       opt::ActionDuck,       opt::ActionReload,     opt::ActionUse,
             opt::ActionNextWeapon, opt::ActionPrevWeapon, opt::ActionLamp,   opt::ActionWalk,       opt::ActionLookUp,
-            opt::ActionLookDown, opt::ActionTurnLeft,  opt::ActionTurnRight,  opt::ActionTalk};
+            opt::ActionLookDown, opt::ActionTurnLeft,  opt::ActionTurnRight,  opt::ActionTalk,       opt::ActionSpray};
         /// Category `chapter`'s rows (BUTTONS: one an action, made here).
         const Row *settingsRows(int chapter, int &count)
         {
@@ -1805,6 +1809,7 @@ namespace hlrt
             case kFirmPress:
                 ui::putText(out, size, Input::pressureSeen() ? kFirmName[settings.firmPress % kFirmActions] : opt::FirmNotHere);
                 break;
+            case kSprayWay: ui::putText(out, size, kSprayWayName[settings.sprayWay % kSprayWays]); break;
             case kPadSide: ui::putText(out, size, settings.padTurns ? opt::PadTurn : opt::PadSidestep); break;
             case kPadUp: ui::putText(out, size, settings.padLooks ? opt::PadLook : opt::PadMove); break;
             case kKey:
@@ -1865,6 +1870,7 @@ namespace hlrt
             case kTapJump: return opt::HelpTapJump.at;
             case kTapUse: return opt::HelpTapUse.at;
             case kCrouchJump: return opt::HelpCrouchJump.at;
+            case kSprayWay: return opt::HelpSprayWay.at;
             case kPadSide: return opt::HelpPadSide.at;
             case kPadUp: return opt::HelpPadUp.at;
             case kAutoaim: return opt::HelpAutoaim.at;
@@ -2093,6 +2099,7 @@ namespace hlrt
                 settings.tapJump = !settings.tapJump;
                 return true;
             case kInvert: settings.invertPitch = !settings.invertPitch; return true;
+            case kSprayWay: cycle(settings.sprayWay, kSprayWays); return true;
             case kFirmPress:
                 if (!Input::pressureSeen())
                     return false;

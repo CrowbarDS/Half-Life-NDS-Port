@@ -46,6 +46,9 @@ public:
     /// Which jumps, held in the air, crouch too (hldata::kCrouchJump*: the
     /// crouch jump).
     std::uint8_t crouchJump = 0;
+    /// Where a match's SPRAY is (hldata::kSpray*: the touch screen's bar, a
+    /// button of its own, nowhere).
+    std::uint8_t sprayWay = hldata::kSprayBar;
     /// How strict the stylus is about light touches, and what a firm press
     /// does (HlControls.hpp).
     std::uint8_t firmness = 4;
@@ -86,6 +89,7 @@ public:
         set.crouchJump = crouchJump;
         set.firmness = firmness;
         set.firmPress = firmPress;
+        set.sprayWay = sprayWay;
         for (int a = 0; a < hldata::kActionCount; ++a)
             set.keys[a] = keys[a];
         return set;
