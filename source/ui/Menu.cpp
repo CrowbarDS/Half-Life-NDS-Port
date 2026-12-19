@@ -480,8 +480,17 @@ namespace hlrt
             {
                 const std::uint16_t word = netGame.demoSlot(n);
                 if (word != 0)
-                    std::snprintf(lines[n], sizeof(lines[n]), uiText(ui::txt::menu::DemoSlot), n + 1,
-                                  hldata::demoSlotPlace(word), hldata::demoSlotMinutes(word));
+                {
+                    // (Its map, in the buttons' capitals.)
+                    const int place = hldata::demoSlotPlace(word);
+                    const char *map = place > 0 ? hldata::netDemoMaps(netGame.demo())[place - 1] : "-";
+                    char named[12] = {};
+                    for (int c = 0; c + 1 < static_cast<int>(sizeof(named)) && map[c] != 0; ++c)
+                        named[c] = static_cast<char>(map[c] >= 'a' && map[c] <= 'z' ? map[c] - 'a' + 'A' : map[c]);
+                    const int minutes = hldata::demoSlotMinutes(word);
+                    std::snprintf(lines[n], sizeof(lines[n]), uiText(ui::txt::menu::DemoSlot), n + 1, named,
+                                  minutes / 60, minutes % 60);
+                }
                 else
                     std::snprintf(lines[n], sizeof(lines[n]), uiText(ui::txt::menu::DemoSlotEmpty), n + 1);
                 rows[n] = Row{Kind::Button, static_cast<Id>(kDemoSlot1 + n), lines[n]};

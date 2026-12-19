@@ -150,6 +150,13 @@ namespace
 #endif
     void guestBaseProgress(int percent) { guestPage("JOINING THE MATCH", "Receiving the map's models and sounds", percent); }
     std::string guestMapName;
+    /// A demo's save loaded: the map that comes is the save's, said as it
+    /// comes. (DSi code: a DS plays no demo.)
+    HL_FULL_CODE void guestMapIs(const char *map)
+    {
+        if (hlrt::netGame.demo() != 0)
+            guestMapName = map;
+    }
     /// What the host is told of this console's memory (KB): how far up it
     /// the heap reaches -- what the converter's guestPeak is measured
     /// against, which a DS's 4 MB and a DSi's 8 or 16 differ in -- and what
@@ -1965,6 +1972,10 @@ namespace
         const bool folderChanged = hlrt::SaveGame::fromSave(slot, save, Global::vblanks() * 2654435761u + 1u);
         leavingAbandoned = true;
         const std::string map = save.map; // loadLevel changes currentMap, which this may be
+#ifdef HLDS_CHILD
+        if (hldata::fullGuest())
+            guestMapIs(map.c_str());
+#endif
         // (Whoever came into that map with the player comes into it again.)
         static hldata::Arrival came;
         const bool arrived = hlrt::Game::arrivalOf(save, came);
@@ -2531,7 +2542,8 @@ namespace
             // asks with a slot to load.)
             if (hlrt::netGame.demoKnown() == 0 && demo != hldata::kDemoUplink && !hlrt::netGame.demoSlotsHeld())
                 hlrt::netGame.setDemoChoice(1);
-            else if (!hlrt::menu.onDemoChoice())
+            // (Its LOAD GAME's slots are its own page: left up.)
+            else if (!hlrt::menu.onDemoChoice() && !hlrt::menu.onDemoSlots())
                 hlrt::menu.openDemoChoice();
         }
         if (hlrt::netGame.demoChoice() == 0)

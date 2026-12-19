@@ -6,10 +6,10 @@ Resume = RESUME
 QuickSave = QUICK SAVE
 SaveGame = SAVE GAME
 LoadGame = LOAD GAME
-# A demo's three save slots, which its host keeps: which, and the part of the
-# demo and minutes played it holds; or nothing.
-DemoSlot = SLOT %d: PART %d, %d MIN
-DemoSlotEmpty = SLOT %d: EMPTY
+# A demo's three save slots, which its host keeps, named as the game's saves
+# are: which, the map it holds and the time played (hours:minutes); or nothing.
+DemoSlot = SAVE %d - %s - %d:%02d
+DemoSlotEmpty = SAVE %d - EMPTY
 DemoSlotNone = Nothing is saved there.
 Back = BACK
 NewGame = NEW GAME

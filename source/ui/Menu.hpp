@@ -75,6 +75,7 @@ namespace hlrt
         bool onJoin() const { return onPage(Page::NetJoin); }
         bool onHand() const { return onPage(Page::Hand); }
         bool onDemoChoice() const { return onPage(Page::DemoChoice); }
+        bool onDemoSlots() const { return onPage(Page::DemoSlots); }
         /// CHAT's keyboard is up (its START is its own: it closes it).
         bool typing() const { return onPage(Page::NetChat); }
         void openDemoChoice();
