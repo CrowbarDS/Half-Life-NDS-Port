@@ -2704,7 +2704,8 @@ int main(int argc, char *argv[])
                 }
                 else if (hlrt::netGame.demoChoice() == 0)
                 {
-                    if (hlrt::netGame.demoKnown() == 0)
+                    // (Uplink asks how hard first, even with nothing held.)
+                    if (hlrt::netGame.demoKnown() == 0 && demo != hldata::kDemoUplink)
                         hlrt::netGame.setDemoChoice(1);
                     else if (!hlrt::menu.onDemoChoice())
                         hlrt::menu.openDemoChoice();
@@ -2719,7 +2720,8 @@ int main(int argc, char *argv[])
                     if (started)
                     {
                         hlrt::game.resetProgress();
-                        hlrt::game.globals.set(hldata::kGlobalSkill, hldata::kSkillMedium);
+                        hlrt::game.globals.set(hldata::kGlobalSkill,
+                                               demo == hldata::kDemoUplink ? hlrt::menu.skill() : hldata::kSkillMedium);
                         hlrt::SaveGame::newRun(Global::vblanks() * 2654435761u + 1u);
                         leavingAbandoned = true;
                         freshSession();

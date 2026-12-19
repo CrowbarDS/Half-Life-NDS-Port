@@ -174,6 +174,7 @@ namespace hlrt
             kDemoSend,
             kDemoContinue,
             kDemoRestart,
+            kDemoNew,      ///< ... or, nothing held, its start (Uplink: at the difficulty above)
             kStopDemo,
             kProfile,      ///< ... the player's name, model, colours and spray
             kProfName,     ///< PROFILE's: the name the others see
@@ -308,7 +309,12 @@ namespace hlrt
         const Row kDemoRows[] = {{Kind::Button, kDemoUplink, ui::txt::front::Uplink},
                                  {Kind::Button, kDemoHazard, ui::txt::front::HazardCourse},
                                  {Kind::Button, kBack, ui::txt::front::Back}};
-        const Row kDemoChoiceRows[] = {{Kind::Button, kDemoContinue, ui::txt::front::Continue}, {Kind::Button, kDemoRestart, ui::txt::front::Restart}};
+        // (Uplink's difficulty is the guest's own: a fresh run's; CONTINUE
+        // keeps the save's. The training courses are the same at any.)
+        const Row kDemoChoiceRows[] = {{Kind::Value, kNewSkill, ui::txt::menu::Difficulty},
+                                       {Kind::Button, kDemoContinue, ui::txt::front::Continue},
+                                       {Kind::Button, kDemoRestart, ui::txt::front::Restart},
+                                       {Kind::Button, kDemoNew, ui::txt::front::NewGame}};
         const Row kServeRows[] = {{Kind::Button, kDemoSend, ui::txt::front::SendTheGame}, {Kind::Button, kStopDemo, ui::txt::front::Stop}};
         // (CHAT and SPRAY: never on a console sent the game.)
         const Row kNetPauseRows[] = {{Kind::Button, kResume, ui::txt::menu::Resume},
@@ -414,6 +420,14 @@ namespace hlrt
         /// on the card (rule: nothing is offered that is not there).
         bool hiddenRow(Id id)
         {
+#ifdef HLDS_CHILD
+            // (A demo's page: how hard only for Uplink; CONTINUE or RESTART
+            // if the host holds progress, else NEW GAME.)
+            if ((id == kNewSkill && netGame.demo() != hldata::kDemoUplink) ||
+                ((id == kDemoContinue || id == kDemoRestart) && netGame.demoKnown() != 1) ||
+                (id == kDemoNew && netGame.demoKnown() == 1))
+                return true;
+#endif
 #ifndef HLDS_CHILD
             // (Matches are Half-Life's and Opposing Force's, achievements
             // the games' with a set: the game's own table says.)
@@ -510,7 +524,7 @@ namespace hlrt
                 count = wifiState != nullptr ? wifiState->rowCount : 0;
                 return wifiState != nullptr ? wifiState->rows : kMain;
 #endif
-            case 23: count = 2; return kDemoChoiceRows;
+            case 23: count = 4; return kDemoChoiceRows;
             case 22: count = 2; return kServeRows;
             case 7: count = static_cast<int>(sizeof(kMultiRows) / sizeof(kMultiRows[0])); return kMultiRows;
             case 9: count = foundCount + 1; return foundRows;
@@ -4513,7 +4527,8 @@ namespace hlrt
             return Action::None;
 #endif
         case kDemoContinue: return Action::DemoContinue;
-        case kDemoRestart:  return Action::DemoRestart;
+        case kDemoRestart:
+        case kDemoNew:      return Action::DemoRestart;
         case kHandLeft:
         case kHandRight:
             settings.leftHanded = item.id == kHandLeft;

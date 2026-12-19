@@ -139,7 +139,7 @@ namespace hlrt
             NetSend = 18,     ///< a sheet: the host giving the game to consoles without it (Download Play)
             NetStarting = 19, ///< a sheet: the host's match beginning -- who is ready, who is on the way
             NetDemo = 21,     ///< SEND DEMO: which, and who can have it
-            DemoChoice = 23,  ///< a demo come back to: CONTINUE or RESTART
+            DemoChoice = 23,  ///< a demo begun: CONTINUE or RESTART, or NEW GAME (Uplink: how hard)
             NetServe = 22,    ///< the host serving a demo: who has got how far
             Hand = 20,        ///< a console sent the game, as it comes: which hand it is played with
             NetOnline = 24,   ///< ONLINE: host or join a game through the relay
