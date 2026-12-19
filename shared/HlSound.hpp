@@ -1224,6 +1224,13 @@ namespace hldata
     /// record's, for the sound's own use alone (its pitch and volume may
     /// move as it plays: HlSoundRamp.hpp).
     inline constexpr std::uint8_t kSoundLogic = 32;
+    /// `sound` (into Sounds, not a sentence) is a line its speaker (`tag`,
+    /// kSoundTagActor) says on their voice: a word of a scene (a model's
+    /// 1008 event, the game's CHAN_VOICE), said as a one-word line -- not a
+    /// world sound, which any other could take the place of.
+    inline constexpr std::uint8_t kSoundSpoken = 64;
+    /// The player's own line (the suit's): no one else's takes its place.
+    inline constexpr std::uint8_t kSoundOwn = 128;
     /// A loop's tag is its logic record's; one an actor makes as it goes
     /// (an osprey's rotors) is this and the actor's number. Heard again while
     /// it goes round, a loop is moved to where it is now, not started again.
@@ -1276,7 +1283,7 @@ namespace hldata
             event.tag = tag;
             // What is spoken is a voice; what is heard at the listener is
             // the player's own; the rest is the world's.
-            event.layer = (flags & kSoundSentence) ? SoundLayer::Voice
+            event.layer = (flags & (kSoundSentence | kSoundSpoken)) ? SoundLayer::Voice
                                                    : (pos == nullptr ? SoundLayer::Player : SoundLayer::World);
         }
         void add(CommonSound sound, const fx *pos, int volume = 127, int radius = kRadiusLarge, int pitch = 100)
@@ -1293,7 +1300,7 @@ namespace hldata
         {
             if (!(flags & (kSoundLoopOn | kSoundLoopOff)))
                 return false;
-            constexpr std::uint8_t kKept = kSoundLoopOn | kSoundLoopOff | kSoundSentence;
+            constexpr std::uint8_t kKept = kSoundLoopOn | kSoundLoopOff | kSoundSentence | kSoundSpoken;
             int gone = count - 1;
             while (gone >= 0 && (events[gone].flags & kKept))
                 --gone;

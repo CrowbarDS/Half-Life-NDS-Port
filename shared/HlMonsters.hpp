@@ -4823,7 +4823,8 @@ namespace hldata
             SuitVoice &suit = player.suit.value;
             if (line >= 0 && !suit.silent && w.heard != nullptr)
             {
-                w.heard->add(static_cast<std::uint16_t>(line), nullptr, 32, kRadiusEverywhere, kSoundSentence, 100);
+                w.heard->add(static_cast<std::uint16_t>(line), nullptr, 32, kRadiusEverywhere,
+                             kSoundSentence | kSoundOwn, 100);
                 // (Its length, as the game's words say it: about 11 s, or 40.)
                 suit.waitMs = (word & kItemSuitShort) ? 11000 : 40000;
             }
@@ -4879,7 +4880,7 @@ namespace hldata
             {
                 const std::uint32_t roll = (w.effectSeed + static_cast<std::uint32_t>(suit.queue[0])) * 2654435761u >> 8;
                 w.heard->add(static_cast<std::uint16_t>(suit.queue[0]), nullptr, 32, kRadiusEverywhere,
-                             kSoundSentence, (roll & 1) ? 98 + static_cast<int>((roll >> 1) % 7) : 100);
+                             kSoundSentence | kSoundOwn, (roll & 1) ? 98 + static_cast<int>((roll >> 1) % 7) : 100);
             }
             for (int i = 0; i < 3; ++i)
                 suit.queue[i] = suit.queue[i + 1];

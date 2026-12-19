@@ -248,26 +248,29 @@ namespace hldata
     {
         bool busy = false;
         bool placed = false;       ///< said from a place (not the suit's, heard everywhere)
+        bool own = false;          ///< the player's own (the suit's): nobody else's takes its place
         std::int32_t pos[3] = {0, 0, 0};
         std::int16_t actor = -1;   ///< whose (an actor's number), -1 nobody's: a panel, a speaker, the suit
         std::uint32_t born = 0;    ///< when it began: the older, the lower
+        std::int32_t leftMs = 0;   ///< about how long it has still to be said
     };
 
     /// Which of `count` lines being said a new line takes the place of, or
-    /// -1: it is not said. Each speaker has one voice, as each of the game's
-    /// entities has its own CHAN_VOICE: a new line of someone's cuts in on
-    /// their last, and on nobody else's -- a panel's "access denied" said
-    /// beside a scientist talking leaves him to finish.
+    /// -1: it is not said. As the game's sound channels are given: each
+    /// speaker has one voice, as each of its entities has its own
+    /// CHAN_VOICE -- a new line of someone's cuts in on their last -- and
+    /// with none free, the line with the least still to say gives way.
     ///  * The same speaker's line: the same actor's; for a line of nobody's,
     ///    another of nobody's from the same place (within `near`, in the
-    ///    caller's units), or, unplaced, another unplaced one.
+    ///    caller's units), or, unplaced, another unplaced one (the suit's
+    ///    its own).
     ///  * Else a voice that is silent.
-    ///  * Else the oldest line of nobody's: a panel's or a speaker's gives
-    ///    way before anyone's.
-    ///  * Else, for someone's line, the oldest of all; for nobody's, none --
-    ///    it is the one not heard.
+    ///  * Else the line with the least time left -- never the player's own
+    ///    (`own`, the suit's) for another's; and a line of nobody's (a
+    ///    panel's "access denied") never in the place of someone's, of
+    ///    which it would cut off the middle: then it is the one not heard.
     inline int speechSlotFor(const SpeakerSlot *slots, int count, bool placed, const std::int32_t *pos,
-                             std::int16_t actor, std::int32_t near)
+                             std::int16_t actor, std::int32_t near, bool own = false)
     {
         const std::int64_t nearSq = static_cast<std::int64_t>(near) * near;
         for (int i = 0; i < count; ++i)
@@ -281,7 +284,7 @@ namespace hldata
                     return i;
                 continue;
             }
-            if (s.actor >= 0 || s.placed != placed)
+            if (s.actor >= 0 || s.placed != placed || s.own != own)
                 continue;
             if (!placed)
                 return i;
@@ -299,19 +302,18 @@ namespace hldata
             if (!slots[i].busy)
                 return i;
         }
-        int oldest = -1;
+        int least = -1;
         for (int i = 0; i < count; ++i)
         {
-            if (slots[i].actor < 0 && (oldest < 0 || slots[i].born < slots[oldest].born))
-                oldest = i;
+            const SpeakerSlot &s = slots[i];
+            if (s.own && !own)
+                continue;
+            if (actor < 0 && !own && s.actor >= 0)
+                continue;
+            if (least < 0 || s.leftMs < slots[least].leftMs ||
+                (s.leftMs == slots[least].leftMs && s.born < slots[least].born))
+                least = i;
         }
-        if (oldest >= 0 || actor < 0)
-            return oldest;
-        for (int i = 0; i < count; ++i)
-        {
-            if (oldest < 0 || slots[i].born < slots[oldest].born)
-                oldest = i;
-        }
-        return oldest;
+        return least;
     }
 } // namespace hldata

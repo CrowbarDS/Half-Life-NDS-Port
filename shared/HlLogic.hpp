@@ -5981,7 +5981,12 @@ namespace hldata
                         const bool voice = event.kind == kEventVoice || event.kind == kEventVoiceFar;
                         const bool far = event.kind == kEventSoundFar || event.kind == kEventVoiceFar;
                         const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(voice ? 60 : 4)};
-                        w.heard->add(w.modelSounds[found].sound, from, 127, far ? kRadiusMedium : kRadiusSmall);
+                        // (What it says is said on its voice, as its other
+                        // lines are: a new line of its own cuts it, the
+                        // world's sounds never.)
+                        w.heard->add(w.modelSounds[found].sound, from, 127, far ? kRadiusMedium : kRadiusSmall,
+                                     voice ? kSoundSpoken : std::uint8_t(0), 100,
+                                     voice ? static_cast<std::uint16_t>(kSoundTagActor | i) : std::uint16_t(0));
                     }
                 }
                 actorPlaceBox(*w.actors, i);

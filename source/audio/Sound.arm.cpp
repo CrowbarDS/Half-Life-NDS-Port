@@ -1256,19 +1256,77 @@ namespace hlrt
         speech.clip[which] = Clip();
     }
 
+    __attribute__((noinline)) const SentenceWord &Sound::wordAt(const Speech &speech, int k) const
+    {
+        return speech.spoken ? speech.one : level.view.sentenceWords[speech.words[k]];
+    }
+
+    HL_FULL_CODE std::int32_t Sound::speechLeftMs(const Speech &speech) const
+    {
+        // (A word not in memory: about as long as the game's words are.)
+        constexpr std::int32_t kWordMs = 400;
+        std::int32_t left = speech.restMs > 0 ? speech.restMs : 0;
+        if (speech.chained != 0)
+            left += speech.chainMs;
+        for (int k = speech.at; k < speech.count; ++k)
+        {
+            const std::uint16_t index = wordAt(speech, k).sound;
+            left += index < count_ && clips_[index].data != nullptr ? static_cast<std::int32_t>(clips_[index].ms)
+                                                                    : kWordMs;
+        }
+        return left;
+    }
+
+    HL_FULL_CODE void Sound::speakerLift(Speech &speech, int actor)
+    {
+        const ActorWorld &actors = hlrt::game.actors;
+        for (int k = 0; k < 3; ++k)
+            speech.lift[k] = actor < actors.count ? speech.pos[k] - actors.states[actor].pos[k] : 0;
+    }
+
+    HL_FULL_CODE void Sound::speakerFollow()
+    {
+        const ActorWorld &actors = hlrt::game.actors;
+        for (Speech &speech : speech_)
+        {
+            if (!speech.placed || speech.actor < 0 || speech.actor >= actors.count ||
+                (!speech.busy() && speech.voice < 0))
+                continue;
+            const ActorState &actor = actors.states[speech.actor];
+            if (!actor.active)
+                continue;
+            for (int k = 0; k < 3; ++k)
+                speech.pos[k] = actor.pos[k] + speech.lift[k];
+            // (The word in the air with it: follow puts it there.)
+            if (speech.voice >= 0)
+            {
+                Voice &voice = voices_[speech.voice];
+                if (voice.placed && mixer_.voices[speech.voice].layer == SoundLayer::Voice)
+                {
+                    for (int k = 0; k < 3; ++k)
+                        voice.pos[k] = speech.pos[k];
+                }
+            }
+        }
+    }
+
     int Sound::say(const SoundEvent &event)
     {
         const LevelView &view = level.view;
-        int sentence = event.sound;
-        if (sentence < 0 || sentence >= static_cast<int>(view.sentenceCount))
+        // A sentence; or a word of a scene, said as a line of one.
+        const bool spoken = (event.flags & kSoundSpoken) != 0;
+        const int sentence = event.sound;
+        if (spoken ? sentence >= static_cast<int>(view.soundCount)
+                   : (sentence < 0 || sentence >= static_cast<int>(view.sentenceCount)))
             return -1;
-        // Whose voice (hldata::speechSlotFor): this speaker's own, as each
-        // of the game's has its own voice channel -- a new line cuts in on
-        // their last, and on nobody else's; else a silent one; else the
-        // oldest line of nobody's (a panel's, a speaker's). A line of
-        // nobody's never cuts anyone off: with every voice someone's, it is
-        // not said.
+        // Whose voice (hldata::speechSlotFor), as the game gives its
+        // channels: this speaker's own -- a new line cuts in on their last,
+        // and on nobody else's; else a silent one; else the line with the
+        // least left to say. Never the player's own (the suit's) for
+        // another's; and a line of nobody's (a panel's, a speaker's) never
+        // cuts a person off: with every voice someone's, it is not said.
         const bool placed = !(event.flags & kSoundHere);
+        const bool own = (event.flags & kSoundOwn) != 0;
         const std::int16_t actor =
             (event.tag & kSoundTagActor) ? static_cast<std::int16_t>(event.tag & 0x7FFF) : std::int16_t(-1);
         SpeakerSlot slots[kSpeakers];
@@ -1276,30 +1334,51 @@ namespace hlrt
         {
             slots[i].busy = speech_[i].busy();
             slots[i].placed = speech_[i].placed;
+            slots[i].own = speech_[i].own;
             slots[i].actor = speech_[i].actor;
             slots[i].born = speech_[i].born;
+            slots[i].leftMs = slots[i].busy && hldata::fullGuest() ? speechLeftMs(speech_[i]) : 0;
             for (int k = 0; k < 3; ++k)
                 slots[i].pos[k] = speech_[i].pos[k];
         }
-        const int slot = speechSlotFor(slots, kSpeakers, placed, event.pos, actor, fxFromInt(96));
+        const int slot = speechSlotFor(slots, kSpeakers, placed, event.pos, actor, fxFromInt(96), own);
         if (slot < 0)
             return -1;
         Speech *speech = &speech_[slot];
 
-        const SentenceRecord &record = view.sentences[sentence];
         speech->count = 0;
         speech->at = 0;
-        for (int w = 0; w < record.wordCount && speech->count < kMaxSpoken; ++w)
-            speech->words[speech->count++] = static_cast<std::uint16_t>(record.firstWord + w);
-        // (As loud as the line is said and as whoever says it is far off:
-        // a line from somewhere comes from there.)
-        speech->volume = (record.volume * event.volume) / 127;
-        speech->lineVolume = record.volume;
+        speech->spoken = spoken;
+        if (spoken)
+        {
+            // (A word of a scene: as it was recorded, all of it.)
+            speech->words[speech->count++] = 0;
+            speech->one = SentenceWord{};
+            speech->one.sound = static_cast<std::uint16_t>(sentence);
+            speech->one.volume = 100;
+            speech->volume = event.volume;
+            speech->lineVolume = 127;
+        }
+        else
+        {
+            const SentenceRecord &record = view.sentences[sentence];
+            for (int w = 0; w < record.wordCount && speech->count < kMaxSpoken; ++w)
+                speech->words[speech->count++] = static_cast<std::uint16_t>(record.firstWord + w);
+            // (As loud as the line is said and as whoever says it is far
+            // off: a line from somewhere comes from there.)
+            speech->volume = (record.volume * event.volume) / 127;
+            speech->lineVolume = record.volume;
+        }
         speech->pitch = event.pitch; // (each word has its own on top: SentenceWord)
         speech->placed = placed;
+        speech->own = own;
         speech->radius = event.radius;
         for (int k = 0; k < 3; ++k)
             speech->pos[k] = event.pos[k];
+        speech->restMs = 0;
+        // (Said from their mouth, it stays at their mouth as they go.)
+        if (placed && actor >= 0 && hldata::fullGuest())
+            speakerLift(*speech, actor);
         speech->born = ++speechClock_;
         // (Whose line it is, if anybody's: their mouth moves as it is said.)
         speech->actor = actor;
@@ -1360,7 +1439,7 @@ namespace hlrt
         const std::uint16_t handle = voices_[speech.voice].handle;
         if (handle == 0 || !arm7Audio.playing(handle) || arm7Audio.queued(handle))
             return;
-        const SentenceWord &word = level.view.sentenceWords[speech.words[speech.at]];
+        const SentenceWord &word = wordAt(speech, speech.at);
         const std::uint16_t index = word.sound;
         if (index >= level.view.soundCount || !level.view.soundThere(index) ||
             (word.end != 0 && word.end < 100))
@@ -1401,6 +1480,9 @@ namespace hlrt
 
     void Sound::speechTick(int ms)
     {
+        // (A DS guest's matches have nobody else speaking.)
+        if (hldata::fullGuest())
+            speakerFollow();
         for (int s = 0; s < kSpeakers; ++s)
         {
             Speech &speech = speech_[s];
@@ -1412,6 +1494,8 @@ namespace hlrt
             speech.holdMs = kSpokenHoldMs;
             if (speech.leftMs > 0)
                 speech.leftMs -= ms;
+            if (speech.restMs > 0)
+                speech.restMs -= ms;
             const bool ours = speech.voice >= 0 && mixer_.voices[speech.voice].active &&
                               mixer_.voices[speech.voice].layer == SoundLayer::Voice &&
                               mixer_.voices[speech.voice].tag == s;
@@ -1436,13 +1520,14 @@ namespace hlrt
                 speech.wordPitch = speech.chainPitch;
                 speech.wordVolume = speech.chainVolume;
                 speech.leftMs = speech.chainMs * 2 + 500; // (only if its end is never heard)
+                speech.restMs = speech.chainMs;
                 mixer_.voices[speech.voice].leftMs = speech.leftMs;
                 mouthBegin(speech, speech.chainData, speech.chainBytes, speech.chainHz, speech.chainRate);
                 speech.cutMs = 0;
                 speech.chained = 0;
                 speech.chainBuffer = -1;
                 if (speech.at < speech.count)
-                    readAhead(speech, level.view.sentenceWords[speech.words[speech.at]].sound);
+                    readAhead(speech, wordAt(speech, speech.at).sound);
                 continue;
             }
 
@@ -1475,7 +1560,7 @@ namespace hlrt
                 arm7Audio.stop(speech.chained);
                 --speech.at;
                 if (speech.chainBuffer >= 0)
-                    speech.ahead = level.view.sentenceWords[speech.words[speech.at]].sound;
+                    speech.ahead = wordAt(speech, speech.at).sound;
                 speech.chained = 0;
                 speech.chainBuffer = -1;
             }
@@ -1500,7 +1585,7 @@ namespace hlrt
             while (speech.at < speech.count && !said)
             {
                 // How this word is said: the game's marks on it.
-                const SentenceWord &word = level.view.sentenceWords[speech.words[speech.at++]];
+                const SentenceWord &word = wordAt(speech, speech.at++);
                 const std::uint16_t index = word.sound;
                 if (index >= level.view.soundCount || !level.view.soundThere(index))
                     continue;
@@ -1556,6 +1641,7 @@ namespace hlrt
                 // before its end, which is how the game clips its speech.)
                 const std::int32_t whole = static_cast<std::int32_t>(lasts * 100 / (pitch > 0 ? pitch : 100));
                 const bool cut = word.end != 0 && word.end < 100;
+                speech.restMs = cut ? whole * word.end / 100 : whole;
                 if (v >= 0)
                 {
                     // Heard: over when the ARM7 says it is (or where it is
@@ -1582,7 +1668,7 @@ namespace hlrt
             }
             // ... and the word after it is fetched while this one is said.
             if (speech.at < speech.count)
-                readAhead(speech, level.view.sentenceWords[speech.words[speech.at]].sound);
+                readAhead(speech, wordAt(speech, speech.at).sound);
         }
         // The mouths of those speaking: their words read as far as they have
         // been played (HlMouth.hpp).
@@ -2516,7 +2602,7 @@ namespace hlrt
                 const SoundEvent &event = queue.events[i];
                 if (rampCount_ != 0 && (event.flags & kSoundLogic) && rampHeard(event))
                     continue; // (one whose pitch and volume move as it plays)
-                if (event.flags & kSoundSentence)
+                if (event.flags & (kSoundSentence | kSoundSpoken))
                     say(event);
                 else if (event.flags & kSoundLoopOff)
                     stopLoop(event.tag);

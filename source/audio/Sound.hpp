@@ -212,8 +212,19 @@ namespace hlrt
             std::uint8_t lineVolume = 127;
             std::uint8_t wordPitch = 100, wordVolume = 100, chainPitch = 100, chainVolume = 100;
             bool placed = false;
+            /// A word of a scene said on its speaker's voice (kSoundSpoken),
+            /// as a line of one: `one`, not the level's SentenceWords.
+            bool spoken = false;
+            hldata::SentenceWord one{};
+            bool own = false; ///< the player's own (the suit's): kSoundOwn
             hldata::fx pos[3] = {0, 0, 0};
+            /// Where it is said from, from where its speaker stands: it goes
+            /// where they go as it is said (speakerFollow).
+            hldata::fx lift[3] = {0, 0, 0};
             std::int16_t radius = 0;
+            /// How long the word in the air has still to be said (the time
+            /// the line has left: speechLeftMs).
+            std::int32_t restMs = 0;
             Clip clip[2];            ///< read off the card: [cur] in the air, the other the next
             int cur = 0;
             int ahead = -1;          ///< the sound the other one holds, or -1
@@ -280,6 +291,16 @@ namespace hlrt
         void playLoop(const hldata::SoundEvent &event);
         void stopLoop(int tag);
         void releaseWord(Speech &speech, int which);
+        /// Its word `k`, as the game's marks have it said.
+        const hldata::SentenceWord &wordAt(const Speech &speech, int k) const;
+        /// About how long it has still to be said: the word in the air's
+        /// rest, the one queued, and those to come (as long as they are, if
+        /// in memory; else a word's usual length).
+        std::int32_t speechLeftMs(const Speech &speech) const;
+        /// Where a line of `actor`'s is said from, from where they stand.
+        void speakerLift(Speech &speech, int actor);
+        /// Each line of someone's moved to where they are now.
+        void speakerFollow();
         void readAhead(Speech &speech, int index);
         void chainNext(Speech &speech);
         void stop(int voice);

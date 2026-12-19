@@ -203,38 +203,52 @@ int main()
         const std::int32_t near = 96 << 12;
         auto at = [](std::int32_t x) { return std::array<std::int32_t, 3>{x << 12, 0, 0}; };
         SpeakerSlot slots[3];
-        auto say = [&](int i, std::int16_t actor, std::int32_t x, std::uint32_t born, bool placed = true)
+        auto say = [&](int i, std::int16_t actor, std::int32_t x, std::uint32_t born, std::int32_t leftMs,
+                       bool placed = true, bool own = false)
         {
             slots[i].busy = true;
             slots[i].placed = placed;
+            slots[i].own = own;
             slots[i].actor = actor;
             slots[i].born = born;
+            slots[i].leftMs = leftMs;
             const auto p = at(x);
             for (int k = 0; k < 3; ++k)
                 slots[i].pos[k] = p[k];
         };
-        say(0, 5, 0, 1); // a scientist, talking at the panel
+        say(0, 5, 0, 1, 4000); // a scientist, talking at the panel
         const auto panel = at(10);
         check(speechSlotFor(slots, 3, true, panel.data(), -1, near) == 1,
               "a panel's line beside a scientist talking takes a silent voice, not his");
-        say(1, -1, 10, 2);
+        say(1, -1, 10, 2, 500);
         check(speechSlotFor(slots, 3, true, panel.data(), -1, near) == 1,
               "a second line of the panel's cuts in on its first");
         const auto far = at(2000);
         check(speechSlotFor(slots, 3, true, far.data(), 5, near) == 0, "the scientist's next line cuts in on his last");
         check(speechSlotFor(slots, 3, true, far.data(), 7, near) == 2, "another's line takes the silent voice");
-        say(2, 7, 2000, 3);
+        say(2, 7, 2000, 3, 2000);
         check(speechSlotFor(slots, 3, true, far.data(), 9, near) == 1,
-              "with every voice taken, someone's line takes the panel's, not a person's");
-        say(1, 9, 3000, 4);
+              "with every voice taken, a new line takes the one with the least left to say (the panel's)");
+        slots[1].leftMs = 3000;
+        check(speechSlotFor(slots, 3, true, far.data(), 9, near) == 2,
+              "... the least left, not the oldest: a person's nearly done before a panel's just begun");
+        say(1, 9, 3000, 4, 2500);
         check(speechSlotFor(slots, 3, true, panel.data(), -1, near) < 0,
               "with every voice a person's, the panel's line is the one not heard");
-        check(speechSlotFor(slots, 3, true, far.data(), 11, near) == 0,
-              "... and a fourth person's takes the oldest person's");
-        SpeakerSlot suit[3];
-        suit[0].busy = true;
-        suit[0].placed = false;
-        check(speechSlotFor(suit, 3, false, panel.data(), -1, near) == 0, "the suit's next line cuts in on its last");
+        check(speechSlotFor(slots, 3, true, far.data(), 11, near) == 2,
+              "... and a fourth person's takes the person's with the least left");
+        // The player's own (the suit's): its next line cuts in on its last;
+        // nobody else's takes its place; it takes another's.
+        say(0, -1, 0, 5, 100, false, true);
+        check(speechSlotFor(slots, 3, false, panel.data(), -1, near, true) == 0,
+              "the suit's next line cuts in on its last");
+        check(speechSlotFor(slots, 3, true, far.data(), 11, near) == 2,
+              "a person's line never takes the suit's, though it has the least left");
+        check(speechSlotFor(slots, 3, false, panel.data(), -1, near) < 0,
+              "an announcement from everywhere is not the suit's, and does not take its place");
+        say(0, 5, 0, 6, 4000);
+        check(speechSlotFor(slots, 3, false, panel.data(), -1, near, true) == 2,
+              "the suit's line takes the place of the person's with the least left");
     }
     if (g_failures == 0)
         std::printf("test_mixer: ok\n");
