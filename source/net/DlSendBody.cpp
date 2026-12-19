@@ -29,9 +29,6 @@ namespace hlrt::dlsend::detail
         constexpr std::uint32_t kStallVblanks = 15 * 60;
         /// After the word to start: time for it to be heard.
         constexpr std::uint32_t kStartVblanks = 60;
-        // How long more consoles are waited for, once one has come: four
-        // seconds with nobody new, twelve at most (START: at once).
-        constexpr std::uint32_t kQuietVblanks = 4 * 60, kMostVblanks = 12 * 60;
     } // namespace
 
     bool beginBody(const char *title, const char *description, int most, std::string &why)
@@ -125,12 +122,6 @@ namespace hlrt::dlsend::detail
         int count = 0;
         for (int n = 1; n < 16; ++n)
             count += (here >> n) & 1;
-        if ((here & ~seen) != 0)
-        {
-            if (seen == 0)
-                firstAt = t;
-            newestAt = t;
-        }
         seen = here;
         // (What the radio did in the last second, for the page to say.)
         if (t - countedAt >= 60)
@@ -147,7 +138,9 @@ namespace hlrt::dlsend::detail
         }
         switch (now)
         {
-        // (Those who come are held, then sent it all at once: go().)
+        // (Those who come are held, then sent it all at once when the host
+        // touches START, go(): never by itself, which another console on
+        // its way, or a match's, would miss.)
         case State::Waiting:
             if (count > 0)
                 now = State::Gathering;
@@ -155,8 +148,6 @@ namespace hlrt::dlsend::detail
         case State::Gathering:
             if (count == 0)
                 now = State::Waiting;
-            else if (t - newestAt >= kQuietVblanks || t - firstAt >= kMostVblanks || count >= wanted)
-                go();
             break;
         case State::Sending:
         {

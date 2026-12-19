@@ -24,7 +24,6 @@ namespace hlrt::dlsend
         std::size_t romSize = 0;
         int wanted = 2;
         unsigned seen = 0;
-        std::uint32_t firstAt = 0, newestAt = 0;
         std::uint32_t movedAt = 0, startedAt = 0;
         int lastSum = -1;
         netlink::DlCounts countsWere;

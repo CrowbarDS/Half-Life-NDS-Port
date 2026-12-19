@@ -62,7 +62,7 @@ MicOn = MIC ON
 MicOff = MIC OFF
 
 # SEND THE GAME: the box under the list, as the sending goes.
-SendGathering = %d console%s here%s. It is sent in a moment, or at START.
+SendGathering = %d console%s here%s. START sends the game to them all at once.
 SendFull =  (the most there is room for)
 SendMore = ; more can still come
 SendSending = Sending the game: %d%%. %s

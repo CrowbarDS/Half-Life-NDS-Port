@@ -20,7 +20,7 @@ namespace hlrt::dlsend::detail
     extern std::size_t romSize;
     extern int wanted;
     extern unsigned seen;
-    extern std::uint32_t firstAt, newestAt, movedAt, startedAt;
+    extern std::uint32_t movedAt, startedAt;
     extern int lastSum;
     // The radio's account, a second at a time (rate()).
     extern netlink::DlCounts countsWere;
