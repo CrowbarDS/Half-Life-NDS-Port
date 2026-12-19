@@ -412,6 +412,7 @@ namespace hlrt
         int takingTries_ = 0;
         int pictureNext_ = 0;   ///< the next of the host's pictures to ask for; -1: no more
         int personWanted_ = 0;  ///< who is to be read next (0: none)
+        int personTaking_ = 0;  ///< who is being read (their files are named after them)
         int personStage_ = 0;   ///< (0: its model, 1: its skin)
         int personsHad_[2] = {0, 0};
         void fetchAsk(hldata::FetchFrom from, std::uint32_t what);

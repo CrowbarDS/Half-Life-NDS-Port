@@ -596,7 +596,14 @@ namespace hlrt
         else if (from == FetchFrom::Map || from == FetchFrom::MapFull)
             textureStream.fetchFailed(none); // (no answer: the host may be busy; asked again)
         else
-            personWanted_ = 0;
+        {
+#ifdef HLDS_CHILD
+            // (Not to be had: not asked for again, unless chosen again.)
+            if (personWanted_ == personTaking_)
+                personWanted_ = 0;
+            personTaking_ = 0;
+#endif
+        }
     }
 
     void NetGame::fetchMap(std::uint32_t name)
@@ -801,7 +808,8 @@ namespace hlrt
         }
 #ifdef HLDS_CHILD
         // Who a player chose to be: a file now, as a console with a card has it.
-        const std::string base = std::string("chr/") + characterFile(personWanted_);
+        // (Named after who was asked for: the choice may have changed since.)
+        const std::string base = std::string("chr/") + characterFile(personTaking_);
         const bool model = personStage_ == 0;
         if (!air::putMapFile((base + (model ? ".hmd" : ".htx")).c_str(), data, raw))
             std::free(data);
@@ -811,15 +819,11 @@ namespace hlrt
             fetchAsk(taking_.from, nameHash((base + ".htx").c_str()));
             return;
         }
-        for (int &have : personsHad_)
-        {
-            if (have == 0)
-            {
-                have = personWanted_;
-                break;
-            }
-        }
-        personWanted_ = 0;
+        // (Both places taken: the later goes. Its files stay till they all do.)
+        personsHad_[personsHad_[0] == 0 ? 0 : 1] = personTaking_;
+        if (personWanted_ == personTaking_)
+            personWanted_ = 0;
+        personTaking_ = 0;
         personStage_ = 0;
 #else
         std::free(data);
@@ -907,6 +911,7 @@ namespace hlrt
         if (personWanted_ > 0)
         {
             const std::string file = std::string("chr/") + characterFile(personWanted_) + ".hmd";
+            personTaking_ = personWanted_;
             personStage_ = 0;
             fetchAsk(full ? FetchFrom::PeopleFull : FetchFrom::People, nameHash(file.c_str()));
             return;
@@ -941,7 +946,10 @@ namespace hlrt
             return;
         // (Room for the last two: then they go. Their memory is little, but it
         // is not the lobby's alone.)
-        if (personsHad_[0] != 0 && personsHad_[1] != 0)
+        // (Not while one is being read: its model, if that came first, would
+        // go. It finishes, under its own name, and they go when next chosen.)
+        const bool reading = takingOn_ && (taking_.from == FetchFrom::People || taking_.from == FetchFrom::PeopleFull);
+        if (personsHad_[0] != 0 && personsHad_[1] != 0 && !reading)
             dropPeople();
         personWanted_ = id;
         // What it is doing makes way for who is looked at, if it is a picture.
@@ -967,7 +975,7 @@ namespace hlrt
         fileNoneCount_ = 0;
         filePath_[0] = '\0';
         dropPeople();
-        personWanted_ = 0;
+        personWanted_ = personTaking_ = 0;
         mapCard.dropPicture();
         voteLetGo();
     }

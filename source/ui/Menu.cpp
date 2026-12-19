@@ -5058,8 +5058,13 @@ namespace hlrt
                     who = 0;
                 }
 #endif
-                if (who != lobbyCharacter && profileView.shown())
-                    profileView.close();
+                // (Another: tried, even if the last could not be shown.)
+                if (who != lobbyCharacter)
+                {
+                    if (profileView.shown())
+                        profileView.close();
+                    lobbyModelTried = 0;
+                }
                 lobbyCharacter = who;
                 if (!profileView.shown())
                 {
@@ -5093,10 +5098,12 @@ namespace hlrt
                     netGame.wantPerson(who);
                     who = 0;
                 }
-                if (who != lobbyCharacter || !profileView.shown())
+                // (One that could not be shown is not tried every frame.)
+                if (who != lobbyCharacter || (!profileView.shown() && lobbyModelTried != 1))
                 {
                     lobbyCharacter = who;
                     profileView.open(settings.topColour, settings.bottomColour, who);
+                    lobbyModelTried = profileView.shown() ? 0 : 1;
                 }
             }
 #endif
