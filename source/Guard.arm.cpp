@@ -1209,6 +1209,18 @@ extern "C"
         std::uint32_t align = 8;
         if (const std::uint32_t had = hlrt::guard::tracedUsable(p, align))
         {
+            // (Made smaller: where it is, head and all, as the allocator
+            // does without the trace -- moved, it needs a second block as
+            // big, and a level's shrunk by its cut stays whole when none is
+            // free: the trace's heap would not be the game's.)
+            if (size <= had && align == 8)
+            {
+                auto *base = static_cast<std::uint8_t *>(p) - 8;
+                hlrt::guard::counted(base, -1);
+                void *q = __real_realloc(base, 8 + size);
+                hlrt::guard::counted(q != nullptr ? q : base, 1);
+                return q != nullptr ? static_cast<std::uint8_t *>(q) + 8 : p;
+            }
             void *q = hlrt::guard::take(align, size, caller);
             if (q == nullptr)
                 return nullptr;
