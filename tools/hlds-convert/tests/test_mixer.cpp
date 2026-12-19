@@ -67,10 +67,19 @@ int main()
               "the ambience is let down with it, never the effects nor the voices");
     }
     {
-        int shares = 0;
-        for (int l = 0; l < static_cast<int>(SoundLayer::Count); ++l)
-            shares += Mixer::share(static_cast<SoundLayer>(l));
-        check(shares == Mixer::kVoices, "the layers' shares are all the voices there are");
+        for (const bool dsi : {false, true})
+        {
+            Mixer mixer;
+            mixer.fourSpeak = dsi;
+            int shares = 0;
+            for (int l = 0; l < static_cast<int>(SoundLayer::Count); ++l)
+                shares += mixer.share(static_cast<SoundLayer>(l));
+            check(shares == Mixer::kVoices, "the layers' shares are all the voices there are");
+        }
+        Mixer dsi;
+        dsi.fourSpeak = true;
+        check(dsi.share(SoundLayer::Voice) == 4 && dsi.share(SoundLayer::Ambience) == 1,
+              "a DSi: four may speak, the loops of a place have one");
     }
     {
         // While voices are free anything may have them.
@@ -114,6 +123,26 @@ int main()
         check(mixer.take(SoundLayer::Ambience, 126) >= 0 &&
                   mixer.voices[mixer.take(SoundLayer::Ambience, 126)].layer == SoundLayer::Ambience,
               "nothing is taken from a layer that has only its share");
+    }
+    {
+        // A DSi's fourth line, every layer full as a DS has them: it takes
+        // the second of the place's loops, not a line nor the world's.
+        Mixer mixer;
+        mixer.fourSpeak = true;
+        const SoundLayer full[] = {SoundLayer::Player, SoundLayer::Player, SoundLayer::Player,
+                                   SoundLayer::World,  SoundLayer::World,  SoundLayer::World,
+                                   SoundLayer::World,  SoundLayer::Voice,  SoundLayer::Voice,
+                                   SoundLayer::Voice,  SoundLayer::Ambience, SoundLayer::Ambience,
+                                   SoundLayer::Ui};
+        for (const SoundLayer layer : full)
+            play(mixer, layer, 100);
+        const int v = mixer.take(SoundLayer::Voice, 1);
+        check(v >= 0 && mixer.voices[v].layer == SoundLayer::Ambience,
+              "a DSi's fourth line takes a voice from the place's loops");
+        mixer.start(v, SoundLayer::Voice, 1, 1000);
+        const int fifth = mixer.take(SoundLayer::Voice, 1);
+        check(fifth >= 0 && mixer.voices[fifth].layer == SoundLayer::Voice && mixer.count(SoundLayer::Ambience) == 1,
+              "... and a fifth cuts in on a line: the loops keep their one");
     }
     {
         // A new line cuts in on the last, however loud that was.

@@ -70,6 +70,8 @@ namespace hlrt
         // which puts it back to 32.7), and the DSP, used only for the room
         // effects' Enhanced. Neither exists on a DS.
         const bool dsi = Arm7Audio::dsiSpeakers();
+        // (Four may speak at once on a DSi; three on a DS.)
+        mixer_.fourSpeak = isDSiMode();
         // (All of the speakers to the ordinary channels, until the DSP has
         // something for them: DspAudio. The rate: sendMode.)
         arm7Audio.setDsiRatio(8);
@@ -1330,7 +1332,8 @@ namespace hlrt
         const std::int16_t actor =
             (event.tag & kSoundTagActor) ? static_cast<std::int16_t>(event.tag & 0x7FFF) : std::int16_t(-1);
         SpeakerSlot slots[kSpeakers];
-        for (int i = 0; i < kSpeakers; ++i)
+        const int speakers = mixer_.fourSpeak ? kSpeakers : kSpeakers - 1;
+        for (int i = 0; i < speakers; ++i)
         {
             slots[i].busy = speech_[i].busy();
             slots[i].placed = speech_[i].placed;
@@ -1341,7 +1344,7 @@ namespace hlrt
             for (int k = 0; k < 3; ++k)
                 slots[i].pos[k] = speech_[i].pos[k];
         }
-        const int slot = speechSlotFor(slots, kSpeakers, placed, event.pos, actor, fxFromInt(96), own);
+        const int slot = speechSlotFor(slots, speakers, placed, event.pos, actor, fxFromInt(96), own);
         if (slot < 0)
             return -1;
         Speech *speech = &speech_[slot];

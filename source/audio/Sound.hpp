@@ -256,7 +256,7 @@ namespace hlrt
             std::int32_t holdMs = 0;
             bool busy() const { return leftMs > 0 || at < count; }
         };
-        static constexpr int kSpeakers = 3;
+        static constexpr int kSpeakers = 4; ///< on a DSi; a DS has the first three (Mixer::fourSpeak)
         static constexpr std::int32_t kSpokenHoldMs = 1000;
         static constexpr int kMaxSounds = 1012; ///< of a map's, at most (no map has near as many)
         static constexpr int kMaxSpoken = 32;

@@ -11,8 +11,9 @@
 //  * Each layer has a SHARE of the voices that is its own: the player's own
 //    sounds 3, the world's 4, the voice 3 (three may speak at once: a
 //    panel's line said beside someone talking does not cut them off), the
-//    loops of a place 2, the menu 1. A layer is never left with fewer
-//    than its share because another wanted more.
+//    loops of a place 2, the menu 1 -- on a DSi, the voice 4 and the loops
+//    1 (Mixer::fourSpeak). A layer is never left with fewer than its share
+//    because another wanted more.
 //  * While voices are free, any layer may have them, over its share or not.
 //  * With none free, a layer still under its share takes one back from a
 //    layer that is over its own: the least of them first (ambience, then the
@@ -95,10 +96,16 @@ namespace hldata
         /// (DialogueFocus): 256, not at all.
         int focus = 256;
 
-        static constexpr int share(SoundLayer layer)
+        /// A DSi's: four may speak at once, and the loops of a place have
+        /// one voice of their own, not two (what they play is never a
+        /// story's: a sound heard once is the world's).
+        bool fourSpeak = false;
+
+        int share(SoundLayer layer) const
         {
             constexpr int kShares[] = {3, 4, 3, 2, 1};
-            return kShares[static_cast<int>(layer)];
+            const int more = !fourSpeak ? 0 : layer == SoundLayer::Voice ? 1 : layer == SoundLayer::Ambience ? -1 : 0;
+            return kShares[static_cast<int>(layer)] + more;
         }
         /// Who gives way first: the lowest.
         static constexpr int rank(SoundLayer layer)
