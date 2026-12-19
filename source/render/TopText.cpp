@@ -253,6 +253,8 @@ namespace hlrt
             index = slots_[0].tall || slots_[0].order < slots_[1].order ? 0 : 1;
         if (index == noticeSlot_)
             noticeSlot_ = -1; // (what the map writes comes first)
+        if (index == statusSlot_)
+            statusSlot_ = -1;
         // (A computer's keys in the DS's: HlKeyWords.hpp. Not on a DS sent
         // the game: it has no room for them.)
         static_assert(kSlots == sizeof(words) / sizeof(words[0]));
@@ -308,7 +310,7 @@ namespace hlrt
             // In slot 0, and over slot 1's rows: what was in either goes.
             index = 0;
             slots_[1].busy = false;
-            noticeSlot_ = -1;
+            noticeSlot_ = statusSlot_ = -1;
         }
         Slot &slot = slots_[index];
         // (Its rows, and those of a tall one it takes the place of.)
@@ -414,8 +416,32 @@ namespace hlrt
 
     void TopText::notice(const char *text)
     {
+        // In the top left corner (the lamp's sign is in the right one), small
+        // and faint (added to the picture, as all of this is: a dim amber is
+        // a faint one).
+        MessageRecord m{};
+        m.x = 4;
+        m.y = 6;
+        m.colour = static_cast<std::uint16_t>(18 | 11 << 5 | 2 << 10);
+        m.fadeInMs = 200;
+        hold(text, m, noticeSlot_);
+    }
+
+    void TopText::status(const char *text, std::uint16_t colour)
+    {
+        // Under the crosshair, small.
+        MessageRecord m{};
+        m.x = -1;
+        m.y = 150;
+        m.colour = colour;
+        m.fadeInMs = 100;
+        hold(text, m, statusSlot_);
+    }
+
+    void TopText::hold(const char *text, MessageRecord &m, int &held)
+    {
         ensure();
-        int index = noticeSlot_ >= 0 && slots_[noticeSlot_].busy ? noticeSlot_ : -1;
+        int index = held >= 0 && slots_[held].busy ? held : -1;
         const bool up = index >= 0;
         for (int s = 0; s < kSlots && index < 0; ++s)
         {
@@ -424,40 +450,37 @@ namespace hlrt
         }
         if (index < 0)
             return;
-        // In the top left corner (the lamp's sign is in the right one), small
-        // and faint (added to the picture, as all of this is: a dim amber is
-        // a faint one).
-        MessageRecord m{};
-        m.x = 4;
-        m.y = 6;
         m.effect = kMessageFade;
-        m.colour = m.colour2 = static_cast<std::uint16_t>(18 | 11 << 5 | 2 << 10);
-        m.fadeInMs = 200;
-        m.holdMs = 60000; // (until endNotice)
+        m.colour2 = m.colour;
+        m.holdMs = 60000; // (until let go)
         m.fadeOutMs = 500;
         font_ = kFontSmall;
         layout(index, m, text);
         font_ = -1;
         if (!slots_[index].busy)
             return;
-        noticeSlot_ = index;
+        held = index;
         if (up)
         {
-            // (Already up: the word changes, and it does not fade in again.)
+            // (Already up: the words change, and they do not fade in again.)
             slots_[index].elapsed = m.fadeInMs;
             tick(0);
         }
     }
 
-    void TopText::endNotice(int holdMs)
+    void TopText::letGo(int &held, int holdMs)
     {
-        if (noticeSlot_ < 0 || !slots_[noticeSlot_].busy)
+        if (held < 0 || !slots_[held].busy)
             return;
-        Slot &slot = slots_[noticeSlot_];
+        Slot &slot = slots_[held];
         const int shown = slot.elapsed - slot.message.fadeInMs;
         slot.message.holdMs = static_cast<std::uint16_t>((shown > 0 ? shown : 0) + holdMs);
-        noticeSlot_ = -1;
+        held = -1;
     }
+
+    void TopText::endNotice(int holdMs) { letGo(noticeSlot_, holdMs); }
+
+    void TopText::endStatus(int holdMs) { letGo(statusSlot_, holdMs); }
 
     bool TopText::announce(const char *text, int holdMs)
     {
@@ -515,7 +538,7 @@ namespace hlrt
 
     void TopText::clear()
     {
-        noticeSlot_ = -1;
+        noticeSlot_ = statusSlot_ = -1;
         for (int s = 0; s < kSlots; ++s)
         {
             if (!slots_[s].busy)

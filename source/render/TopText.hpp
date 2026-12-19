@@ -43,6 +43,11 @@ namespace hlrt
         void notice(const char *text);
         /// The notice goes, `holdMs` from now, fading.
         void endNotice(int holdMs);
+        /// A line under the crosshair (who it is on, in a match), held like
+        /// the notice until endStatus(), in `colour`. `text` must stay where
+        /// it is.
+        void status(const char *text, std::uint16_t colour);
+        void endStatus(int holdMs);
         /// Two lines in the top left corner, a trophy before them (an
         /// achievement earned), shown for `holdMs` and faded out. Only in
         /// a slot nothing is in: false, and nothing shown, if there is
@@ -89,6 +94,11 @@ namespace hlrt
         };
         Slot slots_[kSlots];
         int noticeSlot_ = -1; ///< the slot the notice is in, if it is up
+        int statusSlot_ = -1; ///< ... and the status line
+        /// `text` shown with `m` (its place, colour, fade in) and held in
+        /// `held`'s slot, or a slot nothing is in; else not at all.
+        void hold(const char *text, hldata::MessageRecord &m, int &held);
+        void letGo(int &held, int holdMs);
         int font_ = -1;       ///< for the next layout: this face, not the largest that fits
         /// Lay `text` out in slot `index`, or in both (slot 0) if it needs
         /// them: the slot it went in.

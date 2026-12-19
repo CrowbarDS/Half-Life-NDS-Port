@@ -1980,6 +1980,38 @@ namespace
         room.run(40);
         check(f.player().health < 100, "... one of the other team's does");
 
+        // ---- who the crosshair is on (the game's status line)
+        {
+            const ActorWorld &a = *s.g().logic.actors;
+            bool named = true;
+            int tried = 0;
+            for (const int p : {mate, foe})
+            {
+                // (From 30 units off, on a side of them with no wall there.)
+                const ActorState &body = a.states[s.match->firstActor + p];
+                const fx sides[4][3] = {{kFxOne, 0, 0}, {-kFxOne, 0, 0}, {0, kFxOne, 0}, {0, -kFxOne, 0}};
+                int side = -1;
+                for (int k = 0; k < 4 && side < 0; ++k)
+                {
+                    const fx back[3] = {body.pos[0] - 30 * sides[k][0], body.pos[1] - 30 * sides[k][1], body.pos[2]};
+                    side = traceShot(*s.g().logic.world, body.pos, back).fraction >= kFractionOne ? k : -1;
+                }
+                if (side < 0)
+                    continue;
+                ++tried;
+                const fx *ahead = sides[side];
+                const fx eye[3] = {body.pos[0] - 30 * ahead[0], body.pos[1] - 30 * ahead[1], body.pos[2]};
+                const fx above[3] = {0, 0, kFxOne};
+                named = named && netAimedPlayer(s.g().logic, *s.match, eye, ahead) == p &&
+                        netAimedPlayer(s.g().logic, *s.match, eye, above) != p;
+            }
+            check(named && tried > 0, "the crosshair on a teammate or a foe names them, and not when it looks away");
+            const ActorState &own = a.states[s.match->firstActor + shooter];
+            const fx eye[3] = {own.pos[0] - fxFromInt(30), own.pos[1], own.pos[2]};
+            const fx ahead[3] = {kFxOne, 0, 0};
+            check(netAimedPlayer(s.g().logic, *s.match, eye, ahead) != shooter, "... never the player themselves");
+        }
+
         // ---- weapons stay
         int item = -1;
         for (int i = 0; i < host.g().actors.count && item < 0; ++i)

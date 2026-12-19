@@ -529,6 +529,53 @@ namespace hldata
                match.profiles[a].team == match.profiles[b].team;
     }
 
+    /// The player the crosshair is on, looking from `eye` along `forward`
+    /// (Q12): the nearest other one in the game and alive whose body (16
+    /// units across from its middle, 36 up and down) the line passes
+    /// through, before a wall, 2048 units at most. -1: none. (The game's
+    /// status line: who it is. A name, not a shot: its body as a column.)
+    inline int netAimedPlayer(const LogicWorld &w, const NetMatch &match, const fx *eye, const fx *forward)
+    {
+        if (!match.playing || match.firstActor < 0 || w.actors == nullptr || w.world == nullptr)
+            return -1;
+        const fx far[3] = {eye[0] + forward[0] * 2048, eye[1] + forward[1] * 2048, eye[2] + forward[2] * 2048};
+        // (The wall's way along it: Q30 of 2048 units.)
+        fx nearest = traceShot(*w.world, eye, far).fraction >> 7;
+        int who = -1;
+        for (int p = 0; p < kNetPlayers; ++p)
+        {
+            constexpr std::uint8_t kThere = kNetHere | kNetAlive | kNetInGame;
+            if (p == match.me || (netPlayer(match, p).flags & kThere) != kThere)
+                continue;
+            const ActorState &body = w.actors->states[match.firstActor + p];
+            if (!body.active)
+                continue;
+            fx to[3];
+            std::int64_t along = 0;
+            for (int i = 0; i < 3; ++i)
+            {
+                to[i] = body.pos[i] - eye[i];
+                along += static_cast<std::int64_t>(to[i]) * forward[i];
+            }
+            const fx at = static_cast<fx>(along >> kFxShift);
+            if (at <= 0 || at >= nearest)
+                continue;
+            bool in = true;
+            for (int i = 0; i < 3; ++i)
+            {
+                const fx off = to[i] - static_cast<fx>((static_cast<std::int64_t>(forward[i]) * at) >> kFxShift);
+                const fx most = fxFromInt(i == 2 ? 36 : 16);
+                in = in && off < most && off > -most;
+            }
+            if (in)
+            {
+                nearest = at;
+                who = p;
+            }
+        }
+        return who;
+    }
+
     /// What a Profile says of `profile`.
     inline NetEvent netProfileEvent(const NetProfile &profile)
     {

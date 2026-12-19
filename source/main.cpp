@@ -1438,6 +1438,55 @@ namespace
     }
 #endif
 
+#if HLDS_WITH(NET)
+    /// Who the crosshair is on, in a match, under it, as the game's status
+    /// line says: in a match of teams a friend, with their health, or an
+    /// enemy. Looked for every fourth frame; gone half a second after the
+    /// crosshair leaves them.
+    __attribute__((noinline, optimize("Os"))) void showAimed(bool inMatch)
+    {
+        static char line[hldata::kNetTextBytes + 24];
+        static int shown = -1, health = -1, away = 0, frames = 0;
+        if (!inMatch)
+        {
+            shown = -1;
+            return;
+        }
+        if ((++frames & 3) != 0)
+            return;
+        const hldata::NetMatch &match = hlrt::netGame.match();
+        int who = -1;
+        // (From the eye, along the view: the camera's, as this frame drew.)
+        if (hlrt::player.state.health > 0)
+            who = hldata::netAimedPlayer(hlrt::game.logic, match, hlrt::camera.pos, hlrt::camera.forward);
+        if (who < 0)
+        {
+            if (shown >= 0 && ++away >= 8)
+            {
+                hlrt::topText.endStatus(300);
+                shown = -1;
+            }
+            return;
+        }
+        away = 0;
+        const int team = match.profiles[match.me].team;
+        const bool teams = match.rules.teams() && team != 0;
+        const bool friendly = teams && match.profiles[who].team == team;
+        const int now = friendly ? hldata::netPlayer(match, who).health : -1;
+        if (who == shown && now == health)
+            return;
+        shown = who;
+        health = now;
+        std::snprintf(line, sizeof(line), friendly ? "Friend: %s  Health: %d%%" : teams ? "Enemy: %s" : "%s",
+                      match.names[who], now);
+        // (A friend in green, an enemy in red; anyone, in a match without
+        // teams, in the suit's amber.)
+        hlrt::topText.status(line, static_cast<std::uint16_t>(friendly ? 10 | 31 << 5 | 10 << 10
+                                                              : teams  ? 31 | 7 << 5 | 5 << 10
+                                                                       : 31 | 20 << 5 | 4 << 10));
+    }
+#endif
+
     /// A match's map loaded, on any console: the others told (a client says
     /// it is ready), and the word to begin waited for, behind the curtain,
     /// the radio heard all the while -- then the match begins on all of
@@ -3227,6 +3276,9 @@ int main(int argc, char *argv[])
                         hlrt::topText.show(said, line);
                     }
                 }
+#if HLDS_WITH(NET)
+                showAimed(inMatch);
+#endif
 #if !defined(HLDS_CHILD) && HLDS_WITH(NET)
                 // What is said (CHAT): low on the picture, apart from who
                 // killed whom (a DSi's).
