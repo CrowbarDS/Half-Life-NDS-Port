@@ -30,8 +30,6 @@ extern "C" void *sbrk(int);
 
 namespace
 {
-    volatile bool exitLoop = false;
-
     // How deep the stacks go: each painted with a pattern at the start, and
     // the lowest word written over found now and then (cheap: from the
     // bottom, it stops at the first). The program's from where the heap ends
@@ -118,9 +116,27 @@ namespace
         }
     }
 
+    // The player asks to leave (the DSi's power button, let go before it is
+    // held long -- held, libnds turns the console off itself -- or
+    // SELECT+START+L+R): the ARM9 told, which leaves as QUIT does, the sound
+    // stopped by its Shutdown. With nobody to tell, or no answer in
+    // kLeaveWait blocks (2 ms each): on a DSi, libnds's own way without a
+    // callback, the console started again; in DS mode (the keys: no power
+    // button there), this loop ended as before. (Ending it on a DSi made
+    // libnds ask the ARM9 to exit on its FIFO thread, in the middle of
+    // whatever it was doing, the DSP running: it froze.)
+    constexpr std::uint32_t kLeaveWait = 4000;
+    volatile bool leaveUnheard = false;
+
+    void askLeave()
+    {
+        if (!hlaudio::askLeave())
+            leaveUnheard = true;
+    }
+
     void powerButton()
     {
-        exitLoop = true;
+        askLeave();
     }
 
     // The buttons and the touch screen: due at each VBlank, done by the loop
@@ -217,7 +233,7 @@ int main()
     // The sound's blocks, between interrupts; and SELECT+START+L+R, or the
     // DSi's power button, to leave.
     unsigned blocks = 0;
-    while (!exitLoop)
+    for (;;)
     {
         hlaudio::waitAndRun();
         vblankWork();
@@ -230,7 +246,14 @@ int main()
         {
             const std::uint16_t mask = KEY_SELECT | KEY_START | KEY_L | KEY_R;
             if ((~REG_KEYINPUT & mask) == mask)
-                exitLoop = true;
+                askLeave();
+        }
+        if (leaveUnheard || hlaudio::blocksSinceAsked() > kLeaveWait)
+        {
+            if (!isDSiMode())
+                break;
+            systemReboot();
+            systemShutDown();
         }
         if (blocks % 256 == 0)
             measureStacks();

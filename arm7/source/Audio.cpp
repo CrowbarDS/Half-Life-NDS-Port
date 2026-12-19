@@ -513,6 +513,29 @@ namespace hlaudio
         }
     }
 
+    namespace
+    {
+        volatile std::uint32_t askedAt = 0; ///< `blocks` when the leave was asked (0: not)
+    }
+
+    bool askLeave()
+    {
+        AudioLink *l = link;
+        if (l == nullptr)
+            return false;
+        l->leaveAsked = 1;
+        if (askedAt == 0)
+            askedAt = l->blocks | 1u;
+        return true;
+    }
+
+    std::uint32_t blocksSinceAsked()
+    {
+        AudioLink *l = link;
+        const std::uint32_t at = askedAt;
+        return l != nullptr && at != 0 ? l->blocks - at : 0;
+    }
+
     unsigned marked()
     {
         AudioLink *l = link;

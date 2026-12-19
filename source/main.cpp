@@ -2637,6 +2637,30 @@ namespace
 
 namespace
 {
+    /// Back to whatever started the game (TWiLight Menu++, the console's own
+    /// menu), the settings and the achievements kept: QUIT, and the player
+    /// asking the ARM7 to leave. (Nothing left running for what is started
+    /// next: the sound's channels and timers, and a DSi's DSP, go on by
+    /// themselves otherwise -- sound.quit stops them, the ARM7 told last.)
+    [[noreturn]] void leaveGame()
+    {
+        settings.save();
+        achievements.flush();
+        hlrt::screenFade.curtainDown();
+        hlrt::netGame.leave();
+        hlrt::sound.quit();
+        std::exit(0);
+    }
+
+    /// The player has asked to leave by the DSi's power button or
+    /// SELECT+START+L+R (arm7/source/main.cpp): from here, between passes,
+    /// where nothing is half done.
+    void leaveIfAsked()
+    {
+        if (hlrt::arm7Audio.leaveAsked())
+            leaveGame();
+    }
+
     /// How many passes in a row the lid has been seen shut.
     int lidShutPasses = 0;
 
@@ -2976,6 +3000,7 @@ int main(int argc, char *argv[])
             if (moving)
                 hlrt::hudDraw.menuFrame();
             hlrt::input.poll(false);
+            leaveIfAsked();
             if (lidWantsSleep())
                 sleepUntilLidOpens();
             hlrt::sound.frame();
@@ -3154,18 +3179,7 @@ int main(int argc, char *argv[])
                 return false;
             }
             else if (item == Menu::Action::Quit)
-            {
-                // Back to whatever started the game (TWiLight Menu++, the
-                // console's own menu), the settings and the achievements kept.
-                settings.save();
-                achievements.flush();
-                hlrt::screenFade.curtainDown();
-                // (Nothing left running for what is started next: the sound's
-                // channels and timers go on by themselves otherwise.)
-                hlrt::netGame.leave();
-                hlrt::sound.quit();
-                std::exit(0);
-            }
+                leaveGame();
 #ifndef HLDS_CHILD
             // A match begun before this card had the host's map: it first.
             // (Then loaded below -- or, given up, the lobby again; out of the
@@ -3357,6 +3371,7 @@ int main(int argc, char *argv[])
 #ifndef HLDS_CHILD
         hlrt::room::frameTick();
 #endif
+        leaveIfAsked();
         // The lid shut: on its own, the game paused as START pauses it, and
         // the console asleep until it opens.
         if (lidWantsSleep())

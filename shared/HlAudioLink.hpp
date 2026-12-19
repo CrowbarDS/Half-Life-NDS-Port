@@ -169,6 +169,12 @@ namespace hldata
         volatile std::uint32_t stackUsed;
         volatile std::uint32_t irqStackUsed;
         volatile std::uint32_t wifiStackUsed;
+        /// Not 0 once the player has asked to leave -- the DSi's power button
+        /// pressed and let go, or SELECT+START+L+R held: the ARM9 leaves as
+        /// QUIT does, from its own loop (libnds's way, the ARM9 made to exit
+        /// on its FIFO thread in the middle of a frame, the DSP still
+        /// running, froze it). It says Shutdown when it has done.
+        volatile std::uint32_t leaveAsked;
         // ARM7 writes, channels 1 and 3 read:
         alignas(32) std::int16_t outLeft[kOutRing];
         alignas(32) std::int16_t outRight[kOutRing];
