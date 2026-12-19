@@ -223,6 +223,26 @@ namespace
               "slot 2 said: on the second map, 12 minutes in");
         check(demoSlotWord(folder, 0, kDemoUplink) == 0 && demoSlotWord(folder, 2, kDemoUplink) == 0, "the others empty");
 
+        // The same a map at a time, as the host does it: what the run has
+        // left copied, what it has not let go of in the slot.
+        {
+            const std::string s1 = detail::demoSlotFolder(folder, 0);
+            const std::string kept = s1 + detail::demoName(nameHash("hldemo1"));
+            const std::string stale = s1 + detail::demoName(nameHash("hldemo2"));
+            mkdir(s1.substr(0, s1.size() - 1).c_str(), 0777);
+            writeAll(stale, "an older slot's");
+            int maps = 0;
+            while (netDemoMaps(kDemoUplink)[maps] != nullptr && maps < kDemoMapsMost)
+                ++maps;
+            int steps = 0;
+            while (demoSlotKeepStep(folder, 0, kDemoUplink, steps))
+                ++steps;
+            check(steps == maps && !demoSlotKeepStep(folder, 0, kDemoUplink, steps), "a step for each of the demo's maps");
+            check(readAll(kept) == "hldemo1 as left" && !there(stale), "slot 1 kept a map at a time");
+            std::remove(kept.c_str());
+            std::remove(s1.substr(0, s1.size() - 1).c_str());
+        }
+
         // The run goes on: hldemo1 again, hldemo2 left too.
         writeAll(a, "hldemo1 later");
         writeAll(b, "hldemo2 later");

@@ -44,6 +44,8 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #ifndef HLDS_CHILD
+// (Its slots' files, the front end's alone: in its overlay.)
+#define HL_DEMO_SLOTS_CODE HL_OVL_CODE(front)
 #include "HlDemoSlots.hpp"
 #endif
 #ifdef HLDS_CHILD
@@ -3681,6 +3683,7 @@ namespace hlrt
             demoTokens_[c] = 0;
             demoMapOf_[c] = 0;
             demoIds_[c] = 0;
+            demoMade_[c] = false;
         }
         sayRules();
         return true;
@@ -3692,11 +3695,22 @@ namespace hlrt
             demoClose(s);
         demoServer_ = DemoServer();
         demoLiveNow_ = false;
-        for (DemoUpTaker &taker : demoTakers_)
+        for (int c = 0; c < kNetPlayers; ++c)
+            demoWriteDrop(c);
+    }
+
+    void NetGame::demoWriteDrop(int c)
+    {
+        DemoWrite &write = demoWrites_[c];
+        if (write.file != nullptr)
         {
-            std::free(taker.room);
-            taker = DemoUpTaker();
+            std::fclose(write.file);
+            std::remove((write.path + ".new").c_str());
         }
+        write = DemoWrite();
+        demoWriting_ = demoWriting_ == c ? 0 : demoWriting_;
+        std::free(demoTakers_[c].room);
+        demoTakers_[c] = DemoUpTaker();
     }
 
     bool NetGame::demoRow(int row, char *line, int room, int &bars)
@@ -3766,6 +3780,7 @@ namespace hlrt
             demoIds_[c] = mac[2] | mac[3] << 8 | mac[4] << 16 | static_cast<std::uint32_t>(mac[5]) << 24;
         else
             demoIds_[c] = static_cast<std::uint16_t>(event.v[0]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
+        demoMade_[c] = false;
         // Its progress let go of: at the end of the demo, or to begin again.
         // (Not its slots: those it keeps until it puts another save there.)
         if (event.a == 1)
@@ -3839,12 +3854,15 @@ namespace hlrt
         if (from < 1 || from >= kNetPlayers || demoIds_[from] == 0 || !demoUpRead(bytes, size, head) ||
             head.total > kDemoFileMost || !demoFileAllowed(match_.rules.demo, head.what))
             return;
+        // (One being written: answered once it is -- demoWriteStep.)
+        if (demoWrites_[from].stage != 0)
+            return;
         DemoUpTaker &taker = demoTakers_[from];
         if (!taker.taking(head))
         {
             // (A console the host keeps nothing for yet, with as many kept
             // as it keeps: not kept, and never said to have come.)
-            if (!demoRoomFor(from))
+            if (!demoMade_[from] && !demoRoomFor(from))
                 return;
             std::free(taker.room);
             taker = DemoUpTaker();
@@ -3855,50 +3873,97 @@ namespace hlrt
         }
         if (taker.take(head))
         {
-            // Whole and checked: it takes the place of the last, or it is not
-            // said to have come, and comes again.
-            std::string path = demoFilePath(from, head.what);
-            const std::string fresh = path + ".new";
-            const std::string folder = demoFolder(from);
-            mkdir((global.savesDir() + "demo").c_str(), 0777);
-            mkdir((global.savesDir() + "demo/" + kAirGroupNames[match_.rules.demo]).c_str(), 0777);
-            mkdir(folder.substr(0, folder.size() - 1).c_str(), 0777);
-            bool wrote = false;
-            if (std::FILE *file = std::fopen(fresh.c_str(), "wb"))
-            {
-                wrote = std::fwrite(taker.room, 1, taker.total, file) == taker.total;
-                wrote = std::fclose(file) == 0 && wrote;
-            }
-            if (wrote)
-            {
-                std::remove(path.c_str());
-                wrote = std::rename(fresh.c_str(), path.c_str()) == 0;
-            }
-            if (!wrote)
-            {
-                std::remove(fresh.c_str());
-                std::free(taker.room);
-                taker = DemoUpTaker();
-                return;
-            }
-            // (A slot's: the maps left so far kept with it, and the console
-            // told what its slots hold now.)
-            if (demoSlotFile(head.what))
-            {
-                demoSlotKeep(folder, static_cast<int>(head.what - kDemoFileSlot1));
-                demoHaveSay(from);
-            }
-            std::free(taker.room);
-            taker.room = nullptr;
-            taker.what = head.what;
-            taker.total = head.total;
-            taker.crc = head.crc;
-            taker.upTo = head.total;
-            taker.whole = true;
+            // Whole and checked: written in the frames to come, and only then
+            // said to have come.
+            DemoWrite &write = demoWrites_[from];
+            write.stage = 1;
+            write.folder = demoFolder(from);
+            write.path = demoFilePath(from, head.what);
+            return;
         }
         std::uint8_t ack[32];
         const std::uint32_t upTo = taker.whole && taker.what == head.what ? head.total : taker.upTo;
         const int length = demoAckWrite(from, head.what, head.crc, upTo, ack, sizeof(ack));
+        if (length > 0)
+            netlink::send(ack, length);
+    }
+
+    HL_OVL_CODE(front) void NetGame::demoWriteStep()
+    {
+        // One console's file at a time, a step a frame.
+        int c = demoWriting_;
+        for (int n = 1; c == 0 && n < kNetPlayers; ++n)
+            c = demoWrites_[n].stage == 1 ? n : 0;
+        if (c == 0)
+            return;
+        demoWriting_ = c;
+        DemoWrite &write = demoWrites_[c];
+        DemoUpTaker &taker = demoTakers_[c];
+        const std::string fresh = write.path + ".new";
+        if (write.stage == 1)
+        {
+            if (!demoMade_[c])
+            {
+                mkdir((global.savesDir() + "demo").c_str(), 0777);
+                mkdir((global.savesDir() + "demo/" + kAirGroupNames[match_.rules.demo]).c_str(), 0777);
+                mkdir(write.folder.substr(0, write.folder.size() - 1).c_str(), 0777);
+                demoMade_[c] = true;
+            }
+            write.file = std::fopen(fresh.c_str(), "wb");
+            write.at = 0;
+            write.stage = 2;
+            // (It is not said to have come, and comes again.)
+            if (write.file == nullptr)
+                demoWriteDrop(c);
+            return;
+        }
+        if (write.stage == 2)
+        {
+            constexpr std::uint32_t kPiece = 16 * 1024;
+            const std::uint32_t count = taker.total - write.at < kPiece ? taker.total - write.at : kPiece;
+            bool good = std::fwrite(taker.room + write.at, 1, count, write.file) == count;
+            write.at += count;
+            if (good && write.at < taker.total)
+                return;
+            good = std::fclose(write.file) == 0 && good;
+            write.file = nullptr;
+            // It takes the place of the last.
+            if (good)
+            {
+                std::remove(write.path.c_str());
+                good = std::rename(fresh.c_str(), write.path.c_str()) == 0;
+            }
+            if (!good)
+            {
+                std::remove(fresh.c_str());
+                demoWriteDrop(c);
+                return;
+            }
+            // (A slot's: the maps left so far kept with it, one a frame.)
+            if (demoSlotFile(taker.what))
+            {
+                write.stage = 3;
+                write.map = 0;
+                return;
+            }
+        }
+        else if (write.stage == 3)
+        {
+            if (demoSlotKeepStep(write.folder, static_cast<int>(taker.what - kDemoFileSlot1), match_.rules.demo, write.map))
+            {
+                ++write.map;
+                return;
+            }
+            // (... and the console told what its slots hold now.)
+            demoHaveSay(c);
+        }
+        // Written: let go of, and said to have come.
+        std::free(taker.room);
+        taker.room = nullptr;
+        write = DemoWrite();
+        demoWriting_ = 0;
+        std::uint8_t ack[32];
+        const int length = demoAckWrite(c, taker.what, taker.crc, taker.total, ack, sizeof(ack));
         if (length > 0)
             netlink::send(ack, length);
     }
@@ -4067,6 +4132,7 @@ namespace hlrt
 
     HL_OVL_CODE(front) int NetGame::demoFrameBody()
     {
+        demoWriteStep();
         // Who has gone is kept for when they come back, and not sent to.
         const unsigned present = netlink::clients();
         for (int c = 1; c < kNetPlayers; ++c)

@@ -1401,29 +1401,45 @@ namespace hlrt::guest
         hadKb = demoHadKb;
     }
 
-    std::uint8_t *demoSendRoom(std::uint32_t size)
+    namespace
+    {
+        /// What is on its way, moved down to the block's beginning, one after
+        /// the other, the room after them in one piece. (The first, going: the
+        /// sender is told where it is now.)
+        HL_FULL_CODE void demoOutPack()
+        {
+            std::uint32_t at = 0;
+            for (int n = 0; n < demoOutCount; ++n)
+            {
+                DemoOut &out = demoOut[n];
+                if (out.offset != at)
+                {
+                    std::memmove(demoRoom + at, demoRoom + out.offset, out.size);
+                    if (n == 0 && demoUp.on)
+                        demoUp.data = demoRoom + at;
+                    out.offset = at;
+                }
+                at += out.size;
+            }
+            demoOutEnd = at;
+        }
+        /// The n'th (not the first: it is going) let go of.
+        HL_FULL_CODE void demoOutDrop(int n)
+        {
+            for (int m = n; m + 1 < demoOutCount; ++m)
+                demoOut[m] = demoOut[m + 1];
+            --demoOutCount;
+            demoOutEnd = demoOutCount > 0 ? demoOut[demoOutCount - 1].offset + demoOut[demoOutCount - 1].size : 0;
+        }
+    } // namespace
+
+    HL_FULL_CODE std::uint8_t *demoSendRoom(std::uint32_t what, std::uint32_t size, bool mayWait)
     {
         if (!demoOn || size > kDemoFolderBytes)
             return nullptr;
-        // (All sent: from the beginning again. Too full: what is going goes.)
-        const std::uint32_t since = Global::vblanks();
-        while (demoOutCount > 0 && demoOutEnd + size > kDemoFolderBytes)
-        {
-            if (Global::vblanks() - since > 30 * 60 || !netGame.on())
-                return nullptr;
-            netGame.frame();
-            Global::waitVBlank();
-        }
-        if (demoOutCount == 0)
-            demoOutEnd = 0;
-        return demoRoom + demoOutEnd;
-    }
-
-    void demoSendReady(std::uint32_t what, std::uint8_t *at, std::uint32_t size)
-    {
-        // (A later one of what has not begun to go: only the later is sent --
+        // A later one of what has not begun to go: only the later is sent --
         // unless a slot's save goes between them, which is made of what went
-        // up before it.)
+        // up before it.
         int slotAt = 0;
         for (int n = 1; n < demoOutCount; ++n)
             slotAt = hldata::demoSlotFile(demoOut[n].what) ? n : slotAt;
@@ -1431,12 +1447,41 @@ namespace hlrt::guest
         {
             if (demoOut[n].what == what)
             {
-                for (int m = n; m + 1 < demoOutCount; ++m)
-                    demoOut[m] = demoOut[m + 1];
-                --demoOutCount;
+                demoOutDrop(n);
                 break;
             }
         }
+        const auto fits = [size]() { return demoOutCount < kDemoOutMost && demoOutEnd + size <= kDemoFolderBytes; };
+        if (!fits())
+            demoOutPack();
+        // In play, the game is not held up: the game's own save, not yet
+        // going, makes way (another is made at the next map). Not the save
+        // of the map's arrival, which a death goes back to.
+        for (int n = demoOutCount - 1; n >= 1 && !fits(); --n)
+        {
+            if (demoOut[n].what == hldata::kDemoFileAuto)
+            {
+                demoOutDrop(n);
+                demoOutPack();
+            }
+        }
+        // A map's state or a slot's save, behind a curtain: what is before
+        // it goes first.
+        const std::uint32_t since = Global::vblanks();
+        while (mayWait && !fits())
+        {
+            if (Global::vblanks() - since > 30 * 60 || !netGame.on())
+                return nullptr;
+            netGame.frame();
+            Global::waitVBlank();
+            demoOutPack();
+        }
+        return fits() ? demoRoom + demoOutEnd : nullptr;
+    }
+
+    HL_FULL_CODE void demoSendReady(std::uint32_t what, std::uint8_t *at, std::uint32_t size)
+    {
+        // (Room for it, at the end of the rest: demoSendRoom.)
         if (demoOutCount == kDemoOutMost)
             return;
         demoOut[demoOutCount++] = DemoOut{what, static_cast<std::uint32_t>(at - demoRoom), size};

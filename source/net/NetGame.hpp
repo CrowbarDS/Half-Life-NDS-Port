@@ -605,6 +605,22 @@ namespace hlrt
         bool demoLiveNow_ = false;    ///< a stream someone is waiting for went out this frame
         std::uint32_t demoIds_[hldata::kNetPlayers] = {}; ///< who they are, from one day to the next
         hldata::DemoUpTaker demoTakers_[hldata::kNetPlayers];
+        /// A file come up whole, written a piece a frame and only then said
+        /// to have come: the card's writes are not in the frame the radio is
+        /// heard in, and the others are served meanwhile.
+        struct DemoWrite
+        {
+            std::FILE *file = nullptr;
+            std::uint32_t at = 0;
+            std::uint8_t stage = 0; ///< 0 none, 1 to be written, 2 writing, 3 its slot's maps kept
+            std::uint8_t map = 0;   ///< (3: the next of the demo's maps)
+            std::string folder, path;
+        };
+        DemoWrite demoWrites_[hldata::kNetPlayers];
+        int demoWriting_ = 0; ///< the console whose file is being written (0: none)
+        bool demoMade_[hldata::kNetPlayers] = {}; ///< its folder is there
+        void demoWriteStep();
+        void demoWriteDrop(int c);
         void demoHello(const hldata::NetEvent &event);
         void demoSlots(int c, int ask);     ///< its saves' slots: what they hold said, or one loaded (`ask` 2..)
         void demoSlotsBody(int c, int ask); ///< (its work, in the front end's overlay)

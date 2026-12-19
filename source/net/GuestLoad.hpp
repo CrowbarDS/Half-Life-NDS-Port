@@ -152,9 +152,12 @@ namespace hlrt::guest
     /// game"); null: the map.
     const char *demoStep();
     // Its progress, kept by the host (HlDemoSave.hpp).
-    /// Room in the outbox for a file of `size`, waiting for what is before it
-    /// if need be; nullptr: none. Then demoSendReady, once it is written.
-    std::uint8_t *demoSendRoom(std::uint32_t size);
+    /// Room in the outbox for file `what` of `size` (an earlier `what` not
+    /// yet going let go of), nullptr: none. A save the game makes as it
+    /// goes makes way for it; only `mayWait` (behind a curtain, or a slot's
+    /// save shown being sent) waits for what is before it. Then
+    /// demoSendReady, once it is written. (A full guest's alone: a demo's.)
+    std::uint8_t *demoSendRoom(std::uint32_t what, std::uint32_t size, bool mayWait);
     void demoSendReady(std::uint32_t what, std::uint8_t *at, std::uint32_t size);
     /// A file back from the host, all of what was sent before it first
     /// (malloc'd, the caller's). False: none, or the host did not answer.

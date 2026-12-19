@@ -88,10 +88,13 @@ namespace hlrt::SaveGame
     }
     bool write(const hldata::SaveData &save, int slot, const hldata::SaveHeading &heading)
     {
-        if (!guest::demoPlaying() || slotFile(slot) == 0)
+        if (!hldata::fullGuest() || !guest::demoPlaying() || slotFile(slot) == 0)
             return false;
         const std::vector<std::uint8_t> bytes = hldata::writeSave(save, heading);
-        std::uint8_t *room = guest::demoSendRoom(static_cast<std::uint32_t>(bytes.size()));
+        // (A slot's save is shown going, and waits its turn; the game's own
+        // never holds the game up.)
+        std::uint8_t *room = guest::demoSendRoom(slotFile(slot), static_cast<std::uint32_t>(bytes.size()),
+                                                 hldata::demoSlotFile(slotFile(slot)));
         if (room == nullptr)
             return false;
         std::memcpy(room, bytes.data(), bytes.size());
@@ -113,11 +116,12 @@ namespace hlrt::SaveGame
     const char *whyFailed() { return "the host"; }
     bool leaveMap(const std::string &name, std::uint32_t level)
     {
-        if (!guest::demoPlaying())
+        if (!hldata::fullGuest() || !guest::demoPlaying())
             return false;
         const std::uint32_t body = game.storedBytes();
         const std::uint32_t whole = sizeof(hldata::MapStoreHead) + body;
-        std::uint8_t *room = guest::demoSendRoom(whole);
+        // (Behind the level change's curtain: it may wait its turn.)
+        std::uint8_t *room = guest::demoSendRoom(hldata::nameHash(name.c_str()), whole, true);
         if (room == nullptr)
             return false;
         hldata::MapStoreHead head{};

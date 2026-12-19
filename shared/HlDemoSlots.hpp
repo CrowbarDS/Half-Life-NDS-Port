@@ -21,6 +21,12 @@
 #include "HlDemoSave.hpp"
 #include "HlSave.hpp"
 
+// Where a program puts those only its front end calls (a host's: its
+// overlay, NetGame.cpp; elsewhere where they fall).
+#ifndef HL_DEMO_SLOTS_CODE
+#define HL_DEMO_SLOTS_CODE
+#endif
+
 namespace hldata
 {
     /// A file of a console's progress that is a map's state (not one of its
@@ -55,7 +61,7 @@ namespace hldata
         /// Slot n's folder of map states, in the console's (`folder` ends in '/').
         inline std::string demoSlotFolder(const std::string &folder, int n) { return folder + "s" + char('1' + n) + "/"; }
         /// A whole copy of `from` at `to`, or `to` as it was.
-        inline bool demoCopy(const std::string &from, const std::string &to)
+        HL_DEMO_SLOTS_CODE inline bool demoCopy(const std::string &from, const std::string &to)
         {
             std::FILE *in = std::fopen(from.c_str(), "rb");
             if (in == nullptr)
@@ -86,7 +92,7 @@ namespace hldata
         }
         /// The maps' states in `from`, copied into `to` (whose own are let go
         /// first). False if one would not copy.
-        inline bool demoCopyMaps(const std::string &from, const std::string &to)
+        HL_DEMO_SLOTS_CODE inline bool demoCopyMaps(const std::string &from, const std::string &to)
         {
             if (DIR *dir = opendir(to.c_str()))
             {
@@ -113,17 +119,36 @@ namespace hldata
 
     /// Slot n's save has come up (it is in `folder`): the maps left so far
     /// go with it.
-    inline bool demoSlotKeep(const std::string &folder, int n)
+    HL_DEMO_SLOTS_CODE inline bool demoSlotKeep(const std::string &folder, int n)
     {
         const std::string slot = detail::demoSlotFolder(folder, n);
         mkdir(slot.substr(0, slot.size() - 1).c_str(), 0777);
         return detail::demoCopyMaps(folder, slot);
     }
 
+    /// The same, a map at a time, so that a host serving the demo goes on
+    /// between them: the state of the demo's map `m` (its place among
+    /// `group`'s maps) copied into slot n, or the slot's let go if the run
+    /// has none. (A run holds no other map's: demoFileAllowed.) False, and
+    /// nothing done, once past the demo's last map.
+    HL_DEMO_SLOTS_CODE inline bool demoSlotKeepStep(const std::string &folder, int n, int group, int m)
+    {
+        const char *const *maps = netDemoMaps(group);
+        if (m < 0 || m >= kDemoMapsMost || maps[m] == nullptr)
+            return false;
+        const std::string slot = detail::demoSlotFolder(folder, n);
+        if (m == 0)
+            mkdir(slot.substr(0, slot.size() - 1).c_str(), 0777);
+        const std::string name = detail::demoName(nameHash(maps[m]));
+        if (!detail::demoCopy(folder + name, slot + name))
+            std::remove((slot + name).c_str());
+        return true;
+    }
+
     /// Slot n is to be loaded: its maps become the run's, and its save the
     /// run's own (what CONTINUE goes on from; the arrival save, of another
     /// time, let go). False, and nothing touched, if there is no such slot.
-    inline bool demoSlotBack(const std::string &folder, int n)
+    HL_DEMO_SLOTS_CODE inline bool demoSlotBack(const std::string &folder, int n)
     {
         const std::string save = folder + detail::demoName(kDemoFileSlot1 + static_cast<std::uint32_t>(n));
         std::FILE *there = std::fopen(save.c_str(), "rb");
@@ -138,7 +163,7 @@ namespace hldata
     /// What a console is told of slot n (NetEventType::DemoHave): 0 none;
     /// else kDemoSlotHeld, the demo's map it is on (its place, + 1) and the
     /// minutes played.
-    inline std::uint16_t demoSlotWord(const std::string &folder, int n, int group)
+    HL_DEMO_SLOTS_CODE inline std::uint16_t demoSlotWord(const std::string &folder, int n, int group)
     {
         const std::string save = folder + detail::demoName(kDemoFileSlot1 + static_cast<std::uint32_t>(n));
         std::FILE *file = std::fopen(save.c_str(), "rb");
