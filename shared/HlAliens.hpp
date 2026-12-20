@@ -551,8 +551,42 @@ namespace hldata
                 c.m.time3 = c.ai.now + aiRandomMs(c.a, 500, 1000);
         }
 
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's Cyber Franklin's voice: an alert, two pains no
+        /// nearer than two seconds, three deaths; nothing idle.
+        [[gnu::noinline]] inline void franklinSound(AiCtx &c, int which)
+        {
+            switch (which)
+            {
+            case kAiSoundAlert:
+                detail::aiSay(c, CommonSound::FranklinAlert);
+                break;
+            case kAiSoundPain:
+                if (c.m.value2 > c.ai.now)
+                    return;
+                c.m.value2 = c.ai.now + 2000;
+                detail::aiSay(c, static_cast<CommonSound>(static_cast<int>(CommonSound::FranklinPain1) +
+                                                          aiRandomLong(c.a, 0, 1)));
+                break;
+            case kAiSoundDeath:
+                detail::aiSay(c, static_cast<CommonSound>(static_cast<int>(CommonSound::FranklinDie1) +
+                                                          aiRandomLong(c.a, 0, 2)));
+                break;
+            default:
+                break;
+            }
+        }
+#endif
+
         inline void sound(AiCtx &c, int which)
         {
+#if HLDS_WITH(HUNGER)
+            if (cyberFranklin(c.me))
+            {
+                franklinSound(c, which);
+                return;
+            }
+#endif
             switch (which)
             {
             case kAiSoundAlert:
@@ -722,8 +756,57 @@ namespace hldata
             detail::aiSay(c, CommonSound::ClawStrike, aiRandomLong(c.a, 95, 105));
         }
 
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's Cyber Franklin's kick: what is 100 ahead takes an
+        /// alien grunt's punch, the player knocked on ahead and a little to
+        /// a side.
+        [[gnu::noinline]] inline void franklinKick(AiCtx &c)
+        {
+            const std::int16_t hit = aiHullAttack(c, kMeleeDist, skillOf(c.w).agruntDmgPunch, kDmgClub);
+            if (hit == kAiNone)
+            {
+                (void)aiRandomLong(c.a, 0, 1); // (which of the game's two misses: the one here)
+                detail::aiSay(c, CommonSound::ClawMiss, 100 + aiRandomLong(c.a, -5, 5));
+                return;
+            }
+            const int yaw = aiRandomLong(c.a, -5, 5);
+            if (hit == kAiPlayer)
+            {
+                c.ai.punch[0] = fxFromInt(8);
+                c.ai.punch[1] = fxFromInt(yaw);
+                fx forward[3], right[3];
+                aiForward(c.me.yaw, forward);
+                aiRight(c.me.yaw, right);
+                const int side = aiRandomLong(c.a, -50, 50);
+                for (int k = 0; k < 2; ++k)
+                    c.player.velocity[k] += forward[k] * 100 + right[k] * side;
+            }
+            (void)aiRandomLong(c.a, 0, 2); // (which of the game's three strikes: the one here)
+            detail::aiSay(c, CommonSound::ClawStrike, 100 + aiRandomLong(c.a, -5, 5));
+            const int blood = hit == kAiPlayer ? kBloodRed : bloodOf(c.a.states[hit].kind);
+            if (blood != kBloodNone)
+            {
+                fx at[3];
+                armPos(c, at);
+                effectAdd(c.a, kEffectBlood, at, nullptr, blood == kBloodYellow ? 1 : 0, 300);
+            }
+        }
+        /// ... and his clips' events: 3 the kick, 4 to 6 a hornet each.
+        inline constexpr int kFranklinKick = 3, kFranklinShoot1 = 4, kFranklinShoot3 = 6;
+#endif
+
         inline void animEvent(AiCtx &c, int event)
         {
+#if HLDS_WITH(HUNGER)
+            if (cyberFranklin(c.me))
+            {
+                if (event == kFranklinKick)
+                    franklinKick(c);
+                else if (event >= kFranklinShoot1 && event <= kFranklinShoot3)
+                    shootHornet(c);
+                return;
+            }
+#endif
             if (event >= kHornet1 && event <= kHornet5)
                 shootHornet(c);
             else if (event == kLeftPunch)
@@ -749,7 +832,12 @@ namespace hldata
                 if (aiHas(c, kCondCanMeleeAttack1))
                 {
                     stopTalking(c);
+#if HLDS_WITH(HUNGER)
+                    // (They Hunger's Cyber Franklin: his own.)
+                    detail::aiSay(c, cyberFranklin(c.me) ? CommonSound::FranklinAttack : CommonSound::AgruntAttack);
+#else
                     detail::aiSay(c, CommonSound::AgruntAttack);
+#endif
                     return aiScheduleOfType(c, kSchedMeleeAttack1);
                 }
                 if (aiHas(c, kCondHeavyDamage))
@@ -812,7 +900,28 @@ namespace hldata
             }();
             return k;
         }
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's Cyber Franklin's: his eye, his eyes all round, and
+        /// his head that turns.
+        inline const AiKind &franklinKind()
+        {
+            static const AiKind k = []
+            {
+                AiKind k = kind();
+                k.eye = fxFromInt(kFranklinEye);
+                k.fov = fxDot(-1.0);
+                k.capability = kCapSquad | kCapTurnHead;
+                return k;
+            }();
+            return k;
+        }
+#endif
     } // namespace agrunt
+#if HLDS_WITH(HUNGER)
+    // (Out of line, and out of the ITCM: asked from the hot think of every
+    // monster, for one in all the game.)
+    [[gnu::noinline]] inline const AiKind *aiFranklinKind() { return &agrunt::franklinKind(); }
+#endif
 
     // ================================================================ flying
 

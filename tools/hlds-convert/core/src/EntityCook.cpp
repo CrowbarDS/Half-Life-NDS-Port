@@ -117,7 +117,7 @@ namespace hlds
                 "monster_vortigaunt", "monster_flyer",
                 // They Hunger's (actorOf).
                 "einar_civ", "einar_civ_sit", "einar_civ_dead", "monster_th_chicken", "einar_hand",
-                "monster_th_zombiebull", "monster_th_megasquid", "monster_th_babykelly",
+                "monster_th_zombiebull", "monster_th_megasquid", "monster_th_babykelly", "monster_th_cyberfranklin",
                 // ... and its weapons (kHungerItemClasses).
                 "weapon_th_shovel", "weapon_th_spanner", "weapon_th_ap9", "ammo_th_ap9", "weapon_th_taurus",
                 "ammo_th_taurus", "weapon_th_sniper", "weapon_einar1", "ammo_th_sniper", "ammo_einar1",
@@ -627,6 +627,13 @@ namespace hlds
             else if (cls == "monster_alien_grunt")
             {
                 info = {true, ActorKind::AlienGrunt, "models/agrunt.mdl", {"idle1", "walk", "run", "diesimple"},
+                        "idle1"};
+            }
+            // (They Hunger's Cyber Franklin: an alien grunt in a man's model,
+            // the soldier's clips -- kGruntFranklin.)
+            else if (activeGame == kGameHunger && cls == "monster_th_cyberfranklin")
+            {
+                info = {true, ActorKind::AlienGrunt, "models/franklin2.mdl", {"idle1", "walk1", "run", "diesimple"},
                         "idle1"};
             }
             else if (cls == "monster_alien_controller")
@@ -5727,6 +5734,9 @@ namespace hlds
             // ... and its baby kelly, a slave in its model.
             if (activeGame == kGameHunger && info.kind == ActorKind::Slave && info.file == "models/babykelly.mdl")
                 actor.item |= kSlaveKelly;
+            // ... and its Cyber Franklin, an alien grunt in his.
+            if (activeGame == kGameHunger && info.kind == ActorKind::AlienGrunt && info.file == "models/franklin2.mdl")
+                actor.item |= kGruntFranklin;
             if (info.kind == ActorKind::Grunt)
             {
                 // His head and his gun are by what he carries (the model's
@@ -6930,9 +6940,13 @@ namespace hlds
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::AlienGrunt))
             {
                 // (They Hunger's never talk to themselves, and fire no
-                // hornet with the map's flag 256.)
+                // hornet with the map's flag 256; its Cyber Franklin has a
+                // voice of his own.)
                 const bool hunger = activeGame == kGameHunger;
-                use(hunger ? CommonSound::AgruntAlert1 : CommonSound::AgruntIdle1, CommonSound::AgruntDie2);
+                if (cyberFranklin(actor))
+                    use(CommonSound::FranklinAlert, CommonSound::FranklinDie3);
+                else
+                    use(hunger ? CommonSound::AgruntAlert1 : CommonSound::AgruntIdle1, CommonSound::AgruntDie2);
                 if (!hunger || (actor.item & kPersonPreDisaster) == 0)
                     use(CommonSound::HornetFire1, CommonSound::HornetHit3);
                 use(CommonSound::ClawStrike, CommonSound::ClawMiss);

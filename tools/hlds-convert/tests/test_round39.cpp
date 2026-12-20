@@ -4067,9 +4067,10 @@ namespace
         activeGame = was;
     }
 
-    /// They Hunger's alien grunts: they never talk, have no nemesis, and
-    /// fire no hornet with the map's flag 256.
-    void testHungerAlienGrunts(const char *valve)
+    /// They Hunger's Cyber Franklin, an alien grunt in a man's model; and
+    /// its alien grunts, which never talk, have no nemesis, and fire no
+    /// hornet with the map's flag 256.
+    void testHungerFranklin(const char *valve)
     {
         const GameId was = activeGame;
         activeGame = kGameHunger;
@@ -4079,40 +4080,80 @@ namespace
             room.maxs[0] = room.maxs[1] = 1024;
             room.maxs[2] = 256;
             room.extraEntities =
+                entity("\"classname\" \"monster_th_cyberfranklin\"\n\"origin\" \"-400 300 0\"\n") +
                 entity("\"classname\" \"monster_alien_grunt\"\n\"spawnflags\" \"768\"\n\"origin\" \"300 500 0\"\n") +
                 entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_alien_grunt\"\n"
                        "\"spawnflags\" \"800\"\n\"monstercount\" \"1\"\n\"m_imaxlivechildren\" \"1\"\n"
                        "\"origin\" \"400 -400 0\"\n");
-            auto cooked = cook(room, valve);
-            check(cooked->ok, "the room of They Hunger's alien grunts cooks");
-            if (!cooked->ok)
+            auto game = std::make_unique<Game>();
+            std::string error;
+            game->pretendModels = {"franklin2"};
+            game->ok = game->bsp.parse(buildBoxRoom(room), error);
+            if (game->ok)
+                finish(*game, nullptr, valve);
+            check(game->ok, "the room of They Hunger's Cyber Franklin cooks");
+            if (!game->ok)
             {
                 activeGame = was;
                 return;
             }
-            Game &g = *cooked;
+            Game &g = *game;
+            int franklins = 0, quiet = 0, children = 0;
+            for (int i = 0; i < g.actors.recordCount; ++i)
+            {
+                const ActorRecord &r = g.actors.records[i];
+                const std::string model = r.model < g.view.modelRefCount ? g.view.modelRefs[r.model].name : "";
+                if (r.kind != static_cast<std::uint8_t>(ActorKind::AlienGrunt))
+                    continue;
+                franklins += cyberFranklin(r) && model == "franklin2" && (r.item & kPersonPreDisaster) == 0;
+                quiet += !cyberFranklin(r) && model == "agrunt" && (r.item & kPersonPreDisaster) != 0;
+            }
             standAt(g, 0, 0);
             const int maker = g.recordOfKind(LogicKind::Maker);
             if (maker >= 0)
                 use(g, maker);
             ticks(g, 30);
-            int flagged = 0;
+            int franklin = -1;
             for (int i = 0; i < g.actors.count; ++i)
             {
                 const ActorState &a = g.actors.states[i];
-                flagged += a.active && a.kind == static_cast<std::uint8_t>(ActorKind::AlienGrunt) &&
-                           (a.item & kPersonPreDisaster) != 0;
+                if (!a.active || a.kind != static_cast<std::uint8_t>(ActorKind::AlienGrunt))
+                    continue;
+                franklin = cyberFranklin(a) ? i : franklin;
+                children += !cyberFranklin(a) && (a.item & kPersonPreDisaster) != 0;
             }
-            check(flagged == 2, "flag 256 is an alien grunt's in They Hunger, placed or from a maker");
+            std::printf("test_round39: Cyber Franklin's room: %d of him, %d with flag 256 cooked, %d standing\n",
+                        franklins, quiet, children);
+            check(franklins == 1 && quiet >= 1 && children == 2,
+                  "Cyber Franklin is an alien grunt in his own model; flag 256 is an alien grunt's, placed or "
+                  "from a maker");
+            if (franklin >= 0)
+            {
+                const ActorState &me = g.actors.states[franklin];
+                fx lo[3], hi[3];
+                targetBox(me, lo, hi);
+                const SolidBox &box = g.actors.boxes[franklin];
+                const AiKind *kind = aiKindOfActor(me);
+                std::printf("test_round39: Cyber Franklin's box %d x %d (shot at %d x %d), health %d, eye %d\n",
+                            fxToInt(box.maxs[0] - box.mins[0]), fxToInt(box.maxs[2] - box.mins[2]),
+                            fxToInt(hi[0] - lo[0]), fxToInt(hi[2] - lo[2]), me.health, fxToInt(kind->eye));
+                check(fxToInt(box.maxs[0] - box.mins[0]) == 32 && fxToInt(box.maxs[2] - box.mins[2]) == 72 &&
+                          fxToInt(hi[0] - lo[0]) == 32 && fxToInt(hi[2] - lo[2]) == 72 &&
+                          me.health == skillOf(g.logic).agruntHealth * 6 && kind->eye == fxFromInt(73) &&
+                          kind->fov == fxDot(-1.0) && actorClass(me) == kClassAlienMilitary &&
+                          bloodOf(me.kind) == kBloodRed,
+                      "Cyber Franklin has a man's box, six alien grunts' health, his model's eye, eyes all round, "
+                      "the alien soldiers' side and red blood");
+            }
         }
-        // Their ways, on an alien grunt made each: the player 60 in front of
-        // it.
+        // Their ways, on an alien grunt in the game's model, made each: the
+        // player 60 in front of it.
         struct Seen
         {
-            bool ok = false, zaps = false, hates = false;
-            int pains = 0, idle = 0;
+            bool ok = false, hull = false, zaps = false, hates = false;
+            int kicked = 0, pushed = 0, pains = 0, franklinPains = 0, idle = 0, attack = 0;
         };
-        const auto run = [&](GameId game, bool noZap)
+        const auto run = [&](GameId game, bool franklin, bool noZap)
         {
             Seen seen;
             activeGame = game;
@@ -4136,7 +4177,7 @@ namespace
             if (at < 0 || grunt < 0)
                 return seen;
             ActorState &me = g.actors.states[at];
-            me.item |= noZap ? kPersonPreDisaster : 0u;
+            me.item |= (franklin ? kGruntFranklin : 0u) | (noZap ? kPersonPreDisaster : 0u);
             standAt(g, 0, 540);
             g.player.health = 100;
             g.player.inv.armor = 0;
@@ -4144,14 +4185,21 @@ namespace
             AiMonster *m = aiOf(g.actors, at);
             if (m == nullptr)
                 return seen;
-            AiCtx c = aiCtx(g.logic, g.player, at, *m, *aiKindOf(me.kind));
+            AiCtx c = aiCtx(g.logic, g.player, at, *m, *aiKindOfActor(me));
             seen.ok = true;
+            seen.hull = aiHull(c) == (franklin ? kWalkStanding : kWalkLarge);
             seen.hates = agrunt::relationship(c, static_cast<std::int16_t>(grunt), kRelDislike) == kRelNemesis;
             // (Its enemy the player, seen, well ahead: may it fire?)
             m->enemy = kAiPlayer;
             m->conditions |= kCondSeeEnemy;
             m->time1 = 0;
             seen.zaps = agrunt::checkRange1(c, kFxOne, fxFromInt(500));
+            // (Its fists, or his kick, whichever its clips have: 60 ahead.)
+            standAt(g, 0, 540);
+            const int before = g.player.health;
+            agrunt::animEvent(c, franklin ? agrunt::kFranklinKick : agrunt::kRightPunch);
+            seen.kicked = before - g.player.health;
+            seen.pushed = fxToInt(-g.player.velocity[1]); // (it faces down y)
             // (Hurt three times in two seconds; a word to itself due.)
             g.drain();
             for (int k = 0; k < 3; ++k)
@@ -4163,22 +4211,29 @@ namespace
             agrunt::prescheduleThink(c);
             g.drain();
             seen.pains = g.times(CommonSound::AgruntPain1) + g.times(CommonSound::AgruntPain2);
+            seen.franklinPains = g.times(CommonSound::FranklinPain1) + g.times(CommonSound::FranklinPain2);
             seen.idle = g.times(CommonSound::AgruntIdle1) + g.times(CommonSound::AgruntIdle2);
             activeGame = was;
             return seen;
         };
-        const Seen hl = run(kGameHalfLife, true);
-        const Seen plain = run(kGameHunger, false);
-        const Seen nozap = run(kGameHunger, true);
+        const Seen hl = run(kGameHalfLife, false, true);
+        const Seen plain = run(kGameHunger, false, false);
+        const Seen nozap = run(kGameHunger, false, true);
+        const Seen frank = run(kGameHunger, true, false);
         std::printf("test_round39: alien grunts -- Half-Life: zaps %d, hates soldiers %d, %d pains, %d idle; They "
-                    "Hunger: zaps %d (flag 256: %d), hates %d, %d pains, %d idle\n",
+                    "Hunger: zaps %d (flag 256: %d), hates %d, %d pains, %d idle; Cyber Franklin: kick %d pushed %d, "
+                    "%d pains, zaps %d, hull %d\n",
                     hl.zaps, hl.hates, hl.pains, hl.idle, plain.zaps, nozap.zaps, plain.hates, plain.pains,
-                    plain.idle);
-        check(hl.ok && plain.ok && nozap.ok, "the alien grunts' rooms cook");
+                    plain.idle, frank.kicked, frank.pushed, frank.franklinPains, frank.zaps, frank.hull);
+        check(hl.ok && plain.ok && nozap.ok && frank.ok, "the alien grunts' rooms cook");
         check(hl.zaps && hl.hates && hl.idle == 1 && hl.pains == 3 && plain.zaps && !nozap.zaps && !plain.hates &&
-                  plain.idle == 0 && plain.pains == 3,
+                  plain.idle == 0 && plain.pains == 3 && plain.hull && hl.hull,
               "They Hunger's alien grunts never talk, have the soldiers for no nemesis, and fire no hornet with "
               "flag 256; Half-Life's flag 256 is not that");
+        check(frank.hull && frank.zaps && frank.kicked > 0 && frank.pushed > 50 && frank.franklinPains == 2 &&
+                  frank.pains == 0,
+              "Cyber Franklin walks as a man, fires hornets, kicks the player on ahead, and cries out no more than "
+              "every two seconds, in his own voice");
         activeGame = was;
     }
 
@@ -7180,7 +7235,7 @@ int main()
         testHungerBulls(valve);
         testHungerKelly(valve);
         testHungerHounds(valve);
-        testHungerAlienGrunts(valve);
+        testHungerFranklin(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testHungerScientists(valve);

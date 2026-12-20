@@ -1251,11 +1251,14 @@ namespace hldata
         box.maxs[2] = actor.pos[2] + height;
     }
 #if HLDS_WITH(HUNGER)
-    /// actorPlaceBox for They Hunger's megasquid: the game's box
-    /// (kMegaSquidHalf). (Thumb, out of the ITCM: one in all the game.)
-    [[gnu::noinline]] HL_COLD void actorPlaceBoxMegaSquid(const ActorState &actor, SolidBox &box)
+    /// actorPlaceBox for They Hunger's megasquid and Cyber Franklin: the
+    /// game's boxes (hungerBoxSize). (Thumb, out of the ITCM: one or two in
+    /// all the game.)
+    [[gnu::noinline]] HL_COLD void actorPlaceBoxHunger(const ActorState &actor, SolidBox &box)
     {
-        actorStandBox(actor, fxFromInt(kMegaSquidHalf), fxFromInt(kMegaSquidHeight), box);
+        int half = 0, height = 0;
+        hungerBoxSize(actor, half, height);
+        actorStandBox(actor, fxFromInt(half), fxFromInt(height), box);
     }
 #endif
 #if HLDS_WITH(OPFOR)
@@ -1311,10 +1314,10 @@ namespace hldata
         }
 #endif
 #if HLDS_WITH(HUNGER)
-        // (They Hunger's megasquid: the game's box, kMegaSquidHalf.)
-        if (megaSquid(actor))
+        // (They Hunger's megasquid and Cyber Franklin: the game's boxes.)
+        if (hungerOwnBox(actor))
         {
-            actorPlaceBoxMegaSquid(actor, box);
+            actorPlaceBoxHunger(actor, box);
             return;
         }
 #endif

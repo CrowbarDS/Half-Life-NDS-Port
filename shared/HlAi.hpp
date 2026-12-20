@@ -693,6 +693,16 @@ namespace hldata
     };
 
     inline const AiKind *aiKindOf(std::uint8_t kind); // HlAiMonsters.hpp
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's Cyber Franklin's table: an alien grunt's, with his eye
+    /// and his eyes all round (HlAliens.hpp).
+    inline const AiKind *aiFranklinKind();
+    /// aiKindOf for one actor: its kind's, or his.
+    inline const AiKind *aiKindOfActor(const ActorState &actor)
+    {
+        return cyberFranklin(actor) ? aiFranklinKind() : aiKindOf(actor.kind);
+    }
+#endif
 
     // The families' (HlLevel.hpp's GameFamily): what of theirs the core
     // reaches is what they set here as they come, and clear as they go --

@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 140;
+    inline constexpr std::uint16_t kLevelVersion = 141;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -239,8 +239,10 @@ namespace hldata
     /// a build before would take for one. 140: six more, its baby
     /// kelly's and its houndeye's bite, from CommonSound::BabyKellyAlert;
     /// and those, an alien slave a build before would take for one, and a
-    /// houndeye that bites, which one before would have blast.)
-    inline constexpr std::uint16_t kLevelMinReader = 140;
+    /// houndeye that bites, which one before would have blast. 141: seven
+    /// more, its Cyber Franklin's, from CommonSound::FranklinAlert; and he,
+    /// an alien grunt a build before would take for one.)
+    inline constexpr std::uint16_t kLevelMinReader = 141;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1981,6 +1983,49 @@ namespace hldata
         (void)actor;
         return false;
 #endif
+    }
+    /// ... and an alien grunt, there, in a man's shape: its Cyber Franklin
+    /// (monster_th_cyberfranklin) -- six times the health, a man's box
+    /// and hull, eyes all round, a kick for its fists and a voice of its
+    /// own; past a person's lowest bit too.
+    inline constexpr std::uint32_t kGruntFranklin = 2;
+    /// His eye (his model's), and the man's box he has (the game's
+    /// UTIL_SetSize: VEC_HUMAN_HULL).
+    inline constexpr int kFranklinEye = 73, kFranklinHalf = 16, kFranklinHeight = 72;
+    /// Whether `actor` (an ActorRecord or an ActorState) is he.
+    template <class Actor>
+    inline bool cyberFranklin(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return activeGame == kGameHunger && actor.kind == static_cast<std::uint8_t>(ActorKind::AlienGrunt) &&
+               (actor.item & kGruntFranklin) != 0;
+#else
+        (void)actor;
+        return false;
+#endif
+    }
+    /// Whether `actor` is one of They Hunger's with a box not its kind's
+    /// (its megasquid, its Cyber Franklin: the same bit of each kind), and
+    /// that box, `half` each way about its feet and `height` up.
+    static_assert(kSquidMega == kGruntFranklin, "hungerOwnBox tests one bit");
+    template <class Actor>
+    inline bool hungerOwnBox(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return activeGame == kGameHunger && (actor.item & kSquidMega) != 0 &&
+               (actor.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid) ||
+                actor.kind == static_cast<std::uint8_t>(ActorKind::AlienGrunt));
+#else
+        (void)actor;
+        return false;
+#endif
+    }
+    template <class Actor>
+    inline void hungerBoxSize(const Actor &actor, int &half, int &height)
+    {
+        const bool mega = actor.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid);
+        half = mega ? kMegaSquidHalf : kFranklinHalf;
+        height = mega ? kMegaSquidHeight : kFranklinHeight;
     }
     inline constexpr int kZombieVoices = 5;
     template <class Actor>

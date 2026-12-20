@@ -4370,17 +4370,20 @@ namespace hldata
         }
 #endif
 #if HLDS_WITH(HUNGER)
-        if (megaSquid(actor))
+        if (hungerOwnBox(actor))
         {
-            // (They Hunger's megasquid: the game's box, 320 across and 256
-            // high, as what touches it and what is fired at it meet it.)
+            // (They Hunger's megasquid, 320 across and 256 high, and Cyber
+            // Franklin, a man's size: the game's boxes, as what touches
+            // them and what is fired at them meet them.)
+            int half = 0, height = 0;
+            hungerBoxSize(actor, half, height);
             for (int i = 0; i < 2; ++i)
             {
-                mins[i] = actor.pos[i] - fxFromInt(kMegaSquidHalf);
-                maxs[i] = actor.pos[i] + fxFromInt(kMegaSquidHalf);
+                mins[i] = actor.pos[i] - fxFromInt(half);
+                maxs[i] = actor.pos[i] + fxFromInt(half);
             }
             mins[2] = actor.pos[2];
-            maxs[2] = actor.pos[2] + fxFromInt(kMegaSquidHeight);
+            maxs[2] = actor.pos[2] + fxFromInt(height);
             return;
         }
 #endif

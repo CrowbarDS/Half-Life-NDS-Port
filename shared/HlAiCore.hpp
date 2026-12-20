@@ -132,7 +132,14 @@ namespace hldata
         }
         t.height = maxs[2] - mins[2];
         t.half = (maxs[0] - mins[0]) / 2;
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's Cyber Franklin: his own, his model's.)
+        t.eye[2] += actor.kind == static_cast<std::uint8_t>(ActorKind::Barnacle) ? 0
+                    : cyberFranklin(actor)                                       ? fxFromInt(kFranklinEye)
+                                                                                 : aiEyeOf(actor.kind);
+#else
         t.eye[2] += actor.kind == static_cast<std::uint8_t>(ActorKind::Barnacle) ? 0 : aiEyeOf(actor.kind);
+#endif
         if (isTurret(actor.kind))
             t.eye[2] = t.center[2];
         t.yaw = actor.yaw;
@@ -142,7 +149,11 @@ namespace hldata
         if (const AiMonster *m = aiFind(*w.actors, id))
         {
             t.onGround = !m->inAir;
+#if HLDS_WITH(HUNGER)
+            if (const AiKind *k = aiKindOfActor(actor))
+#else
             if (const AiKind *k = aiKindOf(actor.kind))
+#endif
                 t.fov = k->fov;
         }
         t.health = actor.health;
@@ -1229,7 +1240,13 @@ namespace hldata
         }
     }
 
+#if HLDS_WITH(HUNGER)
+    /// (They Hunger's Cyber Franklin, an alien grunt in a man's box: the
+    /// man's hull, as the game's.)
+    inline int aiHull(const AiCtx &c) { return cyberFranklin(c.me) ? kWalkStanding : monsterHull(c.me.kind); }
+#else
     inline int aiHull(const AiCtx &c) { return monsterHull(c.me.kind); }
+#endif
 
     /// FindCover's search over the nodes, with no mind of its own (the
     /// worker runs it too, outside the frame): the first node, from `start`
@@ -3265,6 +3282,9 @@ namespace hldata
             health *= 2;
         if (megaSquid(c.me))
             health *= 10;
+        // (... and its Cyber Franklin six times an alien grunt's.)
+        if (cyberFranklin(c.me))
+            health *= 6;
         // (They Hunger's: the map's "health" over it, when it says one.)
         if (c.index < c.a.recordCount && c.a.records != nullptr)
         {
@@ -3399,7 +3419,11 @@ namespace hldata
     {
         ActorWorld &a = *w.actors;
         AiMonster *m = aiOf(a, index);
+#if HLDS_WITH(HUNGER)
+        const AiKind *kind = aiKindOfActor(a.states[index]);
+#else
         const AiKind *kind = aiKindOf(a.states[index].kind);
+#endif
         if (m == nullptr || kind == nullptr)
             return;
         // (Whoever is about: the blow's own rules need no player but its
@@ -4139,11 +4163,15 @@ namespace hldata
         // (No further this think than the way it was going when the think
         // began: c.m.moveBudget.)
 #if HLDS_WITH(HUNGER)
-        // (They Hunger's megasquid: what it stands on and the player it
-        // stops at are met by its whole box, the game's.)
-        const bool mega = megaSquid(c.me);
-        const fx half = mega ? fxFromInt(kMegaSquidHalf) : kind.half;
-        const fx height = mega ? fxFromInt(kMegaSquidHeight) : kind.height;
+        // (They Hunger's megasquid and Cyber Franklin: what they stand on
+        // and the player they stop at are met by their whole boxes, the
+        // game's.)
+        int ownHalf = 0, ownHeight = 0;
+        const bool own = hungerOwnBox(c.me);
+        if (own)
+            hungerBoxSize(c.me, ownHalf, ownHeight);
+        const fx half = own ? fxFromInt(ownHalf) : kind.half;
+        const fx height = own ? fxFromInt(ownHeight) : kind.height;
         const int went = walkTick(c.a, *c.w.world, c.index, aiHull(c), dest, speed, ms, &c.player, half,
                                   height, round.detouring || c.m.movementGoal == kMoveGoalLocation,
                                   &c.m.idealYaw, c.m.movePlanned ? 0 : kAiRouteReach, &c.m.moveBudget);
@@ -4338,7 +4366,11 @@ namespace hldata
         ActorWorld &a = *w.actors;
         AiMonster *m = aiOf(a, index);
         const ActorState &me = a.states[index];
+#if HLDS_WITH(HUNGER)
+        const AiKind *kind = aiKindOfActor(me);
+#else
         const AiKind *kind = aiKindOf(me.kind);
+#endif
         // (A body too: carried by what it lies on, and falling when that is
         // gone -- a crate broken under a dead soldier.)
         if (m == nullptr || kind == nullptr || !m->started || m->inAir || me.script >= 0)
@@ -4351,7 +4383,11 @@ namespace hldata
     {
         ActorWorld &a = *w.actors;
         AiMonster *m = aiOf(a, index);
+#if HLDS_WITH(HUNGER)
+        const AiKind *kind = aiKindOfActor(a.states[index]);
+#else
         const AiKind *kind = aiKindOf(a.states[index].kind);
+#endif
         if (m == nullptr || kind == nullptr)
             return;
         AiCtx c = aiCtx(w, player, index, *m, *kind);
