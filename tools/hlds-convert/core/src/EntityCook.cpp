@@ -684,7 +684,11 @@ namespace hlds
             }
             else if (cls == "monster_barney")
             {
-                info = {true, ActorKind::Guard, "models/barney.mdl",
+                // (They Hunger's guard is in the map's model when it names
+                // one: its pilots'.)
+                info = {true, ActorKind::Guard,
+                        activeGame == kGameHunger && !entity.value("model").empty() ? lowered(entity.value("model"))
+                                                                                     : "models/barney.mdl",
                         {"idle1", "walk", "run", "diesimple", "diecrump", "dieforward", "diebackward", "diegutshot",
                          "shootgun", "shootgun2", "draw", "disarm", "smlflinch", "barnaclehit", "barnaclepull",
                          "barnaclecrunch", "barnaclechew"},
