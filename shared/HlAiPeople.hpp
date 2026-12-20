@@ -135,9 +135,14 @@ namespace hldata
             return aiDist(t.origin, c.me.pos);
         }
 
-        /// CanHeal
+        /// CanHeal. (They Hunger's scientists never do: its game has no
+        /// heal in them.)
         inline bool canHeal(AiCtx &c)
         {
+#if HLDS_WITH(HUNGER)
+            if (activeGame == kGameHunger)
+                return false;
+#endif
             if (c.m.talk.healTime > c.ai.now || c.m.targetEnt == kAiNone)
                 return false;
             AiTarget t;

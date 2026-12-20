@@ -1597,6 +1597,12 @@ namespace hlds
 
     namespace
     {
+        /// Whether Luther's head (a scientist's third) takes his darker skin,
+        /// the model's second, over the map's `skin`: in They Hunger only
+        /// over the first (its other skins, a priest's or a patient's, are
+        /// kept as the map has them).
+        bool lutherDarker(std::uint32_t skin) { return activeGame != kGameHunger || skin == 0; }
+
         /// The skins an actor of `info` (by `entity`, its own or its
         /// maker) may start in, a bit each: the map's, as the actor's is
         /// cooked -- Luther's darker one (where the head is his, or any),
@@ -1612,7 +1618,7 @@ namespace hlds
             std::uint32_t skins = 1u << skin;
             const int body = static_cast<int>(numberKey(entity, "body"));
             if ((info.kind == ActorKind::Scientist || info.kind == ActorKind::Sitter || info.kind == ActorKind::Pose) &&
-                info.file != "models/civ.mdl" && (body < 0 || body % 4 == 2))
+                info.file != "models/civ.mdl" && (body < 0 || body % 4 == 2) && lutherDarker(skin))
                 skins |= 1u << (skin | 1u);
             if (activeGame == kGameHunger && info.kind == ActorKind::Guard)
             {
@@ -5746,7 +5752,8 @@ namespace hlds
                 }
                 // (Luther's head is darker: the model's second skin. Not
                 // They Hunger's civilian's third, who has no Luther.)
-                if (info.kind == ActorKind::Scientist && actor.body % 4 == 2 && info.file != "models/civ.mdl")
+                if (info.kind == ActorKind::Scientist && actor.body % 4 == 2 && info.file != "models/civ.mdl" &&
+                    lutherDarker((actor.item >> kActorSkinShift) & 0xFFu))
                     actor.item |= 1u << kActorSkinShift;
                 // Otis: his head (the map's "head", -1 any: one picked, the
                 // same every cook) 3 a step, his gun ("bodystate": 0
@@ -5862,6 +5869,13 @@ namespace hlds
             }
             else if (info.kind == ActorKind::Sitter && actor.body % 4 == 2 && info.file != "models/civ.mdl")
             {
+                if (lutherDarker((actor.item >> kActorSkinShift) & 0xFFu))
+                    actor.item |= 1u << kActorSkinShift;
+            }
+            else if (activeGame == kGameHunger && actorClass == "monster_scientist_dead" && actor.body % 4 == 2 &&
+                     ((actor.item >> kActorSkinShift) & 0xFFu) == 0)
+            {
+                // (They Hunger's dead Luther is darker too, over the first.)
                 actor.item |= 1u << kActorSkinShift;
             }
             else if (actorClass == "monster_hgrunt_dead")

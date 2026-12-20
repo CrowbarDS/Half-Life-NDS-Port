@@ -2823,6 +2823,90 @@ namespace
         check(halfLife, "... in Half-Life, yellow");
     }
 
+    /// They Hunger's scientists: Luther darker only in the first skin (the
+    /// map's others kept, a priest's or a patient's), dead or alive; and
+    /// one who follows a hurt player never heals him, as Half-Life's does.
+    void testHungerScientists(const char *valve)
+    {
+        const auto cookRoom = [valve](GameId game, const std::string &more)
+        {
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -512;
+            room.maxs[0] = room.maxs[1] = 512;
+            room.maxs[2] = 192;
+            room.extraEntities = more;
+            const GameId was = activeGame;
+            activeGame = game;
+            auto g = cook(room, valve);
+            activeGame = was;
+            return g;
+        };
+        const auto sci = [](const char *cls, int body, int skin, int x)
+        {
+            return entity(std::string("\"classname\" \"") + cls + "\"\n\"body\" \"" + std::to_string(body) +
+                          "\"\n\"skin\" \"" + std::to_string(skin) + "\"\n\"origin\" \"" + std::to_string(x) +
+                          " 300 0\"\n");
+        };
+        const std::string luthers = sci("monster_scientist", 2, 0, -300) + sci("monster_scientist", 2, 2, -150) +
+                                    sci("monster_scientist", 2, 4, 0) + sci("monster_scientist_dead", 2, 0, 150) +
+                                    sci("monster_scientist_dead", 2, 2, 300);
+        auto hunger = cookRoom(kGameHunger, luthers), halfLife = cookRoom(kGameHalfLife, luthers);
+        check(hunger->ok && halfLife->ok && hunger->actors.recordCount == 5 && halfLife->actors.recordCount == 5,
+              "rooms of Luthers cook");
+        if (!hunger->ok || !halfLife->ok || hunger->actors.recordCount != 5 || halfLife->actors.recordCount != 5)
+            return;
+        const auto skins = [](const Game &g)
+        {
+            std::array<int, 5> out{};
+            for (int i = 0; i < 5; ++i)
+                out[i] = static_cast<int>((g.actors.records[i].item >> kActorSkinShift) & 0xFFu);
+            return out;
+        };
+        const std::array<int, 5> th = skins(*hunger), hl = skins(*halfLife);
+        std::printf("test_round39: Luther's skins, They Hunger %d %d %d %d %d, Half-Life %d %d %d %d %d\n", th[0], th[1],
+                    th[2], th[3], th[4], hl[0], hl[1], hl[2], hl[3], hl[4]);
+        check(th == (std::array<int, 5>{1, 2, 4, 1, 2}),
+              "in They Hunger, Luther is darker over the first skin only, dead or alive");
+        check(hl[0] == 1 && hl[1] == 3, "... in Half-Life, as before");
+
+        // A scientist following the player, who is hurt: healed in
+        // Half-Life, never in They Hunger.
+        const auto healed = [&](GameId game)
+        {
+            auto g = cookRoom(game, sci("monster_scientist", 0, 0, 0));
+            if (!g->ok || g->actors.recordCount < 1)
+                return -1;
+            const GameId was = activeGame;
+            activeGame = game;
+            ActorState &him = g->actors.states[0];
+            const fx eye[3] = {him.pos[0] + fxFromInt(48), him.pos[1], him.pos[2] + fxFromInt(60)};
+            const fx forward[3] = {-kFxOne, 0, 0};
+            g->player.origin[0] = eye[0];
+            g->player.origin[1] = eye[1];
+            g->player.origin[2] = him.pos[2] + kStandingFeet;
+            for (int t = 0; t < 2000; t += 33)
+            {
+                logicTick(g->logic, g->player, 33);
+                monstersTick(g->logic, g->player, 33);
+                g->drain();
+            }
+            const bool follows = personUse(g->logic, g->player, eye, forward);
+            g->player.health = 20;
+            for (int t = 0; t < 8000; t += 33)
+            {
+                logicTick(g->logic, g->player, 33);
+                monstersTick(g->logic, g->player, 33);
+                g->drain();
+            }
+            activeGame = was;
+            return follows ? g->player.health - 20 : -1;
+        };
+        const int healedHl = healed(kGameHalfLife), healedTh = healed(kGameHunger);
+        std::printf("test_round39: a follower heals the player %d in Half-Life, %d in They Hunger\n", healedHl, healedTh);
+        check(healedHl > 0, "Half-Life's scientist heals the hurt player he follows");
+        check(healedTh == 0, "... They Hunger's never does");
+    }
+
     /// They Hunger's suit with no HEV in it (flag 32): cooked so, it says
     /// nothing as it is put on; worn, batteries, the long jump and the
     /// suit's words are not for it. One without the flag is a suit as ever.
@@ -5836,6 +5920,7 @@ int main()
         testHungerMakers(valve);
         testHungerZombies(valve);
         testHungerRedSuit(valve);
+        testHungerScientists(valve);
         testOpForDisplacerMaker(valve);
         testOpForDisplacerBall(valve);
         testOpForDisplacer(valve);
