@@ -2649,6 +2649,66 @@ namespace
         check(makers == 3 && made == 3, "each is a maker of its kind, and used, makes one");
     }
 
+    /// They Hunger's civilian (einar_civ: they21's to they31's, they48's
+    /// makers'): a scientist in civ.mdl, as are the one who sits and the
+    /// dead one; any head of his five, and no darker skin on his third,
+    /// who is not Luther.
+    void testHungerCivilians()
+    {
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.mins[1] = -512;
+        room.maxs[1] = 512;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"einar_civ\"\n\"body\" \"-1\"\n\"origin\" \"-300 0 0\"\n") +
+            entity("\"classname\" \"einar_civ\"\n\"body\" \"2\"\n\"origin\" \"-150 0 0\"\n") +
+            entity("\"classname\" \"einar_civ_sit\"\n\"origin\" \"0 0 0\"\n") +
+            entity("\"classname\" \"einar_civ_dead\"\n\"pose\" \"1\"\n\"origin\" \"150 0 0\"\n") +
+            entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"einar_civ\"\n\"monstercount\" \"1\"\n"
+                   "\"m_imaxlivechildren\" \"1\"\n\"spawnflags\" \"512\"\n\"targetname\" \"civs\"\n"
+                   "\"origin\" \"300 300 0\"\n");
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        auto game = std::make_unique<Game>();
+        std::string error;
+        game->pretendModels = {"civ"};
+        game->ok = game->bsp.parse(buildBoxRoom(room), error);
+        if (game->ok)
+            finish(*game, nullptr);
+        activeGame = was;
+        check(game->ok, "the room of They Hunger's civilians cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        standAt(g, 0, -400);
+        int scientists = 0, sitters = 0, poses = 0, inCiv = 0;
+        for (int i = 0; i < g.actors.recordCount; ++i)
+        {
+            const ActorRecord &r = g.actors.records[i];
+            scientists += r.kind == static_cast<std::uint8_t>(ActorKind::Scientist);
+            sitters += r.kind == static_cast<std::uint8_t>(ActorKind::Sitter);
+            poses += r.kind == static_cast<std::uint8_t>(ActorKind::Pose);
+            inCiv += r.model == 0; // (the one model there is: civ)
+        }
+        check(scientists == 3 && sitters == 1 && poses == 1 && inCiv == 5,
+              "each is a scientist, one who sits or a dead one, in civ.mdl (the maker's too)");
+        const ActorRecord &any = g.actors.records[0], &third = g.actors.records[1];
+        check(any.body < 5 && third.body == 2 && ((third.item >> kActorSkinShift) & 0xFF) == 0,
+              "... his head one of five; his third head with no darker skin");
+        const int maker = named(g, "civs", LogicKind::Maker);
+        check(maker >= 0, "a maker of civilians is a maker");
+        if (maker < 0)
+            return;
+        const ActorState &made = g.actors.states[g.view.logic[maker].extra[0]];
+        check(!made.active, "... nobody there until it is used");
+        use(g, maker);
+        ticks(g, 30);
+        check(made.active && made.kind == static_cast<std::uint8_t>(ActorKind::Scientist),
+              "... used, it makes a civilian");
+    }
+
     /// They Hunger's makers of people (they21's zombie cops, they47's
     /// scientists): each a maker, and what it makes has its maker's flags
     /// -- a zombie cop (64) in a zombie's skin, on the monsters' side; a
@@ -5472,6 +5532,7 @@ int main()
     testShotButtons();
     testBloodAndSprite();
     testSpeaker();
+    testHungerCivilians();
     const char *valve = std::getenv("HLDS_VALVE_DIR");
     testOpForRope(valve);
     if (valve != nullptr && *valve != '\0')

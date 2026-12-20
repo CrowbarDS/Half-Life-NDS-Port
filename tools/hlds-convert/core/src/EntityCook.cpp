@@ -114,7 +114,9 @@ namespace hlds
                 "func_mortar_field", "momentary_rot_button", "momentary_door", "monster_tentacle",
                 "monster_apache", "monster_bigmomma", "info_bigmomma", "monster_nihilanth",
                 "monster_flyer_flock", "monster_grunt_repel", "func_traincontrols",
-                "monster_vortigaunt", "monster_flyer"};
+                "monster_vortigaunt", "monster_flyer",
+                // They Hunger's (actorOf).
+                "einar_civ", "einar_civ_sit", "einar_civ_dead"};
             for (const char *name : kClasses)
             {
                 if (cls == name)
@@ -664,7 +666,8 @@ namespace hlds
             // as often as not.)
             else if (spare != 0 && cls != "monster_shocktrooper" && cls != "monster_male_assassin" &&
                      cls != "monster_shockroach" && cls != "monster_pitdrone" && cls != "monster_gonome" &&
-                     !(activeGame == kGameHunger && (cls == "monster_barney" || cls == "monster_scientist")))
+                     !(activeGame == kGameHunger &&
+                       (cls == "monster_barney" || cls == "monster_scientist" || cls == "einar_civ")))
             {
                 return info; // a maker of something there is not
             }
@@ -685,7 +688,8 @@ namespace hlds
                 info = {true, ActorKind::Pose, "models/hgrunt.mdl", {clip}, clip};
                 info.solid = false;
             }
-            else if (cls == "monster_scientist" || cls == "monster_rosenberg" || cls == "monster_cleansuit_scientist")
+            else if (cls == "monster_scientist" || cls == "monster_rosenberg" || cls == "monster_cleansuit_scientist" ||
+                     cls == "einar_civ")
             {
                 // (What his schedules ask for, by what each clip is for:
                 // standing, going, going scared, flinching, crouching in
@@ -693,9 +697,12 @@ namespace hlds
                 // the barnacle's -- not every one of his model's, which
                 // would be three times the memory. Opposing Force's in his
                 // clean suit is one in another model, which has them all:
-                // the same health, the same heal.)
+                // the same health, the same heal. They Hunger's civilian is
+                // a scientist in a model of five heads, the same clips.)
                 info = {true, ActorKind::Scientist,
-                        cls == "monster_cleansuit_scientist" ? "models/cleansuit_scientist.mdl" : "models/scientist.mdl",
+                        cls == "monster_cleansuit_scientist" ? "models/cleansuit_scientist.mdl"
+                        : cls == "einar_civ"                 ? "models/civ.mdl"
+                                                             : "models/scientist.mdl",
                         {"idle1", "walk", "walk_scared", "run", "run1", "flinch", "flinch1", "crouchstand",
                          "crouch_idle", "panic", "pull_needle", "return_needle", "give_shot", "diesimple",
                          "dieforward1", "diebackward", "headshot", "gutshot", "barnacled1", "barnacled2",
@@ -893,20 +900,22 @@ namespace hlds
             {
                 info = {true, ActorKind::Gman, "models/gman.mdl", {"idle01", "walk"}, "idle01"};
             }
-            else if (cls == "monster_sitting_scientist")
+            else if (cls == "monster_sitting_scientist" || cls == "einar_civ_sit")
             {
-                // (The five ways he sits, which he goes between: HlActors.hpp.)
-                info = {true, ActorKind::Sitter, "models/scientist.mdl",
+                // (The five ways he sits, which he goes between: HlActors.hpp.
+                // They Hunger's civilian sits as he does, in his own model.)
+                info = {true, ActorKind::Sitter, cls == "einar_civ_sit" ? "models/civ.mdl" : "models/scientist.mdl",
                         {"sitlookleft", "sitlookright", "sitscared", "sitting2", "sitting3", "diesimple"},
                         "sitlookleft"};
             }
-            else if (cls == "monster_scientist_dead")
+            else if (cls == "monster_scientist_dead" || cls == "einar_civ_dead")
             {
                 static const char *const kPoses[] = {"lying_on_back", "lying_on_stomach", "dead_sitting",
                                                      "dead_hang",     "dead_table1",      "dead_table2",
                                                      "dead_table3"};
                 const char *clip = kPoses[std::clamp(pose, 0, 6)];
-                info = {true, ActorKind::Pose, "models/scientist.mdl", {clip}, clip};
+                info = {true, ActorKind::Pose, cls == "einar_civ_dead" ? "models/civ.mdl" : "models/scientist.mdl",
+                        {clip}, clip};
                 info.solid = false;
             }
             else if (cls == "monster_barney_dead")
@@ -1092,7 +1101,8 @@ namespace hlds
         /// actor's name, as the kind of actor it means; -1 if it is not one.
         int kindOfClass(const std::string &cls)
         {
-            if (cls == "monster_scientist" || cls == "monster_rosenberg" || cls == "monster_cleansuit_scientist")
+            if (cls == "monster_scientist" || cls == "monster_rosenberg" || cls == "monster_cleansuit_scientist" ||
+                cls == "einar_civ")
                 return static_cast<int>(ActorKind::Scientist);
             if (cls == "monster_barney")
                 return static_cast<int>(ActorKind::Guard);
@@ -5377,10 +5387,11 @@ namespace hlds
                 actor.origin[a] = fxFromDouble(origin[a]);
             actor.yaw = static_cast<std::uint16_t>(std::lround(angles[1] * 65536.0 / 360.0));
             // "body" -1 on a scientist is "any head": one is picked, the
-            // same one every time the map is cooked.
+            // same one every time the map is cooked. (Of five, on They
+            // Hunger's civilian.)
             int body = static_cast<int>(numberKey(entity, "body"));
             if (body < 0)
-                body = static_cast<int>(e % 4);
+                body = static_cast<int>(e % (info.file == "models/civ.mdl" ? 5 : 4));
             actor.body = static_cast<std::uint8_t>(std::clamp(body, 0, 255));
             if (info.item == ItemKind::Tripmine)
                 actor.body = 3; // (the mine alone)
@@ -5637,8 +5648,9 @@ namespace hlds
                                         std::clamp(std::lround(numberKey(entity, "renderamt") * 7 / 255), 1L, 6L));
                     actor.item |= look << kActorLookShift;
                 }
-                // (Luther's head is darker: the model's second skin.)
-                if (info.kind == ActorKind::Scientist && actor.body % 4 == 2)
+                // (Luther's head is darker: the model's second skin. Not
+                // They Hunger's civilian's third, who has no Luther.)
+                if (info.kind == ActorKind::Scientist && actor.body % 4 == 2 && info.file != "models/civ.mdl")
                     actor.item |= 1u << kActorSkinShift;
                 // Otis: his head (the map's "head", -1 any: one picked, the
                 // same every cook) 3 a step, his gun ("bodystate": 0
@@ -5745,7 +5757,7 @@ namespace hlds
                 if (info.kind == ActorKind::Guard)
                     hungerGuard(actor, spawnflags, e);
             }
-            else if (info.kind == ActorKind::Sitter && actor.body % 4 == 2)
+            else if (info.kind == ActorKind::Sitter && actor.body % 4 == 2 && info.file != "models/civ.mdl")
             {
                 actor.item |= 1u << kActorSkinShift;
             }
@@ -6683,7 +6695,8 @@ namespace hlds
         // (Opposing Force's, after Half-Life's: by its people's models.)
         bool voices[kVoicesMost] = {
             std::find(models.begin(), models.end(), "scientist") != models.end() ||
-                std::find(models.begin(), models.end(), "cleansuit_scientist") != models.end(),
+                std::find(models.begin(), models.end(), "cleansuit_scientist") != models.end() ||
+                std::find(models.begin(), models.end(), "civ") != models.end(),
             std::find(models.begin(), models.end(), "barney") != models.end()};
         int voiceCount = voices[kVoiceScientist] || voices[kVoiceBarney] ? kVoicesHalfLife : 0;
         for (int voice = kVoicesHalfLife; voice < kVoicesMost; ++voice)
