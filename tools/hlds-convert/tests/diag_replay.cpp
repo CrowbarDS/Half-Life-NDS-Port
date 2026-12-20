@@ -450,6 +450,8 @@ namespace
             return "monster_th_megasquid";
         if (babyKelly(actor))
             return "monster_th_babykelly";
+        if (cyberFranklin(actor))
+            return "monster_th_cyberfranklin";
         if (hungerCrab(actor) == kHeadcrabChicken)
             return "monster_th_chicken";
         if (hungerCrab(actor) == kHeadcrabHand)

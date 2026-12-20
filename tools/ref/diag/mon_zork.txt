@@ -1,0 +1,15 @@
+# They Hunger's alien grunt in they24, map flag 256 as all of its are: it
+# fires no hornet, never talks to itself, and has no nemesis. The player
+# starts to its side, out of its view, and fires into the
+# floor: it hears, turns, and comes in with its fists. Whether it chooses,
+# moves and punches as the game's, with no hornet and no word. (It stands
+# at the west end of a corridor, facing along it; the player is down the
+# passage off to its right.)
+# game Hunger
+# map they24
+# start 564 -1050 740 90
+# keep func_.*|monster_alien_grunt|info_node.*
+cmd weapon_9mmhandgun
+60 0 0 90 0      # stand a second, the pistol taken out
+10 0 0 90 60 a   # a shot into the floor: heard
+1200 0 0 90 0    # twenty seconds

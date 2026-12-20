@@ -1,0 +1,27 @@
+# They Hunger's Cyber Franklin in they54, where the game has him: an alien
+# grunt in a man's model and box, six times the health, eyes all round. The
+# player starts on the street, round the corner from his alley and out of
+# his sight, walks to its mouth and faces up it, firing: he sees, comes on
+# with his hornets and kicks. Whether he chooses, walks (a man's hull),
+# fires and kicks as the game's. (The street's turret, a func_tank, is left
+# out: it would fire too. And he is added without his name: named, he
+# would wait for a trigger, which the game's has done with before its log
+# starts and the port's not.)
+# game Hunger
+# map they54
+# start 880 1624 101 0
+# keep func_(?!tank).*|info_node.*
+# add { "classname" "monster_th_cyberfranklin" "origin" "1126 1862 64" "spawnflags" "512" }
+cmd weapon_9mmhandgun
+60 0 0 0 0       # stand a second, the pistol taken out
+46 400 0 0 0     # along the street to the alley's mouth
+30 0 0 90 0      # up the alley, at him
+5 0 0 90 0 a     # shots at him, a second apart
+55 0 0 90 0
+5 0 0 90 0 a
+55 0 0 90 0
+5 0 0 90 0 a
+55 0 0 90 0
+5 0 0 90 0 a
+55 0 0 90 0
+900 0 0 90 0     # fifteen seconds
