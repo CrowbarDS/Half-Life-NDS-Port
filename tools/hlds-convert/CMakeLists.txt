@@ -67,6 +67,7 @@ add_library(hlds_convert_core STATIC
     core/src/NodGraph.cpp
     core/src/NpacWriter.cpp
     core/src/Pack.cpp
+    core/src/PakFile.cpp
     core/src/MapStats.cpp
     core/src/MarkPieces.cpp
     core/src/Materials.cpp
@@ -293,7 +294,8 @@ if(HLDS_BUILD_TESTS)
             test_revisit
             test_skill
             test_achievements
-            test_games)
+            test_games
+            test_pak)
         add_executable(${test_name} tests/${test_name}.cpp)
         target_compile_options(${test_name} PRIVATE ${HLDS_TEST_OPTIMISE})
         target_link_libraries(${test_name} PRIVATE hlds_convert_core)

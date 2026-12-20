@@ -60,6 +60,10 @@ namespace hlds
         /// made from, and which the next run finds again instead of making.
         /// Empty: a folder beside the card's, named after it ("<card>-stage").
         std::filesystem::path stageRoot;
+        /// Where a game folder with pak archives (They Hunger's) is unpacked
+        /// to be read (PakFile.hpp: unpackedGame). Empty: the user's cache
+        /// (defaultGameCache).
+        std::filesystem::path gameCache;
         bool compress = true; ///< LZ77 inside the archives, where it pays (NpacWriter.hpp)
         std::filesystem::path ptexconv; ///< empty: look for it
         bool textures = true;
@@ -346,6 +350,9 @@ namespace hlds
         void packAirGroups();
 
         ConvertOptions options_;
+        /// Why a game folder's pak archives could not be unpacked (preflight
+        /// says it); empty if they were, or it has none.
+        std::string unpackError_;
         CommonResult common_;
         const std::atomic<bool> *cancel_ = nullptr; ///< only during cookMaps, or cookOneSafely given one
     };

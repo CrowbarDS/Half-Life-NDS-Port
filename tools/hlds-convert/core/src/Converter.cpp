@@ -45,6 +45,7 @@
 #include "hlds/Materials.hpp"
 #include "hlds/LevelReport.hpp"
 #include "hlds/Pack.hpp"
+#include "hlds/PakFile.hpp"
 #include "hlds/Portals.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/TextureVariants.hpp"
@@ -79,6 +80,19 @@ namespace hlds
             options_.game = gameOfFolder(options_.gameDir);
         if (options_.game != hldata::kGameHalfLife && options_.baseDir.empty())
             options_.baseDir = baseFolder(options_.gameDir);
+        // A folder that keeps its files in pak archives is read through a
+        // copy of what the engine would find in it (PakFile.hpp): the game's
+        // and Half-Life's under it alike. (Its name is the folder's: the
+        // game was known by it above, and is again.)
+        const fs::path cache = options_.gameCache.empty() ? defaultGameCache() : options_.gameCache;
+        for (fs::path *folder : {&options_.gameDir, &options_.baseDir})
+        {
+            fs::path unpacked;
+            if (!folder->empty() && unpackError_.empty() && !unpackedGame(*folder, cache, unpacked, unpackError_))
+                break;
+            if (!folder->empty() && unpackError_.empty())
+                *folder = unpacked;
+        }
         // (What the shared code asks of the game: its weapons' slots...)
         hldata::activeGame = options_.game;
         // (What the run may keep busy: the encoders too, not only the maps.)
@@ -280,6 +294,8 @@ namespace hlds
     std::string Converter::preflight() const
     {
         std::error_code ec;
+        if (!unpackError_.empty())
+            return "The game's pak archives could not be unpacked: " + unpackError_ + ".";
         if (options_.gameDir.empty() || !fs::is_directory(mapsFolder(options_.gameDir), ec))
             return "The game folder has no 'maps' folder. Choose Half-Life's 'valve' folder, "
                    "or an expansion's beside it ('bshift', 'gearbox').";
