@@ -609,14 +609,15 @@ def monsters(pc, ds, pos):
     def events(rows, mid):
         # (A monster's thinking: its schedules, tasks, failures, and the
         # events of its clips, without the sounds -- 1000 and over -- that
-        # the port plays apart from them.)
+        # the port plays apart from them; and the rounds and rockets of what
+        # thinks for itself, an apache.)
         out = []
         for r in rows:
-            if r['id'] != mid or r['what'] not in ('sched', 'task', 'fail', 'anim'):
+            if r['id'] != mid or r['what'] not in ('sched', 'task', 'fail', 'anim', 'shot'):
                 continue
             if r['what'] == 'anim' and int(r['a']) >= 1000:
                 continue
-            key = r['what'] + ' ' + (r['name'] if r['what'] in ('sched', 'fail') else r['a'])
+            key = r['what'] + ' ' + (r['name'] if r['what'] in ('sched', 'fail', 'shot') else r['a'])
             out.append((int(r['frame']), key))
         return out
 

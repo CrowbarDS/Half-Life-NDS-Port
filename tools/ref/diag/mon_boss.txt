@@ -1,0 +1,14 @@
+# They Hunger's boss in they55, on the game's own corners round the roof the
+# player starts on: an apache in its own model, twice the health, its gun a
+# round every third time on its mark (9 mm), no rockets. It waits for a
+# trigger, set off as the log starts (the game's warm-up would have it fly
+# fifteen seconds before); the player, unhurt, stands and looks north as it
+# comes round. Whether it flies, aims and fires as the game's.
+# game Hunger
+# map they55
+# start 1384 -1736 1481 90
+# keep func_.*|path_corner|info_node.*
+# add { "classname" "monster_th_boss" "targetname" "diagboss" "origin" "1416 -568 1544" "angles" "0 225 0" "target" "sheriff_11" "spawnflags" "4" }
+cmd god
+cmd diag_fire diagboss
+1800 0 0 90 0    # thirty seconds

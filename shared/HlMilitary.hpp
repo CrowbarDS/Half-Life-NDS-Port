@@ -1317,6 +1317,7 @@ namespace hldata
             fx end[3];
             int group = kHitBody;
             const std::int16_t hit = aiTraceLine(c, gun, aim, 8192, end, &group);
+            HL_DIAG(aiEvent, c.index, "shot", "gun", 0, 0);
             tracerAdd(c.a, gun, end);
             effectAdd(c.a, kEffectMuzzle, gun, nullptr, 0, 50);
             if (c.w.heard != nullptr)
@@ -1346,6 +1347,7 @@ namespace hldata
         {
             if (c.m.count1 <= 0)
                 return;
+            HL_DIAG(aiEvent, c.index, "shot", "rocket", c.m.count1, 0);
             fx forward[3], right[3], up[3];
             const fx none[3] = {0, 0, 0};
             aimVectors(c, none, forward, right, up);
