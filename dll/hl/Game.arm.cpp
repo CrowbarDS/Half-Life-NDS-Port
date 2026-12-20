@@ -1434,11 +1434,18 @@ namespace hlrt
                 const bool heavy = (did & kWeaponSecondary) && (inHand_ == kWeaponMp5 || inHand_ == kWeaponShotgun);
 #if HLDS_WITH(HUNGER)
                 // (They Hunger's rifles: two degrees up through the sight;
-                // from the hip, a degree either way as well.)
+                // from the hip, a degree either way as well. Its chaingun:
+                // half a degree any way.)
                 const bool rifle = inHand_ == kWeaponHkg36 || inHand_ == kWeaponEinar1;
                 const bool sight = rifle && player.arsenal.zoomed != 0;
-                const fx kick = heavy ? 10 * kViewDegree : sight ? 2 * kViewDegree : weaponKick(inHand_, chance >> 8);
-                const fx aside = rifle && !sight ? static_cast<fx>(static_cast<int>((chance >> 18) % (2 * 4096 + 1)) - 4096) : 0;
+                const bool chain = inHand_ == kWeaponHornetgun;
+                const fx kick = heavy   ? 10 * kViewDegree
+                                : sight ? 2 * kViewDegree
+                                : chain ? static_cast<fx>(static_cast<int>((chance >> 8) % (4096 + 1)) - 2048)
+                                        : weaponKick(inHand_, chance >> 8);
+                const fx aside = rifle && !sight ? static_cast<fx>(static_cast<int>((chance >> 18) % (2 * 4096 + 1)) - 4096)
+                                 : chain         ? static_cast<fx>(static_cast<int>((chance >> 18) % (4096 + 1)) - 2048)
+                                                 : 0;
                 viewKick(player.view, kick, aside);
 #else
                 const fx kick = heavy ? 10 * kViewDegree : weaponKick(inHand_, chance >> 8);

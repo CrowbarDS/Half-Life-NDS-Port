@@ -128,12 +128,13 @@ namespace hldata::hunger
         /// One round from the clip, at `damage`, within `cone` (4096ths: the
         /// game's spread, x 4096) of where it aims -- autoaimed in `aim`
         /// (its sine, Q12; 0 not at all). Heard by monsters as far as
-        /// `volume` says.
+        /// `volume` says. (`flash`: the muzzle's, and the noise; a gun with
+        /// more than one bullet a shot shows them once.)
         inline bool shoot(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
                           const fx *right, const fx *up, int cone, fx aim, int damage, std::uint32_t r1,
-                          std::uint32_t r2, int volume = kNormalGunVolume)
+                          std::uint32_t r2, int volume = kNormalGunVolume, bool flash = true)
         {
-            if (w.actors != nullptr)
+            if (flash && w.actors != nullptr)
             {
                 for (int i = 0; i < 3; ++i)
                     w.actors->noise[i] = eye[i];
@@ -440,7 +441,172 @@ namespace hldata::hunger
             }
             return did;
         }
+
+        /// The chaingun (the game's CWeaponEinarChaingun, in the hornetgun's
+        /// place): a hundred of the 9 mm in it, from those the pistol and the
+        /// MP5 take. The trigger spins it up, 0.4 s; then each tenth of a
+        /// second two rounds go, four of the MP5's bullets (two from its last
+        /// round), wide and not aimed. Let go -- or the other trigger, a
+        /// reload, empty -- it spins down, and nothing for 1.2 s. Its reload
+        /// is the TFC rifle's: lowered, filled in half a second, worked once
+        /// the triggers are let go, raised; two seconds before it fires.
+        /// Its state:
+        ///   loading 5          spinning
+        ///   loading 2, loadMs  a reload, until the rounds are in
+        ///   loading 3          ... waiting to be worked: the triggers let go
+        ///   loading 4, loadMs  ... and then raised when this runs out
+        ///   swingMiss          a case out every other burst
+        inline std::uint32_t chaingun(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
+                                      const fx *forward, const fx *right, const fx *up, bool attack, bool second,
+                                      bool reload, int ms)
+        {
+            Arsenal &ars = *player.arsenal;
+            std::int16_t &clip = ars.of[kThChaingunClip];
+            std::int16_t &spare = player.inv.ammo9mm;
+            const int holds = kArsenalThMost[kThChaingunClip];
+            std::uint32_t did = 0;
+            auto chance = [&]() -> std::uint32_t
+            {
+                state.seed = state.seed * 1664525u + 1013904223u;
+                return state.seed;
+            };
+            if (!attack)
+                state.clicked = false;
+            if (state.loading == 2)
+            {
+                if ((state.loadMs -= ms) > 0)
+                    return did;
+                const int take = holds - clip < spare ? holds - clip : spare;
+                clip = static_cast<std::int16_t>(clip + take);
+                spare = static_cast<std::int16_t>(spare - take);
+                state.loading = 3;
+            }
+            if (!attack && !second)
+            {
+                if (state.loading == 3)
+                {
+                    say(w, CommonSound::ShotgunReload3, 93 + static_cast<int>((chance() >> 12) % 32));
+                    state.loading = 4;
+                    state.loadMs = 1000;
+                }
+                else if (state.loading == 4 && (state.loadMs -= ms) <= 0)
+                {
+                    state.anim = "draw";
+                    state.loading = 0;
+                }
+            }
+            const bool spinning = state.loading == 5;
+            auto spinDown = [&]()
+            {
+                say(w, CommonSound::ChaingunSpinDown, 100);
+                state.anim = "spindown";
+                state.loading = 0;
+                state.cooldownMs = state.secondMs = 1200;
+                state.idleMs = 2000;
+            };
+            auto startReload = [&]() -> bool
+            {
+                if (clip >= holds || spare <= 0 || state.cooldownMs > 0 || state.loading != 0)
+                    return false;
+                state.anim = "holster";
+                state.loading = 2;
+                state.loadMs = 500;
+                state.cooldownMs = state.secondMs = 2000;
+                state.idleMs = 5000 + static_cast<int>(chance() % 5000);
+                return true;
+            };
+            // The other trigger: spun down, if it is spinning.
+            if (second && state.secondMs <= 0)
+            {
+                if (spinning)
+                    spinDown();
+                return did;
+            }
+            if (attack && state.cooldownMs <= 0)
+            {
+                // Under water, or empty: it spins down; else a click.
+                if (player.waterLevel == 3 || clip <= 0)
+                {
+                    if (spinning)
+                        spinDown();
+                    else
+                    {
+                        if (!state.clicked)
+                            say(w, CommonSound::Click, 100);
+                        state.clicked = true;
+                        state.cooldownMs = state.secondMs = 200;
+                    }
+                    return did;
+                }
+                if (!spinning)
+                {
+                    say(w, CommonSound::ChaingunSpinUp, 100);
+                    aiWeaponVolume(w, kLoudGunVolume);
+                    state.anim = "spinup";
+                    state.loading = 5;
+                    state.cooldownMs = state.secondMs = 400;
+                    state.idleMs = 500;
+                    return did;
+                }
+                --clip;
+                const bool two = clip > 0;
+                if (two)
+                    --clip;
+                bool hit = false;
+                for (int b = 0; b < (two ? 4 : 2); ++b)
+                {
+                    const std::uint32_t r1 = chance(), r2 = chance();
+                    hit = shoot(w, player, state, eye, forward, right, up, 410, 0, skillOf(w).plr9mmARBullet, r1, r2,
+                                kLoudGunVolume, b == 0) ||
+                          hit;
+                }
+                say(w, CommonSound::ChaingunFire, 94 + static_cast<int>((chance() >> 12) % 16));
+                state.anim = "fire";
+                state.cooldownMs = state.secondMs = 100;
+                state.idleMs = 100;
+                state.swingMiss ^= 1;
+                state.shells = 1;
+                return did | kWeaponFired | (state.swingMiss ? kWeaponShell : 0u) | (hit ? kWeaponHit : 0u);
+            }
+            if (reload)
+            {
+                if (spinning)
+                {
+                    spinDown();
+                    return did;
+                }
+                if (startReload())
+                    return did | kWeaponReload;
+            }
+            if (!attack && !second)
+            {
+                // Let go: it spins down once its moment is up.
+                if (spinning)
+                {
+                    if ((state.idleMs -= ms) <= 0)
+                        spinDown();
+                    return did;
+                }
+                // Empty: it reloads by itself.
+                if (clip == 0 && startReload())
+                    return did | kWeaponReload;
+                // Nothing doing: one of its two idles.
+                if (state.loading == 0 && state.cooldownMs <= 0 && (state.idleMs -= ms) <= 0)
+                {
+                    const std::uint32_t r = chance();
+                    state.anim = (r >> 12) & 1 ? "idle2" : "idle";
+                    state.idleMs = 10000 + static_cast<int>((r >> 16) % 5000);
+                }
+            }
+            return did;
+        }
     } // namespace guns
+
+    /// The chaingun put away spinning: heard spun down (the game's Holster).
+    inline void chaingunPutAway(LogicWorld &w)
+    {
+        guns::say(w, CommonSound::ChaingunSpinDown, 100);
+    }
 
     /// How many rounds the clip of They Hunger's gun `weapon` holds (0: not
     /// one of them).
@@ -461,7 +627,7 @@ namespace hldata::hunger
     inline bool weaponOwns(int weapon)
     {
         return weapon == kWeaponShovel || weapon == kWeaponSpanner || weapon == kWeaponAp9 || weapon == kWeaponTaurus ||
-               weapon == kWeaponHkg36 || weapon == kWeaponEinar1;
+               weapon == kWeaponHkg36 || weapon == kWeaponEinar1 || weapon == kWeaponHornetgun;
     }
 
     /// One of them in hand, a tick: what weaponsTick says it did (kWeapon*).
@@ -484,6 +650,8 @@ namespace hldata::hunger
         case kWeaponEinar1:
             return guns::rifle(w, player, state, eye, forward, right, up, attack, second, reload, ms,
                                player.inv.current == kWeaponEinar1);
+        case kWeaponHornetgun:
+            return guns::chaingun(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         default:
             return 0;
         }

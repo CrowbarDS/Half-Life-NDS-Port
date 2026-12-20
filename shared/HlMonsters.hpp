@@ -7174,6 +7174,7 @@ namespace hldata
     namespace hunger
     {
         inline bool weaponOwns(int weapon);
+        inline void chaingunPutAway(LogicWorld &w);
         inline std::uint32_t weaponTick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
                                         const fx *forward, const fx *right, const fx *up, bool attack, bool second,
                                         bool reload, int ms);
@@ -7317,6 +7318,11 @@ namespace hldata
             // was firing is quiet now.)
             if (state.minded == kWeaponEgon && state.loading == 2)
                 egonQuiet(w, kEgonMine);
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's chaingun, spinning: heard spun down.)
+            if (activeGame == kGameHunger && state.minded == kWeaponHornetgun && state.loading == 5)
+                hunger::chaingunPutAway(w);
+#endif
             state.minded = inv.current;
             state.pumpMs = 0;
             state.loading = 0;

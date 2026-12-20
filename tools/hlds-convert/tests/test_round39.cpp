@@ -3258,6 +3258,29 @@ namespace
                   "... empty, lowered and filled in half a second, worked once the triggers are let go, raised, "
                   "and from the hip again two seconds on");
         }
+        {
+            WeaponState weapon;
+            ars.of[kThChaingunClip] = 7;
+            g.player.inv.ammo9mm = 200;
+            const int before = g.actors.states[zed].health;
+            const int first = shots(kWeaponHornetgun, weapon, 660, true, false);
+            const int hurt = before - g.actors.states[zed].health;
+            check(first == 2 && ars.of[kThChaingunClip] == 3 && hurt >= 8 * 5 && hurt % 5 == 0,
+                  "the chaingun: spun up for 0.4 s, then two rounds a tenth of a second, four of the MP5's bullets");
+            const int rest = shots(kWeaponHornetgun, weapon, 400, true, false);
+            check(rest == 2 && ars.of[kThChaingunClip] == 0 && weapon.loading == 0 && weapon.anim != nullptr &&
+                      std::string(weapon.anim) == "spindown",
+                  "... its last round two bullets; empty, it spins down");
+            shots(kWeaponHornetgun, weapon, 3300, false, false);
+            check(ars.of[kThChaingunClip] == 100 && g.player.inv.ammo9mm == 100 && weapon.loading == 0 &&
+                      weapon.anim != nullptr && std::string(weapon.anim) == "draw",
+                  "... then reloads by itself from the 9 mm: lowered, filled, worked and raised");
+            shots(kWeaponHornetgun, weapon, 300, false, false);
+            const int again = shots(kWeaponHornetgun, weapon, 500, true, false);
+            shots(kWeaponHornetgun, weapon, 200, false, false);
+            check(again == 1 && weapon.loading == 0 && std::string(weapon.anim) == "spindown",
+                  "... let go, it spins down a moment on");
+        }
         activeGame = was;
     }
 
