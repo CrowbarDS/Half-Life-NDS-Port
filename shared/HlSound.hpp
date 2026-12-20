@@ -810,97 +810,49 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore137 = static_cast<std::uint16_t>(CommonSound::KellyBullet1);
     inline constexpr std::uint16_t kCommonSoundsBefore138 = static_cast<std::uint16_t>(CommonSound::ChickenIdle1);
     /// How many of them a map of level version `version` has (its sounds
-    /// after those are its own).
-    inline constexpr std::uint16_t commonsOf(std::uint16_t version)
+    /// after those are its own): a row a version that added some, the first
+    /// version with more and how many came before it, in order; the last
+    /// row's count is the latest. (A table, not a chain of tests, so that a
+    /// version that adds sounds adds a row and leaves the code as it was --
+    /// a longer chain, inlined where it is used, moved code in every game.)
+    struct CommonsStep
     {
-#ifdef ARM9
+        std::uint16_t from;  ///< the first version with more than ...
+        std::uint16_t count; ///< ... these
+    };
+    inline constexpr std::uint16_t kCommonsStepsEnd = 0xFFFF;
+    inline constexpr CommonsStep kCommonsSteps[] = {
+#ifndef ARM9
         // (A console reads no level older than kLevelMinVersion: the steps
         // before it are the host's, which reads and tests any.)
-        static_assert(kLevelMinVersion >= 74, "the console's steps start at 74");
-        return version < 85   ? kCommonSoundsBefore85
-               : version < 87 ? kCommonSoundsBefore87
-               : version < 88 ? kCommonSoundsBefore88
-               : version < 89 ? kCommonSoundsBefore89
-               : version < 90 ? kCommonSoundsBefore90
-               : version < 91 ? kCommonSoundsBefore91
-               : version < 93 ? kCommonSoundsBefore93
-               : version < 94 ? kCommonSoundsBefore94
-               : version < 95 ? kCommonSoundsBefore95
-               : version < 96 ? kCommonSoundsBefore96
-               : version < 97 ? kCommonSoundsBefore97
-               : version < 98 ? kCommonSoundsBefore98
-               : version < 99 ? kCommonSoundsBefore99
-               : version < 100 ? kCommonSoundsBefore100
-               : version < 101 ? kCommonSoundsBefore101
-               : version < 103 ? kCommonSoundsBefore103
-               : version < 104 ? kCommonSoundsBefore104
-               : version < 105 ? kCommonSoundsBefore105
-               : version < 106 ? kCommonSoundsBefore106
-               : version < 107 ? kCommonSoundsBefore107
-               : version < 108 ? kCommonSoundsBefore108
-               : version < 109 ? kCommonSoundsBefore109
-               : version < 110 ? kCommonSoundsBefore110
-               : version < 115 ? kCommonSoundsBefore115
-               : version < 122 ? kCommonSoundsBefore122
-               : version < 123 ? kCommonSoundsBefore123
-               : version < 127 ? kCommonSoundsBefore127
-               : version < 132 ? kCommonSoundsBefore132
-               : version < 133 ? kCommonSoundsBefore133
-               : version < 134 ? kCommonSoundsBefore134
-               : version < 135 ? kCommonSoundsBefore135
-               : version < 136 ? kCommonSoundsBefore136
-               : version < 137 ? kCommonSoundsBefore137
-               : version < 138 ? kCommonSoundsBefore138
-                              : static_cast<std::uint16_t>(CommonSound::Count);
-#else
-        return version < 30   ? kCommonSoundsBefore30
-               : version < 31 ? kCommonSoundsBefore31
-               : version < 32 ? kCommonSoundsBefore32
-               : version < 33 ? kCommonSoundsBefore33
-               : version < 34 ? kCommonSoundsBefore34
-               : version < 35 ? kCommonSoundsBefore35
-               : version < 37 ? kCommonSoundsBefore37
-               : version < 43 ? kCommonSoundsBefore43
-               : version < 54 ? kCommonSoundsBefore54
-               : version < 55 ? kCommonSoundsBefore55
-               : version < 73 ? kCommonSoundsBefore73
-               : version < 74 ? kCommonSoundsBefore74
-               : version < 85 ? kCommonSoundsBefore85
-               : version < 87 ? kCommonSoundsBefore87
-               : version < 88 ? kCommonSoundsBefore88
-               : version < 89 ? kCommonSoundsBefore89
-               : version < 90 ? kCommonSoundsBefore90
-               : version < 91 ? kCommonSoundsBefore91
-               : version < 93 ? kCommonSoundsBefore93
-               : version < 94 ? kCommonSoundsBefore94
-               : version < 95 ? kCommonSoundsBefore95
-               : version < 96 ? kCommonSoundsBefore96
-               : version < 97 ? kCommonSoundsBefore97
-               : version < 98 ? kCommonSoundsBefore98
-               : version < 99 ? kCommonSoundsBefore99
-               : version < 100 ? kCommonSoundsBefore100
-               : version < 101 ? kCommonSoundsBefore101
-               : version < 103 ? kCommonSoundsBefore103
-               : version < 104 ? kCommonSoundsBefore104
-               : version < 105 ? kCommonSoundsBefore105
-               : version < 106 ? kCommonSoundsBefore106
-               : version < 107 ? kCommonSoundsBefore107
-               : version < 108 ? kCommonSoundsBefore108
-               : version < 109 ? kCommonSoundsBefore109
-               : version < 110 ? kCommonSoundsBefore110
-               : version < 115 ? kCommonSoundsBefore115
-               : version < 122 ? kCommonSoundsBefore122
-               : version < 123 ? kCommonSoundsBefore123
-               : version < 127 ? kCommonSoundsBefore127
-               : version < 132 ? kCommonSoundsBefore132
-               : version < 133 ? kCommonSoundsBefore133
-               : version < 134 ? kCommonSoundsBefore134
-               : version < 135 ? kCommonSoundsBefore135
-               : version < 136 ? kCommonSoundsBefore136
-               : version < 137 ? kCommonSoundsBefore137
-               : version < 138 ? kCommonSoundsBefore138
-                              : static_cast<std::uint16_t>(CommonSound::Count);
+        {30, kCommonSoundsBefore30}, {31, kCommonSoundsBefore31}, {32, kCommonSoundsBefore32},
+        {33, kCommonSoundsBefore33}, {34, kCommonSoundsBefore34}, {35, kCommonSoundsBefore35},
+        {37, kCommonSoundsBefore37}, {43, kCommonSoundsBefore43}, {54, kCommonSoundsBefore54},
+        {55, kCommonSoundsBefore55}, {73, kCommonSoundsBefore73}, {74, kCommonSoundsBefore74},
 #endif
+        {85, kCommonSoundsBefore85}, {87, kCommonSoundsBefore87}, {88, kCommonSoundsBefore88},
+        {89, kCommonSoundsBefore89}, {90, kCommonSoundsBefore90}, {91, kCommonSoundsBefore91},
+        {93, kCommonSoundsBefore93}, {94, kCommonSoundsBefore94}, {95, kCommonSoundsBefore95},
+        {96, kCommonSoundsBefore96}, {97, kCommonSoundsBefore97}, {98, kCommonSoundsBefore98},
+        {99, kCommonSoundsBefore99}, {100, kCommonSoundsBefore100}, {101, kCommonSoundsBefore101},
+        {103, kCommonSoundsBefore103}, {104, kCommonSoundsBefore104}, {105, kCommonSoundsBefore105},
+        {106, kCommonSoundsBefore106}, {107, kCommonSoundsBefore107}, {108, kCommonSoundsBefore108},
+        {109, kCommonSoundsBefore109}, {110, kCommonSoundsBefore110}, {115, kCommonSoundsBefore115},
+        {122, kCommonSoundsBefore122}, {123, kCommonSoundsBefore123}, {127, kCommonSoundsBefore127},
+        {132, kCommonSoundsBefore132}, {133, kCommonSoundsBefore133}, {134, kCommonSoundsBefore134},
+        {135, kCommonSoundsBefore135}, {136, kCommonSoundsBefore136}, {137, kCommonSoundsBefore137},
+        {138, kCommonSoundsBefore138},
+        {kCommonsStepsEnd, static_cast<std::uint16_t>(CommonSound::Count)},
+    };
+#ifdef ARM9
+    static_assert(kLevelMinVersion >= 74, "the console's steps start at 74");
+#endif
+    [[gnu::noinline]] inline constexpr std::uint16_t commonsOf(std::uint16_t version)
+    {
+        const CommonsStep *step = kCommonsSteps;
+        while (step->from != kCommonsStepsEnd && version >= step->from)
+            ++step;
+        return step->count;
     }
     inline constexpr std::uint16_t kNoSound = 0xFFFF;
 
