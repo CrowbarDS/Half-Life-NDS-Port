@@ -27,10 +27,11 @@ LIB="$(sed -n 's/^gamedll_linux *"\([^"]*\)".*/\1/p' "$HL/$GAME/liblist.gam" | h
 LIB="$(basename "${LIB:-dlls/hl.so}")"
 DLL="../$GAME/dlls/$LIB"
 if [ -n "${REF_DIAG:-}" ]; then
-    # (Blue Shift's: the fork's bshift-diag branch, in a worktree beside it;
-    # Opposing Force's and They Hunger's: the opforfixed and theyhunger-diag
-    # branches of github.com/CrowbarDS/hlsdk-portable-diag-advanced, the same
-    # way. The worktree's name has the game's folder in small letters.)
+    # (Blue Shift's and They Hunger's: the fork's bshift-diag and
+    # theyhunger-diag branches, each in a worktree beside it; Opposing
+    # Force's: the opforfixed branch of
+    # github.com/CrowbarDS/hlsdk-portable-diag-advanced, the same way. The
+    # worktree's name has the game's folder in small letters.)
     SIDE=hlsdk-portable-diag
     [ "$GAME" = valve ] || SIDE="hlsdk-portable-diag-${GAME,,}"
     BUILD="${HLDS_DIAG_BUILD:-$(cd "$(dirname "$0")/../.." && pwd)/../$SIDE/build}"

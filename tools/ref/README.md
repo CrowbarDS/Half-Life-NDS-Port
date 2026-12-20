@@ -99,7 +99,7 @@ the host, through its own game code, into a log of the same form.
   build for it in a worktree beside the first: `../hlsdk-portable-diag-bshift`
   (branch `bshift-diag`), `../hlsdk-portable-diag-gearbox` (the `opforfixed`
   branch of `CrowbarDS/hlsdk-portable-diag-advanced`, which makes `opfor.so`),
-  `../hlsdk-portable-diag-hunger` (its `theyhunger-diag` branch, which makes
+  `../hlsdk-portable-diag-hunger` (branch `theyhunger-diag`, which makes
   `einar.so`; `# game Hunger`). All are built 32-bit like the first
   (`-D64BIT=OFF`; for Opposing Force `-DGAMEDIR=gearbox
   -DSERVER_LIBRARY_NAME=opfor`, for They Hunger `-DGAMEDIR=Hunger
