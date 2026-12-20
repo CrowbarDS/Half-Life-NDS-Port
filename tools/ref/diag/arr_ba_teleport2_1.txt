@@ -1,0 +1,30 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   bshift ba_teleport2 seq_rose_toconsole (dr_rosenberg2) run, kind 3 from -1456 -912 0 to -70 190 0: PUT THERE at -1456 -912 0
+#   bshift ba_teleport2 seq_to_lift (dr_rosenberg1) walk, kind 3 from -4 268 0 to -700 476 0: STUCK at -312 -392 4
+#   bshift ba_teleport2 seq_simm2_walk (simmons2) walk, kind 3 from -1328 -912 0 to -590 64 0: PUT THERE at -1328 -912 0
+#   bshift ba_teleport2 seq_w_gothrough (walter2) run, kind 3 from -1392 -912 0 to 64 0 20: PUT THERE at -1392 -912 0
+#   bshift ba_teleport2 seq_chump1_run (chump1) run, kind 18 from -1456 -816 0 to -64 -280 0: PUT THERE at -1456 -816 0
+#   bshift ba_teleport2 seq_chump2_run (chump2) run, kind 18 from -1392 -816 0 to 48 -424 0: PUT THERE at -1392 -816 0
+#   bshift ba_teleport2 seq_ph1_runb (playa_hatah1) run, kind 18 from -1328 -816 0 to -144 -376 4: PUT THERE at -1328 -816 0
+#   bshift ba_teleport2 seq_ph2_runb (playa_hatah2) run, kind 18 from -1264 -816 0 to -96 -448 4: PUT THERE at -1264 -816 0
+#   bshift ba_teleport2 seq_colonel_run2 (the_colonel) run, kind 18 from -1200 -816 0 to 316 248 256: PUT THERE at -1200 -816 0
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map ba_teleport2
+# start 488 -712 -188 180
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 180 0    # a second
+cmd diag_fire seq_rose_toconsole
+cmd diag_fire seq_to_lift
+cmd diag_fire seq_simm2_walk
+cmd diag_fire seq_w_gothrough
+cmd diag_fire seq_chump1_run
+cmd diag_fire seq_chump2_run
+cmd diag_fire seq_ph1_runb
+cmd diag_fire seq_ph2_runb
+cmd diag_fire seq_colonel_run2
+3600 0 0 180 0    # a minute, standing

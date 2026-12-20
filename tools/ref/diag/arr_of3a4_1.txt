@@ -1,0 +1,14 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   gearbox of3a4 h2olab_ret1 (duketakemforever) walk, kind 0 from -1184 1856 91 to -551 -175 -128: PUT THERE at -1184 1856 91
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map of3a4
+# start -16 912 -44 0
+# game gearbox
+# keep .*
+cmd notarget
+60 0 0 0 0    # a second
+cmd diag_fire h2olab_ret1
+3600 0 0 0 0    # a minute, standing

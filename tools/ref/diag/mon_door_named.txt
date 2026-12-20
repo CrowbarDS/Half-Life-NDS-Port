@@ -1,0 +1,11 @@
+# c2a4e's soldiers by the labs, and the player beyond lab4doors1 (*1, *2:
+# named doors a button opens): one shot into the floor is heard. The
+# game's routes go through a door a soldier could open, named or not; the
+# port's take no named door that waits for a button.
+# map c2a4e
+# start 256 640 292 235
+# keep func_.*|monster_human_grunt|info_node.*|multisource|env_global
+cmd weapon_9mmhandgun
+60 0 0 235 0      # stand a second, the pistol taken out
+10 0 0 235 60 a   # a shot into the floor: heard
+1200 0 0 235 0    # twenty seconds

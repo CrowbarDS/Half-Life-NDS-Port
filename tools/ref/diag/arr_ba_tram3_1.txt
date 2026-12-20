@@ -1,0 +1,18 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   bshift ba_tram3 walk2 (walker1) walk, kind 0 from 2024 3720 534 to 832 3728 534: PUT THERE at 2016 3794 534
+#   bshift ba_tram3 walk4 (walker2) walk, kind 0 from 1344 3752 534 to 2328 3784 534: STUCK at 2046 3793 534
+#   bshift ba_tram3 allaboard2 (gordon_on_tram) walk, kind 3 from 2192 3328 446 to 2336 2800 440: PUT THERE at 2207 2945 446
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map ba_tram3
+# start 3600 80 2320 90
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 90 0    # a second
+cmd diag_fire walk2
+cmd diag_fire walk4
+cmd diag_fire allaboard2
+3600 0 0 90 0    # a minute, standing

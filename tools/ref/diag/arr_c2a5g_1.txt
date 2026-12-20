@@ -1,0 +1,11 @@
+# test_arrivals: c2a5g's gargantua "terror" sent on its run to rollcar's
+# mark (1088 -1718 -1824) from where the map starts it (112 -3132): the
+# port's is held near kickcar's mark (692 -3090). The whole map, the player
+# at its start (notarget); the script fired a second in.
+# map c2a5g
+# start 992 -2496 -1760 0
+# keep .*
+cmd notarget
+60 0 0 0 0    # a second
+cmd diag_fire rollcar
+3600 0 0 0 0    # a minute, standing

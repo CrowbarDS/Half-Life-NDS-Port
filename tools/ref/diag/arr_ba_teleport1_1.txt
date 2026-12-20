@@ -1,0 +1,14 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   bshift ba_teleport1 seq_rose_check (dr_rosenberg2) run, kind 3 from -528 -1200 0 to -130 -161 4: PUT THERE at -528 -1216 0
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map ba_teleport1
+# start -1600 -1328 40 90
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 90 0    # a second
+cmd diag_fire seq_rose_check
+3600 0 0 90 0    # a minute, standing

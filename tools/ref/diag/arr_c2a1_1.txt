@@ -1,0 +1,13 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   valve c2a1 slaverush (slaverush_slave_a) run, kind 11 from -784 848 -96 to -640 1200 0: PUT THERE at -825 1020 -56
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map c2a1
+# start 368 -432 40 127
+# keep .*
+cmd notarget
+60 0 0 127 0    # a second
+cmd diag_fire slaverush
+3600 0 0 127 0    # a minute, standing

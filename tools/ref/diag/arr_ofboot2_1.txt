@@ -1,0 +1,14 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   gearbox ofboot2 ofboot2_drill_02_seq_03 (ofboot2_drill_02) walk, kind 51 from -696 -343 0 to -693 337 0: PUT THERE at -696 -343 0
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map ofboot2
+# start -486 -2251 36 90
+# game gearbox
+# keep .*
+cmd notarget
+60 0 0 90 0    # a second
+cmd diag_fire ofboot2_drill_02_seq_03
+3600 0 0 90 0    # a minute, standing

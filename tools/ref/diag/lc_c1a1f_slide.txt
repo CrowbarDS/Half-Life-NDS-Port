@@ -1,0 +1,9 @@
+# c1a1f's slide_zombie: put on his mark, then slidewall (leave corpse, a
+# clip he lives through) fired. In the script still after it, or his own?
+# map c1a1f
+# start 114 352 -188 183
+# keep .*
+cmd notarget
+60 0 0 183 0
+cmd diag_fire slide_zombie_start
+900 0 0 183 0

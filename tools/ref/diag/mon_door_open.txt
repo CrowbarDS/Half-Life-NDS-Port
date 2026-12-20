@@ -1,0 +1,13 @@
+# c2a3's three soldiers at the top of the tunnel, and the player beyond
+# its rotating door (*107, no name: one a soldier opens as it comes) and
+# the boarded door (*37, func_breakable "tunneldoor") beside it: one shot
+# into the floor is heard. Whether the routes go through the door, and
+# through the boards, as the game's (its routes come from the graph's
+# tables, the port's from the doors as they are now).
+# map c2a3
+# start -358 -18 1560 252
+# keep func_.*|monster_human_grunt|info_node.*
+cmd weapon_9mmhandgun
+60 0 0 252 0      # stand a second, the pistol taken out
+10 0 0 252 60 a   # a shot into the floor: heard
+1200 0 0 252 0    # twenty seconds

@@ -1,0 +1,10 @@
+# of1a2's Otis: otis1_wave walks him to his mark and waves (leave corpse),
+# then otis1_fence (leave corpse). After it, held in the script or his own?
+# game gearbox
+# map of1a2
+# start 1000 1700 -110 90
+# keep .*
+cmd notarget
+60 0 0 90 0
+cmd diag_fire otis1_wave
+1500 0 0 90 0

@@ -1,0 +1,18 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   gearbox of1a6 fgrunt7_move1 (fgrunt7) run, kind 39 from 344 -1168 -192 to -80 -1208 -192: PUT THERE at 253 -1207 -192
+#   gearbox of1a6 fgrunt6_move2 (fgrunt6) run, kind 39 from 264 -1168 -192 to -512 -1504 -156: PUT THERE at -368 -1485 -156
+#   gearbox of1a6 jail_fgrunt1_move1 (jail_fgrunt1) walk, kind 39 from 632 -292 -48 to 668 -248 -48: PUT THERE at 635 -288 -48
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map of1a6
+# start 600 -1824 16 180
+# game gearbox
+# keep .*
+cmd notarget
+60 0 0 180 0    # a second
+cmd diag_fire fgrunt7_move1
+cmd diag_fire fgrunt6_move2
+cmd diag_fire jail_fgrunt1_move1
+3600 0 0 180 0    # a minute, standing

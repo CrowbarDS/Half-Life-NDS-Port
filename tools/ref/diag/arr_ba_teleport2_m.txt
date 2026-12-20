@@ -1,0 +1,10 @@
+# ba_teleport2's seq_setup_type (test_arrivals, fired through mgr_setup_p2):
+# dr_rosenberg2 put at -732 476 0 by seq_go_rose2, then at 16 s runs to 498 0 4.
+# map ba_teleport2
+# start 488 -712 -188 180
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 180 0    # a second
+cmd diag_fire mgr_setup_p2
+3600 0 0 180 0    # a minute, standing

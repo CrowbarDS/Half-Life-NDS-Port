@@ -1,0 +1,22 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   bshift ba_teleport2 seq_setup1a (dr_rosenberg2) run, kind 3 from -1456 -912 0 to 560 -76 4: PUT THERE at -1456 -912 0
+#   bshift ba_teleport2 seq_nocell (dr_rosenberg1) run, kind 3 from -4 268 0 to -768 476 0: PUT THERE at -309 -392 4
+#   bshift ba_teleport2 seq_w_totele1 (walter2) run, kind 3 from -1392 -912 0 to -384 -388 4: PUT THERE at -1392 -912 0
+#   bshift ba_teleport2 seq_ph1_runa (playa_hatah1) run, kind 18 from -1328 -816 0 to -732 -384 4: PUT THERE at -1328 -816 0
+#   bshift ba_teleport2 seq_ph2_runa (playa_hatah2) run, kind 18 from -1264 -816 0 to -672 -448 4: PUT THERE at -1264 -816 0
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map ba_teleport2
+# start 488 -712 -188 180
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 180 0    # a second
+cmd diag_fire seq_setup1a
+cmd diag_fire seq_nocell
+cmd diag_fire seq_w_totele1
+cmd diag_fire seq_ph1_runa
+cmd diag_fire seq_ph2_runa
+3600 0 0 180 0    # a minute, standing

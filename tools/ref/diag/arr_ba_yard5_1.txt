@@ -1,0 +1,36 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   bshift ba_yard5 rush_2_grunt_2 (ambush_2_grunt_2) run, kind 18 from -2840 -3528 -160 to -2248 98 0: PUT THERE at -2840 -3528 -160
+#   bshift ba_yard5 rush_2_grunt_4 (ambush_2_grunt_4) run, kind 18 from -3336 -3528 -160 to -1524 322 0: PUT THERE at -3336 -3528 -160
+#   bshift ba_yard5 rush_2_grunt_3 (ambush_2_grunt_3) run, kind 18 from -3096 -3528 -160 to -1472 -96 0: PUT THERE at -3096 -3528 -160
+#   bshift ba_yard5 rush_2_grunt_1 (ambush_2_grunt_1) run, kind 18 from -2592 -3528 -160 to -1360 608 64: PUT THERE at -2592 -3528 -160
+#   bshift ba_yard5 rush_1_grunt_4 (ambush_1_grunt_4) run, kind 18 from -3336 -3720 -160 to -1632 -29 0: PUT THERE at -3336 -3720 -160
+#   bshift ba_yard5 rush_1_grunt_3 (ambush_1_grunt_3) run, kind 18 from -3096 -3720 -160 to -1744 79 0: PUT THERE at -3096 -3720 -160
+#   bshift ba_yard5 rush_1_grunt_1 (ambush_1_grunt_1) run, kind 18 from -2592 -3720 -160 to -1872 98 0: PUT THERE at -2592 -3720 -160
+#   bshift ba_yard5 rush_1_grunt_2 (ambush_1_grunt_2) run, kind 18 from -2840 -3720 -160 to -2001 -32 0: PUT THERE at -2840 -3720 -160
+#   bshift ba_yard5 rush_3_grunt_2 (ambush_3_grunt_2) run, kind 18 from -2840 -3312 -160 to -2224 -529 0: PUT THERE at -2840 -3312 -160
+#   bshift ba_yard5 rush_3_grunt_4 (ambush_3_grunt_4) run, kind 18 from -3336 -3312 -160 to -1312 93 64: PUT THERE at -3336 -3312 -160
+#   bshift ba_yard5 rush_3_grunt_3 (ambush_3_grunt_3) run, kind 18 from -3096 -3312 -160 to -1568 -368 48: PUT THERE at -3096 -3312 -160
+#   bshift ba_yard5 rush_3_grunt_1 (ambush_3_grunt_1) run, kind 18 from -2592 -3312 -160 to -2144 -96 2: PUT THERE at -2592 -3312 -160
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map ba_yard5
+# start -544 488 104 180
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 180 0    # a second
+cmd diag_fire rush_2_grunt_2
+cmd diag_fire rush_2_grunt_4
+cmd diag_fire rush_2_grunt_3
+cmd diag_fire rush_2_grunt_1
+cmd diag_fire rush_1_grunt_4
+cmd diag_fire rush_1_grunt_3
+cmd diag_fire rush_1_grunt_1
+cmd diag_fire rush_1_grunt_2
+cmd diag_fire rush_3_grunt_2
+cmd diag_fire rush_3_grunt_4
+cmd diag_fire rush_3_grunt_3
+cmd diag_fire rush_3_grunt_1
+3600 0 0 180 0    # a minute, standing

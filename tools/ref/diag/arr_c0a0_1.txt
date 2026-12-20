@@ -1,0 +1,15 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   valve c0a0 walk2 (walker1) walk, kind 0 from 2664 3720 560 to 1472 3728 560: PUT THERE at 2363 3768 560
+#   valve c0a0 walk4 (walker2) walk, kind 0 from 1984 3752 560 to 2968 3784 560: PUT THERE at 2330 3763 560
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map c0a0
+# start 2864 2804 514 180
+# keep .*
+cmd notarget
+60 0 0 180 0    # a second
+cmd diag_fire walk2
+cmd diag_fire walk4
+3600 0 0 180 0    # a minute, standing

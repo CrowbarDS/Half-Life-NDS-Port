@@ -1,0 +1,14 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   bshift ba_security2 cam1_gwalk (cam1_gordon) walk, kind 3 from -864 -1168 -240 to -1376 -1728 -240: PUT THERE at -1095 -1424 -240
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map ba_security2
+# start -928 2112 516 268
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 268 0    # a second
+cmd diag_fire cam1_gwalk
+3600 0 0 268 0    # a minute, standing

@@ -1,0 +1,14 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   gearbox of6a4b assassin5_move1 (assassin5) run, kind 44 from -2136 -816 -544 to -3036 -748 -640: PUT THERE at -2196 -843 -544
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map of6a4b
+# start -232 1976 -528 90
+# game gearbox
+# keep .*
+cmd notarget
+60 0 0 90 0    # a second
+cmd diag_fire assassin5_move1
+3600 0 0 90 0    # a minute, standing

@@ -1,0 +1,9 @@
+# c2a5f's bustguy: a grunt put on his mark, then bustwall (leave corpse,
+# a clip he lives through) fired. Is he his own again after it?
+# map c2a5f
+# start 528 2672 -1598 166
+# keep .*
+cmd notarget
+60 0 0 166 0
+cmd diag_fire bustwall
+900 0 0 166 0

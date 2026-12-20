@@ -1,0 +1,16 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   gearbox of0a0 hello_smiley (smiley) run, kind 11 from -2560 -2304 320 to -2560 -3112 320: PUT THERE at -2560 -2304 320
+#   gearbox of0a0 runaway (benny) run, kind 39 from -2572 -2452 320 to -2464 -3256 320: BROKEN OFF at -2468 -3233 320
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map of0a0
+# start 3344 -1936 668 90
+# game gearbox
+# keep .*
+cmd notarget
+60 0 0 90 0    # a second
+cmd diag_fire hello_smiley
+cmd diag_fire runaway
+3600 0 0 90 0    # a minute, standing

@@ -1,0 +1,20 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   bshift ba_power1 grunt6_move1 (grunt6) run, kind 18 from 1008 -608 -512 to 864 -608 -512: PUT THERE at 1008 -608 -512
+#   bshift ba_power1 door_soldier_2_rush_1 (torch_door_soldier_2) run, kind 18 from 580 816 -512 to 276 759 -512: PUT THERE at 495 801 -512
+#   bshift ba_power1 door_soldier_1_rush_1 (torch_door_soldier_1) run, kind 18 from 624 872 -512 to 312 904 -512: PUT THERE at 496 853 -512
+#   bshift ba_power1 slave1_runaway (slave_1) run, kind 11 from 2752 -1456 -188 to 64 -512 -256: PUT THERE at 2752 -1456 -188
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map ba_power1
+# start -184 1080 -472 308
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 308 0    # a second
+cmd diag_fire grunt6_move1
+cmd diag_fire door_soldier_2_rush_1
+cmd diag_fire door_soldier_1_rush_1
+cmd diag_fire slave1_runaway
+3600 0 0 308 0    # a minute, standing

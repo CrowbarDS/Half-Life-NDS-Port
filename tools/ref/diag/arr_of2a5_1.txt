@@ -1,0 +1,16 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   gearbox of2a5 torchseq_01 (johnson) walk, kind 43 from -762 -1028 1176 to 554 -478 1184: PUT THERE at -672 -1017 1176
+#   gearbox of2a5 medic_heal1 (guido) walk, kind 40 from 800 -464 1176 to -750 -996 1176: PUT THERE at 873 -479 1176
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map of2a5
+# start 1232 -768 1208 0
+# game gearbox
+# keep .*
+cmd notarget
+60 0 0 0 0    # a second
+cmd diag_fire torchseq_01
+cmd diag_fire medic_heal1
+3600 0 0 0 0    # a minute, standing

@@ -1,0 +1,10 @@
+# ba_power1's seq_slave_attack (test_arrivals, fired through tele1_manager):
+# slave_1 put at -72 412 -256 by tele1_spawner, then runs to -148 316 -256.
+# map ba_power1
+# start -184 1080 -472 308
+# game bshift
+# keep .*
+cmd notarget
+60 0 0 308 0    # a second
+cmd diag_fire tele1_manager
+3600 0 0 308 0    # a minute, standing

@@ -1,0 +1,15 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   valve c2a5e building1_door_upper (monster_barney) run, kind 1 from -448 656 -1696 to -736 912 -1696: PUT THERE at -736 667 -1696
+#   valve c2a5e agrunt_final_act1 (agrunt5) run, kind 23 from -256 -2144 -1696 to -576 -1280 -1696: PUT THERE at -256 -1846 -1696
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map c2a5e
+# start -1200 1184 -1944 0
+# keep .*
+cmd notarget
+60 0 0 0 0    # a second
+cmd diag_fire building1_door_upper
+cmd diag_fire agrunt_final_act1
+3600 0 0 0 0    # a minute, standing

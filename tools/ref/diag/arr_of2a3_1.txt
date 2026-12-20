@@ -1,0 +1,14 @@
+# test_arrivals: the port's walker does not get to its mark:
+#   gearbox of2a3 get_torch (dimjose) walk, kind 43 from -976 1104 0 to -1104 448 0: PUT THERE at -912 862 0
+# (Rebuilt from the game's log of it, December 2026: moves and scripts
+# fired are the log's, frame for frame.)
+# The whole map, the player at its start out of the way (notarget);
+# the scripts fired a second in; where their actors get to in a minute.
+# map of2a3
+# start 64 192 38 157
+# game gearbox
+# keep .*
+cmd notarget
+60 0 0 157 0    # a second
+cmd diag_fire get_torch
+3600 0 0 157 0    # a minute, standing
