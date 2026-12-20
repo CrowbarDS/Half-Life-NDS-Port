@@ -317,6 +317,23 @@ namespace hlds
                    kind == ActorKind::DrillSergeant || kind == ActorKind::Recruit;
         }
 
+        /// They Hunger's guard by the map's flags (or, made, his maker's,
+        /// which it passes on): a zombie cop (64), and the skin the game's
+        /// Spawn gives each -- a cop's (0) a zombie's, young or old (one
+        /// picked by `e`, the same every cook), the asylum guard's (3) his
+        /// zombie's (4); and to one who is not a zombie, the living man's.
+        void hungerGuard(ActorRecord &actor, int spawnflags, std::size_t e)
+        {
+            const bool cop = (spawnflags & 64) != 0;
+            std::uint32_t skin = (actor.item >> kActorSkinShift) & 0xFFu;
+            if (cop)
+                skin = skin == 0 ? 1 + static_cast<std::uint32_t>(e % 2) : (skin == 3 ? 4 : skin);
+            else
+                skin = skin == 1 || skin == 2 ? 0 : (skin == 4 ? 3 : skin);
+            actor.item = (actor.item & ~(0xFFu << kActorSkinShift)) | (skin << kActorSkinShift) |
+                         (cop ? kGuardZombieCop : 0u);
+        }
+
         /// The most places a monstermaker keeps for what it makes (the
         /// game's largest, a snark pit's, is fifteen). The first
         /// kMakerPlacesInPlace are kept after its record's actor; the rest
@@ -642,9 +659,12 @@ namespace hlds
                         {"idle1", "run", "jump", "flinch", "dieback"}, "idle1"};
             }
             // (Opposing Force's monsters, below, its makers make too: its
-            // shock troopers, Black Ops and pit drones -- not its people.)
+            // shock troopers, Black Ops and pit drones -- not its people.
+            // They Hunger's make its guards and scientists too: zombie cops
+            // as often as not.)
             else if (spare != 0 && cls != "monster_shocktrooper" && cls != "monster_male_assassin" &&
-                     cls != "monster_shockroach" && cls != "monster_pitdrone" && cls != "monster_gonome")
+                     cls != "monster_shockroach" && cls != "monster_pitdrone" && cls != "monster_gonome" &&
+                     !(activeGame == kGameHunger && (cls == "monster_barney" || cls == "monster_scientist")))
             {
                 return info; // a maker of something there is not
             }
@@ -5600,22 +5620,8 @@ namespace hlds
                 // Blue Shift's Rosenberg: a scientist with a voice of his own.
                 if (lowered(entity.className()) == "monster_rosenberg")
                     actor.item |= kPersonRosenberg;
-                // They Hunger's guards: a zombie cop (64), and the skin the
-                // game's Spawn gives each -- a cop's (0) a zombie's, young or
-                // old (one picked, the same every cook), the asylum guard's
-                // (3) his zombie's (4); and to one who is not a zombie, the
-                // living man's.
                 if (activeGame == kGameHunger && info.kind == ActorKind::Guard)
-                {
-                    const bool cop = (spawnflags & 64) != 0;
-                    std::uint32_t skin = (actor.item >> kActorSkinShift) & 0xFFu;
-                    if (cop)
-                        skin = skin == 0 ? 1 + static_cast<std::uint32_t>(e % 2) : (skin == 3 ? 4 : skin);
-                    else
-                        skin = skin == 1 || skin == 2 ? 0 : (skin == 4 ? 3 : skin);
-                    actor.item = (actor.item & ~(0xFFu << kActorSkinShift)) | (skin << kActorSkinShift) |
-                                 (cop ? kGuardZombieCop : 0u);
-                }
+                    hungerGuard(actor, spawnflags, e);
                 // How a monster_generic is drawn: see-through (the game's
                 // render modes 2 and 5), or as its hologram (renderfx 16).
                 const int mode = static_cast<int>(numberKey(entity, "rendermode"));
@@ -5726,6 +5732,18 @@ namespace hlds
                     head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
                     actor.body = static_cast<std::uint8_t>(head + hand * 2);
                 }
+            }
+            else if (activeGame == kGameHunger && info.spare != 0 && isPersonKind(info.kind))
+            {
+                // One of They Hunger's people a maker makes: its maker's
+                // flags are his (its MakeMonster passes them on) -- before
+                // the disaster (256), a zombie cop (64). (Its other bits are
+                // its own: on from the start, one each use.)
+                const int spawnflags = static_cast<int>(numberKey(entity, "spawnflags"));
+                if (spawnflags & 256)
+                    actor.item |= kPersonPreDisaster;
+                if (info.kind == ActorKind::Guard)
+                    hungerGuard(actor, spawnflags, e);
             }
             else if (info.kind == ActorKind::Sitter && actor.body % 4 == 2)
             {

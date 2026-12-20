@@ -2649,6 +2649,55 @@ namespace
         check(makers == 3 && made == 3, "each is a maker of its kind, and used, makes one");
     }
 
+    /// They Hunger's makers of people (they21's zombie cops, they47's
+    /// scientists): each a maker, and what it makes has its maker's flags
+    /// -- a zombie cop (64) in a zombie's skin, on the monsters' side; a
+    /// scientist (with the maker's 512, its own) one of the living.
+    void testHungerMakers(const char *valve)
+    {
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.mins[1] = -512;
+        room.maxs[1] = 512;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_barney\"\n\"monstercount\" \"1\"\n"
+                   "\"m_imaxlivechildren\" \"5\"\n\"spawnflags\" \"576\"\n\"targetname\" \"cop\"\n"
+                   "\"netname\" \"discoverer\"\n\"origin\" \"-200 300 0\"\n") +
+            entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_scientist\"\n\"monstercount\" \"1\"\n"
+                   "\"m_imaxlivechildren\" \"3\"\n\"spawnflags\" \"512\"\n\"targetname\" \"sci\"\n"
+                   "\"origin\" \"200 300 0\"\n");
+        // (The game's own folder keeps its models in archives: the valve
+        // folder's people stand in for them.)
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        auto game = cook(room, valve);
+        activeGame = was;
+        check(game->ok, "the room of They Hunger's makers of people cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        standAt(g, 0, -400);
+        const int cop = named(g, "cop", LogicKind::Maker), sci = named(g, "sci", LogicKind::Maker);
+        check(cop >= 0 && sci >= 0, "a maker of guards and one of scientists are makers");
+        if (cop < 0 || sci < 0)
+            return;
+        const ActorState &guard = g.actors.states[g.view.logic[cop].extra[0]];
+        const ActorState &scientist = g.actors.states[g.view.logic[sci].extra[0]];
+        check(!guard.active && !scientist.active, "... nobody there until they are used");
+        use(g, cop);
+        use(g, sci);
+        ticks(g, 60);
+        const int skin = guard.skin;
+        check(guard.active && guard.kind == static_cast<std::uint8_t>(ActorKind::Guard) && zombieCop(guard) &&
+                  (skin == 1 || skin == 2) && actorClass(guard) == kClassAlienMonster,
+              "used, one makes a zombie cop, a zombie's face on him, on the monsters' side");
+        check(scientist.active && scientist.kind == static_cast<std::uint8_t>(ActorKind::Scientist) &&
+                  !(scientist.item & kPersonPreDisaster) && actorClass(scientist) == kClassHumanPassive,
+              "... the other a scientist, one of the living");
+    }
+
     /// A maker of a weapon (of3a2's, of the displacer, by a hole in the
     /// ceiling): nothing there until it is used, then the weapon lies on the
     /// floor under it, to be taken. One with no count of its own makes no
@@ -5447,6 +5496,7 @@ int main()
         testOpForPitDrone(valve);
         testOpForGonome(valve);
         testOpForMakers(valve);
+        testHungerMakers(valve);
         testOpForDisplacerMaker(valve);
         testOpForDisplacerBall(valve);
         testOpForDisplacer(valve);
