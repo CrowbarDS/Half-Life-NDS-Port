@@ -116,7 +116,7 @@ namespace hlds
                 "monster_flyer_flock", "monster_grunt_repel", "func_traincontrols",
                 "monster_vortigaunt", "monster_flyer",
                 // They Hunger's (actorOf).
-                "einar_civ", "einar_civ_sit", "einar_civ_dead",
+                "einar_civ", "einar_civ_sit", "einar_civ_dead", "monster_th_chicken", "einar_hand",
                 // ... and its weapons (kHungerItemClasses).
                 "weapon_th_shovel", "weapon_th_spanner", "weapon_th_ap9", "ammo_th_ap9", "weapon_th_taurus",
                 "ammo_th_taurus", "weapon_th_sniper", "weapon_einar1", "ammo_th_sniper", "ammo_einar1",
@@ -537,6 +537,19 @@ namespace hlds
             if (cls == "monster_headcrab")
             {
                 info = {true, ActorKind::Headcrab, "models/headcrab.mdl",
+                        {"idle1", "run", "jump", "flinch", "dieback"}, "idle1"};
+            }
+            // (They Hunger's chicken and hand are headcrabs in other models:
+            // kHeadcrabChicken, kHeadcrabHand. The hand's clips are named
+            // as a headcrab's.)
+            else if (activeGame == kGameHunger && cls == "monster_th_chicken")
+            {
+                info = {true, ActorKind::Headcrab, "models/chicken.mdl",
+                        {"idle1", "run1", "walk1", "jump", "flinch2", "diesimple"}, "idle1"};
+            }
+            else if (activeGame == kGameHunger && cls == "einar_hand")
+            {
+                info = {true, ActorKind::Headcrab, "models/thehand.mdl",
                         {"idle1", "run", "jump", "flinch", "dieback"}, "idle1"};
             }
             else if (cls == "monster_zombie" || cls == "monster_zombie_soldier" || cls == "monster_zombie_barney")
@@ -5668,6 +5681,12 @@ namespace hlds
                 if (file == "models/holo.mdl" || file == "models/player.mdl")
                     actor.flags |= kActorCentred;
             }
+            // They Hunger's headcrab in another shape (made by a maker too):
+            // by its model.
+            if (activeGame == kGameHunger && info.kind == ActorKind::Headcrab)
+                actor.item |= info.file == "models/chicken.mdl"   ? kHeadcrabChicken
+                              : info.file == "models/thehand.mdl" ? kHeadcrabHand
+                                                                  : 0u;
             if (info.kind == ActorKind::Grunt)
             {
                 // His head and his gun are by what he carries (the model's
@@ -6685,8 +6704,16 @@ namespace hlds
                 use(CommonSound::GuardPain, CommonSound::GuardDie);
                 use(CommonSound::GuardPain2, CommonSound::GuardDie3);
             }
-            if (actor.kind == static_cast<std::uint8_t>(ActorKind::Headcrab) ||
-                actor.kind == static_cast<std::uint8_t>(ActorKind::BabyCrab))
+            if (hungerCrab(actor) != 0)
+            {
+                // (They Hunger's chicken's voice, and the hand's leap and
+                // bite, which are the chicken's too.)
+                if (hungerCrab(actor) == kHeadcrabChicken)
+                    use(CommonSound::ChickenIdle1, CommonSound::ChickenDie2);
+                use(CommonSound::HandAttack, CommonSound::HandBite);
+            }
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Headcrab) ||
+                     actor.kind == static_cast<std::uint8_t>(ActorKind::BabyCrab))
                 use(CommonSound::HeadcrabAlert, CommonSound::HeadcrabBite);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Zombie))
             {

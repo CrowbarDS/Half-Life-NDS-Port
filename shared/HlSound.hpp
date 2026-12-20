@@ -618,6 +618,21 @@ namespace hldata
         KellyHit1,
         KellyHit2,
         KellyHit3,
+        // ... and its headcrabs in other shapes: the chicken's, two of
+        // each, and the hand's leap and bite, which the chicken's are too
+        // (from version 138: kCommonSoundsBefore138).
+        ChickenIdle1,
+        ChickenIdle2,
+        ChickenAlert1,
+        ChickenAlert2,
+        ChickenPain1,
+        ChickenPain2,
+        ChickenAttack1,
+        ChickenAttack2,
+        ChickenDie1,
+        ChickenDie2,
+        HandAttack,
+        HandBite,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -793,6 +808,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore135 = static_cast<std::uint16_t>(CommonSound::MedkitDeny);
     inline constexpr std::uint16_t kCommonSoundsBefore136 = static_cast<std::uint16_t>(CommonSound::FlameFire);
     inline constexpr std::uint16_t kCommonSoundsBefore137 = static_cast<std::uint16_t>(CommonSound::KellyBullet1);
+    inline constexpr std::uint16_t kCommonSoundsBefore138 = static_cast<std::uint16_t>(CommonSound::ChickenIdle1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -834,6 +850,7 @@ namespace hldata
                : version < 135 ? kCommonSoundsBefore135
                : version < 136 ? kCommonSoundsBefore136
                : version < 137 ? kCommonSoundsBefore137
+               : version < 138 ? kCommonSoundsBefore138
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -881,6 +898,7 @@ namespace hldata
                : version < 135 ? kCommonSoundsBefore135
                : version < 136 ? kCommonSoundsBefore136
                : version < 137 ? kCommonSoundsBefore137
+               : version < 138 ? kCommonSoundsBefore138
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -1111,7 +1129,11 @@ namespace hldata
             "weapons/asscan1.wav",      "weapons/asscan2.wav",      "weapons/asscan3.wav",
             "items/medshotno1.wav",     "weapons/flmfire2.wav",     "kelly/bullet_kelly1.wav",
             "kelly/bullet_kelly2.wav",  "kelly/cbar_hitkelly1.wav", "kelly/cbar_hitkelly2.wav",
-            "kelly/cbar_hitkelly3.wav",
+            "kelly/cbar_hitkelly3.wav", "chicken/ch_idle1.wav",     "chicken/ch_idle2.wav",
+            "chicken/ch_alert1.wav",    "chicken/ch_alert2.wav",    "chicken/ch_pain1.wav",
+            "chicken/ch_pain2.wav",     "chicken/ch_attack1.wav",   "chicken/ch_attack2.wav",
+            "chicken/ch_die1.wav",      "chicken/ch_die2.wav",      "thehand/hnd_attack1.wav",
+            "thehand/hnd_headbite.wav",
         };
         static_assert(sizeof(kHungerPaths) / sizeof(kHungerPaths[0]) ==
                       static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore127);

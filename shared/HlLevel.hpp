@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 137;
+    inline constexpr std::uint16_t kLevelVersion = 138;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -231,8 +231,10 @@ namespace hldata
     /// flamethrower's sound, CommonSound::FlameFire, and its flame's
     /// sprite, CommonSprite::Flame. 137: five more, its skeletons', from
     /// CommonSound::KellyBullet1; and the pistol set down with its silencer
-    /// on, an item (ItemKind::SilencedGlock) a build before refuses.)
-    inline constexpr std::uint16_t kLevelMinReader = 137;
+    /// on, an item (ItemKind::SilencedGlock) a build before refuses. 138:
+    /// twelve more, its chicken's and hand's, from CommonSound::ChickenIdle1;
+    /// and those two, headcrabs a build before would take for one.)
+    inline constexpr std::uint16_t kLevelMinReader = 138;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1908,6 +1910,25 @@ namespace hldata
     /// SF_ZOMBIE_FASTMODE).
     inline constexpr std::uint32_t kZombieVoice = 7;
     inline constexpr std::uint32_t kZombieFast = 8;
+    /// ... and a headcrab, there, in another shape (no squad, no voice): its
+    /// chicken (monster_th_chicken) or the hand (einar_hand) -- past a
+    /// person's lowest bit, which the map's flag 256 sets on any monster.
+    inline constexpr std::uint32_t kHeadcrabChicken = 2;
+    inline constexpr std::uint32_t kHeadcrabHand = 4;
+    /// Which of those `actor` (an ActorRecord or an ActorState) is: 0 a
+    /// headcrab's own, or anything else.
+    template <class Actor>
+    inline std::uint32_t hungerCrab(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return activeGame == kGameHunger && actor.kind == static_cast<std::uint8_t>(ActorKind::Headcrab)
+                   ? actor.item & (kHeadcrabChicken | kHeadcrabHand)
+                   : 0u;
+#else
+        (void)actor;
+        return 0;
+#endif
+    }
     inline constexpr int kZombieVoices = 5;
     template <class Actor>
     inline int zombieVoice(const Actor &actor)

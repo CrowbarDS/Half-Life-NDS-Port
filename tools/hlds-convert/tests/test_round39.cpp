@@ -3489,6 +3489,152 @@ namespace
     /// (the folder of its sounds; a maker's passed on to what it makes), in
     /// the map's model when it names one; and the fast one (1024) walks half
     /// again as far as another in the same time.
+    /// They Hunger's chicken and hand: headcrabs in their own models (their
+    /// makers' too), on the monsters' side, not the prey; the hand with
+    /// twice a headcrab's health and bite, silent but for its leap and
+    /// bite; the chicken with a voice, and the hand's leap and bite.
+    void testHungerCrabs(const char *valve)
+    {
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        {
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -512;
+            room.maxs[0] = room.maxs[1] = 512;
+            room.maxs[2] = 192;
+            room.extraEntities =
+                entity("\"classname\" \"monster_th_chicken\"\n\"origin\" \"-200 300 0\"\n") +
+                entity("\"classname\" \"einar_hand\"\n\"origin\" \"0 300 0\"\n") +
+                entity("\"classname\" \"monster_headcrab\"\n\"origin\" \"200 300 0\"\n") +
+                entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_th_chicken\"\n"
+                       "\"monstercount\" \"1\"\n\"m_imaxlivechildren\" \"1\"\n\"targetname\" \"hens\"\n"
+                       "\"origin\" \"-200 -300 0\"\n") +
+                entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"einar_hand\"\n\"monstercount\" \"1\"\n"
+                       "\"m_imaxlivechildren\" \"1\"\n\"targetname\" \"hands\"\n\"origin\" \"200 -300 0\"\n");
+            auto game = std::make_unique<Game>();
+            std::string error;
+            game->pretendModels = {"chicken", "thehand"};
+            game->ok = game->bsp.parse(buildBoxRoom(room), error);
+            if (game->ok)
+                finish(*game, nullptr, valve);
+            check(game->ok, "the room of They Hunger's chicken and hand cooks");
+            if (!game->ok)
+            {
+                activeGame = was;
+                return;
+            }
+            Game &g = *game;
+            int crabs = 0, right = 0;
+            for (int i = 0; i < g.actors.recordCount; ++i)
+            {
+                const ActorRecord &r = g.actors.records[i];
+                if (r.kind != static_cast<std::uint8_t>(ActorKind::Headcrab) || r.model >= g.view.modelRefCount)
+                    continue;
+                ++crabs;
+                const std::string model = g.view.modelRefs[r.model].name;
+                right += hungerCrab(r) == (model == "chicken"   ? kHeadcrabChicken
+                                           : model == "thehand" ? kHeadcrabHand
+                                                                : 0u);
+            }
+            check(crabs == 5 && right == 5, "each is a headcrab in its own model, the makers' too, and knows which");
+            const int hens = named(g, "hens", LogicKind::Maker), hands = named(g, "hands", LogicKind::Maker);
+            check(hens >= 0 && hands >= 0, "... a maker of chickens and one of hands are makers");
+            if (hens >= 0 && hands >= 0)
+            {
+                standAt(g, 0, 0);
+                use(g, hens);
+                use(g, hands);
+                ticks(g, 30);
+                const ActorState &hen = g.actors.states[g.view.logic[hens].extra[0]];
+                const ActorState &hand = g.actors.states[g.view.logic[hands].extra[0]];
+                check(hen.active && hungerCrab(hen) == kHeadcrabChicken && actorClass(hen) == kClassAlienMonster &&
+                          hand.active && hungerCrab(hand) == kHeadcrabHand && actorClass(hand) == kClassAlienMonster,
+                      "... used, they make a chicken and a hand, on the monsters' side");
+            }
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const ActorState &a = g.actors.states[i];
+                if (a.kind == static_cast<std::uint8_t>(ActorKind::Headcrab) && hungerCrab(a) == 0)
+                    check(actorClass(a) == kClassAlienPrey, "... the game's headcrab is still the prey");
+            }
+        }
+        // Their ways, on a headcrab in the game's own model (pretend models
+        // have no clips to leap in), marked as each.
+        const auto run = [&](std::uint32_t crab, int &hurt, int &health, int &first)
+        {
+            BoxRoom room;
+            room.extraEntities = entity("\"classname\" \"monster_headcrab\"\n\"angles\" \"0 270 0\"\n"
+                                        "\"targetname\" \"crab\"\n\"origin\" \"0 120 0\"\n");
+            auto game = cook(room, valve);
+            hurt = health = first = -1;
+            if (!game->ok)
+                return game;
+            Game &g = *game;
+            int at = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+                at = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Headcrab) ? i : at;
+            if (at < 0)
+                return game;
+            g.actors.states[at].item |= crab;
+            standAt(g, 0, -60);
+            g.player.health = 100;
+            g.player.inv.armor = 0;
+            for (int t = 0; t < 8000 && g.player.health > 0; t += 33)
+            {
+                const int before = g.player.health;
+                g.player.origin[0] = 0;
+                g.player.origin[1] = fxFromInt(-60);
+                g.frame();
+                if (health < 0 && g.actors.states[at].health > 0)
+                    health = g.actors.states[at].health;
+                if (first < 0 && g.player.health < before)
+                    first = before - g.player.health;
+            }
+            hurt = 100 - g.player.health;
+            // ... and its pain and death.
+            monsterHurt(g.logic, at, 1, true);
+            ticks(g, 3);
+            monsterHurt(g.logic, at, 500, true);
+            ticks(g, 30);
+            return game;
+        };
+        int hurt = 0, health = 0, first = 0, bite = 0;
+        {
+            auto plain = run(0, hurt, health, first);
+            bite = plain->ok ? skillOf(plain->logic).headcrabDmgBite : 0;
+            const int crabHealth = health, crabBite = first;
+            auto hand = run(kHeadcrabHand, hurt, health, first);
+            std::printf("test_round39: headcrab health %d bite %d, hand health %d bite %d (game's bite %d)\n",
+                        crabHealth, crabBite, health, first, bite);
+            check(plain->ok && hand->ok && crabHealth > 0 && health == 2 * crabHealth && crabBite == bite &&
+                      first == 2 * bite,
+                  "the hand has twice a headcrab's health, and bites twice as hard");
+            const Game &g = *hand;
+            check(g.times(CommonSound::HandAttack) > 0 && g.times(CommonSound::HandBite) > 0 &&
+                      g.times(CommonSound::HeadcrabAttack) == 0 && g.times(CommonSound::HeadcrabBite) == 0 &&
+                      g.times(CommonSound::HeadcrabAlert) == 0 && g.times(CommonSound::HeadcrabPain) == 0 &&
+                      g.times(CommonSound::HeadcrabDie) == 0 && g.times(CommonSound::ChickenAlert1) == 0,
+                  "... it is heard to leap and bite, and nothing more");
+        }
+        {
+            auto hen = run(kHeadcrabChicken, hurt, health, first);
+            const Game &g = *hen;
+            const auto either = [&](CommonSound one)
+            { return g.times(one) + g.times(static_cast<CommonSound>(static_cast<int>(one) + 1)); };
+            std::printf("test_round39: chicken alert %d attack %d pain %d die %d, leap %d bite %d\n",
+                        either(CommonSound::ChickenAlert1), either(CommonSound::ChickenAttack1),
+                        either(CommonSound::ChickenPain1), either(CommonSound::ChickenDie1),
+                        g.times(CommonSound::HandAttack), g.times(CommonSound::HandBite));
+            check(hen->ok && first == bite && either(CommonSound::ChickenAlert1) > 0 &&
+                      either(CommonSound::ChickenPain1) > 0 && either(CommonSound::ChickenDie1) == 1 &&
+                      g.times(CommonSound::HandAttack) > 0 && g.times(CommonSound::HandBite) > 0 &&
+                      g.times(CommonSound::HeadcrabAttack) == 0 && g.times(CommonSound::HeadcrabAlert) == 0 &&
+                      g.times(CommonSound::HeadcrabDie) == 0,
+                  "the chicken bites as a headcrab, in its own voice, and leaps and bites as the hand");
+        }
+        activeGame = was;
+    }
+
     void testHungerZombies(const char *valve)
     {
         check(hungerZombieVoice("") == 0 && hungerZombieVoice("zombie") == 0 && hungerZombieVoice("ZombieCop") == 1 &&
@@ -6483,6 +6629,7 @@ int main()
         testOpForMakers(valve);
         testHungerMakers(valve);
         testHungerZombies(valve);
+        testHungerCrabs(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testHungerScientists(valve);

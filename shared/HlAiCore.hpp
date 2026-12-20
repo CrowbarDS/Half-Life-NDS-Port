@@ -3251,6 +3251,9 @@ namespace hldata
             health = health * 6 / 5;
 #endif
 #if HLDS_WITH(HUNGER)
+        // (They Hunger's hand has twice a headcrab's.)
+        if (hungerCrab(c.me) == kHeadcrabHand)
+            health *= 2;
         // (They Hunger's: the map's "health" over it, when it says one.)
         if (c.index < c.a.recordCount && c.a.records != nullptr)
         {

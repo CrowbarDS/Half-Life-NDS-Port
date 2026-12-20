@@ -102,6 +102,20 @@ namespace hldata
 
         inline int yawSpeed(AiCtx &c)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's chicken and hand turn twice as fast.)
+            if (hungerCrab(c.me) != 0)
+            {
+                switch (c.m.activity)
+                {
+                case kActRun:
+                case kActWalk: return 30;
+                case kActTurnLeft:
+                case kActTurnRight: return 120;
+                default: return 60;
+                }
+            }
+#endif
             switch (c.m.activity)
             {
             case kActIdle: return 30;
@@ -113,8 +127,33 @@ namespace hldata
             }
         }
 
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's chicken's: one of the two from `first`.
+        inline void chickenSay(AiCtx &c, CommonSound first)
+        {
+            detail::aiSayNear(c, static_cast<CommonSound>(static_cast<int>(first) + aiRandomLong(c.a, 0, 1)));
+        }
+#endif
+
         inline void sound(AiCtx &c, int which)
         {
+#if HLDS_WITH(HUNGER)
+            // (The chicken has a voice of its own, idle too; the hand none.)
+            if (const std::uint32_t crab = hungerCrab(c.me); crab != 0)
+            {
+                if (crab != kHeadcrabChicken)
+                    return;
+                switch (which)
+                {
+                case kAiSoundIdle:  chickenSay(c, CommonSound::ChickenIdle1); break;
+                case kAiSoundAlert: chickenSay(c, CommonSound::ChickenAlert1); break;
+                case kAiSoundPain:  chickenSay(c, CommonSound::ChickenPain1); break;
+                case kAiSoundDeath: chickenSay(c, CommonSound::ChickenDie1); break;
+                default: break;
+                }
+                return;
+            }
+#endif
             switch (which)
             {
             case kAiSoundAlert: detail::aiSayNear(c, CommonSound::HeadcrabAlert); break;
@@ -167,6 +206,17 @@ namespace hldata
                 jump[1] = forward[1] * 350;
                 jump[2] = fxFromInt(350);
             }
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's chicken clucks one time in two; it and the
+            // hand are always heard to leap.)
+            if (const std::uint32_t crab = hungerCrab(c.me); crab != 0)
+            {
+                if (crab == kHeadcrabChicken && aiRandomLong(c.a, 0, 1) == 0)
+                    chickenSay(c, CommonSound::ChickenAttack1);
+                detail::aiSayNear(c, CommonSound::HandAttack);
+                voice = false;
+            }
+#endif
             if (voice && aiRandomLong(c.a, 0, 2) != 0)
                 detail::aiSayNear(c, CommonSound::HeadcrabAttack);
             aiLeap(c, jump);
@@ -187,8 +237,23 @@ namespace hldata
                 return;
             if (c.m.inAir)
             {
-                detail::aiSayNear(c, CommonSound::HeadcrabBite);
-                aiDamageTarget(c, other, skillOf(c.w).headcrabDmgBite, kDmgSlash);
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's chicken and hand bite as the hand does --
+                // the chicken squawking one time in ten -- and the hand
+                // twice as hard.)
+                if (const std::uint32_t crab = hungerCrab(c.me); crab != 0)
+                {
+                    if (crab == kHeadcrabChicken && aiRandomLong(c.a, 0, 9) == 0)
+                        detail::aiSayNear(c, CommonSound::ChickenAlert1);
+                    detail::aiSayNear(c, CommonSound::HandBite);
+                    aiDamageTarget(c, other, skillOf(c.w).headcrabDmgBite * (crab == kHeadcrabHand ? 2 : 1), kDmgSlash);
+                }
+                else
+#endif
+                {
+                    detail::aiSayNear(c, CommonSound::HeadcrabBite);
+                    aiDamageTarget(c, other, skillOf(c.w).headcrabDmgBite, kDmgSlash);
+                }
             }
             c.m.touchArmed = false;
         }
@@ -197,7 +262,17 @@ namespace hldata
         {
             if (task.task != kTaskRangeAttack1)
                 return false;
-            detail::aiSayNear(c, CommonSound::HeadcrabAttack);
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's chicken may cluck as it crouches, one time in
+            // ten; the hand is silent.)
+            if (const std::uint32_t crab = hungerCrab(c.me); crab != 0)
+            {
+                if (crab == kHeadcrabChicken && aiRandomLong(c.a, 0, 9) == 0)
+                    chickenSay(c, CommonSound::ChickenIdle1);
+            }
+            else
+#endif
+                detail::aiSayNear(c, CommonSound::HeadcrabAttack);
             c.m.idealActivity = kActRangeAttack1;
             c.m.touchArmed = true;
             return true;
@@ -861,9 +936,11 @@ namespace hldata
         inline constexpr AiSchedule slWallow = {tlWallow, 12, kCondLightDamage | kCondHeavyDamage | kCondNewEnemy,
                                                 kSoundGarbage, "SquidWallow"};
 
+        /// (By its class name, in the game: not They Hunger's chicken or
+        /// hand, though they are headcrabs here.)
         inline bool isHeadcrab(const AiCtx &c, std::int16_t id)
         {
-            return detail::aiIsKind(c, id, ActorKind::Headcrab);
+            return detail::aiIsKind(c, id, ActorKind::Headcrab) && hungerCrab(c.a.states[id]) == 0;
         }
 
         inline std::uint32_t ignoreConditions(AiCtx &c)
