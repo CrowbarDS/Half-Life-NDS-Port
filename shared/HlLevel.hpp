@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 129;
+    inline constexpr std::uint16_t kLevelVersion = 130;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -217,8 +217,11 @@ namespace hldata
     /// which a build before takes for the map's first own. 128: a They
     /// Hunger track train's LogicSound "locked" is its own start, which a
     /// build before leaves for Half-Life's. 129: a They Hunger suit's
-    /// item word may have kItemSuitNoHev, which a build before refuses.)
-    inline constexpr std::uint16_t kLevelMinReader = 129;
+    /// item word may have kItemSuitNoHev, which a build before refuses.
+    /// 130: a They Hunger zombie's, guard's, scientist's or apache's
+    /// squad bits are its health (actorOwnHealth), which a build before
+    /// may refuse as a name there is not.)
+    inline constexpr std::uint16_t kLevelMinReader = 130;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -2470,6 +2473,26 @@ namespace hldata
     };
     inline constexpr int kActorSkinShift = 8;
     inline constexpr int kActorSquadShift = 16;
+    /// They Hunger's zombie, guard, scientist and apache, which never have
+    /// a squad: in its place, the map's "health" (its Spawn takes it over
+    /// the game's when it is not 0), 0 for the game's own.
+    inline constexpr bool actorHealthKind(std::uint8_t kind)
+    {
+        return kind == static_cast<std::uint8_t>(ActorKind::Zombie) ||
+               kind == static_cast<std::uint8_t>(ActorKind::Guard) ||
+               kind == static_cast<std::uint8_t>(ActorKind::Scientist) ||
+               kind == static_cast<std::uint8_t>(ActorKind::Apache);
+    }
+    template <typename Record> inline int actorOwnHealth(const Record &record)
+    {
+#if HLDS_WITH(HUNGER)
+        if (activeGame == kGameHunger && actorHealthKind(record.kind))
+            return static_cast<int>(record.item >> kActorSquadShift);
+#else
+        (void)record;
+#endif
+        return 0;
+    }
     /// How many of a model's skins a map can put on an actor (its "skin",
     /// from 0), and so how many the converter cooks: four in Half-Life and
     /// its expansions; They Hunger's people have a fifth (the asylum's

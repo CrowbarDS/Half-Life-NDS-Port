@@ -152,7 +152,7 @@ namespace hldata
         {
             const AiMonster *m = aiFind(*w.actors, id);
             if (m == nullptr || m->maxHealth == 0)
-                t.health = personHealth(actor.kind) + actor.health;
+                t.health = personStartHealth(*w.actors, id, actor.kind) + actor.health;
         }
         return true;
     }
@@ -1106,6 +1106,12 @@ namespace hldata
     /// The squad's name (the map's netname), or 0.
     inline std::uint32_t aiSquadName(const ActorWorld &a, int index)
     {
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's that have their health there have no squad.)
+        if (activeGame == kGameHunger && index < a.recordCount && a.records != nullptr &&
+            actorHealthKind(a.records[index].kind))
+            return 0u;
+#endif
         return index < a.recordCount && a.records != nullptr ? a.records[index].item >> kActorSquadShift : 0u;
     }
 
@@ -3244,6 +3250,15 @@ namespace hldata
             activeGame != kGameHunger)
             health = health * 6 / 5;
 #endif
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's: the map's "health" over it, when it says one.)
+        if (c.index < c.a.recordCount && c.a.records != nullptr)
+        {
+            const int own = actorOwnHealth(c.a.records[c.index]);
+            if (own > 0)
+                health = own;
+        }
+#endif
         c.m.maxHealth = health;
         c.m.idealState = kStateIdle;
         c.m.idealActivity = kActIdle;
@@ -3266,7 +3281,7 @@ namespace hldata
         // (One of the people, as a save from before kept them: health is
         // what they have lost of it, from 0.)
         if (isPerson(c.me.kind) && c.me.health <= 0)
-            c.me.health = static_cast<std::int16_t>(personHealth(c.me.kind) + c.me.health);
+            c.me.health = static_cast<std::int16_t>(personStartHealth(c.a, c.index, c.me.kind) + c.me.health);
         if (c.me.health <= 0)
             c.me.health = static_cast<std::int16_t>(health);
         else if (c.me.ai != kAiIdle && !isPerson(c.me.kind))

@@ -158,6 +158,26 @@ namespace hldata
                    ? 35
                    : 20;
     }
+    /// ... and what one of them, of `kind`, at `index` in `a` (an
+    /// ActorWorld) starts with: that, or in They Hunger the map's "health"
+    /// (actorOwnHealth). (Always inlined: elsewhere it is personHealth, as
+    /// it was.)
+    template <typename World>
+    [[gnu::always_inline]] inline int personStartHealth(const World &a, int index, std::uint8_t kind)
+    {
+#if HLDS_WITH(HUNGER)
+        if (index < a.recordCount && a.records != nullptr)
+        {
+            const int own = actorOwnHealth(a.records[index]);
+            if (own > 0)
+                return own;
+        }
+#else
+        (void)a;
+        (void)index;
+#endif
+        return personHealth(kind);
+    }
     /// How much health a monster of `kind` is made with, at the game's
     /// difficulty (its Spawn's gSkillData.*Health); `fallback` for a kind
     /// whose health is the same at every level.

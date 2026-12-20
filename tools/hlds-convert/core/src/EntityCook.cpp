@@ -5943,6 +5943,13 @@ namespace hlds
                     actor.flags |= kActorAuto;
                 actor.target = nameId(entity.value("target"));
             }
+            if (activeGame == kGameHunger && info.spare == 0 && actorHealthKind(static_cast<std::uint8_t>(info.kind)))
+            {
+                // They Hunger's Spawn takes the map's "health" over the
+                // game's: in its squad's bits, which it never has.
+                const long health = std::clamp(std::lround(numberKey(entity, "health")), 0L, 0xFFFFL);
+                actor.item = (actor.item & 0xFFFFu) | (static_cast<std::uint32_t>(health) << kActorSquadShift);
+            }
             if (info.spare != 0)
             {
                 // A maker's children: places kept, nobody in them yet.

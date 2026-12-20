@@ -2823,6 +2823,62 @@ namespace
         check(halfLife, "... in Half-Life, yellow");
     }
 
+    /// They Hunger's monsters take the map's "health" over the game's
+    /// (a barney's, a zombie's, a scientist's); one without keeps the
+    /// game's; Half-Life's never take it.
+    void testHungerHealth(const char *valve)
+    {
+        const auto cookRoom = [valve](GameId game)
+        {
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -512;
+            room.maxs[0] = room.maxs[1] = 512;
+            room.maxs[2] = 192;
+            room.extraEntities =
+                entity("\"classname\" \"monster_barney\"\n\"health\" \"75\"\n\"origin\" \"-300 300 0\"\n") +
+                entity("\"classname\" \"monster_zombie\"\n\"health\" \"130\"\n\"origin\" \"-100 300 0\"\n") +
+                entity("\"classname\" \"monster_scientist\"\n\"health\" \"2\"\n\"origin\" \"100 300 0\"\n") +
+                entity("\"classname\" \"monster_barney\"\n\"origin\" \"300 300 0\"\n");
+            const GameId was = activeGame;
+            activeGame = game;
+            auto g = cook(room, valve);
+            activeGame = was;
+            return g;
+        };
+        const auto healthOf = [&](GameId game)
+        {
+            std::array<int, 4> out{-1, -1, -1, -1};
+            auto g = cookRoom(game);
+            if (!g->ok)
+                return out;
+            const GameId was = activeGame;
+            activeGame = game;
+            g->player.origin[1] = fxFromInt(-400);
+            for (int t = 0; t < 1000; t += 33)
+            {
+                logicTick(g->logic, g->player, 33);
+                monstersTick(g->logic, g->player, 33);
+                g->drain();
+            }
+            // (Each by where it stands: x -300, -100, 100, 300.)
+            for (int i = 0; i < g->actors.recordCount; ++i)
+            {
+                const int x = fxToInt(g->actors.records[i].origin[0]), at = (x + 300) / 200;
+                if (isPerson(g->actors.records[i].kind) || g->actors.records[i].kind == static_cast<std::uint8_t>(ActorKind::Zombie))
+                    if (x % 100 == 0 && at >= 0 && at < 4)
+                        out[at] = g->actors.states[i].health;
+            }
+            activeGame = was;
+            return out;
+        };
+        const std::array<int, 4> th = healthOf(kGameHunger), hl = healthOf(kGameHalfLife);
+        std::printf("test_round39: health, They Hunger %d %d %d %d, Half-Life %d %d %d %d\n", th[0], th[1], th[2], th[3],
+                    hl[0], hl[1], hl[2], hl[3]);
+        check(th[0] == 75 && th[1] == 130 && th[2] == 2 && th[3] == hl[3] && th[3] > 0,
+              "They Hunger's barney, zombie and scientist have the map's health; one without, the game's");
+        check(hl[0] == hl[3] && hl[1] != 130 && hl[2] != 2, "... Half-Life's have the game's whatever the map says");
+    }
+
     /// They Hunger's scientists: Luther darker only in the first skin (the
     /// map's others kept, a priest's or a patient's), dead or alive; and
     /// one who follows a hurt player never heals him, as Half-Life's does.
@@ -5921,6 +5977,7 @@ int main()
         testHungerZombies(valve);
         testHungerRedSuit(valve);
         testHungerScientists(valve);
+        testHungerHealth(valve);
         testOpForDisplacerMaker(valve);
         testOpForDisplacerBall(valve);
         testOpForDisplacer(valve);

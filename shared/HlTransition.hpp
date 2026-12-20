@@ -422,7 +422,7 @@ namespace hldata
                     if (health <= 0 && (mind == nullptr || mind->maxHealth == 0))
                     {
                         const AiKind *kind = aiKindOf(actor.kind);
-                        health = isPerson(actor.kind) ? health + personHealth(actor.kind)
+                        health = isPerson(actor.kind) ? health + personStartHealth(*w.actors, i, actor.kind)
                                                       : (kind != nullptr ? kind->health : 1);
                     }
                     health = health < 1 ? 1 : (health > kVisitorHealth ? kVisitorHealth : health);
