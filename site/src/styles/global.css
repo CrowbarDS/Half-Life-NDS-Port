@@ -223,17 +223,6 @@ tr:last-child > * { border-bottom: 0; }
 td.empty { color: var(--text-faint); }
 td > code:only-child { white-space: nowrap; }
 
-.status { white-space: nowrap; font-size: 15px; }
-.status::before { display: inline-block; width: 1.1em; font-family: var(--font-mono); }
-.status.tested { color: var(--ok); }
-.status.tested::before { content: "\2713"; }
-.status.unconfirmed { color: var(--warn); }
-.status.unconfirmed::before { content: "?"; }
-.status.none { color: var(--text-faint); }
-.status.none::before { content: "\2013"; }
-
-.legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; color: var(--text-dim); margin: 0 0 1em; padding: 0; list-style: none; }
-
 /* ---------- Steps ---------- */
 
 .steps { list-style: none; counter-reset: step; padding: 0; margin: 0 0 1em; }

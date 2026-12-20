@@ -3,7 +3,6 @@ import Base from "../layouts/Base.astro";
 import Section from "../components/Section.astro";
 import Shots from "../components/Shots.astro";
 import GameCards from "../components/GameCards.astro";
-import SupportTable from "../components/SupportTable.astro";
 import Tiers from "../components/Tiers.astro";
 import OnlineStatus from "../components/OnlineStatus.astro";
 import Next from "../components/Next.astro";
@@ -32,8 +31,7 @@ import { page } from "../data/site";
   </Section>
 
   <Section id="consoles" label="Hardware" title="Supported consoles">
-    <p class="intro dim">The same ROMs run on every console below. A DSi or 3DS in DSi mode has four times a DS's memory, and gets more from it.</p>
-    <div class="section-body"><SupportTable /></div>
+    <p class="intro dim">The same ROMs run on every console below. A DSi or 3DS in DSi mode has four times a DS's memory, and gets more from it. The games have been played on real DSi and 3DS consoles, in DSi mode and in DS mode. An original DS or DS Lite has not been confirmed yet.</p>
     <h3 class="sub-head">What each console gets</h3>
     <Tiers />
   </Section>
