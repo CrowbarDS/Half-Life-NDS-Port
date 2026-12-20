@@ -114,11 +114,41 @@ namespace hldata
     inline constexpr int kBloodYellow = 2;
     inline int bloodOf(std::uint8_t kind)
     {
+#if HLDS_WITH(HUNGER)
+        // (In They Hunger the headcrab, zombie, bullsquid, houndeye and
+        // alien grunt bleed red, and the alien slave not at all, whatever
+        // the map says. Its flag 32, red blood, is for monsters none of its
+        // maps has.)
+        if (activeGame == kGameHunger)
+        {
+            switch (static_cast<ActorKind>(kind))
+            {
+            case ActorKind::Headcrab:
+            case ActorKind::BabyCrab:
+            case ActorKind::Zombie:
+            case ActorKind::Bullsquid:
+            case ActorKind::Houndeye:
+            case ActorKind::AlienGrunt: return kBloodRed;
+            case ActorKind::Slave:      return kBloodNone;
+            default:                    break;
+            }
+        }
+#endif
         if (isGrunt(kind) || isPerson(kind) || isAssassin(kind) || kind == static_cast<std::uint8_t>(ActorKind::Barnacle) ||
             kind == static_cast<std::uint8_t>(ActorKind::Player))
             return kBloodRed;
         // (Opposing Force's pit worm bleeds only from its eye: its own.)
         return isMonster(kind) && !isOpForIn(kind, kOpForBeasts) ? kBloodYellow : kBloodNone;
+    }
+    /// Whether a blow or a round meets flesh (or a machine): what bleeds,
+    /// and They Hunger's alien slave, which does not.
+    inline bool isFlesh(std::uint8_t kind)
+    {
+#if HLDS_WITH(HUNGER)
+        if (activeGame == kGameHunger && kind == static_cast<std::uint8_t>(ActorKind::Slave))
+            return true;
+#endif
+        return bloodOf(kind) != kBloodNone;
     }
     /// How much a person takes before they are dead (the game's, at its
     /// middle difficulty).
@@ -952,7 +982,15 @@ namespace hldata
                               (6000 + static_cast<int>(detail::chance(a) % 2000)) * a.lifePercent / 100);
             gib.yaw = static_cast<std::uint16_t>(detail::chance(a));
             gib.spin = static_cast<std::int16_t>(40 + detail::chance(a) % 60);
+#if HLDS_WITH(HUNGER)
+            // (Its pieces bleed as it did: in They Hunger, not by whether
+            // they are a person's.)
+            const int blood = activeGame == kGameHunger ? bloodOf(actor.kind) : (human ? kBloodRed : kBloodYellow);
+            if (blood != kBloodNone)
+                effectAdd(a, kEffectBlood, at, nullptr, blood == kBloodYellow ? 1 : 0, 300);
+#else
             effectAdd(a, kEffectBlood, at, nullptr, human ? 0 : 1, 300);
+#endif
         }
         if (w.heard != nullptr)
             w.heard->add(CommonSound::BodySplat, actor.pos, 127, kRadiusLarge);
@@ -5798,7 +5836,7 @@ namespace hldata
             const std::uint8_t kind = a->states[struck].kind;
             // (A body already lying is not killed again by it.)
             const bool standing = a->states[struck].ai < kAiDying;
-            if (bloodOf(kind) != kBloodNone)
+            if (isFlesh(kind))
             {
                 fx at[3];
                 for (int i = 0; i < 3; ++i)
@@ -6694,7 +6732,7 @@ namespace hldata
                     const fx at[3] = {struck.pos[0], struck.pos[1], (mins[2] + maxs[2]) / 2};
                     const bool killed = standing && (struck.ai >= kAiDying || !struck.active);
                     bleed(w, best, at, forward, damage);
-                    met = bloodOf(struck.kind) == kBloodNone ? kMetThing : (killed ? kMetKilled : kMetFlesh);
+                    met = !isFlesh(struck.kind) ? kMetThing : (killed ? kMetKilled : kMetFlesh);
                 }
             }
             if (met == kMetNothing)

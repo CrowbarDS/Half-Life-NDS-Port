@@ -2801,6 +2801,28 @@ namespace
               "... the other a scientist, one of the living");
     }
 
+    /// They Hunger's blood: its headcrabs, zombies, bullsquids, houndeyes
+    /// and alien grunts bleed red, its alien slave not at all (but a round
+    /// or a blow still meets flesh); people as ever. Half-Life's, yellow.
+    void testHungerBlood()
+    {
+        const auto k = [](ActorKind kind) { return static_cast<std::uint8_t>(kind); };
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        const bool hunger = bloodOf(k(ActorKind::Headcrab)) == kBloodRed && bloodOf(k(ActorKind::BabyCrab)) == kBloodRed &&
+                            bloodOf(k(ActorKind::Zombie)) == kBloodRed && bloodOf(k(ActorKind::Bullsquid)) == kBloodRed &&
+                            bloodOf(k(ActorKind::Houndeye)) == kBloodRed &&
+                            bloodOf(k(ActorKind::AlienGrunt)) == kBloodRed && bloodOf(k(ActorKind::Slave)) == kBloodNone &&
+                            isFlesh(k(ActorKind::Slave)) && bloodOf(k(ActorKind::Controller)) == kBloodYellow &&
+                            bloodOf(k(ActorKind::Scientist)) == kBloodRed;
+        activeGame = kGameHalfLife;
+        const bool halfLife = bloodOf(k(ActorKind::Zombie)) == kBloodYellow &&
+                              bloodOf(k(ActorKind::Slave)) == kBloodYellow && isFlesh(k(ActorKind::Slave));
+        activeGame = was;
+        check(hunger, "in They Hunger, its beasts bleed red and its alien slave not at all");
+        check(halfLife, "... in Half-Life, yellow");
+    }
+
     /// They Hunger's zombies: a voice of their own by the map's "message"
     /// (the folder of its sounds; a maker's passed on to what it makes), in
     /// the map's model when it names one; and the fast one (1024) walks half
@@ -5711,6 +5733,7 @@ int main()
     testBloodAndSprite();
     testSpeaker();
     testHungerCivilians();
+    testHungerBlood();
     testHungerSkinsCooked();
     const char *valve = std::getenv("HLDS_VALVE_DIR");
     testOpForRope(valve);
