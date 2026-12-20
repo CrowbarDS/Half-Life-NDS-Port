@@ -259,8 +259,12 @@ namespace hldata
         return kHalfLifeAchievements;
 #elif HLDS_WITH(SHIFT)
         return kShiftAchievements;
-#else
+#elif HLDS_WITH(OPFOR)
         return kOpforAchievements;
+#else
+        // (A game with no set: They Hunger's.)
+        static const AchSet none{};
+        return none;
 #endif
     }
 

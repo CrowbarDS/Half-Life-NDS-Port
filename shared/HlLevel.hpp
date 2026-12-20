@@ -1670,10 +1670,11 @@ namespace hldata
         familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyShift),
         familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyOpfor) | familyBit(kFamilyOpforBoss) |
             familyBit(kFamilyNet),
+        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary),
     };
     /// The family every map of a game needs, its own (none: Half-Life's
     /// maps need none of theirs alone).
-    inline constexpr GameFamily kGameOwnFamily[kGameCount] = {kFamilyCore, kFamilyShift, kFamilyOpfor};
+    inline constexpr GameFamily kGameOwnFamily[kGameCount] = {kFamilyCore, kFamilyShift, kFamilyOpfor, kFamilyCore};
 
     /// Which family a kind's code is in.
     inline GameFamily familyOfKind(std::uint8_t kind)

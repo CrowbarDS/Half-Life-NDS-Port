@@ -58,15 +58,16 @@ python tools/uitext_check.py
 
 # THE GAMES, one ROM each (build.py: Half-Life's here, the others in
 # roms/<game>/), built one after another -- never two builds at once: the
-# memory. HLDS_GAMES=hl (or bshift, gearbox) for one.
-GAMES="${HLDS_GAMES:-hl bshift gearbox}"
+# memory. HLDS_GAMES=hl (or bshift, gearbox, hunger) for one.
+GAMES="${HLDS_GAMES:-hl bshift gearbox hunger}"
 ELFS=()
 for game in ${GAMES}; do
     case "${game}" in
         hl) dir=.; rom=half-life-nds-port.nds ;;
         bshift) dir=roms/bshift; rom=blue-shift-nds-port.nds ;;
         gearbox) dir=roms/gearbox; rom=opposing-force-nds-port.nds ;;
-        *) echo "ERROR: no game '${game}' (HLDS_GAMES: hl bshift gearbox)" >&2; exit 1 ;;
+        hunger) dir=roms/hunger; rom=they-hunger-nds-port.nds ;;
+        *) echo "ERROR: no game '${game}' (HLDS_GAMES: hl bshift gearbox hunger)" >&2; exit 1 ;;
     esac
     (cd "${dir}" && python build.py "$@")
     # The Download Play child (child/build.py): the same code built again for

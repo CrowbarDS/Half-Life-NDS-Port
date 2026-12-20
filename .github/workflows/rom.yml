@@ -15,7 +15,7 @@ jobs:
 
   # One ROM a game (build.py), each game in a job of its own: Half-Life's
   # and Opposing Force's (roms/gearbox/) with their Download Play child;
-  # Blue Shift's (roms/bshift/) without.
+  # Blue Shift's (roms/bshift/) and They Hunger's (roms/hunger/) without.
   rom:
     needs: image
     runs-on: ubuntu-24.04
@@ -36,6 +36,10 @@ jobs:
             dir: roms/gearbox
             rom: opposing-force-nds-port.nds
             child: roms/gearbox/child/out/of-child-twl.nds
+          - game: hunger
+            dir: roms/hunger
+            rom: they-hunger-nds-port.nds
+            child: ''
     permissions:
       contents: read
       packages: read

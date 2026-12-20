@@ -139,6 +139,11 @@ int main()
               gameInfo(kGameOpFor).achievements && gameInfo(kGameHalfLife).multiplayer &&
               !gameInfo(kGameBlueShift).multiplayer && gameInfo(kGameOpFor).multiplayer,
           "achievements in every game, matches Half-Life's and Opposing Force's");
+    check(gameFromFolder("Hunger") == kGameHunger && std::strcmp(gameInfo(kGameHunger).cardDir, "hunger/") == 0 &&
+              !gameInfo(kGameHunger).dsiOnly && gameInfo(kGameHunger).weaponSlots == 5 &&
+              !gameInfo(kGameHunger).achievements && !gameInfo(kGameHunger).multiplayer &&
+              gameInfo(kGameHunger).trainMap[0] == '\0',
+          "They Hunger: its own folder, a DS's too, five slots, no achievements, matches or training");
 
     // Half-Life's colours are what they were before there were games: the
     // display's (HudDraw) and the menus' (uiColour).
