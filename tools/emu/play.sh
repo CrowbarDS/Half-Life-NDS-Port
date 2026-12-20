@@ -37,11 +37,15 @@ CARD="${CARD:-$ROOT/sdroot}"
 # Saves left by an earlier run are not this run's: EMU_KEEP_SAVE=1 keeps
 # them (to test exactly that -- the title's CONTINUE and LOAD GAME).
 if [ -z "${EMU_KEEP_SAVE:-}" ]; then
-    for save in auto quick save1 save2 save3 save4 save5 save6 arrival; do
-        rm -f "${CARD:?}/_nds/hl_nds/data/saves/$save.sav" "${CARD:?}/_nds/hl_nds/data/saves/$save.sav.new"
+    # (Half-Life's, and each other game's in its own folder; a slot's two
+    # files, written in turn: HlSaveFiles.hpp.)
+    for dir in "${CARD:?}"/_nds/hl_nds/data/saves "${CARD:?}"/_nds/hl_nds/data/*/saves; do
+        [ -d "$dir" ] || continue
+        for save in auto quick save1 save2 save3 save4 save5 save6 arrival; do
+            rm -f "$dir/$save.sav" "$dir/$save.sv2" "$dir/$save.sav.new"
+        done
+        rm -f "$dir/index.dat" "$dir/slot0.sav" "$dir/slot1.sav"
     done
-    rm -f "${CARD:?}/_nds/hl_nds/data/saves/index.dat" "${CARD:?}/_nds/hl_nds/data/saves/slot0.sav" \
-        "${CARD:?}/_nds/hl_nds/data/saves/slot1.sav"
 fi
 START_FILE="$CARD/_nds/hl_nds/data/debug_start.txt"
 # (debug_start.txt is read by a development build only: HLDS_DEV=1 ./make.sh.
