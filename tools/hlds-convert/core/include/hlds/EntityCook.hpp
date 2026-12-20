@@ -142,7 +142,23 @@ namespace hlds
         /// sees it, played with the idle's frames, "turn>idle", since how
         /// fast a monster turns goes by it.)
         std::vector<std::uint8_t> dsActivities;
+        /// The skins its actors start in, a bit each, where each keeps the
+        /// one it starts in -- the people's, the dead's (They Hunger's people
+        /// have five, each a copy of what it paints otherwise): only those
+        /// are cooked (skinsCooked). Unless `skinsChange`: one of them
+        /// changes it as it plays (a monster that blinks), or is no person.
+        std::uint32_t skins = 0;
+        bool skinsChange = false;
     };
+
+    /// The skins `need` is cooked in, a bit each (ModelLean::skinMask), in
+    /// a map of `game`: those its people start in and the first, in They
+    /// Hunger's; every one in the other games'.
+    std::uint32_t skinsCooked(const ModelNeed &need, hldata::GameId game);
+
+    /// Whether an actor of `kind` keeps the skin it starts in: one of the
+    /// people, or the dead.
+    bool keepsSkin(hldata::ActorKind kind);
 
     class MdlFile;
 

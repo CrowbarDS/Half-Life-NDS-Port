@@ -324,14 +324,16 @@ namespace hlds
         /// Spawn gives each -- a cop's (0) a zombie's, young or old (one
         /// picked by `e`, the same every cook), the asylum guard's (3) his
         /// zombie's (4); and to one who is not a zombie, the living man's.
+        std::uint32_t hungerGuardSkin(std::uint32_t skin, bool cop, std::size_t e)
+        {
+            if (cop)
+                return skin == 0 ? 1 + static_cast<std::uint32_t>(e % 2) : (skin == 3 ? 4 : skin);
+            return skin == 1 || skin == 2 ? 0 : (skin == 4 ? 3 : skin);
+        }
         void hungerGuard(ActorRecord &actor, int spawnflags, std::size_t e)
         {
             const bool cop = (spawnflags & 64) != 0;
-            std::uint32_t skin = (actor.item >> kActorSkinShift) & 0xFFu;
-            if (cop)
-                skin = skin == 0 ? 1 + static_cast<std::uint32_t>(e % 2) : (skin == 3 ? 4 : skin);
-            else
-                skin = skin == 1 || skin == 2 ? 0 : (skin == 4 ? 3 : skin);
+            const std::uint32_t skin = hungerGuardSkin((actor.item >> kActorSkinShift) & 0xFFu, cop, e);
             actor.item = (actor.item & ~(0xFFu << kActorSkinShift)) | (skin << kActorSkinShift) |
                          (cop ? kGuardZombieCop : 0u);
         }
@@ -1554,6 +1556,45 @@ namespace hlds
         needs.push_back(other);
     }
 
+    bool keepsSkin(ActorKind kind)
+    {
+        return kind == ActorKind::Scientist || kind == ActorKind::Guard || kind == ActorKind::Sitter ||
+               kind == ActorKind::Pose;
+    }
+
+    std::uint32_t skinsCooked(const ModelNeed &need, hldata::GameId game)
+    {
+        return game == kGameHunger && !need.skinsChange && need.skins != 0 ? need.skins | 1u : ~0u;
+    }
+
+    namespace
+    {
+        /// The skins an actor of `info` (by `entity`, its own or its
+        /// maker) may start in, a bit each: the map's, as the actor's is
+        /// cooked -- Luther's darker one (where the head is his, or any),
+        /// They Hunger's guard's by whether he is a zombie (either of the
+        /// zombies' faces: which, the actor's place decides).
+        std::uint32_t startSkins(const Entity &entity, const ActorInfo &info)
+        {
+            const std::uint32_t skin =
+                info.item != ItemKind::None
+                    ? 0u
+                    : static_cast<std::uint32_t>(std::clamp(static_cast<int>(numberKey(entity, "skin")), 0,
+                                                            actorSkinsOf(activeGame) - 1));
+            std::uint32_t skins = 1u << skin;
+            const int body = static_cast<int>(numberKey(entity, "body"));
+            if ((info.kind == ActorKind::Scientist || info.kind == ActorKind::Sitter || info.kind == ActorKind::Pose) &&
+                info.file != "models/civ.mdl" && (body < 0 || body % 4 == 2))
+                skins |= 1u << (skin | 1u);
+            if (activeGame == kGameHunger && info.kind == ActorKind::Guard)
+            {
+                const bool cop = (static_cast<int>(numberKey(entity, "spawnflags")) & 64) != 0;
+                skins = (1u << hungerGuardSkin(skin, cop, 0)) | (1u << hungerGuardSkin(skin, cop, 1));
+            }
+            return skins;
+        }
+    } // namespace
+
     std::vector<ModelNeed> collectModelNeeds(const std::vector<Entity> &entities)
     {
         std::vector<ModelNeed> needs;
@@ -1582,6 +1623,10 @@ namespace hlds
             ModelNeed &need = needOf(info.file);
             need.firstSequence = need.firstSequence || info.firstSequence;
             need.activities = need.activities || info.activities;
+            if (keepsSkin(info.kind))
+                need.skins |= startSkins(entity, info);
+            else
+                need.skinsChange = true;
             addActivities(need, info.dsActivities);
             for (const std::string &clip : info.clips)
                 add(need, clip);
@@ -2025,6 +2070,12 @@ namespace hlds
             need->firstSequence = need->firstSequence || info.firstSequence;
             need->activities = need->activities || info.activities;
             addActivities(*need, info.dsActivities);
+            // (A visitor comes in the first skin; They Hunger's zombie cop
+            // in a zombie's, the young one: HlTransition.hpp.)
+            if (keepsSkin(info.kind))
+                need->skins |= 1u | (activeGame == kGameHunger && info.kind == ActorKind::Guard ? 2u : 0u);
+            else
+                need->skinsChange = true;
             for (const std::string &clip : info.clips)
                 add(clip);
             // (One that moves may be told to walk or run once it is here.)

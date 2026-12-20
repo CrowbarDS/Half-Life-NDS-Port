@@ -913,6 +913,7 @@ namespace hlds
             howLean.coarse = alwaysDrawnModel(need.name);
             howLean.playerSkin = need.name == kPlayerModelName;
             howLean.skins = hldata::actorSkinsOf(options_.game);
+            howLean.skinMask = skinsCooked(need, options_.game);
             const bool cookedOk = cookModel(mdl, clips, cooked, modelReport, why, skinTexels, false, howLean);
             out.eventSounds = cooked.eventSounds;
             if (!cookedOk ||
@@ -961,6 +962,7 @@ namespace hlds
                 ModelLean wholeLean;
                 wholeLean.coarse = howLean.coarse;
                 wholeLean.skins = howLean.skins;
+                wholeLean.skinMask = howLean.skinMask;
                 if (!cookModel(mdl, clipsDsi, whole, wholeReport, ignored, skinTexels, true, wholeLean) ||
                     !writeModel(whole, out.bytesDsi, ignored))
                     out.bytesDsi.clear();
@@ -1507,6 +1509,18 @@ namespace hlds
         std::vector<std::uint8_t> bytes;
         if (!cookLevel(bsp, cookOptions, plan, level, report, result.error))
             return result;
+        // Each of the people in a skin his model was cooked in: one left out
+        // would leave the parts it paints otherwise undrawn (skinsCooked).
+        for (const hldata::ActorRecord &actor : level.actors)
+        {
+            const std::uint32_t skin = (actor.item >> hldata::kActorSkinShift) & 0xFFu;
+            if (actor.model >= models.size() || !keepsSkin(static_cast<hldata::ActorKind>(actor.kind)) ||
+                skin >= 32 || ((skinsCooked(needs[needOf[actor.model]], options_.game) >> skin) & 1u))
+                continue;
+            result.error = "an actor in skin " + std::to_string(skin) + " of '" + models[actor.model].name +
+                           "', which it was not cooked in";
+            return result;
+        }
         // The map's own marks numbered as its sheet has them (by name: the
         // sheet was planned before the entities were cooked); one it has no
         // room for drawn as the nearest of the game's.

@@ -2649,6 +2649,49 @@ namespace
         check(makers == 3 && made == 3, "each is a maker of its kind, and used, makes one");
     }
 
+    /// The skins They Hunger's people are cooked in: only those they start
+    /// in (each skin of theirs a copy of what it paints otherwise) -- a
+    /// zombie cop's either zombie face, a civilian's own, Luther's darker
+    /// one where any head may be his, the first always, and what a visitor
+    /// comes in; every skin of a monster that blinks, and in the other
+    /// games.
+    void testHungerSkinsCooked()
+    {
+        const char *text =
+            "{\n\"classname\" \"monster_barney\"\n\"spawnflags\" \"64\"\n}\n"
+            "{\n\"classname\" \"einar_civ\"\n\"skin\" \"3\"\n}\n"
+            "{\n\"classname\" \"monster_scientist\"\n\"body\" \"-1\"\n}\n"
+            "{\n\"classname\" \"monster_zombie\"\n}\n";
+        std::vector<Entity> entities, neighbour;
+        std::string error;
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        const bool parsed =
+            parseEntities(text, entities, error) &&
+            parseEntities("{\n\"classname\" \"info_landmark\"\n\"targetname\" \"door\"\n\"origin\" \"0 0 0\"\n}\n"
+                          "{\n\"classname\" \"monster_barney\"\n\"skin\" \"3\"\n\"origin\" \"64 0 0\"\n}\n",
+                          neighbour, error);
+        std::vector<ModelNeed> needs = parsed ? collectModelNeeds(entities) : std::vector<ModelNeed>();
+        auto skins = [&](const char *name, GameId game = kGameHunger)
+        {
+            for (const ModelNeed &need : needs)
+                if (need.name == name)
+                    return skinsCooked(need, game);
+            return 0u;
+        };
+        check(parsed && skins("barney") == 0x7 && skins("civ") == 0x9 && skins("scientist") == 0x3,
+              "They Hunger's people are cooked in the skins they start in, and the first");
+        check(skins("zombie") == ~0u && skins("civ", kGameHalfLife) == ~0u,
+              "... a monster in every skin, as is anyone in the other games");
+        // (A guard who only comes from next door: in the first skin, or
+        // the young zombie's.)
+        needs.erase(std::remove_if(needs.begin(), needs.end(), [](const ModelNeed &n) { return n.name == "barney"; }),
+                    needs.end());
+        addVisitorNeeds(entities, neighbour, "door", needs, nullptr, nullptr, nullptr);
+        check(skins("barney") == 0x3, "... a visitor in the skin he comes in");
+        activeGame = was;
+    }
+
     /// They Hunger's civilian (einar_civ: they21's to they31's, they48's
     /// makers'): a scientist in civ.mdl, as are the one who sits and the
     /// dead one; any head of his five, and no darker skin on his third,
@@ -5533,6 +5576,7 @@ int main()
     testBloodAndSprite();
     testSpeaker();
     testHungerCivilians();
+    testHungerSkinsCooked();
     const char *valve = std::getenv("HLDS_VALVE_DIR");
     testOpForRope(valve);
     if (valve != nullptr && *valve != '\0')

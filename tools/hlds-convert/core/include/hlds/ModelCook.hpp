@@ -171,6 +171,10 @@ namespace hlds
         /// How many of its skins are cooked, at most: what a map of the
         /// game can ask for (hldata::actorSkinsOf).
         int skins = 4;
+        /// ... and which of those, a bit each (the first is always): the
+        /// parts a skin left out paints otherwise are not made for it.
+        /// For a map's people, who keep the skin they start in (ModelNeed).
+        std::uint32_t skinMask = ~0u;
     };
     /// A guest's weapons.
     inline constexpr ModelLean kGuestLean = {true, 1.5, 0.5};

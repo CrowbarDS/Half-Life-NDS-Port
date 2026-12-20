@@ -1165,6 +1165,8 @@ namespace hlds
                     bool differs = false;
                     for (int f = 1; f < families; ++f)
                     {
+                        if (!((lean.skinMask >> f) & 1u))
+                            continue;
                         for (const MdlMesh &mesh : cut.meshes)
                         {
                             const std::size_t ref = static_cast<std::size_t>(mesh.skinRef);
@@ -1176,7 +1178,10 @@ namespace hlds
                     buildBatches(mdl, cut, index, static_cast<int>(m), rects, vertexShift, out, 0, differs ? 1 : 0, tag);
                     const std::size_t usual = out.batches.size();
                     for (int f = 1; differs && f < families; ++f)
-                        buildBatches(mdl, cut, index, static_cast<int>(m), rects, vertexShift, out, f, f + 1, tag);
+                    {
+                        if ((lean.skinMask >> f) & 1u)
+                            buildBatches(mdl, cut, index, static_cast<int>(m), rects, vertexShift, out, f, f + 1, tag);
+                    }
                     int polygons = 0;
                     for (std::size_t b = before; b < usual; ++b)
                         polygons += out.batches[b].polygons;
