@@ -14,14 +14,13 @@
 #
 # The player starts with every weapon and the crowbar in hand.
 #
-# REF_GAME=bshift, gearbox: that game's map and game code (setup.sh).
+# REF_GAME=bshift, gearbox, Hunger: that game's map and game code (setup.sh).
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 HL="${HL_DIR:-$HOME/.steam/debian-installation/steamapps/common/Half-Life}"
 GAME="${REF_GAME:-valve}"
 REF="$HL/hlds_ref"
 [ "$GAME" = valve ] || REF="$HL/hlds_ref_$GAME"
-MAPS="$HL/$GAME/maps"
 MAP="${1:?map}"
 AT="${2:?x y z yaw}"
 SCRIPT="${3:-sleep 2}"
@@ -42,12 +41,15 @@ read -r REF_W REF_H <<< "${REF_SIZE:-640 480}"
 # The map, with the player's start moved (place.py), in the side folder:
 # found there before the game's own.
 # shellcheck disable=SC2086
-REF_STANDARD=1 python3 "$ROOT/tools/ref/place.py" "$MAPS/$MAP.bsp" "$REF/maps/$MAP.bsp" $AT || exit 1
+# (A mod's maps may be in its pak archives: gamefile.py finds them.)
+SRC="$(python3 "$ROOT/tools/ref/gamefile.py" "$HL/$GAME" "maps/$MAP.bsp")" || { echo "no map $MAP in $GAME" >&2; exit 1; }
+REF_STANDARD=1 python3 "$ROOT/tools/ref/place.py" "$SRC" "$REF/maps/$MAP.bsp" $AT || exit 1
 # REF_NEXT="<map> ...": the maps a level change goes on to, copied the same
 # way (their start is not used: the player comes in by the landmark).
 for next in ${REF_NEXT:-}; do
     # shellcheck disable=SC2086
-    REF_STANDARD=1 python3 "$ROOT/tools/ref/place.py" "$MAPS/$next.bsp" "$REF/maps/$next.bsp" $AT || exit 1
+    SRC="$(python3 "$ROOT/tools/ref/gamefile.py" "$HL/$GAME" "maps/$next.bsp")" || { echo "no map $next in $GAME" >&2; exit 1; }
+    REF_STANDARD=1 python3 "$ROOT/tools/ref/place.py" "$SRC" "$REF/maps/$next.bsp" $AT || exit 1
 done
 
 # The keys, in the side folder's own config (which the game reads whenever

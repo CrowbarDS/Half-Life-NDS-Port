@@ -17,7 +17,8 @@
 #                          (default func_.*: the brushes, not the monsters)
 #   # game bshift          another game than Half-Life (setup.sh's REF_GAME;
 #                          the fork's build for it, beside it: bshift-diag,
-#                          or gearbox's opforfixed-diag)
+#                          gearbox's opforfixed-diag, or Hunger's
+#                          theyhunger-diag)
 #   # unarmed              the player is given nothing (no impulse 101, which
 #                          gives the suit), only god
 #   # name <x y z> <name>  the monster standing there is given that name
@@ -97,10 +98,13 @@ REF_SET="$(sed -n 's/^# *set \+//p' "$SCEN" | paste -sd';')"
 export REF_NAME REF_ADD REF_SET
 # The same map copy for the port.
 # shellcheck disable=SC2086
-python3 "$ROOT/tools/ref/place.py" "$HL/$GAME/maps/$MAP.bsp" "$OUT/$NAME.bsp" $AT || exit 1
+# (A mod's maps may be in its pak archives: gamefile.py finds them.)
+SRC="$(python3 "$ROOT/tools/ref/gamefile.py" "$HL/$GAME" "maps/$MAP.bsp")" || { echo "no map $MAP in $GAME" >&2; exit 1; }
+python3 "$ROOT/tools/ref/place.py" "$SRC" "$OUT/$NAME.bsp" $AT || exit 1
 for next in $NEXT; do
+    SRC="$(python3 "$ROOT/tools/ref/gamefile.py" "$HL/$GAME" "maps/$next.bsp")" || { echo "no map $next in $GAME" >&2; exit 1; }
     # shellcheck disable=SC2086
-    python3 "$ROOT/tools/ref/place.py" "$HL/$GAME/maps/$next.bsp" "$OUT/$NAME.$next.bsp" $AT || exit 1
+    python3 "$ROOT/tools/ref/place.py" "$SRC" "$OUT/$NAME.$next.bsp" $AT || exit 1
 done
 # One command sent for each frame (the game's default sends 30 a second,
 # two frames' commands at a time); every frame the same step of time,

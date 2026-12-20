@@ -6,7 +6,7 @@
 # its saves -- goes there, and the player's own valve folder is not touched.
 # tools/ref/remove.sh takes it away again.
 #
-# REF_GAME=bshift or gearbox (or another game folder beside valve): that game
+# REF_GAME=bshift, gearbox or Hunger (or another game folder beside valve): that game
 # instead, from a side folder of its own, <Half-Life>/hlds_ref_<game>, which
 # falls back to the game's folder (and the engine to valve under it).
 set -euo pipefail
@@ -28,10 +28,11 @@ LIB="$(basename "${LIB:-dlls/hl.so}")"
 DLL="../$GAME/dlls/$LIB"
 if [ -n "${REF_DIAG:-}" ]; then
     # (Blue Shift's: the fork's bshift-diag branch, in a worktree beside it;
-    # Opposing Force's: the opforfixed branch of
-    # github.com/CrowbarDS/hlsdk-portable-diag-advanced, the same way.)
+    # Opposing Force's and They Hunger's: the opforfixed and theyhunger-diag
+    # branches of github.com/CrowbarDS/hlsdk-portable-diag-advanced, the same
+    # way. The worktree's name has the game's folder in small letters.)
     SIDE=hlsdk-portable-diag
-    [ "$GAME" = valve ] || SIDE="hlsdk-portable-diag-$GAME"
+    [ "$GAME" = valve ] || SIDE="hlsdk-portable-diag-${GAME,,}"
     BUILD="${HLDS_DIAG_BUILD:-$(cd "$(dirname "$0")/../.." && pwd)/../$SIDE/build}"
     [ -f "$BUILD/dlls/$LIB" ] && [ -f "$BUILD/cl_dll/client.so" ] \
         || { echo "no diagnostic build at $BUILD (set HLDS_DIAG_BUILD)" >&2; exit 1; }

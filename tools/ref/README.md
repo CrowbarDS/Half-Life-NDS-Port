@@ -98,9 +98,13 @@ the host, through its own game code, into a log of the same form.
   that game, from its own side folder (`hlds_ref_<game>`), with the fork's
   build for it in a worktree beside the first: `../hlsdk-portable-diag-bshift`
   (branch `bshift-diag`), `../hlsdk-portable-diag-gearbox` (the `opforfixed`
-  branch of `CrowbarDS/hlsdk-portable-diag-advanced`, which makes `opfor.so`).
-  Both are built 32-bit like the first (`-D64BIT=OFF`, and for Opposing
-  Force `-DGAMEDIR=gearbox -DSERVER_LIBRARY_NAME=opfor`). The port's replay
+  branch of `CrowbarDS/hlsdk-portable-diag-advanced`, which makes `opfor.so`),
+  `../hlsdk-portable-diag-hunger` (its `theyhunger-diag` branch, which makes
+  `einar.so`; `# game Hunger`). All are built 32-bit like the first
+  (`-D64BIT=OFF`; for Opposing Force `-DGAMEDIR=gearbox
+  -DSERVER_LIBRARY_NAME=opfor`, for They Hunger `-DGAMEDIR=Hunger
+  -DSERVER_LIBRARY_NAME=einar`). A mod that keeps its maps in pak archives
+  has them copied out by `gamefile.py` into `build/ref/gamefiles/<game>/`. The port's replay
   then runs that game's families only, as its ROM has them.
 - **The port's side.** `build/convert/diag_replay` (built with the
   converter) cooks that same map, stands the player still for two seconds,
