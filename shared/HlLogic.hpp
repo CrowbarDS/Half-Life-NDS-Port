@@ -4368,6 +4368,15 @@ namespace hldata
             const MoverHull &hull = w.movers[record.brush];
             const fx at[3] = {(hull.mins[0] + hull.maxs[0]) / 2, (hull.mins[1] + hull.maxs[1]) / 2,
                               (hull.mins[2] + hull.maxs[2]) / 2};
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's train may have a start of its own: its sound's
+            // "locked".)
+            if (w.sounds != nullptr && w.sounds[index].locked != kNoSound)
+            {
+                w.heard->add(w.sounds[index].locked, at, moverVolume(record), kRadiusLarge);
+                return;
+            }
+#endif
             w.heard->add(CommonSound::TrainStart, at, moverVolume(record), kRadiusLarge);
         }
 

@@ -776,7 +776,7 @@ namespace
     /// A long car on a straight track of four nodes, with room to stand in
     /// it; node b toggles a door each time the car passes it, either way.
     /// `spawnflags` are the car's.
-    std::unique_ptr<Game> drivingRoom(int spawnflags)
+    std::unique_ptr<Game> drivingRoom(int spawnflags, const std::string &more = "")
     {
         BoxRoom room;
         room.mins[0] = -500, room.maxs[0] = 500;
@@ -787,7 +787,7 @@ namespace
         car.maxs[0] = 60, car.maxs[1] = 40, car.maxs[2] = 8;
         car.keys = "\"targetname\" \"car\"\n\"origin\" \"0 0 0\"\n\"target\" \"a\"\n"
                    "\"speed\" \"100\"\n\"height\" \"8\"\n\"wheels\" \"60\"\n\"spawnflags\" \"" +
-                   std::to_string(spawnflags) + "\"\n";
+                   std::to_string(spawnflags) + "\"\n" + more;
         room.brushes.push_back(car);
         BrushBox door;
         door.className = "func_door";
@@ -920,6 +920,46 @@ namespace
             const int t = n.recordOfKind(LogicKind::TrackTrain);
             check(standOn(n, n.view.logic[t]) && !trainUse(n.logic, n.player), "a train nobody drives is not taken");
         }
+    }
+
+    /// They Hunger's train with its flag 32 and an engine past the first
+    /// (they11's, engine 5): its engine's own start, brakes and controls
+    /// taken (plats/ttrain_start6 and the rest). Half-Life's, the same keys,
+    /// keeps the first of each.
+    void testHungerTrainSounds()
+    {
+        const auto named = [](const Game &g, std::uint16_t sound)
+        { return sound == kNoSound ? std::string() : std::string(g.view.sound(sound).name); };
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        auto game = drivingRoom(32, "\"sounds\" \"5\"\n");
+        activeGame = was;
+        auto plain = drivingRoom(32, "\"sounds\" \"5\"\n");
+        check(game->ok && plain->ok, "the rooms of They Hunger's train and Half-Life's cook");
+        if (!game->ok || !plain->ok)
+            return;
+        Game &g = *game;
+        const int train = g.recordOfKind(LogicKind::TrackTrain);
+        const LogicSound &own = g.view.logicSounds[train];
+        check(named(g, own.locked).find("ttrain_start6") != std::string::npos &&
+                  named(g, own.stop).find("ttrain_brake6") != std::string::npos &&
+                  named(g, own.unlocked).find("train_use6") != std::string::npos &&
+                  named(g, own.move).find("ttrain6") != std::string::npos,
+              "They Hunger's train has its engine's own start, brakes and controls");
+        const LogicSound &hl = plain->view.logicSounds[plain->recordOfKind(LogicKind::TrackTrain)];
+        check(hl.locked == kNoSound && named(*plain, hl.stop).find("ttrain_brake1") != std::string::npos &&
+                  named(*plain, hl.unlocked).find("train_use1") != std::string::npos,
+              "... Half-Life's, the first of each, its start the common one");
+        const LogicRecord &rec = g.view.logic[train];
+        check(standOn(g, rec) && trainUse(g.logic, g.player), "the player takes its controls");
+        trainControl(g.logic, g.player, 1, false, false);
+        for (int i = 0; i < 10; ++i)
+        {
+            g.frame();
+            trainControl(g.logic, g.player, 0, false, false);
+        }
+        check(g.times(static_cast<CommonSound>(own.locked)) == 1 && g.times(CommonSound::TrainStart) == 0,
+              "... and it sets off with its own start, not Half-Life's");
     }
 
     /// The record of `kind` whose name is `name`, or -1.
@@ -1436,6 +1476,7 @@ int main()
     testFastCarPushes();
     testTrainShoves();
     testDriving();
+    testHungerTrainSounds();
     testTheRide();
     if (g_failures == 0)
         std::printf("test_track: ok\n");

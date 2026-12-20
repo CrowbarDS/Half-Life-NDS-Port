@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 127;
+    inline constexpr std::uint16_t kLevelVersion = 128;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -214,7 +214,9 @@ namespace hldata
     /// change as it plays (AmbientRamp), which a build before takes for
     /// sounds it has not got. 127: twelve more common sounds (They
     /// Hunger's zombies' other voices: CommonSound::ZombieCopAlert on),
-    /// which a build before takes for the map's first own.)
+    /// which a build before takes for the map's first own. 128: a They
+    /// Hunger track train's LogicSound "locked" is its own start, which a
+    /// build before leaves for Half-Life's.)
     inline constexpr std::uint16_t kLevelMinReader = 127;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,

@@ -5271,6 +5271,18 @@ namespace hlds
                 }
                 if (!(spawnflags & 2))
                     sound.unlocked = soundIndex("plats/train_use1.wav", false);
+                // They Hunger's train with its flag 32 (SF_TRACKTRAIN_TH_
+                // SOUNDS) and an engine past the first: that engine's own
+                // start (kept as its "locked"), brakes and controls taken.
+                if (activeGame == kGameHunger && (spawnflags & 32) && engine >= 2 && engine <= 6)
+                {
+                    static const char *const kOwn[] = {"", "", "2", "3", "4", "6", "7"};
+                    const std::string n = kOwn[engine];
+                    sound.locked = soundIndex("plats/ttrain_start" + n + ".wav", false);
+                    sound.stop = soundIndex("plats/ttrain_brake" + n + ".wav", false);
+                    if (!(spawnflags & 2))
+                        sound.unlocked = soundIndex("plats/train_use" + n + ".wav", false);
+                }
             }
             else if (cls == "func_healthcharger" || cls == "func_recharge")
             {
