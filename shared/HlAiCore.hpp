@@ -3095,7 +3095,11 @@ namespace hldata
         me.groundMover = -1;
         const bool small = monsterHull(me.kind) == kWalkCrouched;
         const fx feet = small ? kCrouchedFeet : kStandingFeet;
+#if HLDS_WITH(HUNGER)
+        const fx shift = actorHullShift(me);
+#else
         const fx shift = monsterHullShift(me.kind);
+#endif
         const fx from[3] = {me.pos[0] + shift, me.pos[1] + shift, me.pos[2] + feet + fxFromInt(1)};
         const fx to[3] = {from[0], from[1], me.pos[2] + feet - fxFromInt(2)};
         const Trace under = traceAll(*w.world, small, from, to);
@@ -3139,7 +3143,11 @@ namespace hldata
             return;
         const bool small = monsterHull(me.kind) == kWalkCrouched;
         const fx feet = small ? kCrouchedFeet : kStandingFeet;
+#if HLDS_WITH(HUNGER)
+        const fx shift = actorHullShift(me);
+#else
         const fx shift = monsterHullShift(me.kind);
+#endif
         if (me.groundMover == -2)
         {
             // Nothing under it (or only someone): it falls, to land on what
@@ -3251,9 +3259,12 @@ namespace hldata
             health = health * 6 / 5;
 #endif
 #if HLDS_WITH(HUNGER)
-        // (They Hunger's hand has twice a headcrab's.)
+        // (They Hunger's hand has twice a headcrab's, its megasquid ten
+        // times a bullsquid's.)
         if (hungerCrab(c.me) == kHeadcrabHand)
             health *= 2;
+        if (megaSquid(c.me))
+            health *= 10;
         // (They Hunger's: the map's "health" over it, when it says one.)
         if (c.index < c.a.recordCount && c.a.records != nullptr)
         {
@@ -3299,7 +3310,11 @@ namespace hldata
             const bool small = monsterKind(c.me.kind).small;
             const fx lift = small ? kCrouchedFeet : kStandingFeet;
             // (Where the engine's hull is for it: monsterHullShift.)
+#if HLDS_WITH(HUNGER)
+            const fx shift = actorHullShift(c.me);
+#else
             const fx shift = monsterHullShift(c.me.kind);
+#endif
             const fx from[3] = {c.me.pos[0] + shift, c.me.pos[1] + shift, c.me.pos[2] + lift + fxFromInt(1)};
             const fx to[3] = {c.me.pos[0] + shift, c.me.pos[1] + shift, c.me.pos[2] + lift - fxFromInt(2)};
             // (A point, at its feet, for the one the engine moves as one.)
@@ -4123,9 +4138,20 @@ namespace hldata
         // own yaw speed -- aiTurnTick, after this.)
         // (No further this think than the way it was going when the think
         // began: c.m.moveBudget.)
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's megasquid: what it stands on and the player it
+        // stops at are met by its whole box, the game's.)
+        const bool mega = megaSquid(c.me);
+        const fx half = mega ? fxFromInt(kMegaSquidHalf) : kind.half;
+        const fx height = mega ? fxFromInt(kMegaSquidHeight) : kind.height;
+        const int went = walkTick(c.a, *c.w.world, c.index, aiHull(c), dest, speed, ms, &c.player, half,
+                                  height, round.detouring || c.m.movementGoal == kMoveGoalLocation,
+                                  &c.m.idealYaw, c.m.movePlanned ? 0 : kAiRouteReach, &c.m.moveBudget);
+#else
         const int went = walkTick(c.a, *c.w.world, c.index, aiHull(c), dest, speed, ms, &c.player, kind.half,
                                   kind.height, round.detouring || c.m.movementGoal == kMoveGoalLocation,
                                   &c.m.idealYaw, c.m.movePlanned ? 0 : kAiRouteReach, &c.m.moveBudget);
+#endif
         if (planDue && !c.m.movePlanned)
         {
             // (Made now; or, asked of the worker, made with that reach.)

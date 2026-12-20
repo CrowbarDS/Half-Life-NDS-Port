@@ -3635,6 +3635,207 @@ namespace
         activeGame = was;
     }
 
+    void testHungerBulls(const char *valve)
+    {
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        {
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -1024;
+            room.maxs[0] = room.maxs[1] = 1024;
+            room.maxs[2] = 384;
+            room.extraEntities =
+                entity("\"classname\" \"monster_th_zombiebull\"\n\"origin\" \"-400 300 0\"\n") +
+                entity("\"classname\" \"monster_th_megasquid\"\n\"origin\" \"300 500 0\"\n") +
+                entity("\"classname\" \"monster_bullchicken\"\n\"origin\" \"-400 -300 0\"\n") +
+                entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_th_zombiebull\"\n"
+                       "\"monstercount\" \"1\"\n\"m_imaxlivechildren\" \"1\"\n\"targetname\" \"bulls\"\n"
+                       "\"origin\" \"400 -400 0\"\n");
+            auto game = std::make_unique<Game>();
+            std::string error;
+            game->pretendModels = {"zombiebull", "megasquid"};
+            game->ok = game->bsp.parse(buildBoxRoom(room), error);
+            if (game->ok)
+                finish(*game, nullptr, valve);
+            check(game->ok, "the room of They Hunger's zombie bull and megasquid cooks");
+            if (!game->ok)
+            {
+                activeGame = was;
+                return;
+            }
+            Game &g = *game;
+            int bulls = 0, megas = 0, squids = 0;
+            for (int i = 0; i < g.actors.recordCount; ++i)
+            {
+                const ActorRecord &r = g.actors.records[i];
+                const std::string model = r.model < g.view.modelRefCount ? g.view.modelRefs[r.model].name : "";
+                if (r.kind == static_cast<std::uint8_t>(ActorKind::ZombieBull))
+                    bulls += model == "zombiebull";
+                else if (r.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid))
+                {
+                    megas += megaSquid(r) && model == "megasquid" && (r.light & kActorLightFadeCorpse) != 0;
+                    squids += !megaSquid(r) && model == "bullsquid" && (r.light & kActorLightFadeCorpse) == 0;
+                }
+            }
+            check(bulls == 2 && megas == 1 && squids == 1,
+                  "the zombie bull is a kind of its own, the maker's too; the megasquid a bullsquid in its own "
+                  "model, whose body fades");
+            const int maker = named(g, "bulls", LogicKind::Maker);
+            standAt(g, 0, 0);
+            if (maker >= 0)
+                use(g, maker);
+            ticks(g, 30);
+            int bull = -1, mega = -1, squid = -1, made = 0;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const ActorState &a = g.actors.states[i];
+                if (!a.active)
+                    continue;
+                if (a.kind == static_cast<std::uint8_t>(ActorKind::ZombieBull))
+                {
+                    made += bull >= 0;
+                    bull = bull < 0 ? i : bull;
+                }
+                else if (megaSquid(a))
+                    mega = i;
+                else if (a.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid))
+                    squid = i;
+            }
+            check(made == 1, "... its maker makes one");
+            check(bull >= 0 && mega >= 0 && squid >= 0 && actorClass(g.actors.states[bull]) == kClassAlienMonster &&
+                      actorClass(g.actors.states[mega]) == kClassAlienMonster &&
+                      actorClass(g.actors.states[squid]) == kClassAlienPredator &&
+                      bloodOf(static_cast<std::uint8_t>(ActorKind::ZombieBull)) == kBloodRed &&
+                      actorThinks(static_cast<std::uint8_t>(ActorKind::ZombieBull)) &&
+                      monsterHull(static_cast<std::uint8_t>(ActorKind::ZombieBull)) == kWalkLarge,
+                  "both are on the monsters' side, the bullsquid still the predator; the bull bleeds red, thinks, "
+                  "and walks as the large hull");
+            if (bull >= 0 && mega >= 0 && squid >= 0)
+            {
+                const auto wide = [&](int i, int k) { return fxToInt(g.actors.boxes[i].maxs[k] - g.actors.boxes[i].mins[k]); };
+                fx lo[3], hi[3];
+                targetBox(g.actors.states[mega], lo, hi);
+                std::printf("test_round39: boxes bull %d x %d, megasquid %d x %d (shot at %d x %d), hull shift %d\n",
+                            wide(bull, 0), wide(bull, 2), wide(mega, 0), wide(mega, 2), fxToInt(hi[0] - lo[0]),
+                            fxToInt(hi[2] - lo[2]), fxToInt(actorHullShift(g.actors.states[mega])));
+                check(wide(bull, 0) == 64 && wide(bull, 2) == 64 && wide(mega, 0) == 320 && wide(mega, 1) == 320 &&
+                          wide(mega, 2) == 256 && fxToInt(hi[0] - lo[0]) == 320 && fxToInt(hi[2] - lo[2]) == 256 &&
+                          actorHullShift(g.actors.states[mega]) == -fxFromInt(128) &&
+                          actorHullShift(g.actors.states[squid]) == 0,
+                      "the megasquid is touched and shot as the game's box, 320 across and 256 high; the world "
+                      "meets it as the large hull at that box's corner");
+            }
+        }
+        // Their ways, on a bullsquid in the game's own model (pretend models
+        // have no clips), made each: the player `away` in front of it, held
+        // `up` over the floor.
+        const auto run = [&](bool bull, bool mega, int away, int up, int &hurt, int &health, int &first)
+        {
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -1024;
+            room.maxs[0] = room.maxs[1] = 1024;
+            room.maxs[2] = 384;
+            room.extraEntities = entity("\"classname\" \"monster_bullchicken\"\n\"angles\" \"0 270 0\"\n"
+                                        "\"origin\" \"0 600 0\"\n");
+            auto game = cook(room, valve);
+            hurt = health = first = -1;
+            if (!game->ok)
+                return game;
+            Game &g = *game;
+            int at = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+                at = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Bullsquid) ? i : at;
+            if (at < 0)
+                return game;
+            if (bull)
+                g.actors.states[at].kind = static_cast<std::uint8_t>(ActorKind::ZombieBull);
+            if (mega)
+                g.actors.states[at].item |= kSquidMega;
+            standAt(g, 0, 600 - away);
+            g.player.health = 100;
+            g.player.inv.armor = 0;
+            for (int t = 0; t < 10000 && g.player.health > 0; t += 33)
+            {
+                const int before = g.player.health;
+                g.player.origin[0] = 0;
+                g.player.origin[1] = fxFromInt(600 - away);
+                if (up != 0)
+                    g.player.origin[2] = fxFromInt(36 + up);
+                g.player.velocity[0] = g.player.velocity[1] = g.player.velocity[2] = 0;
+                g.frame();
+                if (health < 0 && g.actors.states[at].health > 0)
+                    health = g.actors.states[at].health;
+                if (first < 0 && g.player.health < before)
+                    first = before - g.player.health;
+            }
+            hurt = 100 - g.player.health;
+            monsterHurt(g.logic, at, 1, true);
+            ticks(g, 3);
+            monsterHurt(g.logic, at, 5000, true);
+            ticks(g, 30);
+            return game;
+        };
+        int hurt = 0, health = 0, first = 0;
+        {
+            auto plain = run(false, false, 60, 0, hurt, health, first);
+            const int squidHealth = health, squidFirst = first;
+            const int bite = plain->ok ? skillOf(plain->logic).bullsquidDmgBite : 0;
+            auto bull = run(true, false, 100, 0, hurt, health, first);
+            const Game &g = *bull;
+            std::printf("test_round39: bullsquid health %d bite %d; zombie bull health %d first %d at 100 (bite %d); "
+                        "whip %d gore %d alert %d pain %d die %d\n",
+                        squidHealth, squidFirst, health, first, bite,
+                        g.times(CommonSound::BullWhip1) + g.times(CommonSound::BullWhip2) + g.times(CommonSound::BullWhip3),
+                        g.times(CommonSound::BullGore1) + g.times(CommonSound::BullGore2) + g.times(CommonSound::BullGore3),
+                        g.times(CommonSound::BullAlert1) + g.times(CommonSound::BullAlert2) +
+                            g.times(CommonSound::BullAlert3) + g.times(CommonSound::BullAlert4),
+                        g.times(CommonSound::BullPain1) + g.times(CommonSound::BullPain2) + g.times(CommonSound::BullPain3),
+                        g.times(CommonSound::BullDie1) + g.times(CommonSound::BullDie2) + g.times(CommonSound::BullDie3));
+            const auto any = [&](CommonSound one, int n)
+            {
+                int k = 0;
+                for (int i = 0; i < n; ++i)
+                    k += g.times(static_cast<CommonSound>(static_cast<int>(one) + i));
+                return k;
+            };
+            check(plain->ok && bull->ok && squidHealth > 0 && health == 5 * squidHealth && first == bite &&
+                      any(CommonSound::BullWhip1, 3) > 0 && any(CommonSound::BullPain1, 3) > 0 &&
+                      any(CommonSound::BullDie1, 3) == 1 && g.times(CommonSound::SquidAlert) == 0 &&
+                      g.times(CommonSound::SquidSpit) == 0 && g.times(CommonSound::SquidBite) == 0 &&
+                      g.times(CommonSound::SquidPain) == 0 && g.times(CommonSound::SquidDie) == 0,
+                  "the zombie bull has five bullsquids' health, bites from 100 away in its own voice, and never "
+                  "spits");
+        }
+        {
+            auto plain = run(false, false, 300, 0, hurt, health, first);
+            const int squidHealth = health, squidFirst = first;
+            const int spat = plain->ok ? plain->times(CommonSound::SquidSpit) : 0;
+            const int spit = plain->ok ? skillOf(plain->logic).bullsquidDmgSpit : 0;
+            // (Its bite goes out at half its height, 128, as the game's
+            // CheckTraceHullAttack: over the head of whoever stands on its
+            // floor -- a swimmer, or one up on a ledge, it reaches.)
+            auto level = run(false, true, 300, 0, hurt, health, first);
+            const int megaHealth = health, levelHurt = hurt;
+            const int levelSpat = level->ok ? level->times(CommonSound::SquidSpit) : 0;
+            auto high = run(false, true, 300, 74, hurt, health, first);
+            const int highFirst = first;
+            const int bite = high->ok ? skillOf(high->logic).bullsquidDmgBite : 0;
+            auto far = run(false, true, 900, 0, hurt, health, first);
+            const int farSpat = far->ok ? far->times(CommonSound::SquidSpit) : 0, farFirst = first;
+            std::printf("test_round39: at 300 the bullsquid spits %d, first %d (spit %d); the megasquid (health %d, "
+                        "the squid's %d) spits %d and hurts %d on its floor, first %d 74 up (bite %d); at 900 it "
+                        "spits %d, first %d\n",
+                        spat, squidFirst, spit, megaHealth, squidHealth, levelSpat, levelHurt, highFirst, bite,
+                        farSpat, farFirst);
+            check(plain->ok && level->ok && high->ok && far->ok && squidHealth > 0 && megaHealth == 10 * squidHealth &&
+                      spat > 0 && squidFirst == spit && levelSpat == 0 && levelHurt == 0 && highFirst == bite &&
+                      farSpat > 0 && farFirst == 2 * spit,
+                  "the megasquid has ten bullsquids' health; at 300 it bites over the head of one on its floor and "
+                  "reaches one 74 up; it spits at what is 900 away, twice as hard as the bullsquid");
+        }
+        activeGame = was;
+    }
+
     void testHungerZombies(const char *valve)
     {
         check(hungerZombieVoice("") == 0 && hungerZombieVoice("zombie") == 0 && hungerZombieVoice("ZombieCop") == 1 &&
@@ -6630,6 +6831,7 @@ int main()
         testHungerMakers(valve);
         testHungerZombies(valve);
         testHungerCrabs(valve);
+        testHungerBulls(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testHungerScientists(valve);

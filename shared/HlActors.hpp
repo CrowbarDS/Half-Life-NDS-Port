@@ -1192,7 +1192,10 @@ namespace hldata
 #endif
     inline bool actorGameSize(std::uint8_t kind, int &half, int &height)
     {
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) && HLDS_WITH(HUNGER)
+        if (kind >= kFirstOpForKind && kind < static_cast<std::uint8_t>(ActorKind::ZombieBull))
+            return actorGameSizeOpFor(kind, half, height);
+#elif HLDS_WITH(OPFOR)
         if (kind >= kFirstOpForKind)
             return actorGameSizeOpFor(kind, half, height);
 #endif
@@ -1207,6 +1210,9 @@ namespace hldata
         case ActorKind::Grunt:
         case ActorKind::Assassin:   half = 16; height = 72; return true;
         case ActorKind::Bullsquid:
+#if HLDS_WITH(HUNGER)
+        case ActorKind::ZombieBull:
+#endif
         case ActorKind::AlienGrunt:
         case ActorKind::Controller:
         case ActorKind::Gargantua:
@@ -1244,6 +1250,14 @@ namespace hldata
         box.mins[2] = actor.pos[2];
         box.maxs[2] = actor.pos[2] + height;
     }
+#if HLDS_WITH(HUNGER)
+    /// actorPlaceBox for They Hunger's megasquid: the game's box
+    /// (kMegaSquidHalf). (Thumb, out of the ITCM: one in all the game.)
+    [[gnu::noinline]] HL_COLD void actorPlaceBoxMegaSquid(const ActorState &actor, SolidBox &box)
+    {
+        actorStandBox(actor, fxFromInt(kMegaSquidHalf), fxFromInt(kMegaSquidHeight), box);
+    }
+#endif
 #if HLDS_WITH(OPFOR)
     /// actorPlaceBox for Opposing Force's kinds, apart and out of the ITCM:
     /// in it, they made the hot copy a third bigger.
@@ -1286,9 +1300,21 @@ namespace hldata
         // forklift is not a pillar 16 units wide, nor a wall).
         fx half = fxFromInt(16), height = fxFromInt(72);
 #if HLDS_WITH(OPFOR)
-        if (actor.kind >= kFirstOpForKind)
+        if (actor.kind >= kFirstOpForKind
+#if HLDS_WITH(HUNGER)
+            && actor.kind < static_cast<std::uint8_t>(ActorKind::ZombieBull)
+#endif
+        )
         {
             actorPlaceBoxOpFor(a, actor, box);
+            return;
+        }
+#endif
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's megasquid: the game's box, kMegaSquidHalf.)
+        if (megaSquid(actor))
+        {
+            actorPlaceBoxMegaSquid(actor, box);
             return;
         }
 #endif

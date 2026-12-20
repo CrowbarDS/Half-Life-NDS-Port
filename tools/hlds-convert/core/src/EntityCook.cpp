@@ -117,6 +117,7 @@ namespace hlds
                 "monster_vortigaunt", "monster_flyer",
                 // They Hunger's (actorOf).
                 "einar_civ", "einar_civ_sit", "einar_civ_dead", "monster_th_chicken", "einar_hand",
+                "monster_th_zombiebull", "monster_th_megasquid",
                 // ... and its weapons (kHungerItemClasses).
                 "weapon_th_shovel", "weapon_th_spanner", "weapon_th_ap9", "ammo_th_ap9", "weapon_th_taurus",
                 "ammo_th_taurus", "weapon_th_sniper", "weapon_einar1", "ammo_th_sniper", "ammo_einar1",
@@ -551,6 +552,18 @@ namespace hlds
             {
                 info = {true, ActorKind::Headcrab, "models/thehand.mdl",
                         {"idle1", "run", "jump", "flinch", "dieback"}, "idle1"};
+            }
+            // (Its zombie bull, a kind of its own; its megasquid, a bullsquid
+            // in a bigger model: kSquidMega.)
+            else if (activeGame == kGameHunger && cls == "monster_th_zombiebull")
+            {
+                info = {true, ActorKind::ZombieBull, "models/zombiebull.mdl",
+                        {"idle", "walk", "run", "bite", "whip", "flinchs", "die1"}, "idle"};
+            }
+            else if (activeGame == kGameHunger && cls == "monster_th_megasquid")
+            {
+                info = {true, ActorKind::Bullsquid, "models/megasquid.mdl",
+                        {"idle", "run", "range", "bite", "flinchs", "die1"}, "idle"};
             }
             else if (cls == "monster_zombie" || cls == "monster_zombie_soldier" || cls == "monster_zombie_barney")
             {
@@ -1218,8 +1231,10 @@ namespace hlds
                 return static_cast<int>(ActorKind::Barnacle);
             if (cls == "monster_alien_slave" || cls == "monster_vortigaunt")
                 return static_cast<int>(ActorKind::Slave);
-            if (cls == "monster_bullchicken")
+            if (cls == "monster_bullchicken" || (activeGame == kGameHunger && cls == "monster_th_megasquid"))
                 return static_cast<int>(ActorKind::Bullsquid);
+            if (activeGame == kGameHunger && cls == "monster_th_zombiebull")
+                return static_cast<int>(ActorKind::ZombieBull);
             if (cls == "monster_houndeye")
                 return static_cast<int>(ActorKind::Houndeye);
             if (cls == "monster_human_grunt")
@@ -1743,6 +1758,7 @@ namespace hlds
                                  info.kind == ActorKind::Zombie ||
                                  info.kind == ActorKind::Barnacle || info.kind == ActorKind::Slave ||
                                  info.kind == ActorKind::Bullsquid || info.kind == ActorKind::Houndeye ||
+                                 info.kind == ActorKind::ZombieBull ||
                                  info.kind == ActorKind::AlienGrunt || info.kind == ActorKind::Controller ||
                                  info.kind == ActorKind::Gargantua || info.kind == ActorKind::Ichthyosaur ||
                                  isOpForIn(static_cast<std::uint8_t>(info.kind), kOpForAliens)))
@@ -2674,7 +2690,10 @@ namespace hlds
         for (int c = 0; c < static_cast<int>(CommonSprite::Count); ++c)
         {
             const auto sprite = static_cast<CommonSprite>(c);
-            out.sprites.push_back(commonSpritePath(sprite));
+            // (They Hunger's bullsquids spit red: its own sprite in the spit's
+            // place.)
+            out.sprites.push_back(activeGame == kGameHunger && sprite == CommonSprite::Spit ? "sprites/redbspit.spr"
+                                                                                             : commonSpritePath(sprite));
             out.spriteLights.push_back(sprite == CommonSprite::Beam || sprite == CommonSprite::Lightning ||
                                        sprite == CommonSprite::EgonBeam || sprite == CommonSprite::EgonFlare ||
                                        sprite == CommonSprite::ShellChrome);
@@ -5687,6 +5706,13 @@ namespace hlds
                 actor.item |= info.file == "models/chicken.mdl"   ? kHeadcrabChicken
                               : info.file == "models/thehand.mdl" ? kHeadcrabHand
                                                                   : 0u;
+            // ... and its megasquid, whose body always fades (Spawn's
+            // SF_MONSTER_FADECORPSE).
+            if (activeGame == kGameHunger && info.kind == ActorKind::Bullsquid && info.file == "models/megasquid.mdl")
+            {
+                actor.item |= kSquidMega;
+                actor.light |= kActorLightFadeCorpse;
+            }
             if (info.kind == ActorKind::Grunt)
             {
                 // His head and his gun are by what he carries (the model's
@@ -6743,6 +6769,8 @@ namespace hlds
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid))
                 use(CommonSound::SquidAlert, CommonSound::SpitHit);
+            else if (actor.kind == static_cast<std::uint8_t>(ActorKind::ZombieBull))
+                use(CommonSound::BullWhip1, CommonSound::BullDie3); // (They Hunger's zombie bull: its own)
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::PitDrone))
             {
                 // (Its alerts and pains, its spikes landing, and the crunch

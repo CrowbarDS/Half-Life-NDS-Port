@@ -149,6 +149,9 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         case ActorKind::GeneWorm: // (Opposing Force's: "alien_monster")
 #endif
+#if HLDS_WITH(HUNGER)
+        case ActorKind::ZombieBull: // (They Hunger's: "alien_monster")
+#endif
             return kClassAlienMonster;
         case ActorKind::Slave:
         case ActorKind::AlienGrunt:
@@ -189,13 +192,14 @@ namespace hldata
     }
 
     /// The class of one actor (an ActorState): its kind's, but for They
-    /// Hunger's zombie cop, a guard on the monsters' side, and its chicken
-    /// and hand, headcrabs that are no one's prey.
+    /// Hunger's zombie cop, a guard on the monsters' side, its chicken and
+    /// hand, headcrabs that are no one's prey, and its megasquid, a
+    /// bullsquid that hunts none.
     template <class Actor>
     [[gnu::always_inline]] inline std::uint8_t actorClass(const Actor &actor)
     {
 #if HLDS_WITH(HUNGER)
-        if (zombieCop(actor) || hungerCrab(actor) != 0)
+        if (zombieCop(actor) || hungerCrab(actor) != 0 || megaSquid(actor))
             return kClassAlienMonster;
 #endif
         return kindClass(actor.kind);

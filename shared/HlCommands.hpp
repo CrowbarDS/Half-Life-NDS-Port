@@ -377,6 +377,9 @@ namespace hldata
         {"monster_drillsergeant", ActorKind::DrillSergeant}, {"drillsergeant", ActorKind::DrillSergeant},
         {"monster_recruit", ActorKind::Recruit},        {"recruit", ActorKind::Recruit},
 #endif
+#if HLDS_WITH(HUNGER)
+        {"monster_th_zombiebull", ActorKind::ZombieBull}, {"zombiebull", ActorKind::ZombieBull},
+#endif
         {"monster_vortigaunt", ActorKind::Slave},       {"vortigaunt", ActorKind::Slave},
     };
     /// ActorKind::Count if there is no such monster.

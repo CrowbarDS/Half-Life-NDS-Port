@@ -633,6 +633,28 @@ namespace hldata
         ChickenDie2,
         HandAttack,
         HandBite,
+        // ... and its zombie bull's: its whip as it bites, its gore as it
+        // throws, three each; its idles, alerts (four), pains and deaths
+        // (from version 139: kCommonSoundsBefore139).
+        BullWhip1,
+        BullWhip2,
+        BullWhip3,
+        BullGore1,
+        BullGore2,
+        BullGore3,
+        BullIdle1,
+        BullIdle2,
+        BullIdle3,
+        BullAlert1,
+        BullAlert2,
+        BullAlert3,
+        BullAlert4,
+        BullPain1,
+        BullPain2,
+        BullPain3,
+        BullDie1,
+        BullDie2,
+        BullDie3,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -809,6 +831,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore136 = static_cast<std::uint16_t>(CommonSound::FlameFire);
     inline constexpr std::uint16_t kCommonSoundsBefore137 = static_cast<std::uint16_t>(CommonSound::KellyBullet1);
     inline constexpr std::uint16_t kCommonSoundsBefore138 = static_cast<std::uint16_t>(CommonSound::ChickenIdle1);
+    inline constexpr std::uint16_t kCommonSoundsBefore139 = static_cast<std::uint16_t>(CommonSound::BullWhip1);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own): a row a version that added some, the first
     /// version with more and how many came before it, in order; the last
@@ -841,7 +864,7 @@ namespace hldata
         {122, kCommonSoundsBefore122}, {123, kCommonSoundsBefore123}, {127, kCommonSoundsBefore127},
         {132, kCommonSoundsBefore132}, {133, kCommonSoundsBefore133}, {134, kCommonSoundsBefore134},
         {135, kCommonSoundsBefore135}, {136, kCommonSoundsBefore136}, {137, kCommonSoundsBefore137},
-        {138, kCommonSoundsBefore138},
+        {138, kCommonSoundsBefore138}, {139, kCommonSoundsBefore139},
         {kCommonsStepsEnd, static_cast<std::uint16_t>(CommonSound::Count)},
     };
 #ifdef ARM9
@@ -1085,7 +1108,13 @@ namespace hldata
             "chicken/ch_alert1.wav",    "chicken/ch_alert2.wav",    "chicken/ch_pain1.wav",
             "chicken/ch_pain2.wav",     "chicken/ch_attack1.wav",   "chicken/ch_attack2.wav",
             "chicken/ch_die1.wav",      "chicken/ch_die2.wav",      "thehand/hnd_attack1.wav",
-            "thehand/hnd_headbite.wav",
+            "thehand/hnd_headbite.wav", "bull/bu_whip1.wav",       "bull/bu_whip2.wav",
+            "bull/bu_whip3.wav",        "bull/bu_gore1.wav",        "bull/bu_gore2.wav",
+            "bull/bu_gore3.wav",        "bull/bu_idle1.wav",        "bull/bu_idle2.wav",
+            "bull/bu_idle3.wav",        "bull/bu_alert1.wav",       "bull/bu_alert2.wav",
+            "bull/bu_alert3.wav",       "bull/bu_alert4.wav",       "bull/bu_pain1.wav",
+            "bull/bu_pain2.wav",        "bull/bu_pain3.wav",        "bull/bu_die1.wav",
+            "bull/bu_die2.wav",         "bull/bu_die3.wav",
         };
         static_assert(sizeof(kHungerPaths) / sizeof(kHungerPaths[0]) ==
                       static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore127);

@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 138;
+    inline constexpr std::uint16_t kLevelVersion = 139;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -233,8 +233,11 @@ namespace hldata
     /// CommonSound::KellyBullet1; and the pistol set down with its silencer
     /// on, an item (ItemKind::SilencedGlock) a build before refuses. 138:
     /// twelve more, its chicken's and hand's, from CommonSound::ChickenIdle1;
-    /// and those two, headcrabs a build before would take for one.)
-    inline constexpr std::uint16_t kLevelMinReader = 138;
+    /// and those two, headcrabs a build before would take for one. 139:
+    /// nineteen more, its zombie bull's, from CommonSound::BullWhip1; and
+    /// that, a kind a build before refuses, and its megasquid, a bullsquid
+    /// a build before would take for one.)
+    inline constexpr std::uint16_t kLevelMinReader = 139;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1569,6 +1572,13 @@ namespace hldata
         /// kNukeOn at the start, kNukeOnce, and the seconds between two
         /// uses from kNukeWaitShift (HlMonsters.hpp's nuclearBombTick).
         NuclearBomb,
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's zombie bull (monster_th_zombiebull): a bullsquid's
+        /// body and chase, with ways of its own -- no spit, no nose for food,
+        /// no taste for headcrabs, a reach of 110 -- and its own voice
+        /// (HlAiMonsters.hpp's zombiebull). Only in its program.
+        ZombieBull,
+#endif
         Count
     };
     /// ActorKind::NuclearBomb's `item`: on at the start; used once, it is
@@ -1798,6 +1808,9 @@ namespace hldata
         case ActorKind::DrillSergeant:
         case ActorKind::Recruit:
 #endif
+#if HLDS_WITH(HUNGER)
+        case ActorKind::ZombieBull:
+#endif
         case ActorKind::Sitter:
         case ActorKind::Gman:
         case ActorKind::Generic:
@@ -1927,6 +1940,28 @@ namespace hldata
 #else
         (void)actor;
         return 0;
+#endif
+    }
+    /// ... and a bullsquid, there, five times its size: its megasquid
+    /// (monster_th_megasquid), ten times its health, a longer spit and
+    /// reach, no whip, one of the monsters (not a predator) -- past a
+    /// person's lowest bit too.
+    inline constexpr std::uint32_t kSquidMega = 2;
+    /// Its box (the game's UTIL_SetSize): 160 each way about it, 256 high,
+    /// for what touches it and what is fired at it. The world it walks in
+    /// meets the game's large hull instead, 64 across, at the box's least
+    /// corner (HlWalk.hpp's monsterHullShift).
+    inline constexpr int kMegaSquidHalf = 160, kMegaSquidHeight = 256;
+    /// Whether `actor` (an ActorRecord or an ActorState) is one.
+    template <class Actor>
+    inline bool megaSquid(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return activeGame == kGameHunger && actor.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid) &&
+               (actor.item & kSquidMega) != 0;
+#else
+        (void)actor;
+        return false;
 #endif
     }
     inline constexpr int kZombieVoices = 5;

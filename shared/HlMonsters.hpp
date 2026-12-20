@@ -79,7 +79,11 @@ namespace hldata
                kind == static_cast<std::uint8_t>(ActorKind::BigMomma) ||
                kind == static_cast<std::uint8_t>(ActorKind::Nihilanth) ||
                kind == static_cast<std::uint8_t>(ActorKind::Boid) ||
-               kind == static_cast<std::uint8_t>(ActorKind::Rat) || isOpForIn(kind, kOpForAliens | kOpForBeasts);
+               kind == static_cast<std::uint8_t>(ActorKind::Rat) ||
+#if HLDS_WITH(HUNGER)
+               kind == static_cast<std::uint8_t>(ActorKind::ZombieBull) ||
+#endif
+               isOpForIn(kind, kOpForAliens | kOpForBeasts);
     }
 
     inline bool isGrunt(std::uint8_t kind)
@@ -127,6 +131,7 @@ namespace hldata
             case ActorKind::BabyCrab:
             case ActorKind::Zombie:
             case ActorKind::Bullsquid:
+            case ActorKind::ZombieBull:
             case ActorKind::Houndeye:
             case ActorKind::AlienGrunt: return kBloodRed;
             case ActorKind::Slave:      return kBloodNone;
@@ -217,6 +222,9 @@ namespace hldata
         case ActorKind::Otis:        return s.barneyHealth;
         case ActorKind::DrillSergeant: return s.barneyHealth; // (barney_health)
         case ActorKind::Recruit:       return s.barneyHealth;
+#endif
+#if HLDS_WITH(HUNGER)
+        case ActorKind::ZombieBull:  return s.bullsquidHealth * 5; // (They Hunger's: five bullsquids')
 #endif
         case ActorKind::BigMomma:    return 150 * s.bigmommaHealthFactorTenths / 10;
         case ActorKind::Miniturret:  return s.miniturretHealth;
@@ -388,6 +396,11 @@ namespace hldata
             return kSlave;
         if (kind == static_cast<std::uint8_t>(ActorKind::Bullsquid))
             return kBullsquid;
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's zombie bull: the bullsquid's size and clips' names.)
+        if (kind == static_cast<std::uint8_t>(ActorKind::ZombieBull))
+            return kBullsquid;
+#endif
         if (kind == static_cast<std::uint8_t>(ActorKind::Houndeye))
             return kHoundeye;
         if (kind == static_cast<std::uint8_t>(ActorKind::Zombie))
@@ -423,6 +436,10 @@ namespace hldata
             return kWalkLarge;
 #if HLDS_WITH(OPFOR)
         if (kind == static_cast<std::uint8_t>(ActorKind::Voltigore))
+            return kWalkLarge;
+#endif
+#if HLDS_WITH(HUNGER)
+        if (kind == static_cast<std::uint8_t>(ActorKind::ZombieBull))
             return kWalkLarge;
 #endif
         return monsterKind(kind).small ? kWalkCrouched : kWalkStanding;
@@ -3162,9 +3179,19 @@ namespace hldata
                 bool hits = player.health > 0 &&
                             (playerTouchesBox(player, middle, middle, fxFromInt(4)) ||
                              playerTouchesBox(player, end, end, fxFromInt(4)));
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's spit hurts by its size: its megasquid's,
+                // twice the bullsquid's, twice as much.)
+                const int spitDamage = skillOf(w).bullsquidDmgSpit *
+                                       (shot.sprite < a.count && megaSquid(a.states[shot.sprite]) ? 2 : 1);
+#endif
                 if (hits)
                 {
+#if HLDS_WITH(HUNGER)
+                    playerHurt(player, spitDamage, shot.pos);
+#else
                     playerHurt(player, skillOf(w).bullsquidDmgSpit, shot.pos);
+#endif
                     a.got |= kGotHurt;
                 }
                 else
@@ -3182,7 +3209,11 @@ namespace hldata
                         if (lineEntersBox(shot.pos, end, lo, hi, enter))
                         {
                             hits = true;
+#if HLDS_WITH(HUNGER)
+                            monsterHurt(w, i, spitDamage, false, kHitBody, kDmgGeneric,
+#else
                             monsterHurt(w, i, skillOf(w).bullsquidDmgSpit, false, kHitBody, kDmgGeneric,
+#endif
                                         shot.sprite < a.count ? static_cast<std::int16_t>(shot.sprite) : kAiNone,
                                         shot.pos);
                         }
@@ -4325,6 +4356,21 @@ namespace hldata
                 mins[i] = actor.pos[i] + fxFromInt(kLo[i]);
                 maxs[i] = actor.pos[i] + fxFromInt(kHi[i]);
             }
+            return;
+        }
+#endif
+#if HLDS_WITH(HUNGER)
+        if (megaSquid(actor))
+        {
+            // (They Hunger's megasquid: the game's box, 320 across and 256
+            // high, as what touches it and what is fired at it meet it.)
+            for (int i = 0; i < 2; ++i)
+            {
+                mins[i] = actor.pos[i] - fxFromInt(kMegaSquidHalf);
+                maxs[i] = actor.pos[i] + fxFromInt(kMegaSquidHalf);
+            }
+            mins[2] = actor.pos[2];
+            maxs[2] = actor.pos[2] + fxFromInt(kMegaSquidHeight);
             return;
         }
 #endif

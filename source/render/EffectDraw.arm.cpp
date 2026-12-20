@@ -2202,7 +2202,16 @@ namespace hlrt
 #endif
         {
             // (Big momma's is a glob of it, five times the size.)
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's megasquid's, twice: `sprite` is who spat it.)
+            const int size = shot.kind == kShotMommaSpit ? 24
+                             : shot.kind == kShotSpit && shot.sprite < game.actors.count &&
+                                       megaSquid(game.actors.states[shot.sprite])
+                                 ? 14
+                                 : 7;
+#else
             const int size = shot.kind == kShotMommaSpit ? 24 : 7;
+#endif
             if (const SpriteRef *ref = sprite(CommonSprite::Spit, 31))
                 picture(*ref, static_cast<int>(Global::drawClock() / 4 % ref->frames), shot.pos, camera.right,
                         camera.up, size, size);

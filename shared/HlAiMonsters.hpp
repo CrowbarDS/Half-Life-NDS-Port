@@ -998,9 +998,19 @@ namespace hldata
 
         inline bool checkRange1(AiCtx &c, fx dot, fx dist)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's megasquid spits from further, at nothing near,
+            // and on the move all the same.)
+            const bool mega = megaSquid(c.me);
+            if (!mega && aiIsMoving(c) && dist >= fxFromInt(512))
+                return false;
+            if (dist > fxFromInt(mega ? 450 : 64) && dist <= fxFromInt(mega ? 1256 : 784) && dot >= fxDot(0.5) &&
+                c.ai.now >= c.m.time2)
+#else
             if (aiIsMoving(c) && dist >= fxFromInt(512))
                 return false;
             if (dist > fxFromInt(64) && dist <= fxFromInt(784) && dot >= fxDot(0.5) && c.ai.now >= c.m.time2)
+#endif
             {
                 AiTarget t;
                 if (aiTargetOf(c.w, c.player, c.m.enemy, t))
@@ -1018,6 +1028,11 @@ namespace hldata
         /// The whip: only for what has 35 or less left (a finishing blow).
         inline bool checkMelee1(AiCtx &c, fx dot, fx dist)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's megasquid has none.)
+            if (megaSquid(c.me))
+                return false;
+#endif
             AiTarget t;
             return aiTargetOf(c.w, c.player, c.m.enemy, t) && t.health <= skillOf(c.w).bullsquidDmgWhip && dist <= fxFromInt(85) &&
                    dot >= fxDot(0.7);
@@ -1025,7 +1040,13 @@ namespace hldata
         /// The bite: anything else up close.
         inline bool checkMelee2(AiCtx &c, fx dot, fx dist)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's megasquid's reaches 330.)
+            return dist <= fxFromInt(megaSquid(c.me) ? 330 : 85) && dot >= fxDot(0.7) &&
+                   !aiHas(c, kCondCanMeleeAttack1);
+#else
             return dist <= fxFromInt(85) && dot >= fxDot(0.7) && !aiHas(c, kCondCanMeleeAttack1);
+#endif
         }
 
         inline void sound(AiCtx &c, int which)
@@ -1074,9 +1095,18 @@ namespace hldata
             }
             case kBite:
             {
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's megasquid's: 450 long, and twice the shove.)
+                const bool mega = megaSquid(c.me);
+                const std::int16_t hit = aiHullAttack(c, mega ? 450 : 70, skillOf(c.w).bullsquidDmgBite, kDmgSlash);
+                detail::aiSay(c, CommonSound::SquidBite, aiRandomLong(c.a, 90, 110));
+                const int back = mega ? 200 : 100;
+                const fx shove[3] = {-forward[0] * back, -forward[1] * back, fxFromInt(back)};
+#else
                 const std::int16_t hit = aiHullAttack(c, 70, skillOf(c.w).bullsquidDmgBite, kDmgSlash);
                 detail::aiSay(c, CommonSound::SquidBite, aiRandomLong(c.a, 90, 110));
                 const fx shove[3] = {-forward[0] * 100, -forward[1] * 100, fxFromInt(100)};
+#endif
                 if (hit != kAiNone)
                     detail::aiShove(c, hit, shove);
                 break;
@@ -1105,13 +1135,25 @@ namespace hldata
             }
             case kThrow:
             {
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's megasquid's: 450 long, three times the
+                // throw.)
+                const bool mega = megaSquid(c.me);
+                const std::int16_t hit = aiHullAttack(c, mega ? 450 : 70, 0, 0);
+#else
                 const std::int16_t hit = aiHullAttack(c, 70, 0, 0);
+#endif
                 if (hit != kAiNone)
                 {
                     shakeStart(c.w, fxFromInt(25), 1500);
                     if (hit == kAiPlayer)
                     {
+#if HLDS_WITH(HUNGER)
+                        const int far = mega ? 900 : 300;
+                        const fx shove[3] = {forward[0] * far, forward[1] * far, fxFromInt(far)};
+#else
                         const fx shove[3] = {forward[0] * 300, forward[1] * 300, fxFromInt(300)};
+#endif
                         detail::aiShove(c, hit, shove);
                     }
                 }
@@ -1172,7 +1214,12 @@ namespace hldata
                     return aiBaseGetSchedule(c);
                 if (aiHas(c, kCondNewEnemy))
                 {
+#if HLDS_WITH(HUNGER)
+                    // (They Hunger's megasquid makes no show of it.)
+                    if (!c.m.flag1 && !megaSquid(c.me) && aiRelationship(c, c.m.enemy) == kRelHate)
+#else
                     if (!c.m.flag1 && aiRelationship(c, c.m.enemy) == kRelHate)
+#endif
                     {
                         c.m.flag1 = true; // (the headcrab dance: once in its life)
                         return aiScheduleOfType(c, kSchedSeeCrab);
@@ -1292,6 +1339,193 @@ namespace hldata
             return k;
         }
     } // namespace bullsquid
+
+#if HLDS_WITH(HUNGER)
+    // ============================================================ zombie bull
+
+    /// They Hunger's zombie bull (monster_th_zombiebull): the game's is a
+    /// bullsquid with its own GetSchedule -- no spit, no food, no show for
+    /// a headcrab -- its own reach and voice, and the monsters' side. The
+    /// bullsquid's schedules, chase and swerve are its, as they are in the
+    /// game.
+    namespace zombiebull
+    {
+        /// One of `n` of its sounds from `first` (RANDOM_SOUND_ARRAY).
+        inline void say(AiCtx &c, CommonSound first, int n, int pitch = 100)
+        {
+            detail::aiSay(c, static_cast<CommonSound>(static_cast<int>(first) + aiRandomLong(c.a, 0, n - 1)), pitch);
+        }
+
+        inline std::uint32_t ignoreConditions(AiCtx &c)
+        {
+            std::uint32_t ignore = aiBaseIgnoreConditions(c);
+            // (Hurt in the last twenty seconds: no nose for food -- set over
+            // the base's, as the bullsquid's.)
+            if (c.ai.now - c.m.time1 <= 20000)
+                ignore = kCondSmell | kCondSmellFood;
+            return ignore;
+        }
+
+        /// The bullsquid's swerve; and any blow, a headcrab's too, is the
+        /// last it had.
+        inline bool takeDamage(AiCtx &c, AiDamage &d)
+        {
+            const bool taken = bullsquid::takeDamage(c, d);
+            c.m.time1 = c.ai.now;
+            return taken;
+        }
+
+        inline bool never(AiCtx &, fx, fx) { return false; }
+
+        /// The whip: for what has the whip's damage or less left, up close.
+        inline bool checkMelee1(AiCtx &c, fx dot, fx dist)
+        {
+            AiTarget t;
+            return aiTargetOf(c.w, c.player, c.m.enemy, t) && t.health <= skillOf(c.w).bullsquidDmgWhip &&
+                   dist <= fxFromInt(110) && dot >= fxDot(0.7);
+        }
+        /// The bite: anything else up close.
+        inline bool checkMelee2(AiCtx &c, fx dot, fx dist)
+        {
+            return dist <= fxFromInt(110) && dot >= fxDot(0.7) && !aiHas(c, kCondCanMeleeAttack1);
+        }
+
+        inline void sound(AiCtx &c, int which)
+        {
+            switch (which)
+            {
+            case kAiSoundIdle:  say(c, CommonSound::BullIdle1, 3); break;
+            case kAiSoundAlert: say(c, CommonSound::BullAlert1, 4); break;
+            case kAiSoundPain:  say(c, CommonSound::BullPain1, 3); break;
+            case kAiSoundDeath: say(c, CommonSound::BullDie1, 3); break;
+            default: break;
+            }
+        }
+
+        inline int yawSpeed(AiCtx &) { return 95; }
+
+        inline void animEvent(AiCtx &c, int event)
+        {
+            fx forward[3];
+            aiForward(c.me.yaw, forward);
+            switch (event)
+            {
+            case bullsquid::kBite:
+            {
+                const std::int16_t hit = aiHullAttack(c, 110, skillOf(c.w).bullsquidDmgBite, kDmgSlash);
+                const fx shove[3] = {-forward[0] * 50, -forward[1] * 50, fxFromInt(30)};
+                if (hit != kAiNone)
+                    detail::aiShove(c, hit, shove);
+                break;
+            }
+            case bullsquid::kTailWhip:
+            {
+                const std::int16_t hit = aiHullAttack(c, 110, skillOf(c.w).bullsquidDmgWhip, kDmgClub | kDmgAlwaysGib);
+                const fx shove[3] = {forward[0] * 500, forward[1] * 500, fxFromInt(30)};
+                if (hit != kAiNone)
+                    detail::aiShove(c, hit, shove);
+                break;
+            }
+            case bullsquid::kThrow:
+            {
+                const std::int16_t hit = aiHullAttack(c, 110, 0, 0);
+                if (hit != kAiNone)
+                {
+                    // (Its gore, at a pitch of 90 to 110.)
+                    const int pitch = fxToInt(aiRandomFloat(c.a, fxFromInt(90), fxFromInt(110)));
+                    say(c, CommonSound::BullGore1, 3, pitch);
+                    shakeStart(c.w, fxFromInt(25), 1500);
+                    if (hit == kAiPlayer)
+                    {
+                        const fx shove[3] = {forward[0] * 500, forward[1] * 500, fxFromInt(30)};
+                        detail::aiShove(c, hit, shove);
+                    }
+                }
+                break;
+            }
+            default:
+                bullsquid::animEvent(c, event);
+                break;
+            }
+        }
+
+        inline const AiSchedule *scheduleOfType(AiCtx &c, int type)
+        {
+            // (No spit nor sniffing of its own: the base's.)
+            if (type == kSchedRangeAttack1 || type == bullsquid::kSchedSniffAndEat)
+                return aiBaseScheduleOfType(c, type);
+            return bullsquid::scheduleOfType(c, type);
+        }
+
+        inline const AiSchedule *getSchedule(AiCtx &c)
+        {
+            if (c.m.state == kStateCombat)
+            {
+                if (aiHas(c, kCondEnemyDead))
+                    return aiBaseGetSchedule(c);
+                if (aiHas(c, kCondNewEnemy))
+                    return aiScheduleOfType(c, kSchedWakeAngry);
+                if (aiHas(c, kCondCanMeleeAttack1))
+                    return aiScheduleOfType(c, kSchedMeleeAttack1);
+                if (aiHas(c, kCondCanMeleeAttack2))
+                    return aiScheduleOfType(c, kSchedMeleeAttack2);
+                return aiScheduleOfType(c, kSchedChaseEnemy);
+            }
+            return aiBaseGetSchedule(c);
+        }
+
+        inline bool startTask(AiCtx &c, const AiTask &task)
+        {
+            // (Its whip's sound, as it bites.)
+            if (task.task == kTaskMeleeAttack2)
+            {
+                say(c, CommonSound::BullWhip1, 3);
+                return false;
+            }
+            return bullsquid::startTask(c, task);
+        }
+
+        inline constexpr AiClipName kClips[] = {
+            {kActIdle, "idle"},          {kActWalk, "walk"},           {kActRun, "run"},
+            {kActMeleeAttack2, "bite"},  {kActMeleeAttack1, "whip"},   {kActSmallFlinch, "flinchs"},
+            {kActDieSimple, "die1"},     {kActReset, nullptr},
+        };
+        // (Its model's frames, not the bullsquid's.)
+        inline constexpr AiClipEvent kEvents[] = {
+            {"bite", 1, bullsquid::kBite}, {"bite", 2, bullsquid::kThrow}, {"whip", 15, bullsquid::kTailWhip},
+            {nullptr, 0, 0}};
+
+        inline const AiKind &kind()
+        {
+            static const AiKind k = []
+            {
+                AiKind k;
+                k.kind = static_cast<std::uint8_t>(ActorKind::ZombieBull);
+                k.health = 200;
+                k.eye = 0; // (its model has none, and the game sets none)
+                k.fov = fxDot(0.2);
+                k.soundMask = kSoundWorld | kSoundCombat | kSoundCarcass | kSoundMeat | kSoundGarbage | kSoundPlayer;
+                k.ignoreConditions = ignoreConditions;
+                k.takeDamage = takeDamage;
+                k.checkRange1 = never;
+                k.checkMelee1 = checkMelee1;
+                k.checkMelee2 = checkMelee2;
+                k.sound = sound;
+                k.yawSpeed = yawSpeed;
+                k.animEvent = animEvent;
+                k.getSchedule = getSchedule;
+                k.scheduleOfType = scheduleOfType;
+                k.startTask = startTask;
+                k.runTask = bullsquid::runTask;
+                k.idealState = bullsquid::idealState;
+                k.clipNames = kClips;
+                k.clipEvents = kEvents;
+                return k;
+            }();
+            return k;
+        }
+    } // namespace zombiebull
+#endif
 
     // =============================================================== houndeye
 
@@ -2165,6 +2399,9 @@ namespace hldata
         case ActorKind::Zombie:    return &zombie::kind();
         case ActorKind::Slave:     return &slave::kind();
         case ActorKind::Bullsquid: return &bullsquid::kind();
+#if HLDS_WITH(HUNGER)
+        case ActorKind::ZombieBull: return &zombiebull::kind();
+#endif
         case ActorKind::Houndeye:  return &houndeye::kind();
         case ActorKind::Barnacle:  return &barnacle::kind();
         case ActorKind::Scientist: return &scientist::kind();

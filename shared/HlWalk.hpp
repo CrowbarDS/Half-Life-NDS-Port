@@ -459,6 +459,19 @@ namespace hldata
 #endif
     }
 
+    /// monsterHullShift for one actor: its kind's -- or, for They Hunger's
+    /// megasquid, whose box (kMegaSquidHalf) is wider than any hull, the
+    /// large hull's at that box's least corner: 128 back along x and y.
+    template <class Actor>
+    inline fx actorHullShift(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER) && !defined(HL_DSL)
+        if (megaSquid(actor))
+            return -fxFromInt(kMegaSquidHalf - 32);
+#endif
+        return monsterHullShift(actor.kind);
+    }
+
     namespace detail
     {
         /// walkerTrace for a point (monsterIsPoint): at its feet, through the
@@ -512,6 +525,47 @@ namespace hldata
                                         : shiftedTrace(world, small, start, end, monsterHullShift(kind));
         }
 
+#if HLDS_WITH(HUNGER) && !defined(HL_DSL)
+        /// walkerTrace for They Hunger's megasquid: the world and the
+        /// brushes with the hull at its box's least corner (actorHullShift),
+        /// as the engine's; the actors' boxes as its own box meets them, 160
+        /// each way about it and 256 high from its feet (SV_HullForBox).
+        HL_WARM __attribute__((noinline)) Trace megaSquidTrace(const MoveWorld &world, bool small, const fx *start,
+                                                                const fx *end)
+        {
+            const fx shift = -fxFromInt(kMegaSquidHalf - 32);
+            const fx from[3] = {start[0] + shift, start[1] + shift, start[2]};
+            const fx to[3] = {end[0] + shift, end[1] + shift, end[2]};
+            MoveWorld bare = world;
+            bare.boxCount = 0;
+            bare.boxesOnly = nullptr;
+            Trace t = traceAll(bare, small, from, to);
+            t.endPos[0] -= shift;
+            t.endPos[1] -= shift;
+            // (Its box's middle is half its height over its feet; `start`
+            // is the hull's, `lift` over them.)
+            const fx up = fxFromInt(kMegaSquidHeight / 2) - (small ? kCrouchedFeet : kStandingFeet);
+            const fx boxFrom[3] = {start[0], start[1], start[2] + up};
+            const fx boxTo[3] = {end[0], end[1], end[2] + up};
+            t.endPos[2] += up;
+            traceBoxes(world, boxFrom, boxTo, fxFromInt(kMegaSquidHalf), fxFromInt(kMegaSquidHeight / 2), t);
+            t.endPos[2] -= up;
+            return t;
+        }
+
+        /// walkerTrace for a bullsquid in They Hunger, which is apart
+        /// (monsterTracedApart) only when it is a megasquid: called, not
+        /// inlined, so the walkers in ITCM keep theirs.
+        HL_WARM __attribute__((noinline)) Trace squidTrace(const MoveWorld &world, const ActorWorld *a, int index,
+                                                            bool small, const fx *start, const fx *end)
+        {
+            const std::uint8_t kind = a->states[index].kind;
+            return megaSquid(a->states[index]) ? megaSquidTrace(world, small, start, end)
+                   : monsterTracedApart(kind)  ? apartTrace(world, small, start, end, kind)
+                                               : traceAll(world, small, start, end);
+        }
+#endif
+
         /// ... the map's monster clips, if the thing at `index` is one the
         /// map keeps out of them (kActorLightMonsterClip): `t` cut short.
         [[gnu::noinline]] inline void walkerClip(const MoveWorld &world, const ActorWorld *a, int index, bool small,
@@ -532,8 +586,16 @@ namespace hldata
             if (own != nullptr)
                 own->active = false;
             const std::uint8_t kind = a != nullptr && index >= 0 ? a->states[index].kind : 0;
+#if HLDS_WITH(HUNGER) && !defined(HL_DSL)
+            // (They Hunger's megasquid: squidTrace, for any bullsquid.)
+            Trace t = kind == static_cast<std::uint8_t>(ActorKind::Bullsquid)
+                          ? squidTrace(world, a, index, small, start, end)
+                      : monsterTracedApart(kind) ? apartTrace(world, small, start, end, kind)
+                                                 : traceAll(world, small, start, end);
+#else
             Trace t = monsterTracedApart(kind) ? apartTrace(world, small, start, end, kind)
                                                : traceAll(world, small, start, end);
+#endif
             if (own != nullptr)
                 own->active = was;
             // (A monster the map keeps out of its monster clips: them too.)
@@ -665,6 +727,20 @@ namespace hldata
             return hullPointContents(world.large, world.large.root, here) != kContentsSolid ||
                    largeLetDown(world, feet);
         }
+#if HLDS_WITH(HUNGER) && !defined(HL_DSL)
+        /// largeNoRoom's test for They Hunger's megasquid, whose large hull
+        /// is at its box's least corner (actorHullShift): true if none.
+        /// (Thumb, out of the ITCM: one in all the game.)
+        [[gnu::noinline]] HL_COLD bool megaSquidNoRoom(const MoveWorld &world, const fx *landed, const fx *feet)
+        {
+            const fx shift = -fxFromInt(kMegaSquidHalf - 32);
+            const fx at[3] = {landed[0] + shift, landed[1] + shift, landed[2]};
+            const fx was[3] = {feet[0] + shift, feet[1] + shift, feet[2]};
+            const fx there[3] = {at[0], at[1], at[2] + fxFromInt(33)};
+            return hullPointContents(world.large, world.large.root, there) == kContentsSolid &&
+                   largeNoRoom(world, at, was);
+        }
+#endif
     } // namespace detail
 
     /// ActorState::goalNode while the goal is a corner round what was in the
@@ -829,10 +905,26 @@ namespace hldata
             // any ramp was refused (issue #21: c2a1's gargantua). So, as
             // the game moves its box, room is also its box let down onto
             // the place (largeNoRoom).
+#if HLDS_WITH(HUNGER) && !defined(HL_DSL)
+            // (They Hunger's megasquid: the hull at its box's corner.)
+            if (a != nullptr && index >= 0 && megaSquid(a->states[index]))
+            {
+                if (detail::megaSquidNoRoom(world, landed, feet))
+                    return false;
+            }
+            else
+            {
+                const fx there[3] = {landed[0], landed[1], landed[2] + fxFromInt(33)};
+                if (hullPointContents(world.large, world.large.root, there) == kContentsSolid &&
+                    detail::largeNoRoom(world, landed, feet))
+                    return false;
+            }
+#else
             const fx there[3] = {landed[0], landed[1], landed[2] + fxFromInt(33)};
             if (hullPointContents(world.large, world.large.root, there) == kContentsSolid &&
                 detail::largeNoRoom(world, landed, feet))
                 return false;
+#endif
         }
         feet[0] = landed[0];
         feet[1] = landed[1];
