@@ -312,6 +312,17 @@ namespace hlrt
             ramp(kBankHud, 1, otherHudColour(wide ? 2 : 0));
             ramp(kBankDim, 1, otherHudColour(1));
         }
+#if HLDS_WITH(HUNGER)
+        /// The colours the sheet's ramps were made for: They Hunger's suit
+        /// with no HEV in it (HudDraw::setNoHev) or not.
+        bool sheetNoHev = false;
+        /// ... its: the game's red (255, 16, 16), dim at 100 of 225.
+        [[gnu::noinline]] void noHevRamps()
+        {
+            ramp(kBankHud, 1, RGB15(31, 2, 2));
+            ramp(kBankDim, 1, RGB15(14, 1, 1));
+        }
+#endif
 
         /// A picture of the atlas onto the sheet at (x, y), brightness as its
         /// colour (+ `base`: 7 for the red of the display's own palette).
@@ -1071,6 +1082,13 @@ namespace hlrt
         spritesOn();
         // (Under a fade's quad too: the blend cuts what they add -- ScreenFade.)
         spritesLive_ = true;
+#if HLDS_WITH(HUNGER)
+        const bool noHev = noHev_;
+        if (noHev != sheetNoHev)
+            sheetMade = false;
+#else
+        constexpr bool noHev = false;
+#endif
         if (!sheetMade)
         {
             sheet.tiles = sheetRam;
@@ -1089,6 +1107,11 @@ namespace hlrt
             shownTrain = -1;
             if (hldata::activeGame != hldata::kGameHalfLife)
                 otherHudRamps(false);
+#if HLDS_WITH(HUNGER)
+            sheetNoHev = noHev;
+            if (noHev)
+                noHevRamps();
+#endif
             sheetMade = true;
         }
 
@@ -1151,8 +1174,12 @@ namespace hlrt
             const int red = health_ < 25 ? 7 : 0;
             blit(6, 170 - 160, kHudCross, red);
             digits(62, 170 - 160, health_, red);
-            blit(70, 168 - 160, armor_ > 0 ? kHudSuitFull : kHudSuitEmpty);
-            digits(128, 170 - 160, armor_, 0);
+            // (No armour shown while there is none, in a suit with no HEV.)
+            if (!noHev || armor_ > 0)
+            {
+                blit(70, 168 - 160, armor_ > 0 ? kHudSuitFull : kHudSuitEmpty);
+                digits(128, 170 - 160, armor_, 0);
+            }
             if (gun || count)
             {
                 blit(236, 169 - 160, ammo320(weapon_));
@@ -1195,7 +1222,9 @@ namespace hlrt
                 if (lampOn_)
                     blit(32 + kHudLampFull.w, 32, kHudLampBeam);
             }
-            const int bank = lampPercent_ < 20 ? kBankRed : (lampOn_ ? kBankHud : kBankDim);
+            // (In a suit with no HEV, red and alight only with a fifth left.)
+            const int bank = noHev ? (lampOn_ && lampPercent_ >= 20 ? kBankHud : kBankDim)
+                                   : (lampPercent_ < 20 ? kBankRed : (lampOn_ ? kBankHud : kBankDim));
             sprite(5, 256 - 8 - kHudLampBeam.w - kHudLampFull.w, 6, 1, 2, 32, 32, bank); // 32 by 16
         }
         // The crosshair, for what is aimed (unless the COMMAND line's
@@ -1208,7 +1237,7 @@ namespace hlrt
         {
             int dx, dy;
             crosshairShift(dx, dy);
-            sprite(6, 128 - 16 + dx, 96 - 16 + dy, 0, 2, 0, 32, crosshairBank(kBankWhite, kBankRed));
+            sprite(6, 128 - 16 + dx, 96 - 16 + dy, 0, 2, 0, 32, crosshairBank(noHev ? kBankRed : kBankWhite, kBankRed));
         }
         // At a train's controls: how it is going, where the game shows it
         // (train.cpp: a third of the way across, over the numbers).
@@ -1272,6 +1301,13 @@ namespace hlrt
         spritesOn();
         // (Under a fade's quad too: the blend cuts what they add -- ScreenFade.)
         spritesLive_ = true;
+#if HLDS_WITH(HUNGER)
+        const bool noHev = noHev_;
+        if (noHev != sheetNoHev)
+            sheetMade = false;
+#else
+        constexpr bool noHev = false;
+#endif
         if (!sheetMade)
         {
             sheet.tiles = sheetRam;
@@ -1300,6 +1336,11 @@ namespace hlrt
 #endif
             if (hldata::activeGame != hldata::kGameHalfLife)
                 otherHudRamps(true);
+#if HLDS_WITH(HUNGER)
+            sheetNoHev = noHev;
+            if (noHev)
+                noHevRamps();
+#endif
             sheetMade = true;
         }
 
@@ -1319,7 +1360,7 @@ namespace hlrt
                 nightFlips(18);
 #endif
         }
-        const std::uint16_t painIn = health_ > 25 ? hudYellowish() : kPainRed;
+        const std::uint16_t painIn = health_ > 25 ? (noHev ? kRedish : hudYellowish()) : kPainRed;
         for (int n = 0; n < 4; ++n)
         {
             if (pain_[n] < kPainShows)
@@ -1332,7 +1373,7 @@ namespace hlrt
         // The kinds of hurt, pulsing (which also wants no suit).
         if (hurts.any())
         {
-            ramp(hurtColour, hudYellowish(), hurtPulse);
+            ramp(hurtColour, noHev ? kRedish : hudYellowish(), hurtPulse);
             for (int k = 0; k < HudHurts::kKinds; ++k)
             {
                 if (hurts.stacked[k] >= 0)
@@ -1364,14 +1405,20 @@ namespace hlrt
             const int red = health_ <= 25 ? 7 : 0;
             blit(hudDs(kHud640CrossX), hudDs(kHud640RowY) - kTop, kHud640Cross, red);
             field640(kHud640HealthX, health_, [&](int x, UiRect digit) { blit(x, row, digit, red); });
-            bar(kHud640HealthBarX);
+            // (In a suit with no HEV, no bar; and no armour while there is
+            // none.)
+            if (!noHev)
+                bar(kHud640HealthBarX);
             // Armour: the suit, filled from the bottom as far as there is.
-            const int suitX = hudDs(kHud640SuitX), suitY = hudDs(kHud640SuitY) - kTop;
-            blit(suitX, suitY, kHud640SuitEmpty);
-            const int empty = hudSuitEmptyRows(armor_);
-            if (empty < kHud640SuitFull.h)
-                blit(suitX, suitY, kHud640SuitFull, 0, 0, empty, true);
-            field640(kHud640ArmorX, armor_, [&](int x, UiRect digit) { blit(x, row, digit); });
+            if (!noHev || armor_ > 0)
+            {
+                const int suitX = hudDs(kHud640SuitX), suitY = hudDs(kHud640SuitY) - kTop;
+                blit(suitX, suitY, kHud640SuitEmpty);
+                const int empty = hudSuitEmptyRows(armor_);
+                if (empty < kHud640SuitFull.h)
+                    blit(suitX, suitY, kHud640SuitFull, 0, 0, empty, true);
+                field640(kHud640ArmorX, armor_, [&](int x, UiRect digit) { blit(x, row, digit); });
+            }
             // What is in hand: clip | the rest, or a count; then its icon.
             if (gun || count)
             {
@@ -1446,7 +1493,9 @@ namespace hlrt
                 if (lampOn_)
                     blit(kLampCell[0] + hudDs(kHud640BeamX) - hudDs(kHud640LampX), kLampCell[1], kHud640LampBeam);
             }
-            const int bank = lampPercent_ < 20 ? kBankRed : (lampOn_ ? kBankHud : kBankDim);
+            // (In a suit with no HEV, red and alight only with a fifth left.)
+            const int bank = noHev ? (lampOn_ && lampPercent_ >= 20 ? kBankHud : kBankDim)
+                                   : (lampPercent_ < 20 ? kBankRed : (lampOn_ ? kBankHud : kBankDim));
             sprite(4, hudDs(kHud640LampX), hudDs(kHud640LampY), 1, 2, kLampCell[0], kLampCell[1], bank); // 32 by 16
         }
         // The crosshair, for what is aimed (unless the COMMAND line's
@@ -1460,7 +1509,7 @@ namespace hlrt
             int dx, dy;
             crosshairShift(dx, dy);
             sprite(5, hudDs(kHud640CrosshairX) - 3 + dx, hudDs(kHud640CrosshairY) - 3 + dy, 0, 1, kCrosshairCell[0],
-                   kCrosshairCell[1], crosshairBank(kBankWhite, kBankRed));
+                   kCrosshairCell[1], crosshairBank(noHev ? kBankRed : kBankWhite, kBankRed));
         }
         // At a train's controls: how it is going, where the game shows it.
         const int train = train_ && suit_ ? trainSpeedStep(game.logic) : -1;

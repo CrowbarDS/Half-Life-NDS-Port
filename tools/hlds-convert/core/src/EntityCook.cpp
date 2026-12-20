@@ -5434,8 +5434,13 @@ namespace hlds
             {
                 // What it says as it is taken (items.cpp's CItemSuit): the
                 // whole of its logon, or with flag 1 only its first words.
-                const bool shortLogon = (static_cast<int>(numberKey(entity, "spawnflags")) & 1) != 0;
-                const int line = sentenceIndex(shortLogon ? "HEV_A0" : "HEV_AAx");
+                // (They Hunger's with flag 32 has no HEV in it: nothing.)
+                const int flags = static_cast<int>(numberKey(entity, "spawnflags"));
+                const bool shortLogon = (flags & 1) != 0;
+                const bool noHev = activeGame == kGameHunger && (flags & 32) != 0;
+                const int line = noHev ? -1 : sentenceIndex(shortLogon ? "HEV_A0" : "HEV_AAx");
+                if (noHev)
+                    actor.item |= kItemSuitNoHev;
                 if (line >= 0 && line < 0xFFFF)
                     actor.item |= (static_cast<std::uint32_t>(line + 1) << kItemSuitLineShift) |
                                   (shortLogon ? kItemSuitShort : 0u);

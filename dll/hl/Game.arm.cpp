@@ -1608,6 +1608,9 @@ namespace hlrt
                                        *spare > 0);
             hudDraw.setStatus((inv.have & kHaveSuit) != 0, player.state.health, inv.armor, inv.current, first, second,
                               inv.current == kWeaponMp5 ? inv.ammoAr : -1);
+#if HLDS_WITH(HUNGER)
+            hudDraw.setNoHev(suitNoHev(player.state));
+#endif
         }
         // With the eyes under, the picture dims: what there is of "under
         // water" until there is fog; and, on a DSi, it wobbles.

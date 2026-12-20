@@ -282,13 +282,17 @@ namespace hldata
     inline constexpr std::uint16_t kArsenalRpgLoaded = 1u << 15; ///< a rocket in the RPG
     inline constexpr std::uint16_t kArsenalLaserOff = 1u << 14;  ///< the RPG's laser is off
     inline constexpr std::uint16_t kArsenalLongJump = 1u << 13;  ///< the long jump module is worn
-    inline constexpr std::uint16_t kArsenalKept =
-        kArsenalWeapons | kArsenalRpgLoaded | kArsenalLaserOff | kArsenalLongJump;
+    /// They Hunger's suit with no HEV in it (item_suit's flag 32): a red
+    /// display, no voice, and nothing of armour, batteries, chargers or the
+    /// long jump. (Set in its game only.)
+    inline constexpr std::uint16_t kArsenalNoHev = 1u << 12;
+    inline constexpr std::uint16_t kArsenalKept = kArsenalWeapons | kArsenalRpgLoaded | kArsenalLaserOff |
+                                                  kArsenalLongJump | (HLDS_WITH(HUNGER) ? kArsenalNoHev : 0u);
     /// Arsenal::haveOf's weapon bits, and the state kept above them.
     inline constexpr std::uint16_t kArsenalOfWeapons = (1u << (kWeaponCount - kWeaponFirstOpFor)) - 1u;
     inline constexpr std::uint16_t kArsenalOfEagleLaser = 1u << 15; ///< the Desert Eagle's laser is on
     inline constexpr std::uint16_t kArsenalOfKept = kArsenalOfWeapons | kArsenalOfEagleLaser;
-    static_assert(kArsenalWeapons < kArsenalLongJump && kArsenalOfWeapons < kArsenalOfEagleLaser);
+    static_assert(kArsenalWeapons < kArsenalNoHev && kArsenalOfWeapons < kArsenalOfEagleLaser);
 #if HLDS_WITH(OPFOR)
     /// Capture the Flag's power-up carried, in haveOf: 1 + its ItemKind past
     /// CtfRegeneration, 0 for none. (A match's alone: never kept.)
@@ -555,12 +559,37 @@ namespace hldata
     /// Whether nothing may hurt the player (the god cheat).
     inline bool godMode(const PlayerState &player) { return player.cheats != nullptr && player.cheats->god; }
 
+    /// Whether the suit worn is They Hunger's with no HEV in it
+    /// (kArsenalNoHev). Never in another game.
+    inline bool suitNoHev(const PlayerState &player)
+    {
+#if HLDS_WITH(HUNGER)
+        return player.arsenal != nullptr && (player.arsenal->have & kArsenalNoHev) != 0;
+#else
+        (void)player;
+        return false;
+#endif
+    }
+
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's suit just put on: one with no HEV in it (its flag 32;
+    /// any given by name) or one with, which takes the other's place.
+    inline void suitTaken(PlayerState &player, bool noHev)
+    {
+        if (player.arsenal == nullptr)
+            return;
+        Arsenal &ars = *player.arsenal;
+        ars.have = static_cast<std::uint16_t>(noHev ? ars.have | kArsenalNoHev : ars.have & ~kArsenalNoHev);
+    }
+#endif
+
     /// SetSuitUpdate: the suit is to say `line`, unless it has said it in
-    /// the last `againMs` (or has no room for more, or there is no suit).
+    /// the last `againMs` (or has no room for more, or there is no suit, or
+    /// it is one with no voice: suitNoHev).
     inline void suitUpdate(PlayerState &player, int line, std::int32_t againMs)
     {
         SuitVoice &suit = player.suit.value;
-        if (!(player.inv.have & 1) || suit.silent || line < 0 || line >= kSuitLines || suit.againMs[line] > 0)
+        if (!(player.inv.have & 1) || suit.silent || suitNoHev(player) || line < 0 || line >= kSuitLines || suit.againMs[line] > 0)
             return;
         for (std::int8_t &slot : suit.queue)
         {

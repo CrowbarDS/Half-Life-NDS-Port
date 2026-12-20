@@ -94,6 +94,12 @@ namespace hlrt
         /// one's only): the screen washed in a green that flickers, and the
         /// world lifted out of the dark (WorldDraw, ModelDraw).
         void setNightVision(bool on) { nightVision_ = on; }
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's suit with no HEV in it (kArsenalNoHev): the display
+        /// in red, its lamp alight only while it has a fifth left, no bar
+        /// after health and no armour while there is none.
+        void setNoHev(bool on) { noHev_ = on; }
+#endif
         bool nightVision() const
         {
 #if HLDS_WITH(OPFOR)
@@ -119,6 +125,9 @@ namespace hlrt
             extra_ = -1;
             lampOn_ = lampSuit_ = nightVision_ = false;
             lampPercent_ = 100;
+#if HLDS_WITH(HUNGER)
+            noHev_ = false;
+#endif
         }
         /// From the vertical blank interrupt: what draw() said, to the
         /// sprites' table.
@@ -251,6 +260,9 @@ namespace hlrt
         bool lampOn_ = false;
         bool nightVision_ = false;
         bool lampSuit_ = false; ///< the suit is worn: its lamp is shown, alight or not
+#if HLDS_WITH(HUNGER)
+        bool noHev_ = false; ///< setNoHev
+#endif
         int flash_ = 0;
         std::uint16_t warm_ = 0;
         int pain_[4] = {0, 0, 0, 0};

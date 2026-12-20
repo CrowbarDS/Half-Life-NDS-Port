@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 128;
+    inline constexpr std::uint16_t kLevelVersion = 129;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -216,8 +216,9 @@ namespace hldata
     /// Hunger's zombies' other voices: CommonSound::ZombieCopAlert on),
     /// which a build before takes for the map's first own. 128: a They
     /// Hunger track train's LogicSound "locked" is its own start, which a
-    /// build before leaves for Half-Life's.)
-    inline constexpr std::uint16_t kLevelMinReader = 127;
+    /// build before leaves for Half-Life's. 129: a They Hunger suit's
+    /// item word may have kItemSuitNoHev, which a build before refuses.)
+    inline constexpr std::uint16_t kLevelMinReader = 129;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -2171,8 +2172,11 @@ namespace hldata
     /// one (0: none, as in a map from before level version 56), in bits
     /// 8..23 of ActorRecord::item ...
     inline constexpr int kItemSuitLineShift = 8;
-    /// ... and in bit 24, that it is the short one.
+    /// ... and in bit 24, that it is the short one ...
     inline constexpr std::uint32_t kItemSuitShort = 1u << 24;
+    /// ... and in bit 25, that it is They Hunger's with no HEV in it
+    /// (kArsenalNoHev: flag 32), which says nothing.
+    inline constexpr std::uint32_t kItemSuitNoHev = 1u << 25;
     /// The suit's line (kItemSuitLineShift): a Sentences index, or -1.
     inline int itemSuitLine(std::uint32_t item)
     {
@@ -2190,7 +2194,7 @@ namespace hldata
         if (kind == static_cast<std::uint32_t>(ItemKind::Weaponbox))
             return (item >> kItemStringShift) < stringsSize;
         if (kind == static_cast<std::uint32_t>(ItemKind::Suit))
-            return (item >> 25) == 0 && itemSuitLine(item) < static_cast<int>(sentenceCount);
+            return (item >> 26) == 0 && itemSuitLine(item) < static_cast<int>(sentenceCount);
         return (item >> kItemStringShift) == 0;
     }
 

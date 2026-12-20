@@ -2275,6 +2275,11 @@ namespace
         case Command::GiveAll:
         {
             hldata::Inventory &inv = state.inv;
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's suit given by name has no HEV in it: nor armour.)
+            if (!(inv.have & hldata::kHaveSuit))
+                hldata::suitTaken(state, true);
+#endif
             inv.have = static_cast<std::uint8_t>((1u << hldata::kWeaponFirstMore) - 1u);
             if (inv.current == hldata::kWeaponNone)
                 inv.current = hldata::kWeaponCrowbar;
@@ -2287,7 +2292,8 @@ namespace
             inv.clipPython = 6;
             inv.ammo357 = 36;
             inv.ammoAr = 10;
-            inv.armor = 100;
+            if (!hldata::suitNoHev(state))
+                inv.armor = 100;
             // ... and the later weapons, with all they hold (Opposing
             // Force's in its game only).
             const int last = hldata::activeGame == hldata::kGameOpFor ? hldata::kWeaponCount : hldata::kWeaponFirstOpFor;
@@ -2320,6 +2326,11 @@ namespace
             if (!hldata::detail::itemTake(state, static_cast<std::uint8_t>(item), got,
                                           hldata::skillData(hlrt::game.globals.get(hldata::kGlobalSkill))))
                 return "no use to you now";
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's suit given by name has no HEV in it.)
+            if (item == hldata::ItemKind::Suit)
+                hldata::suitTaken(state, true);
+#endif
             return std::string("given ") + line.args[0];
         }
         case Command::Heal:

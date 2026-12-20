@@ -2823,6 +2823,80 @@ namespace
         check(halfLife, "... in Half-Life, yellow");
     }
 
+    /// They Hunger's suit with no HEV in it (flag 32): cooked so, it says
+    /// nothing as it is put on; worn, batteries, the long jump and the
+    /// suit's words are not for it. One without the flag is a suit as ever.
+    void testHungerRedSuit(const char *valve)
+    {
+        const auto cookSuit = [valve](GameId game, int flags)
+        {
+            BoxRoom room;
+            room.extraEntities = entity("\"classname\" \"item_suit\"\n\"spawnflags\" \"" + std::to_string(flags) +
+                                        "\"\n\"origin\" \"64 0 0\"\n");
+            const GameId was = activeGame;
+            activeGame = game;
+            auto g = cook(room, valve);
+            activeGame = was;
+            return g;
+        };
+        const auto suitOf = [](const Game &g)
+        {
+            for (int i = 0; i < g.actors.recordCount; ++i)
+            {
+                if (g.actors.states[i].item == static_cast<std::uint8_t>(ItemKind::Suit))
+                    return i;
+            }
+            return -1;
+        };
+        auto red = cookSuit(kGameHunger, 33), plain = cookSuit(kGameHunger, 0), halfLife = cookSuit(kGameHalfLife, 32);
+        const int redAt = suitOf(*red), plainAt = suitOf(*plain), halfLifeAt = suitOf(*halfLife);
+        check(red->ok && plain->ok && halfLife->ok && redAt >= 0 && plainAt >= 0 && halfLifeAt >= 0,
+              "rooms with a suit in them cook");
+        if (redAt < 0 || plainAt < 0 || halfLifeAt < 0)
+            return;
+        const std::uint32_t word = red->actors.records[redAt].item;
+        check((word & kItemSuitNoHev) != 0 && itemSuitLine(word) < 0 && itemWordOk(word, 0, 0),
+              "They Hunger's suit with flag 32 is cooked with no HEV in it, and no logon");
+        check((plain->actors.records[plainAt].item & kItemSuitNoHev) == 0 &&
+                  (halfLife->actors.records[halfLifeAt].item & kItemSuitNoHev) == 0,
+              "... one without the flag, or Half-Life's with it, as ever");
+
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        Arsenal redArs{}, plainArs{};
+        Game &r = *red, &p = *plain;
+        r.player.arsenal = &redArs;
+        p.player.arsenal = &plainArs;
+        std::uint32_t got = 0;
+        const bool tookRed = itemPickUp(r.logic, r.player, redAt);
+        const bool tookPlain = itemPickUp(p.logic, p.player, plainAt);
+        check(tookRed && tookPlain && (r.player.inv.have & kHaveSuit) && (p.player.inv.have & kHaveSuit),
+              "both suits are put on");
+        check(suitNoHev(r.player) && !suitNoHev(p.player), "... the one with no HEV in it says so");
+        const auto take = [&](Game &g, ItemKind item)
+        { return hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(item), got); };
+        check(!take(r, ItemKind::Battery) && r.player.inv.armor == 0 && !take(r, ItemKind::LongJump) &&
+                  !(redArs.have & kArsenalLongJump),
+              "in it, a battery and the long jump are left lying");
+        check(r.player.suit.value.waitMs == 0 && p.player.suit.value.waitMs > 0,
+              "... it says nothing as it goes on; the other its logon");
+        check(take(p, ItemKind::Battery) && p.player.inv.armor > 0 && take(p, ItemKind::LongJump),
+              "... in the other, taken");
+        suitUpdate(r.player, kSuitDmg0, 0);
+        suitUpdate(p.player, kSuitDmg0, 0);
+        const auto queued = [](const Game &g, int line)
+        {
+            for (const std::int8_t slot : g.player.suit.value.queue)
+                if (slot == line)
+                    return true;
+            return false;
+        };
+        check(!queued(r, kSuitDmg0) && r.player.suit.value.queue[0] < 0 && queued(p, kSuitDmg0),
+              "... and it says nothing of a hurt, as the other does");
+        check((kArsenalKept & kArsenalNoHev) != 0, "... and it is kept through a save and a change of level");
+        activeGame = was;
+    }
+
     /// They Hunger's zombies: a voice of their own by the map's "message"
     /// (the folder of its sounds; a maker's passed on to what it makes), in
     /// the map's model when it names one; and the fast one (1024) walks half
@@ -5761,6 +5835,7 @@ int main()
         testOpForMakers(valve);
         testHungerMakers(valve);
         testHungerZombies(valve);
+        testHungerRedSuit(valve);
         testOpForDisplacerMaker(valve);
         testOpForDisplacerBall(valve);
         testOpForDisplacer(valve);

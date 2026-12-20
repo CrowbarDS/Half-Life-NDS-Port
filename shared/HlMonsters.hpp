@@ -1206,8 +1206,9 @@ namespace hldata
                 return true;
             }
             case ItemKind::Battery:
-                // Armour is the suit's: without one a battery is left lying.
-                return (inv.have & kHaveSuit) != 0 && add(inv.armor, skill.battery, 100);
+                // Armour is the suit's: without one a battery is left lying
+                // (as it is by They Hunger's with no HEV in it).
+                return (inv.have & kHaveSuit) != 0 && !suitNoHev(player) && add(inv.armor, skill.battery, 100);
             case ItemKind::Grenades:
                 if (!add(inv.grenades, 5, 10))
                     return false;
@@ -1397,8 +1398,9 @@ namespace hldata
             case ItemKind::Security:
                 return add(ars->securityCards, 1, 99);
             case ItemKind::LongJump:
-                // (Only for someone in the suit, and only once.)
-                if (!(inv.have & 1) || (ars->have & kArsenalLongJump))
+                // (Only for someone in the suit -- one with the HEV in it --
+                // and only once.)
+                if (!(inv.have & 1) || (ars->have & kArsenalLongJump) || suitNoHev(player))
                     return false;
                 ars->have = static_cast<std::uint16_t>(ars->have | kArsenalLongJump);
                 suitUpdate(player, kSuitLongJump, 0);
@@ -1509,6 +1511,17 @@ namespace hldata
             const ActorState &actor = w.actors->states[index];
             if (actor.item == static_cast<std::uint8_t>(ItemKind::Weaponbox))
                 return weaponboxTake(player, weaponboxContents(w, index), got);
+#if HLDS_WITH(HUNGER)
+            if (actor.item == static_cast<std::uint8_t>(ItemKind::Suit) && activeGame == kGameHunger)
+            {
+                if (!itemTake(player, actor.item, got, skillOf(w)))
+                    return false;
+                const bool noHev = w.actors->records != nullptr && index < w.actors->recordCount &&
+                                   (w.actors->records[index].item & kItemSuitNoHev) != 0;
+                suitTaken(player, noHev);
+                return true;
+            }
+#endif
             return itemTake(player, actor.item, got, skillOf(w));
         }
 
@@ -1670,12 +1683,13 @@ namespace hldata
             const bool suit = record.kind == static_cast<std::uint8_t>(LogicKind::SuitCharger);
             const LogicSound none = {kNoSound, kNoSound, kNoSound, kNoSound, kNoSound, kNoSound};
             const LogicSound &sounds = w.sounds != nullptr ? w.sounds[index] : none;
-            // Empty, or a player without the suit (either kind wants it):
-            // its refusal, no more often than it takes to be heard.
+            // Empty, or a player without the suit (either kind wants it, and
+            // They Hunger's with no HEV in it will not do): its refusal, no
+            // more often than it takes to be heard.
             const bool empty = static_cast<int>(state.bits) >= chargerCapacity(w, record);
             if (empty && state.running)
                 chargerOff(w, index);
-            if (empty || !(player.inv.have & kHaveSuit))
+            if (empty || !(player.inv.have & kHaveSuit) || suitNoHev(player))
             {
                 if (state.hurt <= 0)
                 {

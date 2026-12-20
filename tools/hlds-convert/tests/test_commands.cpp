@@ -71,7 +71,8 @@ namespace
         check(itemWordOk(suit, 0, 0) && itemSuitLine(suit) == -1 &&
                   itemWordOk(suit | (20u << kItemSuitLineShift) | kItemSuitShort, 0, 20) &&
                   itemSuitLine(suit | (20u << kItemSuitLineShift) | kItemSuitShort) == 19 &&
-                  !itemWordOk(suit | (21u << kItemSuitLineShift), 0, 20) && !itemWordOk(suit | (1u << 25), 0, 20),
+                  !itemWordOk(suit | (21u << kItemSuitLineShift), 0, 20) && itemWordOk(suit | kItemSuitNoHev, 0, 20) &&
+                  !itemWordOk(suit | (1u << 26), 0, 20),
               "... and the suit's, the line it says, one there is");
         check(parseCommand("frobnicate").command == Command::Unknown && parseCommand("").command == Command::Unknown,
               "what is not a command is not one");
