@@ -237,9 +237,12 @@ namespace hldata
         case 22: return 5 * kViewDegree;  // the spore launcher
 #endif
 #if HLDS_WITH(HUNGER)
-        // They Hunger's: the AP9 3.5 up to 2 down, the Taurus 3 up.
+        // They Hunger's: the AP9 3.5 up to 2 down, the Taurus 3 up, the
+        // rifles 2 to 4 up (from the hip: through the sight, Game's 2).
         case 27: return static_cast<fx>(static_cast<int>(chance % (11 * 2048 + 1)) - 2 * 4096);
         case 28: return 3 * kViewDegree;
+        case 29:
+        case 30: return static_cast<fx>(static_cast<int>(chance % (2 * 4096 + 1)) + 2 * 4096);
 #endif
         default: return 0;
         }

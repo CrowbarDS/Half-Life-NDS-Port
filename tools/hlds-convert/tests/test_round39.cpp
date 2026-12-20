@@ -24,6 +24,7 @@
 #include "hlds/SpriteCook.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/UiCook.hpp"
+#include "hlds/PakFile.hpp"
 
 using namespace hlds;
 using namespace hldata;
@@ -3211,6 +3212,52 @@ namespace
                       ars.of[kThTaurus] == 0,
                   "... reloaded in two seconds");
         }
+        {
+            WeaponState weapon;
+            ars.of[kThHkg36Clip] = 5;
+            ars.of[kThRifle] = 10;
+            ars.zoomed = 0;
+            const int before = g.actors.states[zed].health;
+            const int hip = shots(kWeaponHkg36, weapon, 330, true, false);
+            const int hurt = before - g.actors.states[zed].health;
+            check(hip == 3 && ars.of[kThHkg36Clip] == 2 && hurt >= 3 * 40 && hurt % 40 == 0 && ars.zoomed == 0,
+                  "the G36 from the hip: nine a second, not aimed, the .357's forty each");
+            shots(kWeaponHkg36, weapon, 200, false, false);
+            shots(kWeaponHkg36, weapon, 33, false, true);
+            const bool raisedSight = ars.zoomed != 0;
+            const int sighted = shots(kWeaponHkg36, weapon, 800, true, false);
+            check(raisedSight && sighted == 2 && ars.of[kThHkg36Clip] == 0 && ars.zoomed != 0,
+                  "... the other trigger puts its sight up: then three quarters of a second apart");
+            shots(kWeaponHkg36, weapon, 800, false, false);
+            const bool down = ars.zoomed == 0 && weapon.loading == 2 && ars.of[kThHkg36Clip] == 0;
+            shots(kWeaponHkg36, weapon, 3400, false, false);
+            check(down && ars.of[kThHkg36Clip] == 5 && ars.of[kThRifle] == 5,
+                  "... empty, it reloads by itself, its sight down: the rounds in at 3.3 seconds");
+            ars.zoomed = 1;
+            weapon.minded = kWeaponAp9;
+            g.player.inv.current = kWeaponHkg36;
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            check(ars.zoomed == 0, "... and its sight is down when it is taken in hand");
+        }
+        {
+            WeaponState weapon;
+            ars.of[kThEinar1Clip] = 1;
+            ars.of[kThRifle] = 5;
+            shots(kWeaponEinar1, weapon, 33, false, true);
+            const int sighted = shots(kWeaponEinar1, weapon, 33, true, false);
+            check(ars.zoomed != 0 && sighted == 1 && weapon.anim != nullptr && std::string(weapon.anim) == "fire",
+                  "the other rifle, its sight up, fires as it is aimed");
+            shots(kWeaponEinar1, weapon, 800, false, false);
+            const bool lowered = ars.zoomed == 0 && weapon.anim != nullptr && std::string(weapon.anim) == "autoholster";
+            const int early = shots(kWeaponEinar1, weapon, 600, true, false);
+            const bool waits = ars.of[kThEinar1Clip] == 5 && ars.of[kThRifle] == 0 && weapon.loading == 3;
+            shots(kWeaponEinar1, weapon, 1100, false, false);
+            const bool raised = weapon.loading == 0 && weapon.anim != nullptr && std::string(weapon.anim) == "autodraw";
+            const int after = shots(kWeaponEinar1, weapon, 500, true, false);
+            check(lowered && early == 0 && waits && raised && after >= 1 && std::string(weapon.anim) == "autofire",
+                  "... empty, lowered and filled in half a second, worked once the triggers are let go, raised, "
+                  "and from the hip again two seconds on");
+        }
         activeGame = was;
     }
 
@@ -5054,6 +5101,66 @@ namespace
               "the sniper rifle's sight: its quarter at its shown size, every line kept, black, a two-bit texture");
     }
 
+    /// They Hunger's rifles' sight: its "zoom" crosshair is not square
+    /// (sprites/nmxhair1.spr, 176 by 144): its quarter at its shown size, in
+    /// a texture as wide as it needs.
+    void testHungerScope(const char *valve)
+    {
+        const std::string hunger = std::string(valve) + "/../Hunger";
+        if (!std::filesystem::exists(hunger))
+        {
+            std::printf("test_round39: no Hunger beside the game, its rifles' sight was not made\n");
+            return;
+        }
+        // (From its paks, the highest first.)
+        SprFile spr;
+        std::string error;
+        bool found = false;
+        for (const std::filesystem::path &at : gamePaks(hunger))
+        {
+            PakFile pak;
+            if (found || !pak.open(at, error))
+                continue;
+            for (const PakEntry &entry : pak.entries())
+            {
+                std::vector<std::uint8_t> bytes;
+                std::string name = entry.name;
+                for (char &c : name)
+                    c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+                if (!found && name == "sprites/nmxhair1.spr" && pak.read(entry, bytes, error))
+                    found = spr.parse(bytes, error);
+            }
+        }
+        if (!found || spr.frames.empty())
+        {
+            std::printf("test_round39: They Hunger's sprites/nmxhair1.spr not found (its paks not unpacked)\n");
+            return;
+        }
+        const RgbaImage sheet = spriteFrameImage(spr, 0, false);
+        std::vector<std::uint8_t> texels, palette;
+        const bool made = sheet.width == 176 && sheet.height == 144 &&
+                          scopeQuarter(sheet, 0, 0, 176, 144, kThScopeAcross, kThScopeDown, kThScopeWidth,
+                                       kThScopeHeight, texels, palette);
+        auto set = [&](int x, int y)
+        { return ((texels[static_cast<std::size_t>(y * kThScopeWidth + x) / 4] >> ((x % 4) * 2)) & 3) == 1; };
+        int lines = 0, lost = 0, stray = 0;
+        for (int y = 0; made && y < 72; ++y)
+        {
+            for (int x = 0; x < 88; ++x)
+            {
+                if (sheet.at(x, y)[3] < 128)
+                    continue;
+                ++lines;
+                lost += !set(x * kThScopeAcross / 88, y * kThScopeDown / 72);
+            }
+        }
+        for (int y = 0; made && y < kThScopeHeight; ++y)
+            for (int x = 0; x < kThScopeWidth; ++x)
+                stray += (x >= kThScopeAcross || y >= kThScopeDown) && set(x, y);
+        check(made && lines > 100 && lost == 0 && stray == 0 && texels.size() == 128 * 64 / 4,
+              "They Hunger's rifles' sight: its quarter at its shown size, every line kept, in 128 by 64");
+    }
+
     /// The boot camp's drill sergeant (ofboot0): there as himself, in his
     /// skin, and taken through the map's opening -- each of his scripted
     /// lines said, which sends him on to his next mark: he gets as far as
@@ -6175,6 +6282,7 @@ int main()
         testOpForM249(valve);
         testOpForSniper(valve);
         testOpForScope(valve);
+        testHungerScope(valve);
         testOpForPenguin(valve);
         testOpForDrillSergeant(valve);
         testOpForRecruits(valve);

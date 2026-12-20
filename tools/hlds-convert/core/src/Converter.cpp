@@ -3126,6 +3126,38 @@ namespace hlds
                 !texture(ctf, TextureFormat::A3I5, hldata::kA3I5Colours, hldata::kTextureA3I5, hldata::kHudCtfFile))
                 result.warnings.push_back("Capture the Flag's pictures for the display were not made");
         }
+        if (options_.game == hldata::kGameHunger)
+        {
+            // Its rifles' sight up: the G36's script's "zoom" crosshair
+            // (sprites/nmxhair1.spr; the other rifle's names the same), a
+            // quarter of it as big as it is shown.
+            std::vector<std::uint8_t> text;
+            std::string ignored;
+            const fs::path script = findGameFile(options_, kWeaponScripts[hldata::kWeaponHkg36]);
+            const HudPiece *piece = nullptr;
+            std::vector<HudPiece> pieces;
+            if (!script.empty() && readFile(script, text, ignored))
+            {
+                pieces = parseHudScript(std::string(text.begin(), text.end()));
+                piece = hudPiece(pieces, "zoom", 320);
+            }
+            SprFile spr;
+            const fs::path file = piece != nullptr ? findGameFile(options_, "sprites/" + piece->sprite + ".spr") : fs::path();
+            CookedTexture scope;
+            scope.width = hldata::kThScopeWidth;
+            scope.height = hldata::kThScopeHeight;
+            if (!file.empty() && spr.load(file, why) && !spr.frames.empty() &&
+                scopeQuarter(spriteFrameImage(spr, 0, false), piece->x, piece->y, piece->w, piece->h,
+                             hldata::kThScopeAcross, hldata::kThScopeDown, scope.width, scope.height, scope.texels,
+                             scope.palette))
+            {
+                const std::uint32_t hash = hldata::crc32(scope.texels.data(), static_cast<std::uint32_t>(scope.texels.size()));
+                if (!put(ui / hldata::kThScopeFile, packTexture(scope, hldata::kTexturePal4, hash)))
+                    result.warnings.push_back("the rifles' sight was not made: " + why);
+            }
+            else
+                result.warnings.push_back("the rifles' sight was not made" + (why.empty() ? std::string() : ": " + why));
+        }
         // (The marks shots and blood leave: each map's own sheet, with it.)
         {
             // The game's title, for the first map: the pieces its

@@ -798,7 +798,7 @@ namespace
             hlrt::game.held.active = false;
         hlrt::worldDraw.draw();
         hlrt::game.held.active = held;
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         // The sniper rifle's sight, up: over all that, in place of the
         // crosshair.
         hlrt::hudDraw.drawScope();
@@ -3902,7 +3902,17 @@ int main(int argc, char *argv[])
                 lastPass = now;
                 // A fade the map has asked for: over the top screen, in its
                 // colour.
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's rifles, the sight up: green over it, 70 of
+                // 255 -- unless the map's own fade is darker.)
+                const int held = hlrt::player.state.inv.current;
+                const bool green = hlrt::camera.zoomed && (held == hldata::kWeaponHkg36 || held == hldata::kWeaponEinar1) &&
+                                   hlrt::game.logic.fadeLevel < 70;
+                hlrt::screenFade.setFade(green ? 70 : hlrt::game.logic.fadeLevel,
+                                         green ? 0x03E0 : hlrt::game.logic.fadeColour.value);
+#else
                 hlrt::screenFade.setFade(hlrt::game.logic.fadeLevel, hlrt::game.logic.fadeColour.value);
+#endif
                 hlrt::screenFade.tick();
                 const hlrt::GpuStats::Frame &seen = hlrt::gpuStats.last();
                 // (Slow: past the game's pace, two blanks a pass -- 30 a

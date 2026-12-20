@@ -153,8 +153,9 @@ namespace hlrt
         /// The marks' sheet (an NEA_Material: HlUi.hpp, kDecalSheetTexture),
         /// or null for a map that has not got one.
         void *decalMaterial() const { return decalMaterial_; }
-#if HLDS_WITH(OPFOR)
-        /// The sniper rifle's sight, while it is up (HlUi.hpp: kScopeFile):
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
+        /// The sniper rifle's sight, while it is up (HlUi.hpp: kScopeFile;
+        /// They Hunger's rifles', kThScopeFile):
         /// over the picture, in its middle, in place of the crosshair. In the
         /// 3D pass, after the world.
         void drawScope();
@@ -206,7 +207,7 @@ namespace hlrt
 #endif
         void *decalMaterial_ = nullptr;
         void *decalPalette_ = nullptr;
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         void *scopeMaterial_ = nullptr; ///< its sight's picture (kScopeFile), in Bank D with the marks
         void *scopePalette_ = nullptr;
         /// The sight is shown this frame: the crosshair is not.

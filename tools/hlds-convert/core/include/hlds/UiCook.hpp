@@ -90,6 +90,11 @@ namespace hlds
     /// False if the square is not in the sheet or has no lines.
     bool scopeQuarter(const RgbaImage &sheet, int x, int y, int side, std::vector<std::uint8_t> &texels,
                       std::vector<std::uint8_t> &palette);
+    /// ... of the `wide` by `high` piece at (x, y), its quarter made
+    /// `across` by `down`, in a `width` by `height` texture (They Hunger's
+    /// rifles' sight: kThScopeFile).
+    bool scopeQuarter(const RgbaImage &sheet, int x, int y, int wide, int high, int across, int down, int width,
+                      int height, std::vector<std::uint8_t> &texels, std::vector<std::uint8_t> &palette);
 
     /// The weapons' pictures for the touch screen's slots (HlUi.hpp:
     /// IconsHeader and what follows), from the game's 320-wide set

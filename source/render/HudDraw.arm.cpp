@@ -52,6 +52,18 @@ namespace hlrt
 
         using namespace hldata;
 
+#if HLDS_WITH(OPFOR)
+        // The sight's picture (HlUi.hpp): its file, its size, and the
+        // quarter of it drawn.
+        constexpr const char *kSightFile = kScopeFile;
+        constexpr int kSightWidth = kScopeSize, kSightHeight = kScopeSize;
+        constexpr int kSightAcross = kScopeQuarter, kSightDown = kScopeQuarter;
+#elif HLDS_WITH(HUNGER)
+        constexpr const char *kSightFile = kThScopeFile;
+        constexpr int kSightWidth = kThScopeWidth, kSightHeight = kThScopeHeight;
+        constexpr int kSightAcross = kThScopeAcross, kSightDown = kThScopeDown;
+#endif
+
         /// Where the crosshair is put, in pixels from the middle, for the
         /// guns' aim bent by autoaim (the game's SET_CROSSHAIRANGLE): the
         /// angle as the picture shows it, at its field of view.
@@ -764,7 +776,7 @@ namespace hlrt
             NEA_PaletteDelete(static_cast<NEA_Palette *>(decalPalette_));
         decalMaterial_ = decalPalette_ = nullptr;
         std::memset(decalCellOf_, 0xFF, sizeof(decalCellOf_));
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         // (The sniper rifle's sight, with them in Bank D: read again with
         // each map, as they are.)
         if (scopeMaterial_ != nullptr)
@@ -780,14 +792,14 @@ namespace hlrt
         // (The last map's let go, if they are not already: each map has its
         // own -- its pictures, and its size.)
         dropDecals();
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         // (The sniper rifle's sight, with them in Bank D: read again with
         // each map, as they are.)
         if (global.hasData)
         {
             NEA_Material *material = nullptr;
             NEA_Palette *palette = nullptr;
-            if (TextureCache::loadFile(global.commonPath(kScopeFile).c_str(), false, kScopeSize, kScopeSize, 0,
+            if (TextureCache::loadFile(global.commonPath(kSightFile).c_str(), false, kSightWidth, kSightHeight, 0,
                                        material, palette))
             {
                 scopeMaterial_ = material;
@@ -928,7 +940,7 @@ namespace hlrt
     {
         // (NEA has let go of them itself, with everything else.)
         decalMaterial_ = decalPalette_ = nullptr;
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         scopeMaterial_ = scopePalette_ = nullptr;
 #endif
         loadingMaterial_ = loadingPalette_ = nullptr;
@@ -936,11 +948,18 @@ namespace hlrt
         hurts = HudHurts();
     }
 
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
     bool HudDraw::scopeShown() const
     {
+#if HLDS_WITH(OPFOR)
         return scopeMaterial_ != nullptr && camera.zoomed && player.state.inv.current == kWeaponSniper &&
                game.crosshair && game.logic.camera < 0;
+#else
+        // (They Hunger's two rifles.)
+        return scopeMaterial_ != nullptr && camera.zoomed &&
+               (player.state.inv.current == kWeaponHkg36 || player.state.inv.current == kWeaponEinar1) &&
+               game.crosshair && game.logic.camera < 0;
+#endif
     }
 
     void HudDraw::drawScope()
@@ -949,7 +968,7 @@ namespace hlrt
             return;
         // The quarter four times about the middle, each turned over the
         // ways it is from there: its outer corner is the texture's top
-        // left, the middle its kScopeQuarter.
+        // left, the middle its kSightAcross and kSightDown.
         // Through a projection of its own, pixels straight to the screen:
         // through the camera's, at a sight's narrow angle, a pixel this near
         // is a twentieth of a unit, and its corners land pixels off.
@@ -976,8 +995,8 @@ namespace hlrt
             GFX_VERTEX16 = (static_cast<std::uint32_t>(-dy * 256) << 16) | (static_cast<std::uint32_t>(dx * 256) & 0xFFFF);
             GFX_VERTEX16 = 0;
         };
-        constexpr int q = kScopeQuarter;
-        static_assert(q * 256 <= 32767, "a vertex's 16 bits");
+        constexpr int qx = kSightAcross, qy = kSightDown;
+        static_assert(qx * 256 <= 32767 && qy * 256 <= 32767, "a vertex's 16 bits");
         GFX_BEGIN = GL_QUADS;
         for (int hy = -1; hy <= 1; hy += 2)
         {
@@ -987,11 +1006,11 @@ namespace hlrt
                 // middle: right of the middle and below it, the first pixel
                 // would take the one past the middle. Those end a texel short
                 // there, and the two sides show the same.)
-                const int ms = hx > 0 ? q - 1 : q, mt = hy > 0 ? q - 1 : q;
-                at(hx * q, hy * q, 0, 0);
-                at(hx * q, 0, 0, mt);
+                const int ms = hx > 0 ? qx - 1 : qx, mt = hy > 0 ? qy - 1 : qy;
+                at(hx * qx, hy * qy, 0, 0);
+                at(hx * qx, 0, 0, mt);
                 at(0, 0, ms, mt);
-                at(0, hy * q, ms, 0);
+                at(0, hy * qy, ms, 0);
             }
         }
         glMatrixMode(GL_PROJECTION);
@@ -1247,7 +1266,7 @@ namespace hlrt
         }
         // The crosshair, for what is aimed (unless the COMMAND line's
         // crosshair 0 took it away).
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         if ((gun || tankManned(game.logic) >= 0) && game.crosshair && !scopeShown())
 #else
         if ((gun || tankManned(game.logic) >= 0) && game.crosshair)
@@ -1518,7 +1537,7 @@ namespace hlrt
         }
         // The crosshair, for what is aimed (unless the COMMAND line's
         // crosshair 0 took it away).
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         if ((gun || tankManned(game.logic) >= 0) && game.crosshair && !scopeShown())
 #else
         if ((gun || tankManned(game.logic) >= 0) && game.crosshair)

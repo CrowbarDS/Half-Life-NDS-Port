@@ -317,20 +317,27 @@ namespace hlds
     bool scopeQuarter(const RgbaImage &sheet, int x, int y, int side, std::vector<std::uint8_t> &texels,
                       std::vector<std::uint8_t> &palette)
     {
-        constexpr int kSize = hldata::kScopeSize, kQuarter = hldata::kScopeQuarter;
-        const int half = side / 2;
-        if (half < 1 || x < 0 || y < 0 || x + side > sheet.width || y + side > sheet.height)
+        return scopeQuarter(sheet, x, y, side, side, hldata::kScopeQuarter, hldata::kScopeQuarter, hldata::kScopeSize,
+                            hldata::kScopeSize, texels, palette);
+    }
+
+    bool scopeQuarter(const RgbaImage &sheet, int x, int y, int wide, int high, int across, int down, int width,
+                      int height, std::vector<std::uint8_t> &texels, std::vector<std::uint8_t> &palette)
+    {
+        const int halfX = wide / 2, halfY = high / 2;
+        if (halfX < 1 || halfY < 1 || across < 1 || down < 1 || across > width || down > height || width % 4 != 0 ||
+            x < 0 || y < 0 || x + wide > sheet.width || y + high > sheet.height)
             return false;
-        texels.assign(kSize * kSize / 4, 0);
+        texels.assign(static_cast<std::size_t>(width) * height / 4, 0);
         palette.assign(8, 0);
         std::uint64_t r = 0, g = 0, b = 0, lines = 0;
-        for (int ty = 0; ty < kQuarter; ++ty)
+        for (int ty = 0; ty < down; ++ty)
         {
             // (What of the sheet falls in this texel, at its new size.)
-            const int y0 = ty * half / kQuarter, y1 = ((ty + 1) * half + kQuarter - 1) / kQuarter;
-            for (int tx = 0; tx < kQuarter; ++tx)
+            const int y0 = ty * halfY / down, y1 = ((ty + 1) * halfY + down - 1) / down;
+            for (int tx = 0; tx < across; ++tx)
             {
-                const int x0 = tx * half / kQuarter, x1 = ((tx + 1) * half + kQuarter - 1) / kQuarter;
+                const int x0 = tx * halfX / across, x1 = ((tx + 1) * halfX + across - 1) / across;
                 bool line = false;
                 for (int sy = y0; sy < y1; ++sy)
                 {
@@ -344,7 +351,7 @@ namespace hlds
                     }
                 }
                 if (line)
-                    texels[static_cast<std::size_t>(ty * kSize + tx) / 4] |=
+                    texels[static_cast<std::size_t>(ty * width + tx) / 4] |=
                         static_cast<std::uint8_t>(1u << ((tx % 4) * 2));
             }
         }

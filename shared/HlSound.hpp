@@ -597,6 +597,8 @@ namespace hldata
         // 132: kCommonSoundsBefore132).
         Ap9Fire,
         TaurusFire,
+        // ... and their rifles' (from version 133: kCommonSoundsBefore133).
+        ThSniperFire,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -659,6 +661,10 @@ namespace hldata
         {"v_tnt", ItemKind::None, ItemKind::None, CommonSound::GrenadeBounce2, CommonSound::GrenadeBounce3},
         {"v_ap9", ItemKind::Ap9, ItemKind::Ap9Clip, CommonSound::Ap9Fire, CommonSound::Ap9Fire},
         {"v_taurus", ItemKind::Taurus, ItemKind::TaurusClip, CommonSound::TaurusFire, CommonSound::TaurusFire},
+        {"v_hkg36", ItemKind::Hkg36, ItemKind::RifleRounds, CommonSound::ThSniperFire, CommonSound::ThSniperFire},
+        {"v_tfc_sniper", ItemKind::Einar1, ItemKind::RifleRounds, CommonSound::ThSniperFire, CommonSound::ThSniperFire},
+        // (... its reload's cock: the shotgun's.)
+        {"v_tfc_sniper", ItemKind::Einar1, ItemKind::RifleRounds, CommonSound::ShotgunReload3, CommonSound::ShotgunReload3},
 #endif
     };
 
@@ -754,6 +760,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore123 = static_cast<std::uint16_t>(CommonSound::NukeTicking);
     inline constexpr std::uint16_t kCommonSoundsBefore127 = static_cast<std::uint16_t>(CommonSound::ZombieCopAlert);
     inline constexpr std::uint16_t kCommonSoundsBefore132 = static_cast<std::uint16_t>(CommonSound::Ap9Fire);
+    inline constexpr std::uint16_t kCommonSoundsBefore133 = static_cast<std::uint16_t>(CommonSound::ThSniperFire);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -790,6 +797,7 @@ namespace hldata
                : version < 123 ? kCommonSoundsBefore123
                : version < 127 ? kCommonSoundsBefore127
                : version < 132 ? kCommonSoundsBefore132
+               : version < 133 ? kCommonSoundsBefore133
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -832,6 +840,7 @@ namespace hldata
                : version < 123 ? kCommonSoundsBefore123
                : version < 127 ? kCommonSoundsBefore127
                : version < 132 ? kCommonSoundsBefore132
+               : version < 133 ? kCommonSoundsBefore133
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -1058,7 +1067,7 @@ namespace hldata
             "zfemale/zo_alert10.wav",   "zfemale/zo_attack1.wav",   "zfemale/zo_pain1.wav",
             "zombienew/zo_alert10.wav", "zombienew/zo_attack1.wav", "zombienew/zo_pain1.wav",
             "znurse/zo_alert10.wav",    "znurse/zo_attack1.wav",    "znurse/zo_pain1.wav",
-            "weapons/ap9_fire.wav",     "weapons/tau_fire.wav",
+            "weapons/ap9_fire.wav",     "weapons/tau_fire.wav",     "weapons/sniper.wav",
         };
         static_assert(sizeof(kHungerPaths) / sizeof(kHungerPaths[0]) ==
                       static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore127);

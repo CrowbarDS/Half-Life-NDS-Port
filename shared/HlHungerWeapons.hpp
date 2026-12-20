@@ -127,10 +127,11 @@ namespace hldata::hunger
 
         /// One round from the clip, at `damage`, within `cone` (4096ths: the
         /// game's spread, x 4096) of where it aims -- autoaimed in `aim`
-        /// (its sine, Q12; 0 not at all). Heard as `sound`.
+        /// (its sine, Q12; 0 not at all). Heard by monsters as far as
+        /// `volume` says.
         inline bool shoot(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
                           const fx *right, const fx *up, int cone, fx aim, int damage, std::uint32_t r1,
-                          std::uint32_t r2)
+                          std::uint32_t r2, int volume = kNormalGunVolume)
         {
             if (w.actors != nullptr)
             {
@@ -151,7 +152,7 @@ namespace hldata::hunger
             fx dir[3];
             for (int i = 0; i < 3; ++i)
                 dir[i] = aimed[i] + ((right[i] * x + up[i] * y) >> kFxShift);
-            aiWeaponVolume(w, kNormalGunVolume);
+            aiWeaponVolume(w, volume);
             state.idleMs = 10000 + static_cast<int>((r1 ^ r2) % 5000);
             return fireLine(w, player, eye, dir, 8192, damage, true, true, nullptr, -1, nullptr, kDmgGeneric, false,
                             true);
@@ -327,6 +328,118 @@ namespace hldata::hunger
             }
             return did;
         }
+
+        /// The two rifles (the game's CWeaponEinarSniper, the HK G36, and
+        /// CWeaponEinarTFCSniper, `tfc`): five of the rifle rounds both take,
+        /// the .357's, not aimed; nine a second from the hip, wide, or three
+        /// quarters of a second apart through the sight, close. The other
+        /// trigger puts the sight up -- the picture narrowed and green
+        /// (Game, ScreenFade) -- or down. A reload takes the sight down: the
+        /// G36's fills it in 3.3 s; the other's is lowered, filled in half
+        /// a second, worked once the triggers are let go, and raised, two
+        /// seconds before it fires. Its state:
+        ///   Arsenal::zoomed    the sight is up (as the crossbow's)
+        ///   loading 2, loadMs  a reload, until the rounds are in
+        ///   loading 3          ... the TFC's, waiting to be worked: the
+        ///                      triggers let go
+        ///   loading 4, loadMs  ... and then raised when this runs out
+        inline std::uint32_t rifle(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
+                                   const fx *forward, const fx *right, const fx *up, bool attack, bool second,
+                                   bool reload, int ms, bool tfc)
+        {
+            Arsenal &ars = *player.arsenal;
+            std::int16_t &clip = ars.of[tfc ? kThEinar1Clip : kThHkg36Clip];
+            std::int16_t &spare = ars.of[kThRifle];
+            const int holds = kArsenalThMost[kThHkg36Clip];
+            std::uint32_t did = 0;
+            auto chance = [&]() -> std::uint32_t
+            {
+                state.seed = state.seed * 1664525u + 1013904223u;
+                return state.seed;
+            };
+            if (!attack)
+                state.clicked = false;
+            if (state.loading == 2)
+            {
+                if ((state.loadMs -= ms) > 0)
+                    return did;
+                const int take = holds - clip < spare ? holds - clip : spare;
+                clip = static_cast<std::int16_t>(clip + take);
+                spare = static_cast<std::int16_t>(spare - take);
+                state.loading = tfc ? 3 : 0;
+            }
+            // (The TFC's: worked, then raised, each with the triggers let go.)
+            if (!attack && !second)
+            {
+                if (state.loading == 3)
+                {
+                    const std::uint32_t r = chance();
+                    say(w, CommonSound::ShotgunReload3, 93 + static_cast<int>((r >> 12) % 32),
+                        102 + static_cast<int>((r >> 20) % 13));
+                    state.loading = 4;
+                    state.loadMs = 1000;
+                }
+                else if (state.loading == 4 && (state.loadMs -= ms) <= 0)
+                {
+                    state.anim = "autodraw";
+                    state.loading = 0;
+                }
+            }
+            auto startReload = [&]() -> bool
+            {
+                if (clip >= holds || spare <= 0 || state.cooldownMs > 0 || state.loading != 0)
+                    return false;
+                ars.zoomed = 0;
+                state.anim = tfc ? "autoholster" : "reload";
+                state.loading = 2;
+                state.loadMs = tfc ? 500 : 3300;
+                state.cooldownMs = state.secondMs = tfc ? 2000 : 3300;
+                state.idleMs = tfc ? 5000 + static_cast<int>(chance() % 5000) : 20000;
+                return true;
+            };
+            // The sight, up or down; three quarters of a second between.
+            if (second && state.secondMs <= 0)
+            {
+                ars.zoomed = ars.zoomed ? 0 : 1;
+                state.secondMs = 750;
+                return did;
+            }
+            if (reload && startReload())
+                return did | kWeaponReload;
+            if (attack && state.cooldownMs <= 0)
+            {
+                // Under water, or empty: a click, and a quarter of a second.
+                if (player.waterLevel == 3 || clip <= 0)
+                {
+                    if (!state.clicked)
+                        say(w, CommonSound::Click, 100);
+                    state.clicked = true;
+                    state.cooldownMs = 250;
+                    return did;
+                }
+                --clip;
+                const bool sight = ars.zoomed != 0;
+                const std::uint32_t r1 = chance(), r2 = chance();
+                say(w, CommonSound::ThSniperFire, 100, 102 + static_cast<int>((r1 >> 12) % 13));
+                // (Its spread: 0.004 through the sight, 0.08716 from the hip.)
+                const bool hit = shoot(w, player, state, eye, forward, right, up, sight ? 16 : 357, 0,
+                                       skillOf(w).plr357Bullet, r1, r2, kLoudGunVolume);
+                state.anim = tfc ? (sight ? "fire" : "autofire") : "shoot1";
+                state.cooldownMs = state.secondMs = sight ? 750 : 110;
+                state.idleMs = tfc ? 15000 + static_cast<int>(chance() % 5000) : 20000;
+                return did | kWeaponFired | (hit ? kWeaponHit : 0u);
+            }
+            // Empty, and the triggers let go: it reloads by itself.
+            if (!attack && !second && clip == 0 && startReload())
+                return did | kWeaponReload;
+            // Nothing doing: the TFC's idle, now and then. (The G36 has none.)
+            if (tfc && !attack && !second && state.loading == 0 && (state.idleMs -= ms) <= 0)
+            {
+                state.anim = "autoidle";
+                state.idleMs = 15000 + static_cast<int>(chance() % 5000);
+            }
+            return did;
+        }
     } // namespace guns
 
     /// How many rounds the clip of They Hunger's gun `weapon` holds (0: not
@@ -347,7 +460,8 @@ namespace hldata::hunger
     /// Whether weapon `weapon` in hand is one of They Hunger's own here.
     inline bool weaponOwns(int weapon)
     {
-        return weapon == kWeaponShovel || weapon == kWeaponSpanner || weapon == kWeaponAp9 || weapon == kWeaponTaurus;
+        return weapon == kWeaponShovel || weapon == kWeaponSpanner || weapon == kWeaponAp9 || weapon == kWeaponTaurus ||
+               weapon == kWeaponHkg36 || weapon == kWeaponEinar1;
     }
 
     /// One of them in hand, a tick: what weaponsTick says it did (kWeapon*).
@@ -366,6 +480,10 @@ namespace hldata::hunger
             return guns::ap9(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         case kWeaponTaurus:
             return guns::taurus(w, player, state, eye, forward, right, up, attack, reload, ms);
+        case kWeaponHkg36:
+        case kWeaponEinar1:
+            return guns::rifle(w, player, state, eye, forward, right, up, attack, second, reload, ms,
+                               player.inv.current == kWeaponEinar1);
         default:
             return 0;
         }

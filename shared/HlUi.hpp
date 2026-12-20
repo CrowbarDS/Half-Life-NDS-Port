@@ -257,6 +257,17 @@ namespace hldata
     inline constexpr int kScopeSize = 128;
     inline constexpr int kScopeQuarter = 102;
 #endif
+#if HLDS_WITH(HUNGER)
+    // They Hunger's rifles' sight, up (the "zoom" crosshair of their
+    // scripts, sprites/nmxhair1.spr: 176 by 144 at the 320 display's size,
+    // a cross with marks along it) the same way: its top left quarter, 88 by
+    // 72, at 4/5. (Two bits a texel: kTexturePal4.)
+    inline constexpr const char *kThScopeFile = "ui/thscope.128x64.htx";
+    inline constexpr int kThScopeWidth = 128;
+    inline constexpr int kThScopeHeight = 64;
+    inline constexpr int kThScopeAcross = 70;
+    inline constexpr int kThScopeDown = 58;
+#endif
     inline constexpr UiRect hudTrain(int n)
     {
         return UiRect{static_cast<std::uint8_t>(kHudTrainSide * n), 0, kHudTrainSide, kHudTrainSide};

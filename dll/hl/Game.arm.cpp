@@ -1296,6 +1296,10 @@ namespace hlrt
 #if HLDS_WITH(OPFOR)
                 const bool zoom = player.arsenal.zoomed != 0 && (player.state.inv.current == kWeaponCrossbow ||
                                                                  player.state.inv.current == kWeaponSniper);
+#elif HLDS_WITH(HUNGER)
+                const bool zoom = player.arsenal.zoomed != 0 && (player.state.inv.current == kWeaponCrossbow ||
+                                                                 player.state.inv.current == kWeaponHkg36 ||
+                                                                 player.state.inv.current == kWeaponEinar1);
 #else
                 const bool zoom = player.arsenal.zoomed != 0 && player.state.inv.current == kWeaponCrossbow;
 #endif
@@ -1428,8 +1432,18 @@ namespace hlrt
                 // (Ten degrees for the MP5's grenade and both barrels; the
                 // other second triggers kick as the first.)
                 const bool heavy = (did & kWeaponSecondary) && (inHand_ == kWeaponMp5 || inHand_ == kWeaponShotgun);
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's rifles: two degrees up through the sight;
+                // from the hip, a degree either way as well.)
+                const bool rifle = inHand_ == kWeaponHkg36 || inHand_ == kWeaponEinar1;
+                const bool sight = rifle && player.arsenal.zoomed != 0;
+                const fx kick = heavy ? 10 * kViewDegree : sight ? 2 * kViewDegree : weaponKick(inHand_, chance >> 8);
+                const fx aside = rifle && !sight ? static_cast<fx>(static_cast<int>((chance >> 18) % (2 * 4096 + 1)) - 4096) : 0;
+                viewKick(player.view, kick, aside);
+#else
                 const fx kick = heavy ? 10 * kViewDegree : weaponKick(inHand_, chance >> 8);
                 viewKick(player.view, kick);
+#endif
                 // (A Rumble Pak: as hard as the gun kicks -- the .357 most.)
                 const int degrees = (kick < 0 ? -kick : kick) >> kFxShift;
                 if (kick != 0)
