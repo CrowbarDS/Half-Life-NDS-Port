@@ -602,6 +602,59 @@ namespace hldata::hunger
         }
     } // namespace guns
 
+    /// The medkit (the game's CWeaponEinarMedkit): eight charges as it comes,
+    /// twelve at most. The trigger, short of full health, starts a heal; 1.2 s
+    /// on -- the trigger held or not -- 25 health and a charge are gone, and
+    /// it rests 1.2 s more (held, a heal each 2.4 s). Put away first, nothing
+    /// is used. With none left: the charger's refusal, once a pull, and a
+    /// second's rest. Its state:
+    ///   loading 1, loadMs  a heal under way, done when this runs out
+    inline std::uint32_t medkit(LogicWorld &w, PlayerState &player, WeaponState &state, bool attack, int ms)
+    {
+        std::int16_t &charges = player.arsenal->of[kThMedkit];
+        constexpr int kMost = 100;
+        if (!attack)
+            state.clicked = false;
+        if (state.loading == 1)
+        {
+            if ((state.loadMs -= ms) > 0)
+                return 0;
+            state.loading = 0;
+            if (charges > 0)
+                --charges;
+            player.health = player.health + 25 > kMost ? kMost : player.health + 25;
+            guns::say(w, CommonSound::Charge, 100);
+            aiWeaponVolume(w, kNormalGunVolume);
+            state.cooldownMs = 1200;
+            state.idleMs = 1200;
+            return 0;
+        }
+        if (attack && state.cooldownMs <= 0)
+        {
+            if (charges <= 0)
+            {
+                if (!state.clicked)
+                    guns::say(w, CommonSound::MedkitDeny, 100, 102);
+                state.clicked = true;
+                state.cooldownMs = 1000;
+                return 0;
+            }
+            if (player.health >= kMost)
+                return 0;
+            state.anim = "longuse";
+            state.loading = 1;
+            state.loadMs = 1200;
+            return 0;
+        }
+        // Nothing doing: its idle, now and then.
+        if (!attack && state.cooldownMs <= 0 && (state.idleMs -= ms) <= 0)
+        {
+            state.anim = "idle";
+            state.idleMs = 20000;
+        }
+        return 0;
+    }
+
     /// The chaingun put away spinning: heard spun down (the game's Holster).
     inline void chaingunPutAway(LogicWorld &w)
     {
@@ -627,7 +680,8 @@ namespace hldata::hunger
     inline bool weaponOwns(int weapon)
     {
         return weapon == kWeaponShovel || weapon == kWeaponSpanner || weapon == kWeaponAp9 || weapon == kWeaponTaurus ||
-               weapon == kWeaponHkg36 || weapon == kWeaponEinar1 || weapon == kWeaponHornetgun;
+               weapon == kWeaponHkg36 || weapon == kWeaponEinar1 || weapon == kWeaponHornetgun ||
+               weapon == kWeaponMedkit;
     }
 
     /// One of them in hand, a tick: what weaponsTick says it did (kWeapon*).
@@ -652,6 +706,8 @@ namespace hldata::hunger
                                player.inv.current == kWeaponEinar1);
         case kWeaponHornetgun:
             return guns::chaingun(w, player, state, eye, forward, right, up, attack, second, reload, ms);
+        case kWeaponMedkit:
+            return medkit(w, player, state, attack, ms);
         default:
             return 0;
         }

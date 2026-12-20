@@ -604,6 +604,9 @@ namespace hldata
         ChaingunSpinUp,
         ChaingunFire,
         ChaingunSpinDown,
+        // ... and their medkit's, with no charge left (Half-Life's health
+        // charger's; from version 135: kCommonSoundsBefore135).
+        MedkitDeny,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -673,6 +676,8 @@ namespace hldata
         {"v_tfac", ItemKind::Chaingun, ItemKind::None, CommonSound::ChaingunSpinUp, CommonSound::ChaingunSpinDown},
         // (... its reload's cock too.)
         {"v_tfac", ItemKind::Chaingun, ItemKind::None, CommonSound::ShotgunReload3, CommonSound::ShotgunReload3},
+        // (The medkit's heal is the charger's, which every map has.)
+        {"v_tfc_medkit", ItemKind::Medkit, ItemKind::None, CommonSound::MedkitDeny, CommonSound::MedkitDeny},
 #endif
     };
 
@@ -770,6 +775,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore132 = static_cast<std::uint16_t>(CommonSound::Ap9Fire);
     inline constexpr std::uint16_t kCommonSoundsBefore133 = static_cast<std::uint16_t>(CommonSound::ThSniperFire);
     inline constexpr std::uint16_t kCommonSoundsBefore134 = static_cast<std::uint16_t>(CommonSound::ChaingunSpinUp);
+    inline constexpr std::uint16_t kCommonSoundsBefore135 = static_cast<std::uint16_t>(CommonSound::MedkitDeny);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -808,6 +814,7 @@ namespace hldata
                : version < 132 ? kCommonSoundsBefore132
                : version < 133 ? kCommonSoundsBefore133
                : version < 134 ? kCommonSoundsBefore134
+               : version < 135 ? kCommonSoundsBefore135
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -852,6 +859,7 @@ namespace hldata
                : version < 132 ? kCommonSoundsBefore132
                : version < 133 ? kCommonSoundsBefore133
                : version < 134 ? kCommonSoundsBefore134
+               : version < 135 ? kCommonSoundsBefore135
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -1080,6 +1088,7 @@ namespace hldata
             "znurse/zo_alert10.wav",    "znurse/zo_attack1.wav",    "znurse/zo_pain1.wav",
             "weapons/ap9_fire.wav",     "weapons/tau_fire.wav",     "weapons/sniper.wav",
             "weapons/asscan1.wav",      "weapons/asscan2.wav",      "weapons/asscan3.wav",
+            "items/medshotno1.wav",
         };
         static_assert(sizeof(kHungerPaths) / sizeof(kHungerPaths[0]) ==
                       static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore127);

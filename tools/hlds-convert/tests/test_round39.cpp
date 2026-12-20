@@ -3281,6 +3281,39 @@ namespace
             check(again == 1 && weapon.loading == 0 && std::string(weapon.anim) == "spindown",
                   "... let go, it spins down a moment on");
         }
+        {
+            WeaponState weapon;
+            ars.of[kThMedkit] = 2;
+            g.player.health = 100;
+            shots(kWeaponMedkit, weapon, 330, true, false);
+            const bool full = ars.of[kThMedkit] == 2 && weapon.loading == 0;
+            g.player.health = 50;
+            shots(kWeaponMedkit, weapon, 33, true, false);
+            shots(kWeaponMedkit, weapon, 1300, false, false);
+            check(full && g.player.health == 75 && ars.of[kThMedkit] == 1,
+                  "the medkit: nothing at full health; else 25 and a charge 1.2 s on, the trigger let go");
+            weapon.cooldownMs = 0;
+            ars.of[kThMedkit] = 2;
+            g.player.health = 40;
+            shots(kWeaponMedkit, weapon, 2300, true, false);
+            const int once = g.player.health;
+            shots(kWeaponMedkit, weapon, 1400, true, false);
+            check(once == 65 && g.player.health == 90 && ars.of[kThMedkit] == 0,
+                  "... held, a heal each 2.4 s");
+            weapon.cooldownMs = 0;
+            g.player.health = 50;
+            shots(kWeaponMedkit, weapon, 1300, true, false);
+            check(g.player.health == 50 && weapon.loading == 0, "... with no charge left, none");
+            ars.of[kThMedkit] = 1;
+            weapon.cooldownMs = 0;
+            shots(kWeaponMedkit, weapon, 33, true, false);
+            weapon.minded = kWeaponAp9;
+            g.player.inv.current = kWeaponMedkit;
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            shots(kWeaponMedkit, weapon, 1300, false, false);
+            check(g.player.health == 50 && ars.of[kThMedkit] == 1, "... put away mid-heal, nothing used");
+            g.player.health = 100;
+        }
         activeGame = was;
     }
 
