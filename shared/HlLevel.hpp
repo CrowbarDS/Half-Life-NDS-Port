@@ -2004,6 +2004,24 @@ namespace hldata
         return false;
 #endif
     }
+    /// ... and an apache, there, in its own model: its boss (monster_th_boss)
+    /// -- twice the health when the map says none, and a round from its gun
+    /// every third time it is on its mark, not every second. In its flags,
+    /// a squad leader's, which no apache is (its item is its first corner
+    /// and its health).
+    inline constexpr std::uint8_t kApacheBoss = kActorLeader;
+    /// Whether `actor` (an ActorRecord or an ActorState) is it.
+    template <class Actor>
+    inline bool hungerBoss(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return activeGame == kGameHunger && actor.kind == static_cast<std::uint8_t>(ActorKind::Apache) &&
+               (actor.flags & kApacheBoss) != 0;
+#else
+        (void)actor;
+        return false;
+#endif
+    }
     /// Whether `actor` is one of They Hunger's with a box not its kind's
     /// (its megasquid, its Cyber Franklin: the same bit of each kind), and
     /// that box, `half` each way about its feet and `height` up.

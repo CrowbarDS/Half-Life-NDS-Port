@@ -3285,6 +3285,9 @@ namespace hldata
         // (... and its Cyber Franklin six times an alien grunt's.)
         if (cyberFranklin(c.me))
             health *= 6;
+        // (... and its boss twice an apache's.)
+        if (hungerBoss(c.me))
+            health *= 2;
         // (They Hunger's: the map's "health" over it, when it says one.)
         if (c.index < c.a.recordCount && c.a.records != nullptr)
         {

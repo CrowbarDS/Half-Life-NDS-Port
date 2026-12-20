@@ -1178,6 +1178,52 @@ namespace hldata
             rotor(c, true);
         }
 
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's apache keeps a count of its shots (m_iShots) and,
+        /// below a point, the damage it owes (its health is the game's
+        /// float), in fortieths: both in its squad's slots, as it has no
+        /// squad -- the count, kept below six, in the low three bits.
+        inline constexpr unsigned kShotsMask = 7, kOwedShift = 3;
+        /// Its FireGun: on its mark, a round every second time it is (its
+        /// boss's every third); off it, the count goes on to the next
+        /// round's.
+        [[gnu::noinline]] inline bool hungerShot(AiCtx &c, bool onMark)
+        {
+            const bool boss = hungerBoss(c.me);
+            unsigned shots = c.m.squadSlots & kShotsMask;
+            bool fire = false;
+            if (onMark)
+            {
+                fire = (boss ? shots % 3 : shots % 2) == 0;
+                ++shots;
+            }
+            if (!fire && (boss ? shots % 3 : shots % 2) != 0)
+                ++shots;
+            c.m.squadSlots = static_cast<std::uint16_t>((c.m.squadSlots & ~kShotsMask) | (shots % 6));
+            return fire;
+        }
+#endif
+
+#if HLDS_WITH(HUNGER)
+        /// How far its model lets controller `index` (its gun's turn, 0, or
+        /// tip, 1) go, as the game's SetBoneController keeps it: They Hunger's
+        /// boss turns its gun 60 degrees either way, its apache tips it as
+        /// the game's does. Left as it is when the model has no such.
+        [[gnu::noinline]] inline void hungerGunReach(const AiCtx &c, int index, int &lo, int &hi)
+        {
+            const ModelView *model = actorModel(c.a, c.me);
+            for (std::uint32_t n = 0; model != nullptr && n < model->header->controllerCount; ++n)
+            {
+                const ModelController &control = model->controllers[n];
+                if (control.index != index || control.kind == kControlSlide)
+                    continue;
+                lo = control.start < control.end ? control.start : control.end;
+                hi = control.start < control.end ? control.end : control.start;
+                return;
+            }
+        }
+#endif
+
         /// FireGun: its gun turned towards what it is after, twelve degrees
         /// a think either way, within its reach; a round, when it is on it.
         inline bool fireGun(AiCtx &c)
@@ -1197,7 +1243,14 @@ namespace hldata
             unit(to);
             const fx out[3] = {dot(forward, to), -dot(right, to), dot(up, to)};
             const fx flat[3] = {out[0], out[1], 0};
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's boss's gun points to its left as its model
+            // stands: its FireGun turns it from there, a quarter round on.)
+            const int quarter = hungerBoss(c.me) ? 16384 : 0;
+            const int wantYaw = static_cast<std::int16_t>(fxAtan2Turns(out[1], out[0]) - quarter);
+#else
             const int wantYaw = static_cast<std::int16_t>(fxAtan2Turns(out[1], out[0]));
+#endif
             const int wantPitch = -static_cast<std::int16_t>(fxAtan2Turns(out[2], fxLength(flat)));
             const int step = 12 * 65536 / 360;
             auto toward = [&](int want, int now, int lo, int hi)
@@ -1205,11 +1258,24 @@ namespace hldata
                 int v = want > now ? (want < now + step ? want : now + step) : (want > now - step ? want : now - step);
                 return v < lo ? lo : (v > hi ? hi : v);
             };
-            c.me.aimYaw = toward(wantYaw, static_cast<std::int16_t>(c.me.aimYaw), -90 * 65536 / 360, 90 * 65536 / 360);
-            c.me.aimPitch = toward(wantPitch, static_cast<std::int16_t>(c.me.aimPitch), -10 * 65536 / 360, 45 * 65536 / 360);
+            int yawLo = -90 * 65536 / 360, yawHi = 90 * 65536 / 360;
+            int pitchLo = -10 * 65536 / 360, pitchHi = 45 * 65536 / 360;
+#if HLDS_WITH(HUNGER)
+            if (activeGame == kGameHunger)
+            {
+                hungerGunReach(c, 0, yawLo, yawHi);
+                hungerGunReach(c, 1, pitchLo, pitchHi);
+            }
+#endif
+            c.me.aimYaw = toward(wantYaw, static_cast<std::int16_t>(c.me.aimYaw), yawLo, yawHi);
+            c.me.aimPitch = toward(wantPitch, static_cast<std::int16_t>(c.me.aimPitch), pitchLo, pitchHi);
             // Where it points now: its body's forward, turned by the gun.
             fx sy, cy, sp, cp;
+#if HLDS_WITH(HUNGER)
+            fxSinCos(static_cast<std::uint16_t>(c.me.aimYaw + quarter), sy, cy);
+#else
             fxSinCos(static_cast<std::uint16_t>(c.me.aimYaw), sy, cy);
+#endif
             fxSinCos(static_cast<std::uint16_t>(-c.me.aimPitch), sp, cp);
             fx barrel[3];
             for (int k = 0; k < 3; ++k)
@@ -1235,8 +1301,14 @@ namespace hldata
                     }
                 }
             }
+#if HLDS_WITH(HUNGER)
+            if (activeGame == kGameHunger ? !hungerShot(c, dot(barrel, to) > fxDot(0.98))
+                                          : dot(barrel, to) <= fxDot(0.98))
+                return false;
+#else
             if (dot(barrel, to) <= fxDot(0.98))
                 return false;
+#endif
             // FireBullets, a 4 degree cone.
             fx aim[3];
             for (int k = 0; k < 3; ++k)
@@ -1256,8 +1328,14 @@ namespace hldata
             }
             else
             {
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's boss: BULLET_MONSTER_9MM.)
+                aiDamageTarget(c, hit, hungerBoss(c.me) ? skillOf(c.w).monster9mmBullet : skillOf(c.w).monster12mmBullet,
+                               kDmgBullet | kDmgNeverGib, static_cast<std::uint8_t>(group));
+#else
                 aiDamageTarget(c, hit, skillOf(c.w).monster12mmBullet, kDmgBullet | kDmgNeverGib,
                                static_cast<std::uint8_t>(group)); // (BULLET_MONSTER_12MM)
+#endif
             }
             return true;
         }
@@ -1407,7 +1485,13 @@ namespace hldata
                     return;
                 c.me.switched = 0;
                 c.m.flag1 = true;
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's starts with none, and FireRocket fires none
+                // while it has none: its apaches never fire one.)
+                c.m.count1 = activeGame == kGameHunger ? 0 : kRockets;
+#else
                 c.m.count1 = kRockets;
+#endif
                 c.m.other = -1;
                 c.m.time1 = 0;
             }
@@ -1473,6 +1557,12 @@ namespace hldata
                 if (c.w.heard != nullptr)
                     c.w.heard->add(CommonSound::MortarHit, c.me.pos, 127, 3000);
                 radiusDamage(c.w, c.player, c.me.pos, 300, 750, c.index);
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's sets off what the map says when it is down:
+                // TriggerCondition 4, the only one it keeps.)
+                if (activeGame == kGameHunger && c.me.fires != 0)
+                    logicEnqueue(c.w, c.me.fires, 0, kUseToggle, -1, 1);
+#endif
                 c.me.active = false;
                 actorPlaceBox(c.a, c.index);
             }
@@ -1480,8 +1570,36 @@ namespace hldata
 
         /// TraceAttack and TakeDamage: what is not hard enough, and lands on
         /// neither of its two weak places, only sparks; a blast counts twice.
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's: its blades turn a round, a blow and a beam; what is
+        /// hard enough, or lands on a weak place, counts a quarter, the rest
+        /// a tenth (owed below a point); a blast (which the game's TakeDamage
+        /// has, not its TraceAttack) twice, whole.
+        [[gnu::noinline]] inline bool hungerTraceAttack(AiCtx &c, AiDamage &d)
+        {
+            const int group = d.group;
+            d.group = kHitGeneric;
+            if (d.type & kDmgBlast)
+            {
+                d.amount *= 2;
+                return true;
+            }
+            if (group == 6 && (d.type & (kDmgEnergyBeam | kDmgBullet | kDmgClub)))
+                return false;
+            const unsigned fortieths = static_cast<unsigned>(d.amount) * (d.amount > 50 || group == 1 || group == 2 ? 10 : 4) +
+                                       (c.m.squadSlots >> kOwedShift);
+            d.amount = static_cast<int>(fortieths / 40);
+            c.m.squadSlots = static_cast<std::uint16_t>((c.m.squadSlots & kShotsMask) | ((fortieths % 40) << kOwedShift));
+            return true;
+        }
+#endif
+
         inline bool traceAttack(AiCtx &c, AiDamage &d)
         {
+#if HLDS_WITH(HUNGER)
+            if (activeGame == kGameHunger)
+                return hungerTraceAttack(c, d);
+#endif
             (void)c;
             const bool counts = d.amount > 50 || d.group == 1 || d.group == 2 || (d.type & kDmgBlast) != 0;
             if (d.type & kDmgBlast)

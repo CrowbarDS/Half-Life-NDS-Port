@@ -118,6 +118,7 @@ namespace hlds
                 // They Hunger's (actorOf).
                 "einar_civ", "einar_civ_sit", "einar_civ_dead", "monster_th_chicken", "einar_hand",
                 "monster_th_zombiebull", "monster_th_megasquid", "monster_th_babykelly", "monster_th_cyberfranklin",
+                "monster_th_boss",
                 // ... and its weapons (kHungerItemClasses).
                 "weapon_th_shovel", "weapon_th_spanner", "weapon_th_ap9", "ammo_th_ap9", "weapon_th_taurus",
                 "ammo_th_taurus", "weapon_th_sniper", "weapon_einar1", "ammo_th_sniper", "ammo_einar1",
@@ -727,9 +728,21 @@ namespace hlds
             else if (cls == "monster_apache" || cls == "monster_blkop_apache")
             {
                 // (Opposing Force's Black Ops apache: the same in its own
-                // colours.)
+                // colours. They Hunger's is in the map's model when it names
+                // one.)
                 info = {true, ActorKind::Apache,
-                        cls == "monster_apache" ? "models/apache.mdl" : "models/blkop_apache.mdl", {"idle"}, "idle"};
+                        cls == "monster_blkop_apache"                             ? "models/blkop_apache.mdl"
+                        : activeGame == kGameHunger && !entity.value("model").empty() ? lowered(entity.value("model"))
+                                                                                    : "models/apache.mdl",
+                        {"idle"}, "idle"};
+            }
+            // (They Hunger's boss: an apache in a model of its own, or the
+            // map's -- kApacheBoss.)
+            else if (activeGame == kGameHunger && cls == "monster_th_boss")
+            {
+                info = {true, ActorKind::Apache,
+                        entity.value("model").empty() ? "models/boss.mdl" : lowered(entity.value("model")), {"idle"},
+                        "idle"};
             }
             else if (cls == "monster_tentacle")
             {
@@ -5795,6 +5808,15 @@ namespace hlds
                     actor.flags |= kActorCeiling; // (apache::kActorWaitTrigger)
                 if (spawnflags & 8)
                     actor.flags |= kActorAuto;
+                // They Hunger's: its boss, and what it sets off when it is
+                // down (the only TriggerCondition its apache keeps: 4).
+                if (activeGame == kGameHunger)
+                {
+                    if (actorClass == "monster_th_boss")
+                        actor.flags |= kApacheBoss;
+                    if (static_cast<int>(numberKey(entity, "TriggerCondition")) == 4)
+                        actor.target = nameId(entity.value("TriggerTarget"));
+                }
             }
             else if (info.kind == ActorKind::Osprey)
             {

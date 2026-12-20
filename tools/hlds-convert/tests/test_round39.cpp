@@ -4237,6 +4237,156 @@ namespace
         activeGame = was;
     }
 
+    /// They Hunger's apaches and its boss (monster_th_boss): the map's model
+    /// and health, the boss twice an apache's with none; its gun every
+    /// second time on its mark (the boss's every third); its body a tenth,
+    /// its weak places a quarter, its blades nothing; no rocket; and the
+    /// map's TriggerCondition 4 set off when it is down. Half-Life's apache
+    /// keeps its own.
+    void testHungerApaches(const char *valve)
+    {
+        const GameId was = activeGame;
+        struct Seen
+        {
+            bool ok = false, boss = false, bossModel = false, apacheModel = false;
+            int bossHealth = 0, apacheHealth = 0, rockets = -1, skillHealth = 0;
+            int body = 0, weak = 0, blades = 0, blast = 0;
+            std::string apacheShots, bossShots;
+            bool fired = false;
+        };
+        const auto run = [&](GameId game)
+        {
+            Seen seen;
+            activeGame = game;
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -2048;
+            room.maxs[0] = room.maxs[1] = 2048;
+            room.maxs[2] = 1024;
+            room.brushes.push_back(volume("func_wall_toggle", 1900, 1900, 0, 1932, 1932, 64, "\"targetname\" \"down\"\n"));
+            room.extraEntities =
+                entity("\"classname\" \"monster_th_boss\"\n\"origin\" \"-1000 0 600\"\n") +
+                entity("\"classname\" \"monster_apache\"\n\"model\" \"models/apache2.mdl\"\n\"health\" \"40\"\n"
+                       "\"TriggerCondition\" \"4\"\n\"TriggerTarget\" \"down\"\n\"origin\" \"1000 0 600\"\n");
+            auto cooked = std::make_unique<Game>();
+            std::string error;
+            cooked->pretendModels = {"boss", "apache2", "apache"};
+            cooked->ok = cooked->bsp.parse(buildBoxRoom(room), error);
+            if (cooked->ok)
+                finish(*cooked, nullptr, valve);
+            if (!cooked->ok)
+                return seen;
+            Game &g = *cooked;
+            const int wall = named(g, "down", LogicKind::WallToggle);
+            int boss = -1, apache = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const ActorState &a = g.actors.states[i];
+                if (a.kind != static_cast<std::uint8_t>(ActorKind::Apache))
+                    continue;
+                const std::string model = a.model < g.view.modelRefCount ? g.view.modelRefs[a.model].name : "";
+                (a.pos[0] < 0 ? boss : apache) = i;
+                if (a.pos[0] < 0)
+                    seen.bossModel = model == "boss";
+                else
+                    seen.apacheModel = model == (game == kGameHunger ? "apache2" : "apache");
+            }
+            if (wall < 0 || apache < 0 || (game == kGameHunger) != (boss >= 0))
+                return seen;
+            standAt(g, 0, -1800);
+            g.player.health = 100;
+            ticks(g, 20); // (and each has started to hunt)
+            seen.ok = true;
+            ActorState &me = g.actors.states[apache];
+            seen.apacheHealth = me.health;
+            seen.skillHealth = skillOf(g.logic).apacheHealth;
+            if (boss >= 0)
+            {
+                seen.boss = hungerBoss(g.actors.states[boss]) && !hungerBoss(me);
+                seen.bossHealth = g.actors.states[boss].health;
+            }
+            AiMonster *m = aiOf(g.actors, apache);
+            if (m == nullptr)
+                return seen;
+            seen.rockets = m->count1;
+            AiCtx c = aiCtx(g.logic, g.player, apache, *m, *aiKindOf(me.kind));
+            // What a blow comes to: ten rounds of 8 on its body; four on its
+            // cockpit; one on a blade; a blast of 30.
+            const auto blows = [&](int amount, int group, std::uint32_t type, int n)
+            {
+                int taken = 0;
+                for (int k = 0; k < n; ++k)
+                {
+                    AiDamage d;
+                    d.amount = amount;
+                    d.group = static_cast<std::uint8_t>(group);
+                    d.type = type;
+                    taken += apache::traceAttack(c, d) ? d.amount : 0;
+                }
+                return taken;
+            };
+            m->squadSlots = 0; // (from nothing owed, no shot counted)
+            seen.body = blows(8, 3, kDmgBullet, 10);
+            seen.weak = blows(8, 1, kDmgBullet, 4);
+            seen.blades = blows(8, 6, kDmgBullet, 1);
+            seen.blast = blows(30, kHitGeneric, kDmgBlast, 1);
+#if HLDS_WITH(HUNGER)
+            // Its gun, on its mark (or off it, '-') as the game's FireGun
+            // counts: its boss differs once it has been off it.
+            static const bool kOnMark[] = {true, false, true, true, true, false, false, true, true, false, true};
+            const auto shots = [&](AiCtx &at)
+            {
+                std::string out;
+                for (const bool on : kOnMark)
+                    out += apache::hungerShot(at, on) ? 'x' : (on ? '.' : '-');
+                return out;
+            };
+            if (game == kGameHunger)
+            {
+                m->squadSlots = 0;
+                seen.apacheShots = shots(c);
+                if (boss >= 0)
+                {
+                    AiMonster *bm = aiOf(g.actors, boss);
+                    if (bm != nullptr)
+                    {
+                        AiCtx bc = aiCtx(g.logic, g.player, boss, *bm, *aiKindOf(g.actors.states[boss].kind));
+                        bm->squadSlots = 0;
+                        seen.bossShots = shots(bc);
+                    }
+                }
+            }
+#endif
+            // Down: what it sets off when it has come to the ground.
+            const bool wasOn = g.brushStates[g.view.logic[wall].brush].active;
+            monsterHurt(g.logic, apache, 1000, false, kHitGeneric, kDmgBlast, kAiPlayer, nullptr);
+            ticks(g, 600);
+            seen.fired = !me.active && g.brushStates[g.view.logic[wall].brush].active != wasOn;
+            activeGame = was;
+            return seen;
+        };
+        const Seen hl = run(kGameHalfLife);
+        const Seen th = run(kGameHunger);
+        std::printf("test_round39: apaches -- Half-Life: health %d, rockets %d, body %d, weak %d, blades %d, blast "
+                    "%d, fired %d; They Hunger: boss %d (health %d), health %d, rockets %d, body %d, weak %d, "
+                    "blades %d, blast %d, gun %s, boss's %s, fired %d\n",
+                    hl.apacheHealth, hl.rockets, hl.body, hl.weak, hl.blades, hl.blast, hl.fired, th.boss,
+                    th.bossHealth, th.apacheHealth, th.rockets, th.body, th.weak, th.blades, th.blast,
+                    th.apacheShots.c_str(), th.bossShots.c_str(), th.fired);
+        check(hl.ok && th.ok && hl.apacheModel && th.apacheModel && th.bossModel, "the apaches' rooms cook, each in "
+              "its model");
+        check(hl.apacheHealth == hl.skillHealth && hl.rockets == 10 && hl.body == 0 && hl.weak == 32 &&
+                  hl.blades == 0 && hl.blast == 60 && !hl.fired,
+              "Half-Life's apache: its own health and rockets; only its weak places and blasts count; it sets off "
+              "nothing");
+        check(th.boss && th.bossHealth == th.skillHealth * 2 && th.apacheHealth == 40 && th.rockets == 0 &&
+                  th.body == 8 && th.weak == 8 && th.blades == 0 && th.blast == 60 && th.apacheShots == "x-x.x--x.-x" &&
+                  th.bossShots == "x-.x.--x.-x" && th.fired,
+              "They Hunger's: the map's health (the boss twice an apache's), no rockets, a tenth on the body and a "
+              "quarter on its weak places, its gun as the game counts its shots (the boss's by threes), and its TriggerTarget "
+              "when it is down");
+        activeGame = was;
+    }
+
     void testHungerZombies(const char *valve)
     {
         check(hungerZombieVoice("") == 0 && hungerZombieVoice("zombie") == 0 && hungerZombieVoice("ZombieCop") == 1 &&
@@ -7236,6 +7386,7 @@ int main()
         testHungerKelly(valve);
         testHungerHounds(valve);
         testHungerFranklin(valve);
+        testHungerApaches(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testHungerScientists(valve);
