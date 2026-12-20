@@ -61,6 +61,7 @@
 #include "TestGame.hpp"
 #include "hlds/SoundCook.hpp"
 #include "hlds/AtomicWrite.hpp"
+#include "hlds/PakFile.hpp"
 
 using namespace hldstest;
 
@@ -402,6 +403,28 @@ namespace
         return key;
     }
 
+    /// HLDS_VALVE_DIR, as the converter reads it: a game that keeps its
+    /// files in paks (They Hunger) through its unpacked copy (hlds::
+    /// unpackedGame), the converter's own. Null if it is not set.
+    const char *gameFolder()
+    {
+        static const std::string folder = []
+        {
+            const char *set = std::getenv("HLDS_VALVE_DIR");
+            if (set == nullptr)
+                return std::string();
+            std::filesystem::path out;
+            std::string why;
+            if (!hlds::gamePaks(set).empty() && !hlds::unpackedGame(set, hlds::defaultGameCache(), out, why))
+            {
+                std::fprintf(stderr, "diag_replay: %s: %s\n", set, why.c_str());
+                return std::string(set);
+            }
+            return out.empty() ? std::string(set) : out.string();
+        }();
+        return folder.empty() ? nullptr : folder.c_str();
+    }
+
     /// The map's class name of an actor's kind.
     const char *className(std::uint8_t kind)
     {
@@ -418,6 +441,20 @@ namespace
         case ActorKind::Generic: return "monster_generic";
         default: return "-";
         }
+    }
+    /// ... and of an actor: its kind's, or They Hunger's for those of its
+    /// that are another's kind in another model.
+    const char *className(const ActorState &actor)
+    {
+        if (megaSquid(actor))
+            return "monster_th_megasquid";
+        if (babyKelly(actor))
+            return "monster_th_babykelly";
+        if (hungerCrab(actor) == kHeadcrabChicken)
+            return "monster_th_chicken";
+        if (hungerCrab(actor) == kHeadcrabHand)
+            return "einar_hand";
+        return className(actor.kind);
     }
 } // namespace
 
@@ -614,7 +651,7 @@ int main(int argc, char **argv)
             opforboss::familyRegister(true);
         }
     }
-    finish(g, &globals, std::getenv("HLDS_VALVE_DIR"));
+    finish(g, &globals, gameFolder());
     if (!g.ok)
         return 1;
     // As tools/ref/play.sh starts the real game's player: god, impulse 101,
@@ -762,7 +799,7 @@ int main(int argc, char **argv)
     std::vector<char> started(static_cast<std::size_t>(g.actors.count), 0);
     auto startActor = [&](int i, int frame, double t) {
         const ActorState &actor = g.actorStates[i];
-        const char *cls = className(actor.kind);
+        const char *cls = className(actor);
         std::fprintf(out, "mstart,%d,%d,%.4f,%d,%s,%.3f,%.3f,%.3f,0.0000,0.0000\n", frame, frame, t, i, cls,
                      units(actor.pos[0]), units(actor.pos[1]), units(actor.pos[2]));
         started[static_cast<std::size_t>(i)] = 1;
@@ -814,7 +851,7 @@ int main(int argc, char **argv)
             const std::size_t dot = word.find('.');
             return dot == std::string::npos ? word : word.substr(0, dot);
         };
-        std::ifstream file(std::string(std::getenv("HLDS_VALVE_DIR") != nullptr ? std::getenv("HLDS_VALVE_DIR") : ".") +
+        std::ifstream file(std::string(gameFolder() != nullptr ? gameFolder() : ".") +
                                "/sound/sentences.txt",
                            std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -1115,7 +1152,7 @@ int main(int argc, char **argv)
             if (std::filesystem::exists(nod) && hlds::readFile(nod, bytes, error))
                 hlds::parseNodGraph(bytes, g.nodGraph, error);
         }
-        finish(g, &globals, std::getenv("HLDS_VALVE_DIR"));
+        finish(g, &globals, gameFolder());
         if (!g.ok)
             return false;
         g.player.arsenal = &arsenal;
@@ -1218,7 +1255,7 @@ int main(int argc, char **argv)
             if (std::filesystem::exists(nod) && hlds::readFile(nod, graph, error))
                 hlds::parseNodGraph(graph, g.nodGraph, error);
         }
-        finish(g, &globals, std::getenv("HLDS_VALVE_DIR"));
+        finish(g, &globals, gameFolder());
         if (!g.ok)
             return false;
         g.player.arsenal = &arsenal;
@@ -1282,7 +1319,7 @@ int main(int argc, char **argv)
             e[a] = units(r.from[a]) + units(r.dir[a]) * r.range * frac;
         std::string hit = "-";
         if (landed.actor >= 0)
-            hit = className(now.game->actorStates[landed.actor].kind);
+            hit = className(now.game->actorStates[landed.actor]);
         else if (frac < 1.0)
             hit = landed.mover >= 0 ? (*now.names)[landed.mover] : "world";
         std::fprintf(now.out, "shot,%d,%d,%.4f,%d,%u,%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.3f,%.3f,%.3f,%.5f,%s\n",
@@ -1495,7 +1532,7 @@ int main(int argc, char **argv)
                                         from == to ? from : pathStep(a, from, to, kPathLinkHuman, opens != 0));
             }
             for (int i = 0; i < a.count; ++i)
-                std::printf("actor %d %s %.0f %.0f %.0f\n", i, className(a.states[i].kind),
+                std::printf("actor %d %s %.0f %.0f %.0f\n", i, className(a.states[i]),
                             units(a.states[i].pos[0]), units(a.states[i].pos[1]), units(a.states[i].pos[2]));
         }
         if (f >= 1)
@@ -1722,7 +1759,7 @@ int main(int argc, char **argv)
             const int actor = (by & kSoundTagActor) ? (by & 0x7FFF) : -1;
             if (f >= 1)
                 std::fprintf(out, "say,%d,%d,%.4f,%d,%s,%s\n", f, f, t, actor,
-                             actor >= 0 && actor < g.actors.count ? className(g.actorStates[actor].kind) : "-",
+                             actor >= 0 && actor < g.actors.count ? className(g.actorStates[actor]) : "-",
                              line < lineName.size() ? lineName[line].c_str() : "?");
         }
 
@@ -1764,7 +1801,7 @@ int main(int argc, char **argv)
                 end[a] = units(eyeLamp[a]) + units(forward[a]) * reach;
                 light[a] = aim.hit ? units(aim.at[a]) : end[a];
             }
-            const std::string hit = aim.actor >= 0 ? std::string("models/") + className(g.actorStates[aim.actor].kind) + ".mdl"
+            const std::string hit = aim.actor >= 0 ? std::string("models/") + className(g.actorStates[aim.actor]) + ".mdl"
                                                    : aim.hit ? "world" : "-";
             std::fprintf(out, "lamp,%d,%d,%.4f,%.3f,%.3f,%.3f,%.3f,%s,%.3f,%.3f,%.3f\n", f, f, t, end[0], end[1], end[2],
                          reach, hit.c_str(), light[0], light[1], light[2]);

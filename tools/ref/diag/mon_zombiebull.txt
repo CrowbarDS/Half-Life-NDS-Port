@@ -1,0 +1,12 @@
+# They Hunger's zombie bull in they46's yard: the player stands 400 in
+# front of it and fires into the floor -- heard, it comes on and bites. Its
+# chase, its reach (110) and its schedules (its own GetSchedule) against
+# the game's.
+# game Hunger
+# map they46
+# start 172 33 1861 -20
+# keep func_.*|monster_th_zombiebull|info_node.*
+cmd weapon_9mmhandgun
+60 0 0 -20 0      # stand a second, the pistol taken out
+10 0 0 -20 60 a   # a shot into the floor: heard
+1200 0 0 -20 0    # twenty seconds

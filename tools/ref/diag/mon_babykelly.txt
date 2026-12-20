@@ -1,0 +1,13 @@
+# They Hunger's baby kellies in they39: three alien slaves in another model
+# and voice, skeletons, a class of their own. The player starts round a bend
+# from their tunnel, out of their sight, 340 to 570 from them, and fires into
+# the floor: they hear it, come round and zap. Whether they choose, move and
+# attack as the game's.
+# game Hunger
+# map they39
+# start 150 1700 1927 -120
+# keep func_.*|monster_th_babykelly|info_node.*
+cmd weapon_9mmhandgun
+60 0 0 -120 0      # stand a second, the pistol taken out
+10 0 0 -120 60 a   # a shot into the floor: heard
+1200 0 0 -120 0    # twenty seconds

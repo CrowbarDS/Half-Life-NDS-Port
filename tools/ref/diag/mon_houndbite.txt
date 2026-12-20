@@ -1,0 +1,13 @@
+# They Hunger's houndeye in they24, map flag 256 as all of its are: it
+# bites instead of blasting. The player starts 300 behind it, out of its
+# sight, and fires into the floor: it hears, turns, comes in to bite, and
+# bites again, shoving the player on and up. Whether it chooses, moves,
+# bites and shoves as the game's.
+# game Hunger
+# map they24
+# start 736 -808 739 0
+# keep func_.*|monster_houndeye|info_node.*
+cmd weapon_9mmhandgun
+60 0 0 0 0       # stand a second, the pistol taken out
+10 0 0 0 60 a    # a shot into the floor: heard
+1200 0 0 0 0     # twenty seconds

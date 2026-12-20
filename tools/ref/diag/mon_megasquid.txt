@@ -1,0 +1,13 @@
+# They Hunger's megasquid on the bed of they39's lake: the player stands on
+# the lake's floor 416 from it, behind it, and fires into the floor -- heard,
+# it turns and comes on. Whether its walk goes where the game's does: the
+# world meets it as the large hull at its box's least corner (its box 320
+# across, 256 high), and it stands on its whole box.
+# game Hunger
+# map they39
+# start 200 1000 1125 -38
+# keep func_.*|monster_th_megasquid|info_node.*
+cmd weapon_9mmhandgun
+60 0 0 -38 0      # stand a second, the pistol taken out
+10 0 0 -38 60 a   # a shot into the floor: heard
+1200 0 0 -38 0    # twenty seconds
