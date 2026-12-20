@@ -6900,8 +6900,9 @@ namespace hldata
         for (int i = 0; i < a.count; ++i)
         {
             const ActorState &actor = a.states[i];
-            if (!actor.active || actor.ai >= kAiDying || !canBeHurt(actor.kind) || !fights(actor.kind) ||
-                isPerson(actor.kind))
+            // (A zombie cop is one of the people who is not a friend.)
+            if (!actor.active || actor.ai >= kAiDying || !canBeHurt(actor.kind) ||
+                ((!fights(actor.kind) || isPerson(actor.kind)) && !zombieCop(actor)))
                 continue;
             fx mins[3], maxs[3];
             targetBox(actor, mins, maxs);

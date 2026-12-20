@@ -97,6 +97,10 @@ namespace hldata
             return true;
 #endif
         ActorWorld &a = *w.actors;
+        // (A zombie cop takes the USE and does nothing with it: his Use is
+        // none.)
+        if (zombieCop(a.states[best]))
+            return true;
         AiMonster *m = aiOf(a, best);
         const AiKind *kind = aiKindOf(a.states[best].kind);
         if (m == nullptr || kind == nullptr || a.ai == nullptr)

@@ -187,4 +187,16 @@ namespace hldata
             return kClassNone; // the man in the suit, furniture, poses, items
         }
     }
+
+    /// The class of one actor (an ActorState): its kind's, but for They
+    /// Hunger's zombie cop, a guard on the monsters' side.
+    template <class Actor>
+    [[gnu::always_inline]] inline std::uint8_t actorClass(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        if (zombieCop(actor))
+            return kClassAlienMonster;
+#endif
+        return kindClass(actor.kind);
+    }
 } // namespace hldata

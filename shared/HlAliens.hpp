@@ -1832,7 +1832,7 @@ namespace hldata
             {
                 const ActorState &other = c.a.states[i];
                 if (i == c.index || !other.active || other.ai >= kAiDying || !canBeHurt(other.kind) ||
-                    kindClass(other.kind) == kClassAlienMonster)
+                    actorClass(other) == kClassAlienMonster)
                     continue;
                 fx lo[3], hi[3];
                 targetBox(other, lo, hi);

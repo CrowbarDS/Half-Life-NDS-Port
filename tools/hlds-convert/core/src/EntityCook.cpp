@@ -5596,6 +5596,22 @@ namespace hlds
                 // Blue Shift's Rosenberg: a scientist with a voice of his own.
                 if (lowered(entity.className()) == "monster_rosenberg")
                     actor.item |= kPersonRosenberg;
+                // They Hunger's guards: a zombie cop (64), and the skin the
+                // game's Spawn gives each -- a cop's (0) a zombie's, young or
+                // old (one picked, the same every cook), the asylum guard's
+                // (3) his zombie's (4); and to one who is not a zombie, the
+                // living man's.
+                if (activeGame == kGameHunger && info.kind == ActorKind::Guard)
+                {
+                    const bool cop = (spawnflags & 64) != 0;
+                    std::uint32_t skin = (actor.item >> kActorSkinShift) & 0xFFu;
+                    if (cop)
+                        skin = skin == 0 ? 1 + static_cast<std::uint32_t>(e % 2) : (skin == 3 ? 4 : skin);
+                    else
+                        skin = skin == 1 || skin == 2 ? 0 : (skin == 4 ? 3 : skin);
+                    actor.item = (actor.item & ~(0xFFu << kActorSkinShift)) | (skin << kActorSkinShift) |
+                                 (cop ? kGuardZombieCop : 0u);
+                }
                 // How a monster_generic is drawn: see-through (the game's
                 // render modes 2 and 5), or as its hologram (renderfx 16).
                 const int mode = static_cast<int>(numberKey(entity, "rendermode"));

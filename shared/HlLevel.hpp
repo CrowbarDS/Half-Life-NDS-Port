@@ -1861,6 +1861,22 @@ namespace hldata
     /// monster_rosenberg): twice the health, and not to be provoked. (His
     /// voice is the converter's: in his map, the scientists' lines are his.)
     inline constexpr std::uint32_t kPersonRosenberg = 2;
+    /// ... and They Hunger's zombie cop (a guard with the map's spawnflag
+    /// 64, SF_MONSTER_ZOMBIECOP): one of the dead, on the monsters' side,
+    /// his aim five times looser, with nothing to say; not one to follow
+    /// the player or to be told off.
+    inline constexpr std::uint32_t kGuardZombieCop = 4;
+    /// Whether `actor` (an ActorRecord or an ActorState) is a zombie cop.
+    template <class Actor>
+    inline bool zombieCop(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return actor.kind == static_cast<std::uint8_t>(ActorKind::Guard) && (actor.item & kGuardZombieCop) != 0;
+#else
+        (void)actor;
+        return false;
+#endif
+    }
     /// ... and a zombie, there: Opposing Force's soldier (monster_zombie_
     /// soldier) in his own model, a fifth more health than a zombie (his
     /// 60, 60, 120 to its 50, 50, 100) and the same claws.

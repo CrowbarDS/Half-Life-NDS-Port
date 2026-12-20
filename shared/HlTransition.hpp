@@ -120,7 +120,10 @@ namespace hldata
     /// who walks the tram's passenger in declines to follow, and goes on
     /// with what the map has him do.
     inline constexpr std::uint8_t kVisitorPreDisaster = 128;
-    inline constexpr std::uint8_t kVisitorKind = 127;
+    /// ... and (fewer than 64) that he is a zombie cop (kGuardZombieCop).
+    inline constexpr std::uint8_t kVisitorZombieCop = 64;
+    inline constexpr std::uint8_t kVisitorKind = 63;
+    static_assert(static_cast<int>(ActorKind::Count) <= 64, "a visitor's kind has six bits");
 
     /// A visitor slot that is not someone: where a func_train that crosses
     /// is HEADING (the corner it was on its way to), from the landmark; its
@@ -404,6 +407,8 @@ namespace hldata
                 visitor.kind = actor.kind;
                 if (person && (actor.item & kPersonPreDisaster))
                     visitor.kind |= kVisitorPreDisaster;
+                if (zombieCop(actor))
+                    visitor.kind |= kVisitorZombieCop;
                 visitor.flags = actor.flags;
                 const int bright = actor.light & kActorLightLevel;
                 visitor.light = static_cast<std::uint8_t>(bright > kVisitorLight ? kVisitorLight : bright);
@@ -621,6 +626,14 @@ namespace hldata
             actor.kind = static_cast<std::uint8_t>(visitor.kind & kVisitorKind);
             if (visitor.kind & kVisitorPreDisaster)
                 actor.item = static_cast<std::uint8_t>(actor.item | kPersonPreDisaster);
+#if HLDS_WITH(HUNGER)
+            // (A zombie cop's skin is not carried: a zombie's, the young one.)
+            if (visitor.kind & kVisitorZombieCop)
+            {
+                actor.item = static_cast<std::uint8_t>(actor.item | kGuardZombieCop);
+                actor.skin = 1;
+            }
+#endif
             actor.flags = visitor.flags;
             actor.light = static_cast<std::uint8_t>(visitor.light & kVisitorLight);
             // One of the people, as he left: his health, whether he follows

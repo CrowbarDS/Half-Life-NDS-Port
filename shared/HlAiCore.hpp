@@ -116,7 +116,7 @@ namespace hldata
         t.kind = actor.kind;
         t.monster = isMonster(actor.kind) || isGrunt(actor.kind) || isPerson(actor.kind) || isTurret(actor.kind) ||
                     actor.kind == static_cast<std::uint8_t>(ActorKind::Player);
-        t.cls = kindClass(actor.kind);
+        t.cls = actorClass(actor);
         // (A turret that is off is nothing to anyone: the game's m_iOn.)
         if (isTurret(actor.kind) && actor.ai == kAiIdle)
             t.cls = kClassNone;
@@ -171,7 +171,7 @@ namespace hldata
     /// The class it is now (Classify()).
     inline std::uint8_t aiClassify(const AiCtx &c)
     {
-        return kindClass(c.me.kind);
+        return actorClass(c.me);
     }
 
     /// How it feels about `target` (IRelationship).
@@ -704,7 +704,7 @@ namespace hldata
                 continue;
             // (Nothing it has feelings about by the table -- which a kind
             // only ever makes less, but for the player: not looked at.)
-            const int table = classRelationship(aiClassify(c), kindClass(other.kind));
+            const int table = classRelationship(aiClassify(c), actorClass(other));
             if (table == kRelNone || table == kRelAlly)
                 continue;
             consider(static_cast<std::int16_t>(i));
@@ -1128,7 +1128,7 @@ namespace hldata
             if (!other.active || aiKindOf(other.kind) == nullptr)
                 continue;
             AiMonster *recruit = aiOf(c.a, i);
-            if (recruit == nullptr || recruit->squadLeader != kAiNone || kindClass(other.kind) != myClass)
+            if (recruit == nullptr || recruit->squadLeader != kAiNone || actorClass(other) != myClass)
                 continue;
             if (name != 0)
             {

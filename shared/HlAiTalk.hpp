@@ -285,6 +285,9 @@ namespace hldata
                 return false;
             if (c.m.deadflag != 0)
                 return false;
+            // (They Hunger's zombie cop never.)
+            if (zombieCop(c.me))
+                return false;
             if (c.ai.now <= c.ai.talkWait)
                 return false;
             if (c.me.flags & kActorGag)
@@ -348,7 +351,7 @@ namespace hldata
         /// FindNearestFriend: the nearest friend (or, `player`, the
         /// player) that can be seen from the top of its head to the top of
         /// theirs, within kTalkRange; not dead, not in a script, not in a
-        /// barnacle's grip. kAiNone if none.
+        /// barnacle's grip, not a zombie cop. kAiNone if none.
         inline std::int16_t findNearestFriend(AiCtx &c, bool player)
         {
             const fx start[3] = {c.me.pos[0], c.me.pos[1], topOf(c.me)};
@@ -378,7 +381,7 @@ namespace hldata
             {
                 const ActorState &other = c.a.states[i];
                 if (i == c.index || !other.active || !isTalker(other.kind) || !aiAlive(c.a, i) || other.script >= 0 ||
-                    aiHeld(c.a, i))
+                    aiHeld(c.a, i) || zombieCop(other))
                     continue;
                 const fx check[3] = {other.pos[0], other.pos[1], topOf(other)};
                 consider(static_cast<std::int16_t>(i), check);
@@ -502,14 +505,16 @@ namespace hldata
         }
 
         /// The friends of the map, each (EnumFriends: alive; `trace`: that
-        /// can be seen from its feet to the top of theirs).
+        /// can be seen from its feet to the top of theirs). A zombie cop's
+        /// are the other zombie cops.
         template <class F>
         inline void eachFriend(AiCtx &c, bool trace, F &&visit)
         {
             for (int i = 0; i < c.a.count; ++i)
             {
                 const ActorState &other = c.a.states[i];
-                if (i == c.index || !other.active || !isTalker(other.kind) || !aiAlive(c.a, i))
+                if (i == c.index || !other.active || !isTalker(other.kind) || !aiAlive(c.a, i) ||
+                    (zombieCop(c.me) && !zombieCop(other)))
                     continue;
                 if (trace)
                 {

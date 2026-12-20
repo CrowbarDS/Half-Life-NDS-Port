@@ -3,8 +3,8 @@
 // when he faces it with nothing in the way, keeps the enemy he has, goes
 // after it when it is hidden, and keeps his pistol out after; what the map
 // keeps caged he leaves alone; and the player's shots turn him by the game's
-// rule. On the real c1a1, with its guard and its zombie stood where the test
-// wants them.
+// rule; and They Hunger's zombie cop is on the monsters' side. On the real
+// c1a1, with its guard and its zombie stood where the test wants them.
 
 #include <cstdio>
 #include <cstdlib>
@@ -521,6 +521,42 @@ namespace
                     worstOverlap, worstStack);
         check(worstOverlap <= 12 && worstStack <= 8, "two going for the same one are side by side, not in or on each other");
     }
+    /// They Hunger's zombie cop (kGuardZombieCop): on the monsters' side.
+    /// The zombie in his sight is nothing to him; the player is his enemy,
+    /// and fired at; USE does not make him follow.
+    void testZombieCop(const char *dir)
+    {
+        Scene s = scene(dir);
+        if (!s.ok)
+            return; // (testFight says so)
+        Game &g = *s.game;
+        stage(s, 0);
+        ActorState &guard = g.actors.states[s.guard];
+        guard.item = static_cast<std::uint8_t>(guard.item | kGuardZombieCop);
+        check(actorClass(guard) == kClassAlienMonster, "a zombie cop is of the monsters' class");
+
+        int shots0 = shots(g);
+        for (int t = 0; t < 3000; t += 33)
+            tick(s, s.away, s.there);
+        check(enemyOf(g, s.guard) != s.monster && shots(g) == shots0,
+              "a zombie cop leaves the zombie in his sight be");
+
+        const fx player[3] = {s.there[0], s.there[1], s.there[2] + kStandingFeet};
+        shots0 = shots(g);
+        for (int t = 0; t < 5000; t += 33)
+            tick(s, player, s.hidden);
+        std::printf("test_people: a zombie cop fires %d rounds at the player in five seconds\n", shots(g) - shots0);
+        check(enemyOf(g, s.guard) == kAiPlayer && shots(g) > shots0, "... and goes for the player, and fires");
+
+        // USE, from in front of him and close: he does not follow.
+        const fx eye[3] = {guard.pos[0] + fxFromInt(40), guard.pos[1], guard.pos[2] + fxFromInt(60)};
+        const fx forward[3] = {-kFxOne, 0, 0};
+        for (int k = 0; k < 3; ++k)
+            g.player.origin[k] = eye[k] - (k == 2 ? kStandingFeet : 0);
+        const bool used = personUse(g.logic, g.player, eye, forward);
+        const AiMonster *m = aiFind(g.actors, s.guard);
+        check(used && m != nullptr && m->targetEnt != kAiPlayer, "USE does not make a zombie cop follow");
+    }
 } // namespace
 
 int main()
@@ -535,6 +571,7 @@ int main()
     {
         testFight(dir);
         testComesToPeople(dir);
+        testZombieCop(dir);
     }
     else
     {

@@ -675,17 +675,17 @@ namespace hldata
             return c.m.flag1;
         }
 
-        /// BarneyFirePistol: a round at his enemy, two degrees loose.
-        /// (Otis's Desert Eagle, HlOpfor.hpp: its damage and sound for
-        /// the pistol's.)
+        /// BarneyFirePistol: a round at his enemy, two degrees loose (a
+        /// zombie cop's ten). (Otis's Desert Eagle, HlOpfor.hpp: its damage
+        /// and sound for the pistol's.)
         inline void firePistol(AiCtx &c, int damage, CommonSound shot)
         {
             const fx gun[3] = {c.me.pos[0], c.me.pos[1], c.me.pos[2] + fxFromInt(55)};
             fx dir[3];
             aiShootAtEnemy(c, gun, dir);
             aiSetBlending(c, dir); // (his arm up or down at it)
-            // (VECTOR_CONE_2DEGREES: its sine, Q12.)
-            const fx cone = 71;
+            // (VECTOR_CONE_2DEGREES, or _10DEGREES: its sine, Q12.)
+            const fx cone = zombieCop(c.me) ? 357 : 71;
             fx right[3], up[3];
             const fx flat[3] = {dir[0], dir[1], 0};
             const fx across = fxLength(flat);
@@ -886,6 +886,9 @@ namespace hldata
         inline bool takeDamage(AiCtx &c, AiDamage &d)
         {
             talk::takeDamage(c, d);
+            // (A zombie cop has nothing to say about it.)
+            if (zombieCop(c.me))
+                return true;
             const bool survives = c.me.health - d.amount * (d.group == kHitHead ? 3 : 1) > 0;
             if (!aiAlive(c.a, c.index) || !survives || c.m.state == kStateProne || d.attacker != kAiPlayer)
                 return true;
