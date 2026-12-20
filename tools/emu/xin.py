@@ -169,10 +169,12 @@ for command in sys.argv[1].split(';'):
                 if sum(top[40:]) > 2000 and sum(top[230:]) < 16000 and (sum(pad[200:]) > 300 or sum(text[200:]) > 300):
                     break
                 # (Or a menu -- the title, the pause: its orange words on the
-                # touch screen. The emulator's own splash has some orange in
-                # its logo, about 500 pixels; a menu, 1,600.)
+                # touch screen, or They Hunger's red ones. The emulator's own
+                # splash has some orange in its logo, about 500 pixels; a
+                # menu, 1,600.)
                 menu = Image.open(probe).convert('RGB').crop((0, 247, 256, 450))
-                if sum(1 for r, g, b in menu.getdata() if r > 180 and 90 < g < 190 and b < 90) > 900:
+                if sum(1 for r, g, b in menu.getdata()
+                       if (r > 180 and 90 < g < 190 and b < 90) or (r > 150 and g < 60 and b < 60)) > 900:
                     break
             except OSError:
                 pass
