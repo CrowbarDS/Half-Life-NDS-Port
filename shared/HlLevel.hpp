@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 139;
+    inline constexpr std::uint16_t kLevelVersion = 140;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -236,8 +236,10 @@ namespace hldata
     /// and those two, headcrabs a build before would take for one. 139:
     /// nineteen more, its zombie bull's, from CommonSound::BullWhip1; and
     /// that, a kind a build before refuses, and its megasquid, a bullsquid
+    /// a build before would take for one. 140: three more, its baby
+    /// kelly's, from CommonSound::BabyKellyAlert; and that, an alien slave
     /// a build before would take for one.)
-    inline constexpr std::uint16_t kLevelMinReader = 139;
+    inline constexpr std::uint16_t kLevelMinReader = 140;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1959,6 +1961,21 @@ namespace hldata
 #if HLDS_WITH(HUNGER)
         return activeGame == kGameHunger && actor.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid) &&
                (actor.item & kSquidMega) != 0;
+#else
+        (void)actor;
+        return false;
+#endif
+    }
+    /// ... and an alien slave, there, in its own model and voice: its baby
+    /// kelly (monster_th_babykelly) -- past a person's lowest bit too.
+    inline constexpr std::uint32_t kSlaveKelly = 2;
+    /// Whether `actor` (an ActorRecord or an ActorState) is one.
+    template <class Actor>
+    inline bool babyKelly(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return activeGame == kGameHunger && actor.kind == static_cast<std::uint8_t>(ActorKind::Slave) &&
+               (actor.item & kSlaveKelly) != 0;
 #else
         (void)actor;
         return false;

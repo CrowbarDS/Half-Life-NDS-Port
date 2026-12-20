@@ -655,6 +655,11 @@ namespace hldata
         BullDie1,
         BullDie2,
         BullDie3,
+        // ... and its baby kelly's: its alert, pain and death, as the alien
+        // slave's are one each (from version 140: kCommonSoundsBefore140).
+        BabyKellyAlert,
+        BabyKellyPain,
+        BabyKellyDie,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -832,6 +837,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore137 = static_cast<std::uint16_t>(CommonSound::KellyBullet1);
     inline constexpr std::uint16_t kCommonSoundsBefore138 = static_cast<std::uint16_t>(CommonSound::ChickenIdle1);
     inline constexpr std::uint16_t kCommonSoundsBefore139 = static_cast<std::uint16_t>(CommonSound::BullWhip1);
+    inline constexpr std::uint16_t kCommonSoundsBefore140 = static_cast<std::uint16_t>(CommonSound::BabyKellyAlert);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own): a row a version that added some, the first
     /// version with more and how many came before it, in order; the last
@@ -864,7 +870,7 @@ namespace hldata
         {122, kCommonSoundsBefore122}, {123, kCommonSoundsBefore123}, {127, kCommonSoundsBefore127},
         {132, kCommonSoundsBefore132}, {133, kCommonSoundsBefore133}, {134, kCommonSoundsBefore134},
         {135, kCommonSoundsBefore135}, {136, kCommonSoundsBefore136}, {137, kCommonSoundsBefore137},
-        {138, kCommonSoundsBefore138}, {139, kCommonSoundsBefore139},
+        {138, kCommonSoundsBefore138}, {139, kCommonSoundsBefore139}, {140, kCommonSoundsBefore140},
         {kCommonsStepsEnd, static_cast<std::uint16_t>(CommonSound::Count)},
     };
 #ifdef ARM9
@@ -1114,7 +1120,8 @@ namespace hldata
             "bull/bu_idle3.wav",        "bull/bu_alert1.wav",       "bull/bu_alert2.wav",
             "bull/bu_alert3.wav",       "bull/bu_alert4.wav",       "bull/bu_pain1.wav",
             "bull/bu_pain2.wav",        "bull/bu_pain3.wav",        "bull/bu_die1.wav",
-            "bull/bu_die2.wav",         "bull/bu_die3.wav",
+            "bull/bu_die2.wav",         "bull/bu_die3.wav",         "babykelly/slv_alert1.wav",
+            "babykelly/slv_pain1.wav",  "babykelly/slv_die1.wav",
         };
         static_assert(sizeof(kHungerPaths) / sizeof(kHungerPaths[0]) ==
                       static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore127);

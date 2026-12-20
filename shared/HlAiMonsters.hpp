@@ -572,6 +572,38 @@ namespace hldata
             }
         }
 
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's: its baby kelly's voice is its own, one of each as
+        /// the slave's; its alert calls for help all the same.
+        inline void hungerSound(AiCtx &c, int which)
+        {
+            if (!babyKelly(c.me))
+            {
+                sound(c, which);
+                return;
+            }
+            switch (which)
+            {
+            case kAiSoundAlert:
+                if (c.m.enemy != kAiNone)
+                {
+                    detail::aiSay(c, CommonSound::BabyKellyAlert);
+                    callForHelp(c, 512);
+                }
+                break;
+            case kAiSoundPain:
+                if (aiRandomLong(c.a, 0, 2) == 0)
+                    detail::aiSay(c, CommonSound::BabyKellyPain, c.m.talk.voicePitch);
+                break;
+            case kAiSoundDeath:
+                detail::aiSay(c, CommonSound::BabyKellyDie, c.m.talk.voicePitch);
+                break;
+            default:
+                break;
+            }
+        }
+#endif
+
         inline int yawSpeed(AiCtx &c)
         {
             switch (c.m.activity)
@@ -707,6 +739,11 @@ namespace hldata
 
         inline bool checkRange1(AiCtx &c, fx dot, fx dist)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's map flag 256, SF_SQUADMONSTER_NOZAP: no zap.)
+            if (activeGame == kGameHunger && (c.me.item & kPersonPreDisaster) != 0)
+                return false;
+#endif
             if (c.m.time1 > c.ai.now)
                 return false;
             return aiBaseCheckRange1(c, dot, dist);
@@ -825,7 +862,11 @@ namespace hldata
                 k.soundMask = kSoundWorld | kSoundCombat | kSoundDanger | kSoundPlayer;
                 k.squadMonster = true;
                 k.relationship = relationship;
+#if HLDS_WITH(HUNGER)
+                k.sound = hungerSound;
+#else
                 k.sound = sound;
+#endif
                 k.yawSpeed = yawSpeed;
                 k.animEvent = animEvent;
                 k.checkRange1 = checkRange1;

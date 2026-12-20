@@ -117,7 +117,7 @@ namespace hlds
                 "monster_vortigaunt", "monster_flyer",
                 // They Hunger's (actorOf).
                 "einar_civ", "einar_civ_sit", "einar_civ_dead", "monster_th_chicken", "einar_hand",
-                "monster_th_zombiebull", "monster_th_megasquid",
+                "monster_th_zombiebull", "monster_th_megasquid", "monster_th_babykelly",
                 // ... and its weapons (kHungerItemClasses).
                 "weapon_th_shovel", "weapon_th_spanner", "weapon_th_ap9", "ammo_th_ap9", "weapon_th_taurus",
                 "ammo_th_taurus", "weapon_th_sniper", "weapon_einar1", "ammo_th_sniper", "ammo_einar1",
@@ -588,6 +588,13 @@ namespace hlds
             else if (cls == "monster_alien_slave")
             {
                 info = {true, ActorKind::Slave, "models/islave.mdl",
+                        {"idle1", "walk1", "attack1", "zapattack1", "flinch2", "diesimple"}, "idle1"};
+            }
+            // (They Hunger's baby kelly: an alien slave in its own model, with
+            // the slave's clips -- kSlaveKelly.)
+            else if (activeGame == kGameHunger && cls == "monster_th_babykelly")
+            {
+                info = {true, ActorKind::Slave, "models/babykelly.mdl",
                         {"idle1", "walk1", "attack1", "zapattack1", "flinch2", "diesimple"}, "idle1"};
             }
             else if (cls == "monster_bullchicken")
@@ -1229,7 +1236,8 @@ namespace hlds
                 return static_cast<int>(ActorKind::Zombie);
             if (cls == "monster_barnacle")
                 return static_cast<int>(ActorKind::Barnacle);
-            if (cls == "monster_alien_slave" || cls == "monster_vortigaunt")
+            if (cls == "monster_alien_slave" || cls == "monster_vortigaunt" ||
+                (activeGame == kGameHunger && cls == "monster_th_babykelly"))
                 return static_cast<int>(ActorKind::Slave);
             if (cls == "monster_bullchicken" || (activeGame == kGameHunger && cls == "monster_th_megasquid"))
                 return static_cast<int>(ActorKind::Bullsquid);
@@ -5713,6 +5721,9 @@ namespace hlds
                 actor.item |= kSquidMega;
                 actor.light |= kActorLightFadeCorpse;
             }
+            // ... and its baby kelly, a slave in its model.
+            if (activeGame == kGameHunger && info.kind == ActorKind::Slave && info.file == "models/babykelly.mdl")
+                actor.item |= kSlaveKelly;
             if (info.kind == ActorKind::Grunt)
             {
                 // His head and his gun are by what he carries (the model's
@@ -6763,9 +6774,12 @@ namespace hlds
                 use(CommonSound::SlaveAlert, CommonSound::SlaveDie);
                 use(CommonSound::ClawStrike, CommonSound::ClawMiss);
                 // (They Hunger's are skeletons, with their own sounds as a
-                // round or a blow meets them.)
+                // round or a blow meets them; its baby kelly has its own
+                // voice too.)
                 if (activeGame == kGameHunger)
                     use(CommonSound::KellyBullet1, CommonSound::KellyHit3);
+                if (babyKelly(actor))
+                    use(CommonSound::BabyKellyAlert, CommonSound::BabyKellyDie);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid))
                 use(CommonSound::SquidAlert, CommonSound::SpitHit);

@@ -33,6 +33,9 @@ namespace hldata
     inline constexpr std::uint8_t kClassHumanMilitaryAlly = 14; ///< Opposing Force's soldiers of the player's side
     inline constexpr std::uint8_t kClassRaceXPredator = 15; ///< ... Race X's beasts
     inline constexpr std::uint8_t kClassRaceXShock = 16;    ///< ... and its soldiers
+    /// They Hunger's fifteenth: its skeletons (its alien slaves, its baby
+    /// kelly), in Opposing Force's place -- the two never meet.
+    inline constexpr std::uint8_t kClassSkeleton = 14;
     inline constexpr std::uint8_t kClassBarnacle = 99;        ///< (not in the table: special-cased)
 
     // How one feels about another (R_*): the higher, the more it wants it
@@ -50,6 +53,35 @@ namespace hldata
     inline int classRelationship(std::uint8_t self, std::uint8_t target)
     {
         constexpr int AL = kRelAlly, FR = kRelFear, NO = kRelNone, DL = kRelDislike, HT = kRelHate;
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's: its fifteenth class its skeletons', whom the people
+        // hate and the soldiers dislike, and who dislike them back -- none
+        // of the aliens' side.)
+        if (activeGame == kGameHunger)
+        {
+            static const std::int8_t kHunger[15][15] = {
+                //      NONE MACH PLYR HPASS HMIL AMIL APASS AMONST APREY APRED INSECT PLRALY PBWPN ABWPN SKEL
+                /*NONE*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
+                /*MACH*/ {NO, NO, DL, DL, NO, DL, DL, DL, DL, DL, NO, DL, DL, DL, DL},
+                /*PLYR*/ {NO, DL, NO, NO, DL, DL, DL, DL, DL, DL, NO, NO, DL, DL, DL},
+                /*HPAS*/ {NO, NO, AL, AL, HT, FR, NO, HT, DL, FR, NO, AL, NO, NO, HT},
+                /*HMIL*/ {NO, NO, HT, DL, NO, HT, DL, DL, DL, DL, NO, HT, NO, NO, DL},
+                /*AMIL*/ {NO, DL, HT, DL, HT, NO, NO, NO, NO, NO, NO, DL, NO, NO, NO},
+                /*APAS*/ {NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO, NO},
+                /*AMON*/ {NO, DL, DL, DL, DL, NO, NO, NO, NO, NO, NO, DL, NO, NO, NO},
+                /*APRY*/ {NO, NO, DL, DL, DL, NO, NO, NO, NO, FR, NO, DL, NO, NO, NO},
+                /*APRD*/ {NO, NO, DL, DL, DL, NO, NO, NO, HT, DL, NO, DL, NO, NO, NO},
+                /*INSC*/ {FR, FR, FR, FR, FR, NO, FR, FR, FR, FR, NO, FR, NO, NO, FR},
+                /*PALY*/ {NO, DL, AL, AL, DL, DL, DL, DL, DL, DL, NO, NO, NO, NO, DL},
+                /*PBWP*/ {NO, NO, DL, DL, DL, DL, DL, DL, DL, DL, NO, DL, NO, DL, DL},
+                /*ABWP*/ {NO, NO, DL, DL, DL, AL, NO, DL, DL, NO, NO, DL, DL, NO, DL},
+                /*SKEL*/ {NO, DL, DL, DL, DL, NO, NO, NO, NO, NO, NO, DL, NO, NO, NO},
+            };
+            if (self >= 15 || target >= 15)
+                return kRelNone;
+            return kHunger[self][target];
+        }
+#endif
 #if HLDS_WITH(OPFOR)
         // (Opposing Force's: Race X's two classes last, as its table has
         // them -- after the soldiers of the player's side here.)
@@ -119,6 +151,11 @@ namespace hldata
             return kClassRaceXShock;
         if (isOpForIn(kind, kOpForMilitary))
             return kClassHumanMilitary;
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's alien slaves are its skeletons, its baby kelly too.)
+        if (activeGame == kGameHunger && kind == static_cast<std::uint8_t>(ActorKind::Slave))
+            return kClassSkeleton;
+#endif
         switch (static_cast<ActorKind>(kind))
         {
         case ActorKind::Scientist:

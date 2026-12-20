@@ -485,6 +485,16 @@ namespace hldata
                 {CommonSound::SquidAlert, CommonSound::SquidPain, CommonSound::SquidDie},
                 {CommonSound::HoundAlert, CommonSound::HoundPain, CommonSound::HoundDie},
             };
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's baby kelly: its own.)
+            if (babyKelly(actor))
+            {
+                static const CommonSound kKelly[3] = {CommonSound::BabyKellyAlert, CommonSound::BabyKellyPain,
+                                                      CommonSound::BabyKellyDie};
+                monsterSound(w, actor, kKelly[which]);
+                return;
+            }
+#endif
             int row = 0;
             switch (static_cast<ActorKind>(actor.kind))
             {

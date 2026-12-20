@@ -3836,6 +3836,149 @@ namespace
         activeGame = was;
     }
 
+    /// They Hunger's baby kelly: an alien slave in its own model and voice;
+    /// its slaves, the baby kelly with them, are its skeletons, a class of
+    /// their own; its flag 256 keeps a slave from zapping.
+    void testHungerKelly(const char *valve)
+    {
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        {
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -1024;
+            room.maxs[0] = room.maxs[1] = 1024;
+            room.maxs[2] = 256;
+            room.extraEntities =
+                entity("\"classname\" \"monster_th_babykelly\"\n\"spawnflags\" \"512\"\n\"origin\" \"-400 300 0\"\n") +
+                entity("\"classname\" \"monster_alien_slave\"\n\"origin\" \"300 500 0\"\n") +
+                entity("\"classname\" \"monster_alien_slave\"\n\"spawnflags\" \"256\"\n\"origin\" \"300 -500 0\"\n") +
+                entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_th_babykelly\"\n"
+                       "\"monstercount\" \"1\"\n\"m_imaxlivechildren\" \"1\"\n\"targetname\" \"kellys\"\n"
+                       "\"origin\" \"400 -400 0\"\n");
+            auto game = std::make_unique<Game>();
+            std::string error;
+            game->pretendModels = {"babykelly"};
+            game->ok = game->bsp.parse(buildBoxRoom(room), error);
+            if (game->ok)
+                finish(*game, nullptr, valve);
+            check(game->ok, "the room of They Hunger's baby kelly cooks");
+            if (!game->ok)
+            {
+                activeGame = was;
+                return;
+            }
+            Game &g = *game;
+            int kellys = 0, slaves = 0, still = 0;
+            for (int i = 0; i < g.actors.recordCount; ++i)
+            {
+                const ActorRecord &r = g.actors.records[i];
+                const std::string model = r.model < g.view.modelRefCount ? g.view.modelRefs[r.model].name : "";
+                if (r.kind != static_cast<std::uint8_t>(ActorKind::Slave))
+                    continue;
+                kellys += babyKelly(r) && model == "babykelly";
+                slaves += !babyKelly(r) && model == "islave";
+                still += !babyKelly(r) && (r.item & kPersonPreDisaster) != 0;
+            }
+            check(kellys == 2 && slaves == 2 && still == 1,
+                  "the baby kelly is an alien slave in its own model, the maker's too; flag 256 is kept on a slave");
+            check(classRelationship(kClassSkeleton, kClassPlayer) == kRelDislike &&
+                      classRelationship(kClassSkeleton, kClassHumanMilitary) == kRelDislike &&
+                      classRelationship(kClassSkeleton, kClassAlienMilitary) == kRelNone &&
+                      classRelationship(kClassHumanPassive, kClassSkeleton) == kRelHate &&
+                      classRelationship(kClassHumanMilitary, kClassSkeleton) == kRelDislike &&
+                      classRelationship(kClassAlienBioweapon, kClassSkeleton) == kRelDislike &&
+                      classRelationship(kClassAlienMonster, kClassSkeleton) == kRelNone &&
+                      classRelationship(kClassInsect, kClassSkeleton) == kRelFear &&
+                      classRelationship(kClassAlienMilitary, kClassPlayer) == kRelHate,
+                  "a skeleton dislikes the player and the soldiers, the people hate it, the hornets do not take it "
+                  "for one of theirs, the barnacle's side leaves it be; the rest of the table is Half-Life's");
+            standAt(g, 0, 0);
+            const int maker = named(g, "kellys", LogicKind::Maker);
+            if (maker >= 0)
+                use(g, maker);
+            ticks(g, 30);
+            int skeletons = 0, alive = 0;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const ActorState &a = g.actors.states[i];
+                if (!a.active || a.kind != static_cast<std::uint8_t>(ActorKind::Slave))
+                    continue;
+                ++alive;
+                skeletons += actorClass(a) == kClassSkeleton;
+            }
+            check(alive == 4 && skeletons == 4, "every slave is a skeleton, the baby kellys too");
+        }
+        activeGame = kGameHalfLife;
+        check(kindClass(static_cast<std::uint8_t>(ActorKind::Slave)) == kClassAlienMilitary &&
+                  classRelationship(kClassHumanPassive, kClassAlienMilitary) == kRelFear,
+              "Half-Life's alien slave is still one of the aliens' soldiers");
+        activeGame = kGameHunger;
+        // Their ways, on a slave in the game's own model, the player `away`
+        // in front of it: as a baby kelly, or with flag 256.
+        const auto run = [&](bool kelly, bool still, GameId game, int away, int &hurt, int &zaps)
+        {
+            activeGame = game;
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -1024;
+            room.maxs[0] = room.maxs[1] = 1024;
+            room.maxs[2] = 256;
+            room.extraEntities = entity("\"classname\" \"monster_alien_slave\"\n\"angles\" \"0 270 0\"\n"
+                                        "\"origin\" \"0 600 0\"\n");
+            auto cooked = cook(room, valve);
+            hurt = zaps = -1;
+            if (!cooked->ok)
+                return cooked;
+            Game &g = *cooked;
+            int at = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+                at = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Slave) ? i : at;
+            if (at < 0)
+                return cooked;
+            if (kelly)
+                g.actors.states[at].item |= kSlaveKelly;
+            if (still)
+                g.actors.states[at].item |= kPersonPreDisaster;
+            standAt(g, 0, 600 - away);
+            g.player.health = 100;
+            g.player.inv.armor = 0;
+            for (int t = 0; t < 8000 && g.player.health > 0; t += 33)
+            {
+                g.player.origin[0] = 0;
+                g.player.origin[1] = fxFromInt(600 - away);
+                g.player.velocity[0] = g.player.velocity[1] = g.player.velocity[2] = 0;
+                g.frame();
+            }
+            hurt = 100 - g.player.health;
+            zaps = g.times(CommonSound::SlaveZap);
+            monsterHurt(g.logic, at, 1, true);
+            ticks(g, 3);
+            monsterHurt(g.logic, at, 5000, true);
+            ticks(g, 30);
+            return cooked;
+        };
+        int hurt = 0, zaps = 0;
+        auto slave = run(false, false, kGameHunger, 200, hurt, zaps);
+        const int slaveZaps = zaps;
+        auto still = run(false, true, kGameHunger, 200, hurt, zaps);
+        const int stillZaps = zaps, stillHurt = hurt;
+        auto halfLife = run(false, true, kGameHalfLife, 200, hurt, zaps);
+        const int halfLifeZaps = zaps;
+        auto kelly = run(true, false, kGameHunger, 200, hurt, zaps);
+        const Game &k = *kelly;
+        std::printf("test_round39: at 200 a slave zaps %d; with flag 256 %d (hurts %d), in Half-Life %d; the baby "
+                    "kelly zaps %d, alert %d pain %d die %d, the slave's voice %d\n",
+                    slaveZaps, stillZaps, stillHurt, halfLifeZaps, zaps, k.times(CommonSound::BabyKellyAlert),
+                    k.times(CommonSound::BabyKellyPain), k.times(CommonSound::BabyKellyDie),
+                    k.times(CommonSound::SlaveAlert) + k.times(CommonSound::SlavePain) +
+                        k.times(CommonSound::SlaveDie));
+        check(slave->ok && still->ok && halfLife->ok && kelly->ok && slaveZaps > 0 && stillZaps == 0 &&
+                  halfLifeZaps > 0 && zaps > 0 && k.times(CommonSound::BabyKellyDie) == 1 &&
+                  k.times(CommonSound::SlaveAlert) + k.times(CommonSound::SlavePain) + k.times(CommonSound::SlaveDie) == 0,
+              "a slave with They Hunger's flag 256 never zaps (in Half-Life it does); the baby kelly zaps as a "
+              "slave, in its own voice");
+        activeGame = was;
+    }
+
     void testHungerZombies(const char *valve)
     {
         check(hungerZombieVoice("") == 0 && hungerZombieVoice("zombie") == 0 && hungerZombieVoice("ZombieCop") == 1 &&
@@ -6832,6 +6975,7 @@ int main()
         testHungerZombies(valve);
         testHungerCrabs(valve);
         testHungerBulls(valve);
+        testHungerKelly(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testHungerScientists(valve);
