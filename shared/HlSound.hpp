@@ -660,6 +660,11 @@ namespace hldata
         BabyKellyAlert,
         BabyKellyPain,
         BabyKellyDie,
+        // ... and its houndeye's bite (all its houndeyes are of those that
+        // bite and do not blast, map flag 256).
+        HoundBite1,
+        HoundBite2,
+        HoundBite3,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -1121,7 +1126,8 @@ namespace hldata
             "bull/bu_alert3.wav",       "bull/bu_alert4.wav",       "bull/bu_pain1.wav",
             "bull/bu_pain2.wav",        "bull/bu_pain3.wav",        "bull/bu_die1.wav",
             "bull/bu_die2.wav",         "bull/bu_die3.wav",         "babykelly/slv_alert1.wav",
-            "babykelly/slv_pain1.wav",  "babykelly/slv_die1.wav",
+            "babykelly/slv_pain1.wav",  "babykelly/slv_die1.wav",   "houndeye/rex_bite1.wav",
+            "houndeye/rex_bite2.wav",   "houndeye/rex_bite3.wav",
         };
         static_assert(sizeof(kHungerPaths) / sizeof(kHungerPaths[0]) ==
                       static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore127);

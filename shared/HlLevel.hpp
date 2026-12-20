@@ -236,9 +236,10 @@ namespace hldata
     /// and those two, headcrabs a build before would take for one. 139:
     /// nineteen more, its zombie bull's, from CommonSound::BullWhip1; and
     /// that, a kind a build before refuses, and its megasquid, a bullsquid
-    /// a build before would take for one. 140: three more, its baby
-    /// kelly's, from CommonSound::BabyKellyAlert; and that, an alien slave
-    /// a build before would take for one.)
+    /// a build before would take for one. 140: six more, its baby
+    /// kelly's and its houndeye's bite, from CommonSound::BabyKellyAlert;
+    /// and those, an alien slave a build before would take for one, and a
+    /// houndeye that bites, which one before would have blast.)
     inline constexpr std::uint16_t kLevelMinReader = 140;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,

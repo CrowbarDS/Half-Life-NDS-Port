@@ -5970,6 +5970,14 @@ namespace hlds
                 if (info.kind == ActorKind::Guard)
                     hungerGuard(actor, spawnflags, e);
             }
+            else if (activeGame == kGameHunger && info.spare != 0 &&
+                     (info.kind == ActorKind::Houndeye || info.kind == ActorKind::Slave))
+            {
+                // (Its houndeyes and slaves a maker makes: its maker's 256 is
+                // theirs too -- to bite instead of blasting, not to zap.)
+                if (static_cast<int>(numberKey(entity, "spawnflags")) & 256)
+                    actor.item |= kPersonPreDisaster;
+            }
             else if (info.kind == ActorKind::Sitter && actor.body % 4 == 2 && info.file != "models/civ.mdl")
             {
                 if (lutherDarker((actor.item >> kActorSkinShift) & 0xFFu))
@@ -6828,7 +6836,17 @@ namespace hlds
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::NuclearBomb))
                 use(CommonSound::NukeTicking, CommonSound::NukeOn);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Houndeye))
-                use(CommonSound::HoundAlert, CommonSound::HoundDie);
+            {
+                // (They Hunger's that bite: their bites, and no blast.)
+                if (activeGame == kGameHunger && (actor.item & kPersonPreDisaster) != 0)
+                {
+                    use(CommonSound::HoundAlert, CommonSound::HoundAttack);
+                    use(CommonSound::HoundPain, CommonSound::HoundDie);
+                    use(CommonSound::HoundBite1, CommonSound::HoundBite3);
+                }
+                else
+                    use(CommonSound::HoundAlert, CommonSound::HoundDie);
+            }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Turret))
             {
                 use(CommonSound::TurretAlert, CommonSound::TurretPing);

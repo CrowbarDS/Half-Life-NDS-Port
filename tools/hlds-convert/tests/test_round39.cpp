@@ -3979,6 +3979,94 @@ namespace
         activeGame = was;
     }
 
+    void testHungerHounds(const char *valve)
+    {
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        {
+            // Flag 256, placed or from a maker (its MakeMonster passes it on).
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -1024;
+            room.maxs[0] = room.maxs[1] = 1024;
+            room.maxs[2] = 256;
+            room.extraEntities =
+                entity("\"classname\" \"monster_houndeye\"\n\"spawnflags\" \"768\"\n\"origin\" \"-400 300 0\"\n") +
+                entity("\"classname\" \"monster_houndeye\"\n\"origin\" \"300 500 0\"\n") +
+                entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_houndeye\"\n\"spawnflags\" \"800\"\n"
+                       "\"monstercount\" \"1\"\n\"m_imaxlivechildren\" \"1\"\n\"origin\" \"400 -400 0\"\n");
+            auto cooked = cook(room, valve);
+            int biting = 0, blasting = 0;
+            for (int i = 0; cooked->ok && i < cooked->actors.recordCount; ++i)
+            {
+                const ActorRecord &r = cooked->actors.records[i];
+                if (r.kind != static_cast<std::uint8_t>(ActorKind::Houndeye))
+                    continue;
+                biting += (r.item & kPersonPreDisaster) != 0;
+                blasting += (r.item & kPersonPreDisaster) == 0;
+            }
+            check(cooked->ok && biting == 2 && blasting == 1,
+                  "They Hunger's houndeyes with flag 256 bite, placed or from a maker; the others blast");
+        }
+        // A houndeye in Half-Life's model, the player 300 in front of it and
+        // held there: with flag 256 or not, in They Hunger or Half-Life.
+        const auto run = [&](bool bites, GameId game, int &hurt, int &first, int &blasts, int &bitten)
+        {
+            activeGame = game;
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -1024;
+            room.maxs[0] = room.maxs[1] = 1024;
+            room.maxs[2] = 256;
+            room.extraEntities = entity("\"classname\" \"monster_houndeye\"\n\"angles\" \"0 270 0\"\n"
+                                        "\"origin\" \"0 600 0\"\n");
+            auto cooked = cook(room, valve);
+            hurt = first = blasts = bitten = -1;
+            if (!cooked->ok)
+                return cooked;
+            Game &g = *cooked;
+            int at = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+                at = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Houndeye) ? i : at;
+            if (at < 0)
+                return cooked;
+            if (bites)
+                g.actors.states[at].item |= kPersonPreDisaster;
+            standAt(g, 0, 300);
+            g.player.health = 100;
+            g.player.inv.armor = 0;
+            first = 0;
+            for (int t = 0; t < 8000 && g.player.health > 0; t += 33)
+            {
+                g.player.origin[0] = 0;
+                g.player.origin[1] = fxFromInt(300);
+                g.player.velocity[0] = g.player.velocity[1] = g.player.velocity[2] = 0;
+                const int before = g.player.health;
+                g.frame();
+                if (first == 0 && g.player.health < before)
+                    first = before - g.player.health;
+            }
+            hurt = 100 - g.player.health;
+            blasts = g.times(CommonSound::HoundBlast);
+            bitten = g.times(CommonSound::HoundBite1) + g.times(CommonSound::HoundBite2) +
+                     g.times(CommonSound::HoundBite3);
+            return cooked;
+        };
+        int hurt = 0, first = 0, blasts = 0, bitten = 0;
+        auto biter = run(true, kGameHunger, hurt, first, blasts, bitten);
+        const int biteHurt = hurt, biteFirst = first, biteBlasts = blasts, bites = bitten;
+        const int blast = biter->ok ? skillOf(biter->logic).houndeyeDmgBlast : 0;
+        auto plain = run(false, kGameHunger, hurt, first, blasts, bitten);
+        const int plainBlasts = blasts, plainBites = bitten, plainFirst = first;
+        auto halfLife = run(true, kGameHalfLife, hurt, first, blasts, bitten);
+        std::printf("test_round39: a houndeye that bites: hurts %d in all, first %d (blast %d), %d bites, %d blasts; "
+                    "one that blasts: first %d, %d blasts, %d bites; flag 256 in Half-Life: %d blasts, %d bites\n",
+                    biteHurt, biteFirst, blast, bites, biteBlasts, plainFirst, plainBlasts, plainBites, blasts, bitten);
+        check(biter->ok && plain->ok && halfLife->ok && bites > 0 && biteBlasts == 0 && biteFirst == blast * 2 / 5 &&
+                  plainBlasts > 0 && plainBites == 0 && blasts > 0 && bitten == 0,
+              "a houndeye with They Hunger's flag 256 comes in and bites for four tenths of a blast, and never "
+              "blasts; without it, or in Half-Life, it blasts and never bites");
+        activeGame = was;
+    }
+
     void testHungerZombies(const char *valve)
     {
         check(hungerZombieVoice("") == 0 && hungerZombieVoice("zombie") == 0 && hungerZombieVoice("ZombieCop") == 1 &&
@@ -6976,6 +7064,7 @@ int main()
         testHungerCrabs(valve);
         testHungerBulls(valve);
         testHungerKelly(valve);
+        testHungerHounds(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testHungerScientists(valve);

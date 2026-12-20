@@ -1684,10 +1684,64 @@ namespace hldata
             return true;
         }
 
+#if HLDS_WITH(HUNGER)
+        inline constexpr int kBiteReach = 80;     ///< They Hunger's bite: CheckTraceHullAttack's reach
+        inline constexpr int kBiteRadius = 128;   ///< HOUNDEYE_MIN_ATTACK_RADIUS, what it goes in to half of
+        /// They Hunger's houndeyes with map flag 256 (SF_SQUADMONSTER_NOZAP),
+        /// which all of its are: they bite instead of blasting.
+        inline bool bites(const AiCtx &c)
+        {
+            return activeGame == kGameHunger && (c.me.item & kPersonPreDisaster) != 0;
+        }
+
+        inline bool checkRange1(AiCtx &c, fx dot, fx dist)
+        {
+            return dist <= fxFromInt((bites(c) ? kBiteRadius : kMaxAttackRadius) / 2) && dot >= fxDot(0.3);
+        }
+
+        /// They Hunger's WarmUpSound, for one that bites: what is 80 ahead of
+        /// it bitten for four tenths of a blast, and jolted -- the player
+        /// shoved on and up too -- bleeding at its mouth; then one of its
+        /// three bites heard. (Out of its anim events' way: it is seldom.)
+        [[gnu::noinline]] inline void bite(AiCtx &c)
+        {
+            const std::int16_t hit = aiHullAttack(c, kBiteReach, skillOf(c.w).houndeyeDmgBlast * 2 / 5, kDmgSlash);
+            if (hit != kAiNone)
+            {
+                const int yaw = aiRandomLong(c.a, -8, 8);
+                const int roll = aiRandomLong(c.a, -8, 8);
+                if (hit == kAiPlayer)
+                {
+                    c.ai.punch[0] = fxFromInt(8);
+                    c.ai.punch[1] = fxFromInt(yaw);
+                    c.ai.punch[2] = fxFromInt(roll);
+                    fx forward[3];
+                    aiForward(c.me.yaw, forward);
+                    // (Its 50 up leaves the player on the ground: the game
+                    // lets go of the ground only over 180.)
+                    c.player.velocity[0] += forward[0] * 100;
+                    c.player.velocity[1] += forward[1] * 100;
+                    c.player.velocity[2] += fxFromInt(50);
+                }
+                const int blood = hit == kAiPlayer ? kBloodRed : bloodOf(c.a.states[hit].kind);
+                if (blood != kBloodNone)
+                {
+                    fx mouth[3];
+                    if (!actorAttachment(c.a, c.me, 0, mouth))
+                        for (int k = 0; k < 3; ++k)
+                            mouth[k] = c.me.pos[k];
+                    effectAdd(c.a, kEffectBlood, mouth, nullptr, blood == kBloodYellow ? 1 : 0, 300);
+                }
+            }
+            detail::aiSayAt(c, static_cast<CommonSound>(static_cast<int>(CommonSound::HoundBite1) + aiRandomLong(c.a, 0, 2)),
+                            89); // (0.7)
+        }
+#else
         inline bool checkRange1(AiCtx &, fx dot, fx dist)
         {
             return dist <= fxFromInt(kMaxAttackRadius / 2) && dot >= fxDot(0.3);
         }
+#endif
 
         inline int yawSpeed(AiCtx &c)
         {
@@ -1741,6 +1795,14 @@ namespace hldata
         /// off; half for a player out of sight, nothing for anything else.
         inline void sonicAttack(AiCtx &c)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's that bite: its warning instead, and no blast.)
+            if (bites(c))
+            {
+                detail::aiSayAt(c, CommonSound::HoundAttack, 89); // (0.7: as WarnSound)
+                return;
+            }
+#endif
             detail::aiSay(c, CommonSound::HoundBlast);
             const fx middle[3] = {c.me.pos[0], c.me.pos[1], c.me.pos[2] + fxFromInt(16)};
             effectAdd(c.a, kEffectRing, middle, nullptr, kMaxAttackRadius, 300);
@@ -1795,6 +1857,13 @@ namespace hldata
             {
             case kWarn:
             case kStartAttack:
+#if HLDS_WITH(HUNGER)
+                if (event == kStartAttack && bites(c))
+                {
+                    bite(c); // (They Hunger's WarmUpSound bites)
+                    break;
+                }
+#endif
                 detail::aiSayAt(c, CommonSound::HoundAttack, 89); // (0.7: WarmUpSound)
                 break;
             case kHopBack:
