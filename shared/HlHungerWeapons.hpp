@@ -655,6 +655,128 @@ namespace hldata::hunger
         return 0;
     }
 
+    /// The flamethrower (the game's CEgon, in They Hunger): while the
+    /// trigger is held, a flame each fifth of a second (kShotFlame), a gas
+    /// each -- not under water, nor with none left (a click). No other
+    /// trigger.
+    namespace flame
+    {
+        inline constexpr int kFlyMs = 1100;
+        inline constexpr int kSpeed = 400;
+        /// What a flame does to what it burns: the egon's narrow beam's,
+        /// one and a half times, twice over.
+        inline int damage(const LogicWorld &w) { return skillOf(w).plrEgonNarrow * 3; }
+    } // namespace flame
+
+    inline std::uint32_t flamethrower(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
+                                      const fx *forward, const fx *right, const fx *up, bool attack, int ms)
+    {
+        std::int16_t &gas = player.arsenal->uranium;
+        auto chance = [&]() -> std::uint32_t
+        {
+            state.seed = state.seed * 1664525u + 1013904223u;
+            return state.seed;
+        };
+        if (!attack)
+            state.clicked = false;
+        if (attack && state.cooldownMs <= 0)
+        {
+            if (player.waterLevel == 3 || gas <= 0)
+            {
+                if (!state.clicked)
+                    guns::say(w, CommonSound::Click, 100, 102);
+                state.clicked = true;
+                state.cooldownMs = 200;
+                state.idleMs = 5000;
+                return 0;
+            }
+            --gas;
+            const std::uint32_t r = chance();
+            guns::say(w, CommonSound::FlameFire, 93 + static_cast<int>((r >> 12) % 16));
+            aiWeaponVolume(w, 450); // (EGON_PRIMARY_VOLUME)
+            static const char *const kFires[] = {"fire1", "fire2", "fire3", "fire4"};
+            state.anim = kFires[(r >> 20) & 3];
+            // From a little ahead of the eye, right and up, straight along
+            // the view.
+            if (w.actors != nullptr)
+            {
+                fx from[3], velocity[3];
+                for (int k = 0; k < 3; ++k)
+                {
+                    from[k] = eye[k] + forward[k] * 20 + right[k] * 5 + up[k] * 3;
+                    velocity[k] = forward[k] * flame::kSpeed;
+                }
+                projectileAdd(*w.actors, kShotFlame, from, velocity, flame::kFlyMs);
+            }
+            state.cooldownMs = 200;
+            state.idleMs = 500;
+            return kWeaponFired;
+        }
+        // Nothing doing: its idle, or now and then a fidget.
+        if (!attack && state.cooldownMs <= 0 && (state.idleMs -= ms) <= 0)
+        {
+            const std::uint32_t r = chance();
+            const bool fidget = (r >> 12) & 1;
+            state.anim = fidget ? "fidget1" : "idle1";
+            state.idleMs = fidget ? 3000 : 10000 + static_cast<int>((r >> 16) % 5000);
+        }
+        return 0;
+    }
+
+    /// A flame in flight, a tick: on its way; gone at the first thing it
+    /// meets, which burns if it can be hurt -- unless the flame is in water.
+    /// (The player who let it go it passes through.)
+    inline void flameTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms)
+    {
+        if ((shot.leftMs -= ms) <= 0 || w.world == nullptr || w.actors == nullptr)
+        {
+            shot.active = false;
+            return;
+        }
+        ActorWorld &a = *w.actors;
+        fx to[3];
+        for (int k = 0; k < 3; ++k)
+            to[k] = shot.pos[k] + fxTimesMs(shot.velocity[k], ms);
+        const Shot line = traceShot(*w.world, shot.pos, to);
+        std::int64_t reach = line.fraction;
+        int struck = -1;
+        for (int i = 0; i < a.count; ++i)
+        {
+            const ActorState &actor = a.states[i];
+            if (!actor.active || !canBeHurt(actor.kind) || actor.ai >= kAiDying)
+                continue;
+            fx mins[3], maxs[3];
+            targetBox(actor, mins, maxs);
+            std::int64_t enter;
+            if (lineEntersBox(shot.pos, to, mins, maxs, enter) && enter < reach)
+            {
+                reach = enter;
+                struck = i;
+            }
+        }
+        for (int k = 0; k < 3; ++k)
+            shot.pos[k] += static_cast<fx>((static_cast<std::int64_t>(to[k] - shot.pos[k]) * reach) >> kFractionShift);
+        if (struck < 0 && line.fraction >= kFractionOne)
+            return;
+        shot.active = false;
+        if (pointContents(*w.world, shot.pos) == kContentsWater)
+            return;
+        if (struck >= 0)
+            monsterHurt(w, struck, flame::damage(w), false, kHitBody, kDmgBurn, kAiPlayer, shot.pos);
+        else if (line.mover >= 0)
+        {
+            // (A brush entity that breaks takes it as a blow.)
+            const int taker = detail::blowTaker(w, line.mover);
+            const fx speed = fxLength(shot.velocity);
+            if (taker >= 0 && speed > 0)
+            {
+                for (int k = 0; k < 3; ++k)
+                    w.struckFrom[k] = static_cast<fx>((static_cast<std::int64_t>(shot.velocity[k]) << kFxShift) / speed);
+                logicStrike(w, player, taker, flame::damage(w), kDmgBurn, true);
+            }
+        }
+    }
+
     /// The chaingun put away spinning: heard spun down (the game's Holster).
     inline void chaingunPutAway(LogicWorld &w)
     {
@@ -681,7 +803,7 @@ namespace hldata::hunger
     {
         return weapon == kWeaponShovel || weapon == kWeaponSpanner || weapon == kWeaponAp9 || weapon == kWeaponTaurus ||
                weapon == kWeaponHkg36 || weapon == kWeaponEinar1 || weapon == kWeaponHornetgun ||
-               weapon == kWeaponMedkit;
+               weapon == kWeaponMedkit || weapon == kWeaponEgon;
     }
 
     /// One of them in hand, a tick: what weaponsTick says it did (kWeapon*).
@@ -708,6 +830,8 @@ namespace hldata::hunger
             return guns::chaingun(w, player, state, eye, forward, right, up, attack, second, reload, ms);
         case kWeaponMedkit:
             return medkit(w, player, state, attack, ms);
+        case kWeaponEgon:
+            return flamethrower(w, player, state, eye, forward, right, up, attack, ms);
         default:
             return 0;
         }

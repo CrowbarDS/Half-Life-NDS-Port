@@ -17,6 +17,7 @@
 #include "HlSprite.hpp"
 #include "TestGame.hpp"
 #include "hlds/SpriteCook.hpp"
+#include "hlds/PakFile.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/TextureEncoder.hpp"
 
@@ -139,8 +140,33 @@ namespace
             SprFile spr;
             std::string error;
             CookedSprite cooked;
-            const bool ok = spr.load(folder + "/" + path, error) &&
-                            cookSprite(spr, 32, 8, false, cooked, error);
+            bool read = false;
+            // (The flamethrower's flame is They Hunger's, in its paks beside
+            // the game, the highest first.)
+            if (static_cast<CommonSprite>(c) == CommonSprite::Flame)
+            {
+                const std::vector<std::filesystem::path> paks = gamePaks(std::string(dir) + "/../Hunger");
+                if (paks.empty())
+                    continue;
+                for (const std::filesystem::path &at : paks)
+                {
+                    PakFile pak;
+                    if (read || !pak.open(at, error))
+                        continue;
+                    for (const PakEntry &entry : pak.entries())
+                    {
+                        std::string name = entry.name;
+                        for (char &ch : name)
+                            ch = ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+                        std::vector<std::uint8_t> bytes;
+                        if (!read && name == path && pak.read(entry, bytes, error))
+                            read = spr.parse(bytes, error);
+                    }
+                }
+            }
+            else
+                read = spr.load(folder + "/" + path, error);
+            const bool ok = read && cookSprite(spr, 32, 8, false, cooked, error);
             if (!ok)
                 std::printf("test_sprite: %s: %s\n", path, error.c_str());
             check(ok, "each of the common sprites is in the game and cooks");

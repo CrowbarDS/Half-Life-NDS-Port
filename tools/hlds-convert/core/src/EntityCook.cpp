@@ -6598,6 +6598,10 @@ namespace hlds
             };
             for (const GunSounds &gun : kGunSounds)
             {
+                // (They Hunger's egon is its flamethrower, which sounds as
+                // nothing of Half-Life's does.)
+                if (activeGame == kGameHunger && gun.item == ItemKind::Egon)
+                    continue;
                 if (holds(gun.viewModel, gun.item, gun.other))
                     use(gun.first, gun.last);
             }

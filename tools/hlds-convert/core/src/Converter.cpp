@@ -2280,7 +2280,7 @@ namespace hlds
         };
         std::vector<SpriteOut> sprites;
         {
-            static const int kCommon[][2] = {{32, 8}, {32, 2}, {16, 6}, {32, 1}, {32, 1}, {32, 3}, {16, 4}, {32, 1}, {32, 1}, {16, 4}, {32, 8}, {32, 1}, {64, 1}};
+            static const int kCommon[][2] = {{32, 8}, {32, 2}, {16, 6}, {32, 1}, {32, 1}, {32, 3}, {16, 4}, {32, 1}, {32, 1}, {16, 4}, {32, 8}, {32, 1}, {64, 1}, {32, 4}};
             static_assert(sizeof(kCommon) / sizeof(kCommon[0]) == static_cast<std::size_t>(hldata::CommonSprite::Count));
             int texels = 0;
             // (The map's signs are pictures of decals.wad, made sprites.)
@@ -2325,6 +2325,9 @@ namespace hlds
                 // anything. The other games' maps leave it with no frames.)
                 if (n == static_cast<std::size_t>(hldata::CommonSprite::ShellChrome) &&
                     options_.game != hldata::kGameOpFor)
+                    continue;
+                // (... and the flamethrower's flame, They Hunger alone.)
+                if (n == static_cast<std::size_t>(hldata::CommonSprite::Flame) && options_.game != hldata::kGameHunger)
                     continue;
                 const fs::path file = findGameFile(options_, path);
                 if (file.empty() || !readFile(file, source, why) || !one.spr.parse(source, why))

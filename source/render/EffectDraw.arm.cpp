@@ -1087,6 +1087,10 @@ namespace hlrt
                                    (a.shots[n].kind == kShotPitSpike && !(a.shots[n].sprite & kSpikeStuck))
                                ? 2
                                : 1));
+#elif HLDS_WITH(HUNGER)
+            // (They Hunger's flame: its sprite, 48 by 80.)
+            if (worldDraw.ballVisible(at, a.shots[n].kind == kShotFlame ? 40 : 16))
+                add(kShot, n, a.shots[n].pos, a.shots[n].kind == kShotFlame ? 40 : 8, 1);
 #else
             if (worldDraw.ballVisible(at, 16))
                 add(kShot, n, a.shots[n].pos, 8, 1);
@@ -2238,6 +2242,21 @@ namespace hlrt
         {
             if (isDSiMode())
                 opforShot(shot);
+        }
+#endif
+#if HLDS_WITH(HUNGER)
+        else if (shot.kind == kShotFlame)
+        {
+            // They Hunger's flame: its sprite (the game's TE_PROJECTILE of
+            // sprites/fthrow.spr), as big as it is, turned to the eye, through
+            // its frames as it flies.
+            if (const SpriteRef *ref = sprite(CommonSprite::Flame, 31))
+            {
+                const int age = hunger::flame::kFlyMs - shot.leftMs;
+                // (age * frames / 1100, as a multiply.)
+                const int frame = (age * ref->frames * 59) >> 16;
+                picture(*ref, frame, shot.pos, camera.right, camera.up, ref->worldWidth / 2, ref->worldHeight / 2);
+            }
         }
 #endif
         else if (shot.kind == kShotHeadBall || shot.kind == kShotZapBall)

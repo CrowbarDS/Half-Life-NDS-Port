@@ -1911,6 +1911,14 @@ namespace hldata
     };
     inline FamilyHooks familyHooks;
 
+#if HLDS_WITH(HUNGER)
+    namespace hunger
+    {
+        // (HlHungerWeapons.hpp: its flamethrower's flame in flight.)
+        inline void flameTick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
+    } // namespace hunger
+#endif
+
     namespace detail
     {
 
@@ -2296,6 +2304,15 @@ namespace hldata
                 const int timed = a.ai != nullptr && (a.ai->shotsBorn & bit) ? 0 : ms;
                 if (a.ai != nullptr)
                     a.ai->shotsBorn &= ~bit;
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's flame: before Opposing Force's kinds, which
+                // the host's program has too.)
+                if (shot.kind == kShotFlame)
+                {
+                    hunger::flameTick(w, player, shot, ms);
+                    continue;
+                }
+#endif
 #if HLDS_WITH(OPFOR)
                 if (shot.kind == kShotGeneWormSpit || shot.kind == kShotGeneWormPortal)
                     continue; // (the gene worm's own: HlOpforBoss.hpp)

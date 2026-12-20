@@ -3314,6 +3314,31 @@ namespace
             check(g.player.health == 50 && ars.of[kThMedkit] == 1, "... put away mid-heal, nothing used");
             g.player.health = 100;
         }
+        {
+            WeaponState weapon;
+            ars.uranium = 3;
+            const int before = g.actors.states[zed].health;
+            const int fired = shots(kWeaponEgon, weapon, 400, true, false);
+            int flames = 0;
+            for (const Projectile &shot : g.actors.shots)
+                flames += shot.active && shot.kind == kShotFlame;
+            for (int i = 0; i < 10; ++i)
+                monstersTick(g.logic, g.player, 33);
+            int left = 0;
+            for (const Projectile &shot : g.actors.shots)
+                left += shot.active && shot.kind == kShotFlame;
+            check(fired == 2 && flames == 2 && left == 0 && ars.uranium == 1 &&
+                      before - g.actors.states[zed].health == 2 * 18,
+                  "the flamethrower: a flame and a gas each fifth of a second, each burning what it meets for 18");
+            g.player.waterLevel = 3;
+            weapon.cooldownMs = 0;
+            const int wet = shots(kWeaponEgon, weapon, 300, true, false);
+            g.player.waterLevel = 0;
+            ars.uranium = 0;
+            weapon.cooldownMs = 0;
+            const int dry = shots(kWeaponEgon, weapon, 300, true, false);
+            check(wet == 0 && dry == 0, "... none under water, nor with no gas");
+        }
         activeGame = was;
     }
 

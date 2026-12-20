@@ -339,6 +339,13 @@ namespace hldata
     /// through (HlOpforBoss.hpp). `leftMs`: how long it has still to be;
     /// `sprite` how far it has got.
     inline constexpr std::uint8_t kShotGeneWormPortal = 33;
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's flamethrower's flame (einar_flame: CEinarFlameRocket):
+    /// straight on at 400 units a second for 1.1 s, gone at the first thing
+    /// it meets, burning it if it can be hurt (HlHungerWeapons.hpp: the
+    /// core's to move, in its game).
+    inline constexpr std::uint8_t kShotFlame = 34;
+#endif
     /// Whether a thrown thing of kind `kind` moves as a crouched person's box
     /// (HlMonsters.hpp): its `pos` is then that box's middle, kCrouchedFeet
     /// above the floor it lies on, and it is drawn that much lower.
