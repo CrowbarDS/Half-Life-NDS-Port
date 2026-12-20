@@ -5279,7 +5279,7 @@ namespace hlds
             actor.item = info.item != ItemKind::None
                              ? static_cast<std::uint32_t>(info.item)
                              : (static_cast<std::uint32_t>(std::clamp(
-                                    static_cast<int>(numberKey(entity, "skin")), 0, 3))
+                                    static_cast<int>(numberKey(entity, "skin")), 0, actorSkinsOf(activeGame) - 1))
                                 << kActorSkinShift);
             if (info.item == ItemKind::Weaponbox)
             {

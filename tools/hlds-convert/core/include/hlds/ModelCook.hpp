@@ -168,6 +168,9 @@ namespace hlds
         /// own players) -- the colours the console lays over it then left
         /// unused, so that they change nothing.
         bool playerSkin = false;
+        /// How many of its skins are cooked, at most: what a map of the
+        /// game can ask for (hldata::actorSkinsOf).
+        int skins = 4;
     };
     /// A guest's weapons.
     inline constexpr ModelLean kGuestLean = {true, 1.5, 0.5};

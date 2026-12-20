@@ -912,6 +912,7 @@ namespace hlds
             ModelLean howLean = lean;
             howLean.coarse = alwaysDrawnModel(need.name);
             howLean.playerSkin = need.name == kPlayerModelName;
+            howLean.skins = hldata::actorSkinsOf(options_.game);
             const bool cookedOk = cookModel(mdl, clips, cooked, modelReport, why, skinTexels, false, howLean);
             out.eventSounds = cooked.eventSounds;
             if (!cookedOk ||
@@ -959,6 +960,7 @@ namespace hlds
                 std::string ignored;
                 ModelLean wholeLean;
                 wholeLean.coarse = howLean.coarse;
+                wholeLean.skins = howLean.skins;
                 if (!cookModel(mdl, clipsDsi, whole, wholeReport, ignored, skinTexels, true, wholeLean) ||
                     !writeModel(whole, out.bytesDsi, ignored))
                     out.bytesDsi.clear();

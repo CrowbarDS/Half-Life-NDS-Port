@@ -1159,8 +1159,9 @@ namespace hlds
                                                  : made[p][m].levels[kept[level - (withFull ? 1 : 0)]].model;
                     // A part that some other skin of the model puts a
                     // different picture on is made once for each skin (up
-                    // to four); the rest once, for all of them.
-                    const int families = std::min<int>(4, static_cast<int>(mdl.skins.size()));
+                    // to what a map can ask for); the rest once, for all of
+                    // them.
+                    const int families = std::min<int>(lean.skins, static_cast<int>(mdl.skins.size()));
                     bool differs = false;
                     for (int f = 1; f < families; ++f)
                     {

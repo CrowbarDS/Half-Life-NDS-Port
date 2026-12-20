@@ -2417,6 +2417,11 @@ namespace hldata
     };
     inline constexpr int kActorSkinShift = 8;
     inline constexpr int kActorSquadShift = 16;
+    /// How many of a model's skins a map can put on an actor (its "skin",
+    /// from 0), and so how many the converter cooks: four in Half-Life and
+    /// its expansions; They Hunger's people have a fifth (the asylum's
+    /// zombie guard, the patient).
+    inline constexpr int actorSkinsOf(GameId game) { return game == kGameHunger ? 5 : 4; }
     /// A monster_generic nothing hurts, which a shot rings off (Opposing
     /// Force's loader, monster_op4loader): in the low bit, one of the
     /// people's (kPersonPreDisaster), which a generic, who follows no one,
