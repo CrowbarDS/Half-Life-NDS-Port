@@ -97,6 +97,16 @@ namespace hlrt
                 kind = hldata::kShotRocket; // (a tank's: the RPG's rocket)
             return kind >= hldata::kShotBolt && kind <= hldata::kShotHornet ? thrown_[kind - hldata::kShotBolt] : -1;
         }
+        /// ... of `shot` itself (They Hunger's TNT is a grenade drawn as its
+        /// own w_tnt: kSpriteTnt).
+        int thrownModel(const hldata::Projectile &shot) const
+        {
+#if HLDS_WITH(HUNGER)
+            if (shot.kind == hldata::kShotGrenade && shot.sprite < 0x8000)
+                return tnt_;
+#endif
+            return thrownModel(shot.kind);
+        }
         /// The model (into the map's ModelRefs) a spent casing of piece
         /// kind `kind` is drawn as -- shell.mdl, shotgunshell.mdl -- or -1:
         /// another kind, or a map that has not got it (it is a triangle).
@@ -255,6 +265,9 @@ namespace hlrt
 #endif
         hldata::BreakGibs breakGibs_;                          ///< ActorWorld::breakGibs
         std::int16_t grenade_[2] = {-1, -1};                  ///< thrownModel: w_grenade, grenade
+#if HLDS_WITH(HUNGER)
+        std::int16_t tnt_ = -1;                               ///< thrownModel: w_tnt
+#endif
         /// Whether any satchel charge is out (and so the radio in hand).
         bool satchelsOut() const
         {

@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 136;
+    inline constexpr std::uint16_t kLevelVersion = 137;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -229,8 +229,10 @@ namespace hldata
     /// chaingun's, CommonSound::ChaingunSpinUp on. 135: one more, their
     /// medkit's with no charge left, CommonSound::MedkitDeny. 136: their
     /// flamethrower's sound, CommonSound::FlameFire, and its flame's
-    /// sprite, CommonSprite::Flame.)
-    inline constexpr std::uint16_t kLevelMinReader = 136;
+    /// sprite, CommonSprite::Flame. 137: five more, its skeletons', from
+    /// CommonSound::KellyBullet1; and the pistol set down with its silencer
+    /// on, an item (ItemKind::SilencedGlock) a build before refuses.)
+    inline constexpr std::uint16_t kLevelMinReader = 137;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -2167,6 +2169,9 @@ namespace hldata
         Chaingun,     ///< weapon_th_chaingun, weapon_hornetgun: 100 of 9 mm in it
         Flamethrower, ///< weapon_egon there: 25 gas (the uranium's place)
         Gas,          ///< ammo_egonclip there: 25 gas
+        /// weapon_9mmhandgun there with "body" 1: the pistol with its
+        /// silencer on (kArsenalThSilencer), as the Glock (from version 137)
+        SilencedGlock,
 #endif
         Count
     };
@@ -2189,7 +2194,7 @@ namespace hldata
 #if HLDS_WITH(HUNGER)
         case ItemKind::Shovel: case ItemKind::Spanner: case ItemKind::Ap9: case ItemKind::Taurus:
         case ItemKind::Hkg36: case ItemKind::Einar1: case ItemKind::Medkit: case ItemKind::Chaingun:
-        case ItemKind::Flamethrower:
+        case ItemKind::Flamethrower: case ItemKind::SilencedGlock:
 #endif
             return true;
         default:

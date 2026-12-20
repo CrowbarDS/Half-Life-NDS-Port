@@ -777,6 +777,56 @@ namespace hldata::hunger
         }
     }
 
+    // The pistol's silencer (the game's CGlock, in its game): the other
+    // trigger puts it on -- the pistol put away, and out again with it on --
+    // or takes it off, in the hand's clip of that. The rest of the pistol is
+    // the core's (weaponsTickBody). Its state:
+    //   loading  kSilencerOn or kSilencerOff while that goes on
+    //   loadMs   until it is done (the game's m_flNextAttack)
+    inline constexpr std::uint8_t kSilencerOn = 6, kSilencerOff = 7;
+
+    /// Whether the pistol's silencer is on.
+    inline bool silenced(const PlayerState &player)
+    {
+        return player.arsenal != nullptr && (player.arsenal->haveOf & kArsenalThSilencer) != 0;
+    }
+
+    /// The pistol in hand, a tick, before the core's own: true while its
+    /// silencer goes on or comes off.
+    inline bool silencer(PlayerState &player, WeaponState &state, bool attack, bool second, int ms)
+    {
+        Arsenal *ars = player.arsenal;
+        if (ars == nullptr)
+            return false;
+        if (state.loading == kSilencerOn || state.loading == kSilencerOff)
+        {
+            // Done once its wait is, with both triggers let go (the game's
+            // WeaponIdle): the pistol out again, as it is now.
+            if (state.loadMs > 0)
+                state.loadMs -= ms;
+            if (state.loadMs > 0 || attack || second)
+                return true;
+            ars->haveOf = static_cast<std::uint16_t>(state.loading == kSilencerOn ? ars->haveOf | kArsenalThSilencer
+                                                                                  : ars->haveOf & ~kArsenalThSilencer);
+            state.loading = 0;
+            state.loadMs = 0;
+            state.anim = "draw";
+            return true;
+        }
+        if (!second || state.cooldownMs > 0)
+            return false;
+        // (On: put away, out again in 0.95 seconds, firing in 1.9; off: its
+        // clip, out again in 2.75, firing in 3.7.)
+        const bool on = silenced(player);
+        state.loading = on ? kSilencerOff : kSilencerOn;
+        state.loadMs = on ? 2750 : 950;
+        state.cooldownMs = on ? 3700 : 1900;
+        state.anim = on ? "add_silencer" : "holster";
+        state.seed = state.seed * 1664525u + 1013904223u;
+        state.idleMs = 10000 + static_cast<int>((state.seed >> 8) % 5000);
+        return true;
+    }
+
     /// The chaingun put away spinning: heard spun down (the game's Holster).
     inline void chaingunPutAway(LogicWorld &w)
     {

@@ -308,6 +308,9 @@ namespace hlds
             {"weapon_egon", ItemKind::Flamethrower, "models/w_egon.mdl"},
             {"ammo_egonclip", ItemKind::Gas, "models/w_gas.mdl"},
             {"weapon_handgrenade", ItemKind::Grenades, "models/w_tnt.mdl"},
+            // (The pistol, where the map sets it down with its silencer on,
+            // "body" 1 -- most of its maps do: below.)
+            {"weapon_9mmhandgun", ItemKind::SilencedGlock, "models/w_silencer.mdl"},
         };
 
         /// What a func_breakable or func_pushable leaves when it breaks: its
@@ -329,9 +332,11 @@ namespace hlds
             if (object <= 0 || object >= static_cast<long>(std::size(kSpawnObjects)))
                 return nullptr;
             // (They Hunger's own in Half-Life's places first, in its game.)
+            // (A pistol out of a crate has no silencer.)
             for (const ItemClass &item : kHungerItemClasses)
             {
-                if (activeGame == kGameHunger && std::string(item.cls) == kSpawnObjects[object])
+                if (activeGame == kGameHunger && item.kind != ItemKind::SilencedGlock &&
+                    std::string(item.cls) == kSpawnObjects[object])
                     return &item;
             }
             for (const ItemClass &item : kItemClasses)
@@ -506,6 +511,8 @@ namespace hlds
                 const ItemClass &item = n < own ? kHungerItemClasses[n] : kItemClasses[n - own];
                 // (The maps write some of these with capitals: weapon_9mmAR.)
                 if (lowered(cls) != item.cls)
+                    continue;
+                if (item.kind == ItemKind::SilencedGlock && numberKey(entity, "body") != 1)
                     continue;
                 info = {true, ActorKind::Item, item.file, {"idle"}, "idle"};
                 // (A model with no "idle" lies as its first sequence has it,
@@ -1584,7 +1591,12 @@ namespace hlds
             need.firstSequence = need.clips.empty();
             needs.push_back(need);
         };
-        if (playerGrenades || soldiers)
+        // (They Hunger's player throws its TNT; its soldiers, the game's
+        // grenades.)
+        const bool tnt = activeGame == kGameHunger;
+        if (playerGrenades && tnt)
+            want("w_tnt", {"idle", "roll1", "toss"});
+        if ((playerGrenades && !tnt) || soldiers)
             want("w_grenade", {"idle", "roll1", "toss"});
         if (playerLauncher || soldiers)
             want("grenade", {});
@@ -6605,6 +6617,10 @@ namespace hlds
                 if (holds(gun.viewModel, gun.item, gun.other))
                     use(gun.first, gun.last);
             }
+            // (They Hunger's pistol with its silencer on sounds as an
+            // assassin's.)
+            if (activeGame == kGameHunger && holds("v_9mmhandgun", ItemKind::Glock, ItemKind::SilencedGlock))
+                use(CommonSound::AssassinShot1, CommonSound::AssassinShot2);
         };
         gunSounds(models);
         // (A grenade's debris: where one of the guns that throw one -- a
@@ -6693,6 +6709,10 @@ namespace hlds
             {
                 use(CommonSound::SlaveAlert, CommonSound::SlaveDie);
                 use(CommonSound::ClawStrike, CommonSound::ClawMiss);
+                // (They Hunger's are skeletons, with their own sounds as a
+                // round or a blow meets them.)
+                if (activeGame == kGameHunger)
+                    use(CommonSound::KellyBullet1, CommonSound::KellyHit3);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Bullsquid))
                 use(CommonSound::SquidAlert, CommonSound::SpitHit);

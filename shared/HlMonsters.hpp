@@ -150,6 +150,15 @@ namespace hldata
 #endif
         return bloodOf(kind) != kBloodNone;
     }
+#if HLDS_WITH(HUNGER)
+    /// Whether one of They Hunger's skeletons (the game's CLASS_SKELETON:
+    /// its alien slave), which sounds as bones as a blow or a monster's round
+    /// meets it.
+    inline bool hungerSkeleton(std::uint8_t kind)
+    {
+        return activeGame == kGameHunger && kind == static_cast<std::uint8_t>(ActorKind::Slave);
+    }
+#endif
     /// How much a person takes before they are dead (the game's, at its
     /// middle difficulty).
     inline int personHealth(std::uint8_t kind)
@@ -1174,6 +1183,12 @@ namespace hldata
                 if (weapon(kWeaponGlock))
                 {
                     inv.clipGlock = 17;
+#if HLDS_WITH(HUNGER)
+                    // (They Hunger's: without its silencer, whatever the
+                    // last one had.)
+                    if (activeGame == kGameHunger && player.arsenal != nullptr)
+                        player.arsenal->haveOf = static_cast<std::uint16_t>(player.arsenal->haveOf & ~kArsenalThSilencer);
+#endif
                     return true;
                 }
                 return add(inv.ammo9mm, 17, 250);
@@ -1416,6 +1431,16 @@ namespace hldata
             }
             case ItemKind::Gas:
                 return add(ars->uranium, 25, 100);
+            case ItemKind::SilencedGlock:
+                // The pistol as the map set it down, its silencer on: taken
+                // new, it is on still.
+                if (weapon(kWeaponGlock))
+                {
+                    inv.clipGlock = 17;
+                    ars->haveOf = static_cast<std::uint16_t>(ars->haveOf | kArsenalThSilencer);
+                    return true;
+                }
+                return add(inv.ammo9mm, 17, 250);
 #endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.
@@ -3063,9 +3088,16 @@ namespace hldata
                         // second in its last second, where it will be
                         // (TumbleThink, BounceTouch).
                         const fx slow[3] = {shot.velocity[0], shot.velocity[1], shot.velocity[2] * 45 / 100};
+#if HLDS_WITH(HUNGER)
+                        // (They Hunger's TNT as well: kSpriteTnt.)
+                        if ((shot.sprite | 0x8000u) == 0xFFFFu && fxLengthAtMost(slow, fxFromInt(60)))
+                        {
+                            shot.sprite = static_cast<std::uint16_t>(shot.sprite - 1);
+#else
                         if (shot.sprite == 0xFFFF && fxLengthAtMost(slow, fxFromInt(60)))
                         {
                             shot.sprite = 0xFFFE;
+#endif
                             aiSound(a, kSoundDanger, shot.pos, kGrenadeBlast * 10 / 4, 300);
                         }
                         if (shot.leftMs < 1000 && (shot.leftMs + timed) / 100 != shot.leftMs / 100)
@@ -5914,9 +5946,15 @@ namespace hldata
     /// What a shot along `dir` (Q12, unit) from `eye` lands on within
     /// `range` units, and hurts: a monster, or something that breaks. True
     /// if it hurt anything. `pellet`: one of a shotgun's (bulletImpact).
+    /// (`metKind`, in They Hunger's program: the kind of the monster it met.)
     inline bool fireLine(LogicWorld &w, PlayerState &player, const fx *eye, const fx *dir, int range,
                          int damage, bool bullet, bool mark = true, int *met = nullptr, int from = -1,
-                         fx *reached = nullptr, std::uint32_t type = kDmgGeneric, bool pellet = false, bool hole = true)
+                         fx *reached = nullptr, std::uint32_t type = kDmgGeneric, bool pellet = false, bool hole = true
+#if HLDS_WITH(HUNGER)
+                         ,
+                         std::uint8_t *metKind = nullptr
+#endif
+    )
     {
         if (type == kDmgGeneric && bullet)
             type = kDmgBullet;
@@ -6004,8 +6042,20 @@ namespace hldata
                 for (int i = 0; i < 3; ++i)
                     at[i] = eye[i] + static_cast<fx>((static_cast<std::int64_t>(end[i] - eye[i]) * nearest) >>
                                                      kFractionShift);
+#if HLDS_WITH(HUNGER)
+                // (A monster's round in one of They Hunger's skeletons: one
+                // of its own two. The player's sounds as in anything.)
+                if (bullet && w.heard != nullptr)
+                    w.heard->add(from >= 0 && hungerSkeleton(kind)
+                                     ? (detail::chance(*w.actors) & 1 ? CommonSound::KellyBullet2 : CommonSound::KellyBullet1)
+                                     : CommonSound::BulletFlesh,
+                                 at, 127, 1000);
+                if (metKind != nullptr)
+                    *metKind = kind;
+#else
                 if (bullet && w.heard != nullptr)
                     w.heard->add(CommonSound::BulletFlesh, at, 127, 1000); // (attn 1)
+#endif
                 const int group = struckBoxed ? struckGroup : hitGroup(*a, a->states[struck], eye, end);
                 monsterHurt(w, struck, damage, bullet, group, kDmgUnset, by, from >= 0 ? a->states[from].pos : nullptr);
                 const bool killed = standing && (a->states[struck].ai >= kAiDying || !a->states[struck].active);
@@ -6849,7 +6899,13 @@ namespace hldata
                                const fx *forward, int damage, const MeleeSounds &sounds = kCrowbarSounds)
         {
             int met = kMetNothing;
+#if HLDS_WITH(HUNGER)
+            std::uint8_t struckKind = 0; // (what it met: They Hunger's skeletons ring as bones)
+            fireLine(w, player, eye, forward, kCrowbarReach, damage, false, false, &met, -1, nullptr, kDmgClub, false,
+                     true, &struckKind);
+#else
             fireLine(w, player, eye, forward, kCrowbarReach, damage, false, false, &met, -1, nullptr, kDmgClub);
+#endif
             const fx end[3] = {eye[0] + forward[0] * kCrowbarReach, eye[1] + forward[1] * kCrowbarReach,
                                eye[2] + forward[2] * kCrowbarReach};
             fx probe[3] = {eye[0] + forward[0] * (kCrowbarReach + 16), eye[1] + forward[1] * (kCrowbarReach + 16),
@@ -6895,6 +6951,9 @@ namespace hldata
                     const bool killed = standing && (struck.ai >= kAiDying || !struck.active);
                     bleed(w, best, at, forward, damage);
                     met = !isFlesh(struck.kind) ? kMetThing : (killed ? kMetKilled : kMetFlesh);
+#if HLDS_WITH(HUNGER)
+                    struckKind = struck.kind;
+#endif
                 }
             }
             if (met == kMetNothing)
@@ -6934,6 +6993,15 @@ namespace hldata
 
             if (met == kMetFlesh || met == kMetKilled)
             {
+#if HLDS_WITH(HUNGER)
+                // (One of They Hunger's skeletons: one of its three.)
+                if (hungerSkeleton(struckKind))
+                {
+                    const int which = w.actors != nullptr ? static_cast<int>(chance(*w.actors) % 3) : 0;
+                    w.heard->add(static_cast<CommonSound>(static_cast<int>(CommonSound::KellyHit1) + which), nullptr, 127, 0);
+                    return met;
+                }
+#endif
                 // One of its thuds.
                 w.heard->add(sounds.flesh[w.actors != nullptr ? chance(*w.actors) % sounds.fleshCount : 0], nullptr, 127, 0);
                 return met;
@@ -7192,6 +7260,8 @@ namespace hldata
     {
         inline bool weaponOwns(int weapon);
         inline void chaingunPutAway(LogicWorld &w);
+        inline bool silenced(const PlayerState &player);
+        inline bool silencer(PlayerState &player, WeaponState &state, bool attack, bool second, int ms);
         inline std::uint32_t weaponTick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
                                         const fx *forward, const fx *right, const fx *up, bool attack, bool second,
                                         bool reload, int ms);
@@ -7223,7 +7293,14 @@ namespace hldata
             w.achievements->push(AchEventType::Used, 0, held);
         if ((did & kWeaponFired) && held != kWeaponCrowbar)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's pistol with its silencer on is quiet.)
+            const int volume = activeGame == kGameHunger && held == kWeaponGlock && hunger::silenced(player)
+                                   ? kQuietGunVolume
+                                   : weaponVolume(held, (did & kWeaponSecondary) != 0);
+#else
             const int volume = weaponVolume(held, (did & kWeaponSecondary) != 0);
+#endif
             if (volume > 0)
                 aiWeaponVolume(w, volume);
         }
@@ -7367,6 +7444,19 @@ namespace hldata
             return familyHooks.weaponTick != nullptr
                        ? did | familyHooks.weaponTick(w, player, state, eye, forward, right, up, attack, second, reload, ms)
                        : did;
+#endif
+#if HLDS_WITH(HUNGER)
+        // They Hunger's pistol: its other trigger is its silencer's (nothing
+        // more is done with it while that goes on or comes off); without it,
+        // its trigger fires the quick shot, the other's here.
+        if (activeGame == kGameHunger && inv.current == kWeaponGlock)
+        {
+            if (hunger::silencer(player, state, attack, second, ms))
+                return did;
+            const bool quick = !hunger::silenced(player);
+            second = attack && quick;
+            attack = attack && !quick;
+        }
 #endif
         auto say = [&](CommonSound sound, int pitch = 100, int volume = 127)
         {
@@ -7520,8 +7610,20 @@ namespace hldata
                     }
                     const int left = kGrenadeFuse - state.pinMs;
                     state.pinMs = -1;
+#if HLDS_WITH(HUNGER)
+                    Projectile *const thrown =
+                        w.actors != nullptr
+                            ? projectileAdd(*w.actors, kShotGrenade, gone ? eye : from, velocity, left < 1 ? 1 : left)
+                            : nullptr;
+                    if (thrown == nullptr)
+                        return did;
+                    // (They Hunger's is its TNT.)
+                    if (activeGame == kGameHunger)
+                        thrown->sprite = kSpriteTnt;
+#else
                     if (w.actors == nullptr || !projectileAdd(*w.actors, kShotGrenade, gone ? eye : from, velocity, left < 1 ? 1 : left))
                         return did;
+#endif
                     inv.grenades = static_cast<std::int16_t>(inv.grenades - 1);
                     state.anim = speed < 500 ? "throw1" : (speed < 1000 ? "throw2" : "throw3");
                     state.cooldownMs = 500;
@@ -7561,12 +7663,22 @@ namespace hldata
             state.anim = kMisses[state.swingMiss++ % 3];
             state.blow = static_cast<std::uint8_t>(state.readyMs >= 1000 ? kCrowbarBlow : kCrowbarBlow / 2);
             state.readyMs = 0;
-            if (w.heard != nullptr)
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's swishes only at the air, at its own pitch.)
+            const bool swish = activeGame != kGameHunger;
+#else
+            constexpr bool swish = true;
+#endif
+            if (swish && w.heard != nullptr)
                 w.heard->add(CommonSound::CrowbarMiss, nullptr);
             did |= kWeaponFired;
             const int met = detail::crowbarBlow(w, player, state, eye, forward, state.blow);
             if (met == kMetNothing)
             {
+#if HLDS_WITH(HUNGER)
+                if (!swish && w.heard != nullptr)
+                    w.heard->add(CommonSound::CrowbarMiss, nullptr, 127, 0, 94 + static_cast<int>(chance() % 16));
+#endif
                 state.cooldownMs = 500;
                 state.retryMs = 100;
                 return did;
@@ -8126,7 +8238,17 @@ namespace hldata
         {
             *clip = static_cast<std::int16_t>(*clip - rounds);
             // (The .357's shot is a little under full: 0.8 to 0.9.)
+#if HLDS_WITH(HUNGER)
+            // (... and They Hunger's pistol's with its silencer on a little
+            // under half: 0.46 to 0.5.)
+            const bool hushed = sound == CommonSound::AssassinShot1 || sound == CommonSound::AssassinShot2;
+            say(sound, pitch,
+                inv.current == kWeaponPython ? 102 + static_cast<int>(chance() % 13)
+                : hushed                     ? 58 + static_cast<int>(chance() % 7)
+                                             : 127);
+#else
             say(sound, pitch, inv.current == kWeaponPython ? 102 + static_cast<int>(chance() % 13) : 127);
+#endif
             if (inv.current == kWeaponCrossbow)
             {
                 // A bolt, not a round: from 2 under the eye, at 2000 (half
@@ -8241,6 +8363,12 @@ namespace hldata
                 inv.ammoAr = static_cast<std::int16_t>(inv.ammoAr - 1);
                 state.secondMs = 1000;
                 state.cooldownMs = state.cooldownMs > 1000 ? state.cooldownMs : 1000;
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's at 0.8, its own pitch.)
+                if (activeGame == kGameHunger)
+                    say(chance() & 1 ? CommonSound::Launcher : CommonSound::Launcher2, 100, 102);
+                else
+#endif
                 say(chance() & 1 ? CommonSound::Launcher : CommonSound::Launcher2, 94 + static_cast<int>(chance() % 16));
                 state.anim = "grenade";
                 state.idleMs = 5000;
@@ -8278,6 +8406,14 @@ namespace hldata
             }
             const bool fast = second && !attack && inv.current == kWeaponGlock;
             const char *anim = inv.current == kWeaponGlock && *clip == 1 && !fast ? "shoot_empty" : gun.shoot;
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's pistol with its silencer on: an assassin's
+            // shot, at its own pitch.)
+            if (activeGame == kGameHunger && inv.current == kWeaponGlock && hunger::silenced(player))
+                fire(1, gun.pellets, gun.cone, gun.refireMs,
+                     chance() & 1 ? CommonSound::AssassinShot2 : CommonSound::AssassinShot1, 100, anim);
+            else
+#endif
             fire(1, gun.pellets, fast ? kConePistolFast : gun.cone, fast ? 200 : gun.refireMs,
                  gun.fire[chance() & 1], gun.pitch + static_cast<int>(chance() % gun.pitchWide), anim);
             if (inv.current == kWeaponShotgun)

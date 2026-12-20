@@ -570,7 +570,7 @@ namespace hlrt
         const auto &actors = game.actors;
         for (int i = 0; i < hldata::kMaxProjectiles; ++i)
         {
-            if (actors.shots[i].active && game.thrownModel(actors.shots[i].kind) == index)
+            if (actors.shots[i].active && game.thrownModel(actors.shots[i]) == index)
                 return true;
         }
         for (int i = 0; i < hldata::kMaxPieces; ++i)
@@ -825,7 +825,7 @@ namespace hlrt
                 continue;
             bool flying = false;
             for (int s = 0; s < hldata::kMaxProjectiles && !flying; ++s)
-                flying = actors.shots[s].active && game.thrownModel(actors.shots[s].kind) == i;
+                flying = actors.shots[s].active && game.thrownModel(actors.shots[s]) == i;
             for (int p = 0; p < hldata::kMaxPieces && !flying; ++p)
                 flying = actors.pieces[p].kind != 0 && game.shellModel(actors.pieces[p].kind) == i;
             flying = flying || heldByAnother(i);

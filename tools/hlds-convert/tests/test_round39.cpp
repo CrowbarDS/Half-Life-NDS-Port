@@ -3339,6 +3339,149 @@ namespace
             const int dry = shots(kWeaponEgon, weapon, 300, true, false);
             check(wet == 0 && dry == 0, "... none under water, nor with no gas");
         }
+        // What was heard since `count` was last cleared: how many of `sound`,
+        // and whether each was at `pitch` (or `pitchFrom`..`pitchTo`) and
+        // `volumeFrom`..`volumeTo`.
+        const auto heardOf = [&](CommonSound sound, int pitchFrom, int pitchTo, int volumeFrom, int volumeTo, bool &as)
+        {
+            int n = 0;
+            as = true;
+            for (int i = 0; i < g.heard.count; ++i)
+            {
+                const SoundEvent &e = g.heard.events[i];
+                if (e.sound != static_cast<std::uint16_t>(sound) || (e.flags & kSoundSentence))
+                    continue;
+                ++n;
+                as = as && e.pitch >= pitchFrom && e.pitch <= pitchTo && e.volume >= volumeFrom && e.volume <= volumeTo;
+            }
+            return n;
+        };
+        {
+            // The pistol: one the map set down with its silencer on is taken
+            // with it on; a plain one without, whatever the last one had.
+            g.player.inv.ammo9mm = 50;
+            g.player.inv.have = static_cast<std::uint8_t>(g.player.inv.have & ~(1u << kWeaponGlock));
+            check(take(ItemKind::SilencedGlock) && hunger::silenced(g.player) && g.player.inv.clipGlock == 17 &&
+                      take(ItemKind::SilencedGlock) && g.player.inv.ammo9mm == 67 && hunger::silenced(g.player),
+                  "the pistol set down with its silencer on is taken with it on; another is its rounds");
+            g.player.inv.have = static_cast<std::uint8_t>(g.player.inv.have & ~(1u << kWeaponGlock));
+            check(take(ItemKind::Glock) && !hunger::silenced(g.player), "... a plain one has none");
+            ars.haveOf = static_cast<std::uint16_t>(ars.haveOf | kArsenalThSilencer);
+
+            WeaponState weapon;
+            g.heard.count = 0;
+            const int careful = shots(kWeaponGlock, weapon, 340, true, false);
+            bool quietly = false, loud = false;
+            const int hushed = heardOf(CommonSound::AssassinShot1, 100, 100, 58, 64, quietly) +
+                               heardOf(CommonSound::AssassinShot2, 100, 100, 58, 64, loud);
+            check(careful == 2 && g.player.inv.clipGlock == 15 && hushed == 2 && quietly && loud &&
+                      heardOf(CommonSound::Pistol, 0, 255, 0, 127, loud) == 0,
+                  "with its silencer on, its careful shot three tenths apart, an assassin's, a little under half "
+                  "as loud");
+            shots(kWeaponGlock, weapon, 400, false, false);
+            shots(kWeaponGlock, weapon, 33, false, true);
+            const bool clip = weapon.anim != nullptr && std::string(weapon.anim) == "add_silencer";
+            const int busy = shots(kWeaponGlock, weapon, 2700, true, false);
+            const bool still = hunger::silenced(g.player);
+            shots(kWeaponGlock, weapon, 100, true, false);
+            const bool held = hunger::silenced(g.player);
+            shots(kWeaponGlock, weapon, 33, false, false);
+            check(clip && busy == 0 && still && held && !hunger::silenced(g.player) && weapon.anim != nullptr &&
+                      std::string(weapon.anim) == "draw",
+                  "the other trigger takes it off: its clip, and out again without it at 2.75 seconds, once "
+                  "both triggers are let go");
+            const int early = shots(kWeaponGlock, weapon, 800, true, false);
+            g.heard.count = 0;
+            const int quick = shots(kWeaponGlock, weapon, 330, true, false);
+            check(early == 0 && quick == 2 && heardOf(CommonSound::Pistol, 98, 101, 127, 127, loud) == 2 && loud,
+                  "... firing at 3.7: without it, the trigger fires its quick shot, a fifth of a second apart, "
+                  "at full");
+            shots(kWeaponGlock, weapon, 300, false, false);
+            shots(kWeaponGlock, weapon, 33, false, true);
+            const bool away = weapon.anim != nullptr && std::string(weapon.anim) == "holster";
+            shots(kWeaponGlock, weapon, 990, false, false);
+            const bool on = hunger::silenced(g.player) && weapon.loading == 0;
+            check(away && on && shots(kWeaponGlock, weapon, 800, true, false) == 0 &&
+                      shots(kWeaponGlock, weapon, 200, true, false) == 1,
+                  "... and puts it on: away, out again with it at 0.95 seconds, firing at 1.9");
+        }
+        {
+            // The crowbar: its swish at the air only, at its own pitch.
+            g.player.inv.have = static_cast<std::uint8_t>(g.player.inv.have | 1u << kWeaponCrowbar);
+            const fx back[3] = {-kFxOne, 0, 0}, backRight[3] = {0, kFxOne, 0};
+            WeaponState weapon;
+            weapon.minded = kWeaponCrowbar;
+            g.player.inv.current = kWeaponCrowbar;
+            g.heard.count = 0;
+            for (int t = 0; t < 600; t += 33)
+                weaponsTick(g.logic, g.player, weapon, eye, back, backRight, up, t == 0, false, 33);
+            bool pitched = false;
+            const int air = heardOf(CommonSound::CrowbarMiss, 94, 109, 127, 127, pitched);
+            g.heard.count = 0;
+            const std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33);
+            bool any = false;
+            const int thud = heardOf(CommonSound::CrowbarFlesh, 0, 255, 0, 127, any) +
+                             heardOf(CommonSound::CrowbarFlesh2, 0, 255, 0, 127, any) +
+                             heardOf(CommonSound::CrowbarFlesh3, 0, 255, 0, 127, any);
+            check(air == 1 && pitched && (did & kWeaponHit) && thud == 1 &&
+                      heardOf(CommonSound::CrowbarMiss, 0, 255, 0, 127, any) == 0,
+                  "They Hunger's crowbar swishes at the air only, at 94 to 109; a blow that lands, its thud alone");
+            // Its skeletons (the alien slave's place) ring as bones: under a
+            // blow, and a monster's round -- the player's sounds as any.
+            ActorState &bones = g.actors.states[zed];
+            const std::uint8_t kind = bones.kind;
+            bones.kind = static_cast<std::uint8_t>(ActorKind::Slave);
+            for (int t = 0; t < 1100; t += 33)
+                weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            g.heard.count = 0;
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33);
+            const int ring = heardOf(CommonSound::KellyHit1, 0, 255, 0, 127, any) +
+                             heardOf(CommonSound::KellyHit2, 0, 255, 0, 127, any) +
+                             heardOf(CommonSound::KellyHit3, 0, 255, 0, 127, any);
+            const int thuds = heardOf(CommonSound::CrowbarFlesh, 0, 255, 0, 127, any) +
+                              heardOf(CommonSound::CrowbarFlesh2, 0, 255, 0, 127, any) +
+                              heardOf(CommonSound::CrowbarFlesh3, 0, 255, 0, 127, any);
+            int other = -1;
+            for (int i = 0; i < g.actors.count && other < 0; ++i)
+                other = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Item) ? i : -1;
+            g.heard.count = 0;
+            fireLine(g.logic, g.player, eye, forward, 4096, 5, true, false, nullptr, other);
+            const int theirs = heardOf(CommonSound::KellyBullet1, 0, 255, 0, 127, any) +
+                               heardOf(CommonSound::KellyBullet2, 0, 255, 0, 127, any);
+            g.heard.count = 0;
+            fireLine(g.logic, g.player, eye, forward, 4096, 5, true, false);
+            const int mine = heardOf(CommonSound::BulletFlesh, 0, 255, 0, 127, any);
+            const int notBones = heardOf(CommonSound::KellyBullet1, 0, 255, 0, 127, any) +
+                                 heardOf(CommonSound::KellyBullet2, 0, 255, 0, 127, any);
+            bones.kind = kind;
+            check(ring == 1 && thuds == 0 && other >= 0 && theirs == 1 && mine == 1 && notBones == 0,
+                  "a skeleton rings as bones under a blow, and as its own under a monster's round; the "
+                  "player's round sounds as in anything");
+        }
+        {
+            // TNT: thrown as the game's grenade is, and marked as the TNT
+            // (kSpriteTnt) -- also once it has all but stopped.
+            g.player.inv.grenades = 2;
+            g.player.inv.have = static_cast<std::uint8_t>(g.player.inv.have | 1u << kWeaponGrenade);
+            const fx back[3] = {-kFxOne, 0, 0}, backRight[3] = {0, kFxOne, 0};
+            WeaponState weapon;
+            weapon.minded = kWeaponGrenade;
+            g.player.inv.current = kWeaponGrenade;
+            std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, back, backRight, up, true, false, 33);
+            for (int t = 33; t < 1000 && !(did & kWeaponFired); t += 33)
+                did = weaponsTick(g.logic, g.player, weapon, eye, back, backRight, up, false, false, 33);
+            int tnt = -1;
+            for (int i = 0; i < kMaxProjectiles; ++i)
+                tnt = g.actors.shots[i].active && g.actors.shots[i].kind == kShotGrenade ? i : tnt;
+            const bool thrown = (did & kWeaponFired) && tnt >= 0 && g.actors.shots[tnt].sprite == kSpriteTnt;
+            bool rolled = false;
+            for (int t = 0; t < 2500 && tnt >= 0 && g.actors.shots[tnt].active && !rolled; t += 33)
+            {
+                monstersTick(g.logic, g.player, 33);
+                rolled = g.actors.shots[tnt].sprite == 0x7FFE;
+            }
+            check(thrown && rolled, "the TNT is thrown as a grenade, marked as the TNT in the air and at rest");
+        }
         activeGame = was;
     }
 

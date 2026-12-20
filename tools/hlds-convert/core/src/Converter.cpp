@@ -716,8 +716,13 @@ namespace hlds
                 // for them -- HlMonsters.hpp's weaponsTick: every way each
                 // is held still, its shot, its last round, its reloads.
                 // The first of each is what it is held as between them.)
+                // (They Hunger's puts its silencer on and takes it off: the
+                // pistol put away, and its silencer's clip.)
                 {"v_9mmhandgun", opFor ? ofFrom("of1a5") : hunger ? thFrom(4) : !before && map != "c1a1" && map != "c1a1a",
-                 {"idle1", "idle2", "idle3", "shoot", "shoot_empty", "reload", "reload_noshot", "draw"}},
+                 hunger ? std::vector<std::string>{"idle1", "idle2", "idle3", "shoot", "shoot_empty", "reload",
+                                                   "reload_noshot", "draw", "holster", "add_silencer"}
+                        : std::vector<std::string>{"idle1", "idle2", "idle3", "shoot", "shoot_empty", "reload",
+                                                   "reload_noshot", "draw"}},
                 {"v_shotgun", opFor ? ofFrom("of1a3") : hunger ? thFrom(5) : !before && !early,
                  {"sm_idle", "idle4", "deepidle", "shoot", "shoot_big", "start_reload", "reload", "pump", "draw"}},
                 // (Grenades are first found in c1a1b.)

@@ -1437,7 +1437,7 @@ namespace hlrt
         for (int i = 0; i < kMaxProjectiles; ++i)
         {
             const Projectile &shot = actors.shots[i];
-            const int m = shot.active ? game.thrownModel(shot.kind) : -1;
+            const int m = shot.active ? game.thrownModel(shot) : -1;
             if (m < 0 || m >= actors.modelCount || actors.models[m].header == nullptr)
                 continue;
             const ModelView &model = actors.models[m];
@@ -1603,7 +1603,7 @@ namespace hlrt
         for (int n = 0; n < shotFound_; ++n)
         {
             const Projectile &shot = actors.shots[shotOrder_[n]];
-            const int m = shot.active ? game.thrownModel(shot.kind) : -1;
+            const int m = shot.active ? game.thrownModel(shot) : -1;
             if (m < 0 || m >= actors.modelCount || actors.models[m].header == nullptr)
                 continue;
             const ModelView &model = actors.models[m];
@@ -1635,7 +1635,11 @@ namespace hlrt
                 // its "toss" in the air; once it has all but stopped
                 // (HlMonsters.hpp marks it so), its "roll1", as fast as it
                 // rolls (its speed / 200, none below half of that).
+#if HLDS_WITH(HUNGER)
+                const bool rolling = (shot.sprite | 0x8000u) == 0xFFFEu; // (... or the TNT's 0x7FFE)
+#else
                 const bool rolling = shot.sprite == 0xFFFE;
+#endif
                 const int clip = model.findClip(nameHash(rolling ? "roll1" : "toss"));
                 if (clip >= 0 && model.clips[clip].frameCount > 1)
                 {

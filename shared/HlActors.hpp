@@ -217,6 +217,13 @@ namespace hldata
     };
     inline constexpr std::uint8_t kShotSpit = 1;
     inline constexpr std::uint8_t kShotGrenade = 2;
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's TNT, which its player throws: a kShotGrenade whose
+    /// `sprite` is this (0x7FFE once it has all but stopped, as a grenade's
+    /// 0xFFFF goes to 0xFFFE), drawn as w_tnt.mdl -- its soldiers' are the
+    /// game's grenades.
+    inline constexpr std::uint16_t kSpriteTnt = 0x7FFF;
+#endif
     inline constexpr std::uint8_t kShotGib = 3; ///< something thrown out (HlEffects.hpp): falls, bounces, goes
     inline constexpr std::uint8_t kShotContact = 4; ///< a launcher's grenade: goes off at what it touches
     /// A barnacle's tongue: as long as its bones make it with the slide at

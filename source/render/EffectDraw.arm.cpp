@@ -2192,7 +2192,7 @@ namespace hlrt
             return;
         // (Drawn as its model, where the map has one and it is in memory:
         // ModelDraw. A tripmine's beam is drawn here all the same.)
-        const int model = game.thrownModel(shot.kind);
+        const int model = game.thrownModel(shot);
         const bool modelled = model >= 0 && model < game.actors.modelCount && game.actors.models[model].header != nullptr;
 #if HLDS_WITH(OPFOR)
         // (A gonome's guts: a bullsquid's spit to look at.)

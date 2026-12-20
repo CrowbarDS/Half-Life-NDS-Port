@@ -305,6 +305,15 @@ namespace hlrt
                         grenade_[k] = static_cast<std::int16_t>(i);
                 }
             }
+#if HLDS_WITH(HUNGER)
+            // (... and They Hunger's TNT, thrown.)
+            tnt_ = -1;
+            for (std::uint32_t i = 0; i < view.modelRefCount; ++i)
+            {
+                if (std::strcmp(view.modelRefs[i].name, "w_tnt") == 0)
+                    tnt_ = static_cast<std::int16_t>(i);
+            }
+#endif
 #if HLDS_WITH(OPFOR)
             // (... and the M249's case and link.)
             static const char *const kSaw[2] = {"saw_shell", "saw_link"};
@@ -1479,6 +1488,11 @@ namespace hlrt
             // own code keeps which).
             if (inHand_ == kWeaponM249 && held.active)
                 held.body = weapon_.pumpShells;
+#endif
+#if HLDS_WITH(HUNGER)
+            // They Hunger's pistol shows its silencer, when it is on.
+            if (inHand_ == kWeaponGlock && held.active)
+                held.body = (player.arsenal.haveOf & kArsenalThSilencer) != 0 ? 1 : 0;
 #endif
             if (held.active)
             {
