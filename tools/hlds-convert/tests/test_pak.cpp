@@ -103,7 +103,15 @@ int main()
         check(readText(copy / "maps" / "a.bsp") == "A0", "a file only one pak has is that pak's");
         check(readText(copy / "models" / "m.mdl") == "M1", "a higher pak's file is over a lower's");
         check(readText(copy / "maps" / "b.bsp") == "loose B", "a loose file is over any pak's");
-        check(readText(copy / "sound" / "x.wav") == "X0" && !fs::exists(copy / "Sound"), "every name in small letters");
+        // (Each name as the folder has it: a file system that ignores case,
+        // as Windows' does, would find "Sound" as well as "sound".)
+        bool small = true;
+        for (const auto &entry : fs::recursive_directory_iterator(copy))
+        {
+            for (const char c : entry.path().filename().string())
+                small = small && !(c >= 'A' && c <= 'Z');
+        }
+        check(readText(copy / "sound" / "x.wav") == "X0" && small, "every name in small letters");
         check(fs::exists(copy / "liblist.gam") && !fs::exists(copy / "dlls"), "loose files too, not the game's programs");
         check(!fs::exists(copy / "pak0.pak") && !fs::exists(copy / "pak1.pak"), "not the paks themselves");
         check(!fs::exists(copy.parent_path() / "evil.txt") && !fs::exists(root / "evil.txt") &&
