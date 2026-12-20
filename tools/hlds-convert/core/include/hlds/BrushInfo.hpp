@@ -62,6 +62,11 @@ namespace hlds
         /// they fire what they name (of0a0's cnt_next_peak, an unseen
         /// train whose corners send the mountains past the Osprey).
         bool rides = false;
+        /// A func_rotating with a sound (its own, or a fan's): kept as a
+        /// brush, seen or not, in the way or not, so that it is heard as it
+        /// turns (They Hunger's unseen helicopter rotors, there for their
+        /// sound alone).
+        bool heard = false;
         /// The game adds it to what is behind it (rendermode 3 or 5): its
         /// textures are cooked as light (kTextureLight), so that its black
         /// shows nothing rather than darkening what it covers.

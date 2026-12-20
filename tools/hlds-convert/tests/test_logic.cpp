@@ -2120,6 +2120,43 @@ namespace
         }
     }
 
+    /// A func_rotating no one sees and nothing bumps into (They Hunger's
+    /// helicopter rotors: texture mode at no amount, flag 64) is still a
+    /// fan when it has a sound: it is heard as it turns. One with none is
+    /// nothing.
+    void testUnseenRotor()
+    {
+        BoxRoom room;
+        BrushBox rotor;
+        rotor.className = "func_rotating";
+        rotor.mins[0] = -40, rotor.mins[1] = -4, rotor.mins[2] = 100;
+        rotor.maxs[0] = 40, rotor.maxs[1] = 4, rotor.maxs[2] = 104;
+        rotor.keys = "\"origin\" \"0 0 102\"\n\"speed\" \"300\"\n\"spawnflags\" \"65\"\n"
+                     "\"rendermode\" \"2\"\n\"renderamt\" \"0\"\n\"sounds\" \"1\"\n";
+        room.brushes.push_back(rotor);
+        BrushBox silent = rotor;
+        silent.mins[0] = 60, silent.maxs[0] = 90;
+        silent.keys = "\"origin\" \"75 0 102\"\n\"speed\" \"300\"\n\"spawnflags\" \"65\"\n"
+                      "\"rendermode\" \"2\"\n\"renderamt\" \"0\"\n";
+        room.brushes.push_back(silent);
+        Game g;
+        build(g, room);
+        check(g.ok, "unseen rotor room");
+        if (!g.ok)
+            return;
+        const int heard = g.recordOfModel(1), unheard = g.recordOfModel(2);
+        check(heard >= 0 && g.view.logic[heard].kind == static_cast<std::uint8_t>(LogicKind::Rotating) &&
+                  g.view.brushes[g.view.logic[heard].brush].renderClass ==
+                      static_cast<std::uint8_t>(RenderClass::Hidden),
+              "an unseen rotor with a sound is a fan, kept unseen");
+        check(unheard < 0, "... one with no sound is nothing");
+        if (heard < 0)
+            return;
+        const BrushState &state = g.brushStates[g.view.logic[heard].brush];
+        g.tick(33, 75); // (one that starts on waits a second and a half)
+        check(state.angles[kYaw] != 0, "... and it turns from the start, as it says");
+    }
+
     void testRotation()
     {
         // The matrix against the game's own formula, in doubles, at angles
@@ -3672,6 +3709,7 @@ int main()
         testBootCampWaysOut(valve);
         testBootCampRange(valve);
     }
+    testUnseenRotor();
     testCookRules();
     testCookedRecords();
     testSparks();
