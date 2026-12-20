@@ -82,12 +82,36 @@ namespace hldata
          gameRgb15(0, 20, 0), gameRgb15(0, 9, 0), gameRgb15(0, 20, 0),
          {gameRgb15(0, 7, 0), gameRgb15(0, 13, 0), gameRgb15(0, 20, 0)}, gameRgb15(2, 9, 2)};
     // They Hunger's HUD is Half-Life's; its menus are in its titles' red
-    // (200, 0, 0). It has no training course. (liblist.gam's trainmap is
-    // the third episode's first map, Steam's way of starting it.)
+    // (200, 0, 0). It has no training course: NEW GAME offers its three
+    // episodes instead (gameEpisodes). (liblist.gam's trainmap is the third
+    // episode's first map, Steam's way of starting it.)
     inline constexpr GameInfo kHungerInfo =
         {"hunger", "hunger/", "THEY HUNGER", "thintro", "", "", "", 5, false, false, false, true,
          gameRgb15(31, 20, 2), gameRgb15(14, 9, 1), gameRgb15(31, 20, 0),
          {gameRgb15(9, 0, 0), gameRgb15(17, 1, 1), gameRgb15(25, 2, 2)}, gameRgb15(11, 2, 2)};
+
+    /// A game made of episodes that came out one after another: where each
+    /// starts. Their maps are one chain, the end of one leading on into the
+    /// next; NEW GAME asks which to start at.
+    struct GameEpisodes
+    {
+        std::uint8_t count; ///< 0: the game is one story, started at its startMap
+        char startMap[3][8];
+        char label[3][28]; ///< NEW GAME's row for each (as trainName is the training's)
+    };
+    /// They Hunger's: Episode 1 opens on thintro (its startMap), Episode 2,
+    /// "Rest in Pieces", on they16, Episode 3, "Rude Awakening", on they30.
+    /// Each first map takes the player's things and gives its own.
+    inline constexpr GameEpisodes kHungerEpisodes = {
+        3,
+        {"thintro", "they16", "they30"},
+        {"EPISODE 1", "EPISODE 2: REST IN PIECES", "EPISODE 3: RUDE AWAKENING"}};
+    inline constexpr GameEpisodes kNoEpisodes = {0, {}, {}};
+
+    inline constexpr const GameEpisodes &gameEpisodes(GameId game)
+    {
+        return game == kGameHunger ? kHungerEpisodes : kNoEpisodes;
+    }
 
     /// A game's part of the table.
     inline constexpr const GameInfo &gameInfo(GameId game)

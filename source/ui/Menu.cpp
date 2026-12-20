@@ -237,6 +237,9 @@ namespace hlrt
             kDemoSlot1,        ///< a demo's slots (Page::DemoSlots)
             kDemoSlot2,
             kDemoSlot3,
+            kEpisode1,         ///< NEW GAME's, in a game of episodes (gameEpisodes): the first
+            kEpisode2,
+            kEpisode3,
         };
         struct Row
         {
@@ -356,8 +359,14 @@ namespace hlrt
         // NEW GAME, as the game's own dialog has it: how hard, then which
         // game -- the game itself, Uplink (only if it is on the card) -- or
         // not. (The Hazard Course is the title's own row.)
+        // (They Hunger's: each of its episodes in place of the game itself.)
         const Row kNewGameRows[] = {{Kind::Value, kNewSkill, ui::txt::menu::Difficulty},
                                     {Kind::Button, kPlayGame, ui::txt::menu::PlayHalfLife},
+#if HLDS_WITH(HUNGER)
+                                    {Kind::Button, kEpisode1, ui::txt::menu::PlayHalfLife},
+                                    {Kind::Button, kEpisode2, ui::txt::menu::PlayHalfLife},
+                                    {Kind::Button, kEpisode3, ui::txt::menu::PlayHalfLife},
+#endif
                                     {Kind::Button, kGameUplink, ui::txt::menu::PlayUplink},
                                     {Kind::Button, kBack, ui::txt::menu::Cancel}};
         char question[40];
@@ -420,6 +429,10 @@ namespace hlrt
         // What is on the card, for the rows that are there only if it is
         // (Menu::probeCard): the game, its Hazard Course, Uplink.
         bool onCard[3] = {true, false, false};
+#if HLDS_WITH(HUNGER)
+        // ... and each episode's first map (Menu::probeCard).
+        bool episodeOnCard[3] = {};
+#endif
         // ... whether there is a save to go on with, and somewhere to quit to.
         bool saveThere = false;
         bool quitThere = false;
@@ -451,6 +464,19 @@ namespace hlrt
             // the games' with a set: the game's own table says.)
             if ((id == kMultiplayer && !activeGameInfo().multiplayer) ||
                 (id == kAchievementsOpen && !activeGameInfo().achievements))
+                return true;
+#endif
+#if HLDS_WITH(HUNGER)
+            // (A game of episodes offers them, each only if it is there, in
+            // place of the game itself.)
+            if (gameEpisodes(activeGame).count != 0)
+            {
+                if (id == kPlayGame)
+                    return true;
+                if (id >= kEpisode1 && id <= kEpisode3)
+                    return id - kEpisode1 >= gameEpisodes(activeGame).count || !episodeOnCard[id - kEpisode1];
+            }
+            else if (id >= kEpisode1 && id <= kEpisode3)
                 return true;
 #endif
             return (id == kGameTraining && !onCard[1]) || (id == kGameUplink && !onCard[2]) ||
@@ -526,6 +552,10 @@ namespace hlrt
                     rows[i].label = play;
                 else if (rows[i].id == kGameTraining || rows[i].id == kDemoHazard)
                     rows[i].label = activeGameInfo().trainName;
+#if HLDS_WITH(HUNGER)
+                else if (rows[i].id >= kEpisode1 && rows[i].id <= kEpisode3)
+                    rows[i].label = gameEpisodes(activeGame).label[rows[i].id - kEpisode1];
+#endif
             }
         }
 #endif
@@ -685,6 +715,14 @@ namespace hlrt
             gameThere_[i] = kFirst[i][0] != '\0' && Level::peekHeader(kFirst[i], header);
             onCard[i] = gameThere_[i];
         }
+#if HLDS_WITH(HUNGER)
+        const hldata::GameEpisodes &episodes = hldata::gameEpisodes(activeGame);
+        for (int i = 0; i < episodes.count; ++i)
+        {
+            hldata::LevelHeader header{};
+            episodeOnCard[i] = Level::peekHeader(episodes.startMap[i], header);
+        }
+#endif
         saveThere = saves_ != nullptr && saveMostRecent(*saves_) >= 0;
 #ifndef HLDS_CHILD
         demoThere_[0] = netGame.demoThere(kTrainingDemo, demoThere_[0]);
@@ -4659,6 +4697,15 @@ namespace hlrt
                 skill_ = hldata::kSkillMedium;
             return Action::NewGame;
         }
+#if HLDS_WITH(HUNGER)
+        case kEpisode1:
+        case kEpisode2:
+        case kEpisode3:
+            // (Where NEW GAME starts: the episode's first map. The episodes
+            // are one chain of maps, so the game goes on through those after.)
+            map_ = hldata::gameEpisodes(activeGame).startMap[item.id - kEpisode1];
+            return Action::NewGame;
+#endif
         case kNewSkill:
             skill_ = skill_ % hldata::kSkillHard + 1;
             drawRow(row, false);

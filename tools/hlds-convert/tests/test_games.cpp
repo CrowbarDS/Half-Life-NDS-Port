@@ -144,6 +144,15 @@ int main()
               !gameInfo(kGameHunger).achievements && !gameInfo(kGameHunger).multiplayer &&
               gameInfo(kGameHunger).trainMap[0] == '\0',
           "They Hunger: its own folder, a DS's too, five slots, no achievements, matches or training");
+    {
+        const GameEpisodes &episodes = gameEpisodes(kGameHunger);
+        check(episodes.count == 3 && std::strcmp(episodes.startMap[0], gameInfo(kGameHunger).startMap) == 0 &&
+                  std::strcmp(episodes.startMap[1], "they16") == 0 && std::strcmp(episodes.startMap[2], "they30") == 0,
+              "They Hunger's episodes start at thintro, they16 and they30");
+        check(gameEpisodes(kGameHalfLife).count == 0 && gameEpisodes(kGameBlueShift).count == 0 &&
+                  gameEpisodes(kGameOpFor).count == 0,
+              "the other games are one story each");
+    }
 
     // Half-Life's colours are what they were before there were games: the
     // display's (HudDraw) and the menus' (uiColour).
