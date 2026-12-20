@@ -3,7 +3,7 @@
 //
 //   QT_QPA_PLATFORM=offscreen hlds-install-check <shots> <card> <cache> [map,map,... [game,game,...]]
 //
-// The games by their folders' names (valve, bshift, gearbox); without, those
+// The games by their folders' names (valve, bshift, gearbox, Hunger); without, those
 // chosen last.
 //
 // HLDS_CHECK_UNFINISHED=carry|over: an unfinished run in the cache carried

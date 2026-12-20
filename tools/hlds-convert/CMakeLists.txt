@@ -138,17 +138,18 @@ target_compile_features(hlds_install PUBLIC cxx_std_20)
 
 # The console's programs, built into the converter: a release's converter is
 # given the ROMs made with it -- one a game: Half-Life's, Blue Shift's,
-# Opposing Force's -- and puts each on the card when the card has its game's
+# Opposing Force's, They Hunger's -- and puts each on the card when the card has its game's
 # data and none, or another. Empty (a build for working on the converter):
 # none is built in, and the window looks for them beside it. (One source a
-# program: three in one would strain the compiler's memory.)
+# program: all in one would strain the compiler's memory.)
 set(HLDS_BUNDLED_ROM "" CACHE FILEPATH "Half-Life's console program to build into the converter (empty: none)")
 set(HLDS_BUNDLED_ROM_BSHIFT "" CACHE FILEPATH "Blue Shift's console program to build into the converter (empty: none)")
 set(HLDS_BUNDLED_ROM_GEARBOX "" CACHE FILEPATH "Opposing Force's console program to build into the converter (empty: none)")
+set(HLDS_BUNDLED_ROM_HUNGER "" CACHE FILEPATH "They Hunger's console program to build into the converter (empty: none)")
 add_executable(hlds-embed-rom cmake/EmbedRom.cpp)
 set(hlds_rom_sources "")
 set(hlds_rom_game 0)
-foreach(hlds_rom_var HLDS_BUNDLED_ROM HLDS_BUNDLED_ROM_BSHIFT HLDS_BUNDLED_ROM_GEARBOX)
+foreach(hlds_rom_var HLDS_BUNDLED_ROM HLDS_BUNDLED_ROM_BSHIFT HLDS_BUNDLED_ROM_GEARBOX HLDS_BUNDLED_ROM_HUNGER)
     set(hlds_rom_file "${CMAKE_CURRENT_BINARY_DIR}/generated/BundledRom${hlds_rom_game}.gen.cpp")
     if(${hlds_rom_var})
         if(NOT EXISTS "${${hlds_rom_var}}")

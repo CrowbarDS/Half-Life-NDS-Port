@@ -112,6 +112,35 @@ namespace
         check(game.ok && game.valve.filename() == "valve" && game.expansions.size() == 1,
               "the expansion's folder chosen: the valve folder beside it");
         check(!checkGame(root / "bs/valve").why.size(), "... and no reason against it");
+        // They Hunger beside it: its maps in a pak archive, no training
+        // course of its own.
+        put(root / "th/valve/liblist.gam");
+        put(root / "th/valve/halflife.wad");
+        {
+            const std::string name = "maps/thintro.bsp";
+            std::string pak = "PACK";
+            const auto le32 = [&](std::uint32_t v)
+            {
+                for (int b = 0; b < 4; ++b)
+                    pak.push_back(static_cast<char>(v >> (8 * b)));
+            };
+            le32(12 + 4);
+            le32(64);
+            pak += "BSP!";
+            std::string row = name;
+            row.resize(56, '\0');
+            pak += row;
+            le32(12);
+            le32(4);
+            put(root / "th/Hunger/pak0.pak", pak);
+        }
+        game = checkGame(root / "th/valve");
+        check(game.ok && game.expansions.size() == 1 && game.expansions[0].filename() == "Hunger",
+              "They Hunger found by the first map in its pak");
+        put(root / "thno/valve/liblist.gam");
+        put(root / "thno/valve/halflife.wad");
+        put(root / "thno/Hunger/pak0.pak", "PACK rubbish");
+        check(checkGame(root / "thno/valve").expansions.empty(), "not by a pak without it");
         put(root / "lone/valve/liblist.gam");
         check(!checkGame(root / "lone/valve").ok, "a valve folder with nothing to install from it");
         game = checkGame(valve);
@@ -582,11 +611,15 @@ namespace
         check(partOfMap(hldata::kGameBlueShift, "ba_tram1") == Part::Campaign &&
                   partOfMap(hldata::kGameOpFor, "of0a0") == Part::Campaign &&
                   partOfMap(hldata::kGameOpFor, "op4_bootcamp") == Part::Multiplayer &&
-                  partOfMap(hldata::kGameHalfLife, "t0a0") == Part::HazardCourse,
-              "an expansion's maps are its campaign, op4* its matches");
+                  partOfMap(hldata::kGameHalfLife, "t0a0") == Part::HazardCourse &&
+                  partOfMap(hldata::kGameHunger, "they30a") == Part::Campaign &&
+                  partOfMap(hldata::kGameHunger, "thintro") == Part::Campaign &&
+                  partOfMap(hldata::kGameHunger, "thdm1") == Part::Multiplayer,
+              "an expansion's maps are its campaign, op4* and thdm* its matches");
         check(expansionMap("of0a0") && expansionMap("op4_bootcamp") && expansionMap("op4ctf_wonderland") &&
-                  !expansionMap("op4cp_park"),
-              "Opposing Force's deathmatch and Capture the Flag maps are installed, not op4cp_park");
+                  !expansionMap("op4cp_park") && expansionMap("they1") && !expansionMap("thdm2"),
+              "Opposing Force's deathmatch and Capture the Flag maps are installed, not op4cp_park; not They "
+              "Hunger's deathmatch maps");
     }
 
     void testMapChoice()

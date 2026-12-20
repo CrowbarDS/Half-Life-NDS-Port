@@ -53,13 +53,13 @@ jobs:
 
       - name: Build the static command line
         run: |
-          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" -DHLDS_BUNDLED_ROM_HUNGER="$RUNNER_TEMP/rom/they-hunger-nds-port.nds" \
             -DHLDS_BUILD_GUI=OFF -DHLDS_BUILD_TESTS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static
           cmake --build build/cli --target hlds-convert
 
       - name: Build the window and the tests
         run: |
-          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" -DCMAKE_PREFIX_PATH="$QT_DIR"
+          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" -DHLDS_BUNDLED_ROM_HUNGER="$RUNNER_TEMP/rom/they-hunger-nds-port.nds" -DCMAKE_PREFIX_PATH="$QT_DIR"
           cmake --build build/convert
 
       - name: Test
@@ -172,13 +172,13 @@ jobs:
 
       - name: Build the static command line
         run: |
-          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" -DHLDS_BUNDLED_ROM_HUNGER="$(cygpath -m "$RUNNER_TEMP")/rom/they-hunger-nds-port.nds" \
             -DHLDS_BUILD_GUI=OFF -DHLDS_BUILD_TESTS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static
           cmake --build build/cli --target hlds-convert
 
       - name: Build the window and the tests
         run: |
-          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds"
+          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" -DHLDS_BUNDLED_ROM_HUNGER="$(cygpath -m "$RUNNER_TEMP")/rom/they-hunger-nds-port.nds"
           cmake --build build/convert
 
       - name: Test
@@ -321,13 +321,13 @@ jobs:
 
       - name: Build the static command line
         run: |
-          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" -DHLDS_BUNDLED_ROM_HUNGER="$(cygpath -m "$RUNNER_TEMP")/rom/they-hunger-nds-port.nds" \
             -DHLDS_BUILD_GUI=OFF -DHLDS_BUILD_TESTS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static
           cmake --build build/cli --target hlds-convert
 
       - name: Build the window and the tests
         run: |
-          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/convert -G Ninja -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$(cygpath -m "$RUNNER_TEMP")/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$(cygpath -m "$RUNNER_TEMP")/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$(cygpath -m "$RUNNER_TEMP")/rom/opposing-force-nds-port.nds" -DHLDS_BUNDLED_ROM_HUNGER="$(cygpath -m "$RUNNER_TEMP")/rom/they-hunger-nds-port.nds" \
             -DHLDS_QT5=ON -DCMAKE_PREFIX_PATH="$QT5_DIR"
           cmake --build build/convert
 
@@ -418,7 +418,7 @@ jobs:
 
       - name: Build for both processors
         run: |
-          cmake -S tools/hlds-convert -B build/convert -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" \
+          cmake -S tools/hlds-convert -B build/convert -DCMAKE_BUILD_TYPE=Release -DHLDS_BUNDLED_ROM="$RUNNER_TEMP/rom/half-life-nds-port.nds" -DHLDS_BUNDLED_ROM_BSHIFT="$RUNNER_TEMP/rom/blue-shift-nds-port.nds" -DHLDS_BUNDLED_ROM_GEARBOX="$RUNNER_TEMP/rom/opposing-force-nds-port.nds" -DHLDS_BUNDLED_ROM_HUNGER="$RUNNER_TEMP/rom/they-hunger-nds-port.nds" \
             -DCMAKE_PREFIX_PATH="$QT_DIR" -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
           cmake --build build/convert -j4
 

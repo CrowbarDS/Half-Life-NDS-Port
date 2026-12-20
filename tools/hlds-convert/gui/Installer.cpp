@@ -80,7 +80,8 @@ namespace
     /// A game's name, as a sentence has it.
     QString gameTitle(int game)
     {
-        static const char *const kTitles[hldata::kGameCount] = {"Half-Life", "Blue Shift", "Opposing Force"};
+        static const char *const kTitles[hldata::kGameCount] = {"Half-Life", "Blue Shift", "Opposing Force",
+                                                                          "They Hunger"};
         return QLatin1String(game >= 0 && game < hldata::kGameCount ? kTitles[game] : kTitles[0]);
     }
 
@@ -133,7 +134,7 @@ namespace
             setTitle(QStringLiteral("Half-Life on your DS"));
             auto *layout = new QVBoxLayout(this);
             layout->addWidget(wrapped(QStringLiteral(
-                "This puts Half-Life, Blue Shift or Opposing Force on your console's SD card, using your own copy of "
+                "This puts Half-Life, Blue Shift, Opposing Force or They Hunger on your console's SD card, using your own copy of "
                 "the games.")));
             layout->addSpacing(10);
             layout->addWidget(wrapped(QStringLiteral("<b>You will need:</b>")));

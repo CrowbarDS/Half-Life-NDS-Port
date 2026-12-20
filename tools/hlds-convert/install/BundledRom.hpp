@@ -1,7 +1,7 @@
 #pragma once
 
 // The console's programs, built into the converter (CMake's HLDS_BUNDLED_ROM,
-// _BSHIFT, _GEARBOX), so that a player needs only the converter: it puts a
+// _BSHIFT, _GEARBOX, _HUNGER), so that a player needs only the converter: it puts a
 // game's program on the card when the card has none, or one that is not this
 // one. (Their names and codes: RomHeader.hpp.)
 
@@ -18,6 +18,7 @@ namespace hlds::install
         std::span<const std::uint8_t> bundledRom0();
         std::span<const std::uint8_t> bundledRom1();
         std::span<const std::uint8_t> bundledRom2();
+        std::span<const std::uint8_t> bundledRom3();
     } // namespace detail
 
     /// Game `game`'s program (by HlGame.hpp's GameId) this converter was
@@ -32,6 +33,8 @@ namespace hlds::install
             return detail::bundledRom1();
         case 2:
             return detail::bundledRom2();
+        case 3:
+            return detail::bundledRom3();
         default:
             return {};
         }

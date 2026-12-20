@@ -96,11 +96,13 @@ namespace hlds::install
     /// what is left of the game's folder is for matches.
     Part partOfMap(const std::string &name);
     /// The same, for a map of `game`'s: an expansion's are its campaign (its
-    /// training with it), and Opposing Force's op4* its matches.
+    /// training with it), and Opposing Force's op4* its matches, They
+    /// Hunger's thdm*.
     Part partOfMap(hldata::GameId game, const std::string &name);
     /// An expansion's maps that are installed: its campaign and its training,
     /// and Opposing Force's deathmatch and Capture the Flag maps, op4_* and
-    /// op4ctf_* (not op4cp_park's points to hold).
+    /// op4ctf_* (not op4cp_park's points to hold); not They Hunger's thdm*,
+    /// a game with no matches.
     bool expansionMap(const std::string &name);
 
     /// Where NEW GAME starts with only `maps` of `game` installed: the game's

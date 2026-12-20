@@ -66,6 +66,60 @@ namespace hlds::install
             return {};
         }
 
+        /// Whether the pak archive `pak` (a file of this computer's) holds
+        /// `name` (forward slashes, any case). (Its table: PakFile.hpp.)
+        bool pakHolds(const fs::path &pak, const std::string &name)
+        {
+            std::ifstream in(pak, std::ios::binary);
+            unsigned char head[12];
+            if (!in.read(reinterpret_cast<char *>(head), sizeof head) || std::memcmp(head, "PACK", 4) != 0)
+                return false;
+            const auto le32 = [](const unsigned char *p)
+            {
+                return static_cast<std::uint32_t>(p[0]) | static_cast<std::uint32_t>(p[1]) << 8 |
+                       static_cast<std::uint32_t>(p[2]) << 16 | static_cast<std::uint32_t>(p[3]) << 24;
+            };
+            const std::uint32_t at = le32(head + 4), length = le32(head + 8);
+            if (length % 64 != 0 || length > (64u << 20))
+                return false;
+            std::vector<unsigned char> table(length);
+            in.seekg(at);
+            if (length != 0 && !in.read(reinterpret_cast<char *>(table.data()), length))
+                return false;
+            const std::string wanted = lower(name);
+            for (std::uint32_t i = 0; i < length; i += 64)
+            {
+                std::string entry(reinterpret_cast<const char *>(&table[i]),
+                                  strnlen(reinterpret_cast<const char *>(&table[i]), 56));
+                std::replace(entry.begin(), entry.end(), '\\', '/');
+                if (lower(entry) == wanted)
+                    return true;
+            }
+            return false;
+        }
+
+        /// Whether game folder `folder` has map `map`: loose in its maps
+        /// folder, or (a folder of this computer's) in one of its pak
+        /// archives, as They Hunger keeps its maps.
+        bool hasMap(const GameSource &source, const fs::path &folder, const std::string &map)
+        {
+            const fs::path maps = findIn(source, folder, "maps", true);
+            if (!maps.empty() && !findIn(source, maps, map + ".bsp").empty())
+                return true;
+            if (dynamic_cast<const FolderSource *>(&source) == nullptr)
+                return false;
+            std::vector<SourceEntry> entries;
+            source.list(folder, entries);
+            for (const SourceEntry &entry : entries)
+            {
+                const std::string file = lowerName(entry.name);
+                if (!entry.dir && file.size() > 7 && file.rfind("pak", 0) == 0 &&
+                    file.compare(file.size() - 4, 4, ".pak") == 0 && pakHolds(folder / entry.name, "maps/" + map + ".bsp"))
+                    return true;
+            }
+            return false;
+        }
+
         /// The maps of the campaign that say it is all there: its first, one
         /// from each stretch, and its last.
         const char *const kCampaignMarks[] = {"c0a0", "c1a0", "c2a1", "c3a1", "c4a1", "c5a1"};
@@ -286,7 +340,8 @@ namespace hlds::install
         game.uplink = all(kUplinkMarks);
         game.halfLife = isHalfLife && (game.campaign || game.hazardCourse || game.uplink);
         // The expansions beside it: each a folder named as the game has it,
-        // with its first map and its training's. (Beside a valve folder
+        // with its first map and its training's (in its pak archives, if it
+        // keeps them there). (Beside a valve folder
         // without Half-Life's maps too: Blue Shift's own, or a Steam
         // library with an expansion alone.)
         if (isHalfLife)
@@ -295,9 +350,9 @@ namespace hlds::install
             {
                 const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
                 const fs::path beside = findIn(source, game.valve.parent_path(), info.steamDir, true);
-                const fs::path theirs = beside.empty() ? fs::path() : findIn(source, beside, "maps", true);
-                if (!theirs.empty() && !findIn(source, theirs, std::string(info.startMap) + ".bsp").empty() &&
-                    !findIn(source, theirs, std::string(info.trainMap) + ".bsp").empty())
+                // (A game with no training course needs none: They Hunger.)
+                if (!beside.empty() && hasMap(source, beside, info.startMap) &&
+                    (info.trainMap[0] == '\0' || hasMap(source, beside, info.trainMap)))
                     game.expansions.push_back(beside);
             }
         }
@@ -446,11 +501,16 @@ namespace hlds::install
     {
         if (game == hldata::kGameHalfLife)
             return partOfMap(name);
+        if (game == hldata::kGameHunger)
+            return name.rfind("thdm", 0) == 0 ? Part::Multiplayer : Part::Campaign;
         return name.rfind("op4", 0) == 0 ? Part::Multiplayer : Part::Campaign;
     }
 
     bool expansionMap(const std::string &name)
     {
+        // (They Hunger's deathmatch maps: it has no matches.)
+        if (name.rfind("thdm", 0) == 0)
+            return false;
         return name.rfind("op4", 0) != 0 || name.rfind("op4_", 0) == 0 || name.rfind("op4ctf_", 0) == 0;
     }
 
