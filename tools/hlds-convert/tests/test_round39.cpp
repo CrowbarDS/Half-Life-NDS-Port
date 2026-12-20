@@ -3037,6 +3037,127 @@ namespace
         activeGame = was;
     }
 
+    /// They Hunger's weapons: what lies about is cooked as its own (and
+    /// Half-Life's hornetgun and egon as its chaingun and flamethrower);
+    /// taken, each is in its own place among the bits and its slot, with
+    /// what it comes with; the shovel and the spanner swing as the crowbar
+    /// does, by their own measures.
+    void testHungerWeapons(const char *valve)
+    {
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        BoxRoom room;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"60 0 0\"\n") +
+            entity("\"classname\" \"weapon_th_shovel\"\n\"origin\" \"-60 60 16\"\n") +
+            entity("\"classname\" \"weapon_hornetgun\"\n\"origin\" \"-60 -60 16\"\n") +
+            entity("\"classname\" \"weapon_egon\"\n\"origin\" \"-80 -60 16\"\n") +
+            entity("\"classname\" \"ammo_einar1\"\n\"origin\" \"-80 60 16\"\n");
+        auto game = std::make_unique<Game>();
+        std::string error;
+        game->pretendModels = {"w_shovel", "w_tfac", "w_egon", "w_antidote"};
+        game->ok = game->bsp.parse(buildBoxRoom(room), error);
+        if (game->ok)
+            finish(*game, nullptr, valve);
+        check(game->ok, "the room of They Hunger's weapons cooks");
+        if (!game->ok)
+        {
+            activeGame = was;
+            return;
+        }
+        Game &g = *game;
+        int zed = -1;
+        std::uint32_t lying = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            if (a.kind == static_cast<std::uint8_t>(ActorKind::Item))
+                lying |= 1u << ((a.item & 0xFF) - static_cast<std::uint32_t>(ItemKind::Shovel));
+        }
+        const auto bit = [](ItemKind k) { return 1u << (static_cast<int>(k) - static_cast<int>(ItemKind::Shovel)); };
+        check(zed >= 0 && lying == (bit(ItemKind::Shovel) | bit(ItemKind::Chaingun) | bit(ItemKind::Flamethrower) |
+                                    bit(ItemKind::RifleRounds)),
+              "a zombie; the shovel, the chaingun (the hornetgun's), the flamethrower (the egon's) and the rifles' "
+              "rounds lying about as They Hunger's");
+        if (zed < 0)
+        {
+            activeGame = was;
+            return;
+        }
+
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        const auto take = [&](ItemKind item)
+        { return hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(item), got); };
+        check(take(ItemKind::Shovel) && take(ItemKind::Spanner) && !take(ItemKind::Shovel) &&
+                  hasWeapon(g.player, kWeaponShovel) && hasWeapon(g.player, kWeaponSpanner) &&
+                  ars.haveOf == 3u && weaponBits(g.player) == (1u << kWeaponShovel | 1u << kWeaponSpanner) &&
+                  weaponCategory(kWeaponShovel) == 1 && weaponCategory(kWeaponSpanner) == 1,
+              "the shovel and the spanner are taken once, in the first slot, in Opposing Force's bits");
+        check(take(ItemKind::Ap9) && ars.of[kThAp9Clip] == 40 && ars.of[kThAp9] == 40 && take(ItemKind::Ap9) &&
+                  ars.of[kThAp9] == 120 && take(ItemKind::Ap9Clip) && ars.of[kThAp9] == 160 &&
+                  weaponCategory(kWeaponAp9) == 2,
+              "the AP9 comes with 40 in it and 40 more; another is 80, a clip 40");
+        check(take(ItemKind::Hkg36) && take(ItemKind::Einar1) && ars.of[kThHkg36Clip] == 5 &&
+                  ars.of[kThEinar1Clip] == 5 && ars.of[kThRifle] == 0 && take(ItemKind::Einar1) &&
+                  take(ItemKind::RifleRounds) && ars.of[kThRifle] == 10 && weaponCategory(kWeaponEinar1) == 3,
+              "each rifle comes with five in it; another, or a box, is five for both");
+        check(take(ItemKind::Chaingun) && hasWeapon(g.player, kWeaponHornetgun) && ars.of[kThChaingunClip] == 100 &&
+                  take(ItemKind::Chaingun) && g.player.inv.ammo9mm == 100 && weaponCategory(kWeaponHornetgun) == 4,
+              "the chaingun is the hornetgun's place, a hundred in it; another a hundred of 9 mm");
+        check(take(ItemKind::Medkit) && ars.of[kThMedkit] == 8 && take(ItemKind::Medkit) && ars.of[kThMedkit] == 12 &&
+                  !take(ItemKind::Medkit) && weaponCategory(kWeaponMedkit) == 5,
+              "the medkit has eight charges, twelve at most");
+        check(take(ItemKind::Flamethrower) && hasWeapon(g.player, kWeaponEgon) && ars.uranium == 25 &&
+                  take(ItemKind::Gas) && ars.uranium == 50,
+              "the flamethrower is the egon's place, with 25 of its gas; a can is 25 more");
+        g.player.inv.current = kWeaponHornetgun;
+        check(gunClip(g.player) == &ars.of[kThChaingunClip] && gunSpare(g.player) == &g.player.inv.ammo9mm &&
+                  weaponStock(g.player) == nullptr && weaponAmmoShown(kWeaponHornetgun) == AmmoShown::Clip,
+              "... it is a gun with a belt, fed the 9 mm");
+        activeGame = kGameHalfLife;
+        check(!hasWeapon(g.player, kWeaponShovel) && weaponAmmoShown(kWeaponHornetgun) == AmmoShown::Count,
+              "in another game, those bits are not They Hunger's");
+        activeGame = kGameHunger;
+
+        // The blows: a whole one rested, then one on its heels.
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(36);
+        for (int i = 0; i < 3; ++i)
+            monstersTick(g.logic, g.player, 33);
+        g.player.origin[0] = fxFromInt(20);
+        const fx eye[3] = {g.player.origin[0], 0, g.player.origin[2] + fxFromInt(4)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        const auto swing = [&](std::uint8_t which, int ms, const char **anim)
+        {
+            g.player.inv.current = which;
+            WeaponState weapon;
+            weapon.minded = which;
+            const int before = g.actors.states[zed].health;
+            int blows = 0;
+            for (int t = 0; t < ms; t += 33)
+            {
+                const std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33);
+                blows += (did & kWeaponHit) != 0;
+                if (weapon.anim != nullptr && *anim == nullptr)
+                    *anim = weapon.anim;
+            }
+            return std::pair<int, int>(blows, before - g.actors.states[zed].health);
+        };
+        const char *first = nullptr;
+        const auto shovel = swing(kWeaponShovel, 330, &first);
+        check(shovel.first == 2 && shovel.second == 12 + 6 && first != nullptr &&
+                  (std::string(first) == "attack1" || std::string(first).find("hit") != std::string::npos),
+              "the shovel: twelve rested, six a quarter of a second on, a swing that lands");
+        first = nullptr;
+        const auto spanner = swing(kWeaponSpanner, 330, &first);
+        check(spanner.first == 2 && spanner.second == 8 + 4 && first != nullptr && std::string(first) == "attack1",
+              "the spanner: eight rested, four a fifth of a second on");
+        activeGame = was;
+    }
+
     /// They Hunger's zombies: a voice of their own by the map's "message"
     /// (the folder of its sounds; a maker's passed on to what it makes), in
     /// the map's model when it names one; and the fast one (1024) walks half
@@ -5976,6 +6097,7 @@ int main()
         testHungerMakers(valve);
         testHungerZombies(valve);
         testHungerRedSuit(valve);
+        testHungerWeapons(valve);
         testHungerScientists(valve);
         testHungerHealth(valve);
         testOpForDisplacerMaker(valve);

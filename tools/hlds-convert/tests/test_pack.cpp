@@ -573,8 +573,16 @@ namespace
     /// What goes with each weapon.
     void testBundles()
     {
-        check(bundlesOf("shell") == (1u << kWeaponGlock | 1u << kWeaponMp5 | 1u << kWeaponEagle),
-              "a casing goes with three guns (Opposing Force's Desert Eagle too)");
+        check(bundlesOf("shell") == (1u << kWeaponGlock | 1u << kWeaponMp5 | 1u << kWeaponEagle | 1u << kWeaponAp9),
+              "a casing goes with four guns (Opposing Force's Desert Eagle and They Hunger's AP9 too)");
+        {
+            const GameId was = activeGame;
+            activeGame = kGameHunger;
+            check(bundlesOf("v_tnt") == 1u << kWeaponGrenade && bundlesOf("v_tfac") == 1u << kWeaponHornetgun &&
+                      bundlesOf("v_hgun") == 0 && bundlesOf("v_shovel") == 1u << kWeaponShovel,
+                  "in They Hunger the TNT and the chaingun are the hand grenade's and the hornetgun's");
+            activeGame = was;
+        }
         check(bundlesOf("saw_link") == 1u << kWeaponM249 && bundlesOf("v_penguin") == 1u << kWeaponPenguin,
               "Opposing Force's weapons have bits of their own, past 16");
         check(bundlesOf("crossbow_bolt") == 1u << kWeaponCrossbow, "a bolt with the crossbow");

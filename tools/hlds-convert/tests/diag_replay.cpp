@@ -125,7 +125,11 @@ namespace
         "weapon_snark", "weapon_rpg",   "weapon_gauss",      "weapon_egon",     "weapon_hornetgun",
         // Opposing Force's.
         "weapon_knife", "weapon_pipewrench", "weapon_grapple", "weapon_eagle", "weapon_m249", "weapon_displacer",
-        "weapon_sniperrifle", "weapon_sporelauncher", "weapon_shockrifle", "weapon_penguin"};
+        "weapon_sniperrifle", "weapon_sporelauncher", "weapon_shockrifle", "weapon_penguin",
+        // They Hunger's.
+        "weapon_th_shovel", "weapon_th_spanner", "weapon_th_ap9", "weapon_th_taurus", "weapon_th_sniper",
+        "weapon_einar1", "weapon_th_medkit"};
+    static_assert(kWeaponClass[kWeaponCount - 1] != nullptr, "a name for every weapon");
     std::string lower(std::string text)
     {
         for (char &c : text)

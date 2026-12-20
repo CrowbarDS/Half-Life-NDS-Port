@@ -797,7 +797,11 @@ namespace hlrt
             for (int weapon = hldata::kWeaponCrowbar; weapon < hldata::kWeaponRows; ++weapon)
             {
                 if (((guns & ~gunsAsked_) >> weapon) & 1)
+#if HLDS_WITH(HUNGER)
+                    sound.askGun(hldata::weaponBundle(weapon).models[0]);
+#else
                     sound.askGun(hldata::kWeaponBundles[weapon].models[0]);
+#endif
             }
             gunsAsked_ = guns | gunsAsked_;
         }

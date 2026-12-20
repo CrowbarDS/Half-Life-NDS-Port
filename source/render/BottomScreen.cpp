@@ -319,6 +319,21 @@ namespace hlrt
             columnChanged();
     }
 
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's names for the weapons in Half-Life's places: its TNT,
+    /// flamethrower and chaingun (null: Half-Life's own).
+    static const char *hungerName(int weapon, bool full)
+    {
+        switch (weapon)
+        {
+        case kWeaponGrenade: return "TNT";
+        case kWeaponEgon: return full ? "FLAMETHROWER" : "FLAME";
+        case kWeaponHornetgun: return full ? "CHAINGUN" : "CHAIN";
+        default: return nullptr;
+        }
+    }
+#endif
+
     HL_ARM void BottomScreen::drawSlots()
     {
         // (What a slot says with no picture to show: by weapon.)
@@ -329,6 +344,12 @@ namespace hlrt
                                                          // Opposing Force's.
                                                          "KNIFE", "WRNCH", "BARN", "EAGLE", "M249",
                                                          "DISP", "M40A1", "SPORE", "SHOCK", "PENG",
+#elif HLDS_WITH(HUNGER)
+                                                         "", "", "", "", "", "", "", "", "", "",
+#endif
+#if HLDS_WITH(HUNGER)
+                                                         // They Hunger's.
+                                                         "SHOVL", "SPANR", "AP9", "TAUR", "G36", "SNIPE", "MEDKT",
 #endif
         };
         Canvas &canvas = touchCanvas.canvas();
@@ -393,8 +414,16 @@ namespace hlrt
             }
             else
             {
+#if HLDS_WITH(HUNGER)
+                const char *name = kNames[weapon];
+                if (const char *own = hungerName(weapon, false))
+                    name = own;
+                drawTextCentred(canvas, font, cx, r.y + (counts ? 3 : (r.h - font.height()) / 2), name,
+                                inkFor(font, lit ? kUiWhite : kUiOrange));
+#else
                 drawTextCentred(canvas, font, cx, r.y + (counts ? 3 : (r.h - font.height()) / 2),
                                 kNames[weapon], inkFor(font, lit ? kUiWhite : kUiOrange));
+#endif
             }
             if (!counts)
                 continue;
@@ -472,6 +501,13 @@ namespace hlrt
                                                         "KNIFE",    "PIPE WRENCH", "BARNACLE", "DESERT EAGLE", "M249",
                                                         "DISPLACER", "SNIPER RIFLE", "SPORE LAUNCHER", "SHOCK ROACH",
                                                         "PENGUINS",
+#elif HLDS_WITH(HUNGER)
+                                                        "", "", "", "", "", "", "", "", "", "",
+#endif
+#if HLDS_WITH(HUNGER)
+                                                        // They Hunger's.
+                                                        "SHOVEL", "SPANNER", "AP9", "TAURUS", "HK G36", "SNIPER RIFLE",
+                                                        "MEDKIT",
 #endif
         };
         const TouchLayout at = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_);
@@ -510,8 +546,16 @@ namespace hlrt
                     }
                 }
             }
+#if HLDS_WITH(HUNGER)
+            const char *name = kFull[weapon];
+            if (const char *own = hungerName(weapon, true))
+                name = own;
+            drawText(band, font, r.x + 50, y + (kWeaponListRow - font.height()) / 2, name,
+                     inkFor(font, dry ? kUiGrey : (inHand || under ? kUiWhite : kUiOrange)));
+#else
             drawText(band, font, r.x + 50, y + (kWeaponListRow - font.height()) / 2, kFull[weapon],
                      inkFor(font, dry ? kUiGrey : (inHand || under ? kUiWhite : kUiOrange)));
+#endif
         }
     }
 

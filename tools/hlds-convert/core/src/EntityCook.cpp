@@ -116,7 +116,11 @@ namespace hlds
                 "monster_flyer_flock", "monster_grunt_repel", "func_traincontrols",
                 "monster_vortigaunt", "monster_flyer",
                 // They Hunger's (actorOf).
-                "einar_civ", "einar_civ_sit", "einar_civ_dead"};
+                "einar_civ", "einar_civ_sit", "einar_civ_dead",
+                // ... and its weapons (kHungerItemClasses).
+                "weapon_th_shovel", "weapon_th_spanner", "weapon_th_ap9", "ammo_th_ap9", "weapon_th_taurus",
+                "ammo_th_taurus", "weapon_th_sniper", "weapon_einar1", "ammo_th_sniper", "ammo_einar1",
+                "weapon_th_medkit", "weapon_th_chaingun"};
             for (const char *name : kClasses)
             {
                 if (cls == name)
@@ -284,6 +288,28 @@ namespace hlds
             {"item_helmet", ItemKind::Helmet, "models/barney_helmet.mdl"},
         };
 
+        /// They Hunger's, before those (its game only): its own weapons, and
+        /// Half-Life's whose places its own took -- the hand grenade its
+        /// TNT, the egon its flamethrower, the hornetgun its chaingun.
+        const ItemClass kHungerItemClasses[] = {
+            {"weapon_th_shovel", ItemKind::Shovel, "models/w_shovel.mdl"},
+            {"weapon_th_spanner", ItemKind::Spanner, "models/backpack.mdl"},
+            {"weapon_th_ap9", ItemKind::Ap9, "models/w_ap9.mdl"},
+            {"ammo_th_ap9", ItemKind::Ap9Clip, "models/w_ap9clip.mdl"},
+            {"weapon_th_taurus", ItemKind::Taurus, "models/w_taurus.mdl"},
+            {"ammo_th_taurus", ItemKind::TaurusClip, "models/w_taurusclip.mdl"},
+            {"weapon_th_sniper", ItemKind::Hkg36, "models/w_hkg36.mdl"},
+            {"weapon_einar1", ItemKind::Einar1, "models/w_isotopebox.mdl"},
+            {"ammo_th_sniper", ItemKind::RifleRounds, "models/w_antidote.mdl"},
+            {"ammo_einar1", ItemKind::RifleRounds, "models/w_antidote.mdl"},
+            {"weapon_th_medkit", ItemKind::Medkit, "models/w_tfc_medkit.mdl"},
+            {"weapon_th_chaingun", ItemKind::Chaingun, "models/w_tfac.mdl"},
+            {"weapon_hornetgun", ItemKind::Chaingun, "models/w_tfac.mdl"},
+            {"weapon_egon", ItemKind::Flamethrower, "models/w_egon.mdl"},
+            {"ammo_egonclip", ItemKind::Gas, "models/w_gas.mdl"},
+            {"weapon_handgrenade", ItemKind::Grenades, "models/w_tnt.mdl"},
+        };
+
         /// What a func_breakable or func_pushable leaves when it breaks: its
         /// "spawnobject", an index into the game's own list
         /// (CBreakable::pSpawnObjects). Null for none, or one not lying about
@@ -302,6 +328,12 @@ namespace hlds
             const long object = std::lround(numberKey(entity, "spawnobject"));
             if (object <= 0 || object >= static_cast<long>(std::size(kSpawnObjects)))
                 return nullptr;
+            // (They Hunger's own in Half-Life's places first, in its game.)
+            for (const ItemClass &item : kHungerItemClasses)
+            {
+                if (activeGame == kGameHunger && std::string(item.cls) == kSpawnObjects[object])
+                    return &item;
+            }
             for (const ItemClass &item : kItemClasses)
             {
                 if (std::string(item.cls) == kSpawnObjects[object])
@@ -467,8 +499,11 @@ namespace hlds
                 const int type = static_cast<int>(numberKey(entity, "type"));
                 cls = type == 45 ? "item_suit" : (type == 44 ? "item_battery" : "");
             }
-            for (const ItemClass &item : kItemClasses)
+            const bool hunger = activeGame == kGameHunger;
+            for (std::size_t n = 0; n < (hunger ? std::size(kHungerItemClasses) : 0) + std::size(kItemClasses); ++n)
             {
+                const std::size_t own = hunger ? std::size(kHungerItemClasses) : 0;
+                const ItemClass &item = n < own ? kHungerItemClasses[n] : kItemClasses[n - own];
                 // (The maps write some of these with capitals: weapon_9mmAR.)
                 if (lowered(cls) != item.cls)
                     continue;

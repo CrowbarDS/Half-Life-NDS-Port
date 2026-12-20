@@ -59,8 +59,42 @@ namespace hldata
         {{"v_spore_launcher", "spore", nullptr}},
         {{"v_shock", "shock_effect", nullptr}},
         {{"v_penguin", "w_penguin", nullptr}},
+#elif HLDS_WITH(HUNGER)
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+#endif
+#if HLDS_WITH(HUNGER)
+        // They Hunger's (its TNT and chaingun: kHungerBundles).
+        {{"v_shovel", nullptr, nullptr}},
+        {{"v_tfc_spanner", nullptr, nullptr}},
+        {{"v_ap9", "shell", nullptr}},
+        {{"v_taurus", nullptr, nullptr}},
+        {{"v_hkg36", nullptr, nullptr}},
+        {{"v_tfc_sniper", nullptr, nullptr}},
+        {{"v_tfc_medkit", nullptr, nullptr}},
 #endif
     };
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's in the places of Half-Life's: its TNT, its chaingun.
+    struct HungerBundle
+    {
+        std::uint8_t weapon;
+        WeaponBundle bundle;
+    };
+    inline constexpr HungerBundle kHungerBundles[] = {{kWeaponGrenade, {{"v_tnt", "w_tnt", nullptr}}},
+                                                      {kWeaponHornetgun, {{"v_tfac", "shell", nullptr}}}};
+#endif
+    /// What goes with weapon `weapon` in the game in play.
+    inline const WeaponBundle &weaponBundle(int weapon)
+    {
+#if HLDS_WITH(HUNGER)
+        for (const HungerBundle &own : kHungerBundles)
+        {
+            if (activeGame == kGameHunger && own.weapon == weapon)
+                return own.bundle;
+        }
+#endif
+        return kWeaponBundles[weapon];
+    }
 
     /// What another player is seen holding, by kWeapon*. Cooked as one piece,
     /// relative to the hand it is in (the game's p_egon, its pack and all: the
@@ -72,6 +106,12 @@ namespace hldata
         // Opposing Force's.
         "p_knife", "p_pipe_wrench", "p_bgrap", "p_desert_eagle", "p_saw", "p_displacer", "p_m40a1",
         "p_spore_launcher", "p_shock", "p_penguin",
+#elif HLDS_WITH(HUNGER)
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+#endif
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's: never seen held by another, with no match.)
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
 #endif
     };
     /// How they stand holding it, by kWeapon*: the upper body of one of these
@@ -80,7 +120,12 @@ namespace hldata
                                                 "ref_aim_mp5",     "ref_aim_rpg",       "ref_aim_gauss"};
     inline constexpr std::uint8_t kAimOf[kWeaponRows] = {1, 0, 1, 2, 1, 3, 1, 4, 1, 1, 1, 4, 5, 5, 1,
 #if HLDS_WITH(OPFOR)
-                                                         0, 0, 1, 1, 3, 5, 3, 4, 3, 1
+                                                         0, 0, 1, 1, 3, 5, 3, 4, 3, 1,
+#elif HLDS_WITH(HUNGER)
+                                                         0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+#endif
+#if HLDS_WITH(HUNGER)
+                                                         0, 0, 0, 0, 0, 0, 0,
 #endif
     };
 
@@ -101,7 +146,7 @@ namespace hldata
         std::uint32_t mask = 0;
         for (int weapon = 0; weapon < kWeaponRows; ++weapon)
         {
-            for (const char *name : kWeaponBundles[weapon].models)
+            for (const char *name : weaponBundle(weapon).models)
             {
                 if (name != nullptr && std::strcmp(name, model) == 0)
                     mask |= 1u << weapon;

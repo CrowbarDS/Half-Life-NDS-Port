@@ -17,6 +17,7 @@
 #include "hlds/ModelCook.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <algorithm>
 #include <chrono>
@@ -689,6 +690,17 @@ namespace hlds
                     return range && map == "ofboot4";
                 return true;
             };
+            // They Hunger's are played in the order of their numbers
+            // (thintro, they1 on): each weapon is held from the map it is
+            // first found in. Its other maps get them all; Half-Life's that
+            // its own took the places of, or that it has not, are loaded when
+            // taken up.
+            const bool hunger = options_.game == hldata::kGameHunger;
+            const int theyNumber = map == "thintro" ? 0
+                                   : map.rfind("they", 0) == 0 && map.size() > 4 && std::isdigit(static_cast<unsigned char>(map[4]))
+                                       ? std::atoi(map.c_str() + 4)
+                                       : -1;
+            auto thFrom = [&](int first) { return hunger && (theyNumber < 0 || theyNumber >= first); };
             struct Held
             {
                 const char *name;
@@ -698,24 +710,25 @@ namespace hlds
             const Held kHeld[] = {
                 // (The crowbar's clips are those the game plays: its three
                 // swings at the air, the two that land, out and away.)
-                {kViewModelName, opFor ? ofFrom(nullptr) : !before,
+                {kViewModelName, opFor ? ofFrom(nullptr) : hunger ? thFrom(4) : !before,
                  {"draw", "holster", "attack1miss", "attack2", "attack3", "attack2hit", "attack3hit"}},
                 // (The others' likewise, as the game's own weapon code asks
                 // for them -- HlMonsters.hpp's weaponsTick: every way each
                 // is held still, its shot, its last round, its reloads.
                 // The first of each is what it is held as between them.)
-                {"v_9mmhandgun", opFor ? ofFrom("of1a5") : !before && map != "c1a1" && map != "c1a1a",
+                {"v_9mmhandgun", opFor ? ofFrom("of1a5") : hunger ? thFrom(4) : !before && map != "c1a1" && map != "c1a1a",
                  {"idle1", "idle2", "idle3", "shoot", "shoot_empty", "reload", "reload_noshot", "draw"}},
-                {"v_shotgun", opFor ? ofFrom("of1a3") : !before && !early,
+                {"v_shotgun", opFor ? ofFrom("of1a3") : hunger ? thFrom(5) : !before && !early,
                  {"sm_idle", "idle4", "deepidle", "shoot", "shoot_big", "start_reload", "reload", "pump", "draw"}},
                 // (Grenades are first found in c1a1b.)
-                {"v_grenade", opFor ? ofFrom("of1a4b") : !before && map != "c1a1" && map != "c1a1a" && map != "c1a1f",
+                {"v_grenade",
+                 opFor ? ofFrom("of1a4b") : !hunger && !before && map != "c1a1" && map != "c1a1a" && map != "c1a1f",
                  {"idle", "fidget", "pinpull", "throw1", "throw2", "throw3", "draw"}},
                 // (The MP5 is first found in c1a3, the .357 in c1a4g.)
-                {"v_9mmar", opFor ? ofFrom("of1a5b") : !before && !early && map.rfind("c1a2", 0) != 0,
+                {"v_9mmar", opFor ? ofFrom("of1a5b") : hunger ? thFrom(9) : !before && !early && map.rfind("c1a2", 0) != 0,
                  {"longidle", "idle1", "shoot", "grenade", "reload", "deploy"}},
                 {"v_357",
-                 opFor ? ofFrom(nullptr) : !before && !early && map.rfind("c1a2", 0) != 0 && map.rfind("c1a3", 0) != 0 && map != "c1a4" &&
+                 opFor ? ofFrom(nullptr) : hunger ? thFrom(6) : !before && !early && map.rfind("c1a2", 0) != 0 && map.rfind("c1a3", 0) != 0 && map != "c1a4" &&
                      map != "c1a4b" && map != "c1a4d" && map != "c1a4e" && map != "c1a4f" && map != "c1a4k" &&
                      map != "c1a4i",
                  {"idle1", "idle2", "idle3", "fidget1", "fire1", "reload", "draw"}},
@@ -731,7 +744,7 @@ namespace hlds
             // (Opposing Force's own map for each: ofFirst, none for those its
             // campaign has not.)
             auto from = [&](const char *first, const char *ofFirst)
-            { return opFor ? ofFrom(ofFirst) : !halfLife || (campaign && map >= first); };
+            { return opFor ? ofFrom(ofFirst) : !hunger && (!halfLife || (campaign && map >= first)); };
             const Held kLater[] = {
                 {"v_crossbow", from("c2a3", nullptr),
                  {"idle1", "idle2", "fidget1", "fidget2", "fire1", "fire3", "reload", "draw1"}},
@@ -744,7 +757,7 @@ namespace hlds
                 {"v_gauss", from("c2a4f", nullptr), {"idle", "idle2", "fidget", "spinup", "spin", "fire", "fire2", "draw"}},
                 {"v_rpg", from("c2a5a", "of2a6"), {"idle", "fidget", "reload", "fire", "draw1", "draw2", "idle2", "fidget2"}},
                 {"v_hgun", from("c2a5d", nullptr), {"idle1", "fidgetsway", "fidgetshake", "up", "shoot"}},
-                {"v_egon", from("c3a2", nullptr),
+                {"v_egon", hunger ? thFrom(35) : from("c3a2", nullptr),
                  {"idle1", "fidget1", "fire1", "fire2", "fire3", "fire4", "draw"}},
                 // (Opposing Force's, its maps only.)
                 {"v_pipe_wrench", opFor && ofFrom("of1a1"),
@@ -769,6 +782,18 @@ namespace hlds
                 {"v_m40a1", opFor && ofFrom("of5a1", true),
                  {"slowidle", "slowidle2", "fire", "firelastround", "reload1", "reload2", "reload3", "draw", "holster"}},
                 {"v_penguin", opFor && ofFrom(nullptr), {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}},
+                // (They Hunger's, its maps only.)
+                {"v_tnt", thFrom(4), {"idle", "fidget", "pinpull", "throw1", "throw2", "throw3", "draw"}},
+                {"v_tfc_spanner", thFrom(16), {"idle", "attack1", "attack2", "draw"}},
+                {"v_shovel", thFrom(18),
+                 {"idle1", "idle2", "idle3", "draw", "attack1", "attack1miss", "attack2", "attack2hit", "attack3hit"}},
+                {"v_tfc_sniper", thFrom(5), {"idle", "aim", "fire", "autoidle", "autofire", "autodraw", "autoholster"}},
+                {"v_ap9", thFrom(19), {"idle1", "reload", "draw", "shoot1", "shoot2", "shoot3"}},
+                {"v_taurus", thFrom(31),
+                 {"idle1", "idle2", "idle3", "shoot", "shoot2", "shoot3", "shoot_empty", "reload2", "draw2"}},
+                {"v_hkg36", thFrom(32), {"idle", "reload", "draw", "shoot1"}},
+                {"v_tfac", thFrom(48), {"idle", "idle2", "spinup", "spindown", "fire", "draw", "holster"}},
+                {"v_tfc_medkit", thFrom(53), {"idle", "longidle", "longuse", "draw", "holster"}},
             };
             auto hold = [&](const Held &one)
             {
@@ -841,7 +866,7 @@ namespace hlds
             // the player may have the pistol, the MP5 or the shotgun, or a
             // soldier or an assassin is (or may come along from next door).
             addCasingNeeds(kHeld[1].wanted || kHeld[2].wanted || kHeld[4].wanted, needs);
-            addGrenadeNeeds(kHeld[3].wanted, kHeld[4].wanted, needs);
+            addGrenadeNeeds(kHeld[3].wanted || thFrom(4), kHeld[4].wanted, needs);
         }
         // A multiplayer map: the others in the game are seen. One model for
         // all of them, the game's own player in the suit, with what a body
@@ -3006,16 +3031,23 @@ namespace hlds
             // Opposing Force's in sheets of its own, and all its game's
             // weapons -- or, with none of the scripts, where Half-Life's
             // always are.
-            const int weapons =
-                options_.game == hldata::kGameOpFor ? hldata::kWeaponCount - 1 : hldata::kWeaponFirstOpFor - 1;
+            // (They Hunger's after Opposing Force's places, which are none
+            // there; its chaingun is the hornetgun's.)
+            const bool hunger = options_.game == hldata::kGameHunger;
+            const int weapons = options_.game == hldata::kGameOpFor
+                                    ? hldata::kWeaponFirstHunger - 1
+                                    : (hunger ? hldata::kWeaponCount - 1 : hldata::kWeaponFirstOpFor - 1);
             std::map<std::string, RgbaImage> sheets;
             std::vector<IconSource> sources(static_cast<std::size_t>(weapons));
             bool scripted = false;
             for (int w = 1; w <= weapons; ++w)
             {
+                if (hunger && w >= hldata::kWeaponFirstOpFor && w < hldata::kWeaponFirstHunger)
+                    continue;
                 std::vector<std::uint8_t> text;
                 std::string ignored;
-                const fs::path script = findGameFile(options_, kWeaponScripts[w]);
+                const fs::path script = findGameFile(
+                    options_, hunger && w == hldata::kWeaponHornetgun ? "sprites/weapon_th_chaingun.txt" : kWeaponScripts[w]);
                 if (script.empty() || !readFile(script, text, ignored))
                     continue;
                 const std::vector<HudPiece> pieces = parseHudScript(std::string(text.begin(), text.end()));

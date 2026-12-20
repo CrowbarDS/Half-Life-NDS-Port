@@ -650,6 +650,10 @@ namespace hldata
         // (A penguin's are the snark's.)
         {"v_penguin", ItemKind::Penguin, ItemKind::None, CommonSound::SnarkDeploy, CommonSound::SnarkBlast},
 #endif
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's TNT bounces as the grenade does.)
+        {"v_tnt", ItemKind::None, ItemKind::None, CommonSound::GrenadeBounce2, CommonSound::GrenadeBounce3},
+#endif
     };
 
     /// The model a weapon lying about is held as, once taken up (nothing for
@@ -683,6 +687,17 @@ namespace hldata
         case ItemKind::M249: return "v_saw";
         case ItemKind::Sniper: return "v_m40a1";
         case ItemKind::Penguin: return "v_penguin";
+#endif
+#if HLDS_WITH(HUNGER)
+        case ItemKind::Shovel: return "v_shovel";
+        case ItemKind::Spanner: return "v_tfc_spanner";
+        case ItemKind::Ap9: return "v_ap9";
+        case ItemKind::Taurus: return "v_taurus";
+        case ItemKind::Hkg36: return "v_hkg36";
+        case ItemKind::Einar1: return "v_tfc_sniper";
+        case ItemKind::Medkit: return "v_tfc_medkit";
+        case ItemKind::Chaingun: return "v_tfac";
+        case ItemKind::Flamethrower: return "v_egon";
 #endif
         default: return nullptr;
         }

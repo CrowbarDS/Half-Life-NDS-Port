@@ -125,7 +125,20 @@ namespace hldata
     inline constexpr std::uint8_t kWeaponSpores = 22;    ///< the spore launcher
     inline constexpr std::uint8_t kWeaponShock = 23;     ///< the shock roach: grows its own
     inline constexpr std::uint8_t kWeaponPenguin = 24;
-    inline constexpr std::uint8_t kWeaponCount = 25;
+    // ... and They Hunger's own (Arsenal::haveOf, which its game has no
+    // other use for). Its flamethrower is the egon's place, its chaingun the
+    // hornetgun's, its TNT the hand grenade's: what they took the place of.
+    inline constexpr std::uint8_t kWeaponShovel = 25;
+    inline constexpr std::uint8_t kWeaponSpanner = 26;
+    inline constexpr std::uint8_t kWeaponAp9 = 27;
+    inline constexpr std::uint8_t kWeaponTaurus = 28;
+    inline constexpr std::uint8_t kWeaponHkg36 = 29;  ///< weapon_th_sniper
+    inline constexpr std::uint8_t kWeaponEinar1 = 30; ///< weapon_einar1: the other sniper rifle
+    inline constexpr std::uint8_t kWeaponMedkit = 31;
+    /// The first of They Hunger's: the end of Opposing Force's.
+    inline constexpr std::uint8_t kWeaponFirstHunger = 25;
+    /// (Every weapon is a bit of a 32-bit mask: 31 is the last there can be.)
+    inline constexpr std::uint8_t kWeaponCount = HLDS_WITH(HUNGER) ? 32 : 25;
     /// Whether weapon `which` is fed from the uranium (Arsenal::uranium): the
     /// gauss, the egon -- and in Opposing Force the displacer.
     inline constexpr bool fedUranium(int which)
@@ -148,10 +161,18 @@ namespace hldata
     };
     inline constexpr AmmoShown weaponAmmoShown(int which)
     {
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's chaingun, in the hornetgun's place, has a belt.)
+        if (which == kWeaponHornetgun && activeGame == kGameHunger)
+            return AmmoShown::Clip;
+#endif
         if (which == kWeaponGlock || which == kWeaponShotgun || which == kWeaponMp5 || which == kWeaponPython ||
             which == kWeaponCrossbow || which == kWeaponRpg
 #if HLDS_WITH(OPFOR)
             || which == kWeaponEagle || which == kWeaponM249 || which == kWeaponSniper || which == kWeaponSpores
+#endif
+#if HLDS_WITH(HUNGER)
+            || which == kWeaponAp9 || which == kWeaponTaurus || which == kWeaponHkg36 || which == kWeaponEinar1
 #endif
         )
             return AmmoShown::Clip;
@@ -159,6 +180,9 @@ namespace hldata
             fedUranium(which) || which == kWeaponHornetgun
 #if HLDS_WITH(OPFOR)
             || which == kWeaponShock || which == kWeaponPenguin
+#endif
+#if HLDS_WITH(HUNGER)
+            || which == kWeaponMedkit
 #endif
         )
             return AmmoShown::Count;
@@ -174,7 +198,9 @@ namespace hldata
     /// have rows for: all of them in Opposing Force's program; in the
     /// others (HlGameBuild.hpp), which have no Opposing Force to meet, not
     /// Opposing Force's. Read a row past it as none.
-#if !HLDS_WITH(OPFOR)
+    /// (They Hunger's, whose rows are after Opposing Force's, has those as
+    /// none.)
+#if !HLDS_WITH(OPFOR) && !HLDS_WITH(HUNGER)
     inline constexpr std::uint8_t kWeaponRows = kWeaponFirstOpFor;
 #else
     inline constexpr std::uint8_t kWeaponRows = kWeaponCount;
@@ -197,6 +223,34 @@ namespace hldata
     };
     /// ... and the most of each.
     inline constexpr std::int16_t kArsenalOfMost[kOfAmmoCount] = {7, 50, 200, 5, 15, 5, 20, 10, 9};
+#if HLDS_WITH(HUNGER)
+    /// What They Hunger's weapons hold and the player carries for them, in
+    /// the same places (Arsenal::of): its game has no Opposing Force's.
+    enum ArsenalThAmmo : std::uint8_t
+    {
+        kThAp9Clip,
+        kThAp9,         ///< carried for it
+        kThTaurusClip,
+        kThTaurus,      ///< carried for it
+        kThHkg36Clip,
+        kThEinar1Clip,
+        kThRifle,       ///< carried for both sniper rifles (the game's "bullets")
+        kThMedkit,      ///< the medkit's charges
+        kThChaingunClip, ///< in the chaingun (it takes Inventory::ammo9mm)
+        kThAmmoCount
+    };
+    static_assert(kThAmmoCount == kOfAmmoCount);
+    inline constexpr std::int16_t kArsenalThMost[kThAmmoCount] = {40, 200, 10, 80, 5, 5, 50, 12, 100};
+#endif
+    /// The most of each Arsenal::of the game in play has.
+    inline const std::int16_t *arsenalOfMost()
+    {
+#if HLDS_WITH(HUNGER)
+        if (activeGame == kGameHunger)
+            return kArsenalThMost;
+#endif
+        return kArsenalOfMost;
+    }
 
     struct Inventory
     {
@@ -289,8 +343,24 @@ namespace hldata
     inline constexpr std::uint16_t kArsenalKept = kArsenalWeapons | kArsenalRpgLoaded | kArsenalLaserOff |
                                                   kArsenalLongJump | (HLDS_WITH(HUNGER) ? kArsenalNoHev : 0u);
     /// Arsenal::haveOf's weapon bits, and the state kept above them.
-    inline constexpr std::uint16_t kArsenalOfWeapons = (1u << (kWeaponCount - kWeaponFirstOpFor)) - 1u;
+    /// (They Hunger's are in the same bits, from kWeaponFirstHunger.)
+    inline constexpr std::uint16_t kArsenalOfWeapons = (1u << (kWeaponFirstHunger - kWeaponFirstOpFor)) - 1u;
     inline constexpr std::uint16_t kArsenalOfEagleLaser = 1u << 15; ///< the Desert Eagle's laser is on
+    /// (... in They Hunger: the pistol's silencer is on it.)
+    inline constexpr std::uint16_t kArsenalThSilencer = kArsenalOfEagleLaser;
+    /// Where the bits of Arsenal::haveOf start among the weapons, in the
+    /// game in play: Opposing Force's, or They Hunger's.
+    inline int weaponFirstOf()
+    {
+#if HLDS_WITH(HUNGER)
+        if (activeGame == kGameHunger)
+            return kWeaponFirstHunger;
+#endif
+        return kWeaponFirstOpFor;
+    }
+#if HLDS_WITH(HUNGER)
+    static_assert(kWeaponCount - kWeaponFirstHunger <= kWeaponFirstHunger - kWeaponFirstOpFor);
+#endif
     inline constexpr std::uint16_t kArsenalOfKept = kArsenalOfWeapons | kArsenalOfEagleLaser;
     static_assert(kArsenalWeapons < kArsenalNoHev && kArsenalOfWeapons < kArsenalOfEagleLaser);
 #if HLDS_WITH(OPFOR)
@@ -759,7 +829,11 @@ namespace hldata
         std::uint32_t bits = player.inv.have & ~1u; // (bit 0 is the suit)
         if (const Arsenal *more = player.arsenal)
             bits |= static_cast<std::uint32_t>(more->have & kArsenalWeapons) << kWeaponFirstMore |
+#if HLDS_WITH(HUNGER)
+                    static_cast<std::uint32_t>(more->haveOf & kArsenalOfWeapons) << weaponFirstOf();
+#else
                     static_cast<std::uint32_t>(more->haveOf & kArsenalOfWeapons) << kWeaponFirstOpFor;
+#endif
         return bits;
     }
     /// Whether the player has weapon `which`.
@@ -807,6 +881,22 @@ namespace hldata
             return in ? kOpFor[category - 1] : nullptr;
         }
 #endif
+#if HLDS_WITH(HUNGER)
+        // They Hunger's in among Half-Life's, as its five slots have them.
+        static const std::uint8_t kHunger[kWeaponCategories][5] = {
+            {kWeaponCrowbar, kWeaponShovel, kWeaponSpanner},
+            {kWeaponGlock, kWeaponPython, kWeaponAp9, kWeaponTaurus},
+            {kWeaponMp5, kWeaponShotgun, kWeaponCrossbow, kWeaponHkg36, kWeaponEinar1},
+            {kWeaponRpg, kWeaponGauss, kWeaponEgon, kWeaponHornetgun},
+            {kWeaponGrenade, kWeaponSatchel, kWeaponTripmine, kWeaponSnark, kWeaponMedkit}};
+        static const std::uint8_t kHungerCounts[kWeaponCategories] = {3, 4, 5, 4, 5};
+        if (activeGame == kGameHunger)
+        {
+            const bool in = category >= 1 && category <= kWeaponCategories;
+            count = in ? kHungerCounts[category - 1] : 0;
+            return in ? kHunger[category - 1] : nullptr;
+        }
+#endif
         if (category < 1 || category > kWeaponCategories)
         {
             count = 0;
@@ -838,9 +928,16 @@ namespace hldata
             player.inv.have = static_cast<std::uint8_t>(player.inv.have | (1u << which));
         else if (which >= kWeaponFirstMore && which < kWeaponFirstOpFor && player.arsenal != nullptr)
             player.arsenal->have = static_cast<std::uint16_t>(player.arsenal->have | (1u << (which - kWeaponFirstMore)));
+#if HLDS_WITH(HUNGER)
+        else if (which >= weaponFirstOf() && which < weaponFirstOf() + 10 && which < kWeaponCount &&
+                 player.arsenal != nullptr)
+            player.arsenal->haveOf =
+                static_cast<std::uint16_t>(player.arsenal->haveOf | (1u << (which - weaponFirstOf())));
+#else
         else if (which >= kWeaponFirstOpFor && which < kWeaponCount && player.arsenal != nullptr)
             player.arsenal->haveOf =
                 static_cast<std::uint16_t>(player.arsenal->haveOf | (1u << (which - kWeaponFirstOpFor)));
+#endif
     }
     inline void takeWeapon(PlayerState &player, int which)
     {
@@ -848,9 +945,16 @@ namespace hldata
             player.inv.have = static_cast<std::uint8_t>(player.inv.have & ~(1u << which));
         else if (which >= kWeaponFirstMore && which < kWeaponFirstOpFor && player.arsenal != nullptr)
             player.arsenal->have = static_cast<std::uint16_t>(player.arsenal->have & ~(1u << (which - kWeaponFirstMore)));
+#if HLDS_WITH(HUNGER)
+        else if (which >= weaponFirstOf() && which < weaponFirstOf() + 10 && which < kWeaponCount &&
+                 player.arsenal != nullptr)
+            player.arsenal->haveOf =
+                static_cast<std::uint16_t>(player.arsenal->haveOf & ~(1u << (which - weaponFirstOf())));
+#else
         else if (which >= kWeaponFirstOpFor && which < kWeaponCount && player.arsenal != nullptr)
             player.arsenal->haveOf =
                 static_cast<std::uint16_t>(player.arsenal->haveOf & ~(1u << (which - kWeaponFirstOpFor)));
+#endif
     }
 
     /// What a touch of category `category`'s slot asks for: with one of its

@@ -303,9 +303,30 @@ namespace hldata
 #endif
         {"item_armorvest", ItemKind::ArmorVest},     {"item_helmet", ItemKind::Helmet},
     };
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's, before those in its game: its own, and its in
+    /// Half-Life's places.
+    inline constexpr ItemName kHungerItemNames[] = {
+        {"weapon_th_shovel", ItemKind::Shovel},    {"weapon_th_spanner", ItemKind::Spanner},
+        {"weapon_th_ap9", ItemKind::Ap9},          {"ammo_th_ap9", ItemKind::Ap9Clip},
+        {"weapon_th_taurus", ItemKind::Taurus},    {"ammo_th_taurus", ItemKind::TaurusClip},
+        {"weapon_th_sniper", ItemKind::Hkg36},     {"weapon_einar1", ItemKind::Einar1},
+        {"ammo_th_sniper", ItemKind::RifleRounds}, {"ammo_einar1", ItemKind::RifleRounds},
+        {"weapon_th_medkit", ItemKind::Medkit},    {"weapon_th_chaingun", ItemKind::Chaingun},
+        {"weapon_hornetgun", ItemKind::Chaingun},  {"weapon_egon", ItemKind::Flamethrower},
+        {"ammo_egonclip", ItemKind::Gas},
+    };
+#endif
     /// ItemKind::None if there is no such thing.
     inline ItemKind itemOfName(const char *name)
     {
+#if HLDS_WITH(HUNGER)
+        for (const ItemName &item : kHungerItemNames)
+        {
+            if (activeGame == kGameHunger && std::strcmp(item.name, name) == 0)
+                return item.item;
+        }
+#endif
         for (const ItemName &item : kItemNames)
         {
             if (std::strcmp(item.name, name) == 0)

@@ -401,6 +401,15 @@ namespace hlrt
                                               // Opposing Force's.
                                               "v_knife", "v_pipe_wrench", "v_bgrap", "v_desert_eagle", "v_saw",
                                               "v_displacer", "v_m40a1", "v_spore_launcher", "v_shock", "v_penguin",
+#elif HLDS_WITH(HUNGER)
+                                              // (No Opposing Force's here.)
+                                              nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                              nullptr, nullptr,
+#endif
+#if HLDS_WITH(HUNGER)
+                                              // They Hunger's.
+                                              "v_shovel", "v_tfc_spanner", "v_ap9", "v_taurus", "v_hkg36",
+                                              "v_tfc_sniper", "v_tfc_medkit",
 #endif
         };
         static const char *const kIdle[] = {nullptr, "idle1", "idle1", "sm_idle", "idle", "longidle", "idle1",
@@ -408,6 +417,12 @@ namespace hlrt
 #if HLDS_WITH(OPFOR)
                                             "idle1", "idle1", "breathe", "idle1", "slowidle", "idle1", "slowidle",
                                             "idle",  "idle1", "idle1",
+#elif HLDS_WITH(HUNGER)
+                                            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                            nullptr, nullptr,
+#endif
+#if HLDS_WITH(HUNGER)
+                                            "idle1", "idle", "idle1", "idle1", "idle", "autoidle", "idle",
 #endif
         };
         // (How each comes out: most say "draw"; the crossbow, the RPG and
@@ -418,6 +433,12 @@ namespace hlrt
 #if HLDS_WITH(OPFOR)
                                             "draw",  "draw", "up",   "draw", "draw",  "draw", "draw", "draw1",
                                             "draw",  "up",
+#elif HLDS_WITH(HUNGER)
+                                            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                            nullptr, nullptr,
+#endif
+#if HLDS_WITH(HUNGER)
+                                            "draw",  "draw", "draw", "draw2", "draw", "autodraw", "draw",
 #endif
         };
         static_assert(sizeof(kIdle) / sizeof(kIdle[0]) == kWeaponRows && sizeof(kDraw) / sizeof(kDraw[0]) == kWeaponRows);
@@ -431,10 +452,31 @@ namespace hlrt
         modelCache.wield(-1);
         if (weapon <= kWeaponNone || weapon >= kWeaponRows)
             return;
+#if HLDS_WITH(HUNGER)
+        const char *name = kModels[weapon];
+        const char *idleClip = kIdle[weapon];
+        const char *drawClip = kDraw[weapon];
+        // (They Hunger's TNT and chaingun, in the hand grenade's and the
+        // hornetgun's places.)
+        if (weapon == kWeaponGrenade)
+            name = "v_tnt";
+        else if (weapon == kWeaponHornetgun)
+        {
+            name = "v_tfac";
+            idleClip = "idle";
+            drawClip = "draw";
+        }
+        if (name == nullptr)
+            return;
+#endif
         // By name: a map has the models of what can be held in it.
         for (std::uint32_t m = 0; m < view.modelRefCount; ++m)
         {
+#if HLDS_WITH(HUNGER)
+            if (std::strcmp(view.modelRefs[m].name, radio_ ? "v_satchel_radio" : name) != 0)
+#else
             if (std::strcmp(view.modelRefs[m].name, radio_ ? "v_satchel_radio" : kModels[weapon]) != 0)
+#endif
                 continue;
             held.active = true;
             held.model = static_cast<std::uint16_t>(m);
@@ -449,11 +491,19 @@ namespace hlrt
             }
             if (model->header->clipCount != 0)
             {
+#if HLDS_WITH(HUNGER)
+                const int idle = model->findClip(nameHash(idleClip));
+#else
                 const int idle = model->findClip(nameHash(kIdle[weapon]));
+#endif
                 held.restClip = static_cast<std::int16_t>(idle < 0 ? 0 : idle);
             }
             actorRest(held);
+#if HLDS_WITH(HUNGER)
+            if (!actorPlay(actors, held, nameHash(drawClip), true))
+#else
             if (!actorPlay(actors, held, nameHash(kDraw[weapon]), true))
+#endif
                 actorPlay(actors, held, nameHash("draw"), true);
             return;
         }
@@ -883,7 +933,11 @@ namespace hlrt
         // ... and Opposing Force's (none, from a save made before them).
         player.arsenal.haveOf &= kArsenalOfKept;
         for (int i = 0; i < kOfAmmoCount; ++i)
+#if HLDS_WITH(HUNGER)
+            player.arsenal.of[i] = within(save.arsenal.of[i], kArsenalThMost[i]);
+#else
             player.arsenal.of[i] = within(save.arsenal.of[i], kArsenalOfMost[i]);
+#endif
         player.state.arsenal = &player.arsenal;
         player.state.cheats = &cheats;
         inv.clipGlock = within(save.clipGlock, 17);

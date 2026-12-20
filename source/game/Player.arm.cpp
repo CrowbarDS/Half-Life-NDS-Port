@@ -127,6 +127,13 @@ namespace hlrt
                 arsenal.rockets = 4;
                 arsenal.uranium = 100;
                 arsenal.hornets = 8;
+#if HLDS_WITH(HUNGER)
+                // (They Hunger's own too, half full.)
+                for (int w = kWeaponFirstHunger; w < kWeaponCount; ++w)
+                    giveWeapon(state, w);
+                for (int i = 0; i < kThAmmoCount; ++i)
+                    arsenal.of[i] = static_cast<std::int16_t>(kArsenalThMost[i] / 2);
+#endif
                 if (weapon > kWeaponNone && weapon < kWeaponCount)
                     state.inv.current = static_cast<std::uint8_t>(weapon);
             }

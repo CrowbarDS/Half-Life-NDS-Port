@@ -557,6 +557,16 @@ namespace hlrt
         /// Its ammunition's picture in the 320 set (the game's weapon_*.txt).
         UiRect ammo320(int weapon)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's, as its weapon_*.txt have them: its chaingun's
+            // the 9 mm's, its medkit's the hornets' place in its pictures.)
+            if (weapon == kWeaponHornetgun || weapon == kWeaponAp9 || weapon == kWeaponTaurus)
+                return kHudAmmo9mm;
+            if (weapon == kWeaponHkg36 || weapon == kWeaponEinar1)
+                return kHudAmmo357;
+            if (weapon == kWeaponMedkit)
+                return kHudAmmoHornet;
+#endif
             switch (weapon)
             {
             case kWeaponShotgun: return kHudAmmoBuck;
@@ -585,6 +595,14 @@ namespace hlrt
         /// Its ammunition's picture in the 640 set (the game's weapon_*.txt).
         UiRect ammo640(int weapon)
         {
+#if HLDS_WITH(HUNGER)
+            if (weapon == kWeaponHornetgun || weapon == kWeaponAp9 || weapon == kWeaponTaurus)
+                return hud640Ammo(kHudAmmo640_9mm);
+            if (weapon == kWeaponHkg36 || weapon == kWeaponEinar1)
+                return hud640Ammo(kHudAmmo640_357);
+            if (weapon == kWeaponMedkit)
+                return hud640Ammo(kHudAmmo640Hornet);
+#endif
             switch (weapon)
             {
             case kWeaponPython:

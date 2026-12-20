@@ -1354,6 +1354,69 @@ namespace hldata
                 return true;
             }
 #endif
+#if HLDS_WITH(HUNGER)
+            // They Hunger's, by its game's amounts: a new gun comes with its
+            // clip full and the rest of what it gives carried; another is
+            // all it gives, carried.
+            case ItemKind::Shovel:
+                return later(kWeaponShovel);
+            case ItemKind::Spanner:
+                return later(kWeaponSpanner);
+            case ItemKind::Ap9:
+                if (later(kWeaponAp9))
+                {
+                    ars->of[kThAp9Clip] = 40;
+                    add(ars->of[kThAp9], 40, kArsenalThMost[kThAp9]);
+                    return true;
+                }
+                return add(ars->of[kThAp9], 80, kArsenalThMost[kThAp9]);
+            case ItemKind::Ap9Clip:
+                return add(ars->of[kThAp9], 40, kArsenalThMost[kThAp9]);
+            case ItemKind::Taurus:
+                if (later(kWeaponTaurus))
+                {
+                    ars->of[kThTaurusClip] = 10;
+                    add(ars->of[kThTaurus], 10, kArsenalThMost[kThTaurus]);
+                    return true;
+                }
+                return add(ars->of[kThTaurus], 20, kArsenalThMost[kThTaurus]);
+            case ItemKind::TaurusClip:
+                return add(ars->of[kThTaurus], 10, kArsenalThMost[kThTaurus]);
+            case ItemKind::Hkg36:
+            case ItemKind::Einar1:
+            {
+                // (The two rifles take the same rounds, five in each.)
+                const bool hk = static_cast<ItemKind>(item) == ItemKind::Hkg36;
+                if (later(hk ? kWeaponHkg36 : kWeaponEinar1))
+                {
+                    ars->of[hk ? kThHkg36Clip : kThEinar1Clip] = 5;
+                    return true;
+                }
+                return add(ars->of[kThRifle], 5, kArsenalThMost[kThRifle]);
+            }
+            case ItemKind::RifleRounds:
+                return add(ars->of[kThRifle], 5, kArsenalThMost[kThRifle]);
+            case ItemKind::Medkit:
+            {
+                const bool fresh = later(kWeaponMedkit);
+                return add(ars->of[kThMedkit], 8, kArsenalThMost[kThMedkit]) || fresh;
+            }
+            case ItemKind::Chaingun:
+                // (It takes the 9 mm, a hundred to its belt.)
+                if (later(kWeaponHornetgun))
+                {
+                    ars->of[kThChaingunClip] = 100;
+                    return true;
+                }
+                return add(inv.ammo9mm, 100, 250);
+            case ItemKind::Flamethrower:
+            {
+                const bool fresh = later(kWeaponEgon);
+                return add(ars->uranium, 25, 100) || fresh;
+            }
+            case ItemKind::Gas:
+                return add(ars->uranium, 25, 100);
+#endif
             case ItemKind::Crossbow:
                 // A new one comes loaded; another is its bolts.
                 if (later(kWeaponCrossbow))
@@ -5410,10 +5473,34 @@ namespace hldata
     /// The same, of all the guns: the crossbow's are the Arsenal's, and
     /// so are Opposing Force's (Arsenal::of: none but in its own program),
     /// the Desert Eagle's spare the .357's rounds.
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's guns' clip (`spare` false) or what is carried for one
+    /// (true): its own (Arsenal::of), and the chaingun's spare the 9 mm.
+    /// Null for none of them, or not its game.
+    inline std::int16_t *hungerGunAmmo(PlayerState &player, int weapon, bool spare)
+    {
+        Arsenal *ars = player.arsenal;
+        if (activeGame != kGameHunger || ars == nullptr)
+            return nullptr;
+        switch (weapon)
+        {
+        case kWeaponAp9: return &ars->of[spare ? kThAp9 : kThAp9Clip];
+        case kWeaponTaurus: return &ars->of[spare ? kThTaurus : kThTaurusClip];
+        case kWeaponHkg36: return &ars->of[spare ? kThRifle : kThHkg36Clip];
+        case kWeaponEinar1: return &ars->of[spare ? kThRifle : kThEinar1Clip];
+        case kWeaponHornetgun: return spare ? &player.inv.ammo9mm : &ars->of[kThChaingunClip];
+        default: return nullptr;
+        }
+    }
+#endif
     inline std::int16_t *gunClip(PlayerState &player)
     {
         if (player.inv.current == kWeaponCrossbow)
             return player.arsenal != nullptr ? &player.arsenal->boltsClip : nullptr;
+#if HLDS_WITH(HUNGER)
+        if (std::int16_t *own = hungerGunAmmo(player, player.inv.current, false))
+            return own;
+#endif
 #if HLDS_WITH(OPFOR)
         if (player.inv.current == kWeaponEagle)
             return player.arsenal != nullptr ? &player.arsenal->of[kOfEagleClip] : nullptr;
@@ -5430,6 +5517,10 @@ namespace hldata
     {
         if (player.inv.current == kWeaponCrossbow)
             return player.arsenal != nullptr ? &player.arsenal->bolts : nullptr;
+#if HLDS_WITH(HUNGER)
+        if (std::int16_t *own = hungerGunAmmo(player, player.inv.current, true))
+            return own;
+#endif
 #if HLDS_WITH(OPFOR)
         if (player.inv.current == kWeaponEagle)
             return player.arsenal != nullptr ? &player.inv.ammo357 : nullptr;
@@ -5452,6 +5543,16 @@ namespace hldata
     {
         const Inventory &inv = player.inv;
         const Arsenal *ars = player.arsenal;
+#if HLDS_WITH(HUNGER)
+        if (activeGame == kGameHunger && ars != nullptr)
+        {
+            PlayerState &them = const_cast<PlayerState &>(player);
+            if (const std::int16_t *clip = hungerGunAmmo(them, weapon, false))
+                return *clip + *hungerGunAmmo(them, weapon, true) <= 0;
+            if (weapon == kWeaponMedkit)
+                return ars->of[kThMedkit] <= 0;
+        }
+#endif
         switch (weapon)
         {
         case kWeaponGlock: return inv.clipGlock + inv.ammo9mm <= 0;
@@ -5484,6 +5585,16 @@ namespace hldata
     inline std::int16_t *weaponStock(PlayerState &player)
     {
         Arsenal *ars = player.arsenal;
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's medkit: its charges. Its chaingun is a gun.)
+        if (activeGame == kGameHunger && ars != nullptr)
+        {
+            if (player.inv.current == kWeaponMedkit)
+                return &ars->of[kThMedkit];
+            if (player.inv.current == kWeaponHornetgun)
+                return nullptr;
+        }
+#endif
         switch (player.inv.current)
         {
         case kWeaponGrenade:
@@ -7053,6 +7164,17 @@ namespace hldata
         }
     }
 
+#if HLDS_WITH(HUNGER)
+    // They Hunger's weapons (HlHungerWeapons.hpp).
+    namespace hunger
+    {
+        inline bool weaponOwns(int weapon);
+        inline std::uint32_t weaponTick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
+                                        const fx *forward, const fx *right, const fx *up, bool attack, bool second,
+                                        bool reload, int ms);
+    } // namespace hunger
+#endif
+
     /// The weapon in hand, a tick: `attack`, `second` the triggers, `next`
     /// the next weapon, `pick` one asked for by name, `reload` a reload.
     /// `shotSeed`: the tick's command's random_seed, as the game's engine
@@ -7206,6 +7328,11 @@ namespace hldata
             state.seed = state.seed * 1664525u + 1013904223u;
             return state.seed >> 8;
         };
+#if HLDS_WITH(HUNGER)
+        // They Hunger's own, in its game.
+        if (activeGame == kGameHunger && hunger::weaponOwns(inv.current))
+            return did | hunger::weaponTick(w, player, state, eye, forward, right, up, attack, second, reload, ms);
+#endif
 #if HLDS_WITH(OPFOR)
         // Opposing Force's weapons: their family's (none in hand without it).
         if (inv.current >= kWeaponFirstOpFor)
@@ -8233,6 +8360,9 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
 #include "HlOpfor.hpp"
 #include "HlOpforBoss.hpp"
+#endif
+#if HLDS_WITH(HUNGER)
+#include "HlHungerWeapons.hpp"
 #endif
 
 namespace hldata

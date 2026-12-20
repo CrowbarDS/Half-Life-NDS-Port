@@ -60,7 +60,10 @@ int main(int argc, char **argv)
           "the converter's build has every game");
 #endif
     constexpr bool opfor = HLDS_WITH(OPFOR);
-    check(kWeaponRows == (opfor ? kWeaponCount : kWeaponFirstOpFor), "weapon rows: Opposing Force's only in its own");
+    constexpr bool hunger = HLDS_WITH(HUNGER);
+    check(kWeaponRows == (opfor || hunger ? kWeaponCount : kWeaponFirstOpFor) &&
+              kWeaponCount == (hunger ? kWeaponFirstHunger + 7 : kWeaponFirstHunger),
+          "weapon rows: Opposing Force's and They Hunger's only in their own");
     check(isOpForIn(static_cast<std::uint8_t>(ActorKind::Otis), kOpForPeople) == opfor &&
               isOpForIn(static_cast<std::uint8_t>(ActorKind::ShockTrooper), kOpForRaceX) == opfor &&
               !isOpForIn(static_cast<std::uint8_t>(ActorKind::Guard), kOpForPeople),

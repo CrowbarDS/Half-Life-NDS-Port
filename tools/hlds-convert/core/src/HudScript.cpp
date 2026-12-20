@@ -58,5 +58,13 @@ namespace hlds
         "sprites/weapon_sporelauncher.txt",
         "sprites/weapon_shockrifle.txt",
         "sprites/weapon_penguin.txt",
+        // They Hunger's.
+        "sprites/weapon_th_shovel.txt",
+        "sprites/weapon_th_spanner.txt",
+        "sprites/weapon_th_ap9.txt",
+        "sprites/weapon_th_taurus.txt",
+        "sprites/weapon_th_sniper.txt",
+        "sprites/weapon_einar1.txt",
+        "sprites/weapon_th_medkit.txt",
     };
 } // namespace hlds

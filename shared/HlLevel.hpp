@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 130;
+    inline constexpr std::uint16_t kLevelVersion = 131;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -220,8 +220,10 @@ namespace hldata
     /// item word may have kItemSuitNoHev, which a build before refuses.
     /// 130: a They Hunger zombie's, guard's, scientist's or apache's
     /// squad bits are its health (actorOwnHealth), which a build before
-    /// may refuse as a name there is not.)
-    inline constexpr std::uint16_t kLevelMinReader = 130;
+    /// may refuse as a name there is not. 131: They Hunger's weapons and
+    /// their ammunition, items (ItemKind::Shovel on) a build before
+    /// refuses.)
+    inline constexpr std::uint16_t kLevelMinReader = 131;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -2143,6 +2145,22 @@ namespace hldata
         CtfLongJump,     ///< item_ctflongjump: the long jump
         CtfBackpack,     ///< item_ctfbackpack: ammunition for every gun, over and over
         CtfAccelerator,  ///< item_ctfaccelerator: more damage from every shot
+#if HLDS_WITH(HUNGER)
+        // They Hunger's (its maps only; from level version 131).
+        Shovel,       ///< weapon_th_shovel (kWeaponShovel)
+        Spanner,      ///< weapon_th_spanner (kWeaponSpanner)
+        Ap9,          ///< weapon_th_ap9 (kWeaponAp9): 80 rounds, 40 of them in it
+        Ap9Clip,      ///< ammo_th_ap9: 40 of its rounds
+        Taurus,       ///< weapon_th_taurus (kWeaponTaurus): 20 rounds, 10 in it
+        TaurusClip,   ///< ammo_th_taurus: 10
+        Hkg36,        ///< weapon_th_sniper (kWeaponHkg36): five rounds in it
+        Einar1,       ///< weapon_einar1 (kWeaponEinar1): the same
+        RifleRounds,  ///< ammo_th_sniper, ammo_einar1: five for either (kThRifle)
+        Medkit,       ///< weapon_th_medkit (kWeaponMedkit): eight charges
+        Chaingun,     ///< weapon_th_chaingun, weapon_hornetgun: 100 of 9 mm in it
+        Flamethrower, ///< weapon_egon there: 25 gas (the uranium's place)
+        Gas,          ///< ammo_egonclip there: 25 gas
+#endif
         Count
     };
     /// The first of those: an actor of one of these is cooked after every
@@ -2161,6 +2179,11 @@ namespace hldata
         case ItemKind::Egon: case ItemKind::Hornetgun: case ItemKind::PipeWrench:
         case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle: case ItemKind::SporeLauncher:
         case ItemKind::Grapple: case ItemKind::M249: case ItemKind::Sniper: case ItemKind::Penguin:
+#if HLDS_WITH(HUNGER)
+        case ItemKind::Shovel: case ItemKind::Spanner: case ItemKind::Ap9: case ItemKind::Taurus:
+        case ItemKind::Hkg36: case ItemKind::Einar1: case ItemKind::Medkit: case ItemKind::Chaingun:
+        case ItemKind::Flamethrower:
+#endif
             return true;
         default:
             return false;

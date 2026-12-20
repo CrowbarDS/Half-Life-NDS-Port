@@ -2314,6 +2314,18 @@ namespace
                 for (int i = 0; i < hldata::kOfAmmoCount; ++i)
                     more.of[i] = hldata::kArsenalOfMost[i];
             }
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's: its own, and none of Half-Life's it has not.)
+            for (int w = hldata::kWeaponFirstMore; w < hldata::kWeaponFirstOpFor; ++w)
+            {
+                if (w != hldata::kWeaponEgon && w != hldata::kWeaponHornetgun)
+                    hldata::takeWeapon(state, w);
+            }
+            for (int w = hldata::kWeaponFirstHunger; w < hldata::kWeaponCount; ++w)
+                hldata::giveWeapon(state, w);
+            for (int i = 0; i < hldata::kThAmmoCount; ++i)
+                more.of[i] = hldata::kArsenalThMost[i];
+#endif
             return "given";
         }
         case Command::Give:

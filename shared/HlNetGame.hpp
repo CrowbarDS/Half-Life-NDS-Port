@@ -2265,6 +2265,10 @@ namespace hldata
             // Opposing Force's.
             "knife",   "wrench",   "barnacle", "eagle",  "M249",    "displacer", "sniper", "spore", "shock", "penguin",
 #endif
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's: never in a match.)
+            "", "", "", "", "", "", "",
+#endif
         };
         const char *with = weapon < kWeaponRows ? kNames[weapon] : "";
         if (with[0] != 0)
