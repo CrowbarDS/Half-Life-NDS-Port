@@ -520,7 +520,8 @@ namespace
                   commonsOf(110) == kCommonSoundsBefore115 && commonsOf(114) == kCommonSoundsBefore115 &&
                   commonsOf(115) == kCommonSoundsBefore122 && commonsOf(121) == kCommonSoundsBefore122 &&
                   commonsOf(122) == kCommonSoundsBefore123 &&
-                  commonsOf(123) == static_cast<std::uint16_t>(CommonSound::Count) &&
+                  commonsOf(123) == kCommonSoundsBefore127 && commonsOf(126) == kCommonSoundsBefore127 &&
+                  commonsOf(127) == static_cast<std::uint16_t>(CommonSound::Count) &&
                   commonSpritesOf(105) == static_cast<unsigned>(CommonSprite::Tongue) &&
                   commonSpritesOf(106) == static_cast<unsigned>(CommonSprite::ShellChrome) &&
                   commonSpritesOf(124) == static_cast<unsigned>(CommonSprite::ShellChrome) &&

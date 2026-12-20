@@ -2801,6 +2801,141 @@ namespace
               "... the other a scientist, one of the living");
     }
 
+    /// They Hunger's zombies: a voice of their own by the map's "message"
+    /// (the folder of its sounds; a maker's passed on to what it makes), in
+    /// the map's model when it names one; and the fast one (1024) walks half
+    /// again as far as another in the same time.
+    void testHungerZombies(const char *valve)
+    {
+        check(hungerZombieVoice("") == 0 && hungerZombieVoice("zombie") == 0 && hungerZombieVoice("ZombieCop") == 1 &&
+                  hungerZombieVoice("zfemale") == 2 && hungerZombieVoice("zombienew") == 3 &&
+                  hungerZombieVoice("znurse") == 4 && hungerZombieVoice("zombie2") == 0,
+              "a zombie's message names one of its four other voices, any case; else it has its own");
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        {
+            BoxRoom room;
+            room.extraEntities = entity("\"classname\" \"monster_zombie\"\n\"model\" \"models/Zombie3.mdl\"\n"
+                                        "\"origin\" \"0 100 0\"\n");
+            auto game = std::make_unique<Game>();
+            std::string error;
+            game->pretendModels = {"zombie3"};
+            game->ok = game->bsp.parse(buildBoxRoom(room), error);
+            if (game->ok)
+                finish(*game, nullptr);
+            check(game->ok && game->actors.recordCount == 1 &&
+                      game->actors.records[0].model < game->view.modelRefCount &&
+                      std::string(game->view.modelRefs[game->actors.records[0].model].name) == "zombie3",
+                  "a zombie that names its model is in it");
+        }
+        BoxRoom room;
+        room.mins[0] = -1024;
+        room.maxs[0] = 1024;
+        room.mins[1] = -512;
+        room.maxs[1] = 512;
+        room.maxs[2] = 192;
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"message\" \"zombiecop\"\n\"spawnflags\" \"1024\"\n"
+                   "\"targetname\" \"fast\"\n\"origin\" \"-700 -200 0\"\n") +
+            entity("\"classname\" \"monster_zombie\"\n\"message\" \"zfemale\"\n\"targetname\" \"slow\"\n"
+                   "\"origin\" \"-700 200 0\"\n") +
+            entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_zombie\"\n\"monstercount\" \"1\"\n"
+                   "\"m_imaxlivechildren\" \"1\"\n\"message\" \"znurse\"\n\"spawnflags\" \"1024\"\n"
+                   "\"targetname\" \"nurses\"\n\"origin\" \"-700 450 0\"\n");
+        auto game = cook(room, valve);
+        check(game->ok, "the room of They Hunger's zombies cooks");
+        if (!game->ok)
+        {
+            activeGame = was;
+            return;
+        }
+        Game &g = *game;
+        const auto heard = [&](CommonSound sound)
+        { return g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(sound)].rate != 0; };
+        check(heard(CommonSound::ZombieCopAlert) && heard(CommonSound::ZombieCopPain) &&
+                  heard(CommonSound::ZombieWomanAttack) && heard(CommonSound::ZombieNurseAlert) &&
+                  !heard(CommonSound::ZombieNewAlert) && !heard(CommonSound::ZombieAlert) &&
+                  heard(CommonSound::ClawStrike),
+              "... the map keeps the voices its zombies have, and their claws, and no other");
+        const ActorState *fast = nullptr, *slow = nullptr;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            if (a.kind != static_cast<std::uint8_t>(ActorKind::Zombie) || !a.active)
+                continue;
+            if (a.nameHash == nameHash("fast"))
+                fast = &a;
+            else if (a.nameHash == nameHash("slow"))
+                slow = &a;
+        }
+        check(fast != nullptr && slow != nullptr && zombieVoice(*fast) == 1 && zombieFast(*fast) &&
+                  zombieVoice(*slow) == 2 && !zombieFast(*slow),
+              "... each zombie has its voice; one is fast");
+        const int maker = named(g, "nurses", LogicKind::Maker);
+        check(maker >= 0, "a maker of zombies is a maker");
+        if (fast == nullptr || slow == nullptr || maker < 0)
+        {
+            activeGame = was;
+            return;
+        }
+        const ActorState &made = g.actors.states[g.view.logic[maker].extra[0]];
+        const auto run = [&](int ms)
+        {
+            for (int t = 0; t < ms; t += 33)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+                g.drain();
+            }
+        };
+        use(g, maker);
+        standAt(g, 0, 0);
+        g.player.health = 100;
+        run(3000);
+        check(made.active && made.kind == static_cast<std::uint8_t>(ActorKind::Zombie) && zombieVoice(made) == 4 &&
+                  zombieFast(made),
+              "... used, it makes a nurse's zombie, fast as its maker says");
+        // (How far each goes while it walks, and for how long: the one
+        // starts before the other.)
+        const auto walking = [&](const ActorState *who)
+        {
+            const int slot = g.ai.slotOf != nullptr ? g.ai.slotOf[who - g.actors.states] : -1;
+            return slot >= 0 && g.ai.monsters[slot].activity == kActWalk;
+        };
+        std::int64_t went[2] = {0, 0};
+        int ms[2] = {0, 0};
+        for (int t = 0; t < 9000; t += 33)
+        {
+            const ActorState *who[2] = {fast, slow};
+            fx from[2][2];
+            bool was[2];
+            for (int k = 0; k < 2; ++k)
+            {
+                from[k][0] = who[k]->pos[0];
+                from[k][1] = who[k]->pos[1];
+                was[k] = walking(who[k]);
+            }
+            run(33);
+            for (int k = 0; k < 2; ++k)
+            {
+                if (!was[k] || !walking(who[k]))
+                    continue;
+                const fx d[3] = {who[k]->pos[0] - from[k][0], who[k]->pos[1] - from[k][1], 0};
+                went[k] += fxLength(d);
+                ms[k] += 33;
+            }
+        }
+        // (Units a second.)
+        const std::int64_t fastPace = ms[0] > 0 ? went[0] * 1000 / ms[0] : 0;
+        const std::int64_t slowPace = ms[1] > 0 ? went[1] * 1000 / ms[1] : 0;
+        std::printf("test_round39: the fast zombie walks %d units a second (%d ms), the other %d (%d ms)\n",
+                    fxToInt(static_cast<fx>(fastPace)), ms[0], fxToInt(static_cast<fx>(slowPace)), ms[1]);
+        check(ms[0] >= 1000 && ms[1] >= 1000 && slowPace > 0 && fastPace * 10 > slowPace * 14 &&
+                  fastPace * 10 < slowPace * 16,
+              "... the fast one walks at the player half again as fast as the other");
+        activeGame = was;
+    }
+
     /// A maker of a weapon (of3a2's, of the displacer, by a hole in the
     /// ceiling): nothing there until it is used, then the weapon lies on the
     /// floor under it, to be taken. One with no count of its own makes no
@@ -5602,6 +5737,7 @@ int main()
         testOpForGonome(valve);
         testOpForMakers(valve);
         testHungerMakers(valve);
+        testHungerZombies(valve);
         testOpForDisplacerMaker(valve);
         testOpForDisplacerBall(valve);
         testOpForDisplacer(valve);

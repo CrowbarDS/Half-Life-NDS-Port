@@ -463,9 +463,11 @@ namespace
     {
         namespace fs = std::filesystem;
         // Every sound the common set names is there, and survives packing.
+        // (They Hunger's are in its archives, which only the converter
+        // opens: not these.)
         int found = 0, worstOf = -1;
         double worst = 0;
-        for (int c = 0; c < static_cast<int>(CommonSound::Count); ++c)
+        for (int c = 0; c < static_cast<int>(kCommonSoundsBefore127); ++c)
         {
             // (An expansion's own -- Otis's Desert Eagle -- in its folder
             // beside the game's; what it takes of the game's, the game's.)
@@ -493,9 +495,9 @@ namespace
             }
         }
         std::printf("test_sound: %d of %d common sounds read; the worst comes back %.1f%% off (%s)\n", found,
-                    static_cast<int>(CommonSound::Count), worst * 100,
+                    static_cast<int>(kCommonSoundsBefore127), worst * 100,
                     worstOf >= 0 ? commonSoundPath(static_cast<CommonSound>(worstOf)) : "-");
-        check(found == static_cast<int>(CommonSound::Count), "the common sounds are all in the game");
+        check(found == static_cast<int>(kCommonSoundsBefore127), "the common sounds are all in the game");
         // (The worst is a roach's skitter, which is nothing but noise: 38%.)
         check(worst < 0.40, "... and all survive packing (noise is the hardest thing to pack)");
 

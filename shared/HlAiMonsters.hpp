@@ -288,15 +288,30 @@ namespace hldata
 
         inline int yawSpeed(AiCtx &) { return 120; }
 
+        /// Its alert, attack or pain (ZombieAlert, ZombieAttack,
+        /// ZombiePain): in They Hunger, in its own voice (kZombieVoice).
+        inline CommonSound voiced(const AiCtx &c, CommonSound sound)
+        {
+#if HLDS_WITH(HUNGER)
+            const int voice = zombieVoice(c.me);
+            if (voice != 0)
+                return static_cast<CommonSound>(static_cast<int>(CommonSound::ZombieCopAlert) + (voice - 1) * 3 +
+                                                (static_cast<int>(sound) - static_cast<int>(CommonSound::ZombieAlert)));
+#else
+            (void)c;
+#endif
+            return sound;
+        }
+
         inline void sound(AiCtx &c, int which)
         {
             switch (which)
             {
-            case kAiSoundAlert: detail::aiSay(c, CommonSound::ZombieAlert, aiRandomLong(c.a, 95, 104)); break;
+            case kAiSoundAlert: detail::aiSay(c, voiced(c, CommonSound::ZombieAlert), aiRandomLong(c.a, 95, 104)); break;
             case kAiSoundPain:
                 // (Two times in six.)
                 if (aiRandomLong(c.a, 0, 5) < 2)
-                    detail::aiSay(c, CommonSound::ZombiePain, aiRandomLong(c.a, 95, 104));
+                    detail::aiSay(c, voiced(c, CommonSound::ZombiePain), aiRandomLong(c.a, 95, 104));
                 break;
             default: break;
             }
@@ -338,8 +353,18 @@ namespace hldata
                 detail::aiSay(c, CommonSound::ClawMiss, aiRandomLong(c.a, 95, 105));
             }
             if (aiRandomLong(c.a, 0, 1))
-                detail::aiSay(c, CommonSound::ZombieAttack, aiRandomLong(c.a, 95, 104));
+                detail::aiSay(c, voiced(c, CommonSound::ZombieAttack), aiRandomLong(c.a, 95, 104));
         }
+
+#if HLDS_WITH(HUNGER)
+        /// RunAI: They Hunger's fast one walks half again as fast, its clip
+        /// and its stride (framerate 1.5 while its activity is walking).
+        inline void runAI(AiCtx &c)
+        {
+            if (c.m.activity == kActWalk && zombieFast(c.me))
+                c.me.quickClip.value = static_cast<std::int16_t>(c.me.clip + 1);
+        }
+#endif
 
         /// IgnoreConditions: in its swing, a blow is not felt until two
         /// seconds after its last flinch began. (The game tests the first
@@ -391,6 +416,9 @@ namespace hldata
                 k.takeDamage = takeDamage;
                 k.checkRange1 = checkRange;
                 k.checkRange2 = checkRange;
+#if HLDS_WITH(HUNGER)
+                k.runAI = runAI;
+#endif
                 k.clipNames = kClips;
                 k.clipEvents = kEvents;
                 return k;

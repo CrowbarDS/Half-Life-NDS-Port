@@ -3240,7 +3240,8 @@ namespace hldata
                           : 1);
 #if HLDS_WITH(OPFOR)
         // (Opposing Force's zombie soldier has a fifth more than a zombie.)
-        if (c.me.kind == static_cast<std::uint8_t>(ActorKind::Zombie) && (c.me.item & kZombieSoldier))
+        if (c.me.kind == static_cast<std::uint8_t>(ActorKind::Zombie) && (c.me.item & kZombieSoldier) &&
+            activeGame != kGameHunger)
             health = health * 6 / 5;
 #endif
         c.m.maxHealth = health;
@@ -4039,6 +4040,12 @@ namespace hldata
             return;
         }
         fx speed = c.m.groundSpeed > 0 ? c.m.groundSpeed : fxFromInt(100);
+#if HLDS_WITH(HUNGER)
+        // (Its clip played half again as fast, its stride is too: MoveExecute
+        // goes by the framerate. They Hunger's fast zombie.)
+        if (c.me.quickClip.value != 0 && c.me.quickClip.value == c.me.clip + 1)
+            speed += speed / 2;
+#endif
         // (At the goal it goes no further -- the walk's step stops there --
         // and its next think ends the move: aiMoveArrives.)
         // A way round being worked out: it stands, stopped, until it is.
@@ -4227,7 +4234,11 @@ namespace hldata
         }
         fx dest[3];
         aiMoveDest(c, dest);
-        const fx speed = c.m.groundSpeed > 0 ? c.m.groundSpeed : fxFromInt(100);
+        fx speed = c.m.groundSpeed > 0 ? c.m.groundSpeed : fxFromInt(100);
+#if HLDS_WITH(HUNGER)
+        if (c.me.quickClip.value != 0 && c.me.quickClip.value == c.me.clip + 1)
+            speed += speed / 2; // (as aiMove's)
+#endif
         fx near = speed / 5;
         if (near > fxFromInt(8))
             near = fxFromInt(8);

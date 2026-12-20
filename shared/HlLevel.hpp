@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 126;
+    inline constexpr std::uint16_t kLevelVersion = 127;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -212,8 +212,10 @@ namespace hldata
     /// ShellChrome), which a build before takes for the map's first own.
     /// 126: an ambient_generic's LogicSound holds how its pitch and volume
     /// change as it plays (AmbientRamp), which a build before takes for
-    /// sounds it has not got.)
-    inline constexpr std::uint16_t kLevelMinReader = 126;
+    /// sounds it has not got. 127: twelve more common sounds (They
+    /// Hunger's zombies' other voices: CommonSound::ZombieCopAlert on),
+    /// which a build before takes for the map's first own.)
+    inline constexpr std::uint16_t kLevelMinReader = 127;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1881,6 +1883,35 @@ namespace hldata
     /// soldier) in his own model, a fifth more health than a zombie (his
     /// 60, 60, 120 to its 50, 50, 100) and the same claws.
     inline constexpr std::uint32_t kZombieSoldier = 2;
+    /// ... and in They Hunger, which voice it has (the map's "message", the
+    /// folder of its sounds: 0 its own, then the cop's, the woman's, the new
+    /// one's, the nurse's -- CommonSound::ZombieCopAlert on, three a voice),
+    /// in the low three bits (Opposing Force's soldier's is never one of
+    /// its), and whether it walks half again as fast (spawnflag 1024,
+    /// SF_ZOMBIE_FASTMODE).
+    inline constexpr std::uint32_t kZombieVoice = 7;
+    inline constexpr std::uint32_t kZombieFast = 8;
+    inline constexpr int kZombieVoices = 5;
+    template <class Actor>
+    inline int zombieVoice(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return activeGame == kGameHunger ? static_cast<int>(actor.item & kZombieVoice) : 0;
+#else
+        (void)actor;
+        return 0;
+#endif
+    }
+    template <class Actor>
+    inline bool zombieFast(const Actor &actor)
+    {
+#if HLDS_WITH(HUNGER)
+        return activeGame == kGameHunger && (actor.item & kZombieFast) != 0;
+#else
+        (void)actor;
+        return false;
+#endif
+    }
     /// Opposing Force's torch ally carries a Desert Eagle (the map's
     /// "weapons" bit 1): past a soldier's grenade bits (kGruntGrenades,
     /// kGruntLauncher) and the people's own lowest.

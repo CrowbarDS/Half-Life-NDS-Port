@@ -14,6 +14,7 @@
 
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "HlLevel.hpp"
@@ -159,6 +160,11 @@ namespace hlds
     /// Whether an actor of `kind` keeps the skin it starts in: one of the
     /// people, or the dead.
     bool keepsSkin(hldata::ActorKind kind);
+
+    /// Which of They Hunger's zombies' voices (kZombieVoice) the map's
+    /// "message" names: the folder of its sounds, any case; 0 (its own) for
+    /// none, "zombie", or one the game has not got.
+    int hungerZombieVoice(std::string_view message);
 
     class MdlFile;
 

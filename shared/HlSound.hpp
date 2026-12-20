@@ -577,6 +577,22 @@ namespace hldata
         NukeTicking,
         NukeOff,
         NukeOn,
+        // They Hunger's zombies' other voices (the map's "message", which
+        // names the folder in place of "zombie"): each one's alert, attack
+        // and pain, as a zombie's -- the cop's, the woman's, the new one's
+        // and the nurse's (from version 127: kCommonSoundsBefore127).
+        ZombieCopAlert,
+        ZombieCopAttack,
+        ZombieCopPain,
+        ZombieWomanAlert,
+        ZombieWomanAttack,
+        ZombieWomanPain,
+        ZombieNewAlert,
+        ZombieNewAttack,
+        ZombieNewPain,
+        ZombieNurseAlert,
+        ZombieNurseAttack,
+        ZombieNursePain,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -715,6 +731,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore115 = static_cast<std::uint16_t>(CommonSound::RopeGrab);
     inline constexpr std::uint16_t kCommonSoundsBefore122 = static_cast<std::uint16_t>(CommonSound::GeneWormIdle1);
     inline constexpr std::uint16_t kCommonSoundsBefore123 = static_cast<std::uint16_t>(CommonSound::NukeTicking);
+    inline constexpr std::uint16_t kCommonSoundsBefore127 = static_cast<std::uint16_t>(CommonSound::ZombieCopAlert);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own).
     inline constexpr std::uint16_t commonsOf(std::uint16_t version)
@@ -749,6 +766,7 @@ namespace hldata
                : version < 115 ? kCommonSoundsBefore115
                : version < 122 ? kCommonSoundsBefore122
                : version < 123 ? kCommonSoundsBefore123
+               : version < 127 ? kCommonSoundsBefore127
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #else
         return version < 30   ? kCommonSoundsBefore30
@@ -789,6 +807,7 @@ namespace hldata
                : version < 115 ? kCommonSoundsBefore115
                : version < 122 ? kCommonSoundsBefore122
                : version < 123 ? kCommonSoundsBefore123
+               : version < 127 ? kCommonSoundsBefore127
                               : static_cast<std::uint16_t>(CommonSound::Count);
 #endif
     }
@@ -1009,12 +1028,30 @@ namespace hldata
             "buttons/button6.wav",
 #endif
         };
+#if HLDS_WITH(HUNGER)
+        static const char *const kHungerPaths[] = {
+            "zombiecop/zo_alert10.wav", "zombiecop/zo_attack1.wav", "zombiecop/zo_pain1.wav",
+            "zfemale/zo_alert10.wav",   "zfemale/zo_attack1.wav",   "zfemale/zo_pain1.wav",
+            "zombienew/zo_alert10.wav", "zombienew/zo_attack1.wav", "zombienew/zo_pain1.wav",
+            "znurse/zo_alert10.wav",    "znurse/zo_attack1.wav",    "znurse/zo_pain1.wav",
+        };
+        static_assert(sizeof(kHungerPaths) / sizeof(kHungerPaths[0]) ==
+                      static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore127);
+        if (static_cast<int>(sound) >= kCommonSoundsBefore127)
+            return static_cast<int>(sound) < static_cast<int>(CommonSound::Count)
+                       ? kHungerPaths[static_cast<int>(sound) - kCommonSoundsBefore127]
+                       : "";
+#endif
 #if !HLDS_WITH(OPFOR)
         static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == kCommonSoundsBefore85);
         if (static_cast<int>(sound) >= kCommonSoundsBefore85)
             return "";
 #else
-        static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == static_cast<std::size_t>(CommonSound::Count));
+        static_assert(sizeof(kPaths) / sizeof(kPaths[0]) == kCommonSoundsBefore127);
+#if !HLDS_WITH(HUNGER)
+        if (static_cast<int>(sound) >= kCommonSoundsBefore127)
+            return "";
+#endif
 #endif
         return kPaths[static_cast<int>(sound)];
     }

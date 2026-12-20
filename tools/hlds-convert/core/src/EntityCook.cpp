@@ -338,6 +338,17 @@ namespace hlds
                          (cop ? kGuardZombieCop : 0u);
         }
 
+        /// They Hunger's zombie, by the map's keys (or, made, its maker's,
+        /// which it passes on): its voice, the folder its "message" names in
+        /// place of "zombie" (kZombieVoice), and whether it walks fast
+        /// (1024: kZombieFast).
+        void hungerZombie(ActorRecord &actor, const Entity &entity)
+        {
+            actor.item |= static_cast<std::uint32_t>(hungerZombieVoice(entity.value("message")));
+            if (static_cast<int>(numberKey(entity, "spawnflags")) & 1024)
+                actor.item |= kZombieFast;
+        }
+
         /// The most places a monstermaker keeps for what it makes (the
         /// game's largest, a snark pit's, is fifteen). The first
         /// kMakerPlacesInPlace are kept after its record's actor; the rest
@@ -490,11 +501,15 @@ namespace hlds
             {
                 // (Opposing Force's soldier and guard are zombies in their
                 // own models, which have a zombie's clips: the guard is one
-                // in all, the soldier a fifth tougher -- kZombieSoldier.)
+                // in all, the soldier a fifth tougher -- kZombieSoldier.
+                // They Hunger's is in the map's model when it names one: its
+                // others have a zombie's clips too.)
                 info = {true, ActorKind::Zombie,
                         cls == "monster_zombie_soldier"  ? "models/zombie_soldier.mdl"
                         : cls == "monster_zombie_barney" ? "models/zombie_barney.mdl"
-                                                         : "models/zombie.mdl",
+                        : activeGame == kGameHunger && !entity.value("model").empty()
+                            ? lowered(entity.value("model"))
+                            : "models/zombie.mdl",
                         {"idle1", "walk", "attack1", "attack2", "flinchsmall", "diesimple"}, "idle1"};
             }
             else if (cls == "monster_barnacle")
@@ -1554,6 +1569,19 @@ namespace hlds
     for (const char *aim : hldata::kAimClips)
         other.clips.push_back(aim);
         needs.push_back(other);
+    }
+
+    int hungerZombieVoice(std::string_view message)
+    {
+        static constexpr std::string_view kVoices[] = {"zombiecop", "zfemale", "zombienew", "znurse"};
+        static_assert(sizeof(kVoices) / sizeof(kVoices[0]) + 1 == kZombieVoices);
+        const std::string name = lowered(message);
+        for (int v = 0; v < kZombieVoices - 1; ++v)
+        {
+            if (name == kVoices[v])
+                return v + 1;
+        }
+        return 0;
     }
 
     bool keepsSkin(ActorKind kind)
@@ -5734,6 +5762,8 @@ namespace hlds
                 }
                 if (info.kind == ActorKind::Zombie && actorClass == "monster_zombie_soldier")
                     actor.item |= kZombieSoldier;
+                if (info.kind == ActorKind::Zombie && activeGame == kGameHunger)
+                    hungerZombie(actor, entity);
                 // A Black Ops: massn.mdl's head (the map's "head": 0 white,
                 // 1 black, 2 goggles; -1 any) and gun (3 a step: MP5,
                 // sniper rifle, none) by "weapons" (a grunt's bits, 8 the
@@ -5795,6 +5825,11 @@ namespace hlds
                     head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
                     actor.body = static_cast<std::uint8_t>(head + hand * 2);
                 }
+            }
+            else if (activeGame == kGameHunger && info.spare != 0 && info.kind == ActorKind::Zombie)
+            {
+                // (A zombie a maker makes: its maker's voice and pace.)
+                hungerZombie(actor, entity);
             }
             else if (activeGame == kGameHunger && info.spare != 0 && isPersonKind(info.kind))
             {
@@ -6561,7 +6596,20 @@ namespace hlds
                 actor.kind == static_cast<std::uint8_t>(ActorKind::BabyCrab))
                 use(CommonSound::HeadcrabAlert, CommonSound::HeadcrabBite);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Zombie))
-                use(CommonSound::ZombieAlert, CommonSound::ClawMiss);
+            {
+                // (Its voice, which may be one of They Hunger's others, and
+                // its claws.)
+                const int voice = zombieVoice(actor);
+                if (voice == 0)
+                    use(CommonSound::ZombieAlert, CommonSound::ClawMiss);
+                else
+                {
+                    const auto alert =
+                        static_cast<CommonSound>(static_cast<int>(CommonSound::ZombieCopAlert) + (voice - 1) * 3);
+                    use(alert, static_cast<CommonSound>(static_cast<int>(alert) + 2));
+                    use(CommonSound::ClawStrike, CommonSound::ClawMiss);
+                }
+            }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Barnacle))
                 use(CommonSound::BarnacleAlert, CommonSound::BarnacleDie);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Slave))
