@@ -1657,9 +1657,16 @@ namespace hlrt
                 const int w = __builtin_ctz(rest);
                 dry |= weaponDry(player.state, w) ? 1u << w : 0u;
             }
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's guns hold their own.)
+            const int holds = hunger::clipMost(inv.current) != 0 ? hunger::clipMost(inv.current) : gunKind(inv.current).holds;
+            bottomScreen.setStatus(inv.current, first, second, have, dry,
+                                   clip != nullptr && spare != nullptr && *clip < holds && *spare > 0);
+#else
             bottomScreen.setStatus(inv.current, first, second, have, dry,
                                    clip != nullptr && spare != nullptr && *clip < gunKind(inv.current).holds &&
                                        *spare > 0);
+#endif
             hudDraw.setStatus((inv.have & kHaveSuit) != 0, player.state.health, inv.armor, inv.current, first, second,
                               inv.current == kWeaponMp5 ? inv.ammoAr : -1);
 #if HLDS_WITH(HUNGER)

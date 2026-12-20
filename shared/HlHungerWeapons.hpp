@@ -110,18 +110,262 @@ namespace hldata::hunger
         }
     } // namespace melee
 
+    namespace guns
+    {
+        // What its guns share: a round each pull (or each tick the trigger is
+        // held, as soon as the gun is ready again), spread by its own cone,
+        // a clip that a reload fills from what is carried. Their state:
+        //   loading 2, loadMs    a reload under way, until its rounds go in
+        //   loading 10 + n, pumpMs  the AP9's burst: n rounds still to come,
+        //                        the next when this runs out
+
+        inline void say(LogicWorld &w, CommonSound sound, int pitch, int volume = 127)
+        {
+            if (w.heard != nullptr)
+                w.heard->add(sound, nullptr, volume, 0, pitch);
+        }
+
+        /// One round from the clip, at `damage`, within `cone` (4096ths: the
+        /// game's spread, x 4096) of where it aims -- autoaimed in `aim`
+        /// (its sine, Q12; 0 not at all). Heard as `sound`.
+        inline bool shoot(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
+                          const fx *right, const fx *up, int cone, fx aim, int damage, std::uint32_t r1,
+                          std::uint32_t r2)
+        {
+            if (w.actors != nullptr)
+            {
+                for (int i = 0; i < 3; ++i)
+                    w.actors->noise[i] = eye[i];
+                w.actors->noiseMs = 400;
+                fx at[3];
+                for (int i = 0; i < 3; ++i)
+                    at[i] = eye[i] + forward[i] * 30 + right[i] * 6 - up[i] * 5;
+                effectAdd(*w.actors, kEffectMuzzle, at, nullptr, 0, 50);
+            }
+            fx aimed[3] = {forward[0], forward[1], forward[2]};
+            if (aim != 0)
+                autoaim(w, player, eye, forward, right, up, aim, aimed);
+            // (The game's spread: two draws of half either way, summed.)
+            const int x = (static_cast<int>(r1 & 0xFFFF) - 32768 + static_cast<int>(r1 >> 16) - 32768) * cone >> 16;
+            const int y = (static_cast<int>(r2 & 0xFFFF) - 32768 + static_cast<int>(r2 >> 16) - 32768) * cone >> 16;
+            fx dir[3];
+            for (int i = 0; i < 3; ++i)
+                dir[i] = aimed[i] + ((right[i] * x + up[i] * y) >> kFxShift);
+            aiWeaponVolume(w, kNormalGunVolume);
+            state.idleMs = 10000 + static_cast<int>((r1 ^ r2) % 5000);
+            return fireLine(w, player, eye, dir, 8192, damage, true, true, nullptr, -1, nullptr, kDmgGeneric, false,
+                            true);
+        }
+
+        /// The AP9 (the game's CWeaponEinarAP9): 40 rounds, as fast as an
+        /// eighth of a second while the trigger is held, the MP5's rounds,
+        /// aimed; the other trigger a burst of three, closer, not aimed, and
+        /// then six tenths of a second. A reload takes 1.8 seconds to fill
+        /// it, 2.9 before it fires again.
+        inline std::uint32_t ap9(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
+                                 const fx *forward, const fx *right, const fx *up, bool attack, bool second,
+                                 bool reload, int ms)
+        {
+            Arsenal &ars = *player.arsenal;
+            std::int16_t &clip = ars.of[kThAp9Clip];
+            std::int16_t &spare = ars.of[kThAp9];
+            const int holds = kArsenalThMost[kThAp9Clip];
+            std::uint32_t did = 0;
+            auto chance = [&]() -> std::uint32_t
+            {
+                state.seed = state.seed * 1664525u + 1013904223u;
+                return state.seed;
+            };
+            if (!attack && !second)
+                state.clicked = false;
+            if (state.loading == 2)
+            {
+                if ((state.loadMs -= ms) > 0)
+                    return did;
+                const int take = holds - clip < spare ? holds - clip : spare;
+                clip = static_cast<std::int16_t>(clip + take);
+                spare = static_cast<std::int16_t>(spare - take);
+                state.loading = 0;
+            }
+            // One round: `burst` one of the three.
+            auto fire = [&](bool burst) -> std::uint32_t
+            {
+                if (clip <= 0)
+                {
+                    if (!state.clicked)
+                        say(w, CommonSound::Click, 100);
+                    state.clicked = true;
+                    state.cooldownMs = 200;
+                    return 0;
+                }
+                --clip;
+                const std::uint32_t r1 = chance(), r2 = chance();
+                say(w, CommonSound::Ap9Fire, 94 + static_cast<int>((r1 >> 12) % 16));
+                const bool hit = shoot(w, player, state, eye, forward, right, up, burst ? 143 : 287,
+                                       burst ? 0 : 711, skillOf(w).plr9mmARBullet, r1, r2);
+                static const char *const kShots[] = {"shoot1", "shoot2", "shoot3"};
+                state.anim = kShots[(r2 >> 12) % 3];
+                state.cooldownMs = burst ? 600 : 125;
+                state.shells = 1;
+                return kWeaponFired | kWeaponShell | (burst ? kWeaponSecondary : 0u) | (hit ? kWeaponHit : 0u);
+            };
+            // The rest of a burst, each round a moment after the last, the
+            // triggers let go. (The game's comes in its idle, which a
+            // trigger held keeps from it.)
+            if (state.loading > 10 && !attack && !second && (state.pumpMs -= ms) <= 0)
+            {
+                --state.loading;
+                state.pumpMs = 40;
+                did |= fire(true);
+                if (state.loading == 10)
+                    state.loading = 0;
+                return did;
+            }
+            auto startReload = [&]() -> bool
+            {
+                if (clip >= holds || spare <= 0 || state.cooldownMs > 0 || state.loading != 0)
+                    return false;
+                state.anim = "reload";
+                state.loading = 2;
+                state.loadMs = 1800;
+                state.cooldownMs = 2900;
+                state.idleMs = 10000 + static_cast<int>(chance() % 5000);
+                return true;
+            };
+            if (reload && startReload())
+                return did | kWeaponReload;
+            if (second && state.cooldownMs <= 0 && state.loading == 0)
+            {
+                state.loading = 12;
+                state.pumpMs = 40;
+                return did | fire(true);
+            }
+            if (attack && state.cooldownMs <= 0 && state.loading == 0)
+                return did | fire(false);
+            // Empty, and the triggers let go: it reloads by itself.
+            if (!attack && !second && clip == 0 && startReload())
+                return did | kWeaponReload;
+            if (!attack && !second && state.cooldownMs <= 0 && clip != 0 && (state.idleMs -= ms) <= 0)
+            {
+                state.anim = "idle1";
+                state.idleMs = 20000;
+            }
+            return did;
+        }
+
+        /// The Taurus (the game's CWeaponEinarTaurus): ten of its own rounds,
+        /// a quarter of a second apart, the pistol's, close and not aimed.
+        /// Its last shows the slide back. A reload is two seconds.
+        inline std::uint32_t taurus(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
+                                    const fx *forward, const fx *right, const fx *up, bool attack, bool reload,
+                                    int ms)
+        {
+            Arsenal &ars = *player.arsenal;
+            std::int16_t &clip = ars.of[kThTaurusClip];
+            std::int16_t &spare = ars.of[kThTaurus];
+            const int holds = kArsenalThMost[kThTaurusClip];
+            std::uint32_t did = 0;
+            auto chance = [&]() -> std::uint32_t
+            {
+                state.seed = state.seed * 1664525u + 1013904223u;
+                return state.seed;
+            };
+            if (!attack)
+                state.clicked = false;
+            if (state.loading == 2)
+            {
+                if ((state.loadMs -= ms) > 0)
+                    return did;
+                const int take = holds - clip < spare ? holds - clip : spare;
+                clip = static_cast<std::int16_t>(clip + take);
+                spare = static_cast<std::int16_t>(spare - take);
+                state.loading = 0;
+            }
+            auto startReload = [&]() -> bool
+            {
+                if (clip >= holds || spare <= 0 || state.cooldownMs > 0)
+                    return false;
+                state.anim = "reload2";
+                state.loading = 2;
+                state.loadMs = 2000;
+                state.cooldownMs = 2000;
+                state.idleMs = 5000 + static_cast<int>(chance() % 5000);
+                return true;
+            };
+            if (reload && startReload())
+                return did | kWeaponReload;
+            if (attack && state.cooldownMs <= 0)
+            {
+                if (clip <= 0)
+                {
+                    if (!state.clicked)
+                        say(w, CommonSound::Click, 100);
+                    state.clicked = true;
+                    state.cooldownMs = 200;
+                    return did;
+                }
+                --clip;
+                const std::uint32_t r1 = chance(), r2 = chance();
+                say(w, CommonSound::TaurusFire, 98 + static_cast<int>((r1 >> 12) % 4),
+                    117 + static_cast<int>((r2 >> 12) % 11));
+                const bool hit =
+                    shoot(w, player, state, eye, forward, right, up, 164, 0, skillOf(w).plr9mmBullet, r1, r2);
+                static const char *const kShots[] = {"shoot", "shoot2", "shoot3"};
+                state.anim = clip == 0 ? "shoot_empty" : kShots[(r2 >> 12) % 3];
+                state.cooldownMs = 250;
+                state.idleMs = 5000 + static_cast<int>(chance() % 5000);
+                return did | kWeaponFired | (hit ? kWeaponHit : 0u);
+            }
+            if (!attack && clip == 0 && startReload())
+                return did | kWeaponReload;
+            // Nothing doing: one of its three idles, the second most often.
+            if (!attack && state.cooldownMs <= 0 && clip != 0 && (state.idleMs -= ms) <= 0)
+            {
+                const std::uint32_t r = (chance() >> 12) % 10;
+                state.anim = r < 3 ? "idle3" : (r < 6 ? "idle1" : "idle2");
+                state.idleMs = 15000;
+            }
+            return did;
+        }
+    } // namespace guns
+
+    /// How many rounds the clip of They Hunger's gun `weapon` holds (0: not
+    /// one of them).
+    inline int clipMost(int weapon)
+    {
+        switch (weapon)
+        {
+        case kWeaponAp9: return kArsenalThMost[kThAp9Clip];
+        case kWeaponTaurus: return kArsenalThMost[kThTaurusClip];
+        case kWeaponHkg36: return kArsenalThMost[kThHkg36Clip];
+        case kWeaponEinar1: return kArsenalThMost[kThEinar1Clip];
+        case kWeaponHornetgun: return kArsenalThMost[kThChaingunClip];
+        default: return 0;
+        }
+    }
+
     /// Whether weapon `weapon` in hand is one of They Hunger's own here.
-    inline bool weaponOwns(int weapon) { return weapon == kWeaponShovel || weapon == kWeaponSpanner; }
+    inline bool weaponOwns(int weapon)
+    {
+        return weapon == kWeaponShovel || weapon == kWeaponSpanner || weapon == kWeaponAp9 || weapon == kWeaponTaurus;
+    }
 
     /// One of them in hand, a tick: what weaponsTick says it did (kWeapon*).
     inline std::uint32_t weaponTick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
-                                    const fx *forward, const fx *, const fx *, bool attack, bool, bool, int ms)
+                                    const fx *forward, const fx *right, const fx *up, bool attack, bool second,
+                                    bool reload, int ms)
     {
+        if (player.arsenal == nullptr)
+            return 0;
         switch (player.inv.current)
         {
         case kWeaponShovel:
         case kWeaponSpanner:
             return melee::tick(w, player, state, eye, forward, attack, ms);
+        case kWeaponAp9:
+            return guns::ap9(w, player, state, eye, forward, right, up, attack, second, reload, ms);
+        case kWeaponTaurus:
+            return guns::taurus(w, player, state, eye, forward, right, up, attack, reload, ms);
         default:
             return 0;
         }

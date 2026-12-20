@@ -3155,6 +3155,62 @@ namespace
         const auto spanner = swing(kWeaponSpanner, 330, &first);
         check(spanner.first == 2 && spanner.second == 8 + 4 && first != nullptr && std::string(first) == "attack1",
               "the spanner: eight rested, four a fifth of a second on");
+
+        // The guns: rounds a tick at a time, the triggers as given.
+        g.actors.states[zed].health = 1000;
+        const auto shots = [&](std::uint8_t which, WeaponState &weapon, int ms, bool attack, bool second,
+                               bool reload = false)
+        {
+            g.player.inv.current = which;
+            weapon.minded = which;
+            int fired = 0;
+            for (int t = 0; t < ms; t += 33)
+            {
+                const std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, attack, false,
+                                                      33, second, 0, reload && t == 0);
+                fired += (did & kWeaponFired) != 0;
+            }
+            return fired;
+        };
+        {
+            WeaponState weapon;
+            const int before = g.actors.states[zed].health;
+            const int held = shots(kWeaponAp9, weapon, 330, true, false);
+            check(held == 3 && ars.of[kThAp9Clip] == 37 && before - g.actors.states[zed].health == 3 * 5,
+                  "the AP9: an eighth of a second apart while it is held, the MP5's five each");
+            shots(kWeaponAp9, weapon, 700, false, false);
+            const int pressed = shots(kWeaponAp9, weapon, 33, false, true);
+            const int rest = shots(kWeaponAp9, weapon, 200, false, false);
+            check(pressed == 1 && rest == 2 && ars.of[kThAp9Clip] == 34 && shots(kWeaponAp9, weapon, 330, true, false) == 0,
+                  "... the other trigger: three, the last two after it is let go, then six tenths of a second");
+            ars.of[kThAp9Clip] = 0;
+            ars.of[kThAp9] = 50;
+            weapon.cooldownMs = 0;
+            shots(kWeaponAp9, weapon, 1000, false, false);
+            const bool late = ars.of[kThAp9Clip] == 0;
+            shots(kWeaponAp9, weapon, 900, false, false);
+            check(late && ars.of[kThAp9Clip] == 40 && ars.of[kThAp9] == 10 && shots(kWeaponAp9, weapon, 900, true, false) == 0 &&
+                      shots(kWeaponAp9, weapon, 300, true, false) > 0,
+                  "... empty, it reloads by itself: filled at 1.8 seconds, firing at 2.9");
+        }
+        {
+            WeaponState weapon;
+            check(take(ItemKind::Taurus) && ars.of[kThTaurusClip] == 10 && ars.of[kThTaurus] == 10,
+                  "the Taurus comes with ten in it and ten more");
+            ars.of[kThTaurusClip] = 2;
+            ars.of[kThTaurus] = 10;
+            const int before = g.actors.states[zed].health;
+            const int held = shots(kWeaponTaurus, weapon, 330, true, false);
+            // (Not aimed: a round may find the head, three times as hard.)
+            const int hurt = before - g.actors.states[zed].health;
+            check(held == 2 && ars.of[kThTaurusClip] == 0 && hurt >= 2 * 8 && hurt % 8 == 0 &&
+                      weapon.anim != nullptr && std::string(weapon.anim) == "shoot_empty",
+                  "the Taurus: a quarter of a second apart, the pistol's eight each, its last with the slide back");
+            weapon.cooldownMs = 0;
+            check(shots(kWeaponTaurus, weapon, 2050, false, false, true) == 0 && ars.of[kThTaurusClip] == 10 &&
+                      ars.of[kThTaurus] == 0,
+                  "... reloaded in two seconds");
+        }
         activeGame = was;
     }
 

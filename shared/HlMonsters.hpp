@@ -7017,6 +7017,11 @@ namespace hldata
         case kWeaponPython:  return 711;
         case kWeaponMp5:     return secondary ? 0 : 357;  // (AUTOAIM_5DEGREES)
         case kWeaponShotgun: return 357;
+#if HLDS_WITH(HUNGER)
+        // (They Hunger's AP9 looks 5 degrees about it, its Taurus 10.)
+        case kWeaponAp9:     return 357;
+        case kWeaponTaurus:  return 711;
+#endif
         default:             return 0;
         }
     }
