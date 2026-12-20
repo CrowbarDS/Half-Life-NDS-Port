@@ -7371,6 +7371,18 @@ namespace hldata
         }
 #endif
 
+#if HLDS_WITH(HUNGER)
+        /// They Hunger's trigger writes message `id` on the screen, as an
+        /// env_message does (more at once than there is room for: the last
+        /// stands).
+        [[gnu::noinline]] inline void triggerMessage(LogicWorld &w, std::uint32_t id)
+        {
+            if (w.shownCount == 4)
+                --w.shownCount;
+            w.shown[w.shownCount++] = static_cast<std::uint16_t>(id);
+        }
+#endif
+
         /// What record `i` does on being walked into by `player`: a trigger
         /// that fires its targets, a door or a button that goes at a touch.
         /// (Apart from logicTick so that it can be asked of someone who is
@@ -7406,6 +7418,9 @@ namespace hldata
                 // cart sets off the resonance cascade this way).
                 bool touched = !(record.flags & kLogicNoPlayer) &&
                                detail::playerTouchesBox(player, mins, maxs, 0);
+#if HLDS_WITH(HUNGER)
+                const bool byPlayer = touched;
+#endif
                 for (int b = 0; !touched && (record.flags & kLogicPushables) && b < w.recordCount; ++b)
                 {
                     const LogicRecord &other = w.records[b];
@@ -7431,6 +7446,11 @@ namespace hldata
                 if (touched && logicMasterAllows(w, i))
                 {
                     logicUseTargets(w, player, i, kUseToggle, 0);
+#if HLDS_WITH(HUNGER)
+                    // (They Hunger's: its message, when the player set it off.)
+                    if (byPlayer && record.extra[3] != 0 && activeGame == kGameHunger)
+                        detail::triggerMessage(w, record.extra[3] - 1);
+#endif
                     if (kind == LogicKind::TriggerOnce || record.waitMs < 0)
                         state.dead = true;
                     else

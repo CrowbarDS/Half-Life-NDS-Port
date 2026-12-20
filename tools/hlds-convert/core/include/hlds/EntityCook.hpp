@@ -117,6 +117,9 @@ namespace hlds
     /// The track a map begins with (worldspawn's "sounds"): a music record
     /// fired once as the map starts.
     void addStartMusic(std::vector<Entity> &entities);
+    /// They Hunger's end: ten seconds after its credits' last card comes
+    /// up, the game goes back to its title.
+    void addHungerEnd(std::vector<Entity> &entities);
 
     /// A model a map needs, and the sequences of it the map plays.
     struct ModelNeed

@@ -4387,6 +4387,64 @@ namespace
         activeGame = was;
     }
 
+    /// They Hunger's triggers write their "message" on the screen when the
+    /// player sets them off (its episodes' titles, its credits); and ten
+    /// seconds after the credits' last card, THEND5, the game is over.
+    /// Half-Life's keep theirs as they were.
+    void testHungerEnd(const char *valve)
+    {
+        const GameId was = activeGame;
+        const std::string hunger = valve != nullptr ? std::string(valve) + "/../Hunger" : std::string();
+        struct Seen
+        {
+            bool ok = false, ended9 = false, ended11 = false;
+            int shown = 0;
+            std::string text;
+        };
+        const auto run = [&](GameId game)
+        {
+            Seen seen;
+            activeGame = game;
+            BoxRoom room;
+            room.mins[0] = -512, room.maxs[0] = 512;
+            room.brushes.push_back(volume("trigger_once", -64, -64, 0, 64, 64, 64, "\"message\" \"THEND5\"\n"));
+            auto g = std::make_unique<Game>();
+            std::string error;
+            g->ok = g->bsp.parse(buildBoxRoom(room), error);
+            if (g->ok)
+                finish(*g, nullptr,
+                       game == kGameHunger && !hunger.empty() && std::filesystem::exists(hunger) ? hunger.c_str()
+                                                                                                  : nullptr);
+            if (!g->ok)
+                return seen;
+            seen.ok = true;
+            standAt(*g, -300, 0);
+            ticks(*g, 3);
+            standAt(*g, 0, 0);
+            ticks(*g, 2);
+            seen.shown = g->logic.shownCount;
+            if (seen.shown > 0 && g->logic.shown[0] < g->view.messageCount)
+                seen.text = g->view.strings + g->view.messages[g->logic.shown[0]].text;
+            ticks(*g, 9000 / 33);
+            seen.ended9 = g->logic.endSection;
+            ticks(*g, 2000 / 33);
+            seen.ended11 = g->logic.endSection;
+            activeGame = was;
+            return seen;
+        };
+        const Seen hl = run(kGameHalfLife);
+        const Seen th = run(kGameHunger);
+        const std::size_t cut = th.text.find('\n');
+        std::printf("test_round39: a trigger's message -- Half-Life: %d shown, over %d; They Hunger: %d shown (\"%s\"), "
+                    "over at 9 s %d, at 11 s %d\n",
+                    hl.shown, hl.ended11, th.shown, th.text.substr(0, cut).c_str(), th.ended9, th.ended11);
+        check(hl.ok && th.ok && hl.shown == 0 && !hl.ended11 && th.shown == 1 && !th.text.empty() && !th.ended9 &&
+                  th.ended11,
+              "They Hunger's trigger writes its message, and its last card ends the game ten seconds on; "
+              "Half-Life's writes nothing");
+        activeGame = was;
+    }
+
     void testHungerZombies(const char *valve)
     {
         check(hungerZombieVoice("") == 0 && hungerZombieVoice("zombie") == 0 && hungerZombieVoice("ZombieCop") == 1 &&
@@ -7387,6 +7445,7 @@ int main()
         testHungerHounds(valve);
         testHungerFranklin(valve);
         testHungerApaches(valve);
+        testHungerEnd(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testHungerScientists(valve);

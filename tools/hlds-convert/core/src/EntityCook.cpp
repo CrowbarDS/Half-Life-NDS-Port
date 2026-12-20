@@ -1560,6 +1560,30 @@ namespace hlds
         entities.push_back(start);
     }
 
+    void addHungerEnd(std::vector<Entity> &entities)
+    {
+        if (activeGame != kGameHunger)
+            return;
+        // They Hunger's credits end on its last card, THEND5, which the game
+        // holds for ten minutes on a camera that the player is left to look
+        // at: here the game is over ten seconds after it comes up, back to
+        // the title (a trigger_endsection, set off by the trigger that
+        // writes it).
+        for (Entity &entity : entities)
+        {
+            const std::string cls = lowered(entity.className());
+            if ((cls != "trigger_once" && cls != "trigger_multiple") || lowered(entity.value("message")) != "thend5" ||
+                !entity.value("target").empty())
+                continue;
+            entity.pairs.emplace_back("target", "__hungerend");
+            entity.pairs.emplace_back("delay", "10");
+            Entity end;
+            end.pairs = {{"classname", "trigger_endsection"}, {"targetname", "__hungerend"}, {"spawnflags", "1"}};
+            entities.push_back(end);
+            return;
+        }
+    }
+
     void addStartMusic(std::vector<Entity> &entities)
     {
         int track = 0;
@@ -4041,6 +4065,11 @@ namespace hlds
                     if (wait == 0)
                         wait = 0.2;
                     record.waitMs = once ? -1 : millis(wait);
+                    // (They Hunger's: what the player sets off writes its
+                    // "message" on the screen, as an env_message does --
+                    // its episodes' titles, its credits. Its id plus one.)
+                    if (activeGame == kGameHunger && !entity.value("message").empty())
+                        record.extra[3] = addMessage(std::string(entity.value("message")), 0) + 1;
                     for (int a = 0; a < 3; ++a)
                     {
                         record.mins[a] = static_cast<std::int16_t>(
