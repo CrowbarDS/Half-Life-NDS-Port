@@ -493,9 +493,16 @@ namespace hldata
         /// CLASS_HUMAN_MILITARY: not those on the player's side).
         inline int relationship(AiCtx &c, std::int16_t target, int base)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's have none: the squad monster's.)
+            if (activeGame != kGameHunger && target >= 0 && target < c.a.count &&
+                c.a.states[target].kind == static_cast<std::uint8_t>(ActorKind::Grunt))
+                return kRelNemesis;
+#else
             if (target >= 0 && target < c.a.count &&
                 c.a.states[target].kind == static_cast<std::uint8_t>(ActorKind::Grunt))
                 return kRelNemesis;
+#endif
             return base;
         }
 
@@ -519,12 +526,22 @@ namespace hldata
 
         inline void stopTalking(AiCtx &c)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's never talk, and never put it off: no draw.)
+            if (activeGame == kGameHunger)
+                return;
+#endif
             c.m.time2 = c.m.time3 = c.ai.now + 10000 + aiRandomLong(c.a, 0, 10) * 1000;
         }
 
         /// PrescheduleThink: the words it says to itself.
         inline void prescheduleThink(AiCtx &c)
         {
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's: its ShouldSpeak is never.)
+            if (activeGame == kGameHunger)
+                return;
+#endif
             if (c.m.time2 > c.ai.now || c.m.time3 >= c.ai.now)
                 return;
             detail::aiSay(c, aiRandomLong(c.a, 0, 1) == 0 ? CommonSound::AgruntIdle1 : CommonSound::AgruntIdle2);
@@ -625,8 +642,15 @@ namespace hldata
         {
             if (c.ai.now < c.m.time1)
                 return c.m.flag1;
+#if HLDS_WITH(HUNGER)
+            // (They Hunger's with the map's flag 256, SF_SQUADMONSTER_NOZAP:
+            // never a hornet -- as all its maps' own are.)
+            if (!(activeGame == kGameHunger && (c.me.item & kPersonPreDisaster)) && aiHas(c, kCondSeeEnemy) &&
+                dist >= fxFromInt(kMeleeDist) && dist <= fxFromInt(1024) && dot >= fxDot(0.5) && noFriendlyFire(c))
+#else
             if (aiHas(c, kCondSeeEnemy) && dist >= fxFromInt(kMeleeDist) && dist <= fxFromInt(1024) &&
                 dot >= fxDot(0.5) && noFriendlyFire(c))
+#endif
             {
                 AiTarget t;
                 fx arm[3];

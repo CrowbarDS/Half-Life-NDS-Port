@@ -1975,7 +1975,10 @@ namespace hlds
         for (const Entity &entity : entities)
         {
             const ActorInfo info = actorOf(entity);
-            if (info.is && info.kind == ActorKind::AlienGrunt)
+            // (None for They Hunger's with the map's flag 256, which fire
+            // none.)
+            if (info.is && info.kind == ActorKind::AlienGrunt &&
+                !(activeGame == kGameHunger && (static_cast<int>(numberKey(entity, "spawnflags")) & 256)))
                 needOf("models/hornet.mdl").firstSequence = true;
             if (info.is && info.kind == ActorKind::Snark)
                 add(needOf("models/w_squeak.mdl"), "run");
@@ -5971,10 +5974,12 @@ namespace hlds
                     hungerGuard(actor, spawnflags, e);
             }
             else if (activeGame == kGameHunger && info.spare != 0 &&
-                     (info.kind == ActorKind::Houndeye || info.kind == ActorKind::Slave))
+                     (info.kind == ActorKind::Houndeye || info.kind == ActorKind::Slave ||
+                      info.kind == ActorKind::AlienGrunt))
             {
-                // (Its houndeyes and slaves a maker makes: its maker's 256 is
-                // theirs too -- to bite instead of blasting, not to zap.)
+                // (Its houndeyes, slaves and alien grunts a maker makes: its
+                // maker's 256 is theirs too -- to bite instead of blasting,
+                // not to zap, never to fire a hornet.)
                 if (static_cast<int>(numberKey(entity, "spawnflags")) & 256)
                     actor.item |= kPersonPreDisaster;
             }
@@ -6924,8 +6929,12 @@ namespace hlds
                 use(CommonSound::LeechBite, CommonSound::LeechAlert);
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::AlienGrunt))
             {
-                use(CommonSound::AgruntIdle1, CommonSound::AgruntDie2);
-                use(CommonSound::HornetFire1, CommonSound::HornetHit3);
+                // (They Hunger's never talk to themselves, and fire no
+                // hornet with the map's flag 256.)
+                const bool hunger = activeGame == kGameHunger;
+                use(hunger ? CommonSound::AgruntAlert1 : CommonSound::AgruntIdle1, CommonSound::AgruntDie2);
+                if (!hunger || (actor.item & kPersonPreDisaster) == 0)
+                    use(CommonSound::HornetFire1, CommonSound::HornetHit3);
                 use(CommonSound::ClawStrike, CommonSound::ClawMiss);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::Controller))

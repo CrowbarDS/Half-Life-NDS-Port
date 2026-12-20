@@ -4067,6 +4067,121 @@ namespace
         activeGame = was;
     }
 
+    /// They Hunger's alien grunts: they never talk, have no nemesis, and
+    /// fire no hornet with the map's flag 256.
+    void testHungerAlienGrunts(const char *valve)
+    {
+        const GameId was = activeGame;
+        activeGame = kGameHunger;
+        {
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -1024;
+            room.maxs[0] = room.maxs[1] = 1024;
+            room.maxs[2] = 256;
+            room.extraEntities =
+                entity("\"classname\" \"monster_alien_grunt\"\n\"spawnflags\" \"768\"\n\"origin\" \"300 500 0\"\n") +
+                entity("\"classname\" \"monstermaker\"\n\"monstertype\" \"monster_alien_grunt\"\n"
+                       "\"spawnflags\" \"800\"\n\"monstercount\" \"1\"\n\"m_imaxlivechildren\" \"1\"\n"
+                       "\"origin\" \"400 -400 0\"\n");
+            auto cooked = cook(room, valve);
+            check(cooked->ok, "the room of They Hunger's alien grunts cooks");
+            if (!cooked->ok)
+            {
+                activeGame = was;
+                return;
+            }
+            Game &g = *cooked;
+            standAt(g, 0, 0);
+            const int maker = g.recordOfKind(LogicKind::Maker);
+            if (maker >= 0)
+                use(g, maker);
+            ticks(g, 30);
+            int flagged = 0;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                const ActorState &a = g.actors.states[i];
+                flagged += a.active && a.kind == static_cast<std::uint8_t>(ActorKind::AlienGrunt) &&
+                           (a.item & kPersonPreDisaster) != 0;
+            }
+            check(flagged == 2, "flag 256 is an alien grunt's in They Hunger, placed or from a maker");
+        }
+        // Their ways, on an alien grunt made each: the player 60 in front of
+        // it.
+        struct Seen
+        {
+            bool ok = false, zaps = false, hates = false;
+            int pains = 0, idle = 0;
+        };
+        const auto run = [&](GameId game, bool noZap)
+        {
+            Seen seen;
+            activeGame = game;
+            BoxRoom room;
+            room.mins[0] = room.mins[1] = -1024;
+            room.maxs[0] = room.maxs[1] = 1024;
+            room.maxs[2] = 256;
+            room.extraEntities = entity("\"classname\" \"monster_alien_grunt\"\n\"angles\" \"0 270 0\"\n"
+                                        "\"origin\" \"0 600 0\"\n") +
+                                 entity("\"classname\" \"monster_human_grunt\"\n\"origin\" \"-600 -600 0\"\n");
+            auto cooked = cook(room, valve);
+            if (!cooked->ok)
+                return seen;
+            Game &g = *cooked;
+            int at = -1, grunt = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                at = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::AlienGrunt) ? i : at;
+                grunt = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Grunt) ? i : grunt;
+            }
+            if (at < 0 || grunt < 0)
+                return seen;
+            ActorState &me = g.actors.states[at];
+            me.item |= noZap ? kPersonPreDisaster : 0u;
+            standAt(g, 0, 540);
+            g.player.health = 100;
+            g.player.inv.armor = 0;
+            ticks(g, 2);
+            AiMonster *m = aiOf(g.actors, at);
+            if (m == nullptr)
+                return seen;
+            AiCtx c = aiCtx(g.logic, g.player, at, *m, *aiKindOf(me.kind));
+            seen.ok = true;
+            seen.hates = agrunt::relationship(c, static_cast<std::int16_t>(grunt), kRelDislike) == kRelNemesis;
+            // (Its enemy the player, seen, well ahead: may it fire?)
+            m->enemy = kAiPlayer;
+            m->conditions |= kCondSeeEnemy;
+            m->time1 = 0;
+            seen.zaps = agrunt::checkRange1(c, kFxOne, fxFromInt(500));
+            // (Hurt three times in two seconds; a word to itself due.)
+            g.drain();
+            for (int k = 0; k < 3; ++k)
+            {
+                agrunt::sound(c, kAiSoundPain);
+                c.ai.now += 1100;
+            }
+            m->time2 = m->time3 = 0;
+            agrunt::prescheduleThink(c);
+            g.drain();
+            seen.pains = g.times(CommonSound::AgruntPain1) + g.times(CommonSound::AgruntPain2);
+            seen.idle = g.times(CommonSound::AgruntIdle1) + g.times(CommonSound::AgruntIdle2);
+            activeGame = was;
+            return seen;
+        };
+        const Seen hl = run(kGameHalfLife, true);
+        const Seen plain = run(kGameHunger, false);
+        const Seen nozap = run(kGameHunger, true);
+        std::printf("test_round39: alien grunts -- Half-Life: zaps %d, hates soldiers %d, %d pains, %d idle; They "
+                    "Hunger: zaps %d (flag 256: %d), hates %d, %d pains, %d idle\n",
+                    hl.zaps, hl.hates, hl.pains, hl.idle, plain.zaps, nozap.zaps, plain.hates, plain.pains,
+                    plain.idle);
+        check(hl.ok && plain.ok && nozap.ok, "the alien grunts' rooms cook");
+        check(hl.zaps && hl.hates && hl.idle == 1 && hl.pains == 3 && plain.zaps && !nozap.zaps && !plain.hates &&
+                  plain.idle == 0 && plain.pains == 3,
+              "They Hunger's alien grunts never talk, have the soldiers for no nemesis, and fire no hornet with "
+              "flag 256; Half-Life's flag 256 is not that");
+        activeGame = was;
+    }
+
     void testHungerZombies(const char *valve)
     {
         check(hungerZombieVoice("") == 0 && hungerZombieVoice("zombie") == 0 && hungerZombieVoice("ZombieCop") == 1 &&
@@ -7065,6 +7180,7 @@ int main()
         testHungerBulls(valve);
         testHungerKelly(valve);
         testHungerHounds(valve);
+        testHungerAlienGrunts(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testHungerScientists(valve);
