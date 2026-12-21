@@ -615,6 +615,53 @@ namespace hlrt
             }
         }
 
+        /// How many grains of the grit `effect` (kEffectGrit) this pass
+        /// draws: the game's count for how far it is seen from, but no more
+        /// than this console has room for (8 on a DS, 20 on a DSi) -- fewer
+        /// with Decals/debris reduced, and as what gives way steps up
+        /// (`yield`).
+        HL_COLD_CODE int gritShown(const Effect &effect, int yield)
+        {
+            const bool dsi = isDSiMode();
+            const int room = yieldMarksRoom(debrisRoom(dsi ? 20 : 8, settings.graphics.debris, dsi), yield);
+            return gritCount(fxToInt(depthOf(effect.a)), room);
+        }
+
+        /// The grit (kEffectGrit): each grain a dark square turned to the
+        /// eye, about a unit across and more far off (the game's particles
+        /// are drawn bigger with distance: 1 + 0.004 of it), solid.
+        /// (Seldom more than a few dozen squares a pass: in Thumb, small.)
+        [[gnu::noinline]] HL_COLD_CODE void grit(const Effect &effect)
+        {
+            const int count = gritShown(effect, worldDraw.yieldLevel());
+            if (count <= 0)
+                return;
+            const int ms = effect.wholeMs - effect.leftMs;
+            const int depth = fxToInt(depthOf(effect.a));
+            // (Half its width, Q12: 0.6 of a unit, and 0.0024 of its depth.)
+            const std::int32_t half = 2458 + (depth > 20 ? depth * 10 : 200);
+            std::int32_t u[3], v[3];
+            for (int i = 0; i < 3; ++i)
+            {
+                u[i] = (camera.right[i] * half) >> 12;
+                v[i] = (camera.up[i] * half) >> 12;
+            }
+            GFX_TEX_FORMAT = 0;
+            look(31, 0, 0);
+            for (int k = 0; k < count; ++k)
+            {
+                fx c[3];
+                GFX_COLOR = clipSafe(gritGrain(effect.colour, k, ms, effect.a, c));
+                GFX_BEGIN = GL_QUADS;
+                const fx p[4][3] = {{c[0] - u[0] - v[0], c[1] - u[1] - v[1], c[2] - u[2] - v[2]},
+                                    {c[0] + u[0] - v[0], c[1] + u[1] - v[1], c[2] + u[2] - v[2]},
+                                    {c[0] + u[0] + v[0], c[1] + u[1] + v[1], c[2] + u[2] + v[2]},
+                                    {c[0] - u[0] + v[0], c[1] - u[1] + v[1], c[2] - u[2] + v[2]}};
+                for (const fx *point : p)
+                    corner(point);
+            }
+        }
+
         /// An egon's beam (kEffectEgon), as the game's is drawn: a bright
         /// core out of the gun, strongest near it; a thinner beam about it
         /// that bows out to one side and the other as it turns about the
@@ -1052,7 +1099,20 @@ namespace hlrt
             // nothing when there are none. Each costs a triangle. One add for
             // them and the rest: it is long, and each call a copy of it.)
             int quads = 0, corners = 4;
-            if (effect.kind == kEffectSparks)
+            if (effect.kind == kEffectGrit)
+            {
+                // (Grit: a square a grain, as many as gritShown says, when
+                // where it flies is in view.)
+                const std::int16_t a16[3] = {static_cast<std::int16_t>(fxToInt(effect.a[0])),
+                                             static_cast<std::int16_t>(fxToInt(effect.a[1])),
+                                             static_cast<std::int16_t>(fxToInt(effect.a[2]))};
+                if (!worldDraw.ballVisible(a16, 48))
+                    continue;
+                quads = gritShown(effect, worldDraw.yieldLevel());
+                if (quads <= 0)
+                    continue;
+            }
+            else if (effect.kind == kEffectSparks)
             {
                 quads = isDSiMode() ? sparksPlan(game.actors.effects[n], sparkPlan[n], detail, worldDraw.yieldLevel(),
                                                  middle)
@@ -2608,6 +2668,9 @@ namespace hlrt
         case kEffectSparks:
             if (isDSiMode())
                 sparks(effect, sparkPlan[n]);
+            break;
+        case kEffectGrit:
+            grit(effect);
             break;
         case kEffectGlow:
         {

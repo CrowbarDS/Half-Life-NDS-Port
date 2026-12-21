@@ -1378,6 +1378,42 @@ void testDebrisLeavesMonstersAlone()
 
 /// A crate broken on a DS, with its room for 24 small things: its pieces
 /// leave the next shots' casings room to be seen.
+// The grit a round throws off where it lands (kEffectGrit): as many grains
+// as the game's for the distance, no more than the console has room for;
+// each thrown off at 50 to 100 units a second and falling slowly, for half
+// a second.
+void testGrit()
+{
+    check(gritCount(0, 99) == 40 && gritCount(-5, 99) == 40, "grit seen close: the game's 40 grains");
+    check(gritCount(500, 99) == 20 && gritCount(950, 99) == 4 && gritCount(5000, 99) == 4,
+          "... fewer as it is farther, four at least");
+    check(gritCount(0, 8) == 8 && gritCount(0, 20) == 20, "... and no more than this console draws");
+    const fx from[3] = {fxFromInt(100), fxFromInt(-50), fxFromInt(30)};
+    bool near = true, apart = false, falls = true, dark = true;
+    for (int k = 0; k < 40; ++k)
+    {
+        fx start[3], end[3];
+        gritGrain(0x1234, k, 0, from, start);
+        const std::uint16_t grey = gritGrain(0x1234, k, kGritMs, from, end);
+        near = near && start[0] == from[0] && start[1] == from[1] && start[2] == from[2];
+        // (Half a second at no more than 100 a way, and 5 fallen.)
+        for (int i = 0; i < 3; ++i)
+        {
+            const int moved = fxToInt(end[i] - from[i]);
+            near = near && moved >= -56 && moved <= 51;
+            apart = apart || moved < -5 || moved > 5;
+        }
+        fx mid[3];
+        gritGrain(0x1234, k, kGritMs / 2, from, mid);
+        // (Down 20 t^2: 5 units over the second quarter second more than the first's 1.25.)
+        falls = falls && (end[2] - mid[2]) < (mid[2] - start[2]);
+        dark = dark && (grey & 31) <= 6 && (grey & 31) == ((grey >> 5) & 31) && (grey & 31) == (grey >> 10);
+    }
+    check(near && apart, "grains start where the round struck and fly off within 50 units in half a second");
+    check(falls, "... each falling, slower on as it is pulled down");
+    check(dark, "... in the darkest greys");
+}
+
 void testCasingRoom()
 {
     auto world = std::make_unique<ActorWorld>();
@@ -1625,6 +1661,7 @@ int main()
     testBreakGibNeeds();
     testCasingRoom();
     testDebrisLeavesMonstersAlone();
+    testGrit();
     testMarkChoice();
     testSharedSpread();
     testBloodAndSteps();

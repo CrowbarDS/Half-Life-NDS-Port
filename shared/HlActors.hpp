@@ -565,6 +565,13 @@ namespace hldata
     /// holds it to its tip at `a` (`b`: the eyes it went from, for whether
     /// it is seen), kept for as long as it is out (grappleTongue).
     inline constexpr std::uint8_t kEffectTongue = 14;
+    /// The dark grit a round throws off what it strikes (the game's bullet
+    /// impact particles): from `a`, for kGritMs; `colour` is the seed each
+    /// grain's way is drawn from (gritGrain). How many are seen is the
+    /// drawing's: as many as the game throws for the distance it is seen
+    /// from (gritCount).
+    inline constexpr std::uint8_t kEffectGrit = 15;
+    inline constexpr int kGritMs = 500;
     inline constexpr int kEgonMine = 0;
     /// How long a beam is still seen once nothing keeps it.
     inline constexpr int kEgonLingerMs = 80;
@@ -1819,6 +1826,12 @@ namespace hldata
         glow.colour = colour;
     }
 
+    /// The grit a round throws off at `at` (kEffectGrit), drawn from `seed`.
+    [[gnu::noinline]] inline void gritAdd(ActorWorld &a, const fx *at, std::uint16_t seed)
+    {
+        effectAdd(a, kEffectGrit, at, nullptr, 0, kGritMs).colour = seed;
+    }
+
     /// A round's tracer (kEffectTracer) from `from` to `to`: seen for as long
     /// as the game's takes to fly it, at its 6000 units a second -- and for
     /// a frame or two at least, as the game draws one in the frame it is
@@ -1840,6 +1853,45 @@ namespace hldata
         x *= 0x846CA68Bu;
         x ^= x >> 16;
         return x;
+    }
+
+    /// The grit a round throws off where it lands (kEffectGrit), as the
+    /// game's are: four grains for each hundred units it is seen from nearer
+    /// than a thousand (at least four), each thrown its own way at 50 to 100
+    /// units a second, falling at a particle's gravity (a twentieth of the
+    /// world's: 40), in one of the four darkest greys of the game's palette,
+    /// gone after half a second. `most`: the most this console draws.
+    /// (`depth`: how far in front of the eye, in units.)
+    inline constexpr int gritCount(int depth, int most)
+    {
+        const int near = depth < 0 ? 1000 : (depth > 1000 ? 0 : 1000 - depth);
+        // (near / 100, without a divide: 41 / 4096 is within a grain of it.)
+        int count = ((near * 41) >> 12) * 4;
+        count = count < 4 ? 4 : count;
+        return count > most ? most : count;
+    }
+    /// Grain `k` of the grit drawn from `seed`, `ms` after it was thrown from
+    /// `from`: where it is (`at`) and its grey (RGB555).
+    inline std::uint16_t gritGrain(std::uint16_t seed, int k, int ms, const fx *from, fx *at)
+    {
+        ms = ms < 0 ? 0 : (ms > kGritMs ? kGritMs : ms);
+        std::uint32_t h = sparkHash(seed ^ static_cast<std::uint32_t>(k + 1) * 0x9E3779B9u);
+        // (Each way -1..1 across, as a sixty-fourth; the speed 50..100.)
+        const int speed = 50 + static_cast<int>(h % 51u);
+        h = sparkHash(h);
+        for (int i = 0; i < 3; ++i)
+        {
+            const int way = static_cast<int>((h >> (i * 8)) & 0x7F) - 64; // -64..63
+            // (Units: speed * way / 64 a second, for ms / 1000 of it; in
+            // Q12, speed * way * ms * 4096 / 64000 -- within 32 bits.)
+            at[i] = from[i] + static_cast<fx>(speed * way * ms * 8 / 125);
+        }
+        // (Fallen 20 t^2, t in seconds: in Q12, ms^2 * 20 * 4096 / 10^6.)
+        at[2] -= static_cast<fx>(ms * ms * 512 / 6250);
+        // (The game's palette's first four: 0, 15, 31 and 47 of 255.)
+        static constexpr std::uint8_t kGreys[4] = {0, 2, 4, 6};
+        const std::uint16_t grey = kGreys[(h >> 24) & 3];
+        return static_cast<std::uint16_t>(grey | grey << 5 | grey << 10);
     }
 
     /// Sparks' bursts: one each kSparkBurstMs, of kSparkStreaks streaks.

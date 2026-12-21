@@ -756,6 +756,16 @@ Milestone 11, "levels of detail".
   here its hue at 0.4 of solid; seen for as long as it takes to fly
   (`tracerAdd`). The two short ones thrown off where a round strikes are
   sparks: a line in the sparks' colour, fading.
+- Where a round strikes, a spray of dark grit flies off too, as the game's
+  impact particles do (a monster's round's as well as the player's; not a
+  crowbar's blow, whose mark is a plain decal in the game): four grains a
+  hundred units nearer than a thousand, each a square turned to the eye,
+  about a unit across and bigger with distance, thrown at 50 to 100 units
+  a second and falling at a particle's gravity (40), in the palette's four
+  darkest greys, for half a second. Nothing is kept of a grain: one effect
+  a strike, and each grain's way worked out as it is drawn from the
+  effect's seed (`gritGrain`). At most 8 on a DS and 20 on a DSi, half
+  with Decals/debris reduced and fewer as what gives way steps up.
 - With the eyes in a liquid, the view is fogged as the game's GL renderer
   fogs it: the liquid texture's palette entry 3 is the colour and entry
   4's red the thickness (1 - e^(-red * z / 40000) of the colour at z

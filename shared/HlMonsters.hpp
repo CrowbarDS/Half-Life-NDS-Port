@@ -574,8 +574,8 @@ namespace hldata
         /// what the wall is made of, pitch 96..111, quieter on something
         /// that breaks -- but not for a shotgun's pellet of the player's
         /// (`pellet`), which the game's client leaves out; half the time
-        /// the whine of it glancing off, one of five; two sparks off it; and
-        /// off a computer, half the
+        /// the whine of it glancing off, one of five; two sparks off it and a
+        /// spray of dark grit (kEffectGrit); and off a computer, half the
         /// time, a shower of sparks and its crackle. The sounds of no more
         /// than two impacts a tick (kMaxImpactSounds). Its chances come from
         /// where it landed, not from the actors' own: how a round sounds
@@ -645,6 +645,9 @@ namespace hldata
                     to[k] = off[k] + normal[k] * 6 + fxFromInt(static_cast<int>((next() >> 12) & 7) - 3);
                 effectAdd(a, kEffectTracer, off, to, 0, 40 + static_cast<int>((next() >> 12) & 31));
             }
+            // And the dark grit it throws (the game's impact particles; its
+            // seed read from the roll, which goes on as it did).
+            gritAdd(a, off, static_cast<std::uint16_t>(sparkHash(roll) >> 8));
             if (computer && (next() & 1))
             {
                 // A computer's shower of sparks (UTIL_Sparks), and its
