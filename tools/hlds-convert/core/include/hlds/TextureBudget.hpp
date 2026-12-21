@@ -96,9 +96,11 @@ namespace hlds
         /// percent: for what the points across a leaf did not see, a brush
         /// that moves, and the gaps between what is in video memory.
         int roundMarginPercent = 12;
-        /// The textures a DSi has finer, by name (sharpTextures). Null:
+        /// The textures a DSi has finer, by name (sharpTextures): halved
+        /// last on a DS too, or (dsiSharp) sized there as any other. Null:
         /// none.
         const std::vector<std::string> *sharp = nullptr;
+        const std::vector<std::string> *dsiSharp = nullptr;
     };
 
     /// `hidden` (findHiddenTextures) may be empty.
@@ -144,35 +146,52 @@ namespace hlds
     /// A texture a DSi has twice as fine as a DS (TexturePlan's
     /// finerSizes), by name, and the games whose maps have it so (a bit by
     /// hldata::GameId): what there is to read on it, and that a DS halves.
-    /// (Each is also halved last on a DS.)
+    /// Halved last on a DS too, unless `dsiOnly`: then a DS sizes it as any
+    /// other, and a DSi has it finer on whatever side a DS halved -- the
+    /// room a DS kept it whole in would be other textures'.
     struct SharpTexture
     {
         const char *name;
         std::uint8_t games;
+        bool dsiOnly = false;
     };
     inline constexpr std::uint8_t kSharpHalfLife = 1u << hldata::kGameHalfLife;
     inline constexpr std::uint8_t kSharpBlueShift = 1u << hldata::kGameBlueShift;
     inline constexpr std::uint8_t kSharpOpFor = 1u << hldata::kGameOpFor;
     inline constexpr std::uint8_t kSharpHunger = 1u << hldata::kGameHunger;
     /// Half-Life: c2a5g's paper screen of the place the mortars fall on,
-    /// c1a4b's silo D. Blue Shift: the tram's map of routes, ba_hazard2's
-    /// dome (c1a4f's too). Opposing Force: op4ctf_power's direction boards.
-    /// They Hunger: its posters, pictures and signs.
+    /// c1a4b's silo D; c1a0's and the others' lab walls. Blue Shift: the
+    /// tram's map of routes, ba_hazard2's dome (c1a4f's too); ba_security2's
+    /// posters, the teleport's and the power plant's gauges, ba_maint's lab
+    /// wall. Opposing Force: op4ctf_power's direction boards; of3a4's and
+    /// the others' lab walls, of3a6's warning. They Hunger: its posters,
+    /// pictures and signs.
     inline constexpr SharpTexture kSharpTextures[] = {
         {"c2a5g_map", kSharpHalfLife},
         {"c1a4_silo4c", kSharpHalfLife},
         {"c1a4_dome", kSharpHalfLife | kSharpBlueShift},
         {"tram_map_01", kSharpBlueShift},
+        {"ba_propaganda1", kSharpBlueShift, true},
+        {"ba_propaganda2", kSharpBlueShift, true},
+        {"ba_propaganda3", kSharpBlueShift, true},
+        {"ba_pguage", kSharpBlueShift, true},
+        {"ba_power_03", kSharpBlueShift, true},
+        {"c1a0_labw8", kSharpHalfLife | kSharpBlueShift, true},
         {"bm_sign_dir_01", kSharpOpFor},
         {"op4_sign_dir_01", kSharpOpFor},
+        {"c1a0_labw2", kSharpHalfLife | kSharpOpFor, true},
+        {"c1a0_labw3", kSharpHalfLife | kSharpOpFor, true},
+        {"c2a3icky", kSharpOpFor, true},
         {"nm_movie02", kSharpHunger},
         {"nm_pic5", kSharpHunger},
         {"nm_pic6", kSharpHunger},
         {"nm_pic8", kSharpHunger},
         {"nm_sign6", kSharpHunger},
-        {"nm_bb_16", kSharpHunger}};
-    /// kSharpTextures' names for `game`.
-    std::vector<std::string> sharpTextures(hldata::GameId game);
+        {"nm_bb_16", kSharpHunger},
+        {"nm_cop2", kSharpHunger, true}};
+    /// kSharpTextures' names for `game`: those halved last on a DS too, or
+    /// (`dsiOnly`) the others.
+    std::vector<std::string> sharpTextures(hldata::GameId game, bool dsiOnly = false);
     /// The most a finer texture has on a side.
     inline constexpr int kMaxFinerSide = 256;
 

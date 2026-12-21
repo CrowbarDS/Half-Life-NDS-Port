@@ -499,6 +499,36 @@ namespace
                             kAlphaTexelBudget, stream);
         check(plan.finerSizes[1].width == 0, "no room for it in the worst view: no finer copy");
 
+        // Halved last on a DS (sharp), or sized there as any other
+        // (dsiSharp): both 128 on a side again, room for one only, and the
+        // second covering less wall -- the one a DS halves, unless it is
+        // kept.
+        bsp.textures[1].height = 256;
+        const TextureNeeds bothNeeds = textureNeeds(bsp, {}, {});
+        stream = StreamOptions{};
+        stream.enabled = true;
+        const TexturePlan unlisted =
+            planTextures(bsp, bothNeeds, 24000, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        stream.sharp = &sharp;
+        const TexturePlan kept = planTextures(bsp, bothNeeds, 24000, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        stream.sharp = nullptr;
+        stream.dsiSharp = &sharp;
+        const TexturePlan dsiOnly =
+            planTextures(bsp, bothNeeds, 24000, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        auto sameSizes = [](const TexturePlan &a, const TexturePlan &b)
+        {
+            for (std::size_t t = 0; t < a.sizes.size(); ++t)
+            {
+                if (a.sizes[t].width != b.sizes[t].width || a.sizes[t].height != b.sizes[t].height)
+                    return false;
+            }
+            return true;
+        };
+        check(unlisted.sizes[1].width * unlisted.sizes[1].height < 128 * 128 &&
+                  kept.sizes[1].width == 128 && kept.sizes[1].height == 128,
+              "halved last on a DS: kept whole where it would have been halved");
+        check(sameSizes(unlisted, dsiOnly), "finer on a DSi alone: a DS has every texture as if it were not named");
+
         // Each game's list: c2a5g's screen Half-Life's, ba_hazard2's dome
         // Blue Shift's as well, They Hunger's posters its own.
         auto has = [](hldata::GameId game, const char *name)

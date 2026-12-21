@@ -1347,7 +1347,9 @@ namespace hlds
         StreamOptions streamOptions;
         // (What a DSi has finer, of this game's maps.)
         const std::vector<std::string> sharp = sharpTextures(options_.game);
+        const std::vector<std::string> dsiSharp = sharpTextures(options_.game, true);
         streamOptions.sharp = &sharp;
+        streamOptions.dsiSharp = &dsiSharp;
         streamOptions.enabled = options_.streamTextures;
         const TextureNeeds textureWants = textureNeeds(bsp, brushes, findHiddenTextures(bsp, wads));
         // What each leaf sees all round, the streamed textures' sizes are

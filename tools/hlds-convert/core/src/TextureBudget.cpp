@@ -300,12 +300,12 @@ namespace hlds
         }
     } // namespace
 
-    std::vector<std::string> sharpTextures(hldata::GameId game)
+    std::vector<std::string> sharpTextures(hldata::GameId game, bool dsiOnly)
     {
         std::vector<std::string> names;
         for (const SharpTexture &texture : kSharpTextures)
         {
-            if ((texture.games & (1u << game)) != 0)
+            if ((texture.games & (1u << game)) != 0 && texture.dsiOnly == dsiOnly)
                 names.emplace_back(texture.name);
         }
         return names;
@@ -501,14 +501,18 @@ namespace hlds
             // they were.)
             std::vector<int> halvings(bsp.textures.size(), 0);
             // (What there is to read -- stream.sharp, streamed, one picture
-            // -- is halved last: only when nothing else in the view can be.)
-            std::vector<char> sharp(bsp.textures.size(), 0);
-            for (std::size_t t = 0; t < bsp.textures.size() && stream.sharp != nullptr; ++t)
+            // -- is halved last: only when nothing else in the view can be.
+            // stream.dsiSharp's is not: only made finer below.)
+            std::vector<char> sharp(bsp.textures.size(), 0), halvedLast(bsp.textures.size(), 0);
+            auto named = [&](const std::vector<std::string> *names, const std::string &name)
+            { return names != nullptr && std::find(names->begin(), names->end(), name) != names->end(); };
+            for (std::size_t t = 0; t < bsp.textures.size(); ++t)
             {
-                for (const std::string &name : *stream.sharp)
-                    sharp[t] = sharp[t] || bsp.textures[t].name == name;
+                halvedLast[t] = named(stream.sharp, bsp.textures[t].name);
+                sharp[t] = halvedLast[t] || named(stream.dsiSharp, bsp.textures[t].name);
                 const TextureFamily family = textureFamily(bsp, static_cast<int>(t));
                 sharp[t] = sharp[t] && streamed[t] && family.frames.size() == 1 && family.other.empty();
+                halvedLast[t] = halvedLast[t] && sharp[t];
             }
             for (;;)
             {
@@ -524,7 +528,7 @@ namespace hlds
                     {
                         const TextureSize &size = plan.sizes[t];
                         if ((size.width <= kMinTextureSide && size.height <= kMinTextureSide) ||
-                            (pass == 0 && sharp[t]))
+                            (pass == 0 && halvedLast[t]))
                             continue;
                         const double density = needs.opaqueArea[t] / static_cast<double>(texelsOf(t));
                         if (pick < 0 || halvings[t] < halvings[pick] ||
