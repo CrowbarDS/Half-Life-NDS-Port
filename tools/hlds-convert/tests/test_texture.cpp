@@ -568,6 +568,26 @@ namespace
         check(mse >= 0 && mse < 150, "and the picture comes back recognisably (MSE < 150)");
         check(fs::is_empty(dir / "tmp"), "no temporary files are left behind");
 
+        // A skin between two powers of two high (256 x 192, a map's people's):
+        // its own rows, not the next power of two's.
+        RgbaImage between;
+        between.width = 64;
+        between.height = 48;
+        between.rgba.assign(64 * 48 * 4, 255);
+        for (int y = 0; y < 48; ++y)
+            for (int x = 0; x < 64; ++x)
+            {
+                between.at(x, y)[0] = static_cast<std::uint8_t>(x * 4);
+                between.at(x, y)[1] = static_cast<std::uint8_t>(y * 5);
+            }
+        CookedTexture betweenTex;
+        RgbaImage betweenBack;
+        check(encoder.encode(between, 64, TextureFormat::Tex4x4, betweenTex, error) &&
+                  betweenTex.height == 48 && betweenTex.texels.size() == 64 * 48 / 4 &&
+                  betweenTex.index.size() == 64 * 48 / 8 && decodeTexture(betweenTex, betweenBack, error) &&
+                  difference(between, betweenBack) >= 0 && difference(between, betweenBack) < 150,
+              "a 4x4 texture 48 high is made 48 high, and decodes");
+
         // The same picture as A3I5, with a soft edge to its hole.
         RgbaImage softImage = image;
         for (int y = 0; y < 32; ++y)

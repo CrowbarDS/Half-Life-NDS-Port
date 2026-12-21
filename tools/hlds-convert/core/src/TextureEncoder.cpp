@@ -195,9 +195,13 @@ namespace hlds
         // -gt texture, -ob raw binary outputs, -cm palette cap. Transparency is
         // taken from the PNG's alpha.
         const bool a3i5 = format == TextureFormat::A3I5 || format == TextureFormat::A5I3;
+        // (A 4x4 texture between two powers of two high, a skin's 256 x 192:
+        // -tt, or ptexconv makes it the next power of two up.)
+        const bool between = (image.height & (image.height - 1)) != 0;
         const std::string formatArgs = format == TextureFormat::A3I5   ? std::string(" -f a3i5")
                                        : format == TextureFormat::A5I3 ? std::string(" -f a5i3")
-                                                                       : " -f tex4x4 -cm " + std::to_string(maxColours);
+                                                                       : " -f tex4x4 -cm " + std::to_string(maxColours) +
+                                                                             (between ? " -tt" : "");
 #ifndef _WIN32
         const std::string command = quoted(executable_) + " -gt -ob" + formatArgs + " -o " +
                                     quoted(base) + " " + quoted(png) + " > /dev/null 2>&1";
