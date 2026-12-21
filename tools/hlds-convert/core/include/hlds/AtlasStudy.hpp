@@ -43,6 +43,8 @@ namespace hlds
         int seenTexels = 0;
         int seenX0 = 0, seenY0 = 0, seenX1 = 0, seenY1 = 0; ///< the seen texels' box (ends excluded)
         double importance = 0; ///< the weighted area of the model it is on, square units
+        double area = 0;       ///< ... not weighed: square units of the model standing
+        double headArea = 0;   ///< ... of that, on the head (a triangle of two corners there or more)
         /// The same picture as an earlier texture's, or that one mirrored:
         /// that one's index, and how (1: in x, 2: in y, 3: both). -1: none.
         int sameAs = -1;

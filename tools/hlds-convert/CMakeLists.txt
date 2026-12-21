@@ -357,6 +357,16 @@ if(HLDS_BUILD_TESTS)
     target_compile_options(atlas_study PRIVATE ${HLDS_TEST_OPTIMISE})
     target_link_libraries(atlas_study PRIVATE hlds_convert_core)
 
+    # Why a person's clothes look soft (texture and skin study): each skin made
+    # as the cook makes it, every texture measured. A measure, not a suite.
+    add_executable(skin_study tests/skin_study.cpp)
+    target_compile_options(skin_study PRIVATE ${HLDS_TEST_OPTIMISE})
+    target_link_libraries(skin_study PRIVATE hlds_convert_core)
+    # ... and what other ways of laying a skin out give each map.
+    add_executable(skin_maps tests/skin_maps.cpp)
+    target_compile_options(skin_maps PRIVATE ${HLDS_TEST_OPTIMISE})
+    target_link_libraries(skin_maps PRIVATE hlds_convert_core)
+
     # The DSi's DSP program (teak/, assembly) run in an emulated DSP and held
     # against its model, sample for sample (tools/dspsim). Skipped where the
     # emulator or the Teak toolchain is not there: the script says which.

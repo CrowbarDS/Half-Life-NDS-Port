@@ -561,6 +561,9 @@ namespace hlds
                         if (texture.width <= 0 || texture.height <= 0)
                             continue;
                         texture.importance += weighed;
+                        texture.area += area;
+                        if (onHead >= 2)
+                            texture.headArea += area;
                         // The texels the triangle reaches, as the cook
                         // places a corner: half a texel in.
                         double uv[3][2];
