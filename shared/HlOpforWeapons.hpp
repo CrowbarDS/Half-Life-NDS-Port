@@ -1380,8 +1380,10 @@ namespace hldata::opfor::penguin
     // and bites as a snark (HlMonsters.hpp, kShotPenguin) and after 15 s
     // goes off as a hand grenade, harder for each bite. Three to a nest,
     // nine at most (Arsenal::of[kOfPenguins]); the last let go, the hand
-    // is empty.
-    inline constexpr int kThrowMs = 300, kAfterMs = 1000, kLifeMs = 15000;
+    // is empty. Slower than the snark: the next 1.9 s after a throw, the
+    // hand's next (another taken out, or none left) 0.8 s after it, if
+    // the trigger is let go.
+    inline constexpr int kThrowMs = 1900, kAfterMs = 800, kLifeMs = 15000;
 
     inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *forward, bool attack,
                               int ms)
@@ -1395,8 +1397,8 @@ namespace hldata::opfor::penguin
             state.seed = state.seed * 1664525u + 1013904223u;
             return state.seed >> 8;
         };
-        // The last one gone and the throw done: nothing left to hold.
-        if (left <= 0 && state.cooldownMs <= 0)
+        // None left, and no throw to finish: nothing left to hold.
+        if (left <= 0 && state.loading == 0)
         {
             takeWeapon(player, kWeaponPenguin);
             player.inv.current = weaponAfter(player);
@@ -1439,11 +1441,24 @@ namespace hldata::opfor::penguin
             state.anim = "throw";
             return kWeaponFired;
         }
-        if (attack || state.cooldownMs > 0 || (state.idleMs -= ms) > 0)
+        // (Its idle's time runs on while the next throw waits and while the
+        // trigger is held, as the game's m_flTimeWeaponIdle, a time: only
+        // what it does waits for the trigger to be let go.)
+        if (state.idleMs > 0)
+            state.idleMs -= ms;
+        if (attack || state.idleMs > 0)
             return 0;
         if (state.loading != 0)
         {
+            // The throw done: the last gone, the hand is empty; else
+            // another taken out.
             state.loading = 0;
+            if (left <= 0)
+            {
+                takeWeapon(player, kWeaponPenguin);
+                player.inv.current = weaponAfter(player);
+                return kWeaponDrawn;
+            }
             state.anim = "up";
             state.idleMs = 10000 + static_cast<int>(chance() % 5000);
             return 0;

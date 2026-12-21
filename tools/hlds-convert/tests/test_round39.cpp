@@ -6374,12 +6374,29 @@ namespace
                   std::string(weapon.anim) == "throw" && g.actors.shots[out].pos[0] > fxFromInt(40),
               "... one let go ahead: one fewer, heard");
         int next = -1;
-        for (int i = 1; i < 40 && next < 0; ++i)
+        for (int i = 1; i < 160 && next < 0; ++i)
         {
             if (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16) & kWeaponFired)
                 next = i * 16;
         }
-        check(next >= 288 && next <= 320 && ars.of[kOfPenguins] == 7, "... held down, the next 0.3 s on");
+        check(next >= 1888 && next <= 1920 && ars.of[kOfPenguins] == 7, "... held down, the next 1.9 s on");
+        {
+            // Let go after a throw: another taken out 0.8 s on, while the
+            // next throw still waits.
+            int upAt = -1;
+            bool fired = false;
+            for (int i = 1; i < 80 && upAt < 0; ++i)
+            {
+                fired = fired || (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16) &
+                                  kWeaponFired) != 0;
+                if (weapon.anim != nullptr && std::string(weapon.anim) == "up")
+                    upAt = i * 16;
+            }
+            const bool waits =
+                (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16) & kWeaponFired) == 0;
+            check(upAt >= 784 && upAt <= 816 && !fired && waits && ars.of[kOfPenguins] == 7,
+                  "... let go, another taken out 0.8 s on, the next throw still to wait");
+        }
         // The first, on its own: it goes for the zombie, and in 15 s it goes
         // off as a hand grenade.
         for (int n = 0; n < kMaxProjectiles; ++n)
@@ -6407,12 +6424,26 @@ namespace
         ars.of[kOfPenguins] = 1;
         weapon = WeaponState();
         weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16);
-        bool away = false;
-        for (int i = 0; i < 40 && !away; ++i)
-            away = (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16) & kWeaponDrawn) != 0;
-        check(ars.of[kOfPenguins] == 0 && away && !hasWeapon(g.player, kWeaponPenguin) &&
+        int awayAt = -1;
+        for (int i = 1; i < 80 && awayAt < 0; ++i)
+        {
+            if (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16) & kWeaponDrawn)
+                awayAt = i * 16;
+        }
+        check(ars.of[kOfPenguins] == 0 && awayAt >= 784 && awayAt <= 832 && !hasWeapon(g.player, kWeaponPenguin) &&
                   g.player.inv.current != kWeaponPenguin,
-              "... the last one let go, the hand puts it away");
+              "... the last one let go, the hand puts it away 0.8 s on");
+        // ... or, the trigger held past those 0.8 s, as soon as it is let go.
+        hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Penguin), got);
+        g.player.inv.current = kWeaponPenguin;
+        ars.of[kOfPenguins] = 1;
+        weapon = WeaponState();
+        for (int i = 0; i < 70; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16);
+        const bool held = hasWeapon(g.player, kWeaponPenguin) && ars.of[kOfPenguins] == 0;
+        check(held && (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16) & kWeaponDrawn) != 0 &&
+                  !hasWeapon(g.player, kWeaponPenguin),
+              "... held past that, put away as the trigger is let go");
     }
 
     /// The sniper rifle's sight up (ofch2.spr, the "zoom" crosshair of its

@@ -1,0 +1,16 @@
+# The penguin let go across of1a2's yard: one throw, the trigger let go
+# (when the next is taken out), then held (when the next two go). Its wpn
+# rows: the next throw's wait and the hand's idle after each.
+# game gearbox
+# map of1a2
+# start 1400 2300 -156 0
+# keep func_.*|info_node.*
+cmd give weapon_penguin
+cmd weapon_penguin
+60 0 0 0 0
+cmd weapon_penguin
+30 0 0 0 0
+4 0 0 0 0 a
+90 0 0 0 0
+240 0 0 0 0 a
+120 0 0 0 0
