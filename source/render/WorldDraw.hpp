@@ -321,9 +321,10 @@ namespace hlrt
                 return kPolygonMode; // (flat colours: no fog, no toon table)
 #endif
 #if HLDS_WITH(OPFOR)
-            return static_cast<NEA_OtherFormatEnum>(kPolygonMode | (fogOn_ || nightFog_ ? NEA_FOG_ENABLE : 0) | nightMode_);
+            return static_cast<NEA_OtherFormatEnum>(
+                kPolygonMode | (fogOn_ || nightFog_ || liquidFog_ != 0 ? NEA_FOG_ENABLE : 0) | nightMode_);
 #else
-            return static_cast<NEA_OtherFormatEnum>(kPolygonMode | (fogOn_ ? NEA_FOG_ENABLE : 0));
+            return static_cast<NEA_OtherFormatEnum>(kPolygonMode | (fogOn_ || liquidFog_ != 0 ? NEA_FOG_ENABLE : 0));
 #endif
         }
         /// Opposing Force's night vision is on this pass (HudDraw's): what is
@@ -582,6 +583,14 @@ namespace hlrt
         void nightVisionToon();
         void nightFog();
         bool fogCut_ = false;  ///< it is there for a cut (and the sky is fogged too)
+        /// The eye is in a liquid that has a fog (LevelHeader::liquidFogs'
+        /// word; 0 none): it is the fog, whatever the player's, and the
+        /// sky and what is behind everything are in its colour.
+        std::uint32_t liquidFog_ = 0;
+        std::uint32_t liquidShown_ = 0; ///< the one whose table and colour are set
+        std::uint8_t liquidTable_[32] = {};
+        std::uint8_t liquidShift_ = 10;
+        void liquidFog();
         int fogStrength_ = 0;  ///< how solid at its end (FogWant::strength)
         int fogSolidHold_ = 0; ///< passes it stays solid at its end after the last cut
         std::uint16_t behind_ = 0; ///< the colour behind everything, as last set

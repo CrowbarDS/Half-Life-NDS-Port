@@ -113,6 +113,42 @@ namespace hldata
             out[30] = out[31] = 127;
     }
 
+    /// The fog over the view while the eye is in a liquid, as the game's
+    /// GL renderer lays it: the liquid's colour, as thick as `density` (its
+    /// texture's palette entry 4's red: 1 - e^(-density * z / 40000) of
+    /// the colour at z units), from the eye on. The hardware's band from the
+    /// eye (512 units by 2^(10 - shift)) is the narrowest that is nearly
+    /// whole at its end; returns its shift (7..10) and fills the 32
+    /// densities (0..127) of `out`. (Once each time the eye goes in, not a
+    /// frame's work: a power series for each step's share, no divide but
+    /// by a constant.)
+    inline constexpr int liquidFogTable(int density, std::uint8_t *out)
+    {
+        density = density < 0 ? 0 : (density > 255 ? 255 : density);
+        int shift = 10, band = 512;
+        // (Nearly whole: e^-4, 2% left, at the band's end.)
+        while (shift > 7 && density * band < 160000)
+        {
+            band *= 2;
+            --shift;
+        }
+        // One step's thickness, y = density * (band / 32) / 40000, in
+        // sixteenths of a sixteen-bit one (Q16): never more than a quarter.
+        const std::int32_t y = (density * band * 32) / 625;
+        const std::int64_t y2 = (static_cast<std::int64_t>(y) * y) >> 16;
+        const std::int64_t y3 = (y2 * y) >> 16;
+        const std::int64_t y4 = (y3 * y) >> 16;
+        const std::int64_t q = 65536 - y + y2 / 2 - y3 / 6 + y4 / 24; // e^-y
+        std::int64_t through = 65536; // how much of what is behind shows
+        for (int i = 0; i < 32; ++i)
+        {
+            const int fogged = 127 - static_cast<int>((127 * through + 32768) >> 16);
+            out[i] = static_cast<std::uint8_t>(i == 0 ? 0 : (fogged < 0 ? 0 : (fogged > 127 ? 127 : fogged)));
+            through = (through * q) >> 16;
+        }
+        return shift;
+    }
+
     /// How far the world is drawn at all (units). (Auto: as far as far, at
     /// most; the passes then bring it in -- autoDistanceStep.)
     inline constexpr int drawDistanceUnits(int setting)

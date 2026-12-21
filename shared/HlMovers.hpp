@@ -332,6 +332,56 @@ namespace hldata
         return contents <= kContentsWater && contents >= kContentsLava;
     }
 
+    /// The fog the eye at `p` sees, if it is in a liquid: one of `header`'s
+    /// liquidFogs (a word with kLiquidFogThere), or 0 -- none there, or a
+    /// map cooked before they were kept. A brush of liquid that holds it (a
+    /// func_water) first, as the game's GL renderer asks, then the world's
+    /// leaf. Once a frame: not hot.
+    inline std::uint32_t liquidFogAt(const MoveWorld &world, const LevelHeader *header, const fx *p)
+    {
+        if (header == nullptr || world.nodes == nullptr || world.leaves == nullptr)
+            return 0;
+        auto fogOf = [&](const Leaf &leaf) -> std::uint32_t
+        {
+            const int slot = (leaf.flags & kLeafFogMask) >> kLeafFogShift;
+            return slot != 0 ? header->liquidFogs[slot - 1] : 0;
+        };
+        for (int m = 0; m < world.moverCount && world.movers != nullptr && world.brushes != nullptr &&
+                        world.models != nullptr;
+             ++m)
+        {
+            const MoverHull &mover = world.movers[m];
+            if (!isLiquid(mover.contents) || !mover.present || mover.turned)
+                continue;
+            if (!(p[0] >= mover.mins[0] && p[0] <= mover.maxs[0] && p[1] >= mover.mins[1] &&
+                  p[1] <= mover.maxs[1] && p[2] >= mover.mins[2] && p[2] <= mover.maxs[2]))
+                continue;
+            std::int32_t index = world.models[world.brushes[m].model].headNode;
+            if (index < 0)
+                continue;
+            const fx local[3] = {p[0] - mover.origin[0], p[1] - mover.origin[1], p[2] - mover.origin[2]};
+            while (index >= 0)
+            {
+                const Node &node = world.nodes[index];
+                const fx d = planeDistance(world.standing.planes[node.plane], world.standing.planeTypes[node.plane],
+                                           local);
+                index = node.children[d >= 0 ? 0 : 1];
+            }
+            const Leaf &leaf = world.leaves[-1 - index];
+            if (leaf.contents != kContentsEmpty)
+                return fogOf(leaf);
+        }
+        std::int32_t index = world.headNode;
+        while (index >= 0)
+        {
+            const Node &node = world.nodes[index];
+            const fx d = planeDistance(world.standing.planes[node.plane], world.standing.planeTypes[node.plane], p);
+            index = node.children[d >= 0 ? 0 : 1];
+        }
+        const Leaf &leaf = world.leaves[-1 - index];
+        return isLiquid(leaf.contents) ? fogOf(leaf) : 0;
+    }
+
     /// The matrix for a brush turned by `angles` (turns, 65536 to the circle):
     /// world = m * local, m[row * 3 + column], in Q30 (fxSinCosFine says why
     /// not Q12). It is the game's own (yaw, then pitch, then roll), so a fan

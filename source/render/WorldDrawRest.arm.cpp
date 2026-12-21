@@ -223,6 +223,10 @@ namespace hlrt
         fogEnd_ = kNoFog;
         fogOn_ = false;
         fogCut_ = false;
+        // (Out of any liquid: what is behind everything as it was.)
+        if (liquidShown_ != 0)
+            NEA_ClearColorSet(behind_, 31, 63);
+        liquidFog_ = liquidShown_ = 0;
     }
 
     void WorldDraw::markVisible(int leaf)
@@ -1984,7 +1988,7 @@ namespace hlrt
         // (While a cut is fogged, the sky is too: where the world's far end
         // is left out, what shows is the fog, not the sky behind it.)
         NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
-                       fogOn_ && fogCut_ ? polygonMode()
+                       (fogOn_ && fogCut_) || liquidFog_ != 0 ? polygonMode()
 #if HLDS_WITH(OPFOR)
                                          : static_cast<NEA_OtherFormatEnum>(kPolygonMode | nightMode_));
 #else
@@ -2084,13 +2088,45 @@ namespace hlrt
     }
 #endif
 
+    // The eye in a liquid: its fog, as the game's GL renderer lays it --
+    // the liquid's colour from the eye on, as thick as its texture says
+    // (HlFog.hpp liquidFogTable), over the sky too; and what is behind
+    // everything in that colour. Out of it, what is behind everything is
+    // as it was (fogTake's).
+    void WorldDraw::liquidFog()
+    {
+        if (liquidFog_ != liquidShown_)
+        {
+            if (liquidFog_ != 0)
+            {
+                liquidShift_ = static_cast<std::uint8_t>(hldata::liquidFogTable(hldata::liquidFogDensity(liquidFog_),
+                                                                               liquidTable_));
+                NEA_ClearColorSet(hldata::liquidFogColour(liquidFog_), 31, 63);
+            }
+            else
+            {
+                NEA_ClearColorSet(behind_, 31, 63);
+            }
+            liquidShown_ = liquidFog_;
+        }
+        if (liquidFog_ == 0)
+            return;
+        GFX_CONTROL = (GFX_CONTROL & ~(15 << 8)) | GL_FOG | (liquidShift_ << 8);
+        GFX_FOG_COLOR = hldata::liquidFogColour(liquidFog_) | (31 << 16);
+        GFX_FOG_OFFSET = 0;
+        for (int i = 0; i < 32; ++i)
+            GFX_FOG_TABLE[i] = liquidTable_[i];
+    }
+
     void WorldDraw::applyFog()
     {
+        liquidFog_ = level.loaded() ? hldata::liquidFogAt(game.world, level.view.header, camera.pos) : 0;
+        liquidFog();
 #if HLDS_WITH(OPFOR)
         nightMode_ = hudDraw.nightVision() ? NEA_TOON_HIGHLIGHT_SHADING : 0;
         // (Night vision's light near by is the hardware's fog: none of it
-        // while the player has a fog.)
-        nightFog_ = nightMode_ != 0 && !fogOn_;
+        // while the player has a fog, or the liquid's.)
+        nightFog_ = nightMode_ != 0 && !fogOn_ && liquidFog_ == 0;
         if (nightMode_ != 0)
             nightVisionToon();
         if (nightFog_)
@@ -2099,6 +2135,8 @@ namespace hlrt
             return;
         }
 #endif
+        if (liquidFog_ != 0)
+            return;
         if (!fogOn_)
         {
             NEA_FogDisable();

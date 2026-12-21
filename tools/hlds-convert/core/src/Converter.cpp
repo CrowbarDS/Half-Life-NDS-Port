@@ -1647,6 +1647,75 @@ namespace hlds
             }
         }
 
+        // The liquids' fogs (LevelHeader::liquidFogs), from their textures'
+        // palettes as the game's GL renderer takes them: entry 3 its
+        // colour, entry 4's red how thick. The three that most leaves have
+        // are kept; a leaf of another has the nearest of them.
+        {
+            std::map<std::string, std::uint32_t> fogOf;
+            auto fogFor = [&](const std::string &name) -> std::uint32_t
+            {
+                const auto known = fogOf.find(name);
+                if (known != fogOf.end())
+                    return known->second;
+                IndexedImage image;
+                std::string ignored;
+                bool have = false;
+                for (const BspTexture &t : bsp.textures)
+                    if (t.embedded && t.name == name && t.palette.size() >= 768)
+                    {
+                        image.palette = t.palette;
+                        have = true;
+                        break;
+                    }
+                have = have || wads.read(name, image, ignored);
+                std::uint32_t fog = 0;
+                if (have && image.palette.size() >= 768 && image.palette[12] != 0)
+                {
+                    const std::uint8_t *c = image.palette.data() + 9;
+                    fog = hldata::kLiquidFogThere | static_cast<std::uint32_t>(image.palette[12]) << 16 |
+                          static_cast<std::uint32_t>((c[0] >> 3) | (c[1] >> 3) << 5 | (c[2] >> 3) << 10);
+                }
+                fogOf[name] = fog;
+                return fog;
+            };
+            std::map<std::uint32_t, int> uses;
+            std::vector<std::uint32_t> leafFog(level.leaves.size(), 0);
+            for (std::size_t leaf = 0; leaf < level.leaves.size() && leaf < level.leafLiquid.size(); ++leaf)
+                if (!level.leafLiquid[leaf].empty())
+                    if ((leafFog[leaf] = fogFor(level.leafLiquid[leaf])) != 0)
+                        ++uses[leafFog[leaf]];
+            std::vector<std::pair<int, std::uint32_t>> ranked;
+            for (const auto &[fog, count] : uses)
+                ranked.emplace_back(-count, fog);
+            std::sort(ranked.begin(), ranked.end());
+            const int kept = std::min<int>(static_cast<int>(ranked.size()), hldata::kLiquidFogs);
+            for (int k = 0; k < kept; ++k)
+                level.liquidFogs[k] = ranked[k].second;
+            auto distance = [](std::uint32_t a, std::uint32_t b)
+            {
+                int d = 0;
+                for (int shift : {0, 5, 10})
+                {
+                    const int e = static_cast<int>((a >> shift) & 31) - static_cast<int>((b >> shift) & 31);
+                    d += e * e * 64;
+                }
+                const int e = hldata::liquidFogDensity(a) - hldata::liquidFogDensity(b);
+                return d + e * e;
+            };
+            for (std::size_t leaf = 0; leaf < leafFog.size(); ++leaf)
+            {
+                if (leafFog[leaf] == 0)
+                    continue;
+                int best = 0;
+                for (int k = 1; k < kept; ++k)
+                    if (distance(leafFog[leaf], level.liquidFogs[k]) < distance(leafFog[leaf], level.liquidFogs[best]))
+                        best = k;
+                level.leaves[leaf].flags = static_cast<std::uint8_t>(
+                    (level.leaves[leaf].flags & ~hldata::kLeafFogMask) | (best + 1) << hldata::kLeafFogShift);
+            }
+        }
+
         // What a DS has room for (HlDsRoom.hpp): its heap holds the level
         // and the models whole. Short of room for the sounds, a DS gives up
         // what it can, a step at a time, the least seen first: one level of

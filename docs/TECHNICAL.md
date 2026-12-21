@@ -756,6 +756,16 @@ Milestone 11, "levels of detail".
   here its hue at 0.4 of solid; seen for as long as it takes to fly
   (`tracerAdd`). The two short ones thrown off where a round strikes are
   sparks: a line in the sparks' colour, fading.
+- With the eyes in a liquid, the view is fogged as the game's GL renderer
+  fogs it: the liquid texture's palette entry 3 is the colour and entry
+  4's red the thickness (1 - e^(-red * z / 40000) of the colour at z
+  units), over the sky and what is behind everything too, whatever the
+  player's fog. The converter finds each liquid leaf's texture as the game
+  does (its own liquid surface, else the nearest liquid leaf's up the
+  tree; a func_water's own), keeps a map's three most used fogs in the
+  level's header and marks each leaf with its slot; the hardware's table
+  is filled once as the eye goes in (`liquidFogTable`). A map cooked
+  before has no fog there, and the picture dims instead.
 - With the eyes under water the picture wobbles on a DSi, as the game's
   software renderer warps it (Quake's D_WarpScreen): each line moved
   across by a sine of its height and of the time, once round in 128 lines,

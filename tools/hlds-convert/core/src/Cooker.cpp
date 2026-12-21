@@ -9,6 +9,7 @@
 #include "hlds/TextureFamily.hpp"
 
 #include <cstdlib>
+#include <functional>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -587,6 +588,130 @@ namespace hlds
                 }
             }
             return style;
+        }
+
+        /// The game's rule for what is drawn as liquid: the name.
+        bool liquidName(const std::string &name)
+        {
+            return !name.empty() && (name[0] == '!' || name.rfind("water", 0) == 0);
+        }
+
+        /// For each leaf of the map, the texture (into bsp.textures) whose
+        /// fog the game lays over the view while the eye is in it, or -1.
+        /// In the world: the liquid leaf nearest it in the tree that has a
+        /// liquid surface -- its own, else one under its parent, else under
+        /// its parent's parent, and so on (the GL renderer's search). In a
+        /// brush of liquid (func_water, `liquidModels`): the first liquid
+        /// surface of its own model, for all its leaves but the shared
+        /// solid one.
+        std::vector<int> liquidLeafTextures(const BspFile &bsp, const std::vector<int> &liquidModels)
+        {
+            std::vector<int> out(bsp.leaves.size(), -1);
+            const int nodes = static_cast<int>(bsp.nodes.size());
+            const int leaves = static_cast<int>(bsp.leaves.size());
+            auto liquid = [](int contents)
+            { return contents == kContentsWater || contents == kContentsSlime || contents == kContentsLava; };
+            auto faceTexture = [&](int face) -> int
+            {
+                if (face < 0 || face >= static_cast<int>(bsp.faces.size()))
+                    return -1;
+                const int info = bsp.faces[face].texInfo;
+                if (info < 0 || info >= static_cast<int>(bsp.texInfos.size()))
+                    return -1;
+                const int tex = bsp.texInfos[info].miptex;
+                return tex >= 0 && tex < static_cast<int>(bsp.textures.size()) && liquidName(bsp.textures[tex].name)
+                           ? tex
+                           : -1;
+            };
+            auto leafTexture = [&](int leaf) -> int
+            {
+                const BspLeaf &l = bsp.leaves[leaf];
+                if (!liquid(l.contents))
+                    return -1;
+                for (int k = 0; k < l.markSurfaceCount; ++k)
+                {
+                    const std::size_t at = static_cast<std::size_t>(l.firstMarkSurface) + k;
+                    if (at < bsp.markSurfaces.size())
+                        if (const int tex = faceTexture(bsp.markSurfaces[at]); tex >= 0)
+                            return tex;
+                }
+                return -1;
+            };
+            // (Children as the tree has them: a node, or -(leaf + 1).)
+            std::vector<int> nodeParent(nodes, -1), leafParent(leaves, -1);
+            for (int n = 0; n < nodes; ++n)
+                for (const std::int16_t child : bsp.nodes[n].children)
+                {
+                    if (child >= 0 && child < nodes)
+                        nodeParent[child] = n;
+                    else if (child < 0 && -1 - child < leaves)
+                        leafParent[-1 - child] = n;
+                }
+            // Down from `child`, skipping `ignore` (encoded as a child).
+            std::function<int(int)> down = [&](int child) -> int
+            {
+                if (child < 0)
+                {
+                    const int leaf = -1 - child;
+                    return leaf < leaves && bsp.leaves[leaf].contents != kContentsSolid ? leafTexture(leaf) : -1;
+                }
+                if (child >= nodes)
+                    return -1;
+                for (const std::int16_t next : bsp.nodes[child].children)
+                    if (const int tex = down(next); tex >= 0)
+                        return tex;
+                return -1;
+            };
+            const int worldLeaves = bsp.models.empty() ? 0 : bsp.models[0].visLeafs + 1;
+            for (int leaf = 1; leaf < worldLeaves && leaf < leaves; ++leaf)
+            {
+                if (!liquid(bsp.leaves[leaf].contents))
+                    continue;
+                int node = leafParent[leaf];
+                int ignore = 0x7FFFFFFF; // (the first step looks at the leaf itself too)
+                int found = -1;
+                while (node >= 0 && found < 0)
+                {
+                    for (const std::int16_t child : bsp.nodes[node].children)
+                    {
+                        if (child == ignore)
+                            continue;
+                        if ((found = down(child)) >= 0)
+                            break;
+                    }
+                    ignore = node;
+                    node = nodeParent[node];
+                }
+                out[leaf] = found;
+            }
+            for (const int m : liquidModels)
+            {
+                if (m <= 0 || m >= static_cast<int>(bsp.models.size()))
+                    continue;
+                const BspModel &model = bsp.models[m];
+                int tex = -1;
+                for (int f = 0; f < model.faceCount && tex < 0; ++f)
+                    tex = faceTexture(model.firstFace + f);
+                if (tex < 0)
+                    continue;
+                std::vector<int> todo = {model.headNode[0]};
+                while (!todo.empty())
+                {
+                    const int child = todo.back();
+                    todo.pop_back();
+                    if (child < 0)
+                    {
+                        const int leaf = -1 - child;
+                        if (leaf > 0 && leaf < leaves && bsp.leaves[leaf].contents != kContentsEmpty)
+                            out[leaf] = tex;
+                        continue;
+                    }
+                    if (child < nodes)
+                        for (const std::int16_t next : bsp.nodes[child].children)
+                            todo.push_back(next);
+                }
+            }
+            return out;
         }
     } // namespace
 
@@ -1710,6 +1835,22 @@ namespace hlds
                 if (rec.kind == static_cast<std::uint8_t>(LogicKind::TrackChange) &&
                     rec.brush != kNoBrush)
                     level.brushes[rec.brush].flags |= kBrushRoams | kBrushHasPivot;
+            }
+            // Whose fog each leaf has, for the eye in it (Converter: the
+            // fogs themselves, from the textures' palettes).
+            {
+                std::vector<int> liquidModels;
+                for (const Brush &brush : level.brushes)
+                {
+                    const int contents = static_cast<std::int8_t>(brush.kind);
+                    if (contents == kContentsWater || contents == kContentsSlime || contents == kContentsLava)
+                        liquidModels.push_back(brush.model);
+                }
+                const std::vector<int> found = liquidLeafTextures(bsp, liquidModels);
+                level.leafLiquid.assign(found.size(), std::string());
+                for (std::size_t leaf = 0; leaf < found.size(); ++leaf)
+                    if (found[leaf] >= 0)
+                        level.leafLiquid[leaf] = bsp.textures[found[leaf]].name;
             }
             level.markNames = std::move(logic.markNames);
             level.markFallbacks = std::move(logic.markFallbacks);

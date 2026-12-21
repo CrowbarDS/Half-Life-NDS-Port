@@ -124,7 +124,9 @@ namespace hlrt
         if (behind != behind_)
         {
             behind_ = behind;
-            NEA_ClearColorSet(behind, 31, 63);
+            // (A liquid's colour while the eye is in one: liquidFog.)
+            if (liquidFog_ == 0)
+                NEA_ClearColorSet(behind, 31, 63);
         }
         if (now)
             applyFog();

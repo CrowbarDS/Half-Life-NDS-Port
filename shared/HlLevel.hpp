@@ -391,8 +391,18 @@ namespace hldata
         /// family is loaded.
         std::uint8_t families;
         std::uint8_t pad[3];
-        std::uint32_t reserved[3];
+        /// The fogs of the map's liquids, as the eye in one sees it (a
+        /// leaf's kLeafFog slot, 1..3, is which): kLiquidFog* words, 0 for
+        /// none. (0 in a map cooked before they were kept: a dimmer view.)
+        std::uint32_t liquidFogs[3];
     };
+    inline constexpr int kLiquidFogs = 3;
+    /// LevelHeader::liquidFogs: there is one; its colour (RGB555, the
+    /// liquid texture's palette entry 3) in the low 15 bits, and its
+    /// thickness (entry 4's red: HlFog.hpp liquidFogTable) in bits 16..23.
+    inline constexpr std::uint32_t kLiquidFogThere = 1u << 31;
+    inline constexpr std::uint16_t liquidFogColour(std::uint32_t fog) { return static_cast<std::uint16_t>(fog & 0x7FFF); }
+    inline constexpr int liquidFogDensity(std::uint32_t fog) { return static_cast<int>((fog >> 16) & 0xFF); }
 
     struct Plane
     {
@@ -437,6 +447,10 @@ namespace hldata
     };
     /// Sky can be seen from this leaf: the sky box is drawn only then.
     inline constexpr std::uint8_t kLeafSeesSky = 1;
+    /// Which of LevelHeader::liquidFogs (1..3) the eye in this leaf of
+    /// liquid sees; 0: none. (A brush of liquid's leaves have its own.)
+    inline constexpr int kLeafFogShift = 1;
+    inline constexpr std::uint8_t kLeafFogMask = 3 << kLeafFogShift;
 
 
     inline constexpr std::int8_t kContentsEmpty = -1;

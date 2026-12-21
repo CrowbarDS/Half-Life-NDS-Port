@@ -31,6 +31,12 @@ namespace hlds
         /// written into the level, but given cells in its sheet (Converter).
         std::vector<std::string> markNames;
         std::vector<std::uint8_t> markFallbacks;
+        /// For each leaf, the name of the liquid texture whose fog the eye
+        /// in it sees, or "" (Cooker): not written into the level, but made
+        /// its fogs (LevelHeader::liquidFogs) and the leaves' kLeafFog
+        /// slots by the converter, which has the textures' palettes.
+        std::vector<std::string> leafLiquid;
+        std::uint32_t liquidFogs[hldata::kLiquidFogs] = {0, 0, 0}; ///< LevelHeader::liquidFogs
 
         std::vector<hldata::Plane> planes;
         std::vector<std::uint8_t> planeTypes;

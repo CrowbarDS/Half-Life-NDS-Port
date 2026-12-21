@@ -1932,6 +1932,32 @@ namespace
         check(whole[0] == 0 && whole[31] == 127 && soft[0] == 0 && soft[31] == 88 && rising && off && whole[15] < 40,
               "the fog is none at its near edge and as solid as it is set at its far one, coming on slowly");
         {
+            // A liquid's fog, as the game's GL renderer lays it: e^(-d z),
+            // d its texture's thickness / 40000, from the eye on; over a
+            // band that is nearly whole at its end.
+            bool near = true, rises = true, whole = true;
+            int worst = 0;
+            for (const int density : {1, 16, 41, 67, 115, 135, 255})
+            {
+                std::uint8_t table[32];
+                const int shift = liquidFogTable(density, table);
+                const int band = 512 << (10 - shift);
+                near = near && table[0] == 0 && shift >= 7 && shift <= 10;
+                for (int i = 1; i < 32; ++i)
+                {
+                    const double z = static_cast<double>(i) * band / 32;
+                    const int exact = static_cast<int>(std::lround(127 * (1 - std::exp(-density * z / 40000))));
+                    worst = std::max(worst, std::abs(exact - table[i]));
+                    rises = rises && table[i] >= table[i - 1];
+                }
+                whole = whole && (density < 39 ? shift == 7 : table[31] >= 120);
+            }
+            std::printf("liquid fog table: worst %d of 127 off the game's\n", worst);
+            check(near && rises && whole && worst <= 2,
+                  "a liquid's fog: the game's thickness to within two steps of 127, from none at the eye to nearly "
+                  "whole at the band's end");
+        }
+        {
             std::uint8_t edge[32], noneEdge[32];
             fogTable(7, edge, true);
             fogTable(0, noneEdge, true);

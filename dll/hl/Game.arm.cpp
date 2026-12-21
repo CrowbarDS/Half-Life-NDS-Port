@@ -1708,10 +1708,18 @@ namespace hlrt
             hudDraw.setNoHev(suitNoHev(player.state));
 #endif
         }
-        // With the eyes under, the picture dims: what there is of "under
-        // water" until there is fog; and, on a DSi, it wobbles.
+        // With the eyes under, the liquid's fog (WorldDraw's), or in a map
+        // cooked before it was kept, the picture dims; and, on a DSi, it
+        // wobbles.
         const bool under = player.state.waterLevel == 3 && !player.noclip;
-        screenFade.setDim(under);
+        bool dim = under;
+        if (under && level.loaded())
+        {
+            const fx eye[3] = {player.state.origin[0], player.state.origin[1],
+                               player.state.origin[2] + player.state.viewHeight};
+            dim = hldata::liquidFogAt(world, level.view.header, eye) == 0;
+        }
+        screenFade.setDim(dim);
         // (Through a security monitor's camera, its picture torn and shaken
         // instead: the converter's mark, Blue Shift's scan lines before it.)
         const bool monitor = logic.camera >= 0 && (logic.records[logic.camera].extra[2] & 4u) != 0;
