@@ -1,0 +1,17 @@
+# Otis and a zombie in of1a2's yard, nothing else: Otis with his Desert
+# Eagle out; a second in, a monstermaker puts the zombie 350 units off,
+# facing him (put there at the start, the two would have fought before the
+# log begins: the real game plays a while first). He sees it and shoots
+# until it falls; it comes and claws. What each of his rounds takes off (the
+# zombie's health in its mon rows), when he fires, and whether he lives.
+# The player stays behind the fence at the map's start, unseen (notarget).
+# game gearbox
+# map of1a2
+# start 1000 1700 -110 90
+# keep func_.*|info_node.*
+# add { "classname" "monster_otis" "origin" "1400 2250 -190" "angles" "0 0 0" "bodystate" "1" "head" "0" }
+# add { "classname" "monstermaker" "targetname" "zmaker" "monstertype" "monster_zombie" "monstercount" "1" "origin" "1750 2300 -190" "angles" "0 180 0" }
+cmd notarget
+60 0 0 90 0       # stand a second
+cmd diag_fire zmaker
+840 0 0 90 0      # fourteen seconds: the fight

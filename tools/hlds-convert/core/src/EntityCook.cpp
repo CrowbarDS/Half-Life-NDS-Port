@@ -1782,15 +1782,15 @@ namespace hlds
             return (shotgun ? 2 : (launcher ? 3 : 0)) + (shotgun ? 4 : 0);
         }
 
-        /// Otis: his head (the map's "head", -1 any: one picked, the same
-        /// every cook) 3 a step, his gun ("bodystate": 0 holstered, 1 drawn,
-        /// 2 a donut; -1 holstered or drawn) 1.
+        /// Otis: his head (the map's "head", the first if it has none; -1
+        /// any: one picked, the same every cook) 3 a step, his gun
+        /// ("bodystate": 0 holstered, 1 drawn, 2 a donut; none or -1
+        /// holstered, as his Spawn has it) 1.
         int otisBody(const Entity &entity, std::size_t e)
         {
-            int head = static_cast<int>(numberKey(entity, "head", -1));
-            int gun = static_cast<int>(numberKey(entity, "bodystate", -1));
+            int head = static_cast<int>(numberKey(entity, "head", 0));
+            const int gun = std::clamp(static_cast<int>(numberKey(entity, "bodystate", 0)), 0, 2);
             head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
-            gun = gun < 0 ? static_cast<int>((e / 2) % 2) : std::clamp(gun, 0, 2);
             return head * 3 + gun;
         }
 
@@ -6972,7 +6972,7 @@ namespace hlds
                 // (Barney's pain and death; his own gun.)
                 use(CommonSound::GuardPain, CommonSound::GuardDie);
                 use(CommonSound::GuardPain2, CommonSound::GuardDie3);
-                use(CommonSound::EagleShot, CommonSound::EagleShot);
+                use(CommonSound::OtisShot, CommonSound::OtisShot);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::DrillSergeant) ||
                      actor.kind == static_cast<std::uint8_t>(ActorKind::Recruit))

@@ -232,11 +232,12 @@ namespace hldata::opfor
     }
 
     /// Otis (monster_otis): a guard of Black Mesa's -- Barney's ways (his
-    /// schedules, his following, his talk: barney:: and talk::, core) in
-    /// otis.mdl, with a Desert Eagle (the game's BULLET_MONSTER_357: the
-    /// player's eagle's damage, sk_plr_eagle) and no helmet, in his own
-    /// voice (kVoiceOtis). His body: the gun group 1 a step (0 holstered, 1
-    /// drawn, 2 a donut), his head 3 (two heads).
+    /// schedules, his following, his talk, his vest and helmet: barney::
+    /// and talk::, core) in otis.mdl, with a Desert Eagle (the game's
+    /// BULLET_PLAYER_357: sk_plr_357_bullet, and its own shot,
+    /// de_shot1.wav), in his own voice (kVoiceOtis). His body: the gun
+    /// group 1 a step (0 holstered, 1 drawn, 2 a donut), his head 3 (two
+    /// heads).
     namespace otis
     {
         inline void gunTo(AiCtx &c, int gun)
@@ -250,7 +251,7 @@ namespace hldata::opfor
             switch (event)
             {
             case barney::kAeShoot:
-                barney::firePistol(c, skillOpfor(skillLevelOf(c.w)).plrEagle, CommonSound::EagleShot);
+                barney::firePistol(c, skillOf(c.w).plr357Bullet, CommonSound::OtisShot);
                 break;
             case barney::kAeDraw:
                 gunTo(c, 1);
@@ -264,28 +265,12 @@ namespace hldata::opfor
             }
         }
 
-        /// TraceAttack: a vest takes half of a bullet, a cut or a blast --
-        /// and there is no helmet: the head takes all.
-        inline void hit(AiDamage &d)
-        {
-            if ((d.group == 2 || d.group == kHitStomach) && (d.type & (kDmgBullet | kDmgSlash | kDmgBlast)))
-                d.amount /= 2;
-            else if (d.group == 10)
-                d.group = kHitHead;
-        }
-        inline bool traceAttack(AiCtx &, AiDamage &d)
-        {
-            hit(d);
-            return true;
-        }
-
-        /// Killed: his gun back in its holster (the game drops a
-        /// weapon_eagle, which is still to come).
-        /// Killed: his Desert Eagle dropped (not with his donut in hand:
-        /// the game's gun group has no other), his holster seen empty-handed.
+        /// Killed: his Desert Eagle dropped if he had it out (holstered,
+        /// or a donut in hand, he drops nothing), then his holster seen
+        /// empty-handed.
         inline bool killed(AiCtx &c)
         {
-            if (gunOf(c) != 2)
+            if (gunOf(c) == 1)
             {
                 wakeDrop(c, ItemKind::Eagle);
                 gunTo(c, 0);
@@ -310,7 +295,6 @@ namespace hldata::opfor
                 AiKind k = barney::kind();
                 k.kind = static_cast<std::uint8_t>(ActorKind::Otis);
                 k.animEvent = animEvent;
-                k.traceAttack = traceAttack;
                 k.killed = killed;
                 k.started = started;
                 return k;

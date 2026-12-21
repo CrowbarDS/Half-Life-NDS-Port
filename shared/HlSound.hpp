@@ -674,6 +674,9 @@ namespace hldata
         FranklinDie1,
         FranklinDie2,
         FranklinDie3,
+        // Otis's own shot, not the player's Eagle's (from version 145:
+        // kCommonSoundsBefore145).
+        OtisShot,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -853,6 +856,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore139 = static_cast<std::uint16_t>(CommonSound::BullWhip1);
     inline constexpr std::uint16_t kCommonSoundsBefore140 = static_cast<std::uint16_t>(CommonSound::BabyKellyAlert);
     inline constexpr std::uint16_t kCommonSoundsBefore141 = static_cast<std::uint16_t>(CommonSound::FranklinAlert);
+    inline constexpr std::uint16_t kCommonSoundsBefore145 = static_cast<std::uint16_t>(CommonSound::OtisShot);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own): a row a version that added some, the first
     /// version with more and how many came before it, in order; the last
@@ -886,7 +890,7 @@ namespace hldata
         {132, kCommonSoundsBefore132}, {133, kCommonSoundsBefore133}, {134, kCommonSoundsBefore134},
         {135, kCommonSoundsBefore135}, {136, kCommonSoundsBefore136}, {137, kCommonSoundsBefore137},
         {138, kCommonSoundsBefore138}, {139, kCommonSoundsBefore139}, {140, kCommonSoundsBefore140},
-        {141, kCommonSoundsBefore141},
+        {141, kCommonSoundsBefore141}, {145, kCommonSoundsBefore145},
         {kCommonsStepsEnd, static_cast<std::uint16_t>(CommonSound::Count)},
     };
 #ifdef ARM9
@@ -1143,10 +1147,20 @@ namespace hldata
             "franklin/death1.wav",      "franklin/death2.wav",      "franklin/death3.wav",
         };
         static_assert(sizeof(kHungerPaths) / sizeof(kHungerPaths[0]) ==
-                      static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore127);
-        if (static_cast<int>(sound) >= kCommonSoundsBefore127)
+                      static_cast<std::size_t>(kCommonSoundsBefore145) - kCommonSoundsBefore127);
+        if (static_cast<int>(sound) >= kCommonSoundsBefore127 && static_cast<int>(sound) < kCommonSoundsBefore145)
+            return kHungerPaths[static_cast<int>(sound) - kCommonSoundsBefore127];
+#endif
+#if HLDS_WITH(OPFOR)
+        // (Opposing Force's again, after They Hunger's.)
+        static const char *const kOpforLatePaths[] = {
+            "weapons/de_shot1.wav",
+        };
+        static_assert(sizeof(kOpforLatePaths) / sizeof(kOpforLatePaths[0]) ==
+                      static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore145);
+        if (static_cast<int>(sound) >= kCommonSoundsBefore145)
             return static_cast<int>(sound) < static_cast<int>(CommonSound::Count)
-                       ? kHungerPaths[static_cast<int>(sound) - kCommonSoundsBefore127]
+                       ? kOpforLatePaths[static_cast<int>(sound) - kCommonSoundsBefore145]
                        : "";
 #endif
 #if !HLDS_WITH(OPFOR)

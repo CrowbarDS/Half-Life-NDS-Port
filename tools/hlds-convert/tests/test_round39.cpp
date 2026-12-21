@@ -1008,6 +1008,8 @@ namespace
                    "\"head\" \"3\"\n\"weapons\" \"0\"\n\"origin\" \"60 0 0\"\n") +
             entity("\"classname\" \"monster_otis\"\n\"targetname\" \"otis\"\n\"head\" \"1\"\n\"bodystate\" \"1\"\n"
                    "\"origin\" \"-60 -60 0\"\n") +
+            entity("\"classname\" \"monster_otis\"\n\"targetname\" \"otis2\"\n\"bodystate\" \"-1\"\n"
+                   "\"origin\" \"-60 60 0\"\n") +
             entity("\"classname\" \"monster_human_grunt_ally\"\n\"targetname\" \"sawman\"\n\"head\" \"-1\"\n"
                    "\"weapons\" \"18\"\n\"origin\" \"60 60 0\"\n") +
             entity("\"classname\" \"monster_human_grunt_ally\"\n\"targetname\" \"shotman\"\n\"head\" \"6\"\n"
@@ -1089,19 +1091,29 @@ namespace
                   talk::isTalker(static_cast<std::uint8_t>(ActorKind::Otis)) &&
                   talk::voiceOf(static_cast<std::uint8_t>(ActorKind::Otis)) == kVoiceOtis,
               "... thinking as a guard does, with a voice of his own");
-        if (kind != nullptr && otis != nullptr)
+        const ActorState *otis2 = actor("otis2");
+        check(otis2 != nullptr && otis2->body == 0,
+              "... his first head where the map names none, his gun holstered where it says -1");
+        if (kind != nullptr && otis != nullptr && kind->traceAttack != nullptr)
         {
-            // (No helmet: a blow to the head is the head's, all of it.)
+            // (Barney's helmet: twenty off a bullet to it, which is then the
+            // head's; less than that rings off.)
+            AiMonster m{};
+            const int at = static_cast<int>(otis - g.actors.states);
+            AiCtx c = aiCtx(g.logic, g.player, at, m, *kind);
             AiDamage head{};
             head.group = 10;
             head.amount = 30;
             head.type = kDmgBullet;
-            AiDamage chest = head;
+            AiDamage chest = head, graze = head;
             chest.group = 2;
-            hldata::opfor::otis::hit(head);
-            hldata::opfor::otis::hit(chest);
-            check(head.group == kHitHead && head.amount == 30 && chest.amount == 15,
-                  "... no helmet to take a bullet to the head; his vest half of one to the chest");
+            graze.amount = 15;
+            kind->traceAttack(c, head);
+            kind->traceAttack(c, chest);
+            kind->traceAttack(c, graze);
+            check(head.group == kHitHead && head.amount == 10 && chest.amount == 15 && graze.amount == 0 &&
+                      graze.graze,
+                  "... his helmet takes twenty off a bullet to the head, and all of less; his vest half to the chest");
         }
         // A scientist in his clean suit: one of the scientists, in his own
         // model, his head the map's.
