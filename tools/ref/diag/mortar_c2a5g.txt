@@ -1,0 +1,11 @@
+# c2a5g's mortar table: the field "mortars" (*63) aimed by its two wheels,
+# left where the map has them, and fired. Its top is in the sky: the game's
+# line down passes through it, and each shell lands. Where each blast is
+# (boom), and that it is the ground's, not the sky's.
+# map c2a5g
+# start 1053 1482 -1321 88
+# keep .*
+cmd notarget
+60 0 0 88 0     # a second
+cmd diag_fire mortars
+420 0 0 88 0    # seven seconds

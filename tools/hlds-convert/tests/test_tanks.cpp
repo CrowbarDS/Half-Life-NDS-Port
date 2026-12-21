@@ -339,6 +339,46 @@ namespace
         check(off < fxFromInt(2) && off > -fxFromInt(2), "... and the mortars fall where it has them");
     }
 
+    /// c2a5g's table has its shells' field over the roof, in the sky: they
+    /// fall through it, as the game's do, onto the ground below -- the
+    /// wheels turned over the power box, it is broken.
+    void testPowerBox(const char *dir)
+    {
+        auto game = load(dir, "c2a5g");
+        if (!game)
+            return;
+        Game &g = *game;
+        const int across = recordNamed(g, "xcontroller", LogicKind::MomentaryButton);
+        const int along = recordNamed(g, "ycontroller", LogicKind::MomentaryButton);
+        const int field = recordNamed(g, "mortars", LogicKind::MortarField);
+        int box = -1;
+        for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+        {
+            const LogicRecord &r = g.view.logic[i];
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::Breakable) && r.target != 0 &&
+                g.view.nameHashes[r.target] == nameHash("powerbox_shards"))
+                box = static_cast<int>(i);
+        }
+        check(across >= 0 && along >= 0 && field >= 0 && box >= 0, "c2a5g's two wheels, its table and the power box");
+        if (across < 0 || along < 0 || field < 0 || box < 0)
+            return;
+        // (Its middle, 1246 2480, is 0.70 and 0.80 of the field.)
+        g.states[across].phase = 45940;
+        g.states[along].phase = 52429;
+        // (Its 500 may take more than one round of six: the table's button
+        // is pressed again, as a player would.)
+        int rounds = 0;
+        for (; rounds < 3 && !g.logic.states[box].dead; ++rounds)
+        {
+            logicUse(g.logic, g.player, field, -1, kUseToggle);
+            for (int t = 0; t < 30 * 6 && !g.logic.states[box].dead; ++t)
+                tickStill(g);
+        }
+        std::printf("test_tanks: c2a5g power box %s after %d rounds of shells\n",
+                    g.logic.states[box].dead ? "broken" : "still there", rounds);
+        check(g.logic.states[box].dead, "the table's shells break the power box under the sky");
+    }
+
     /// TankTrace's spread, which needs no map: two throws of -0.5 to 0.5
     /// added, so a shot leaves the barrel at most its cone off to a side.
     void testSpread()
@@ -379,6 +419,7 @@ int main()
         testEveryControl(valve, map);
     testMortars(valve);
     testWheels(valve);
+    testPowerBox(valve);
     if (g_failures == 0)
         std::printf("test_tanks: ok\n");
     return g_failures == 0 ? 0 : 1;

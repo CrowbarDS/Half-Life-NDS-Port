@@ -748,6 +748,66 @@ namespace hldata
     }
     namespace detail
     {
+        /// How far a mortar shell's line goes down the map's tree (`num`,
+        /// from `f1` to `f2` of the whole line): as the game's line goes,
+        /// past the solid it begins in and through the sky -- unlike a
+        /// shot's, which either stops -- to where it first comes out of the
+        /// open into the solid. False if it got there: `hit`, how far, and
+        /// `wall`, that face's plane (twice its number, plus one if met
+        /// from behind; -1 if none). `open`: it has been out of the solid.
+        /// (Not hot: once a shell.)
+        inline bool fallLine(const MoveWorld &world, std::int32_t num, std::int32_t f1, std::int32_t f2, const fx *from,
+                             const fx *to, std::int32_t &hit, int &wall, bool &open, int depth, int crossed)
+        {
+            fx p1[3] = {from[0], from[1], from[2]};
+            while (true)
+            {
+                if (num < 0)
+                {
+                    if (world.leaves[-1 - num].contents != kContentsSolid)
+                    {
+                        open = true;
+                        return true;
+                    }
+                    if (!open)
+                        return true;
+                    hit = f1;
+                    wall = crossed;
+                    return false;
+                }
+                if (depth > 96)
+                {
+                    hit = f1;
+                    wall = -1;
+                    return false;
+                }
+                const Node &node = world.nodes[num];
+                const Plane &plane = world.standing.planes[node.plane];
+                const std::uint8_t type = world.standing.planeTypes[node.plane];
+                const fx t1 = planeDistance(plane, type, p1);
+                const fx t2 = planeDistance(plane, type, to);
+                if ((t1 >= 0) == (t2 >= 0))
+                {
+                    num = node.children[t1 >= 0 ? 0 : 1];
+                    continue;
+                }
+                const std::int64_t part = (static_cast<std::int64_t>(t1) << kFractionShift) / (t1 - t2);
+                fx mid[3];
+                for (int i = 0; i < 3; ++i)
+                    mid[i] = p1[i] + static_cast<fx>((static_cast<std::int64_t>(to[i] - p1[i]) * part) >> kFractionShift);
+                const std::int32_t fm =
+                    f1 + static_cast<std::int32_t>((static_cast<std::int64_t>(f2 - f1) * part) >> kFractionShift);
+                const int side = t1 < 0 ? 1 : 0;
+                if (!fallLine(world, node.children[side], f1, fm, p1, mid, hit, wall, open, depth + 1, crossed))
+                    return false;
+                crossed = static_cast<int>(node.plane) * 2 + side;
+                num = node.children[side ^ 1];
+                f1 = fm;
+                for (int i = 0; i < 3; ++i)
+                    p1[i] = mid[i];
+                ++depth;
+            }
+        }
         /// Where a grenade's blast of `damage` is (CGrenade::Explode): off
         /// the face it went off against, along that face's normal, by six
         /// tenths of its damage over 24 (45.6 units for 100). The face: for
@@ -6690,6 +6750,34 @@ namespace hldata
             LogicState &state = w.states[index];
             ActorWorld &a = *w.actors;
             auto random = [&](int lo, int hi) { return hi <= lo ? lo : lo + static_cast<int>(chance(a) % static_cast<std::uint32_t>(hi - lo + 1)); };
+            // Where a shell falls from `top`: straight down, 4096 at most.
+            // The game's line goes through the sky and the solid it starts
+            // in -- c2a5g's field has its top in the sky, over the map's
+            // roof -- and stops where it first comes into something solid
+            // (fallLine), or on a brush entity, as a shot does. 1: on the
+            // world, facing `normal` (Q12); 2: on a brush entity; 0: on
+            // nothing, at the line's end.
+            auto fallTo = [&](const fx *top, fx *at, fx *normal) -> int
+            {
+                const MoveWorld &world = *w.world;
+                const fx below[3] = {top[0], top[1], top[2] - fxFromInt(4096)};
+                std::int32_t fraction = kFractionOne;
+                int wall = -1;
+                bool open = false;
+                if (world.nodes != nullptr && world.leaves != nullptr)
+                    detail::fallLine(world, world.headNode, 0, kFractionOne, top, below, fraction, wall, open, 0, -1);
+                const Shot shot = traceShot(world, top, below, fraction);
+                for (int k = 0; k < 3; ++k)
+                    at[k] = top[k] + static_cast<fx>((static_cast<std::int64_t>(below[k] - top[k]) * shot.fraction) >> kFractionShift);
+                if (shot.mover >= 0)
+                    return 2;
+                if (wall < 0 || shot.fraction >= kFractionOne)
+                    return 0;
+                const Plane &plane = world.standing.planes[wall >> 1];
+                for (int k = 0; k < 3; ++k)
+                    normal[k] = (wall & 1) ? -(plane.normal[k] >> 18) : (plane.normal[k] >> 18);
+                return 1;
+            };
             if (state.running)
             {
                 state.running = false;
@@ -6725,11 +6813,8 @@ namespace hldata
                 state.timer = 2500;
                 if (w.heard != nullptr && w.sounds != nullptr && w.sounds[index].move != kNoSound)
                     w.heard->add(w.sounds[index].move, nullptr, 127, kRadiusEverywhere, 0, random(95, 124));
-                const fx below[3] = {spot[0], spot[1], spot[2] - fxFromInt(4096)};
-                const Shot ground = traceShot(*w.world, spot, below);
-                fx landing[3];
-                for (int k = 0; k < 3; ++k)
-                    landing[k] = spot[k] + static_cast<fx>((static_cast<std::int64_t>(below[k] - spot[k]) * ground.fraction) >> kFractionShift);
+                fx landing[3], facing[3];
+                fallTo(spot, landing, facing);
                 aiSound(a, kSoundDanger, landing, 400, 300);
             }
             if (state.phase <= 0)
@@ -6740,18 +6825,41 @@ namespace hldata
                 const int spread = static_cast<int>(record.extra[1]);
                 const fx from[3] = {state.base[0] + fxFromInt(random(-spread, spread)),
                                     state.base[1] + fxFromInt(random(-spread, spread)), state.base[2]};
-                const fx below[3] = {from[0], from[1], from[2] - fxFromInt(4096)};
-                const Shot ground = traceShot(*w.world, from, below);
-                fx at[3];
-                for (int k = 0; k < 3; ++k)
-                    at[k] = from[k] + static_cast<fx>((static_cast<std::int64_t>(below[k] - from[k]) * ground.fraction) >> kFractionShift);
+                fx at[3], normal[3];
+                int landed = fallTo(from, at, normal);
                 // MortarExplode: its streak of light from the sky, and a
-                // blast of 200.
+                // blast of 200 -- off what it fell on as a grenade's is,
+                // along that face, by six tenths of 200 over 24 (105.6 up
+                // from a floor); its scorch along the line to it.
                 const fx sky[3] = {at[0], at[1], at[2] + fxFromInt(1024)};
                 Effect &streak = effectAdd(a, kEffectBeam, at, sky, 4, 120);
                 streak.colour = 0x3A9F; // (255, 160, 100)
-                at[2] += fxFromInt(8);
-                explodeAt(w, player, at, 200, true, true, true, grenadeSmoke(200), true);
+                fx line[6] = {at[0], at[1], at[2] + fxFromInt(8), at[0], at[1], at[2] - fxFromInt(32)};
+                if (landed == 2)
+                {
+                    // (On a brush entity: its face, if a short look finds
+                    // it -- in the sky it does not, and the shell, falling
+                    // straight down, came onto its top.)
+                    const fx onIt = at[2];
+                    blastSpot(*w.world, at, nullptr, 200, line);
+                    if (at[2] == onIt)
+                    {
+                        normal[0] = normal[1] = 0;
+                        normal[2] = kFxOne;
+                        landed = 1;
+                    }
+                }
+                if (landed == 1)
+                {
+                    const fx lift = fxFromInt(200 - 24) * 6 / 10;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        line[k] = at[k] + fxMul(normal[k], fxFromInt(8));
+                        line[3 + k] = at[k] - fxMul(normal[k], fxFromInt(32));
+                        at[k] += fxMul(normal[k], lift);
+                    }
+                }
+                explodeAt(w, player, at, 200, true, true, true, grenadeSmoke(200), true, nullptr, line);
                 if (w.heard != nullptr && w.sounds != nullptr && w.sounds[index].stop != kNoSound)
                     w.heard->add(w.sounds[index].stop, at, 127, kRadiusLarge, 0, random(95, 124));
                 --state.phase;
