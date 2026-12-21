@@ -73,7 +73,7 @@ namespace hlds
                 "func_wall", "func_illusionary", "func_ladder", "func_monsterclip", "infodecal", "info_null",
                 // Opposing Force's dead and props (actorOf).
                 "monster_human_grunt_ally_dead", "monster_otis_dead", "monster_cleansuit_scientist_dead",
-                "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead",
+                "monster_zombie_soldier_dead", "monster_alien_slave_dead", "monster_houndeye_dead", "monster_gonome_dead",
                 "monster_skeleton_dead", "item_generic", "monster_otis", "monster_drillsergeant", "monster_recruit",
                 "monster_human_grunt_ally", "monster_human_medic_ally",
                 "monster_grunt_ally_repel", "monster_medic_ally_repel", "monster_cleansuit_scientist",
@@ -441,7 +441,8 @@ namespace hlds
                  {"lying_on_back", "lying_on_stomach", "dead_sitting", "dead_hang", "dead_table1", "dead_table2",
                   "dead_table3", "scientist_deadpose1", "dead_against_wall"},
                  9},
-                {"monster_zombie_soldier_dead", "models/zombie_soldier.mdl", {"dead_on_back", "dead_on_stomach"}, 2},
+                {"monster_zombie_soldier_dead", "models/zombie_soldier.mdl", {"dead_on_stomach", "dead_on_back"}, 2},
+                {"monster_gonome_dead", "models/gonome.mdl", {"dead_on_stomach1", "dead_on_back", "dead_on_side"}, 3},
                 {"monster_massassin_dead", "models/massn.mdl", {"deadstomach", "deadside", "deadsitting"}, 3},
                 {"monster_alien_slave_dead", "models/islave.mdl", {"dead_on_stomach"}, 1},
                 {"monster_houndeye_dead", "models/houndeye_dead.mdl", {"dead"}, 1},

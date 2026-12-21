@@ -1019,7 +1019,11 @@ namespace
             entity("\"classname\" \"monster_op4loader\"\n\"targetname\" \"loader\"\n\"angle\" \"90\"\n"
                    "\"origin\" \"0 100 0\"\n") +
             entity("\"classname\" \"monster_generic\"\n\"targetname\" \"recruit\"\n\"model\" \"models/loader.mdl\"\n"
-                   "\"spawnflags\" \"256\"\n\"origin\" \"0 -100 0\"\n");
+                   "\"spawnflags\" \"256\"\n\"origin\" \"0 -100 0\"\n") +
+            entity("\"classname\" \"monster_zombie_soldier_dead\"\n\"targetname\" \"zdead\"\n\"pose\" \"1\"\n"
+                   "\"origin\" \"-100 100 0\"\n") +
+            entity("\"classname\" \"monster_gonome_dead\"\n\"targetname\" \"gdead\"\n\"pose\" \"2\"\n"
+                   "\"origin\" \"-100 -100 0\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of Opposing Force's props cooks");
         if (!game->ok)
@@ -1047,6 +1051,18 @@ namespace
         check(box->kind == static_cast<std::uint8_t>(ActorKind::Cycler) && !box->frozen, "... a tool box plays its idle");
         check(grunt->kind == static_cast<std::uint8_t>(ActorKind::Pose) && grunt->body == 3 + 3 * 32,
               "a dead grunt of the player's side lies with his head and no gun");
+        {
+            // Opposing Force's dead, each in the pose its map names.
+            const ActorState *zDead = actor("zdead"), *gDead = actor("gdead");
+            auto posed = [&](const ActorState *who, const char *clip)
+            {
+                const ModelView *model = who != nullptr ? actorModel(g.actors, *who) : nullptr;
+                return model != nullptr && who->kind == static_cast<std::uint8_t>(ActorKind::Pose) &&
+                       who->clip == model->findClip(nameHash(clip));
+            };
+            check(posed(zDead, "dead_on_back"), "a dead zombie soldier's second pose is on his back");
+            check(posed(gDead, "dead_on_side"), "a dead gonome lies in the pose its map says");
+        }
         const ActorState *otis = actor("otis");
         check(otis != nullptr && otis->kind == static_cast<std::uint8_t>(ActorKind::Otis) && otis->body == 1 * 3 + 1,
               "Otis is himself: his second head, his gun drawn");
