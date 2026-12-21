@@ -2922,6 +2922,64 @@ namespace
         check(tall, "They Hunger's pistol and AP9 pictures are as tall as the icon, the sheet's lit strip left out");
     }
 
+    /// A TGA of 8-bit indices into a colour map, run-length packed (type 9:
+    /// They Hunger's game.tga) or not (type 1), read as its colours; and as
+    /// the touch screen's emblem, how bright it is becoming how solid.
+    void testMappedTga(const std::string &dir)
+    {
+        // 3 by 2, from the bottom row up: a map of 3 (24-bit, blue first)
+        // whose first index is 1; the bottom row black, black, red; the top
+        // white, then an index the map has not (nothing).
+        auto tga = [](int type)
+        {
+            std::vector<std::uint8_t> b = {0, 1, static_cast<std::uint8_t>(type), 1, 0, 3, 0, 24, 0, 0, 0, 0,
+                                           3, 0, 2,  0, 8, 0};
+            const std::uint8_t map[] = {0, 0, 0, 0, 0, 255, 255, 255, 255};
+            b.insert(b.end(), std::begin(map), std::end(map));
+            if (type == 9)
+                b.insert(b.end(), {0x81, 1, 0x00, 2, 0x81, 3, 0x00, 9});
+            else
+                b.insert(b.end(), {1, 1, 2, 3, 3, 9});
+            return b;
+        };
+        for (const int type : {1, 9})
+        {
+            RgbaImage image;
+            std::string why;
+            const bool read = readTga(tga(type), image, why);
+            const auto rgba = [&](int x, int y) {
+                const std::uint8_t *p = image.at(x, y);
+                return static_cast<std::uint32_t>(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3];
+            };
+            check(read && image.width == 3 && image.height == 2 && rgba(0, 1) == 0x000000FFu &&
+                      rgba(2, 1) == 0xFF0000FFu && rgba(0, 0) == 0xFFFFFFFFu && rgba(2, 0) == 0,
+                  type == 9 ? "a run-length TGA of a colour map's indices is read as its colours"
+                            : "a TGA of a colour map's indices is read as its colours");
+        }
+        std::vector<std::uint8_t> bytes;
+        std::string why;
+        RgbaImage picture;
+        if (!readFile(dir + "/../Hunger/game.tga", bytes, why))
+        {
+            std::printf("test_ui: no Hunger beside the game, its game.tga was not read\n");
+            return;
+        }
+        check(readTga(bytes, picture, why) && picture.width == 64 && picture.height == 64,
+              "They Hunger's game.tga is read: 64 by 64");
+        const std::vector<std::uint8_t> cooked = emblemPicture(picture);
+        std::vector<std::uint32_t> aligned((cooked.size() + 3) / 4);
+        std::memcpy(aligned.data(), cooked.data(), cooked.size());
+        IconsView view;
+        int inks = 0;
+        if (view.open(reinterpret_cast<const std::uint8_t *>(aligned.data()), cooked.size(), kEmblemSize, kEmblemSize))
+            for (int y = 0; y < view.height(); ++y)
+                for (int x = 0; x < view.width(); ++x)
+                    inks += view.level(0, x, y) != 0;
+        std::printf("test_ui: They Hunger's emblem, %d of %d pixels drawn\n", inks, kEmblemSize * kEmblemSize);
+        check(view.count() == 1 && view.width() == kEmblemSize && inks > 400 && inks < kEmblemSize * kEmblemSize / 2,
+              "... made the touch screen's emblem: its letters drawn, the black round them not");
+    }
+
     void testWeaponScripts(const std::string &dir)
     {
         auto sources = [](const std::string &game, const std::string &base, int weapons,
@@ -3128,6 +3186,7 @@ int main()
         testGame(dir);
         testWeaponScripts(dir);
         testHungerWeaponIcons(dir);
+        testMappedTga(dir);
         testCtfPictures(dir);
     }
     else

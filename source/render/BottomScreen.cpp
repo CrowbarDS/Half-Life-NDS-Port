@@ -68,6 +68,12 @@ namespace hlrt
         /// chosen, never while it is played.
         std::uint32_t *iconHeap = nullptr;
         IconsView icons;
+#if HLDS_WITH(HUNGER)
+        // The game's own picture for the pad (ui/emblem.hic), if the card
+        // has it: drawn where Half-Life has its lambda.
+        std::uint32_t emblemWords[(sizeof(IconsHeader) + kEmblemSize * iconRowWords(kEmblemSize) * 4) / 4];
+        IconsView emblem;
+#endif
 
         /// The play area -- the pad and the column beside it, all the
         /// screen's width, from the bar's foot to the pad's -- copied from
@@ -189,6 +195,15 @@ namespace hlrt
         std::fclose(file);
         if (to != nullptr)
             icons.open(reinterpret_cast<const std::uint8_t *>(to), size);
+#if HLDS_WITH(HUNGER)
+        emblem = IconsView();
+        if (std::FILE *own = std::fopen(global.commonPath(kEmblemFile).c_str(), "rb"))
+        {
+            const std::size_t read = std::fread(emblemWords, 1, sizeof(emblemWords), own);
+            std::fclose(own);
+            emblem.open(reinterpret_cast<const std::uint8_t *>(emblemWords), read, kEmblemSize, kEmblemSize);
+        }
+#endif
     }
 
     void BottomScreen::drawBar()
@@ -231,13 +246,34 @@ namespace hlrt
         // The mark of the place in its middle, as faint as a line can be:
         // it is where the stylus rests, not something to read.
         const int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-        ring(cx, cy, 30, 4, kUiPanel);
-        for (int t = 0; t < 5; ++t)
+#if HLDS_WITH(HUNGER)
+        loadIcons();
+        // (They Hunger's own picture instead, if the card has it: in its
+        // red, dim, the brightest of it no more than half.)
+        if (emblem.count() > 0)
         {
-            canvas.line(cx - 7 + t, cy - 17, cx + 9 + t, cy + 17, kUiPanel);
-            canvas.line(cx - 1 + t, cy - 3, cx - 13 + t, cy + 17, kUiPanel);
+            constexpr int inks[4] = {0, kUiOrange, kUiOrange, kUiOrange + 1};
+            const int left = cx - emblem.width() / 2, top = cy - emblem.height() / 2;
+            for (int y = 0; y < emblem.height(); ++y)
+            {
+                for (int x = 0; x < emblem.width(); ++x)
+                {
+                    if (const int level = emblem.level(0, x, y))
+                        canvas.pixel(left + x, top + y, inks[level]);
+                }
+            }
         }
-        canvas.fill(cx - 12, cy - 17, 10, 3, kUiPanel);
+        else
+#endif
+        {
+            ring(cx, cy, 30, 4, kUiPanel);
+            for (int t = 0; t < 5; ++t)
+            {
+                canvas.line(cx - 7 + t, cy - 17, cx + 9 + t, cy + 17, kUiPanel);
+                canvas.line(cx - 1 + t, cy - 3, cx - 13 + t, cy + 17, kUiPanel);
+            }
+            canvas.fill(cx - 12, cy - 17, 10, 3, kUiPanel);
+        }
         // ... and a tick at the middle of each side.
         canvas.fill(cx - 8, r.y + 1, 16, 2, kUiOrange);
         canvas.fill(cx - 8, r.y + r.h - 3, 16, 2, kUiOrange);

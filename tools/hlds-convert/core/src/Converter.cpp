@@ -3250,6 +3250,28 @@ namespace hlds
                 result.warnings.push_back("the game's title was not made" + (why.empty() ? std::string() : ": " + why));
         }
         {
+            // They Hunger's own picture for the touch screen, where Half-Life
+            // has its lambda: its game.tga ("THEY HUNGER"). Only its own;
+            // none for another game, whose pad keeps the lambda.
+            bool made = false;
+            if (options_.game == hldata::kGameHunger)
+            {
+                std::vector<std::uint8_t> bytes;
+                RgbaImage picture;
+                const fs::path file = findOwnFile(options_, "game.tga");
+                made = !file.empty() && readFile(file, bytes, why) && readTga(bytes, picture, why) &&
+                       put(ui / hldata::kEmblemFile, emblemPicture(picture));
+                if (!made)
+                    result.warnings.push_back("the game's picture for the touch screen was not made" +
+                                              (why.empty() ? std::string() : ": " + why));
+            }
+            if (!made)
+            {
+                std::error_code ec;
+                fs::remove(ui / hldata::kEmblemFile, ec);
+            }
+        }
+        {
             // The spray logos: the game's logos/ folder (the player's own, as
             // on a PC), then what spraypaint.wad has that it has not.
             std::vector<NamedPicture> logos;

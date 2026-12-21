@@ -144,6 +144,11 @@ namespace hlds
     /// kTitleHeight a row.
     std::vector<std::uint8_t> titlePicture(const std::vector<TitlePiece> &pieces, int shrink);
 
+    /// The game's emblem for the touch screen's pad (HlUi.hpp: kEmblemFile):
+    /// `picture` made no bigger than kEmblemSize square by averaging, how
+    /// bright and solid a pixel is becoming how solid it is drawn.
+    std::vector<std::uint8_t> emblemPicture(const RgbaImage &picture);
+
     /// A map's marks' sheet (HlUi.hpp: kDecalSheetTexture): which pictures,
     /// where. The game's a fight leaves (its holes, its blood, an alien's,
     /// its scorches; glass's cracks if it has glass that breaks), the
@@ -173,8 +178,9 @@ namespace hlds
     /// rows of a square.
     RgbaImage loadingTexture(const IndexedImage &picture);
 
-    /// A TGA picture (uncompressed or run-length, 24 or 32 bits). False --
-    /// with `error` -- for anything else.
+    /// A TGA picture (uncompressed or run-length, 24 or 32 bits; or of 8-bit
+    /// indices into a colour map of those, as They Hunger's game.tga is).
+    /// False -- with `error` -- for anything else.
     bool readTga(const std::vector<std::uint8_t> &bytes, RgbaImage &out, std::string &error);
 
     /// The game's menu background as a texture like the loading picture's:

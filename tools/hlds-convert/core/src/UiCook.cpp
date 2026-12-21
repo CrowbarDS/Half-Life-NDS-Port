@@ -723,6 +723,50 @@ namespace hlds
         return out;
     }
 
+    std::vector<std::uint8_t> emblemPicture(const RgbaImage &picture)
+    {
+        // As big as it is, or shrunk to fit, the same both ways.
+        const int side = std::max(picture.width, picture.height);
+        const int width = std::max(1, picture.width * hldata::kEmblemSize / std::max(side, hldata::kEmblemSize));
+        const int height = std::max(1, picture.height * hldata::kEmblemSize / std::max(side, hldata::kEmblemSize));
+        const int words = hldata::iconRowWords(width);
+        std::vector<std::uint8_t> out(sizeof(hldata::IconsHeader) + static_cast<std::size_t>(height) * words * 4, 0);
+        hldata::IconsHeader header{};
+        std::memcpy(header.magic, hldata::kIconsMagic, 4);
+        header.version = hldata::kIconsVersion;
+        header.count = 1;
+        header.width = static_cast<std::uint8_t>(width);
+        header.height = static_cast<std::uint8_t>(height);
+        std::memcpy(out.data(), &header, sizeof(header));
+        for (int y = 0; y < height; ++y)
+        {
+            for (int x = 0; x < width; ++x)
+            {
+                // The part of the picture this pixel is, averaged: its
+                // brightest colour, as solid as it is.
+                const int sx0 = x * picture.width / width, sx1 = std::max(sx0 + 1, (x + 1) * picture.width / width);
+                const int sy0 = y * picture.height / height, sy1 = std::max(sy0 + 1, (y + 1) * picture.height / height);
+                int sum = 0, n = 0;
+                for (int sy = sy0; sy < sy1; ++sy)
+                {
+                    for (int sx = sx0; sx < sx1; ++sx, ++n)
+                    {
+                        const std::uint8_t *p = picture.at(sx, sy);
+                        sum += std::max({p[0], p[1], p[2]}) * p[3] / 255;
+                    }
+                }
+                const int value = sum / n;
+                const std::uint32_t level = value < 40 ? 0u : (value < 100 ? 1u : (value < 170 ? 2u : 3u));
+                const std::size_t at = sizeof(header) + (static_cast<std::size_t>(y) * words + (x >> 4)) * 4;
+                std::uint32_t word;
+                std::memcpy(&word, out.data() + at, 4);
+                word |= level << ((x & 15) * 2);
+                std::memcpy(out.data() + at, &word, 4);
+            }
+        }
+        return out;
+    }
+
     MarkSheet planMarkSheet(bool glass, const std::vector<std::uint8_t> &gameUsed, const std::vector<std::string> &own,
                             const std::vector<int> &ownSizes)
     {
@@ -903,9 +947,15 @@ namespace hlds
             return false;
         }
         const int idLength = bytes[0], mapType = bytes[1], type = bytes[2];
+        const int mapFirst = bytes[3] | bytes[4] << 8, mapLength = bytes[5] | bytes[6] << 8, mapBits = bytes[7];
         const int width = bytes[12] | bytes[13] << 8, height = bytes[14] | bytes[15] << 8;
         const int bits = bytes[16], descriptor = bytes[17];
-        if (mapType != 0 || (type != 2 && type != 10) || (bits != 24 && bits != 32) || width <= 0 || height <= 0)
+        // (Colour-mapped, plain or run-length: each pixel an 8-bit index
+        // into a map of 24- or 32-bit colours.)
+        const bool mapped = type == 1 || type == 9;
+        if (mapped ? (mapType != 1 || bits != 8 || (mapBits != 24 && mapBits != 32))
+                   : (mapType != 0 || (type != 2 && type != 10) || (bits != 24 && bits != 32)) ||
+            width <= 0 || height <= 0)
         {
             error = "a TGA picture of a kind not read";
             return false;
@@ -915,6 +965,17 @@ namespace hlds
         out.height = height;
         out.rgba.assign(static_cast<std::size_t>(width) * height * 4, 255);
         std::size_t at = 18 + static_cast<std::size_t>(idLength);
+        const int entry = mapped ? mapBits / 8 : 0;
+        const std::size_t map = at;
+        if (mapped)
+        {
+            at += static_cast<std::size_t>(mapLength) * entry;
+            if (at > bytes.size())
+            {
+                error = "a TGA picture cut short";
+                return false;
+            }
+        }
         const bool topFirst = (descriptor & 0x20) != 0;
         const int count = width * height;
         auto store = [&](int n, const std::uint8_t *p)
@@ -922,15 +983,27 @@ namespace hlds
             const int x = n % width, row = n / width;
             const int y = topFirst ? row : height - 1 - row;
             std::uint8_t *q = out.at(x, y);
+            if (mapped)
+            {
+                // (An index outside the map: nothing there.)
+                const int index = p[0] - mapFirst;
+                if (index < 0 || index >= mapLength)
+                {
+                    q[0] = q[1] = q[2] = q[3] = 0;
+                    return;
+                }
+                p = &bytes[map + static_cast<std::size_t>(index) * entry];
+            }
+            const int size = mapped ? entry : bpp;
             q[0] = p[2];
             q[1] = p[1];
             q[2] = p[0];
-            q[3] = bpp == 4 ? p[3] : 255;
+            q[3] = size == 4 ? p[3] : 255;
         };
         int n = 0;
         while (n < count)
         {
-            if (type == 2)
+            if (type == 2 || type == 1)
             {
                 if (at + static_cast<std::size_t>(bpp) > bytes.size())
                     break;

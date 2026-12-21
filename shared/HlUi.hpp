@@ -415,6 +415,11 @@ namespace hldata
     inline constexpr const char *kTitleFile = "ui/title.hic";
     inline constexpr int kTitleWidth = 244;
     inline constexpr int kTitleHeight = 16;
+    /// The game's own small picture, for the touch screen's pad where Half-
+    /// Life has its lambda (They Hunger's game.tga, "THEY HUNGER"), as one
+    /// picture of the same form, at most kEmblemSize square.
+    inline constexpr const char *kEmblemFile = "ui/emblem.hic";
+    inline constexpr int kEmblemSize = 64;
 
     struct IconsHeader
     {
