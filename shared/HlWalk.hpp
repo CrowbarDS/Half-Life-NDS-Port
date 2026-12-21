@@ -543,8 +543,16 @@ namespace hldata
         /// A trace as the thing at `index` (or as nobody, -1): its own box
         /// is not in its way, and the hull is where the engine's is for it
         /// (monsterHullShift).
+#if HLDS_WITH(HUNGER) && !defined(HL_DSL)
+        /// (They Hunger: one copy in the ITCM, called. walkStep's four
+        /// copies of it, each asking for the megasquid's trace too, took
+        /// the ITCM over what it is kept to.)
+        [[gnu::noinline]] HL_HOT Trace walkerTrace(const MoveWorld &world, const ActorWorld *a, int index, bool small,
+                                                   const fx *start, const fx *end)
+#else
         inline Trace walkerTrace(const MoveWorld &world, const ActorWorld *a, int index, bool small,
                                  const fx *start, const fx *end)
+#endif
         {
             SolidBox *own = (a != nullptr && a->boxes != nullptr && index >= 0) ? &a->boxes[index] : nullptr;
             const bool was = own != nullptr && own->active;
