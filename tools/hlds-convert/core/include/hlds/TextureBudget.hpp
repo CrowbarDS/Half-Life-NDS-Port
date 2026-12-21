@@ -137,9 +137,15 @@ namespace hlds
     };
 
     /// The textures a DSi has twice as fine as a DS (TexturePlan's
-    /// finerSizes), by name: what there is to read on them. c2a5g's paper
-    /// screen of the place the mortars fall on.
-    inline constexpr const char *kSharpTextures[] = {"c2a5g_map"};
+    /// finerSizes), by name: what there is to read on them, and that a DS
+    /// halves. Half-Life: c2a5g's paper screen of the place the mortars
+    /// fall on, c1a4b's silo D. Opposing Force: op4ctf_power's direction
+    /// boards. Blue Shift: the tram's map of routes, ba_hazard2's dome
+    /// (c1a4f's too). They Hunger: its posters, pictures and signs. (Each is
+    /// also halved last on a DS.)
+    inline constexpr const char *kSharpTextures[] = {
+        "c2a5g_map", "c1a4_silo4c", "bm_sign_dir_01", "op4_sign_dir_01", "tram_map_01", "c1a4_dome",
+        "nm_movie02", "nm_pic5",    "nm_pic6",        "nm_pic8",         "nm_sign6",    "nm_bb_16"};
     /// The most a finer texture has on a side.
     inline constexpr int kMaxFinerSide = 256;
 

@@ -550,6 +550,8 @@ namespace hlds
             // has that much in it and the worst view still fits with it in
             // the room the streamed ones have -- the margin above is for
             // such as it, and a DSi has its streamed textures in memory.
+            // (With the ones before it already made finer: two in one view
+            // take the room of both.)
             plan.finerSizes.assign(bsp.textures.size(), TextureSize{});
             // (No finer than its picture: each side the power of two nearest
             // it, as streamedTextureSize rounds, past its cap.)
@@ -572,6 +574,9 @@ namespace hlds
                 const long withIt = worstView(sizing, [&](int u)
                                               { return static_cast<std::size_t>(u) == t
                                                            ? static_cast<long>(finer.width) * finer.height
+                                                       : plan.finerSizes[u].width != 0
+                                                           ? static_cast<long>(plan.finerSizes[u].width) *
+                                                                 plan.finerSizes[u].height
                                                            : texelsOf(u); });
                 if (withIt <= plan.regionTexels)
                     plan.finerSizes[t] = finer;
