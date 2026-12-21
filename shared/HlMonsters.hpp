@@ -7029,6 +7029,82 @@ namespace hldata
         return weaponAfter(player);
     }
 
+    /// What weapon `which` weighs in its game (ItemInfo::iWeight), which the
+    /// one taken out when another runs out is chosen by: the heavier, the
+    /// more it is taken out. By weapon, Half-Life's, Opposing Force's, They
+    /// Hunger's; what is swung weighs nothing.
+    inline constexpr std::int8_t kWeaponWeights[] = {
+        0,  0,  10, 15, 5,  15, 15, 10, -10, -10, 5,  20, 20, 20, 10, // none .. hornetgun
+#if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
+        0,  2,  21, 15, 20, 10, 10, 20, 15,  5,                       // knife .. penguin
+#endif
+#if HLDS_WITH(HUNGER)
+        0,  0,  15, 15, 15, 15, 15,                                   // shovel .. medkit
+#endif
+    };
+    inline int weaponWeight(int which)
+    {
+#if HLDS_WITH(HUNGER)
+        if (which == kWeaponHornetgun && activeGame == kGameHunger)
+            return 15; // (its chaingun)
+#endif
+        return static_cast<unsigned>(which) < sizeof kWeaponWeights ? kWeaponWeights[which] : 0;
+    }
+
+    /// What is taken out when the last of something thrown or put down
+    /// (`spent`) is gone, as the game's GetNextBestWeapon chooses: the first
+    /// other one of the same weight with something to fire, else the
+    /// heaviest with something to fire -- never one lighter than nothing
+    /// (the satchel, the tripmine) -- else nothing (kWeaponNone). Slot by
+    /// slot, each slot's last first: the game looks at a slot's weapons as
+    /// they were found, the last found first, and a slot's later weapons are
+    /// the ones found later (weaponsOfCategory's slots, so read).
+    [[gnu::noinline]] HL_COLD std::uint8_t weaponBest(const PlayerState &player, int spent)
+    {
+        static const std::uint8_t kHalfLife[] = {kWeaponCrowbar, kWeaponPython,  kWeaponGlock,     kWeaponCrossbow,
+                                                 kWeaponShotgun, kWeaponMp5,     kWeaponHornetgun, kWeaponEgon,
+                                                 kWeaponGauss,   kWeaponRpg,     kWeaponSnark,     kWeaponTripmine,
+                                                 kWeaponSatchel, kWeaponGrenade, kWeaponNone};
+        const std::uint8_t *order = kHalfLife;
+#if HLDS_WITH(OPFOR)
+        static const std::uint8_t kOpFor[] = {
+            kWeaponGrapple, kWeaponKnife,   kWeaponPipeWrench, kWeaponCrowbar,   kWeaponEagle,     kWeaponPython,
+            kWeaponGlock,   kWeaponCrossbow, kWeaponShotgun,   kWeaponMp5,       kWeaponHornetgun, kWeaponEgon,
+            kWeaponGauss,   kWeaponRpg,     kWeaponPenguin,    kWeaponSnark,     kWeaponTripmine,  kWeaponSatchel,
+            kWeaponGrenade, kWeaponSniper,  kWeaponDisplacer,  kWeaponM249,      kWeaponShock,     kWeaponSpores,
+            kWeaponNone};
+        if (activeGame == kGameOpFor)
+            order = kOpFor;
+#endif
+#if HLDS_WITH(HUNGER)
+        static const std::uint8_t kHunger[] = {
+            kWeaponSpanner, kWeaponShovel,   kWeaponCrowbar,  kWeaponTaurus,   kWeaponAp9,  kWeaponPython,
+            kWeaponGlock,   kWeaponEinar1,   kWeaponHkg36,    kWeaponCrossbow, kWeaponShotgun, kWeaponMp5,
+            kWeaponHornetgun, kWeaponEgon,   kWeaponGauss,    kWeaponRpg,      kWeaponMedkit, kWeaponSnark,
+            kWeaponTripmine, kWeaponSatchel, kWeaponGrenade,  kWeaponNone};
+        if (activeGame == kGameHunger)
+            order = kHunger;
+#endif
+        const int weight = weaponWeight(spent);
+        std::uint8_t best = kWeaponNone;
+        int bestWeight = -1;
+        for (; *order != kWeaponNone; ++order)
+        {
+            const std::uint8_t which = *order;
+            if (which == spent || !hasWeapon(player, which) || weaponDry(player, which))
+                continue;
+            const int heavy = weaponWeight(which);
+            if (heavy > -1 && heavy == weight)
+                return which;
+            if (heavy > bestWeight)
+            {
+                best = which;
+                bestWeight = heavy;
+            }
+        }
+        return best;
+    }
+
     /// The weapon `step` places on from the one in hand (1 the next, -1 the
     /// one before), among those the player has, going round: what to ask
     /// weaponsTick to take out. kWeaponNone for no step, or nothing else to
@@ -7812,7 +7888,7 @@ namespace hldata
                     {
                         // The last one: nothing left to hold.
                         takeWeapon(player, kWeaponGrenade);
-                        inv.current = weaponAfter(player);
+                        inv.current = weaponBest(player, kWeaponGrenade);
                         did |= kWeaponDrawn;
                     }
                     return did;
@@ -7880,7 +7956,7 @@ namespace hldata
         auto spent = [&](std::uint8_t which)
         {
             takeWeapon(player, which);
-            inv.current = weaponAfter(player);
+            inv.current = weaponBest(player, which);
             did |= kWeaponDrawn;
         };
         // (The hand now and then does something of its own: `a` or `b`.)

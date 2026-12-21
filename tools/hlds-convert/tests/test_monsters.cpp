@@ -2931,6 +2931,52 @@ static void testPick()
         seen |= inv.current == kWeaponCrossbow ? 1 : (inv.current == kWeaponSnark ? 2 : 0);
     }
     check(seen == 3, "... and round them all, the crossbow and the snark among them");
+    // The last grenade thrown: what the game's GetNextBestWeapon takes
+    // out. Another of its weight with something to fire, the snark...
+    inv.clipGlock = 5;
+    inv.clipPython = 0;
+    inv.ammo357 = 0;
+    inv.clipMp5 = 0;
+    inv.ammo9mm = 0;
+    ars.snarks = 3;
+    check(weaponBest(player, kWeaponGrenade) == kWeaponSnark, "the last grenade gone: the snark, as heavy");
+    // ... else the heaviest with something to fire: the pistol, not the
+    // empty .357 or MP5, nor the crowbar...
+    ars.snarks = 0;
+    ars.boltsClip = 0;
+    ars.bolts = 0;
+    check(weaponBest(player, kWeaponGrenade) == kWeaponGlock, "... none: the heaviest with rounds, the pistol");
+    inv.ammo357 = 6;
+    check(weaponBest(player, kWeaponGrenade) == kWeaponPython, "... or the .357, with rounds, heavier");
+    // ... and never what is lighter than nothing: with nothing else
+    // carried, nothing in hand.
+    const std::uint8_t had = inv.have;
+    const std::uint16_t hadMore = ars.have;
+    inv.have = static_cast<std::uint8_t>(1u << kWeaponGrenade);
+    ars.have = 0;
+    giveWeapon(player, kWeaponTripmine);
+    ars.tripmines = 1;
+    check(weaponBest(player, kWeaponGrenade) == kWeaponNone, "... the tripmine never: nothing in hand");
+    giveWeapon(player, kWeaponCrowbar);
+    check(weaponBest(player, kWeaponGrenade) == kWeaponCrowbar, "... the crowbar, lighter than any gun, before it");
+    inv.have = had;
+    ars.have = hadMore;
+#if HLDS_WITH(OPFOR)
+    {
+        // Opposing Force's: the barnacle, heaviest of all.
+        const GameId was = activeGame;
+        activeGame = kGameOpFor;
+        giveWeapon(player, kWeaponGrapple);
+        giveWeapon(player, kWeaponPenguin);
+        check(weaponBest(player, kWeaponPenguin) == kWeaponGrapple, "Opposing Force: the last penguin gone, the barnacle");
+        ars.snarks = 2;
+        check(weaponBest(player, kWeaponPenguin) == kWeaponSnark, "... or the snark, as heavy");
+        ars.snarks = 0;
+        takeWeapon(player, kWeaponGrapple);
+        takeWeapon(player, kWeaponPenguin);
+        activeGame = was;
+    }
+#endif
     takeWeapon(player, kWeaponSnark);
     check(!hasWeapon(player, kWeaponSnark) && hasWeapon(player, kWeaponCrossbow), "one taken, the others kept");
     player.arsenal = nullptr;

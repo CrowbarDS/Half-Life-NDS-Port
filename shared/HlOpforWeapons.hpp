@@ -1401,7 +1401,7 @@ namespace hldata::opfor::penguin
         if (left <= 0 && state.loading == 0)
         {
             takeWeapon(player, kWeaponPenguin);
-            player.inv.current = weaponAfter(player);
+            player.inv.current = weaponBest(player, kWeaponPenguin);
             return kWeaponDrawn;
         }
         if (attack && state.cooldownMs <= 0 && left > 0)
@@ -1456,7 +1456,7 @@ namespace hldata::opfor::penguin
             if (left <= 0)
             {
                 takeWeapon(player, kWeaponPenguin);
-                player.inv.current = weaponAfter(player);
+                player.inv.current = weaponBest(player, kWeaponPenguin);
                 return kWeaponDrawn;
             }
             state.anim = "up";
