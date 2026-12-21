@@ -215,18 +215,19 @@ namespace hlrt
         constexpr int kMostJoints = 10;
 
         /// A joint of a ribbon: its two corners, `w` sixteenths of a unit
-        /// along `side` either way from `at`, at the picture's row `t`.
+        /// along `side` either way from `at`, at the picture's row `t16`
+        /// (sixteenths of a texel).
         __attribute__((noinline)) void ribbonJoint(const fx *at, const std::int32_t *side, int w, int s0, int s1,
-                                                   int t)
+                                                   int t16)
         {
             fx q[3];
             for (int i = 0; i < 3; ++i)
                 q[i] = at[i] - ((side[i] * w) >> 4);
-            GFX_TEX_COORD = TEXTURE_PACK(s0 << 4, t << 4);
+            GFX_TEX_COORD = TEXTURE_PACK(s0 << 4, t16);
             corner(q);
             for (int i = 0; i < 3; ++i)
                 q[i] = at[i] + ((side[i] * w) >> 4);
-            GFX_TEX_COORD = TEXTURE_PACK(s1 << 4, t << 4);
+            GFX_TEX_COORD = TEXTURE_PACK(s1 << 4, t16);
             corner(q);
         }
 
@@ -302,9 +303,9 @@ namespace hlrt
                     GFX_BEGIN = GL_QUAD_STRIP;
                     open = true;
                     joint = 0;
-                    ribbonJoint(da < kBeamNearest ? from : p[k], u[k], w, s0, s1, (joint++ & 1) != 0 ? t1 : t0);
+                    ribbonJoint(da < kBeamNearest ? from : p[k], u[k], w, s0, s1, ((joint++ & 1) != 0 ? t1 : t0) << 4);
                 }
-                ribbonJoint(db < kBeamNearest ? to : p[k + 1], u[k + 1], w, s0, s1, (joint++ & 1) != 0 ? t1 : t0);
+                ribbonJoint(db < kBeamNearest ? to : p[k + 1], u[k + 1], w, s0, s1, ((joint++ & 1) != 0 ? t1 : t0) << 4);
                 open = db >= kBeamNearest;
             }
         }
@@ -316,6 +317,72 @@ namespace hlrt
         {
             const fx p[2][3] = {{a[0], a[1], a[2]}, {b[0], b[1], b[2]}};
             ribbon(ref, frame, p, 2, w, true);
+        }
+
+        /// The most times a map's beam has its picture along it: past that
+        /// (800 units and more), the picture is drawn longer.
+        constexpr int kMostRepeats = 8;
+        /// ... and a twelfth-bit reciprocal of each count, 1 to kMostRepeats.
+        constexpr std::int32_t kRepeatShare[kMostRepeats + 1] = {0, 4096, 2048, 1365, 1024, 819, 683, 585, 512};
+
+        /// A map's beam as the game draws one: from `a` to `b`, `w`
+        /// sixteenths of a unit either side, turned to the eye, its picture
+        /// along it once every hundred units or so (`repeats` times in all,
+        /// 1..kMostRepeats), moved on by `phase` (a twelfth-bit fraction of
+        /// a picture: where the picture is at `a`). The picture is a cell of
+        /// the sprites' sheet, which the hardware cannot repeat: the beam is
+        /// cut where each picture ends, a quad from one cut to the next.
+        void repeatedBeam(const SpriteRef &ref, int frame, const fx *a, const fx *b, int w, int repeats, int phase)
+        {
+            int s0, t0, s1, t1;
+            cell(ref, frame, s0, t0, s1, t1);
+            std::int32_t u[3];
+            across(a, b, u);
+            const int rows16 = (t1 - t0) << 4;
+            const fx d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+            // (Where along the beam, as a twelfth-bit fraction of it.)
+            auto at = [&](std::int32_t f, fx *out)
+            {
+                for (int i = 0; i < 3; ++i)
+                    out[i] = a[i] + static_cast<fx>((static_cast<std::int64_t>(d[i]) * f) >> 12);
+            };
+            fx from[3] = {a[0], a[1], a[2]};
+            fx depthFrom = depthOf(from);
+            // (The first piece starts part of the way into a picture.)
+            int rowFrom = (t0 << 4) + ((rows16 * phase) >> 12);
+            for (int m = 1; m <= repeats + 1; ++m)
+            {
+                // The next cut: where the m-th picture ends; past the last,
+                // the far end, part of the way into one more.
+                std::int32_t f = 4096;
+                int rowTo = (t0 << 4) + ((rows16 * phase) >> 12);
+                if (m <= repeats)
+                {
+                    f = (((m << 12) - phase) * kRepeatShare[repeats]) >> 12;
+                    f = f > 4096 ? 4096 : f;
+                    rowTo = t1 << 4;
+                }
+                fx to[3];
+                at(f, to);
+                const fx depthTo = depthOf(to);
+                if (rowTo != rowFrom && (depthFrom >= kBeamNearest || depthTo >= kBeamNearest))
+                {
+                    fx p[3], q[3];
+                    if (depthFrom < kBeamNearest)
+                        nearCut(from, to, depthFrom, depthTo, p);
+                    if (depthTo < kBeamNearest)
+                        nearCut(from, to, depthFrom, depthTo, q);
+                    GFX_BEGIN = GL_QUAD_STRIP;
+                    ribbonJoint(depthFrom < kBeamNearest ? p : from, u, w, s0, s1, rowFrom);
+                    ribbonJoint(depthTo < kBeamNearest ? q : to, u, w, s0, s1, rowTo);
+                }
+                if (f >= 4096)
+                    break;
+                for (int i = 0; i < 3; ++i)
+                    from[i] = to[i];
+                depthFrom = depthTo;
+                rowFrom = t0 << 4;
+            }
         }
 
         std::uint32_t jitterSeed = 1;
@@ -1061,8 +1128,13 @@ namespace hlrt
                     continue;
                 const fx middle[3] = {(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2};
                 const fx span[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
-                add(kRecord, i, middle, fxToInt(fxLength(span)) / 2 + 8,
-                    (record.maxs[1] & kBeamRing) ? 12 : ((record.extra[1] >> 16) != 0 ? 4 : 1));
+                const int length = fxToInt(fxLength(span));
+                // (A straight one: a quad for each picture along it, and
+                // one more where they are cut part of the way: drawRecord.)
+                int pieces = (length + 50) / 100;
+                pieces = (pieces < 1 ? 1 : (pieces > kMostRepeats ? kMostRepeats : pieces)) + 1;
+                add(kRecord, i, middle, length / 2 + 8,
+                    (record.maxs[1] & kBeamRing) ? 12 : ((record.extra[1] >> 16) != 0 ? 4 : pieces));
             }
         }
         for (int n = 0; n < kMaxProjectiles; ++n)
@@ -2154,7 +2226,18 @@ namespace hlrt
             else if (noise != 0)
                 lightning(*ref, from, to, width, noise / 12 + 1);
             else
-                beam(*ref, 0, from, to, width);
+            {
+                // Its picture once every hundred units, as the game has it,
+                // moving along at its scroll (record.speed: pictures a
+                // second; the time, the frame's).
+                const fx span[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
+                int repeats = (fxToInt(fxLength(span)) + 50) / 100;
+                repeats = repeats < 1 ? 1 : (repeats > kMostRepeats ? kMostRepeats : repeats);
+                // (Sixty blanks a second: a sixtieth is 69905 / 2^22.)
+                const std::int64_t moved = static_cast<std::int64_t>(Global::drawClock()) * record.speed;
+                const int phase = static_cast<int>(((moved * 69905) >> 22) & 0xFFF);
+                repeatedBeam(*ref, 0, from, to, width, repeats, phase);
+            }
         }
     
     }

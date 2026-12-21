@@ -778,6 +778,9 @@ namespace hldata
         /// about (the rest); extra[2] colour and solidity as a Sprite's;
         /// extra[3] how long a strike lasts in ms (low 16 bits; 0: it stays
         /// while it is on) and how long until it strikes again (the rest).
+        /// Its picture is along it once every hundred units, and `speed` is
+        /// how many pictures a second it moves on by (Q12, either way; 0 in
+        /// a map cooked before it was kept: still).
         /// `damage` is what it does a second to the first thing in its way
         /// (the player, a monster, something that breaks), where it stops.
         /// kLogicStartOpen: on from the start. kLogicToggle: switched on and

@@ -5026,6 +5026,9 @@ namespace hlds
                          << 16);
                     record.damage = static_cast<std::uint16_t>(
                         std::clamp(std::lround(numberKey(entity, "damage")), 0L, 65535L));
+                    // How fast its picture moves along it: the game's
+                    // "TextureScroll" is in tenths of a picture a second.
+                    record.speed = fxFromDouble(std::clamp(numberKey(entity, "TextureScroll"), -1000.0, 1000.0) / 10.0);
                     // Flags: 1 starts on; 2 (a beam's) is switched on and
                     // off. A laser always is.
                     if ((spawnflags & 1) || !named)

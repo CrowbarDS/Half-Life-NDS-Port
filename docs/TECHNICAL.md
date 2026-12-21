@@ -795,7 +795,11 @@ Milestone 11, "levels of detail".
   the screen near or far, and only 19000/dist² as bright, from 0.05 up.
   So a ceiling lamp far off is a bright point, as in the game, not a big
   disc), beams and lasers (`env_beam`, `env_laser`: straight or thrown about like
-  lightning, striking and striking again as the map times them; one that
+  lightning, striking and striking again as the map times them; a straight
+  one has its picture along it once every hundred units, at most eight
+  times, moving on at its `TextureScroll` -- tenths of a picture a second,
+  as They Hunger's rain falls -- each picture a quad of its own, as the
+  sprites' sheet cannot repeat a cell; one that
   burns stops on the first thing in its way -- the player, a monster,
   something that breaks -- and burns it, so c1a1's lasers cut through its
   computers and set off what they fire, with sparks where the map asks for
