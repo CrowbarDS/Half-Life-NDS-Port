@@ -3490,6 +3490,47 @@ namespace hlds
             if (!result.intro)
                 result.warnings.push_back("the Valve intro was not made" + (why.empty() ? std::string() : ": " + why));
         }
+        {
+            // The music the title plays, round and round: the game's own
+            // start-up music, media/gamestartup.mp3 (They Hunger's; an
+            // expansion without one takes Half-Life's, as the game does,
+            // and Steam's Half-Life has none). Made once from the same
+            // file -- what it was made from kept in the stage beside it.
+            char name[16];
+            hldata::musicFileName(hldata::kTitleTrack, name, sizeof(name));
+            const fs::path out = cardDir() / "music" / name;
+            const fs::path mp3 = findGameFile(options_, "media/gamestartup.mp3");
+            std::error_code ec;
+            if (!mp3.empty())
+            {
+                const fs::path from = stageDir() / "music" / (std::string(name) + ".src");
+                const std::string said = mp3.string() + ":" + std::to_string(fs::file_size(mp3, ec));
+                std::vector<std::uint8_t> was;
+                std::string why;
+                if (fs::exists(out, ec) && fs::file_size(out, ec) > sizeof(hldata::StereoHeader) &&
+                    readFile(from, was, why) && std::string(was.begin(), was.end()) == said)
+                {
+                    result.titleMusic = true;
+                }
+                else
+                {
+                    std::vector<std::uint8_t> packed;
+                    WavData music;
+                    std::vector<std::int16_t> left, right;
+                    if (readFile(mp3, packed, why) && decodeMp3(packed, music, why, &left, &right))
+                    {
+                        fs::create_directories(out.parent_path(), ec);
+                        fs::create_directories(from.parent_path(), ec);
+                        result.titleMusic =
+                            writeFileAtomic(out, encodeMusicStereo(left, right, music.rate), why) &&
+                            writeFileAtomic(from, std::vector<std::uint8_t>(said.begin(), said.end()), why);
+                    }
+                    if (!result.titleMusic)
+                        result.warnings.push_back("the title's music was not made" +
+                                                  (why.empty() ? std::string() : ": " + why));
+                }
+            }
+        }
         std::error_code ec;
         fs::remove_all(temp, ec);
         return result;

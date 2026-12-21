@@ -2983,8 +2983,32 @@ int main(int argc, char *argv[])
         {
             hlrt::screenFade.curtainUp();
         }
+#ifndef HLDS_CHILD
+        // The title's music (the game's start-up music), round and round
+        // while the title is up; not in a game between consoles' lobby, and
+        // none on a card that has not got it (asked for once).
+        bool titleMusic = true;
+        const auto titleMusicTick = [&]()
+        {
+            const bool playing = hlrt::sound.musicTrack() == hldata::kTitleTrack;
+            if (!titleMusic || hlrt::netGame.on())
+            {
+                if (playing)
+                    hlrt::sound.setMusic(-1, 0);
+                return;
+            }
+            if (playing)
+                return;
+            hlrt::sound.setMusic(hldata::kTitleTrack, 0);
+            titleMusic = hlrt::sound.musicTrack() == hldata::kTitleTrack;
+        };
+#endif
         // (Before anything is loaded, the picture is kept and its textures go.)
         auto leaving = [&]() {
+#ifndef HLDS_CHILD
+            if (hlrt::sound.musicTrack() == hldata::kTitleTrack)
+                hlrt::sound.setMusic(-1, 0);
+#endif
             hlrt::hudDraw.hideMenu();
             hlrt::guard::traceGeneration(); // (a trace build: the title's is a generation of its own)
         };
@@ -3027,6 +3051,9 @@ int main(int argc, char *argv[])
             if (lidWantsSleep())
                 sleepUntilLidOpens();
             hlrt::sound.frame();
+#ifndef HLDS_CHILD
+            titleMusicTick();
+#endif
             hlrt::netGame.frame();
 #if !defined(HLDS_CHILD) && HLDS_WITH(NET)
             // Voice in the lobby and its votes too, online in a room whose

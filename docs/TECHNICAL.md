@@ -2771,7 +2771,9 @@ Its maps are only its own, never Half-Life's. An expansion's title has
 no animated logo but its own, and its menu picture is its own: Half-Life's
 wide one is not taken from `valve` for it. A game whose menu picture names
 it already (They Hunger's: `GameInfo::menuHasTitle`) has no logo laid over
-it.
+it. The title plays the game's start-up music, `media/gamestartup.mp3`,
+round and round while it is up (cooked as track 99, which no map can ask
+for); Steam's Half-Life has none, so only They Hunger's title has music.
 
 **On the card** Half-Life's files are in `data/` as they always were;
 an expansion's are in a folder of its own under it, `data/bshift/` or

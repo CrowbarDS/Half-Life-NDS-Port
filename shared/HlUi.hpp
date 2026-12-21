@@ -603,6 +603,10 @@ namespace hldata
     inline constexpr char kIntroMagic[4] = {'H', 'L', 'V', 'F'};
     inline constexpr std::uint16_t kIntroVersion = 2;
     inline constexpr int kIntroTrack = 1; ///< (the game's first track was its program: free)
+    /// The title's music, round and round while it is up: the game's
+    /// media/gamestartup.mp3, if it has one (They Hunger). (A map can ask
+    /// for no track past 30.)
+    inline constexpr int kTitleTrack = 99;
     inline constexpr int kIntroTextureSize = 128;
     inline constexpr int kIntroPaletteColours = 256;
     inline constexpr int kIntroTexelBytes = kIntroTextureSize * kIntroTextureSize / 4;

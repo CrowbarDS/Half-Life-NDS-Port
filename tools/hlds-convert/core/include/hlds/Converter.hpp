@@ -239,6 +239,7 @@ namespace hlds
         bool menu = false;  ///< the menu's background
         bool logo = false;  ///< the animated title
         bool intro = false; ///< the Valve intro (its pictures, and its sound)
+        bool titleMusic = false; ///< the title's music (media/gamestartup.mp3)
         bool icons = false; ///< the weapons' pictures for the touch screen
         bool title = false; ///< the game's title
         int sounds = 0;    ///< the menu's
