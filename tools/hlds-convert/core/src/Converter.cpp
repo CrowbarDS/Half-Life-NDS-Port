@@ -1436,6 +1436,10 @@ namespace hlds
                 fitSkins(mapSkinTexels);
             }
         }
+        // (No pictures made, no finer copy of any: the level says none, as
+        // its archive, which keeps only what it has, does.)
+        if (!options_.textures)
+            plan.finerSizes.clear();
         result.modelTexelKb = modelTexels / 1024;
         // Chrome: the models that have it, and what its pictures take of
         // their skins (of those in video memory: not a weapon kept apart).
