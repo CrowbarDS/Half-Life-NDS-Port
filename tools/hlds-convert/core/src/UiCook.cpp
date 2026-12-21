@@ -519,13 +519,30 @@ namespace hlds
                            ? sheetOf->at(px, py)[3]
                            : 0;
             };
+            // An edge column lit down the whole box is not the picture: They
+            // Hunger's sheets (tfchud02, 04, 06) have a lit strip down them
+            // just left of where its scripts start each picture, and its
+            // last column falls in the box. Left in, it would be fitted with
+            // the weapon and squeeze it into a corner.
+            auto litDown = [&](int x)
+            {
+                for (int y = 0; y < kHigh; ++y)
+                    if (solid(fromX + x, fromY + y) < 48)
+                        return false;
+                return true;
+            };
+            int from = 0, to = kWide;
+            while (from < to && litDown(from))
+                ++from;
+            while (to > from && litDown(to - 1))
+                --to;
             // What of its box the picture fills -- a crowbar is long and
             // thin, a pistol sits in one corner of it -- is what is fitted
             // to the icon, in its middle, and never made larger than it is.
             int x0 = kWide, y0 = kHigh, x1 = -1, y1 = -1;
             for (int y = 0; y < kHigh; ++y)
             {
-                for (int x = 0; x < kWide; ++x)
+                for (int x = from; x < to; ++x)
                 {
                     if (solid(fromX + x, fromY + y) < 48)
                         continue;

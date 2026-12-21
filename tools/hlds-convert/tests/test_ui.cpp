@@ -36,6 +36,7 @@
 #include "hlds/TitlesFile.hpp"
 #include "hlds/GxStream.hpp"
 #include "hlds/Lz77.hpp"
+#include "hlds/PakFile.hpp"
 
 using namespace hlds;
 using namespace hldata;
@@ -2851,6 +2852,76 @@ namespace
     /// The weapons' scripts, of the game's own folder: Half-Life's put its
     /// pictures exactly where the cook always took them from; Opposing
     /// Force's (beside it) have one for each of its weapons.
+    /// They Hunger's pistol and AP9: their scripts start each picture at
+    /// x 175 of a sheet with a lit strip down it at 170 to 175. That edge is
+    /// not the picture: each comes out as tall as the icon allows, as Half-
+    /// Life's do, not squeezed small beside it.
+    void testHungerWeaponIcons(const std::string &dir)
+    {
+        const std::vector<std::filesystem::path> paks = gamePaks(dir + "/../Hunger");
+        if (paks.empty())
+        {
+            std::printf("test_ui: no Hunger beside the game, They Hunger's weapon pictures were not looked at\n");
+            return;
+        }
+        auto readPak = [&](const std::string &path, std::vector<std::uint8_t> &bytes)
+        {
+            std::string error;
+            for (const std::filesystem::path &at : paks)
+            {
+                PakFile pak;
+                if (!pak.open(at, error))
+                    continue;
+                for (const PakEntry &entry : pak.entries())
+                {
+                    std::string name = entry.name;
+                    for (char &ch : name)
+                        ch = ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+                    if (name == path && pak.read(entry, bytes, error))
+                        return true;
+                }
+            }
+            return false;
+        };
+        const char *const scripts[] = {"sprites/weapon_9mmhandgun.txt", "sprites/weapon_th_ap9.txt"};
+        std::map<std::string, RgbaImage> sheets;
+        std::vector<IconSource> sources;
+        for (const char *script : scripts)
+        {
+            std::vector<std::uint8_t> text, bytes;
+            if (!readPak(script, text))
+                continue;
+            const auto pieces = parseHudScript(std::string(text.begin(), text.end()));
+            const HudPiece *piece = hudPiece(pieces, "weapon", 320);
+            SprFile spr;
+            std::string why;
+            if (piece == nullptr || !readPak("sprites/" + piece->sprite + ".spr", bytes) || !spr.parse(bytes, why) ||
+                spr.frames.empty())
+                continue;
+            sheets[piece->sprite] = spriteFrameImage(spr, 0, false);
+            sources.push_back(IconSource{&sheets[piece->sprite], piece->x, piece->y});
+        }
+        check(sources.size() == 2, "They Hunger's pistol and AP9 scripts and sheets are read from its paks");
+        const std::vector<std::uint8_t> cooked = weaponIcons(sources);
+        std::vector<std::uint32_t> aligned((cooked.size() + 3) / 4);
+        std::memcpy(aligned.data(), cooked.data(), cooked.size());
+        IconsView view;
+        bool tall = view.open(reinterpret_cast<const std::uint8_t *>(aligned.data()), cooked.size()) &&
+                    view.count() == static_cast<int>(sources.size());
+        for (int n = 0; tall && n < view.count(); ++n)
+        {
+            int top = view.height(), bottom = -1;
+            for (int y = 0; y < view.height(); ++y)
+                for (int x = 0; x < view.width(); ++x)
+                    if (view.level(n, x, y) != 0)
+                        top = std::min(top, y), bottom = std::max(bottom, y);
+            std::printf("test_ui: They Hunger's weapon picture %d is %d rows tall of %d\n", n, bottom - top + 1,
+                        view.height());
+            tall = bottom - top + 1 >= view.height() - 3;
+        }
+        check(tall, "They Hunger's pistol and AP9 pictures are as tall as the icon, the sheet's lit strip left out");
+    }
+
     void testWeaponScripts(const std::string &dir)
     {
         auto sources = [](const std::string &game, const std::string &base, int weapons,
@@ -3056,6 +3127,7 @@ int main()
     {
         testGame(dir);
         testWeaponScripts(dir);
+        testHungerWeaponIcons(dir);
         testCtfPictures(dir);
     }
     else
