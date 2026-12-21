@@ -129,7 +129,19 @@ namespace hlds
         int colourBudget = 0;
         int alphaColours = 0;
         std::vector<std::vector<int>> streamedViews;
+        /// By texture lump index: the size a DSi has it at as well, twice
+        /// `sizes` on each side (kTextureDsiFiner), or width 0. Only a
+        /// streamed one there is to read (kSharpTextures), as fine as its
+        /// picture is, and only where the worst view still fits with it.
+        std::vector<TextureSize> finerSizes;
     };
+
+    /// The textures a DSi has twice as fine as a DS (TexturePlan's
+    /// finerSizes), by name: what there is to read on them. c2a5g's paper
+    /// screen of the place the mortars fall on.
+    inline constexpr const char *kSharpTextures[] = {"c2a5g_map"};
+    /// The most a finer texture has on a side.
+    inline constexpr int kMaxFinerSide = 256;
 
     /// One point of a texture's colour curve: what its palette costs and how
     /// far it is from the picture when the encoder is allowed `cap` colours.

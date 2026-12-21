@@ -2559,9 +2559,25 @@ namespace hlds
             result.colourPaletteBefore = static_cast<int>(colourReport.residentBefore + colourReport.streamedBefore);
             result.colourPaletteAfter = static_cast<int>(colourReport.residentAfter + colourReport.streamedAfter);
             TextureCookReport baseReport;
+            // A DSi's finer copies (kTextureDsiFiner), with the card's colours:
+            // on the card beside the card's own, and in its list.
+            TexturePlan finerPlan = cardPlan;
+            TextureCookReport finerReport;
+            bool anyFiner = false;
+            for (std::size_t t = 0; t < finerPlan.sizes.size(); ++t)
+            {
+                const TextureSize finer = t < plan.finerSizes.size() ? plan.finerSizes[t] : TextureSize{};
+                anyFiner = anyFiner || finer.width != 0;
+                finerPlan.sizes[t] = finer;
+                finerPlan.alphaSizes[t] = TextureSize{};
+                if (t < finerPlan.lightSizes.size())
+                    finerPlan.lightSizes[t] = TextureSize{};
+            }
             const bool ok = cookTextures(bsp, wads, cardPlan, encoder,
                                          stageDir() / "tex", texReport,
                                          result.error) &&
+                            (!anyFiner ||
+                             cookTextures(bsp, wads, finerPlan, encoder, stageDir() / "tex", finerReport, result.error)) &&
                             cookTextures(bsp, wads, plan, encoder, stageDir() / "tex", baseReport, result.error) &&
                             (cookOptions.guestPlan == nullptr ||
                              cookTextures(bsp, wads, guestPlan, encoder, stageDir() / "tex", guestReport,
@@ -2577,6 +2593,7 @@ namespace hlds
             {
                 TextureVariants variants;
                 variants.of(TextureVariant::Card) = texReport.variants;
+                variants.of(TextureVariant::Card).insert(finerReport.variants.begin(), finerReport.variants.end());
                 variants.of(TextureVariant::Base) = baseReport.variants;
                 variants.of(TextureVariant::Guest) = guestReport.variants;
                 if (!writeTextureVariants(textureVariantsPath(stageDir(), result.name), variants, result.error))

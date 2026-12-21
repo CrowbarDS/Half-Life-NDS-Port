@@ -748,8 +748,20 @@ namespace
             const bool read = found != byPath.end() && found->second->data.size() >= sizeof(header);
             if (read)
                 std::memcpy(&header, found->second->data.data(), sizeof(header));
+            // (One with a DSi's finer copy has room for the larger palette of the two.)
+            std::uint16_t want = header.paletteColours;
+            if (read && (ref.flags & kTextureDsiFiner) != 0)
+            {
+                char finer[40];
+                textureFileName(ref.name, ref.width * 2u, ref.height * 2u, false, finer);
+                const auto other = byPath.find(std::string("tex/") + finer);
+                TextureHeader finerHeader{};
+                if (other != byPath.end() && other->second->data.size() >= sizeof(finerHeader))
+                    std::memcpy(&finerHeader, other->second->data.data(), sizeof(finerHeader));
+                want = std::max(want, finerHeader.paletteColours);
+            }
             if (!read || !textureHeaderValid(header, static_cast<std::uint32_t>(found->second->data.size())) ||
-                header.paletteColours != ref.paletteColours || ref.paletteColours < 1 || ref.paletteColours > 512)
+                want != ref.paletteColours || ref.paletteColours < 1 || ref.paletteColours > 512)
             {
                 if (++wrong <= 3)
                     std::printf("  %s texture %u (%s): the record says %u colours, the archive's file %u\n",
@@ -1013,6 +1025,147 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// c2a5g's paper screen of the field the mortars fall on: 128 on a side
+    /// on a DS, whatever else its view wants, and a copy twice as fine
+    /// beside it on the card, which a DSi takes in its place
+    /// (useFinerTextures), its surfaces' coordinates doubled.
+    void testFinerTexture()
+    {
+        const char *valve = std::getenv("HLDS_VALVE_DIR");
+        const fs::path exe = hlds::findPtexconv({});
+        if (valve == nullptr || *valve == '\0' || exe.empty() || !fs::exists(fs::path(valve) / "maps" / "c2a5g.bsp"))
+        {
+            std::printf("test_pack: HLDS_VALVE_DIR or the encoder not there, no finer texture was cooked\n");
+            return;
+        }
+        const fs::path root = fs::temp_directory_path() / "hlds_test_pack_finer";
+        fs::remove_all(root);
+        fs::create_directories(root / "card");
+        hlds::ConvertOptions options;
+        options.gameDir = valve;
+        options.cardRoot = root / "card";
+        hlds::Converter converter(options);
+        std::string error;
+        check(converter.cookMaps({"c2a5g"}, nullptr, nullptr, nullptr, error) == 0, "c2a5g cooks with its textures");
+        Bytes archive, level;
+        std::vector<hlds::NpacMember> members;
+        const fs::path card = hlds::Converter::dataDir(root / "card");
+        if (!hlds::readFile(card / "maps" / "c2a5g.npac", archive, error) || !hlds::readNpac(archive, members, error))
+        {
+            check(false, "c2a5g's archive reads");
+            fs::remove_all(root);
+            return;
+        }
+        std::map<std::string, const hlds::NpacMember *> byPath;
+        for (const hlds::NpacMember &m : members)
+        {
+            byPath[m.path] = &m;
+            if (m.path == "level." + std::to_string(&m - members.data()))
+                level.insert(level.end(), m.data.begin(), m.data.end());
+        }
+        LevelView view;
+        check(view.open(level.data(), static_cast<std::uint32_t>(level.size())) == LevelError::Ok, "its level opens");
+        int screen = -1, finerCount = 0;
+        for (std::uint32_t i = 0; i < view.textureCount; ++i)
+        {
+            finerCount += (view.textures[i].flags & kTextureDsiFiner) != 0 ? 1 : 0;
+            if (std::strcmp(view.textures[i].name, "c2a5g_map") == 0 && (view.textures[i].flags & kTextureA3I5) == 0)
+                screen = static_cast<int>(i);
+        }
+        check(screen >= 0, "the map's paper screen is in it");
+        if (screen < 0)
+        {
+            fs::remove_all(root);
+            return;
+        }
+        const TextureRef ref = view.textures[screen];
+        std::printf("test_pack: c2a5g_map %ux%u, flags %#x; %d finer\n", ref.width, ref.height,
+                    static_cast<unsigned>(ref.flags), finerCount);
+        check(ref.width == 128 && ref.height == 128, "... at 128 on a side for a DS");
+        check((ref.flags & kTextureDsiFiner) != 0 && finerCount == 1, "... and it alone finer on a DSi");
+        char name[40];
+        textureFileName(ref.name, 256, 256, false, name);
+        const auto finer = byPath.find(std::string("tex/") + name);
+        TextureHeader header{};
+        if (finer != byPath.end() && finer->second->data.size() >= sizeof(header))
+            std::memcpy(&header, finer->second->data.data(), sizeof(header));
+        check(finer != byPath.end() &&
+                  textureHeaderValid(header, static_cast<std::uint32_t>(finer->second->data.size())) &&
+                  header.width == 256 && header.height == 256,
+              "its finer copy, 256 on a side, is in the archive");
+        check(checkPaletteColours(card, "c2a5g") > 0, "every streamed texture's palette room is as packed");
+
+        // A DSi's: the texture that size, its surfaces' coordinates doubled, no other's.
+        std::vector<std::uint32_t> before(view.gxStream, view.gxStream + view.gxWordCount);
+        hldata::useFinerTextures(view, const_cast<TextureRef *>(view.textures), const_cast<std::uint32_t *>(view.gxStream));
+        const TextureRef &now = view.textures[screen];
+        check(now.width == 256 && now.height == 256 && (now.flags & kTextureDsiFiner) == 0,
+              "a DSi has it at 256, as a texture as any other");
+        int doubled = 0, wrong = 0;
+        std::vector<char> ours(view.gxWordCount, 0);
+        for (std::uint32_t i = 0; i < view.surfaceCount; ++i)
+        {
+            const Surface &surface = view.surfaces[i];
+            if (surface.texture != static_cast<std::uint16_t>(screen))
+                continue;
+            hldata::eachTexCoordWord(view.gxStream, surface, [&](std::uint32_t word)
+                                     {
+                                         ours[word] = 1;
+                                         const auto s0 = static_cast<std::int16_t>(before[word] & 0xFFFF);
+                                         const auto t0 = static_cast<std::int16_t>(before[word] >> 16);
+                                         const auto s1 = static_cast<std::int16_t>(view.gxStream[word] & 0xFFFF);
+                                         const auto t1 = static_cast<std::int16_t>(view.gxStream[word] >> 16);
+                                         ++doubled;
+                                         wrong += s1 == s0 * 2 && t1 == t0 * 2 ? 0 : 1;
+                                     });
+        }
+        int otherChanged = 0;
+        for (std::uint32_t w = 0; w < view.gxWordCount; ++w)
+            otherChanged += !ours[w] && before[w] != view.gxStream[w] ? 1 : 0;
+        std::printf("test_pack: %d of its coordinates doubled, %d wrong, %d other words changed\n", doubled, wrong,
+                    otherChanged);
+        check(doubled > 0 && wrong == 0 && otherChanged == 0, "its coordinates doubled, nothing else changed");
+
+        // The light a DSi lays over its surfaces: packed with the
+        // coordinates doubled over it alone (the stage's are a DS's).
+        Bytes staged;
+        const auto packed = byPath.find(hldata::kDsiGxMember);
+        if (packed != byPath.end() &&
+            hlds::readFile(hlds::Converter::dataDir(root / "card-stage") / "maps" / "c2a5g.dsigx", staged, error) &&
+            staged.size() == packed->second->data.size() && staged.size() >= sizeof(DsiGxHeader))
+        {
+            DsiGxHeader fineHeader;
+            std::memcpy(&fineHeader, staged.data(), sizeof(fineHeader));
+            const std::size_t at = sizeof(fineHeader) + fineHeader.count * sizeof(DsiGxSurface);
+            std::vector<DsiGxSurface> table(fineHeader.count);
+            std::memcpy(table.data(), staged.data() + sizeof(fineHeader), fineHeader.count * sizeof(DsiGxSurface));
+            std::vector<std::uint32_t> was((staged.size() - at) / 4), is(was.size());
+            std::memcpy(was.data(), staged.data() + at, was.size() * 4);
+            std::memcpy(is.data(), packed->second->data.data() + at, is.size() * 4);
+            int over = 0, overWrong = 0;
+            std::vector<char> mine(was.size(), 0);
+            for (const DsiGxSurface &entry : table)
+            {
+                if (view.surfaces[entry.surface].texture != static_cast<std::uint16_t>(screen))
+                    continue;
+                hldata::eachTexCoordWord(was.data(), entry.ofs, entry.words, [&](std::uint32_t word)
+                                         {
+                                             mine[word] = 1;
+                                             ++over;
+                                             overWrong += is[word] == hldata::texCoordDoubled(was[word]) ? 0 : 1;
+                                         });
+            }
+            for (std::size_t w = 0; w < was.size(); ++w)
+                overWrong += !mine[w] && was[w] != is[w] ? 1 : 0;
+            std::printf("test_pack: the light over it, %d coordinates doubled, %d wrong\n", over, overWrong);
+            check(overWrong == 0, "the light a DSi lays over it has its coordinates doubled, nothing else");
+        }
+        fs::remove_all(root);
+    }
+} // namespace
+
 int main()
 {
     testPieces();
@@ -1025,6 +1178,7 @@ int main()
     testSkinsKept();
     testPaletteColours();
     testTextureVariants();
+    testFinerTexture();
     if (g_failures == 0)
         std::printf("test_pack: ok\n");
     return g_failures == 0 ? 0 : 1;

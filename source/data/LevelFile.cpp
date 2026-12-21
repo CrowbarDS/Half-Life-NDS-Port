@@ -804,6 +804,11 @@ namespace hlrt
         // (Its water's ripples, if the player has them.)
         if (waterWanted_)
             readWaterGx();
+        // (A DSi's finer copy of a texture there is to read, where the card
+        // has one: a map's paper screen.)
+        if (isDSiMode())
+            hldata::useFinerTextures(view, const_cast<hldata::TextureRef *>(view.textures),
+                                     const_cast<std::uint32_t *>(view.gxStream));
 #endif
         // (What lies under a liquid's top, which is not drawn from out of
         // it: kSurfaceUnderLiquid. The block is the level's own.)

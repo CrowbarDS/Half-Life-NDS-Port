@@ -710,6 +710,80 @@ namespace hldata
         return LevelError::Ok;
     }
 
+    /// Each TEXCOORD command's parameter word in the run of `words` words
+    /// of `gx` from `ofs`: `fn(index)`, the index into `gx`. (Packed as the
+    /// converter writes it: up to four commands to a word, then their
+    /// parameters -- two of a 16-bit vertex, one of anything else. A
+    /// parameter word holds s in its low half and t in its high, 1/16
+    /// texel.)
+    template <class Fn>
+    inline void eachTexCoordWord(const std::uint32_t *gx, std::uint32_t ofs, std::uint32_t words, Fn &&fn)
+    {
+        std::uint32_t at = ofs;
+        const std::uint32_t end = ofs + words;
+        while (at < end)
+        {
+            const std::uint32_t header = gx[at++];
+            for (int k = 0; k < 4 && at < end; ++k)
+            {
+                const auto code = static_cast<std::uint8_t>(header >> (8 * k));
+                if (code == 0)
+                    break;
+                if (code == 0x22)
+                    fn(at);
+                at += code == 0x23 ? 2 : 1;
+            }
+        }
+    }
+    /// ... in `surface`'s own run.
+    template <class Fn>
+    inline void eachTexCoordWord(const std::uint32_t *gx, const Surface &surface, Fn &&fn)
+    {
+        eachTexCoordWord(gx, surface.gxOfs, surface.gxWords, static_cast<Fn &&>(fn));
+    }
+    /// Twice the coordinates a TEXCOORD parameter word holds.
+    inline std::uint32_t texCoordDoubled(std::uint32_t word)
+    {
+        const auto s = static_cast<std::uint16_t>(word << 1);
+        const auto t = static_cast<std::uint16_t>((word >> 16) << 1);
+        return s | static_cast<std::uint32_t>(t) << 16;
+    }
+
+    /// A DSi's own: each texture cooked twice as fine for it
+    /// (kTextureDsiFiner) is that size, and the coordinates of the surfaces
+    /// that wear it are twice what they were -- what reads the texture's
+    /// file goes by the size, and finds the finer one. Then it is a texture
+    /// as any other: done once. `textures`, `gx`: the view's, writable. (The
+    /// converter gives each such surface words of its own, and coordinates
+    /// that stay in range when doubled; the light a DSi lays over a surface,
+    /// "dsi.gx", it packs already doubled.)
+    inline void useFinerTextures(const LevelView &view, TextureRef *textures, std::uint32_t *gx)
+    {
+        if (gx == nullptr)
+            return;
+        bool any = false;
+        for (std::uint32_t t = 0; t < view.textureCount; ++t)
+            any = any || (textures[t].flags & kTextureDsiFiner) != 0;
+        if (!any)
+            return;
+        for (std::uint32_t i = 0; i < view.surfaceCount; ++i)
+        {
+            const Surface &surface = view.surfaces[i];
+            if (surface.texture >= view.textureCount || (textures[surface.texture].flags & kTextureDsiFiner) == 0)
+                continue;
+            eachTexCoordWord(gx, surface, [&](std::uint32_t word) { gx[word] = texCoordDoubled(gx[word]); });
+        }
+        for (std::uint32_t t = 0; t < view.textureCount; ++t)
+        {
+            TextureRef &ref = textures[t];
+            if ((ref.flags & kTextureDsiFiner) == 0)
+                continue;
+            ref.width = static_cast<std::uint16_t>(ref.width << 1);
+            ref.height = static_cast<std::uint16_t>(ref.height << 1);
+            ref.flags &= ~kTextureDsiFiner;
+        }
+    }
+
     /// Mark each surface that only leaves full of liquid list
     /// (kSurfaceUnderLiquid), in the level's own surfaces (`surfaces`: the
     /// view's, writable). A liquid's top is listed by the leaf above it as

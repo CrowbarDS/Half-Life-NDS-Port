@@ -489,6 +489,17 @@ namespace hlds
             // and would be halved down to nothing while the walls stay as
             // they were.)
             std::vector<int> halvings(bsp.textures.size(), 0);
+            // (What there is to read -- kSharpTextures, streamed, one
+            // picture -- is halved last: only when nothing else in the view
+            // can be.)
+            std::vector<char> sharp(bsp.textures.size(), 0);
+            for (std::size_t t = 0; t < bsp.textures.size(); ++t)
+            {
+                for (const char *name : kSharpTextures)
+                    sharp[t] = sharp[t] || bsp.textures[t].name == name;
+                const TextureFamily family = textureFamily(bsp, static_cast<int>(t));
+                sharp[t] = sharp[t] && streamed[t] && family.frames.size() == 1 && family.other.empty();
+            }
             for (;;)
             {
                 int which = 0;
@@ -497,16 +508,21 @@ namespace hlds
                     break;
                 int pick = -1;
                 double least = 0;
-                for (const int t : sizing[which])
+                for (int pass = 0; pass < 2 && pick < 0; ++pass)
                 {
-                    const TextureSize &size = plan.sizes[t];
-                    if (size.width <= kMinTextureSide && size.height <= kMinTextureSide)
-                        continue;
-                    const double density = needs.opaqueArea[t] / static_cast<double>(texelsOf(t));
-                    if (pick < 0 || halvings[t] < halvings[pick] || (halvings[t] == halvings[pick] && density < least))
+                    for (const int t : sizing[which])
                     {
-                        pick = t;
-                        least = density;
+                        const TextureSize &size = plan.sizes[t];
+                        if ((size.width <= kMinTextureSide && size.height <= kMinTextureSide) ||
+                            (pass == 0 && sharp[t]))
+                            continue;
+                        const double density = needs.opaqueArea[t] / static_cast<double>(texelsOf(t));
+                        if (pick < 0 || halvings[t] < halvings[pick] ||
+                            (halvings[t] == halvings[pick] && density < least))
+                        {
+                            pick = t;
+                            least = density;
+                        }
                     }
                 }
                 if (pick < 0)
@@ -529,6 +545,36 @@ namespace hlds
                     plan.sizes[member] = size;
                     shrunk[member] = 1;
                 }
+            }
+            // A DSi's finer ones: each of those twice as fine, if its picture
+            // has that much in it and the worst view still fits with it in
+            // the room the streamed ones have -- the margin above is for
+            // such as it, and a DSi has its streamed textures in memory.
+            plan.finerSizes.assign(bsp.textures.size(), TextureSize{});
+            // (No finer than its picture: each side the power of two nearest
+            // it, as streamedTextureSize rounds, past its cap.)
+            auto finest = [](std::uint32_t side)
+            {
+                int p = kMinTextureSide;
+                while (p < kMaxFinerSide && static_cast<std::uint64_t>(side) * side >= 2ull * p * p)
+                    p *= 2;
+                return p;
+            };
+            for (std::size_t t = 0; t < bsp.textures.size(); ++t)
+            {
+                if (!sharp[t] || plan.sizes[t].width == 0)
+                    continue;
+                const BspTexture &tex = bsp.textures[t];
+                const TextureSize finer{static_cast<std::uint16_t>(plan.sizes[t].width * 2),
+                                        static_cast<std::uint16_t>(plan.sizes[t].height * 2)};
+                if (finer.width > finest(tex.width) || finer.height > finest(tex.height))
+                    continue;
+                const long withIt = worstView(sizing, [&](int u)
+                                              { return static_cast<std::size_t>(u) == t
+                                                           ? static_cast<long>(finer.width) * finer.height
+                                                           : texelsOf(u); });
+                if (withIt <= plan.regionTexels)
+                    plan.finerSizes[t] = finer;
             }
             plan.worstViewTexels = static_cast<int>(worstView(sizing, texelsOf));
             plan.pvsWorstViewTexels = static_cast<int>(worstView(views, texelsOf));

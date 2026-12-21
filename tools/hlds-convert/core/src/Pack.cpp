@@ -229,35 +229,22 @@ namespace hlds
                       down = textures[surface.texture].guestHalvings >> 4;
             if (across == 0 && down == 0)
                 continue;
-            // (Packed words, as GxStream.cpp writes them: up to four commands
-            // to a word, then their parameters -- two of a 16-bit vertex,
-            // one of anything else.)
-            std::uint32_t at = surface.gxOfs;
-            const std::uint32_t end = surface.gxOfs + surface.gxWords;
-            while (at < end)
-            {
-                const std::uint32_t header = gx[at++];
-                for (int k = 0; k < 4 && at <= end; ++k)
-                {
-                    const auto code = static_cast<std::uint8_t>(header >> (8 * k));
-                    if (code == 0)
-                        break;
-                    if (code == 0x22 && at < end && !done[at]) // TEXCOORD: s low, t high, 1/16 texel
-                    {
-                        const auto s = static_cast<std::int16_t>(gx[at] & 0xFFFF),
-                                   t = static_cast<std::int16_t>(gx[at] >> 16);
-                        gx[at] = static_cast<std::uint16_t>(s >> across) |
-                                 static_cast<std::uint32_t>(static_cast<std::uint16_t>(t >> down)) << 16;
-                        done[at] = 1;
-                    }
-                    at += code == 0x23 ? 2 : 1;
-                }
-            }
+            hldata::eachTexCoordWord(gx, surface, [&](std::uint32_t at)
+                                     {
+                                         if (done[at])
+                                             return;
+                                         const auto s = static_cast<std::int16_t>(gx[at] & 0xFFFF),
+                                                    t = static_cast<std::int16_t>(gx[at] >> 16);
+                                         gx[at] = static_cast<std::uint16_t>(s >> across) |
+                                                  static_cast<std::uint32_t>(static_cast<std::uint16_t>(t >> down)) << 16;
+                                         done[at] = 1;
+                                     });
         }
         for (std::uint32_t i = 0; i < view.textureCount; ++i)
         {
             hldata::TextureRef &ref = textures[i];
-            ref.flags &= ~hldata::kTextureStreamed;
+            // (Not streamed, and no finer copy: a DSi sent the map has none.)
+            ref.flags &= ~(hldata::kTextureStreamed | hldata::kTextureDsiFiner);
             ref.width = static_cast<std::uint16_t>(ref.width >> (ref.guestHalvings & 15));
             ref.height = static_cast<std::uint16_t>(ref.height >> (ref.guestHalvings >> 4));
             ref.guestHalvings = 0;
@@ -312,6 +299,19 @@ namespace hlds
                             : (ref.flags & hldata::kTextureStreamed) != 0 ? PaletteClass::Streamed
                                                                           : PaletteClass::World;
                 meta.ds = meta.dsi = true;
+                // A DSi's finer copy beside it (kTextureDsiFiner), on the card
+                // alone: a console sent the map is not given it (below).
+                if ((ref.flags & hldata::kTextureDsiFiner) != 0 && variant == TextureVariant::Card)
+                {
+                    char finer[40];
+                    hldata::textureFileName(ref.name, ref.width * 2u, ref.height * 2u, false, finer);
+                    const fs::path finerStaged = stage / "tex" / stagedTextureFile(variants, variant, finer);
+                    packing.add(fs::is_regular_file(finerStaged, ec) ? finerStaged : stage / "tex" / finer,
+                                std::string("tex/") + finer, false);
+                    Packing::PaletteMeta &finerMeta = packing.paletteMeta[std::string("tex/") + finer];
+                    finerMeta.kind = PaletteClass::Streamed;
+                    finerMeta.dsi = true;
+                }
             }
 
             // Each texture's palette as this archive holds it: what the
@@ -342,6 +342,22 @@ namespace hlds
                                             (textures[i].flags & hldata::kTextureLight) != 0);
                     const auto found = colours.find(std::string("tex/") + name);
                     textures[i].paletteColours = found != colours.end() ? found->second : 0;
+                    if ((textures[i].flags & hldata::kTextureDsiFiner) == 0)
+                        continue;
+                    // (Its finer copy: on the card, its palette room is
+                    // that of the larger of the two; elsewhere, none.)
+                    if (variant != TextureVariant::Card)
+                    {
+                        textures[i].flags &= ~hldata::kTextureDsiFiner;
+                        continue;
+                    }
+                    hldata::textureFileName(textures[i].name, textures[i].width * 2u, textures[i].height * 2u, false,
+                                            name);
+                    const auto finer = colours.find(std::string("tex/") + name);
+                    if (finer == colours.end())
+                        textures[i].flags &= ~hldata::kTextureDsiFiner;
+                    else if (finer->second > textures[i].paletteColours)
+                        textures[i].paletteColours = finer->second;
                 }
                 hldata::LevelHeader header;
                 std::memcpy(&header, level.data(), sizeof(header));
@@ -644,6 +660,22 @@ namespace hlds
                 {
                     error = "the staged DSi runs do not match their level: " + map;
                     return false;
+                }
+                // (Over a texture a DSi has twice as fine -- the card's, which
+                // keeps it so: its coordinates as the DSi's are, doubled.)
+                if (variant == TextureVariant::Card)
+                {
+                    const auto *table = reinterpret_cast<const hldata::DsiGxSurface *>(fine.data() + sizeof(header));
+                    auto *words = reinterpret_cast<std::uint32_t *>(fine.data() + sizeof(header) +
+                                                                    header.count * sizeof(hldata::DsiGxSurface));
+                    for (std::uint32_t i = 0; i < header.count; ++i)
+                    {
+                        const std::uint16_t texture = view.surfaces[table[i].surface].texture;
+                        if (texture >= view.textureCount || (view.textures[texture].flags & hldata::kTextureDsiFiner) == 0)
+                            continue;
+                        hldata::eachTexCoordWord(words, table[i].ofs, table[i].words, [&](std::uint32_t word)
+                                                 { words[word] = hldata::texCoordDoubled(words[word]); });
+                    }
                 }
                 NpacMember member;
                 member.path = hldata::kDsiGxMember;

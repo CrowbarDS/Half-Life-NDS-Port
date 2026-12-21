@@ -73,6 +73,10 @@ namespace hldata
     /// Four colours, two bits a texel, colour 0 see-through: the sniper
     /// rifle's sight (Opposing Force's: HlUi.hpp, kScopeFile).
     inline constexpr std::uint32_t kTexturePal4 = 1u << 14;
+    /// A streamed 4x4 texture there is to read, cooked twice as fine on
+    /// each side beside it, for a DSi (useFinerTextures): a map's paper
+    /// screen, whose writing is lost at the size a DS has it.
+    inline constexpr std::uint32_t kTextureDsiFiner = 1u << 15;
     enum class Material : std::uint8_t
     {
         Concrete, ///< and whatever the game's list does not name

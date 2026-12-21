@@ -1,3 +1,4 @@
+#include "HlLevelReader.hpp"
 #include "HlSound.hpp"
 #include "hlds/SoundCook.hpp"
 #include "hlds/NumberText.hpp"
@@ -814,6 +815,10 @@ namespace hlds
                 ref.flags |= kTextureLight;
             if (!a3i5 && !plan.streamed.empty() && plan.streamed[bspTexture])
                 ref.flags |= kTextureStreamed;
+            // (Twice as fine on a DSi: its file beside this one.)
+            if (!a3i5 && static_cast<std::size_t>(bspTexture) < plan.finerSizes.size() &&
+                plan.finerSizes[bspTexture].width != 0)
+                ref.flags |= kTextureDsiFiner;
             // The game's own rule for what is drawn as liquid: the name.
             if (!src.name.empty() && (src.name[0] == '!' || src.name.rfind("water", 0) == 0))
                 ref.flags |= kTextureLiquid;
@@ -1555,6 +1560,46 @@ namespace hlds
             }
         }
         report.surfaces = static_cast<int>(level.surfaces.size());
+        // A DSi doubles the coordinates of what wears a finer texture
+        // (useFinerTextures): each must still be one the console can take.
+        {
+            std::vector<char> tooFar(level.textures.size(), 0);
+            for (const Surface &surface : level.surfaces)
+            {
+                if (surface.texture >= level.textures.size() ||
+                    (level.textures[surface.texture].flags & kTextureDsiFiner) == 0)
+                    continue;
+                eachTexCoordWord(level.gxStream.data(), surface, [&](std::uint32_t word)
+                                 {
+                                     const auto u = static_cast<std::int16_t>(level.gxStream[word] & 0xFFFF);
+                                     const auto v = static_cast<std::int16_t>(level.gxStream[word] >> 16);
+                                     if (u >= 0x4000 || u < -0x4000 || v >= 0x4000 || v < -0x4000)
+                                         tooFar[surface.texture] = 1;
+                                 });
+            }
+            for (const CookedLevel::FineSurface &entry : level.dsiFine)
+            {
+                const std::uint16_t texture = level.surfaces[entry.surface].texture;
+                if (texture >= level.textures.size() || (level.textures[texture].flags & kTextureDsiFiner) == 0)
+                    continue;
+                eachTexCoordWord(entry.words.data(), 0, static_cast<std::uint32_t>(entry.words.size()),
+                                 [&](std::uint32_t word)
+                                 {
+                                     const auto u = static_cast<std::int16_t>(entry.words[word] & 0xFFFF);
+                                     const auto v = static_cast<std::int16_t>(entry.words[word] >> 16);
+                                     if (u >= 0x4000 || u < -0x4000 || v >= 0x4000 || v < -0x4000)
+                                         tooFar[texture] = 1;
+                                 });
+            }
+            for (std::size_t t = 0; t < level.textures.size(); ++t)
+            {
+                if (!tooFar[t])
+                    continue;
+                level.textures[t].flags &= ~kTextureDsiFiner;
+                report.warnings.push_back(std::string("texture ") + level.textures[t].name +
+                                          " is not finer on a DSi: its faces span too many texels");
+            }
+        }
         if (report.lostArea > 4.0)
         {
             report.warnings.push_back("the surfaces do not cover the map's faces (" +
