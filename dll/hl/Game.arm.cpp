@@ -365,6 +365,9 @@ namespace hlrt
         // the collision alike.
         logicInit(logic);
         moverReachAll(world);
+#if HLDS_WITH(OPFOR)
+        actors.oldAllyGuns.value = view.header->version < 144;
+#endif
         actorsInit(actors, view.actors, static_cast<int>(view.actorCount), view.nameHashes, world);
         consoleActors(logic, Global::hasRoom());
         actors.nodes = view.pathNodes;

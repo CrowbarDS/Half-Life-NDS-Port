@@ -1023,7 +1023,9 @@ namespace
             entity("\"classname\" \"monster_zombie_soldier_dead\"\n\"targetname\" \"zdead\"\n\"pose\" \"1\"\n"
                    "\"origin\" \"-100 100 0\"\n") +
             entity("\"classname\" \"monster_gonome_dead\"\n\"targetname\" \"gdead\"\n\"pose\" \"2\"\n"
-                   "\"origin\" \"-100 -100 0\"\n");
+                   "\"origin\" \"-100 -100 0\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally_dead\"\n\"targetname\" \"sawdead\"\n\"pose\" \"0\"\n"
+                   "\"head\" \"4\"\n\"weapons\" \"16\"\n\"origin\" \"100 100 0\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of Opposing Force's props cooks");
         if (!game->ok)
@@ -1062,6 +1064,14 @@ namespace
             };
             check(posed(zDead, "dead_on_back"), "a dead zombie soldier's second pose is on his back");
             check(posed(gDead, "dead_on_side"), "a dead gonome lies in the pose its map says");
+        }
+        {
+            // (hgrunt_opfor.mdl's guns: MP5, shotgun, SAW, then none; a
+            // SAW's torso the second.)
+            const ActorState *sawDead = actor("sawdead");
+            check(sawDead != nullptr && sawDead->kind == static_cast<std::uint8_t>(ActorKind::Pose) &&
+                      sawDead->body == 4 + 1 * 8 + 2 * 32,
+                  "... one whose weapons are a SAW lies with it, in its torso");
         }
         const ActorState *otis = actor("otis");
         check(otis != nullptr && otis->kind == static_cast<std::uint8_t>(ActorKind::Otis) && otis->body == 1 * 3 + 1,
@@ -1109,11 +1119,33 @@ namespace
               "two soldiers of the player's side are there, as such");
         if (sawman == nullptr || shotman == nullptr)
             return;
-        check(sawman->body / 32 == 3 && (sawman->body / 8) % 4 == 1 && (sawman->body % 8 == 3 || sawman->body % 8 == 4) &&
+        check(sawman->body / 32 == 2 && (sawman->body / 8) % 4 == 1 && (sawman->body % 8 == 3 || sawman->body % 8 == 4) &&
                   (sawman->item & kGruntGrenades) && !(sawman->item & kGruntLauncher) && !(sawman->item & kPersonPreDisaster),
               "... a SAW, its torso, a bandana, and grenades -- and his item says nothing of following");
-        check(shotman->body == 6 + 3 * 8 + 2 * 32 && (shotman->item & kGruntLauncher),
+        check(shotman->body == 6 + 3 * 8 + 1 * 32 && (shotman->item & kGruntLauncher),
               "... a shotgun, its torso, the head the map names, and a launcher");
+        {
+            // (On a map cooked before format 144, the guns were counted none
+            // first: the same soldier reads the same.)
+            const int sawIndex = static_cast<int>(sawman - g.actors.states);
+            AiMonster m{}; // (his gun is his body's: what he thinks is not asked)
+            ActorState &me = g.actors.states[sawIndex];
+            const std::uint8_t body = me.body;
+            bool now = false, before = false, beforeNone = false;
+            if (aiKindOf(me.kind) != nullptr)
+            {
+                AiCtx c = aiCtx(g.logic, g.player, sawIndex, m, *aiKindOf(me.kind));
+                now = opfor::ally::saw(c) && opfor::ally::armed(c);
+                g.actors.oldAllyGuns.value = true;
+                me.body = static_cast<std::uint8_t>(body % 32 + 3 * 32);
+                before = opfor::ally::saw(c) && opfor::ally::gunInBody(c, opfor::ally::kGunNone) == 0;
+                me.body = static_cast<std::uint8_t>(body % 32);
+                beforeNone = !opfor::ally::armed(c);
+                g.actors.oldAllyGuns.value = false;
+                me.body = body;
+            }
+            check(now && before && beforeNone, "... and on a map cooked before, whose guns had none first, the same");
+        }
         int drops = 0, saws = 0;
         for (int i = 0; i < g.actors.count; ++i)
         {

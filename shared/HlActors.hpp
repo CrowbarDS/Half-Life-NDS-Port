@@ -846,6 +846,12 @@ namespace hldata
         /// ... and those a voltigore bursts into (vgibs): found again with
         /// the map, so no part of a save (one from before reads the same).
         Unsaved<std::int16_t> voltigoreGibs{-1};
+        /// A map cooked before format 144: its soldiers of the player's side
+        /// count their guns as hgrunt_opfor.mdl's group did not (none, MP5,
+        /// shotgun, SAW), and not as it does (MP5, shotgun, SAW, none). Set
+        /// with the map, so no part of a save: a save's state lays over the
+        /// very map it was of.
+        Unsaved<bool> oldAllyGuns{};
 #endif
         /// ... and those of what breaks (not saved: a pointer). Null: none.
         const BreakGibs *breakGibs = nullptr;

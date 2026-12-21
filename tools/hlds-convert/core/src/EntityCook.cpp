@@ -1794,21 +1794,31 @@ namespace hlds
             return head * 3 + gun;
         }
 
-        /// A soldier of the player's side: hgrunt_opfor.mdl's head, torso
-        /// and gun (1, 8 and 32 a step), from the map's "head" (-1: by his
-        /// gun, as Spawn picks) and "weapons" (MP5 1, grenades 2, launcher
-        /// 4, shotgun 8, SAW 16: the first gun of MP5, shotgun, SAW).
+        /// hgrunt_opfor.mdl's gun (32 a step: MP5, shotgun, SAW, none) and
+        /// torso (8 a step: plain, SAW, none, shotgun) for a soldier of the
+        /// player's side, alive or dead, by the map's "weapons": the first of
+        /// MP5 1, shotgun 8 and SAW 16 (grenades 2 and a launcher 4 are not
+        /// drawn); with none, the plain torso and no gun.
+        int allyGunBody(int weapons)
+        {
+            const int gun = (weapons & 1) ? 0 : (weapons & 8) ? 1 : (weapons & 16) ? 2 : 3;
+            static constexpr int kTorsoOf[4] = {0, 3, 1, 0};
+            return kTorsoOf[gun] * 8 + gun * 32;
+        }
+
+        /// A soldier of the player's side: hgrunt_opfor.mdl's head (1 a
+        /// step), from the map's "head" (-1: by his gun, as Spawn picks), and
+        /// his torso and gun (allyGunBody).
         int gruntAllyBody(const Entity &entity, std::size_t e)
         {
             const int spawnflags = static_cast<int>(numberKey(entity, "spawnflags"));
-            const int weapons = static_cast<int>(numberKey(entity, "weapons"));
-            const int gun = (weapons & 1) ? 1 : (weapons & 8) ? 2 : (weapons & 16) ? 3 : 0;
-            const int torso = gun == 2 ? 3 : gun == 3 ? 1 : 0;
+            const int gunBody = allyGunBody(static_cast<int>(numberKey(entity, "weapons")));
+            const int gun = gunBody / 32;
             int head = static_cast<int>(numberKey(entity, "head", 0));
             if (head < 0)
-                head = (spawnflags & 32) ? 1 : gun == 2 ? 2 : gun == 3 ? 3 + static_cast<int>(e % 2) : gun == 0 ? 5 : 0;
+                head = (spawnflags & 32) ? 1 : gun == 1 ? 2 : gun == 2 ? 3 + static_cast<int>(e % 2) : gun == 3 ? 5 : 0;
             head = std::clamp(head, 0, 7);
-            return head + torso * 8 + gun * 32;
+            return head + gunBody;
         }
 
         /// A Black Ops: massn.mdl's head (the map's "head": 0 white, 1
@@ -1881,12 +1891,10 @@ namespace hlds
             }
             if (actorClass == "monster_human_grunt_ally_dead")
             {
-                // Its head (the map's "head", 0..7), its torso and gun by
-                // hgrunt_opfor.mdl's groups: heads 1 each, torsos 8, guns 32.
-                // With no weapons (all of the game's maps): no gun ("blank",
-                // the fourth) and the plain torso.
+                // Its head (the map's "head", 0..7, 1 a step), its torso and
+                // gun by its "weapons" (allyGunBody: of0a0's has a SAW).
                 const int head = std::clamp(static_cast<int>(numberKey(entity, "head")), 0, 7);
-                return head + 3 * 32;
+                return head + allyGunBody(static_cast<int>(numberKey(entity, "weapons")));
             }
             if (actorClass == "monster_cleansuit_scientist_dead")
                 return body % 4; // (its head by "body", as a scientist's)
@@ -7090,7 +7098,7 @@ namespace hlds
                 use(CommonSound::AllyPain1, CommonSound::AllyDie6);
                 if (actor.item & kGruntLauncher)
                     use(CommonSound::Launcher, CommonSound::Launcher);
-                if (actor.body / 32 == 3)
+                if (actor.body / 32 == 2) // (hgrunt_opfor.mdl's third gun: allyGunBody)
                     use(CommonSound::SawFire1, CommonSound::SawReload);
             }
             else if (actor.kind == static_cast<std::uint8_t>(ActorKind::MedicAlly))

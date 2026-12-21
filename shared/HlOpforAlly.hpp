@@ -23,16 +23,23 @@ namespace hldata::opfor::medic
 namespace hldata::opfor::ally
 {
     // hgrunt_opfor.mdl's body groups: eight heads a step of 1, four torsos
-    // of 8, four guns of 32 (none, MP5, shotgun, SAW). Which gun he has is
+    // of 8, four guns of 32 (MP5, shotgun, SAW, none). Which gun he has is
     // the body's: his record's item has a grunt's grenade bits, but its
     // lowest is one of the people's (kPersonPreDisaster), not the MP5, and
-    // the map's SAW bit has no room there.
+    // the map's SAW bit has no room there. (A map cooked before format 144
+    // has none first: ActorWorld::oldAllyGuns.)
     inline constexpr int kTorsoStep = 8, kGunStep = 32;
-    inline constexpr int kGunNone = 0, kGunMp5 = 1, kGunShotgun = 2, kGunSaw = 3;
+    inline constexpr int kGunMp5 = 0, kGunShotgun = 1, kGunSaw = 2, kGunNone = 3;
     /// The heads whose voice is lower (Spawn: pitch 90).
     inline constexpr int kHeadOpsMask = 2, kHeadBandanaBlack = 4;
 
-    inline int gunOf(const AiCtx &c) { return c.me.body / kGunStep; }
+    inline int gunOf(const AiCtx &c)
+    {
+        const int gun = c.me.body / kGunStep;
+        return c.a.oldAllyGuns.value ? (gun + 3) & 3 : gun;
+    }
+    /// The body's number for `gun`, on the map he is on.
+    inline int gunInBody(const AiCtx &c, int gun) { return c.a.oldAllyGuns.value ? (gun + 1) & 3 : gun; }
     inline bool armed(const AiCtx &c) { return gunOf(c) != kGunNone; }
     inline bool saw(const AiCtx &c) { return gunOf(c) == kGunSaw; }
     inline bool shotgun(const AiCtx &c) { return gunOf(c) == kGunShotgun; }
@@ -227,7 +234,7 @@ namespace hldata::opfor::ally
     {
         if (!armed(c) || c.index >= c.a.recordCount || c.a.records == nullptr)
             return;
-        c.me.body = static_cast<std::uint8_t>(c.me.body % kGunStep);
+        c.me.body = static_cast<std::uint8_t>(c.me.body % kGunStep + gunInBody(c, kGunNone) * kGunStep);
         const ActorRecord &mine = c.a.records[c.index];
         fx forward[3];
         aiForward(c.me.yaw, forward);

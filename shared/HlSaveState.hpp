@@ -66,7 +66,7 @@ namespace hldata
     HL_FIELDS(Decal, 9);
     HL_FIELDS(Piece, 14);
 #if HLDS_WITH(OPFOR)
-    HL_FIELDS(ActorWorld, 45); // (its voltigores' pieces: Unsaved)
+    HL_FIELDS(ActorWorld, 46); // (its voltigores' pieces and old allies' guns: Unsaved)
 #else
     HL_FIELDS(ActorWorld, 44);
 #endif
