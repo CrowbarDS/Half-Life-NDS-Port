@@ -5557,7 +5557,9 @@ namespace
         room.mins[0] = -256;
         room.maxs[0] = 256;
         room.maxs[2] = 192;
-        room.extraEntities = entity("\"classname\" \"ammo_556\"\n\"origin\" \"0 0 16\"\n");
+        room.extraEntities = entity("\"classname\" \"ammo_556\"\n\"origin\" \"0 0 16\"\n") +
+                             entity("\"classname\" \"ammo_762\"\n\"origin\" \"0 100 16\"\n") +
+                             entity("\"classname\" \"ammo_eagleclip\"\n\"origin\" \"0 -100 16\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of the 5.56 rounds cooks");
         if (!game->ok)
@@ -5594,6 +5596,18 @@ namespace
         check(hldata::detail::itemTake(g.player, rounds, got) && ars.of[kOf556] == 200,
               "... another tops them up to 200");
         check(!hldata::detail::itemTake(g.player, rounds, got) && ars.of[kOf556] == 200, "... with 200, none taken");
+        // (The sniper rifle's rounds and the Desert Eagle's clip are heard
+        // as ammunition too: the game's 9mmclip1, not a gun's.)
+        for (const int y : {100, -100})
+        {
+            g.player.origin[1] = fxFromInt(y);
+            for (int t = 0; t < 3; ++t)
+                monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(ars.of[kOf762] == 5 && g.player.inv.ammo357 == 7 && g.times(CommonSound::AmmoPickup) == 3 &&
+                  g.times(CommonSound::GunPickup) == 0,
+              "7.62 rounds and an Eagle clip walked over: heard as ammunition");
     }
 
     /// The barnacle grapple: taken up, it is in hand. Held, its tongue goes

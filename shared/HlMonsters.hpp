@@ -5141,7 +5141,8 @@ namespace hldata
                             item == ItemKind::Mp5Clip || item == ItemKind::AmmoBox ||
                             item == ItemKind::ArGrenades || item == ItemKind::Ammo357 || item == ItemKind::Bolts ||
                             item == ItemKind::RpgClip || item == ItemKind::GaussClip || item == ItemKind::Weaponbox ||
-                            (HLDS_WITH(OPFOR) && item == ItemKind::Ammo556))
+                            (HLDS_WITH(OPFOR) && (item == ItemKind::Ammo556 || item == ItemKind::Ammo762 ||
+                                                  item == ItemKind::EagleClip)))
                              ? CommonSound::AmmoPickup
                              : CommonSound::GunPickup,
                          nullptr);
