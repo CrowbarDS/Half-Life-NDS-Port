@@ -2711,12 +2711,11 @@ namespace
         check(makers == 3 && made == 3, "each is a maker of its kind, and used, makes one");
     }
 
-    /// The skins They Hunger's people are cooked in: only those they start
-    /// in (each skin of theirs a copy of what it paints otherwise) -- a
-    /// zombie cop's either zombie face, a civilian's own, Luther's darker
-    /// one where any head may be his, the first always, and what a visitor
-    /// comes in; every skin of a monster that blinks, and in the other
-    /// games.
+    /// The skins people are cooked in: only those they start in (each skin
+    /// of theirs a copy of what it paints otherwise) -- a zombie cop's
+    /// either zombie face, a civilian's own, Luther's darker one where any
+    /// head may be his, the first always, and what a visitor comes in; in
+    /// every game; every skin of a monster that blinks.
     void testHungerSkinsCooked()
     {
         const char *text =
@@ -2743,8 +2742,8 @@ namespace
         };
         check(parsed && skins("barney") == 0x7 && skins("civ") == 0x9 && skins("scientist") == 0x3,
               "They Hunger's people are cooked in the skins they start in, and the first");
-        check(skins("zombie") == ~0u && skins("civ", kGameHalfLife) == ~0u,
-              "... a monster in every skin, as is anyone in the other games");
+        check(skins("zombie") == ~0u && skins("civ", kGameHalfLife) == 0x9,
+              "... a monster in every skin; anyone in the other games as here");
         // (A guard who only comes from next door: in the first skin, or
         // the young zombie's.)
         needs.erase(std::remove_if(needs.begin(), needs.end(), [](const ModelNeed &n) { return n.name == "barney"; }),

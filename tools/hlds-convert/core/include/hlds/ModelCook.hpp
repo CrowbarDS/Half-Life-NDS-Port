@@ -27,6 +27,7 @@
 
 #include "HlModel.hpp"
 #include "hlds/MdlFile.hpp"
+#include "hlds/ModelAtlas.hpp"
 #include "hlds/TextureImage.hpp"
 
 namespace hlds
@@ -100,6 +101,14 @@ namespace hlds
             std::vector<std::uint8_t> texels; ///< width * height, a byte each
             std::array<std::uint8_t, 768> palette{}; ///< RGB, as the skin is lit
         } indexed;
+        /// A skin laid out for the map (kModelSkinSet): its set, and for each
+        /// body part a bit for each sub-model the skin has not. A tag of 0:
+        /// laid out for all, no section.
+        hldata::ModelSkinSet skinSet{};
+        std::vector<std::uint32_t> skinLacks;
+        /// The spare heads' skin (ModelLean::spare): every sub-model of the
+        /// model's heads, the same on every map. Empty where there is none.
+        RgbaImage spare;
         /// Each level's error, as the header has it (ModelHeader::levelError).
         std::uint8_t levelError[hldata::kModelLevels] = {0, hldata::kModelNoLevel, hldata::kModelNoLevel,
                                                          hldata::kModelNoLevel};
@@ -175,7 +184,22 @@ namespace hlds
         /// parts a skin left out paints otherwise are not made for it.
         /// For a map's people, who keep the skin they start in (ModelNeed).
         std::uint32_t skinMask = ~0u;
+        /// The sub-models of each of the game's body parts (the MDL's, by
+        /// index, the first kLeanParts) the map's skin has not, a bit each:
+        /// those are drawn from the spare heads' skin (`spare`), or are not
+        /// made at all. 0: it has all of them.
+        std::array<std::uint32_t, 16> drop{};
+        bool spare = false;
+        /// Laid out for the map (ModelAtlas.hpp's AtlasChoice): each texture
+        /// by what it covers, and sizes between two powers of two.
+        bool share = false;
+        /// This size of skin and no other (0: as skinTexels allows).
+        int skinWidth = 0, skinHeight = 0;
     };
+    /// The spare heads' skin's size at most, and its colours: the same on
+    /// every map, the room for them counted apart from the map's skins'.
+    inline constexpr int kSpareSkinTexels = 128 * 128;
+    inline constexpr int kSpareSkinColours = 256;
     /// A guest's weapons.
     inline constexpr ModelLean kGuestLean = {true, 1.5, 0.5};
 
@@ -195,6 +219,16 @@ namespace hlds
     bool cookModel(const MdlFile &mdl, const std::vector<std::string> &clipNames, CookedModel &out,
                    ModelCookReport &report, std::string &error, int skinTexels = kModelSkinTexels,
                    bool full = false, const ModelLean &lean = ModelLean());
+
+    /// The textures its head is drawn with (buildModelAtlas's `onHead`), as
+    /// cookModel finds them.
+    std::vector<bool> modelHeadTextures(const MdlFile &mdl);
+    /// Its heads: the body parts (by index) of more than one sub-model, one
+    /// of them with a head's texture. Only those are ever cooked in part
+    /// (ModelLean::keep).
+    std::vector<bool> modelHeadParts(const MdlFile &mdl);
+    /// What each texture covers, for the density share (AtlasDensity).
+    std::vector<AtlasDensity> modelTextureDensities(const MdlFile &mdl);
 
     /// Serialize, then open the result with the DS's reader: fails rather
     /// than return a file the console would refuse.

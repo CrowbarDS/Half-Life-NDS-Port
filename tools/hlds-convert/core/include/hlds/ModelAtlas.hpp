@@ -23,6 +23,7 @@
 // fingerprint of the result for every machine CI builds on.
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "hlds/MdlFile.hpp"
@@ -59,6 +60,49 @@ namespace hlds
     /// looked at for.
     void buildModelAtlas(const std::vector<MdlTexture> &textures, RgbaImage &atlas, std::vector<AtlasRect> &rects,
                          int mostTexels, int *scale = nullptr, const std::vector<bool> *onHead = nullptr);
+
+    /// What one texture of a model covers, for the density share: the texels
+    /// its triangles reach (each once), and the area of the model they lie
+    /// on -- twice it, in 256ths of a square unit, of the triangles whose
+    /// corners are all on one bone (what a pose does not stretch). Integers,
+    /// as everything here.
+    struct AtlasDensity
+    {
+        std::uint64_t seen = 0;
+        std::uint64_t area2 = 0;
+    };
+
+    /// A skin laid out for a map (the other buildModelAtlas).
+    struct AtlasChoice
+    {
+        /// The textures it holds (null: all). The rest have no place: their
+        /// rects are left as they are made.
+        const std::vector<bool> *used = nullptr;
+        /// Each texture's, for the density share (null: the one scale): each
+        /// texture as many texels to a unit of the model as the next, those
+        /// `onHead` marks twice as many -- where that gives the body more
+        /// than the one scale does (the area-weighted texels a unit of the
+        /// textures not on the head), and otherwise the one scale.
+        const std::vector<AtlasDensity> *density = nullptr;
+        /// Sizes between two powers of two too, where the textures do not
+        /// fit at three quarters (128 x 96, 256 x 96, 256 x 192: the
+        /// hardware is told the next power of two up, and the rows past
+        /// them are not in video memory).
+        bool between = false;
+        /// This size and no other (0: chosen as for all).
+        int width = 0, height = 0;
+    };
+    /// As the first, for a map: `scale` is the one scale's, or the density
+    /// share's level (texels a unit, in 1024ths) negated.
+    void buildModelAtlas(const std::vector<MdlTexture> &textures, RgbaImage &atlas, std::vector<AtlasRect> &rects,
+                         int mostTexels, int *scale, const std::vector<bool> *onHead, const AtlasChoice &choice);
+
+    /// The sizes a skin may be, fewest texels first, as `between` allows:
+    /// what a map short of video memory steps down through.
+    std::vector<std::pair<int, int>> modelAtlasSizes(bool between);
+
+    /// The integer square root: the largest r with r * r <= v.
+    std::uint64_t atlasRoot(std::uint64_t v);
 
     /// A corner's place in the atlas, in sixteenths of a texel (as the
     /// hardware takes it), from its texel (s, t) in a texture of `width` x

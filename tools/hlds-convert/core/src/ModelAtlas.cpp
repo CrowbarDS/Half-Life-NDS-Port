@@ -136,55 +136,81 @@ namespace hlds
             return true;
         }
 
-        /// The textures at `scale` in `width` x `height`, or false; those
-        /// `onHead` marks at twice it, up to their own size.
-        bool fit(const std::vector<MdlTexture> &textures, int width, int height, int scale,
-                 std::vector<AtlasRect> &rects, const std::vector<bool> *onHead)
+        /// The textures each at its own scale (`scales`, 1024ths; 0: not
+        /// placed) in `width` x `height`, or false.
+        bool fitScales(const std::vector<MdlTexture> &textures, int width, int height, const std::vector<int> &scales,
+                       std::vector<AtlasRect> &rects)
         {
-            std::vector<Box> boxes(textures.size());
+            std::vector<Box> boxes;
+            std::vector<std::size_t> which;
             rects.assign(textures.size(), AtlasRect());
             constexpr int mask = kAtlasAlign - 1;
             for (std::size_t t = 0; t < textures.size(); ++t)
             {
+                if (scales[t] <= 0)
+                    continue;
                 AtlasRect &rect = rects[t];
-                const int own = onHead != nullptr && t < onHead->size() && (*onHead)[t]
-                                    ? std::min(kAtlasScaleOne, 2 * scale)
-                                    : scale;
-                rect.w = scaled(textures[t].width, own);
-                rect.h = scaled(textures[t].height, own);
-                boxes[t] = {(rect.w + 2 * kAtlasBorder + mask) & ~mask, (rect.h + 2 * kAtlasBorder + mask) & ~mask};
+                rect.w = scaled(textures[t].width, scales[t]);
+                rect.h = scaled(textures[t].height, scales[t]);
+                boxes.push_back({(rect.w + 2 * kAtlasBorder + mask) & ~mask, (rect.h + 2 * kAtlasBorder + mask) & ~mask});
+                which.push_back(t);
             }
             std::vector<Spot> at;
             if (!pack(boxes, width, height, at))
                 return false;
-            for (std::size_t t = 0; t < textures.size(); ++t)
+            for (std::size_t i = 0; i < which.size(); ++i)
             {
-                AtlasRect &rect = rects[t];
-                rect.x = at[t].x + kAtlasBorder;
-                rect.y = at[t].y + kAtlasBorder;
-                rect.rotated = at[t].rotated;
+                AtlasRect &rect = rects[which[i]];
+                rect.x = at[i].x + kAtlasBorder;
+                rect.y = at[i].y + kAtlasBorder;
+                rect.rotated = at[i].rotated;
                 if (rect.rotated)
                     std::swap(rect.w, rect.h);
             }
             return true;
         }
 
+        /// The one scale's: `scale` for each texture `used` holds (all, if
+        /// null), twice it (up to their own size) for those `onHead` marks.
+        std::vector<int> oneScale(std::size_t count, int scale, const std::vector<bool> *onHead,
+                                  const std::vector<bool> *used)
+        {
+            std::vector<int> scales(count, 0);
+            for (std::size_t t = 0; t < count; ++t)
+            {
+                if (used != nullptr && (t >= used->size() || !(*used)[t]))
+                    continue;
+                scales[t] = onHead != nullptr && t < onHead->size() && (*onHead)[t] ? std::min(kAtlasScaleOne, 2 * scale)
+                                                                                     : scale;
+            }
+            return scales;
+        }
+
+        /// The textures at `scale` in `width` x `height`, or false; those
+        /// `onHead` marks at twice it, up to their own size.
+        bool fit(const std::vector<MdlTexture> &textures, int width, int height, int scale,
+                 std::vector<AtlasRect> &rects, const std::vector<bool> *onHead, const std::vector<bool> *used = nullptr)
+        {
+            return fitScales(textures, width, height, oneScale(textures.size(), scale, onHead, used), rects);
+        }
+
         /// The largest scale from `least` up that fits `width` x `height`,
         /// found by halving the gap; 0 if `least` does not.
         int largestScale(const std::vector<MdlTexture> &textures, int width, int height, int least,
-                         std::vector<AtlasRect> &rects, const std::vector<bool> *onHead)
+                         std::vector<AtlasRect> &rects, const std::vector<bool> *onHead,
+                         const std::vector<bool> *used = nullptr)
         {
-            if (fit(textures, width, height, kAtlasScaleOne, rects, onHead))
+            if (fit(textures, width, height, kAtlasScaleOne, rects, onHead, used))
                 return kAtlasScaleOne;
             std::vector<AtlasRect> low;
-            if (!fit(textures, width, height, least, low, onHead))
+            if (!fit(textures, width, height, least, low, onHead, used))
                 return 0;
             int fits = least, fails = kAtlasScaleOne;
             std::vector<AtlasRect> trial;
             while (fails - fits > 1)
             {
                 const int middle = (fits + fails) / 2;
-                if (fit(textures, width, height, middle, trial, onHead))
+                if (fit(textures, width, height, middle, trial, onHead, used))
                 {
                     fits = middle;
                     low.swap(trial);
@@ -194,6 +220,45 @@ namespace hlds
             }
             rects.swap(low);
             return fits;
+        }
+
+        // ---- the density share
+
+        /// Each texture's scale at `level` (texels a unit, in 1024ths): its
+        /// own `q` (atlasRoot((area2 << 13) / seen): 2048 times the units a
+        /// texel of the game's covers, one way) times the level, twice for
+        /// one on the head; an eighth of its size at least, its own at most.
+        std::vector<int> densityScales(const std::vector<std::uint64_t> &q, int level, const std::vector<bool> *onHead,
+                                       const std::vector<bool> *used)
+        {
+            std::vector<int> scales(q.size(), 0);
+            for (std::size_t t = 0; t < q.size(); ++t)
+            {
+                if (used != nullptr && (t >= used->size() || !(*used)[t]))
+                    continue;
+                const std::int64_t twice = onHead != nullptr && t < onHead->size() && (*onHead)[t] ? 2 : 1;
+                const std::int64_t s = nearest(static_cast<std::int64_t>(level) * twice * static_cast<std::int64_t>(q[t]),
+                                               2048);
+                scales[t] = static_cast<int>(std::clamp<std::int64_t>(s, kAtlasScaleLeast / 4, kAtlasScaleOne));
+            }
+            return scales;
+        }
+
+        /// The texels a unit of the body (what is not on the head) the
+        /// scales give, weighed by area: what the one scale and the density
+        /// share are held against each other by (both with the same
+        /// textures, so the sum alone).
+        std::uint64_t bodyScore(const std::vector<int> &scales, const std::vector<std::uint64_t> &weight,
+                                const std::vector<bool> *onHead)
+        {
+            std::uint64_t sum = 0;
+            for (std::size_t t = 0; t < scales.size(); ++t)
+            {
+                if (scales[t] <= 0 || (onHead != nullptr && t < onHead->size() && (*onHead)[t]))
+                    continue;
+                sum += weight[t] * static_cast<std::uint64_t>(scales[t]);
+            }
+            return sum;
         }
     } // namespace
 
@@ -269,6 +334,50 @@ namespace hlds
         t16 = static_cast<std::int16_t>(std::clamp<std::int64_t>(v, -32768, 32767));
     }
 
+    namespace
+    {
+        /// The atlas drawn: each texture `used` holds (all, if null) at its
+        /// rect, its border its own edge again.
+        void paint(const std::vector<MdlTexture> &textures, const std::vector<AtlasRect> &rects,
+                   const std::vector<bool> *used, int width, int height, RgbaImage &atlas)
+        {
+            atlas.width = width;
+            atlas.height = height;
+            atlas.rgba.assign(static_cast<std::size_t>(width) * height * 4, 0);
+            for (std::size_t t = 0; t < textures.size(); ++t)
+            {
+                if (used != nullptr && (t >= used->size() || !(*used)[t]))
+                    continue;
+                const MdlTexture &texture = textures[t];
+                const AtlasRect &rect = rects[t];
+                RgbaImage source;
+                source.width = texture.width;
+                source.height = texture.height;
+                source.rgba.resize(texture.pixels.size() * 4);
+                for (std::size_t i = 0; i < texture.pixels.size(); ++i)
+                {
+                    for (int c = 0; c < 3; ++c)
+                        source.rgba[i * 4 + c] = brightened(texture.palette[texture.pixels[i] * 3 + c]);
+                    source.rgba[i * 4 + 3] = 255;
+                }
+                // Upright, what it holds at its size.
+                const int across = rect.rotated ? rect.h : rect.w, down = rect.rotated ? rect.w : rect.h;
+                const RgbaImage made = resampleExact(source, across, down);
+                for (int y = -kAtlasBorder; y < rect.h + kAtlasBorder; ++y)
+                {
+                    for (int x = -kAtlasBorder; x < rect.w + kAtlasBorder; ++x)
+                    {
+                        std::uint8_t *to = atlas.at(rect.x + x, rect.y + y);
+                        const int cx = std::clamp(x, 0, rect.w - 1), cy = std::clamp(y, 0, rect.h - 1);
+                        const std::uint8_t *from = rect.rotated ? made.at(cy, cx) : made.at(cx, cy);
+                        to[0] = from[0], to[1] = from[1], to[2] = from[2];
+                        to[3] = 255;
+                    }
+                }
+            }
+        }
+    } // namespace
+
     void buildModelAtlas(const std::vector<MdlTexture> &textures, RgbaImage &atlas, std::vector<AtlasRect> &rects,
                          int mostTexels, int *scale, const std::vector<bool> *onHead)
     {
@@ -310,37 +419,159 @@ namespace hlds
         if (scale != nullptr)
             *scale = chosen;
 
-        atlas.width = width;
-        atlas.height = height;
-        atlas.rgba.assign(static_cast<std::size_t>(width) * height * 4, 0);
-        for (std::size_t t = 0; t < textures.size(); ++t)
+        paint(textures, rects, nullptr, width, height, atlas);
+    }
+
+    std::uint64_t atlasRoot(std::uint64_t v)
+    {
+        std::uint64_t r = 0;
+        for (std::uint64_t bit = std::uint64_t{1} << 31; bit != 0; bit >>= 1)
         {
-            const MdlTexture &texture = textures[t];
-            const AtlasRect &rect = rects[t];
-            RgbaImage source;
-            source.width = texture.width;
-            source.height = texture.height;
-            source.rgba.resize(texture.pixels.size() * 4);
-            for (std::size_t i = 0; i < texture.pixels.size(); ++i)
+            const std::uint64_t t = r | bit;
+            if (t * t <= v)
+                r = t;
+        }
+        return r;
+    }
+
+    std::vector<std::pair<int, int>> modelAtlasSizes(bool between)
+    {
+        std::vector<std::pair<int, int>> sizes;
+        for (const auto &size : kSizes)
+            sizes.emplace_back(size[0], size[1]);
+        if (between)
+        {
+            sizes.emplace_back(128, 96);
+            sizes.emplace_back(256, 96);
+            sizes.emplace_back(256, 192);
+        }
+        std::sort(sizes.begin(), sizes.end(),
+                  [](const std::pair<int, int> &a, const std::pair<int, int> &b)
+                  {
+                      const int ta = a.first * a.second, tb = b.first * b.second;
+                      return ta != tb ? ta < tb : a.first < b.first;
+                  });
+        return sizes;
+    }
+
+    void buildModelAtlas(const std::vector<MdlTexture> &textures, RgbaImage &atlas, std::vector<AtlasRect> &rects,
+                         int mostTexels, int *scale, const std::vector<bool> *onHead, const AtlasChoice &choice)
+    {
+        if (choice.used == nullptr && choice.density == nullptr && !choice.between && choice.width == 0)
+        {
+            buildModelAtlas(textures, atlas, rects, mostTexels, scale, onHead);
+            return;
+        }
+        atlas = RgbaImage();
+        rects.assign(textures.size(), AtlasRect());
+        if (scale != nullptr)
+            *scale = 0;
+        const std::vector<bool> *used = choice.used;
+        bool any = false;
+        for (std::size_t t = 0; t < textures.size(); ++t)
+            any = any || used == nullptr || (t < used->size() && (*used)[t]);
+        if (!any)
+            return;
+        // Its size: the one asked for, where the textures fit it at an
+        // eighth; otherwise chosen as for all (the smallest of the powers of
+        // two that holds them at three quarters), but where none does, the
+        // largest allowed of all the sizes `between` gives.
+        int width = 0, height = 0, chosen = 0;
+        if (choice.width != 0)
+        {
+            width = choice.width;
+            height = choice.height;
+            chosen = largestScale(textures, width, height, kAtlasScaleLeast, rects, onHead, used);
+        }
+        if (chosen == 0)
+        {
+            const std::vector<std::pair<int, int>> powers = modelAtlasSizes(false), all = modelAtlasSizes(choice.between);
+            for (int pass = 0; pass < 3 && chosen == 0; ++pass)
             {
-                for (int c = 0; c < 3; ++c)
-                    source.rgba[i * 4 + c] = brightened(texture.palette[texture.pixels[i] * 3 + c]);
-                source.rgba[i * 4 + 3] = 255;
-            }
-            // Upright, what it holds at its size.
-            const int across = rect.rotated ? rect.h : rect.w, down = rect.rotated ? rect.w : rect.h;
-            const RgbaImage made = resampleExact(source, across, down);
-            for (int y = -kAtlasBorder; y < rect.h + kAtlasBorder; ++y)
-            {
-                for (int x = -kAtlasBorder; x < rect.w + kAtlasBorder; ++x)
+                const std::vector<std::pair<int, int>> &sizes = pass == 0 ? powers : all;
+                const int count = static_cast<int>(sizes.size());
+                for (int n = 0; n < count && chosen == 0; ++n)
                 {
-                    std::uint8_t *to = atlas.at(rect.x + x, rect.y + y);
-                    const int cx = std::clamp(x, 0, rect.w - 1), cy = std::clamp(y, 0, rect.h - 1);
-                    const std::uint8_t *from = rect.rotated ? made.at(cy, cx) : made.at(cx, cy);
-                    to[0] = from[0], to[1] = from[1], to[2] = from[2];
-                    to[3] = 255;
+                    const std::pair<int, int> &size = sizes[static_cast<std::size_t>(pass == 1 ? count - 1 - n : n)];
+                    if (pass < 2 && size.first * size.second > mostTexels && size.first * size.second > 32 * 32)
+                    {
+                        if (pass == 0)
+                            break;
+                        continue;
+                    }
+                    chosen = largestScale(textures, size.first, size.second,
+                                          pass == 0 ? kAtlasScaleEnough : kAtlasScaleLeast, rects, onHead, used);
+                    width = size.first;
+                    height = size.second;
                 }
             }
         }
+        if (chosen == 0)
+        {
+            rects.assign(textures.size(), AtlasRect());
+            return;
+        }
+        int result = chosen;
+        // The density share, at that size, where it gives the body more.
+        // (Each texture's q from what it covers; one that covers nothing a
+        // pose keeps -- all its triangles across a joint -- the middle q of
+        // the rest.)
+        if (choice.density != nullptr && choice.density->size() == textures.size())
+        {
+            const std::vector<AtlasDensity> &d = *choice.density;
+            std::vector<std::uint64_t> q(textures.size(), 0), weight(textures.size(), 0), known;
+            for (std::size_t t = 0; t < textures.size(); ++t)
+            {
+                if ((used != nullptr && !(*used)[t]) || d[t].seen == 0 || d[t].area2 == 0)
+                    continue;
+                q[t] = std::max<std::uint64_t>(1, atlasRoot((d[t].area2 << 13) / d[t].seen));
+                weight[t] = atlasRoot(d[t].seen * d[t].area2);
+                known.push_back(q[t]);
+            }
+            if (!known.empty())
+            {
+                std::sort(known.begin(), known.end());
+                const std::uint64_t middle = known[(known.size() - 1) / 2];
+                for (std::size_t t = 0; t < textures.size(); ++t)
+                {
+                    if ((used == nullptr || (*used)[t]) && q[t] == 0)
+                        q[t] = middle;
+                }
+                // The largest level that fits, found by halving the gap.
+                constexpr int kLeastLevel = 16, kMostLevel = 1 << 20;
+                std::vector<AtlasRect> best, trial;
+                int fits = 0;
+                if (fitScales(textures, width, height, densityScales(q, kLeastLevel, onHead, used), best))
+                {
+                    fits = kLeastLevel;
+                    int fails = kMostLevel;
+                    if (fitScales(textures, width, height, densityScales(q, kMostLevel, onHead, used), trial))
+                    {
+                        fits = kMostLevel;
+                        best.swap(trial);
+                    }
+                    while (fails - fits > 1)
+                    {
+                        const int middleLevel = fits + (fails - fits) / 2;
+                        if (fitScales(textures, width, height, densityScales(q, middleLevel, onHead, used), trial))
+                        {
+                            fits = middleLevel;
+                            best.swap(trial);
+                        }
+                        else
+                            fails = middleLevel;
+                    }
+                }
+                if (fits != 0 && bodyScore(densityScales(q, fits, onHead, used), weight, onHead) >
+                                     bodyScore(oneScale(textures.size(), chosen, onHead, used), weight, onHead))
+                {
+                    rects.swap(best);
+                    result = -fits;
+                }
+            }
+        }
+        if (scale != nullptr)
+            *scale = result;
+        paint(textures, rects, used, width, height, atlas);
     }
 } // namespace hlds

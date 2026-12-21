@@ -512,18 +512,29 @@ namespace hlrt
         actorInView(actor, turn, id, shrink, turned, base);
 
         const NEA_Material *skin = modelCache.skin(modelIndex);
+        std::uint32_t skinPalette = 0;
         if (skin != nullptr)
         {
             NEA_MaterialUse(skin);
             // (Another player in a game between consoles: in their colours.)
             if (HLDS_WITH(NET))
                 if (const std::uint32_t palette = modelCache.playerPalette(modelIndex, id - netGame.match().firstActor))
-                    GFX_PAL_FORMAT = palette;
+                    GFX_PAL_FORMAT = skinPalette = palette;
         }
         else
         {
             GFX_TEX_FORMAT = 0;
         }
+        // A head the map's skin has not (one who came from next door): from
+        // the spare heads' skin, its own coordinates, none halved; or, with
+        // none in, another of the model's heads (shownBody).
+        const int body = modelCache.shownBody(modelIndex, actor.body);
+#ifndef HLDS_CHILD
+        ModelCache::SpareBind binds;
+        const bool spare = model.skinLacks != nullptr && modelCache.spareBind(modelIndex, skinPalette, binds);
+#else
+        (void)skinPalette;
+#endif
         // Lit by the one light: how bright the actor stands sets its colour.
         const int bright = actor.light & kActorLightLevel;
         // The lamp's light, if it falls near (lampShade): the second light,
@@ -556,8 +567,16 @@ namespace hlrt
         for (int n = 0; n < model.header->batchCount; ++n)
         {
             const ModelBatch &batch = model.batches[n];
-            if (!model.batchInBody(batch, actor.body, actor.skin, level))
+            if (!model.batchInBody(batch, body, actor.skin, level))
                 continue;
+#ifndef HLDS_CHILD
+            const bool fromSpare = spare && model.fromSpare(batch.bodyPart, batch.subModel);
+            if (fromSpare)
+            {
+                GFX_TEX_FORMAT = binds.spareParam;
+                GFX_PAL_FORMAT = binds.sparePalette;
+            }
+#endif
             for (int k = 0; k < batch.boneCount; ++k)
             {
                 const BoneMatrix &bone = pose[batch.bones[k]];
@@ -599,6 +618,13 @@ namespace hlrt
             }
             if (batch.flags & kModelBatchFrontOnly)
                 frontOnly(false);
+#ifndef HLDS_CHILD
+            if (fromSpare)
+            {
+                GFX_TEX_FORMAT = binds.skinParam;
+                GFX_PAL_FORMAT = binds.skinPalette;
+            }
+#endif
         }
 
         // The big turret's eye: a red glow where the model has it (its
@@ -714,10 +740,11 @@ namespace hlrt
         MATRIX_CONTROL = GL_TEXTURE;
         MATRIX_PUSH = 0;
         const int shift = 5 - model.header->vertexShift;
+        const int body = modelCache.shownBody(actor.model, actor.body);
         for (int n = 0; n < model.header->batchCount; ++n)
         {
             const ModelBatch &batch = model.batches[n];
-            if (!model.batchInBody(batch, actor.body, actor.skin, level))
+            if (!model.batchInBody(batch, body, actor.skin, level))
                 continue;
             // How much of the picture: the game's coordinates, 0 to 1 of
             // the skin's width across a 64-texel picture, run from its
@@ -1093,10 +1120,11 @@ namespace hlrt
             // (Each batch once, to its own level's count.)
             {
                 int p[kModelLevels] = {}, v[kModelLevels] = {};
+                const int body = modelCache.shownBody(actor.model, actor.body);
                 for (int b = 0; b < model.header->batchCount; ++b)
                 {
                     const ModelBatch &batch = model.batches[b];
-                    if (batch.level >= levels || !model.batchInBody(batch, actor.body, actor.skin, batch.level))
+                    if (batch.level >= levels || !model.batchInBody(batch, body, actor.skin, batch.level))
                         continue;
                     p[batch.level] += batch.polygons;
                     v[batch.level] += batch.vertices;

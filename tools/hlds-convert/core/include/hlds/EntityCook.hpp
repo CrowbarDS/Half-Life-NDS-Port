@@ -153,11 +153,29 @@ namespace hlds
         /// changes it as it plays (a monster that blinks), or is no person.
         std::uint32_t skins = 0;
         bool skinsChange = false;
+        /// The "body" each of the map's actors of it is cooked with
+        /// (predictedBody), each once: the heads its skin is laid out for
+        /// (ModelLean::keep) -- until the actors are cooked, which say for
+        /// certain.
+        std::vector<int> bodies;
+        /// ... and each of those who may come in from next door
+        /// (addVisitorNeeds).
+        std::vector<int> visitorBodies;
+        /// A soldier among them: one may lead his squad, in head 1.
+        bool leader = false;
+        /// One whose head changes as it plays (a pit drone's spikes): every
+        /// head of it is kept.
+        bool bodiesChange = false;
     };
 
+    /// The "body" the cook gives the actor `entity` makes, the `e`-th of its
+    /// map (the head a scientist is given where the map says any, a
+    /// soldier's by his guns...). 0 for no actor.
+    int predictedBody(const Entity &entity, std::size_t e);
+
     /// The skins `need` is cooked in, a bit each (ModelLean::skinMask), in
-    /// a map of `game`: those its people start in and the first, in They
-    /// Hunger's; every one in the other games'.
+    /// a map of `game`: those its people start in and the first (every one,
+    /// where one of them changes its skin as it plays).
     std::uint32_t skinsCooked(const ModelNeed &need, hldata::GameId game);
 
     /// Whether an actor of `kind` keeps the skin it starts in: one of the

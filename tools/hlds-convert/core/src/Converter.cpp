@@ -628,6 +628,12 @@ namespace hlds
             bool lazy = false; ///< a weapon the map has not: in the common archive (kModelRefLazy)
             int size = 0;      ///< the longest side of its box at rest (whole units)
             int chromeBatches = 0, chromeTexels = 0; ///< ModelCookReport's
+            /// Its skin laid out for the map (kModelSkinSet): the tag its
+            /// file is named by; 0, laid out for all.
+            std::uint32_t skinTag = 0;
+            /// The spare heads' skin (ModelLean::spare), where the map keeps
+            /// room for it; else empty.
+            RgbaImage spare;
         };
         std::vector<ModelOut> models;
         // The weapons the player cannot have by now in this map: named in it
@@ -904,6 +910,21 @@ namespace hlds
                         lazyNeeds.end());
         // One model, with a skin of at most `skinTexels`. False if it cannot
         // be read or cooked (said once, in the warnings).
+        // The heads each skin is laid out for: those its actors are cooked
+        // with -- predicted (ModelNeed::bodies) until the actors are made,
+        // then theirs (cookedBodies) -- and the size a skin keeps once the
+        // map's memory is shared out (keptSize). Whether the map keeps room
+        // for a model's spare heads is settled by the prediction, before
+        // that sharing: spareRoom.
+        std::map<std::string, std::vector<int>> cookedBodies;
+        std::map<std::string, std::pair<int, int>> keptSize;
+        std::map<std::string, bool> spareRoom;
+        auto sharedSkin = [&](const ModelNeed &need)
+        {
+            const std::string &n = need.name;
+            return !need.held && n.rfind("v_", 0) != 0 && n.rfind("p_", 0) != 0 && n.rfind("w_", 0) != 0 &&
+                   n.find("gib") == std::string::npos && n != kPlayerModelName;
+        };
         auto cookOne = [&](const ModelNeed &need, int skinTexels, ModelOut &out, bool quiet,
                            const ModelLean &lean = ModelLean())
         {
@@ -944,6 +965,47 @@ namespace hlds
             howLean.playerSkin = need.name == kPlayerModelName;
             howLean.skins = hldata::actorSkinsOf(options_.game);
             howLean.skinMask = skinsCooked(need, options_.game);
+            // A person's, a monster's, what stands about: laid out for the
+            // map -- each texture by what it covers, only the heads its own
+            // were given. (Not what is held, lies about, or comes apart.)
+            if (sharedSkin(need))
+            {
+                howLean.share = true;
+                const auto exact = cookedBodies.find(need.file);
+                const std::vector<int> &own = exact != cookedBodies.end() ? exact->second : need.bodies;
+                bool lacks = false;
+                if (!need.bodiesChange && !own.empty())
+                {
+                    const std::vector<bool> heads = modelHeadParts(mdl);
+                    for (std::size_t p = 0; p < mdl.bodyParts.size() && p < howLean.drop.size(); ++p)
+                    {
+                        const int n = static_cast<int>(mdl.bodyParts[p].models.size());
+                        if (!heads[p] || n > 32)
+                            continue;
+                        const int base = std::max(1, mdl.bodyParts[p].base);
+                        std::uint32_t mask = 0;
+                        for (int body : own)
+                            mask |= 1u << ((body / base) % n);
+                        // (A squad's leader takes the second head as he plays.)
+                        if (need.leader && base == 1)
+                            mask |= 2u;
+                        howLean.drop[p] = ~mask & (n == 32 ? ~0u : (1u << n) - 1);
+                        for (int body : need.visitorBodies)
+                            lacks = lacks || ((mask >> ((body / base) % n)) & 1u) == 0;
+                    }
+                }
+                // (Room for the spare heads only where the prediction kept
+                // it: the actors made say only which heads.)
+                if (exact == cookedBodies.end())
+                    spareRoom[need.file] = lacks;
+                howLean.spare = lacks && spareRoom[need.file];
+                const auto size = keptSize.find(need.file);
+                if (size != keptSize.end())
+                {
+                    howLean.skinWidth = size->second.first;
+                    howLean.skinHeight = size->second.second;
+                }
+            }
             const bool cookedOk = cookModel(mdl, clips, cooked, modelReport, why, skinTexels, false, howLean);
             out.eventSounds = cooked.eventSounds;
             if (!cookedOk ||
@@ -971,6 +1033,8 @@ namespace hlds
                 out.reach = mdlAttachmentReach(mdl);
             out.atlas = std::move(cooked.atlas);
             out.indexed = std::move(cooked.indexed);
+            out.skinTag = cooked.skinSet.tag;
+            out.spare = std::move(cooked.spare);
             for (int i = 0; i < 3; ++i)
                 out.size = std::max(out.size, cooked.header.maxs[i] - cooked.header.mins[i]);
             out.triangles = modelReport.triangles;
@@ -993,6 +1057,12 @@ namespace hlds
                 wholeLean.coarse = howLean.coarse;
                 wholeLean.skins = howLean.skins;
                 wholeLean.skinMask = howLean.skinMask;
+                // (The same skin as the DS's: laid out alike.)
+                wholeLean.drop = howLean.drop;
+                wholeLean.spare = howLean.spare;
+                wholeLean.share = howLean.share;
+                wholeLean.skinWidth = howLean.skinWidth;
+                wholeLean.skinHeight = howLean.skinHeight;
                 if (!cookModel(mdl, clipsDsi, whole, wholeReport, ignored, skinTexels, true, wholeLean) ||
                     !writeModel(whole, out.bytesDsi, ignored))
                     out.bytesDsi.clear();
@@ -1087,8 +1157,16 @@ namespace hlds
             {
                 if (!heldModel(m) || m == held)
                     sum += residentOf(m);
+                // (The room kept for a model's spare heads.)
+                sum += models[m].spare.width * models[m].spare.height;
             }
             return sum;
+        };
+        // How many spare heads' skins the map keeps room for: a palette each.
+        auto spareSkins = [&]()
+        {
+            return static_cast<int>(std::count_if(models.begin(), models.end(),
+                                                  [](const ModelOut &m) { return m.spare.width != 0; }));
         };
         // ... and the room kept for the finer of them as they are read in:
         // the two largest at once (TextureStream keeps as much).
@@ -1168,8 +1246,20 @@ namespace hlds
                 if (largest == models.size())
                     break; // nothing left to take from
                 const int most = models[largest].atlas.width * models[largest].atlas.height;
+                // (A skin laid out for the map steps down through the sizes
+                // between too: 256 x 192 before 256 x 128.)
+                int next = most / 2;
+                if (models[largest].skinTag != 0)
+                {
+                    next = 0;
+                    for (const std::pair<int, int> &size : modelAtlasSizes(true))
+                    {
+                        if (size.first * size.second < most)
+                            next = size.first * size.second;
+                    }
+                }
                 ModelOut smaller;
-                if (!cookOne(needs[needOf[largest]], most / 2, smaller, true))
+                if (next == 0 || !cookOne(needs[needOf[largest]], next, smaller, true))
                 {
                     skinOf[largest] = 0;
                     floor[largest] = true;
@@ -1293,6 +1383,7 @@ namespace hlds
                            static_cast<int>(models.size() + (lazyNeeds.empty() ? 0 : hldata::kLazyResident) +
                                             (fullReserve() != 0 ? 2 : 0)) *
                                colours -
+                           spareSkins() * kSpareSkinColours -
                            kSpriteColourBudget;
         };
         setSkinColours(kModelSkinColours);
@@ -1550,6 +1641,49 @@ namespace hlds
             result.error = "an actor in skin " + std::to_string(skin) + " of '" + models[actor.model].name +
                            "', which it was not cooked in";
             return result;
+        }
+        // Each skin laid out for the heads its actors were given: where the
+        // prediction (ModelNeed::bodies) missed one, made again with theirs,
+        // at the size the map's memory gave it -- with no more room for
+        // spare heads than was kept.
+        {
+            std::map<std::string, std::vector<int>> made;
+            for (const hldata::ActorRecord &actor : level.actors)
+            {
+                if (actor.model >= needOf.size())
+                    continue;
+                std::vector<int> &list = made[needs[needOf[actor.model]].file];
+                if (std::find(list.begin(), list.end(), actor.body) == list.end())
+                    list.push_back(actor.body);
+            }
+            for (std::size_t m = 0; m < models.size() && m < needOf.size(); ++m)
+            {
+                if (models[m].skinTag == 0)
+                    continue;
+                const ModelNeed &need = needs[needOf[m]];
+                std::vector<int> exact = made[need.file], guess = need.bodies;
+                std::sort(exact.begin(), exact.end());
+                std::sort(guess.begin(), guess.end());
+                if (exact == guess)
+                    continue;
+                ++result.headGuessesOff;
+                cookedBodies[need.file] = exact;
+                keptSize[need.file] = {models[m].atlas.width, models[m].atlas.height};
+                ModelOut again;
+                if (!cookOne(need, models[m].atlas.width * models[m].atlas.height, again, true) ||
+                    again.atlas.width != models[m].atlas.width || again.atlas.height != models[m].atlas.height ||
+                    again.spare.width * again.spare.height > models[m].spare.width * models[m].spare.height)
+                    continue;
+                again.lazy = models[m].lazy;
+                again.finer = models[m].finer;
+                models[m] = std::move(again);
+            }
+        }
+        for (const ModelOut &model : models)
+        {
+            result.laidSkins += model.skinTag != 0 ? 1 : 0;
+            result.spareSkins += model.spare.width != 0 ? 1 : 0;
+            result.spareTexels += model.spare.width * model.spare.height;
         }
         // The map's own marks numbered as its sheet has them (by name: the
         // sheet was planned before the entities were cooked); one it has no
@@ -2613,17 +2747,20 @@ namespace hlds
                         fs::remove(entry.path(), ec);
                 }
             }
-            auto encodeSkin = [&](const std::string &name, const RgbaImage &atlas, bool mapsOwn, bool half = false)
+            auto encodeSkin = [&](const std::string &name, const RgbaImage &atlas, bool mapsOwn, bool half = false,
+                                  std::uint32_t tag = 0, bool spare = false)
             {
-                // (One with fewer colours is this map's own: under its name.)
-                const bool fewer = mapsOwn && skinColours != kModelSkinColours;
-                const int colours = fewer ? skinColours : kModelSkinColours;
+                // (One with fewer colours is this map's own: under its name.
+                // The spare heads' are the same on every map.)
+                const bool fewer = mapsOwn && !spare && skinColours != kModelSkinColours;
+                const int colours = spare ? kSpareSkinColours : fewer ? skinColours : kModelSkinColours;
                 const std::uint32_t settings[] = {static_cast<std::uint32_t>(colours), encoder.version()};
                 const std::uint32_t hash =
                     hldata::crc32(atlas.rgba.data(), static_cast<std::uint32_t>(atlas.rgba.size())) ^
                     hldata::crc32(reinterpret_cast<const std::uint8_t *>(settings), sizeof(settings)) * 131u;
                 const fs::path skin = (fewer ? mapSkinDir : stageDir() / "mdl") /
-                                      hldata::modelSkinFile(name.c_str(), atlas.width, atlas.height, half);
+                                      (spare ? hldata::modelSpareSkinFile(name.c_str(), atlas.width, atlas.height)
+                                             : hldata::modelSkinFile(name.c_str(), atlas.width, atlas.height, half, tag));
                 std::vector<std::uint8_t> existing;
                 std::string ignored;
                 CookedTexture old;
@@ -2642,10 +2779,13 @@ namespace hlds
             {
                 if (!ok || model.atlas.width == 0)
                     continue;
-                encodeSkin(model.name, model.atlas, list == &models);
+                encodeSkin(model.name, model.atlas, list == &models, false, model.skinTag);
                 // (... and its half, where it comes in two sizes.)
                 if (model.halved)
-                    encodeSkin(model.name, model.half, list == &models, true);
+                    encodeSkin(model.name, model.half, list == &models, true, model.skinTag);
+                // (... and its spare heads, where the map keeps room for them.)
+                if (model.spare.width != 0)
+                    encodeSkin(model.name, model.spare, list == &models, false, 0, true);
                 // (... and a DSi's, where a DS's is smaller.)
                 if (model.atlasDsi.width != 0)
                     encodeSkin(model.name, model.atlasDsi, list == &models);

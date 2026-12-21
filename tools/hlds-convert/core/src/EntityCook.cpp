@@ -1719,7 +1719,8 @@ namespace hlds
 
     std::uint32_t skinsCooked(const ModelNeed &need, hldata::GameId game)
     {
-        return game == kGameHunger && !need.skinsChange && need.skins != 0 ? need.skins | 1u : ~0u;
+        (void)game;
+        return !need.skinsChange && need.skins != 0 ? need.skins | 1u : ~0u;
     }
 
     namespace
@@ -1754,7 +1755,176 @@ namespace hlds
             }
             return skins;
         }
+
+        // ---- an actor's "body", as the cook gives it: the same rules for
+        // the actors it makes and for predictedBody.
+
+        /// The map's "body". -1 on a scientist is "any head": one is
+        /// picked, the same one every time the map is cooked (of five, on
+        /// They Hunger's civilian).
+        int rolledBody(const Entity &entity, std::size_t e, const ActorInfo &info)
+        {
+            int body = static_cast<int>(numberKey(entity, "body"));
+            if (body < 0)
+                body = static_cast<int>(e % (info.file == "models/civ.mdl" ? 5 : 4));
+            return std::clamp(body, 0, 255);
+        }
+
+        /// A soldier's head and gun, by what he carries (the model's second
+        /// and third body groups: four heads, three guns).
+        int gruntBody(const Entity &entity, const ActorInfo &info)
+        {
+            const bool made = info.spare != 0;
+            int weapons = made ? 0 : static_cast<int>(numberKey(entity, "weapons"));
+            weapons = weapons == 0 ? 3 : (weapons & 15);
+            const bool shotgun = (weapons & 8) != 0, launcher = (weapons & 4) != 0;
+            return (shotgun ? 2 : (launcher ? 3 : 0)) + (shotgun ? 4 : 0);
+        }
+
+        /// Otis: his head (the map's "head", -1 any: one picked, the same
+        /// every cook) 3 a step, his gun ("bodystate": 0 holstered, 1 drawn,
+        /// 2 a donut; -1 holstered or drawn) 1.
+        int otisBody(const Entity &entity, std::size_t e)
+        {
+            int head = static_cast<int>(numberKey(entity, "head", -1));
+            int gun = static_cast<int>(numberKey(entity, "bodystate", -1));
+            head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
+            gun = gun < 0 ? static_cast<int>((e / 2) % 2) : std::clamp(gun, 0, 2);
+            return head * 3 + gun;
+        }
+
+        /// A soldier of the player's side: hgrunt_opfor.mdl's head, torso
+        /// and gun (1, 8 and 32 a step), from the map's "head" (-1: by his
+        /// gun, as Spawn picks) and "weapons" (MP5 1, grenades 2, launcher
+        /// 4, shotgun 8, SAW 16: the first gun of MP5, shotgun, SAW).
+        int gruntAllyBody(const Entity &entity, std::size_t e)
+        {
+            const int spawnflags = static_cast<int>(numberKey(entity, "spawnflags"));
+            const int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            const int gun = (weapons & 1) ? 1 : (weapons & 8) ? 2 : (weapons & 16) ? 3 : 0;
+            const int torso = gun == 2 ? 3 : gun == 3 ? 1 : 0;
+            int head = static_cast<int>(numberKey(entity, "head", 0));
+            if (head < 0)
+                head = (spawnflags & 32) ? 1 : gun == 2 ? 2 : gun == 3 ? 3 + static_cast<int>(e % 2) : gun == 0 ? 5 : 0;
+            head = std::clamp(head, 0, 7);
+            return head + torso * 8 + gun * 32;
+        }
+
+        /// A Black Ops: massn.mdl's head (the map's "head": 0 white, 1
+        /// black, 2 goggles; -1 any) and gun (3 a step: MP5, sniper rifle,
+        /// none) by "weapons" (a grunt's bits, 8 the sniper rifle; none set:
+        /// an MP5 and grenades).
+        int massnBody(const Entity &entity, std::size_t e)
+        {
+            int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            weapons = weapons == 0 ? 3 : weapons;
+            int head = static_cast<int>(numberKey(entity, "head", 0));
+            head = head < 0 ? static_cast<int>(e % 3) : std::clamp(head, 0, 2);
+            const int gun = (weapons & 1) ? 0 : (weapons & 8) ? 1 : 2;
+            return head + gun * 3;
+        }
+
+        /// A torch ally: what is in his hands -- his Desert Eagle (0), his
+        /// torch (1) -- by the map's "weapons" (Desert Eagle 1, torch 2;
+        /// none set is the Desert Eagle), the torch's if both.
+        int torchBody(const Entity &entity)
+        {
+            int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            weapons = weapons == 0 ? 1 : weapons;
+            return (weapons & 2) ? 1 : 0;
+        }
+
+        /// A pit drone: the spikes on its head (1 all six, one more for each
+        /// fewer, 0 none), as many as the map's "initammo".
+        int droneBody(const Entity &entity)
+        {
+            const int spikes = std::clamp(static_cast<int>(numberKey(entity, "initammo")), 0, 6);
+            return spikes == 0 ? 0 : 7 - spikes;
+        }
+
+        /// Their medic: hgrunt_medic.mdl's head (1 a step: the map's "head",
+        /// -1 either) and what is in his hand (2 a step: his Desert Eagle,
+        /// Glock, needle, nothing) -- the map's "weapons" (Desert Eagle 1,
+        /// Glock 2, needle 4; none set, a Glock; the Glock over the Desert
+        /// Eagle).
+        int medicBody(const Entity &entity, std::size_t e)
+        {
+            int weapons = static_cast<int>(numberKey(entity, "weapons"));
+            weapons = weapons == 0 ? 2 : weapons;
+            const int hand = (weapons & 2) ? 1 : (weapons & 1) ? 0 : (weapons & 4) ? 2 : 3;
+            int head = static_cast<int>(numberKey(entity, "head", 0));
+            head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
+            return head + hand * 2;
+        }
+
+        /// The dead the game poses: their "body" made the model's, by class;
+        /// -1 for any other.
+        int deadBody(const std::string &actorClass, const Entity &entity, int body)
+        {
+            if (actorClass == "monster_hgrunt_dead")
+            {
+                // The game's four: a soldier or his officer, with a gun or
+                // without.
+                const int which = std::clamp(body, 0, 3);
+                return ((which & 1) ? 1 : 0) + (which >= 2 ? 8 : 0);
+            }
+            if (actorClass == "monster_hevsuit_dead")
+                return 0; // (the suit's model has the one body)
+            if (actorClass == "monster_massassin_dead")
+            {
+                // The game's four, as a dead grunt's: with a gun, white or
+                // in goggles; without, black or in goggles (heads 1 a step,
+                // guns 3: the MP5 0, none 2).
+                static constexpr int kBodies[4] = {0, 2, 1 + 2 * 3, 2 + 2 * 3};
+                return kBodies[std::clamp(body, 0, 3)];
+            }
+            if (actorClass == "monster_human_grunt_ally_dead")
+            {
+                // Its head (the map's "head", 0..7), its torso and gun by
+                // hgrunt_opfor.mdl's groups: heads 1 each, torsos 8, guns 32.
+                // With no weapons (all of the game's maps): no gun ("blank",
+                // the fourth) and the plain torso.
+                const int head = std::clamp(static_cast<int>(numberKey(entity, "head")), 0, 7);
+                return head + 3 * 32;
+            }
+            if (actorClass == "monster_cleansuit_scientist_dead")
+                return body % 4; // (its head by "body", as a scientist's)
+            return -1;
+        }
     } // namespace
+
+    int predictedBody(const Entity &entity, std::size_t e)
+    {
+        const ActorInfo info = actorOf(entity);
+        if (!info.is)
+            return 0;
+        if (info.item == ItemKind::Tripmine)
+            return 3;
+        const int body = rolledBody(entity, e, info);
+        if (info.kind == ActorKind::SporePlant)
+            return 1;
+        // (In the order the actors' cook takes them.)
+        if (info.kind == ActorKind::Grunt)
+            return gruntBody(entity, info);
+        if (info.kind == ActorKind::BigMomma || info.kind == ActorKind::Apache || info.kind == ActorKind::Osprey)
+            return body;
+        if (actorThinks(static_cast<std::uint8_t>(info.kind)) && info.spare == 0)
+        {
+            switch (info.kind)
+            {
+            case ActorKind::Otis: return otisBody(entity, e);
+            case ActorKind::GruntAlly: return gruntAllyBody(entity, e);
+            case ActorKind::MaleAssassin: return massnBody(entity, e);
+            case ActorKind::TorchAlly: return torchBody(entity);
+            case ActorKind::ShockTrooper: return 0;
+            case ActorKind::PitDrone: return droneBody(entity);
+            case ActorKind::MedicAlly: return medicBody(entity, e);
+            default: return body;
+            }
+        }
+        const int dead = deadBody(lowered(entity.className()), entity, body);
+        return dead >= 0 ? dead : body;
+    }
 
     std::vector<ModelNeed> collectModelNeeds(const std::vector<Entity> &entities)
     {
@@ -1776,12 +1946,18 @@ namespace hlds
             if (!clip.empty() && std::find(need.clips.begin(), need.clips.end(), clip) == need.clips.end())
                 need.clips.push_back(clip);
         };
-        for (const Entity &entity : entities)
+        for (std::size_t e = 0; e < entities.size(); ++e)
         {
+            const Entity &entity = entities[e];
             const ActorInfo info = actorOf(entity);
             if (!info.is)
                 continue;
             ModelNeed &need = needOf(info.file);
+            const int body = predictedBody(entity, e);
+            if (std::find(need.bodies.begin(), need.bodies.end(), body) == need.bodies.end())
+                need.bodies.push_back(body);
+            need.leader = need.leader || info.kind == ActorKind::Grunt;
+            need.bodiesChange = need.bodiesChange || info.kind == ActorKind::PitDrone;
             need.firstSequence = need.firstSequence || info.firstSequence;
             need.activities = need.activities || info.activities;
             if (keepsSkin(info.kind))
@@ -2166,8 +2342,9 @@ namespace hlds
             }
             return volumes.empty();
         };
-        for (const Entity &entity : neighbour)
+        for (std::size_t index = 0; index < neighbour.size(); ++index)
         {
+            const Entity &entity = neighbour[index];
             const ActorInfo info = actorOf(entity);
             const std::string name = lowered(entity.value("targetname"));
             double origin[3] = {0, 0, 0};
@@ -2234,6 +2411,10 @@ namespace hlds
             };
             need->firstSequence = need->firstSequence || info.firstSequence;
             need->activities = need->activities || info.activities;
+            // (With the head that map gave him.)
+            const int body = predictedBody(entity, index);
+            if (std::find(need->visitorBodies.begin(), need->visitorBodies.end(), body) == need->visitorBodies.end())
+                need->visitorBodies.push_back(body);
             addActivities(*need, info.dsActivities);
             // (A visitor comes in the first skin; They Hunger's zombie cop
             // in a zombie's, the young one: HlTransition.hpp.)
@@ -5646,13 +5827,9 @@ namespace hlds
             for (int a = 0; a < 3; ++a)
                 actor.origin[a] = fxFromDouble(origin[a]);
             actor.yaw = static_cast<std::uint16_t>(std::lround(angles[1] * 65536.0 / 360.0));
-            // "body" -1 on a scientist is "any head": one is picked, the
-            // same one every time the map is cooked. (Of five, on They
-            // Hunger's civilian.)
-            int body = static_cast<int>(numberKey(entity, "body"));
-            if (body < 0)
-                body = static_cast<int>(e % (info.file == "models/civ.mdl" ? 5 : 4));
-            actor.body = static_cast<std::uint8_t>(std::clamp(body, 0, 255));
+            // "body" -1 on a scientist is "any head" (rolledBody).
+            const int body = rolledBody(entity, e, info);
+            actor.body = static_cast<std::uint8_t>(body);
             if (info.item == ItemKind::Tripmine)
                 actor.body = 3; // (the mine alone)
             if (info.kind == ActorKind::SporePlant)
@@ -5808,7 +5985,7 @@ namespace hlds
                 int weapons = made ? 0 : static_cast<int>(numberKey(entity, "weapons"));
                 weapons = weapons == 0 ? 3 : (weapons & 15);
                 const bool shotgun = (weapons & 8) != 0, launcher = (weapons & 4) != 0;
-                actor.body = static_cast<std::uint8_t>((shotgun ? 2 : (launcher ? 3 : 0)) + (shotgun ? 4 : 0));
+                actor.body = static_cast<std::uint8_t>(gruntBody(entity, info));
                 const std::uint32_t skin = (launcher && !shotgun) || e % 5 == 0 ? 1 : 0;
                 const std::uint32_t squad = made ? 0 : nameId(entity.value("netname"));
                 // (What he sets off, and when: the game's own numbers.)
@@ -5945,13 +6122,7 @@ namespace hlds
                 // same every cook) 3 a step, his gun ("bodystate": 0
                 // holstered, 1 drawn, 2 a donut; -1 holstered or drawn) 1.
                 if (info.kind == ActorKind::Otis)
-                {
-                    int head = static_cast<int>(numberKey(entity, "head", -1));
-                    int gun = static_cast<int>(numberKey(entity, "bodystate", -1));
-                    head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
-                    gun = gun < 0 ? static_cast<int>((e / 2) % 2) : std::clamp(gun, 0, 2);
-                    actor.body = static_cast<std::uint8_t>(head * 3 + gun);
-                }
+                    actor.body = static_cast<std::uint8_t>(otisBody(entity, e));
                 // A soldier of the player's side: hgrunt_opfor.mdl's head,
                 // torso and gun (1, 8 and 32 a step), from the map's "head"
                 // (-1: by his gun, as Spawn picks) and "weapons" (MP5 1,
@@ -5961,13 +6132,7 @@ namespace hlds
                 if (info.kind == ActorKind::GruntAlly)
                 {
                     const int weapons = static_cast<int>(numberKey(entity, "weapons"));
-                    const int gun = (weapons & 1) ? 1 : (weapons & 8) ? 2 : (weapons & 16) ? 3 : 0;
-                    const int torso = gun == 2 ? 3 : gun == 3 ? 1 : 0;
-                    int head = static_cast<int>(numberKey(entity, "head", 0));
-                    if (head < 0)
-                        head = (spawnflags & 32) ? 1 : gun == 2 ? 2 : gun == 3 ? 3 + static_cast<int>(e % 2) : gun == 0 ? 5 : 0;
-                    head = std::clamp(head, 0, 7);
-                    actor.body = static_cast<std::uint8_t>(head + torso * 8 + gun * 32);
+                    actor.body = static_cast<std::uint8_t>(gruntAllyBody(entity, e));
                     actor.item |= static_cast<std::uint32_t>(weapons) & (kGruntGrenades | kGruntLauncher);
                 }
                 if (info.kind == ActorKind::Zombie && actorClass == "monster_zombie_soldier")
@@ -5982,10 +6147,7 @@ namespace hlds
                 {
                     int weapons = static_cast<int>(numberKey(entity, "weapons"));
                     weapons = weapons == 0 ? 3 : weapons;
-                    int head = static_cast<int>(numberKey(entity, "head", 0));
-                    head = head < 0 ? static_cast<int>(e % 3) : std::clamp(head, 0, 2);
-                    const int gun = (weapons & 1) ? 0 : (weapons & 8) ? 1 : 2;
-                    actor.body = static_cast<std::uint8_t>(head + gun * 3);
+                    actor.body = static_cast<std::uint8_t>(massnBody(entity, e));
                     actor.item |= static_cast<std::uint32_t>(weapons) & (kGruntMp5 | kGruntGrenades | kGruntLauncher);
                     if (!(weapons & 1) && (weapons & 8))
                         actor.item |= kMassnSniper;
@@ -5999,7 +6161,7 @@ namespace hlds
                 {
                     int weapons = static_cast<int>(numberKey(entity, "weapons"));
                     weapons = weapons == 0 ? 1 : weapons;
-                    actor.body = static_cast<std::uint8_t>((weapons & 2) ? 1 : 0);
+                    actor.body = static_cast<std::uint8_t>(torchBody(entity));
                     if (weapons & 1)
                         actor.item |= kTorchEagle;
                 }
@@ -6018,8 +6180,7 @@ namespace hlds
                 // none -- it grows them when it first fights).
                 if (info.kind == ActorKind::PitDrone)
                 {
-                    const int spikes = std::clamp(static_cast<int>(numberKey(entity, "initammo")), 0, 6);
-                    actor.body = static_cast<std::uint8_t>(spikes == 0 ? 0 : 7 - spikes);
+                    actor.body = static_cast<std::uint8_t>(droneBody(entity));
                 }
                 // Their medic: hgrunt_medic.mdl's head (1 a step: the map's
                 // "head", -1 either) and what is in his hand (2 a step: his
@@ -6028,12 +6189,7 @@ namespace hlds
                 // Glock; the Glock over the Desert Eagle). No grenades.
                 if (info.kind == ActorKind::MedicAlly)
                 {
-                    int weapons = static_cast<int>(numberKey(entity, "weapons"));
-                    weapons = weapons == 0 ? 2 : weapons;
-                    const int hand = (weapons & 2) ? 1 : (weapons & 1) ? 0 : (weapons & 4) ? 2 : 3;
-                    int head = static_cast<int>(numberKey(entity, "head", 0));
-                    head = head < 0 ? static_cast<int>(e % 2) : std::clamp(head, 0, 1);
-                    actor.body = static_cast<std::uint8_t>(head + hand * 2);
+                    actor.body = static_cast<std::uint8_t>(medicBody(entity, e));
                 }
             }
             else if (activeGame == kGameHunger && info.spare != 0 && info.kind == ActorKind::Zombie)
@@ -6074,38 +6230,15 @@ namespace hlds
                 // (They Hunger's dead Luther is darker too, over the first.)
                 actor.item |= 1u << kActorSkinShift;
             }
-            else if (actorClass == "monster_hgrunt_dead")
+            else if (actorClass == "monster_hgrunt_dead" || actorClass == "monster_hevsuit_dead" ||
+                     actorClass == "monster_massassin_dead" || actorClass == "monster_human_grunt_ally_dead")
             {
-                // The game's four: a soldier or his officer, with a gun or
-                // without.
-                const int which = std::clamp(body, 0, 3);
-                actor.body = static_cast<std::uint8_t>(((which & 1) ? 1 : 0) + (which >= 2 ? 8 : 0));
-            }
-            else if (actorClass == "monster_hevsuit_dead")
-            {
-                actor.body = 0; // (the suit's model has the one body)
-            }
-            else if (actorClass == "monster_massassin_dead")
-            {
-                // The game's four, as a dead grunt's: with a gun, white or
-                // in goggles; without, black or in goggles (heads 1 a step,
-                // guns 3: the MP5 0, none 2).
-                static constexpr std::uint8_t kBodies[4] = {0, 2, 1 + 2 * 3, 2 + 2 * 3};
-                actor.body = kBodies[std::clamp(body, 0, 3)];
-            }
-            else if (actorClass == "monster_human_grunt_ally_dead")
-            {
-                // Its head (the map's "head", 0..7), its torso and gun by
-                // hgrunt_opfor.mdl's groups: heads 1 each, torsos 8, guns 32.
-                // With no weapons (all of the game's maps): no gun ("blank",
-                // the fourth) and the plain torso.
-                const int head = std::clamp(static_cast<int>(numberKey(entity, "head")), 0, 7);
-                actor.body = static_cast<std::uint8_t>(head + 3 * 32);
+                actor.body = static_cast<std::uint8_t>(deadBody(actorClass, entity, body));
             }
             else if (actorClass == "monster_cleansuit_scientist_dead")
             {
                 // (Its head by "body", as a scientist's; Luther's darker.)
-                actor.body = static_cast<std::uint8_t>(actor.body % 4);
+                actor.body = static_cast<std::uint8_t>(deadBody(actorClass, entity, actor.body));
                 if (actor.body == 2)
                     actor.item |= 1u << kActorSkinShift;
             }

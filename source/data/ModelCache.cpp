@@ -278,6 +278,12 @@ namespace hlrt
             // the engine gone, gone with it.)
             if (i < count_ && fullMaterials_ != nullptr && !engineGone)
                 detachFull(static_cast<unsigned>(i));
+#ifndef HLDS_CHILD
+            if (i < count_ && spareMaterials_ != nullptr && !engineGone && spareMaterials_[i] != nullptr)
+                NEA_MaterialDelete(spareMaterials_[i]);
+            if (i < count_ && sparePalettes_ != nullptr && !engineGone && sparePalettes_[i] != nullptr)
+                NEA_PaletteDelete(sparePalettes_[i]);
+#endif
         }
         for (int s = 0; s < kPlayerColours; ++s)
         {
@@ -295,6 +301,12 @@ namespace hlrt
         std::free(fullPalettes_);
         fullMaterials_ = nullptr;
         fullPalettes_ = nullptr;
+#ifndef HLDS_CHILD
+        std::free(spareMaterials_);
+        std::free(sparePalettes_);
+        spareMaterials_ = nullptr;
+        sparePalettes_ = nullptr;
+#endif
         std::free(kept_);
         std::free(lazy_);
         std::free(heldRefs_);
@@ -333,6 +345,10 @@ namespace hlrt
             palettes_[i] = nullptr;
             if (i < count_)
                 fullMaterials_[i] = nullptr, fullPalettes_[i] = nullptr;
+#ifndef HLDS_CHILD
+            if (i < count_)
+                spareMaterials_[i] = nullptr, sparePalettes_[i] = nullptr;
+#endif
         }
         for (int s = 0; s < kPlayerColours; ++s)
         {
@@ -346,11 +362,29 @@ namespace hlrt
         slotCount_ = 0;
     }
 
+#ifndef HLDS_CHILD
+    bool ModelCache::spareBind(unsigned index, std::uint32_t skinPalette, SpareBind &out) const
+    {
+        const NEA_Material *spare = spareSkin(index);
+        if (spare == nullptr)
+            return false;
+        const NEA_Material *own = skin(index);
+        out.spareParam = NEA_MaterialGetTexParam(spare);
+        out.sparePalette = spare->palette != nullptr ? NEA_PaletteGetBase(spare->palette) : 0;
+        out.skinParam = own != nullptr ? NEA_MaterialGetTexParam(own) : 0;
+        out.skinPalette = skinPalette != 0                           ? skinPalette
+                          : own != nullptr && own->palette != nullptr ? NEA_PaletteGetBase(own->palette)
+                                                                      : 0;
+        return true;
+    }
+#endif
+
     std::string ModelCache::fullSkinPath(unsigned index) const
     {
         return global.mapPath("mdl/") + hldata::modelSkinFull(level.view.modelRefs[index].name,
                                                               views_[index].header->atlasWidth,
-                                                              views_[index].header->atlasHeight);
+                                                              views_[index].header->atlasHeight,
+                                                              views_[index].skinTag());
     }
 
     void ModelCache::attachFull(unsigned index, NEA_Material *material, NEA_Palette *palette)
@@ -545,7 +579,8 @@ namespace hlrt
     {
         const std::string skin = hldata::modelSkinFile(level.view.modelRefs[i].name, views_[i].header->atlasWidth,
                                                        views_[i].header->atlasHeight,
-                                                       (views_[i].header->flags & hldata::kModelSkinHalved) != 0);
+                                                       (views_[i].header->flags & hldata::kModelSkinHalved) != 0,
+                                                       views_[i].skinTag());
         return lazy(i) ? global.commonPath("wpn/" + skin) : global.mapPath("mdl/") + skin;
     }
 
@@ -895,6 +930,22 @@ namespace hlrt
             {
                 makePlayerPalettes(i);
             }
+#ifndef HLDS_CHILD
+            // Its spare heads' skin, where the map has one: read now or not
+            // at all, in the room the cook kept for it -- whoever comes in
+            // with a head the map's skin has not is drawn with it all the
+            // map long; else, all the map long, with one of the skin's own
+            // (shownBody). (A console sent the game has none: its own.)
+            const hldata::ModelSkinSet *set = views_[i].skinSet;
+            if (set != nullptr && set->spareWidth != 0 && spareMaterials_[i] == nullptr)
+            {
+                const std::string spare =
+                    global.mapPath("mdl/") +
+                    hldata::modelSpareSkinFile(level.view.modelRefs[i].name, set->spareWidth, set->spareHeight);
+                TextureCache::loadFile(spare.c_str(), false, set->spareWidth, set->spareHeight, 0,
+                                       spareMaterials_[i], sparePalettes_[i]);
+            }
+#endif
         }
     }
 
@@ -908,6 +959,15 @@ namespace hlrt
         palettes_ = static_cast<NEA_Palette **>(std::calloc(count + hldata::kCharacterSlots + 1, sizeof(NEA_Palette *)));
         fullMaterials_ = static_cast<NEA_Material **>(std::calloc(count + 1, sizeof(NEA_Material *)));
         fullPalettes_ = static_cast<NEA_Palette **>(std::calloc(count + 1, sizeof(NEA_Palette *)));
+#ifndef HLDS_CHILD
+        spareMaterials_ = static_cast<NEA_Material **>(std::calloc(count + 1, sizeof(NEA_Material *)));
+        sparePalettes_ = static_cast<NEA_Palette **>(std::calloc(count + 1, sizeof(NEA_Palette *)));
+        if (spareMaterials_ == nullptr || sparePalettes_ == nullptr)
+        {
+            destroy();
+            return false;
+        }
+#endif
         kept_ = static_cast<std::uint8_t *>(std::calloc(count + hldata::kCharacterSlots + 1, 1));
         lazy_ = static_cast<LazyState *>(std::calloc(count + 1, sizeof(LazyState)));
         if (views_ == nullptr || blocks_ == nullptr || materials_ == nullptr || palettes_ == nullptr ||

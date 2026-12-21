@@ -155,6 +155,11 @@ namespace hlds
         int stoodIn = 0; ///< (a multiplayer map) pickups given as a weapon the port has, for one it has not
         int heldPlaces = 0; ///< places the map keeps the player shut in or still (HeldPlaces)
         int heldSkins = 0;  ///< models seen close from them, whose skins are made smaller last
+        /// Skins laid out for the map's heads (kModelSkinSet); of them, those
+        /// with room kept for spare heads (one who may come from next door
+        /// with a head the map's skin has not), and the texels that room is;
+        /// and those whose heads the cook's prediction missed (made again).
+        int laidSkins = 0, spareSkins = 0, spareTexels = 0, headGuessesOff = 0;
         int unsupportedClasses = 0;
         /// ... which, and how many of each ("monster_flyer" 3, ...).
         std::vector<std::pair<std::string, int>> unsupported;

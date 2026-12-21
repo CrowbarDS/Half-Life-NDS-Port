@@ -949,6 +949,182 @@ namespace hlds
         return true;
     }
 
+    std::vector<bool> modelHeadTextures(const MdlFile &mdl) { return headTextures(mdl); }
+
+    namespace
+    {
+        /// A mesh's texture in skin family `family` (the mesh's own, in a
+        /// model of none), or -1.
+        int textureOf(const MdlFile &mdl, std::size_t family, int skinRef)
+        {
+            if (mdl.skins.empty())
+                return skinRef >= 0 && static_cast<std::size_t>(skinRef) < mdl.textures.size() ? skinRef : -1;
+            const std::vector<int> &skin = mdl.skins[std::min(family, mdl.skins.size() - 1)];
+            const int t = skinRef >= 0 && static_cast<std::size_t>(skinRef) < skin.size()
+                              ? skin[static_cast<std::size_t>(skinRef)]
+                              : -1;
+            return t >= 0 && static_cast<std::size_t>(t) < mdl.textures.size() ? t : -1;
+        }
+
+        /// `n / d` rounded down (d > 0), for a texel of a coordinate in
+        /// sixths that may be under 0.
+        std::int64_t floorDiv(std::int64_t n, std::int64_t d) { return n >= 0 ? n / d : -((-n + d - 1) / d); }
+    } // namespace
+
+    std::vector<bool> modelHeadParts(const MdlFile &mdl)
+    {
+        const std::vector<bool> head = headTextures(mdl);
+        std::vector<bool> parts(mdl.bodyParts.size(), false);
+        const std::size_t families = std::max<std::size_t>(1, mdl.skins.size());
+        for (std::size_t p = 0; p < mdl.bodyParts.size(); ++p)
+        {
+            const MdlBodyPart &part = mdl.bodyParts[p];
+            if (part.models.size() < 2)
+                continue;
+            for (const MdlSubModel &sub : part.models)
+            {
+                for (const MdlMesh &mesh : sub.meshes)
+                {
+                    for (std::size_t f = 0; f < families; ++f)
+                    {
+                        const int t = textureOf(mdl, f, mesh.skinRef);
+                        if (t >= 0 && static_cast<std::size_t>(t) < head.size() && head[static_cast<std::size_t>(t)])
+                            parts[p] = true;
+                    }
+                }
+            }
+        }
+        return parts;
+    }
+
+    std::vector<AtlasDensity> modelTextureDensities(const MdlFile &mdl)
+    {
+        std::vector<AtlasDensity> out(mdl.textures.size());
+        std::vector<std::vector<std::uint8_t>> seen(mdl.textures.size());
+        for (std::size_t t = 0; t < mdl.textures.size(); ++t)
+            seen[t].assign(static_cast<std::size_t>(std::max(0, mdl.textures[t].width)) *
+                               static_cast<std::size_t>(std::max(0, mdl.textures[t].height)),
+                           0);
+        const std::size_t families = std::max<std::size_t>(1, mdl.skins.size());
+        for (const MdlBodyPart &part : mdl.bodyParts)
+        {
+            for (const MdlSubModel &sub : part.models)
+            {
+                for (const MeshTriangle &tri : meshTriangles(sub))
+                {
+                    if (tri.mesh < 0 || tri.mesh >= static_cast<int>(sub.meshes.size()))
+                        continue;
+                    // Its area, if its corners are all on one bone: in 16ths
+                    // of a unit each way (a float times 16 is exact), its
+                    // cross product's length -- twice the area, in 256ths.
+                    std::uint64_t area2 = 0;
+                    bool rigid = true;
+                    std::int64_t at[3][3] = {};
+                    for (int k = 0; k < 3 && rigid; ++k)
+                    {
+                        const int v = tri.c[k].vertex;
+                        if (v < 0 || v >= static_cast<int>(sub.vertices.size()) ||
+                            v >= static_cast<int>(sub.vertexBone.size()) ||
+                            (k > 0 && sub.vertexBone[static_cast<std::size_t>(v)] !=
+                                          sub.vertexBone[static_cast<std::size_t>(tri.c[0].vertex)]))
+                        {
+                            rigid = false;
+                            break;
+                        }
+                        for (int a = 0; a < 3; ++a)
+                            at[k][a] = std::llround(static_cast<double>(sub.vertices[static_cast<std::size_t>(v)][a]) * 16.0);
+                    }
+                    if (rigid)
+                    {
+                        const std::int64_t e1[3] = {at[1][0] - at[0][0], at[1][1] - at[0][1], at[1][2] - at[0][2]};
+                        const std::int64_t e2[3] = {at[2][0] - at[0][0], at[2][1] - at[0][1], at[2][2] - at[0][2]};
+                        std::int64_t n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+                                             e1[0] * e2[1] - e1[1] * e2[0]};
+                        int shift = 0;
+                        while (std::max({std::llabs(n[0]), std::llabs(n[1]), std::llabs(n[2])}) >= (std::int64_t{1} << 31))
+                        {
+                            for (std::int64_t &c : n)
+                                c /= 2;
+                            ++shift;
+                        }
+                        const auto sq = [](std::int64_t c) { return static_cast<std::uint64_t>(c * c); };
+                        area2 = atlasRoot(sq(n[0]) + sq(n[1]) + sq(n[2])) << shift;
+                    }
+                    // The texels it reaches: in sixths of a texel, its corners
+                    // half a texel in (as the cook places them), a texel
+                    // reached where one of nine points in it is inside --
+                    // and along its edges, for a sliver between them.
+                    std::int64_t c[3][2];
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        c[k][0] = 6 * static_cast<std::int64_t>(tri.c[k].s) + 3;
+                        c[k][1] = 6 * static_cast<std::int64_t>(tri.c[k].t) + 3;
+                    }
+                    const auto edge = [&](int a, int b, std::int64_t px, std::int64_t py)
+                    { return (c[b][0] - c[a][0]) * (py - c[a][1]) - (c[b][1] - c[a][1]) * (px - c[a][0]); };
+                    const std::int64_t twice = edge(0, 1, c[2][0], c[2][1]);
+                    std::vector<int> done;
+                    for (std::size_t family = 0; family < families; ++family)
+                    {
+                        const int t = textureOf(mdl, family, sub.meshes[static_cast<std::size_t>(tri.mesh)].skinRef);
+                        if (t < 0 || std::find(done.begin(), done.end(), t) != done.end())
+                            continue;
+                        done.push_back(t);
+                        const MdlTexture &texture = mdl.textures[static_cast<std::size_t>(t)];
+                        if (texture.width <= 0 || texture.height <= 0)
+                            continue;
+                        out[static_cast<std::size_t>(t)].area2 += area2;
+                        std::vector<std::uint8_t> &mark = seen[static_cast<std::size_t>(t)];
+                        const auto put = [&](std::int64_t x, std::int64_t y)
+                        {
+                            x = std::clamp<std::int64_t>(x, 0, texture.width - 1);
+                            y = std::clamp<std::int64_t>(y, 0, texture.height - 1);
+                            mark[static_cast<std::size_t>(y * texture.width + x)] = 1;
+                        };
+                        if (twice != 0)
+                        {
+                            const std::int64_t x0 = std::max<std::int64_t>(0, floorDiv(std::min({c[0][0], c[1][0], c[2][0]}), 6));
+                            const std::int64_t x1 = std::min<std::int64_t>(texture.width - 1, floorDiv(std::max({c[0][0], c[1][0], c[2][0]}), 6));
+                            const std::int64_t y0 = std::max<std::int64_t>(0, floorDiv(std::min({c[0][1], c[1][1], c[2][1]}), 6));
+                            const std::int64_t y1 = std::min<std::int64_t>(texture.height - 1, floorDiv(std::max({c[0][1], c[1][1], c[2][1]}), 6));
+                            for (std::int64_t y = y0; y <= y1; ++y)
+                            {
+                                for (std::int64_t x = x0; x <= x1; ++x)
+                                {
+                                    bool hit = false;
+                                    for (int sy = 0; sy < 3 && !hit; ++sy)
+                                    {
+                                        for (int sx = 0; sx < 3 && !hit; ++sx)
+                                        {
+                                            const std::int64_t px = 6 * x + 1 + 2 * sx, py = 6 * y + 1 + 2 * sy;
+                                            const std::int64_t a = edge(0, 1, px, py), b = edge(1, 2, px, py),
+                                                               d = edge(2, 0, px, py);
+                                            hit = twice > 0 ? (a >= 0 && b >= 0 && d >= 0) : (a <= 0 && b <= 0 && d <= 0);
+                                        }
+                                    }
+                                    if (hit)
+                                        put(x, y);
+                                }
+                            }
+                        }
+                        for (int k = 0; k < 3; ++k)
+                        {
+                            const std::int64_t *from = c[k], *to = c[(k + 1) % 3];
+                            const std::int64_t dx = to[0] - from[0], dy = to[1] - from[1];
+                            const std::int64_t run = std::max(std::llabs(dx), std::llabs(dy));
+                            const std::int64_t steps = std::max<std::int64_t>(1, (2 * run + 5) / 6);
+                            for (std::int64_t step = 0; step <= steps; ++step)
+                                put(floorDiv(from[0] + floorDiv(dx * step, steps), 6), floorDiv(from[1] + floorDiv(dy * step, steps), 6));
+                        }
+                    }
+                }
+            }
+        }
+        for (std::size_t t = 0; t < out.size(); ++t)
+            out[t].seen = static_cast<std::uint64_t>(std::count(seen[t].begin(), seen[t].end(), std::uint8_t{1}));
+        return out;
+    }
+
     bool cookModel(const MdlFile &source, const std::vector<std::string> &clipNames, CookedModel &out,
                    ModelCookReport &report, std::string &error, int skinTexels, bool full,
                    const ModelLean &lean)
@@ -1011,7 +1187,85 @@ namespace hlds
         std::vector<AtlasRect> rects;
         // (A first-person model's hands have no face to favour.)
         const std::vector<bool> onHead = viewModel ? std::vector<bool>() : headTextures(mdl);
-        buildModelAtlas(mdl.textures, out.atlas, rects, skinTexels, nullptr, &onHead);
+        // Laid out for the map (lean.share): only what its own wear -- the
+        // sub-models of its heads it keeps, in the skins it is cooked in --
+        // each texture by what it covers.
+        const std::vector<bool> headParts = modelHeadParts(mdl);
+        auto keeps = [&](std::size_t p, std::size_t m)
+        {
+            return !lean.share || viewModel || p >= lean.drop.size() || p >= headParts.size() || !headParts[p] ||
+                   m >= 32 || ((lean.drop[p] >> m) & 1u) == 0;
+        };
+        const std::size_t cookedFamilies =
+            std::max<std::size_t>(1, std::min<std::size_t>(static_cast<std::size_t>(std::max(1, lean.skins)),
+                                                           std::max<std::size_t>(1, mdl.skins.size())));
+        std::vector<bool> used(mdl.textures.size(), false), spareUsed(mdl.textures.size(), false);
+        bool lacking = false;
+        for (std::size_t p = 0; p < mdl.bodyParts.size(); ++p)
+        {
+            for (std::size_t m = 0; m < mdl.bodyParts[p].models.size(); ++m)
+            {
+                const bool kept = keeps(p, m);
+                lacking = lacking || !kept;
+                for (const MdlMesh &mesh : mdl.bodyParts[p].models[m].meshes)
+                {
+                    for (std::size_t f = 0; f < cookedFamilies; ++f)
+                    {
+                        const int t = textureOf(mdl, f, mesh.skinRef);
+                        if (t < 0)
+                            continue;
+                        if (kept && (f == 0 || ((lean.skinMask >> f) & 1u) != 0))
+                            used[static_cast<std::size_t>(t)] = true;
+                        // (The spare heads: every head, every skin -- the
+                        // same file for every map.)
+                        if (p < headParts.size() && headParts[p])
+                            spareUsed[static_cast<std::size_t>(t)] = true;
+                    }
+                }
+            }
+        }
+        const bool share = lean.share && !viewModel;
+        std::vector<AtlasDensity> densities;
+        if (share)
+            densities = modelTextureDensities(mdl);
+        AtlasChoice choice;
+        if (share)
+        {
+            choice.used = &used;
+            choice.density = &densities;
+            choice.between = true;
+            choice.width = lean.skinWidth;
+            choice.height = lean.skinHeight;
+        }
+        buildModelAtlas(mdl.textures, out.atlas, rects, skinTexels, nullptr, &onHead, choice);
+        if (share && out.atlas.width != 0)
+        {
+            // The tag its file is named by: what it holds, so that two maps
+            // with the same skin share the file.
+            std::uint32_t tag = 2166136261u;
+            auto mix = [&](std::uint32_t v)
+            {
+                for (int b = 0; b < 4; ++b)
+                    tag = (tag ^ ((v >> (8 * b)) & 0xFFu)) * 16777619u;
+            };
+            mix(static_cast<std::uint32_t>(out.atlas.width));
+            mix(static_cast<std::uint32_t>(out.atlas.height));
+            for (std::uint8_t byte : out.atlas.rgba)
+                tag = (tag ^ byte) * 16777619u;
+            out.skinSet.tag = tag != 0 ? tag : 1u;
+        }
+        // The spare heads' skin, for one who comes with a head the map's
+        // skin has not.
+        std::vector<AtlasRect> spareRects;
+        if (share && lean.spare && lacking)
+        {
+            AtlasChoice spareChoice;
+            spareChoice.used = &spareUsed;
+            buildModelAtlas(mdl.textures, out.spare, spareRects, kSpareSkinTexels, nullptr, &onHead, spareChoice);
+            out.skinSet.spareWidth = static_cast<std::uint16_t>(out.spare.width);
+            out.skinSet.spareHeight = static_cast<std::uint16_t>(out.spare.height);
+        }
+        const bool spareSkin = out.spare.width != 0;
         buildIndexedAtlas(mdl, out.atlas, rects, out.indexed, lean.playerSkin);
         const bool textured = out.atlas.width != 0;
         if (!textured)
@@ -1149,8 +1403,18 @@ namespace hlds
             const int index = static_cast<int>(out.bodyParts.size());
             out.bodyParts.push_back(record);
             int most = 0;
+            if (out.skinSet.tag != 0)
+                out.skinLacks.push_back(0);
             for (std::size_t m = 0; m < part.models.size(); ++m)
             {
+                // (A head the map's skin has not: from the spare heads', or
+                // not made at all.)
+                const bool inSkin = keeps(p, m);
+                if (!inSkin && out.skinSet.tag != 0)
+                    out.skinLacks.back() |= 1u << m;
+                if (!inSkin && !spareSkin)
+                    continue;
+                const std::vector<AtlasRect> &from = inSkin ? rects : spareRects;
                 for (std::size_t level = 0; level < levelError.size(); ++level)
                 {
                     const std::size_t before = out.batches.size();
@@ -1175,12 +1439,12 @@ namespace hlds
                         }
                     }
                     const int tag = static_cast<int>(level);
-                    buildBatches(mdl, cut, index, static_cast<int>(m), rects, vertexShift, out, 0, differs ? 1 : 0, tag);
+                    buildBatches(mdl, cut, index, static_cast<int>(m), from, vertexShift, out, 0, differs ? 1 : 0, tag);
                     const std::size_t usual = out.batches.size();
                     for (int f = 1; differs && f < families; ++f)
                     {
                         if ((lean.skinMask >> f) & 1u)
-                            buildBatches(mdl, cut, index, static_cast<int>(m), rects, vertexShift, out, f, f + 1, tag);
+                            buildBatches(mdl, cut, index, static_cast<int>(m), from, vertexShift, out, f, f + 1, tag);
                     }
                     int polygons = 0;
                     for (std::size_t b = before; b < usual; ++b)
@@ -1778,6 +2042,18 @@ namespace hlds
             append(&words, 4);
             append(model.chrome.data(), model.chrome.size() * 4);
             header.flags = static_cast<std::uint16_t>(header.flags | kModelChrome);
+        }
+        if (model.skinSet.tag != 0)
+        {
+            if (model.skinLacks.size() != model.bodyParts.size())
+            {
+                error = "the skin's set does not say of every body part";
+                out.clear();
+                return false;
+            }
+            append(&model.skinSet, sizeof(ModelSkinSet));
+            append(model.skinLacks.data(), model.skinLacks.size() * 4);
+            header.flags = static_cast<std::uint16_t>(header.flags | kModelSkinSet);
         }
 
         header.fileSize = static_cast<std::uint32_t>(out.size());

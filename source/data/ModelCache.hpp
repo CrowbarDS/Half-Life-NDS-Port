@@ -68,6 +68,39 @@ namespace hlrt
             return index < static_cast<unsigned>(count_) && fullMaterials_[index] != nullptr ? fullMaterials_[index]
                                                                                               : materials_[index];
         }
+        /// Model `index`'s spare heads' skin (kModelSkinSet), if the map has
+        /// one for it and it was read with the rest: the heads its own skin
+        /// has not, of those who came from next door. Read once, as the map
+        /// is (or a save laid in it), into the room the map's cook kept.
+        NEA_Material *spareSkin(unsigned index) const
+        {
+#ifndef HLDS_CHILD
+            return index < static_cast<unsigned>(count_) ? spareMaterials_[index] : nullptr;
+#else
+            (void)index; // (a console sent the game reads none)
+            return nullptr;
+#endif
+        }
+#ifndef HLDS_CHILD
+        /// What drawing model `index` binds for a batch from its spare heads'
+        /// skin, and to go back to its own after (`skinPalette`: the one
+        /// bound, if not the skin's); false if it has none in.
+        struct SpareBind
+        {
+            std::uint32_t spareParam, sparePalette, skinParam, skinPalette;
+        };
+        bool spareBind(unsigned index, std::uint32_t skinPalette, SpareBind &out) const;
+#endif
+        /// The "body" number model `index` is drawn with: the actor's own,
+        /// unless its head is one the skin has not and no spare heads' skin
+        /// is in -- then another of the model's own (only what is drawn).
+        int shownBody(unsigned index, int body) const
+        {
+            return index < static_cast<unsigned>(count_) && views_[index].skinLacks != nullptr &&
+                           spareSkin(index) == nullptr
+                       ? views_[index].bodyWithoutSpare(body)
+                       : body;
+        }
         /// Model `index`'s skin comes in two sizes (kModelSkinHalved): the
         /// half resident, its coordinates halved by the texture matrix; the
         /// finer read in by TextureStream while the model is seen close.
@@ -212,6 +245,11 @@ namespace hlrt
         /// The finer skins of the halved, while in video memory (count_ of each).
         NEA_Material **fullMaterials_ = nullptr;
         NEA_Palette **fullPalettes_ = nullptr;
+#ifndef HLDS_CHILD
+        /// The spare heads' skins (count_ of each; spareSkin).
+        NEA_Material **spareMaterials_ = nullptr;
+        NEA_Palette **sparePalettes_ = nullptr;
+#endif
         std::uint8_t *kept_ = nullptr;
         int wanted_ = -1;
         int resident_ = -1;     ///< the skin in hand: written, and drawn

@@ -159,8 +159,13 @@ namespace hldata
         if (std::memcmp(h.magic, kTextureMagic, sizeof(kTextureMagic)) != 0 ||
             h.version != kTextureVersion)
             return false;
-        const bool pow2 = h.width >= 16 && h.width <= 1024 && (h.width & (h.width - 1)) == 0 &&
-                          h.height >= 16 && h.height <= 1024 && (h.height & (h.height - 1)) == 0;
+        // (A 4x4 one may be lower than a power of two, a whole row of blocks
+        // at a time: a model's skin between two sizes. The hardware is told
+        // the next power of two up, and its coordinates stay in the rows
+        // that are there.)
+        const bool fourByFour = (h.flags & (kTextureA3I5 | kTexturePal256 | kTexturePal4)) == 0;
+        const bool pow2 = h.width >= 16 && h.width <= 1024 && (h.width & (h.width - 1)) == 0 && h.height >= 16 &&
+                          h.height <= 1024 && (h.height & (fourByFour ? 3 : h.height - 1)) == 0;
         if (!pow2)
             return false;
         const std::uint32_t texels = static_cast<std::uint32_t>(h.width) * h.height;

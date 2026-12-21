@@ -225,7 +225,10 @@ namespace hldata
     // the game holds them (a camera that takes the controls, a
     // trigger_playerfreeze) (21 Dec 2026): t0a0b1, the nearest that fits,
     // keeps 46 KB.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 13312;
+    // Raised 512 bytes, with the child 428 over after a skin is laid out
+    // for its map's heads (a head it has not drawn as one it has, 21 Dec
+    // 2026): t0a0b1, the nearest that fits, keeps 24 KB.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 13824;
     /// The heap's end: the end of main RAM less what the start-up code keeps
     /// (48 KB) -- a DS's, and a DSi's in DSi mode (Opposing Force's guests
     /// are no other).

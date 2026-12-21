@@ -206,6 +206,7 @@ if(HLDS_BUILD_TESTS)
             test_anim
             test_atlas
             test_chrome
+            test_skinset
             test_brush
             test_bsp
             test_cook

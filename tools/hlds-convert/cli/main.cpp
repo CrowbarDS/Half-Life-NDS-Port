@@ -456,6 +456,10 @@ namespace
         {
             std::printf("  %d actors of %d models: %d KB, skins %dK texels\n", r.actors, r.models,
                         r.modelKb, r.modelTexelKb);
+            if (r.laidSkins != 0)
+                std::printf("    %d skins laid out for the map's heads; room for %d spare heads' skins (%dK texels)%s\n",
+                            r.laidSkins, r.spareSkins, r.spareTexels / 1024,
+                            r.headGuessesOff != 0 ? (", " + std::to_string(r.headGuessesOff) + " made again with the actors' heads").c_str() : "");
             // (One of each model, added up: how much a level of detail saves.)
             std::printf("    levels of detail: %d triangles near, %d far (the game's own: %d; a DSi has those too, in %d KB)\n",
                         r.modelTriangles, r.modelTrianglesFar, r.modelTrianglesFull, r.modelKbDsi);

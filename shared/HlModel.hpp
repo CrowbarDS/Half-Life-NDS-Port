@@ -44,7 +44,8 @@ namespace hldata
     /// can show at once (kModelScreenCounts); one of 7 or 8 says nothing.
     /// 10: a model's skin may be the half of a finer one (kModelSkinHalved).
     /// 11: a model may have chrome (kModelChrome).
-    inline constexpr std::uint16_t kModelVersion = 11;
+    /// 12: a model's skin may be laid out for its map (kModelSkinSet).
+    inline constexpr std::uint16_t kModelVersion = 12;
     inline constexpr std::uint16_t kModelMinVersion = 7;
     /// A model comes at up to this many levels of detail: 0 the finest the
     /// file has, each after it of fewer triangles. A level's error is how
@@ -65,15 +66,36 @@ namespace hldata
     /// `half`: the half of a skin in two sizes (kModelSkinHalved), which has
     /// a name of its own -- another map may have the same model with a
     /// whole skin of that size, laid out otherwise.
-    inline std::string modelSkinFile(const char *name, int width, int height, bool half = false)
+    /// `tag`: a skin laid out for the heads and skins of the map's own
+    /// (ModelSkinSet::tag), after a dash; 0 for one laid out for them all.
+    inline std::string modelSkinFile(const char *name, int width, int height, bool half = false,
+                                     std::uint32_t tag = 0)
     {
-        return std::string(name) + "." + std::to_string(width) + "x" + std::to_string(height) + (half ? "h" : "") +
-               ".htx";
+        // (What follows the size made apart, and added once.)
+        char tail[16];
+        int at = 0;
+        if (half)
+            tail[at++] = 'h';
+        if (tag != 0)
+        {
+            tail[at++] = '-';
+            for (int shift = 28; shift >= 0; shift -= 4)
+                tail[at++] = "0123456789abcdef"[(tag >> shift) & 15];
+        }
+        for (const char c : {'.', 'h', 't', 'x', '\0'})
+            tail[at++] = c;
+        return std::string(name) + "." + std::to_string(width) + "x" + std::to_string(height) + tail;
     }
     /// The finer of a halved skin's two (kModelSkinHalved), beside the other.
-    inline std::string modelSkinFull(const char *name, int width, int height)
+    inline std::string modelSkinFull(const char *name, int width, int height, std::uint32_t tag = 0)
     {
-        return modelSkinFile(name, width * 2, height * 2);
+        return modelSkinFile(name, width * 2, height * 2, false, tag);
+    }
+    /// A model's spare heads (ModelSkinSet): every head it has, in a skin of
+    /// their own, the same for every map.
+    inline std::string modelSpareSkinFile(const char *name, int width, int height)
+    {
+        return std::string(name) + ".heads." + std::to_string(width) + "x" + std::to_string(height) + ".htx";
     }
     /// What a model's skin's palette takes at most: 512 colours (the
     /// converter's kModelSkinColours), two bytes each.
@@ -146,6 +168,26 @@ namespace hldata
     /// Some of its batches are chrome (kModelBatchChrome): one more section
     /// after the rest says how each is drawn (ModelChrome).
     inline constexpr std::uint16_t kModelChrome = 8;
+    /// Its skin is laid out for what the map's own wear: the heads the map
+    /// gave them and the skins they start in, each texture as many texels
+    /// to a unit of the model as the next (a head's twice). One more section
+    /// after the rest (after chrome's) says which (ModelSkinSet): the skin's
+    /// file has the set's tag in its name.
+    inline constexpr std::uint16_t kModelSkinSet = 16;
+
+    /// What kModelSkinSet says: then, a word for each body part, a bit for
+    /// each of its sub-models the map's skin has not (a head no one here
+    /// was given). Those are drawn from the spare heads' skin
+    /// (modelSpareSkinFile), where the map has it (spareWidth not 0): one
+    /// who came from next door with such a head. Where it has not, they have
+    /// no batches, and another of the part's choices is drawn in their place
+    /// -- what is drawn alone: the body is as it was.
+    struct ModelSkinSet
+    {
+        std::uint32_t tag;
+        std::uint16_t spareWidth;
+        std::uint16_t spareHeight;
+    };
     inline constexpr char kModelKeysFile[] = ".hmk";
 
     /// One body part: how an entity's "body" number picks a sub-model of it,
@@ -418,6 +460,7 @@ namespace hldata
     static_assert(sizeof(ModelControlAxis) == 8);
     static_assert(sizeof(ModelHitbox) == 16);
     static_assert(sizeof(ModelHeader) == 68);
+    static_assert(sizeof(ModelSkinSet) == 8);
     static_assert(sizeof(ModelBatch) == 48);
     static_assert(sizeof(ModelClip) == 44);
     static_assert(sizeof(ModelTrack) == 16);
@@ -454,6 +497,42 @@ namespace hldata
         /// The chrome section (kModelChrome): ModelChrome records, each
         /// followed by its runs. Null in a model with none.
         const std::uint32_t *chrome = nullptr;
+        /// The skin's set (kModelSkinSet), and a word per body part: the
+        /// sub-models the skin has not. Null in a model laid out for all.
+        const ModelSkinSet *skinSet = nullptr;
+        const std::uint32_t *skinLacks = nullptr;
+
+        /// The tag in its skin's file name (modelSkinFile): 0, laid out for all.
+        std::uint32_t skinTag() const { return skinSet != nullptr ? skinSet->tag : 0; }
+        /// Whether its batches of sub-model `sub` of body part `part` are
+        /// drawn from the spare heads' skin (or are not there at all).
+        bool fromSpare(int part, int sub) const
+        {
+            return skinLacks != nullptr && sub < 32 && ((skinLacks[part] >> sub) & 1u) != 0;
+        }
+        /// The "body" number drawn for `body` with no spare heads' skin:
+        /// each part's choice the skin lacks put back to the first it has.
+        /// Only what is drawn: the body itself is never changed. (Parts'
+        /// bases as the game makes them, each the product of the counts
+        /// before: a choice moved by its base moves that part alone.)
+        [[gnu::noinline]] int bodyWithoutSpare(int body) const
+        {
+            if (skinLacks == nullptr)
+                return body;
+            for (int p = 0; p < header->bodyPartCount; ++p)
+            {
+                const std::uint32_t lacks = skinLacks[p];
+                if (lacks == 0)
+                    continue;
+                const int choice = bodyChoice(bodyParts[p], body);
+                if (choice >= 32 || ((lacks >> choice) & 1u) == 0)
+                    continue;
+                // (open: each part keeps one choice at least.)
+                const int kept = __builtin_ctz(~lacks);
+                body = (body < 0 ? 0 : body) + (kept - choice) * static_cast<int>(bodyParts[p].base);
+            }
+            return body;
+        }
 
         /// A chrome batch's record, its runs after it. (Checked by open.)
         const ModelChrome &chromeOf(const ModelBatch &batch) const
@@ -555,8 +634,21 @@ namespace hldata
                     return false;
                 chromeAt = reinterpret_cast<const std::uint32_t *>(take(chromeWords * 4ull));
             }
+            // (The skin's set: its record, then a word for each body part.)
+            const ModelSkinSet *set = nullptr;
+            const std::uint32_t *lacks = nullptr;
+            if ((h->flags & kModelSkinSet) != 0)
+            {
+                if (at + sizeof(ModelSkinSet) + h->bodyPartCount * 4ull > size)
+                    return false;
+                set = reinterpret_cast<const ModelSkinSet *>(take(sizeof(ModelSkinSet)));
+                lacks = reinterpret_cast<const std::uint32_t *>(take(h->bodyPartCount * 4ull));
+                if (set->tag == 0 || (set->spareWidth == 0) != (set->spareHeight == 0))
+                    return false;
+            }
             if (at != size ||
-                (h->flags & ~(kModelKeysApart | kModelScreenCounts | kModelSkinHalved | kModelChrome)) != 0 ||
+                (h->flags & ~(kModelKeysApart | kModelScreenCounts | kModelSkinHalved | kModelChrome | kModelSkinSet)) !=
+                    0 ||
                 ((h->flags & kModelSkinHalved) != 0 && h->atlasWidth == 0))
                 return false;
             for (int i = 0; i < h->attachmentCount; ++i)
@@ -584,6 +676,12 @@ namespace hldata
             for (int i = 0; i < h->bodyPartCount; ++i)
             {
                 if (bp[i].base == 0 || bp[i].count == 0)
+                    return false;
+                // (One of a part's choices at least is in the skin: the one
+                // drawn for those it has not.)
+                // (Under all of them is that, and no bit past them.)
+                if (lacks != nullptr && lacks[i] != 0 &&
+                    (bp[i].count > 31 || lacks[i] >= (1u << bp[i].count) - 1))
                     return false;
             }
             for (int i = 0; i < h->batchCount; ++i)
@@ -634,6 +732,8 @@ namespace hldata
             attachments = att;
             screenCounts = screen;
             chrome = fullGuest() ? chromeAt : nullptr;
+            skinSet = set;
+            skinLacks = lacks;
             return true;
         }
 
