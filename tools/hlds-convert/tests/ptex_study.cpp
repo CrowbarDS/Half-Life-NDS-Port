@@ -2,26 +2,32 @@
 // against the picture it was made from, how many bytes, and whether three
 // runs give the same bytes. A study tool, not a suite.
 //
-//   ptex_study <out folder> <game folder> <models...> [-- <sprites...>]
+//   ptex_study <out folder> <game folder> <models...> [-- <sprites...>] [--- <map>:<texture>@WxH...]
 //
 // Skins are laid out as the cook lays a map's out (the density share, sizes
-// between powers of two), the full copy and the half one. Writes
-// <out>/skins.csv, <out>/sprites.csv and side-by-side crops in <out>/crops.
+// between powers of two), the full copy and the half one. A map's texture
+// is taken to WxH as the cook takes it, and tried in each form a
+// texture with something to read on it could have. Writes <out>/skins.csv,
+// <out>/sprites.csv, <out>/textures.csv and side-by-side crops in
+// <out>/crops.
 
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <regex>
 #include <string>
 #include <vector>
 
+#include "hlds/BspFile.hpp"
 #include "hlds/MdlFile.hpp"
 #include "hlds/ModelAtlas.hpp"
 #include "hlds/ModelCook.hpp"
 #include "hlds/SpriteCook.hpp"
 #include "hlds/TextureEncoder.hpp"
 #include "hlds/TextureImage.hpp"
+#include "hlds/WadFile.hpp"
 #include "SkinStudyKit.hpp"
 
 namespace fs = std::filesystem;
@@ -127,6 +133,64 @@ namespace
         "-f tex4x4 -cm 1024 -be",    "-f palette256",
     };
 
+    const char *kTextureArgs[] = {
+        "-f tex4x4 -cm 128", "-f tex4x4 -cm 256", "-f tex4x4 -cm 512", "-f palette16", "-f palette256",
+    };
+
+    /// A map's texture, from the map itself or its WADs (the game's, then
+    /// Half-Life's).
+    bool readMapTexture(const fs::path &game, const std::string &map, const std::string &texture, IndexedImage &out,
+                        std::string &error)
+    {
+        BspFile bsp;
+        fs::path path = game / "maps" / (map + ".bsp");
+        if (!fs::exists(path))
+            path = game.parent_path() / "valve" / "maps" / (map + ".bsp");
+        if (!bsp.load(path, error))
+            return false;
+        for (const BspTexture &tex : bsp.textures)
+            if (tex.embedded && tex.name == texture && tex.pixels.size() == std::size_t(tex.width) * tex.height &&
+                tex.palette.size() >= 768)
+            {
+                out.width = tex.width;
+                out.height = tex.height;
+                out.pixels = tex.pixels;
+                out.palette = tex.palette;
+                return true;
+            }
+        std::smatch m;
+        static const std::regex wadKey("\"wad\"\\s*\"([^\"]*)\"");
+        const std::string key = std::regex_search(bsp.entities, m, wadKey) ? m[1].str() : "";
+        WadSet wads;
+        std::vector<std::string> missing;
+        wads.openForMap(std::vector<fs::path>{game, game.parent_path() / "valve"}, key, missing);
+        return wads.read(texture, out, error);
+    }
+
+    /// Where a picture has lines or letters: texels a strong step of light
+    /// from a neighbour, and the texels next to them.
+    std::vector<char> edgeMask(const RgbaImage &image)
+    {
+        std::vector<char> edge(static_cast<std::size_t>(image.width) * image.height, 0);
+        for (int y = 0; y < image.height; ++y)
+            for (int x = 0; x < image.width; ++x)
+            {
+                const double l = luma(image.at(x, y));
+                bool strong = false;
+                if (x + 1 < image.width)
+                    strong = strong || std::abs(l - luma(image.at(x + 1, y))) > 32;
+                if (y + 1 < image.height)
+                    strong = strong || std::abs(l - luma(image.at(x, y + 1))) > 32;
+                if (!strong)
+                    continue;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        if (x + dx >= 0 && x + dx < image.width && y + dy >= 0 && y + dy < image.height)
+                            edge[static_cast<std::size_t>(y + dy) * image.width + x + dx] = 1;
+            }
+        return edge;
+    }
+
     const char *kSpriteArgs[] = {
         "-f a3i5 -cm 32",           "-f a3i5 -cm 32 -d 20",      "-f a3i5 -cm 32 -d 20 -da",
         "-f a3i5 -cm 32 -d 40 -da", "-f a5i3 -cm 8",             "-f a5i3 -cm 8 -d 20",
@@ -152,14 +216,16 @@ int main(int argc, char **argv)
     fs::create_directories(out / "crops", ec);
     const fs::path temp = out / "tmp";
     fs::create_directories(temp, ec);
-    std::vector<std::string> models, sprites;
-    bool toSprites = false;
+    std::vector<std::string> models, sprites, pictures;
+    int list = 0;
     for (int a = 3; a < argc; ++a)
     {
         if (std::string(argv[a]) == "--")
-            toSprites = true;
+            list = 1;
+        else if (std::string(argv[a]) == "---")
+            list = 2;
         else
-            (toSprites ? sprites : models).push_back(argv[a]);
+            (list == 0 ? models : list == 1 ? sprites : pictures).push_back(argv[a]);
     }
 
     FILE *csv = std::fopen((out / "skins.csv").string().c_str(), "w");
@@ -289,6 +355,58 @@ int main(int argc, char **argv)
             first.rgba[i + 3] = 255;
         }
         writeStrip(out / "crops" / ("spr_" + name + ".png"), strip, 2);
+    }
+    std::fclose(csv);
+
+    csv = std::fopen((out / "textures.csv").string().c_str(), "w");
+    if (!csv)
+        return 1;
+    std::fprintf(csv, "picture,size,args,bytes,colours,same,psnr_all,psnr_edges\n");
+    for (const std::string &item : pictures)
+    {
+        const std::size_t at = item.rfind('@'), by = item.rfind('x');
+        if (at == std::string::npos || by == std::string::npos || by < at)
+            continue;
+        const std::string where = item.substr(0, at);
+        const std::size_t colon = where.find(':');
+        if (colon == std::string::npos)
+            continue;
+        const std::string mapName = where.substr(0, colon), texture = lower(where.substr(colon + 1));
+        const int w = std::atoi(item.substr(at + 1, by - at - 1).c_str()), h = std::atoi(item.substr(by + 1).c_str());
+        IndexedImage indexed;
+        std::string error;
+        if (!readMapTexture(game, mapName, texture, indexed, error))
+        {
+            std::fprintf(stderr, "ptex_study: %s: %s\n", item.c_str(), error.c_str());
+            continue;
+        }
+        const RgbaImage picture = toRgba(indexed, texture[0] == '{');
+        const fs::path path = texture;
+        const RgbaImage plain = resample(picture, w, h);
+        const std::vector<char> edge = edgeMask(plain);
+        const std::string name = path.stem().string() + "_" + std::to_string(w) + "x" + std::to_string(h);
+        std::vector<RgbaImage> strip{plain};
+        for (const char *args : kTextureArgs)
+        {
+            Encoded encoded;
+            if (!encode(exe, temp, plain, args, encoded, error))
+            {
+                std::fprintf(stderr, "ptex_study: %s: %s\n", name.c_str(), error.c_str());
+                continue;
+            }
+            Error all, edges;
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                {
+                    all.add(plain.at(x, y), encoded.image.at(x, y));
+                    if (edge[static_cast<std::size_t>(y) * w + x])
+                        edges.add(plain.at(x, y), encoded.image.at(x, y));
+                }
+            std::fprintf(csv, "%s,%dx%d,%s,%zu,%d,%d,%.2f,%.2f\n", path.stem().string().c_str(), w, h, args,
+                         encoded.bytes, encoded.colours, encoded.same ? 1 : 0, all.psnr(), edges.psnr());
+            strip.push_back(encoded.image);
+        }
+        writeStrip(out / "crops" / ("tex_" + name + ".png"), strip, 2);
     }
     std::fclose(csv);
     fs::remove_all(temp, ec);
