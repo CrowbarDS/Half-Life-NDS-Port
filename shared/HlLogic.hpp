@@ -1014,23 +1014,30 @@ namespace hldata
             return true;
         }
 
+        /// Whether `middle`, the middle of a box the size of a standing (or
+        /// `crouched`) player's, is inside trigger volume `record`'s brush's
+        /// hull for that size, as the game's touch test has it
+        /// (SV_TouchLinks); true for a volume that is a box, whose box test
+        /// is all of it.
+        [[gnu::noinline]] inline bool inVolumeBrush(const LogicWorld &w, const LogicRecord &record, const fx *middle,
+                                                    bool crouched)
+        {
+            if (record.pad == 0 || w.models.value == nullptr || record.pad >= w.modelCount.value || w.world == nullptr)
+                return true;
+            const Model &model = w.models.value[record.pad];
+            const Hull &like = crouched ? w.world->crouched : w.world->standing;
+            const Hull shape{like.nodes, like.planes, like.planeTypes, crouched ? model.clipCrouched : model.clipStanding};
+            return hullPointContents(shape, shape.root, middle) == kContentsSolid;
+        }
+
         /// Whether the player is in a trigger volume: in its box, and -- for
         /// one that is not a box -- with their origin inside its brush's
-        /// hull for their size, as the game's touch test has it
-        /// (SV_TouchLinks).
+        /// hull for their size.
         inline bool playerInVolume(const LogicWorld &w, const PlayerState &player, const LogicRecord &record)
         {
             const fx mins[3] = {fxFromInt(record.mins[0]), fxFromInt(record.mins[1]), fxFromInt(record.mins[2])};
             const fx maxs[3] = {fxFromInt(record.maxs[0]), fxFromInt(record.maxs[1]), fxFromInt(record.maxs[2])};
-            if (!playerTouchesBox(player, mins, maxs, 0))
-                return false;
-            if (record.pad == 0 || w.models.value == nullptr || record.pad >= w.modelCount.value || w.world == nullptr)
-                return true;
-            const Model &model = w.models.value[record.pad];
-            const Hull &like = player.ducked ? w.world->crouched : w.world->standing;
-            const Hull shape{like.nodes, like.planes, like.planeTypes,
-                             player.ducked ? model.clipCrouched : model.clipStanding};
-            return hullPointContents(shape, shape.root, player.origin) == kContentsSolid;
+            return playerTouchesBox(player, mins, maxs, 0) && inVolumeBrush(w, record, player.origin, player.ducked);
         }
 
         /// Whether box `box` (a Pushable record), where it is now, is in the

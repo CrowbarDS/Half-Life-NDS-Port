@@ -4952,6 +4952,18 @@ namespace hldata
                     if (x + 16 < record.mins[0] || x - 16 > record.maxs[0] || y + 16 < record.mins[1] ||
                         y - 16 > record.maxs[1] || z + 72 < record.mins[2] || z > record.maxs[2])
                         continue;
+                    // (... and, for a place that is not a box, in its brush:
+                    // of1a2's fence's hurt is a thin L along two sides, whose
+                    // box takes in where Otis waits. The game tests the
+                    // middle of what touches against the brush's hull for its
+                    // size: the crouched player's for what is no higher or
+                    // wider than that, the standing one's for the rest --
+                    // here for what is larger too.)
+                    int half = 16, height = 72;
+                    const bool small = actorGameSize(actor.kind, half, height) && half <= 18 && height <= 36;
+                    const fx middle[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(small ? 18 : 36)};
+                    if (!detail::inVolumeBrush(w, record, middle, small))
+                        continue;
 #if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
                     if (claw)
                     {

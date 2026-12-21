@@ -4832,6 +4832,44 @@ namespace
         check(g.brushStates[g.view.logic[wall].brush].active != lampWas, "... and sets off what it sets off");
     }
 
+    /// A trigger_hurt that is not a box hurts the monster in its brush, not
+    /// one only in the box round it -- of1a2's fence's, a thin L whose box
+    /// takes in where Otis waits, as the game's touch test has it.
+    void testHurtShapedForMonsters(const char *valve)
+    {
+        BoxRoom room;
+        room.mins[0] = -256, room.maxs[0] = 256;
+        // (Half of the room's floor, cut along its diagonal: x + y <= 0.)
+        BrushBox hurt = volume("trigger_hurt", -256, -128, 0, 256, 128, 80, "\"dmg\" \"20\"\n");
+        hurt.cuts.push_back({0.70710678f, 0.70710678f, 0, 0});
+        room.brushes.push_back(hurt);
+        room.extraEntities = entity("\"classname\" \"monster_zombie\"\n\"targetname\" \"in\"\n\"angle\" \"180\"\n"
+                                    "\"origin\" \"-150 -60 0\"\n") +
+                             entity("\"classname\" \"monster_zombie\"\n\"targetname\" \"out\"\n\"angle\" \"180\"\n"
+                                    "\"origin\" \"150 60 0\"\n");
+        auto game = cook(room, valve);
+        check(game->ok, "the room of the cut hurt cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int in = -1, out = -1, shaped = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            if (a.kind == static_cast<std::uint8_t>(ActorKind::Zombie))
+                (fxToInt(a.pos[0]) < 0 ? in : out) = i;
+        }
+        for (int r = 0; r < g.logic.recordCount; ++r)
+            shaped += g.view.logic[r].kind == static_cast<std::uint8_t>(LogicKind::TriggerHurt) && g.view.logic[r].pad != 0;
+        check(in >= 0 && out >= 0 && shaped == 1, "... not a box, with a zombie in its brush and one only in its box");
+        if (in < 0 || out < 0)
+            return;
+        standAt(g, 230, 110); // (beyond the one outside: what comes for them stays on their side)
+        ticks(g, 31);
+        check(g.actors.states[in].health == 50 - 20 && g.actors.states[out].health == 50,
+              "... the one in its brush is hurt, the one only in its box is not");
+    }
+
     /// The displacer's ball, from a blower cannon of its type: it flies,
     /// throws its arcs, and takes away the guard it meets -- killed, then
     /// gone -- before it goes off; one that meets the player takes them to
@@ -7562,6 +7600,7 @@ int main()
     {
         testCameraOnMonster(valve);
         testHurtForMonsters(valve);
+        testHurtShapedForMonsters(valve);
         testWithTheGame(valve);
         testSpriteTrain(valve);
         testOpForProps(valve);
