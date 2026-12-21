@@ -1378,6 +1378,7 @@ int main(int argc, char **argv)
     int slotUse[kMaxProjectiles] = {};
     bool slotWas[kMaxProjectiles] = {};
     int lastButtons = 0;
+    float heldYaw = 0, heldPitch = 0; // (where a held player looks: the last command taken)
 
     const auto groundName = [&](const PlayerState &p) -> std::string {
         if (!p.onGround)
@@ -1470,6 +1471,23 @@ int main(int argc, char **argv)
             heldDt = 0;
         }
         const double t = timeMs / 1000.0;
+        // Held where they stand (FL_FROZEN: logicFrozen), as the console's
+        // Game has it, at the frame's start: none of the command is taken --
+        // the view stays where it was, the player is neither moved nor
+        // armed, the weapon's times stand still. (The cmd row is the
+        // script's, as the game's log has what was sent.)
+        const Span asked = span;
+        const bool frozen = f >= 1 && logicFrozen(g.logic);
+        if (frozen)
+        {
+            span.yaw = heldYaw, span.pitch = heldPitch;
+            span.forward = span.side = 0;
+            span.buttons = 0;
+        }
+        else
+        {
+            heldYaw = span.yaw, heldPitch = span.pitch;
+        }
         const bool useHeld = (span.buttons & kInUse) != 0;
 
         // The view, as the console's camera has it: yaw and pitch in turns,
@@ -1479,9 +1497,9 @@ int main(int argc, char **argv)
         viewBasis(turns(span.yaw), turns(-span.pitch), forward, right, up);
         const fx sy = right[0], cy = -right[1];
 
-        int buttons = span.buttons;
-        buttons |= span.forward > 0 ? kInForward : span.forward < 0 ? kInBack : 0;
-        buttons |= span.side > 0 ? kInMoveRight : span.side < 0 ? kInMoveLeft : 0;
+        int buttons = asked.buttons;
+        buttons |= asked.forward > 0 ? kInForward : asked.forward < 0 ? kInBack : 0;
+        buttons |= asked.side > 0 ? kInMoveRight : asked.side < 0 ? kInMoveLeft : 0;
         now.frame = f;
         now.t = t;
         now.seed = f >= 1 && f < static_cast<int>(gameSeed.size()) ? gameSeed[f] : 0;
@@ -1542,7 +1560,7 @@ int main(int argc, char **argv)
         if (f >= 1)
         {
             std::fprintf(out, "cmd,%d,%d,%.4f,%d,%d,%.1f,%.1f,0.0,%.4f,%.4f,%d,0,%u\n", f, f, t, frameAll, ms,
-                         span.forward, span.side, span.pitch, span.yaw, buttons, now.seed);
+                         asked.forward, asked.side, asked.pitch, asked.yaw, buttons, now.seed);
             // The console commands due by now (at the console's pace, those
             // of the frames it took together too).
             for (const Order &order : orders)
@@ -1640,6 +1658,13 @@ int main(int argc, char **argv)
         }
 #endif
         g.logic.viewTurn = 0;
+        // (A teleport's facing: the script's view is the player's, save for
+        // one held, whom it turns -- as the console's camera is turned.)
+        if (g.logic.faceSet)
+        {
+            heldYaw = static_cast<float>(g.logic.faceYaw) * 360.0f / 65536.0f, heldPitch = 0;
+            g.logic.faceSet = false;
+        }
         if (f >= 1)
             comes(f, t);
         const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + g.player.viewHeight};
@@ -1664,13 +1689,6 @@ int main(int argc, char **argv)
         MoveCommand cmd;
         cmd.forward = span.forward > 0 ? 1 : span.forward < 0 ? -1 : 0;
         cmd.side = span.side > 0 ? 1 : span.side < 0 ? -1 : 0;
-        // Held where they stand (FL_FROZEN: a camera that takes the
-        // controls, a trigger_playerfreeze), as the console's Game has it:
-        // no walking.
-        const int freezeAt = logicFreezeRecord(g.logic);
-        if ((g.logic.camera >= 0 && (g.logic.records[g.logic.camera].extra[0] & 4)) ||
-            (freezeAt >= 0 && g.states[freezeAt].running))
-            cmd.forward = cmd.side = 0;
         // (The console's keys are on or off, at a run or at its walk -- the
         // game's walk, 120: a speed of that or less is the walk.)
         cmd.walk = std::max(std::fabs(span.forward), std::fabs(span.side)) <= 120.0f &&
@@ -1685,7 +1703,10 @@ int main(int argc, char **argv)
         for (int a = 0; a < 3; ++a)
             cmd.viewRight[a] = right[a];
         frameLadder.on = false;
-        playerMove(g.player, cmd, g.move, dt);
+        if (!frozen)
+            playerMove(g.player, cmd, g.move, dt);
+        else
+            g.player.landed = 0;
         if (pulled >= 0)
             logicPull(g.logic, g.player, pulled, ms);
         // The weapons, after the move (Game::frame's order, the game's
@@ -1699,7 +1720,8 @@ int main(int argc, char **argv)
             // counted, as the console does.)
             const std::uint32_t seed = now.seed != 0 ? now.seed : static_cast<std::uint32_t>(frameAll);
             weaponsTick(g.logic, g.player, weapon, eyeNow, forward, right, up, alive && (span.buttons & kInAttack), false,
-                        ms, alive && (span.buttons & kInAttack2), alive ? picked : 0, alive && reloadPressed, seed);
+                        frozen ? 0 : ms, alive && (span.buttons & kInAttack2), alive && !frozen ? picked : 0,
+                        alive && reloadPressed, seed);
             picked = 0;
             weapon.anim = nullptr;
             g.actors.got = 0;

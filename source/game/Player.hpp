@@ -35,6 +35,9 @@ namespace hlrt
         hldata::ViewState view;
         /// Free flight through walls, for looking at a map (the command line's "noclip").
         bool noclip = false;
+        /// Held where they stand (the game's FL_FROZEN: logicFrozen), as
+        /// Game::frame finds as it begins: frame() moves them not at all.
+        bool held = false;
 
         /// Stand at the loaded level's player start.
         void spawn();

@@ -377,7 +377,6 @@ namespace hlrt
         weapon_ = WeaponState();
         held = ActorState();
         inHand_ = -1;
-        freezeRecord_ = logicFreezeRecord(logic);
         // (What the monsters think and hear: HlAi.hpp.)
         {
             // (And room for the minds of those who may come along.)
@@ -832,6 +831,22 @@ namespace hlrt
         logic.musicRequest = -1;
         logic.reloadMs = -1;
         logic.endSection = false;
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
+        // (A save from before the hold was kept among the game's switches
+        // has it in its trigger_playerfreezes.)
+        if (globals.get(kGlobalPlayerFrozen) < 0)
+        {
+            for (int i = 0; i < logic.recordCount; ++i)
+            {
+                if (logic.records[i].kind == static_cast<std::uint8_t>(LogicKind::PlayerFreeze) && states_[i].running)
+                    logicSetFrozen(logic, true);
+            }
+        }
+#endif
+        // The camera is not taken up again (it was shown as the state was
+        // kept): one that held the player lets them go with it.
+        if (logic.camera >= 0 && logic.camera < logic.recordCount && (logic.records[logic.camera].extra[0] & 4))
+            logicSetFrozen(logic, false);
         logic.camera = -1;
         cameraWas_ = -1;
         startMessagesMs_ = -1;
@@ -1071,22 +1086,21 @@ namespace hlrt
         // the profiler's sections once the frame's logic is done, below.)
         hldata::partClock = DebugLog::Perf::now;
 #endif
-        // A view from a camera that takes the controls (trigger_camera's
-        // flag 4): the player can do nothing meanwhile.
-        if (logic.camera >= 0 && (logic.records[logic.camera].extra[0] & 4))
+        // Held where they stand (the game's FL_FROZEN: a camera that takes
+        // the controls, a trigger_playerfreeze): the game runs none of the
+        // player's commands, so nothing they do is taken -- and they are not
+        // moved (Player::frame), their weapon's times stand still and their
+        // feet are not heard. (As the frame begins: the game's command comes
+        // before the entities' thinks.)
+        const bool frozen = logicFrozen(logic);
+        player.held = frozen;
+        if (frozen)
         {
             input.moveForward = input.moveSide = 0;
             input.jump = input.duck = input.usePressed = input.useHeld = input.attack = input.second = false;
             input.reloadPressed = input.lampPressed = input.sprayPressed = false;
             input.weaponPick = input.weaponStep = input.weaponChoose = 0;
             input.lookDx = input.lookDy = input.lookFineX = input.lookFineY = 0;
-        }
-        // Held where they stand (the game's FL_FROZEN), which only stops them
-        // walking: by a trigger_playerfreeze, they still look round and use
-        // their hands.
-        else if (freezeRecord_ >= 0 && logic.states[freezeRecord_].running)
-        {
-            input.moveForward = input.moveSide = 0;
         }
 #if HLDS_WITH(OPFOR)
         // (Or by a gonome's bite.)
@@ -1339,7 +1353,7 @@ namespace hlrt
             viewBasis(camera.yaw, static_cast<std::uint16_t>(camera.pitch), aimForward, aimRight, aimUp);
             const std::uint32_t did = netDid = weaponsTick(logic, player.state, weapon_, eye, aimForward,
                                                   aimRight, aimUp, alive && input.attack && !manning,
-                                                  false, ms, alive && input.second && !manning, alive && !manning ? pick : 0,
+                                                  false, frozen ? 0 : ms, alive && input.second && !manning, alive && !manning ? pick : 0,
                                                   alive && input.reloadPressed && !manning, ++shotSeed_);
             // What has broken: its pieces, the game's model of them, thrown
             // from where it was -- along the blow that broke it, at 200, for
@@ -1587,6 +1601,8 @@ namespace hlrt
             if (match.respawned)
             {
                 match.respawned = false;
+                // (Born again let go: the game's spawn clears the player's flags.)
+                logicSetFrozen(logic, false);
                 camera.yaw = fxAtan2Turns(player.state.facingXY[1], player.state.facingXY[0]);
                 camera.pitch = 0;
                 weapon_ = WeaponState();
@@ -1600,7 +1616,7 @@ namespace hlrt
         if (!player.noclip)
         {
             // (A footstep, a rung, a slosh or a wade: HlPlayerMove.hpp.)
-            const StepsHeard steps = playerSteps(player.state, ms);
+            const StepsHeard steps = frozen ? StepsHeard() : playerSteps(player.state, ms);
             int floorLouder = 0;
             static constexpr CommonSound kFirst[] = {CommonSound::Step1, CommonSound::Ladder1, CommonSound::Slosh1,
                                                      CommonSound::Wade1};

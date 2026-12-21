@@ -1,0 +1,24 @@
+# Half-Life's c2a3e: its trigger_camera camera_drag takes the player's
+# controls (flag 4) for its 19 s. What the player can still do while it
+# looks: walk, jump, duck, turn, fire the pistol, each in turn; then, the
+# camera gone, walk again.
+# map c2a3e
+# start -2624 376 704 166
+# keep .*
+cmd weapon_9mmhandgun
+60 0 0 166 0              # a second, the pistol taken out
+cmd diag_fire camera_drag
+60 400 0 166 0            # walk forward a second
+30 0 0 166 0
+10 0 0 166 0 j            # jump
+50 0 0 166 0
+30 0 0 166 0 d            # duck
+30 0 0 166 0
+60 0 0 210 0              # turn
+30 0 0 210 0
+6 0 0 210 0 a             # fire
+54 0 0 210 0
+900 0 0 210 0             # the rest of its 19 s
+60 0 0 210 0
+60 400 0 210 0            # walk forward a second, the camera gone
+60 0 0 210 0

@@ -60,11 +60,10 @@ namespace hldata::maprules
             break;
 
         case LogicKind::PlayerFreeze:
-            // The player's controls turned the other way, whatever the use:
-            // the game's looks only at whether the player is held now (a
-            // camera that takes the controls holds them too:
-            // logicSetFrozen).
-            logicSetFrozen(w, !state.running);
+            // The player held or let go, the other way from now, whatever
+            // the use: the game's looks only at whether the player is held
+            // (a camera that takes the controls holds them too).
+            logicSetFrozen(w, !logicFrozen(w));
             break;
 
         default:

@@ -1,0 +1,29 @@
+# Opposing Force's ofboot0: its trigger_auto has the trigger_playerfreeze
+# ofboot0_freeze take the player's controls a second in. What the player
+# can still do while held, with no camera: walk, jump, duck, turn, fire the
+# pistol, each in turn; then, the hold toggled off, the same again.
+# game gearbox
+# map ofboot0
+# start -560 -832 276 0
+# keep .*
+cmd weapon_9mmhandgun
+120 0 0 0 0               # two seconds: held by now
+60 400 0 0 0              # walk forward a second
+30 0 0 0 0
+10 0 0 0 0 j              # jump
+50 0 0 0 0
+30 0 0 0 0 d              # duck
+30 0 0 0 0
+60 0 0 45 0               # turn
+30 0 0 45 0
+6 0 0 45 0 a              # fire
+54 0 0 45 0
+cmd diag_fire ofboot0_freeze
+60 0 0 0 0                # let go
+60 400 0 0 0              # walk forward a second
+30 0 0 0 0
+10 0 0 0 0 j              # jump
+50 0 0 0 0
+60 0 0 45 0               # turn
+6 0 0 45 0 a              # fire
+54 0 0 45 0

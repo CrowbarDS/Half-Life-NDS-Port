@@ -1,0 +1,12 @@
+# They Hunger's thintro: its moving trigger_camera takes the player's
+# controls (flag 4) for 60 s, and the level changes to they1 at about 41 s
+# with it still on. Whether the player can walk in they1 when they come.
+# game Hunger
+# map thintro
+# start 824 -2080 132 135
+# keep .*
+# unarmed
+# then they1
+2700 0 0 135 0    # forty-five seconds, standing
+600 400 0 135 0    # ten seconds walking forward, in they1
+300 0 0 135 0

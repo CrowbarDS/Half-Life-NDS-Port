@@ -131,6 +131,11 @@ namespace hldata
     /// ... and how hard the game is (kSkillEasy..kSkillHard: HlSkill.hpp),
     /// set as a game is begun; a game that has none is MEDIUM.
     inline constexpr std::uint32_t kGlobalSkill = nameHash("!skill");
+    /// ... and whether the player is held where they stand (the game's
+    /// FL_FROZEN, which is the player's own): kGlobalOn from a camera that
+    /// takes the controls, or a trigger_playerfreeze, until it gives them
+    /// back -- in the next map too, and in a save (logicFrozen).
+    inline constexpr std::uint32_t kGlobalPlayerFrozen = nameHash("!player_frozen");
 
     struct Globals
     {
@@ -1410,32 +1415,23 @@ namespace hldata
         logicFire(w, player, logicTargetOf(w, index), index, useType, depth);
     }
 
-    /// The first PlayerFreeze record of the map (-1: none), whose `running`
-    /// says the player's controls are taken: found once, as the map comes.
-    inline int logicFreezeRecord(const LogicWorld &w)
+    /// Whether the player is held where they stand (the game's FL_FROZEN):
+    /// none of what they do is taken meanwhile -- the game runs none of
+    /// their commands, so they neither move nor look round, use nor fire,
+    /// and their weapon's times stand still.
+    [[gnu::noinline]] inline bool logicFrozen(const LogicWorld &w)
     {
-        for (int i = 0; i < w.recordCount; ++i)
-        {
-            if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::PlayerFreeze))
-                return i;
-        }
-        return -1;
+        return w.globals != nullptr && w.globals->get(kGlobalPlayerFrozen) == kGlobalOn;
     }
 
-#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
-    /// The player's controls taken or given back (the game's EnableControl),
-    /// where the map has a trigger_playerfreeze: each one's `running` says it
-    /// (and is saved with the map), so the next one used turns them the
-    /// other way -- also after a camera that took them and gave them back.
-    inline void logicSetFrozen(LogicWorld &w, bool frozen)
+    /// The player held or let go (the game's EnableControl): by a camera
+    /// that takes the controls, as it begins and ends, and by a
+    /// trigger_playerfreeze.
+    [[gnu::noinline]] inline void logicSetFrozen(LogicWorld &w, bool frozen)
     {
-        for (int i = 0; i < w.recordCount; ++i)
-        {
-            if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::PlayerFreeze))
-                w.states[i].running = frozen;
-        }
+        if (w.globals != nullptr)
+            w.globals->set(kGlobalPlayerFrozen, frozen ? kGlobalOn : kGlobalOff);
     }
-#endif
 
     inline bool logicMasterAllows(const LogicWorld &w, int index)
     {
@@ -2732,12 +2728,11 @@ namespace hldata
 #endif
             if (index >= 0 && index < w.recordCount)
             {
-#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
-                // (One that took the controls gives them back: a
-                // trigger_playerfreeze's hold with them.)
-                if (w.records[index].extra[0] & 4)
+                // One that took the controls gives them back -- to the
+                // living: the dead stay held -- and a trigger_playerfreeze's
+                // hold goes with them.
+                if ((w.records[index].extra[0] & 4) && player.health > 0)
                     logicSetFrozen(w, false);
-#endif
                 logicUseTargets(w, player, index, kUseToggle, 0);
             }
         }
@@ -2895,10 +2890,10 @@ namespace hldata
                 state.phase = 0;
             }
 #endif
-#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
+            // (One that takes the controls holds the player where they
+            // stand: logicFrozen.)
             if (record.extra[0] & 4)
                 logicSetFrozen(w, true);
-#endif
 #if HLDS_WITH(HUNGER)
             if (state.bits != 0)
                 cameraMove(w, player, 0);

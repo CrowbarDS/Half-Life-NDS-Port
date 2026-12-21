@@ -195,7 +195,9 @@ namespace hlrt
         {
             fly(vblanks);
         }
-        else
+        // (Held: where they are, as fast as they were -- the game's move
+        // is not made at all, not even their fall.)
+        else if (!held)
         {
             const DebugLog::Perf::Scope scope(DebugLog::Section::Move);
             MoveCommand cmd;
@@ -228,6 +230,10 @@ namespace hlrt
                 viewKick(view, 5 * kViewDegree);
                 rumble::kick(80, 6);
             }
+        }
+        else
+        {
+            state.landed = 0; // (no move, no landing: nor the last one again)
         }
 
         // What the move did to the view: a landing jolts it and, hard

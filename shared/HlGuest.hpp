@@ -221,7 +221,11 @@ namespace hldata
     // Raised 4,608 bytes, with the child 4,244 over after a DSi sent the
     // game does all the game's rules (HlFullGuest.hpp: the calls a DS
     // guest passes by, and the inlining they move) (18 Dec 2026): as above.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 12800;
+    // Raised 512 bytes, with the child 460 over after the player is held as
+    // the game holds them (a camera that takes the controls, a
+    // trigger_playerfreeze) (21 Dec 2026): t0a0b1, the nearest that fits,
+    // keeps 46 KB.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 13312;
     /// The heap's end: the end of main RAM less what the start-up code keeps
     /// (48 KB) -- a DS's, and a DSi's in DSi mode (Opposing Force's guests
     /// are no other).
