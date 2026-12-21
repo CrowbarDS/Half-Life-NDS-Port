@@ -190,6 +190,7 @@ namespace hlrt
         std::uint8_t hiddenRun_[kActorSlots] = {};
         std::uint16_t hiddenLook_[kActorSlots] = {};
         std::uint16_t planFrame_ = 0;
+        std::uint8_t settleFrames_ = 0; ///< frames after a map's load that look along every line (forgetPoses)
         int hidden_ = 0;
         bool strained_ = false;
         bool handsCut_ = false;

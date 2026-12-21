@@ -563,6 +563,7 @@ namespace hlrt
         int cutPasses_ = 0;   ///< passes on end that ran out of room
         int easyPasses_ = 0;  ///< ... that had room to spare
         int relaxWait_ = kRelaxWait; ///< how many of those let the pressure down
+        int settle_ = 0;             ///< frames after a load that nothing is learnt from (govern)
         int sinceRise_ = 0;           ///< passes since the pressure last went up
         int sinceRelax_ = 0;
         hldata::YieldState yield_; ///< what gives way first (govern)

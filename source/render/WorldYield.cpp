@@ -73,7 +73,9 @@ namespace hlrt
         const bool heavy =
             level.loaded() && levelIsHeavy(level.view.header->worstPolygons, level.view.header->worstVertices);
         const int mapFar = level.loaded() ? static_cast<int>(level.view.header->farUnits) : 0;
-        const bool cut = stats_.budgetHit || stats_.brushCut;
+        // (Nor is the fog brought in by a cut in the frames after a load:
+        // settle_.)
+        const bool cut = settle_ == 0 && (stats_.budgetHit || stats_.brushCut);
         int cutDistance = stats_.budgetHit ? stats_.cutDistance : kNoFog;
         if (stats_.brushCut && stats_.brushCutDistance < cutDistance)
             cutDistance = stats_.brushCutDistance;

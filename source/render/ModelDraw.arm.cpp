@@ -364,6 +364,17 @@ namespace hlrt
     {
         for (Posed &slot : posedSlots)
             slot.id = -2;
+        // Whoever is about on a new map has not been looked at yet: its
+        // lines of sight are all looked along at once, for the frames it
+        // takes to call one hidden (kHiddenLooks), or the first frames count
+        // everyone behind a wall as seen, and the governor (WorldDraw's
+        // govern) learns from that what is not so.
+        settleFrames_ = hldata::kHiddenLooks + 1;
+        for (int i = 0; i < kActorSlots; ++i)
+        {
+            hiddenRun_[i] = 0;
+            hiddenLook_[i] = static_cast<std::uint16_t>(planFrame_ - 8);
+        }
     }
 
     const BoneMatrix *ModelDraw::posed(const ActorState &actor, const ModelView &model,
@@ -832,7 +843,9 @@ namespace hlrt
         // (The lines of sight this frame may cost: HlWalk.hpp's lineClear.)
         ++planFrame_;
         hidden_ = 0;
-        int linesLeft = isDSiMode() ? 10 : 6;
+        int linesLeft = settleFrames_ > 0 ? kLooked : (isDSiMode() ? 10 : 6);
+        if (settleFrames_ > 0)
+            --settleFrames_;
         for (int i = 0; actors.states != nullptr && i < actors.count; ++i)
         {
             const ActorState &actor = actors.states[i];

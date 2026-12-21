@@ -5,6 +5,7 @@
 #include "HlBrushPlan.hpp"
 #include "HlDsp.hpp"
 #include "HlPolygonIds.hpp"
+#include "HlDrawPlan.hpp"
 
 #include <cstdlib>
 #include <malloc.h>
@@ -134,6 +135,9 @@ namespace hlrt
         // (Draw distance auto starts each map as far as it is seen.)
         autoFar_ = hldata::AutoDistanceState{};
         autoFar_.far = hldata::autoDistanceTop(camera.mapFarUnits);
+        // (Nothing is learnt from the map's first frames, while the models
+        // count whoever is behind a wall as seen: ModelDraw::forgetPoses.)
+        settle_ = hldata::kHiddenLooks + 1;
         camera.drawFarUnits = settings.graphics.drawDistance == hldata::kDistanceAuto
                                   ? autoFar_.far
                                   : hldata::drawDistanceFor(settings.graphics.drawDistance, camera.mapFarUnits);
@@ -2195,9 +2199,18 @@ namespace hlrt
         // What is only there to look better gives way first, a step for each
         // pass cut (HlYield.hpp); World detail's pressure only once all of it
         // has.
-        const bool yielded = stepYield(overflow, underflow || lines < hldata::kBudgetLowLines);
-        stepAutoDistance(overflow, yielded);
-        if (stats_.budgetHit || stats_.brushCut)
+        // (Not in the frames just after a load, which say what is not so.)
+        const bool settling = settle_ > 0;
+        if (settling)
+            --settle_;
+        const bool yielded = !settling && stepYield(overflow, underflow || lines < hldata::kBudgetLowLines);
+        if (!settling)
+            stepAutoDistance(overflow, yielded);
+        if (settling)
+        {
+            cutPasses_ = easyPasses_ = 0;
+        }
+        else if (stats_.budgetHit || stats_.brushCut)
         {
             easyPasses_ = 0;
             if (yielded)
