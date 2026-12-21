@@ -217,6 +217,67 @@ namespace
               "... and then the view is the player's again, and what it looked at is fired");
     }
 
+    /// A camera that moves (They Hunger's thintro, they30, they54, they55):
+    /// from the corner "moveto" names -- counted reached at once -- along
+    /// the next ones at its speed, firing a corner's message as it gets
+    /// there. thintro's is 300 units at 25 a second, its second corner's
+    /// message the radio man's speech: about 12 s, as the game has it.
+    void testMovingCamera()
+    {
+        BoxRoom room;
+        room.mins[0] = -512, room.maxs[0] = 512;
+        room.maxs[2] = 192;
+        room.brushes.push_back(volume("func_wall_toggle", 300, -16, 0, 332, 16, 64, "\"targetname\" \"look\"\n"));
+        room.brushes.push_back(volume("func_wall_toggle", 300, 200, 0, 332, 232, 64, "\"targetname\" \"flag\"\n"));
+        room.extraEntities =
+            entity("\"classname\" \"trigger_camera\"\n\"targetname\" \"cam\"\n\"target\" \"look\"\n"
+                   "\"origin\" \"-300 0 100\"\n\"wait\" \"20\"\n\"spawnflags\" \"4\"\n\"moveto\" \"c1\"\n"
+                   "\"speed\" \"25\"\n\"acceleration\" \"50\"\n\"deceleration\" \"500\"\n") +
+            entity("\"classname\" \"path_corner\"\n\"targetname\" \"c1\"\n\"target\" \"c1a\"\n"
+                   "\"origin\" \"-300 0 100\"\n\"speed\" \"25\"\n") +
+            entity("\"classname\" \"path_corner\"\n\"targetname\" \"c1a\"\n\"target\" \"c2\"\n"
+                   "\"origin\" \"-300 0 100\"\n\"speed\" \"25\"\n") +
+            entity("\"classname\" \"path_corner\"\n\"targetname\" \"c2\"\n\"target\" \"c3\"\n"
+                   "\"origin\" \"0 0 100\"\n\"speed\" \"25\"\n\"message\" \"flag\"\n") +
+            entity("\"classname\" \"path_corner\"\n\"targetname\" \"c3\"\n\"target\" \"c1\"\n"
+                   "\"origin\" \"0 0 100\"\n\"speed\" \"25\"\n\"wait\" \"60\"\n");
+        auto game = cook(room);
+        check(game->ok, "the room of the moving camera cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int cam = named(g, "cam", LogicKind::Camera);
+        const int flag = named(g, "flag", LogicKind::WallToggle);
+        check(cam >= 0 && flag >= 0 && (g.view.logic[cam].extra[2] >> 16) != 0 &&
+                  g.view.logic[cam].speed == fxFromInt(25) && g.view.logic[cam].extra[3] == (50u | 500u << 16),
+              "a trigger_camera that moves: its first corner, its speed, its rates");
+        if (cam < 0 || flag < 0)
+            return;
+        standAt(g, 0, -200);
+        use(g, cam);
+        const bool wasOn = g.brushStates[g.view.logic[flag].brush].active;
+        ticks(g, 182); // (6 s)
+        const int halfway = fxToInt(g.logic.states[cam].base[0]);
+        std::printf("test_round39: a moving camera at 6 s is at x %d (from -300 towards 0)\n", halfway);
+        check(g.logic.camera == cam && halfway > -170 && halfway < -130 &&
+                  g.brushStates[g.view.logic[flag].brush].active == wasOn,
+              "... used, it goes at its speed, half way in six seconds");
+        int arrived = -1;
+        for (int t = 182; t < 420 && arrived < 0; ++t)
+        {
+            g.frame();
+            if (g.brushStates[g.view.logic[flag].brush].active != wasOn)
+                arrived = t + 1;
+        }
+        std::printf("test_round39: a moving camera's far corner fires after %d frames of 33 ms\n", arrived);
+        check(arrived * 33 >= 11800 && arrived * 33 <= 12400,
+              "... the far corner's message fired as it gets there, 300 units at 25 a second");
+        const int x = fxToInt(g.logic.states[cam].base[0]);
+        ticks(g, 60);
+        check(g.logic.camera == cam && x > -30 && fxToInt(g.logic.states[cam].base[0]) <= 2,
+              "... where it stops, held by the last corner's wait");
+    }
+
     /// The camera's yaw now, in degrees (-180..180).
     int cameraYawDegrees(const Game &g, int cam)
     {
@@ -7404,6 +7465,7 @@ int main()
     testCounterAndChange();
     testLostAndEnd();
     testCamera();
+    testMovingCamera();
     testTrainOnTrack();
     testCameraOnUnseenTrain();
     testGunAndButtonTargets();

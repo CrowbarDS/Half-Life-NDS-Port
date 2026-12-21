@@ -1,0 +1,12 @@
+# They Hunger's thintro: a trigger_camera that moves (moveto) from cam1 to
+# cam2, whose path_corner message starts the radio man's speech
+# (start_ball_roll); 28.5 s after it the teleport into they1's level change
+# is let work. When each of those fires, and when the level changes, as the
+# game's. The whole map, the player standing at its start.
+# game Hunger
+# map thintro
+# start 824 -2080 132 135
+# keep .*
+# unarmed
+# then they1
+3000 0 0 135 0    # fifty seconds, standing

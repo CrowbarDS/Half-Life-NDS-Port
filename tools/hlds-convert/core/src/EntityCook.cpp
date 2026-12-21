@@ -4386,6 +4386,22 @@ namespace hlds
                         record.extra[2] |= 4;
                 }
                 record.waitMs = std::max(0, millis(numberKey(entity, "wait")));
+                // (Format 142) One that moves: along the path corners from
+                // the one "moveto" names, in extra[2]'s top half (+ 1); at
+                // `speed` to begin with, each corner's own after, sped up
+                // and slowed at extra[3]'s rates (500 a second each where
+                // the map gives none, as the game's).
+                const auto path = cornerOfName.find(std::string(entity.value("moveto")));
+                if (path != cornerOfName.end())
+                {
+                    record.extra[2] |= static_cast<std::uint32_t>(path->second + 1) << 16;
+                    record.speed = fxFromDouble(std::max(0.0, numberKey(entity, "speed")));
+                    const auto rate = [&](const char *key) {
+                        const double v = numberKey(entity, key);
+                        return static_cast<std::uint32_t>(v > 0 ? std::min(v, 65535.0) : 500.0);
+                    };
+                    record.extra[3] = rate("acceleration") | rate("deceleration") << 16;
+                }
             }
             else if (cls == "speaker")
             {

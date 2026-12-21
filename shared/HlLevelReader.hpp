@@ -648,7 +648,8 @@ namespace hldata
                  (r.extra[3] == 1 && r.extra[0] >= sentenceCount)))
                 return LevelError::BadIndex;
             if ((r.kind == static_cast<std::uint8_t>(LogicKind::ChangeTarget) && r.extra[0] >= nameCount) ||
-                (r.kind == static_cast<std::uint8_t>(LogicKind::Camera) && r.extra[0] > 7))
+                (r.kind == static_cast<std::uint8_t>(LogicKind::Camera) &&
+                 (r.extra[0] > 7 || (r.extra[2] >> 16) > cornerCount)))
                 return LevelError::BadIndex;
             if (r.kind == static_cast<std::uint8_t>(LogicKind::Maker) &&
                 (r.extra[0] > actorCount || r.extra[1] > actorCount - r.extra[0] ||

@@ -504,6 +504,18 @@ namespace hldata
         /// player's own (cameraView).
         std::int16_t camera = -1;
         std::int32_t cameraLeftMs = 0;
+#if HLDS_WITH(HUNGER)
+        /// ... one that moves (They Hunger's: detail::cameraMove; the rest of where it is
+        /// on its way is in its LogicState): the way it heads, a unit
+        /// vector (0: work it out again, after a load), and its velocity,
+        /// which turns that way slowly.
+        struct CameraGlide
+        {
+            fx heading[3] = {0, 0, 0};
+            fx velocity[3] = {0, 0, 0};
+        };
+        Unsaved<CameraGlide> cameraGlide;
+#endif
     };
 
     /// How hard the game is (kSkillEasy..kSkillHard): as its switches say,
@@ -2714,6 +2726,10 @@ namespace hldata
             const int index = w.camera;
             w.camera = -1;
             w.cameraLeftMs = 0;
+#if HLDS_WITH(HUNGER)
+            if (index >= 0 && index < w.recordCount)
+                w.states[index].bits = 0;
+#endif
             if (index >= 0 && index < w.recordCount)
             {
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
@@ -2725,6 +2741,111 @@ namespace hldata
                 logicUseTargets(w, player, index, kUseToggle, 0);
             }
         }
+
+#if HLDS_WITH(HUNGER)
+        /// How the speed goes to `goal`, at `rate` units a second each
+        /// second, over `ms`.
+        inline fx cameraApproach(fx speed, fx goal, std::uint32_t rate, int ms)
+        {
+            const fx step = fxTimesMs(fxFromInt(static_cast<int>(rate)), ms);
+            return speed < goal ? (goal - speed < step ? goal : speed + step)
+                                : (speed - goal < step ? goal : speed - step);
+        }
+
+        /// A camera that moves along path corners (Camera's extra[2] >> 16),
+        /// as the game's trigger_camera: it goes by its velocity; that turns
+        /// towards where it heads at its speed, half of the way each half
+        /// second or so (so it rounds a corner, and lags a little behind its
+        /// count); its speed goes to the corner's at its rate, or down to
+        /// nothing while a corner holds it. It counts itself at a corner
+        /// once its speed has carried it as far as the corner was, then
+        /// fires what the corner names and makes for the next -- the first,
+        /// the one it was sent to, at once, wherever it is. Its state: bits
+        /// the corner it makes for + 1 (0: it stays), phase how far it has
+        /// still to go there by that count, speed its speed, travel[2] the
+        /// speed it makes for, timer the ms a corner still holds it.
+        inline void cameraHead(LogicWorld &w, const LogicState &state, const PathCorner &there)
+        {
+            fx *heading = w.cameraGlide.value.heading;
+            const fx d[3] = {there.pos[0] - state.base[0], there.pos[1] - state.base[1], there.pos[2] - state.base[2]};
+            const fx flat[3] = {d[0], d[1], 0};
+            // (Its way as a yaw and a pitch, turned back into a unit vector:
+            // no divide.)
+            fx sy = 0, cy = 0, sp = 0, cp = 0;
+            fxSinCos(fxAtan2Turns(d[1], d[0]), sy, cy);
+            fxSinCos(fxAtan2Turns(d[2], fxLength(flat)), sp, cp);
+            heading[0] = fxMul(cp, cy);
+            heading[1] = fxMul(cp, sy);
+            heading[2] = sp;
+        }
+
+        inline void cameraMove(LogicWorld &w, PlayerState &player, int ms)
+        {
+            const int index = w.camera;
+            if (index < 0 || index >= w.recordCount)
+                return;
+            LogicState &state = w.states[index];
+            LogicWorld::CameraGlide &glide = w.cameraGlide.value;
+            for (int a = 0; a < 3; ++a)
+                state.base[a] += fxTimesMs(glide.velocity[a], ms);
+            if (state.bits == 0 || state.bits > static_cast<std::uint32_t>(w.cornerCount) || w.corners == nullptr)
+                return;
+            state.phase -= fxTimesMs(state.speed, ms);
+            if (state.phase <= 0)
+            {
+                const auto at = static_cast<std::uint16_t>(state.bits - 1);
+                const PathCorner &here = w.corners[at];
+                if (here.fireTarget != 0 &&
+                    (!(here.flags & kCornerFireOnce) || w.cornerState == nullptr || !(w.cornerState[at] & kNodeSpent)))
+                {
+                    if ((here.flags & kCornerFireOnce) && w.cornerState != nullptr)
+                        w.cornerState[at] |= kNodeSpent;
+                    logicFire(w, player, here.fireTarget, index, kUseToggle, 0);
+                    // (What it fired may have ended it, or sent it elsewhere.)
+                    if (w.camera != index || state.bits != static_cast<std::uint32_t>(at) + 1)
+                        return;
+                }
+                const std::uint16_t next = here.next;
+                if (next == kNoCorner || next >= w.cornerCount)
+                {
+                    state.bits = 0;
+                    for (int a = 0; a < 3; ++a)
+                        glide.velocity[a] = 0;
+                    return;
+                }
+                const PathCorner &there = w.corners[next];
+                state.bits = static_cast<std::uint32_t>(next) + 1;
+                if (there.speed != 0)
+                    state.travel[2] = there.speed;
+                state.timer = there.waitMs;
+                const fx d[3] = {there.pos[0] - state.base[0], there.pos[1] - state.base[1],
+                                 there.pos[2] - state.base[2]};
+                state.phase = fxLength(d);
+                for (int a = 0; a < 3; ++a)
+                    glide.heading[a] = 0;
+                if (state.phase > 0)
+                    cameraHead(w, state, there);
+            }
+            else if ((glide.heading[0] | glide.heading[1] | glide.heading[2]) == 0)
+            {
+                // (Loaded on its way: the way it was heading is not kept.)
+                cameraHead(w, state, w.corners[state.bits - 1]);
+            }
+            const LogicRecord &record = w.records[index];
+            if (state.timer > 0)
+            {
+                state.timer -= ms;
+                state.speed = cameraApproach(state.speed, 0, record.extra[3] >> 16, ms);
+            }
+            else
+                state.speed = cameraApproach(state.speed, state.travel[2], record.extra[3] & 0xFFFFu, ms);
+            // (Twice the frame's share of a second, Q12: ms * 4096 * 2 / 1000.)
+            const fx share = ms >= 500 ? kFxOne : static_cast<fx>((ms * 8389) >> 10);
+            for (int a = 0; a < 3; ++a)
+                glide.velocity[a] =
+                    fxMul(fxMul(glide.heading[a], state.speed), share) + fxMul(glide.velocity[a], kFxOne - share);
+        }
+#endif
 
         inline void cameraUse(LogicWorld &w, PlayerState &player, int index, int useType)
         {
@@ -2755,9 +2876,32 @@ namespace hldata
             }
             w.camera = static_cast<std::int16_t>(index);
             w.cameraLeftMs = record.waitMs > 0 ? record.waitMs : 0;
+#if HLDS_WITH(HUNGER)
+            // One that moves sets out at its own speed, as slowly as the
+            // corner it is sent to holds it, and counts itself there at once
+            // (cameraMove).
+            const std::uint32_t path = record.extra[2] >> 16;
+            state.bits = 0;
+            for (int a = 0; a < 3; ++a)
+                w.cameraGlide.value.velocity[a] = w.cameraGlide.value.heading[a] = 0;
+            if (path != 0 && w.corners != nullptr && static_cast<int>(path) <= w.cornerCount)
+            {
+                const PathCorner &first = w.corners[path - 1];
+                state.bits = path;
+                state.speed = state.travel[2] = record.speed;
+                if (first.speed != 0)
+                    state.travel[2] = first.speed;
+                state.timer = first.waitMs;
+                state.phase = 0;
+            }
+#endif
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
             if (record.extra[0] & 4)
                 logicSetFrozen(w, true);
+#endif
+#if HLDS_WITH(HUNGER)
+            if (state.bits != 0)
+                cameraMove(w, player, 0);
 #endif
         }
 
@@ -7567,6 +7711,10 @@ namespace hldata
             HL_LOGIC_PART(Fires);
             // A view from elsewhere, for as long as it lasts; and the count down
             // to loading the last save (the caller's at 0).
+#if HLDS_WITH(HUNGER)
+            if (w.camera >= 0)
+                detail::cameraMove(w, player, ms);
+#endif
             if (w.camera >= 0)
                 cameraTurn(w, player, ms);
             if (w.camera >= 0 && (w.cameraLeftMs -= ms) <= 0)

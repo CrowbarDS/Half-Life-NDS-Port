@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 141;
+    inline constexpr std::uint16_t kLevelVersion = 142;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -999,7 +999,11 @@ namespace hldata
         /// at what `netName` names (0: straight on, at extra[1] yaw turns)
         /// for waitMs, then fires `target`. extra[0] its flags: 1 starts at
         /// the player's eye, 2 looks at the player, 4 the player cannot move
-        /// meanwhile. (LogicWorld::camera.)
+        /// meanwhile. (LogicWorld::camera.) From level version 142, one that
+        /// moves: extra[2] >> 16 is one more than the path corner it sets
+        /// out for (0: it stays), `speed` its speed to begin with, extra[3]
+        /// how fast it speeds up (low half) and slows down (high half),
+        /// units a second each second.
         Camera,
         /// Announcements (speaker): now and then one of the sentences of its
         /// aux list (each LogicAux::target a sentence index), at `move`,
