@@ -7672,6 +7672,12 @@ namespace hldata
             if (activeGame == kGameHunger && state.minded == kWeaponHornetgun && state.loading == 5)
                 hunger::chaingunPutAway(w);
 #endif
+#if HLDS_WITH(OPFOR)
+            // (A displacer put away wound up spends what it was wound up
+            // for all the same: 20, or 60 to go away.)
+            if (state.minded == kWeaponDisplacer && state.loading >= 2 && ars != nullptr)
+                ars->uranium = static_cast<std::int16_t>(ars->uranium - (state.loading == 3 ? 60 : 20));
+#endif
             state.minded = inv.current;
             state.pumpMs = 0;
             state.loading = 0;

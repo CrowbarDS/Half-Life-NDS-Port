@@ -587,15 +587,18 @@ namespace hldata::opfor::rifle
 namespace hldata::opfor::displacer
 {
     // The displacer (the game's CDisplacer), fed from the uranium of the
-    // gauss and the egon: wound up for most of a second, then a ball
-    // (HlOpforDisplacer.hpp) for 20 of it; on the other trigger, wound up
-    // as long to take the player to Xen or back, for 60 -- where there is
-    // nowhere to go, refused. Short of what it takes, refused. Its state:
+    // gauss and the egon: wound up for a second (its think, each tenth, past
+    // 0.9 s, then a tenth more), then a ball (HlOpforDisplacer.hpp) for 20
+    // of it, again 2.5 s from the trigger; on the other trigger, wound up as
+    // long to take the player to Xen or back, for 60, again 1.5 s from the
+    // trigger or 2 s from there -- where there is nowhere to go, refused,
+    // for nothing. Short of what it takes, refused. Put away wound up, what
+    // it was wound up for is spent all the same (weaponsTick). Its state:
     //   loading   2 while wound up for the ball, 3 to take the player away
     //   loadMs    ... until it is done
     inline constexpr int kBallUranium = 20, kAwayUranium = 60;
-    inline constexpr int kWindMs = 900, kRefusedMs = 500;
-    inline constexpr int kBallAgainMs = 2500, kAwayAgainMs = 2000, kNowhereMs = 3000;
+    inline constexpr int kWindMs = 1000, kRefusedMs = 500;
+    inline constexpr int kBallAgainMs = 2500, kAwayAgainMs = 1500, kThereAgainMs = 2000;
     inline constexpr int kIdleMs = 3000;
 
     inline std::uint32_t gunTick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
@@ -632,7 +635,6 @@ namespace hldata::opfor::displacer
                 uranium = static_cast<std::int16_t>(uranium - kBallUranium);
                 heard(CommonSound::DisplacerFire, 127);
                 state.anim = "fire";
-                state.idleMs = 1600;
                 fx from[3];
                 for (int i = 0; i < 3; ++i)
                     from[i] = eye[i] + forward[i] * 22 + right[i] * 8 - up[i] * 12;
@@ -640,16 +642,16 @@ namespace hldata::opfor::displacer
                     fire(*w.actors, from, forward, true);
                 return kWeaponFired;
             }
-            // Teleport: to Xen or back, 60 of it; nowhere to go, refused.
+            // Teleport: to Xen or back, 60 of it; nowhere to go, refused
+            // (and again when the trigger said).
             if (uranium >= kAwayUranium && displacer::away(w, player))
             {
                 uranium = static_cast<std::int16_t>(uranium - kAwayUranium);
+                state.cooldownMs = kThereAgainMs;
                 state.idleMs = 0;
                 return 0;
             }
             heard(CommonSound::DisplacerDeny, 115);
-            state.cooldownMs = kNowhereMs;
-            state.idleMs = kWindMs;
             return 0;
         }
         // A trigger: wound up for what it does, or refused.
@@ -669,7 +671,7 @@ namespace hldata::opfor::displacer
             state.loadMs = kWindMs;
             state.cooldownMs = away ? kAwayAgainMs : kBallAgainMs;
             state.anim = "spinup";
-            state.idleMs = 1300;
+            state.idleMs = 0;
             heard(away ? CommonSound::DisplacerSpin2 : CommonSound::DisplacerSpin, 127);
             return 0;
         }

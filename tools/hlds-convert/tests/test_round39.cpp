@@ -5041,7 +5041,7 @@ namespace
                     return true;
             return false;
         };
-        // The trigger: wound up, the ball most of a second on.
+        // The trigger: wound up, the ball a second on.
         int firedAt = -1;
         for (int t = 0; t < 40 && firedAt < 0; ++t)
         {
@@ -5050,9 +5050,9 @@ namespace
             firedAt = (did & kWeaponFired) ? t : -1;
             g.drain();
         }
-        check(g.times(CommonSound::DisplacerSpin) == 1 && firedAt >= 26 && firedAt <= 28 && ball() &&
+        check(g.times(CommonSound::DisplacerSpin) == 1 && firedAt >= 30 && firedAt <= 32 && ball() &&
                   ars.uranium == 20 && g.times(CommonSound::DisplacerFire) == 1,
-              "... the trigger winds it up, and 0.9 s on its ball goes, 20 uranium spent");
+              "... the trigger winds it up, and a second on its ball goes, 20 uranium spent");
         for (int t = 0; t < 90 && g.actors.states[zed].active; ++t)
         {
             weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
@@ -6292,6 +6292,86 @@ namespace
         check(first && next >= 4096 && next <= 4128 && held && weapon.loading == 0 && weapon.anim != nullptr &&
                   std::string(weapon.anim) == "reload2" && ars.of[kOfSniperClip] == 4,
               "... empty, it reloads by itself: the next shot 4.1 s on, the bolt worked when the trigger is let go");
+    }
+
+    /// Opposing Force's displacer (weapon_displacer), timed as the game's:
+    /// its ball a second after the trigger, the next 2.5 s after it; put
+    /// away wound up, the 20 spent all the same; its other trigger where
+    /// there is nowhere to go, refused for nothing, and fired again 1.5 s
+    /// after it.
+    void testOpForDisplacerTimes(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its displacer was not timed\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -256;
+        room.maxs[0] = 512;
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the displacer's times cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        check(hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Displacer), got) &&
+                  hasWeapon(g.player, kWeaponDisplacer),
+              "the displacer taken");
+        ars.uranium = 100;
+        g.player.inv.current = kWeaponDisplacer;
+        g.player.origin[0] = 0;
+        g.player.origin[1] = fxFromInt(-100);
+        g.player.origin[2] = fxFromInt(36);
+        const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        WeaponState weapon;
+        g.drain();
+        // Held down: when each ball goes, from the trigger.
+        int first = -1, second = -1;
+        for (int i = 0; i < 300 && second < 0; ++i)
+        {
+            if (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16) & kWeaponFired)
+                (first < 0 ? first : second) = i * 16;
+        }
+        g.drain();
+        check(first >= 992 && first <= 1024 && second >= 3488 && second <= 3536 && ars.uranium == 60 &&
+                  g.times(CommonSound::DisplacerFire) == 2,
+              "... held down, a ball a second on and the next 2.5 s after the first trigger, 20 each");
+        // Put away wound up: the 20 gone, no ball.
+        for (int i = 0; i < 200; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16);
+        const bool wound = weapon.loading == 2;
+        for (int i = 0; i < 20; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::Crowbar), got);
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16, false, kWeaponCrowbar);
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        g.drain();
+        check(wound && g.player.inv.current == kWeaponCrowbar && ars.uranium == 40 &&
+                  g.times(CommonSound::DisplacerFire) == 2,
+              "... put away wound up for a ball: its 20 spent all the same, no ball");
+        // The other trigger, nowhere to go (no Xen here): refused for
+        // nothing, and the trigger again 1.5 s after it.
+        ars.uranium = 60;
+        g.player.inv.current = kWeaponDisplacer;
+        for (int i = 0; i < 200; ++i)
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16);
+        weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 16, true);
+        int ball = -1;
+        for (int i = 1; i < 300 && ball < 0; ++i)
+        {
+            if (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16) & kWeaponFired)
+                ball = i * 16;
+        }
+        g.drain();
+        check(ball >= 2480 && ball <= 2544 && ars.uranium == 40 && g.times(CommonSound::DisplacerDeny) == 1 &&
+                  g.times(CommonSound::DisplacerFire) == 3,
+              "... the other trigger with nowhere to go refused, none spent; a ball after it 1.5 s + 1 s on");
     }
 
     /// Opposing Force's penguin (weapon_penguin): a nest of three, nine
@@ -7684,6 +7764,7 @@ int main()
         testOpForScope(valve);
         testHungerScope(valve);
         testOpForPenguin(valve);
+        testOpForDisplacerTimes(valve);
         testOpForDrillSergeant(valve);
         testOpForRecruits(valve);
         testOpForEvacuationTrain(valve);

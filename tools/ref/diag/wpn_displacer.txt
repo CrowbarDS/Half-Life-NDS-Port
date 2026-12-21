@@ -1,0 +1,23 @@
+# The displacer across of1a2's yard: a ball, then wound up again and put
+# away before it goes (its 20 spent all the same in the game), then its
+# other trigger with no Xen to go to (refused), then a ball again. Its wpn
+# rows: uranium, and when each trigger may be pulled again.
+# game gearbox
+# map of1a2
+# start 1400 2300 -156 0
+# keep func_.*|info_node.*
+cmd give weapon_displacer
+cmd weapon_displacer
+60 0 0 0 0
+4 0 0 0 0 a
+150 0 0 0 0
+4 0 0 0 0 a
+30 0 0 0 0
+cmd weapon_crowbar
+60 0 0 0 0
+cmd weapon_displacer
+200 0 0 0 0
+4 0 0 0 0 b
+150 0 0 0 0
+4 0 0 0 0 a
+150 0 0 0 0
