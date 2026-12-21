@@ -2769,7 +2769,9 @@ translation's before either: `gameFolders`). The WADs a map names are found
 the same way, so Blue Shift's own `halflife.wad` is the one its maps get.
 Its maps are only its own, never Half-Life's. An expansion's title has
 no animated logo but its own, and its menu picture is its own: Half-Life's
-wide one is not taken from `valve` for it.
+wide one is not taken from `valve` for it. A game whose menu picture names
+it already (They Hunger's: `GameInfo::menuHasTitle`) has no logo laid over
+it.
 
 **On the card** Half-Life's files are in `data/` as they always were;
 an expansion's are in a folder of its own under it, `data/bshift/` or

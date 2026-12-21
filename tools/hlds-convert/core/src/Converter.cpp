@@ -3340,11 +3340,13 @@ namespace hlds
                 result.warnings.push_back("the menu's background was not made" +
                                           (why.empty() ? std::string() : ": " + why));
         }
+        if (!hldata::gameInfo(options_.game).menuHasTitle)
         {
             std::vector<std::uint8_t> bytes;
             AviFile avi;
             // (Another game's animated title is not this one's: an expansion
-            // without its own has none.)
+            // without its own has none. A background that names the game
+            // has none laid over it.)
             const fs::path file = hldata::gameInfo(options_.game).ownLogoOnly
                                       ? findOwnFile(options_, "media/logo.avi")
                                       : findGameFile(options_, "media/logo.avi");

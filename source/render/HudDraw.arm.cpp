@@ -1876,6 +1876,9 @@ namespace hlrt
 #if !defined(HLDS_CHILD)
     void HudDraw::openLogo()
     {
+        // (A background that names the game has nothing laid over it.)
+        if (hldata::gameInfo(hldata::activeGame).menuHasTitle)
+            return;
         std::FILE *file = std::fopen(global.commonPath(kLogoFile).c_str(), "rb");
         LogoHeader header;
         NEA_Material *material = NEA_MaterialCreate();
