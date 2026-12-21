@@ -1025,7 +1025,9 @@ namespace
             entity("\"classname\" \"monster_gonome_dead\"\n\"targetname\" \"gdead\"\n\"pose\" \"2\"\n"
                    "\"origin\" \"-100 -100 0\"\n") +
             entity("\"classname\" \"monster_human_grunt_ally_dead\"\n\"targetname\" \"sawdead\"\n\"pose\" \"0\"\n"
-                   "\"head\" \"4\"\n\"weapons\" \"16\"\n\"origin\" \"100 100 0\"\n");
+                   "\"head\" \"4\"\n\"weapons\" \"16\"\n\"origin\" \"100 100 0\"\n") +
+            entity("\"classname\" \"monster_drillsergeant\"\n\"targetname\" \"drill\"\n\"body\" \"3\"\n"
+                   "\"origin\" \"100 -100 0\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of Opposing Force's props cooks");
         if (!game->ok)
@@ -1072,6 +1074,12 @@ namespace
             check(sawDead != nullptr && sawDead->kind == static_cast<std::uint8_t>(ActorKind::Pose) &&
                       sawDead->body == 4 + 1 * 8 + 2 * 32,
                   "... one whose weapons are a SAW lies with it, in its torso");
+        }
+        {
+            const ActorState *drill = actor("drill");
+            check(drill != nullptr && drill->kind == static_cast<std::uint8_t>(ActorKind::DrillSergeant) &&
+                      drill->body == 0,
+                  "the drill sergeant holds nothing, whatever his map's body");
         }
         const ActorState *otis = actor("otis");
         check(otis != nullptr && otis->kind == static_cast<std::uint8_t>(ActorKind::Otis) && otis->body == 1 * 3 + 1,

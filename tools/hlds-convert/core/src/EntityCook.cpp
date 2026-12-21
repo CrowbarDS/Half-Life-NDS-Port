@@ -1928,6 +1928,7 @@ namespace hlds
             case ActorKind::ShockTrooper: return 0;
             case ActorKind::PitDrone: return droneBody(entity);
             case ActorKind::MedicAlly: return medicBody(entity, e);
+            case ActorKind::DrillSergeant: return 0;
             default: return body;
             }
         }
@@ -6132,6 +6133,10 @@ namespace hlds
                 // holstered, 1 drawn, 2 a donut; -1 holstered or drawn) 1.
                 if (info.kind == ActorKind::Otis)
                     actor.body = static_cast<std::uint8_t>(otisBody(entity, e));
+                // The drill sergeant: nothing in his hand, whatever the map's
+                // "body" (his Spawn's: drill.mdl's first, blank).
+                if (info.kind == ActorKind::DrillSergeant)
+                    actor.body = 0;
                 // A soldier of the player's side: hgrunt_opfor.mdl's head,
                 // torso and gun (1, 8 and 32 a step), from the map's "head"
                 // (-1: by his gun, as Spawn picks) and "weapons" (MP5 1,
