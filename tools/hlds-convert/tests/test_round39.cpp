@@ -1997,19 +1997,33 @@ namespace
                    "\"origin\" \"100 -40 0\"\n") +
             entity("\"classname\" \"env_blowercannon\"\n\"targetname\" \"once\"\n\"target\" \"spot\"\n"
                    "\"weaptype\" \"3\"\n\"firetype\" \"2\"\n\"delay\" \"0.1\"\n\"origin\" \"-100 80 100\"\n") +
-            entity("\"classname\" \"info_target\"\n\"targetname\" \"spot\"\n\"origin\" \"100 80 100\"\n");
+            entity("\"classname\" \"info_target\"\n\"targetname\" \"spot\"\n\"origin\" \"100 80 100\"\n") +
+            // (Two that fire nothing here, of6a5's delay 0 and none at all.)
+            entity("\"classname\" \"env_blowercannon\"\n\"targetname\" \"zero\"\n\"target\" \"spot\"\n"
+                   "\"weaptype\" \"1\"\n\"delay\" \"0\"\n\"origin\" \"-100 120 100\"\n") +
+            entity("\"classname\" \"env_blowercannon\"\n\"targetname\" \"unset\"\n\"target\" \"spot\"\n"
+                   "\"weaptype\" \"2\"\n\"origin\" \"-100 160 100\"\n");
         auto game = cook(room, gearbox.c_str());
         check(game->ok, "the room of the blower cannons cooks");
         if (!game->ok)
             return;
         Game &g = *game;
-        int guns = -1, once = -1, barney = -1;
+        int guns = -1, once = -1, barney = -1, zero = -1, unset = -1;
         for (int i = 0; i < g.logic.recordCount; ++i)
         {
             const LogicRecord &r = g.logic.records[i];
-            if (r.kind == static_cast<std::uint8_t>(LogicKind::BlowerCannon))
+            if (r.kind != static_cast<std::uint8_t>(LogicKind::BlowerCannon))
+                continue;
+            if ((r.extra[0] & 0xFF) == kCannonSporeRocket)
+                zero = i;
+            else if ((r.extra[0] & 0xFF) == kCannonSporeGrenade)
+                unset = i;
+            else
                 ((r.extra[0] & kCannonOnce) ? once : guns) = i;
         }
+        check(zero >= 0 && unset >= 0 && g.logic.records[zero].extra[3] == 1000 &&
+                  g.logic.records[unset].extra[3] == 1000,
+              "a cannon's delay of nothing, or none, is a second, as the game's");
         for (int i = 0; i < g.actors.count; ++i)
             barney = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Guard) ? i : barney;
         check(guns >= 0 && once >= 0 && barney >= 0, "both cannons and the guard are cooked");

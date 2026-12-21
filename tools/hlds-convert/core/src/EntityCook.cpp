@@ -5038,7 +5038,7 @@ namespace hlds
                 // what it fires, and whether once a use; how much higher
                 // than its target it aims; its time between shots (the
                 // game's own "delay", not a delay before its targets: 1 s
-                // if below nothing). An info_target or the like it aims at
+                // if nothing or below, or not given). An info_target or the like it aims at
                 // is a place, in `mins` (extra[2] bit 1); anything else is
                 // looked for by name as it goes.
                 make = true;
@@ -5051,7 +5051,7 @@ namespace hlds
                 record.extra[1] = static_cast<std::uint32_t>(
                     static_cast<std::int32_t>(std::clamp(std::lround(numberKey(entity, "zoffset")), -8192L, 8192L)));
                 const double delay = numberKey(entity, "delay");
-                record.extra[3] = static_cast<std::uint32_t>(delay < 0 ? 1000 : std::min(60000L, std::lround(delay * 1000)));
+                record.extra[3] = static_cast<std::uint32_t>(delay <= 0 ? 1000 : std::min(60000L, std::lround(delay * 1000)));
                 delayIsOwn = true;
                 const std::string_view aims = entity.value("target");
                 for (const Entity &other : entities)
