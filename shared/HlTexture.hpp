@@ -77,6 +77,22 @@ namespace hldata
     /// each side beside it, for a DSi (useFinerTextures): a map's paper
     /// screen, whose writing is lost at the size a DS has it.
     inline constexpr std::uint32_t kTextureDsiFiner = 1u << 15;
+    /// With kTextureDsiFiner: the finer copy is as wide (KeepS) or as high
+    /// (KeepT) as a DS's, its picture having no more on that side. (Never
+    /// both. A level before 143 has neither: both sides doubled.)
+    inline constexpr std::uint32_t kTextureDsiFinerKeepS = 1u << 16;
+    inline constexpr std::uint32_t kTextureDsiFinerKeepT = 1u << 17;
+    inline constexpr std::uint32_t kTextureDsiFinerBits =
+        kTextureDsiFiner | kTextureDsiFinerKeepS | kTextureDsiFinerKeepT;
+    /// What a finer texture's side is shifted by on a DSi: 1 doubled, 0 kept.
+    inline constexpr int finerShiftS(std::uint32_t flags)
+    {
+        return (flags & kTextureDsiFinerKeepS) != 0 ? 0 : 1;
+    }
+    inline constexpr int finerShiftT(std::uint32_t flags)
+    {
+        return (flags & kTextureDsiFinerKeepT) != 0 ? 0 : 1;
+    }
     enum class Material : std::uint8_t
     {
         Concrete, ///< and whatever the game's list does not name

@@ -753,7 +753,8 @@ namespace
             if (read && (ref.flags & kTextureDsiFiner) != 0)
             {
                 char finer[40];
-                textureFileName(ref.name, ref.width * 2u, ref.height * 2u, false, finer);
+                textureFileName(ref.name, ref.width << finerShiftS(ref.flags), ref.height << finerShiftT(ref.flags),
+                                false, finer);
                 const auto other = byPath.find(std::string("tex/") + finer);
                 TextureHeader finerHeader{};
                 if (other != byPath.end() && other->second->data.size() >= sizeof(finerHeader))
@@ -1085,6 +1086,7 @@ namespace
                     static_cast<unsigned>(ref.flags), finerCount);
         check(ref.width == 128 && ref.height == 128, "... at 128 on a side for a DS");
         check((ref.flags & kTextureDsiFiner) != 0 && finerCount == 1, "... and it alone finer on a DSi");
+        check((ref.flags & (kTextureDsiFinerKeepS | kTextureDsiFinerKeepT)) == 0, "... on both sides");
         char name[40];
         textureFileName(ref.name, 256, 256, false, name);
         const auto finer = byPath.find(std::string("tex/") + name);
@@ -1166,6 +1168,74 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    /// A DSi's finer copy on one side only (kTextureDsiFinerKeepT): that
+    /// side's coordinates and size kept, the other's doubled; one finer on
+    /// both, as a level before 143 has it, doubled on both.
+    void testFinerOneSide()
+    {
+        // Two surfaces of one triangle each: TEXCOORD (0x22) and VTX_16
+        // (0x23, two words), three times; texture 0 wider only, 1 both.
+        auto run = [](std::vector<std::uint32_t> &gx, std::int16_t s, std::int16_t t)
+        {
+            for (int v = 0; v < 3; ++v)
+            {
+                gx.push_back(0x2322u);
+                gx.push_back(static_cast<std::uint16_t>(s + v) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(t - v)) << 16);
+                gx.push_back(0);
+                gx.push_back(0);
+            }
+        };
+        std::vector<std::uint32_t> gx;
+        run(gx, 100, -200);
+        run(gx, -300, 400);
+        std::vector<Surface> surfaces(2, Surface{});
+        surfaces[0].gxOfs = 0;
+        surfaces[0].gxWords = 12;
+        surfaces[0].texture = 0;
+        surfaces[1].gxOfs = 12;
+        surfaces[1].gxWords = 12;
+        surfaces[1].texture = 1;
+        std::vector<TextureRef> textures(2, TextureRef{});
+        textures[0].width = 128;
+        textures[0].height = 64;
+        textures[0].flags = kTextureStreamed | kTextureDsiFiner | kTextureDsiFinerKeepT;
+        textures[1].width = textures[1].height = 64;
+        textures[1].flags = kTextureStreamed | kTextureDsiFiner;
+        LevelView view;
+        view.surfaces = surfaces.data();
+        view.surfaceCount = 2;
+        view.textures = textures.data();
+        view.textureCount = 2;
+        view.gxStream = gx.data();
+        view.gxWordCount = static_cast<std::uint32_t>(gx.size());
+        const std::vector<std::uint32_t> before = gx;
+        hldata::useFinerTextures(view, textures.data(), gx.data());
+        check(textures[0].width == 256 && textures[0].height == 64 && textures[0].flags == kTextureStreamed,
+              "finer on one side: that side doubled, the other kept, a texture as any other");
+        check(textures[1].width == 128 && textures[1].height == 128 && textures[1].flags == kTextureStreamed,
+              "finer on both: both doubled");
+        int wrong = 0;
+        for (std::uint32_t w = 0; w < gx.size(); ++w)
+        {
+            const bool coord = w % 4 == 1;
+            const auto s0 = static_cast<std::int16_t>(before[w] & 0xFFFF), t0 = static_cast<std::int16_t>(before[w] >> 16);
+            const auto s1 = static_cast<std::int16_t>(gx[w] & 0xFFFF), t1 = static_cast<std::int16_t>(gx[w] >> 16);
+            if (!coord)
+                wrong += gx[w] == before[w] ? 0 : 1;
+            else if (w < 12)
+                wrong += s1 == s0 * 2 && t1 == t0 ? 0 : 1;
+            else
+                wrong += s1 == s0 * 2 && t1 == t0 * 2 ? 0 : 1;
+        }
+        check(wrong == 0, "each surface's coordinates doubled on the sides its texture is finer on, and nothing else");
+        check(texCoordDoubled(0xFFFF0010u, kTextureDsiFiner | kTextureDsiFinerKeepS) == 0xFFFE0010u &&
+                  texCoordDoubled(0xFFFF0010u) == 0xFFFE0020u,
+              "a coordinate word doubled per side, negative ones too");
+    }
+} // namespace
+
 int main()
 {
     testPieces();
@@ -1179,6 +1249,7 @@ int main()
     testPaletteColours();
     testTextureVariants();
     testFinerTexture();
+    testFinerOneSide();
     if (g_failures == 0)
         std::printf("test_pack: ok\n");
     return g_failures == 0 ? 0 : 1;

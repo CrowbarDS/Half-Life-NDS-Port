@@ -46,6 +46,18 @@ namespace hlds
         /// what a switched light gives it is given to all of it.
         constexpr int kLampSamples = 16;
 
+        /// Whether a TEXCOORD word is still one the console takes once a
+        /// DSi has made it as fine as a finer texture of `flags`
+        /// (texCoordDoubled): each side it doubles inside half the range.
+        bool finerInRange(std::uint32_t word, std::uint32_t flags)
+        {
+            const auto u = static_cast<std::int16_t>(word & 0xFFFF);
+            const auto v = static_cast<std::int16_t>(word >> 16);
+            const bool uFar = u >= 0x4000 || u < -0x4000;
+            const bool vFar = v >= 0x4000 || v < -0x4000;
+            return !(uFar && finerShiftS(flags) != 0) && !(vFar && finerShiftT(flags) != 0);
+        }
+
         /// Whether the game's renderer warps a face of this texture as a
         /// liquid: what it draws only the top of on a brush entity
         /// (shownAsLiquidTop).
@@ -815,10 +827,18 @@ namespace hlds
                 ref.flags |= kTextureLight;
             if (!a3i5 && !plan.streamed.empty() && plan.streamed[bspTexture])
                 ref.flags |= kTextureStreamed;
-            // (Twice as fine on a DSi: its file beside this one.)
+            // (Twice as fine on a DSi: its file beside this one. On the
+            // sides its picture has that much on: the others kept.)
             if (!a3i5 && static_cast<std::size_t>(bspTexture) < plan.finerSizes.size() &&
                 plan.finerSizes[bspTexture].width != 0)
+            {
+                const TextureSize &finer = plan.finerSizes[bspTexture];
                 ref.flags |= kTextureDsiFiner;
+                if (finer.width == ref.width)
+                    ref.flags |= kTextureDsiFinerKeepS;
+                if (finer.height == ref.height)
+                    ref.flags |= kTextureDsiFinerKeepT;
+            }
             // The game's own rule for what is drawn as liquid: the name.
             if (!src.name.empty() && (src.name[0] == '!' || src.name.rfind("water", 0) == 0))
                 ref.flags |= kTextureLiquid;
@@ -1569,11 +1589,10 @@ namespace hlds
                 if (surface.texture >= level.textures.size() ||
                     (level.textures[surface.texture].flags & kTextureDsiFiner) == 0)
                     continue;
+                const std::uint32_t flags = level.textures[surface.texture].flags;
                 eachTexCoordWord(level.gxStream.data(), surface, [&](std::uint32_t word)
                                  {
-                                     const auto u = static_cast<std::int16_t>(level.gxStream[word] & 0xFFFF);
-                                     const auto v = static_cast<std::int16_t>(level.gxStream[word] >> 16);
-                                     if (u >= 0x4000 || u < -0x4000 || v >= 0x4000 || v < -0x4000)
+                                     if (!finerInRange(level.gxStream[word], flags))
                                          tooFar[surface.texture] = 1;
                                  });
             }
@@ -1582,12 +1601,11 @@ namespace hlds
                 const std::uint16_t texture = level.surfaces[entry.surface].texture;
                 if (texture >= level.textures.size() || (level.textures[texture].flags & kTextureDsiFiner) == 0)
                     continue;
+                const std::uint32_t flags = level.textures[texture].flags;
                 eachTexCoordWord(entry.words.data(), 0, static_cast<std::uint32_t>(entry.words.size()),
                                  [&](std::uint32_t word)
                                  {
-                                     const auto u = static_cast<std::int16_t>(entry.words[word] & 0xFFFF);
-                                     const auto v = static_cast<std::int16_t>(entry.words[word] >> 16);
-                                     if (u >= 0x4000 || u < -0x4000 || v >= 0x4000 || v < -0x4000)
+                                     if (!finerInRange(entry.words[word], flags))
                                          tooFar[texture] = 1;
                                  });
             }
@@ -1595,7 +1613,7 @@ namespace hlds
             {
                 if (!tooFar[t])
                     continue;
-                level.textures[t].flags &= ~kTextureDsiFiner;
+                level.textures[t].flags &= ~kTextureDsiFinerBits;
                 report.warnings.push_back(std::string("texture ") + level.textures[t].name +
                                           " is not finer on a DSi: its faces span too many texels");
             }

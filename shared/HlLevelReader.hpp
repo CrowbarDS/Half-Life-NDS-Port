@@ -741,22 +741,25 @@ namespace hldata
     {
         eachTexCoordWord(gx, surface.gxOfs, surface.gxWords, static_cast<Fn &&>(fn));
     }
-    /// Twice the coordinates a TEXCOORD parameter word holds.
-    inline std::uint32_t texCoordDoubled(std::uint32_t word)
+    /// The coordinates a TEXCOORD parameter word holds, made as fine as a
+    /// finer texture of `flags` (finerShiftS, finerShiftT): twice, on each
+    /// side it is twice as fine on.
+    inline std::uint32_t texCoordDoubled(std::uint32_t word, std::uint32_t flags = kTextureDsiFiner)
     {
-        const auto s = static_cast<std::uint16_t>(word << 1);
-        const auto t = static_cast<std::uint16_t>((word >> 16) << 1);
+        const auto s = static_cast<std::uint16_t>(word << finerShiftS(flags));
+        const auto t = static_cast<std::uint16_t>((word >> 16) << finerShiftT(flags));
         return s | static_cast<std::uint32_t>(t) << 16;
     }
 
     /// A DSi's own: each texture cooked twice as fine for it
-    /// (kTextureDsiFiner) is that size, and the coordinates of the surfaces
-    /// that wear it are twice what they were -- what reads the texture's
-    /// file goes by the size, and finds the finer one. Then it is a texture
-    /// as any other: done once. `textures`, `gx`: the view's, writable. (The
-    /// converter gives each such surface words of its own, and coordinates
-    /// that stay in range when doubled; the light a DSi lays over a surface,
-    /// "dsi.gx", it packs already doubled.)
+    /// (kTextureDsiFiner: on one side only, with a keep bit) is that size,
+    /// and the coordinates of the surfaces that wear it are twice what they
+    /// were on that side -- what reads the texture's file goes by the size,
+    /// and finds the finer one. Then it is a texture as any other: done
+    /// once. `textures`, `gx`: the view's, writable. (The converter gives
+    /// each such surface words of its own, and coordinates that stay in
+    /// range when doubled; the light a DSi lays over a surface, "dsi.gx",
+    /// it packs already doubled.)
     inline void useFinerTextures(const LevelView &view, TextureRef *textures, std::uint32_t *gx)
     {
         if (gx == nullptr)
@@ -771,16 +774,17 @@ namespace hldata
             const Surface &surface = view.surfaces[i];
             if (surface.texture >= view.textureCount || (textures[surface.texture].flags & kTextureDsiFiner) == 0)
                 continue;
-            eachTexCoordWord(gx, surface, [&](std::uint32_t word) { gx[word] = texCoordDoubled(gx[word]); });
+            const std::uint32_t flags = textures[surface.texture].flags;
+            eachTexCoordWord(gx, surface, [&](std::uint32_t word) { gx[word] = texCoordDoubled(gx[word], flags); });
         }
         for (std::uint32_t t = 0; t < view.textureCount; ++t)
         {
             TextureRef &ref = textures[t];
             if ((ref.flags & kTextureDsiFiner) == 0)
                 continue;
-            ref.width = static_cast<std::uint16_t>(ref.width << 1);
-            ref.height = static_cast<std::uint16_t>(ref.height << 1);
-            ref.flags &= ~kTextureDsiFiner;
+            ref.width = static_cast<std::uint16_t>(ref.width << finerShiftS(ref.flags));
+            ref.height = static_cast<std::uint16_t>(ref.height << finerShiftT(ref.flags));
+            ref.flags &= ~kTextureDsiFinerBits;
         }
     }
 

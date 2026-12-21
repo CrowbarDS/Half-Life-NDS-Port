@@ -134,9 +134,10 @@ namespace hlds
         int alphaColours = 0;
         std::vector<std::vector<int>> streamedViews;
         /// By texture lump index: the size a DSi has it at as well, twice
-        /// `sizes` on each side (kTextureDsiFiner), or width 0. Only a
-        /// streamed one there is to read (kSharpTextures), as fine as its
-        /// picture is, and only where the worst view still fits with it.
+        /// `sizes` on each side its picture has that much on, one at least
+        /// (kTextureDsiFiner), or width 0. Only a streamed one there is to
+        /// read (kSharpTextures), and only where the worst view still fits
+        /// with it.
         std::vector<TextureSize> finerSizes;
     };
 

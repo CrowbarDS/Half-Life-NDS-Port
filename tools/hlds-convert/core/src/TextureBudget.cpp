@@ -556,12 +556,12 @@ namespace hlds
                     shrunk[member] = 1;
                 }
             }
-            // A DSi's finer ones: each of those twice as fine, if its picture
-            // has that much in it and the worst view still fits with it in
-            // the room the streamed ones have -- the margin above is for
-            // such as it, and a DSi has its streamed textures in memory.
-            // (With the ones before it already made finer: two in one view
-            // take the room of both.)
+            // A DSi's finer ones: each of those twice as fine, on each side
+            // its picture has that much on (one side at least), if the worst
+            // view still fits with it in the room the streamed ones have --
+            // the margin above is for such as it, and a DSi has its streamed
+            // textures in memory. (With the ones before it already made
+            // finer: two in one view take the room of both.)
             plan.finerSizes.assign(bsp.textures.size(), TextureSize{});
             // (No finer than its picture: each side the power of two nearest
             // it, as streamedTextureSize rounds, past its cap.)
@@ -577,9 +577,11 @@ namespace hlds
                 if (!sharp[t] || plan.sizes[t].width == 0)
                     continue;
                 const BspTexture &tex = bsp.textures[t];
-                const TextureSize finer{static_cast<std::uint16_t>(plan.sizes[t].width * 2),
-                                        static_cast<std::uint16_t>(plan.sizes[t].height * 2)};
-                if (finer.width > finest(tex.width) || finer.height > finest(tex.height))
+                const TextureSize &size = plan.sizes[t];
+                auto finerSide = [&](std::uint16_t side, std::uint32_t picture)
+                { return static_cast<std::uint16_t>(side * 2 <= finest(picture) ? side * 2 : side); };
+                const TextureSize finer{finerSide(size.width, tex.width), finerSide(size.height, tex.height)};
+                if (finer.width == size.width && finer.height == size.height)
                     continue;
                 const long withIt = worstView(sizing, [&](int u)
                                               { return static_cast<std::size_t>(u) == t

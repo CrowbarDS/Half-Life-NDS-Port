@@ -471,24 +471,32 @@ namespace
         check(plan.shrunk >= 1 && plan.worstViewTexels <= plan.regionTexels * 70 / 100,
               "the margin is kept");
 
-        // A DSi's finer copies: of the textures named, twice as fine. The
-        // second made 256 by 256: 128 on a side on a DS, 256 on a DSi.
-        bsp.textures[1].height = 256;
-        const TextureNeeds squareNeeds = textureNeeds(bsp, {}, {});
+        // A DSi's finer copies: of the textures named, twice as fine on each
+        // side the picture has that much on. The second made 256 by 64:
+        // 128 by 64 on a DS, and as high on a DSi (it has no more).
+        bsp.textures[1].height = 64;
+        const TextureNeeds wideNeeds = textureNeeds(bsp, {}, {});
         stream = StreamOptions{};
         stream.enabled = true;
-        plan = planTextures(bsp, squareNeeds, kWorldTexelBudget, kPaletteColourBudget, kAlphaTexelBudget, stream);
-        check(plan.sizes[1].width == 128 && plan.sizes[1].height == 128 && plan.finerSizes[1].width == 0,
+        plan = planTextures(bsp, wideNeeds, kWorldTexelBudget, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        check(plan.sizes[1].width == 128 && plan.sizes[1].height == 64 && plan.finerSizes[1].width == 0,
               "named nowhere: no finer copy");
         const std::vector<std::string> sharp = {bsp.textures[1].name};
         stream.sharp = &sharp;
-        plan = planTextures(bsp, squareNeeds, kWorldTexelBudget, kPaletteColourBudget, kAlphaTexelBudget, stream);
-        check(plan.sizes[1].width == 128 && plan.sizes[1].height == 128 && plan.finerSizes[1].width == 256 &&
-                  plan.finerSizes[1].height == 256 && plan.finerSizes[0].width == 0,
-              "named: twice as fine, and no other");
-        // No room in the worst view for it: none.
-        plan = planTextures(bsp, squareNeeds, 2 * 128 * 128 + 8000, kPaletteColourBudget, kAlphaTexelBudget,
-                            stream);
+        plan = planTextures(bsp, wideNeeds, kWorldTexelBudget, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        check(plan.sizes[1].width == 128 && plan.sizes[1].height == 64 && plan.finerSizes[1].width == 256 &&
+                  plan.finerSizes[1].height == 64 && plan.finerSizes[0].width == 0,
+              "named: finer on the side its picture has more on, the other kept");
+        // A picture with no more on either side than a DS has: none.
+        bsp.textures[1].width = 128;
+        plan = planTextures(bsp, textureNeeds(bsp, {}, {}), kWorldTexelBudget, kPaletteColourBudget,
+                            kAlphaTexelBudget, stream);
+        check(plan.sizes[1].width == 128 && plan.sizes[1].height == 64 && plan.finerSizes[1].width == 0,
+              "a picture no finer than a DS has it: no finer copy");
+        // No room in the worst view for it: none either.
+        bsp.textures[1].width = 256;
+        plan = planTextures(bsp, wideNeeds, 128 * 128 + 128 * 64 + 6000, kPaletteColourBudget,
+                            kAlphaTexelBudget, stream);
         check(plan.finerSizes[1].width == 0, "no room for it in the worst view: no finer copy");
 
         // Each game's list: c2a5g's screen Half-Life's, ba_hazard2's dome

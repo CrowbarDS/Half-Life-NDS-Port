@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 142;
+    inline constexpr std::uint16_t kLevelVersion = 143;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -241,8 +241,10 @@ namespace hldata
     /// and those, an alien slave a build before would take for one, and a
     /// houndeye that bites, which one before would have blast. 141: seven
     /// more, its Cyber Franklin's, from CommonSound::FranklinAlert; and he,
-    /// an alien grunt a build before would take for one.)
-    inline constexpr std::uint16_t kLevelMinReader = 141;
+    /// an alien grunt a build before would take for one. 143: a DSi's finer
+    /// texture may be finer on one side only (kTextureDsiFinerKeepS, KeepT),
+    /// which a build before would draw doubled on both.)
+    inline constexpr std::uint16_t kLevelMinReader = 143;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as

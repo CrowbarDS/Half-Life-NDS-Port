@@ -264,7 +264,7 @@ namespace hlds
         {
             hldata::TextureRef &ref = textures[i];
             // (Not streamed, and no finer copy: a DSi sent the map has none.)
-            ref.flags &= ~(hldata::kTextureStreamed | hldata::kTextureDsiFiner);
+            ref.flags &= ~(hldata::kTextureStreamed | hldata::kTextureDsiFinerBits);
             ref.width = static_cast<std::uint16_t>(ref.width >> (ref.guestHalvings & 15));
             ref.height = static_cast<std::uint16_t>(ref.height >> (ref.guestHalvings >> 4));
             ref.guestHalvings = 0;
@@ -324,7 +324,8 @@ namespace hlds
                 if ((ref.flags & hldata::kTextureDsiFiner) != 0 && variant == TextureVariant::Card)
                 {
                     char finer[40];
-                    hldata::textureFileName(ref.name, ref.width * 2u, ref.height * 2u, false, finer);
+                    hldata::textureFileName(ref.name, ref.width << hldata::finerShiftS(ref.flags),
+                                            ref.height << hldata::finerShiftT(ref.flags), false, finer);
                     const fs::path finerStaged = stage / "tex" / stagedTextureFile(variants, variant, finer);
                     packing.add(fs::is_regular_file(finerStaged, ec) ? finerStaged : stage / "tex" / finer,
                                 std::string("tex/") + finer, false);
@@ -368,14 +369,14 @@ namespace hlds
                     // that of the larger of the two; elsewhere, none.)
                     if (variant != TextureVariant::Card)
                     {
-                        textures[i].flags &= ~hldata::kTextureDsiFiner;
+                        textures[i].flags &= ~hldata::kTextureDsiFinerBits;
                         continue;
                     }
-                    hldata::textureFileName(textures[i].name, textures[i].width * 2u, textures[i].height * 2u, false,
-                                            name);
+                    hldata::textureFileName(textures[i].name, textures[i].width << hldata::finerShiftS(textures[i].flags),
+                                            textures[i].height << hldata::finerShiftT(textures[i].flags), false, name);
                     const auto finer = colours.find(std::string("tex/") + name);
                     if (finer == colours.end())
-                        textures[i].flags &= ~hldata::kTextureDsiFiner;
+                        textures[i].flags &= ~hldata::kTextureDsiFinerBits;
                     else if (finer->second > textures[i].paletteColours)
                         textures[i].paletteColours = finer->second;
                 }
@@ -700,8 +701,9 @@ namespace hlds
                         const std::uint16_t texture = view.surfaces[table[i].surface].texture;
                         if (texture >= view.textureCount || (view.textures[texture].flags & hldata::kTextureDsiFiner) == 0)
                             continue;
+                        const std::uint32_t flags = view.textures[texture].flags;
                         hldata::eachTexCoordWord(words, table[i].ofs, table[i].words, [&](std::uint32_t word)
-                                                 { words[word] = hldata::texCoordDoubled(words[word]); });
+                                                 { words[word] = hldata::texCoordDoubled(words[word], flags); });
                     }
                 }
                 NpacMember member;
