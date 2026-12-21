@@ -470,6 +470,38 @@ namespace
         plan = planTextures(bsp, needs, budget, kPaletteColourBudget, kAlphaTexelBudget, stream);
         check(plan.shrunk >= 1 && plan.worstViewTexels <= plan.regionTexels * 70 / 100,
               "the margin is kept");
+
+        // A DSi's finer copies: of the textures named, twice as fine. The
+        // second made 256 by 256: 128 on a side on a DS, 256 on a DSi.
+        bsp.textures[1].height = 256;
+        const TextureNeeds squareNeeds = textureNeeds(bsp, {}, {});
+        stream = StreamOptions{};
+        stream.enabled = true;
+        plan = planTextures(bsp, squareNeeds, kWorldTexelBudget, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        check(plan.sizes[1].width == 128 && plan.sizes[1].height == 128 && plan.finerSizes[1].width == 0,
+              "named nowhere: no finer copy");
+        const std::vector<std::string> sharp = {bsp.textures[1].name};
+        stream.sharp = &sharp;
+        plan = planTextures(bsp, squareNeeds, kWorldTexelBudget, kPaletteColourBudget, kAlphaTexelBudget, stream);
+        check(plan.sizes[1].width == 128 && plan.sizes[1].height == 128 && plan.finerSizes[1].width == 256 &&
+                  plan.finerSizes[1].height == 256 && plan.finerSizes[0].width == 0,
+              "named: twice as fine, and no other");
+        // No room in the worst view for it: none.
+        plan = planTextures(bsp, squareNeeds, 2 * 128 * 128 + 8000, kPaletteColourBudget, kAlphaTexelBudget,
+                            stream);
+        check(plan.finerSizes[1].width == 0, "no room for it in the worst view: no finer copy");
+
+        // Each game's list: c2a5g's screen Half-Life's, ba_hazard2's dome
+        // Blue Shift's as well, They Hunger's posters its own.
+        auto has = [](hldata::GameId game, const char *name)
+        {
+            const std::vector<std::string> names = sharpTextures(game);
+            return std::find(names.begin(), names.end(), name) != names.end();
+        };
+        check(has(hldata::kGameHalfLife, "c2a5g_map") && !has(hldata::kGameOpFor, "c2a5g_map") &&
+                  has(hldata::kGameHalfLife, "c1a4_dome") && has(hldata::kGameBlueShift, "c1a4_dome") &&
+                  has(hldata::kGameHunger, "nm_pic5") && !has(hldata::kGameHalfLife, "nm_pic5"),
+              "each game has its own textures finer");
     }
 
     /// A texture that is all holes is left out of the plan, and with it the

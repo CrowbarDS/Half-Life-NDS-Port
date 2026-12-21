@@ -300,6 +300,17 @@ namespace hlds
         }
     } // namespace
 
+    std::vector<std::string> sharpTextures(hldata::GameId game)
+    {
+        std::vector<std::string> names;
+        for (const SharpTexture &texture : kSharpTextures)
+        {
+            if ((texture.games & (1u << game)) != 0)
+                names.emplace_back(texture.name);
+        }
+        return names;
+    }
+
     TexturePlan planTextures(const BspFile &bsp, const TextureNeeds &needs, int texelBudget,
                              int colourBudget, int alphaBudget, const StreamOptions &stream)
     {
@@ -489,13 +500,12 @@ namespace hlds
             // and would be halved down to nothing while the walls stay as
             // they were.)
             std::vector<int> halvings(bsp.textures.size(), 0);
-            // (What there is to read -- kSharpTextures, streamed, one
-            // picture -- is halved last: only when nothing else in the view
-            // can be.)
+            // (What there is to read -- stream.sharp, streamed, one picture
+            // -- is halved last: only when nothing else in the view can be.)
             std::vector<char> sharp(bsp.textures.size(), 0);
-            for (std::size_t t = 0; t < bsp.textures.size(); ++t)
+            for (std::size_t t = 0; t < bsp.textures.size() && stream.sharp != nullptr; ++t)
             {
-                for (const char *name : kSharpTextures)
+                for (const std::string &name : *stream.sharp)
                     sharp[t] = sharp[t] || bsp.textures[t].name == name;
                 const TextureFamily family = textureFamily(bsp, static_cast<int>(t));
                 sharp[t] = sharp[t] && streamed[t] && family.frames.size() == 1 && family.other.empty();

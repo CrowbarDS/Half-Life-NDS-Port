@@ -1345,6 +1345,9 @@ namespace hlds
 
         const int skyOnlyTexels = skyName.empty() ? 0 : 6 * kSkySize * kSkySize;
         StreamOptions streamOptions;
+        // (What a DSi has finer, of this game's maps.)
+        const std::vector<std::string> sharp = sharpTextures(options_.game);
+        streamOptions.sharp = &sharp;
         streamOptions.enabled = options_.streamTextures;
         const TextureNeeds textureWants = textureNeeds(bsp, brushes, findHiddenTextures(bsp, wads));
         // What each leaf sees all round, the streamed textures' sizes are

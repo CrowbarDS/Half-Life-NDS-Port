@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include "HlGame.hpp"
 #include "hlds/BrushInfo.hpp"
 #include "hlds/BspFile.hpp"
 #include "hlds/TextureSize.hpp"
@@ -95,6 +96,9 @@ namespace hlds
         /// percent: for what the points across a leaf did not see, a brush
         /// that moves, and the gaps between what is in video memory.
         int roundMarginPercent = 12;
+        /// The textures a DSi has finer, by name (sharpTextures). Null:
+        /// none.
+        const std::vector<std::string> *sharp = nullptr;
     };
 
     /// `hidden` (findHiddenTextures) may be empty.
@@ -136,16 +140,38 @@ namespace hlds
         std::vector<TextureSize> finerSizes;
     };
 
-    /// The textures a DSi has twice as fine as a DS (TexturePlan's
-    /// finerSizes), by name: what there is to read on them, and that a DS
-    /// halves. Half-Life: c2a5g's paper screen of the place the mortars
-    /// fall on, c1a4b's silo D. Opposing Force: op4ctf_power's direction
-    /// boards. Blue Shift: the tram's map of routes, ba_hazard2's dome
-    /// (c1a4f's too). They Hunger: its posters, pictures and signs. (Each is
-    /// also halved last on a DS.)
-    inline constexpr const char *kSharpTextures[] = {
-        "c2a5g_map", "c1a4_silo4c", "bm_sign_dir_01", "op4_sign_dir_01", "tram_map_01", "c1a4_dome",
-        "nm_movie02", "nm_pic5",    "nm_pic6",        "nm_pic8",         "nm_sign6",    "nm_bb_16"};
+    /// A texture a DSi has twice as fine as a DS (TexturePlan's
+    /// finerSizes), by name, and the games whose maps have it so (a bit by
+    /// hldata::GameId): what there is to read on it, and that a DS halves.
+    /// (Each is also halved last on a DS.)
+    struct SharpTexture
+    {
+        const char *name;
+        std::uint8_t games;
+    };
+    inline constexpr std::uint8_t kSharpHalfLife = 1u << hldata::kGameHalfLife;
+    inline constexpr std::uint8_t kSharpBlueShift = 1u << hldata::kGameBlueShift;
+    inline constexpr std::uint8_t kSharpOpFor = 1u << hldata::kGameOpFor;
+    inline constexpr std::uint8_t kSharpHunger = 1u << hldata::kGameHunger;
+    /// Half-Life: c2a5g's paper screen of the place the mortars fall on,
+    /// c1a4b's silo D. Blue Shift: the tram's map of routes, ba_hazard2's
+    /// dome (c1a4f's too). Opposing Force: op4ctf_power's direction boards.
+    /// They Hunger: its posters, pictures and signs.
+    inline constexpr SharpTexture kSharpTextures[] = {
+        {"c2a5g_map", kSharpHalfLife},
+        {"c1a4_silo4c", kSharpHalfLife},
+        {"c1a4_dome", kSharpHalfLife | kSharpBlueShift},
+        {"tram_map_01", kSharpBlueShift},
+        {"bm_sign_dir_01", kSharpOpFor},
+        {"op4_sign_dir_01", kSharpOpFor},
+        {"nm_movie02", kSharpHunger},
+        {"nm_pic5", kSharpHunger},
+        {"nm_pic6", kSharpHunger},
+        {"nm_pic8", kSharpHunger},
+        {"nm_sign6", kSharpHunger},
+        {"nm_bb_16", kSharpHunger}};
+    /// kSharpTextures' names for `game`.
+    std::vector<std::string> sharpTextures(hldata::GameId game);
     /// The most a finer texture has on a side.
     inline constexpr int kMaxFinerSide = 256;
 
