@@ -3426,6 +3426,18 @@ namespace hlds
                 result.warnings.push_back("the animated title was not made" +
                                           (why.empty() ? std::string() : ": " + why));
         }
+        if (!hldata::gameInfo(options_.game).valveIntro)
+        {
+            // (A game that opens on its title has no Valve intro, though
+            // Half-Life's valve.avi is found under it: one made before is
+            // taken off the card, film and sound.)
+            std::error_code ec;
+            char name[16];
+            hldata::musicFileName(hldata::kIntroTrack, name, sizeof(name));
+            fs::remove(cardDir() / hldata::kIntroFile, ec);
+            fs::remove(cardDir() / "music" / name, ec);
+        }
+        else
         {
             std::vector<std::uint8_t> bytes;
             const fs::path file = findGameFile(options_, "media/valve.avi");

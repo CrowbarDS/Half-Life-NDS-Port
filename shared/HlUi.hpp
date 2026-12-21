@@ -542,7 +542,8 @@ namespace hldata
     // The title screen as the game has it: its menu background (the HD
     // layout's, around the lambda) in the top 192 rows of a texture, as the
     // loading picture is; over it, the game's animated HALF-LIFE (logo.avi);
-    // and before it all, at every start, the Valve intro (valve.avi).
+    // and before it all, at every start, the Valve intro (valve.avi;
+    // none in They Hunger: GameInfo::valveIntro).
 
     inline constexpr const char *kMenuFile = "ui/menu.256x256.htx";
     /// The player model as the others see it in a match, and its skin in 256

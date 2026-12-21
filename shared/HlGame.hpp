@@ -57,6 +57,9 @@ namespace hldata
         /// is laid over it (They Hunger's, whose logo.avi banner would
         /// hide the title the background has).
         bool menuHasTitle;
+        /// It opens on Valve's intro film (media/valve.avi, its own or
+        /// Half-Life's). They Hunger starts straight on its title.
+        bool valveIntro;
         /// The HUD's colours: the classic layout's and its dim half, and the
         /// 640 layout's (255, 160, 0 in Half-Life).
         std::uint16_t hud;
@@ -69,7 +72,7 @@ namespace hldata
     };
 
     inline constexpr GameInfo kHalfLifeInfo = {
-        "valve", "", "HALF-LIFE", "c0a0", "t0a0", "HAZARD COURSE", "hldemo1", 5, false, true, true, false, false,
+        "valve", "", "HALF-LIFE", "c0a0", "t0a0", "HAZARD COURSE", "hldemo1", 5, false, true, true, false, false, true,
         gameRgb15(31, 20, 2), gameRgb15(14, 9, 1), gameRgb15(31, 20, 0),
         {gameRgb15(10, 5, 0), gameRgb15(20, 11, 0), gameRgb15(31, 20, 2)}, gameRgb15(12, 8, 2)};
 
@@ -77,12 +80,12 @@ namespace hldata
     // plays one game, keeps only its own.)
     // Blue Shift's HUD is (95, 95, 255).
     inline constexpr GameInfo kBlueShiftInfo =
-        {"bshift", "bshift/", "BLUE SHIFT", "ba_tram1", "ba_hazard1", "HAZARD COURSE", "", 5, false, true, false, true, false,
+        {"bshift", "bshift/", "BLUE SHIFT", "ba_tram1", "ba_hazard1", "HAZARD COURSE", "", 5, false, true, false, true, false, true,
          gameRgb15(11, 11, 31), gameRgb15(5, 5, 14), gameRgb15(11, 11, 31),
          {gameRgb15(4, 4, 10), gameRgb15(7, 7, 20), gameRgb15(11, 11, 31)}, gameRgb15(4, 4, 12)};
     // Opposing Force's is (0, 160, 0), and it has seven slots of weapons.
     inline constexpr GameInfo kOpForInfo =
-        {"gearbox", "gearbox/", "OPPOSING FORCE", "of0a0", "ofboot0", "BOOT CAMP", "", 7, true, true, true, true, false,
+        {"gearbox", "gearbox/", "OPPOSING FORCE", "of0a0", "ofboot0", "BOOT CAMP", "", 7, true, true, true, true, false, true,
          gameRgb15(0, 20, 0), gameRgb15(0, 9, 0), gameRgb15(0, 20, 0),
          {gameRgb15(0, 7, 0), gameRgb15(0, 13, 0), gameRgb15(0, 20, 0)}, gameRgb15(2, 9, 2)};
     // They Hunger's HUD is Half-Life's; its menus are in its titles' red
@@ -90,7 +93,7 @@ namespace hldata
     // episodes instead (gameEpisodes). (liblist.gam's trainmap is the third
     // episode's first map, Steam's way of starting it.)
     inline constexpr GameInfo kHungerInfo =
-        {"hunger", "hunger/", "THEY HUNGER", "thintro", "", "", "", 5, false, false, false, true, true,
+        {"hunger", "hunger/", "THEY HUNGER", "thintro", "", "", "", 5, false, false, false, true, true, false,
          gameRgb15(31, 20, 2), gameRgb15(14, 9, 1), gameRgb15(31, 20, 0),
          {gameRgb15(9, 0, 0), gameRgb15(17, 1, 1), gameRgb15(25, 2, 2)}, gameRgb15(11, 2, 2)};
 

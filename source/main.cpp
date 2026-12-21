@@ -3309,8 +3309,9 @@ int main(int argc, char *argv[])
     };
     // At every start, as the game has it: the Valve intro (a button or the
     // stylus skips it). Not for a card set up to start somewhere for a test,
-    // which goes straight there.
-    if (!debugging)
+    // which goes straight there, nor for a game that has none (They Hunger:
+    // a card cooked before it knew still holds Half-Life's).
+    if (!debugging && hldata::gameInfo(hldata::activeGame).valveIntro)
         hlrt::hudDraw.playIntro();
     if (debugging)
         newGame(false);
