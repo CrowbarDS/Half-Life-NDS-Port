@@ -187,6 +187,12 @@ namespace hldata
     inline constexpr int kAutoWait = 90, kAutoWaitMost = kAutoWait * 16;
     /// The room a pass must have had (polygons) to go out a step.
     inline constexpr int kAutoSpare = 96;
+    /// Brought in by the models, the brushes and the lamps (their share of
+    /// the pass), not by the world: once that share has dropped by
+    /// kAutoShareDrop polygons from when it came in, and a pass has
+    /// kAutoFastSpare to spare, it goes out a step every kAutoFastWait
+    /// passes -- what crowded the view has gone, the view has not changed.
+    inline constexpr int kAutoShareDrop = 240, kAutoFastSpare = 384, kAutoFastWait = 12;
     struct AutoDistanceState
     {
         int far = kAutoFarthest; ///< units
@@ -195,6 +201,7 @@ namespace hldata
         int wait = kAutoWait;
         int sinceOut = 0xFFFF; ///< passes since it last went out (at most that)
         int sinceIn = 0;       ///< ... since it last came in
+        int inShare = 0;       ///< the share (AutoDistanceReport) when it last came in; 0: none
     };
     /// What a pass said, for it.
     struct AutoDistanceReport
@@ -206,6 +213,7 @@ namespace hldata
         bool yielded = false;  ///< something else gave way for it (HlYield's ladder)
         int spare = 0;         ///< what the pass had to spare (polygons)
         int mapFar = 0;        ///< how far the map is seen (0: not known)
+        int share = 0;         ///< the models', brushes' and lamps' share of the pass (polygons)
     };
     /// Where it starts on a map: as far as the map is seen.
     inline constexpr int autoDistanceTop(int mapFar)
@@ -249,6 +257,7 @@ namespace hldata
                 return;
             s.far = to;
             s.sinceIn = 0;
+            s.inShare = r.share;
             // (Straight back in after going out: out less readily.)
             if (s.sinceOut < 600 && s.wait < kAutoWaitMost)
                 s.wait = s.wait * 2;
@@ -260,12 +269,15 @@ namespace hldata
             s.easy = 0;
             return;
         }
-        if (++s.easy < s.wait)
+        const bool fast = s.inShare > 0 && r.share + kAutoShareDrop <= s.inShare && r.spare >= kAutoFastSpare;
+        if (++s.easy < (fast ? kAutoFastWait : s.wait))
             return;
         s.easy = 0;
         s.sinceOut = 0;
         const int step = s.far / 8 < 64 ? 64 : s.far / 8;
         s.far = s.far + step > top ? top : s.far + step;
+        if (s.far >= top)
+            s.inShare = 0;
     }
 
     /// A fog distance that is no fog.

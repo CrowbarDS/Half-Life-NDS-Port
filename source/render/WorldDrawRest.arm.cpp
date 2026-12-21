@@ -138,6 +138,7 @@ namespace hlrt
         // (Nothing is learnt from the map's first frames, while the models
         // count whoever is behind a wall as seen: ModelDraw::forgetPoses.)
         settle_ = hldata::kHiddenLooks + 1;
+        riseShare_ = 0;
         camera.drawFarUnits = settings.graphics.drawDistance == hldata::kDistanceAuto
                                   ? autoFar_.far
                                   : hldata::drawDistanceFor(settings.graphics.drawDistance, camera.mapFarUnits);
@@ -2206,6 +2207,7 @@ namespace hlrt
         const bool yielded = !settling && stepYield(overflow, underflow || lines < hldata::kBudgetLowLines);
         if (!settling)
             stepAutoDistance(overflow, yielded);
+        const int share = modelPolygons_ + brushPolygons_ + lampPolygons_;
         if (settling)
         {
             cutPasses_ = easyPasses_ = 0;
@@ -2221,6 +2223,7 @@ namespace hlrt
                 if (pressure_ < hldata::kPressureMost)
                 {
                     ++pressure_;
+                    riseShare_ = share;
                     sinceRise_ = 0;
                     if (sinceRelax_ < 600 && relaxWait_ < kRelaxWaitMost)
                         relaxWait_ *= 2;
@@ -2237,11 +2240,14 @@ namespace hlrt
                 stats_.vertices + stats_.droppedVertices < vertexBudget() * 15 / 16;
             if (pressure_ > 0 && room)
             {
-                if (++easyPasses_ >= relaxWait_)
+                const bool fast = riseShare_ > 0 && share + hldata::kAutoShareDrop <= riseShare_ &&
+                                  yieldSpare_ >= hldata::kAutoFastSpare;
+                if (++easyPasses_ >= (fast ? kFastRelax : relaxWait_))
                 {
                     easyPasses_ = 0;
                     sinceRelax_ = 0;
-                    --pressure_;
+                    if (--pressure_ == 0)
+                        riseShare_ = 0;
                 }
             }
             else

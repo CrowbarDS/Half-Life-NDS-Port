@@ -177,6 +177,10 @@ namespace hlrt
         /// The most relaxWait_ is let grow to (it doubles each time the
         /// pressure has to go straight back up).
         static constexpr int kRelaxWaitMost = kRelaxWait * 16;
+        /// Once the share that put the pressure up (the models', brushes'
+        /// and lamps') has dropped by hldata::kAutoShareDrop, with room to
+        /// spare: a step down every this many passes.
+        static constexpr int kFastRelax = 16;
         /// Near is nearer than the view's reach shifted down by this (1: a
         /// half): what is sent first (THE ORDER, above).
         static constexpr int kNearShift = 1;
@@ -564,6 +568,7 @@ namespace hlrt
         int easyPasses_ = 0;  ///< ... that had room to spare
         int relaxWait_ = kRelaxWait; ///< how many of those let the pressure down
         int settle_ = 0;             ///< frames after a load that nothing is learnt from (govern)
+        int riseShare_ = 0;          ///< that share when the pressure last went up; 0: none
         int sinceRise_ = 0;           ///< passes since the pressure last went up
         int sinceRelax_ = 0;
         hldata::YieldState yield_; ///< what gives way first (govern)

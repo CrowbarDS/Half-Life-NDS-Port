@@ -59,6 +59,7 @@ namespace hlrt
         report.yielded = yielded;
         report.spare = yieldSpare_;
         report.mapFar = mapFar;
+        report.share = modelPolygons_ + brushPolygons_ + lampPolygons_;
         autoDistanceStep(autoFar_, report);
         camera.drawFarUnits = autoFar_.far;
     }
