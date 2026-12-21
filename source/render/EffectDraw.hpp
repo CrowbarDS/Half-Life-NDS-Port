@@ -58,7 +58,7 @@ namespace hlrt
         void loadSprays(const hldata::NetMatch &match);
         void dropSprays();
         int drawSprays();
-        /// The small things that are solid (specks, casings, the pieces of
+        /// The small things that are solid (cans, casings, the pieces of
         /// what is not glass), in as few runs as there are textures among
         /// them. With the marks. Returns how many triangles it drew.
         int drawSolid();

@@ -1387,8 +1387,8 @@ Milestone 11, "levels of detail".
     for it (coarser, then the people left out, then the enemies hidden
     behind walls).
   - **Decals/debris** (reduced / high / full): how many marks on the walls,
-    gibs, shells and specks are kept. *Reduced*: half the marks' room and
-    the gibs' and shells' allowances, and no specks. *High*, the default:
+    gibs and shells are kept. *Reduced*: half the marks' room and
+    the gibs' and shells' allowances. *High*, the default:
     as they always were. *Full*: a third more of each on a DSi (64 marks),
     and they never give way -- not for the people and enemies, nor on the
     ladder of what goes before the world's far end (see "What gives way
@@ -1532,7 +1532,7 @@ Milestone 11, "levels of detail".
     fall, lie and go. A sixth of the room for small things is kept for
     casings, so a big crate never hides the next shots'. Neither draws on
     the monsters' chances: a fight goes the same on a DS and a DSi.
-    Each piece and speck is
+    Each piece is
     one triangle; the solid ones are sent in runs that share everything
     (the plain ones in one, each texture's together) and only broken
     glass takes a turn among what is see-through. They are gone in a
@@ -3484,7 +3484,7 @@ a time (`shared/HlYield.hpp`, stepped in `govern` by `WorldYield.cpp`):
 4. ... on its coarsest (64), with half;
 5. the far marks on the walls and the far pieces: half the marks' share
    (`markChoose` keeps the nearest), half the gibs' and casings' allowances
-   (now filled nearest first: `fitNearest`), no specks, pieces within 150
+   (now filled nearest first: `fitNearest`), pieces within 150
    units;
 6. ... a quarter, pieces within 75 (neither 5 nor 6 with Decals/debris
    full);

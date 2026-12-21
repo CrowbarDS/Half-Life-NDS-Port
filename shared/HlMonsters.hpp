@@ -574,8 +574,8 @@ namespace hldata
         /// what the wall is made of, pitch 96..111, quieter on something
         /// that breaks -- but not for a shotgun's pellet of the player's
         /// (`pellet`), which the game's client leaves out; half the time
-        /// the whine of it glancing off, one of five; two sparks off it and
-        /// a little more dust (more on a DSi); and off a computer, half the
+        /// the whine of it glancing off, one of five; two sparks off it; and
+        /// off a computer, half the
         /// time, a shower of sparks and its crackle. The sounds of no more
         /// than two impacts a tick (kMaxImpactSounds). Its chances come from
         /// where it landed, not from the actors' own: how a round sounds
@@ -636,8 +636,8 @@ namespace hldata
                          (r >> 2) & 1 ? CommonSound::Ricochet1 : CommonSound::Ricochet2, 127, 100);
                 }
             }
-            // Two sparks thrown off it, short and quick; and a little more
-            // dust than the mark's own (the game throws a dozen).
+            // Two sparks thrown off it, short and quick (the game's two
+            // streaks).
             for (int n = 0; n < 2; ++n)
             {
                 fx to[3];
@@ -645,8 +645,6 @@ namespace hldata
                     to[k] = off[k] + normal[k] * 6 + fxFromInt(static_cast<int>((next() >> 12) & 7) - 3);
                 effectAdd(a, kEffectTracer, off, to, 0, 40 + static_cast<int>((next() >> 12) & 31));
             }
-            specksAdd(a, at, normal, a.pieceLimit >= kMaxPieces ? 5 : 1,
-                      static_cast<std::uint16_t>(15 | 15 << 5 | 14 << 10), 90, &roll);
             if (computer && (next() & 1))
             {
                 // A computer's shower of sparks (UTIL_Sparks), and its
@@ -6171,7 +6169,6 @@ namespace hldata
                         (void)detail::chance(*w.actors);
                     decalAdd(*w.actors, kDecalProof, local, normal, decalHalf(kDecalProof), kMarkCrack, shot.mover);
                 }
-                specksAdd(*w.actors, at, normal, 2, static_cast<std::uint16_t>(24 | 26 << 5 | 27 << 10), 60);
             }
             else if (placed && !w.states[taker].dead && (detail::isBreakable(w.records[taker]) || pressed))
             {
@@ -6192,7 +6189,6 @@ namespace hldata
                 else if (drawn == RenderClass::Opaque && (type & kDmgClub))
                 {
                     decalAdd(*w.actors, hole, local, normal, decalHalf(hole), kMarkShot, shot.mover);
-                    specksAdd(*w.actors, at, normal, 2, static_cast<std::uint16_t>(13 | 13 << 5 | 13 << 10), 60);
                 }
                 else if ((drawn == RenderClass::Blend || drawn == RenderClass::Colour) && (bullet || (type & kDmgClub)) &&
                          !pressed)
@@ -6206,8 +6202,8 @@ namespace hldata
                 detail::bulletImpact(w, at, normal, on, pellet);
             return true;
         }
-        // On the world, or on something that does not break: its mark, its
-        // dust, the sound of what it is made of, and its sparks.
+        // On the world, or on something that does not break: its mark, the
+        // sound of what it is made of, and its sparks.
         if (met != nullptr && shot.fraction < kFractionOne)
             *met = kMetWall;
         fx at[3], normal[3];

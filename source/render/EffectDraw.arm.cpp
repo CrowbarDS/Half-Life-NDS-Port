@@ -1177,14 +1177,12 @@ namespace hlrt
     {
         // (An enemy that had to be made room for counts as a step more; and
         // the far pieces give way before the world does: HlYield.hpp.)
-        // (Decals/debris reduced: no specks at all; full: only the world's
-        // own pressure takes them, never an enemy's need nor the ladder.)
+        // (Decals/debris full: only the world's own pressure takes them,
+        // never an enemy's need nor the ladder.)
         const int debris = settings.graphics.debris;
         int pressure = worldDraw.pressure() + (modelDraw.strained() && debris != kDebrisFull ? 1 : 0);
         const int yield = worldDraw.yieldLevel();
         pressure = yield >= kYieldMarksHalf && pressure < 2 ? 2 : pressure;
-        if (piece.kind == kPieceSpeck && (pressure > 0 || debris == kDebrisReduced))
-            return false;
         const std::int32_t d[3] = {fxToInt(piece.pos[0] - camera.pos[0]), fxToInt(piece.pos[1] - camera.pos[1]),
                                    fxToInt(piece.pos[2] - camera.pos[2])};
         const std::int32_t depth = (d[0] * camera.forward[0] + d[1] * camera.forward[1] + d[2] * camera.forward[2]) >> 12;
@@ -1192,8 +1190,8 @@ namespace hlrt
         return depth >= 4 && depth <= reach;
     }
 
-    /// A small thing's three corners. It is one triangle (a speck and a
-    /// can are too small to tell): turned to the eye, spun about the view
+    /// A small thing's three corners. It is one triangle (a can is too
+    /// small to tell): turned to the eye, spun about the view
     /// and tipped edge-on and back as it tumbles.
     void EffectDraw::pieceCorners(const Piece &piece)
     {
@@ -1228,7 +1226,7 @@ namespace hlrt
         }
     }
 
-    /// The small things -- specks off a wall, a soda can -- each a plain
+    /// The small things -- a soda can -- each a plain
     /// triangle in its colour. They need no turn in the far-to-near list
     /// and no polygon number, so they are sent in one run that shares
     /// everything. Returns how many triangles that was. (A casing is its

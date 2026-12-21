@@ -244,8 +244,8 @@ namespace
         };
         const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
         const fx down[3] = {eye[0] + fxFromInt(40), eye[1], eye[2] - fxFromInt(400)};
-        check(marks() == 0 && markShot(a, g.move, eye, down, false) && marks() == 1 && flying(kPieceSpeck) == 3,
-              "a shot that lands leaves a hole, and three specks of dust in the air");
+        check(marks() == 0 && markShot(a, g.move, eye, down, false) && marks() == 1 && flying(0) == kMaxPieces,
+              "a shot that lands leaves a hole, and throws nothing (no flat specks: the game has none)");
         const Decal &hole = a.decals[0];
         check(hole.picture < kDecalShots && hole.normal[2] > 3900 && hole.at[2] < eye[2] && hole.brush == -1 &&
                   hole.colour == kMarkShot,
@@ -413,10 +413,6 @@ namespace
         a.markLifePercent = 100;
         check(both == 2 && stain == 1 && gone == 0 && kept == 1 && later == 0,
               "marks go: a hole after twenty seconds, blood after forty; twice as long where they are kept longer");
-        // Specks are gone in half a second.
-        for (int n = 0; n < 20; ++n)
-            g.frame();
-        check(flying(kPieceSpeck) == 0, "the dust is gone in half a second");
 
         // Something of glass, two units by three, breaks.
         const fx mins[3] = {eye[0] + fxFromInt(20), eye[1] - fxFromInt(48), eye[2] - fxFromInt(20)};
@@ -1350,11 +1346,10 @@ void testDebrisLeavesMonstersAlone()
         const fx at[3] = {0, 0, fxFromInt(8)}, up[3] = {0, 0, kFxOne}, still[3] = {0, 0, 0};
         const fx mins[3] = {0, 0, 0}, maxs[3] = {fxFromInt(64), fxFromInt(64), fxFromInt(64)};
         piecesBurst(a, mins, maxs, 0, nullptr, 0);
-        specksAdd(a, at, up, 5, 0x7FFF);
         pieceAdd(a, kPieceShell, at, still, 1200, 0);
         shellEject(a, kPieceShell, at, still);
         decalAdd(a, kDecalShot, at, up, 8, kMarkShot);
-        check(a.seed == before, "pieces, specks, casings and marks draw nothing from the monsters' chances");
+        check(a.seed == before, "pieces, casings and marks draw nothing from the monsters' chances");
         for (Piece &piece : a.pieces)
             piece = Piece();
         for (Decal &decal : a.decals)

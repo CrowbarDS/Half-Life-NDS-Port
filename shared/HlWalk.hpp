@@ -38,31 +38,6 @@ namespace hldata
     inline constexpr std::uint16_t kMarkWall = 11 | 11 << 5 | 10 << 10;
     inline constexpr std::uint16_t kMarkCrack = 26 | 28 << 5 | 29 << 10; ///< glass, cracked: pale
 
-    /// Specks off the wall at `at`, which faces `normal`: `count` of them,
-    /// thrown off it and falling, in `colour`. Their chances from `seed`
-    /// if given, else from where (lookRoll: never the monsters' own).
-    inline void specksAdd(ActorWorld &a, const fx *at, const fx *normal, int count, std::uint16_t colour, int speed = 90,
-                          std::uint32_t *seed = nullptr)
-    {
-        std::uint32_t own = lookRoll(a, at, colour);
-        std::uint32_t &roll = seed != nullptr ? *seed : own;
-        for (int n = 0; n < count; ++n)
-        {
-            fx from[3], velocity[3];
-            for (int k = 0; k < 3; ++k)
-            {
-                roll = roll * 1664525u + 1013904223u;
-                const int stray = static_cast<int>((roll >> 10) % static_cast<std::uint32_t>(speed + 1)) - speed / 2;
-                from[k] = at[k] + normal[k]; // (a unit clear of the wall)
-                velocity[k] = normal[k] * (speed / 2) + fxFromInt(stray);
-            }
-            velocity[2] += fxFromInt(speed / 3);
-            Piece &speck = pieceAdd(a, kPieceSpeck, from, velocity, 180 + static_cast<int>((roll >> 9) % 120), roll);
-            speck.half = 1;
-            speck.colour = colour;
-        }
-    }
-
     /// Leave a mark (decalAdd) where a trace stopped, at `at` on the brush
     /// entity `mover` (-1: the world). On a brush that moves it is kept from
     /// where the brush is, and goes with it -- a door, a train, a lift; on
@@ -165,11 +140,11 @@ namespace hldata
     }
 
     /// A shot (or, with `blow`, a swing) has landed on the world at the end
-    /// of the line from `start` towards `end`: its hole and its dust (none
+    /// of the line from `start` towards `end`: its hole (none
     /// on the sky, which it still lands on). False if the line lands on
     /// nothing. Where, if asked:
     /// `atOut`, `normalOut` and the brush entity it is on, `mover` (-1 the
-    /// world). `hole` false: no hole (a tracer's), the dust and the rest yes.
+    /// world). `hole` false: no hole (a tracer's), the rest yes.
     inline bool markShot(ActorWorld &a, const MoveWorld &world, const fx *start, const fx *end, bool blow,
                          fx *atOut = nullptr, fx *normalOut = nullptr, int *mover = nullptr, bool hole = true)
     {
@@ -184,7 +159,7 @@ namespace hldata
             atOut[k] = at[k];
             normalOut[k] = normal[k];
         }
-        // (The sky: landed, and heard, but no hole and no dust on it.)
+        // (The sky: landed, and heard, but no hole on it.)
         if (on < 0 && onSky(world, at, normal))
             return true;
         // (The game's: one of its five holes, for a bullet and for a blow
@@ -194,7 +169,6 @@ namespace hldata
         {
             markOn(a, world, on, markPick(a, at, kDecalShot, kDecalShots, 1), at, normal, decalHalf(kDecalShot),
                    kMarkShot);
-            specksAdd(a, at, normal, 2, static_cast<std::uint16_t>(13 | 13 << 5 | 13 << 10), 60);
         }
         else
         {
@@ -202,7 +176,6 @@ namespace hldata
             if (hole)
                 markOn(a, world, on, markPick(a, at, kDecalShot, kDecalShots, 2), at, normal, decalHalf(kDecalShot),
                        kMarkShot);
-            specksAdd(a, at, normal, 3, static_cast<std::uint16_t>(15 | 15 << 5 | 14 << 10));
         }
         return true;
     }
@@ -301,7 +274,7 @@ namespace hldata
     {
         // (The game's: from 8 over it to 40 under -- CGrenade::Detonate,
         // env_explosion; one of its two scorches, as large as its picture
-        // whatever the blast. `size` is the blast's, for the dust.)
+        // whatever the blast.)
         (void)size;
         const fx under[3] = {at[0], at[1], at[2] + fxFromInt(8)};
         const fx down[3] = {at[0], at[1], at[2] - fxFromInt(40)};
@@ -313,7 +286,6 @@ namespace hldata
             return;
         const std::uint8_t picture = markPick(a, on, kDecalScorch, kDecalScorches, 3);
         markOn(a, world, mover, picture, on, normal, decalHalf(picture), kMarkSoot);
-        specksAdd(a, on, normal, 5, static_cast<std::uint16_t>(6 | 5 << 5 | 4 << 10), 220);
     }
 
     /// The small things in flight, for `ms` more milliseconds: they fall,
@@ -349,13 +321,6 @@ namespace hldata
             fx to[3];
             for (int i = 0; i < 3; ++i)
                 to[i] = piece.pos[i] + fxTimesMs(piece.velocity[i], ms);
-            // (Specks are too many and too brief to be worth a line each.)
-            if (piece.kind == kPieceSpeck)
-            {
-                for (int i = 0; i < 3; ++i)
-                    piece.pos[i] = to[i];
-                continue;
-            }
             const Shot shot = traceShot(world, piece.pos, to);
             if (shot.fraction >= kFractionOne)
             {

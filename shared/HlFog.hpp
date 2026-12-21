@@ -41,7 +41,7 @@ namespace hldata
     inline constexpr std::uint8_t kFavourNpcs = 1;
     inline constexpr std::uint8_t kFavourWeapon = 2;
     inline constexpr int kFavourChoices = 3;
-    /// How many marks on the walls and pieces (gibs, casings, specks) are
+    /// How many marks on the walls and pieces (gibs, casings) are
     /// kept (HlYield.hpp debrisRoom): half as many, as they always were, or
     /// all there is room for -- a DSi's more, and never given up before the
     /// world's far end is.

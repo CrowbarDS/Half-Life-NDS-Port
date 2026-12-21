@@ -440,7 +440,7 @@ namespace hldata
 
     /// A small thing thrown, tumbling, falling and soon gone, that is
     /// nothing but seen: a shard of what has been broken (a patch of its
-    /// own texture), a speck off a wall a shot has hit, a spent casing.
+    /// own texture), a spent casing, a soda can.
     struct Piece
     {
         std::uint8_t kind = 0;   ///< kPiece*; 0: none
@@ -465,7 +465,8 @@ namespace hldata
     /// What a shard was broken off (a breakable's material), or -1.
     constexpr int pieceMaterial(const Piece &piece) { return (piece.bounces >> 4) - 1; }
     inline constexpr std::uint8_t kPieceShard = 1;
-    inline constexpr std::uint8_t kPieceSpeck = 2; ///< plain, tiny, in `colour`
+    // (2: free. Specks off a wall were drawn as flat triangles, which the
+    // game has not got.)
     inline constexpr std::uint8_t kPieceShell = 3; ///< brass (models/shell.mdl); it rings once as it lands
     inline constexpr std::uint8_t kPieceShotShell = 4; ///< a shotgun's (models/shotgunshell.mdl); it rings too
     inline constexpr std::uint8_t kPieceCan = 5;       ///< a soda can out of its machine (plain, in `colour`)
@@ -1937,7 +1938,7 @@ namespace hldata
         return effect;
     }
 
-    /// The chances of something that is only seen (a piece, a speck, a mark's
+    /// The chances of something that is only seen (a piece, a mark's
     /// turn): from where it is, mixed with the actors' stream as it is now --
     /// read, never drawn from. How much of that there is differs between a
     /// DS and a DSi (their room for it); what the monsters draw must not.
@@ -2143,18 +2144,18 @@ namespace hldata
     }
 
     /// How many of the `limit` places for small things only casings and
-    /// cans take: a crate's pieces and a wall's dust, which there are many
+    /// cans take: a crate's pieces, which there are many
     /// of at once, never fill them all, and the next shots' casings are seen.
     constexpr int pieceReserve(int limit) { return limit / 6; }
 
     /// Throw a small thing, turned and turning by `roll` (the thrower's
-    /// chances: lookRoll). The one with least time left gives way (a shard
-    /// or a speck, only in the places that are not kept: pieceReserve).
+    /// chances: lookRoll). The one with least time left gives way (a shard,
+    /// only in the places that are not kept: pieceReserve).
     inline Piece &pieceAdd(ActorWorld &a, std::uint8_t kind, const fx *pos, const fx *velocity, int ms,
                            std::uint32_t roll)
     {
         int limit = a.pieceLimit < 1 ? 1 : (a.pieceLimit > kMaxPieces ? kMaxPieces : a.pieceLimit);
-        if (kind == kPieceShard || kind == kPieceSpeck)
+        if (kind == kPieceShard)
             limit -= pieceReserve(limit);
         Piece *slot = &a.pieces[0];
         for (int i = 0; i < limit; ++i)
