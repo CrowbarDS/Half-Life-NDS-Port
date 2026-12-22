@@ -206,6 +206,19 @@ namespace hlds
                     record.reserved[0] = seconds("flagreturntime") | seconds("poweruprespawntime") << 16;
                     const long most = std::lround(readNumber(std::string(entity.value("map_score_max", "0"))));
                     record.flags = static_cast<std::uint16_t>(std::clamp(most, 0L, 255L));
+                    // ... and what counts for points, the game's where it
+                    // says none: a flag defended within 192 units of its
+                    // stand, a carrier within 10 s of being shot, a capture
+                    // helped within 10 s of its flag sent home.
+                    auto number = [&](const char *key, long none, long most)
+                    {
+                        const std::string text(entity.value(key, ""));
+                        const long n = text.empty() ? none : std::lround(readNumber(text));
+                        return static_cast<std::uint32_t>(std::clamp(n, 0L, most));
+                    };
+                    record.reserved[1] = number("basedefenddist", 192, 0xFFFF) |
+                                         number("defendcarriertime", 10, 255) << 16 |
+                                         number("captureassisttime", 10, 255) << 24;
                 }
                 else
                     continue; // everything else arrives with the milestone that runs it

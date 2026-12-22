@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 150;
+    inline constexpr std::uint16_t kLevelVersion = 151;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -256,7 +256,9 @@ namespace hldata
     /// (kMessageCtf), which it leaves unsaid. 149: Capture the Flag's
     /// sounds, from CommonSound::CtfFlagTakenBm, which a build before would
     /// take for the map's first own. 150: a Capture the Flag power-up's
-    /// kItemCtfRandomPlace, which a build before refuses.)
+    /// kItemCtfRandomPlace, which a build before refuses. 151, read by a
+    /// build of 150: Capture the Flag's scoring rules (EntityClass::
+    /// CtfDetect's reserved[1]), which it does without.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
@@ -2793,7 +2795,12 @@ namespace hldata
         /// ... and the map's own rules (info_ctfdetect): `flags` the
         /// captures that win (0: the match's own limit); `reserved[0]` how
         /// long a dropped flag lies before it goes home, and, from bit 16,
-        /// how long a power-up lies before it is put back, in seconds.
+        /// how long a power-up lies before it is put back, in seconds;
+        /// `reserved[1]` (from level version 151) what counts for points --
+        /// how near its stand a flag is defended, in units, and from bit 16
+        /// how long after a carrier is shot one is defended, and from bit
+        /// 24 how long after a flag is sent home its capture is helped, in
+        /// seconds.
         CtfDetect,
     };
     inline constexpr std::uint16_t kGlobalOfActor = 1;

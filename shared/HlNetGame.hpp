@@ -268,6 +268,11 @@ namespace hldata
         /// home, and the most captures a match goes to (0: no most of its own).
         std::int32_t flagReturnMs = 30000;
         int captureMost = 0;
+        /// ... and what counts for points: a flag defended within this many
+        /// units of its stand; its carrier, within this long of being shot;
+        /// a capture helped, within this long of its flag sent home.
+        int baseDefendDist = 192;
+        std::int32_t defendCarrierMs = 10000, captureAssistMs = 10000;
         std::int32_t flagRepeatMs = 0; ///< (the host) until both flags are said again
         /// ... its power-ups (the map's item_ctf* actors): who has each, the
         /// host's to keep.
@@ -2407,6 +2412,8 @@ namespace hldata
             match.ctfLightCount = 0;
             match.flagReturnMs = match.powerupBackMs = 30000;
             match.captureMost = 0;
+            match.baseDefendDist = 192;
+            match.defendCarrierMs = match.captureAssistMs = 10000;
             match.flagRepeatMs = 0;
             match.powerupSpotCount = 0;
             match.powerupLastSpot = -1;
@@ -2445,6 +2452,13 @@ namespace hldata
                     match.flagReturnMs = static_cast<std::int32_t>(entity.reserved[0] & 0xFFFF) * 1000;
                     match.powerupBackMs = static_cast<std::int32_t>(entity.reserved[0] >> 16) * 1000;
                     match.captureMost = entity.flags;
+                    // (A map cooked before 151 has the game's own.)
+                    if (view.header != nullptr && view.header->version >= 151)
+                    {
+                        match.baseDefendDist = static_cast<int>(entity.reserved[1] & 0xFFFF);
+                        match.defendCarrierMs = static_cast<std::int32_t>((entity.reserved[1] >> 16) & 0xFF) * 1000;
+                        match.captureAssistMs = static_cast<std::int32_t>(entity.reserved[1] >> 24) * 1000;
+                    }
                 }
                 else if (entity.classId == static_cast<std::uint16_t>(EntityClass::CtfPowerupSpawn) &&
                          match.powerupSpotCount < NetMatch::kMostPowerupSpots)

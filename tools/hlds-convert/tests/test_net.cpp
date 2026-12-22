@@ -2935,6 +2935,38 @@ namespace
         m.captures[1] = m.captures[2] = 0;
     }
 
+    void testCtfRules(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/op4ctf_power.bsp") || !std::ifstream(gearbox + "/maps/op4ctf_mortar.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, Capture the Flag's rules not read\n");
+            return;
+        }
+        // What counts for points, as each map says (op4ctf_power its own);
+        // the game's where it says none (op4ctf_mortar).
+        int got[2][3] = {};
+        const char *const maps[2] = {"op4ctf_power", "op4ctf_mortar"};
+        for (int n = 0; n < 2; ++n)
+        {
+            auto c = console(gearbox.c_str(), maps[n], NetMatch::Role::Host, 0, "Host");
+            if (c == nullptr)
+                return;
+            NetMatch &m = *c->match;
+            m.rules.mode = kNetModeCtf;
+            hldata::detail::netCtfStart(m, c->g().view);
+            got[n][0] = m.baseDefendDist;
+            got[n][1] = m.defendCarrierMs;
+            got[n][2] = m.captureAssistMs;
+        }
+        char text[200];
+        std::snprintf(text, sizeof(text), "Capture the Flag's scoring rules, the map's (%d %d %d) or the game's (%d %d %d)",
+                      got[0][0], got[0][1], got[0][2], got[1][0], got[1][1], got[1][2]);
+        check(got[0][0] == 256 && got[0][1] == 8000 && got[0][2] == 8000 && got[1][0] == 192 && got[1][1] == 10000 &&
+                  got[1][2] == 10000,
+              text);
+    }
+
     void testIdle()
     {
         NetIdleWatch w;
@@ -3095,6 +3127,7 @@ int main()
         testCtfFlags(dir);
         testCtfLines(dir);
         testCtfPowerups(dir);
+        testCtfRules(dir);
         testCtfMortar(dir);
     }
     if (g_failures == 0)
