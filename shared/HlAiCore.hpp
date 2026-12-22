@@ -2265,6 +2265,9 @@ namespace hldata
         }
     }
 
+#if HLDS_WITH(OPFOR)
+    inline void aiDieWithoutClip(AiCtx &c); // below, by aiDiedRound
+#endif
     inline void aiBaseStartTask(AiCtx &c, const AiTask &task)
     {
         switch (task.task)
@@ -2533,11 +2536,13 @@ namespace hldata
             aiRouteClear(c);
             c.m.idealActivity = aiDeathActivity(c);
             c.m.deadflag = 1; // DEAD_DYING
-            // (A model with no clip to die by -- Opposing Force's recruit's:
-            // the clip it has goes on to its end, and then it is dead, as the
-            // game's that goes round is when it comes round.)
+            // (A model with no clip to die by -- Opposing Force's recruit's.)
             if (aiLookupActivity(c, c.m.idealActivity, true) < 0)
-                c.me.once = true;
+#if HLDS_WITH(OPFOR)
+                aiDieWithoutClip(c);
+#else
+                c.me.once = true; // (the clip it has to its end, and then dead)
+#endif
             break;
         case kTaskSoundWake:
             aiSound(c, kAiSoundAlert);
@@ -2584,6 +2589,46 @@ namespace hldata
     }
 
     inline void aiDied(AiCtx &c); // the body lies: TASK_DIE done
+
+#if HLDS_WITH(OPFOR)
+    /// RunTask's TASK_DIE for one dying in a clip that goes round, there
+    /// being none to die by: the game's is dead only when a think finds the
+    /// clip in its last 256th (frame >= 255). Its thinks are never quite a
+    /// tenth apart, so that comes after a while, by chance; here, as the
+    /// clip comes round, by the same chance -- that 256th of the clip over
+    /// a tenth's way along it -- for a console's even frames could miss it
+    /// for good. Then the clip stops where it is (StopAnimation).
+    inline bool aiDiedRound(AiCtx &c)
+    {
+        const ModelView *model = actorModel(c.a, c.me);
+        if (model == nullptr || c.me.clip < 0 || c.me.once || aiLookupActivity(c, c.m.activity, true) >= 0)
+            return false;
+        const ModelClip &clip = model->clips[c.me.clip];
+        const std::int32_t last = clip.frameCount > 1 ? (clip.frameCount - 1) << 8 : 0;
+        const std::int32_t step = static_cast<std::int32_t>(clip.fps) * kAiThinkMs / 1000;
+        if (last > 0 && step > 0 && aiRandomLong(c.a, 0, step * 256 - 1) >= last)
+            return false;
+        c.me.finished = true;
+        return true;
+    }
+    /// SetActivity with no clip to die by: the model's first clip, at the
+    /// same point of its round as the one it was in, played on as that one
+    /// was -- round and round, or to its end. (The game's goes on at the
+    /// pace of the one before; here, at its own.)
+    inline void aiDieWithoutClip(AiCtx &c)
+    {
+        const ModelView *model = actorModel(c.a, c.me);
+        if (model == nullptr || c.me.clip <= 0)
+            return;
+        const ModelClip &was = model->clips[c.me.clip], &first = model->clips[0];
+        const std::uint64_t wasEnd = was.frameCount > 1 ? (was.frameCount - 1u) << 8 : 0;
+        const std::uint64_t end = first.frameCount > 1 ? (first.frameCount - 1u) << 8 : 0;
+        c.me.frame = wasEnd > 0 ? static_cast<std::uint32_t>(c.me.frame * end / wasEnd) : 0;
+        c.me.frameRest = 0;
+        c.me.lastFrame = c.me.frame;
+        c.me.clip = 0;
+    }
+#endif
 
     /// CBaseMonster::RunTask
     inline void aiBaseRunTask(AiCtx &c, const AiTask &task)
@@ -2706,6 +2751,10 @@ namespace hldata
             // own way, as it is now.)
             if (c.m.seqFinished && (c.kind.think != nullptr ? c.me.finished : c.m.clipDoneAtLook))
                 aiDied(c);
+#if HLDS_WITH(OPFOR)
+            else if (c.m.seqFinished && c.kind.think == nullptr && aiDiedRound(c))
+                aiDied(c);
+#endif
             break;
         case kTaskRangeAttack1NoTurn:
         case kTaskMeleeAttack1NoTurn:

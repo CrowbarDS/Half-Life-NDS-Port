@@ -1,0 +1,12 @@
+# ofboot0's recruit_2 (a recruit: monster_recruit, whose model has no clip
+# of dying), shot dead with the MP5 from a little way off: how he dies,
+# and how he lies, with nothing to play.
+# game gearbox
+# map ofboot0
+# start -450 -960 276 0
+# keep func_.*|info_node.*|monster_recruit
+cmd give weapon_9mmAR
+cmd weapon_9mmAR
+60 0 0 0 0           # a second
+240 0 0 0 0 a        # four seconds of fire
+300 0 0 0 0          # five seconds after

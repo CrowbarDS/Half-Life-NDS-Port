@@ -2774,6 +2774,62 @@ namespace
         }
     }
 
+    /// The boot camp's recruit, whose model has no clip to die by: shot dead,
+    /// he stands in his idle going round, as the game's does, till a think
+    /// finds it at its very end -- not at the end of its first round -- and
+    /// then he is dead, held where it stopped.
+    void testOpForRecruitDeath(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its recruit was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities = entity("\"classname\" \"monster_recruit\"\n\"angle\" \"180\"\n\"origin\" \"60 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the recruit cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int me = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            me = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Recruit) ? i : me;
+        check(me >= 0, "a recruit is there, as such");
+        if (me < 0)
+            return;
+        g.player.origin[0] = fxFromInt(-80);
+        g.player.origin[2] = fxFromInt(36);
+        const auto tick = [&]
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        };
+        for (int t = 0; t < 30; ++t)
+            tick();
+        const ActorState &r = g.actors.states[me];
+        const std::int16_t idle = r.clip;
+        monsterHurt(g.logic, me, 500, true);
+        const AiMonster *m = aiOf(g.actors, me);
+        int ms = 0, rounds = 0;
+        std::uint32_t before = r.frame;
+        for (; ms < 600000 && m != nullptr && m->deadflag != 2; ms += 33)
+        {
+            tick();
+            rounds += r.frame < before ? 1 : 0;
+            before = r.frame;
+        }
+        std::printf("test_round39: the recruit lay dead after %d ms, his idle gone round %d times\n", ms, rounds);
+        check(m != nullptr && m->deadflag == 2 && r.clip == idle && rounds >= 2 && ms > 2500,
+              "shot dead, the recruit stands in his idle going round, and dies at its end some rounds on");
+        const std::uint32_t held = r.frame;
+        for (int t = 0; t < 30; ++t)
+            tick();
+        check(r.frame == held && r.ai == kAiDead, "... then he is held where it stopped");
+    }
+
     void testOpForPitDrone(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -7173,7 +7229,9 @@ namespace
             monstersTick(r.logic, r.player, 33);
         // (Enough to kill him, not to tear him apart.)
         monsterHurt(r.logic, at, 40, false, kHitBody, kDmgBullet, kAiPlayer, nullptr);
-        for (int frame = 0; frame < 30 * 10; ++frame)
+        // (He dies when his idle, going round, is caught at its end: a while,
+        // by chance, as in the game -- testOpForRecruitDeath.)
+        for (int frame = 0; frame < 30 * 300 && r.actors.states[at].ai != kAiDead; ++frame)
         {
             logicTick(r.logic, r.player, 33);
             monstersTick(r.logic, r.player, 33);
@@ -8196,6 +8254,7 @@ int main()
         testOpForRoachPool(valve);
         testOpForSquadAlert(valve);
         testOpForStandGround(valve);
+        testOpForRecruitDeath(valve);
         testOpForShockRifle(valve);
         testOpForShockShell(valve);
         testOpForTorch(valve);
