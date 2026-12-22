@@ -90,8 +90,9 @@ namespace hldata
         inline constexpr std::size_t kStateFlags = yas::mem | yas::binary | yas::no_header;
 
         /// Fields left out of what is written or read, by where they lie
-        /// and how big they are: how a state written before some fields
-        /// were added is read (see skipNewer).
+        /// and how big they are -- any that lies within one: how a state
+        /// written before some fields were added is read (see skipNewer),
+        /// and the places of an array no save keeps.
         struct Skips
         {
             const void *at[8] = {};
@@ -104,9 +105,11 @@ namespace hldata
             }
             bool has(const void *where, std::size_t bytes) const
             {
+                const auto *from = static_cast<const char *>(where);
                 for (int i = 0; i < count; ++i)
                 {
-                    if (at[i] == where && size[i] == bytes)
+                    const auto *start = static_cast<const char *>(at[i]);
+                    if (from >= start && from + bytes <= start + size[i])
                         return true;
                 }
                 return false;
@@ -360,6 +363,11 @@ namespace hldata
                 ActorWorld &actors = *w.actors;
                 if (age >= kStateV6)
                     skipNewer(a.skips, actors);
+#if HLDS_WITH(OPFOR)
+                // (The gene worm's clouds' places: not kept, so its saves
+                // are laid out as the other games'.)
+                a.skips.add(&actors.shots[kShotsKept], sizeof(Projectile) * kCloudShots);
+#endif
                 stateField(a, actors);
                 stateArray(a, actors.states, actors.count);
                 stateArray(a, actors.linkShut, actors.linkCount);

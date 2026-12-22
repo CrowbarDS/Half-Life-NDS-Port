@@ -337,8 +337,9 @@ namespace hldata
     /// and whether its whistle has been heard.
     inline constexpr std::uint8_t kShotMortar = 31;
     /// A cloud the gene worm spits (COFGeneWormCloud): straight on at 1,000
-    /// units a second, growing and fading, until it meets the player or the
-    /// world (HlOpforBoss.hpp: the worm's to move, not the family's).
+    /// units a second, growing and fading, until it meets whoever may be
+    /// hurt or the world (HlOpforBoss.hpp: the worm's to move, not the
+    /// family's); in places of its own (kCloudShots).
     /// `leftMs`: how long it may still fly.
     inline constexpr std::uint8_t kShotGeneWormSpit = 32;
     /// The gene worm's portal (env_genewormspawn): the glow of its middle
@@ -368,8 +369,18 @@ namespace hldata
     inline constexpr int kStompSpeedShift = 12;
     inline constexpr std::uint16_t kStompHitPlayer = 0x8000;
     /// How many may be in flight at once: all of these on a DSi, half on a
-    /// DS (ActorWorld::shotLimit).
-    inline constexpr int kMaxProjectiles = 16;
+    /// DS (ActorWorld::shotLimit) ...
+    inline constexpr int kShotsKept = 16;
+#if HLDS_WITH(OPFOR)
+    /// ... and past them, the gene worm's clouds' own places: its spit,
+    /// a cloud a tenth of a second for two, all in the air as the game's
+    /// are. Nothing else goes there, and no save keeps them: a cloud is
+    /// gone in a second or so (HlSaveState.hpp).
+    inline constexpr int kCloudShots = 16;
+#else
+    inline constexpr int kCloudShots = 0;
+#endif
+    inline constexpr int kMaxProjectiles = kShotsKept + kCloudShots;
 
     /// A piece of something that has come apart: one sub-model of a gib
     /// model (the game's hgibs, agibs, woodgibs ...), thrown, tumbling,
@@ -826,7 +837,7 @@ namespace hldata
         int lifePercent = 100;
         int markLifePercent = 100;
         int gibLimit = kMaxGibs / 2;
-        int shotLimit = kMaxProjectiles / 2;
+        int shotLimit = kShotsKept / 2;
         int effectLimit = kMaxEffects / 2;
         /// Something loud enough to turn a head (a shot, a blast): where,
         /// and for how much longer it counts as just heard.
@@ -2349,8 +2360,16 @@ namespace hldata
     /// Something set flying. Null if there is no room for another.
     inline Projectile *projectileAdd(ActorWorld &a, std::uint8_t kind, const fx *pos, const fx *velocity, int ms)
     {
-        const int limit = a.shotLimit < 1 ? 1 : (a.shotLimit > kMaxProjectiles ? kMaxProjectiles : a.shotLimit);
-        for (int i = 0; i < limit; ++i)
+        int first = 0;
+        int limit = a.shotLimit < 1 ? 1 : (a.shotLimit > kShotsKept ? kShotsKept : a.shotLimit);
+#if HLDS_WITH(OPFOR)
+        if (kind == kShotGeneWormSpit)
+        {
+            first = kShotsKept;
+            limit = kMaxProjectiles;
+        }
+#endif
+        for (int i = first; i < limit; ++i)
         {
             Projectile &shot = a.shots[i];
             if (shot.active)

@@ -7382,11 +7382,11 @@ namespace
         g.player.arsenal = &ars;
         // (Whether a portal was seen, and a trooper let through.)
         bool portal = false, through = false;
-        auto hold = [&](bool hurts = false)
+        auto hold = [&](bool hurts = false, int y = -900)
         {
             if (!hurts)
                 g.player.health = 100;
-            standAt(g, 0, -900);
+            standAt(g, 0, y);
             g.frame();
             m = aiOf(g.actors, worm);
             for (const Projectile &shot : g.actors.shots)
@@ -7417,7 +7417,9 @@ namespace
               "... called up, it rises, fades in and sees the player");
         // It spits, and claws at the platform through its hit trigger,
         // which it switches off again after.
-        bool spat = false, hurt = false;
+        bool spat = false, hurt = false, ownPlaces = true, spitting = false;
+        int mostClouds = 0, clouds = 0, spits = 0;
+        std::int32_t left[kMaxProjectiles] = {};
         for (int t = 0; t < 30 * 20; ++t)
         {
             const int before = g.player.health;
@@ -7425,12 +7427,53 @@ namespace
             hurt = hurt || g.player.health < before;
             if (g.player.health < 50)
                 g.player.health = 100;
-            for (const Projectile &shot : g.actors.shots)
-                spat = spat || (shot.active && shot.kind == kShotGeneWormSpit);
+            // (Each cloud as it is let go: a place newly taken, or taken
+            // afresh -- more time left than the frame before.)
+            int flying = 0;
+            for (int n = 0; n < kMaxProjectiles; ++n)
+            {
+                const Projectile &shot = g.actors.shots[n];
+                const bool cloud = shot.active && shot.kind == kShotGeneWormSpit;
+                if (cloud)
+                {
+                    ++flying;
+                    clouds += left[n] == 0 || shot.leftMs > left[n] ? 1 : 0;
+                    ownPlaces = ownPlaces && n >= kShotsKept;
+                }
+                left[n] = cloud ? shot.leftMs : 0;
+            }
+            spits += has(gw::kSpitting) && !spitting ? 1 : 0;
+            spitting = has(gw::kSpitting);
+            spat = spat || flying > 0;
+            mostClouds = std::max(mostClouds, flying);
         }
         const int claws = g.times(CommonSound::ClawStrike) + g.times(CommonSound::ClawStrike2) +
                           g.times(CommonSound::ClawStrike3);
+        // (... and from as far as of6a5's platforms, more are in the air
+        // at once than the six there was room for.)
+        int mostFar = 0;
+        for (int t = 0; t < 30 * 12; ++t)
+        {
+            hold(false, -1450);
+            int flying = 0;
+            for (int n = 0; n < kMaxProjectiles; ++n)
+            {
+                const Projectile &shot = g.actors.shots[n];
+                if (shot.active && shot.kind == kShotGeneWormSpit)
+                {
+                    ++flying;
+                    ownPlaces = ownPlaces && n >= kShotsKept;
+                }
+            }
+            mostFar = std::max(mostFar, flying);
+        }
+        std::printf("test_round39: the gene worm spat %d times, %d clouds, at most %d in the air at once (%d from "
+                    "1,450 units)\n",
+                    spits, clouds, mostClouds, mostFar);
         check(spat && hurt, "... it spits at the player, and its spit hurts");
+        check(spits >= 1 && clouds >= spits * 19 && mostFar >= 8 && ownPlaces,
+              "... a cloud a tenth of a second for two, as the game's, each let go, all in the air at once -- in "
+              "their own places");
         check(claws >= 1 && g.logic.states[hit].running, "... its claw lands through its hit trigger, which goes off after");
         // The eyes: each by its own laser alone, once it has risen.
         auto nameOf = [&](const char *text)
@@ -7503,6 +7546,31 @@ namespace
             check(has(gw::kOrificeHit) && w.health == m->maxHealth, "... torn, it has its health whole again");
         }
         check(portal && through, "... between, its middle throws out a portal, and a shock trooper comes through");
+        // Its spit hurts whoever it meets, not only the player: a trooper
+        // come through.
+        {
+            int trooper = -1;
+            for (int n = 1; n <= gw::kTroopers; ++n)
+            {
+                const ActorState &him = g.actors.states[worm + n];
+                trooper = him.active && him.ai < kAiDying && him.health > 0 ? worm + n : trooper;
+            }
+            bool hurtHim = false;
+            if (trooper >= 0)
+            {
+                const ActorState &him = g.actors.states[trooper];
+                const int before = him.health;
+                fx mins[3], maxs[3];
+                targetBox(him, mins, maxs);
+                const fx at[3] = {mins[0] - fxFromInt(20), (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2};
+                const fx toward[3] = {fxFromInt(1000), 0, 0};
+                const Projectile *cloud = projectileAdd(g.actors, kShotGeneWormSpit, at, toward, gw::kCloudMs);
+                for (int t = 0; t < 3; ++t)
+                    hold();
+                hurtHim = cloud != nullptr && him.health < before;
+            }
+            check(trooper >= 0 && hurtHim, "... and its spit hurts a monster it meets, as the player");
+        }
         for (int t = 0; t < 30 && m->deadflag == 0; ++t)
             hold();
         check(m->deadflag != 0 && clipIs("death") && g.logic.states[dead].dead, "... the fourth time, it dies, and tells the map");

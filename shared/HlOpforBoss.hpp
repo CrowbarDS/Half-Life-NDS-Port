@@ -899,9 +899,9 @@ namespace hldata::opforboss
         inline constexpr int kSpitFrame = 48;
         /// How long it spits, and how fast its clouds go (units a second).
         inline constexpr int kSpitMs = 2000, kCloudSpeed = 1000;
-        /// How long a cloud may fly; and how many may be in flight at once
-        /// (the game makes one a think: the shots are few, kMaxProjectiles).
-        inline constexpr int kCloudMs = 5600, kMostClouds = 6;
+        /// How long a cloud may fly. (As many may be in flight as it spits,
+        /// one a think: they have their own places, kCloudShots.)
+        inline constexpr int kCloudMs = 5600;
         /// The times its middle must be torn.
         inline constexpr int kMostHits = 4;
         /// Its portal (kShotGeneWormPortal): flies two seconds, at 300 to
@@ -1126,11 +1126,6 @@ namespace hldata::opforboss
         /// One cloud of its spit, from its mouth at its enemy's eye.
         inline void spit(AiCtx &c, const fx *mouth)
         {
-            int flying = 0;
-            for (const Projectile &shot : c.a.shots)
-                flying += shot.active && shot.kind == kShotGeneWormSpit ? 1 : 0;
-            if (flying >= kMostClouds)
-                return;
             fx at[3];
             playerEye(c, at);
             fx d[3] = {at[0] - mouth[0], at[1] - mouth[1], at[2] - mouth[2]};
@@ -1492,8 +1487,8 @@ namespace hldata::opforboss
         }
 
         /// Each frame: its head turned towards where it would be, and its
-        /// clouds moved -- growing, fading, gone at what they meet: the
-        /// player hurt by them, or the world.
+        /// clouds moved -- growing, fading, gone at what they meet: whoever
+        /// may be hurt, hurt by them, or the world.
         inline void frame(AiCtx &c, int ms)
         {
             if (!c.me.active || !c.m.flag3)
@@ -1541,14 +1536,34 @@ namespace hldata::opforboss
                 fx to[3];
                 for (int k = 0; k < 3; ++k)
                     to[k] = shot.pos[k] + fxTimesMs(shot.velocity[k], ms);
-                std::int64_t enter;
-                if (c.player.health > 0 && lineEntersBox(shot.pos, to, lo, hi, enter))
+                // (Gone at the first thing it touches -- the world, or
+                // whatever may be hurt, the player or a monster, but not the
+                // worm: GeneWormCloudTouch.)
+                const Shot line = traceShot(*c.w.world, shot.pos, to);
+                std::int64_t reach = line.fraction, enter;
+                int struck = -1;
+                for (int i = 0; i < c.a.count; ++i)
                 {
-                    aiDamageTarget(c, kAiPlayer, damage, kDmgAcid);
+                    const ActorState &actor = c.a.states[i];
+                    if (i == c.index || !actor.active || !canBeHurt(actor.kind) || actor.ai >= kAiDying)
+                        continue;
+                    fx mins[3], maxs[3];
+                    targetBox(actor, mins, maxs);
+                    if (lineEntersBox(shot.pos, to, mins, maxs, enter) && enter < reach)
+                    {
+                        reach = enter;
+                        struck = i;
+                    }
+                }
+                if (c.player.health > 0 && lineEntersBox(shot.pos, to, lo, hi, enter) && enter < reach)
+                    struck = kAiPlayer;
+                if (struck != -1)
+                {
+                    aiDamageTarget(c, static_cast<std::int16_t>(struck), damage, kDmgAcid);
                     shot.active = false;
                     continue;
                 }
-                if (!lineClear(*c.w.world, shot.pos, to))
+                if (line.fraction < kFractionOne)
                 {
                     shot.active = false;
                     continue;

@@ -1369,7 +1369,7 @@ namespace hldata
     inline void consoleLimits(ActorWorld &actors, LogicWorld &w, bool dsi)
     {
         actors.gibLimit = dsi ? kMaxGibs : kMaxGibs / 2;
-        actors.shotLimit = dsi ? kMaxProjectiles : kMaxProjectiles / 2;
+        actors.shotLimit = dsi ? kShotsKept : kShotsKept / 2;
         actors.effectLimit = dsi ? kMaxEffects : kMaxEffects / 2;
         actors.decalLimit = dsi ? kMaxDecals : 32;
         actors.pieceLimit = dsi ? kMaxPieces : 24;
