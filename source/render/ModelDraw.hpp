@@ -139,6 +139,10 @@ namespace hlrt
         LampShade lampShade(const hldata::ActorState &actor) const;
         /// Night vision's light on a model near the player (nightShade).
         LampShade nightShade(const hldata::ActorState &actor) const;
+        /// The second light with no lamp lit: night vision's, or Capture the
+        /// Flag's team colours (ctfShade).
+        LampShade otherShade(const hldata::ActorState &actor) const;
+        LampShade ctfShade(const hldata::ActorState &actor) const;
 
         int order_[kMaxDrawn] = {};
         /// The level of detail each of those is drawn at this pass, and the

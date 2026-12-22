@@ -2501,7 +2501,7 @@ namespace
         pass();
         check(m.flags[1].state == kNetFlagHome && heard->match->flags[1].state == kNetFlagHome,
               "... and after the map's thirty seconds lying there, it is home");
-        hldata::detail::netCtfShow(m, c->g().logic);
+        hldata::detail::netCtfShow(m, c->g().logic, me);
         check(c->g().actorStates[m.flags[1].actor].active, "a flag at home is shown");
         // Where a player touches it: the game's boxes, the flag's 16 each way
         // and 72 high, theirs a unit more all round than their hull.
@@ -2608,6 +2608,23 @@ namespace
                       took, teamTook, lost);
         check(took == kCtfLineGot && teamTook == kCtfLineTeamGot && lost == kCtfLineLost, text);
         check(said(*c) == -1, "... once");
+        // The stands: each team's light always, its second skin while its
+        // flag is away; and the light of the flag carried, with it.
+        {
+            for (Console *each : {c.get(), foe.get()})
+                hldata::detail::netCtfShow(*each->match, each->g().logic, each == c.get() ? me : each->player());
+            const NetMatch &f = *foe->match;
+            const int bm = m.ctfBase[kCtfBlackMesa], of = m.ctfBase[kCtfOpposingForce];
+            bool carried = false;
+            for (int n = 0; n < m.ctfLightCount; ++n)
+                carried = carried || (m.ctfLightTeam[n] == kCtfBlackMesa && m.ctfLightAt[n][0] == me.origin[0] &&
+                                      m.ctfLightAt[n][2] == me.origin[2]);
+            check(bm >= 0 && of >= 0 && c->g().actorStates[bm].skin == 1 && c->g().actorStates[of].skin == 0 &&
+                      foe->g().actorStates[f.ctfBase[kCtfBlackMesa]].skin == 1,
+                  "a stand shows its second skin while its flag is away, on every console");
+            check(m.ctfLightCount == 3 && carried && f.ctfLightCount == 2,
+                  "... a light at each stand, and one with the flag carried (not seen yet by who has not heard of the carrier)");
+        }
         int reminded = -1, at = 2; // (two frames since it was taken)
         for (int n = 1; n <= 700 && reminded < 0; ++n)
         {
@@ -2622,6 +2639,9 @@ namespace
         const int captured = said(*c), teamCaptured = said(*mate), oursCaptured = said(*foe);
         std::snprintf(text, sizeof(text), "brought home: each side told theirs (%d %d %d)", captured, teamCaptured, oursCaptured);
         check(captured == kCtfLineCaptured && teamCaptured == kCtfLineTeamCaptured && oursCaptured == kCtfLineOursCaptured, text);
+        hldata::detail::netCtfShow(m, c->g().logic, me);
+        check(c->g().actorStates[m.ctfBase[kCtfBlackMesa]].skin == 0 && m.ctfLightCount == 2,
+              "... home again: its stand as it was, and no light carried");
         // Dropped, then brought back by one of its own team.
         m.flags[kCtfOpposingForce].state = kNetFlagDropped;
         for (int i = 0; i < 3; ++i)

@@ -299,6 +299,14 @@ namespace hldata
         /// said to them again.
         std::int8_t ctfLine = -1;
         std::int32_t ctfRemindMs = 0;
+        /// Each team's stand (item_ctfbase: its actor, -1 none); and, each
+        /// frame, the lights of Capture the Flag -- a team's colour about
+        /// its stand, and about whoever carries its flag -- where, and
+        /// whose (netCtfShow; what they light: the renderer).
+        std::int16_t ctfBase[3] = {-1, -1, -1};
+        fx ctfLightAt[4][3] = {};
+        std::uint8_t ctfLightTeam[4] = {};
+        std::uint8_t ctfLightCount = 0;
 #endif
         std::uint8_t refused = 0;
         /// The host's: those it has let go, who are not let back in while its
@@ -2373,6 +2381,8 @@ namespace hldata
             for (NetMatch::NetPowerup &up : match.powerups)
                 up = NetMatch::NetPowerup();
             match.captures[1] = match.captures[2] = 0;
+            match.ctfBase[1] = match.ctfBase[2] = -1;
+            match.ctfLightCount = 0;
             match.flagReturnMs = match.powerupBackMs = 30000;
             match.captureMost = 0;
             match.flagRepeatMs = 0;
@@ -2387,6 +2397,8 @@ namespace hldata
             {
                 const ActorRecord &actor = view.actors[i];
                 const std::uint32_t team = actor.item & kCtfTeamMask;
+                if (actor.kind == static_cast<std::uint8_t>(ActorKind::CtfBase) && (team == 1 || team == 2))
+                    match.ctfBase[team] = static_cast<std::int16_t>(i);
                 if (actor.kind == static_cast<std::uint8_t>(ActorKind::CtfFlag) && (team == 1 || team == 2))
                 {
                     match.flags[team].actor = static_cast<int>(i);
@@ -2699,11 +2711,30 @@ namespace hldata
         /// Every console, in Capture the Flag: each flag's model where the
         /// flag is -- at home, on its carrier's back (not this console's
         /// own: it would be about the eye), lying -- in its clip for that.
-        inline void netCtfShow(NetMatch &match, LogicWorld &w)
+        inline void netCtfShow(NetMatch &match, LogicWorld &w, const PlayerState &player)
         {
+            match.ctfLightCount = 0;
             if (!match.rules.ctf() || w.actors == nullptr)
                 return;
             ActorWorld &a = *w.actors;
+            auto light = [&](const fx *at, int team)
+            {
+                if (match.ctfLightCount >= 4)
+                    return;
+                for (int i = 0; i < 3; ++i)
+                    match.ctfLightAt[match.ctfLightCount][i] = at[i];
+                match.ctfLightTeam[match.ctfLightCount++] = static_cast<std::uint8_t>(team);
+            };
+            // Each stand: its team's light, always; its second skin while its
+            // flag is away (a stand's skins are all cooked).
+            for (int t = 1; t <= 2; ++t)
+            {
+                if (match.ctfBase[t] < 0)
+                    continue;
+                ActorState &base = a.states[match.ctfBase[t]];
+                base.skin = static_cast<std::uint8_t>(match.flags[t].actor >= 0 && match.flags[t].state != kNetFlagHome);
+                light(base.pos, t);
+            }
             for (int t = 1; t <= 2; ++t)
             {
                 NetMatch::NetFlag &flag = match.flags[t];
@@ -2714,6 +2745,11 @@ namespace hldata
                 if (flag.state == kNetFlagCarried)
                 {
                     const int c = flag.carrier;
+                    // (Its light goes with it, about its carrier's middle.)
+                    if (c == match.me)
+                        light(player.origin, t);
+                    else if (c < kNetPlayers && match.firstActor >= 0 && a.states[match.firstActor + c].active)
+                        light(a.states[match.firstActor + c].pos, t);
                     shown = c != match.me && c < kNetPlayers && match.firstActor >= 0;
                     if (shown)
                     {
@@ -2991,7 +3027,7 @@ namespace hldata
 #endif
 
 #if HLDS_WITH(OPFOR)
-        detail::netCtfShow(match, w);
+        detail::netCtfShow(match, w, player);
         detail::netCtfLines(match, w, ms);
 #endif
 

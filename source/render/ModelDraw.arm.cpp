@@ -541,9 +541,7 @@ namespace hlrt
         // its way set in view space -- with the direction matrix at identity
         // the hardware takes the vector as it is given (every bone's own is
         // loaded after) -- and a colour on every vertex.
-        const LampShade lamp = game.lampLit               ? lampShade(actor)
-                               : worldDraw.nightVision() ? nightShade(actor)
-                                                         : LampShade{};
+        const LampShade lamp = game.lampLit ? lampShade(actor) : otherShade(actor);
         if (lamp.colour != 0)
         {
             MATRIX_CONTROL = GL_MODELVIEW;
@@ -1869,8 +1867,58 @@ namespace hlrt
         shade.emission = RGB15(e, e, e);
         return shade;
     }
+
+    // Capture the Flag's lights (the game's TE_ELIGHT, radius 128: on
+    // models only): a team's colour about its stand, and about whoever
+    // carries its flag -- Black Mesa's red, Opposing Force's green -- on a
+    // model within 128 units, more the nearer. As night vision's, everywhere
+    // on it (the picture's own light, with no way to it).
+    HL_TWL_CODE ModelDraw::LampShade ModelDraw::ctfShade(const ActorState &actor) const
+    {
+        LampShade shade;
+#if HLDS_WITH(NET)
+        const NetMatch &match = netGame.match();
+        constexpr int kCtfRadius = 128;
+        int r = 0, g = 0, b = 0;
+        for (int n = 0; n < match.ctfLightCount; ++n)
+        {
+            const fx *at = match.ctfLightAt[n];
+            const fx d[3] = {actor.pos[0] - at[0], actor.pos[1] - at[1], actor.pos[2] - at[2]};
+            bool far = false;
+            for (const fx c : d)
+                far = far || c >= fxFromInt(kCtfRadius) || c <= -fxFromInt(kCtfRadius);
+            if (far)
+                continue;
+            const int add = kCtfRadius - fxToInt(fxLength(d));
+            if (add <= 0)
+                continue;
+            // (255 and 128 of the game's: 24 and 12 of 31 at the light,
+            // none at its edge -- a 128th each unit nearer.)
+            const int full = (add * 24) >> 7, half = (add * 12) >> 7;
+            const bool blackMesa = match.ctfLightTeam[n] == kCtfBlackMesa;
+            r += blackMesa ? full : half;
+            g += blackMesa ? half : full;
+            b += half;
+        }
+        if (r + g + b != 0)
+            shade.emission = RGB15(r > 31 ? 31 : r, g > 31 ? 31 : g, b > 31 ? 31 : b);
+#else
+        (void)actor;
+#endif
+        return shade;
+    }
+
+    HL_TWL_CODE ModelDraw::LampShade ModelDraw::otherShade(const ActorState &actor) const
+    {
+        return worldDraw.nightVision() ? nightShade(actor) : ctfShade(actor);
+    }
 #else
     ModelDraw::LampShade ModelDraw::nightShade(const ActorState &) const { return LampShade{}; }
+    ModelDraw::LampShade ModelDraw::ctfShade(const ActorState &) const { return LampShade{}; }
+    ModelDraw::LampShade ModelDraw::otherShade(const ActorState &actor) const
+    {
+        return worldDraw.nightVision() ? nightShade(actor) : LampShade{};
+    }
 #endif
 
     void ModelDraw::lightOff()
