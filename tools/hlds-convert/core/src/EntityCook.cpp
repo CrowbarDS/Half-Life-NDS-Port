@@ -3591,6 +3591,17 @@ namespace hlds
                 for (int a = 0; a < 3; ++a)
                     record.move[a] = fxFromDouble(origin[a]);
             }
+            else if (cls == "monster_male_assassin" && numberKey(entity, "standgroundrange") != 0)
+            {
+                // A Black Ops who holds his place till his enemy comes this
+                // near (LogicKind::StandGround); his actor's place filled in
+                // with the actors, as a rope's.
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::StandGround);
+                record.extra[0] = kRepelNobody;
+                record.extra[1] = static_cast<std::uint32_t>(
+                    fxFromDouble(std::clamp(numberKey(entity, "standgroundrange"), -32767.0, 32767.0)));
+            }
             else if (cls == "info_bigmomma")
             {
                 // A place on big momma's path (LogicKind::MommaNode).
@@ -5493,6 +5504,14 @@ namespace hlds
             // throws, which it has kept.)
             if (delayIsOwn)
                 record.delayMs = 0;
+            // (A Black Ops's holding of his place is his alone: what his
+            // name is and what he sets off are his actor's.)
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::StandGround))
+            {
+                record.name = record.target = record.killTarget = record.master = 0;
+                record.globalState = 0;
+                record.delayMs = 0;
+            }
 
             // What it sounds like: a door's or a button's sounds are numbers
             // into the game's fixed lists; what breaks sounds of what it is
@@ -6350,6 +6369,9 @@ namespace hlds
                 if (record >= 0)
                     out.records[record].extra[0] = static_cast<std::uint32_t>(out.actors.size());
             }
+            if (info.kind == ActorKind::MaleAssassin && out.recordOfEntity[e] >= 0 &&
+                out.records[out.recordOfEntity[e]].kind == static_cast<std::uint8_t>(LogicKind::StandGround))
+                out.records[out.recordOfEntity[e]].extra[0] = static_cast<std::uint32_t>(out.actors.size());
             if (info.kind == ActorKind::Boid && lowered(entity.className()) == "monster_flyer_flock")
             {
                 // SpawnFlock: iFlockSize boids within flFlockRadius about it

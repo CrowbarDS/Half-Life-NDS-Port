@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 146;
+    inline constexpr std::uint16_t kLevelVersion = 147;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -250,8 +250,10 @@ namespace hldata
     /// shot, from CommonSound::OtisShot, which a build before would take
     /// for the map's first own. 146: a tentacle's top bits are how far it
     /// turns and what its taps sound of, which a build before would take
-    /// for a squad's name.)
-    inline constexpr std::uint16_t kLevelMinReader = 146;
+    /// for a squad's name. 147: Opposing Force's Black Ops who holds his
+    /// place -- a logic kind (LogicKind::StandGround), which a build before
+    /// refuses.)
+    inline constexpr std::uint16_t kLevelMinReader = 147;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1130,12 +1132,18 @@ namespace hldata
         /// (kUse*); extra[3]: 1 if it scores a player instead, which nobody
         /// sets off by walking in. `waitMs`: between two.
         CtfGeneric,
+        /// Opposing Force's Black Ops who holds his place in a fight
+        /// (monster_male_assassin's "standgroundrange", not 0) until his
+        /// enemy comes within extra[1] (units, fx) of him: extra[0] his
+        /// actor place (kRepelNobody if he was left out). Nothing to use;
+        /// he reads it as he starts (HlOpforAssassin.hpp).
+        StandGround,
         Count
     };
     /// LogicKind::TriggerHurt's extra[2]: the gene worm's claw.
     inline constexpr std::uint32_t kGeneWormHit = 0x80000000u;
-    /// LogicKind::Repel's extra[0] when it has no soldier: no actor place
-    /// (as an int, below 0).
+    /// LogicKind::Repel's (and StandGround's) extra[0] when it has no
+    /// soldier: no actor place (as an int, below 0).
     inline constexpr std::uint32_t kRepelNobody = 0xFFFFFFFFu;
     /// LogicKind::Mortar's extra[0]: aims by itself from the start; aims
     /// only at whom it sees; a player may fire it (the map's flags).

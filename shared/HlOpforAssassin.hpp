@@ -9,8 +9,9 @@
 // What is his own: his heads and guns (massn.mdl: heads 1 a step -- white,
 // black, night-vision goggles -- and guns 3 a step: an MP5, an M40A1 sniper
 // rifle, nothing); the sniper rifle's one round, fired with its own clips;
-// no helmet (a shot there is his head's); his kick; his health; and what he
-// drops -- the MP5 or the sniper rifle, and a launcher's grenades.
+// no helmet (a shot there is his head's); his kick; his health; what he
+// drops -- the MP5 or the sniper rifle, and a launcher's grenades; and,
+// where the map says so, his holding of his place in a fight.
 
 namespace hldata::opfor::massn
 {
@@ -23,7 +24,33 @@ namespace hldata::opfor::massn
     inline bool armed(const AiCtx &c) { return gunOf(c) != kGunNone && (sniper(c) || grunt::has(c, kGruntMp5)); }
     inline int clipSize(const AiCtx &c) { return sniper(c) ? kSniperClip : kGruntClip; }
 
-    inline bool checkRange1(AiCtx &c, fx dot, fx dist) { return armed(c) && grunt::checkRange1(c, dot, dist); }
+    /// His "standgroundrange" (LogicKind::StandGround, his record's): how
+    /// near his enemy must come before he leaves his place; 0 for none.
+    inline fx standGroundOf(const AiCtx &c)
+    {
+        for (int i = 0; i < c.w.recordCount; ++i)
+        {
+            const LogicRecord &r = c.w.records[i];
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::StandGround) &&
+                r.extra[0] == static_cast<std::uint32_t>(c.index))
+                return static_cast<fx>(r.extra[1]);
+        }
+        return 0;
+    }
+    /// Whether he holds his place (`value1`: the range, 0 once his enemy
+    /// has come within it).
+    inline bool standingGround(const AiCtx &c) { return c.m.value1 != 0; }
+
+    /// CheckRangeAttack1: an enemy within his range, he holds his place no
+    /// longer.
+    inline bool checkRange1(AiCtx &c, fx dot, fx dist)
+    {
+        if (!armed(c))
+            return false;
+        if (standingGround(c) && c.m.value1 >= dist)
+            c.m.value1 = 0;
+        return grunt::checkRange1(c, dot, dist);
+    }
     inline void checkAmmo(AiCtx &c)
     {
         if (armed(c))
@@ -157,6 +184,42 @@ namespace hldata::opfor::massn
         }
     }
 
+    /// Reload where he stands, facing his enemy: a grunt's hide and reload
+    /// without the hiding.
+    inline constexpr AiTask tlReloadHere[] = {
+        {kTaskStopMoving, 0},
+        {kTaskSetFailSchedule, kSchedReload},
+        {kTaskWaitForMovement, 0},
+        {kTaskRemember, static_cast<std::int32_t>(kMemoryInCover)},
+        {kTaskFaceEnemy, 0},
+        {kTaskPlaySequence, kActReload},
+    };
+    inline constexpr AiSchedule slReloadHere = {tlReloadHere, 6, kCondHeavyDamage | kCondHearSound, kSoundDanger,
+                                                "MassnReload"};
+
+    /// GetSchedule: a grunt's -- but in a fight, while he holds his place
+    /// and his enemy lives, he reloads, shoots or waits facing it there,
+    /// and never runs for cover. (A rope and a grenade heard come first,
+    /// as they do for a grunt.)
+    inline const AiSchedule *getSchedule(AiCtx &c)
+    {
+        if (!standingGround(c) || c.m.state != kStateCombat || aiHas(c, kCondEnemyDead) ||
+            (c.ai.held[c.index] & (kHeldRope | kHeldLanded)))
+            return grunt::getSchedule(c);
+        if (aiHas(c, kCondHearSound))
+        {
+            const AiSound *heard = aiBestSound(c);
+            if (heard != nullptr && (heard->type & kSoundDanger))
+                return grunt::getSchedule(c);
+        }
+        c.m.count1 = grunt::kSentenceNone;
+        if (aiHas(c, kCondNoAmmoLoaded))
+            return &slReloadHere;
+        if (aiHas(c, kCondCanRangeAttack1))
+            return grunt::scheduleOfType(c, kSchedRangeAttack1);
+        return grunt::scheduleOfType(c, grunt::kSchedWaitFaceEnemy);
+    }
+
     inline bool killed(AiCtx &c)
     {
         // (Torn apart, he still drops it: GibMonster.)
@@ -175,6 +238,7 @@ namespace hldata::opfor::massn
         c.m.maxHealth = s.massassinHealth;
         c.m.time1 = c.ai.now + 1000; // m_flNextGrenadeCheck
         c.m.count1 = grunt::kSentenceNone;
+        c.m.value1 = standGroundOf(c);
     }
 
     /// massn.mdl's events, at its own frames.
@@ -207,6 +271,7 @@ namespace hldata::opfor::massn
             k.animEvent = animEvent;
             k.setActivity = setActivity;
             k.started = started;
+            k.getSchedule = getSchedule;
             k.clipEvents = kEvents;
             return k;
         }();

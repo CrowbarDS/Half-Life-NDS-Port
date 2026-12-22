@@ -449,6 +449,7 @@ namespace hldata::opfor
         &gonome::slVictoryDance,
         &voltigore::slFail,      &voltigore::slCombatFail, &voltigore::slStandoff,      &voltigore::slRangeAttack1,
         &voltigore::slTakeCoverFromEnemy, &voltigore::slVictoryDance, &voltigore::slThreatDisplay,
+        &massn::slReloadHere,
     };
 
     /// The family's tables and hooks set (or, gone, cleared: what was there

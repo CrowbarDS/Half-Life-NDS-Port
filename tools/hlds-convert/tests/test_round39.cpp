@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <set>
 #include <memory>
 #include <string>
 
@@ -2682,6 +2683,95 @@ namespace
                   (g.times(CommonSound::GruntFire1) + g.times(CommonSound::GruntFire2)) > 0,
               "they shoot the player, the MP5 and the sniper rifle each heard");
         check(g.sentencesHeard == 0, "... and say nothing");
+    }
+
+    /// A Black Ops whose map gives him a "standgroundrange" holds his place
+    /// in a fight till his enemy comes that near: he shoots, reloads where
+    /// he stands and waits facing it, and never runs for cover, as one
+    /// without does. One whose enemy is within it from the first leaves it.
+    void testOpForStandGround(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its Black Ops' places were not cooked\n");
+            return;
+        }
+        struct Run
+        {
+            bool cooked = false, recorded = false, holding = false;
+            std::set<std::string> schedules;
+        };
+        const auto run = [&](const char *range)
+        {
+            Run out;
+            BoxRoom room;
+            room.mins[0] = -600;
+            room.maxs[0] = 600;
+            room.mins[1] = room.mins[0];
+            room.maxs[1] = room.maxs[0];
+            room.extraEntities = entity(std::string("\"classname\" \"monster_male_assassin\"\n\"weapons\" \"1\"\n"
+                                                    "\"angle\" \"180\"\n\"origin\" \"300 0 0\"\n") +
+                                        (range != nullptr ? "\"standgroundrange\" \"" + std::string(range) + "\"\n" : ""));
+            auto game = cook(room, gearbox.c_str());
+            if (!game->ok)
+                return out;
+            out.cooked = true;
+            Game &g = *game;
+            int me = -1;
+            for (int i = 0; i < g.actors.count; ++i)
+                me = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::MaleAssassin) ? i : me;
+            if (me < 0)
+                return out;
+            for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+            {
+                const LogicRecord &r = g.view.logic[i];
+                out.recorded = out.recorded || (range != nullptr && r.kind == static_cast<std::uint8_t>(LogicKind::StandGround) &&
+                                                r.extra[0] == static_cast<std::uint32_t>(me) &&
+                                                static_cast<fx>(r.extra[1]) == fxFromDouble(std::atof(range)) && r.name == 0);
+            }
+            g.player.origin[0] = fxFromInt(-300);
+            g.player.origin[2] = fxFromInt(36);
+            for (int t = 0; t < 600; ++t)
+            {
+                g.player.health = 100;
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+                g.drain();
+                const AiMonster *m = aiOf(g.actors, me);
+                if (m != nullptr && m->schedule != nullptr && m->schedule->name != nullptr)
+                    out.schedules.insert(m->schedule->name);
+            }
+            const AiMonster *m = aiOf(g.actors, me);
+            out.holding = m != nullptr && m->value1 != 0;
+            return out;
+        };
+        const auto ran = [](const Run &r, const char *name) { return r.schedules.count(name) != 0; };
+        const auto ranForCover = [&](const Run &r)
+        {
+            return ran(r, "GruntHideReload") || ran(r, "TakeCover") || ran(r, "GrenadeCover") ||
+                   ran(r, "TossGrenadeCover") || ran(r, "EstablishLineOfFire");
+        };
+        const Run holds = run("1"), free = run(nullptr), near = run("2000");
+        check(holds.cooked && free.cooked && near.cooked, "the rooms of the Black Ops who hold their places cook");
+        check(holds.recorded && !free.recorded, "... the one whose map says so has his range kept for him");
+        check(holds.holding && ran(holds, "MassnReload") && !ranForCover(holds) &&
+                  (ran(holds, "Range Attack1A") || ran(holds, "Range Attack1B")),
+              "... he holds his place: shoots, reloads where he stands, and never runs for cover");
+        check(!free.holding && ranForCover(free) && !ran(free, "MassnReload"),
+              "... one without runs for cover to reload, as a grunt does");
+        check(near.recorded && !near.holding && ranForCover(near),
+              "... and one whose enemy is within his range from the first leaves his place");
+        if (!holds.holding || ranForCover(holds) || !ranForCover(free))
+        {
+            for (const Run *r : {&holds, &free, &near})
+            {
+                std::string names;
+                for (const std::string &n : r->schedules)
+                    names += " " + n;
+                std::printf("test_round39: Black Ops' schedules:%s\n", names.c_str());
+            }
+        }
     }
 
     void testOpForPitDrone(const char *valve)
@@ -8105,6 +8195,7 @@ int main()
         testOpForTrooper(valve);
         testOpForRoachPool(valve);
         testOpForSquadAlert(valve);
+        testOpForStandGround(valve);
         testOpForShockRifle(valve);
         testOpForShockShell(valve);
         testOpForTorch(valve);

@@ -75,7 +75,7 @@ namespace hlrt::DebugLog::Perf
                 "transition", "counter", "change_target", "weapon_strip", "load_saved", "end_section", "monster_jump", "camera",
                 "speaker", "gun_target", "button_target", "blood", "friction", "game_counter", "game_counter_set", "player_freeze",
                 "warp_ball", "sprite_train", "wire", "blower_cannon", "xen_return", "pitworm_lock", "player_equip", "mortar", "mortar_wheel",
-                "ctf_generic"};
+                "ctf_generic", "stand_ground"};
         static_assert(sizeof(kKindNames) / sizeof(kKindNames[0]) == static_cast<int>(hldata::LogicKind::Count),
                       "a name for each kind of record");
         constexpr std::uint32_t kStackPaint = 0x5AC3E5A1u;
