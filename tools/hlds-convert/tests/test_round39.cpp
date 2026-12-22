@@ -2084,6 +2084,108 @@ namespace
         check(fired == 1, "one that fires once a use fires once");
     }
 
+    /// Opposing Force's soldiers of the player's side, three in a squad: a
+    /// blow that takes all of one's health at once tells the others with
+    /// no enemy -- a monster's, it is theirs, last seen where it stands; the
+    /// player's, he is hated. A lesser blow tells nobody.
+    void testOpForSquadAlert(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its squad was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -600;
+        room.maxs[0] = 600;
+        room.maxs[1] = 400;
+        BrushBox pillar;
+        pillar.mins[0] = -280;
+        pillar.mins[1] = 150;
+        pillar.maxs[0] = -120;
+        pillar.maxs[1] = 210;
+        pillar.maxs[2] = 128;
+        room.brushes.push_back(pillar);
+        room.extraEntities =
+            entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 0 0\"\n\"origin\" \"300 0 0\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally\"\n\"angles\" \"0 180 0\"\n\"origin\" \"-200 -80 0\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally\"\n\"angles\" \"0 180 0\"\n\"origin\" \"-200 0 0\"\n") +
+            entity("\"classname\" \"monster_human_grunt_ally\"\n\"angles\" \"0 180 0\"\n\"origin\" \"-200 80 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the squad cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1, allies[3] = {-1, -1, -1}, n = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &a = g.actors.states[i];
+            zed = a.kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+            if (a.kind == static_cast<std::uint8_t>(ActorKind::GruntAlly) && n < 3)
+                allies[n++] = i;
+        }
+        check(zed >= 0 && n == 3, "a zombie and three soldiers of the player's side");
+        if (zed < 0 || n < 3)
+            return;
+        g.player.origin[0] = fxFromInt(-500);
+        g.player.origin[2] = fxFromInt(36);
+        AiMonster *m[3] = {aiOf(g.actors, allies[0]), aiOf(g.actors, allies[1]), aiOf(g.actors, allies[2])};
+        if (m[0] == nullptr || m[1] == nullptr || m[2] == nullptr)
+            return;
+        for (int i = 0; i < 60 && !(m[0]->started && m[1]->started && m[2]->started); ++i)
+        {
+            logicTick(g.logic, g.player, 33);
+            monstersTick(g.logic, g.player, 33);
+            g.drain();
+        }
+        check(m[0]->squadLeader != kAiNone && m[0]->squadLeader == m[1]->squadLeader && m[1]->squadLeader == m[2]->squadLeader,
+              "... the three of one squad");
+        if (m[0]->squadLeader == kAiNone)
+            return;
+        // (The leader the one left at the end: his death breaks the squad.)
+        for (int i = 0; i < 2; ++i)
+        {
+            if (allies[i] == m[0]->squadLeader)
+            {
+                std::swap(allies[i], allies[2]);
+                std::swap(m[i], m[2]);
+            }
+        }
+        const auto calm = [&]
+        {
+            for (AiMonster *one : m)
+            {
+                one->enemy = kAiNone;
+                one->conditions &= ~kCondNewEnemy;
+                one->memory &= ~kMemoryProvoked;
+            }
+        };
+        const ActorState &zombie = g.actors.states[zed];
+        const fx from[3] = {zombie.pos[0], zombie.pos[1], zombie.pos[2] + fxFromInt(36)};
+        calm();
+        monsterHurt(g.logic, allies[0], 5, false, kHitBody, kDmgSlash, static_cast<std::int16_t>(zed), from);
+        check(m[1]->enemy == kAiNone && m[2]->enemy == kAiNone && !(m[1]->conditions & kCondNewEnemy),
+              "a scratch from the zombie tells nobody");
+        calm();
+        monsterHurt(g.logic, allies[0], 200, false, kHitBody, kDmgSlash, static_cast<std::int16_t>(zed), from);
+        check(g.actors.states[allies[0]].health <= 0, "... the zombie's blow of all his health kills him");
+        check(m[1]->enemy == zed && m[2]->enemy == zed && (m[1]->conditions & kCondNewEnemy) &&
+                  (m[2]->conditions & kCondNewEnemy) && m[1]->enemyLkp[0] == zombie.pos[0] &&
+                  m[2]->enemyLkp[1] == zombie.pos[1] && !(m[1]->memory & kMemoryProvoked),
+              "... and the two left have the zombie for their enemy, last seen where it stands");
+        // (The last of them out of sight behind a pillar: the friends who
+        // see it would turn anyway, as the guards do.)
+        calm();
+        ActorState &last = g.actors.states[allies[2]];
+        last.pos[1] = fxFromInt(300);
+        actorPlaceBox(g.actors, allies[2]);
+        const fx player[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2]};
+        monsterHurt(g.logic, allies[1], 200, true, kHitBody, kDmgBullet, kAiPlayer, player);
+        check((m[2]->memory & kMemoryProvoked) && m[2]->enemy == kAiNone,
+              "the player's blow of all one's health: the last of them, out of sight, hates him");
+    }
+
     /// As many shock troopers as of5a3's, more than eight: each has a roach
     /// asleep for him, and each lets his go as he dies.
     void testOpForRoachPool(const char *valve)
@@ -8002,6 +8104,7 @@ int main()
         testOpForCannon(valve);
         testOpForTrooper(valve);
         testOpForRoachPool(valve);
+        testOpForSquadAlert(valve);
         testOpForShockRifle(valve);
         testOpForShockShell(valve);
         testOpForTorch(valve);

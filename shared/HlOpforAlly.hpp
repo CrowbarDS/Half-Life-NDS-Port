@@ -192,12 +192,66 @@ namespace hldata::opfor::ally
         return true;
     }
 
+    /// TakeDamage's first part, his squad's (COFSquadTalkMonster): a blow
+    /// of all his health or more, while he lives and is in no scene, tells
+    /// those of his squad who have no enemy. The player's (unless a
+    /// barnacle has him) provokes them. Anyone else's: each looks from his
+    /// eyes through the other's, as far again as he can see, and whoever
+    /// stands first on that line is his enemy, last seen where the other
+    /// stands. (The game takes whatever the line meets first: a wall, the
+    /// one who was hit, a friend in between. The first two are no enemy a
+    /// moment later, and the friend would be shot at; here only one he
+    /// would fight is taken.) A blow with nobody behind it tells nobody.
+    inline void alertSquad(AiCtx &c, const AiDamage &d)
+    {
+        if (c.m.state == kStateScript || d.attacker == kAiNone || d.amount < c.m.maxHealth || !aiAlive(c.a, c.index))
+            return;
+        const bool provoke = d.attacker == kAiPlayer && c.m.state != kStateProne;
+        AiTarget from;
+        if (!provoke && !aiTargetOf(c.w, c.player, d.attacker, from))
+            return;
+        for (int i = 0; i < kMaxSquadMembers; ++i)
+        {
+            const std::int16_t id = aiSquadMember(c, i);
+            AiMonster *member = aiFind(c.a, id);
+            const AiKind *kind = member != nullptr ? aiKindOf(c.a.states[id].kind) : nullptr;
+            // (He himself is one of them, in the game: he dies of it.)
+            if (id == c.index || kind == nullptr || member->enemy != kAiNone || !aiAlive(c.a, id))
+                continue;
+            if (provoke)
+            {
+                member->memory |= kMemoryProvoked;
+                continue;
+            }
+            AiCtx them{c.w, c.player, c.a, c.ai, id, c.a.states[id], *member, *kind};
+            fx eye[3];
+            aiEye(them, eye);
+            fx dir[3] = {from.eye[0] - eye[0], from.eye[1] - eye[1], from.eye[2] - eye[2]};
+            const fx length = fxLength(dir);
+            if (length <= 0)
+                continue;
+            for (fx &v : dir)
+                v = static_cast<fx>((static_cast<std::int64_t>(v) << kFxShift) / length);
+            fx end[3];
+            const std::int16_t hit = aiTraceLine(them, eye, dir, fxToInt(length) + 2048, end);
+            AiTarget seen;
+            if (hit == kAiNone || hit == c.index || !aiTargetOf(c.w, c.player, hit, seen) ||
+                aiRelationship(them, seen) < kRelDislike)
+                continue;
+            member->enemy = hit;
+            for (int k = 0; k < 3; ++k)
+                member->enemyLkp[k] = from.origin[k];
+            member->conditions |= kCondNewEnemy;
+        }
+    }
+
     /// TakeDamage: shot by the player with nothing else to fight, he says
     /// so -- and only after a few quick shots, when he was already wary or
     /// plainly aimed at, is he provoked (`time3` his last such hit, `value1`
     /// how many came quickly).
     inline bool takeDamage(AiCtx &c, AiDamage &d)
     {
+        alertSquad(c, d);
         talk::takeDamage(c, d);
         aiForgetMemory(c, kMemoryInCover);
         if (!aiAlive(c.a, c.index) || c.m.state == kStateProne || d.attacker != kAiPlayer)
