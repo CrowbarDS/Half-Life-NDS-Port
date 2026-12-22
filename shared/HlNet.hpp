@@ -46,7 +46,7 @@ namespace hldata
     /// frame of another game, or of another build of this one, is not read.
     /// (Version 2: eight players, profiles, the rules, teams, sprays.)
     inline constexpr std::uint16_t kNetMagic = 0x4C48; // "HL"
-    inline constexpr std::uint8_t kNetVersion = 15;
+    inline constexpr std::uint8_t kNetVersion = 16;
 
     // ------------------------------------------------------------ the state
 
@@ -95,7 +95,8 @@ namespace hldata
         Burst,    ///< `from`'s grenade went off at v[0..2] (quarter units); `a` what it was (kNetBurst*)
         Died,     ///< `from` died; `a` = who did it (kNetPlayers: nobody else)
         Spawned,  ///< `from` is back
-        Score,    ///< host: player `a` has v[0] frags and v[1] deaths
+        Score,    ///< host: player `a` has v[0] frags and v[1] deaths; v[2..3] each team's frags; v[4] their
+                  ///< points in Capture the Flag
         Take,     ///< client: I want the item that is actor v[0]
         Taken,    ///< host: player `a` has the item that is actor v[0]
         Back,     ///< host: the item that is actor v[0] is back

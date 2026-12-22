@@ -264,6 +264,18 @@ namespace hldata
         };
         NetFlag flags[3];
         std::int16_t captures[3] = {};
+        /// Each player's points in it, as the game's scores add them to
+        /// their frags (netCtfAward); and, the host's, what they come of --
+        /// who last hurt each player and when (playedMs), when each one's
+        /// flag fell as they died, and who last sent each team's flag home
+        /// and when.
+        std::int16_t ctfPoints[kNetPlayers] = {};
+        std::uint8_t shotBy[kNetPlayers] = {};
+        std::int32_t shotAtMs[kNetPlayers] = {};
+        std::int32_t flagFellMs[kNetPlayers] = {};
+        std::uint8_t returnedBy[3] = {};
+        std::int32_t returnedAtMs[3] = {};
+        fx ctfBaseAt[3][3] = {}; ///< each team's stand, where it is (netCtfStart)
         /// The map's (info_ctfdetect): how long a flag lies before it goes
         /// home, and the most captures a match goes to (0: no most of its own).
         std::int32_t flagReturnMs = 30000;
@@ -506,6 +518,26 @@ namespace hldata
         for (int i = 0; i < 6; ++i)
             e.v[i] = static_cast<std::int16_t>(v[i]);
         return e;
+    }
+    /// Player `p`'s Score, as the host says it.
+    inline NetEvent netScoreOf(const NetMatch &match, int p)
+    {
+        return netEvent(NetEventType::Score, p, match.frags[p], match.deaths[p], match.teamFrags[1], match.teamFrags[2],
+#if HLDS_WITH(OPFOR)
+                        match.ctfPoints[p]);
+#else
+                        0);
+#endif
+    }
+    /// What the scores show of player `p`: their frags -- and in Capture the
+    /// Flag, their points with them, as the game's.
+    inline int netShownFrags(const NetMatch &match, int p)
+    {
+#if HLDS_WITH(OPFOR)
+        if (match.rules.ctf())
+            return match.frags[p] + match.ctfPoints[p];
+#endif
+        return match.frags[p];
     }
 
 #ifndef HLDS_CHILD
@@ -817,7 +849,7 @@ namespace hldata
                     continue;
                 NetFinal::Row &row = final.rows[p];
                 std::memcpy(row.name, match.names[p], kNetTextBytes);
-                row.frags = match.frags[p];
+                row.frags = static_cast<std::int16_t>(netShownFrags(match, p));
                 row.deaths = match.deaths[p];
                 const NetProfile &profile = match.profiles[p];
                 row.top = profile.known ? profile.top : 30;
@@ -890,6 +922,66 @@ namespace hldata
             }
         }
 
+#if HLDS_WITH(OPFOR)
+        /// The host, in Capture the Flag: `n` points to player `p`, told to
+        /// everyone.
+        inline void netCtfAward(NetMatch &match, int p, int n)
+        {
+            if (p >= kNetPlayers || n == 0)
+                return;
+            match.ctfPoints[p] = static_cast<std::int16_t>(match.ctfPoints[p] + n);
+            match.host().out.add(netScoreOf(match, p));
+        }
+        /// The host: player `victim` hurt by `from`, now.
+        inline void netCtfShot(NetMatch &match, int victim, int from)
+        {
+            if (victim < kNetPlayers && from < kNetPlayers)
+            {
+                match.shotBy[victim] = static_cast<std::uint8_t>(from);
+                match.shotAtMs[victim] = match.playedMs;
+            }
+        }
+        /// How long after a carrier's flag fell their death still counts as
+        /// the carrier's (the host may hear of the one before the other).
+        inline constexpr std::int32_t kNetFlagFellMs = 2000;
+        /// The host, in Capture the Flag: the points a death gives, as the
+        /// game's: a flag's carrier killed, two to their killer; someone
+        /// killed near the killer's own stand, one; and one to each carrier
+        /// the dead had hurt not long before.
+        inline void netCtfKilled(NetMatch &match, int victim, int killer)
+        {
+            if (!match.rules.ctf() || killer >= kNetPlayers || victim >= kNetPlayers)
+                return;
+            const int mine = match.profiles[killer].team, theirs = match.profiles[victim].team;
+            bool carried = match.playedMs - match.flagFellMs[victim] <= kNetFlagFellMs;
+            for (int t = 1; t <= 2; ++t)
+                carried = carried || (match.flags[t].state == kNetFlagCarried && match.flags[t].carrier == victim);
+            if (carried && mine != theirs)
+                netCtfAward(match, killer, 2);
+            if (killer == victim)
+                return;
+            if ((mine == 1 || mine == 2) && match.ctfBase[mine] >= 0)
+            {
+                const NetPlayer &dead = netPlayer(match, victim);
+                std::int64_t far = 0;
+                for (int i = 0; i < 3; ++i)
+                {
+                    const std::int64_t d = dead.pos[i] / 4 - fxToInt(match.ctfBaseAt[mine][i]);
+                    far += d * d;
+                }
+                if (far <= static_cast<std::int64_t>(match.baseDefendDist) * match.baseDefendDist)
+                    netCtfAward(match, killer, 1);
+            }
+            for (int t = 1; t <= 2; ++t)
+            {
+                const int c = match.flags[t].carrier;
+                if (match.flags[t].state == kNetFlagCarried && c < kNetPlayers && match.shotBy[c] == victim &&
+                    match.playedMs - match.shotAtMs[c] < match.defendCarrierMs)
+                    netCtfAward(match, c, 1);
+            }
+        }
+#endif
+
         /// The host: player `victim` has died, by `killer` (or by nobody
         /// else). The scores, to everyone.
         inline void netScore(NetMatch &match, int victim, int killer)
@@ -898,6 +990,9 @@ namespace hldata
             // counts for nothing.)
             if (match.over)
                 return;
+#if HLDS_WITH(OPFOR)
+            netCtfKilled(match, victim, killer);
+#endif
             ++match.deaths[victim];
             // (In teamplay, a teammate killed costs the killer a frag, as a
             // death by one's own hand does: the game's teamplay rules.)
@@ -918,8 +1013,7 @@ namespace hldata
             for (int p : {victim, killer})
             {
                 if (p < kNetPlayers)
-                    match.host().out.add(netEvent(NetEventType::Score, p, match.frags[p], match.deaths[p],
-                                                match.teamFrags[1], match.teamFrags[2]));
+                    match.host().out.add(netScoreOf(match, p));
             }
         }
 
@@ -996,6 +1090,9 @@ namespace hldata
         std::memcpy(match.names[a], match.names[b], kNetTextBytes);
         std::memcpy(match.names[b], name, kNetTextBytes);
         swap(match.frags[a], match.frags[b]);
+#if HLDS_WITH(OPFOR)
+        swap(match.ctfPoints[a], match.ctfPoints[b]);
+#endif
         swap(match.deaths[a], match.deaths[b]);
         swap(match.kills[a], match.kills[b]);
         swap(match.streaks[a], match.streaks[b]);
@@ -1015,8 +1112,7 @@ namespace hldata
             roster.a = static_cast<std::uint8_t>(p);
             std::memcpy(roster.text, match.names[p], kNetTextBytes);
             match.host().out.add(roster);
-            match.host().out.add(netEvent(NetEventType::Score, p, match.frags[p], match.deaths[p], match.teamFrags[1],
-                                          match.teamFrags[2]));
+            match.host().out.add(netScoreOf(match, p));
         }
     }
 
@@ -1042,8 +1138,7 @@ namespace hldata
         for (int p = 0; p < kNetPlayers; ++p)
         {
             if (match.names[p][0] != 0 || match.frags[p] != 0 || match.deaths[p] != 0)
-                out.add(netEvent(NetEventType::Score, p, match.frags[p], match.deaths[p], match.teamFrags[1],
-                                 match.teamFrags[2]));
+                out.add(netScoreOf(match, p));
         }
         for (const NetMatch::Taken &slot : match.taken)
         {
@@ -1337,6 +1432,10 @@ namespace hldata
                 }
                 break;
             case NetEventType::Hit:
+#if HLDS_WITH(OPFOR)
+                if (host && match.playing && event.v[0] > 0 && !netTeammates(match, from, event.a))
+                    netCtfShot(match, event.a, from);
+#endif
                 if (event.a == match.me && from != match.me && match.playing && !match.over && player.health > 0 &&
                     event.v[0] > 0 && static_cast<std::uint8_t>(event.v[1]) == match.spawns &&
                     !netTeammates(match, from, match.me))
@@ -1418,6 +1517,9 @@ namespace hldata
                     match.deaths[event.a] = event.v[1];
                     match.teamFrags[1] = event.v[2];
                     match.teamFrags[2] = event.v[3];
+#if HLDS_WITH(OPFOR)
+                    match.ctfPoints[event.a] = event.v[4];
+#endif
                 }
                 break;
             case NetEventType::Rules:
@@ -1947,6 +2049,9 @@ namespace hldata
         for (int p = 0; p < kNetPlayers; ++p)
         {
             match.frags[p] = match.deaths[p] = 0;
+#if HLDS_WITH(OPFOR)
+            match.ctfPoints[p] = 0;
+#endif
             match.glide[p] = NetGlide();
             match.pose[p] = 0;
         }
@@ -2409,6 +2514,12 @@ namespace hldata
                 up = NetMatch::NetPowerup();
             match.captures[1] = match.captures[2] = 0;
             match.ctfBase[1] = match.ctfBase[2] = -1;
+            for (int p = 0; p < kNetPlayers; ++p)
+            {
+                match.shotBy[p] = kNetPlayers;
+                match.flagFellMs[p] = -0x40000000;
+            }
+            match.returnedBy[1] = match.returnedBy[2] = kNetPlayers;
             match.ctfLightCount = 0;
             match.flagReturnMs = match.powerupBackMs = 30000;
             match.captureMost = 0;
@@ -2432,7 +2543,11 @@ namespace hldata
                 const ActorRecord &actor = view.actors[i];
                 const std::uint32_t team = actor.item & kCtfTeamMask;
                 if (actor.kind == static_cast<std::uint8_t>(ActorKind::CtfBase) && (team == 1 || team == 2))
+                {
                     match.ctfBase[team] = static_cast<std::int16_t>(i);
+                    for (int k = 0; k < 3; ++k)
+                        match.ctfBaseAt[team][k] = actor.origin[k];
+                }
                 if (actor.kind == static_cast<std::uint8_t>(ActorKind::CtfFlag) && (team == 1 || team == 2))
                 {
                     match.flags[team].actor = static_cast<int>(i);
@@ -2684,6 +2799,8 @@ namespace hldata
                         flag.state = kNetFlagDropped;
                         flag.lyingMs = 0;
                         flag.carrier = kNetPlayers;
+                        if (c < kNetPlayers)
+                            match.flagFellMs[c] = match.playedMs;
                         netFlagSay(match, t, kNetFlagLost, c);
                         continue;
                     }
@@ -2695,6 +2812,12 @@ namespace hldata
                         flag.state = kNetFlagHome;
                         flag.carrier = kNetPlayers;
                         netFlagSay(match, t, kNetFlagCaptured, c);
+                        // (Ten; and one more if their own flag was sent home
+                        // not long before -- to the capturer, as the game
+                        // gives it, not to who sent it.)
+                        netCtfAward(match, c,
+                                    10 + (match.returnedBy[own] < kNetPlayers &&
+                                          match.playedMs - match.returnedAtMs[own] < match.captureAssistMs));
                     }
                     continue;
                 }
@@ -2715,12 +2838,16 @@ namespace hldata
                         flag.state = kNetFlagCarried;
                         flag.carrier = static_cast<std::uint8_t>(p);
                         netFlagSay(match, t, kNetFlagTaken, p);
+                        netCtfAward(match, p, 1);
                         break;
                     }
                     if (flag.state == kNetFlagDropped)
                     {
                         flag.state = kNetFlagHome;
                         netFlagSay(match, t, kNetFlagReturned, p);
+                        match.returnedBy[t] = static_cast<std::uint8_t>(p);
+                        match.returnedAtMs[t] = match.playedMs;
+                        netCtfAward(match, p, 1);
                         break;
                     }
                 }
@@ -3018,6 +3145,10 @@ namespace hldata
                 // (Nor on a teammate, without friendly fire.)
                 // (And the glow shell a shock bolt gave them here, for their
                 // console to show the others.)
+#if HLDS_WITH(OPFOR)
+                if (hurt > 0 && player.health > 0 && !match.over && !netTeammates(match, match.me, p) && host)
+                    detail::netCtfShot(match, p, match.me);
+#endif
                 if (hurt > 0 && player.health > 0 && !match.over && !netTeammates(match, match.me, p))
                     netSay(match, netEvent(NetEventType::Hit, p, hurt > 30000 ? 30000 : hurt, netPlayer(match, p).spawns,
 #if HLDS_WITH(OPFOR)

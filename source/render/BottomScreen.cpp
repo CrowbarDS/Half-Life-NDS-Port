@@ -711,7 +711,8 @@ namespace hlrt
     {
         Canvas &canvas = touchCanvas.canvas();
         const NetMatch &match = netGame.match();
-        // Who is here, the most frags first (then the fewest deaths).
+        // Who is here, the most frags first (then the fewest deaths) -- in
+        // Capture the Flag, with their points (netShownFrags).
         int order[kNetPlayers], count = 0;
         for (int p = 0; p < kNetPlayers; ++p)
         {
@@ -721,8 +722,8 @@ namespace hlrt
             for (; at > 0; --at)
             {
                 const int q = order[at - 1];
-                if (match.frags[q] > match.frags[p] ||
-                    (match.frags[q] == match.frags[p] && match.deaths[q] <= match.deaths[p]))
+                if (netShownFrags(match, q) > netShownFrags(match, p) ||
+                    (netShownFrags(match, q) == netShownFrags(match, p) && match.deaths[q] <= match.deaths[p]))
                     break;
                 order[at] = q;
             }
@@ -751,7 +752,8 @@ namespace hlrt
         }
         else
             drawText(canvas, font, kNameX, headY, "PLAYER", inkFor(font, kUiGrey));
-        drawTextCentred(canvas, font, kFragsX, headY, "FRAGS", inkFor(font, kUiGrey));
+        // (Capture the Flag: frags and points together, as the game's.)
+        drawTextCentred(canvas, font, kFragsX, headY, match.rules.ctf() ? "SCORE" : "FRAGS", inkFor(font, kUiGrey));
         drawTextCentred(canvas, font, kDeathsX, headY, "DIED", inkFor(font, kUiGrey));
         for (int row = 0; row < count; ++row)
         {
@@ -770,7 +772,7 @@ namespace hlrt
             std::snprintf(text, sizeof(text), "%.*s", textFit(font, match.names[p][0] != 0 ? match.names[p] : "...", 140),
                           match.names[p][0] != 0 ? match.names[p] : "...");
             drawText(canvas, font, kNameX + 2, textY, text, inkFor(font, ink));
-            std::snprintf(text, sizeof(text), "%d", match.frags[p]);
+            std::snprintf(text, sizeof(text), "%d", netShownFrags(match, p));
             drawTextCentred(canvas, font, kFragsX, textY, text, inkFor(font, ink));
             std::snprintf(text, sizeof(text), "%d", match.deaths[p]);
             drawTextCentred(canvas, font, kDeathsX, textY, text, inkFor(font, ink));
@@ -803,7 +805,7 @@ namespace hlrt
         }
         else
             drawText(canvas, font, nameX, headY, "PLAYER", inkFor(font, kUiGrey));
-        drawTextCentred(canvas, font, fragsX, headY, "FRAGS", inkFor(font, kUiGrey));
+        drawTextCentred(canvas, font, fragsX, headY, match.rules.ctf() ? "SCORE" : "FRAGS", inkFor(font, kUiGrey));
         drawTextCentred(canvas, font, deathsX, headY, "DIED", inkFor(font, kUiGrey));
         if (totals)
             drawTextCentred(canvas, font, allX, headY, "ALL", inkFor(font, kUiGrey));

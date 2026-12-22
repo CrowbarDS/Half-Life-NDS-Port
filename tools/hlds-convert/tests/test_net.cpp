@@ -2672,6 +2672,55 @@ namespace
         hldata::detail::netCtfShow(m, c->g().logic, me);
         check(c->g().actorStates[m.ctfBase[kCtfBlackMesa]].skin == 0 && m.ctfLightCount == 2,
               "... home again: its stand as it was, and no light carried");
+        // The points, as the game's: one for the take, ten for the capture,
+        // each told in a Score's v[4]; and frags and points shown together.
+        {
+            std::snprintf(text, sizeof(text), "points: one for the take, ten for the capture (%d), shown with the frags",
+                          m.ctfPoints[0]);
+            check(m.ctfPoints[0] == 11 && netShownFrags(m, 0) == m.frags[0] + 11, text);
+            const NetOutbox &out = m.host().out;
+            m.host().out.count = 0;
+            // Killing a carrier by the killer's own stand: two and one.
+            const int before = m.ctfPoints[0];
+            m.flags[kCtfOpposingForce].state = kNetFlagCarried;
+            m.flags[kCtfOpposingForce].carrier = 2;
+            for (int i = 0; i < 3; ++i)
+                m.host().players[2].pos[i] = static_cast<std::int16_t>(fxToInt(m.ctfBaseAt[kCtfOpposingForce][i]) * 4);
+            m.host().players[2].pos[0] = static_cast<std::int16_t>(m.host().players[2].pos[0] + 100 * 4);
+            hldata::detail::netScore(m, 2, 0);
+            const int carrierKill = m.ctfPoints[0] - before;
+            int told = -1;
+            for (int n = 0; n < out.count; ++n)
+            {
+                const NetEvent &event = out.events[(out.head + n) % NetOutbox::kMost];
+                if (event.type == NetEventType::Score && event.a == 0)
+                    told = event.v[4];
+            }
+            check(told == m.ctfPoints[0], "... everyone told a player's points in their Score");
+            // Killing who had just hurt a carrier: one to the carrier.
+            m.flags[kCtfOpposingForce].state = kNetFlagHome;
+            m.flags[kCtfOpposingForce].carrier = kNetPlayers;
+            m.flags[kCtfBlackMesa].state = kNetFlagCarried;
+            m.flags[kCtfBlackMesa].carrier = 1;
+            m.playedMs += 60000;
+            hldata::detail::netCtfShot(m, 1, 2);
+            m.playedMs += 5000;
+            for (int i = 0; i < 3; ++i)
+                m.host().players[2].pos[i] = 0x7000;
+            const int carrier = m.ctfPoints[1], killer = m.ctfPoints[0];
+            hldata::detail::netScore(m, 2, 0);
+            const int defended = m.ctfPoints[1] - carrier, plain = m.ctfPoints[0] - killer;
+            m.playedMs += 6000; // (past the map's ten seconds)
+            hldata::detail::netScore(m, 2, 0);
+            const int late = m.ctfPoints[1] - carrier - defended;
+            hldata::detail::netScore(m, 0, 0);
+            const int self = m.ctfPoints[0] - killer - plain;
+            std::snprintf(text, sizeof(text),
+                          "a carrier killed by the killer's stand: two and one (%d); a carrier defended: one to them (%d, "
+                          "%d late), none to the killer far off (%d); none for oneself (%d)",
+                          carrierKill, defended, late, plain, self);
+            check(carrierKill == 3 && defended == 1 && late == 0 && plain == 0 && self == 0, text);
+        }
         // Dropped, then brought back by one of its own team.
         m.flags[kCtfOpposingForce].state = kNetFlagDropped;
         for (int i = 0; i < 3; ++i)

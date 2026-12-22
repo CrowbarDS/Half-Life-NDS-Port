@@ -787,7 +787,8 @@ namespace hlrt
             sum = sum * 31u + (netHere(match, p) ? 1u : 0u);
             for (const char *c = match.names[p]; *c != 0; ++c)
                 sum = sum * 31u + static_cast<unsigned char>(*c);
-            sum = sum * 31u + static_cast<unsigned>(match.frags[p] + 1000) + static_cast<unsigned>(match.deaths[p]) * 131u;
+            sum = sum * 31u + static_cast<unsigned>(netShownFrags(match, p) + 1000) +
+                  static_cast<unsigned>(match.deaths[p]) * 131u;
         }
         return sum;
     }
@@ -2983,7 +2984,7 @@ namespace hlrt
                 if (onPage(Page::NetHost) && p > 0)
                     std::strncat(room, uiText(lob::SeatKick), sizeof(room) - std::strlen(room) - 1);
                 std::snprintf(said, sizeof(said), uiText(lob::SeatLine), match.names[p][0] ? match.names[p] : "...",
-                              match.frags[p], match.deaths[p], bars >= 0 && p != match.me ? uiText(lob::SeatLink) : "",
+                              netShownFrags(match, p), match.deaths[p], bars >= 0 && p != match.me ? uiText(lob::SeatLink) : "",
                               bars >= 0 && p != match.me ? uiText(kLinks[bars > 4 ? 4 : bars]) : "", room);
                 drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, kUiWhite), kWidth);
                 return;
