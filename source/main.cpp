@@ -2582,7 +2582,7 @@ namespace
         w.fadeWholeMs = debugFade.durationMs;
         w.fadeHoldMs = debugFade.holdMs;
         w.fadeDark = static_cast<std::uint8_t>(debugFade.amount);
-        w.fadeColour.value = static_cast<std::uint16_t>(debugFade.colour);
+        w.fadeColour = static_cast<std::uint16_t>(debugFade.colour);
         w.fadeLevel = w.fadeFrom ? w.fadeDark : 0;
         w.fading = true;
         debugFade.afterMs = -1;
@@ -3941,9 +3941,9 @@ int main(int argc, char *argv[])
                 const bool green = hlrt::camera.zoomed && (held == hldata::kWeaponHkg36 || held == hldata::kWeaponEinar1) &&
                                    hlrt::game.logic.fadeLevel < 70;
                 hlrt::screenFade.setFade(green ? 70 : hlrt::game.logic.fadeLevel,
-                                         green ? 0x03E0 : hlrt::game.logic.fadeColour.value);
+                                         green ? 0x03E0 : hlrt::game.logic.fadeColour);
 #else
-                hlrt::screenFade.setFade(hlrt::game.logic.fadeLevel, hlrt::game.logic.fadeColour.value);
+                hlrt::screenFade.setFade(hlrt::game.logic.fadeLevel, hlrt::game.logic.fadeColour);
 #endif
                 hlrt::screenFade.tick();
                 const hlrt::GpuStats::Frame &seen = hlrt::gpuStats.last();

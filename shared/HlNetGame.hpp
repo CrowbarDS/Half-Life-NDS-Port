@@ -2446,7 +2446,7 @@ namespace hldata
         match.spawnCount = spawnCount;
         match.seed = seed | 1;
         match.playing = true;
-        player.suit.value.silent = true;
+        player.suit.silent = true;
         match.over = false;
         match.warned = match.warnDue = false;
         match.nextName[0] = 0;

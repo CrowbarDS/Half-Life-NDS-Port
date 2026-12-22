@@ -3547,7 +3547,7 @@ namespace
         check(!take(r, ItemKind::Battery) && r.player.inv.armor == 0 && !take(r, ItemKind::LongJump) &&
                   !(redArs.have & kArsenalLongJump),
               "in it, a battery and the long jump are left lying");
-        check(r.player.suit.value.waitMs == 0 && p.player.suit.value.waitMs > 0,
+        check(r.player.suit.waitMs == 0 && p.player.suit.waitMs > 0,
               "... it says nothing as it goes on; the other its logon");
         check(take(p, ItemKind::Battery) && p.player.inv.armor > 0 && take(p, ItemKind::LongJump),
               "... in the other, taken");
@@ -3555,12 +3555,12 @@ namespace
         suitUpdate(p.player, kSuitDmg0, 0);
         const auto queued = [](const Game &g, int line)
         {
-            for (const std::int8_t slot : g.player.suit.value.queue)
+            for (const std::int8_t slot : g.player.suit.queue)
                 if (slot == line)
                     return true;
             return false;
         };
-        check(!queued(r, kSuitDmg0) && r.player.suit.value.queue[0] < 0 && queued(p, kSuitDmg0),
+        check(!queued(r, kSuitDmg0) && r.player.suit.queue[0] < 0 && queued(p, kSuitDmg0),
               "... and it says nothing of a hurt, as the other does");
         check((kArsenalKept & kArsenalNoHev) != 0, "... and it is kept through a save and a change of level");
         activeGame = was;

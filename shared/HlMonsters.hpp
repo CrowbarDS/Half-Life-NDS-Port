@@ -5181,7 +5181,7 @@ namespace hldata
             // to say until that is done (a hurt said now would cut it off).
             const std::uint32_t word = a.records != nullptr && index < a.recordCount ? a.records[index].item : 0;
             const int line = itemSuitLine(word);
-            SuitVoice &suit = player.suit.value;
+            SuitVoice &suit = player.suit;
             if (line >= 0 && !suit.silent && w.heard != nullptr)
             {
                 w.heard->add(static_cast<std::uint16_t>(line), nullptr, 32, kRadiusEverywhere,
@@ -5228,7 +5228,7 @@ namespace hldata
         /// first sentences (SuitLine).
         inline void suitTick(LogicWorld &w, PlayerState &player, int ms)
         {
-            SuitVoice &suit = player.suit.value;
+            SuitVoice &suit = player.suit;
             for (std::int32_t &again : suit.againMs)
                 again = again > ms ? again - ms : 0;
             if (suit.waitMs > 0)

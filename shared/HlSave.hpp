@@ -218,7 +218,7 @@ namespace hldata
     /// The most names of what the maps share a save may have: more than any
     /// of the games has.
     inline constexpr std::size_t kSaveSharedMost = 512;
-    inline constexpr std::uint16_t kSaveVersion = 12;
+    inline constexpr std::uint16_t kSaveVersion = 13;
     /// The oldest save format this build can read: 6.
     /// Note some fields in save format 6 are unreadable.
     /// kSaveMinReader is the oldest build that can read what this one writes;
@@ -241,8 +241,14 @@ namespace hldata
     /// Arrival at the head of the state has room for them, and the trailer's
     /// table says so (kVisitedWide). A build before would misread the state:
     /// it is the oldest reader.
+    /// 12 -> 13: what the game keeps of the player's drowning, armour and
+    /// suit, a fade's colour, a moving camera's glide, a quick clip and which
+    /// marks are the map's, in the map's state (HlSaveState.hpp: an older
+    /// state is read without them). A build before would refuse the map's
+    /// state after reading the rest, and begin the maps left afresh: it is
+    /// the oldest reader.
     inline constexpr std::uint16_t kSaveMinVersion = 6;
-    inline constexpr std::uint16_t kSaveMinReader = 12;
+    inline constexpr std::uint16_t kSaveMinReader = 13;
     /// Whether this build can read a save with these header values: its
     /// version is one we still read, its minReader is not newer than this
     /// build, and the maps it was made against are still compatible

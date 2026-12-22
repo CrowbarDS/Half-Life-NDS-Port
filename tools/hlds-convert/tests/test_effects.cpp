@@ -665,7 +665,7 @@ namespace
                 full = g.logic.fadeLevel;
         }
         check(half >= 120 && half <= 136 && full == 255 && g.logic.fadeLevel == 0 && !g.logic.fading &&
-                  g.logic.fadeColour.value == 0,
+                  g.logic.fadeColour == 0,
               "a fade goes dark over its time, holds, and lets go (black, from a map cooked without its colour)");
         // From the colour: lifting at once, as the game's does -- its hold
         // keeps nothing dark.
@@ -679,7 +679,7 @@ namespace
             effectsTick(g.logic, g.player, 25);
         check(start == 255 && quarter >= 184 && quarter <= 198 && g.logic.fadeLevel == 0 && !g.logic.fading,
               "... or starts covered and clears from the first moment");
-        check(g.logic.fadeColour.value == (31u << 10 | 31u), "... in its own colour");
+        check(g.logic.fadeColour == (31u << 10 | 31u), "... in its own colour");
     }
 
     /// Beams whose ends are not fixed: an end that follows something that

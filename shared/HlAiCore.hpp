@@ -3571,7 +3571,7 @@ namespace hldata
         // (In the clip's frames, Q8, as the actor's: fps is Q8 frames a
         // second. Half again as fast while it is quickened.)
         std::int32_t fps = clip.fps;
-        if (c.me.quickClip.value != 0 && c.me.quickClip.value == c.me.clip + 1)
+        if (c.me.quickClip != 0 && c.me.quickClip == c.me.clip + 1)
             fps += fps / 2;
         // (Long unlooked -- asleep, say -- it is far back: all from the clip's
         // first frame, as the game's is. A minute back is as far as that.)
@@ -4152,7 +4152,7 @@ namespace hldata
 #if HLDS_WITH(HUNGER)
         // (Its clip played half again as fast, its stride is too: MoveExecute
         // goes by the framerate. They Hunger's fast zombie.)
-        if (c.me.quickClip.value != 0 && c.me.quickClip.value == c.me.clip + 1)
+        if (c.me.quickClip != 0 && c.me.quickClip == c.me.clip + 1)
             speed += speed / 2;
 #endif
         // (At the goal it goes no further -- the walk's step stops there --
@@ -4360,7 +4360,7 @@ namespace hldata
         aiMoveDest(c, dest);
         fx speed = c.m.groundSpeed > 0 ? c.m.groundSpeed : fxFromInt(100);
 #if HLDS_WITH(HUNGER)
-        if (c.me.quickClip.value != 0 && c.me.quickClip.value == c.me.clip + 1)
+        if (c.me.quickClip != 0 && c.me.quickClip == c.me.clip + 1)
             speed += speed / 2; // (as aiMove's)
 #endif
         fx near = speed / 5;

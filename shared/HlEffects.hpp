@@ -489,7 +489,7 @@ namespace hldata
             w.fadeWholeMs = static_cast<std::int32_t>(record.extra[0]);
             w.fadeHoldMs = static_cast<std::int32_t>(record.extra[1]);
             w.fadeDark = static_cast<std::uint8_t>(record.extra[2] > 255 ? 255 : record.extra[2]);
-            w.fadeColour.value =
+            w.fadeColour =
                 (record.extra[3] & 0x80000000u) ? static_cast<std::uint16_t>((record.extra[3] >> 8) & 0x7FFF) : 0;
             w.fadeLevel = w.fadeFrom ? w.fadeDark : 0;
             w.fading = true;

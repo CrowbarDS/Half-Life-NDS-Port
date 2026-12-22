@@ -402,12 +402,181 @@ namespace
                   back.visitors[3].model == now.visitors[3].model,
               "... and as this build keeps it, with all eight");
     }
+
+    /// A room `made`, played `before` frames after `setup` -- and saved; the
+    /// same room begun afresh, the state laid over it; then both played on
+    /// `after` frames, `same` holding of the two at every one of them, and
+    /// their states the same at the end: a load goes on as a run that never
+    /// saved does. Returns the room played, for more checks.
+    template <class Setup, class Same>
+    std::unique_ptr<Game> savedMidway(const char *what, const BoxRoom &made, int before, int after, Setup setup,
+                                      Same same)
+    {
+        Globals globalsA, globalsB;
+        std::unique_ptr<Game> played = room(made, &globalsA), begun = room(made, &globalsB);
+        check(played != nullptr && begun != nullptr, (std::string(what) + ": the room cooks").c_str());
+        if (played == nullptr || begun == nullptr)
+            return nullptr;
+        const std::uint32_t level = played->view.header->crc32;
+        setup(*played);
+        for (int t = 0; t < before; ++t)
+            played->frame();
+        const std::vector<std::uint8_t> saved = takeMapState(played->logic, played->player, level);
+        check(layMapState(saved.data(), saved.size(), begun->logic, begun->player, level) &&
+                  takeMapState(begun->logic, begun->player, level) == saved,
+              (std::string(what) + ": saved part way, it is laid back as it was").c_str());
+        int parted = -1;
+        for (int t = 0; t < after && parted < 0; ++t)
+        {
+            played->frame();
+            begun->frame();
+            if (!same(*played, *begun))
+                parted = t;
+        }
+        check(parted < 0 && takeMapState(begun->logic, begun->player, level) ==
+                                takeMapState(played->logic, played->player, level),
+              (std::string(what) + ": ... and played on, it goes as the run that never saved").c_str());
+        if (parted >= 0)
+            std::printf("test_savestate: %s parted %d frames after the load\n", what, parted);
+        return played;
+    }
+
+    /// What the game keeps of the player beside where they are (save version
+    /// 13): health drowning took, still being given back; the armour's
+    /// tenths; the suit's lines still to say and when each may be said again.
+    /// And a state laid out as version 12 did is read without them, as then.
+    void testPlayerKept()
+    {
+        BoxRoom made;
+        auto setup = [](Game &g) {
+            g.player.origin[2] = fxFromInt(36);
+            g.player.health = 40;
+            g.player.drownOwed = 30; // (out of the water again, after it)
+            g.player.drownBackMs = 700;
+            g.player.inv.armor = 50;
+            g.player.armorTenths = 7;
+            g.player.inv.have |= 1; // (the suit)
+            g.player.suit.waitMs = 1500;
+            suitUpdate(g.player, kSuitDmg4, 30000);
+            suitUpdate(g.player, kSuitDmg5, 30000);
+        };
+        auto same = [](const Game &a, const Game &b) {
+            return a.player.health == b.player.health && a.player.drownOwed == b.player.drownOwed &&
+                   a.player.drownBackMs == b.player.drownBackMs && a.player.armorTenths == b.player.armorTenths &&
+                   std::equal(std::begin(a.player.suit.queue), std::end(a.player.suit.queue),
+                              std::begin(b.player.suit.queue)) &&
+                   a.player.suit.waitMs == b.player.suit.waitMs &&
+                   a.player.suit.againMs[kSuitDmg4] == b.player.suit.againMs[kSuitDmg4];
+        };
+        std::unique_ptr<Game> played = savedMidway("mid-drown", made, 10, 240, setup, same);
+        if (played == nullptr)
+            return;
+        check(played->player.health == 70 && played->player.drownOwed == 0 && played->player.suit.queue[0] < 0,
+              "(by the end, the health drowning took is given back and the suit has said its lines)");
+
+        // As a build of save version 12 laid it out: none of these, and they
+        // keep what the map began with.
+        Globals globals;
+        std::unique_ptr<Game> fresh = room(made, &globals);
+        if (fresh == nullptr)
+            return;
+        const std::uint32_t level = played->view.header->crc32;
+        setup(*played);
+        const std::vector<std::uint8_t> old =
+            takeMapState(played->logic, played->player, level, hldata::detail::kStateBeforeCarried);
+        check(old.size() < takeMapState(played->logic, played->player, level).size() &&
+                  layMapState(old.data(), old.size(), fresh->logic, fresh->player, level) &&
+                  fresh->player.health == 40 && fresh->player.drownOwed == 0 && fresh->player.drownBackMs == 2000 &&
+                  fresh->player.armorTenths == 0 && fresh->player.suit.queue[0] < 0 &&
+                  takeMapState(fresh->logic, fresh->player, level, hldata::detail::kStateBeforeCarried) == old,
+              "a state as save version 12 laid it out is read as then: nothing owed, no tenths, the suit silent");
+    }
+
+    /// A fade in its colour, part way (env_fade's rendercolor): saved, it
+    /// comes back red, not black.
+    void testFadeKept()
+    {
+        BoxRoom made;
+        made.extraEntities = "{\n\"classname\" \"env_fade\"\n\"targetname\" \"red\"\n\"rendercolor\" \"255 0 0\"\n"
+                             "\"renderamt\" \"255\"\n\"duration\" \"4\"\n\"holdtime\" \"2\"\n}\n";
+        auto setup = [](Game &g) {
+            g.player.origin[2] = fxFromInt(36);
+            const int fade = g.recordOfKind(LogicKind::Fade);
+            check(fade >= 0, "the room has its env_fade");
+            if (fade >= 0)
+                logicUse(g.logic, g.player, fade, -1, kUseToggle, 0);
+        };
+        std::uint16_t colour = 0;
+        int level = -1;
+        auto same = [&](const Game &a, const Game &b) {
+            if (level < 0)
+            {
+                colour = b.logic.fadeColour;
+                level = b.logic.fadeLevel;
+            }
+            return a.logic.fading == b.logic.fading && a.logic.fadeLevel == b.logic.fadeLevel &&
+                   a.logic.fadeColour == b.logic.fadeColour;
+        };
+        savedMidway("mid-red-fade", made, 60, 240, setup, same);
+        check(colour == 31 && level > 64 && level < 192,
+              "(loaded part way, the fade is red and half over the picture)");
+    }
+
+#if HLDS_WITH(HUNGER)
+    /// They Hunger's camera that moves (trigger_camera's moveto): saved on
+    /// its way, it goes on at the speed it had, not from a standstill.
+    void testGlideKept()
+    {
+        BoxRoom made;
+        made.mins[0] = -512, made.maxs[0] = 512;
+        made.maxs[2] = 192;
+        BrushBox look;
+        look.className = "func_wall_toggle";
+        look.mins[0] = 300, look.mins[1] = -16, look.mins[2] = 0;
+        look.maxs[0] = 332, look.maxs[1] = 16, look.maxs[2] = 64;
+        look.keys = "\"targetname\" \"look\"\n";
+        made.brushes.push_back(look);
+        made.extraEntities =
+            "{\n\"classname\" \"trigger_camera\"\n\"targetname\" \"cam\"\n\"target\" \"look\"\n"
+            "\"origin\" \"-300 0 100\"\n\"wait\" \"20\"\n\"spawnflags\" \"4\"\n\"moveto\" \"c1\"\n"
+            "\"speed\" \"25\"\n\"acceleration\" \"50\"\n\"deceleration\" \"500\"\n}\n"
+            "{\n\"classname\" \"path_corner\"\n\"targetname\" \"c1\"\n\"target\" \"c2\"\n"
+            "\"origin\" \"-300 0 100\"\n\"speed\" \"25\"\n}\n"
+            "{\n\"classname\" \"path_corner\"\n\"targetname\" \"c2\"\n\"target\" \"c3\"\n"
+            "\"origin\" \"0 0 100\"\n\"speed\" \"25\"\n}\n"
+            "{\n\"classname\" \"path_corner\"\n\"targetname\" \"c3\"\n\"target\" \"c1\"\n"
+            "\"origin\" \"0 0 100\"\n\"speed\" \"25\"\n\"wait\" \"60\"\n}\n";
+        int cam = -1;
+        auto setup = [&](Game &g) {
+            g.player.origin[1] = fxFromInt(-100);
+            g.player.origin[2] = fxFromInt(36);
+            cam = g.recordOfKind(LogicKind::Camera);
+            check(cam >= 0, "the room has its camera");
+            if (cam >= 0)
+                logicUse(g.logic, g.player, cam, -1, kUseToggle, 0);
+        };
+        auto same = [&](const Game &a, const Game &b) {
+            return cam >= 0 && a.logic.camera == b.logic.camera && a.logic.states[cam].base[0] == b.logic.states[cam].base[0] &&
+                   a.logic.states[cam].base[1] == b.logic.states[cam].base[1] &&
+                   a.logic.states[cam].base[2] == b.logic.states[cam].base[2];
+        };
+        std::unique_ptr<Game> played = savedMidway("mid-camera", made, 91, 151, setup, same);
+        if (played != nullptr && cam >= 0)
+            check(played->logic.camera == cam && fxToInt(played->logic.states[cam].base[0]) > -200,
+                  "(the camera was on its way when it was saved, and goes on)");
+    }
+#endif
 } // namespace
 
 int main()
 {
     testRooms();
     testOldArrival();
+    testPlayerKept();
+    testFadeKept();
+#if HLDS_WITH(HUNGER)
+    testGlideKept();
+#endif
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir == nullptr || dir[0] == '\0')
     {

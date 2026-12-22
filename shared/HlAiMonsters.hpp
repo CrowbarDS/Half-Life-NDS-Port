@@ -437,7 +437,7 @@ namespace hldata
         inline void runAI(AiCtx &c)
         {
             if (c.m.activity == kActWalk && zombieFast(c.me))
-                c.me.quickClip.value = static_cast<std::int16_t>(c.me.clip + 1);
+                c.me.quickClip = static_cast<std::int16_t>(c.me.clip + 1);
         }
 #endif
 
@@ -700,7 +700,7 @@ namespace hldata
                 // (On DIFFICULT the rest of the attack goes half again as
                 // fast: ISLAVE_AE_ZAP_POWERUP's framerate 1.5.)
                 if (skillLevelOf(c.w) == kSkillHard)
-                    c.me.quickClip.value = static_cast<std::int16_t>(c.me.clip + 1);
+                    c.me.quickClip = static_cast<std::int16_t>(c.me.clip + 1);
                 armBeam(c, -1);
                 armBeam(c, 1);
                 c.me.skin = static_cast<std::uint8_t>(c.m.count1 / 2 > 2 ? 2 : c.m.count1 / 2);

@@ -410,7 +410,7 @@ namespace hldata
         bool fading = false, fadeFrom = false;
         std::int32_t fadeMs = 0, fadeWholeMs = 0, fadeHoldMs = 0;
         std::uint8_t fadeDark = 0, fadeLevel = 0;
-        Unsaved<std::uint16_t> fadeColour;
+        std::uint16_t fadeColour = 0;
         std::uint32_t effectSeed = 4711;
         /// The level's Sprites, for how many frames each has; may be null.
         const SpriteRef *sprites = nullptr;
@@ -522,14 +522,14 @@ namespace hldata
 #if HLDS_WITH(HUNGER)
         /// ... one that moves (They Hunger's: detail::cameraMove; the rest of where it is
         /// on its way is in its LogicState): the way it heads, a unit
-        /// vector (0: work it out again, after a load), and its velocity,
-        /// which turns that way slowly.
+        /// vector, and its velocity, which turns that way slowly. Both kept
+        /// in a save, as the game's pev->velocity is.
         struct CameraGlide
         {
             fx heading[3] = {0, 0, 0};
             fx velocity[3] = {0, 0, 0};
         };
-        Unsaved<CameraGlide> cameraGlide;
+        CameraGlide cameraGlide;
 #endif
     };
 
@@ -1544,7 +1544,7 @@ namespace hldata
             for (int i = 0; i < limit; ++i)
             {
                 Decal &decal = a.decals[i];
-                if (a.decalRecord.value[i] != index + 1 || !decal.active || !(decal.turn & kDecalTheMaps) ||
+                if (a.decalRecord[i] != index + 1 || !decal.active || !(decal.turn & kDecalTheMaps) ||
                     decal.picture != picture)
                     continue;
                 // (On a brush entity: kept from where it is, and going with
@@ -1571,7 +1571,7 @@ namespace hldata
             auto placed = [&](const Decal &decal) {
                 const int slot = static_cast<int>(&decal - a.decals);
                 if (slot >= 0 && slot < kMaxDecals)
-                    a.decalRecord.value[slot] = static_cast<std::int16_t>(index + 1);
+                    a.decalRecord[slot] = static_cast<std::int16_t>(index + 1);
             };
             // Into the store: a sign as one of the map's sprites, as large as
             // its picture (a texel a unit), its colour its own, lying as the
@@ -2778,7 +2778,7 @@ namespace hldata
         /// speed it makes for, timer the ms a corner still holds it.
         inline void cameraHead(LogicWorld &w, const LogicState &state, const PathCorner &there)
         {
-            fx *heading = w.cameraGlide.value.heading;
+            fx *heading = w.cameraGlide.heading;
             const fx d[3] = {there.pos[0] - state.base[0], there.pos[1] - state.base[1], there.pos[2] - state.base[2]};
             const fx flat[3] = {d[0], d[1], 0};
             // (Its way as a yaw and a pitch, turned back into a unit vector:
@@ -2797,7 +2797,7 @@ namespace hldata
             if (index < 0 || index >= w.recordCount)
                 return;
             LogicState &state = w.states[index];
-            LogicWorld::CameraGlide &glide = w.cameraGlide.value;
+            LogicWorld::CameraGlide &glide = w.cameraGlide;
             for (int a = 0; a < 3; ++a)
                 state.base[a] += fxTimesMs(glide.velocity[a], ms);
             if (state.bits == 0 || state.bits > static_cast<std::uint32_t>(w.cornerCount) || w.corners == nullptr)
@@ -2895,7 +2895,7 @@ namespace hldata
             const std::uint32_t path = record.extra[2] >> 16;
             state.bits = 0;
             for (int a = 0; a < 3; ++a)
-                w.cameraGlide.value.velocity[a] = w.cameraGlide.value.heading[a] = 0;
+                w.cameraGlide.velocity[a] = w.cameraGlide.heading[a] = 0;
             if (path != 0 && w.corners != nullptr && static_cast<int>(path) <= w.cornerCount)
             {
                 const PathCorner &first = w.corners[path - 1];
@@ -7150,7 +7150,7 @@ namespace hldata
             w.fadeWholeMs = static_cast<std::int32_t>(record.extra[0]);
             w.fadeHoldMs = static_cast<std::int32_t>(record.extra[1]) + 1000;
             w.fadeDark = static_cast<std::uint8_t>(record.extra[2] > 255 ? 255 : record.extra[2]);
-            w.fadeColour.value = 0;
+            w.fadeColour = 0;
             w.fading = true;
             if (record.extra[3] != 0xFFFFFFFFu)
             {

@@ -661,7 +661,7 @@ namespace
             }
             AiCtx c{g.logic, g.player, g.actors, g.ai, k, g.actors.states[k], *aiOf(g.actors, k), slave::kind()};
             slave::animEvent(c, slave::kZapPowerUp);
-            check((c.me.quickClip.value != 0) == (level == kSkillHard),
+            check((c.me.quickClip != 0) == (level == kSkillHard),
                   level == kSkillHard ? "DIFFICULT: an alien slave's zap goes half again as fast" : "MEDIUM: as made");
         }
     }

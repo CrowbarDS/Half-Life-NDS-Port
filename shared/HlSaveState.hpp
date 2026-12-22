@@ -85,6 +85,10 @@ namespace hldata
     HL_FIELDS(Arrival, 17);
     HL_FIELDS(ArrivalOld, 17);
     HL_FIELDS(ConsoleKept, 5);
+    HL_FIELDS(SuitVoice, 4);
+#if HLDS_WITH(HUNGER)
+    HL_FIELDS(LogicWorld::CameraGlide, 2);
+#endif
 
     namespace detail
     {
@@ -96,11 +100,14 @@ namespace hldata
         /// and the places of an array no save keeps.
         struct Skips
         {
-            const void *at[8] = {};
-            std::size_t size[8] = {};
+            static constexpr int kMost = 20;
+            const void *at[kMost] = {};
+            std::size_t size[kMost] = {};
             int count = 0;
             void add(const void *where, std::size_t bytes)
             {
+                if (count == kMost)
+                    return; // (never: mapState adds at most 16)
                 at[count] = where;
                 size[count++] = bytes;
             }
@@ -338,16 +345,40 @@ namespace hldata
         }
 
         /// How old the layout of a map's state is: as this build writes it;
-        /// as before the doors' and buttons' places in their lines were kept
-        /// (8 Dec 2026, save version 12: LogicWorld::LockSaid's waits, which
-        /// keep what they began with); as save version 6 had it, before the
-        /// fields skipNewer leaves out too.
-        inline constexpr int kStateNow = 0, kStateBeforePlaces = 1, kStateV6 = 2, kStateAges = 3;
+        /// as save version 12 wrote it, before what the game keeps of the
+        /// player's drowning, armour and suit, a fade's colour, a moving
+        /// camera's glide, a quick clip and which marks are the map's were
+        /// kept (skipCarried: they keep what they began with); as before the
+        /// doors' and buttons' places in their lines were kept (8 Dec 2026,
+        /// LogicWorld::LockSaid's waits, which keep what they began with);
+        /// as save version 6 had it, before the fields skipNewer leaves out
+        /// too.
+        inline constexpr int kStateNow = 0, kStateBeforeCarried = 1, kStateBeforePlaces = 2, kStateV6 = 3,
+                             kStateAges = 4;
+
+        /// What a state of save version 12 or before has none of (each
+        /// actor's quick clip is left out one actor at a time: mapState).
+        inline void skipCarried(Skips &skips, LogicWorld &w, PlayerState &player)
+        {
+            skips.add(&w.fadeColour, sizeof(w.fadeColour));
+#if HLDS_WITH(HUNGER)
+            skips.add(&w.cameraGlide, sizeof(w.cameraGlide));
+#endif
+            if (w.actors != nullptr)
+                skips.add(&w.actors->decalRecord, sizeof(w.actors->decalRecord));
+            skips.add(&player.armorTenths, sizeof(player.armorTenths));
+            skips.add(&player.suit, sizeof(player.suit));
+            skips.add(&player.drownOwed, sizeof(player.drownOwed));
+            skips.add(&player.drownBackMs, sizeof(player.drownBackMs));
+        }
 
         /// All of a map's state, through `a`, laid out as of `age`.
         template <class A>
         void mapState(A &a, LogicWorld &w, PlayerState &player, int age = kStateNow)
         {
+            const bool carried = age < kStateBeforeCarried;
+            if (!carried)
+                skipCarried(a.skips, w, player);
             if (age >= kStateBeforePlaces)
                 a.skips.add(&w.lockSaid.waits, sizeof(w.lockSaid.waits));
             if (age >= kStateV6)
@@ -370,7 +401,14 @@ namespace hldata
                 a.skips.add(&actors.shots[kShotsKept], sizeof(Projectile) * kCloudShots);
 #endif
                 stateField(a, actors);
-                stateArray(a, actors.states, actors.count);
+                for (int i = 0; i < actors.count; ++i)
+                {
+                    if (!carried)
+                        a.skips.add(&actors.states[i].quickClip, sizeof(actors.states[i].quickClip));
+                    stateField(a, actors.states[i]);
+                    if (!carried)
+                        --a.skips.count;
+                }
                 stateArray(a, actors.linkShut, actors.linkCount);
             }
             stateField(a, player);
@@ -479,10 +517,10 @@ namespace hldata
     }
 
     /// Which way a state with heading `have` can be laid over the map `w`
-    /// is of, of this cooked map: 1 as this build writes it, 2 as before the
-    /// doors' places were kept, 3 as save version 6 did (detail::kState*);
-    /// 4 to 6 as those, with the fewer spare places of before version 12
-    /// (detail::spareFewer); 0 not at all.
+    /// is of, of this cooked map: 1 as this build writes it, 2 as save
+    /// version 12 did, 3 as before the doors' places were kept, 4 as save
+    /// version 6 did (detail::kState*); 5 to 8 as those, with the fewer spare
+    /// places of before version 12 (detail::spareFewer); 0 not at all.
     inline int mapStateFormatOf(const detail::StateHeading &have, LogicWorld &w, PlayerState &player,
                                 std::uint32_t level)
     {

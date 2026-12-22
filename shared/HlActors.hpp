@@ -165,8 +165,9 @@ namespace hldata
         Unsaved<std::uint8_t> cloak;
         /// The clip (plus one; 0: none) it plays half again as fast, until
         /// that clip is done -- an alien slave's zap on DIFFICULT (its
-        /// framerate 1.5, which the next sequence puts back).
-        Unsaved<std::int16_t> quickClip;
+        /// framerate 1.5, which the next sequence puts back; kept in a save,
+        /// as pev->framerate is).
+        std::int16_t quickClip = 0;
         /// Where between its clip's two poses it is drawn, for a clip that
         /// blends by the aim's pitch: 0..255, the game's pev->blending[0]
         /// (HlAnim.hpp clipBlend). Set as it shoots; not kept in a save, the
@@ -829,8 +830,7 @@ namespace hldata
         Decal decals[kMaxDecals];
         /// Which of the map's marks each is (its record, plus 1; 0: none):
         /// a mark still on its wall is not looked for again (marksNear).
-        /// Not saved: after a load each is looked for once more.
-        Unsaved<std::array<std::int16_t, kMaxDecals>> decalRecord;
+        std::int16_t decalRecord[kMaxDecals] = {};
         int decalLimit = 24;
         int decalNext = 0; ///< (no longer used: marks give way by worth, decalAdd; kept for saves)
         Piece pieces[kMaxPieces];
@@ -1764,13 +1764,13 @@ namespace hldata
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Xen) && actor.speed > 0)
             ms = static_cast<int>((static_cast<std::int64_t>(ms) * actor.speed) >> 8);
         // (Half again as fast: for the rest of this clip.)
-        if (actor.quickClip.value != 0 && actor.quickClip.value == actor.clip + 1)
+        if (actor.quickClip != 0 && actor.quickClip == actor.clip + 1)
             ms = ms * 3 / 2;
         bool finished = false;
         actor.frame = advanceClip(clip, actor.frame, ms, finished, &actor.frameRest);
         actor.finished = finished;
-        if (finished || actor.quickClip.value != actor.clip + 1)
-            actor.quickClip.value = 0;
+        if (finished || actor.quickClip != actor.clip + 1)
+            actor.quickClip = 0;
         // Someone sitting, left to himself, has done with one way of
         // sitting: another.
         // (With minds about -- HlAi.hpp -- his own sees to that: SittingThink.)

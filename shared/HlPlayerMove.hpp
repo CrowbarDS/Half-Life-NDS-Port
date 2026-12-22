@@ -553,10 +553,12 @@ namespace hldata
         /// ... and the kinds of it the display shows (kHurt*).
         Unsaved<std::uint8_t> hurtKinds;
         /// The armour's tenths, past `inv.armor` (the game's is a float:
-        /// it is worn down by four tenths of a hurt).
-        Unsaved<std::uint8_t> armorTenths;
-        /// What the suit has to say of what hurt them.
-        Unsaved<SuitVoice> suit;
+        /// it is worn down by four tenths of a hurt; kept in a save, as its
+        /// armorvalue is).
+        std::uint8_t armorTenths = 0;
+        /// What the suit has to say of what hurt them (kept in a save, as the
+        /// game's m_rgSuitPlayList and its no-repeat times are).
+        SuitVoice suit;
         /// Killed far enough below nothing to be in pieces (Killed's
         /// GibMonster): set by the hurt, taken by whoever throws the pieces.
         Unsaved<std::uint8_t> gib;
@@ -604,9 +606,10 @@ namespace hldata
         int hurtMs = 0;        ///< until the liquid (or the lack of air) next hurts
         int drownStep = 2;     ///< what the last breath not taken cost (the next costs 1 more, up to 5)
         /// Health drowning took, still to be given back, and how long until
-        /// the next of it is. (Not saved: a game loaded is owed none.)
-        Unsaved<int> drownOwed;
-        Unsaved<int> drownBackMs{2000};
+        /// the next of it is (kept in a save, as m_idrowndmg and
+        /// m_idrownrestored are).
+        int drownOwed = 0;
+        int drownBackMs = 2000;
 #if HLDS_WITH(OPFOR)
         /// The barnacle grapple has hold of something the player is pulled
         /// to: their next move is the game's fly move (MOVETYPE_FLY) -- no
@@ -658,7 +661,7 @@ namespace hldata
     /// it is one with no voice: suitNoHev).
     inline void suitUpdate(PlayerState &player, int line, std::int32_t againMs)
     {
-        SuitVoice &suit = player.suit.value;
+        SuitVoice &suit = player.suit;
         if (!(player.inv.have & 1) || suit.silent || suitNoHev(player) || line < 0 || line >= kSuitLines || suit.againMs[line] > 0)
             return;
         for (std::int8_t &slot : suit.queue)
@@ -727,7 +730,7 @@ namespace hldata
         player.hurtKinds.value |= kinds;
         // In tenths: the game's armour is a float, worn by 0.4 of a hurt.
         std::int32_t taken10 = amount * 10;
-        std::int32_t armor10 = player.inv.armor * 10 + player.armorTenths.value;
+        std::int32_t armor10 = player.inv.armor * 10 + player.armorTenths;
         if (armor10 > 0 && !(type & (kDmgFall | kDmgDrown)))
         {
             const std::int32_t cost10 = amount * 4;
@@ -742,7 +745,7 @@ namespace hldata
                 taken10 = amount * 2;
             }
             player.inv.armor = static_cast<std::int16_t>(armor10 / 10);
-            player.armorTenths.value = static_cast<std::uint8_t>(armor10 % 10);
+            player.armorTenths = static_cast<std::uint8_t>(armor10 % 10);
         }
         const std::int32_t before = player.health;
         const std::int32_t lost = taken10 / 10; // (floor: the cast the game calls critical)
@@ -1152,13 +1155,13 @@ namespace hldata
                 if (s.waterLevel == 3)
                 {
                     s.underMs += ms;
-                    s.drownBackMs.value = 2000; // (none given back while under)
+                    s.drownBackMs = 2000; // (none given back while under)
                     if (s.underMs > 12000 && s.hurtMs <= 0)
                     {
                         if (s.drownStep < 5)
                             ++s.drownStep;
                         playerTakeDamage(s, s.drownStep, kDmgDrown, nullptr, kHurtDrown);
-                        s.drownOwed.value += s.drownStep;
+                        s.drownOwed += s.drownStep;
                         s.hurtMs = 1000;
                     }
                 }
@@ -1166,12 +1169,12 @@ namespace hldata
                 {
                     s.underMs = 0;
                     s.drownStep = 2;
-                    if (s.drownOwed.value > 0 && s.health > 0 && (s.drownBackMs.value -= ms) <= 0)
+                    if (s.drownOwed > 0 && s.health > 0 && (s.drownBackMs -= ms) <= 0)
                     {
-                        const int back = s.drownOwed.value < 10 ? s.drownOwed.value : 10;
+                        const int back = s.drownOwed < 10 ? s.drownOwed : 10;
                         s.health = s.health + back > 100 ? 100 : s.health + back;
-                        s.drownOwed.value -= back;
-                        s.drownBackMs.value += 2000;
+                        s.drownOwed -= back;
+                        s.drownBackMs += 2000;
                     }
                 }
                 if (s.waterLevel > 0 && s.hurtMs <= 0 &&

@@ -54,17 +54,17 @@ namespace
         check(p.health == 100, "what is left to health is rounded down: two through armour is nothing");
         playerTakeDamage(p, 2, kDmgCrush);
         playerTakeDamage(p, 2, kDmgCrush);
-        check(p.inv.armor == 47 && p.armorTenths.value == 6, "... and the armour is worn in tenths");
+        check(p.inv.armor == 47 && p.armorTenths == 6, "... and the armour is worn in tenths");
         p = fresh(100, 4);
         playerTakeDamage(p, 30, kDmgCrush);
         check(p.health == 78 && p.inv.armor == 0, "too little armour: it takes twice itself, the rest is health");
         // The suit's word for it.
         p = fresh(60, 0);
         playerTakeDamage(p, 30, kDmgCrush);
-        check(p.suit.value.queue[0] == kSuitDmg5, "a crush of 30 is a major fracture");
+        check(p.suit.queue[0] == kSuitDmg5, "a crush of 30 is a major fracture");
         p = fresh(60, 0);
         playerTakeDamage(p, 10, kDmgFall);
-        check(p.suit.value.queue[0] == kSuitDmg4, "... a fall of 10, a minor one");
+        check(p.suit.queue[0] == kSuitDmg4, "... a fall of 10, a minor one");
         {
             // Said at the game's suitvolume, a quarter of full, from the
             // player; half the time a little higher (EMIT_SOUND_SUIT).
@@ -74,8 +74,8 @@ namespace
             int quietest = 127, loudest = 0, higher = 0, said = 0;
             for (int n = 0; n < 40; ++n)
             {
-                p.suit.value.queue[0] = kSuitDmg4;
-                p.suit.value.waitMs = 0;
+                p.suit.queue[0] = kSuitDmg4;
+                p.suit.waitMs = 0;
                 w.effectSeed = static_cast<std::uint32_t>(n) * 7919u; // (as the effects move it between lines)
                 heard.count = 0;
                 hldata::detail::suitTick(w, p, 33);
@@ -113,13 +113,13 @@ namespace
         }
         p = fresh(100, 0);
         playerTakeDamage(p, 10, kDmgCrush);
-        check(p.suit.value.queue[0] < 0, "... and nothing is said of a hurt with health still over 75");
+        check(p.suit.queue[0] < 0, "... and nothing is said of a hurt with health still over 75");
         p = fresh(100, 0);
         p.health = 90;
         playerTakeDamage(p, 30, kDmgCrush);
         playerTakeDamage(p, 30, kDmgCrush);
         int majors = 0;
-        for (std::int8_t line : p.suit.value.queue)
+        for (std::int8_t line : p.suit.queue)
             majors += line == kSuitDmg5;
         check(majors == 1, "... nor said again within thirty seconds");
         // In pieces below -40.

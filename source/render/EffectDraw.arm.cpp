@@ -922,7 +922,7 @@ namespace hlrt
         {
             if (!(a.decals[slot].turn & kDecalTheMaps) || logic.aux == nullptr)
                 return nullptr;
-            const int index = a.decalRecord.value[slot] - 1;
+            const int index = a.decalRecord[slot] - 1;
             if (index < 0 || index >= logic.recordCount)
                 return nullptr;
             const LogicRecord &record = logic.records[index];

@@ -566,7 +566,7 @@ namespace
         }
         check(taken && (g.player.inv.have & kHaveSuit) && said == 1 && others == 0,
               "taken, it says its logon at the suit's volume, and nothing is picked up to be heard");
-        check(g.player.suit.value.waitMs >= 30000, "... and the suit says nothing else until that is said");
+        check(g.player.suit.waitMs >= 30000, "... and the suit says nothing else until that is said");
         g.drain();
     }
 
