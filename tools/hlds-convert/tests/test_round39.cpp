@@ -7457,6 +7457,22 @@ namespace
     /// of6a3's): kept, not there until then; told, he comes down -- with
     /// Opposing Force's family alone to give him his rope, the soldiers'
     /// not there.
+    /// The gun kept for actor `k` to drop when he dies (a dormant item where
+    /// he first stood, as HlGrunt.hpp finds it), or -1.
+    int keptGun(const Game &g, int k)
+    {
+        const ActorRecord &mine = g.actors.records[k];
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorRecord &record = g.actors.records[i];
+            if (record.kind == static_cast<std::uint8_t>(ActorKind::Item) && (record.flags & kActorDormant) &&
+                record.origin[0] == mine.origin[0] && record.origin[1] == mine.origin[1] &&
+                record.origin[2] == mine.origin[2] && record.item != static_cast<std::uint32_t>(ItemKind::ArGrenades))
+                return static_cast<int>(record.item & 0xFF);
+        }
+        return -1;
+    }
+
     void testOpForRepel(const char *valve)
     {
         // (A rope whose soldier is left out -- an assassin cooked from
@@ -7496,6 +7512,29 @@ namespace
                       (g.actors.ai == nullptr || !(g.actors.ai->held[0] & kHeldRope)),
                   "... and told, it sends nobody down: the first actor stays where he is");
         }
+        // (Half-Life's soldier on a rope, monster_grunt_repel: his MP5 kept
+        // for him to drop, as the plain soldier's is.)
+        {
+            BoxRoom room;
+            room.maxs[2] = 256;
+            room.extraEntities = entity("\"classname\" \"monster_grunt_repel\"\n\"targetname\" \"rope\"\n"
+                                        "\"origin\" \"0 0 200\"\n\"angle\" \"90\"\n");
+            auto game = cook(room, valve);
+            check(game->ok, "the room of Half-Life's soldier's rope cooks");
+            if (!game->ok)
+                return;
+            Game &g = *game;
+            int k = -1;
+            for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+            {
+                if (g.view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Repel))
+                    k = static_cast<int>(g.view.logic[i].extra[0]);
+            }
+            check(k >= 0 && k < g.actors.count &&
+                      g.actors.records[k].kind == static_cast<std::uint8_t>(ActorKind::Grunt) &&
+                      keptGun(g, k) == static_cast<int>(ItemKind::Mp5),
+                  "Half-Life's soldier on a rope has his MP5 kept to drop");
+        }
         const std::string gearbox = std::string(valve) + "/../gearbox";
         if (!std::ifstream(gearbox + "/liblist.gam"))
         {
@@ -7506,10 +7545,12 @@ namespace
         {
             const char *cls;
             ActorKind kind;
+            ItemKind gun; ///< what he drops when he dies ("weapons" 1)
         };
-        static constexpr Rope kRopes[] = {{"monster_grunt_ally_repel", ActorKind::GruntAlly},
-                                          {"monster_torch_ally_repel", ActorKind::TorchAlly},
-                                          {"monster_assassin_repel", ActorKind::MaleAssassin}};
+        static constexpr Rope kRopes[] = {{"monster_grunt_ally_repel", ActorKind::GruntAlly, ItemKind::Mp5},
+                                          {"monster_medic_ally_repel", ActorKind::MedicAlly, ItemKind::Eagle},
+                                          {"monster_torch_ally_repel", ActorKind::TorchAlly, ItemKind::Eagle},
+                                          {"monster_assassin_repel", ActorKind::MaleAssassin, ItemKind::Mp5}};
         for (const Rope &which : kRopes)
         {
             BoxRoom room;
@@ -7535,6 +7576,9 @@ namespace
             check(k < g.actors.count && !g.actors.states[k].active &&
                       g.actors.records[k].kind == static_cast<std::uint8_t>(which.kind),
                   "... and his place is kept for him, empty: one of his kind");
+            if (k >= g.actors.count)
+                return;
+            check(keptGun(g, k) == static_cast<int>(which.gun), "... and the gun he drops when he dies, kept too");
             military::familyRegister(false);
             opfor::familyRegister(false);
             opfor::familyRegister(true);

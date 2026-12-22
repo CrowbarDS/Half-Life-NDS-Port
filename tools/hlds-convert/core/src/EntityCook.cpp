@@ -459,6 +459,22 @@ namespace hlds
             return nullptr;
         }
 
+        /// The soldier a rope sends down (CHGruntRepel and its kin make the
+        /// plain monster): his class, or the class given when it is no rope.
+        std::string unroped(const std::string &cls)
+        {
+            if (cls == "monster_grunt_repel")
+                return "monster_human_grunt";
+            if (cls == "monster_grunt_ally_repel")
+                return "monster_human_grunt_ally";
+            if (cls == "monster_medic_ally_repel")
+                return "monster_human_medic_ally";
+            if (cls == "monster_torch_ally_repel")
+                return "monster_human_torch_ally";
+            if (cls == "monster_assassin_repel")
+                return "monster_male_assassin";
+            return cls;
+        }
 
         ActorInfo actorOf(const Entity &entity)
         {
@@ -483,19 +499,9 @@ namespace hlds
             // soldier, with his rope's clips (below), not there until then.
             // (Opposing Force's soldiers of the player's side, and their
             // medic, the same: CHGruntAllyRepel, CMedicAllyRepel.)
-            const bool repel = cls == "monster_grunt_repel" || cls == "monster_grunt_ally_repel" ||
-                               cls == "monster_medic_ally_repel" || cls == "monster_torch_ally_repel" ||
-                               cls == "monster_assassin_repel";
-            if (cls == "monster_grunt_repel")
-                cls = "monster_human_grunt";
-            else if (cls == "monster_grunt_ally_repel")
-                cls = "monster_human_grunt_ally";
-            else if (cls == "monster_medic_ally_repel")
-                cls = "monster_human_medic_ally";
-            else if (cls == "monster_torch_ally_repel")
-                cls = "monster_human_torch_ally";
-            else if (cls == "monster_assassin_repel")
-                cls = "monster_male_assassin";
+            const std::string soldier = unroped(cls);
+            const bool repel = soldier != cls;
+            cls = soldier;
             // The game's other name for the alien slave (islave.cpp links
             // both to CISlave).
             if (cls == "monster_vortigaunt")
@@ -1991,8 +1997,7 @@ namespace hlds
         // (A Black Ops' too: his MP5, or else his sniper rifle.)
         for (const Entity &entity : entities)
         {
-            const std::string cls = lowered(entity.className());
-            if (cls != "monster_male_assassin" && cls != "monster_assassin_repel")
+            if (unroped(lowered(entity.className())) != "monster_male_assassin")
                 continue;
             int weapons = static_cast<int>(numberKey(entity, "weapons"));
             weapons = weapons == 0 ? 3 : weapons;
@@ -2005,7 +2010,7 @@ namespace hlds
         }
         for (const Entity &entity : entities)
         {
-            if (lowered(entity.className()) != "monster_human_grunt")
+            if (unroped(lowered(entity.className())) != "monster_human_grunt")
                 continue;
             const int weapons = static_cast<int>(numberKey(entity, "weapons"));
             add(needOf((weapons & 8) ? "models/w_shotgun.mdl" : "models/w_9mmar.mdl"), "idle");
@@ -2016,7 +2021,7 @@ namespace hlds
         // launcher's grenades.)
         for (const Entity &entity : entities)
         {
-            if (lowered(entity.className()) != "monster_human_grunt_ally")
+            if (unroped(lowered(entity.className())) != "monster_human_grunt_ally")
                 continue;
             const int weapons = static_cast<int>(numberKey(entity, "weapons"));
             if (weapons & 1)
@@ -2110,7 +2115,7 @@ namespace hlds
         // ... and what a guard drops: his pistol.
         for (const Entity &entity : entities)
         {
-            const std::string cls = lowered(entity.className());
+            const std::string cls = unroped(lowered(entity.className()));
             const int weapons = static_cast<int>(numberKey(entity, "weapons"));
             const bool medic = cls == "monster_human_medic_ally";
             if (cls == "monster_barney" || (medic && (weapons == 0 || (weapons & 2))))
@@ -6558,8 +6563,8 @@ namespace hlds
         // that place.)
         for (const Entity &entity : entities)
         {
-            const std::string soldier = lowered(entity.className());
-            const bool massn = soldier == "monster_male_assassin" || soldier == "monster_assassin_repel";
+            const std::string soldier = unroped(lowered(entity.className()));
+            const bool massn = soldier == "monster_male_assassin";
             if (soldier != "monster_human_grunt" && !massn)
                 continue;
             int weapons = static_cast<int>(numberKey(entity, "weapons"));
@@ -6600,9 +6605,9 @@ namespace hlds
         // Otis's Desert Eagle, unless he holds his donut.)
         for (const Entity &entity : entities)
         {
-            const std::string cls = lowered(entity.className());
+            const std::string cls = unroped(lowered(entity.className()));
             const bool otis = cls == "monster_otis";
-            const bool torch = cls == "monster_human_torch_ally" || cls == "monster_torch_ally_repel";
+            const bool torch = cls == "monster_human_torch_ally";
             if (cls != "monster_human_medic_ally" && !otis && !torch)
                 continue;
             int weapons = static_cast<int>(numberKey(entity, "weapons"));
@@ -6629,7 +6634,7 @@ namespace hlds
         // (... and one of the player's side's, the same, his SAW too.)
         for (const Entity &entity : entities)
         {
-            if (lowered(entity.className()) != "monster_human_grunt_ally")
+            if (unroped(lowered(entity.className())) != "monster_human_grunt_ally")
                 continue;
             const int weapons = static_cast<int>(numberKey(entity, "weapons"));
             double origin[3] = {0, 0, 0};
