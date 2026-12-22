@@ -2262,6 +2262,38 @@ namespace
             g.actors.shared = false;
             check(stab(0) == whole, "... and alone, its own from behind too");
         }
+
+        // A penguin in a match goes for the other players as well, as the
+        // game's goes for any player: let go beside one, it bites; not one
+        // who is down, nor outside a match (where only what fights is its).
+        {
+            PlayerState &me = c->player();
+            me.origin[0] += fxFromInt(3000); // (out of its way)
+            auto bitten = [&](bool match, bool up) -> int
+            {
+                g.actors.shared = match;
+                other.flags = up ? kActorSolid : 0;
+                other.health = kNetActorHealth;
+                for (Projectile &shot : g.actors.shots)
+                    shot.active = false;
+                const fx at[3] = {other.pos[0] - fxFromInt(24), other.pos[1], other.pos[2]};
+                const fx still[3] = {0, 0, 0};
+                if (Projectile *shot = projectileAdd(g.actors, kShotPenguin, at, still, hldata::opfor::penguin::kLifeMs))
+                    shot->sprite = 0; // (as the weapon lets it go)
+                for (int t = 0; t < 6; ++t)
+                {
+                    monstersTick(g.logic, me, 33);
+                    g.drain();
+                }
+                return kNetActorHealth - other.health;
+            };
+            const int matchUp = bitten(true, true), matchDown = bitten(true, false), alone = bitten(false, true);
+            char text[160];
+            std::snprintf(text, sizeof(text), "a penguin in a match bites another player (%d), not one down (%d), nor alone (%d)",
+                          matchUp, matchDown, alone);
+            check(matchUp > 0 && matchDown == 0 && alone == 0, text);
+            g.actors.shared = false;
+        }
     }
 
     /// Opposing Force's Capture the Flag maps, as cooked: op4ctf_hairball's

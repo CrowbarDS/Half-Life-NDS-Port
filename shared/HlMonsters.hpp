@@ -2648,24 +2648,29 @@ namespace hldata
                     int wait = shot.sprite >> 8;
                     wait = wait > ms / 10 ? wait - ms / 10 : 0;
                     // What it is after: the nearest that fights within 512 that
-                    // it can see; or, a moment after it was let go and with
-                    // nothing else, the player.
+                    // it can see -- in a match, the other players up as well,
+                    // as the game's go for any; or, a moment after it was let
+                    // go and with nothing else, the player.
                     int target = -1;
                     fx goal[3] = {0, 0, 0};
                     std::int64_t best = static_cast<std::int64_t>(fxFromInt(512)) * fxFromInt(512);
                     for (int i = 0; i < a.count; ++i)
                     {
                         const ActorState &actor = a.states[i];
+                        const bool another = a.shared && actor.kind == static_cast<std::uint8_t>(ActorKind::Player);
                         if (!actor.active || actor.ai >= kAiDying ||
-                            (foe ? !(isPerson(actor.kind) || isGrunt(actor.kind))
-                                 : (!fights(actor.kind) || isMine(actor.kind) || isTurret(actor.kind))))
+                            (another ? foe || !(actor.flags & kActorSolid)
+                             : foe   ? !(isPerson(actor.kind) || isGrunt(actor.kind))
+                                     : (!fights(actor.kind) || isMine(actor.kind) || isTurret(actor.kind))))
                             continue;
+                        // (A player's place is their middle; a monster's, its feet.)
+                        const fx rise = another ? 0 : fxFromInt(16);
                         const fx d[3] = {actor.pos[0] - shot.pos[0], actor.pos[1] - shot.pos[1],
-                                         actor.pos[2] + fxFromInt(16) - shot.pos[2]};
+                                         actor.pos[2] + rise - shot.pos[2]};
                         const std::int64_t far = static_cast<std::int64_t>(fxLength(d)) * fxLength(d);
                         if (far >= best)
                             continue;
-                        const fx at[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(16)};
+                        const fx at[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + rise};
                         if (traceShot(*w.world, shot.pos, at).fraction < kFractionOne)
                             continue;
                         best = far;
