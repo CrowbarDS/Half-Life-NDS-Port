@@ -491,11 +491,14 @@ namespace hldata::opfor::rifle
     // grows back, one each half second from a second after the last shot
     // (heard), only while in hand; under water, a shot lets all of it go at
     // once, 100 a charge to 150 units a charge round -- the player too. Put
-    // away empty, it is taken out with one. Its state:
+    // away empty, it is taken out with one. In a match it is twice as quick,
+    // as the game's multiplayer: ten shots a second, a charge each quarter
+    // second (from a second after the last shot all the same). Its state:
     //   Arsenal::of[kOfShocks]  its charge
     //   loading                 1 once taken out (0: just in hand)
     //   loadMs                  until the next charge comes back
     inline constexpr int kChargeMs = 500, kAfterShotMs = 1000, kShotMs = 200;
+    inline constexpr int kMatchChargeMs = 250, kMatchShotMs = 100;
 
     inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
                               const fx *right, const fx *up, bool attack, int ms)
@@ -505,6 +508,9 @@ namespace hldata::opfor::rifle
             return 0;
         std::int16_t &charge = ars->of[kOfShocks];
         const std::int16_t most = kArsenalOfMost[kOfShocks];
+        const bool match = w.actors != nullptr && w.actors->shared;
+        const int chargeMs = match ? kMatchChargeMs : kChargeMs;
+        const int shotMs = match ? kMatchShotMs : kShotMs;
         auto chance = [&]() -> std::uint32_t
         {
             state.seed = state.seed * 1664525u + 1013904223u;
@@ -515,7 +521,7 @@ namespace hldata::opfor::rifle
         if (state.loading == 0)
         {
             state.loading = 1;
-            state.loadMs = kChargeMs;
+            state.loadMs = chargeMs;
             if (charge <= 0)
                 charge = 1;
         }
@@ -526,7 +532,7 @@ namespace hldata::opfor::rifle
             ++charge;
             if (w.heard != nullptr)
                 w.heard->add(CommonSound::ShockRecharge, nullptr, 127, 0);
-            state.loadMs += kChargeMs;
+            state.loadMs += chargeMs;
         }
         if (charge >= most && state.loadMs < 0)
             state.loadMs = 0;
@@ -542,7 +548,7 @@ namespace hldata::opfor::rifle
                 const int n = charge;
                 charge = 0;
                 radiusDamage(w, player, player.origin, n * 100, n * 150, -1, kDmgBlast | kDmgAlwaysGib, kAiPlayer);
-                state.cooldownMs = kShotMs;
+                state.cooldownMs = shotMs;
                 return kWeaponFired;
             }
             if (charge <= 0)
@@ -568,7 +574,7 @@ namespace hldata::opfor::rifle
                     bolt->sprite = shock::kThePlayers;
             }
             aiWeaponVolume(w, kLoudGunVolume);
-            state.cooldownMs = kShotMs;
+            state.cooldownMs = shotMs;
             state.anim = "fire";
             state.idleMs = 330;
             return kWeaponFired;

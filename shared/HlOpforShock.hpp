@@ -66,7 +66,9 @@ namespace hldata::opfor::shock
             shot.active = false;
             return;
         }
-        const int damage = skillOpfor(skillLevelOf(w)).plrShockroachs;
+        // (In a match, the game's multiplayer damage.)
+        const SkillOpfor &skill = skillOpfor(skillLevelOf(w));
+        const int damage = a.shared ? skill.plrShockroachm : skill.plrShockroachs;
         // Under water: off, all round (the game's WaterExplodeThink).
         if (pointContents(*w.world, shot.pos) == kContentsWater)
         {

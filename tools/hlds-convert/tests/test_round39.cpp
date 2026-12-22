@@ -2463,6 +2463,86 @@ namespace
               "... and under water lets it all go at once, heard");
     }
 
+    /// In a match, the shock rifle as the game's multiplayer: a bolt does
+    /// 15, not 10; ten shots a second, not five; its charge back each
+    /// quarter second, from a second after the last shot.
+    void testOpForShockMatch(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its shock rifle in a match was not tried\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities = entity("\"classname\" \"monster_zombie\"\n\"angle\" \"180\"\n\"origin\" \"100 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the shock rifle in a match cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            zed = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+        check(zed >= 0, "a zombie to shoot at");
+        if (zed < 0)
+            return;
+        ActorState &z = g.actors.states[zed];
+        g.player.origin[0] = fxFromInt(-300);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        auto bolt = [&]()
+        {
+            z.health = 1000;
+            const fx from[3] = {fxFromInt(-60), 0, fxFromInt(36)};
+            const fx way[3] = {kFxOne, 0, 0};
+            if (Projectile *shot = opfor::shock::fire(g.actors, from, way))
+                shot->sprite = opfor::shock::kThePlayers;
+            for (int t = 0; t < 6; ++t)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+                g.drain();
+            }
+            return 1000 - z.health;
+        };
+        const int alone = bolt();
+        g.actors.shared = true;
+        const int match = bolt();
+        char text[160];
+        std::snprintf(text, sizeof(text), "a bolt does 10 alone, 15 in a match (%d, %d)", alone, match);
+        check(alone == 10 && match == 15, text);
+        // The rifle in a match: ten in a second, then a charge each quarter.
+        Arsenal ars{};
+        ars.haveOf |= static_cast<std::uint16_t>(1u << (kWeaponShock - kWeaponFirstOpFor));
+        ars.of[kOfShocks] = kArsenalOfMost[kOfShocks];
+        g.player.arsenal = &ars;
+        g.player.inv.current = kWeaponShock;
+        g.player.origin[0] = fxFromInt(-100);
+        g.player.origin[1] = fxFromInt(200);
+        const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+        const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+        WeaponState weapon;
+        int fired = 0;
+        for (int t = 0; t < 30; ++t) // (a second, at 33 ms: the shots on whole ticks, 4 ticks apart)
+        {
+            fired += (weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 33) & kWeaponFired) != 0;
+            g.drain();
+        }
+        std::snprintf(text, sizeof(text), "... in a match it fires every tenth of a second (%d in a second)", fired);
+        check(fired >= 8 && ars.of[kOfShocks] == kArsenalOfMost[kOfShocks] - fired, text);
+        const int left = ars.of[kOfShocks];
+        for (int t = 0; t < 45; ++t) // (1.5 s)
+        {
+            weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, false, false, 33);
+            g.drain();
+        }
+        std::snprintf(text, sizeof(text), "... and its charge comes back each quarter second, a second after (%d -> %d)", left,
+                      static_cast<int>(ars.of[kOfShocks]));
+        check(ars.of[kOfShocks] == left + 3, text);
+    }
+
     /// A shock bolt's glow shell (ActorState::shellMs): whoever it strikes
     /// and leaves alive glows half a second more for each bolt, as the real
     /// game adds them up; it goes as it runs out, and at once at death.
@@ -8256,6 +8336,7 @@ int main()
         testOpForStandGround(valve);
         testOpForRecruitDeath(valve);
         testOpForShockRifle(valve);
+        testOpForShockMatch(valve);
         testOpForShockShell(valve);
         testOpForTorch(valve);
         testOpForMaleAssassin(valve);
