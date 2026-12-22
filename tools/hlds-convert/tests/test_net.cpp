@@ -2527,6 +2527,113 @@ namespace
         me.ducked = false;
     }
 
+    /// Capture the Flag's lines, the game's own (cooked from its
+    /// titles.txt into a map with flags): each player sees the one for
+    /// them -- the taker, their team, the other team -- and the carrier is
+    /// told again every twenty seconds.
+    void testCtfLines(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/op4ctf_hairball.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, op4ctf_hairball's lines not said\n");
+            return;
+        }
+        auto c = console(gearbox.c_str(), "op4ctf_hairball", NetMatch::Role::Host, 0, "Host");
+        auto mate = console(gearbox.c_str(), "op4ctf_hairball", NetMatch::Role::Client, 1, "Mate");
+        auto foe = console(gearbox.c_str(), "op4ctf_hairball", NetMatch::Role::Client, 2, "Foe");
+        if (c == nullptr || mate == nullptr || foe == nullptr)
+            return;
+        const LevelView &v = c->g().view;
+        int first = -1, lines = 0, worded = 0;
+        for (std::uint32_t i = 0; i < v.messageCount; ++i)
+        {
+            if (!(v.messages[i].flags & kMessageCtf))
+                continue;
+            first = first < 0 ? static_cast<int>(i) : first;
+            ++lines;
+            worded += v.strings[v.messages[i].text] != 0 && v.messages[i].x == -1 && v.messages[i].y == -1;
+        }
+        check(lines == kCtfLineCount && worded == kCtfLineCount, "a map with flags has the game's nine lines for them, in the middle");
+        if (first < 0)
+            return;
+        Console *all[3] = {c.get(), mate.get(), foe.get()};
+        for (int n = 0; n < 3; ++n)
+        {
+            Console *each = all[n];
+            each->match->me = n;
+            each->match->rules.mode = kNetModeCtf;
+            hldata::detail::netCtfStart(*each->match, each->g().view);
+            each->match->playing = true;
+            each->match->profiles[0].team = each->match->profiles[1].team = kCtfOpposingForce;
+            each->match->profiles[2].team = kCtfBlackMesa;
+        }
+        PlayerState &me = c->player();
+        me.health = 100;
+        // What each console's player is shown now: the line, or -1.
+        auto said = [&](Console &who) -> int
+        {
+            LogicWorld &w = who.g().logic;
+            w.shownCount = 0;
+            hldata::detail::netCtfLines(*who.match, w, 33);
+            return w.shownCount == 1 ? static_cast<int>(w.shown[0]) - first : -1;
+        };
+        auto pass = [&]()
+        {
+            const NetOutbox &out = c->match->host().out;
+            for (int n = 0; n < out.count; ++n)
+            {
+                const NetEvent &event = out.events[(out.head + n) % NetOutbox::kMost];
+                if (event.type == NetEventType::Flag)
+                    for (Console *each : {mate.get(), foe.get()})
+                        hldata::detail::netFlagHeard(*each->match, event);
+            }
+            c->match->host().out.count = 0;
+        };
+        auto standAt = [&](const fx *feet)
+        {
+            for (int i = 0; i < 3; ++i)
+                me.origin[i] = feet[i];
+            me.origin[2] += fxFromInt(kNetMiddleUp);
+        };
+        NetMatch &m = *c->match;
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        pass();
+        standAt(m.flags[kCtfBlackMesa].home);
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        pass();
+        const int took = said(*c), teamTook = said(*mate), lost = said(*foe);
+        char text[160];
+        std::snprintf(text, sizeof(text), "the other flag taken: the taker, their team and the other team each told theirs (%d %d %d)",
+                      took, teamTook, lost);
+        check(took == kCtfLineGot && teamTook == kCtfLineTeamGot && lost == kCtfLineLost, text);
+        check(said(*c) == -1, "... once");
+        int reminded = -1, at = 2; // (two frames since it was taken)
+        for (int n = 1; n <= 700 && reminded < 0; ++n)
+        {
+            reminded = said(*c);
+            at = n + 2;
+        }
+        std::snprintf(text, sizeof(text), "... and the carrier told again twenty seconds on (%d ms)", at * 33);
+        check(reminded == kCtfLineGot && at * 33 >= hldata::detail::kNetCtfRemindMs && at * 33 < hldata::detail::kNetCtfRemindMs + 100, text);
+        standAt(m.flags[kCtfOpposingForce].home);
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        pass();
+        const int captured = said(*c), teamCaptured = said(*mate), oursCaptured = said(*foe);
+        std::snprintf(text, sizeof(text), "brought home: each side told theirs (%d %d %d)", captured, teamCaptured, oursCaptured);
+        check(captured == kCtfLineCaptured && teamCaptured == kCtfLineTeamCaptured && oursCaptured == kCtfLineOursCaptured, text);
+        // Dropped, then brought back by one of its own team.
+        m.flags[kCtfOpposingForce].state = kNetFlagDropped;
+        for (int i = 0; i < 3; ++i)
+            m.flags[kCtfOpposingForce].pos[i] = m.flags[kCtfOpposingForce].home[i] + fxFromInt(i == 0 ? 300 : 0);
+        standAt(m.flags[kCtfOpposingForce].pos);
+        hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+        pass();
+        const int back = said(*c), theirsBack = said(*foe);
+        std::snprintf(text, sizeof(text), "a flag brought back: its team and the other told theirs (%d %d)", back, theirsBack);
+        check(back == kCtfLineOursBack && theirsBack == kCtfLineTheirsBack, text);
+    }
+
     void testCtfPowerups(const char *dir)
     {
         const std::string gearbox = std::string(dir) + "/../gearbox";
@@ -2817,6 +2924,7 @@ int main()
         testCtfCook(dir);
         testCtfPlay(dir);
         testCtfFlags(dir);
+        testCtfLines(dir);
         testCtfPowerups(dir);
         testCtfMortar(dir);
     }

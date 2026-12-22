@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 147;
+    inline constexpr std::uint16_t kLevelVersion = 148;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -252,7 +252,8 @@ namespace hldata
     /// turns and what its taps sound of, which a build before would take
     /// for a squad's name. 147: Opposing Force's Black Ops who holds his
     /// place -- a logic kind (LogicKind::StandGround), which a build before
-    /// refuses.)
+    /// refuses. 148, read by a build of 147: Capture the Flag's lines
+    /// (kMessageCtf), which it leaves unsaid.)
     inline constexpr std::uint16_t kLevelMinReader = 147;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
@@ -2879,6 +2880,20 @@ namespace hldata
     /// A lesson (the Hazard Course's: titles.txt's HZ...): written in the
     /// game's console letters, as every lesson is, with the game's lines.
     inline constexpr std::uint8_t kMessageLesson = 8;
+    /// One of Capture the Flag's lines, said in the middle of the screen to
+    /// whom it concerns (HlNetGame.hpp): the game's own, from its titles.txt,
+    /// kCtfLineCount of them, in kCtfLine* order, on a map with flags.
+    inline constexpr std::uint8_t kMessageCtf = 16;
+    inline constexpr int kCtfLineGot = 0;        ///< to who took the other flag, theirs at home
+    inline constexpr int kCtfLineMissing = 1;    ///< ... theirs not at home
+    inline constexpr int kCtfLineTeamGot = 2;    ///< to their team
+    inline constexpr int kCtfLineLost = 3;       ///< to the team whose flag it is
+    inline constexpr int kCtfLineCaptured = 4;   ///< to who brought it home
+    inline constexpr int kCtfLineTeamCaptured = 5; ///< to their team
+    inline constexpr int kCtfLineOursCaptured = 6; ///< to the team whose flag it was
+    inline constexpr int kCtfLineOursBack = 7;   ///< a player brought it back: to its team
+    inline constexpr int kCtfLineTheirsBack = 8; ///< ... to the other
+    inline constexpr int kCtfLineCount = 9;
 
     /// The size of one record of a section, which is how both the writer and
     /// the reader know that `size == count * recordSize`.

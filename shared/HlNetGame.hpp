@@ -294,6 +294,11 @@ namespace hldata
         /// the others no more than every kNetMortarAimMs.
         std::int16_t mortarAim = -1;
         std::int32_t mortarAimMs = 0;
+        /// Capture the Flag's line for this console's player to see next
+        /// (kCtfLine*; -1 none), and, while they carry a flag, until it is
+        /// said to them again.
+        std::int8_t ctfLine = -1;
+        std::int32_t ctfRemindMs = 0;
 #endif
         std::uint8_t refused = 0;
         /// The host's: those it has let go, who are not let back in while its
@@ -1101,6 +1106,68 @@ namespace hldata
         inline void netPutAt(NetMatch &match, PlayerState &player, int s);
         /// An event from another console, taken here.
 #if HLDS_WITH(OPFOR)
+        /// How often a flag's carrier is told again what to do with it.
+        inline constexpr int kNetCtfRemindMs = 20000;
+        /// What has happened to the flag of `team` (kNetFlag*, by `who`), as
+        /// the game says it to this console's player in the middle of the
+        /// screen: whether it is theirs, and whose team did it. Nothing when
+        /// it is dropped, or comes back by itself; nothing to one on no team.
+        inline void netCtfSaid(NetMatch &match, int who, int team, int what)
+        {
+            if (match.me >= kNetPlayers)
+                return;
+            const int mine = match.profiles[match.me].team;
+            if (mine != kCtfBlackMesa && mine != kCtfOpposingForce)
+                return;
+            const bool ours = team == mine, me = who == match.me;
+            if (what == kNetFlagTaken)
+            {
+                match.ctfLine = static_cast<std::int8_t>(
+                    ours ? kCtfLineLost
+                         : !me ? kCtfLineTeamGot
+                               : (match.flags[mine].state == kNetFlagHome ? kCtfLineGot : kCtfLineMissing));
+                if (me)
+                    match.ctfRemindMs = kNetCtfRemindMs;
+            }
+            else if (what == kNetFlagCaptured)
+                match.ctfLine = static_cast<std::int8_t>(ours ? kCtfLineOursCaptured : me ? kCtfLineCaptured : kCtfLineTeamCaptured);
+            else if (what == kNetFlagReturned && who < kNetPlayers)
+                match.ctfLine = static_cast<std::int8_t>(ours ? kCtfLineOursBack : kCtfLineTheirsBack);
+        }
+
+        /// Every console: the line for its player to see, from the map's
+        /// own (kMessageCtf); and the carrier's reminder, each twenty
+        /// seconds they keep the flag.
+        inline void netCtfLines(NetMatch &match, LogicWorld &w, int ms)
+        {
+            if (!match.rules.ctf() || match.me >= kNetPlayers)
+                return;
+            const int mine = match.profiles[match.me].team;
+            bool carrying = false;
+            for (int t = 1; t <= 2; ++t)
+                carrying = carrying || (match.flags[t].state == kNetFlagCarried && match.flags[t].carrier == match.me);
+            if (carrying && (mine == kCtfBlackMesa || mine == kCtfOpposingForce) && (match.ctfRemindMs -= ms) <= 0)
+            {
+                match.ctfRemindMs = kNetCtfRemindMs;
+                match.ctfLine = static_cast<std::int8_t>(match.flags[mine].state == kNetFlagHome ? kCtfLineGot : kCtfLineMissing);
+            }
+            if (match.ctfLine < 0)
+                return;
+            const int line = match.ctfLine;
+            match.ctfLine = -1;
+            const LevelView *level = w.level;
+            for (std::uint32_t i = 0; level != nullptr && i < level->messageCount; ++i)
+            {
+                if (!(level->messages[i].flags & kMessageCtf))
+                    continue;
+                // (The map's lines are together, in order.)
+                const std::uint32_t at = i + static_cast<std::uint32_t>(line);
+                if (at < level->messageCount && (level->messages[at].flags & kMessageCtf) && w.shownCount < 4)
+                    w.shown[w.shownCount++] = static_cast<std::uint16_t>(at);
+                return;
+            }
+        }
+
         /// The host: the flag of `team` says what has happened to it (it is
         /// as it now is), to everyone, and here.
         inline void netFlagSay(NetMatch &match, int team, int what, int who, bool quiet = false)
@@ -1110,7 +1177,10 @@ namespace hldata
                                           flag.pos[0] / 1024, flag.pos[1] / 1024, flag.pos[2] / 1024,
                                           (match.captures[1] & 0xFF) | (match.captures[2] & 0xFF) << 8));
             if (!quiet)
+            {
                 netNotice(match, NetEventType::Flag, who, team | what << 2);
+                netCtfSaid(match, who, team, what);
+            }
         }
 
         /// A client: what the host says of a flag.
@@ -1128,7 +1198,10 @@ namespace hldata
             match.captures[1] = static_cast<std::int16_t>(both & 0xFF);
             match.captures[2] = static_cast<std::int16_t>(both >> 8);
             if (!(event.v[0] & 128))
+            {
                 netNotice(match, NetEventType::Flag, event.a, team | what << 2);
+                netCtfSaid(match, event.a, team, what);
+            }
         }
 #endif
 
@@ -2305,6 +2378,8 @@ namespace hldata
             match.flagRepeatMs = 0;
             match.powerupSpotCount = 0;
             match.healthPointMs = match.armorPointMs = match.backpackMs = match.backpackGrenadeMs = 0;
+            match.ctfLine = -1;
+            match.ctfRemindMs = 0;
             if (!match.rules.ctf())
                 return;
             int powerups = 0;
@@ -2917,6 +2992,7 @@ namespace hldata
 
 #if HLDS_WITH(OPFOR)
         detail::netCtfShow(match, w);
+        detail::netCtfLines(match, w, ms);
 #endif
 
         // ---- the host's own business

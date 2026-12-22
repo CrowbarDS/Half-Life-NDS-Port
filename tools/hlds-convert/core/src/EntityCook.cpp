@@ -3119,6 +3119,36 @@ namespace hlds
             if (!chapter.empty())
                 addMessage(chapter, kMessageAtStart);
         }
+        // A map with flags (Capture the Flag): the game's lines for them,
+        // from its titles.txt, in kCtfLine* order -- said as its server
+        // says them, in the middle of the screen, plainly, for two seconds.
+        {
+            bool flags = false;
+            for (const Entity &entity : entities)
+                flags = flags || lowered(entity.className()) == "item_ctfflag";
+            static constexpr const char *kCtfLines[kCtfLineCount] = {
+                "CTFPickUpFlagP",  "CTFPickUpFlagG",  "CTFPickUpFlagT",   "CTFLoseFlag",      "CTFCaptureFlagP",
+                "CTFCaptureFlagT", "CTFFlagCaptured", "CTFFlagReturnedT", "CTFFlagReturnedE",
+            };
+            if (flags && titles != nullptr && titles->find(kCtfLines[0]) != nullptr)
+            {
+                for (const char *name : kCtfLines)
+                {
+                    const Title *title = titles->find(name);
+                    MessageRecord message{};
+                    message.text = static_cast<std::uint32_t>(out.strings.size());
+                    for (char c : title != nullptr ? title->text : std::string())
+                        out.strings.push_back(c);
+                    out.strings.push_back('\0');
+                    message.x = message.y = -1;
+                    message.effect = kMessageFade;
+                    message.flags = kMessageCtf;
+                    message.colour = message.colour2 = 0x7FFF;
+                    message.holdMs = 2000;
+                    out.messages.push_back(message);
+                }
+            }
+        }
         // The chapter the map is part of, for whoever lists the saves: its
         // own title if it opens one, else the title of the chapter it is
         // in -- there to be read, not shown.
