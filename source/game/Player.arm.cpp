@@ -229,6 +229,11 @@ namespace hlrt
                 arsenal.longJumped = false;
                 viewKick(view, 5 * kViewDegree);
                 rumble::kick(80, 6);
+#if HLDS_WITH(OPFOR)
+                // (Capture the Flag's jump pack is heard; the module is not.)
+                if (hldata::powerupCarried(state) == hldata::kPowerupLongJump)
+                    game.heard.add(CommonSound::CtfBigJump, nullptr);
+#endif
             }
         }
         else

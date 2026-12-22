@@ -677,6 +677,18 @@ namespace hldata
         // Otis's own shot, not the player's Eagle's (from version 145:
         // kCommonSoundsBefore145).
         OtisShot,
+        // Capture the Flag's (from version 149: kCommonSoundsBefore149): a
+        // flag taken by Black Mesa and by Opposing Force, and a capture by
+        // each, heard everywhere; the regeneration's and the portable HEV's
+        // charging, going round; the backpack's round, the jump pack's leap.
+        CtfFlagTakenBm,
+        CtfFlagTakenOf,
+        CtfCaptureBm,
+        CtfCaptureOf,
+        CtfHealthCharge,
+        CtfArmorCharge,
+        CtfBackpack,
+        CtfBigJump,
         Count
     };
     /// How many of these a map of level version 29 or before has.
@@ -857,6 +869,7 @@ namespace hldata
     inline constexpr std::uint16_t kCommonSoundsBefore140 = static_cast<std::uint16_t>(CommonSound::BabyKellyAlert);
     inline constexpr std::uint16_t kCommonSoundsBefore141 = static_cast<std::uint16_t>(CommonSound::FranklinAlert);
     inline constexpr std::uint16_t kCommonSoundsBefore145 = static_cast<std::uint16_t>(CommonSound::OtisShot);
+    inline constexpr std::uint16_t kCommonSoundsBefore149 = static_cast<std::uint16_t>(CommonSound::CtfFlagTakenBm);
     /// How many of them a map of level version `version` has (its sounds
     /// after those are its own): a row a version that added some, the first
     /// version with more and how many came before it, in order; the last
@@ -890,7 +903,7 @@ namespace hldata
         {132, kCommonSoundsBefore132}, {133, kCommonSoundsBefore133}, {134, kCommonSoundsBefore134},
         {135, kCommonSoundsBefore135}, {136, kCommonSoundsBefore136}, {137, kCommonSoundsBefore137},
         {138, kCommonSoundsBefore138}, {139, kCommonSoundsBefore139}, {140, kCommonSoundsBefore140},
-        {141, kCommonSoundsBefore141}, {145, kCommonSoundsBefore145},
+        {141, kCommonSoundsBefore141}, {145, kCommonSoundsBefore145}, {149, kCommonSoundsBefore149},
         {kCommonsStepsEnd, static_cast<std::uint16_t>(CommonSound::Count)},
     };
 #ifdef ARM9
@@ -1155,6 +1168,14 @@ namespace hldata
         // (Opposing Force's again, after They Hunger's.)
         static const char *const kOpforLatePaths[] = {
             "weapons/de_shot1.wav",
+            "ctf/bm_flagtaken.wav",
+            "ctf/soldier_flagtaken.wav",
+            "ctf/civ_flag_capture.wav",
+            "ctf/marine_flag_capture.wav",
+            "ctf/pow_health_charge.wav",
+            "ctf/pow_armor_charge.wav",
+            "ctf/pow_backpack.wav",
+            "ctf/pow_big_jump.wav",
         };
         static_assert(sizeof(kOpforLatePaths) / sizeof(kOpforLatePaths[0]) ==
                       static_cast<std::size_t>(CommonSound::Count) - kCommonSoundsBefore145);
@@ -1260,7 +1281,8 @@ namespace hldata
     /// long as it is on.
     inline constexpr bool commonSoundLoops(CommonSound sound)
     {
-        return sound == CommonSound::EgonRun || sound == CommonSound::NukeTicking;
+        return sound == CommonSound::EgonRun || sound == CommonSound::NukeTicking ||
+               sound == CommonSound::CtfHealthCharge || sound == CommonSound::CtfArmorCharge;
     }
 
     // How far a sound carries, as the game has it: full volume at the
@@ -1400,6 +1422,9 @@ namespace hldata
     {
         return static_cast<std::uint16_t>(0x7FE0 + owner * 2 + (hum ? 1 : 0));
     }
+    /// The charging of this console's player's power-up, health's or
+    /// armour's (Capture the Flag): just before the egons'.
+    inline constexpr std::uint16_t soundTagCharge(bool armour) { return armour ? 0x7FDF : 0x7FDE; }
 
     inline constexpr int kMaxSoundEvents = 24;
 

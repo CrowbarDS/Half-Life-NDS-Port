@@ -6996,6 +6996,10 @@ namespace hlds
             if (actor.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
                 (actor.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Airtank))
                 use(CommonSound::AirTank, CommonSound::AirTank);
+            // (Capture the Flag's, where there is a flag; its power-ups'
+            // with them.)
+            if (actor.kind == static_cast<std::uint8_t>(ActorKind::CtfFlag))
+                use(CommonSound::CtfFlagTakenBm, CommonSound::CtfBigJump);
         }
         lazy = true;
         gunSounds(lazyModels);

@@ -2608,6 +2608,26 @@ namespace
                       took, teamTook, lost);
         check(took == kCtfLineGot && teamTook == kCtfLineTeamGot && lost == kCtfLineLost, text);
         check(said(*c) == -1, "... once");
+        // What is heard: by the team that took it, on every console, as
+        // loud wherever they are.
+        auto heardOn = [&](Console &who, SoundQueue &q)
+        {
+            LogicWorld &w = who.g().logic;
+            SoundQueue *was = w.heard;
+            w.heard = &q;
+            hldata::detail::netCtfSounds(*who.match, w);
+            w.heard = was;
+        };
+        {
+            bool every = true;
+            for (Console *each : all)
+                every = every && each->match->ctfHeard == hldata::detail::kCtfHeardTakenOf;
+            SoundQueue q;
+            heardOn(*foe, q);
+            check(every && q.count == 1 && q.events[0].sound == static_cast<std::uint16_t>(CommonSound::CtfFlagTakenOf) &&
+                      (q.events[0].flags & kSoundHere) && foe->match->ctfHeard == 0,
+                  "... and heard everywhere, on every console, as taken by Opposing Force");
+        }
         // The stands: each team's light always, its second skin while its
         // flag is away; and the light of the flag carried, with it.
         {
@@ -2639,6 +2659,16 @@ namespace
         const int captured = said(*c), teamCaptured = said(*mate), oursCaptured = said(*foe);
         std::snprintf(text, sizeof(text), "brought home: each side told theirs (%d %d %d)", captured, teamCaptured, oursCaptured);
         check(captured == kCtfLineCaptured && teamCaptured == kCtfLineTeamCaptured && oursCaptured == kCtfLineOursCaptured, text);
+        {
+            bool every = true;
+            for (Console *each : all)
+                every = every && (each->match->ctfHeard & hldata::detail::kCtfHeardCaptureOf) &&
+                      !(each->match->ctfHeard & hldata::detail::kCtfHeardCaptureBm);
+            SoundQueue q;
+            heardOn(*foe, q);
+            check(every && q.count == 1 && q.events[0].sound == static_cast<std::uint16_t>(CommonSound::CtfCaptureOf),
+                  "... and Opposing Force's capture heard by all");
+        }
         hldata::detail::netCtfShow(m, c->g().logic, me);
         check(c->g().actorStates[m.ctfBase[kCtfBlackMesa]].skin == 0 && m.ctfLightCount == 2,
               "... home again: its stand as it was, and no light carried");
@@ -2703,8 +2733,24 @@ namespace
         for (int n = 0; n < 30; ++n)
             hldata::detail::netPowerupTick(m, me, 33);
         const int after = me.health;
+        auto heard = [&](SoundQueue &q)
+        {
+            SoundQueue *was = w.heard;
+            w.heard = &q;
+            hldata::detail::netCtfSounds(m, w);
+            w.heard = was;
+        };
+        SoundQueue charge;
+        heard(charge);
         for (int n = 0; n < 2000; ++n)
             hldata::detail::netPowerupTick(m, me, 33);
+        SoundQueue charged;
+        heard(charged);
+        check(charge.count == 1 && charge.events[0].sound == static_cast<std::uint16_t>(CommonSound::CtfHealthCharge) &&
+                  (charge.events[0].flags & kSoundLoopOn) && charge.events[0].tag == soundTagCharge(false) &&
+                  charged.count == 1 && (charged.events[0].flags & kSoundLoopOff) &&
+                  charged.events[0].tag == soundTagCharge(false) && !m.charging[0],
+              "regeneration's charging heard going round while it gives, and stopped at 150");
         char text[200];
         std::snprintf(text, sizeof(text), "regeneration: a point of health each half second, past 100, to 150 (%d in a second)",
                       after - 100);
@@ -2755,8 +2801,11 @@ namespace
         me.inv.ammoBuck = 0;
         me.inv.ammoAr = 0;
         hldata::detail::netGrant(m, w, me, of[4], 0);
+        m.ctfHeard = 0;
         hldata::detail::netPowerupTick(m, me, 33);
         const int first = me.inv.ammo9mm;
+        check(m.ctfHeard == hldata::detail::kCtfHeardBackpack, "the backpack's round heard");
+        m.ctfHeard = 0;
         int rounds = 0;
         for (int n = 0; n < 30; ++n) // (a second more)
             hldata::detail::netPowerupTick(m, me, 33);

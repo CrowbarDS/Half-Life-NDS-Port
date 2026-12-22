@@ -302,6 +302,11 @@ namespace hldata
         /// said to them again.
         std::int8_t ctfLine = -1;
         std::int32_t ctfRemindMs = 0;
+        /// Capture the Flag's sounds for this console to hear next, a bit
+        /// each (kCtfHeard*); and whether its player's power-up is charging,
+        /// health and armour, and whether that is heard going round.
+        std::uint8_t ctfHeard = 0;
+        bool charging[2] = {}, chargeHeard[2] = {};
         /// Each team's stand (item_ctfbase: its actor, -1 none); and, each
         /// frame, the lights of Capture the Flag -- a team's colour about
         /// its stand, and about whoever carries its flag -- where, and
@@ -1119,12 +1124,23 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         /// How often a flag's carrier is told again what to do with it.
         inline constexpr int kNetCtfRemindMs = 20000;
+        /// NetMatch::ctfHeard: a flag taken by Black Mesa, by Opposing Force;
+        /// a capture by each; a round from the backpack.
+        inline constexpr std::uint8_t kCtfHeardTakenBm = 1, kCtfHeardTakenOf = 2, kCtfHeardCaptureBm = 4,
+                                      kCtfHeardCaptureOf = 8, kCtfHeardBackpack = 16;
         /// What has happened to the flag of `team` (kNetFlag*, by `who`), as
         /// the game says it to this console's player in the middle of the
         /// screen: whether it is theirs, and whose team did it. Nothing when
         /// it is dropped, or comes back by itself; nothing to one on no team.
         inline void netCtfSaid(NetMatch &match, int who, int team, int what)
         {
+            // (Heard by all, by the team that took or captured it: the
+            // other's flag.)
+            const bool byBlackMesa = team != kCtfBlackMesa;
+            if (what == kNetFlagTaken)
+                match.ctfHeard |= byBlackMesa ? kCtfHeardTakenBm : kCtfHeardTakenOf;
+            else if (what == kNetFlagCaptured)
+                match.ctfHeard |= byBlackMesa ? kCtfHeardCaptureBm : kCtfHeardCaptureOf;
             if (match.me >= kNetPlayers)
                 return;
             const int mine = match.profiles[match.me].team;
@@ -2394,6 +2410,8 @@ namespace hldata
             match.healthPointMs = match.armorPointMs = match.backpackMs = match.backpackGrenadeMs = 0;
             match.ctfLine = -1;
             match.ctfRemindMs = 0;
+            match.ctfHeard = 0;
+            match.charging[0] = match.charging[1] = match.chargeHeard[0] = match.chargeHeard[1] = false;
             if (!match.rules.ctf())
                 return;
             int powerups = 0;
@@ -2709,9 +2727,13 @@ namespace hldata
         /// hits: netTick.)
         inline void netPowerupTick(NetMatch &match, PlayerState &player, int ms)
         {
+            const int carried = player.health > 0 ? powerupCarried(player) : 0;
+            // (Its charging heard from a point given until one is due with
+            // none to give, or it is gone.)
+            match.charging[0] = match.charging[0] && carried == kPowerupRegeneration;
+            match.charging[1] = match.charging[1] && carried == kPowerupPortableHev;
             if (player.health <= 0)
                 return;
-            const int carried = powerupCarried(player);
             Inventory &inv = player.inv;
             auto due = [ms](std::int32_t &left)
             {
@@ -2725,6 +2747,7 @@ namespace hldata
             {
                 if (carried == kPowerupRegeneration)
                 {
+                    match.charging[0] = player.health < kNetPowerupMost;
                     if (player.health < kNetPowerupMost)
                         ++player.health;
                     match.healthPointMs = kNetPowerupPointMs;
@@ -2739,6 +2762,7 @@ namespace hldata
             {
                 if (carried == kPowerupPortableHev)
                 {
+                    match.charging[1] = (inv.have & kHaveSuit) && inv.armor < kNetPowerupMost;
                     if ((inv.have & kHaveSuit) && inv.armor < kNetPowerupMost)
                         ++inv.armor;
                     match.armorPointMs = kNetPowerupPointMs;
@@ -2753,8 +2777,10 @@ namespace hldata
             if (carried != kPowerupBackpack || !due(match.backpackMs))
                 return;
             match.backpackMs = kNetBackpackMs;
-            // (The gun in hand's own rounds, as many as it carries at most.)
+            // (The gun in hand's own rounds, as many as it carries at most;
+            // heard each time, a full one too, as the game's.)
             Arsenal *ars = player.arsenal;
+            match.ctfHeard |= kCtfHeardBackpack;
             auto one = [](std::int16_t &what, int most)
             {
                 if (what < most)
@@ -2777,7 +2803,10 @@ namespace hldata
             case kWeaponGrenade: one(inv.grenades, 10); break;
             default:
                 if (ars == nullptr)
+                {
+                    match.ctfHeard &= static_cast<std::uint8_t>(~kCtfHeardBackpack);
                     break;
+                }
                 switch (inv.current)
                 {
                 case kWeaponCrossbow: one(ars->bolts, 50); break;
@@ -2788,9 +2817,40 @@ namespace hldata
                 case kWeaponM249: one(ars->of[kOf556], kArsenalOfMost[kOf556]); break;
                 case kWeaponSniper: one(ars->of[kOf762], kArsenalOfMost[kOf762]); break;
                 case kWeaponSpores: one(ars->of[kOfSpores], 20); break;
-                default: break; // (a blow, or what grows or is laid: nothing)
+                default: // (a blow, or what grows or is laid: nothing)
+                    match.ctfHeard &= static_cast<std::uint8_t>(~kCtfHeardBackpack);
+                    break;
                 }
                 break;
+            }
+        }
+
+        /// This console, in Capture the Flag: what it hears of it -- a flag
+        /// taken or captured, everywhere, by the team's own sound; its
+        /// player's backpack round, at half; their power-up's charging,
+        /// going round while it charges.
+        inline void netCtfSounds(NetMatch &match, LogicWorld &w)
+        {
+            if (w.heard == nullptr)
+                return;
+            static constexpr CommonSound kOnce[] = {CommonSound::CtfFlagTakenBm, CommonSound::CtfFlagTakenOf,
+                                                    CommonSound::CtfCaptureBm, CommonSound::CtfCaptureOf,
+                                                    CommonSound::CtfBackpack};
+            for (int i = 0; i < 5; ++i)
+            {
+                if (match.ctfHeard & 1u << i)
+                    w.heard->add(kOnce[i], nullptr, i == 4 ? 63 : 127, kRadiusEverywhere);
+            }
+            match.ctfHeard = 0;
+            for (int k = 0; k < 2; ++k)
+            {
+                const CommonSound sound = k == 0 ? CommonSound::CtfHealthCharge : CommonSound::CtfArmorCharge;
+                if (match.charging[k] == match.chargeHeard[k] || static_cast<std::uint16_t>(sound) >= w.heard->commons)
+                    continue;
+                match.chargeHeard[k] = match.charging[k];
+                w.heard->add(match.charging[k] ? static_cast<std::uint16_t>(sound) : kNoSound, nullptr, 127,
+                             kRadiusEverywhere, match.charging[k] ? kSoundLoopOn : kSoundLoopOff, 100,
+                             soundTagCharge(k == 1));
             }
         }
 
@@ -3115,6 +3175,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         detail::netCtfShow(match, w, player);
         detail::netCtfLines(match, w, ms);
+        detail::netCtfSounds(match, w);
 #endif
 
         // ---- the host's own business
