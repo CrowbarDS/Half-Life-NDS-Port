@@ -1,0 +1,12 @@
+# of6a3's two black ops assassins on ropes (monster_assassin_repel,
+# assassin_repel1): not there until told; told, they come down their ropes
+# from 1296 1664 112 and 1488 1664 56, land and look about. The player
+# stands back, unseen (notarget).
+# game gearbox
+# map of6a3
+# start 1384 1400 56 90
+# keep func_.*|info_node.*|monster_assassin_repel
+cmd notarget
+60 0 0 0 0    # a second: nobody there
+cmd diag_fire assassin_repel1
+240 0 0 0 0   # four seconds: down and landed

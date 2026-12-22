@@ -3578,7 +3578,8 @@ namespace hlds
                 for (int a = 0; a < 3; ++a)
                     record.move[a] = fxFromDouble(origin[a]);
             }
-            else if (cls == "monster_grunt_repel" || cls == "monster_grunt_ally_repel" || cls == "monster_medic_ally_repel")
+            else if (cls == "monster_grunt_repel" || cls == "monster_grunt_ally_repel" || cls == "monster_medic_ally_repel" ||
+                     cls == "monster_torch_ally_repel" || cls == "monster_assassin_repel")
             {
                 // A soldier down a rope when told (LogicKind::Repel); his
                 // actor's place is filled in with the actors.
@@ -6335,7 +6336,8 @@ namespace hlds
                     out.actors.push_back(actor);
             }
             if (actorClass == "monster_grunt_repel" || actorClass == "monster_grunt_ally_repel" ||
-                actorClass == "monster_medic_ally_repel")
+                actorClass == "monster_medic_ally_repel" || actorClass == "monster_torch_ally_repel" ||
+                actorClass == "monster_assassin_repel")
             {
                 // Kept for him, not there until his rope is used: his record
                 // (LogicKind::Repel) knows the place.
