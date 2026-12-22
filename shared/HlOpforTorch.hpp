@@ -23,9 +23,10 @@ namespace hldata::opfor::torch
     inline constexpr int kClip = 8; ///< (TORCH_DEAGLE_CLIP_SIZE)
     /// The gas tank on his back (its hit group).
     inline constexpr std::uint8_t kHitTank = 8;
-    /// The flame: blue, from his torch's tip (its attachment 3) to its
-    /// nozzle (2), and what is within 5 of the nozzle sparks.
-    inline constexpr std::uint16_t kFlameColour = 3 | 15 << 5 | 29 << 10; // (24, 121, 239)
+    /// The flame: the game's blue (0, 0, 255), from his torch's tip (its
+    /// attachment 3) to its nozzle (2), and what is within 5 of the nozzle
+    /// sparks.
+    inline constexpr std::uint16_t kFlameColour = 31 << 10;
 
     // His fields of AiMonster: a soldier's of his side; flag2 the flame lit.
     inline bool &gas(AiCtx &c) { return c.m.flag2; }
@@ -143,21 +144,20 @@ namespace hldata::opfor::torch
         }
     }
 
-    /// TraceAttack: a bullet, a cut, a blast or a club into his gas tank
-    /// blows him up -- more than all his health, in pieces; a blast round
-    /// him (as much as his health, 75 at most, to 125), and sparks.
+    /// TraceAttack: anything into his gas tank blows him up -- all his
+    /// health, in pieces -- in an explosion of the game's magnitude 100
+    /// (ExplosionCreate: 100 hurt as far as 250, everyone but him; his own,
+    /// not the player's). Where the tank is on his back, about 48 up.
     inline bool traceAttack(AiCtx &c, AiDamage &d)
     {
-        if (d.group == kHitTank && (d.type & (kDmgBullet | kDmgSlash | kDmgBlast | kDmgClub)) && c.me.health > 0)
+        if (d.group == kHitTank && c.me.health > 0)
         {
             d.type = kDmgAlwaysGib | kDmgBlast;
             d.amount = c.me.health + 1;
             gasOff(c);
-            hldata::detail::aiSay(c, aiRandomLong(c.a, 0, 1) ? CommonSound::Ricochet1 : CommonSound::Ricochet2);
             const fx at[3] = {c.me.pos[0], c.me.pos[1], c.me.pos[2] + fxFromInt(48)};
-            explodeAt(c.w, c.player, at, 15, true, true, false, 0, true, nullptr, nullptr);
-            const int most = c.m.maxHealth < 75 ? c.m.maxHealth : 75;
-            radiusDamage(c.w, c.player, c.me.pos, most, 125, c.index, kDmgBlast, c.index);
+            explodeAt(c.w, c.player, at, 100, true, true, false, explosionSmoke(100), true, nullptr, nullptr);
+            radiusDamage(c.w, c.player, at, 100, 250, c.index, kDmgBlast, c.index);
         }
         return ally::traceAttack(c, d);
     }

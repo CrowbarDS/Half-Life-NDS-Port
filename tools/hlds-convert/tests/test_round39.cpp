@@ -2382,7 +2382,7 @@ namespace
     /// Opposing Force's engineer: cooked with his Desert Eagle in his hands
     /// (and kept where he stands, to drop) or his torch; with the gun he
     /// shoots, with the torch alone not; his torch's flame lit burns blue
-    /// and sparks; a shot into his gas tank blows him up.
+    /// and sparks; anything into his gas tank blows him up.
     void testOpForTorch(const char *valve)
     {
         const std::string gearbox = std::string(valve) + "/../gearbox";
@@ -2454,12 +2454,18 @@ namespace
             opfor::torch::animEvent(c, opfor::torch::kGasOff);
             check(!opfor::torch::gas(c), "... and is put out");
         }
-        // A bullet into the gas tank on his back: in pieces, his blast felt.
-        const int before = g.player.health;
+        // Anything into the gas tank on his back -- a shock roach's bolt as
+        // well as a bullet: in pieces, his blast (100, as far as 250) felt
+        // by the other, 140 off, and by the player.
+        const int before = g.player.health, other = g.actors.states[gun].health;
+        monsterHurt(g.logic, torchMan, 5, true, opfor::torch::kHitTank, kDmgShock, kAiPlayer);
+        check(g.actors.states[torchMan].ai >= kAiDying && g.actors.states[torchMan].health <= 0,
+              "anything into his gas tank blows him up");
+        check(g.actors.states[gun].health < other && g.player.health < before,
+              "... his blast hurts the other engineer and the player");
         monsterHurt(g.logic, gun, 5, true, opfor::torch::kHitTank, kDmgBullet, kAiPlayer);
         check(g.actors.states[gun].ai >= kAiDying && g.actors.states[gun].health <= 0,
-              "a bullet into his gas tank blows him up");
-        (void)before;
+              "... and a bullet into the other's blows him up");
     }
 
     /// Opposing Force's Black Ops: cooked with the map's heads and guns
