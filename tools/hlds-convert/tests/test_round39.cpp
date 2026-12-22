@@ -6417,6 +6417,118 @@ namespace
         check(ars.of[kOfEagleClip] == 6 && g.player.inv.ammo357 == 0, "... empty, it takes what .357 rounds there are");
     }
 
+    /// The M249 in a match, as the game's multiplayer: each round pushes the
+    /// player up or down as well, and along x or y only while they are not
+    /// already going back fast; its cones wider (6 degrees standing still,
+    /// not 4).
+    void testOpForM249Match(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its M249 in a match was not tried\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -256;
+        room.maxs[0] = 640;
+        room.extraEntities = entity("\"classname\" \"monster_zombie\"\n\"angles\" \"0 180 0\"\n\"origin\" \"420 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the M249 in a match cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int zed = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            zed = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Zombie) ? i : zed;
+        check(zed >= 0, "a zombie to shoot at");
+        if (zed < 0)
+            return;
+        g.player.origin[0] = fxFromInt(20);
+        g.player.origin[1] = 0;
+        g.player.origin[2] = fxFromInt(36);
+        g.player.health = 100;
+        for (int i = 0; i < 3; ++i)
+            monstersTick(g.logic, g.player, 33);
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        std::uint32_t got = 0;
+        hldata::detail::itemTake(g.player, static_cast<std::uint8_t>(ItemKind::M249), got);
+        check(hasWeapon(g.player, kWeaponM249) && g.player.inv.current == kWeaponM249, "an M249 in hand");
+        const fx eye[3] = {g.player.origin[0], 0, g.player.origin[2] + fxFromInt(28)};
+        const fx right[3] = {0, -kFxOne, 0};
+        // One round with the velocity given, looking along `forward`.
+        auto round = [&](const fx *forward, const fx *up, fx vx, fx vz, bool match) -> std::uint32_t
+        {
+            g.actors.shared = match;
+            g.actors.states[zed].health = 100000;
+            ars.of[kOfM249Clip] = 50;
+            g.player.velocity[0] = vx;
+            g.player.velocity[1] = 0;
+            g.player.velocity[2] = vz;
+            WeaponState weapon;
+            weapon.seed = 7;
+            const std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, forward, right, up, true, false, 16);
+            g.drain();
+            return did;
+        };
+        // Looking 45 degrees up: alone, the fall kept; in a match, pushed
+        // down by 35 sin 45 (about 24.7).
+        const fx tilt = 2896; // (sin 45, Q12)
+        const fx upward[3] = {tilt, 0, tilt}, upOfIt[3] = {-tilt, 0, tilt};
+        round(upward, upOfIt, 0, 0, false);
+        const fx aloneZ = g.player.velocity[2], aloneX = g.player.velocity[0];
+        round(upward, upOfIt, 0, 0, true);
+        const fx matchZ = g.player.velocity[2], matchX = g.player.velocity[0];
+        char text[200];
+        std::snprintf(text, sizeof(text), "a round pushes down only in a match (z %d alone, %d in a match; x %d, %d)",
+                      static_cast<int>(aloneZ), static_cast<int>(matchZ), static_cast<int>(aloneX), static_cast<int>(matchX));
+        check(aloneZ == 0 && matchZ == -tilt * 35 && aloneX == -tilt * 35 && matchX == -tilt * 35, text);
+        // Going back at 200: alone, pushed all the same; in a match not,
+        // past the 124.7 the push up sets.
+        round(upward, upOfIt, -fxFromInt(200), 0, false);
+        const fx aloneFast = g.player.velocity[0];
+        round(upward, upOfIt, -fxFromInt(200), 0, true);
+        const fx matchFast = g.player.velocity[0];
+        // Level, the most speed sets it: 420; at 400 still pushed.
+        const fx level[3] = {kFxOne, 0, 0}, levelUp[3] = {0, 0, kFxOne};
+        round(level, levelUp, -fxFromInt(400), 0, true);
+        const fx matchLevel = g.player.velocity[0];
+        round(level, levelUp, -fxFromInt(430), 0, true);
+        const fx matchPast = g.player.velocity[0];
+        std::snprintf(text, sizeof(text),
+                      "... and along the floor only while they go back slower than the push up or the most speed, and 100 "
+                      "(%d %d %d %d)",
+                      static_cast<int>(aloneFast), static_cast<int>(matchFast), static_cast<int>(matchLevel),
+                      static_cast<int>(matchPast));
+        check(aloneFast == -fxFromInt(200) - tilt * 35 && matchFast == -fxFromInt(200) &&
+                  matchLevel == -fxFromInt(435) && matchPast == -fxFromInt(430),
+              text);
+        // The cone, standing still, at a zombie 400 off: the same draws
+        // spread over 6 degrees, not 4, put fewer rounds on it.
+        int aloneHits = 0, matchHits = 0;
+        for (int match = 0; match < 2; ++match)
+        {
+            g.actors.shared = match != 0;
+            WeaponState weapon;
+            weapon.seed = 7;
+            ars.of[kOfM249Clip] = 50;
+            for (int i = 0; i < 300; ++i)
+            {
+                g.actors.states[zed].health = 100000;
+                g.player.velocity[0] = g.player.velocity[1] = g.player.velocity[2] = 0;
+                ars.of[kOfM249Clip] = 50;
+                const std::uint32_t did = weaponsTick(g.logic, g.player, weapon, eye, level, right, levelUp, true, false, 70);
+                if (did & kWeaponFired)
+                    (match ? matchHits : aloneHits) += (did & kWeaponHit) != 0;
+            }
+            g.drain();
+        }
+        std::snprintf(text, sizeof(text), "... and its cone wider in a match (%d of 300 on the zombie alone, %d in a match)",
+                      aloneHits, matchHits);
+        check(aloneHits > 200 && matchHits < aloneHits - 30, text);
+    }
+
     /// Opposing Force's M249 (weapon_m249): taken, 50 rounds in its belt;
     /// fired, a round each 67 ms or so, each pushing the player back, its
     /// belt shown running out; empty, it reloads by itself, the rounds in a
@@ -8373,6 +8485,7 @@ int main()
         testOpForCtfGeneric(valve);
         testOpForTankAllies(valve);
         testOpForM249(valve);
+        testOpForM249Match(valve);
         testOpForSniper(valve);
         testOpForScope(valve);
         testHungerScope(valve);

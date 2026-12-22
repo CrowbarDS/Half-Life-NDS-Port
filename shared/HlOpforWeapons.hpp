@@ -339,7 +339,9 @@ namespace hldata::opfor::m249
 {
     // The M249 (the game's CM249): 50 rounds in its belt, as fast as it
     // can, its cone tighter crouched and wider on the move; every round
-    // pushes the player back. Its state:
+    // pushes the player back. In a match, as the game's multiplayer: its
+    // cones wider, and the push up or down too, but not along x or y where
+    // they already go back fast. Its state:
     //   Arsenal::of[kOfM249Clip]   what is in it; of[kOf556] the rest
     //   loading 2, loadMs          the belt going in: the rounds are in a
     //                              second after the reload starts
@@ -353,6 +355,8 @@ namespace hldata::opfor::m249
     /// The game's cones (m249_wide_spread 0): 2 degrees crouched, 10 on the
     /// move, 4 else -- in 4096ths.
     inline constexpr int kConeDucked = 71, kConeMoving = 357, kConeStill = 143;
+    /// ... and in a match (m249_wide_spread): 3, 15 and 6 degrees.
+    inline constexpr int kMatchConeDucked = 107, kMatchConeMoving = 535, kMatchConeStill = 214;
 
     /// RecalculateBody: the belt's last eight rounds, as the game shows
     /// them (one fewer than are left, but none at none).
@@ -450,7 +454,9 @@ namespace hldata::opfor::m249
             // (On the move: the keys that move them, as the game asks --
             // here, that they are moving along the ground.)
             const bool moving = player.velocity[0] != 0 || player.velocity[1] != 0;
-            const int cone = player.ducked ? kConeDucked : (moving ? kConeMoving : kConeStill);
+            const bool match = w.actors != nullptr && w.actors->shared;
+            const int cone = match ? (player.ducked ? kMatchConeDucked : (moving ? kMatchConeMoving : kMatchConeStill))
+                                   : (player.ducked ? kConeDucked : (moving ? kConeMoving : kConeStill));
             const int x = (static_cast<int>(chance() % 65536) - 32768 + static_cast<int>(chance() % 65536) - 32768) * cone >> 16;
             const int y = (static_cast<int>(chance() % 65536) - 32768 + static_cast<int>(chance() % 65536) - 32768) * cone >> 16;
             fx dir[3];
@@ -460,9 +466,24 @@ namespace hldata::opfor::m249
                                       nullptr, -1, nullptr, kDmgGeneric, false, true);
             aiWeaponVolume(w, kNormalGunVolume);
             // Each round pushes them back along the way they look (not up
-            // or down: the game keeps their fall as it was).
-            player.velocity[0] -= forward[0] * 35;
-            player.velocity[1] -= forward[1] * 35;
+            // or down: the game keeps their fall as it was). In a match up
+            // or down as well; along x or y only while they go back slower
+            // than the most speed (or the push up, if that is 10 or more)
+            // and 100.
+            if (match)
+            {
+                const fx rise = forward[2] * 35;
+                const fx least = -((rise >= fxFromInt(10) ? rise : kMaxSpeed) + fxFromInt(100));
+                for (int i = 0; i < 2; ++i)
+                    if (player.velocity[i] > least)
+                        player.velocity[i] -= forward[i] * 35;
+                player.velocity[2] -= rise;
+            }
+            else
+            {
+                player.velocity[0] -= forward[0] * 35;
+                player.velocity[1] -= forward[1] * 35;
+            }
             state.cooldownMs = 67 + (state.cooldownMs > -ms ? state.cooldownMs : -ms);
             state.idleMs = 200;
             static constexpr const char *kShoot[] = {"shoot1", "shoot2", "shoot3"};
