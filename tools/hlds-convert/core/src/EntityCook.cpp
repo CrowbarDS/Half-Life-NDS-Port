@@ -6681,8 +6681,10 @@ namespace hlds
 
         // (And last, the roaches a map's shock troopers drop, asleep till one
         // falls -- roach::release: one for each placed, and up to three for
-        // each maker of them, eight at the most -- where the first of them
-        // stands.)
+        // each maker of them, sixteen at the most -- where the first of them
+        // stands. A dead roach lies where it died, as the game's does, so
+        // its place is not given again: of5a3's sixteen troopers each have
+        // their own.)
         {
             const auto roachModel = std::find(models.begin(), models.end(), std::string("w_shock_rifle"));
             int roaches = 0;
@@ -6698,7 +6700,7 @@ namespace hlds
                 if (first == nullptr && entity.vec3("origin", firstAt))
                     first = firstAt;
             }
-            roaches = std::min(roaches, 8);
+            roaches = std::min(roaches, 16);
             for (int n = 0; roachModel != models.end() && first != nullptr && n < roaches; ++n)
             {
                 ActorRecord roach{};

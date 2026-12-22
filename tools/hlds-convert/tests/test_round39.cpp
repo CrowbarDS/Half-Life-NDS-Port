@@ -2084,6 +2084,58 @@ namespace
         check(fired == 1, "one that fires once a use fires once");
     }
 
+    /// As many shock troopers as of5a3's, more than eight: each has a roach
+    /// asleep for him, and each lets his go as he dies.
+    void testOpForRoachPool(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its roaches were not cooked\n");
+            return;
+        }
+        constexpr int kTroopers = 12;
+        BoxRoom room;
+        room.mins[0] = room.mins[1] = -1200;
+        room.maxs[0] = room.maxs[1] = 1200;
+        for (int n = 0; n < kTroopers; ++n)
+            room.extraEntities += entity("\"classname\" \"monster_shocktrooper\"\n\"angle\" \"180\"\n\"origin\" \"" +
+                                         std::to_string(-1000 + (n % 4) * 300) + " " +
+                                         std::to_string(-600 + (n / 4) * 400) + " 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of twelve shock troopers cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int asleep = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+            asleep += g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::ShockRoach) &&
+                      !g.actors.states[i].active;
+        check(asleep == kTroopers, "a roach asleep for each of them");
+        g.player.origin[0] = fxFromInt(1100);
+        g.player.origin[1] = fxFromInt(1100);
+        int dead = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            if (g.actors.states[i].kind != static_cast<std::uint8_t>(ActorKind::ShockTrooper))
+                continue;
+            monsterHurt(g.logic, i, 500, true);
+            ++dead;
+            for (int t = 0; t < 60; ++t)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+                g.drain();
+            }
+        }
+        int out = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+            out += g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::ShockRoach) &&
+                   g.actors.states[i].active;
+        std::printf("test_round39: %d shock troopers dead, %d roaches let go\n", dead, out);
+        check(dead == kTroopers && out == kTroopers, "... and each lets his go as he dies, the last as the first");
+    }
+
     /// Race X's soldier: cooked as one, with the roach on his arm; he
     /// fights the player with his bolts, spending his charges and getting
     /// them back; his eyes blink; he hates as Opposing Force has it. And
@@ -7949,6 +8001,7 @@ int main()
         testOpForWire(valve);
         testOpForCannon(valve);
         testOpForTrooper(valve);
+        testOpForRoachPool(valve);
         testOpForShockRifle(valve);
         testOpForShockShell(valve);
         testOpForTorch(valve);
