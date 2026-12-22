@@ -940,6 +940,13 @@ namespace hldata::opfor::grapple
         }
     }
 
+    /// ... and in a match, another player too: one it pulls the player to
+    /// and bites, as the game's tip holds a player.
+    inline std::uint8_t sizeIn(const ActorWorld &a, const ActorState &actor)
+    {
+        return a.shared && actor.kind == static_cast<std::uint8_t>(ActorKind::Player) ? kMedium : sizeOf(actor.kind);
+    }
+
     /// Whether the wall the tip met at `at`, facing `normal` (Q12), is one
     /// made to be held: drawn with one of the xeno_grapple textures (of
     /// the world, or of brush `mover`).
@@ -1057,7 +1064,7 @@ namespace hldata::opfor::grapple
         for (int i = 0; i < a.count; ++i)
         {
             const ActorState &actor = a.states[i];
-            if (!actor.active || actor.ai >= kAiDying || (!(actor.flags & kActorSolid) && sizeOf(actor.kind) == kNone))
+            if (!actor.active || actor.ai >= kAiDying || (!(actor.flags & kActorSolid) && sizeIn(a, actor) == kNone))
                 continue;
             fx mins[3], maxs[3];
             targetBox(actor, mins, maxs);
@@ -1085,7 +1092,7 @@ namespace hldata::opfor::grapple
         std::uint8_t size = kNone;
         if (met >= 0)
         {
-            size = sizeOf(a.states[met].kind);
+            size = sizeIn(a, a.states[met]);
             state.retryMs = met;
         }
         else
@@ -1129,9 +1136,14 @@ namespace hldata::opfor::grapple
             heard(w, CommonSound::GrappleImpact);
         }
         // (The other trigger alone: it holds on, and neither pulls nor
-        // bites -- the player hangs on it, as they weigh.)
+        // bites -- the player hangs on it, as they weigh. Held to another
+        // player, it lets go: the game's.)
         if (!attack)
+        {
+            if (target >= 0 && a.shared && a.states[target].kind == static_cast<std::uint8_t>(ActorKind::Player))
+                letGo(w, state);
             return;
+        }
         if (target >= 0)
         {
             ActorState &held = a.states[target];
@@ -1185,7 +1197,7 @@ namespace hldata::opfor::grapple
         for (int i = 0; i < a.count; ++i)
         {
             const ActorState &actor = a.states[i];
-            if (!actor.active || sizeOf(actor.kind) == kNone)
+            if (!actor.active || sizeIn(a, actor) == kNone)
                 continue;
             std::int64_t enter;
             if (isOpForIn(actor.kind, kOpForBeasts))

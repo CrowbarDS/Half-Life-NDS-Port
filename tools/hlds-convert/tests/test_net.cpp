@@ -2294,6 +2294,58 @@ namespace
             check(matchUp > 0 && matchDown == 0 && alone == 0, text);
             g.actors.shared = false;
         }
+
+        // The grapple in a match holds another player, as the game's: it
+        // pulls the player to them, bites them up close, and the other
+        // trigger alone lets go. Alone, it lets go of them at once.
+        {
+            PlayerState &me = c->player();
+            me.origin[0] -= fxFromInt(3000);
+            me.health = 100;
+            for (int i = 0; i < 3; ++i)
+                me.velocity[i] = 0;
+            const fx eye[3] = {me.origin[0], me.origin[1], me.origin[2] + fxFromInt(28)};
+            const fx forward[3] = {kFxOne, 0, 0}, right[3] = {0, -kFxOne, 0}, up[3] = {0, 0, kFxOne};
+            for (int i = 0; i < 3; ++i)
+                other.pos[i] = eye[i];
+            other.pos[0] += fxFromInt(45); // (a wall is not far beyond)
+            other.flags = kActorSolid;
+            other.health = kNetActorHealth;
+            auto shoot = [&](bool match, WeaponState &weapon)
+            {
+                g.actors.shared = match;
+                for (int t = 0; t < 30 && weapon.loading != hldata::opfor::grapple::kStuck; ++t)
+                {
+                    hldata::opfor::grapple::tick(g.logic, me, weapon, eye, forward, right, up, true, false, 33);
+                    if (t > 12 && weapon.loading == hldata::opfor::grapple::kOff)
+                        break;
+                }
+            };
+            WeaponState held;
+            shoot(true, held);
+            const bool stuck = held.loading == hldata::opfor::grapple::kStuck &&
+                               held.swingMiss == hldata::opfor::grapple::kMedium && held.retryMs == c->match->firstActor;
+            const bool pulled = me.velocity[0] > 0;
+            const fx nearEye[3] = {other.pos[0] - fxFromInt(40), eye[1], eye[2]};
+            for (int t = 0; t < 20; ++t)
+                hldata::opfor::grapple::tick(g.logic, me, held, nearEye, forward, right, up, true, false, 33);
+            g.drain();
+            const int bitten = kNetActorHealth - other.health;
+            hldata::opfor::grapple::tick(g.logic, me, held, nearEye, forward, right, up, false, true, 33);
+            const bool letGo = held.loading == hldata::opfor::grapple::kOff;
+            WeaponState alone;
+            shoot(false, alone);
+            const int damage = skillOpfor(skillLevelOf(g.logic)).plrGrapple;
+            char text[200];
+            std::snprintf(text, sizeof(text),
+                          "the grapple in a match holds another player (%d), pulls the player to them (%d), bites (%d of "
+                          "%d), lets go on the other trigger (%d); alone, not held (%d)",
+                          stuck, pulled, bitten, damage, letGo, alone.loading);
+            check(stuck && pulled && bitten >= damage && bitten % damage == 0 && letGo &&
+                      alone.loading == hldata::opfor::grapple::kOff,
+                  text);
+            g.actors.shared = false;
+        }
     }
 
     /// Opposing Force's Capture the Flag maps, as cooked: op4ctf_hairball's
