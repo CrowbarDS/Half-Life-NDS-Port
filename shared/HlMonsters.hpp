@@ -1608,8 +1608,9 @@ namespace hldata
 
         /// What is in a weaponbox (`contents`: "uranium=60 rockets=8", as
         /// the level writes it), all of it at once, each up to what may be
-        /// carried; and the grenades, satchels and tripmines in it are their
-        /// weapons too, as picking those up is. True if there was anything.
+        /// carried; and the grenades, satchels, tripmines, snarks and
+        /// penguins in it are their weapons too, as picking those up is.
+        /// True if there was anything.
         inline bool weaponboxTake(PlayerState &player, const char *contents, std::uint32_t &got)
         {
             if (contents == nullptr)
@@ -1687,6 +1688,23 @@ namespace hldata
                     add(ars->snarks, amount, 15);
                     arm(kWeaponSnark);
                 }
+#if HLDS_WITH(OPFOR)
+                // (Opposing Force's: rounds for the M249 and the sniper
+                // rifle, spores, the shock roach's charge, penguins.)
+                else if (std::strcmp(key, "556") == 0)
+                    add(ars->of[kOf556], amount, kArsenalOfMost[kOf556]);
+                else if (std::strcmp(key, "762") == 0)
+                    add(ars->of[kOf762], amount, kArsenalOfMost[kOf762]);
+                else if (std::strcmp(key, "spores") == 0)
+                    add(ars->of[kOfSpores], amount, kArsenalOfMost[kOfSpores]);
+                else if (std::strcmp(key, "shocks") == 0)
+                    add(ars->of[kOfShocks], amount, kArsenalOfMost[kOfShocks]);
+                else if (std::strcmp(key, "penguins") == 0)
+                {
+                    add(ars->of[kOfPenguins], amount, kArsenalOfMost[kOfPenguins]);
+                    arm(kWeaponPenguin);
+                }
+#endif
             }
             return any;
         }

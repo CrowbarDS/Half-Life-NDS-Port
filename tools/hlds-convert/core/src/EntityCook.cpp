@@ -5771,16 +5771,25 @@ namespace hlds
                     {"argrenades", "argrenades"}, {"bolts", "bolts"},   {"rockets", "rockets"},
                     {"uranium", "uranium"},   {"hand grenade", "grenades"}, {"trip mine", "tripmines"},
                     {"satchel charge", "satchels"}, {"snarks", "snarks"}, {"hornets", "hornets"}};
+                // (Opposing Force's own too: of6a5's M249 rounds. The other
+                // games' programs pass over them.)
+                static const char *const kOpForAmmo[][2] = {{"556", "556"},     {"762", "762"},
+                                                            {"spores", "spores"}, {"shock", "shocks"},
+                                                            {"penguins", "penguins"}};
                 std::string contents;
                 for (const auto &pair : entity.pairs)
                 {
                     const std::string key = lowered(pair.first);
-                    for (const auto &ammo : kAmmo)
+                    const int amount = std::atoi(pair.second.c_str());
+                    auto put = [&](const char *const(&ammo)[2])
                     {
-                        const int amount = std::atoi(pair.second.c_str());
                         if (key == ammo[0] && amount > 0)
                             contents += (contents.empty() ? "" : " ") + std::string(ammo[1]) + "=" + std::to_string(amount);
-                    }
+                    };
+                    for (const auto &ammo : kAmmo)
+                        put(ammo);
+                    for (const auto &ammo : kOpForAmmo)
+                        put(ammo);
                 }
                 actor.item = static_cast<std::uint32_t>(ItemKind::Weaponbox) |
                              (stringOffset(contents) << kItemStringShift);

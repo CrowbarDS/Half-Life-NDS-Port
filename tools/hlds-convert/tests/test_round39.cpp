@@ -6308,6 +6308,43 @@ namespace
               "... empty, it reloads by itself: the next shot 4.1 s on, the bolt worked when the trigger is let go");
     }
 
+    /// A weaponbox with Opposing Force's rounds in it (of6a5's: 100 for the
+    /// M249 among Half-Life's), all of it taken, each up to what is carried.
+    void testOpForWeaponbox(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its weaponbox was not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.extraEntities = entity("\"classname\" \"weaponbox\"\n\"556\" \"100\"\n\"rockets\" \"5\"\n"
+                                    "\"Penguins\" \"2\"\n\"762\" \"4\"\n\"origin\" \"60 0 16\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the weaponbox cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int box = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            box = g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                          (g.actors.states[i].item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Weaponbox)
+                      ? i
+                      : box;
+        const char *contents = box >= 0 ? hldata::detail::weaponboxContents(g.logic, box) : nullptr;
+        check(contents != nullptr && std::string(contents) == "556=100 rockets=5 penguins=2 762=4",
+              "a weaponbox keeps Opposing Force's rounds with Half-Life's");
+        Arsenal ars{};
+        g.player.arsenal = &ars;
+        ars.of[kOf556] = 150;
+        std::uint32_t got = 0;
+        check(contents != nullptr && hldata::detail::weaponboxTake(g.player, contents, got) && ars.of[kOf556] == 200 &&
+                  ars.rockets == 5 && ars.of[kOf762] == 4 && ars.of[kOfPenguins] == 2 &&
+                  hasWeapon(g.player, kWeaponPenguin),
+              "... taken: the M249's rounds up to 200, the penguins as their weapon");
+    }
+
     /// Opposing Force's displacer (weapon_displacer), timed as the game's:
     /// its ball a second after the trigger, the next 2.5 s after it; put
     /// away wound up, the 20 spent all the same; its other trigger where
@@ -7779,6 +7816,7 @@ int main()
         testHungerScope(valve);
         testOpForPenguin(valve);
         testOpForDisplacerTimes(valve);
+        testOpForWeaponbox(valve);
         testOpForDrillSergeant(valve);
         testOpForRecruits(valve);
         testOpForEvacuationTrain(valve);
