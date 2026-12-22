@@ -6891,6 +6891,24 @@ namespace
                   ars.rockets == 5 && ars.of[kOf762] == 4 && ars.of[kOfPenguins] == 2 &&
                   hasWeapon(g.player, kWeaponPenguin),
               "... taken: the M249's rounds up to 200, the penguins as their weapon");
+        // Walked over: heard as a gun is (CWeaponBox::Touch's gunpickup2).
+        if (box < 0)
+            return;
+        Arsenal walked{};
+        g.player.arsenal = &walked;
+        g.player.health = 100;
+        g.player.origin[0] = fxFromInt(200);
+        g.player.origin[2] = fxFromInt(36);
+        for (int t = 0; t < 3; ++t)
+            monstersTick(g.logic, g.player, 33);
+        g.drain();
+        g.player.origin[0] = fxFromInt(60);
+        for (int t = 0; t < 3; ++t)
+            monstersTick(g.logic, g.player, 33);
+        g.drain();
+        check(!g.actors.states[box].active && walked.rockets == 5 && g.times(CommonSound::GunPickup) == 1 &&
+                  g.times(CommonSound::AmmoPickup) == 0,
+              "... walked over, taken and heard as a gun, not as ammunition");
     }
 
     /// Opposing Force's displacer (weapon_displacer), timed as the game's:

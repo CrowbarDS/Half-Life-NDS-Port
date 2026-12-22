@@ -5192,12 +5192,13 @@ namespace hldata
         }
         else if (w.heard != nullptr)
         {
+            // (A weaponbox is a gun's sound, as CWeaponBox::Touch plays it.)
             const auto item = static_cast<ItemKind>(actor.item);
             w.heard->add(item == ItemKind::HealthKit ? CommonSound::MedKit
                          : (item == ItemKind::GlockClip || item == ItemKind::Buckshot ||
                             item == ItemKind::Mp5Clip || item == ItemKind::AmmoBox ||
                             item == ItemKind::ArGrenades || item == ItemKind::Ammo357 || item == ItemKind::Bolts ||
-                            item == ItemKind::RpgClip || item == ItemKind::GaussClip || item == ItemKind::Weaponbox ||
+                            item == ItemKind::RpgClip || item == ItemKind::GaussClip ||
                             (HLDS_WITH(OPFOR) && (item == ItemKind::Ammo556 || item == ItemKind::Ammo762 ||
                                                   item == ItemKind::EagleClip)))
                              ? CommonSound::AmmoPickup
