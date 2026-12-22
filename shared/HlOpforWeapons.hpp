@@ -138,12 +138,53 @@ namespace hldata::opfor::knife
     // The knife (the game's CKnife): the crowbar's blow without its rest --
     // always the knife's whole ten -- quicker after a blow that lands. Its
     // swing heard every time; the hand's three swings at the air in turn,
-    // one of its two that land in place of it when it does.
+    // one of its two that land in place of it when it does. In a match, as
+    // the game's multiplayer, a blow from behind -- the one struck facing
+    // the way the blow goes, within a quarter turn -- does a hundred times
+    // as much.
     inline constexpr hldata::detail::MeleeSounds kSounds = {
         {CommonSound::KnifeFlesh1, CommonSound::KnifeFlesh2, CommonSound::KnifeFlesh1}, 2,
         {CommonSound::KnifeWall1, CommonSound::KnifeWall2}, true};
     inline constexpr const char *kSwings[] = {"attack1miss", "attack2", "attack3"};
     inline constexpr const char *kHits[] = {"attack2hit", "attack3hit"};
+
+    inline constexpr int kBackstab = 100;
+
+    /// The blow; in a match, whoever of the other players it struck from
+    /// behind takes the rest of the hundred times (their claims are what
+    /// their actors lost: HlNetGame.hpp).
+    inline int blow(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward, int whole)
+    {
+        ActorWorld *a = w.actors;
+        if (a == nullptr || !a->shared)
+            return hldata::detail::crowbarBlow(w, player, state, eye, forward, whole, kSounds);
+        constexpr int kMost = 32;
+        std::int16_t who[kMost], before[kMost];
+        int count = 0;
+        for (int i = 0; i < a->count && count < kMost; ++i)
+        {
+            if (a->states[i].active && a->states[i].kind == static_cast<std::uint8_t>(ActorKind::Player))
+            {
+                who[count] = static_cast<std::int16_t>(i);
+                before[count++] = a->states[i].health;
+            }
+        }
+        const int met = hldata::detail::crowbarBlow(w, player, state, eye, forward, whole, kSounds);
+        for (int n = 0; n < count; ++n)
+        {
+            ActorState &other = a->states[who[n]];
+            const int lost = before[n] - other.health;
+            if (lost <= 0)
+                continue;
+            fx facing[3];
+            aiForward(other.yaw, facing);
+            if (static_cast<std::int64_t>(facing[0]) * forward[0] + static_cast<std::int64_t>(facing[1]) * forward[1] <= 0)
+                continue;
+            const int left = other.health - lost * (kBackstab - 1);
+            other.health = static_cast<std::int16_t>(left > 1 ? left : 1);
+        }
+        return met;
+    }
 
     inline std::uint32_t tick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye, const fx *forward,
                               bool attack, bool, int ms)
@@ -153,7 +194,7 @@ namespace hldata::opfor::knife
         // (A swing that met nothing, a tenth of a second on: it may land.)
         if (state.loadMs > 0 && (state.loadMs -= ms) <= 0)
         {
-            const int met = hldata::detail::crowbarBlow(w, player, state, eye, forward, whole, kSounds);
+            const int met = blow(w, player, state, eye, forward, whole);
             if (met != kMetNothing)
             {
                 state.anim = kHits[state.swingHit++ % 2];
@@ -169,7 +210,7 @@ namespace hldata::opfor::knife
         if (w.heard != nullptr)
             w.heard->add(static_cast<CommonSound>(static_cast<int>(CommonSound::KnifeSwing1) + n), nullptr, 127, 0);
         did |= kWeaponFired;
-        const int met = hldata::detail::crowbarBlow(w, player, state, eye, forward, whole, kSounds);
+        const int met = blow(w, player, state, eye, forward, whole);
         if (met == kMetNothing)
         {
             state.cooldownMs = 500;

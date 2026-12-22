@@ -2228,6 +2228,40 @@ namespace
         c->player().origin[0] = fxFromInt(4000);
         check(hldata::opfor::displacer::away(g.logic, c->player()) && atSpot(c->player()),
               "its other fire, in a match: to a place players come in at");
+
+        // The knife in a match: a blow at another player from behind (they
+        // face the way it goes) does a hundred times as much; from in
+        // front, its own.
+        {
+            g.actors.shared = true;
+            other.flags = kActorSolid;
+            other.mood = 0;
+            other.ai = 0;
+            PlayerState &me = c->player();
+            me.health = 100;
+            const fx eye[3] = {me.origin[0], me.origin[1], me.origin[2] + fxFromInt(28)};
+            const fx forward[3] = {kFxOne, 0, 0};
+            for (int i = 0; i < 3; ++i)
+                other.pos[i] = eye[i];
+            other.pos[0] += fxFromInt(30);
+            auto stab = [&](std::uint16_t yaw) -> int
+            {
+                other.yaw = yaw;
+                other.health = kNetActorHealth;
+                WeaponState weapon;
+                hldata::opfor::knife::tick(g.logic, me, weapon, eye, forward, true, false, 16);
+                g.drain();
+                return kNetActorHealth - other.health;
+            };
+            const int behind = stab(0), front = stab(32768), side = stab(16384 + 1000);
+            const int whole = skillOpfor(skillLevelOf(g.logic)).plrKnife;
+            char text[160];
+            std::snprintf(text, sizeof(text), "the knife in a match: %d from behind, %d from in front, %d from the side (of %d)",
+                          behind, front, side, whole);
+            check(behind == whole * 100 && front == whole && side == whole, text);
+            g.actors.shared = false;
+            check(stab(0) == whole, "... and alone, its own from behind too");
+        }
     }
 
     /// Opposing Force's Capture the Flag maps, as cooked: op4ctf_hairball's
