@@ -3204,10 +3204,14 @@ namespace hldata
 
         /// HitTouch: something in it, on one of its hit boxes as it is posed
         /// now -- its tip (group 3 and over) hurts as hard as it swings, the
-        /// rest 20 -- at most twice a second.
+        /// rest 20 -- at most twice a second. Only a player who moves into
+        /// it: the game's touch is of the player's own move (the tentacle's
+        /// swing touches nothing), and one standing on the floor, slower than
+        /// a unit a second, makes none.
         inline void touchTest(AiCtx &c)
         {
-            if (c.ai.now < c.m.waitFinished || c.player.health <= 0)
+            if (c.ai.now < c.m.waitFinished || c.player.health <= 0 ||
+                (c.player.onGround && fxLengthAtMost(c.player.velocity, kFxOne - 1)))
                 return;
             const fx d[3] = {c.player.origin[0] - c.me.pos[0], c.player.origin[1] - c.me.pos[1], 0};
             if (!fxLengthAtMost(d, fxFromInt(kLook)) || c.player.origin[2] < c.me.pos[2] - fxFromInt(64) ||

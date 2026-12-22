@@ -112,6 +112,7 @@ namespace
         for (int a = 0; a < 3; ++a)
             g.player.origin[a] = probe.pos[a];
         g.player.origin[2] += kStandingFeet;
+        g.player.onGround = true; // (standing there, still)
         lost = 0;
         bool rose = false, struck = false;
         for (int t = 0; t < 30 * 25; ++t)
@@ -126,7 +127,18 @@ namespace
                     rose ? 1 : 0, struck ? 1 : 0, lost, tent.health);
         check(rose, "a noise brings it up out of its pit");
         check(struck, "... and it strikes at it");
-        check(lost > 0, "... which hurts whoever is there");
+        check(lost == 0, "... which hurts no one standing still there (the game's touch is of a move)");
+        // The player walking on the spot: struck, hurt.
+        for (int t = 0; t < 30 * 15 && lost == 0; ++t)
+        {
+            if (t % 10 == 0)
+                aiSound(g.actors, kSoundCombat, g.player.origin, 1024, 500);
+            g.player.velocity[0] = fxFromInt(100);
+            tickStill(g);
+        }
+        g.player.velocity[0] = 0;
+        std::printf("test_bosses: the player walking there lost %d\n", lost);
+        check(lost > 0, "... but hurts whoever moves into it");
         // Shot: never killed by it.
         monsterHurt(g.logic, k, 500, true);
         check(tent.active && tent.ai < kAiDying, "gunfire does not kill it");
