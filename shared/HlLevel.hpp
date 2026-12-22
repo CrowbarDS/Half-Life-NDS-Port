@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 149;
+    inline constexpr std::uint16_t kLevelVersion = 150;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -255,8 +255,9 @@ namespace hldata
     /// refuses. 148, read by a build of 147: Capture the Flag's lines
     /// (kMessageCtf), which it leaves unsaid. 149: Capture the Flag's
     /// sounds, from CommonSound::CtfFlagTakenBm, which a build before would
-    /// take for the map's first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 149;
+    /// take for the map's first own. 150: a Capture the Flag power-up's
+    /// kItemCtfRandomPlace, which a build before refuses.)
+    inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -2396,6 +2397,9 @@ namespace hldata
     /// ... and in bit 25, that it is They Hunger's with no HEV in it
     /// (kArsenalNoHev: flag 32), which says nothing.
     inline constexpr std::uint32_t kItemSuitNoHev = 1u << 25;
+    /// A Capture the Flag power-up's, in bit 8: that it starts at one of the
+    /// map's places for them, not its own (the game's flag 4).
+    inline constexpr std::uint32_t kItemCtfRandomPlace = 1u << 8;
     /// The suit's line (kItemSuitLineShift): a Sentences index, or -1.
     inline int itemSuitLine(std::uint32_t item)
     {
@@ -2414,6 +2418,11 @@ namespace hldata
             return (item >> kItemStringShift) < stringsSize;
         if (kind == static_cast<std::uint32_t>(ItemKind::Suit))
             return (item >> 26) == 0 && itemSuitLine(item) < static_cast<int>(sentenceCount);
+#if HLDS_WITH(OPFOR)
+        if (kind >= static_cast<std::uint32_t>(ItemKind::CtfRegeneration) &&
+            kind <= static_cast<std::uint32_t>(ItemKind::CtfAccelerator))
+            return (item & ~(0xFFu | kItemCtfRandomPlace)) == 0;
+#endif
         return (item >> kItemStringShift) == 0;
     }
 

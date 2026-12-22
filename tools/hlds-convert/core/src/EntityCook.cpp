@@ -5818,6 +5818,11 @@ namespace hlds
                 actor.item = static_cast<std::uint32_t>(ItemKind::Weaponbox) |
                              (stringOffset(contents) << kItemStringShift);
             }
+            // (A Capture the Flag power-up with flag 4 starts at one of the
+            // map's places for them: the game's CItemCTF.)
+            if (info.item >= ItemKind::CtfRegeneration && info.item <= ItemKind::CtfAccelerator &&
+                (static_cast<int>(numberKey(entity, "spawnflags")) & 4) != 0)
+                actor.item |= kItemCtfRandomPlace;
             if (info.item == ItemKind::Suit)
             {
                 // What it says as it is taken (items.cpp's CItemSuit): the

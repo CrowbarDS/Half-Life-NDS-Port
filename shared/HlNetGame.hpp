@@ -289,6 +289,9 @@ namespace hldata
         int powerupLastSpot = -1;
         std::int32_t powerupBackMs = 30000; ///< the map's: away this long once nobody has it
         std::uint32_t powerupDraw = 1;      ///< (the host) which place one comes back at
+        /// Whether its power-ups of flag 4 are still to be put at their
+        /// places to start (every console, alike: netCtfPlace).
+        bool powerupsToPlace = false;
         /// This console's player's: until their next point of health and
         /// of armour, given or lost (kNetPowerupPointMs); their backpack's
         /// next round, and its next grenade for the MP5.
@@ -2407,6 +2410,8 @@ namespace hldata
             match.flagRepeatMs = 0;
             match.powerupSpotCount = 0;
             match.powerupLastSpot = -1;
+            match.powerupDraw = 1;
+            match.powerupsToPlace = true;
             match.healthPointMs = match.armorPointMs = match.backpackMs = match.backpackGrenadeMs = 0;
             match.ctfLine = -1;
             match.ctfRemindMs = 0;
@@ -2461,7 +2466,7 @@ namespace hldata
         /// only way of telling: Black Mesa behind is never seen) its places
         /// are looked at first -- only its, two or more behind; one behind,
         /// each of its or either team's at even odds.
-        inline int netPowerupSpot(NetMatch &match, const ActorWorld &a, int self)
+        inline int netPowerupSpot(NetMatch &match, const ActorWorld &a, int self, bool level = false)
         {
             auto coin = [&]
             {
@@ -2491,7 +2496,7 @@ namespace hldata
                 return false;
             };
             const int count = match.powerupSpotCount;
-            const int behind = match.captures[1] - match.captures[2];
+            const int behind = level ? 0 : match.captures[1] - match.captures[2];
             int chosen = -1, spot = -1;
             for (int pass = 0; pass < 2; ++pass)
             {
@@ -2531,6 +2536,51 @@ namespace hldata
             }
             match.powerupLastSpot = spot;
             return chosen;
+        }
+
+        /// A power-up's actor put at place `s` (-1: the map's own for it), on
+        /// the floor under it as an item is.
+        inline void netPowerupPut(NetMatch &match, LogicWorld &w, int index, int s)
+        {
+            ActorState &actor = w.actors->states[index];
+            if (s < 0 && (w.level == nullptr || index >= static_cast<int>(w.level->actorCount)))
+                return;
+            fx from[3], to[3];
+            for (int i = 0; i < 3; ++i)
+                from[i] = to[i] =
+                    s >= 0 ? static_cast<fx>(match.powerupSpots[s][i]) * 1024 : w.level->actors[index].origin[i];
+            from[2] += fxFromInt(16);
+            to[2] -= fxFromInt(256);
+            const Trace down = w.world != nullptr ? pointTrace(*w.world, from, to) : Trace();
+            const bool floor = w.world != nullptr && !down.startSolid && down.hit;
+            for (int i = 0; i < 3; ++i)
+                actor.pos[i] = floor ? down.endPos[i] : from[i];
+            if (!floor)
+                actor.pos[2] -= fxFromInt(16);
+            actorPlaceBox(*w.actors, index);
+        }
+
+        /// Every console, in Capture the Flag, once at the start: the
+        /// power-ups of flag 4 each put at one of the map's places for them,
+        /// as the game does a tenth of a second in -- the scores level, each
+        /// in turn, with those before it already moved. Each console from
+        /// the same draw, so all put them alike, one come in late too.
+        inline void netCtfPlace(NetMatch &match, LogicWorld &w)
+        {
+            if (!match.powerupsToPlace || w.actors == nullptr || w.actors->records == nullptr)
+                return;
+            match.powerupsToPlace = false;
+            const ActorWorld &a = *w.actors;
+            for (int k = 0; k < NetMatch::kMostPowerups; ++k)
+            {
+                const int index = match.powerups[k].actor;
+                if (index < 0 || index >= a.count || index >= static_cast<int>(a.recordCount) ||
+                    !(a.records[index].item & kItemCtfRandomPlace))
+                    continue;
+                const int s = netPowerupSpot(match, a, k, true);
+                if (s >= 0)
+                    netPowerupPut(match, w, index, s);
+            }
         }
 
         /// The host, in Capture the Flag: who has touched which flag. An
@@ -2677,24 +2727,7 @@ namespace hldata
                 if ((up.awayMs += ms) < match.powerupBackMs)
                     continue;
                 ActorState &actor = w.actors->states[up.actor];
-                const int s = netPowerupSpot(match, *w.actors, static_cast<int>(&up - match.powerups));
-                const bool home = s < 0 && w.level != nullptr && up.actor < static_cast<int>(w.level->actorCount);
-                if (s >= 0 || home)
-                {
-                    fx from[3], to[3];
-                    for (int i = 0; i < 3; ++i)
-                        from[i] = to[i] = s >= 0 ? static_cast<fx>(match.powerupSpots[s][i]) * 1024
-                                                 : w.level->actors[up.actor].origin[i];
-                    from[2] += fxFromInt(16);
-                    to[2] -= fxFromInt(256);
-                    // (On the floor under it, as an item is put.)
-                    const Trace down = w.world != nullptr ? pointTrace(*w.world, from, to) : Trace();
-                    const bool floor = w.world != nullptr && !down.startSolid && down.hit;
-                    for (int i = 0; i < 3; ++i)
-                        actor.pos[i] = floor ? down.endPos[i] : from[i];
-                    if (!floor)
-                        actor.pos[2] -= fxFromInt(16);
-                }
+                netPowerupPut(match, w, up.actor, netPowerupSpot(match, *w.actors, static_cast<int>(&up - match.powerups)));
                 actor.active = true;
                 actorPlaceBox(*w.actors, up.actor);
                 up.away = false;
@@ -3173,6 +3206,7 @@ namespace hldata
 #endif
 
 #if HLDS_WITH(OPFOR)
+        detail::netCtfPlace(match, w);
         detail::netCtfShow(match, w, player);
         detail::netCtfLines(match, w, ms);
         detail::netCtfSounds(match, w);

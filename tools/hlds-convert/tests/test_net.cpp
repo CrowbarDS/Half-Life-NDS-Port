@@ -2712,6 +2712,44 @@ namespace
         check(count == 5 && of[1] >= 0 && of[2] >= 0 && of[3] >= 0 && of[4] >= 0 && of[5] >= 0 &&
                   m.powerupSpotCount == 5 && m.powerupBackMs == 30000,
               "op4ctf_hairball: its five power-ups, five places for them, back after 30 s");
+        // Flag 4 (all of hairball's): each starts at one of the places,
+        // alike on every console.
+        {
+            auto other = console(gearbox.c_str(), "op4ctf_hairball", NetMatch::Role::Client, 1, "Other");
+            if (other == nullptr)
+                return;
+            other->match->rules.mode = kNetModeCtf;
+            hldata::detail::netCtfStart(*other->match, other->g().view);
+            hldata::detail::netCtfPlace(m, c->g().logic);
+            hldata::detail::netCtfPlace(*other->match, other->g().logic);
+            int flagged = 0, moved = 0, placed = 0;
+            bool same = true, apart = true;
+            for (int k = 0; k < NetMatch::kMostPowerups; ++k)
+            {
+                const int actor = m.powerups[k].actor;
+                if (actor < 0)
+                    continue;
+                flagged += (c->g().view.actors[actor].item & kItemCtfRandomPlace) != 0;
+                const fx *at = c->g().actorStates[actor].pos;
+                const fx *there = other->g().actorStates[actor].pos;
+                same = same && at[0] == there[0] && at[1] == there[1] && at[2] == there[2];
+                moved += at[0] != c->g().view.actors[actor].origin[0] || at[1] != c->g().view.actors[actor].origin[1];
+                for (int s = 0; s < m.powerupSpotCount; ++s)
+                    placed += at[0] >> 10 == m.powerupSpots[s][0] && at[1] >> 10 == m.powerupSpots[s][1];
+                for (int j = 0; j < k; ++j)
+                {
+                    const int before = m.powerups[j].actor;
+                    apart = apart && !(before >= 0 && c->g().actorStates[before].pos[0] == at[0] &&
+                                       c->g().actorStates[before].pos[1] == at[1]);
+                }
+            }
+            char line[200];
+            std::snprintf(line, sizeof(line),
+                          "flag 4: each power-up starts at a place for them (%d of %d flagged, %d at places, %d moved), "
+                          "none on another, alike on every console",
+                          flagged, count, placed, moved);
+            check(flagged == 5 && placed == 5 && moved > 0 && apart && same && !m.powerupsToPlace, line);
+        }
         PlayerState &me = c->player();
         Arsenal arsenal;
         me.arsenal = &arsenal;
