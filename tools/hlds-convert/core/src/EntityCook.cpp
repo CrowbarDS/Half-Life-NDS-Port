@@ -3582,9 +3582,12 @@ namespace hlds
                      cls == "monster_torch_ally_repel" || cls == "monster_assassin_repel")
             {
                 // A soldier down a rope when told (LogicKind::Repel); his
-                // actor's place is filled in with the actors.
+                // actor's place is filled in with the actors -- none until
+                // then, so that a rope whose soldier is left out sends
+                // nobody down it, not whoever is first.
                 make = true;
                 record.kind = static_cast<std::uint8_t>(LogicKind::Repel);
+                record.extra[0] = kRepelNobody;
                 for (int a = 0; a < 3; ++a)
                     record.move[a] = fxFromDouble(origin[a]);
             }

@@ -6947,6 +6947,43 @@ namespace
     /// not there.
     void testOpForRepel(const char *valve)
     {
+        // (A rope whose soldier is left out -- an assassin cooked from
+        // Half-Life's folder, which has no model of him -- sends nobody down
+        // it: not the scientist who is the first actor.)
+        {
+            BoxRoom room;
+            room.maxs[2] = 256;
+            room.extraEntities = entity("\"classname\" \"monster_scientist\"\n\"origin\" \"100 0 0\"\n") +
+                                 entity("\"classname\" \"monster_assassin_repel\"\n\"targetname\" \"rope\"\n"
+                                        "\"origin\" \"0 0 200\"\n\"angle\" \"90\"\n");
+            auto game = cook(room, valve);
+            check(game->ok, "the room of a rope with no soldier cooks");
+            if (!game->ok)
+                return;
+            Game &g = *game;
+            int rope = -1;
+            for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+            {
+                if (g.view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Repel))
+                    rope = static_cast<int>(i);
+            }
+            check(rope >= 0 && g.view.logic[rope].extra[0] == kRepelNobody && g.actors.count >= 1 &&
+                      g.actors.records[0].kind == static_cast<std::uint8_t>(ActorKind::Scientist),
+                  "a rope whose soldier is left out has nobody");
+            if (rope < 0 || g.actors.count < 1)
+                return;
+            const fx x = g.actors.states[0].pos[0], z = g.actors.states[0].pos[2];
+            logicUse(g.logic, g.player, rope, -1, kUseToggle);
+            for (int t = 0; t < 30; ++t)
+            {
+                logicTick(g.logic, g.player, 33);
+                monstersTick(g.logic, g.player, 33);
+                g.drain();
+            }
+            check(g.actors.states[0].pos[0] == x && g.actors.states[0].pos[2] == z &&
+                      (g.actors.ai == nullptr || !(g.actors.ai->held[0] & kHeldRope)),
+                  "... and told, it sends nobody down: the first actor stays where he is");
+        }
         const std::string gearbox = std::string(valve) + "/../gearbox";
         if (!std::ifstream(gearbox + "/liblist.gam"))
         {

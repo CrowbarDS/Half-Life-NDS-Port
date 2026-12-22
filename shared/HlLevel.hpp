@@ -962,7 +962,7 @@ namespace hldata
         Target,
         /// A soldier who comes down a rope when told (monster_grunt_repel):
         /// from `move`, into the actor place extra[0] (kept for him, not
-        /// there until then).
+        /// there until then; kRepelNobody if he was left out).
         Repel,
         /// A volume (mins/maxs) that sets how hard the world pulls the player
         /// who touches it, for as long as nothing sets it again (Xen's
@@ -1134,6 +1134,9 @@ namespace hldata
     };
     /// LogicKind::TriggerHurt's extra[2]: the gene worm's claw.
     inline constexpr std::uint32_t kGeneWormHit = 0x80000000u;
+    /// LogicKind::Repel's extra[0] when it has no soldier: no actor place
+    /// (as an int, below 0).
+    inline constexpr std::uint32_t kRepelNobody = 0xFFFFFFFFu;
     /// LogicKind::Mortar's extra[0]: aims by itself from the start; aims
     /// only at whom it sees; a player may fire it (the map's flags).
     inline constexpr std::uint32_t kMortarActive = 1, kMortarSight = 16, kMortarControlled = 32;
