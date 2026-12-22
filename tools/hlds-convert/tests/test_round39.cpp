@@ -5870,6 +5870,11 @@ namespace
             check(!g.actors.states[crab].active || g.actors.states[crab].pos[0] - crabWas > fxFromInt(40),
                   "... and pulled in");
         }
+        // (Boot Camp's recruits and drill sergeant are on none of its lists.)
+        check(opfor::grapple::sizeOf(static_cast<std::uint8_t>(ActorKind::Recruit)) == opfor::grapple::kNone &&
+                  opfor::grapple::sizeOf(static_cast<std::uint8_t>(ActorKind::DrillSergeant)) == opfor::grapple::kNone &&
+                  opfor::grapple::sizeOf(static_cast<std::uint8_t>(ActorKind::GruntAlly)) == opfor::grapple::kMedium,
+              "the grapple holds no recruit and no drill sergeant, as the game's");
     }
 
     /// The displacer's other fire: from Earth to the map's Xen target,

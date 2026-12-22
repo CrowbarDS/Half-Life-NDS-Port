@@ -847,6 +847,8 @@ namespace hldata::opfor::grapple
     inline constexpr char kGrippyTexture[] = "xeno_grapple";
 
     /// How big a thing is to it (the game's lists, by what the port has).
+    /// Boot Camp's recruits and drill sergeant are on none: the tip that
+    /// meets one lets go.
     inline std::uint8_t sizeOf(std::uint8_t kind)
     {
         switch (static_cast<ActorKind>(kind))
@@ -857,8 +859,7 @@ namespace hldata::opfor::grapple
         case ActorKind::Controller: case ActorKind::Slave: case ActorKind::Guard: case ActorKind::Bullsquid:
         case ActorKind::Scientist: case ActorKind::Houndeye: case ActorKind::Assassin: case ActorKind::Grunt:
         case ActorKind::GruntAlly: case ActorKind::MedicAlly: case ActorKind::TorchAlly:
-        case ActorKind::MaleAssassin: case ActorKind::Otis: case ActorKind::DrillSergeant:
-        case ActorKind::Recruit: case ActorKind::PitDrone: case ActorKind::Zombie:
+        case ActorKind::MaleAssassin: case ActorKind::Otis: case ActorKind::PitDrone: case ActorKind::Zombie:
             return kMedium;
         case ActorKind::AlienGrunt: case ActorKind::Voltigore: case ActorKind::BigMomma: case ActorKind::Gargantua:
         case ActorKind::Gonome: case ActorKind::Ichthyosaur: case ActorKind::Nihilanth:
