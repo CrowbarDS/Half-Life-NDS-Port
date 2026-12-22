@@ -384,8 +384,11 @@ namespace hldata
     /// ... and what has happened to it (the Flag event's).
     inline constexpr std::uint8_t kNetFlagTaken = 0, kNetFlagLost = 1, kNetFlagReturned = 2, kNetFlagCaptured = 3;
     /// Within this of a flag, a player touches it: sideways, and up from
-    /// where it stands to their middle (units).
-    inline constexpr int kNetFlagReach = 40, kNetFlagLow = -16, kNetFlagHigh = 96;
+    /// where it stands to their middle, standing and crouched (units) --
+    /// the game's: the flag's box 16 each way and 72 high, a player's
+    /// their hull and a unit more all round.
+    inline constexpr int kNetFlagReach = 33, kNetFlagLow = -37, kNetFlagHigh = 109, kNetFlagLowCrouched = -19,
+                         kNetFlagHighCrouched = 91;
     /// The host says where both flags are this often, for whoever came late.
     inline constexpr int kNetFlagRepeatMs = 3000;
     /// A player's middle is this far above their feet (units).
@@ -2367,14 +2370,16 @@ namespace hldata
             }
             if (!match.rules.ctf() || match.over)
                 return;
-            // Each player's middle, in units, if they are alive here.
+            // Each player's middle, in units, if they are alive here; and
+            // whether they are crouched.
             int at[kNetPlayers][3];
-            bool alive[kNetPlayers];
+            bool alive[kNetPlayers], low[kNetPlayers];
             for (int p = 0; p < kNetPlayers; ++p)
             {
                 const NetPlayer &heard = netPlayer(match, p);
                 alive[p] = netHere(match, p) && (p == match.me ? player.health > 0
                                                                : (heard.flags & kNetAlive) && (heard.flags & kNetInGame));
+                low[p] = p == match.me ? player.ducked : (heard.flags & kNetCrouched) != 0;
                 for (int i = 0; i < 3; ++i)
                     at[p][i] = p == match.me ? fxToInt(player.origin[i]) : heard.pos[i] / 4;
             }
@@ -2383,7 +2388,8 @@ namespace hldata
                 const int dx = at[p][0] - fxToInt(spot[0]), dy = at[p][1] - fxToInt(spot[1]),
                           dz = at[p][2] - fxToInt(spot[2]);
                 return dx >= -kNetFlagReach && dx <= kNetFlagReach && dy >= -kNetFlagReach && dy <= kNetFlagReach &&
-                       dz >= kNetFlagLow && dz <= kNetFlagHigh;
+                       dz >= (low[p] ? kNetFlagLowCrouched : kNetFlagLow) &&
+                       dz <= (low[p] ? kNetFlagHighCrouched : kNetFlagHigh);
             };
             for (int t = 1; t <= 2; ++t)
             {

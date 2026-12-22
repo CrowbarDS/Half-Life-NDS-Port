@@ -2503,6 +2503,28 @@ namespace
               "... and after the map's thirty seconds lying there, it is home");
         hldata::detail::netCtfShow(m, c->g().logic);
         check(c->g().actorStates[m.flags[1].actor].active, "a flag at home is shown");
+        // Where a player touches it: the game's boxes, the flag's 16 each way
+        // and 72 high, theirs a unit more all round than their hull.
+        auto takes = [&](int dx, int dz, bool ducked)
+        {
+            m.flags[1].state = kNetFlagHome;
+            m.flags[1].carrier = kNetPlayers;
+            me.health = 100;
+            me.ducked = ducked;
+            const int at[3] = {fxToInt(m.flags[1].home[0]) + dx, fxToInt(m.flags[1].home[1]),
+                               fxToInt(m.flags[1].home[2]) + dz};
+            for (int i = 0; i < 3; ++i)
+                me.origin[i] = fxFromInt(at[i]);
+            hldata::detail::netCtfHost(m, c->g().logic, me, 33);
+            return m.flags[1].state == kNetFlagCarried;
+        };
+        check(takes(33, 36, false) && !takes(34, 36, false) && takes(-33, 36, false) && !takes(-34, 36, false),
+              "a flag is touched from up to 33 units off sideways");
+        check(takes(0, 109, false) && !takes(0, 110, false) && takes(0, -37, false) && !takes(0, -38, false),
+              "... from a middle up to 109 above its feet and 37 below, standing");
+        check(takes(0, 91, true) && !takes(0, 92, true) && takes(0, -19, true) && !takes(0, -20, true),
+              "... and up to 91 above and 19 below, crouched");
+        me.ducked = false;
     }
 
     void testCtfPowerups(const char *dir)
