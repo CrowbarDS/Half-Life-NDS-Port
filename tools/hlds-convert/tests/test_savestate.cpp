@@ -391,16 +391,35 @@ namespace
                   read.visitors[3].model == old.visitors[3].model && read.visitors[3].offset[0] == fxFromInt(12) &&
                   read.visitors[kOldVisitors].model == 0,
               "an Arrival as a save of version 11 kept it reads, with its four who came along");
+        check(read.carried.value.drownOwed == 0 && read.carried.value.drownBackMs == 2000 &&
+                  read.carried.value.armorTenths == 0 && read.carried.value.suit.queue[0] < 0,
+              "... carrying nothing more of the player");
         Arrival now = read;
         now.visitors[kMaxVisitors - 1].model = nameHash("models/headcrab.mdl");
         bytes.clear();
-        appendState(bytes, now);
+        appendState(bytes, now); // (as save version 12 kept it: no more)
+        at = 0;
+        Arrival twelve;
+        twelve.carried.value.drownOwed = 5; // (to be cleared)
+        check(readArrival(bytes.data(), bytes.size(), at, 12, twelve) && at == bytes.size() &&
+                  twelve.visitors[kMaxVisitors - 1].model == now.visitors[kMaxVisitors - 1].model &&
+                  twelve.carried.value.drownOwed == 0,
+              "... as save version 12 kept it, with all eight and nothing more of the player");
+        now.carried.value.drownOwed = 20;
+        now.carried.value.drownBackMs = 900;
+        now.carried.value.armorTenths = 6;
+        now.carried.value.suit.queue[1] = static_cast<std::int8_t>(kSuitDmg5);
+        now.carried.value.suit.againMs[kSuitDmg5] = 30000;
+        bytes.clear();
+        appendArrival(bytes, now);
         at = 0;
         Arrival back;
         check(readArrival(bytes.data(), bytes.size(), at, kSaveVersion, back) && at == bytes.size() &&
                   back.visitors[kMaxVisitors - 1].model == now.visitors[kMaxVisitors - 1].model &&
-                  back.visitors[3].model == now.visitors[3].model,
-              "... and as this build keeps it, with all eight");
+                  back.visitors[3].model == now.visitors[3].model && back.carried.value.drownOwed == 20 &&
+                  back.carried.value.drownBackMs == 900 && back.carried.value.armorTenths == 6 &&
+                  back.carried.value.suit.queue[1] == kSuitDmg5 && back.carried.value.suit.againMs[kSuitDmg5] == 30000,
+              "... and as this build keeps it, with all eight and what it carries of the player");
     }
 
     /// A room `made`, played `before` frames after `setup` -- and saved; the

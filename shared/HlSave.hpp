@@ -244,7 +244,8 @@ namespace hldata
     /// 12 -> 13: what the game keeps of the player's drowning, armour and
     /// suit, a fade's colour, a moving camera's glide, a quick clip and which
     /// marks are the map's, in the map's state (HlSaveState.hpp: an older
-    /// state is read without them). A build before would refuse the map's
+    /// state is read without them); and the player's part of an Arrival after
+    /// it (readArrival). A build before would refuse the map's
     /// state after reading the rest, and begin the maps left afresh: it is
     /// the oldest reader.
     inline constexpr std::uint16_t kSaveMinVersion = 6;

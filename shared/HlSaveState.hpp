@@ -82,8 +82,9 @@ namespace hldata
     HL_FIELDS(WeaponState, 26);
     HL_FIELDS(LampState, 2);
     HL_FIELDS(ArrivalVisitor, 8);
-    HL_FIELDS(Arrival, 17);
-    HL_FIELDS(ArrivalOld, 17);
+    HL_FIELDS(Arrival, 18);
+    HL_FIELDS(ArrivalOld, 18);
+    HL_FIELDS(ArrivalCarry, 4);
     HL_FIELDS(ConsoleKept, 5);
     HL_FIELDS(SuitVoice, 4);
 #if HLDS_WITH(HUNGER)
@@ -189,7 +190,8 @@ namespace hldata
             std::uint32_t written = 0;
             bool ok = true;
             Skips skips;
-            void put(const void *data, std::size_t size)
+            // (Out of line, as get: each value is a call, not a copy loop.)
+            [[gnu::noinline]] void put(const void *data, std::size_t size)
             {
                 const auto *bytes = static_cast<const std::uint8_t *>(data);
                 while (size > 0 && ok)
@@ -237,7 +239,7 @@ namespace hldata
             std::uint32_t crc = kCrcStart;
             bool ok = true;
             Skips skips;
-            void get(void *data, std::size_t size)
+            [[gnu::noinline]] void get(void *data, std::size_t size)
             {
                 auto *bytes = static_cast<std::uint8_t *>(data);
                 while (size > 0)
@@ -727,11 +729,22 @@ namespace hldata
         return true;
     }
 
-    /// The Arrival at the head of a save's state, of save `version`: with
-    /// room for four who came along before version 12.
-    inline bool readArrival(const std::uint8_t *bytes, std::size_t size, std::size_t &at, std::uint16_t version,
-                            Arrival &out)
+    /// The Arrival at the head of a save's state: its own fields, then what
+    /// it carries of the player (from save version 13).
+    inline void appendArrival(std::vector<std::uint8_t> &bytes, Arrival &arrival)
     {
+        appendState(bytes, arrival);
+        appendState(bytes, arrival.carried.value);
+    }
+
+    /// ... read back, of save `version`: with room for four who came along
+    /// before version 12, and carrying nothing of the player before 13.
+    [[gnu::noinline]] inline bool readArrival(const std::uint8_t *bytes, std::size_t size, std::size_t &at,
+                                              std::uint16_t version, Arrival &out)
+    {
+        out.carried.value = ArrivalCarry();
+        if (version >= 13)
+            return readState(bytes, size, at, out) && readState(bytes, size, at, out.carried.value);
         if (version >= 12)
             return readState(bytes, size, at, out);
         if (!kReadsFourVisitors)

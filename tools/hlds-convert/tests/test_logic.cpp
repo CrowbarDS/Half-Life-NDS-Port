@@ -2961,6 +2961,14 @@ namespace
         ga.tick(33);
         check(ga.logic.pendingChange == way0, "walking into it asks for the next map");
 
+        // (What the game's player carries besides: health drowning took,
+        // the armour's tenths, the suit's lines still to say.)
+        ga.player.drownOwed = 20;
+        ga.player.drownBackMs = 900;
+        ga.player.armorTenths = 6;
+        ga.player.suit.queue[0] = static_cast<std::int8_t>(kSuitDmg4);
+        ga.player.suit.waitMs = 1200;
+        ga.player.suit.againMs[kSuitDmg4] = 30000;
         Arrival arrival = makeArrival(ga.logic, ga.view.landmarks, ga.view.landmarkCount,
                                       ga.player, ga.logic.pendingChange);
         check(arrival.valid && arrival.landmark == nameHash("join") &&
@@ -2981,6 +2989,10 @@ namespace
                   gb.player.origin[1] == fxFromInt(10) && gb.player.origin[2] == fxFromInt(36) &&
                   gb.player.velocity[0] == fxFromInt(200),
               "the player arrives as far from the new landmark, moving as before");
+        check(gb.player.drownOwed == 20 && gb.player.drownBackMs == 900 && gb.player.armorTenths == 6 &&
+                  gb.player.suit.queue[0] == kSuitDmg4 && gb.player.suit.waitMs == 1200 &&
+                  gb.player.suit.againMs[kSuitDmg4] == 30000,
+              "... still owed what drowning took, the armour's tenths, the suit's line still to say");
 
         // The door the old map named opens twice its half-second delay after
         // arriving, as in the game, not before; the one that waits on the

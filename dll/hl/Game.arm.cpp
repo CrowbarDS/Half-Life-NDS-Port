@@ -699,7 +699,7 @@ namespace hlrt
 
         // The whole of this map, as it is (HlSaveState.hpp); before it, how
         // the player came into it; after it, what is the console's own.
-        hldata::appendState(save.state, came_);
+        hldata::appendArrival(save.state, came_);
         middleAt = save.state.size();
         if (split)
         {

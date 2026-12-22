@@ -36,6 +36,29 @@ namespace hldata
         std::uint8_t light = 24;
     };
 
+    /// What else of the player crosses a level change, as the game's player
+    /// does: health drowning took, still to be given back; the armour's
+    /// tenths; what the suit has still to say, and when each line may be
+    /// said again. (In an Arrival, but saved after it: a save before version
+    /// 13 has none of it, and the Arrival's own bytes are as they were.)
+    struct ArrivalCarry
+    {
+        int drownOwed = 0;
+        int drownBackMs = 2000;
+        std::uint8_t armorTenths = 0;
+        SuitVoice suit;
+    };
+
+    inline ArrivalCarry arrivalCarryOf(const PlayerState &player)
+    {
+        ArrivalCarry carry;
+        carry.drownOwed = player.drownOwed;
+        carry.drownBackMs = player.drownBackMs;
+        carry.armorTenths = player.armorTenths;
+        carry.suit = player.suit;
+        return carry;
+    }
+
     /// What crosses a level change, with room for `Visitors` who come along
     /// (Arrival: as this build has it; ArrivalOld: as a save before version
     /// 12 has it).
@@ -70,6 +93,8 @@ namespace hldata
         /// follows them through). See makeArrival.
         using Visitor = ArrivalVisitor;
         Visitor visitors[Visitors];
+        /// (Written after the rest: appendArrival, readArrival.)
+        Unsaved<ArrivalCarry> carried;
     };
     using Arrival = ArrivalOf<kMaxVisitors>;
     using ArrivalOld = ArrivalOf<kOldVisitors>;
@@ -242,6 +267,7 @@ namespace hldata
         arrival.landmark = 0;
         arrival.health = player.health;
         arrival.inv = player.inv;
+        arrival.carried.value = arrivalCarryOf(player);
         return arrival;
     }
 
@@ -308,6 +334,7 @@ namespace hldata
         arrival.ducked = player.ducked;
         arrival.health = player.health;
         arrival.inv = player.inv;
+        arrival.carried.value = arrivalCarryOf(player);
         // The train under the player's feet, if it is one that is known by
         // name in the next map.
         for (int i = 0; i < w.recordCount && here != nullptr; ++i)
@@ -539,6 +566,10 @@ namespace hldata
             return false;
         player.health = arrival.health;
         player.inv = arrival.inv;
+        player.drownOwed = arrival.carried.value.drownOwed;
+        player.drownBackMs = arrival.carried.value.drownBackMs;
+        player.armorTenths = arrival.carried.value.armorTenths;
+        player.suit = arrival.carried.value.suit;
         const std::uint16_t fire = nameIdOfHash(nameHashes, nameCount, arrival.changeTarget);
         // The game waits the delay twice: once before the carrier it sends
         // across thinks, and again as that carrier's own delay before it
