@@ -1842,6 +1842,39 @@ namespace
             check(back, "... and then it is back, for all of them");
         }
 
+        // ---- a long jump module: one, worn by who takes it, back in 30 s
+        int jump = -1;
+        for (int i = 0; i < host.g().actors.count && jump < 0; ++i)
+        {
+            const ActorState &actor = host.g().actorStates[i];
+            if (actor.active && actor.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
+                actor.item == static_cast<std::uint8_t>(ItemKind::LongJump))
+                jump = i;
+        }
+        check(jump >= 0, "crossfire has a long jump module lying about, as itself");
+        if (jump >= 0)
+        {
+            Arsenal kit;
+            anna.player().arsenal = &kit;
+            for (int i = 0; i < 3; ++i)
+                anna.player().origin[i] = host.g().actorStates[jump].pos[i];
+            anna.player().origin[2] += fxFromInt(36);
+            room.run(40);
+            check((kit.have & kArsenalLongJump) != 0, "... she takes it, and wears it");
+            anna.player().origin[0] += fxFromInt(200);
+            room.run(kNetWeaponBackMs / 33 + 60);
+            bool still = true;
+            for (int n = 0; n < room.count; ++n)
+                still = still && !room.c[n]->g().actorStates[jump].active;
+            check(still, "... it is not back with the weapons, at twenty seconds");
+            room.run((kNetItemBackMs - kNetWeaponBackMs) / 33);
+            bool back = true;
+            for (int n = 0; n < room.count; ++n)
+                back = back && room.c[n]->g().actorStates[jump].active;
+            check(back, "... but with the batteries, at thirty");
+            anna.player().arsenal = nullptr;
+        }
+
         // ---- the map's machinery: used by one, moves for all
         int door = -1, trigger = -1;
         for (int i = 0; i < host.g().logic.recordCount; ++i)
@@ -2125,8 +2158,8 @@ namespace
 namespace
 {
     /// Opposing Force's matches: a map's own start (game_player_equip):
-    /// op4_meanie's pistol, wrench and grapple, and a battery for its long
-    /// jump -- and not the crowbar; and the displacer.
+    /// op4_meanie's pistol, wrench and grapple, and its long jump -- and not
+    /// the crowbar; and the displacer.
     void testOpForMatch(const char *dir)
     {
         const std::string gearbox = std::string(dir) + "/../gearbox";
@@ -2149,9 +2182,9 @@ namespace
                  c->spawns.data(), static_cast<int>(c->spawns.size()), 5u);
         const PlayerState &p = c->player();
         check(equips == 1 && hasWeapon(p, kWeaponGlock) && hasWeapon(p, kWeaponPipeWrench) &&
-                  hasWeapon(p, kWeaponGrapple) && !hasWeapon(p, kWeaponCrowbar) && p.inv.armor > 0 &&
-                  hasWeapon(p, p.inv.current),
-              "op4_meanie's start: its pistol, wrench, grapple and a battery, no crowbar; one of them in hand");
+                  hasWeapon(p, kWeaponGrapple) && !hasWeapon(p, kWeaponCrowbar) && p.inv.armor == 0 &&
+                  (ars.have & kArsenalLongJump) && hasWeapon(p, p.inv.current),
+              "op4_meanie's start: its pistol, wrench, grapple and long jump, no crowbar; one of them in hand");
 
         // The displacer in a match: its ball on another player sends them
         // to a place players come in at -- told by the one it was let go

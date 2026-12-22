@@ -40,7 +40,7 @@ namespace hldata
 
     inline constexpr int kNetRespawnMs = 3000;   ///< dead this long, then back
     inline constexpr int kNetWeaponBackMs = 20000; ///< a weapon or ammunition taken is back after this
-    inline constexpr int kNetItemBackMs = 30000;   ///< ... a medkit or a battery after this
+    inline constexpr int kNetItemBackMs = 30000;   ///< ... a medkit, a battery or a long jump after this
     inline constexpr int kNetBlameMs = 5000;     ///< a death this soon after a hit is the hitter's
     /// A host's Bye, its first value: nothing, it has left; to one console,
     /// it will not have it (the game is full, or it has let it go); to all,
@@ -1082,7 +1082,9 @@ namespace hldata
                 if (slot.actor >= 0)
                     continue;
                 slot.actor = static_cast<std::int16_t>(index);
-                slot.ms = item == ItemKind::HealthKit || item == ItemKind::Battery ? kNetItemBackMs : kNetWeaponBackMs;
+                slot.ms = item == ItemKind::HealthKit || item == ItemKind::Battery || item == ItemKind::LongJump
+                              ? kNetItemBackMs
+                              : kNetWeaponBackMs;
                 break;
             }
         }

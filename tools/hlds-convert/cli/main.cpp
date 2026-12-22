@@ -434,10 +434,6 @@ namespace
         }
         printLevelReport(r.level);
         printArchive(r);
-        if (r.stoodIn != 0)
-            std::printf("  a multiplayer map: %d of its pickups are of weapons not in the port yet, and are "
-                        "given as ones that are\n",
-                        r.stoodIn);
         if (r.heldPlaces != 0)
             std::printf("  %d places where the player is kept shut in or still; %d models seen close from them, "
                         "their skins made smaller last\n",

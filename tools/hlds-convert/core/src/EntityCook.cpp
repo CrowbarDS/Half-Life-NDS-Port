@@ -1482,11 +1482,10 @@ namespace hlds
         return false;
     }
 
-    int standInEntities(std::vector<Entity> &entities)
+    void standInEntities(std::vector<Entity> &entities)
     {
         // Opposing Force's guns on mounts are Half-Life's under other names
-        // (the Unified SDK merges them so): renamed in every map, and not
-        // counted.
+        // (the Unified SDK merges them so): renamed in every map.
         static const char *const kSameAs[][2] = {
             {"func_tank_of", "func_tank"},
             {"func_tanklaser_of", "func_tanklaser"},
@@ -1509,37 +1508,6 @@ namespace hlds
                 break;
             }
         }
-        if (!isMultiplayerMap(entities))
-            return 0;
-        // What stands in for what. As near in kind as the port's six
-        // weapons allow: the heavy guns are the .357, the fast ones the
-        // MP5, the crossbow the shotgun, and everything thrown or laid is
-        // a hand grenade. Each line goes when its weapon comes.
-        // (Every weapon is the port's now: only the long jump stands in.)
-        static const char *const kStandIns[][2] = {
-            {"item_longjump", "item_battery"},
-        };
-        int count = 0;
-        for (Entity &entity : entities)
-        {
-            const std::string cls = lowered(entity.className());
-            for (const auto &pair : kStandIns)
-            {
-                if (cls != pair[0])
-                    continue;
-                for (auto &keyValue : entity.pairs)
-                {
-                    if (keyValue.first == "classname")
-                    {
-                        keyValue.second = pair[1];
-                        break;
-                    }
-                }
-                ++count;
-                break;
-            }
-        }
-        return count;
     }
 
     void addStartDark(std::vector<Entity> &entities)
@@ -4431,7 +4399,7 @@ namespace hlds
                 for (const auto &keyValue : entity.pairs)
                 {
                     const std::string key = lowered(keyValue.first);
-                    const ItemKind item = key == "item_longjump" ? ItemKind::Battery : itemOfName(key.c_str());
+                    const ItemKind item = key == "item_longjump" ? ItemKind::LongJump : itemOfName(key.c_str());
                     if (item == ItemKind::None)
                         continue;
                     const long count = std::lround(std::atof(keyValue.second.c_str()));

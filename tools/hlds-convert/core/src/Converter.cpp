@@ -551,9 +551,8 @@ namespace hlds
         std::vector<Entity> entities;
         if (!parseEntities(bsp.entities, entities, result.error) || stopped())
             return result;
-        // (A multiplayer map: what it has of weapons the port has not got
-        // yet is given as ones it has.)
-        result.stoodIn = standInEntities(entities);
+        // (Opposing Force's guns on mounts are Half-Life's.)
+        standInEntities(entities);
         // Where the map keeps the player shut in or still: what is near them
         // there is looked at closely, for long.
         const std::vector<HeldPlace> held = heldPlaces(bsp, entities);
