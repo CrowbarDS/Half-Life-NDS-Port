@@ -2780,10 +2780,72 @@ namespace
             up.carrier = up.actor == of[4] ? kNetPlayers : up.carrier;
         hldata::detail::netGrant(m, w, me, of[3], 0);
         check(powerupCarried(me) == kPowerupLongJump && (arsenal.have & kArsenalLongJump), "the long jump: worn");
+        // Where one comes back, as the game picks: never a place another
+        // power-up is within 128 units of; while Opposing Force is two or
+        // more behind, only its places; Black Mesa behind, any.
+        // (The others out of the way; one beside the first place, its box
+        // within 128 units though its feet are not.)
+        std::int16_t spots[NetMatch::kMostPowerupSpots][3];
+        std::memcpy(spots, m.powerupSpots, sizeof(spots));
+        const int spotCount = m.powerupSpotCount;
+        ActorWorld &a = *w.actors;
+        int self = -1;
+        fx was[6][3] = {};
+        for (int k = 1; k <= 5; ++k)
+            for (int i = 0; i < 3; ++i)
+                was[k][i] = a.states[of[k]].pos[i];
+        for (int k = 0; k < NetMatch::kMostPowerups; ++k)
+        {
+            self = m.powerups[k].actor == of[2] ? k : self;
+            if (m.powerups[k].actor >= 0)
+                a.states[m.powerups[k].actor].pos[2] += fxFromInt(10000);
+        }
+        for (int i = 0; i < 3; ++i)
+            a.states[of[5]].pos[i] = static_cast<fx>(m.powerupSpots[0][i]) * 1024 + fxFromInt(i == 0 ? 140 : 0);
+        m.powerupSpotTeam[0] = 0;
+        m.powerupSpotTeam[1] = kCtfOpposingForce;
+        m.powerupSpotTeam[2] = kCtfBlackMesa;
+        m.powerupSpotTeam[3] = 0;
+        m.powerupSpotTeam[4] = kCtfBlackMesa;
+        auto spread = [&](int blackMesa, int opposingForce, int &seen)
+        {
+            m.captures[1] = static_cast<std::int16_t>(blackMesa);
+            m.captures[2] = static_cast<std::int16_t>(opposingForce);
+            seen = 0;
+            for (int n = 0; n < 400; ++n)
+            {
+                const int s = hldata::detail::netPowerupSpot(m, a, self);
+                seen |= s < 0 ? 1 << 8 : 1 << s;
+            }
+        };
+        int even = 0, ofBehind = 0, bmBehind = 0, oneBehind = 0;
+        spread(0, 0, even);
+        spread(2, 0, ofBehind);
+        spread(0, 3, bmBehind);
+        spread(1, 0, oneBehind);
+        std::snprintf(text, sizeof(text),
+                      "a power-up's place: none another is near (%#x), only Opposing Force's while two behind (%#x), any "
+                      "while Black Mesa is (%#x)",
+                      even, ofBehind, bmBehind);
+        check(even == 0x1E && ofBehind == 0x2 && bmBehind == 0x1E && oneBehind != 0 && !(oneBehind & 0x101), text);
+        for (int s = 0; s < m.powerupSpotCount; ++s)
+            for (int i = 0; i < 3; ++i)
+                m.powerupSpots[s][i] = m.powerupSpots[0][i];
+        check(hldata::detail::netPowerupSpot(m, a, self) == -1, "... none free: none (the map's own place for it)");
+        m.powerupSpotCount = 0;
         hldata::detail::netGrant(m, w, me, of[2], 1);
         for (int n = 0; n < 1000 && !c->g().actorStates[of[2]].active; ++n)
             hldata::detail::netCtfHost(m, w, me, 33);
-        check(c->g().actorStates[of[2]].active, "one taken by a player who is not there: back after its time");
+        const ActorRecord &placed = c->g().view.actors[of[2]];
+        check(c->g().actorStates[of[2]].active && c->g().actorStates[of[2]].pos[0] == placed.origin[0] &&
+                  c->g().actorStates[of[2]].pos[1] == placed.origin[1],
+              "one taken by a player who is not there: back after its time, where the map put it with no place free");
+        for (int k = 1; k <= 5; ++k)
+            for (int i = 0; i < 3; ++i)
+                a.states[of[k]].pos[i] = k == 2 ? a.states[of[k]].pos[i] : was[k][i];
+        std::memcpy(m.powerupSpots, spots, sizeof(spots));
+        m.powerupSpotCount = spotCount;
+        m.captures[1] = m.captures[2] = 0;
     }
 
     void testIdle()

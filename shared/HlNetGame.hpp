@@ -280,10 +280,13 @@ namespace hldata
         };
         static constexpr int kMostPowerups = 8, kMostPowerupSpots = 24;
         NetPowerup powerups[kMostPowerups];
-        /// Where one comes back (info_ctfspawn_powerup), in quarter units;
-        /// none: where it was.
+        /// Where one comes back (info_ctfspawn_powerup), in quarter units,
+        /// and whose each is (0 either team's); none: where the map put it.
+        /// The last one taken (-1 none): the next is looked for after it.
         std::int16_t powerupSpots[kMostPowerupSpots][3] = {};
+        std::uint8_t powerupSpotTeam[kMostPowerupSpots] = {};
         int powerupSpotCount = 0;
+        int powerupLastSpot = -1;
         std::int32_t powerupBackMs = 30000; ///< the map's: away this long once nobody has it
         std::uint32_t powerupDraw = 1;      ///< (the host) which place one comes back at
         /// This console's player's: until their next point of health and
@@ -2387,6 +2390,7 @@ namespace hldata
             match.captureMost = 0;
             match.flagRepeatMs = 0;
             match.powerupSpotCount = 0;
+            match.powerupLastSpot = -1;
             match.healthPointMs = match.armorPointMs = match.backpackMs = match.backpackGrenadeMs = 0;
             match.ctfLine = -1;
             match.ctfRemindMs = 0;
@@ -2424,9 +2428,91 @@ namespace hldata
                 {
                     for (int k = 0; k < 3; ++k)
                         match.powerupSpots[match.powerupSpotCount][k] = static_cast<std::int16_t>(entity.origin[k] >> 10);
+                    match.powerupSpotTeam[match.powerupSpotCount] = static_cast<std::uint8_t>(entity.flags & kCtfTeamMask);
                     ++match.powerupSpotCount;
                 }
             }
+        }
+
+        /// The host, in Capture the Flag: the place a power-up (`self`, its
+        /// slot) comes back at, as the game picks it (-1: none free, the
+        /// map's own place for it). A place is free with no other power-up
+        /// -- lying, or where it was taken -- within 128 units. Going on from
+        /// the last place taken, each free one is kept at even odds, or the
+        /// last free one seen. While Opposing Force is behind (the game's
+        /// only way of telling: Black Mesa behind is never seen) its places
+        /// are looked at first -- only its, two or more behind; one behind,
+        /// each of its or either team's at even odds.
+        inline int netPowerupSpot(NetMatch &match, const ActorWorld &a, int self)
+        {
+            auto coin = [&]
+            {
+                match.powerupDraw = match.powerupDraw * 1103515245u + 12345u;
+                return ((match.powerupDraw >> 16) & 1u) != 0;
+            };
+            // (Its box against the place, as the game's sphere: -16..16 about
+            // its feet, 0..48 above.)
+            auto taken = [&](int s)
+            {
+                for (int k = 0; k < NetMatch::kMostPowerups; ++k)
+                {
+                    const int actor = match.powerups[k].actor;
+                    if (k == self || actor < 0 || actor >= a.count)
+                        continue;
+                    std::int64_t far = 0;
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        const int at = match.powerupSpots[s][i] >> 2, from = fxToInt(a.states[actor].pos[i]);
+                        const int low = from + (i == 2 ? 0 : -16), high = from + (i == 2 ? 48 : 16);
+                        const int d = at < low ? low - at : at > high ? at - high : 0;
+                        far += static_cast<std::int64_t>(d) * d;
+                    }
+                    if (far <= 128 * 128)
+                        return true;
+                }
+                return false;
+            };
+            const int count = match.powerupSpotCount;
+            const int behind = match.captures[1] - match.captures[2];
+            int chosen = -1, spot = -1;
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                spot = -1;
+                for (int s = pass == 0 ? match.powerupLastSpot + 1 : 0; s < count; ++s)
+                {
+                    const int team = match.powerupSpotTeam[s];
+                    const bool looked = behind <= 0 ||
+                                        (behind == 1 && ((coin() && team == 0) || (coin() && team == kCtfOpposingForce))) ||
+                                        (behind > 1 && team == kCtfOpposingForce);
+                    if (!looked || taken(s))
+                        continue;
+                    chosen = s;
+                    if (coin())
+                    {
+                        spot = s;
+                        break;
+                    }
+                }
+                if (spot >= 0 || match.powerupLastSpot < 0)
+                    break;
+            }
+            // (None of those free: any place free, its team aside.)
+            if (spot < 0 && chosen < 0)
+            {
+                for (int s = 0; s < count; ++s)
+                {
+                    if (taken(s))
+                        continue;
+                    chosen = s;
+                    if (coin())
+                    {
+                        spot = s;
+                        break;
+                    }
+                }
+            }
+            match.powerupLastSpot = spot;
+            return chosen;
         }
 
         /// The host, in Capture the Flag: who has touched which flag. An
@@ -2573,14 +2659,14 @@ namespace hldata
                 if ((up.awayMs += ms) < match.powerupBackMs)
                     continue;
                 ActorState &actor = w.actors->states[up.actor];
-                const int count = match.powerupSpotCount;
-                if (count > 0)
+                const int s = netPowerupSpot(match, *w.actors, static_cast<int>(&up - match.powerups));
+                const bool home = s < 0 && w.level != nullptr && up.actor < static_cast<int>(w.level->actorCount);
+                if (s >= 0 || home)
                 {
-                    match.powerupDraw = match.powerupDraw * 1103515245u + 12345u;
-                    const int s = static_cast<int>(((match.powerupDraw >> 16) * static_cast<std::uint32_t>(count)) >> 16);
                     fx from[3], to[3];
                     for (int i = 0; i < 3; ++i)
-                        from[i] = to[i] = static_cast<fx>(match.powerupSpots[s][i]) * 1024;
+                        from[i] = to[i] = s >= 0 ? static_cast<fx>(match.powerupSpots[s][i]) * 1024
+                                                 : w.level->actors[up.actor].origin[i];
                     from[2] += fxFromInt(16);
                     to[2] -= fxFromInt(256);
                     // (On the floor under it, as an item is put.)
