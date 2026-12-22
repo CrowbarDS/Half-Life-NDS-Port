@@ -47,9 +47,10 @@ namespace hldata
     HL_FIELDS(BrushState, 6);
     HL_FIELDS(LogicState, 12);
     HL_FIELDS(LogicEvent, 6);
-    // (Opposing Force's mortars' match, laser firing and team triggers, and
-    // They Hunger's camera glide: Unsaved.)
-    HL_FIELDS(LogicWorld, 81 + (HLDS_WITH(OPFOR) ? 3 : 0) + (HLDS_WITH(HUNGER) ? 1 : 0));
+    // (Opposing Force's mortars' match, laser firing and team triggers,
+    // They Hunger's camera glide, and a mounted gun's round told the others
+    // in a match: Unsaved.)
+    HL_FIELDS(LogicWorld, 82 + (HLDS_WITH(OPFOR) ? 3 : 0) + (HLDS_WITH(HUNGER) ? 1 : 0));
     HL_FIELDS(LogicWorld::LockSaid, 2);
     HL_FIELDS(LogicWorld::LockWait, 6);
     HL_FIELDS(Hull, 4);

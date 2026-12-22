@@ -2069,6 +2069,109 @@ namespace
         check(gone, "boxes: two minutes on, a box nobody took is gone from every console");
     }
 
+    /// A player at a mounted gun: the others see it theirs, turned where
+    /// they turn it, and see and hear what it fires -- which hurts only as
+    /// their console says.
+    void testTanks(const char *dir, const char *map, int variant)
+    {
+        Room room;
+        static const char *const kNames[] = {"Host", "Anna", "Bob"};
+        for (int n = 0; n < room.count; ++n)
+        {
+            room.c[n] = console(dir, map, n == 0 ? NetMatch::Role::Host : NetMatch::Role::Client, n, kNames[n]);
+            if (!room.c[n])
+                return;
+            if (n > 0)
+                netHostJoin(room.c[0]->match->host(), n);
+        }
+        room.run(90);
+        Console &anna = *room.c[1], &bob = *room.c[2];
+        LogicWorld &hers = anna.g().logic;
+        // Her hands on the first controls, as tankUse puts them there.
+        int controls = -1, tank = -1;
+        for (int i = 0; i < hers.recordCount && tank < 0; ++i)
+        {
+            if (hers.records[i].kind != static_cast<std::uint8_t>(LogicKind::TankControls))
+                continue;
+            for (int t = 0; t < hers.recordCount; ++t)
+            {
+                if (hers.records[t].kind == static_cast<std::uint8_t>(LogicKind::Tank) &&
+                    hers.records[t].name == hers.records[i].target)
+                {
+                    controls = i;
+                    tank = t;
+                }
+            }
+        }
+        const std::string what = std::string("tanks (") + map + "): ";
+        check(tank >= 0 && static_cast<int>((hers.records[tank].extra[2] >> 29) & 3) == variant,
+              (what + "the map has a gun at its controls, of its kind").c_str());
+        if (tank < 0)
+            return;
+        hers.states[controls].bits = static_cast<std::uint32_t>(tank) + 1;
+        for (int k = 0; k < 3; ++k)
+            hers.states[controls].base[k] = anna.player().origin[k];
+        hers.states[tank].phase = 1;
+        hers.states[tank].timer = 0;
+        const auto rest = static_cast<std::uint16_t>(hers.records[tank].extra[0]);
+        const auto yaw = static_cast<std::uint16_t>(rest + 1500);
+        auto frame = [&](bool attack)
+        {
+            tankControl(hers, anna.player(), yaw, -300, attack, 33);
+            room.tick();
+        };
+        for (int n = 0; n < 40; ++n)
+            frame(false);
+        bool theirs = true;
+        for (Console *who : {room.c[0].get(), &bob})
+        {
+            const LogicState &gun = who->g().logic.states[tank];
+            theirs = theirs && gun.phase == 1 && static_cast<std::uint16_t>(gun.travel[0]) == yaw &&
+                     who->match->tankOf[1] == tank + 1 &&
+                     std::abs(static_cast<std::int16_t>(static_cast<std::uint16_t>(gun.bits) - yaw)) < 200;
+        }
+        check(theirs, (what + "the others see it hers, turned where she turns it").c_str());
+        // Bob may not take it from her.
+        {
+            LogicWorld &his = bob.g().logic;
+            const LogicRecord &c = his.records[controls];
+            PlayerState at = bob.player();
+            at.origin[0] = fxFromInt((c.mins[0] + c.maxs[0]) / 2);
+            at.origin[1] = fxFromInt((c.mins[1] + c.maxs[1]) / 2);
+            at.origin[2] = fxFromInt((c.mins[2] + c.maxs[2]) / 2) - at.viewHeight;
+            const fx forward[3] = {kFxOne, 0, 0};
+            tankUse(his, at, forward);
+            check(tankManned(his) < 0, (what + "nobody else takes it while she has it").c_str());
+        }
+        // She fires: the others see it.
+        auto seen = [&](Console &who)
+        {
+            int count = 0;
+            for (const Effect &e : who.g().actors.effects)
+                count += e.kind == (variant == kTankMortar ? kEffectBurst : kEffectTracer) && e.leftMs > 0;
+            return count;
+        };
+        const int bobSaw = seen(bob);
+        int most = 0;
+        // (Fired at once, the next round not for seconds; through the host
+        // to Bob some frames later.)
+        for (int n = 0; n < 30; ++n)
+        {
+            frame(n < 6);
+            const int now = seen(bob);
+            most = now - bobSaw > most ? now - bobSaw : most;
+        }
+        check(most > 0, (what + "what she fires is seen on the others' consoles").c_str());
+        // She walks away: let go, on every console.
+        anna.player().origin[0] += fxFromInt(100);
+        for (int n = 0; n < 30; ++n)
+            frame(false);
+        bool free = true;
+        for (int n = 0; n < room.count; ++n)
+            free = free && room.c[n]->g().logic.states[tank].phase == 0 && room.c[n]->match->tankOf[1] == 0;
+        check(free, (what + "she lets go, and it is nobody's on any console").c_str());
+    }
+
     void testTeamMatch(const char *dir)
     {
         Room room;
@@ -3341,6 +3444,8 @@ int main()
     {
         testMatch(dir);
         testBoxes(dir);
+        testTanks(dir, "crossfire", kTankMortar);
+        testTanks(dir, "stalkyard", kTankGun);
         testTeamMatch(dir);
         testHalfRate(dir);
         testOpForMatch(dir);

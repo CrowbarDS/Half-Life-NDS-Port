@@ -404,6 +404,13 @@ namespace hldata
         std::int32_t boxMs[kNetBoxes] = {};
         /// ... and what the host said of each, for one who comes back.
         NetEvent boxSaid[kNetBoxes];
+        /// The mounted gun this console's player has (its record; -1: none),
+        /// and where they were last said to turn it, and when it may be said
+        /// again; and the one each player has, plus one (0: none).
+        std::int16_t tankHeld = -1;
+        std::int32_t tankAimSaid = -1;
+        std::int32_t tankAimMs = 0;
+        std::int16_t tankOf[kNetPlayers] = {};
 
 #ifndef HLDS_CHILD
         /// What was said (Chat), if this console keeps it (a DSi: NetGame
@@ -459,6 +466,8 @@ namespace hldata
     /// what the player here used fires a mortar as theirs this long after.
     inline constexpr int kNetMortarAimMs = 100, kNetMortarUsedMs = 2000;
 #endif
+    /// A mounted gun turned here is told the others this often at most.
+    inline constexpr int kNetTankAimMs = 100;
 
     /// Player `p` as last heard (this console's own: as it last said).
     inline const NetPlayer &netPlayer(const NetMatch &match, int p)
@@ -483,7 +492,7 @@ namespace hldata
     }
 
     /// Say something to everyone.
-    inline void netSay(NetMatch &match, NetEvent event)
+    __attribute__((noinline)) inline void netSay(NetMatch &match, NetEvent event)
     {
         event.from = static_cast<std::uint8_t>(match.me);
         if (match.role == NetMatch::Role::Host)
@@ -1292,6 +1301,93 @@ namespace hldata
             actorPlaceBox(a, index);
         }
 
+        /// Player `p` no longer at the mounted gun they had, if any.
+        inline void netTankLetGo(NetMatch &match, LogicWorld &w, int p)
+        {
+            const int tank = match.tankOf[p] - 1;
+            match.tankOf[p] = 0;
+            if (tank < 0 || tank >= w.recordCount)
+                return;
+            w.states[tank].phase = 0;
+            w.states[tank].timer = -1;
+        }
+
+        /// Another player at a mounted gun (a Tank event): it is theirs,
+        /// turning to where they turn it -- nobody here may take it -- and
+        /// what they fired is seen and heard.
+        inline void netTankApply(NetMatch &match, LogicWorld &w, int from, const NetEvent &event)
+        {
+            const int tank = event.v[0];
+            if (match.tankOf[from] != tank + 1 || event.a == kNetTankLetGo)
+                netTankLetGo(match, w, from);
+            if (event.a == kNetTankLetGo)
+                return;
+            match.tankOf[from] = static_cast<std::int16_t>(tank + 1);
+            LogicState &state = w.states[tank];
+            state.phase = 1;
+            state.travel[0] = static_cast<std::uint16_t>(event.v[1]);
+            state.travel[1] = event.v[2];
+            if (event.a != kNetTankFired)
+                return;
+            const fx at[3] = {event.v[3] * 1024, event.v[4] * 1024, event.v[5] * 1024};
+            PlayerState ghost = netGhost(match, w, from);
+            const bool sharing = w.sharing;
+            w.sharing = false;
+            tankShown(w, ghost, tank, at);
+            w.sharing = sharing;
+        }
+
+        /// The mounted gun this console's player mans, told the others:
+        /// taken and turned (no more often than kNetTankAimMs), each round
+        /// fired, let go. And one whose player has gone is let go here.
+        inline void netTankTick(NetMatch &match, LogicWorld &w, int ms)
+        {
+            for (int p = 0; p < kNetPlayers; ++p)
+            {
+                if (match.tankOf[p] != 0 && !netHere(match, p))
+                    netTankLetGo(match, w, p);
+            }
+            const int held = tankManned(w), was = match.tankHeld;
+            LogicWorld::TankShot &shot = w.tankShot.value;
+            if (held != was)
+            {
+                match.tankHeld = static_cast<std::int16_t>(held);
+                match.tankAimSaid = -1;
+                match.tankAimMs = 0;
+            }
+            if (match.tankAimMs > 0)
+                match.tankAimMs -= ms;
+            // (one taken in place of another lets go of the first where it is told)
+            NetEvent event = netEvent(NetEventType::Tank, kNetTankLetGo, was);
+            if (held < 0)
+            {
+                shot.tank = -1;
+                if (was >= 0)
+                    netSay(match, event);
+                return;
+            }
+            const LogicState &state = w.states[held];
+            const int yaw = static_cast<std::uint16_t>(state.travel[0]), pitch = static_cast<std::int16_t>(state.travel[1]);
+            const std::int32_t aim = yaw | (pitch & 0xFFFF) << 16;
+            event.v[0] = static_cast<std::int16_t>(held);
+            event.v[1] = static_cast<std::int16_t>(yaw);
+            event.v[2] = static_cast<std::int16_t>(pitch);
+            if (shot.tank == held)
+            {
+                event.a = kNetTankFired;
+                for (int k = 0; k < 3; ++k)
+                    event.v[3 + k] = static_cast<std::int16_t>(shot.at[k] >> 10);
+            }
+            else if (aim != match.tankAimSaid && match.tankAimMs <= 0)
+                event.a = kNetTankTurned;
+            else
+                return;
+            netSay(match, event);
+            shot.tank = -1;
+            match.tankAimSaid = aim;
+            match.tankAimMs = kNetTankAimMs;
+        }
+
         /// The map's boxes for the dead (the converter's, EntityCook.cpp):
         /// its first dormant weaponbox, and how many like it follow.
         inline void netBoxesFind(NetMatch &match, const ActorWorld &a)
@@ -1938,6 +2034,11 @@ namespace hldata
                 if (host && match.playing)
                     netGrant(match, w, player, event.v[0], from);
                 break;
+            case NetEventType::Tank:
+                if (from != match.me && match.playing && event.v[0] >= 0 && event.v[0] < w.recordCount &&
+                    w.records[event.v[0]].kind == static_cast<std::uint8_t>(LogicKind::Tank))
+                    netTankApply(match, w, from, event);
+                break;
             case NetEventType::Box:
                 // (A client's, for the host to put somewhere; the host's,
                 // where it is.)
@@ -2360,6 +2461,17 @@ namespace hldata
         }
         for (int s = 0; s < kMaxProjectiles; ++s)
             match.shotWas[s] = 0;
+        // (Nobody at a mounted gun.)
+        tankRelease(w);
+        for (int r = 0; r < w.recordCount; ++r)
+        {
+            if (w.records[r].kind == static_cast<std::uint8_t>(LogicKind::Tank))
+                w.states[r].phase = 0;
+        }
+        match.tankHeld = -1;
+        for (std::int16_t &tank : match.tankOf)
+            tank = 0;
+        w.tankShot.value = LogicWorld::TankShot();
         // (No box left by anyone yet.)
         detail::netBoxesFind(match, a);
         for (int b = 0; b < match.boxCount; ++b)
@@ -2582,6 +2694,7 @@ namespace hldata
                         case NetEventType::Died:
                         case NetEventType::Spawned:
                         case NetEventType::Fire:
+                        case NetEventType::Tank:
                         case NetEventType::Bye:
                         case NetEventType::Profile:
                         case NetEventType::Spray:
@@ -3439,6 +3552,7 @@ namespace hldata
             detail::netPowerupTick(match, player, ms);
             detail::netMortarTick(match, w, ms);
 #endif
+            detail::netTankTick(match, w, ms);
             // What they would pick up.
             if (a.wanted >= 0)
             {

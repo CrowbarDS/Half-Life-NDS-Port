@@ -148,7 +148,13 @@ namespace hldata
                   ///< MP5's grenades << 5 | the rounds in it << 9; v[1] what was carried for it | how fast it
                   ///< rises << 8 (16 units a second); v[2..4] from where (units); v[5] how fast it goes along x
                   ///< | along y << 8 (8 units a second)
+        Tank,     ///< `from` is at the mounted gun that is record v[0]: `a` kNetTank*; v[1] where they turn it
+                  ///< (65536ths of a turn), v[2] how far down it tips; fired, v[3..5] where the round stopped
+                  ///< (quarter units)
     };
+    /// What a player did at a mounted gun (Tank's `a`): has it and turns it,
+    /// fired a round, let go.
+    inline constexpr std::uint8_t kNetTankTurned = 0, kNetTankFired = 1, kNetTankLetGo = 2;
     /// How many boxes the dead leave may lie in a match's map at once: the
     /// converter keeps that many asleep in each (EntityCook.cpp).
     inline constexpr int kNetBoxes = 16;

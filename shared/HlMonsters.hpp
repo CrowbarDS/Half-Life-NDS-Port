@@ -6380,7 +6380,7 @@ namespace hldata
         }
 
         /// BarrelPosition: the end of its barrel, as it is turned.
-        inline void tankBarrel(const LogicWorld &w, int index, fx *at)
+        __attribute__((noipa)) inline void tankBarrel(const LogicWorld &w, int index, fx *at)
         {
             const LogicRecord &record = w.records[index];
             const LogicState &state = w.states[index];
@@ -6453,8 +6453,18 @@ namespace hldata
             fx dir[3];
             tankAim(a, record, state, dir);
             const fx far[3] = {barrel[0] + dir[0] * 4096, barrel[1] + dir[1] * 4096, barrel[2] + dir[2] * 4096};
+            // (A player's, in a game between consoles: for the others to see.)
+            auto told = [&](const fx *at)
+            {
+                if (!manned || !w.sharing)
+                    return;
+                w.tankShot.value.tank = static_cast<std::int16_t>(index);
+                for (int k = 0; k < 3; ++k)
+                    w.tankShot.value.at[k] = at[k];
+            };
             if (variant == kTankRocket)
             {
+                told(barrel);
                 // rpg_rocket, as the gun points.
                 fx forward[3], right[3], up[3];
                 tankAxes(state, forward, right, up);
@@ -6485,6 +6495,7 @@ namespace hldata
                 end[k] = barrel[k] + static_cast<fx>((static_cast<std::int64_t>(far[k] - barrel[k]) * reach) >> kFractionShift);
             const fx gone[3] = {end[0] - barrel[0], end[1] - barrel[1], end[2] - barrel[2]};
             const int range = fxToInt(fxLength(gone)) + 1;
+            told(end);
             if (variant == kTankMortar)
             {
                 // A shell where the line meets something: the map's blast.
@@ -6566,7 +6577,7 @@ namespace hldata
         /// What a tank shows as it fires (CFuncTank::Fire): its flash, and a
         /// puff of smoke that rises, each the map's sprite at its scale. A
         /// tank with neither shows nothing.
-        inline void tankFlash(LogicWorld &w, int index, const fx *barrel)
+        __attribute__((noinline)) inline void tankFlash(LogicWorld &w, int index, const fx *barrel)
         {
             const LogicRecord &record = w.records[index];
             const std::uint16_t flash = static_cast<std::uint16_t>(record.maxs[1]);
@@ -7002,8 +7013,10 @@ namespace hldata
             for (int t = 0; t < w.recordCount && record.target != 0; ++t)
             {
                 const LogicRecord &tank = w.records[t];
+                // (Not one another player has: a game between consoles.)
                 if (tank.name != record.target || tank.kind != static_cast<std::uint8_t>(LogicKind::Tank) ||
-                    !(tank.maxs[0] & kTankCanControl) || w.states[t].dead || !logicMasterAllows(w, t))
+                    !(tank.maxs[0] & kTankCanControl) || w.states[t].dead || w.states[t].phase == 1 ||
+                    !logicMasterAllows(w, t))
                     continue;
                 w.states[i].bits = static_cast<std::uint32_t>(t) + 1;
                 for (int a = 0; a < 3; ++a)
@@ -7059,6 +7072,48 @@ namespace hldata
         detail::tankFlash(w, tank, barrel);
         aiWeaponVolume(w, kLoudGunVolume);
         logicUseTargets(w, player, tank, kUseToggle, 0);
+    }
+
+    /// A round another player fired from tank `index`, which stopped at
+    /// `at`, as this console sees it (a game between consoles): its flash,
+    /// its tracer, beam or shell, what the map has it set off (its sound) --
+    /// and nothing hurt: whom it hurt, their console says.
+    inline void tankShown(LogicWorld &w, PlayerState &player, int index, const fx *at)
+    {
+        const LogicRecord &record = w.records[index];
+        ActorWorld &a = *w.actors;
+        fx barrel[3];
+        detail::tankBarrel(w, index, barrel);
+        const int variant = static_cast<int>((record.extra[2] >> 29) & 3);
+        if (variant == kTankRocket)
+        {
+            if (w.heard != nullptr)
+                w.heard->add(CommonSound::RocketFire, barrel, 127, kRadiusLarge);
+        }
+        else if (variant == kTankMortar)
+        {
+            const int magnitude = record.mins[2] > 0 ? record.mins[2] : 100;
+            explodeAt(w, player, at, magnitude, true, true, false, explosionSmoke(magnitude), true);
+        }
+        else
+        {
+            // (a laser's beam in its env_laser's colour, else a tracer)
+            std::uint16_t colour = 0;
+            for (int r = 0; r < w.recordCount && variant == kTankLaser && record.netName != 0; ++r)
+            {
+                if (w.records[r].name == record.netName && w.records[r].kind == static_cast<std::uint8_t>(LogicKind::Beam))
+                    colour = static_cast<std::uint16_t>(w.records[r].extra[2] & 0x7FFF);
+            }
+            const fx d[3] = {at[0] - barrel[0], at[1] - barrel[1], at[2] - barrel[2]};
+            const int flies = fxToInt(fxLength(d)) / 6; // (tracerAdd's)
+            const bool laser = variant == kTankLaser;
+            const int ms = laser ? 150 : (flies < 60 ? 60 : (flies > 2000 ? 2000 : flies));
+            Effect &e = effectAdd(a, laser ? kEffectBeam : kEffectTracer, barrel, at, laser ? 4 : 0, ms);
+            if (laser)
+                e.colour = colour != 0 ? colour : 0x7C1F;
+        }
+        detail::tankFlash(w, index, barrel);
+        logicUseTargets(w, player, index, kUseToggle, 0);
     }
 
     /// The next weapon the player has after the one in hand; kWeaponNone if

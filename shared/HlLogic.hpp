@@ -486,6 +486,16 @@ namespace hldata
             fx at[3] = {0, 0, 0};
         };
         Unsaved<LaserSpot> laser;
+        /// A round the player here fired from the mounted gun they man, in a
+        /// game between consoles (`sharing`): the gun's record (-1: none
+        /// since HlNetGame.hpp last looked), and where the round stopped --
+        /// for the others to see.
+        struct TankShot
+        {
+            std::int16_t tank = -1;
+            fx at[3] = {0, 0, 0};
+        };
+        Unsaved<TankShot> tankShot;
         std::int16_t struck[16] = {};
         int struckCount = 0;
         /// The boxes that can be pushed, as record indices: looked up once
@@ -7200,6 +7210,7 @@ namespace hldata
         w.laserFiring.value = 0;
         w.ctf.value = LogicWorld::CtfShare();
 #endif
+        w.tankShot.value = LogicWorld::TankShot();
         w.viewTurn = 0;
         w.shakeMs = 0;
         w.fading = false;
