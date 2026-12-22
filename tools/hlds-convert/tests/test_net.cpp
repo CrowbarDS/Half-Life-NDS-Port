@@ -2556,7 +2556,27 @@ namespace
         const int after = me.health;
         for (int n = 0; n < 2000; ++n)
             hldata::detail::netPowerupTick(m, me, 33);
-        check(after > 100 && after < 110 && me.health == kNetPowerupMost, "regeneration: health back a little at a time, past 100");
+        char text[200];
+        std::snprintf(text, sizeof(text), "regeneration: a point of health each half second, past 100, to 150 (%d in a second)",
+                      after - 100);
+        check(after == 102 && me.health == kNetPowerupMost, text);
+        // Let go of while alive (the game's thrown power-up): what is over
+        // 100 goes as fast as it came, and no further.
+        arsenal.haveOf = static_cast<std::uint16_t>(arsenal.haveOf & ~kArsenalOfPowerup);
+        for (int n = 0; n < 30; ++n)
+            hldata::detail::netPowerupTick(m, me, 33);
+        const int falling = me.health;
+        for (int n = 0; n < 2000; ++n)
+            hldata::detail::netPowerupTick(m, me, 33);
+        std::snprintf(text, sizeof(text), "... without it, what is over 100 lost as fast (%d after a second), to 100 (%d)",
+                      falling, me.health);
+        check(falling == 148 && me.health == 100, text);
+        me.inv.armor = 120;
+        for (int n = 0; n < 1000; ++n)
+            hldata::detail::netPowerupTick(m, me, 33);
+        check(me.inv.armor == 100, "... and armour over 100 without the portable HEV, the same");
+        me.health = 150;
+        hldata::detail::netGrant(m, w, me, of[1], 0);
         me.health = 0;
         const int dead = me.health;
         hldata::detail::netPowerupTick(m, me, 1000);
@@ -2580,14 +2600,32 @@ namespace
         }
         check(back.active && atSpot && said && m.host().out.count > 0,
               "... back after the map's time, at one of its places, and everyone told where");
-        me.inv.have |= static_cast<std::uint8_t>(1u << kWeaponGlock);
+        me.inv.have |= static_cast<std::uint8_t>(1u << kWeaponGlock | 1u << kWeaponShotgun | 1u << kWeaponMp5);
+        me.inv.current = kWeaponGlock;
         me.inv.ammo9mm = 0;
+        me.inv.ammoBuck = 0;
+        me.inv.ammoAr = 0;
         hldata::detail::netGrant(m, w, me, of[4], 0);
         hldata::detail::netPowerupTick(m, me, 33);
         const int first = me.inv.ammo9mm;
-        hldata::detail::netPowerupTick(m, me, kNetBackpackMs);
-        check(powerupCarried(me) == kPowerupBackpack && first > 0 && me.inv.ammo9mm > first,
-              "the backpack: ammunition for their guns at once, and again");
+        int rounds = 0;
+        for (int n = 0; n < 30; ++n) // (a second more)
+            hldata::detail::netPowerupTick(m, me, 33);
+        rounds = me.inv.ammo9mm;
+        std::snprintf(text, sizeof(text), "the backpack: a round for the gun in hand at once, then each 0.75 s (%d, %d)", first,
+                      rounds);
+        check(powerupCarried(me) == kPowerupBackpack && first == 1 && rounds == 2 && me.inv.ammoBuck == 0, text);
+        me.inv.current = kWeaponMp5;
+        for (int n = 0; n < 30; ++n)
+            hldata::detail::netPowerupTick(m, me, 33);
+        const int grenades = me.inv.ammoAr;
+        for (int n = 0; n < 330; ++n) // (eleven seconds: the next round due after ten)
+            hldata::detail::netPowerupTick(m, me, 33);
+        std::snprintf(text, sizeof(text), "... and with the MP5, a grenade for it each ten seconds (%d, then %d)", grenades,
+                      static_cast<int>(me.inv.ammoAr));
+        check(grenades == 1 && me.inv.ammoAr == 2, text);
+        check(netAccelerated(10) == 16 && netAccelerated(7) == 11 && netAccelerated(3) == 5 && netAccelerated(100) == 160,
+              "the accelerator: 1.6 times as hard, to the nearest point");
         arsenal.haveOf = static_cast<std::uint16_t>(arsenal.haveOf & ~kArsenalOfPowerup);
         for (NetMatch::NetPowerup &up : m.powerups)
             up.carrier = up.actor == of[4] ? kNetPlayers : up.carrier;

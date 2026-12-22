@@ -286,10 +286,10 @@ namespace hldata
         int powerupSpotCount = 0;
         std::int32_t powerupBackMs = 30000; ///< the map's: away this long once nobody has it
         std::uint32_t powerupDraw = 1;      ///< (the host) which place one comes back at
-        /// This console's player's: the power-up they carried last frame,
-        /// and until its next gift.
-        std::uint8_t powerupHad = 0;
-        std::int32_t powerupMs = 0;
+        /// This console's player's: until their next point of health and
+        /// of armour, given or lost (kNetPowerupPointMs); their backpack's
+        /// next round, and its next grenade for the MP5.
+        std::int32_t healthPointMs = 0, armorPointMs = 0, backpackMs = 0, backpackGrenadeMs = 0;
         /// A mortar whose gun this console's player turned (-1: none), told
         /// the others no more than every kNetMortarAimMs.
         std::int16_t mortarAim = -1;
@@ -392,10 +392,15 @@ namespace hldata
     inline constexpr int kNetMiddleUp = 36;
     /// What a power-up gives, while it is carried: a point of health
     /// (regeneration) or armour (the portable HEV) this often, up to the
-    /// most; and (the backpack) ammunition for each gun this often.
-    inline constexpr int kNetPowerupPointMs = 250, kNetPowerupMost = 150, kNetBackpackMs = 5000;
-    /// The accelerator: each hit this much more, in eighths.
-    inline constexpr int kNetAcceleratorEighths = 4;
+    /// most -- and, without it, a point of what is over 100 lost as often;
+    /// and (the backpack) a round for the gun in hand this often, and a
+    /// grenade for the MP5's launcher this often.
+    inline constexpr int kNetPowerupPointMs = 500, kNetPowerupMost = 150, kNetBackpackMs = 750,
+                         kNetBackpackGrenadeMs = 10000;
+    /// The accelerator: each hit this many times as hard, in fifths (the
+    /// game's 1.6), to the nearest point.
+    inline constexpr int kNetAcceleratorFifths = 8;
+    inline constexpr int netAccelerated(int hurt) { return (hurt * kNetAcceleratorFifths + 2) / 5; }
     /// A mortar's gun turned here is told the others this often at most;
     /// what the player here used fires a mortar as theirs this long after.
     inline constexpr int kNetMortarAimMs = 100, kNetMortarUsedMs = 2000;
@@ -2296,8 +2301,7 @@ namespace hldata
             match.captureMost = 0;
             match.flagRepeatMs = 0;
             match.powerupSpotCount = 0;
-            match.powerupHad = 0;
-            match.powerupMs = 0;
+            match.healthPointMs = match.armorPointMs = match.backpackMs = match.backpackGrenadeMs = 0;
             if (!match.rules.ctf())
                 return;
             int powerups = 0;
@@ -2517,61 +2521,96 @@ namespace hldata
         }
 
         /// This console's player, alive, with a power-up: what it gives over
-        /// time. Regeneration and the portable HEV a point of health or
-        /// armour at a time, past 100; the backpack ammunition for every gun
-        /// they have, at once and again and again. (The long jump is worn:
-        /// kArsenalLongJump. The accelerator is in their hits: netTick.)
+        /// time, as the game's. Regeneration and the portable HEV a point of
+        /// health or armour each half second, to 150; without them, what is
+        /// over 100 is lost as fast. The backpack a round for the gun in
+        /// hand each 0.75 s (none for one that fires no rounds), and a
+        /// grenade for the MP5's launcher each ten seconds with it. (The
+        /// long jump is worn: kArsenalLongJump. The accelerator is in their
+        /// hits: netTick.)
         inline void netPowerupTick(NetMatch &match, PlayerState &player, int ms)
         {
-            const int carried = player.health > 0 ? powerupCarried(player) : 0;
-            if (carried != match.powerupHad)
-            {
-                match.powerupHad = static_cast<std::uint8_t>(carried);
-                match.powerupMs = 0;
-            }
-            if (carried == 0 || (match.powerupMs -= ms) > 0)
+            if (player.health <= 0)
                 return;
+            const int carried = powerupCarried(player);
             Inventory &inv = player.inv;
-            switch (carried)
+            auto due = [ms](std::int32_t &left)
             {
-            case kPowerupRegeneration:
-                match.powerupMs += kNetPowerupPointMs;
-                if (player.health < kNetPowerupMost)
-                    ++player.health;
-                break;
-            case kPowerupPortableHev:
-                match.powerupMs += kNetPowerupPointMs;
-                if ((inv.have & kHaveSuit) && inv.armor < kNetPowerupMost)
-                    ++inv.armor;
-                break;
-            case kPowerupBackpack:
+                left -= ms;
+                if (left > 0)
+                    return false;
+                left = 0; // (due again at once, as the game's time is)
+                return true;
+            };
+            if (due(match.healthPointMs))
             {
-                match.powerupMs += kNetBackpackMs;
-                // (As each gun's own ammunition picked up.)
-                static constexpr struct
+                if (carried == kPowerupRegeneration)
                 {
-                    ItemKind ammo;
-                    std::uint8_t weapon;
-                } kAmmo[] = {
-                    {ItemKind::GlockClip, kWeaponGlock},   {ItemKind::Buckshot, kWeaponShotgun},
-                    {ItemKind::Mp5Clip, kWeaponMp5},       {ItemKind::ArGrenades, kWeaponMp5},
-                    {ItemKind::Ammo357, kWeaponPython},    {ItemKind::Grenades, kWeaponGrenade},
-                    {ItemKind::Bolts, kWeaponCrossbow},    {ItemKind::RpgClip, kWeaponRpg},
-                    {ItemKind::GaussClip, kWeaponGauss},   {ItemKind::GaussClip, kWeaponEgon},
-                    {ItemKind::GaussClip, kWeaponDisplacer}, {ItemKind::EagleClip, kWeaponEagle},
-                    {ItemKind::Ammo556, kWeaponM249},      {ItemKind::Ammo762, kWeaponSniper},
-                    {ItemKind::SporeLauncher, kWeaponSpores},
-                };
-                std::uint32_t got = 0;
-                for (const auto &each : kAmmo)
+                    if (player.health < kNetPowerupMost)
+                        ++player.health;
+                    match.healthPointMs = kNetPowerupPointMs;
+                }
+                else if (player.health > 100)
                 {
-                    if (hasWeapon(player, each.weapon))
-                        itemTake(player, static_cast<std::uint8_t>(each.ammo), got);
+                    --player.health;
+                    match.healthPointMs = kNetPowerupPointMs;
+                }
+            }
+            if (due(match.armorPointMs))
+            {
+                if (carried == kPowerupPortableHev)
+                {
+                    if ((inv.have & kHaveSuit) && inv.armor < kNetPowerupMost)
+                        ++inv.armor;
+                    match.armorPointMs = kNetPowerupPointMs;
+                }
+                else if (inv.armor > 100)
+                {
+                    --inv.armor;
+                    match.armorPointMs = kNetPowerupPointMs;
+                }
+            }
+            const bool grenade = due(match.backpackGrenadeMs);
+            if (carried != kPowerupBackpack || !due(match.backpackMs))
+                return;
+            match.backpackMs = kNetBackpackMs;
+            // (The gun in hand's own rounds, as many as it carries at most.)
+            Arsenal *ars = player.arsenal;
+            auto one = [](std::int16_t &what, int most)
+            {
+                if (what < most)
+                    ++what;
+            };
+            switch (inv.current)
+            {
+            case kWeaponGlock: one(inv.ammo9mm, 250); break;
+            case kWeaponMp5:
+                one(inv.ammo9mm, 250);
+                if (grenade)
+                {
+                    one(inv.ammoAr, 10);
+                    match.backpackGrenadeMs = kNetBackpackGrenadeMs;
                 }
                 break;
-            }
+            case kWeaponPython:
+            case kWeaponEagle: one(inv.ammo357, 36); break;
+            case kWeaponShotgun: one(inv.ammoBuck, 125); break;
+            case kWeaponGrenade: one(inv.grenades, 10); break;
             default:
-                match.powerupMs = 0x7FFFFFFF; // (nothing over time)
+                if (ars == nullptr)
+                    break;
+                switch (inv.current)
+                {
+                case kWeaponCrossbow: one(ars->bolts, 50); break;
+                case kWeaponRpg: one(ars->rockets, 5); break;
+                case kWeaponGauss:
+                case kWeaponEgon:
+                case kWeaponDisplacer: one(ars->uranium, 100); break;
+                case kWeaponM249: one(ars->of[kOf556], kArsenalOfMost[kOf556]); break;
+                case kWeaponSniper: one(ars->of[kOf762], kArsenalOfMost[kOf762]); break;
+                case kWeaponSpores: one(ars->of[kOfSpores], 20); break;
+                default: break; // (a blow, or what grows or is laid: nothing)
+                }
                 break;
             }
         }
@@ -2651,9 +2690,9 @@ namespace hldata
                 int hurt = kNetActorHealth - actor.health;
                 actor.health = kNetActorHealth;
 #if HLDS_WITH(OPFOR)
-                // (The accelerator: harder.)
+                // (The accelerator: harder, 1.6 times, to the nearest.)
                 if (hurt > 0 && powerupCarried(player) == kPowerupAccelerator)
-                    hurt += (hurt * kNetAcceleratorEighths) >> 3;
+                    hurt = netAccelerated(hurt);
 #endif
 #if HLDS_WITH(OPFOR)
                 // (Met by the displacer's ball: sent away, by their console.)
