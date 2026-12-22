@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 151;
+    inline constexpr std::uint16_t kLevelVersion = 152;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -258,7 +258,10 @@ namespace hldata
     /// take for the map's first own. 150: a Capture the Flag power-up's
     /// kItemCtfRandomPlace, which a build before refuses. 151, read by a
     /// build of 150: Capture the Flag's scoring rules (EntityClass::
-    /// CtfDetect's reserved[1]), which it does without.)
+    /// CtfDetect's reserved[1]), which it does without. 152, read by a
+    /// build of 150: on a map of a match, after all its actors, the boxes
+    /// its players leave when they die (dormant weaponboxes, HlNetGame.hpp),
+    /// which it leaves asleep.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,

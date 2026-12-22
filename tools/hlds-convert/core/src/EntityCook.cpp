@@ -11,6 +11,7 @@
 #include "hlds/MdlFile.hpp"
 
 #include "HlMonsters.hpp"
+#include "HlNet.hpp"
 #include "HlUi.hpp"
 
 #include <algorithm>
@@ -1668,6 +1669,13 @@ namespace hlds
     for (const char *aim : hldata::kAimClips)
         other.clips.push_back(aim);
         needs.push_back(other);
+        // ... and the box a player who dies leaves what they held in
+        // (PackDeadPlayerItems' weaponbox: the game's own model).
+        ModelNeed box;
+        box.name = "w_weaponbox";
+        box.file = "models/w_weaponbox.mdl";
+        box.clips = {"idle"};
+        needs.push_back(box);
     }
 
     int hungerZombieVoice(std::string_view message)
@@ -6737,6 +6745,24 @@ namespace hlds
                 roach.flags = kActorSolid | kActorDormant;
                 roach.light = 24;
                 out.actors.push_back(roach);
+            }
+        }
+
+        // (And after all, on a map of a match, the boxes its players leave
+        // what they held in when they die, asleep till one does: HlNetGame.hpp
+        // takes the map's dormant weaponboxes for them, one after another.)
+        {
+            const auto box = std::find(models.begin(), models.end(), std::string("w_weaponbox"));
+            for (int n = 0; box != models.end() && isMultiplayerMap(entities) && n < hldata::kNetBoxes; ++n)
+            {
+                ActorRecord item{};
+                item.model = static_cast<std::uint16_t>(box - models.begin());
+                item.kind = static_cast<std::uint8_t>(ActorKind::Item);
+                item.clip = nameHash("idle");
+                item.flags = kActorDormant;
+                item.light = 24;
+                item.item = static_cast<std::uint32_t>(ItemKind::Weaponbox);
+                out.actors.push_back(item);
             }
         }
 

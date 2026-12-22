@@ -192,6 +192,9 @@ namespace hldata
         /// (kUse*). 0: nothing has.
         std::uint8_t switched = 0;
         // A soldier (HlGrunt.hpp). (What he carries is in `item`: kGrunt*.)
+        // (And a box a player left in a match, HlNetGame.hpp's: the weapon
+        // in it in `gun`, the rounds in that in `ammo`, what was carried for
+        // it in `mood`, the MP5's grenades in `bursts`.)
         std::uint8_t ammo = 0;      ///< rounds in his gun
         std::uint8_t mood = 0;      ///< kMood*
         std::uint8_t bursts = 0;    ///< left of the volley he is firing

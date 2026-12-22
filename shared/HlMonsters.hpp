@@ -4724,25 +4724,47 @@ namespace hldata
         /// machine), traced as a point, under the game's gravity of 800 a
         /// second each second, until it lands -- on a brush that moves, its
         /// ground, to go with it (itemGround).
+        /// Something thrown that met a wall (facing `normal`, Q30): its
+        /// way turned along it (ClipVelocity).
+        HL_COLD __attribute__((noinline)) void itemSlide(ActorState &actor, const std::int32_t *normal)
+        {
+            std::int64_t into = 0;
+            for (int k = 0; k < 3; ++k)
+                into += static_cast<std::int64_t>(actor.velocity[k]) * normal[k];
+            into >>= 30;
+            for (int k = 0; k < 3; ++k)
+                actor.velocity[k] -= static_cast<fx>((into * normal[k]) >> 30);
+        }
         inline void itemFall(LogicWorld &w, ActorState &actor, int ms)
         {
             if (w.world == nullptr)
                 return;
             actor.velocity[2] -= fxFromInt(800) * ms / 1000;
-            const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxTimesMs(actor.velocity[2], ms)};
+            // (Thrown, as a dead player's box is: MOVETYPE_TOSS, a wall
+            // turning it along itself, a floor stopping it.)
+            const bool thrown = actor.velocity[0] != 0 || actor.velocity[1] != 0;
+            const fx to[3] = {actor.pos[0] + (thrown ? fxTimesMs(actor.velocity[0], ms) : 0),
+                              actor.pos[1] + (thrown ? fxTimesMs(actor.velocity[1], ms) : 0),
+                              actor.pos[2] + fxTimesMs(actor.velocity[2], ms)};
             const Trace tr = tracePoint(*w.world, actor.pos, to);
             if (tr.startSolid || tr.allSolid)
             {
                 actor.airborne = false;
-                actor.velocity[2] = 0;
+                actor.velocity[0] = actor.velocity[1] = actor.velocity[2] = 0;
                 return;
             }
             for (int k = 0; k < 3; ++k)
                 actor.pos[k] = tr.endPos[k];
+            // (A floor is what faces up more than 0.7.)
+            if (thrown && tr.fraction < kFractionOne && tr.hit && tr.normal[2] <= 751619276)
+            {
+                itemSlide(actor, tr.normal);
+                return;
+            }
             if (tr.fraction < kFractionOne)
             {
                 actor.airborne = false;
-                actor.velocity[2] = 0;
+                actor.velocity[0] = actor.velocity[1] = actor.velocity[2] = 0;
                 actor.groundMover = -1;
                 if (tr.mover >= 0 && tr.mover < w.brushCount && w.brushStates != nullptr)
                 {
@@ -5354,6 +5376,9 @@ namespace hldata
         if (kind == ItemKind::SodaCan && actor.cooldownMs > 0)
             return;
         const bool weapon = itemIsWeapon(kind), box = kind == ItemKind::Weaponbox;
+        // (A weaponbox only once it is down: CWeaponBox::Touch.)
+        if (box && actor.airborne)
+            return;
         const fx half = fxFromInt(weapon ? 24 : (box ? 16 : 17));
         const fx below = weapon || box ? 0 : fxFromInt(1);
         const fx height = fxFromInt(weapon || box ? 16 : 17);
@@ -5369,9 +5394,12 @@ namespace hldata
             trial.arsenal = player.arsenal != nullptr ? &trialArsenal : nullptr;
             std::uint32_t got = 0;
             // (Weapons stay: a weapon only for who has not got it -- what is
-            // with it is not taken by who has.)
-            if (a.wanted == -1 && detail::itemTakeAt(w, trial, i, got) &&
-                (!w.weaponsStay.value || !weapon || (got & kGotWeapon)))
+            // with it is not taken by who has.) (A box a player left -- a
+            // dormant one of the map's -- is taken whatever it holds:
+            // HlNetGame.hpp's netBoxTake.)
+            if (a.wanted == -1 &&
+                ((box && a.records != nullptr && i < a.recordCount && (a.records[i].flags & kActorDormant)) ||
+                 (detail::itemTakeAt(w, trial, i, got) && (!w.weaponsStay.value || !weapon || (got & kGotWeapon)))))
                 a.wanted = static_cast<std::int16_t>(i);
         }
         else

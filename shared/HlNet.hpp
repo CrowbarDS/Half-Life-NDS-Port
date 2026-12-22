@@ -143,7 +143,15 @@ namespace hldata
                   ///< team's captures (the first's in the low byte)
         Aim,      ///< Opposing Force's mortar, its gun turned by `from`: v[0] its record, v[1] how far up, v[2] how
                   ///< far round (65536ths of a turn)
+        Box,      ///< `from` died and left a box of what they held (a client asks; the host says where, to all):
+                  ///< `a` the box (kNetBoxes) | which way it faces << 4 (16ths of a turn); v[0] the weapon | the
+                  ///< MP5's grenades << 5 | the rounds in it << 9; v[1] what was carried for it | how fast it
+                  ///< rises << 8 (16 units a second); v[2..4] from where (units); v[5] how fast it goes along x
+                  ///< | along y << 8 (8 units a second)
     };
+    /// How many boxes the dead leave may lie in a match's map at once: the
+    /// converter keeps that many asleep in each (EntityCook.cpp).
+    inline constexpr int kNetBoxes = 16;
     /// What a client says of the host's map (MapHave's `a`).
     inline constexpr std::uint8_t kMapHaveChecking = 0, kMapHaveGetting = 1, kMapHaveYes = 2, kMapHaveNoRoom = 3,
                                   kMapHaveCannot = 4;

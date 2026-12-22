@@ -1949,6 +1949,126 @@ namespace
 
     /// A teamplay match on crossfire, four of them: the rules said before it
     /// begins, and played.
+    /// A player who dies leaves a box of what they held, which anyone takes
+    /// once it is down, and which is gone after two minutes.
+    void testBoxes(const char *dir)
+    {
+        Room room;
+        static const char *const kNames[] = {"Host", "Anna", "Bob"};
+        for (int n = 0; n < room.count; ++n)
+        {
+            room.c[n] = console(dir, "crossfire", n == 0 ? NetMatch::Role::Host : NetMatch::Role::Client, n, kNames[n]);
+            if (!room.c[n])
+                return;
+            if (n > 0)
+                netHostJoin(room.c[0]->match->host(), n);
+        }
+        room.run(90);
+        Console &host = *room.c[0], &anna = *room.c[1], &bob = *room.c[2];
+        bool pooled = true;
+        for (int n = 0; n < room.count; ++n)
+            pooled = pooled && room.c[n]->match->boxCount == kNetBoxes && room.c[n]->match->boxFirst >= 0 &&
+                     room.c[n]->match->boxFirst == host.match->boxFirst &&
+                     !room.c[n]->g().actorStates[room.c[n]->match->boxFirst].active;
+        check(pooled, "boxes: crossfire keeps its boxes for the dead, asleep, the same on every console");
+        if (!pooled)
+            return;
+        const int first = host.match->boxFirst;
+
+        // ---- Bob dies with his MP5 in hand, running: the box is thrown on
+        PlayerState &him = bob.player();
+        him.inv.have |= static_cast<std::uint8_t>(1u << kWeaponMp5);
+        him.inv.current = kWeaponMp5;
+        him.inv.clipMp5 = 23;
+        him.inv.ammo9mm = 120;
+        him.inv.ammoAr = 3;
+        const fx diedAt[3] = {him.origin[0], him.origin[1], him.origin[2]};
+        him.velocity[0] = fxFromInt(200);
+        him.health = 0;
+        room.run(45);
+        bool left = true;
+        for (int n = 0; n < room.count; ++n)
+        {
+            const ActorState &box = room.c[n]->g().actorStates[first];
+            left = left && box.active && box.gun == kWeaponMp5 && box.ammo == 23 && box.mood == 120 &&
+                   box.bursts == 3 && !box.airborne;
+        }
+        check(left, "boxes: Bob's death leaves his MP5 in a box on every console, its rounds and grenades in it, down");
+        const ActorState &hostBox = host.g().actorStates[first];
+        bool together = true;
+        for (int n = 1; n < room.count; ++n)
+            together = together && far(room.c[n]->g().actorStates[first].pos, hostBox.pos) <= 1;
+        check(together, "boxes: ... where it lies the same on every console");
+        check(hostBox.pos[2] < diedAt[2] && hostBox.pos[0] > diedAt[0] + fxFromInt(8),
+              "boxes: ... thrown on as he ran, and fallen to the floor");
+        check(host.match->boxMs[0] > 0, "boxes: the host counts its time");
+        // One who comes back is told of it.
+        const int said = host.match->host().out.count;
+        netCatchUp(*host.match);
+        bool told = false;
+        for (int k = said; k < host.match->host().out.count; ++k)
+            told = told ||
+                   host.match->host().out.at(static_cast<std::uint16_t>(host.match->host().out.first + k)).type ==
+                       NetEventType::Box;
+        check(told, "boxes: one who comes back is told of it");
+        room.run(120); // (Bob is back)
+
+        // ---- Anna, who has no MP5, takes it
+        PlayerState &her = anna.player();
+        takeWeapon(her, kWeaponMp5);
+        her.inv.current = kWeaponGlock;
+        her.inv.ammo9mm = 200;
+        her.inv.ammoAr = 9;
+        for (int i = 0; i < 3; ++i)
+            her.origin[i] = hostBox.pos[i];
+        her.origin[2] += fxFromInt(36);
+        room.run(40);
+        check(hasWeapon(her, kWeaponMp5) && her.inv.clipMp5 == 23 && her.inv.ammo9mm == 250 && her.inv.ammoAr == 10,
+              "boxes: Anna takes his MP5 with its rounds, and what he carried, to as much as she may carry");
+        check(her.inv.current == kWeaponMp5, "boxes: ... and has it out, heavier than her pistol");
+        bool gone = true;
+        for (int n = 0; n < room.count; ++n)
+            gone = gone && !room.c[n]->g().actorStates[first].active;
+        check(gone && host.match->boxMs[0] == 0, "boxes: ... and it is gone from every console, for good");
+        her.origin[0] += fxFromInt(200); // (away)
+
+        // ---- the host dies with a pistol; Anna, who has one, takes its rounds
+        PlayerState &mine = host.player();
+        mine.inv.current = kWeaponGlock;
+        mine.inv.clipGlock = 11;
+        mine.inv.ammo9mm = 40;
+        mine.velocity[0] = 0;
+        mine.health = 0;
+        room.run(45);
+        const ActorState &second = host.g().actorStates[first];
+        check(second.active && anna.g().actorStates[first].active && second.gun == kWeaponGlock && second.ammo == 11 &&
+                  second.mood == 40,
+              "boxes: the host's own death leaves a box too, in the first free place");
+        her.inv.ammo9mm = 100;
+        for (int i = 0; i < 3; ++i)
+            her.origin[i] = second.pos[i];
+        her.origin[2] += fxFromInt(36);
+        room.run(40);
+        check(her.inv.ammo9mm == 100 + 40 + 11 && her.inv.clipGlock != 11,
+              "boxes: a pistol to one who has one is its rounds, as what she carries");
+        her.origin[0] += fxFromInt(200);
+        room.run(120);
+
+        // ---- one nobody takes is gone after its time
+        bob.player().inv.current = kWeaponCrowbar;
+        bob.player().health = 0;
+        room.run(45);
+        check(host.g().actorStates[first].active && bob.g().actorStates[first].active &&
+                  host.g().actorStates[first].gun == kWeaponCrowbar,
+              "boxes: a crowbar is left too");
+        host.match->boxMs[0] = 100;
+        room.run(20);
+        gone = true;
+        for (int n = 0; n < room.count; ++n)
+            gone = gone && !room.c[n]->g().actorStates[first].active;
+        check(gone, "boxes: two minutes on, a box nobody took is gone from every console");
+    }
+
     void testTeamMatch(const char *dir)
     {
         Room room;
@@ -3220,6 +3340,7 @@ int main()
     else
     {
         testMatch(dir);
+        testBoxes(dir);
         testTeamMatch(dir);
         testHalfRate(dir);
         testOpForMatch(dir);

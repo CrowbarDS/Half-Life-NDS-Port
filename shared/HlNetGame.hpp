@@ -41,6 +41,7 @@ namespace hldata
     inline constexpr int kNetRespawnMs = 3000;   ///< dead this long, then back
     inline constexpr int kNetWeaponBackMs = 20000; ///< a weapon or ammunition taken is back after this
     inline constexpr int kNetItemBackMs = 30000;   ///< ... a medkit, a battery or a long jump after this
+    inline constexpr int kNetBoxMs = 120000; ///< a box a player left is gone after this (the game's Kill think)
     inline constexpr int kNetBlameMs = 5000;     ///< a death this soon after a hit is the hitter's
     /// A host's Bye, its first value: nothing, it has left; to one console,
     /// it will not have it (the game is full, or it has let it go); to all,
@@ -394,6 +395,15 @@ namespace hldata
         };
         static constexpr int kMostTaken = 96;
         Taken taken[kMostTaken];
+        /// The boxes the dead leave what they held in: the map's dormant
+        /// weaponboxes, boxCount of them from actor boxFirst on (-1: it has
+        /// none); and, the host's, how long each lies yet, ms (0: it is not
+        /// there).
+        std::int16_t boxFirst = -1;
+        std::uint8_t boxCount = 0;
+        std::int32_t boxMs[kNetBoxes] = {};
+        /// ... and what the host said of each, for one who comes back.
+        NetEvent boxSaid[kNetBoxes];
 
 #ifndef HLDS_CHILD
         /// What was said (Chat), if this console keeps it (a DSi: NetGame
@@ -1147,6 +1157,14 @@ namespace hldata
             if (slot.actor >= 0)
                 out.add(netEvent(NetEventType::Taken, kNetPlayers, slot.actor, 0));
         }
+        // (And the boxes the dead left, as they were left.)
+        for (int b = 0; b < match.boxCount; ++b)
+        {
+            if (out.count >= NetOutbox::kMost - 16)
+                break;
+            if (match.boxMs[b] > 0)
+                out.add(match.boxSaid[b]);
+        }
     }
 
     namespace detail
@@ -1165,6 +1183,230 @@ namespace hldata
                 mark.at[i] = at[i];
                 mark.normal[i] = normal[i];
             }
+        }
+
+        /// Where `player` keeps the rounds in `weapon` (null: it has no
+        /// clip), and what they carry for it (`carried`; null: nothing) --
+        /// as when it is in hand.
+        inline __attribute__((noinline)) std::int16_t *weaponRounds(PlayerState &player, int weapon,
+                                                                     std::int16_t *&carried)
+        {
+            const std::uint8_t held = player.inv.current;
+            player.inv.current = static_cast<std::uint8_t>(weapon);
+            std::int16_t *clip = gunClip(player);
+            carried = gunSpare(player);
+            if (carried == nullptr)
+                carried = weaponStock(player);
+            player.inv.current = held;
+            return clip;
+        }
+
+        /// The most there may be of what `what` points at, of `player`'s.
+        inline int carriedMost(const PlayerState &player, const std::int16_t *what)
+        {
+            const Inventory &inv = player.inv;
+            if (what == &inv.ammo9mm)
+                return 250;
+            if (what == &inv.ammoBuck)
+                return 125;
+            if (what == &inv.ammo357)
+                return 36;
+            if (what == &inv.grenades || what == &inv.ammoAr)
+                return 10;
+            const Arsenal *ars = player.arsenal;
+            if (ars == nullptr)
+                return 0;
+            if (what == &ars->bolts)
+                return 50;
+            if (what == &ars->rockets || what == &ars->satchels || what == &ars->tripmines)
+                return 5;
+            if (what == &ars->uranium)
+                return 100;
+            if (what == &ars->hornets)
+                return 8;
+            if (what == &ars->snarks)
+                return 15;
+            if (what >= ars->of && what < ars->of + kOfAmmoCount)
+                return arsenalOfMost()[what - ars->of];
+            return 0;
+        }
+
+        /// What is in a box a player left, given (CWeaponBox::Touch): what
+        /// was carried for its weapon first, then the weapon -- with the
+        /// rounds in it, to one who has none; to one who has, those rounds
+        /// alone, as what they carry (ExtractClipAmmo).
+        inline bool droppedBoxTake(PlayerState &player, const ActorState &box, std::uint32_t &got)
+        {
+            const int weapon = box.gun;
+            Inventory &inv = player.inv;
+            const std::uint8_t held = inv.current;
+            std::int16_t *spare = nullptr;
+            std::int16_t *clip = weaponRounds(player, weapon, spare);
+            auto add = [&](std::int16_t *what, int amount)
+            {
+                if (what == nullptr)
+                    return;
+                const int most = carriedMost(player, what);
+                if (amount > 0 && *what < most)
+                    *what = static_cast<std::int16_t>(*what + amount > most ? most : *what + amount);
+            };
+            add(spare, box.mood);
+            if (weapon == kWeaponMp5)
+                add(&inv.ammoAr, box.bursts);
+            Arsenal *ars = player.arsenal;
+            const bool rpg = weapon == kWeaponRpg && ars != nullptr;
+            if (weapon == kWeaponNone || weapon >= kWeaponCount)
+                return true;
+            if (hasWeapon(player, weapon))
+            {
+                if (clip != nullptr || rpg)
+                    add(rpg ? &ars->rockets : spare, box.ammo);
+                return true;
+            }
+            giveWeapon(player, weapon);
+            if (!hasWeapon(player, weapon))
+                return true;
+            got |= kGotWeapon;
+            if (clip != nullptr)
+                *clip = box.ammo;
+            else if (rpg && box.ammo > 0)
+                ars->have |= kArsenalRpgLoaded;
+            // (Taken out if it weighs more than what is in hand: the game's
+            // FShouldSwitchWeapon in a match.)
+            if (held == kWeaponNone || weaponWeight(weapon) > weaponWeight(held))
+                inv.current = static_cast<std::uint8_t>(weapon);
+            return true;
+        }
+
+        /// Actor `index`, a box a player left, taken here: it goes, whatever
+        /// it held, with the game's sound of a gun picked up.
+        inline __attribute__((noinline)) void netBoxTake(LogicWorld &w, PlayerState &player, int index)
+        {
+            ActorWorld &a = *w.actors;
+            ActorState &box = a.states[index];
+            droppedBoxTake(player, box, a.got);
+            a.got |= kGotItem;
+            if (w.heard != nullptr)
+                w.heard->add(CommonSound::GunPickup, nullptr);
+            box.active = false;
+            actorPlaceBox(a, index);
+        }
+
+        /// The map's boxes for the dead (the converter's, EntityCook.cpp):
+        /// its first dormant weaponbox, and how many like it follow.
+        inline void netBoxesFind(NetMatch &match, const ActorWorld &a)
+        {
+            match.boxFirst = -1;
+            match.boxCount = 0;
+            const int records = a.records == nullptr ? 0 : (a.recordCount < a.count ? a.recordCount : a.count);
+            auto isBox = [&](int i)
+            {
+                const ActorRecord &record = a.records[i];
+                return record.kind == static_cast<std::uint8_t>(ActorKind::Item) && (record.flags & kActorDormant) &&
+                       static_cast<std::uint8_t>(record.item) == static_cast<std::uint8_t>(ItemKind::Weaponbox);
+            };
+            for (int i = 0; i < records && match.boxFirst < 0; ++i)
+            {
+                if (!isBox(i))
+                    continue;
+                match.boxFirst = static_cast<std::int16_t>(i);
+                while (i + match.boxCount < records && match.boxCount < kNetBoxes && isBox(i + match.boxCount))
+                    ++match.boxCount;
+            }
+            for (std::int32_t &ms : match.boxMs)
+                ms = 0;
+        }
+
+        /// The Box event of a box: the box (its kNetBoxes), which way it
+        /// faces (65536ths of a turn), what is in it; from where (Q12), and
+        /// how fast it goes (units a second).
+        inline NetEvent netBoxEvent(int box, std::uint16_t yaw, int weapon, int grenades, int rounds, int carried,
+                                     const fx *at, const int *velocity)
+        {
+            auto within = [](int v, int most) { return v < 0 ? 0 : (v > most ? most : v); };
+            auto speed = [](int v, int shift)
+            {
+                const int s = v >> shift;
+                return (s < -127 ? -127 : (s > 127 ? 127 : s)) & 0xFF;
+            };
+            // (Up rounded up: never under what it lies on.)
+            return netEvent(NetEventType::Box, (box & 15) | (yaw >> 12) << 4,
+                            within(weapon, 31) | within(grenades, 15) << 5 | within(rounds, 127) << 9,
+                            within(carried, 255) | speed(velocity[2], 4) << 8, fxToInt(at[0]), fxToInt(at[1]),
+                            (at[2] + kFxOne - 1) >> kFxShift, speed(velocity[0], 3) | speed(velocity[1], 3) << 8);
+        }
+
+        /// What this console's player, dead, leaves (PackDeadPlayerItems, a
+        /// match's GR_PLR_DROP_GUN_ACTIVE and GR_PLR_DROP_AMMO_ACTIVE): the
+        /// weapon in hand, with the rounds in it, and all that is carried
+        /// for it; thrown from where they were at their speed and a fifth
+        /// more, facing their way.
+        inline NetEvent netBoxOf(PlayerState &player, std::uint16_t yaw)
+        {
+            const int weapon = player.inv.current < kWeaponCount ? player.inv.current : kWeaponNone;
+            std::int16_t *carried = nullptr;
+            const std::int16_t *clip = weaponRounds(player, weapon, carried);
+            const Arsenal *ars = player.arsenal;
+            const int rounds = clip != nullptr ? *clip
+                               : weapon == kWeaponRpg && ars != nullptr && (ars->have & kArsenalRpgLoaded) ? 1
+                                                                                                            : 0;
+            // (A fifth more: 13107 65536ths.)
+            int velocity[3];
+            for (int i = 0; i < 3; ++i)
+            {
+                const int units = fxToInt(player.velocity[i]);
+                velocity[i] = units + ((units * 13107) >> 16);
+            }
+            return netBoxEvent(0, yaw, weapon, weapon == kWeaponMp5 ? player.inv.ammoAr : 0, rounds,
+                               carried != nullptr ? *carried : 0, player.origin, velocity);
+        }
+
+        /// Box event `event`'s box put down, and thrown.
+        inline void netBoxPut(NetMatch &match, LogicWorld &w, const NetEvent &event)
+        {
+            const int box = event.a & 15;
+            if (w.actors == nullptr || w.world == nullptr || box >= match.boxCount)
+                return;
+            ActorWorld &a = *w.actors;
+            const int index = match.boxFirst + box;
+            actorSetup(a, index, a.records[index], *w.world);
+            ActorState &left = a.states[index];
+            left.flags &= static_cast<std::uint8_t>(~kActorDormant);
+            left.yaw = static_cast<std::uint16_t>((event.a >> 4) << 12);
+            const auto bits = static_cast<std::uint16_t>(event.v[0]);
+            left.gun = static_cast<std::uint8_t>(bits & 31);
+            left.bursts = static_cast<std::uint8_t>((bits >> 5) & 15);
+            left.ammo = static_cast<std::uint8_t>(bits >> 9);
+            left.mood = static_cast<std::uint8_t>(event.v[1] & 0xFF);
+            for (int i = 0; i < 3; ++i)
+                left.pos[i] = fxFromInt(event.v[2 + i]);
+            left.velocity[0] = fxFromInt(static_cast<std::int8_t>(event.v[5] & 0xFF) * 8);
+            left.velocity[1] = fxFromInt(static_cast<std::int8_t>((event.v[5] >> 8) & 0xFF) * 8);
+            left.velocity[2] = fxFromInt(static_cast<std::int8_t>((event.v[1] >> 8) & 0xFF) * 16);
+            left.airborne = true;
+            left.groundMover = -1;
+            actorPlaceBox(a, index);
+            match.boxMs[box] = kNetBoxMs;
+            match.boxSaid[box] = event;
+        }
+
+        /// The host: a box left, put down in the next free place -- or, if
+        /// all are taken, in the place of the one that has lain longest --
+        /// and the others told which.
+        inline void netBoxLeave(NetMatch &match, LogicWorld &w, const NetEvent &event)
+        {
+            if (match.boxCount == 0)
+                return;
+            int box = 0;
+            for (int b = 1; b < match.boxCount && match.boxMs[box] != 0; ++b)
+            {
+                if (match.boxMs[b] < match.boxMs[box])
+                    box = b;
+            }
+            NetEvent put = event;
+            put.a = static_cast<std::uint8_t>((event.a & 0xF0) | box);
+            netBoxPut(match, w, put);
+            match.host().out.add(put);
         }
 
         /// The host: the item that is actor `index` is `who`'s; it is back
@@ -1193,13 +1435,22 @@ namespace hldata
             // (Weapons stay: a weapon is given, and is still there for the
             // next -- who has not got it: HlMonsters.hpp asks only then.)
             const bool stays = match.rules.has(kRuleWeaponsStay) && itemViewModel(item) != nullptr;
-            if (who == match.me)
+            const bool left = index >= match.boxFirst && index < match.boxFirst + match.boxCount;
+            if (who == match.me && left)
+                netBoxTake(w, player, index);
+            else if (who == match.me)
                 itemPickUp(w, player, index);
             a.states[index].active = stays;
             actorPlaceBox(a, index);
             match.host().out.add(netEvent(NetEventType::Taken, who, index, stays ? 1 : 0));
             if (stays)
                 return;
+            // (A box a player left: gone for good.)
+            if (left)
+            {
+                match.boxMs[index - match.boxFirst] = 0;
+                return;
+            }
 #if HLDS_WITH(OPFOR)
             if (powerup != nullptr)
             {
@@ -1687,11 +1938,25 @@ namespace hldata
                 if (host && match.playing)
                     netGrant(match, w, player, event.v[0], from);
                 break;
+            case NetEventType::Box:
+                // (A client's, for the host to put somewhere; the host's,
+                // where it is.)
+                if (match.playing && !match.over)
+                {
+                    if (host)
+                        netBoxLeave(match, w, event);
+                    else
+                        netBoxPut(match, w, event);
+                }
+                break;
             case NetEventType::Taken:
                 if (!host && match.playing && event.v[0] >= 0 && event.v[0] < w.actors->count)
                 {
                     ActorWorld &a = *w.actors;
-                    if (event.a == match.me && a.states[event.v[0]].active)
+                    const bool left = event.v[0] >= match.boxFirst && event.v[0] < match.boxFirst + match.boxCount;
+                    if (event.a == match.me && a.states[event.v[0]].active && left)
+                        netBoxTake(w, player, event.v[0]);
+                    else if (event.a == match.me && a.states[event.v[0]].active)
                         itemPickUp(w, player, event.v[0]);
                     // (v[1]: weapons stay, and so does this.)
                     a.states[event.v[0]].active = event.v[1] != 0;
@@ -2095,6 +2360,13 @@ namespace hldata
         }
         for (int s = 0; s < kMaxProjectiles; ++s)
             match.shotWas[s] = 0;
+        // (No box left by anyone yet.)
+        detail::netBoxesFind(match, a);
+        for (int b = 0; b < match.boxCount; ++b)
+        {
+            a.states[match.boxFirst + b].active = false;
+            actorPlaceBox(a, match.boxFirst + b);
+        }
         netSpawn(match, w, player);
     }
 
@@ -3214,6 +3486,15 @@ namespace hldata
 #endif
                     const int killer = match.blameMs > 0 ? match.blamed : kNetPlayers;
                     netSay(match, netEvent(NetEventType::Died, killer));
+                    // (What they held, left in a box: the host says where.)
+                    if (match.boxCount > 0)
+                    {
+                        const NetEvent box = detail::netBoxOf(player, yaw);
+                        if (host)
+                            detail::netBoxLeave(match, w, box);
+                        else
+                            netSay(match, box);
+                    }
                     detail::netNotice(match, NetEventType::Died, match.me, killer);
                     detail::netCount(match, match.me, killer);
                     if (host)
@@ -3378,6 +3659,17 @@ namespace hldata
             actorPlaceBox(a, slot.actor);
             match.host().out.add(netEvent(NetEventType::Back, 0, slot.actor));
             slot.actor = -1;
+        }
+        // (A box left, gone after its time: nobody's.)
+        for (int b = 0; b < match.boxCount; ++b)
+        {
+            if (match.boxMs[b] == 0 || (match.boxMs[b] -= ms) > 0)
+                continue;
+            match.boxMs[b] = 0;
+            const int index = match.boxFirst + b;
+            a.states[index].active = false;
+            actorPlaceBox(a, index);
+            match.host().out.add(netEvent(NetEventType::Taken, kNetPlayers, index, 0));
         }
 #if HLDS_WITH(OPFOR)
         detail::netCtfHost(match, w, player, ms);
