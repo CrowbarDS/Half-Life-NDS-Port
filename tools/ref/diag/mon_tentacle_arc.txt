@@ -1,0 +1,15 @@
+# of4a3's tentacle_2 (tentacle3, its sweep the whole round, its taps on
+# dirt): the player behind it fires the pistol, and it turns round to the
+# noise -- further than the 65 degrees of a tentacle given no sweep.
+# game gearbox
+# map of4a3
+# start 2124 -1288 300 180
+# keep func_.*|info_node.*|monster_tentacle
+cmd weapon_9mmhandgun
+60 0 0 0 0
+4 0 0 0 0 a
+30 0 0 0 0
+4 0 0 0 0 a
+30 0 0 0 0
+4 0 0 0 0 a
+400 0 0 0 0

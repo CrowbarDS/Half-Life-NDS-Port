@@ -749,7 +749,10 @@ namespace hlds
             {
                 // Every clip its think finds by the model's own graph of them
                 // (HlAliens.hpp's tentacle::kSeqs), and the map's scenes'.
-                info = {true, ActorKind::Tentacle, "models/tentacle2.mdl",
+                // (Opposing Force's spawnflag 64: its other model, which
+                // rises and strikes as its own.)
+                const bool third = (static_cast<int>(numberKey(entity, "spawnflags")) & 64) != 0;
+                info = {true, ActorKind::Tentacle, third ? "models/tentacle3.mdl" : "models/tentacle2.mdl",
                         {"pit_idle", "rise_to_temp1", "temp1_to_floor", "floor_idle", "floor_fidget_pissed",
                          "floor_fidget_smallrise", "floor_fidget_wave", "floor_strike", "floor_tap", "floor_rotate",
                          "floor_rear", "floor_rear_idle", "floor_to_lev1", "lev1_idle", "lev1_fidget_claw",
@@ -6294,6 +6297,19 @@ namespace hlds
                 if ((spawnflags & 32) && !(spawnflags & 64))
                     actor.flags |= kActorAuto;
                 actor.target = nameId(entity.value("target"));
+            }
+            if (info.kind == ActorKind::Tentacle)
+            {
+                // How far round it may turn from where it was put ("sweeparc"
+                // is the whole of it), and what its taps sound of ("sound").
+                const long arc = std::clamp(std::lround(numberKey(entity, "sweeparc") / 2), 0L, 180L);
+                const long tap = std::lround(numberKey(entity, "sound"));
+                const std::uint32_t taps = tap == 1 ? kTentacleTapDirt
+                                           : tap == 2 ? kTentacleTapWater
+                                           : tap == -1 ? kTentacleTapNone
+                                                       : kTentacleTapSilo;
+                actor.item = (actor.item & 0xFFFFu) | (static_cast<std::uint32_t>(arc) << kTentacleArcShift) |
+                             (taps << kTentacleTapShift);
             }
             if (activeGame == kGameHunger && info.spare == 0 && actorHealthKind(static_cast<std::uint8_t>(info.kind)))
             {

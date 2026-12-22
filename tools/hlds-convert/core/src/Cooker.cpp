@@ -2051,6 +2051,14 @@ namespace hlds
                     for (int k = 0; k < landings; ++k)
                         broken[static_cast<std::size_t>(landing) + k] = true;
                 }
+                // (... nor, but where a tentacle taps on dirt: its taps.)
+                for (const ActorRecord &actor : level.actors)
+                {
+                    if (actor.kind == static_cast<std::uint8_t>(ActorKind::Tentacle) &&
+                        ((actor.item >> kTentacleTapShift) & 3) == kTentacleTapDirt)
+                        for (int k = 0; k < 4; ++k)
+                            broken[static_cast<std::size_t>(CommonSound::Dirt1) + k] = true;
+                }
                 static constexpr struct
                 {
                     Material material;

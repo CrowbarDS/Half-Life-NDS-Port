@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 145;
+    inline constexpr std::uint16_t kLevelVersion = 146;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -248,8 +248,10 @@ namespace hldata
     /// model does, MP5 first and none last (ActorWorld::oldAllyGuns), which
     /// a build before would take for none first. 145: one more, Otis's
     /// shot, from CommonSound::OtisShot, which a build before would take
-    /// for the map's first own.)
-    inline constexpr std::uint16_t kLevelMinReader = 145;
+    /// for the map's first own. 146: a tentacle's top bits are how far it
+    /// turns and what its taps sound of, which a build before would take
+    /// for a squad's name.)
+    inline constexpr std::uint16_t kLevelMinReader = 146;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -2704,6 +2706,15 @@ namespace hldata
     /// never has (from level version 92 a map's spawnflag 256 no longer sets
     /// it on one).
     inline constexpr std::uint32_t kGenericUnhurt = 1;
+    /// A tentacle's in the same top 16 bits (from level version 146; a
+    /// build before takes them for a squad): how far round it may turn
+    /// from where it was put, in degrees ("sweeparc" halved; 0 is the
+    /// game's own, 65), and what its taps sound of (0, as a map cooked
+    /// before has them: of the silo's).
+    inline constexpr int kTentacleArcShift = 16;
+    inline constexpr int kTentacleTapShift = 24;
+    inline constexpr std::uint32_t kTentacleTapSilo = 0, kTentacleTapDirt = 1, kTentacleTapWater = 2,
+                                   kTentacleTapNone = 3;
     /// A roach's in the same top 16 bits (from level version 68): the
     /// light style that changes -- switched (32 on), and from version 69
     /// one that flickers by itself (1 to 12) too -- that lights its floor

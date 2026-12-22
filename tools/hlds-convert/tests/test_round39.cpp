@@ -6308,6 +6308,51 @@ namespace
               "... empty, it reloads by itself: the next shot 4.1 s on, the bolt worked when the trigger is let go");
     }
 
+    /// Opposing Force's tentacles (of4a3's): spawnflag 64 its other model;
+    /// how far round each may turn ("sweeparc", halved) and what its taps
+    /// sound of ("sound": dirt kept for them where no floor is dirt).
+    void testOpForTentacles(const char *valve)
+    {
+        const std::string gearbox = std::string(valve) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/liblist.gam"))
+        {
+            std::printf("test_round39: no gearbox beside the game, its tentacles were not cooked\n");
+            return;
+        }
+        BoxRoom room;
+        room.mins[0] = -512;
+        room.maxs[0] = 512;
+        room.extraEntities =
+            entity("\"classname\" \"monster_tentacle\"\n\"spawnflags\" \"64\"\n\"sound\" \"1\"\n"
+                   "\"sweeparc\" \"360\"\n\"origin\" \"-200 0 0\"\n") +
+            entity("\"classname\" \"monster_tentacle\"\n\"sound\" \"-1\"\n\"sweeparc\" \"100\"\n"
+                   "\"origin\" \"200 0 0\"\n");
+        auto game = cook(room, gearbox.c_str());
+        check(game->ok, "the room of the tentacles cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        int third = -1, second = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            if (g.actors.states[i].kind != static_cast<std::uint8_t>(ActorKind::Tentacle))
+                continue;
+            (g.actors.records[i].origin[0] < 0 ? third : second) = i;
+        }
+        check(third >= 0 && second >= 0 &&
+                  std::string(g.view.modelRefs[g.actors.states[third].model].name) == "tentacle3" &&
+                  std::string(g.view.modelRefs[g.actors.states[second].model].name) == "tentacle2",
+              "a tentacle with spawnflag 64 is tentacle3, the other tentacle2");
+        if (third < 0 || second < 0)
+            return;
+        const std::uint32_t a = g.actors.records[third].item, b = g.actors.records[second].item;
+        check(((a >> kTentacleArcShift) & 0xFF) == 180 && ((a >> kTentacleTapShift) & 3) == kTentacleTapDirt &&
+                  ((b >> kTentacleArcShift) & 0xFF) == 50 && ((b >> kTentacleTapShift) & 3) == kTentacleTapNone,
+              "... each turns as far as its sweep and taps as its sound says");
+        check(g.view.commonSounds != nullptr && g.view.commonSounds[static_cast<int>(CommonSound::Dirt1)].rate != 0,
+              "... and the dirt it taps on is heard, with no dirt floor about");
+    }
+
     /// A weaponbox with Opposing Force's rounds in it (of6a5's: 100 for the
     /// M249 among Half-Life's), all of it taken, each up to what is carried.
     void testOpForWeaponbox(const char *valve)
@@ -7817,6 +7862,7 @@ int main()
         testOpForPenguin(valve);
         testOpForDisplacerTimes(valve);
         testOpForWeaponbox(valve);
+        testOpForTentacles(valve);
         testOpForDrillSergeant(valve);
         testOpForRecruits(valve);
         testOpForEvacuationTrain(valve);

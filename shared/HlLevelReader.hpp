@@ -460,6 +460,9 @@ namespace hldata
                            // (A roach's top bits are the light over it, plus one: not a squad.)
                            : actors[i].kind == static_cast<std::uint8_t>(ActorKind::Cockroach)
                                  ? (actors[i].item >> kRoachLightShift) > static_cast<std::uint32_t>(kLightStyles)
+                           // (... nor a tentacle's: its sweep and its taps.)
+                           : actors[i].kind == static_cast<std::uint8_t>(ActorKind::Tentacle)
+                                 ? (actors[i].item >> kTentacleTapShift) > kTentacleTapNone
 #if HLDS_WITH(HUNGER)
                                  // (... nor are They Hunger's health: actorOwnHealth.)
                                  : (actors[i].item >> kActorSquadShift) >= nameCount && actorOwnHealth(actors[i]) == 0) ||

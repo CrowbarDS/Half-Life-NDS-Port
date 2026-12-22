@@ -3146,12 +3146,28 @@ namespace hldata
             c.m.seqFinished = false;
         }
 
-        inline void say(AiCtx &c, CommonSound sound, int height)
+        inline void say(AiCtx &c, CommonSound sound, int height, int volume = 127)
         {
             if (c.w.heard == nullptr)
                 return;
             const fx at[3] = {c.me.pos[0], c.me.pos[1], c.me.pos[2] + fxFromInt(height)};
-            c.w.heard->add(sound, at, 127, kRadiusLarge);
+            c.w.heard->add(sound, at, volume, kRadiusLarge);
+        }
+
+        /// A tap's or a bang's sound, of what the map says it strikes: the
+        /// silo's, dirt, water or nothing; a tap at 0.3 to 0.5 of the bang.
+        inline void tap(AiCtx &c, int height, bool light)
+        {
+            const std::uint32_t what = (c.a.records[c.index].item >> kTentacleTapShift) & 3;
+            if (what == kTentacleTapNone)
+                return;
+            const int volume = light ? static_cast<int>(aiRandomLong(c.a, 38, 64)) : 127;
+            if (what == kTentacleTapSilo)
+                say(c, CommonSound::TentacleStrike, height, volume);
+            else
+                say(c, static_cast<CommonSound>(static_cast<int>(what == kTentacleTapDirt ? CommonSound::Dirt1 : CommonSound::Slosh1) +
+                                                static_cast<int>(aiRandomLong(c.a, 0, 3))),
+                    height, volume);
         }
 
         /// Its loop of flies, or of squirming (the first two of them: Start).
@@ -3404,8 +3420,8 @@ namespace hldata
                 // first of them buzzes with flies, the second squirms.
                 c.m.flag3 = true;
                 c.m.moveGoal[0] = c.me.yaw;
-                if (c.m.moveGoal[1] == 0)
-                    c.m.moveGoal[1] = fxFromInt(65);
+                const int arc = static_cast<int>((c.a.records[c.index].item >> kTentacleArcShift) & 0xFF);
+                c.m.moveGoal[1] = fxFromInt(arc != 0 ? arc : 65);
                 c.m.squadMember[1] = 20;
                 c.me.health = kHealth;
                 c.m.count1 = kPitIdle;
@@ -3509,9 +3525,11 @@ namespace hldata
             switch (event)
             {
             case 1: // bang
+                tap(c, height, false);
+                break;
             case 2: // tap scrape
             case 6: // light tap
-                say(c, CommonSound::TentacleStrike, height);
+                tap(c, height, true);
                 break;
             case 3: // the killing swing begins
                 c.m.squadMember[1] = 200;
