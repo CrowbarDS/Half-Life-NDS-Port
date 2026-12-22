@@ -617,9 +617,9 @@ namespace
                   partOfMap(hldata::kGameHunger, "thdm1") == Part::Multiplayer,
               "an expansion's maps are its campaign, op4* and thdm* its matches");
         check(expansionMap("of0a0") && expansionMap("op4_bootcamp") && expansionMap("op4ctf_wonderland") &&
-                  !expansionMap("op4cp_park") && expansionMap("they1") && !expansionMap("thdm2"),
-              "Opposing Force's deathmatch and Capture the Flag maps are installed, not op4cp_park; not They "
-              "Hunger's deathmatch maps");
+                  expansionMap("op4cp_park") && expansionMap("they1") && !expansionMap("thdm2"),
+              "Opposing Force's deathmatch and Capture the Flag maps are installed, op4cp_park's points too; not "
+              "They Hunger's deathmatch maps");
     }
 
     void testMapChoice()

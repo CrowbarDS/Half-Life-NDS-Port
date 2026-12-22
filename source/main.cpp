@@ -803,6 +803,10 @@ namespace
         // crosshair.
         hlrt::hudDraw.drawScope();
 #endif
+#if HLDS_WITH(OPFOR)
+        // A map's own pictures on the screen (op4cp_park's points).
+        hlrt::hudDraw.drawIcons();
+#endif
         // A fade's colour, over all of it.
         hlrt::screenFade.drawQuad();
         // (Nor the display: the map, and the scores below it.)

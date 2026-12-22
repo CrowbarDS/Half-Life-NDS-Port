@@ -94,12 +94,13 @@ namespace hldata
     }
 
     /// Whether `map` is one of Opposing Force's for Capture the Flag
-    /// (op4ctf_*, as the converter names its part): a match on it is that,
-    /// whatever mode the host has set (kNetModeCtf); and on no other.
+    /// (op4ctf_*, and op4cp_* whose points are held instead, as the
+    /// converter names its part): a match on it is that, whatever mode the
+    /// host has set (kNetModeCtf); and on no other.
     inline bool netMapCtf(const char *map)
     {
 #if HLDS_WITH(OPFOR)
-        return std::strncmp(map, "op4ctf_", 7) == 0;
+        return std::strncmp(map, "op4ctf_", 7) == 0 || std::strncmp(map, "op4cp_", 6) == 0;
 #else
         (void)map;
         return false;

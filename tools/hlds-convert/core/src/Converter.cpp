@@ -2660,6 +2660,39 @@ namespace hlds
                 }
             }
 
+            // Its own pictures on the screen (ctf_hudicon), for the packer
+            // to put in its archive (kHudIconsTexture); none, no file.
+            {
+                const fs::path file = stageDir() / "maps" / (result.name + ".hudicons.htx");
+                std::error_code gone;
+                fs::remove(file, gone);
+                if (!level.hudIcons.empty())
+                {
+                    std::map<std::string, SprFile> sheets;
+                    const auto sheetOf = [&](const std::string &name) -> const SprFile *
+                    {
+                        SprFile &sheet = sheets[name];
+                        std::string unread;
+                        const fs::path at = findGameFile(options_, "sprites/" + name + ".spr");
+                        return !at.empty() && sheet.load(at, unread) && !sheet.frames.empty() ? &sheet : nullptr;
+                    };
+                    int missing = 0;
+                    const RgbaImage image = hudIconPictures(level.hudIcons, sheetOf, missing);
+                    CookedTexture encoded;
+                    std::string why;
+                    const std::uint32_t hash = hldata::crc32(image.rgba.data(), static_cast<std::uint32_t>(image.rgba.size()));
+                    if (!encoder.encode(image, hldata::kA3I5Colours, TextureFormat::A3I5, encoded, why) ||
+                        !writeFileAtomic(file, packTexture(encoded, hldata::kTextureA3I5, hash), result.error))
+                    {
+                        if (result.error.empty())
+                            result.error = "its pictures on the screen: " + why;
+                        return result;
+                    }
+                    if (missing != 0)
+                        result.warnings.push_back(std::to_string(missing) + " of its pictures on the screen (ctf_hudicon) were not found");
+                }
+            }
+
             // Each 4x4 texture's colour curve: what its palette costs and how
             // near the picture it is at half to twice the plan's colours
             // (and 512). Its files are kept in the stage, today's among them.

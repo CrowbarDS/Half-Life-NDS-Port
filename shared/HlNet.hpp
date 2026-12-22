@@ -151,6 +151,8 @@ namespace hldata
         Tank,     ///< `from` is at the mounted gun that is record v[0]: `a` kNetTank*; v[1] where they turn it
                   ///< (65536ths of a turn), v[2] how far down it tips; fired, v[3..5] where the round stopped
                   ///< (quarter units)
+        Icon,     ///< (Opposing Force) the host's: the map's picture on the screen in slot `a` (ctf_hudicon) is
+                  ///< record v[0] - 1; 0, none
     };
     /// What a player did at a mounted gun (Tank's `a`): has it and turns it,
     /// fired a round, let go.

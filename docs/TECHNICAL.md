@@ -2915,9 +2915,19 @@ people and weapons, and a mode of their own: Capture the Flag.
   Course and Uplink, Opposing Force's its Boot Camp (ofboot0-4, the air
   group `bootcamp`).
 - **The maps.** The installer keeps the deathmatch maps (`op4_*`) and the
-  Capture the Flag ones (`op4ctf_*`) as Opposing Force's multiplayer part,
-  sent through the air groups under `data/gearbox/air/`; op4cp_park, whose
-  points are held rather than flags taken, is left out. A player is seen
+  Capture the Flag ones (`op4ctf_*`, and `op4cp_park`, whose points are
+  held rather than flags taken) as Opposing Force's multiplayer part,
+  sent through the air groups under `data/gearbox/air/`. op4cp_park runs
+  on its own map logic: a point's trigger (`LogicKind::CtfGeneric`) fires
+  for a player of its team, and its clock gives the holders their points,
+  which only the host's count. Its pictures on the screen
+  (`ctf_hudicon`, `LogicKind::HudIcon`) are the place names, coloured by
+  holder: the converter cuts them into the map's own sheet
+  (`hudicons.htx`), and the host says which is shown in each slot (the
+  `Icon` event), so every console shows what the scores are counted from.
+  They are drawn as flat quads in the 3D pass, with the 640 display only,
+  as the sniper's sight is: the display's sprite sheet has no room left.
+  A player is seen
   as one of Opposing Force's own characters (`HlCharacters.hpp`, from the
   game's `models/player/`).
 - **The weapons.** Each of the game's guns is heard on the other consoles

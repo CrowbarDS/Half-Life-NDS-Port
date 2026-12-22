@@ -160,6 +160,13 @@ namespace hlrt
         /// 3D pass, after the world.
         void drawScope();
 #endif
+#if HLDS_WITH(OPFOR)
+        /// In a match on a map with its own pictures on the screen
+        /// (ctf_hudicon: op4cp_park's points), those the host shows, where
+        /// the game puts them, each in its colour -- with the 640 display.
+        /// In the 3D pass, after the world.
+        void drawIcons();
+#endif
         /// Where picture `picture` is in it, and its colour; null if it has
         /// not got that one.
         const hldata::DecalCell *decalCell(std::uint8_t picture) const
@@ -212,6 +219,10 @@ namespace hlrt
         void *scopePalette_ = nullptr;
         /// The sight is shown this frame: the crosshair is not.
         bool scopeShown() const;
+#endif
+#if HLDS_WITH(OPFOR)
+        void *iconMaterial_ = nullptr; ///< the map's own pictures on the screen (kHudIconsTexture), in Bank D
+        void *iconPalette_ = nullptr;
 #endif
         /// The sheet's cells, and by picture which (0xFF: none).
         static constexpr int kDecalCellsMost = hldata::kDecalSheetMostCells;

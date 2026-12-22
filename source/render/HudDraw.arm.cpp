@@ -785,6 +785,13 @@ namespace hlrt
             NEA_PaletteDelete(static_cast<NEA_Palette *>(scopePalette_));
         scopeMaterial_ = scopePalette_ = nullptr;
 #endif
+#if HLDS_WITH(OPFOR)
+        if (iconMaterial_ != nullptr)
+            NEA_MaterialDelete(static_cast<NEA_Material *>(iconMaterial_));
+        if (iconPalette_ != nullptr)
+            NEA_PaletteDelete(static_cast<NEA_Palette *>(iconPalette_));
+        iconMaterial_ = iconPalette_ = nullptr;
+#endif
     }
 
     void HudDraw::loadDecals()
@@ -804,6 +811,20 @@ namespace hlrt
             {
                 scopeMaterial_ = material;
                 scopePalette_ = palette;
+            }
+        }
+#endif
+#if HLDS_WITH(OPFOR)
+        // (Its own pictures on the screen, if it has any.)
+        if (global.hasData)
+        {
+            NEA_Material *material = nullptr;
+            NEA_Palette *palette = nullptr;
+            if (TextureCache::loadFile(global.mapPath(kHudIconsTexture).c_str(), false, kHudIconsWidth, kHudIconsHeight, 1,
+                                       material, palette))
+            {
+                iconMaterial_ = material;
+                iconPalette_ = palette;
             }
         }
 #endif
@@ -943,6 +964,9 @@ namespace hlrt
 #if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         scopeMaterial_ = scopePalette_ = nullptr;
 #endif
+#if HLDS_WITH(OPFOR)
+        iconMaterial_ = iconPalette_ = nullptr;
+#endif
         loadingMaterial_ = loadingPalette_ = nullptr;
         loadingShown = nullptr;
         hurts = HudHurts();
@@ -1013,6 +1037,72 @@ namespace hlrt
                 at(0, hy * qy, ms, 0);
             }
         }
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix(1);
+        glMatrixMode(GL_MODELVIEW);
+    }
+#endif
+
+#if HLDS_WITH(OPFOR)
+    void HudDraw::drawIcons()
+    {
+        if (iconMaterial_ == nullptr || !atlas640_ || !netGame.playing())
+            return;
+        const NetMatch &match = netGame.match();
+        if (match.over || !match.icons)
+            return;
+        // (status_icons.cpp: the first three down from the middle of the
+        // screen, 100 of the 640 display's pixels in from its left, the rest
+        // the same from its right -- 5 between each -- at 0.4. Through a
+        // projection of its own, as the sight's: drawScope.)
+        constexpr int kW = 120;
+        m4x4 flat = {};
+        flat.m[0] = 15;
+        flat.m[5] = 20;
+        flat.m[15] = kW;
+        bool begun = false;
+        int y[2] = {96, 96};
+        for (int s = 0; s < kHudIconSlots; ++s)
+        {
+            const int r = match.iconShown[s] - 1;
+            if (r < 0 || r >= game.logic.recordCount)
+                continue;
+            const LogicRecord &record = game.logic.records[r];
+            const int cell = static_cast<int>(record.extra[2] & 0xFF), wide = static_cast<int>((record.extra[2] >> 8) & 0xFF),
+                      high = static_cast<int>((record.extra[2] >> 16) & 0xFF);
+            const int side = s < kHudIconSlots / 2 ? 0 : 1;
+            const int top = y[side];
+            y[side] += high + 2;
+            if (cell >= kHudIconCells || wide == 0 || high == 0)
+                continue;
+            if (!begun)
+            {
+                begun = true;
+                glMatrixMode(GL_PROJECTION);
+                glPushMatrix();
+                glLoadMatrix4x4(&flat);
+                MATRIX_CONTROL = GL_MODELVIEW;
+                MATRIX_IDENTITY = 0;
+                NEA_MaterialUse(static_cast<NEA_Material *>(iconMaterial_));
+                NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE, static_cast<NEA_OtherFormatEnum>(0));
+                GFX_BEGIN = GL_QUADS;
+            }
+            GFX_COLOR = static_cast<std::uint16_t>(record.extra[1] & 0x7FFF);
+            const int left = side == 0 ? 40 : 256 - 40, t0 = cell * kHudIconCellHeight;
+            auto at = [](int px, int py, int u, int v)
+            {
+                GFX_TEX_COORD = TEXTURE_PACK(u << 4, v << 4);
+                GFX_VERTEX16 = (static_cast<std::uint32_t>(-(py - 96) * 256) << 16) |
+                               (static_cast<std::uint32_t>((px - 128) * 256) & 0xFFFF);
+                GFX_VERTEX16 = 0;
+            };
+            at(left, top, 0, t0);
+            at(left, top + high, 0, t0 + high);
+            at(left + wide, top + high, wide, t0 + high);
+            at(left + wide, top, wide, t0);
+        }
+        if (!begun)
+            return;
         glMatrixMode(GL_PROJECTION);
         glPopMatrix(1);
         glMatrixMode(GL_MODELVIEW);

@@ -411,6 +411,14 @@ namespace hldata
         std::int32_t tankAimSaid = -1;
         std::int32_t tankAimMs = 0;
         std::int16_t tankOf[kNetPlayers] = {};
+#if HLDS_WITH(OPFOR)
+        /// The map's pictures on the screen (ctf_hudicon: op4cp_park's
+        /// points), as the host has them -- whose points count: the record
+        /// shown in each slot, plus one (0: none); and whether the map has
+        /// any (netStart).
+        std::int16_t iconShown[kHudIconSlots] = {};
+        bool icons = false;
+#endif
 
 #ifndef HLDS_CHILD
         /// What was said (Chat), if this console keeps it (a DSi: NetGame
@@ -1174,6 +1182,14 @@ namespace hldata
             if (match.boxMs[b] > 0)
                 out.add(match.boxSaid[b]);
         }
+#if HLDS_WITH(OPFOR)
+        // (And the map's pictures on the screen.)
+        for (int s = 0; s < kHudIconSlots; ++s)
+        {
+            if (match.iconShown[s] != 0)
+                out.add(netEvent(NetEventType::Icon, s, match.iconShown[s]));
+        }
+#endif
     }
 
     namespace detail
@@ -1387,6 +1403,29 @@ namespace hldata
             match.tankAimSaid = aim;
             match.tankAimMs = kNetTankAimMs;
         }
+
+#if HLDS_WITH(OPFOR)
+        /// The host: the map's pictures on the screen (ctf_hudicon) as its
+        /// map has them, the others told of each change.
+        inline void netIconTick(NetMatch &match, const LogicWorld &w)
+        {
+            std::int16_t shown[kHudIconSlots] = {};
+            for (int r = 0; r < w.recordCount; ++r)
+            {
+                const LogicRecord &record = w.records[r];
+                if (record.kind == static_cast<std::uint8_t>(LogicKind::HudIcon) && w.states[r].running &&
+                    record.extra[0] < static_cast<std::uint32_t>(kHudIconSlots))
+                    shown[record.extra[0]] = static_cast<std::int16_t>(r + 1);
+            }
+            for (int s = 0; s < kHudIconSlots; ++s)
+            {
+                if (shown[s] == match.iconShown[s])
+                    continue;
+                match.iconShown[s] = shown[s];
+                netSay(match, netEvent(NetEventType::Icon, s, shown[s]));
+            }
+        }
+#endif
 
         /// The map's boxes for the dead (the converter's, EntityCook.cpp):
         /// its first dormant weaponbox, and how many like it follow.
@@ -2039,6 +2078,15 @@ namespace hldata
                     w.records[event.v[0]].kind == static_cast<std::uint8_t>(LogicKind::Tank))
                     netTankApply(match, w, from, event);
                 break;
+#if HLDS_WITH(OPFOR)
+            case NetEventType::Icon:
+                if (from == 0 && !host && event.a < kHudIconSlots &&
+                    (event.v[0] == 0 ||
+                     (event.v[0] <= w.recordCount &&
+                      w.records[event.v[0] - 1].kind == static_cast<std::uint8_t>(LogicKind::HudIcon))))
+                    match.iconShown[event.a] = event.v[0];
+                break;
+#endif
             case NetEventType::Box:
                 // (A client's, for the host to put somewhere; the host's,
                 // where it is.)
@@ -2472,6 +2520,14 @@ namespace hldata
         for (std::int16_t &tank : match.tankOf)
             tank = 0;
         w.tankShot.value = LogicWorld::TankShot();
+#if HLDS_WITH(OPFOR)
+        // (No picture on the screen yet: the host says.)
+        match.icons = false;
+        for (int r = 0; r < w.recordCount; ++r)
+            match.icons = match.icons || w.records[r].kind == static_cast<std::uint8_t>(LogicKind::HudIcon);
+        for (std::int16_t &icon : match.iconShown)
+            icon = 0;
+#endif
         // (No box left by anyone yet.)
         detail::netBoxesFind(match, a);
         for (int b = 0; b < match.boxCount; ++b)
@@ -3553,6 +3609,10 @@ namespace hldata
             detail::netMortarTick(match, w, ms);
 #endif
             detail::netTankTick(match, w, ms);
+#if HLDS_WITH(OPFOR)
+            if (host && match.icons)
+                detail::netIconTick(match, w);
+#endif
             // What they would pick up.
             if (a.wanted >= 0)
             {

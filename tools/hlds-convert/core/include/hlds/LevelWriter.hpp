@@ -16,6 +16,16 @@
 
 namespace hlds
 {
+    /// A piece of a sprite a map's ctf_hudicon shows (LogicKind::HudIcon),
+    /// in the 640 display's pixels: its cell in the map's own sheet
+    /// (kHudIconsTexture) is its place among them.
+    struct HudIconPiece
+    {
+        std::string sprite; ///< under sprites/, no extension, lower-case
+        int left = 0, top = 0, width = 0, height = 0;
+        bool operator==(const HudIconPiece &) const = default;
+    };
+
     struct CookedLevel
     {
         std::int16_t mins[3] = {0, 0, 0};
@@ -31,6 +41,9 @@ namespace hlds
         /// written into the level, but given cells in its sheet (Converter).
         std::vector<std::string> markNames;
         std::vector<std::uint8_t> markFallbacks;
+        /// The pieces its ctf_hudicons show (LogicCook::hudIcons): not
+        /// written into the level, but drawn into its sheet (Converter).
+        std::vector<HudIconPiece> hudIcons;
         /// For each leaf, the name of the liquid texture whose fog the eye
         /// in it sees, or "" (Cooker): not written into the level, but made
         /// its fogs (LevelHeader::liquidFogs) and the leaves' kLeafFog

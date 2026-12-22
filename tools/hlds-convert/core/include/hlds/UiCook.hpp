@@ -11,6 +11,7 @@
 
 #include "HlUi.hpp"
 #include "hlds/HudScript.hpp"
+#include "hlds/LevelWriter.hpp"
 #include "hlds/SpriteCook.hpp"
 #include "hlds/TextureImage.hpp"
 #include "hlds/WadFile.hpp"
@@ -81,6 +82,15 @@ namespace hlds
     /// False, and nothing made, if any is missing.
     bool hudCtfPictures(const std::vector<HudPiece> &pieces,
                         const std::function<const SprFile *(const std::string &)> &sheetOf, RgbaImage &out);
+
+    /// A map's own pictures on the screen (HlUi.hpp: kHudIconsTexture):
+    /// each of `pieces` (its ctf_hudicons', by cell) averaged down to 0.4,
+    /// at the left of its cell, from the sprites `sheetOf` gives by name
+    /// (null: not there, and its cell left empty), what of it is past the
+    /// sprite's edge left out. How many could not be drawn goes to
+    /// `missing`.
+    RgbaImage hudIconPictures(const std::vector<HudIconPiece> &pieces,
+                              const std::function<const SprFile *(const std::string &)> &sheetOf, int &missing);
 
     /// The sniper rifle's sight (HlUi.hpp: kScopeFile): the top left quarter
     /// of the `side` square at (x, y) of `sheet` -- the "zoom" crosshair's --

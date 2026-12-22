@@ -1930,6 +1930,7 @@ namespace hlds
             }
             level.markNames = std::move(logic.markNames);
             level.markFallbacks = std::move(logic.markFallbacks);
+            level.hudIcons = std::move(logic.hudIcons);
             level.logic = std::move(logic.records);
             level.logicAux = std::move(logic.aux);
             level.corners = std::move(logic.corners);

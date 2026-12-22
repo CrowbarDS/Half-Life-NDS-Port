@@ -133,6 +133,12 @@ namespace hlds
         std::memcpy(header.magic, kLevelMagic, sizeof(header.magic));
         header.version = kLevelVersion;
         header.minReader = kLevelMinReader;
+        // (A kind a build before refuses: only on the maps that have one.)
+        for (const LogicRecord &record : level.logic)
+        {
+            if (record.kind == static_cast<std::uint8_t>(LogicKind::HudIcon))
+                header.minReader = kLevelHudIconReader;
+        }
         header.sectionCount = kSectionCount;
         header.fileSize = static_cast<std::uint32_t>(out.size());
         for (int i = 0; i < 3; ++i)

@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 152;
+    inline constexpr std::uint16_t kLevelVersion = 153;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -261,8 +261,13 @@ namespace hldata
     /// CtfDetect's reserved[1]), which it does without. 152, read by a
     /// build of 150: on a map of a match, after all its actors, the boxes
     /// its players leave when they die (dormant weaponboxes, HlNetGame.hpp),
-    /// which it leaves asleep.)
+    /// which it leaves asleep. 153: Opposing Force's pictures on the screen
+    /// of a map's own -- a logic kind (LogicKind::HudIcon), which a build
+    /// before refuses: only a map that has one says so, kLevelHudIconReader.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
+    /// The least reader of a map with a LogicKind::HudIcon (the converter
+    /// writes it as the map's own minReader).
+    inline constexpr std::uint16_t kLevelHudIconReader = 153;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -1147,6 +1152,17 @@ namespace hldata
         /// actor place (kRepelNobody if he was left out). Nothing to use;
         /// he reads it as he starts (HlOpforAssassin.hpp).
         StandGround,
+        /// Opposing Force's picture on the screen of the map's own
+        /// (ctf_hudicon: op4cp_park's points, each in the colour of the team
+        /// that holds it): used, it is shown (kUseOn), hidden (kUseOff) or
+        /// turned over (else), in its slot -- where any other is then
+        /// hidden -- and fires its target. extra[0]: its slot (the game's
+        /// "icon_index"; kHudIconSlots or more: never shown); extra[1]: its
+        /// colour, RGB15; extra[2]: its picture's cell in the map's own
+        /// sheet (kHudIconsTexture; kHudIconNone: none) | how wide it is
+        /// drawn << 8 | how high << 16, pixels of the screen (the 640
+        /// display's at 0.4, as the HUD's).
+        HudIcon,
         Count
     };
     /// LogicKind::TriggerHurt's extra[2]: the gene worm's claw.
@@ -1645,6 +1661,11 @@ namespace hldata
     /// Opposing Force (0: either, of a place to come in at).
     inline constexpr std::uint32_t kCtfTeamMask = 0xFF;
     inline constexpr std::uint8_t kCtfBlackMesa = 1, kCtfOpposingForce = 2;
+    /// The slots of a map's own pictures on the screen (LogicKind::HudIcon):
+    /// the game's six, three down from the middle of the screen at its left,
+    /// three at its right; and a HudIcon's cell when it has no picture.
+    inline constexpr int kHudIconSlots = 6;
+    inline constexpr std::uint8_t kHudIconNone = 0xFF;
     /// The flag's clips, at home, carried and lying (flag.mdl's).
     inline constexpr const char *kCtfFlagClips[3] = {"flag_positioned", "carried", "not_carried"};
 

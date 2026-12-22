@@ -2172,6 +2172,126 @@ namespace
         check(free, (what + "she lets go, and it is nobody's on any console").c_str());
     }
 
+    /// op4cp_park's points to hold: its pictures on the screen cooked (four
+    /// pieces of parkhud, at 0.4); in a match, the host's on every console
+    /// -- grey once the map has begun, then a point taken shown in the
+    /// colour of the team that took it -- and that team given a point for
+    /// it each time the map's clock comes round.
+    void testCapturePoints(const char *dir)
+    {
+        const std::string gearbox = std::string(dir) + "/../gearbox";
+        if (!std::ifstream(gearbox + "/maps/op4cp_park.bsp"))
+        {
+            std::printf("test_net: no gearbox beside the game, op4cp_park's points not held\n");
+            return;
+        }
+        check(netMapCtf("op4cp_park"), "op4cp_park: a match on it is Capture the Flag's");
+        Room room;
+        room.startWhenPlaced = false;
+        static const char *const kNames[] = {"Host", "Anna", "Bob"};
+        for (int n = 0; n < room.count; ++n)
+        {
+            room.c[n] = console(gearbox.c_str(), "op4cp_park", n == 0 ? NetMatch::Role::Host : NetMatch::Role::Client, n,
+                                kNames[n]);
+            if (!room.c[n])
+            {
+                check(false, "op4cp_park loads");
+                return;
+            }
+            if (n == 0)
+            {
+                NetRules rules;
+                rules.mode = kNetModeCtf;
+                netSetRules(*room.c[0]->match, rules);
+            }
+            else
+                netHostJoin(room.c[0]->match->host(), n);
+        }
+        const LogicWorld &w = room.c[0]->g().logic;
+        int icons = 0, cells = 0, sized = 0;
+        for (int r = 0; r < w.recordCount; ++r)
+        {
+            if (w.records[r].kind != static_cast<std::uint8_t>(LogicKind::HudIcon))
+                continue;
+            ++icons;
+            const std::uint32_t e = w.records[r].extra[2];
+            cells |= (e & 0xFF) < 8 ? 1 << (e & 0xFF) : 0x100;
+            sized += ((e >> 8) & 0xFF) == 51 && ((e >> 16) & 0xFF) == 13;
+        }
+        check(icons == 12 && cells == 15 && sized == 12, "op4cp_park: its twelve pictures on the screen, in four cells, 51 by 13");
+        room.run(120); // (the lobby: everyone)
+        {
+            // (The teams, now everyone is here.)
+            NetRules rules = room.c[0]->match->rules;
+            netSetRules(*room.c[0]->match, rules);
+        }
+        room.run(30);
+        for (int n = 0; n < room.count; ++n)
+        {
+            room.c[n]->match->rules.mode = kNetModeCtf;
+            hldata::detail::netCtfStart(*room.c[n]->match, room.c[n]->g().view);
+        }
+        room.startAll();
+        // Five seconds in, the points nobody's: grey, in the game's four slots.
+        room.run(200);
+        constexpr std::uint32_t kGrey = 8 | 8 << 5 | 8 << 10;
+        auto shownIn = [&](int n, int slot) -> int { return room.c[n]->match->iconShown[slot] - 1; };
+        bool grey = true;
+        for (int n = 0; n < room.count; ++n)
+        {
+            for (int slot : {0, 1, 3, 4})
+                grey = grey && shownIn(n, slot) >= 0 && w.records[shownIn(n, slot)].extra[1] == kGrey &&
+                       w.records[shownIn(n, slot)].extra[0] == static_cast<std::uint32_t>(slot);
+            grey = grey && shownIn(n, 2) < 0 && shownIn(n, 5) < 0;
+        }
+        check(grey, "op4cp_park: once it has begun, every console shows its four points, grey");
+        // Anna walks onto the first point (slot 0's): her team's.
+        const int team = room.c[1]->match->profiles[1].team;
+        int point = -1;
+        for (int r = 0; r < w.recordCount && point < 0; ++r)
+        {
+            const LogicRecord &record = w.records[r];
+            if (record.kind != static_cast<std::uint8_t>(LogicKind::CtfGeneric) || record.extra[0] != static_cast<std::uint32_t>(team) ||
+                record.extra[1] != 0)
+                continue;
+            for (int i = 0; i < w.recordCount; ++i)
+            {
+                if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::HudIcon) && w.records[i].name == record.target &&
+                    w.records[i].extra[0] == 0)
+                    point = r;
+            }
+        }
+        check((team == 1 || team == 2) && point >= 0, "op4cp_park: Anna on a team, and the first point has its trigger for it");
+        if (point < 0)
+            return;
+        const LogicRecord &zone = w.records[point];
+        PlayerState &anna = room.c[1]->player();
+        const fx back[3] = {anna.origin[0], anna.origin[1], anna.origin[2]};
+        for (int k = 0; k < 3; ++k)
+            anna.origin[k] = fxFromInt((zone.mins[k] + zone.maxs[k]) / 2);
+        room.run(30);
+        for (int k = 0; k < 3; ++k)
+            anna.origin[k] = back[k];
+        room.run(30);
+        const std::uint32_t colour = team == 1 ? (255 >> 3 | (128 >> 3) << 5) : (255 >> 3) << 5;
+        bool held = true;
+        for (int n = 0; n < room.count; ++n)
+            held = held && shownIn(n, 0) >= 0 && w.records[shownIn(n, 0)].extra[1] == colour &&
+                   w.records[shownIn(n, 0)].name == zone.target && shownIn(n, 1) >= 0 &&
+                   w.records[shownIn(n, 1)].extra[1] == kGrey;
+        check(held, "op4cp_park: the point she took is her team's colour on every console, the others still grey");
+        // The map's clock comes round a minute in: a point for her team, on
+        // every console; none for the other.
+        room.run(1700);
+        bool scored = true;
+        for (int n = 0; n < room.count; ++n)
+            scored = scored && room.c[n]->match->captures[team] == 1 && room.c[n]->match->captures[3 - team] == 0;
+        char text[160];
+        std::snprintf(text, sizeof(text), "op4cp_park: a minute in, her team has a point for it, the other none (host %d / %d)",
+                      room.c[0]->match->captures[team], room.c[0]->match->captures[3 - team]);
+        check(scored, text);
+    }
+
     void testTeamMatch(const char *dir)
     {
         Room room;
@@ -2631,8 +2751,8 @@ namespace
     void testCtfPlay(const char *dir)
     {
         const std::string gearbox = std::string(dir) + "/../gearbox";
-        check(netMapCtf("op4ctf_power") && !netMapCtf("op4_meanie") && !netMapCtf("crossfire"),
-              "Capture the Flag: the maps made for it, op4ctf_*, and no others");
+        check(netMapCtf("op4ctf_power") && netMapCtf("op4cp_park") && !netMapCtf("op4_meanie") && !netMapCtf("crossfire"),
+              "Capture the Flag: the maps made for it, op4ctf_* and op4cp_*, and no others");
         NetRules rules;
         rules.mode = kNetModeCtf;
         check(rules.teams() && rules.ctf(), "... is played in two teams");
@@ -3456,6 +3576,7 @@ int main()
         testCtfPowerups(dir);
         testCtfRules(dir);
         testCtfMortar(dir);
+        testCapturePoints(dir);
     }
     if (g_failures == 0)
         std::printf("test_net: ok\n");

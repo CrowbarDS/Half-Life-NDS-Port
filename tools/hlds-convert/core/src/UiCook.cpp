@@ -425,6 +425,37 @@ namespace hlds
         return true;
     }
 
+    RgbaImage hudIconPictures(const std::vector<HudIconPiece> &pieces,
+                              const std::function<const SprFile *(const std::string &)> &sheetOf, int &missing)
+    {
+        RgbaImage atlas;
+        atlas.width = hldata::kHudIconsWidth;
+        atlas.height = hldata::kHudIconsHeight;
+        atlas.rgba.assign(static_cast<std::size_t>(atlas.width) * atlas.height * 4, 0);
+        missing = 0;
+        for (std::size_t n = 0; n < pieces.size() && n < static_cast<std::size_t>(hldata::kHudIconCells); ++n)
+        {
+            const HudIconPiece &piece = pieces[n];
+            const SprFile *sheet = sheetOf(piece.sprite);
+            const RgbaImage from = sheet != nullptr ? additiveFrame(*sheet, 0) : RgbaImage();
+            if (from.width <= piece.left || from.height <= piece.top)
+            {
+                ++missing;
+                continue;
+            }
+            // (What of it is past the sprite's edge is nothing, as the game
+            // draws it: op4cp_park's last runs a row over. At 0.4, as
+            // EntityCook sizes it.)
+            const int w = std::min(piece.width, from.width - piece.left), h = std::min(piece.height, from.height - piece.top);
+            const int wide = std::min((w * 2 + 2) / 5, hldata::kHudIconsWidth);
+            const int high = std::min((h * 2 + 2) / 5, hldata::kHudIconCellHeight);
+            shrinkInto(atlas, from, piece.left, piece.top, w, h,
+                       hldata::UiRect{0, static_cast<std::uint8_t>(n * hldata::kHudIconCellHeight),
+                                      static_cast<std::uint8_t>(wide), static_cast<std::uint8_t>(high)});
+        }
+        return atlas;
+    }
+
     RgbaImage hudAtlas640(const SprFile &hud7, const SprFile &hud8, const SprFile &hud9, const SprFile &pain,
                           const SprFile &crosshairs, const std::vector<HudAmmoPiece> &more)
     {

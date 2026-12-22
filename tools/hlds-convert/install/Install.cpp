@@ -511,7 +511,8 @@ namespace hlds::install
         // (They Hunger's deathmatch maps: it has no matches.)
         if (name.rfind("thdm", 0) == 0)
             return false;
-        return name.rfind("op4", 0) != 0 || name.rfind("op4_", 0) == 0 || name.rfind("op4ctf_", 0) == 0;
+        return name.rfind("op4", 0) != 0 || name.rfind("op4_", 0) == 0 || name.rfind("op4ctf_", 0) == 0 ||
+               name.rfind("op4cp_", 0) == 0;
     }
 
     namespace

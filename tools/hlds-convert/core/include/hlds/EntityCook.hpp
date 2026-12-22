@@ -24,6 +24,7 @@
 #include "hlds/BspFile.hpp"
 #include "hlds/EntityParser.hpp"
 #include "hlds/HeldPlaces.hpp"
+#include "hlds/LevelWriter.hpp"
 
 namespace hlds
 {
@@ -76,6 +77,9 @@ namespace hlds
         std::vector<std::uint8_t> markFallbacks;
         std::vector<std::uint8_t> markGameUsed;
         bool markGlass = false;
+        /// The pieces of sprites its ctf_hudicons show, by cell
+        /// (kHudIconCells at most).
+        std::vector<HudIconPiece> hudIcons;
         /// By entity index: its logic record, or -1.
         std::vector<int> recordOfEntity;
         /// ... and the actor it is, or -1 (one of a maker's or a flock's

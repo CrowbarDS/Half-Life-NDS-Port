@@ -6583,6 +6583,20 @@ namespace hldata
             if (state.timer < 0)
                 detail::ctfGenericGoes(w, player, index);
             break;
+
+        case LogicKind::HudIcon:
+            // (CHUDIconTrigger::Use: shown, hidden or turned over -- and then
+            // the only one shown in its slot.)
+            if (!logicMasterAllows(w, index))
+                break;
+            logicUseTargets(w, player, index, kUseToggle, depth);
+            state.running = useType == kUseOn ? true : (useType == kUseOff ? false : !state.running);
+            for (int i = 0; state.running && i < w.recordCount; ++i)
+            {
+                if (i != index && w.records[i].kind == record.kind && w.records[i].extra[0] == record.extra[0])
+                    w.states[i].running = false;
+            }
+            break;
 #endif
 
         case LogicKind::Breakable:

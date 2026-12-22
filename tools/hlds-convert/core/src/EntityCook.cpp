@@ -4319,6 +4319,44 @@ namespace hlds
                         std::clamp(std::ceil(model->maxs[a] + origin[a]), -32768.0, 32767.0));
                 }
             }
+            else if (cls == "ctf_hudicon")
+            {
+                // Opposing Force's picture on the screen of the map's own
+                // (op4cp_park's points): its slot, its colour, and the piece
+                // of its sprite it shows -- a cell of the map's sheet, as the
+                // 640 display has it at 0.4.
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::HudIcon);
+                const long slot = std::lround(numberKey(entity, "icon_index"));
+                record.extra[0] = static_cast<std::uint32_t>(slot >= 0 && slot < hldata::kHudIconSlots ? slot : hldata::kHudIconSlots);
+                double rgb[3] = {0, 0, 0};
+                entity.vec3("rendercolor", rgb);
+                for (int k = 0; k < 3; ++k)
+                    record.extra[1] |= static_cast<std::uint32_t>(std::clamp(std::lround(rgb[k]), 0L, 255L) >> 3) << (5 * k);
+                HudIconPiece piece;
+                for (const char c : entity.value("icon_name"))
+                    piece.sprite += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                piece.left = static_cast<int>(std::clamp(std::lround(numberKey(entity, "icon_left")), 0L, 255L));
+                piece.top = static_cast<int>(std::clamp(std::lround(numberKey(entity, "icon_top")), 0L, 255L));
+                piece.width = static_cast<int>(std::clamp(std::lround(numberKey(entity, "icon_width")), 0L, 255L));
+                piece.height = static_cast<int>(std::clamp(std::lround(numberKey(entity, "icon_height")), 0L, 255L));
+                std::uint32_t cell = hldata::kHudIconNone;
+                if (!piece.sprite.empty() && piece.width > 0 && piece.height > 0)
+                {
+                    const auto had = std::find(out.hudIcons.begin(), out.hudIcons.end(), piece);
+                    if (had != out.hudIcons.end())
+                        cell = static_cast<std::uint32_t>(had - out.hudIcons.begin());
+                    else if (out.hudIcons.size() < static_cast<std::size_t>(hldata::kHudIconCells))
+                    {
+                        cell = static_cast<std::uint32_t>(out.hudIcons.size());
+                        out.hudIcons.push_back(piece);
+                    }
+                }
+                // (At 0.4, rounded, no bigger than a cell.)
+                const int wide = std::min((piece.width * 2 + 2) / 5, hldata::kHudIconsWidth);
+                const int high = std::min((piece.height * 2 + 2) / 5, hldata::kHudIconCellHeight);
+                record.extra[2] = cell | static_cast<std::uint32_t>(wide) << 8 | static_cast<std::uint32_t>(high) << 16;
+            }
             else if (cls == "func_ladder" && model != nullptr)
             {
                 make = true;

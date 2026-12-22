@@ -100,8 +100,8 @@ namespace hlds::install
     /// Hunger's thdm*.
     Part partOfMap(hldata::GameId game, const std::string &name);
     /// An expansion's maps that are installed: its campaign and its training,
-    /// and Opposing Force's deathmatch and Capture the Flag maps, op4_* and
-    /// op4ctf_* (not op4cp_park's points to hold); not They Hunger's thdm*,
+    /// and Opposing Force's deathmatch and Capture the Flag maps, op4_*,
+    /// op4ctf_* and op4cp_* (points to hold); not They Hunger's thdm*,
     /// a game with no matches.
     bool expansionMap(const std::string &name);
 

@@ -671,6 +671,23 @@ namespace hlds
                     }
                 }
             }
+            // Its own pictures on the screen (HlUi.hpp: kHudIconsTexture), if
+            // it has any: stored, as the marks' sheet is, and sent with it.
+            {
+                std::vector<std::uint8_t> icons;
+                std::string none;
+                if (readFile(stage / "maps" / (map + ".hudicons.htx"), icons, none))
+                {
+                    auto at = std::find_if(packing.members.begin(), packing.members.end(),
+                                           [](const NpacMember &m) { return m.path.find('/') != std::string::npos; });
+                    NpacMember member;
+                    member.path = hldata::kHudIconsTexture;
+                    member.data = std::move(icons);
+                    member.mayCompress = false;
+                    packing.named.insert(member.path);
+                    packing.members.insert(at, std::move(member));
+                }
+            }
             // A DSi's finer runs of some surfaces (HlDsiGx.hpp), for the level
             // as packed: its checksum set here. (Not for a console sent the
             // map: it is not sent.)

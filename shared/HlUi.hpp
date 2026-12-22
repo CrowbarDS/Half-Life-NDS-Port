@@ -296,6 +296,15 @@ namespace hldata
     {
         return UiRect{static_cast<std::uint8_t>(16 * (which - 1)), 16, 16, 16};
     }
+    // A map's own pictures on the screen (LogicKind::HudIcon: op4cp_park's
+    // points), in its archive: each piece of a sprite its ctf_hudicons
+    // name, as the 640 display shows it at 0.4, in a cell of its own, A3I5
+    // (its brightness how solid, drawn in the icon's colour) -- one above
+    // the other. (HlLevel.hpp: the game's kHudIconSlots.)
+    inline constexpr const char *kHudIconsTexture = "hudicons.htx";
+    inline constexpr int kHudIconsWidth = 64, kHudIconsHeight = 64;
+    inline constexpr int kHudIconCellHeight = 16;
+    inline constexpr int kHudIconCells = kHudIconsHeight / kHudIconCellHeight;
 #endif
 
     // ------------------------------------------------------------- marks
