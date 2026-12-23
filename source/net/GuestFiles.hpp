@@ -21,6 +21,7 @@
 #include "HlDemoSave.hpp"
 #include "HlDlSend.hpp"
 #include "HlDlShelf.hpp"
+#include "HlNetAir.hpp"
 
 namespace hlrt::files
 {
@@ -34,12 +35,15 @@ namespace hlrt::files
     /// of first: nothing of it may still be loaded.) False: not had, no
     /// memory, or not read as it was written.
     bool beginMap(const char *map, void (*progress)(int percent));
+    /// Its memory, once it is not loaded.
+    void letMapGo();
 
     /// A family of the game's (dlplay/<family>.dsl), whole: malloc'd, the
     /// caller's.
     bool family(hldata::GameFamily family, std::uint8_t *&data, std::uint32_t &size);
 
-    /// A file of what every map shares, by its path's hash (nameHash).
+    /// A file of what every map shares -- or of the map, if it is too long
+    /// for memory -- by its path's hash (nameHash).
     bool commonFind(std::uint32_t name, hldata::AirBankEntry &entry);
     /// Its bytes as it is stored, malloc'd: the caller's. Null: no memory, or
     /// the card would not.
@@ -107,6 +111,24 @@ namespace hlrt::files
     /// Whether demoSet has been answered in this session; out of it, forgotten.
     bool setAnswered();
     void setForget();
+    // A match's map, for a console with a card: in the host's lobby, copied
+    // there as a demo is -- asked first, once a session -- with what every
+    // map shares, and played from there.
+    /// Once a frame out of a map. True: a match has begun, and its map is
+    /// here to be loaded (`head`, as if it came by radio).
+    bool matchTurn(hldata::AirHead &head);
+    /// A match begun: `cards`, whose maps the host takes to be on their cards
+    /// (a bit a player); how hard (kSkill*).
+    void matchStart(int cards, int skill);
+    /// The game left.
+    void matchEnd();
+    /// How the copy stands, for the lobby. False: nothing to say.
+    bool matchLine(char *line, int room);
+    /// Whether a map on the card may be played: a demo's; a match's when the
+    /// host counts on it.
+    bool mayPlay();
+    /// A match's map read from the card: how far (-1: not known).
+    void showLoading(const char *map, int percent);
     /// A frame of the host's that is for it (true: heard), and what to answer
     /// in place of the game's (its length; 0: nothing).
     bool netFrame(const std::uint8_t *bytes, int size);

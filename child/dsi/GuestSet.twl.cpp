@@ -12,7 +12,9 @@
 #include "audio/Sound.hpp"
 #include "net/NetGame.hpp"
 #include "net/NetLink.hpp"
+#include "data/LevelFile.hpp"
 #include "render/BottomScreen.hpp"
+#include "ui/Menu.hpp"
 #include "ui/TouchCanvas.hpp"
 
 #include <nds.h>
@@ -54,8 +56,24 @@ namespace hlrt::files
             bool heard = false;        ///< a piece, not answered yet
             std::uint8_t said = 0;     ///< the last the host was told, and
             int saidMille = -1;        ///< how far (-1: nothing yet)
+
+            // A match's (matchTurn).
+            bool match = false;
+            bool opened = false;    ///< the files here, with the keys
+            bool cleared = false;   ///< this offer is to be copied: asked, and room for it
+            std::uint32_t wait = 0; ///< until the list is asked for again
         };
         Set *set = nullptr;
+        /// What outlives a map of a match's: until the game is left.
+        struct Matches
+        {
+            bool no = false;      ///< not on the card: refused, or it can't be
+            bool allowed = false; ///< its player has said yes
+            bool mine = false;    ///< the match begun is played from the card
+            bool went = false;    ///< ... and its map handed to be loaded
+            std::uint8_t skill = 2;
+        } matches;
+        bool matchOver = false; ///< left: the files to be closed, once no map is up
         bool answered = false;
         DlContent played[2]; ///< the demos that can be, after one was
         int playedCount = 0;
@@ -87,8 +105,35 @@ namespace hlrt::files
             set->saidAt = Global::vblanks();
             set->said = what;
             set->saidMille = permille;
-            netSay(netGame.match(), netEvent(NetEventType::MapHave, what, static_cast<std::int16_t>(permille)));
+            // (Which map, for a match's: the lobby may be for another by now.)
+            const std::uint32_t hash = set->match ? netGame.match().rules.mapHash : 0;
+            netSay(netGame.match(), netEvent(NetEventType::MapHave, what, static_cast<std::int16_t>(permille),
+                                             static_cast<std::int16_t>(hash & 0xFFFF), static_cast<std::int16_t>(hash >> 16)));
         }
+        /// The map a match's offer is of. Empty: of none.
+        void offerMap(char (&name)[kDlPathMost])
+        {
+            name[0] = '\0';
+            for (int n = 0; n < set->offer.count; ++n)
+            {
+                if (set->offer.files[n].content != kDlMatch)
+                    continue;
+                // (maps/<name>.npac)
+                const char *const path = set->offer.files[n].path, *const slash = std::strrchr(path, '/');
+                std::snprintf(name, sizeof(name), "%s", slash != nullptr ? slash + 1 : path);
+                if (char *const dot = std::strrchr(name, '.'))
+                    *dot = '\0';
+            }
+        }
+        bool offerIsLobbys()
+        {
+            char name[kDlPathMost];
+            offerMap(name);
+            return nameHash(name) == netGame.match().rules.mapHash;
+        }
+        /// A page of a match's lobby is not to wait on: the match has begun
+        /// without this console's copy, or the lobby is for another map.
+        bool overtaken() { return set != nullptr && set->match && !matches.mine && (netGame.starting() || !offerIsLobbys()); }
 
         void dropList()
         {
@@ -370,6 +415,7 @@ namespace hlrt::files
         /// KEEP first: what A presses.
         bool sure(const char *what)
         {
+            const bool with = netGame.on();
             Page page;
             page.title = "DELETE?";
             page.step = what;
@@ -379,7 +425,11 @@ namespace hlrt::files
             page.buttons = 2;
             int went = -1;
             while (went < 0)
+            {
                 went = turn(page);
+                if (with != netGame.on() || netGame.starting())
+                    return false;
+            }
             if (went != 1)
                 return false;
             page.title = "DELETING";
@@ -391,9 +441,13 @@ namespace hlrt::files
 
         /// What the card has, a host's demo at a time, for the player to
         /// delete. `mine`: the host's whose files are in use.
-        void filesPage(const std::uint8_t *mine)
+        void filesPage(const std::uint8_t *whose)
         {
-            static constexpr const char *kNames[kDlContents] = {"PART OF A DEMO", "UPLINK", "HAZARD COURSE", "BOOT CAMP", "MATCH MAPS"};
+            // (Its own copy: the game left, the set goes.)
+            std::uint8_t mine[kDlIdBytes];
+            std::memcpy(mine, whose, sizeof(mine));
+            const bool with = netGame.on();
+            static constexpr const char *kNames[kDlContents] = {"SHARED FILES", "UPLINK", "HAZARD COURSE", "BOOT CAMP", "MATCH MAPS"};
             if (!shelfOpen(mine))
                 return;
             int at = 0;
@@ -449,6 +503,8 @@ namespace hlrt::files
                     page.button[page.buttons++] = "NEXT";
                 page.button[page.buttons++] = "BACK";
                 const int went = turn(page);
+                if (with != netGame.on() || netGame.starting())
+                    break;
                 if (went == 0)
                 {
                     if (sure(step))
@@ -467,6 +523,7 @@ namespace hlrt::files
         /// it is played, `why` told the host; -1: the host gone.
         int allow(bool opened, std::uint8_t &why)
         {
+            const bool match = set->match;
             const std::uint8_t *const mine = set->keys.id;
             const bool looked = shelfOpen(mine);
             why = kMapHaveCannot;
@@ -505,17 +562,22 @@ namespace hlrt::files
                 // (Short: a line is some forty letters.)
                 // (What they share alone: said to be of them all.)
                 const std::uint8_t come = offeredContents(&have);
-                page.note = first ? "Room for the first demo only." : demoNames(come != 1u << kDlCommon ? come : offeredContents());
+                char map[kDlPathMost];
+                if (match)
+                    offerMap(map);
+                page.note = first   ? "Room for the first demo only."
+                            : match ? (come != 1u << kDlCommon ? map : "What the maps share")
+                                    : demoNames(come != 1u << kDlCommon ? come : offeredContents());
                 page.button[page.buttons++] = "COPY";
                 int dropped = -1;
                 if (!fits)
                 {
                     std::snprintf(note, sizeof(note), "It needs %u MB, and has %u MB free.", megabytes(need), static_cast<unsigned>(free >> 20));
                     page.title = "SD CARD FULL";
-                    page.step = "No room for the demos";
+                    page.step = match ? "No room for the map" : "No room for the demos";
                     page.note = note;
-                    page.more[0] = "Sent as you play: nothing is kept.";
-                    page.button[0] = "PLAY";
+                    page.more[0] = match ? "Sent for this match: nothing is kept." : "Sent as you play: nothing is kept.";
+                    page.button[0] = match ? "OK" : "PLAY";
                 }
                 else if (theirs != 0)
                 {
@@ -531,20 +593,24 @@ namespace hlrt::files
                     page.more[0] = need > free          ? "Older copies are deleted to make room."
                                    : opened && locked() ? "The copies here no longer open."
                                                         : "Kept locked: only this host opens them.";
-                    page.more[1] = "NO: sent as you play, nothing is kept.";
+                    page.more[1] = match ? "NO: sent for each match, nothing is kept." : "NO: sent as you play, nothing is kept.";
                     page.button[page.buttons++] = "NO";
                 }
                 why = fits ? kMapHaveCannot : kMapHaveNoRoom;
                 say(fits ? kMapHaveChecking : kMapHaveNoRoom, 0);
                 int press = -1;
-                while (press < 0 && netGame.on())
+                while (press < 0 && netGame.on() && !overtaken())
                     press = turn(page);
-                if (press < 0)
+                // (Left meanwhile, a match's set is gone.)
+                if (press < 0 || !netGame.on())
                     break;
                 if (press == dropped)
                 {
-                    std::snprintf(title, sizeof(title), "Another host's demos, %u MB", megabytes(theirs));
-                    if (sure(title))
+                    std::snprintf(title, sizeof(title), "Another host's %s, %u MB", match ? "maps" : "demos", megabytes(theirs));
+                    const bool yes = sure(title);
+                    if (!netGame.on())
+                        break;
+                    if (yes)
                     {
                         for (int n = shelf().count - 1; n >= 0; --n)
                         {
@@ -566,6 +632,8 @@ namespace hlrt::files
                     page.note = page.more[0] = page.more[1] = "";
                     page.buttons = 0;
                     turn(page);
+                    if (!netGame.on())
+                        break;
                     if (!shelfRoom(need))
                         continue;
                 }
@@ -586,13 +654,264 @@ namespace hlrt::files
             answered = true;
             return 0;
         }
+
+        // ---------------------------------------------------------------- a match's
+
+        constexpr const char *kJoining = "JOINING THE MATCH";
+
+        /// No copy: its maps by radio, as a console with no card has them.
+        void byRadio(std::uint8_t why)
+        {
+            const bool begun = matches.mine;
+            say(why, 0);
+            takeStop();
+            endSet();
+            close();
+            matches.no = true;
+            matches.mine = false;
+            // (Counted on by the host, which sends it nothing.)
+            if (begun)
+                netGame.giveUp("The map is not on the SD card.");
+        }
+
+        /// This offer looked at: what it lacks asked for, if it was not yet.
+        void clearOffer()
+        {
+            if (!set->opened)
+            {
+                set->opened = knows(set->keys);
+                if (set->opened && !open(set->keys, set->contents))
+                {
+                    byRadio(kMapHaveCannot);
+                    return;
+                }
+            }
+            DlSets have;
+            sets(have);
+            bool good = set->opened && matches.allowed && !locked();
+            if (good)
+            {
+                const std::uint64_t need = dlCardRoom(set->offer, have);
+                good = need == 0 || need <= cardRoom();
+            }
+            if (!good)
+            {
+                std::uint8_t why;
+                shown[0] = 0;
+                const int may = allow(set->opened, why);
+                const bool asked = shown[0] != 0;
+                if (asked && netGame.on())
+                    menu.openLobby();
+                if (set == nullptr || !netGame.on() || may < 0)
+                    return; // (the game left; or asked again, in the next lobby)
+                if (may == 0)
+                {
+                    byRadio(why);
+                    return;
+                }
+                matches.allowed = matches.allowed || asked;
+                set->opened = true;
+            }
+            set->cleared = true;
+            set->stage = Set::Stage::Copy;
+            set->saidMille = -1;
+        }
+
+        /// A frame of it. True: the lobby's map is all here.
+        bool matchStep()
+        {
+            if (set->none)
+            {
+                // (A DS's; or a host still in its last match: later.)
+                set->none = false;
+                set->wait = 4 * kAskVblanks;
+            }
+            if (set->stage == Set::Stage::List)
+            {
+                if (since(set->askedAt) >= set->wait)
+                {
+                    ask(FetchFrom::SetList, 0);
+                    set->wait = kAskVblanks;
+                }
+                return false;
+            }
+            if (set->stage == Set::Stage::Keys)
+                return false;
+            if (!offerIsLobbys() || set->stale)
+            {
+                takeStop();
+                dropList();
+                set->stale = set->cleared = false;
+                set->saidMille = -1;
+                set->stage = Set::Stage::List;
+                set->askedAt = Global::vblanks();
+                set->wait = kAskVblanks / 3;
+                return false;
+            }
+            if (!set->cleared)
+            {
+                // (Not over which hand, nor over a match begun without it.)
+                if (matches.mine || (menu.onLobby() && !netGame.starting()))
+                    clearOffer();
+                return false;
+            }
+            if (set->stage == Set::Stage::Copy && !copy())
+            {
+                byRadio(kMapHaveCannot);
+                return false;
+            }
+            const bool whole = set->stage == Set::Stage::Off;
+            const std::uint8_t what = whole ? kMapHaveYes : kMapHaveGetting;
+            if (set->saidMille < 0 || what != set->said || since(set->saidAt) >= (whole ? 4 : 1) * kSayVblanks)
+                say(what, whole ? 1000 : dlPermille(had(), offered()));
+            return whole;
+        }
     } // namespace
+
+    void showLoading(const char *map, int percent)
+    {
+        char step[16 + kDlPathMost];
+        std::snprintf(step, sizeof(step), "Loading %s", map);
+        bottomScreen.showProgress(kJoining, step, "From this console's SD card", percent, percent < 0 ? 0 : 100, false, true);
+    }
+
+    bool mayPlay() { return set == nullptr || !set->match || matches.mine; }
+
+    void matchStart(int cards, int skill)
+    {
+        matches.mine = (cards >> netGame.match().me & 1) != 0;
+        matches.went = false;
+        matches.skill = static_cast<std::uint8_t>(skill);
+    }
+
+    void matchEnd()
+    {
+        // (A demo's: its own to end.)
+        if (set != nullptr && !set->match)
+            return;
+        // (The map may be up yet, its sounds read where they lie: the files
+        // closed once it is not.)
+        matchOver = matchOver || set != nullptr;
+        if (set != nullptr)
+            takeStop();
+        endSet();
+        matches = Matches();
+    }
+
+    bool matchLine(char *line, int room)
+    {
+        if (set == nullptr || !set->match || !set->cleared || set->saidMille < 0)
+            return false;
+        char name[kDlPathMost];
+        offerMap(name);
+        if (set->said == kMapHaveGetting)
+            std::snprintf(line, static_cast<std::size_t>(room), "Copying %s to this console's SD card: %d%%", name, set->saidMille / 10);
+        else if (matches.allowed && since(set->heardAt) < 8 * 60)
+            std::snprintf(line, static_cast<std::size_t>(room), "%s is on this console's SD card. SELECT: the files there.", name);
+        else
+            return false;
+        return true;
+    }
+
+    bool matchTurn(AirHead &head)
+    {
+        if (matchOver && !level.loaded())
+        {
+            matchOver = false;
+            close();
+        }
+        if (!netGame.on() || netGame.phase() != NetGame::Phase::Lobby || netGame.demo() != 0 || matchOver)
+            return false;
+        if (!netGame.starting())
+            matches.went = matches.mine = false;
+        if (matches.went || (matches.no && !matches.mine))
+            return false;
+        if (matches.no)
+        {
+            netGame.giveUp("The map is not on the SD card.");
+            return false;
+        }
+        if (netGame.starting() && !matches.mine)
+        {
+            // (By radio, this one: the last one's memory is wanted.)
+            if (!level.loaded())
+                letMapGo();
+            return false;
+        }
+        if (set == nullptr)
+        {
+            void *room = std::malloc(sizeof(Set));
+            if (room == nullptr)
+            {
+                matches.no = true;
+                return false;
+            }
+            set = new (room) Set();
+            set->match = true;
+            dropList();
+        }
+        // (What the card has, for the player to delete, nothing being copied:
+        // what is lacking then is asked for again.)
+        if (set->cleared && set->stage == Set::Stage::Off && !matches.mine && menu.onLobby() && (keysDown() & KEY_SELECT) != 0)
+        {
+            shown[0] = 0;
+            filesPage(set->keys.id);
+            if (netGame.on())
+                menu.openLobby();
+            if (set == nullptr)
+                return false;
+            set->cleared = matches.allowed = false;
+            return false;
+        }
+        shown[0] = 0;
+        while (true)
+        {
+            const bool whole = matchStep();
+            if (set == nullptr || !netGame.on() || !matches.mine)
+                return false;
+            char name[kDlPathMost];
+            offerMap(name);
+            if (whole)
+            {
+                matches.went = true;
+                head = AirHead();
+                head.stream = AirStream::MapFull;
+                head.skill = matches.skill;
+                std::memcpy(head.name, name, sizeof(head.name) - 1); // (its end: AirHead())
+                if (hasMap(head.name))
+                    return true;
+                byRadio(kMapHaveCannot);
+                return false;
+            }
+            // (Begun before it was all here: the others wait for it.)
+            char step[16 + kDlPathMost];
+            Page page;
+            std::snprintf(step, sizeof(step), "Copying %s", name);
+            page.title = kJoining;
+            page.step = set->cleared ? step : "Asking the host...";
+            page.note = "To this console's SD card";
+            page.percent = set->cleared && set->saidMille > 0 ? set->saidMille / 10 : 0;
+            turn(page);
+            if (netGame.on() && !netGame.starting())
+            {
+                // (The host gave it up.)
+                matches.mine = false;
+                menu.openLobby();
+                return false;
+            }
+            if (set == nullptr || !netGame.on())
+                return false;
+        }
+    }
 
     bool setAnswered() { return answered; }
     void setForget() { answered = false; }
 
     bool netFrame(const std::uint8_t *bytes, int size)
     {
+        // (The map as it is sent to the others: not for one that has it.)
+        if (size > 3 && bytes[3] == kNetFrameAirData && matches.mine)
+            return true;
         if (size <= 3 || (bytes[3] != kNetFrameDlKey && bytes[3] != kNetFrameFetchData))
             return false;
         if (bytes[3] == kNetFrameDlKey)

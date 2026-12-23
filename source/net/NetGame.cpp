@@ -1153,7 +1153,9 @@ namespace hlrt
             fetchWho_ = who;
             // (The map's archive: from its file, as it is wanted -- a DSi's.)
             const bool mapCard = asked.from == FetchFrom::MapCard || asked.from == FetchFrom::SetFile;
-            // (What the demos' files come to is still being found: it asks again.)
+            if (asked.from == FetchFrom::SetList && isDSiMode() && match_.rules.demo == 0)
+                setMatch();
+            // (What the files come to is still being found: it asks again.)
             if (asked.from == FetchFrom::SetList && dlhost::on() && !dlhost::ready())
                 continue;
             const bool found = asked.from == FetchFrom::SetFile ? isDSiMode() && setServe(who, asked)
@@ -1339,6 +1341,24 @@ namespace hlrt
         return true;
     }
 
+    /// The lobby's map offered to the consoles sent the game, for their SD
+    /// cards, with what every map shares: again, when it is another.
+    HL_TWL_CODE void NetGame::setMatch()
+    {
+        static TWL_DATA const char kMap[] = "maps/%s.npac";
+        const std::uint32_t hash = match_.rules.mapHash;
+        if ((phase_ != Phase::Hosting && phase_ != Phase::Serving) || (dlhost::on() && setMap_ == hash) || !dlhost::begin())
+            return;
+        setMap_ = hash;
+        for (const std::string &map : maps_)
+        {
+            char path[kDlPathMost];
+            if (nameHash(map.c_str()) != hash || std::snprintf(path, sizeof(path), kMap, map.c_str()) >= kDlPathMost)
+                continue;
+            dlhost::add(kDlMatch, path);
+        }
+    }
+
     /// The four bytes of `c`'s address its progress, and its keys, are kept
     /// by: as the radio heard it. 0: not known.
     std::uint32_t NetGame::consoleId(int c)
@@ -1413,6 +1433,12 @@ namespace hlrt
         }
         if (event.type == NetEventType::MapHave && isHost() && event.from > 0 && event.from < kNetPlayers)
         {
+            // (Sent the game: whether its maps go to its SD card.)
+            const unsigned bit = 1u << event.from;
+            if (event.a == kMapHaveYes || event.a == kMapHaveGetting)
+                cardTakers_ |= bit & guests_;
+            else
+                cardTakers_ &= ~bit;
             // (Of the map the lobby is for, not one before it.)
             if ((static_cast<std::uint16_t>(event.v[1]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[2])) << 16) ==
                 mapHash_)
@@ -1459,6 +1485,12 @@ namespace hlrt
     HL_TWL_CODE void NetGame::mapHostFrame()
     {
         const std::uint32_t now = Global::vblanks();
+        // (The guests' copies of it: once one has asked.)
+        if (match_.rules.demo == 0 && dlhost::on())
+        {
+            setMatch();
+            dlhost::frame();
+        }
         // The lobby's map: what it comes to, found once, then said.
         const std::uint32_t hash = match_.rules.demo == 0 ? match_.rules.mapHash : 0;
         if (hash != mapHash_)
@@ -1717,7 +1749,7 @@ namespace hlrt
         percent = 100;
         if (match_.rules.demo != 0 || mapHash_ == 0)
             return false;
-        const unsigned here = netlink::clients() & ~guests_;
+        const unsigned here = netlink::clients() & ~(guests_ & ~cardGuests_);
         const std::uint32_t now = Global::vblanks();
         for (int c = 1; c < kNetPlayers; ++c)
         {
@@ -2061,8 +2093,12 @@ namespace hlrt
     {
         forMapLoad();
         pictureNext_ = 0;
-#ifndef HLDS_CHILD
+#ifdef HLDS_CHILD
+        if (global.guestCard)
+            files::matchEnd();
+#else
         fetchHostStop();
+        cardGuests_ = cardTakers_ = 0;
         // (Out of the game: the host's map, and where a map sent was played from.)
         if (isDSiMode())
             mapForget();
@@ -2367,8 +2403,10 @@ namespace hlrt
         sayRules();
         const std::uint32_t hash = nameHash(map.c_str());
         // (How hard: every console runs its own monsters and chargers.)
+        // (And who loads it from their SD cards, of those sent the game.)
+        cardGuests_ = cardTakers_ & guests_ & netlink::clients();
         netSay(match_, netEvent(NetEventType::Start, 0, static_cast<std::int16_t>(hash & 0xFFFF),
-                                static_cast<std::int16_t>(hash >> 16), fragLimit, minuteLimit, skill));
+                                static_cast<std::int16_t>(hash >> 16), fragLimit, minuteLimit, skill, static_cast<int>(cardGuests_)));
         pendingSkill_ = skill;
         matchHash_ = hash;
         match_.fragLimit = fragLimit;
@@ -2426,7 +2464,7 @@ namespace hlrt
 
     HL_OVL_CODE(front) void NetGame::serveNextBody()
     {
-        unsigned mask = guests_ & netlink::clients();
+        unsigned mask = guests_ & netlink::clients() & ~cardGuests_;
         // Those in DSi mode first: the map's bank, whole -- what the map at
         // full quality asks for as it is played (its guns, their sounds, the
         // textures that stream), had before the map so that nothing is asked
@@ -2527,6 +2565,8 @@ namespace hlrt
         serveStage_ = 4;
         phase_ = Phase::Hosting;
         startPending_ = true;
+        if (isDSiMode())
+            dlhost::end();
     }
 
     bool NetGame::airBegin(AirStream stream, const std::string &name, const std::string &path, unsigned mask, int skill)
@@ -2686,7 +2726,7 @@ namespace hlrt
     void NetGame::start(const std::string &, int, int, int) {}
     void NetGame::cancelStart() {}
     int NetGame::startStatus(int, char *, int) const { return 0; }
-    bool NetGame::mapLine(char *, int) const { return false; }
+    bool NetGame::mapLine(char *line, int room) const { return global.guestCard && files::matchLine(line, room); }
     bool NetGame::mapReceiving(int &, char *, char *) const { return false; }
     bool NetGame::sending(const char *&, int &, int &) const { return false; }
     int NetGame::guests() const { return 0; }
@@ -2694,6 +2734,8 @@ namespace hlrt
 
     bool NetGame::airAsked(AirHead &head)
     {
+        if (global.guestCard && files::matchTurn(head))
+            return true;
         if (!airPending_)
             return false;
         airPending_ = false;
@@ -3014,6 +3056,7 @@ namespace hlrt
                     air_.drop(c);
                     fetch_.forget(c);
                     guests_ &= ~bit;
+                    cardTakers_ &= ~bit;
                     if (hold)
                     {
                         rooms_[c] = 0;
@@ -3162,6 +3205,7 @@ namespace hlrt
                 {
                     netlink::kick(c);
                     guests_ &= ~(1u << c);
+                    cardTakers_ &= ~(1u << c);
                 }
             }
             if (air_.done())
@@ -3229,7 +3273,7 @@ namespace hlrt
                 }
                 else if (!(air_.sending() && (++ticks_ & 1) && airSend(1) > 0))
                     send();
-                if (!(phase_ == Phase::Serving && serveStage_ == 3) && !dlhost::on())
+                if (!(phase_ == Phase::Serving && serveStage_ == 3) && !(match_.rules.demo != 0 && dlhost::on()))
                     fetchHostFrame();
                 if ((phase_ == Phase::Hosting || phase_ == Phase::Serving) && isDSiMode())
                     mapHostFrame();
@@ -3256,11 +3300,12 @@ namespace hlrt
                 }
                 // (A demo's map: how far it has got, and now and then what the
                 // game says -- which is how what is asked for gets through.)
-                else if (match_.rules.demo != 0 && fullGuest() && (++ticks_ & 7) != 0)
+                // (Its files coming to an SD card, a match's too: the same.)
+                else if ((match_.rules.demo != 0 ? fullGuest() : global.guestCard) && (++ticks_ & 7) != 0)
                 {
                     if (global.guestCard)
                         size = files::netAnswer(reply);
-                    if (size == 0)
+                    if (size == 0 && match_.rules.demo != 0)
                         size = guest::demoAnswer(reply);
                 }
 #endif
@@ -3467,8 +3512,11 @@ namespace hlrt
                 // (A host from before there was a choice says 0: MEDIUM.)
                 pendingSkill_ = event.v[4] >= 1 && event.v[4] <= 3 ? event.v[4] : 2;
 #ifdef HLDS_CHILD
-                // (Sent the game: its map comes as the host sends it -- airAsked.)
+                // (Sent the game: its map comes as the host sends it -- airAsked
+                // -- or is on its SD card, or on its way there.)
                 (void)hash;
+                if (global.guestCard)
+                    files::matchStart(event.v[5], pendingSkill_);
                 continue;
 #endif
 #ifndef HLDS_CHILD

@@ -10,6 +10,7 @@
 #include "HlNpacBank.hpp"
 #include "net/AirDevice.hpp"
 #include "net/GuestLoad.hpp"
+#include "net/NetGame.hpp"
 
 #include <nds.h>
 
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <malloc.h>
 #include <new>
 #include <sys/dirent.h>
 #include <sys/statvfs.h>
@@ -192,6 +194,10 @@ namespace hlrt::files
         Reading common, music;
         std::uint8_t *commonTable = nullptr;
         std::uint8_t *map = nullptr; ///< the map's archive, behind its table
+        /// ... or its table alone, the archive too long for what memory there
+        /// is: its files are read from the card, as what every map shares is.
+        Reading mapOnCard;
+        constexpr std::uint32_t kOnCard = 0x40000000; ///< where those say they are: past any memory
 
         constexpr std::uint32_t kLine = 32; ///< the cache's: what the card is best read to
         constexpr std::uint32_t kPiece = 64 * 1024;
@@ -286,6 +292,7 @@ namespace hlrt::files
 
         void dropMap()
         {
+            mapOnCard.close();
             // (A map that came by radio, if that is what is mounted, stays.)
             if (map == nullptr)
                 return;
@@ -301,15 +308,36 @@ namespace hlrt::files
             commonTable = nullptr;
         }
 
-        /// `file`, whole, behind its table: a bank, `size` in all.
-        bool readMap(Reading &file, std::uint32_t &size, void (*progress)(int))
+        /// `file`, whole, behind its table: a bank, `size` in all. Too long for
+        /// that, with all its files undone beside it: its table alone, and it
+        /// stays open.
+        bool readMap(Reading &file, std::uint32_t &size, const char *name, void (*progress)(int))
         {
-            std::uint32_t headSize, count;
+            const bool match = netGame.on() && !netGame.alone();
+            std::uint32_t headSize, count = 0;
             std::uint8_t *head = readHead(file, headSize, count);
-            std::free(head);
-            if (head == nullptr)
-                return false;
             const std::uint32_t base = rounded(hldata::npacBankBytes(count));
+            if (head != nullptr)
+                map = static_cast<std::uint8_t *>(memalign(kLine, base));
+            const bool good = map != nullptr && hldata::npacBank(map, head, headSize, file.size, kOnCard);
+            std::free(head);
+            if (!good)
+                return false;
+            hldata::AirBankHeader about;
+            std::memcpy(&about, map, sizeof(about));
+            std::uint32_t wants = base + file.size;
+            for (int n = 0; n < about.count; ++n)
+                wants += reinterpret_cast<const hldata::AirBankEntry *>(map + sizeof(about))[n].raw;
+            if (wants > global.heapHeadroom() + mallinfo().fordblks)
+            {
+                if (match)
+                    showLoading(name, -1);
+                size = base;
+                mapOnCard = file;
+                file.fd = -1;
+                return true;
+            }
+            std::free(map);
             size = base + file.size;
             map = static_cast<std::uint8_t *>(memalign(kLine, rounded(size)));
             if (map == nullptr)
@@ -323,8 +351,11 @@ namespace hlrt::files
                     return false;
                 crc = hldata::crc32Update(crc, archive + at, some);
                 at += some;
-                if (progress != nullptr)
-                    progress(static_cast<int>(at / (file.size / 100 + 1)));
+                const int percent = static_cast<int>(at / (file.size / 100 + 1));
+                if (match)
+                    showLoading(name, percent);
+                else if (progress != nullptr)
+                    progress(percent);
             }
             // (Anyone may have written to the card since.)
             return hldata::crc32Finish(crc) == file.crc && hldata::npacBank(map, archive, file.size, file.size, base);
@@ -370,7 +401,7 @@ namespace hlrt::files
     {
         char path[hldata::kDlPathMost];
         mapPath(name, path);
-        if (held == nullptr || commonTable == nullptr)
+        if (held == nullptr || commonTable == nullptr || !mayPlay())
             return false;
         for (const hldata::DlSet &set : held->store.sets)
         {
@@ -387,7 +418,7 @@ namespace hlrt::files
         mapPath(name, path);
         Reading file;
         std::uint32_t size = 0;
-        const bool good = openFile(path, file) && readMap(file, size, progress);
+        const bool good = openFile(path, file) && readMap(file, size, name, progress);
         file.close();
         if (!good)
         {
@@ -397,6 +428,8 @@ namespace hlrt::files
         air::mountBank(map, size);
         return true;
     }
+
+    void letMapGo() { dropMap(); }
 
     bool family(hldata::GameFamily which, std::uint8_t *&data, std::uint32_t &size)
     {
@@ -419,13 +452,14 @@ namespace hlrt::files
 
     bool commonFind(std::uint32_t name, hldata::AirBankEntry &entry)
     {
-        return hldata::airBankFind(commonTable, ~0u, name, entry);
+        return (mapOnCard.fd != -1 && hldata::airBankFind(map, ~0u, name, entry)) ||
+               hldata::airBankFind(commonTable, ~0u, name, entry);
     }
 
     std::uint8_t *commonRead(std::uint32_t offset, std::uint32_t size)
     {
         auto *data = static_cast<std::uint8_t *>(memalign(kLine, rounded(size)));
-        if (data != nullptr && common.read(offset, data, size))
+        if (data != nullptr && (offset >= kOnCard ? mapOnCard.read(offset - kOnCard, data, size) : common.read(offset, data, size)))
             return data;
         std::free(data);
         return nullptr;

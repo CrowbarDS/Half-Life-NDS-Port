@@ -74,6 +74,7 @@ namespace hlrt
         void openJoinBody(); ///< (its work, in the front end's overlay: Menu.cpp)
         bool onJoin() const { return onPage(Page::NetJoin); }
         bool onHand() const { return onPage(Page::Hand); }
+        bool onLobby() const { return onPage(Page::NetLobby); }
         bool onDemoChoice() const { return onPage(Page::DemoChoice); }
         bool onDemoSlots() const { return onPage(Page::DemoSlots); }
         /// CHAT's keyboard is up (its START is its own: it closes it).

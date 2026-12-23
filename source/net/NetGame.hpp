@@ -468,6 +468,13 @@ namespace hlrt
         std::uint8_t mapHave_[hldata::kNetPlayers] = {};
         std::uint16_t mapPermille_[hldata::kNetPlayers] = {};
         std::uint32_t mapHeardAt_[hldata::kNetPlayers] = {};
+        /// A match's map to consoles sent the game that keep it on their SD
+        /// cards (DlHost.hpp): the one they were last offered, and those the
+        /// match begun waits for as it does for a console with a card.
+        std::uint32_t setMap_ = 0;
+        unsigned cardGuests_ = 0;
+        unsigned cardTakers_ = 0; ///< those who have taken one so, since they came
+        void setMatch();
         void mapHostFrame();
         // A client: what the host said of its map, and what this console
         // has of it -- its own, or one sent (mapName_, kept at mapFile_).
