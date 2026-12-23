@@ -1,0 +1,13 @@
+diff --git a/source/arm9/storage/sdmmc.c b/source/arm9/storage/sdmmc.c
+index 7d95117b..6b3d3bd5 100644
+--- a/source/arm9/storage/sdmmc.c
++++ b/source/arm9/storage/sdmmc.c
+@@ -141,5 +141,7 @@ const DISC_INTERFACE TWL_DATA_VAR(__io_dsisd) =
+ 
+ const DISC_INTERFACE *get_io_dsisd(void)
+ {
+-    return (isDSiMode() && __NDSHeader->unitCode) ? &__io_dsisd : NULL;
++    // The header's unit code isn't tested: a program with a DS header can be
++    // running in DSi mode too, if its loader left SCFG open, and has the SD.
++    return isDSiMode() ? &__io_dsisd : NULL;
+ }

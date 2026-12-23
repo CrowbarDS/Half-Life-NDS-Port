@@ -46,7 +46,8 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 # libnds is taken at BLOCKSDS_LIBNDS_COMMIT when that is set: a fix there the
 # SDK does not point at yet, or an earlier commit when the SDK's breaks us.
 # Then its patches (blocksds-libnds-*.patch): its loader sets aside veneer
-# room for each B, the only branch that can need one, not for each relocation.
+# room for each B, the only branch that can need one, not for each relocation;
+# and a program with a DS header running in DSi mode is offered the SD card.
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
     sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds && \
