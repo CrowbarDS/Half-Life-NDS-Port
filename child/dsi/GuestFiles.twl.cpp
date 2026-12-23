@@ -4,7 +4,9 @@
 #include "net/GuestFiles.hpp"
 
 #include "Global.hpp"
+#include "HlDlSaves.hpp"
 #include "HlDlStore.hpp"
+#include "HlSound.hpp"
 #include "HlNpacBank.hpp"
 #include "net/AirDevice.hpp"
 #include "net/GuestLoad.hpp"
@@ -18,6 +20,7 @@
 #include <fcntl.h>
 #include <new>
 #include <sys/dirent.h>
+#include <sys/statvfs.h>
 
 // libnds's own file calls for the card (source/arm9/libc/fat_device.h), asked
 // directly: by their usual names they would come with a part for a DS too.
@@ -27,12 +30,15 @@ extern "C"
     ssize_t fat_read(int fd, void *to, size_t size);
     ssize_t fat_write(int fd, const void *from, size_t size);
     off_t fat_lseek(int fd, off_t offset, int whence);
+    int fat_fsync(int fd);
     int fat_close(int fd);
     int fat_unlink(const char *path);
     int fat_mkdir(const char *path, mode_t mode);
     void *fat_opendir(const char *path, DIR *dir);
     struct dirent *fat_readdir(DIR *dir);
     int fat_closedir(DIR *dir);
+    int fat_rename(const char *from, const char *to);
+    int fat_statvfs(const char *path, struct statvfs *about);
 }
 
 namespace hlrt::files
@@ -43,7 +49,9 @@ namespace hlrt::files
         struct Card
         {
             using Path = char[80];
+            static constexpr std::uint32_t kSyncBytes = 512 * 1024;
             int taking = -1; ///< the file being taken
+            std::uint32_t unsynced = 0;
 
             static const char *whole(const char *path, Path &out)
             {
@@ -84,18 +92,43 @@ namespace hlrt::files
             bool create(const char *path)
             {
                 Path at;
+                unsynced = kSyncBytes; // (the first block's, at once: where it begins)
                 taking = fat_open(whole(path, at), O_WRONLY | O_CREAT | O_TRUNC, 0666);
                 return taking != -1;
             }
             bool append(const std::uint8_t *from, std::uint32_t size)
             {
-                return fat_write(taking, from, size) == static_cast<ssize_t>(size);
+                if (fat_write(taking, from, size) != static_cast<ssize_t>(size))
+                    return false;
+                // (What is written is the file's on the card now and then, not
+                // at its end alone: cut off, its room is had back when it is
+                // deleted, at the next start.)
+                unsynced += size;
+                if (unsynced < kSyncBytes)
+                    return true;
+                unsynced = 0;
+                return fat_fsync(taking) == 0;
             }
             bool close()
             {
                 const int fd = taking;
                 taking = -1;
                 return fd != -1 && fat_close(fd) == 0;
+            }
+            int size(const char *path)
+            {
+                Path at;
+                const int fd = fat_open(whole(path, at), O_RDONLY, 0);
+                if (fd == -1)
+                    return -1;
+                const off_t bytes = fat_lseek(fd, 0, SEEK_END);
+                fat_close(fd);
+                return static_cast<int>(bytes);
+            }
+            bool rename(const char *from, const char *to)
+            {
+                Path at, then;
+                return fat_rename(whole(from, at), whole(to, then)) == 0;
             }
             template <class Name>
             void each(const char *path, Name &&name)
@@ -142,10 +175,11 @@ namespace hlrt::files
             Card card;
             hldata::DlStore<Card> store;
             hldata::DlRandom random;
+            hldata::DlSaves<Card> saves;
             alignas(4) std::uint8_t room[hldata::DlTaking::kRoom];
         };
         Files *held = nullptr;
-        Reading common;
+        Reading common, music;
         std::uint8_t *commonTable = nullptr;
         std::uint8_t *map = nullptr; ///< the map's archive, behind its table
 
@@ -312,6 +346,7 @@ namespace hlrt::files
     {
         dropMap();
         closeCommon();
+        music.close();
         if (held == nullptr)
             return;
         held->store.stop();
@@ -384,6 +419,125 @@ namespace hlrt::files
         std::free(data);
         return nullptr;
     }
+
+    // ----------------------------------------------- the files, as they are sent
+
+    bool knows(const hldata::DlGuestKeys &keys)
+    {
+        char name[hldata::kDlNameMost];
+        hldata::dlFolderName(keys.id, name);
+        Card::Path at;
+        std::snprintf(at, sizeof(at), "sd:/%s/%s", hldata::kDlFolder, name);
+        DIR dir{};
+        dir.dp = fat_opendir(at, &dir);
+        if (dir.dp == nullptr)
+            return false;
+        fat_closedir(&dir);
+        return true;
+    }
+
+    std::uint64_t cardRoom()
+    {
+        struct statvfs about{};
+        if (fat_statvfs("sd:/", &about) != 0)
+            return 0;
+        return static_cast<std::uint64_t>(about.f_bavail) * about.f_frsize;
+    }
+
+    void sets(hldata::DlSets &out)
+    {
+        for (const hldata::DlSet *&set : out)
+            set = nullptr;
+        if (held != nullptr)
+            held->store.view(out);
+    }
+
+    void clearLocked()
+    {
+        for (int c = 0; c < hldata::kDlContents; ++c)
+        {
+            const auto have = held->store.have[c];
+            if (have == hldata::DlStore<Card>::Have::WrongKey || have == hldata::DlStore<Card>::Have::Newer)
+                held->store.forget(static_cast<hldata::DlContent>(c));
+        }
+    }
+
+    bool takeBegin(const hldata::DlOffered &file, int which) { return held != nullptr && held->store.begin(file, which); }
+    int takeIndex() { return held != nullptr ? held->store.index : -1; }
+    hldata::DlTaking &taking() { return held->store.taking; }
+    hldata::DlTaking::Step takeStep()
+    {
+        const hldata::DlTaking::Step went = held->store.step();
+        // (What every map shares: read from now on.)
+        if (went == hldata::DlTaking::Step::Whole && commonTable == nullptr)
+            openCommon();
+        return went;
+    }
+    void takeStop()
+    {
+        if (held != nullptr)
+            held->store.stop();
+    }
+
+    // ------------------------------------------- a demo played from them, no host
+
+    void savesBegin(int demo) { held->saves.begin(held->card, demo); }
+
+    bool saveStep(std::uint32_t what, const std::uint8_t *data, std::uint32_t size)
+    {
+        bool good;
+        return held->saves.step(what, data, size, good);
+    }
+
+    bool saveRead(std::uint32_t what, std::uint8_t *&data, std::uint32_t &size)
+    {
+        const int bytes = held->saves.size(what);
+        if (bytes <= 0 || bytes > static_cast<int>(hldata::kDemoFileMost))
+            return false;
+        size = static_cast<std::uint32_t>(bytes);
+        data = static_cast<std::uint8_t *>(std::malloc(size));
+        if (data != nullptr && held->saves.read(what, data, bytes))
+            return true;
+        std::free(data);
+        data = nullptr;
+        return false;
+    }
+
+    void saveBack(int slot) { held->saves.back(slot); }
+    void saveAgain() { held->saves.again(); }
+
+    bool savesHeld(std::uint16_t (&slots)[hldata::kDemoSlots])
+    {
+        for (int n = 0; n < hldata::kDemoSlots; ++n)
+            slots[n] = held->saves.word(n);
+        return held->saves.size(hldata::kDemoFileAuto) > 0;
+    }
+
+    bool musicOpen(int track, std::uint32_t &length, std::uint32_t &pairs)
+    {
+        music.close();
+        char path[hldata::kDlPathMost], name[16];
+        hldata::musicFileName(track, name, sizeof(name));
+        std::snprintf(path, sizeof(path), "music/%s", name);
+        hldata::StereoHeader header;
+        if (!openFile(path, music) || !music.read(0, reinterpret_cast<std::uint8_t *>(&header), sizeof(header)) ||
+            std::memcmp(header.magic, hldata::kStereoMagic, 4) != 0 || header.version != hldata::kSoundVersion)
+        {
+            music.close();
+            return false;
+        }
+        length = music.size;
+        pairs = header.pairs;
+        return true;
+    }
+
+    std::uint32_t musicRead(std::uint32_t at, std::uint8_t *to, std::uint32_t most)
+    {
+        const std::uint32_t some = at >= music.size ? 0 : std::min(most, music.size - at);
+        return some != 0 && music.read(at, to, some) ? some : 0;
+    }
+
+    void musicClose() { music.close(); }
 
 #ifdef HLDS_CHILD_SDSET
     void testStart()

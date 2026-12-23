@@ -23,6 +23,7 @@
 #include "Guard.hpp"
 #include "HlCommands.hpp"
 #include "HlPreview.hpp"
+#include "net/GuestFiles.hpp"
 #include "net/GuestLoad.hpp"
 #ifdef HLDS_CHILD
 #include "net/AirDevice.hpp"
@@ -169,8 +170,16 @@ namespace
         const std::size_t free = global.heapHeadroom() + info.fordblks;
         hlrt::netGame.sayRoom(top / 1024, static_cast<std::uint32_t>(free / 1024));
     }
+    /// (From this console's own SD card, no host there.)
+    HL_FULL_CODE void aloneMapProgress(int percent)
+    {
+        hlrt::bottomScreen.showProgress(hldata::netDemoTitle(hlrt::netGame.demo()), "Loading the map", "From the SD card", percent, 100,
+                                        false, true);
+    }
     void guestMapProgress(int percent)
     {
+        if (hlrt::netGame.alone())
+            return aloneMapProgress(percent);
         const char *besides = hlrt::guest::demoStep();
         const std::string step = besides != nullptr ? std::string(besides) : "Receiving " + guestMapName;
         const int demo = hlrt::netGame.demo();
@@ -1841,12 +1850,17 @@ namespace
     /// of the screen, even when it has to be written at once.
     bool saveNow(int slot, bool quiet = false);
 #ifdef HLDS_CHILD
+    /// All that is to be kept of a demo on its way: said while it goes.
+    HL_FULL_CODE void demoSavingSaid()
+    {
+        hlrt::bottomScreen.showMessage("SAVING", hlrt::netGame.alone() ? "on the SD card" : "with the host");
+        hlrt::guest::demoSent();
+    }
     /// A demo's slot saved: with the host before play goes on, so that the
     /// slots are shown as they now are. (DSi code: a DS plays no demo.)
     HL_FULL_CODE void demoSlotSaved()
     {
-        hlrt::bottomScreen.showMessage("SAVING", "with the host");
-        hlrt::guest::demoSent();
+        demoSavingSaid();
         hlrt::bottomScreen.showPad();
     }
 #endif
@@ -2749,6 +2763,22 @@ namespace
     /// and the game is left; 0: not yet. (DSi code: a DS plays no demo.)
     HL_FULL_CODE int demoLobby(std::string &error)
     {
+        // (A console with an SD card: the host's files are for it to keep, if
+        // its player will have them -- then played with no host.)
+        if (global.guestCard && !hlrt::netGame.alone() && !hlrt::files::setAnswered())
+        {
+            const int went = hlrt::files::demoSet();
+            if (went > 0)
+                hlrt::netGame.playAlone(went);
+            else if (went < 0 || !hlrt::netGame.on())
+            {
+                hlrt::netGame.leave();
+                hlrt::menu.openJoin();
+                return -1;
+            }
+            else
+                hlrt::menu.openLobby();
+        }
         const int demo = hlrt::netGame.demo();
         // (Who it is told to the host; back from where it was left, or
         // from the start, if the host holds its progress.)
@@ -3024,6 +3054,14 @@ int main(int argc, char *argv[])
             hlrt::guard::traceGeneration(); // (a trace build: the title's is a generation of its own)
         };
         auto back = [&]() { moving = showMenu(); };
+#ifdef HLDS_CHILD
+        // (Out of a demo played from the SD card: which next.)
+        if (global.guestCard && !hlrt::netGame.on())
+        {
+            if (const int demo = hlrt::files::demoAgain())
+                hlrt::netGame.playAlone(demo);
+        }
+#endif
         // (A match over: its lobby, not the title.)
         if (hlrt::netGame.on())
             hlrt::menu.openLobby();
@@ -3611,10 +3649,7 @@ int main(int argc, char *argv[])
 #ifdef HLDS_CHILD
                         // (A demo: where it was left, for when it is come back to.)
                         if (hlrt::netGame.demo() != 0 && saveNow(hldata::kSlotAuto, true))
-                        {
-                            hlrt::bottomScreen.showMessage("SAVING", "with the host");
-                            hlrt::guest::demoSent();
-                        }
+                            demoSavingSaid();
 #endif
                         backToTitle();
                         return;

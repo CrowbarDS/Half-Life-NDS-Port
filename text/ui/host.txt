@@ -83,6 +83,7 @@ OnlineWifi = on the console's saved Wi-Fi.
 # SEND DEMO, under its rows.
 DemoNoData = Other consoles need no data.
 DemoDsiOnly = They must be a DSi or 3DS, in DSi mode.
+DemoCopyDsi = SD card copies need a DSi host.
 # SERVING THE DEMO, before any has come.
 ServeWaiting = Waiting for consoles. Stay near them.
 # Why a row can do nothing, or why it did not.

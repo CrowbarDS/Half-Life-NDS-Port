@@ -167,6 +167,9 @@ namespace hlrt::guest
     void demoSent();
     void demoAck(const std::uint8_t *bytes, int size);
     bool demoPlaying();
+    /// A demo played from this console's card, with no host (NetGame::alone): a
+    /// frame of what the radio did for it -- its progress written.
+    void aloneFrame();
 
     /// All of the map being played has come.
     bool demoMapHere();

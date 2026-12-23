@@ -33,6 +33,7 @@
 #include "audio/Voice.hpp"
 #include "data/LevelFile.hpp"
 #include "game/SaveGame.hpp"
+#include "net/DlHost.hpp"
 #include "net/DlSend.hpp"
 #include "net/NetGame.hpp"
 #include "net/NetRelay.hpp"
@@ -993,6 +994,7 @@ namespace hlrt
             const int top = kMainLayout.top + rowCount() * kMainLayout.pitch + 8;
             drawTextCentred(canvas, small, 128, top, uiText(host::DemoNoData), inkFor(small, kUiGrey));
             drawTextCentred(canvas, small, 128, top + 12, uiText(host::DemoDsiOnly), inkFor(small, kUiGrey));
+            drawTextCentred(canvas, small, 128, top + 24, uiText(host::DemoCopyDsi), inkFor(small, kUiGrey));
         }
         if (onPage(Page::NetServe))
         {
@@ -1008,6 +1010,11 @@ namespace hlrt
             }
             if (row == 0)
                 drawTextCentred(canvas, small, 128, top, uiText(host::ServeWaiting), inkFor(small, kUiGrey));
+            if (isDSiMode() && dlhost::on() && !dlhost::ready())
+            {
+                std::snprintf(line, sizeof(line), uiText(ui::txt::demos::Reading), dlhost::percent());
+                drawTextCentred(canvas, small, 128, 176, line, inkFor(small, kUiGrey));
+            }
         }
 #endif
         if (onPage(Page::NetPause) && netGame.demo() == 0)
@@ -3626,6 +3633,15 @@ namespace hlrt
         if (onPage(Page::NetSend) && button == 0)
         {
             sound.ui(kUiSoundPress);
+#ifdef HLDS_DEV
+            // (A test's console has the program already.)
+            if (dlsend::state() == dlsend::State::Waiting && sendDemo_ != 0)
+            {
+                sendAgain_ = true;
+                sendEnd();
+                return Action::None;
+            }
+#endif
             dlsend::go();
             drawSheetBar();
             drawSheetDetail();
@@ -3955,13 +3971,13 @@ namespace hlrt
 #endif
     }
 
-    HL_OVL_GATED void Menu::sendBegin()
+    HL_OVL_GATED void Menu::sendBegin(bool set)
     {
         HL_MENU_FRONT();
-        sendBeginBody();
+        sendBeginBody(set);
     }
 
-    HL_OVL_CODE(front) void Menu::sendBeginBody()
+    HL_OVL_CODE(front) void Menu::sendBeginBody(bool set)
     {
 #ifndef HLDS_CHILD
         sound.ui(kUiSoundPress);
@@ -3972,7 +3988,12 @@ namespace hlrt
         // its pictures are read out of a megabyte.)
         // (A demo: which goes with the game, and is served again after.)
         sendDemo_ = netGame.demo();
+        sendAgain_ = sendDemo_ != 0;
+        // (The one a console that cannot keep them is sent as it plays.)
+        if (set && !sendAgain_)
+            sendDemo_ = demoThere_[1] ? hldata::kDemoUplink : kTrainingDemo;
         netGame.leave();
+        set = set && netGame.setBegin();
         hudDraw.hideMenu();
         // (What their menu shows: the game, and a line for the players; a
         // demo by its own name.)
@@ -3983,7 +4004,7 @@ namespace hlrt
             std::snprintf(title, sizeof(title), uiText(ctx::SendDemoTitle), hldata::netDemoTitle(sendDemo_));
 #else
             std::snprintf(title, sizeof(title), uiText(host::SendDemoTitle),
-                          uiText(sendDemo_ == hldata::kDemoUplink ? host::SendUplink : host::SendHazard));
+                          uiText(set ? ui::txt::demos::Both : sendDemo_ == hldata::kDemoUplink ? host::SendUplink : host::SendHazard));
 #endif
             std::snprintf(description, sizeof(description), "%s", uiText(host::SendDemoAbout));
         }
@@ -4029,8 +4050,21 @@ namespace hlrt
     HL_OVL_CODE(front) void Menu::sendEndBody()
     {
 #ifndef HLDS_CHILD
+        const bool sent = dlsend::state() == dlsend::State::Done;
         dlsend::end();
         hudDraw.showMenu();
+        if (sendDemo_ != 0 && !sent && !sendAgain_)
+        {
+            // (SEND DEMO, given up before anyone had the program.)
+            if (isDSiMode())
+                dlhost::end();
+            sendDemo_ = 0;
+            page_ = Page::Multiplayer;
+            draw();
+            if (sendWhy_[0] != 0)
+                showReason(sendWhy_);
+            return;
+        }
         if (sendDemo_ != 0)
         {
             const int demo = sendDemo_;
@@ -4749,7 +4783,7 @@ namespace hlrt
             if (action == Action::SendDemo)
             {
                 netGame.sayBackSoon();
-                sendBegin();
+                sendBegin(isDSiMode() && dlhost::on());
                 break;
             }
 #endif
@@ -4836,6 +4870,13 @@ namespace hlrt
         }
 #ifndef HLDS_CHILD
         case kSendDemo:
+            // (A DSi: both demos, whole, for the other consoles' SD cards.)
+            if (isDSiMode() && dlsend::available())
+            {
+                netGame.setOnline(false);
+                sendBegin(true);
+                break;
+            }
             page_ = Page::NetDemo;
             draw();
             break;
@@ -4857,7 +4898,7 @@ namespace hlrt
         case kDemoSend:
             if (playersHere() <= 1)
             {
-                sendBegin();
+                sendBegin(isDSiMode() && dlhost::on());
                 break;
             }
             asker_ = page_;
@@ -5175,6 +5216,8 @@ namespace hlrt
         if (onPage(Page::NetSend))
         {
             dlsend::frame();
+            if (isDSiMode() && dlhost::on())
+                dlhost::frame();
             if (dlsend::state() == dlsend::State::Done)
             {
                 sendEnd();
@@ -5328,6 +5371,15 @@ namespace hlrt
         else if (onPage(Page::NetServe) && active_ < 0 && Global::vblanks() - servedAt_ >= 30)
         {
             servedAt_ = Global::vblanks();
+            // (Everyone who came has gone, with a demo: over.)
+            if (isDSiMode() && dlhost::done())
+            {
+                netGame.leave();
+                page_ = Page::Multiplayer;
+                draw();
+                showReason(uiText(ui::txt::demos::Done));
+                return Action::None;
+            }
             // (Drawn again only when it has changed: it would blink.)
             char line[48];
             int bars = 0;
@@ -5338,6 +5390,8 @@ namespace hlrt
                 for (const char *c = line; *c != 0; ++c)
                     sum = sum * 31u + static_cast<unsigned char>(*c);
             }
+            if (isDSiMode() && dlhost::on() && !dlhost::ready())
+                sum = sum * 131u + static_cast<unsigned>(dlhost::percent()) + 1u;
             if (sum != servedSum_)
             {
                 servedSum_ = sum;

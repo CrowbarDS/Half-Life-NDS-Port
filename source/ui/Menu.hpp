@@ -231,8 +231,10 @@ namespace hlrt
         bool canSend() const;
         /// SEND GAME: Download Play begun (the host's game closed meanwhile),
         /// or let go of, the host's game opened again.
-        void sendBegin();
-        void sendBeginBody(); ///< (its work, in the front end's overlay: Menu.cpp)
+        /// (`set`: the demos' files after it, to consoles that keep them --
+        /// SEND DEMO from a DSi, net/DlHost.hpp.)
+        void sendBegin(bool set = false);
+        void sendBeginBody(bool set); ///< (its work, in the front end's overlay: Menu.cpp)
         void sendEnd();
         void sendEndBody(); ///< (its work, in the front end's overlay: Menu.cpp)
         char sendWhy_[72] = {}; ///< why the game could not be sent, read out on HOST
@@ -342,6 +344,7 @@ namespace hlrt
         std::uint32_t servedAt_ = 0;
         unsigned servedSum_ = 0;
         int sendDemo_ = 0; ///< SEND THE GAME from a demo: the one to serve again after it
+        bool sendAgain_ = false; ///< (it was being served before)
         const hldata::SaveIndex *saves_ = nullptr;
         bool title_ = false;   ///< it is the title's menu, not the pause's
         bool saving_ = false;  ///< the list is shown to save into

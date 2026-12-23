@@ -24,10 +24,12 @@
 #include "game/Player.hpp"
 #include "render/BottomScreen.hpp"
 #include "ui/TouchCanvas.hpp"
+#include "ui/UiText.hpp"
 #include "render/Camera.hpp"
 #include "net/NetLink.hpp"
 #include "net/NetRelay.hpp"
 #include "net/OnlineDll.hpp"
+#include "net/DlHost.hpp"
 #include "HlManifest.hpp"
 #include "HlUi.hpp"
 #include "audio/Sound.hpp"
@@ -50,6 +52,7 @@
 #include "HlDemoSlots.hpp"
 #endif
 #ifdef HLDS_CHILD
+#include "net/GuestFiles.hpp"
 #include "net/GuestLoad.hpp"
 #endif
 
@@ -1149,8 +1152,13 @@ namespace hlrt
             std::uint32_t packed = 0, raw = 0, name = 0;
             fetchWho_ = who;
             // (The map's archive: from its file, as it is wanted -- a DSi's.)
-            const bool mapCard = asked.from == FetchFrom::MapCard;
-            const bool found = mapCard ? isDSiMode() && mapServe(who, asked)
+            const bool mapCard = asked.from == FetchFrom::MapCard || asked.from == FetchFrom::SetFile;
+            // (What the demos' files come to is still being found: it asks again.)
+            if (asked.from == FetchFrom::SetList && dlhost::on() && !dlhost::ready())
+                continue;
+            const bool found = asked.from == FetchFrom::SetFile ? isDSiMode() && setServe(who, asked)
+                               : asked.from == FetchFrom::SetList ? isDSiMode() && (raw = packed = dlhost::list(data)) != 0
+                               : mapCard ? isDSiMode() && mapServe(who, asked)
                                : asked.from == FetchFrom::MapIndex ? isDSiMode() && mapIndexFind(asked, data, packed, raw, name)
                                                                    : fetchFind(asked, data, packed, raw, name);
             if (!found)
@@ -1231,21 +1239,22 @@ namespace hlrt
     }
 
     /// `count` bytes from `at` of what a map's archive sends as: its head,
-    /// then its file.
+    /// then its file. (A file of the demos': no head.)
     HL_TWL_CODE bool NetGame::fetchPiece(int k, std::uint32_t at, std::uint8_t *to, int count)
     {
         std::FILE *file = fetchFile_[k];
         if (file == nullptr)
             return false;
+        const std::uint32_t head = fetch_.sending[k].head.from == FetchFrom::SetFile ? 0 : kMapCardHeadBytes;
         int done = 0;
-        for (; done < count && at + static_cast<std::uint32_t>(done) < kMapCardHeadBytes; ++done)
+        for (; done < count && at + static_cast<std::uint32_t>(done) < head; ++done)
             to[done] = static_cast<std::uint8_t>(fetchName_[k][at + static_cast<std::uint32_t>(done)]);
         if (done == count)
             return true;
         // From the file through a block of it kept here: a read of the card
         // costs far more than its length, and the pieces go mostly in order.
         // (A piece across the block's end: the next block, and the rest.)
-        std::uint32_t from = at + static_cast<std::uint32_t>(done) - kMapCardHeadBytes;
+        std::uint32_t from = at + static_cast<std::uint32_t>(done) - head;
         while (done < count)
         {
             MapReadBlock &block = mapReadBlocks[k];
@@ -1293,7 +1302,16 @@ namespace hlrt
         if (file == nullptr)
             return false;
         std::setvbuf(file, nullptr, _IONBF, 0);
-        fetch_.begin(who, asked, asked.what, mapBytes_, mapBytes_, mapCrc_, 0);
+        serveFile(who, asked, file, asked.what, mapBytes_, mapCrc_, name);
+        return true;
+    }
+
+    /// `file` (its owner now this) sent as what `who` asked for; `head`: the
+    /// name before it, if one goes.
+    HL_TWL_CODE void NetGame::serveFile(int who, const FetchHost::Asked &asked, std::FILE *file, std::uint32_t name,
+                                        std::uint32_t bytes, std::uint32_t crc, const char *head)
+    {
+        fetch_.begin(who, asked, name, bytes, bytes, crc, 0);
         for (int k = 0; k < FetchHost::kSending && file != nullptr; ++k)
         {
             if (fetch_.sending[k].on && fetch_.sending[k].head.what == asked.what && fetch_.sending[k].head.from == asked.from &&
@@ -1302,12 +1320,43 @@ namespace hlrt
                 fetchFile_[k] = file;
                 file = nullptr;
                 mapReadBlocks[k].valid = false;
-                mapCardHead(name, reinterpret_cast<std::uint8_t *>(fetchName_[k]));
+                if (head != nullptr)
+                    mapCardHead(head, reinterpret_cast<std::uint8_t *>(fetchName_[k]));
             }
         }
         if (file != nullptr)
             std::fclose(file);
+    }
+
+    /// A file of the demos' (DlHost.hpp), asked for: begun. False: no such.
+    HL_TWL_CODE bool NetGame::setServe(int who, const FetchHost::Asked &asked)
+    {
+        const DlOffered *offered = nullptr;
+        std::FILE *file = dlhost::file(asked.what, offered);
+        if (file == nullptr)
+            return false;
+        serveFile(who, asked, file, asked.what, offered->bytes, offered->crc, nullptr);
         return true;
+    }
+
+    /// The four bytes of `c`'s address its progress, and its keys, are kept
+    /// by: as the radio heard it. 0: not known.
+    std::uint32_t NetGame::consoleId(int c)
+    {
+        std::uint8_t mac[6];
+        return netlink::clientAddress(c, mac) ? mac[2] | mac[3] << 8 | mac[4] << 16 | static_cast<std::uint32_t>(mac[5]) << 24 : 0;
+    }
+
+    /// A console asks for its files' keys: said to it, by its address.
+    HL_TWL_CODE void NetGame::keysAsked(int from, const std::uint8_t *bytes, int size)
+    {
+        std::uint8_t contents = 0;
+        if (from < 1 || from >= kNetPlayers || !dlAskRead(bytes, size, contents))
+            return;
+        std::uint8_t frame[kNetCmdBytes];
+        const int length = dlhost::keys(consoleId(from), contents, frame, sizeof(frame));
+        if (length > 0)
+            netlink::send(frame, length);
     }
 
     /// The host's map's index, asked for: its name, then the archive up to
@@ -1356,6 +1405,12 @@ namespace hlrt
 
     HL_TWL_CODE void NetGame::mapHeard(const NetEvent &event)
     {
+        if (event.type == NetEventType::MapHave && isHost() && match_.rules.demo != 0)
+        {
+            // (Of its copy of the demos' files.)
+            dlhost::heard(event.from, event.a, event.v[0]);
+            return;
+        }
         if (event.type == NetEventType::MapHave && isHost() && event.from > 0 && event.from < kNetPlayers)
         {
             // (Of the map the lobby is for, not one before it.)
@@ -1987,10 +2042,15 @@ namespace hlrt
         airEnd();
         guests_ = 0;
         demoStop();
+        if (isDSiMode())
+            dlhost::end();
 #else
         guest::demoEnd();
         demoKnown_ = -1;
         demoChoice_ = 0;
+        alone_ = false;
+        if (global.guestCard)
+            files::setForget();
 #ifdef HLDS_CHILD
         demoSlots_[0] = demoSlots_[1] = demoSlots_[2] = 0;
 #endif
@@ -2852,6 +2912,10 @@ namespace hlrt
     {
         if (phase_ == Phase::Off || phase_ == Phase::Scanning)
             return;
+#ifdef HLDS_CHILD
+        if (alone_)
+            return guest::aloneFrame();
+#endif
 #ifndef HLDS_CHILD
         // (What is said, kept on a DSi: renew() lets go of it with the match,
         // and a new one begins with nothing said.)
@@ -3033,12 +3097,22 @@ namespace hlrt
                     demoUpHeard(from, bytes, size);
                 continue;
             }
-#else
-            if (size > 3 && bytes[3] == kNetFrameDemoAck)
+            if (size > 3 && bytes[3] == kNetFrameDlAsk)
             {
-                guest::demoAck(bytes, size);
+                if (isHost() && dlhost::on())
+                    keysAsked(from, bytes, size);
                 continue;
             }
+#else
+            // (A DS plays no demo, and has no card.)
+            if (size > 3 && bytes[3] == kNetFrameDemoAck)
+            {
+                if (fullGuest())
+                    guest::demoAck(bytes, size);
+                continue;
+            }
+            if (global.guestCard && files::netFrame(bytes, size))
+                continue;
 #endif
 #ifndef HLDS_CHILD
             if (size > 3 && bytes[3] == kNetFrameFetchHave)
@@ -3123,7 +3197,15 @@ namespace hlrt
                     // every frame with nothing else to send, to be answered.)
                     if ((++ticks_ & 7) == 0)
                         send();
-                    if (demoFrame() == 0 && (ticks_ & 7) != 0)
+                    int sent = demoFrame();
+                    // (The demos' files, to consoles that keep them: as fast.)
+                    if (dlhost::on())
+                    {
+                        dlhost::frame();
+                        dlhost::present(netlink::clients());
+                        sent += fetchHostFrame((ticks_ & 7) == 0 ? kAirServeFrames - 1 : kAirServeFrames);
+                    }
+                    if (sent == 0 && (ticks_ & 7) != 0)
                         send();
                 }
                 else if ((phase_ == Phase::Serving || air_.stream == AirStream::Common) && air_.sending())
@@ -3147,7 +3229,7 @@ namespace hlrt
                 }
                 else if (!(air_.sending() && (++ticks_ & 1) && airSend(1) > 0))
                     send();
-                if (!(phase_ == Phase::Serving && serveStage_ == 3))
+                if (!(phase_ == Phase::Serving && serveStage_ == 3) && !dlhost::on())
                     fetchHostFrame();
                 if ((phase_ == Phase::Hosting || phase_ == Phase::Serving) && isDSiMode())
                     mapHostFrame();
@@ -3174,8 +3256,13 @@ namespace hlrt
                 }
                 // (A demo's map: how far it has got, and now and then what the
                 // game says -- which is how what is asked for gets through.)
-                else if (match_.rules.demo != 0 && (++ticks_ & 7) != 0)
-                    size = guest::demoAnswer(reply);
+                else if (match_.rules.demo != 0 && fullGuest() && (++ticks_ & 7) != 0)
+                {
+                    if (global.guestCard)
+                        size = files::netAnswer(reply);
+                    if (size == 0)
+                        size = guest::demoAnswer(reply);
+                }
 #endif
 #ifndef HLDS_CHILD
                 // A map's archive coming: what it has, a frame of its own (the
@@ -3330,6 +3417,10 @@ namespace hlrt
 #endif
             if (event.type == NetEventType::FetchNone && !isHost())
             {
+#ifdef HLDS_CHILD
+                if (global.guestCard && static_cast<FetchFrom>(event.a) == FetchFrom::SetList)
+                    files::setNone();
+#endif
                 if (takingOn_ && static_cast<FetchFrom>(event.a) == taking_.from &&
                     (static_cast<std::uint16_t>(event.v[0]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16) == taking_.what)
                     fetchGaveUp(true);
@@ -3507,17 +3598,15 @@ namespace hlrt
     HL_OVL_CODE(front) bool NetGame::demoThereBody(int group)
     {
         const char *const *maps = netDemoMaps(group);
-        const auto there = [](const std::string &path)
+        const std::string folder = global.gamePath("air/");
+        for (int n = 0; n < 2 * kDemoMapsMost && maps[n / 2] != nullptr; ++n)
         {
-            std::FILE *file = std::fopen(global.gamePath(path).c_str(), "rb");
-            if (file != nullptr)
-                std::fclose(file);
-            return file != nullptr;
-        };
-        for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr; ++m)
-        {
-            if (!there(std::string("air/") + maps[m] + ".dsi.hgs") || !there(std::string("air/") + maps[m] + ".dsi.bank"))
+            char path[160];
+            std::snprintf(path, sizeof(path), "%s%s.dsi.%s", folder.c_str(), maps[n / 2], (n & 1) != 0 ? "bank" : "hgs");
+            std::FILE *file = std::fopen(path, "rb");
+            if (file == nullptr)
                 return false;
+            std::fclose(file);
         }
         return true;
     }
@@ -3664,6 +3753,78 @@ namespace hlrt
         return true;
     }
 
+    namespace
+    {
+        /// The tracks a demo's maps play (some more than once): how many.
+        HL_OVL_CODE(front) int demoTracks(int group, int (&tracks)[kDemoMapsMost * kDemoTracksMost])
+        {
+            const char *const *maps = netDemoMaps(group);
+            const std::string folder = global.gamePath("air/");
+            int count = 0;
+            for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr; ++m)
+            {
+                char path[160];
+                std::snprintf(path, sizeof(path), "%s%s.dsi.bank", folder.c_str(), maps[m]);
+                count += demoBankTracks(path, tracks + count);
+            }
+            return count;
+        }
+
+        /// A demo's files, as they are to be had. (The DSi's memory.)
+        HL_TWL_CODE void demoOffer(int group, const int *tracks, int trackCount)
+        {
+            static TWL_DATA const char kMap[] = "maps/%s.npac";
+            static TWL_DATA const char kFamily[] = "dlplay/%s.dsl";
+            static TWL_DATA const char kMusic[] = "music/%s";
+            const DlContent content = dlContentOfDemo(group);
+            const char *const *maps = netDemoMaps(group);
+            char path[kDlPathMost];
+            for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr; ++m)
+            {
+                std::snprintf(path, sizeof(path), kMap, maps[m]);
+                dlhost::add(content, path);
+            }
+            for (int f = kFamilyBoss; f < kFamilyCount; ++f)
+            {
+                if (families::sentPath(static_cast<GameFamily>(f)) == nullptr)
+                    continue;
+                std::snprintf(path, sizeof(path), kFamily, kFamilyNames[f]);
+                dlhost::add(content, path);
+            }
+            for (int t = 0; t < trackCount; ++t)
+            {
+                char name[16];
+                musicFileName(tracks[t], name, sizeof(name));
+                std::snprintf(path, sizeof(path), kMusic, name);
+                dlhost::add(content, path);
+            }
+        }
+    } // namespace
+
+    HL_OVL_GATED bool NetGame::setBegin()
+    {
+#if HL_OVL_COUNT > 0
+        if (!ovl::tryLoad(ovl::Id::Front))
+            return false;
+#endif
+        HL_OVL_GATE(Front);
+        if (!isDSiMode() || !dlhost::begin())
+            return false;
+        // (The short one first: played while the other comes.)
+#if HLDS_WITH(OPFOR)
+        constexpr int kGroups[] = {kDemoBootCamp};
+#else
+        constexpr int kGroups[] = {kDemoUplink, kDemoHazard};
+#endif
+        for (const int group : kGroups)
+        {
+            int tracks[kDemoMapsMost * kDemoTracksMost];
+            const int count = demoTracks(group, tracks);
+            demoOffer(group, tracks, count);
+        }
+        return true;
+    }
+
     void NetGame::demoStop()
     {
         for (int s = 0; s < DemoServer::kStreams; ++s)
@@ -3703,11 +3864,29 @@ namespace hlrt
                 std::snprintf(line, static_cast<std::size_t>(room), "%.11s  %s  playing", match_.names[c], map);
             else if (percent >= 0)
                 std::snprintf(line, static_cast<std::size_t>(room), "%.11s  %s  %d%%", match_.names[c], map, percent);
-            else
+            else if (!isDSiMode() || !setRow(c, line, room))
                 std::snprintf(line, static_cast<std::size_t>(room), "%.11s  joining", match_.names[c]);
             return true;
         }
         return false;
+    }
+
+    /// ... of a console that keeps the files: how far its copy is. False: it
+    /// has said nothing of one, or is to have none.
+    HL_TWL_CODE bool NetGame::setRow(int c, char *line, int room)
+    {
+        int permille = 0;
+        const std::uint8_t stands = dlhost::stands(c, permille);
+        if (stands == DlGiving::kUnheard || stands == kMapHaveCannot)
+            return false;
+        std::snprintf(line, static_cast<std::size_t>(room),
+                      uiText(stands == kMapHaveYes             ? ui::txt::demos::All
+                             : stands == kMapHaveNoRoom        ? ui::txt::demos::NoRoom
+                             : stands == kMapHaveChecking      ? ui::txt::demos::Asked
+                             : dlhost::playable(permille)      ? ui::txt::demos::Playable
+                                                               : ui::txt::demos::Copying),
+                      match_.names[c], permille / 10);
+        return true;
     }
 
     std::string NetGame::demoFolder(int c) const
@@ -3751,10 +3930,8 @@ namespace hlrt
         // (Known by the address the radio heard it from, the same four bytes
         // of it the console says: one cannot say it is another, and have its
         // progress. Online, where there is none, by what it says.)
-        std::uint8_t mac[6];
-        if (netlink::clientAddress(c, mac))
-            demoIds_[c] = mac[2] | mac[3] << 8 | mac[4] << 16 | static_cast<std::uint32_t>(mac[5]) << 24;
-        else
+        demoIds_[c] = consoleId(c);
+        if (demoIds_[c] == 0)
             demoIds_[c] = static_cast<std::uint16_t>(event.v[0]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
         demoMade_[c] = false;
         // Its progress let go of: at the end of the demo, or to begin again.
@@ -4428,15 +4605,37 @@ namespace hlrt
         return sent;
     }
 #else
-    void NetGame::demoHello(int ask)
+    HL_FULL_CODE void NetGame::playAlone(int group)
     {
+        match_.rules.demo = static_cast<std::uint8_t>(group);
+        alone_ = true;
+        phase_ = Phase::Lobby;
+        files::savesBegin(group);
+        aloneLook();
+    }
+
+    HL_FULL_CODE void NetGame::aloneLook() { demoKnown_ = files::savesHeld(demoSlots_) ? 1 : 0; }
+
+    HL_FULL_CODE void NetGame::demoHello(int ask)
+    {
+        if (alone_)
+        {
+            // (What a host would do of it.)
+            guest::demoSent();
+            if (ask == 1)
+                files::saveAgain();
+            else if (ask >= 2)
+                files::saveBack(ask - 2);
+            aloneLook();
+            return;
+        }
         std::uint8_t mac[6];
         netlink::address(mac);
         netSay(match_, netEvent(NetEventType::DemoHello, ask, static_cast<std::int16_t>(mac[2] | mac[3] << 8),
                                 static_cast<std::int16_t>(mac[4] | mac[5] << 8)));
     }
 
-    void NetGame::demoFile(std::uint32_t what)
+    HL_FULL_CODE void NetGame::demoFile(std::uint32_t what)
     {
         const bool textures = takingOn_ && (taking_.from == FetchFrom::Map || taking_.from == FetchFrom::MapFull);
         const bool file = filePath_[0] != '\0';
@@ -4446,8 +4645,10 @@ namespace hlrt
         fetchAsk(FetchFrom::DemoSave, what);
     }
 
-    void NetGame::demoAsk(std::uint32_t map, bool now, std::uint32_t from, int track)
+    HL_FULL_CODE void NetGame::demoAsk(std::uint32_t map, bool now, std::uint32_t from, int track)
     {
+        if (alone_)
+            return;
         netSay(match_, netEvent(NetEventType::DemoWant, now ? 1 : 0, static_cast<std::int16_t>(map & 0xFFFF),
                                 static_cast<std::int16_t>(map >> 16), static_cast<std::int16_t>(from & 0xFFFF),
                                 static_cast<std::int16_t>(from >> 16), track));

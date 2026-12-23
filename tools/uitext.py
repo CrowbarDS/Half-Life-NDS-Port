@@ -15,7 +15,9 @@ A GROUP is a file, text/ui/<group>.txt:
                              program, always there), or an overlay's
                              (source/Overlay.hpp: front) -- read through a
                              gate that loads it; only what is never asked
-                             for with something else in its region
+                             for with something else in its region -- or dsi:
+                             in the DSi's own memory, asked for in DSi mode
+                             alone
   @unique                    no two lines of it alike (names of things)
   @enum shared/X.hpp Kind kKindCount
                              its first lines are named, in order, as the
@@ -44,7 +46,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEXT_DIR = os.path.join(ROOT, 'text', 'ui')
 OUT_HPP = os.path.join(ROOT, 'source', 'ui', 'UiText.gen.hpp')
 OUT_CPP = os.path.join(ROOT, 'source', 'ui', 'UiText.gen.cpp')
-HOMES = ('resident', 'front')
+HOMES = ('resident', 'front', 'dsi')
 RESERVED = ('kLines', 'kCount', 'line')
 
 
@@ -200,7 +202,7 @@ def make(groups):
     hpp = ['// Made by tools/uitext.py from text/ui/: do not edit.', '#pragma once', '',
            '#include "ui/UiTextTypes.hpp"', '', 'namespace hlrt::ui', '{']
     cpp = ['// Made by tools/uitext.py from text/ui/: do not edit.', '#include "ui/UiText.gen.hpp"', '',
-           '#include "Overlay.hpp"', '', 'namespace hlrt::ui', '{']
+           '#include <nds/ndstypes.h>', '', '#include "Overlay.hpp"', '', 'namespace hlrt::ui', '{']
     for name in names:
         home, lines = groups[name]
         group = camel(name)
@@ -231,12 +233,14 @@ def make(groups):
         cpp.append('    {')
         if home == 'resident':
             cpp.append('        const char k%sChars[] =' % group)
+        elif home == 'dsi':
+            cpp.append('        TWL_DATA const char k%sChars[] =' % group)
         else:
             cpp.append('        HL_OVL_RODATA(%s) const char k%sChars[] =' % (home, group))
         for i, text in enumerate(blob):
             cpp.append('            %s%s' % (c_literal(text), ' "\\0"' if i + 1 < len(blob) else ''))
         cpp.append('            ;')
-        if home != 'resident':
+        if home not in ('resident', 'dsi'):
             # (Its way in: the overlay loaded, a halt naming it if it may not
             # be -- something else holding the region. A program without
             # overlays has the text as its own.)
@@ -249,7 +253,7 @@ def make(groups):
             cpp.append('        }')
             cpp.append('#endif')
         cpp.append('    }')
-        if home == 'resident':
+        if home in ('resident', 'dsi'):
             cpp.append('    const TextGroupInfo kText%s = {"%s", k%sChars, %d, nullptr};' % (group, name, group, offset))
         else:
             cpp.append('#if HL_OVL_COUNT > 0')
@@ -311,6 +315,9 @@ def self_test():
     expect('HL_OVL_RODATA(front) const char kLobbyChars[]' in cpp and 'HL_OVL_GATE(Front);' in cpp and
            '{"lobby", nullptr, 5, &bringLobby}' in cpp and '{"lobby", kLobbyChars, 5, nullptr}' in cpp,
            'a group in an overlay: its text there, read through a gate')
+    _hpp, cpp = make({'demos': ('dsi', [('Host', 'HOST')])})
+    expect('TWL_DATA const char kDemosChars[]' in cpp and 'bring' not in cpp and '{"demos", kDemosChars, 5, nullptr}' in cpp,
+           'a group in the DSi\'s memory')
     _hpp, cpp = make({'opts': ('resident', [('On', 'on'), ('Off', 'off'), ('Again', 'on')])})
     expect('Again{&kTextOpts, 0}' in _hpp and 'Off{&kTextOpts, 3}' in _hpp and cpp.count('"on"') == 1,
            'a text two lines share kept once')

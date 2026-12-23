@@ -1,0 +1,15 @@
+# SEND DEMO from a DSi, to consoles that keep the demos on their SD cards
+# (source/net/DlHost.hpp): said in DSi mode alone.
+@home dsi
+
+# What the other consoles' DS Download Play calls them, after HALF-LIFE DS.
+Both = DEMOS
+# A line for each console: its name, then how far, of a hundred.
+Asked = %.11s  asked: copy it?
+Copying = %.11s  copying  %d%%
+Playable = %.11s  can play  %d%%
+All = %.11s  has it all
+NoRoom = %.11s  no room on its SD card
+Reading = Reading the demos: %d%%
+# The last has left with them.
+Done = The demo is on their SD cards.

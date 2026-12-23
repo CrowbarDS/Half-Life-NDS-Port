@@ -241,6 +241,14 @@ namespace hlrt
         const char *nextName() const;
         /// A demo being served, or played from it (HlDemo.hpp); 0: a game.
         int demo() const { return match_.rules.demo; }
+#ifdef HLDS_CHILD
+        /// Demo `group` played from this console's SD card (GuestFiles.hpp),
+        /// the radio off: in its own lobby, as if the host's. Till leave().
+        void playAlone(int group);
+        bool alone() const { return alone_; }
+        /// Its progress on the card looked at again (demoKnown, demoSlot).
+        void aloneLook();
+#endif
 #ifndef HLDS_CHILD
         /// Whether all of a demo's streams are on this card: `unknown` if it
         /// cannot be looked at now (a map up has the front end's memory).
@@ -250,6 +258,9 @@ namespace hlrt
         /// not start.
         bool demoHost(int group);
         bool demoHostBody(int group); ///< (its work, in the front end's overlay)
+        /// SEND DEMO, from a DSi: this card's demos to be offered whole
+        /// (DlHost.hpp), to consoles that will keep them. False: no memory.
+        bool setBegin();
         /// A receiver's line, for the Serving page: who, what, how far. `row`-th
         /// of those here; false: no such. Its signal, 0..4.
         bool demoRow(int row, char *line, int room, int &bars);
@@ -375,6 +386,7 @@ namespace hlrt
         std::uint32_t backSoonAt_ = 0;
         std::uint32_t kickAt_[hldata::kNetPlayers] = {};
         int demoKnown_ = -1, demoChoice_ = 0;
+        bool alone_ = false;
 #ifdef HLDS_CHILD
         std::uint16_t demoSlots_[3] = {};
 #endif
@@ -487,6 +499,12 @@ namespace hlrt
         void mapForget();
         bool mapLineTwl(char *line, int room) const;
         bool mapServe(int who, const hldata::FetchHost::Asked &asked);
+        void serveFile(int who, const hldata::FetchHost::Asked &asked, std::FILE *file, std::uint32_t name, std::uint32_t bytes,
+                       std::uint32_t crc, const char *head);
+        bool setServe(int who, const hldata::FetchHost::Asked &asked);
+        bool setRow(int c, char *line, int room);
+        void keysAsked(int from, const std::uint8_t *bytes, int size);
+        std::uint32_t consoleId(int c);
         void mapHeard(const hldata::NetEvent &event);
         int mapForStart(std::uint32_t hash);
         void mapNeed();

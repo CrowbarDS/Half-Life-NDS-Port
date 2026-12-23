@@ -129,6 +129,10 @@ namespace hlrt::guest
         constexpr std::uint32_t kMusicStartBlocks = 12;
         constexpr std::uint32_t kMusicRingBytes = (kMusicBlocks * hldata::DemoMusicFeed::kBlockBytes + 31u) & ~31u;
         constexpr std::uint32_t kMusicBytes = kMusicRingBytes + hldata::kAirWindow * hldata::kAirPiece;
+        /// ... from the console's own card: a piece of it in the window's place.
+        constexpr std::uint32_t kAloneMusicPiece = 8 * 1024;
+        static_assert(hldata::kAirWindow * hldata::kAirPiece >= kAloneMusicPiece);
+        HL_FULL_BSS std::uint32_t aloneMusicBytes, aloneMusicPairs;
         hldata::AirReceiver musicReceiver;
         std::uint8_t *musicRoom = nullptr; ///< the two rings (null: no music)
         hldata::DemoMusicFeed musicFeed;
@@ -375,9 +379,10 @@ namespace hlrt::guest
         std::uint32_t demoCameSize = 0;
         bool demoCameDone = false;
 
-        void demoOutNext()
+        HL_FULL_CODE void demoOutNext()
         {
-            if (demoOutCount > 0 && !demoUp.on)
+            // (With no host: aloneFrame's.)
+            if (demoOutCount > 0 && !demoUp.on && !netGame.alone())
                 demoUp.begin(demoOut[0].what, demoRoom + demoOut[0].offset, demoOut[0].size);
         }
 
@@ -1188,7 +1193,7 @@ namespace hlrt::guest
         return ok;
     }
 
-    bool demoBegin(std::uint32_t longest, const char *map)
+    HL_FULL_CODE bool demoBegin(std::uint32_t longest, const char *map)
     {
         // This map and the next, and the rings its music comes through, if
         // there is the room; else this map and the music (the next comes as
@@ -1196,6 +1201,7 @@ namespace hlrt::guest
         // size let go of may not be had again, and it is wanted again by a
         // console that comes back. (Its places on 32-byte boundaries: the
         // bank's sounds are played where they lie.)
+        // (From this console's card, no map is held here: `longest` is 0.)
         longest = (longest + 31u) & ~31u;
         const struct
         {
@@ -1293,6 +1299,15 @@ namespace hlrt::guest
         musicHash = hldata::nameHash(named);
         musicFirst = block;
         const std::uint32_t from = musicFeed.start(block);
+        if (netGame.alone())
+        {
+            if (!files::musicOpen(track, aloneMusicBytes, aloneMusicPairs))
+            {
+                musicTrackNow = 0;
+                return false;
+            }
+        }
+        else
         {
             const Hold hold;
             musicReceiver.wantFrom(hldata::AirStream::Music, named, musicRoom + kMusicRingBytes, from);
@@ -1314,19 +1329,20 @@ namespace hlrt::guest
     {
         if (musicTrackNow == 0)
             return false;
+        const bool alone = netGame.alone();
         bool known;
         std::uint32_t length, pairs, base;
         {
             const Hold hold;
-            known = musicReceiver.known;
-            length = musicReceiver.length;
-            pairs = musicReceiver.crc;
+            known = alone || musicReceiver.known;
+            length = alone ? aloneMusicBytes : musicReceiver.length;
+            pairs = alone ? aloneMusicPairs : musicReceiver.crc;
             base = musicReceiver.base;
         }
         // (Nothing coming: the host has not heard, or has lost track of this
         // console, and hears again.)
         const std::uint32_t now = Global::vblanks();
-        if (now - musicQuiet >= kDemoAskVblanks && now - musicAskedAt >= kDemoAskVblanks)
+        if (!alone && now - musicQuiet >= kDemoAskVblanks && now - musicAskedAt >= kDemoAskVblanks)
         {
             musicAskedAt = now;
             netGame.demoAsk(musicHash, true, base, musicTrackNow);
@@ -1339,8 +1355,21 @@ namespace hlrt::guest
         // What has come, into the ARM7's ring, as far as it has played.
         std::uint8_t *const ring = musicRoom;
         const std::uint32_t reading = musicOpened ? arm7Audio.musicRead() / hldata::StereoMusic::kPairsPerBlock : 0;
+        // (From the card: a piece of it a frame, once it has been begun.)
+        int reads = musicOpened ? 1 : 4;
         while (musicWritten < reading + kMusicBlocks && musicFirst + musicWritten < blocks)
         {
+            if ((musicPiece == nullptr || musicPieceUsed == musicPieceSize) && alone)
+            {
+                musicPiece = musicRoom + kMusicRingBytes;
+                musicPieceUsed = 0;
+                musicPieceSize = reads-- > 0 ? files::musicRead(musicFeed.at, musicRoom + kMusicRingBytes, kAloneMusicPiece) : 0;
+                if (musicPieceSize == 0)
+                {
+                    musicPiece = nullptr;
+                    break;
+                }
+            }
             if (musicPiece == nullptr || musicPieceUsed == musicPieceSize)
             {
                 const std::uint8_t *data;
@@ -1382,6 +1411,8 @@ namespace hlrt::guest
     {
         if (musicTrackNow == 0)
             return;
+        if (netGame.alone())
+            files::musicClose();
         // (The host lets it go, and sends the next map instead.)
         netGame.demoAsk(musicHash, true, 0xFFFFFFFFu, musicTrackNow);
         {
@@ -1401,7 +1432,7 @@ namespace hlrt::guest
 
     const char *demoStep() { return demoStepNow; }
 
-    void demoRoomSaid(std::uint32_t &needKb, std::uint32_t &hadKb)
+    HL_FULL_CODE void demoRoomSaid(std::uint32_t &needKb, std::uint32_t &hadKb)
     {
         needKb = demoNeedKb;
         hadKb = demoHadKb;
@@ -1495,7 +1526,7 @@ namespace hlrt::guest
         demoOutNext();
     }
 
-    void demoAck(const std::uint8_t *bytes, int size)
+    HL_FULL_CODE void demoAck(const std::uint8_t *bytes, int size)
     {
         if (demoUp.heard(bytes, size, netGame.match().me))
         {
@@ -1506,7 +1537,23 @@ namespace hlrt::guest
         }
     }
 
-    void demoSent()
+    HL_FULL_CODE void aloneFrame()
+    {
+        if (demoOutCount == 0)
+            return;
+        const DemoOut out = demoOut[0];
+        if (!files::saveStep(out.what, demoRoom + out.offset, out.size))
+            return;
+        for (int m = 0; m + 1 < demoOutCount; ++m)
+            demoOut[m] = demoOut[m + 1];
+        --demoOutCount;
+        if (demoOutCount == 0)
+            demoOutEnd = 0;
+        if (hldata::demoSlotFile(out.what) && demoOutCount == 0)
+            netGame.aloneLook();
+    }
+
+    HL_FULL_CODE void demoSent()
     {
         const std::uint32_t since = Global::vblanks();
         while (demoOutCount > 0 && netGame.on() && Global::vblanks() - since < 10 * 60)
@@ -1516,14 +1563,14 @@ namespace hlrt::guest
         }
     }
 
-    void demoFileCame(std::uint8_t *data, std::uint32_t size)
+    HL_FULL_CODE void demoFileCame(std::uint8_t *data, std::uint32_t size)
     {
         demoCame = data;
         demoCameSize = size;
         demoCameDone = true;
     }
 
-    bool demoFetch(std::uint32_t what, std::uint8_t *&data, std::uint32_t &size)
+    HL_FULL_CODE bool demoFetch(std::uint32_t what, std::uint8_t *&data, std::uint32_t &size)
     {
         data = nullptr;
         size = 0;
@@ -1536,6 +1583,8 @@ namespace hlrt::guest
             netGame.frame();
             Global::waitVBlank();
         }
+        if (netGame.alone())
+            return files::saveRead(what, data, size);
         demoCameDone = false;
         netGame.demoFile(what);
         while (!demoCameDone)
@@ -1551,18 +1600,19 @@ namespace hlrt::guest
         return data != nullptr;
     }
 
-    bool demoMapHere() { return demoArena.isWhole(demoMap) || (demoTaking == demoMap && receiver.done()); }
+    HL_FULL_CODE bool demoMapHere() { return netGame.alone() || demoArena.isWhole(demoMap) || (demoTaking == demoMap && receiver.done()); }
 
     bool familyFetch(hldata::GameFamily family, std::uint8_t *&data, std::uint32_t &size, const char **why)
     {
         data = nullptr;
         size = 0;
+        // (Its own card's, if it has it.)
+        if (global.guestCard && files::family(family, data, size))
+            return true;
         // (Only a demo's maps need one: no game between consoles is played
         // on a map with monsters of a family's.)
         if (!demoOn)
         {
-            if (global.guestCard && files::family(family, data, size))
-                return true;
             *why = "a game between consoles has none";
             return false;
         }
@@ -1571,7 +1621,7 @@ namespace hlrt::guest
 
     bool demoLoading() { return demoLoadingNow; }
 
-    void demoLoaded(const hldata::LevelView &view)
+    HL_FULL_CODE void demoLoaded(const hldata::LevelView &view)
     {
         demoLoadingNow = false;
         // Where its ways out lead, those further on in the demo first.
@@ -1600,7 +1650,7 @@ namespace hlrt::guest
         }
     }
 
-    int demoAnswer(std::uint8_t *reply)
+    HL_FULL_CODE int demoAnswer(std::uint8_t *reply)
     {
         if (!demoOn)
             return 0;

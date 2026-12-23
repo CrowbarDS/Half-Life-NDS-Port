@@ -47,6 +47,7 @@ namespace hlrt
         const std::vector<hldata::NetMapInfo> &mapInfo() const { return mapInfo_; }
 
         static void setOnline(bool) {}
+        static bool setBegin() { return false; }
         static constexpr bool online() { return false; }
         static const char *onlineUnavailable() { return ""; }
         static const char *onlineWhy() { return ""; }

@@ -18,7 +18,8 @@
 #include <cstdint>
 
 #include "HlAirBank.hpp"
-#include "HlDlCache.hpp"
+#include "HlDemoSave.hpp"
+#include "HlDlSend.hpp"
 
 namespace hlrt::files
 {
@@ -42,6 +43,58 @@ namespace hlrt::files
     /// Its bytes as it is stored, malloc'd: the caller's. Null: no memory, or
     /// the card would not.
     std::uint8_t *commonRead(std::uint32_t offset, std::uint32_t size);
+
+    // ------------------------------------------- the files, as they are sent
+    /// Whether this host has sent files here before: its folder is there.
+    bool knows(const hldata::DlGuestKeys &keys);
+    /// What the card has room for.
+    std::uint64_t cardRoom();
+    /// What is held of each content whose key is held.
+    void sets(hldata::DlSets &out);
+    /// What is there under another key, or from a later version, let go of:
+    /// it is to be sent again.
+    void clearLocked();
+    /// A file of the offer, its pieces to come in (`taking`); once a frame, a
+    /// block of it written (DlStore::step); no more of it.
+    bool takeBegin(const hldata::DlOffered &file, int which);
+    int takeIndex(); ///< (-1: none)
+    hldata::DlTaking &taking();
+    hldata::DlTaking::Step takeStep();
+    void takeStop();
+
+    // --------------------------------------- a demo played from them, no host
+    // (HlDlSaves.hpp: its progress, on the card beside them.)
+    void savesBegin(int demo);
+    /// A block a frame of file `what`; true once it is over with.
+    bool saveStep(std::uint32_t what, const std::uint8_t *data, std::uint32_t size);
+    /// Whole, malloc'd: the caller's. False: there is none.
+    bool saveRead(std::uint32_t what, std::uint8_t *&data, std::uint32_t &size);
+    void saveBack(int slot);
+    void saveAgain();
+    /// Whether there is one to go on from, and what each slot holds.
+    bool savesHeld(std::uint16_t (&slots)[hldata::kDemoSlots]);
+    /// A track of the demo's music, open: its length, and its pairs.
+    bool musicOpen(int track, std::uint32_t &length, std::uint32_t &pairs);
+    std::uint32_t musicRead(std::uint32_t at, std::uint8_t *to, std::uint32_t most);
+    void musicClose();
+
+    // --------------------------------------------- its pages (GuestSet.twl.cpp)
+    /// In a demo's session, once: what its host has to be kept is asked for,
+    /// copied if the player will have it, and played. The demo to play, the
+    /// host left; 0: as it comes from the host, as before; -1: the host gone.
+    int demoSet();
+    /// After a demo played from the card: which next. 0: none, the card let
+    /// go of.
+    int demoAgain();
+    /// Whether demoSet has been answered in this session; out of it, forgotten.
+    bool setAnswered();
+    void setForget();
+    /// A frame of the host's that is for it (true: heard), and what to answer
+    /// in place of the game's (its length; 0: nothing).
+    bool netFrame(const std::uint8_t *bytes, int size);
+    int netAnswer(std::uint8_t *reply);
+    /// The host has no such list (NetEventType::FetchNone).
+    void setNone();
 
 #ifdef HLDS_CHILD_SDSET
     /// A test's (child/build.py): the files on the card with the keys, the
