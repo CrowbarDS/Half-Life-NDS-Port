@@ -545,15 +545,13 @@ namespace hlds
             return most + 1 > kBrushReachMost ? kBrushReachMost : most + 1;
         }
 
-        /// The light that changes -- switched (style 32 on) or flickering by
-        /// itself (1 to 12) -- that lights the floor under `feet` most --
-        /// the world's face that looks up, just below, with the point inside
-        /// it -- or -1: what a roach measures as the light it stands in
-        /// (GETENTITYILLUM), as far as that can change.
-        int changingStyleUnder(const BspFile &bsp, const LightBake &light, const double *feet)
+        /// The floor under `feet` -- the world's face that looks up, at most
+        /// `deepest` below, with the point inside it -- and where on it, in
+        /// its texture; nullptr: none, or it has no light.
+        const BspFace *floorUnder(const BspFile &bsp, const double *feet, double deepest, double &s, double &t)
         {
             if (bsp.models.empty())
-                return -1;
+                return nullptr;
             const BspModel &world = bsp.models[0];
             const BspFace *best = nullptr;
             double bestGap = 1e30;
@@ -568,7 +566,7 @@ namespace hlds
                 const double dist = plane.dist * sign;
                 const double z = (dist - n[0] * feet[0] - n[1] * feet[1]) / n[2];
                 const double gap = feet[2] - z;
-                if (gap < -2.0 || gap > 24.0 || gap >= bestGap)
+                if (gap < -2.0 || gap > deepest || gap >= bestGap)
                     continue;
                 // (Inside it, seen from above: on the same side of each
                 // edge, the face's vertices going round the one way.)
@@ -592,11 +590,48 @@ namespace hlds
                 bestGap = gap;
             }
             if (best == nullptr || best->lightOfs < 0)
-                return -1;
+                return nullptr;
             const BspTexInfo &ti = bsp.texInfos[static_cast<std::size_t>(best->texInfo)];
             const double at[3] = {feet[0], feet[1], feet[2] - bestGap};
-            const double s = at[0] * ti.vecs[0][0] + at[1] * ti.vecs[0][1] + at[2] * ti.vecs[0][2] + ti.vecs[0][3];
-            const double t = at[0] * ti.vecs[1][0] + at[1] * ti.vecs[1][1] + at[2] * ti.vecs[1][2] + ti.vecs[1][3];
+            s = at[0] * ti.vecs[0][0] + at[1] * ti.vecs[0][1] + at[2] * ti.vecs[0][2] + ti.vecs[0][3];
+            t = at[0] * ti.vecs[1][0] + at[1] * ti.vecs[1][1] + at[2] * ti.vecs[1][2] + ti.vecs[1][3];
+            return best;
+        }
+
+        /// The level (kActorLightLevel) of an actor who stays at `feet`: a
+        /// tint when the floor there is lit in one strong colour, as the game
+        /// lights a model by the floor under it; else `plain`.
+        std::uint8_t tintUnder(const BspFile &bsp, const LightBake &light, const double *feet, std::uint8_t plain)
+        {
+            double s = 0, t = 0;
+            const BspFace *floor = floorUnder(bsp, feet, 64.0, s, t);
+            if (floor == nullptr)
+                return plain;
+            const Rgb rgb = light.sample(*floor, s, t);
+            const int channels[3] = {rgb.r, rgb.g, rgb.b};
+            const int most = std::max({channels[0], channels[1], channels[2]});
+            const int least = std::min({channels[0], channels[1], channels[2]});
+            if (most < 24 || least * 3 >= most)
+                return plain;
+            std::uint8_t tint = 0;
+            for (int k = 0; k < 3; ++k)
+            {
+                if (channels[k] * 2 >= most)
+                    tint |= static_cast<std::uint8_t>(1u << k);
+            }
+            return tint;
+        }
+
+        /// The light that changes -- switched (style 32 on) or flickering by
+        /// itself (1 to 12) -- that lights the floor under `feet` most, or
+        /// -1: what a roach measures as the light it stands in
+        /// (GETENTITYILLUM), as far as that can change.
+        int changingStyleUnder(const BspFile &bsp, const LightBake &light, const double *feet)
+        {
+            double s = 0, t = 0;
+            const BspFace *best = floorUnder(bsp, feet, 24.0, s, t);
+            if (best == nullptr)
+                return -1;
             int style = -1, most = 4; // (a glimmer is no light to run from)
             for (int layer = 0; layer < 4; ++layer)
             {
@@ -1956,6 +1991,31 @@ namespace hlds
                 const int style = changingStyleUnder(bsp, light, feet);
                 actor.item = (actor.item & 0xFFFFu) |
                              (static_cast<std::uint32_t>(style >= 0 ? style + 1 : 0) << kRoachLightShift);
+            }
+            // A monster_generic, who never walks, is tinted by a strongly
+            // coloured light on his floor -- where a script seats him from
+            // the start (its idle clip, "instant"), if one does: of0a0's
+            // soldiers, red in the cabin's lamp.
+            for (ActorRecord &actor : level.actors)
+            {
+                if (actor.kind != static_cast<std::uint8_t>(ActorKind::Generic))
+                    continue;
+                const fx *stands = actor.origin;
+                for (const LogicRecord &script : level.logic)
+                {
+                    if (script.kind == static_cast<std::uint8_t>(LogicKind::Script) && actor.name != 0 &&
+                        script.extra[0] == actor.name && script.extra[1] != 0 && script.extra[3] == 4)
+                    {
+                        stands = script.move;
+                        break;
+                    }
+                }
+                const double feet[3] = {static_cast<double>(stands[0]) / kFxOne,
+                                        static_cast<double>(stands[1]) / kFxOne,
+                                        static_cast<double>(stands[2]) / kFxOne};
+                actor.light = static_cast<std::uint8_t>(
+                    (actor.light & ~kActorLightLevel) |
+                    tintUnder(bsp, light, feet, static_cast<std::uint8_t>(actor.light & kActorLightLevel)));
             }
             // A model only what a DS leaves out wears is a DSi's only.
             for (std::size_t m = 0; m < level.modelRefs.size(); ++m)

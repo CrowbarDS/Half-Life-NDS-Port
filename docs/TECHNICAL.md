@@ -1746,6 +1746,13 @@ Milestone 11, "levels of detail".
   JUMP and DUCK, with what is left in it; Select switches it too; the
   game's lamp icon is at the top right of the top screen whenever the
   suit is worn, dim while the lamp is off.
+- A model stands in one grey light, wherever it is. The game lights it by
+  the floor under it; the port keeps of that only a strong colour, and only
+  on a `monster_generic`, which never walks out of it: a tint of three
+  channels in place of its brightness (`actorLightChannel`). The converter
+  reads the floor's lightmap where the map puts it, or where an idle script
+  seats it at once (`tintUnder`): of0a0's four soldiers, red in the cabin's
+  lamp.
 - Everything on the touch screen is drawn in the game's own fonts, which
   the converter cooks from your `fonts.wad` and `gfx.wad` (`ui/` on the
   card; `shared/HlFont.hpp` draws them on a screen of tiles). The libnds

@@ -42,6 +42,23 @@ namespace hlrt
         /// unit length, the way the light TRAVELS.
         constexpr fx kLightDir[3] = {1024, 683, -3908};
 
+        /// The colour of that light on an actor, by his light's level (or
+        /// tint): a table, for the ITCM's sake.
+        struct ActorLightColours
+        {
+            std::uint16_t of[kActorLightLevel + 1];
+            constexpr ActorLightColours() : of()
+            {
+                for (int n = 0; n <= kActorLightLevel; ++n)
+                {
+                    const auto light = static_cast<std::uint8_t>(n);
+                    of[n] = static_cast<std::uint16_t>(RGB15(actorLightChannel(light, 0), actorLightChannel(light, 1),
+                                                             actorLightChannel(light, 2)));
+                }
+            }
+        };
+        constexpr ActorLightColours kActorLightColours;
+
         /// Both sides of a model's triangles are drawn. Its front faces are
         /// what the hardware calls back faces (the game winds them the other
         /// way from the level), so NEA_CULL_FRONT would be the saving -- but
@@ -535,8 +552,6 @@ namespace hlrt
 #else
         (void)skinPalette;
 #endif
-        // Lit by the one light: how bright the actor stands sets its colour.
-        const int bright = actor.light & kActorLightLevel;
         // The lamp's light, if it falls near (lampShade): the second light,
         // its way set in view space -- with the direction matrix at identity
         // the hardware takes the vector as it is given (every bone's own is
@@ -548,7 +563,8 @@ namespace hlrt
             MATRIX_IDENTITY = 0;
             GFX_LIGHT_VECTOR = lamp.vector;
         }
-        GFX_LIGHT_COLOR = RGB15(bright, bright, bright); // light 0
+        // Light 0, in how bright the actor stands, or the tint of his floor.
+        GFX_LIGHT_COLOR = kActorLightColours.of[actor.light & kActorLightLevel];
         GFX_LIGHT_COLOR = lamp.colour | (1u << 30);       // light 1
         GFX_DIFFUSE_AMBIENT = RGB15(20, 20, 20) | (RGB15(13, 13, 13) << 16);
         GFX_SPECULAR_EMISSION = lamp.emission << 16;

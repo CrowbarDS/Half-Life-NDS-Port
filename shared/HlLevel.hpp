@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 154;
+    inline constexpr std::uint16_t kLevelVersion = 155;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -266,7 +266,9 @@ namespace hldata
     /// before refuses: only a map that has one says so, kLevelHudIconReader.
     /// 154: a sky's four sides round the horizon twice as fine on a DSi
     /// (kTextureDsiFiner on a kTextureSky), which a build before would draw
-    /// a quarter of: only a map that has them says so, kLevelSkyFinerReader.)
+    /// a quarter of: only a map that has them says so, kLevelSkyFinerReader.
+    /// 155: an actor tinted by his floor's light (actorLightChannel), whom a
+    /// build before draws dark.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The least reader of a map with a LogicKind::HudIcon (the converter
     /// writes it as the map's own minReader).
@@ -2713,7 +2715,7 @@ namespace hldata
         std::uint8_t kind;    ///< ActorKind
         std::uint32_t clip;   ///< nameHash of the clip it starts in; 0 = the model's first
         std::uint8_t flags;   ///< kActor*
-        std::uint8_t light;   ///< how bright it stands, 0..31
+        std::uint8_t light;   ///< how bright it stands, or its tint: kActorLight*
         /// Name id of what an item fires when it is taken, or a turret when
         /// it comes out, folds away or is destroyed; 0 = nothing.
         std::uint16_t target;
@@ -2788,8 +2790,18 @@ namespace hldata
     /// SF_MONSTER_HITMONSTERCLIP (4), or its monstermaker's
     /// SF_MONSTERMAKER_MONSTERCLIP (8). At run time ActorState::light's.
     inline constexpr std::uint8_t kActorLightMonsterClip = 0x20;
-    /// How bright it stands, of the light's bits (0..31).
+    /// How bright it stands, of the light's bits (16..31), or (from level
+    /// version 155) 1 to 7: a tint, the channels its light has, red in the
+    /// low bit, then green and blue.
     inline constexpr std::uint8_t kActorLightLevel = 0x1F;
+    /// One channel (0 red, 1 green, 2 blue) of the light it is drawn in.
+    inline constexpr int actorLightChannel(std::uint8_t light, int channel)
+    {
+        const int level = light & kActorLightLevel;
+        if (level == 0 || level > 7)
+            return level;
+        return ((level >> channel) & 1) != 0 ? 24 : 4;
+    }
 
     enum class EntityClass : std::uint16_t
     {

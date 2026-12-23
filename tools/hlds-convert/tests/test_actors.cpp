@@ -203,6 +203,17 @@ namespace
         }
         finish(*game, nullptr, gearbox.string().c_str());
         check(game->ok, "of0a0 cooks");
+        // The four seated in the cabin are red, in its lamp's light on the
+        // floor there; nobody else has a tint.
+        int red = 0, tinted = 0;
+        for (int i = 0; i < game->actors.count; ++i)
+        {
+            const int level = game->actors.states[i].light & kActorLightLevel;
+            red += level == 1;
+            tinted += level > 0 && level <= 7;
+        }
+        std::printf("test_actors: of0a0: %d tinted, %d of them red\n", tinted, red);
+        check(red == 4 && tinted == 4, "of0a0's four seated soldiers, and no one else, are lit red");
         if (!game->ok)
             return;
         Game &g = *game;
