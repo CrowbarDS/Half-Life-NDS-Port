@@ -3647,9 +3647,11 @@ namespace hlrt
             return ok ? header.pairs : 0;
         }
         /// The tracks a demo's map plays, as its bank says (kDemoTracksFile).
-        HL_OVL_CODE(front) int demoBankTracks(const std::string &bank, int *tracks)
+        /// (Built twice: here for a DS host's, in the DSi's memory for SEND
+        /// DEMO's, as neither place may call the other.)
+        [[gnu::always_inline]] inline int demoBankTracksOf(const char *bank, int *tracks)
         {
-            std::FILE *file = std::fopen(bank.c_str(), "rb");
+            std::FILE *file = std::fopen(bank, "rb");
             if (file == nullptr)
                 return 0;
             int count = 0;
@@ -3682,6 +3684,7 @@ namespace hlrt
             std::fclose(file);
             return count;
         }
+        HL_OVL_CODE(front) int demoBankTracks(const std::string &bank, int *tracks) { return demoBankTracksOf(bank.c_str(), tracks); }
     } // namespace
 
     HL_OVL_GATED bool NetGame::demoHost(int group)
@@ -3756,7 +3759,7 @@ namespace hlrt
     namespace
     {
         /// The tracks a demo's maps play (some more than once): how many.
-        HL_OVL_CODE(front) int demoTracks(int group, int (&tracks)[kDemoMapsMost * kDemoTracksMost])
+        HL_TWL_CODE int demoTracks(int group, int (&tracks)[kDemoMapsMost * kDemoTracksMost])
         {
             const char *const *maps = netDemoMaps(group);
             const std::string folder = global.gamePath("air/");
@@ -3765,7 +3768,7 @@ namespace hlrt
             {
                 char path[160];
                 std::snprintf(path, sizeof(path), "%s%s.dsi.bank", folder.c_str(), maps[m]);
-                count += demoBankTracks(path, tracks + count);
+                count += demoBankTracksOf(path, tracks + count);
             }
             return count;
         }
@@ -3801,13 +3804,8 @@ namespace hlrt
         }
     } // namespace
 
-    HL_OVL_GATED bool NetGame::setBegin()
+    bool NetGame::setBegin()
     {
-#if HL_OVL_COUNT > 0
-        if (!ovl::tryLoad(ovl::Id::Front))
-            return false;
-#endif
-        HL_OVL_GATE(Front);
         if (!isDSiMode() || !dlhost::begin())
             return false;
         // (The short one first: played while the other comes.)
