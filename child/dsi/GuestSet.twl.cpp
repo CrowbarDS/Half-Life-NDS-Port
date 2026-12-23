@@ -237,6 +237,12 @@ namespace hlrt::files
         {
             return content == kDlUplink ? "PLAY UPLINK" : content == kDlBootCamp ? "PLAY BOOT CAMP" : "HAZARD COURSE";
         }
+        /// The demos among `contents`: a host's card may lack one's maps.
+        const char *demoNames(unsigned contents)
+        {
+            const bool uplink = (contents & 1u << kDlUplink) != 0, hazard = (contents & 1u << kDlHazard) != 0;
+            return uplink && hazard ? "UPLINK and HAZARD COURSE" : uplink ? "UPLINK" : hazard ? "HAZARD COURSE" : "BOOT CAMP";
+        }
         int demoOf(DlContent content)
         {
             return content == kDlUplink ? kDemoUplink : content == kDlBootCamp ? kDemoBootCamp : kDemoHazard;
@@ -481,9 +487,7 @@ namespace hlrt::files
             page.title = title;
             page.step = "to this console's SD card?";
             // (Short: a line is some forty letters.)
-            page.note = set->offer.count < all             ? "Room for the first demo only."
-                        : set->contents & 1 << kDlBootCamp ? "BOOT CAMP"
-                                                           : "UPLINK and HAZARD COURSE";
+            page.note = set->offer.count < all ? "Room for the first demo only." : demoNames(set->contents);
             page.more[0] = "Kept locked: only this host opens them.";
             page.more[1] = "NO: sent as you play, nothing is kept.";
             page.button[0] = "COPY";
