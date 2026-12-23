@@ -535,15 +535,20 @@ namespace
         m.cheats.god = true;
         logicFire(g.logic, g.player, static_cast<std::uint16_t>(nameOf(g, k.fire)), -1, kUseToggle, 0);
         const LogicRecord &r = g.view.logic[record];
-        // (Two seconds by the first stop, seen; then on at 160 units a
-        // second, the box looked at all the while.)
+        // (By the first stop until it comes after the player, as one who
+        // leads it there would: c2a1's has two soldiers to burn first, and
+        // turns from the last to whoever it then sees. Then on at 160 units
+        // a second, the box looked at all the while.)
         fx spot[3];
         floorUnder(g, k.route[0][0], k.route[0][1], k.route[0][2], spot);
         if (logAll())
             std::printf("test_arrivals: %s %s player from %d %d %d\n", m.game.c_str(), m.name.c_str(),
                         fxToInt(spot[0]), fxToInt(spot[1]), fxToInt(spot[2]));
-        int came = waitInBox(g, spot, r.mins, r.maxs, 2000, {monster}, nullptr);
-        int ms = 2000;
+        const auto after = [&]() { return g.aiSlots[monster] >= 0 && g.aiMonsters[g.aiSlots[monster]].enemy == kAiPlayer; };
+        int came = -1, ms = 0;
+        for (; (ms < 2000 || (ms < 30000 && !after())) && came < 0; ms += 500)
+            came = waitInBox(g, spot, r.mins, r.maxs, 500, {monster}, nullptr);
+        check(after(), (m.name + "'s " + k.monster + " comes after the player").c_str());
         for (int stop = 1; stop < k.stops && came < 0; ++stop)
         {
             const int *a = k.route[stop - 1], *b = k.route[stop];
@@ -555,7 +560,7 @@ namespace
                 came = waitInBox(g, spot, r.mins, r.maxs, 33, {monster}, nullptr);
             }
         }
-        for (; ms < k.ms && came < 0; ms += 1000)
+        for (const int end = ms + k.ms; ms < end && came < 0; ms += 1000)
         {
             came = waitInBox(g, spot, r.mins, r.maxs, 1000, {monster}, nullptr);
             const ActorState &a = g.actors.states[monster];
