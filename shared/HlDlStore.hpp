@@ -30,6 +30,64 @@
 
 namespace hldata
 {
+    namespace detail
+    {
+        inline constexpr int kDlStorePath = 64;
+        using DlStorePath = char[kDlStorePath];
+
+        /// `name` in a host's folder.
+        HL_DL_CODE inline const char *dlIn(const char *folder, const char *name, DlStorePath &out)
+        {
+            std::snprintf(out, sizeof(out), "%.40s/%.20s", folder, name);
+            return out;
+        }
+
+        /// A set let go of: its lists first, so that nothing says its files
+        /// are whole when some are gone. `held`: a bit a file there may be.
+        template <class Card>
+        HL_DL_CODE void dlSetGoes(Card &card, const char *folder, DlContent content, std::uint64_t held)
+        {
+            DlStorePath path;
+            char name[kDlNameMost];
+            for (int which = 0; which < 2; ++which)
+            {
+                dlSetName(content, which, name);
+                card.remove(dlIn(folder, name, path));
+            }
+            for (int n = 0; n < kDlFilesMost; ++n)
+            {
+                if ((held >> n & 1) == 0)
+                    continue;
+                dlFileName(content, n, name);
+                card.remove(dlIn(folder, name, path));
+            }
+        }
+
+        /// What was cut short, let go of: one at a time, as a folder is not
+        /// to be changed while it is gone through.
+        template <class Card>
+        HL_DL_CODE void dlStraysGo(Card &card, const char *folder, const DlSetHead *const (&lists)[kDlContents])
+        {
+            for (int n = 0; n < kDlContents * kDlFilesMost; ++n)
+            {
+                char found[kDlNameMost] = {};
+                card.each(folder,
+                          [&](const char *name)
+                          {
+                              if (!dlStrayFile(name, lists))
+                                  return true;
+                              // (One of ours: no longer than there is room for.)
+                              std::memcpy(found, name, std::strlen(name) + 1);
+                              return false;
+                          });
+                if (found[0] == 0)
+                    return;
+                DlStorePath path;
+                card.remove(dlIn(folder, found, path));
+            }
+        }
+    } // namespace detail
+
     template <class Card>
     struct DlStore
     {
@@ -192,21 +250,9 @@ namespace hldata
         {
             if (index >= 0 && offered.content == content)
                 stop();
-            char path[kPath], name[kDlNameMost];
-            for (int which = 0; which < 2; ++which)
-            {
-                dlSetName(content, which, name);
-                in(name, path);
-                card->remove(path);
-            }
-            for (int n = 0; n < kDlFilesMost; ++n)
-            {
-                if (have[content] == Have::Open && !sets[content].head.holds(n))
-                    continue;
-                dlFileName(content, n, name);
-                in(name, path);
-                card->remove(path);
-            }
+            char folder[kPath];
+            in("", folder);
+            detail::dlSetGoes(*card, folder, content, have[content] == Have::Open ? sets[content].head.held : ~std::uint64_t{0});
             sets[content] = DlSet();
             sets[content].head.content = content;
             half[content] = -1;
@@ -233,7 +279,7 @@ namespace hldata
             return true;
         }
 
-        static constexpr int kPath = 64;
+        static constexpr int kPath = detail::kDlStorePath;
 
     private:
         bool closed_ = false;
@@ -320,8 +366,6 @@ namespace hldata
             return true;
         }
 
-        /// What was cut short, let go of: one at a time, as a folder is not
-        /// to be changed while it is gone through.
         HL_DL_CODE void strays()
         {
             const DlSetHead *lists[kDlContents];
@@ -329,24 +373,7 @@ namespace hldata
                 lists[c] = sets[c].head.held != 0 ? &sets[c].head : nullptr;
             char folder[kPath];
             in("", folder);
-            for (int n = 0; n < kDlContents * kDlFilesMost; ++n)
-            {
-                char found[kDlNameMost] = {};
-                card->each(folder,
-                           [&](const char *name)
-                           {
-                               if (!dlStrayFile(name, lists))
-                                   return true;
-                               // (One of ours: no longer than there is room for.)
-                               std::memcpy(found, name, std::strlen(name) + 1);
-                               return false;
-                           });
-                if (found[0] == 0)
-                    return;
-                char path[kPath];
-                in(found, path);
-                card->remove(path);
-            }
+            detail::dlStraysGo(*card, folder, lists);
         }
     };
 } // namespace hldata

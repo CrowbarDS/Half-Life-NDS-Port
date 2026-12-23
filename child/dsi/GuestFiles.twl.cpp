@@ -84,6 +84,7 @@ namespace hlrt::files
                 Path at;
                 fat_unlink(whole(path, at));
             }
+            void removeFolder(const char *path) { remove(path); } // (FatFs: an empty one)
             void folder(const char *path)
             {
                 Path at;
@@ -179,6 +180,15 @@ namespace hlrt::files
             alignas(4) std::uint8_t room[hldata::DlTaking::kRoom];
         };
         Files *held = nullptr;
+        /// What the card has of every host's, for as long as a page asks.
+        struct Shelf
+        {
+            Card card;
+            hldata::DlShelf all;
+            std::uint8_t mine[hldata::kDlIdBytes];
+            std::uint8_t room[hldata::kDlSetMost];
+        };
+        Shelf *looked = nullptr;
         Reading common, music;
         std::uint8_t *commonTable = nullptr;
         std::uint8_t *map = nullptr; ///< the map's archive, behind its table
@@ -321,6 +331,8 @@ namespace hlrt::files
         }
     } // namespace
 
+    std::uint32_t today() { return static_cast<std::uint32_t>(std::time(nullptr) / 86400) - 10957; }
+
     bool open(const hldata::DlGuestKeys &keys, std::uint8_t contents)
     {
         close();
@@ -331,8 +343,7 @@ namespace hlrt::files
             return false;
         held = new (room) Files();
         stir();
-        const std::uint32_t day = static_cast<std::uint32_t>(std::time(nullptr) / 86400) - 10957; // (since 2000: dlDay)
-        if (!held->store.open(held->card, keys, contents, day, held->random, held->room))
+        if (!held->store.open(held->card, keys, contents, today(), held->random, held->room))
         {
             close();
             return false;
@@ -452,12 +463,28 @@ namespace hlrt::files
             held->store.view(out);
     }
 
+    namespace
+    {
+        bool locked(int c)
+        {
+            const auto have = held->store.have[c];
+            return have == hldata::DlStore<Card>::Have::WrongKey || have == hldata::DlStore<Card>::Have::Newer;
+        }
+    } // namespace
+    bool locked()
+    {
+        for (int c = 0; held != nullptr && c < hldata::kDlContents; ++c)
+        {
+            if (locked(c))
+                return true;
+        }
+        return false;
+    }
     void clearLocked()
     {
         for (int c = 0; c < hldata::kDlContents; ++c)
         {
-            const auto have = held->store.have[c];
-            if (have == hldata::DlStore<Card>::Have::WrongKey || have == hldata::DlStore<Card>::Have::Newer)
+            if (locked(c))
                 held->store.forget(static_cast<hldata::DlContent>(c));
         }
     }
@@ -477,6 +504,61 @@ namespace hlrt::files
     {
         if (held != nullptr)
             held->store.stop();
+    }
+
+    // ------------------------------------------ all the card has, of any host's
+
+    bool shelfOpen(const std::uint8_t *mine)
+    {
+        shelfClose();
+        void *room = std::malloc(sizeof(Shelf));
+        if (room == nullptr)
+            return false;
+        looked = new (room) Shelf();
+        std::memcpy(looked->mine, mine, sizeof(looked->mine));
+        looked->all.read(looked->card, looked->room);
+        looked->all.clean(looked->card, today(), looked->mine);
+        return true;
+    }
+
+    const hldata::DlShelf &shelf() { return looked->all; }
+
+    void shelfForget(int n, std::uint8_t contents)
+    {
+        const hldata::DlShelfHost &host = looked->all.hosts[n];
+        // (The host's whose files are open: out of what is held of them too.)
+        if (held != nullptr && host.is(held->store.keys.id))
+        {
+            const std::uint8_t gone = host.with(contents);
+            if ((gone >> hldata::kDlCommon & 1) != 0)
+                closeCommon();
+            for (int c = 0; c < hldata::kDlContents; ++c)
+            {
+                if ((gone >> c & 1) != 0)
+                    held->store.forget(static_cast<hldata::DlContent>(c));
+            }
+        }
+        looked->all.forget(looked->card, n, contents, looked->mine);
+    }
+
+    bool shelfRoom(std::uint64_t need)
+    {
+        while (true)
+        {
+            const std::uint64_t free = cardRoom();
+            if (free >= need)
+                return true;
+            const int oldest = looked != nullptr ? looked->all.roomFrom(need, free, looked->mine) : -1;
+            if (oldest < 0)
+                return false;
+            shelfForget(oldest, hldata::kDlContentsMask);
+        }
+    }
+
+    void shelfClose()
+    {
+        std::free(looked);
+        looked = nullptr;
     }
 
     // ------------------------------------------- a demo played from them, no host

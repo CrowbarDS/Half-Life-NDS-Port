@@ -52,11 +52,14 @@ namespace hlrt::files
             std::uint8_t contents = 0; ///< the offer's
             bool stale = false;        ///< the host's files have changed since
             bool heard = false;        ///< a piece, not answered yet
+            std::uint8_t said = 0;     ///< the last the host was told, and
+            int saidMille = -1;        ///< how far (-1: nothing yet)
         };
         Set *set = nullptr;
         bool answered = false;
         DlContent played[2]; ///< the demos that can be, after one was
         int playedCount = 0;
+        std::uint8_t playedFrom[kDlIdBytes]; ///< their host's
 
         std::uint32_t since(std::uint32_t at) { return Global::vblanks() - at; }
 
@@ -82,6 +85,8 @@ namespace hlrt::files
         void say(std::uint8_t what, int permille)
         {
             set->saidAt = Global::vblanks();
+            set->said = what;
+            set->saidMille = permille;
             netSay(netGame.match(), netEvent(NetEventType::MapHave, what, static_cast<std::int16_t>(permille)));
         }
 
@@ -102,6 +107,14 @@ namespace hlrt::files
             set = nullptr;
         }
 
+        /// The contents there are files of in the offer -- that `but` has not.
+        std::uint8_t offeredContents(const DlSets *but = nullptr)
+        {
+            unsigned all = 0;
+            for (int n = 0; n < set->offer.count; ++n)
+                all |= but != nullptr && dlHolds(set->offer.files[n], *but) ? 0 : 1u << set->offer.files[n].content;
+            return static_cast<std::uint8_t>(all);
+        }
         void listHeard(const FetchHead &head)
         {
             FetchTaking &take = set->listTaking;
@@ -128,9 +141,7 @@ namespace hlrt::files
                 dropList(); // (asked for again)
                 return;
             }
-            set->contents = 0;
-            for (int n = 0; n < set->offer.count; ++n)
-                set->contents |= static_cast<std::uint8_t>(1u << set->offer.files[n].content);
+            set->contents = offeredContents();
             set->stage = set->keyed ? Set::Stage::Off : Set::Stage::Keys;
             set->askedAt = Global::vblanks() - kAskVblanks;
         }
@@ -143,27 +154,27 @@ namespace hlrt::files
             const char *title = "", *step = "", *note = "";
             const char *more[2] = {"", ""}; ///< under the note
             int percent = -1;               ///< -1: no bar
-            const char *button[3] = {};
+            const char *button[4] = {};
             int buttons = 0;
         };
         char shown[320];
         int pressed = -1;
 
-        /// Two side by side; one, or a third below them, alone in its row.
+        /// Two side by side, and two below; one, or a third, alone in its row.
         void buttonBox(const Page &page, int n, int &x, int &y, int &w)
         {
-            const bool pair = page.buttons > 1 && n < 2;
+            const bool pair = page.buttons > 1 && (n < 2 || page.buttons == 4);
             w = pair ? 120 : 160;
-            x = pair ? 6 + n * 124 : 48;
-            y = page.buttons == 3 && n < 2 ? kButtonY - kButtonH - 6 : kButtonY;
+            x = pair ? 6 + n % 2 * 124 : 48;
+            y = page.buttons > 2 && n < 2 ? kButtonY - kButtonH - 6 : kButtonY;
         }
 
         void draw(const Page &page, bool again)
         {
             char all[sizeof(shown)];
-            std::snprintf(all, sizeof(all), "%s|%s|%s|%s|%s|%d|%s|%s|%s|%d", page.title, page.step, page.note, page.more[0],
+            std::snprintf(all, sizeof(all), "%s|%s|%s|%s|%s|%d|%s|%s|%s|%s|%d", page.title, page.step, page.note, page.more[0],
                           page.more[1], page.percent, page.buttons > 0 ? page.button[0] : "", page.buttons > 1 ? page.button[1] : "",
-                          page.buttons > 2 ? page.button[2] : "", pressed);
+                          page.buttons > 2 ? page.button[2] : "", page.buttons > 3 ? page.button[3] : "", pressed);
             // (Only what has changed: it would blink.)
             if (!again && std::strcmp(all, shown) == 0)
                 return;
@@ -209,6 +220,9 @@ namespace hlrt::files
             Global::waitVBlank();
             sound.frame();
             netGame.frame();
+            // (The host still told, whatever the page.)
+            if (set != nullptr && set->saidMille >= 0 && since(set->saidAt) >= 2 * kSayVblanks)
+                say(set->said, set->saidMille);
             scanKeys();
             int went = -1;
             if ((keysHeld() & KEY_TOUCH) != 0)
@@ -340,6 +354,7 @@ namespace hlrt::files
             for (int n = 0; n < count; ++n)
                 played[n] = all[n];
             Page page;
+            std::memcpy(playedFrom, set->keys.id, sizeof(playedFrom));
             page.title = netDemoTitle(demoOf(content));
             page.step = "Leaving the host";
             say(count > 1 || dlPermille(had(), offered()) == 1000 ? kMapHaveYes : kMapHaveGetting, dlPermille(had(), offered()));
@@ -348,6 +363,218 @@ namespace hlrt::files
             endSet();
             netGame.leave();
             return demoOf(content);
+        }
+
+        constexpr const char *kFilesButton = "SD CARD FILES";
+
+        /// KEEP first: what A presses.
+        bool sure(const char *what)
+        {
+            Page page;
+            page.title = "DELETE?";
+            page.step = what;
+            page.note = "Your saved games stay.";
+            page.button[0] = "KEEP";
+            page.button[1] = "DELETE";
+            page.buttons = 2;
+            int went = -1;
+            while (went < 0)
+                went = turn(page);
+            if (went != 1)
+                return false;
+            page.title = "DELETING";
+            page.note = "";
+            page.buttons = 0;
+            turn(page);
+            return true;
+        }
+
+        /// What the card has, a host's demo at a time, for the player to
+        /// delete. `mine`: the host's whose files are in use.
+        void filesPage(const std::uint8_t *mine)
+        {
+            static constexpr const char *kNames[kDlContents] = {"PART OF A DEMO", "UPLINK", "HAZARD COURSE", "BOOT CAMP", "MATCH MAPS"};
+            if (!shelfOpen(mine))
+                return;
+            int at = 0;
+            while (true)
+            {
+                // The at-th: each content of each host's, but for what they
+                // share, which goes with the last of them.
+                int count = 0, host = 0, content = 0;
+                for (int n = 0; n < shelf().count; ++n)
+                {
+                    const unsigned there = shelf().hosts[n].there;
+                    for (int c = there == 1u << kDlCommon ? 0 : 1; c < kDlContents; ++c)
+                    {
+                        if ((there >> c & 1) == 0)
+                            continue;
+                        if (count++ == at)
+                        {
+                            host = n;
+                            content = c;
+                        }
+                    }
+                }
+                if (count == 0)
+                    break;
+                if (at >= count)
+                {
+                    at = 0;
+                    continue;
+                }
+                const DlShelfHost &from = shelf().hosts[host];
+                const std::uint8_t bit = static_cast<std::uint8_t>(1u << content);
+                char step[40], note[48], when[32];
+                if ((from.later & bit) != 0)
+                    std::snprintf(step, sizeof(step), "%s", kNames[content]);
+                else
+                    std::snprintf(step, sizeof(step), "%s, %u MB", kNames[content], megabytes(from.bytes(from.with(bit))));
+                const std::uint32_t now = today(), seen = from.day();
+                if (from.is(mine))
+                    std::snprintf(when, sizeof(when), "This host's");
+                else if ((from.later & bit) != 0)
+                    std::snprintf(when, sizeof(when), "A later version's");
+                else if (seen >= now)
+                    std::snprintf(when, sizeof(when), "Host seen today");
+                else
+                    std::snprintf(when, sizeof(when), "Host seen %u day%s ago", static_cast<unsigned>(now - seen), now - seen == 1 ? "" : "s");
+                std::snprintf(note, sizeof(note), "%s (%d of %d)", when, at + 1, count);
+                Page page;
+                page.title = kFilesButton;
+                page.step = step;
+                page.note = note;
+                page.button[page.buttons++] = "DELETE";
+                if (count > 1)
+                    page.button[page.buttons++] = "NEXT";
+                page.button[page.buttons++] = "BACK";
+                const int went = turn(page);
+                if (went == 0)
+                {
+                    if (sure(step))
+                        shelfForget(host, bit);
+                }
+                else if (went == page.buttons - 1)
+                    break;
+                else if (went > 0)
+                    ++at;
+            }
+            shelfClose();
+        }
+
+        /// The player asked, before anything is written -- and with nothing to
+        /// copy, not. `opened`: this host's files are open. 1: copied; 0: as
+        /// it is played, `why` told the host; -1: the host gone.
+        int allow(bool opened, std::uint8_t &why)
+        {
+            const std::uint8_t *const mine = set->keys.id;
+            const bool looked = shelfOpen(mine);
+            why = kMapHaveCannot;
+            int went = -1;
+            while (went < 0)
+            {
+                DlSets have;
+                sets(have);
+                std::uint32_t lacks = dlToCome(set->offer, have, kDlMatch);
+                if (lacks == 0)
+                {
+                    went = 1;
+                    break;
+                }
+                // (Not room for them all, even with the other hosts' gone: the
+                // first demo, if there is for that.)
+                const std::uint64_t free = cardRoom();
+                const std::uint64_t could = free + (looked ? shelf().others(mine) : 0);
+                const int all = set->offer.count;
+                if (dlCardRoom(set->offer, have) > could)
+                {
+                    const DlContent first = set->offer.files[1 < all ? 1 : 0].content;
+                    while (set->offer.count > 0 && set->offer.files[set->offer.count - 1].content > first)
+                        --set->offer.count;
+                    lacks = dlToCome(set->offer, have, kDlMatch);
+                }
+                const std::uint64_t need = dlCardRoom(set->offer, have);
+                const bool fits = need <= could, first = set->offer.count < all;
+                // Another host's: sent again by this one, or let go of.
+                const std::uint32_t theirs = !opened && looked && need <= free ? shelf().others(mine, set->contents) : 0;
+                char title[40], note[48];
+                Page page;
+                std::snprintf(title, sizeof(title), "COPY %u MB", megabytes(lacks));
+                page.title = title;
+                page.step = "to this console's SD card?";
+                // (Short: a line is some forty letters.)
+                // (What they share alone: said to be of them all.)
+                const std::uint8_t come = offeredContents(&have);
+                page.note = first ? "Room for the first demo only." : demoNames(come != 1u << kDlCommon ? come : offeredContents());
+                page.button[page.buttons++] = "COPY";
+                int dropped = -1;
+                if (!fits)
+                {
+                    std::snprintf(note, sizeof(note), "It needs %u MB, and has %u MB free.", megabytes(need), static_cast<unsigned>(free >> 20));
+                    page.title = "SD CARD FULL";
+                    page.step = "No room for the demos";
+                    page.note = note;
+                    page.more[0] = "Sent as you play: nothing is kept.";
+                    page.button[0] = "PLAY";
+                }
+                else if (theirs != 0)
+                {
+                    std::snprintf(note, sizeof(note), "%u MB here are locked by another host.", megabytes(theirs));
+                    page.note = note;
+                    page.button[0] = "SEND AGAIN";
+                    dropped = page.buttons;
+                    page.button[page.buttons++] = "DELETE THEM";
+                    page.button[page.buttons++] = "NO";
+                }
+                else
+                {
+                    page.more[0] = need > free          ? "Older copies are deleted to make room."
+                                   : opened && locked() ? "The copies here no longer open."
+                                                        : "Kept locked: only this host opens them.";
+                    page.more[1] = "NO: sent as you play, nothing is kept.";
+                    page.button[page.buttons++] = "NO";
+                }
+                why = fits ? kMapHaveCannot : kMapHaveNoRoom;
+                say(fits ? kMapHaveChecking : kMapHaveNoRoom, 0);
+                int press = -1;
+                while (press < 0 && netGame.on())
+                    press = turn(page);
+                if (press < 0)
+                    break;
+                if (press == dropped)
+                {
+                    std::snprintf(title, sizeof(title), "Another host's demos, %u MB", megabytes(theirs));
+                    if (sure(title))
+                    {
+                        for (int n = shelf().count - 1; n >= 0; --n)
+                        {
+                            if (!shelf().hosts[n].is(mine))
+                                shelfForget(n, static_cast<std::uint8_t>(set->contents & ~(1u << kDlCommon)));
+                        }
+                    }
+                    continue;
+                }
+                if (!fits || press != 0)
+                {
+                    went = 0;
+                    break;
+                }
+                if (need > free)
+                {
+                    page.title = "MAKING ROOM";
+                    page.step = "Deleting older copies";
+                    page.note = page.more[0] = page.more[1] = "";
+                    page.buttons = 0;
+                    turn(page);
+                    if (!shelfRoom(need))
+                        continue;
+                }
+                went = opened || open(set->keys, set->contents) ? 1 : 0;
+                if (went == 1)
+                    clearLocked();
+            }
+            shelfClose();
+            return went;
         }
 
         /// No copy: as the demo comes from the host, as it is played.
@@ -465,67 +692,15 @@ namespace hlrt::files
         const bool known = knows(set->keys);
         if (known && !open(set->keys, set->contents))
             return live(kMapHaveCannot);
-        DlSets have;
-        sets(have);
-        std::uint32_t lacks = dlToCome(set->offer, have, kDlMatch);
-        if (lacks != 0)
-        {
-            const std::uint64_t free = cardRoom();
-            const int all = set->offer.count;
-            // (Not room for them all: the first demo, if there is for that.)
-            if (dlCardRoom(set->offer, have) > free)
-            {
-                const DlContent first = set->offer.files[1 < all ? 1 : 0].content;
-                while (set->offer.count > 0 && set->offer.files[set->offer.count - 1].content > first)
-                    --set->offer.count;
-                lacks = dlToCome(set->offer, have, kDlMatch);
-            }
-            const bool fits = dlCardRoom(set->offer, have) <= free;
-            char title[40], needs[48];
-            Page page;
-            std::snprintf(title, sizeof(title), "COPY %u MB", megabytes(lacks));
-            page.title = title;
-            page.step = "to this console's SD card?";
-            // (Short: a line is some forty letters.)
-            page.note = set->offer.count < all ? "Room for the first demo only." : demoNames(set->contents);
-            page.more[0] = "Kept locked: only this host opens them.";
-            page.more[1] = "NO: sent as you play, nothing is kept.";
-            page.button[0] = "COPY";
-            page.button[1] = "NO";
-            page.buttons = 2;
-            if (!fits)
-            {
-                std::snprintf(needs, sizeof(needs), "It needs %u MB, and has %u MB free.", megabytes(dlCardRoom(set->offer, have)),
-                              static_cast<unsigned>(free >> 20));
-                page.title = "SD CARD FULL";
-                page.step = "No room for the demos";
-                page.note = needs;
-                page.more[0] = "Sent as you play: nothing is kept.";
-                page.more[1] = "";
-                page.button[0] = "PLAY";
-                page.buttons = 1;
-            }
-            say(fits ? kMapHaveChecking : kMapHaveNoRoom, 0);
-            int went = -1;
-            while (went < 0)
-            {
-                went = turn(page);
-                if (!netGame.on())
-                    return gone();
-                if (since(set->saidAt) >= 2 * kSayVblanks)
-                    say(fits ? kMapHaveChecking : kMapHaveNoRoom, 0);
-            }
-            if (!fits || went != 0)
-                return live(fits ? kMapHaveCannot : kMapHaveNoRoom);
-            if (!known && !open(set->keys, set->contents))
-                return live(kMapHaveCannot);
-            clearLocked();
-        }
+        std::uint8_t why;
+        if (const int may = allow(known, why); may <= 0)
+            return may < 0 ? gone() : live(why);
 
         // Copied; and, a demo whole, it can be played while the next comes.
         set->stage = Set::Stage::Copy;
-        const std::uint32_t begun = Global::vblanks(), hadFirst = had();
+        std::uint32_t begun = Global::vblanks(), hadFirst = had();
         bool good = true;
+        DlSets have;
         while (true)
         {
             if (!good)
@@ -565,16 +740,31 @@ namespace hlrt::files
                 std::snprintf(note, sizeof(note), "%u of %u MB", whole ? megabytes(all) : static_cast<unsigned>(here >> 20), megabytes(all));
             page.step = step;
             page.note = note;
-            page.percent = permille / 10;
+            page.percent = whole ? -1 : permille / 10;
             for (int n = 0; n < count; ++n)
                 page.button[page.buttons++] = playName(can[n]);
             if (!good && count == 0)
                 page.button[page.buttons++] = "PLAY FROM THE HOST";
+            const int files = whole ? page.buttons : -1;
+            if (whole)
+                page.button[page.buttons++] = kFilesButton;
             if (since(set->saidAt) >= kSayVblanks)
                 say(whole ? kMapHaveYes : kMapHaveGetting, permille);
             const int went = turn(page);
             if (went >= 0 && went < count)
                 return leaveFor(can[went], can, count);
+            if (went >= 0 && went == files)
+            {
+                // (Of what this host sent, some let go of: asked again.)
+                filesPage(set->keys.id);
+                if (!netGame.on())
+                    continue;
+                if (const int may = allow(true, why); may <= 0)
+                    return may < 0 ? gone() : live(why);
+                begun = Global::vblanks();
+                hadFirst = had();
+                continue;
+            }
             if (went >= 0)
                 return live(kMapHaveCannot);
             if (!netGame.on())
@@ -594,20 +784,34 @@ namespace hlrt::files
         if (playedCount == 0)
             return 0;
         shown[0] = 0;
-        Page page;
-        page.title = "DEMOS";
-        page.step = "Which one?";
-        page.note = "From this console's SD card.";
-        for (int n = 0; n < playedCount; ++n)
-            page.button[page.buttons++] = playName(played[n]);
-        page.button[page.buttons++] = "JOIN";
-        while (true)
+        while (playedCount > 0)
         {
+            Page page;
+            page.title = "DEMOS";
+            page.step = "Which one?";
+            page.note = "From this console's SD card.";
+            for (int n = 0; n < playedCount; ++n)
+                page.button[page.buttons++] = playName(played[n]);
+            page.button[page.buttons++] = "JOIN";
+            page.button[page.buttons++] = kFilesButton;
             const int went = turn(page);
             if (went >= 0 && went < playedCount)
                 return demoOf(played[went]);
-            if (went >= 0)
+            if (went == playedCount)
                 break;
+            if (went < 0)
+                continue;
+            filesPage(playedFrom);
+            // (Those still there.)
+            DlSets have;
+            sets(have);
+            int left = 0;
+            for (int n = 0; n < playedCount; ++n)
+            {
+                if (have[played[n]] != nullptr && have[played[n]]->head.held != 0)
+                    played[left++] = played[n];
+            }
+            playedCount = left;
         }
         playedCount = 0;
         close();

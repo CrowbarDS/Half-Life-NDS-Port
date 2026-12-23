@@ -20,6 +20,7 @@
 #include "HlAirBank.hpp"
 #include "HlDemoSave.hpp"
 #include "HlDlSend.hpp"
+#include "HlDlShelf.hpp"
 
 namespace hlrt::files
 {
@@ -51,8 +52,9 @@ namespace hlrt::files
     std::uint64_t cardRoom();
     /// What is held of each content whose key is held.
     void sets(hldata::DlSets &out);
-    /// What is there under another key, or from a later version, let go of:
-    /// it is to be sent again.
+    /// Whether there is any under another key, or from a later version; and
+    /// that let go of: it is to be sent again.
+    bool locked();
     void clearLocked();
     /// A file of the offer, its pieces to come in (`taking`); once a frame, a
     /// block of it written (DlStore::step); no more of it.
@@ -61,6 +63,22 @@ namespace hlrt::files
     hldata::DlTaking &taking();
     hldata::DlTaking::Step takeStep();
     void takeStop();
+
+    // -------------------------------------- all the card has, of any host's
+    // (HlDlShelf.hpp.)
+    /// Read; and what goes by itself gone: what was cut short, and a host's
+    /// not seen for a month. `mine`: the host that is there now. False: no
+    /// memory.
+    bool shelfOpen(const std::uint8_t *mine);
+    const hldata::DlShelf &shelf();
+    /// Contents of the n-th host's let go of (a bit each).
+    void shelfForget(int n, std::uint8_t contents);
+    /// The oldest hosts' let go of until there is room for `need`. False: it
+    /// can't be made.
+    bool shelfRoom(std::uint64_t need);
+    void shelfClose();
+    /// Days since 2000, by the console's clock (dlDay).
+    std::uint32_t today();
 
     // --------------------------------------- a demo played from them, no host
     // (HlDlSaves.hpp: its progress, on the card beside them.)

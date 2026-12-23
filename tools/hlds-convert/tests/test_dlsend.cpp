@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "HlDlSaves.hpp"
+#include "HlDlShelf.hpp"
 #include "HlDlStore.hpp"
 
 using namespace hldata;
@@ -192,11 +193,28 @@ namespace
         void each(const char *folder, Name &&name)
         {
             const std::string in = std::string(folder) + "/";
-            for (const auto &[path, bytes] : files)
+            const auto one = [&](const std::string &path)
             {
-                if (path.compare(0, in.size(), in) == 0 && !name(path.c_str() + in.size()))
+                return path.compare(0, in.size(), in) != 0 || path.find('/', in.size()) != std::string::npos ||
+                       name(path.c_str() + in.size());
+            };
+            for (const std::string &path : folders)
+            {
+                if (!one(path))
                     return;
             }
+            for (const auto &[path, bytes] : files)
+            {
+                if (!one(path))
+                    return;
+            }
+        }
+        void removeFolder(const char *folder)
+        {
+            bool empty = true;
+            each(folder, [&](const char *) { return empty = false; });
+            if (empty && power(1))
+                folders.erase(folder);
         }
     };
 
@@ -948,10 +966,165 @@ namespace
             check(has(kDemoFileAuto, automatic) || has(kDemoFileAuto, slot) || saves.size(kDemoFileAuto) < 0, "whole, or not there");
         }
     }
+
+    /// What a card has of many hosts, with no key: read, cleaned, let go of.
+    void shelf()
+    {
+        Host host;
+        fill(host);
+        Guest guest;
+        guest.offer = host.offer;
+        const auto from = [&](std::uint32_t day)
+        {
+            guest.keys.make(chance());
+            guest.day = day;
+            guest.start();
+            give(guest, host);
+            check(guest.done(), "a host's files");
+            return guest.keys;
+        };
+        const DlGuestKeys old = from(60), last = from(80), mine = from(100);
+        std::uint8_t room[kDlSetMost];
+        DlShelf shelf;
+        const auto read = [&]() { shelf.read(guest.card, room); };
+        const auto find = [&](const DlGuestKeys &keys)
+        {
+            for (int n = 0; n < shelf.count; ++n)
+            {
+                if (shelf.hosts[n].is(keys.id))
+                    return n;
+            }
+            return -1;
+        };
+        std::uint32_t all = 0, common = 0;
+        for (const DlOffered &file : host.offer.files)
+        {
+            all += file.bytes;
+            common += file.content == kDlCommon ? file.bytes : 0;
+        }
+        guest.card.folder("_nds/dl_hl_nds/saves");
+        guest.card.folder("_nds/dl_hl_nds/saves/uplink");
+        guest.card.files["_nds/dl_hl_nds/saves/uplink/00000001"] = Bytes(9);
+        read();
+        check(shelf.count == 3 && find(old) >= 0 && find(last) >= 0 && find(mine) >= 0, "each of the hosts, and no other folder");
+        const DlShelfHost &one = shelf.hosts[find(last)];
+        check(one.day() == 80 && one.bytes() == all && one.there == (1 << kDlCommon | 1 << kDlUplink | 1 << kDlHazard) && one.later == 0,
+              "when, how much, and what");
+        check(shelf.others(mine.id) == 2 * all && shelf.others(mine.id, 1 << kDlCommon) == 2 * common, "the others'");
+        // Room: the oldest first, no more than it takes, and none for nothing.
+        check(shelf.roomFrom(50, 50, mine.id) < 0 && shelf.roomFrom(all, 10, mine.id) == find(old) &&
+                  shelf.roomFrom(all * 2 + 11, 10, mine.id) < 0,
+              "room made");
+        // A month: seen the thirtieth day, gone the day after.
+        auto kept = guest.card.files;
+        shelf.clean(guest.card, 90, mine.id);
+        check(shelf.count == 3 && guest.card.files == kept, "nothing of a month old");
+        shelf.clean(guest.card, 91, mine.id);
+        check(shelf.count == 2 && find(old) < 0 && guest.card.files.size() < kept.size(), "a host not seen for longer");
+        read();
+        check(shelf.count == 2 && find(old) < 0, "its folder too");
+        shelf.clean(guest.card, 5000, mine.id);
+        read();
+        check(shelf.count == 1 && find(mine) == 0, "but not the one that is there");
+        const auto whole = [&](const DlGuestKeys &keys, DlContent content, const char *path)
+        {
+            Bytes bytes;
+            guest.keys = keys;
+            guest.start();
+            return guest.read(content, path, bytes);
+        };
+        check(whole(mine, kDlUplink, "maps/hldemo1.npac"), "whose files are read as before");
+        // A demo let go of: the other plays. Both: what they share goes too.
+        from(100);
+        const DlGuestKeys other = guest.keys;
+        read();
+        shelf.forget(guest.card, find(other), 1 << kDlUplink, mine.id);
+        read();
+        check(shelf.count == 2 && shelf.hosts[find(other)].there == (1 << kDlCommon | 1 << kDlHazard), "one demo");
+        check(whole(other, kDlHazard, "maps/t0a0.npac") && whole(other, kDlCommon, "common.npac") &&
+                  !whole(other, kDlUplink, "maps/hldemo1.npac"),
+              "the other left whole");
+        read();
+        shelf.forget(guest.card, find(other), 1 << kDlHazard, mine.id);
+        read();
+        check(shelf.count == 1 && find(other) < 0, "both");
+        shelf.forget(guest.card, find(mine), kDlContentsMask, mine.id);
+        char folder[kDlNameMost];
+        dlFolderName(mine.id, folder);
+        check(shelf.count == 0 && guest.card.files.size() == 1 && guest.card.folders.count(std::string(kDlFolder) + "/" + folder) == 1,
+              "all of it but the saves, and the folder in use");
+        // Files cut short in a host's that is not there, and what is not ours.
+        const DlGuestKeys cut = from(100);
+        kept = guest.card.files;
+        dlFolderName(cut.id, folder);
+        const std::string in = std::string(kDlFolder) + "/" + folder + "/";
+        guest.card.files[in + "105.bin"] = Bytes(50);
+        guest.card.files[in + "43f.bin"] = Bytes(50);
+        read();
+        shelf.clean(guest.card, 100, mine.id);
+        check(guest.card.files == kept, "what was cut short");
+        guest.card.files[in + "holiday.jpg"] = Bytes(5);
+        shelf.clean(guest.card, 200, mine.id);
+        check(find(cut) < 0 && guest.card.files.size() == 2 && guest.card.folders.count(in.substr(0, in.size() - 1)) == 1,
+              "what is not ours stays, in its folder");
+        // A later version's: not for its age, nor for room; if it is asked.
+        const DlGuestKeys later = from(100);
+        for (auto &[path, some] : guest.card.files)
+        {
+            if (path.find(".se") == std::string::npos)
+                continue;
+            some[4] = kDlSetVersion + 1;
+            detail::dlPutWord(some.data() + some.size() - 4, crc32(some.data(), some.size() - 4));
+        }
+        read();
+        kept = guest.card.files;
+        shelf.clean(guest.card, 5000, mine.id);
+        check(find(later) >= 0 && shelf.hosts[find(later)].later == shelf.hosts[find(later)].there && guest.card.files == kept &&
+                  shelf.roomFrom(100, 0, mine.id) < 0,
+              "a later version's is left alone");
+        shelf.forget(guest.card, find(later), kDlContentsMask, mine.id);
+        check(guest.card.files.size() == 2, "until it is let go of");
+        // More hosts than it can say, and the power gone at any doing.
+        for (int n = 0; n < DlShelf::kMost + 3; ++n)
+            from(100);
+        read();
+        check(shelf.count == DlShelf::kMost, "as many as it has places for");
+        for (int run = 0; run < 200; ++run)
+        {
+            from(100);
+            const DlGuestKeys keys = guest.keys;
+            guest.card.left = static_cast<long>(roll(30));
+            DlShelf now;
+            now.read(guest.card, room);
+            for (int n = 0; n < now.count; ++n)
+            {
+                if (now.hosts[n].is(keys.id))
+                {
+                    now.forget(guest.card, n, 1 << kDlUplink, nullptr);
+                    break;
+                }
+            }
+            guest.card.left = -1;
+            guest.keys = keys;
+            guest.start();
+            Bytes bytes;
+            for (int f = 0; f < host.offer.count; ++f)
+            {
+                const DlOffered &file = host.offer.files[f];
+                const bool there = guest.read(file.content, file.path, bytes);
+                check(there ? bytes == host.files[static_cast<std::size_t>(f)] : file.content == kDlUplink, "all of a file or none, the others whole");
+            }
+            for (int c = 0; c < kDlContents; ++c)
+                guest.store->forget(static_cast<DlContent>(c));
+            dlFolderName(keys.id, folder);
+            guest.card.removeFolder((std::string(kDlFolder) + "/" + folder).c_str());
+        }
+    }
 } // namespace
 
 int main()
 {
+    shelf();
     progress();
     giving();
     offers();
