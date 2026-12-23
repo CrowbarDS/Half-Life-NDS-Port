@@ -99,6 +99,8 @@ namespace hldata
         VotePicture, ///< the small picture of the `what`-th map of the vote
         MapCard,   ///< a map's archive as a card has it (maps/<map>.npac), by its name's hash: mapCardHead, then the file
         MapIndex,  ///< ... its start: mapCardHead, then the archive up to its members' data (HlNpacIndex.hpp)
+        SetList,   ///< what the host has for a console to keep (HlDlSend.hpp's DlOffer)
+        SetFile,   ///< ... the `what`-th file of it
     };
     /// What a MapCard sending begins with: the map's name, nul-padded, so a
     /// console that has not got the map learns what it is called.

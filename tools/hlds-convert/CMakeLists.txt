@@ -239,6 +239,7 @@ if(HLDS_BUILD_TESTS)
             test_netnext
             test_demo
             test_dlcache
+            test_dlsend
             test_airfetch
             test_people
             test_boxes
