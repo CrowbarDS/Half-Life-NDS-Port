@@ -437,8 +437,14 @@ Milestone 11, "levels of detail".
   (`func_rot_button`) is a button that turns: used, it turns its distance,
   fires what it works when it is round, waits, and turns back. A current
   (`trigger_push`) may start switched off and be switched on by whatever
-  targets it. Still missing: the wheels that are HELD (`momentary_rot_button`,
-  `momentary_door`: nineteen, in eight maps).
+  targets it. A wheel that is HELD (`momentary_rot_button`) turns while USE
+  is held, and is let go of when no USE has come for a tenth of a second;
+  one the map gives a return speed then goes back by itself. What it moves
+  (`momentary_door`) goes as far along as the wheel is round, pushing and
+  carrying as a door does, with its move and stop sounds; anything else it
+  targets is used as it turns (c3a1's sewer lid). Every wheel that moves the
+  same thing goes round with it (t0a0a's bridge, turned by its valve;
+  Uplink's dish, whose rails carry the box on them).
 - Saving, as the game has it: AUTOSAVE, which the game writes itself at a
   map's own save points and on arriving in a map (the OPTIONS' OTHER, AUTO
   SAVE, turns it off; the hidden save a death falls back to is still made).
@@ -673,8 +679,8 @@ Milestone 11, "levels of detail".
   or by walking off. Firing, a gun shows the map's own flash and smoke
   sprites at the map's scale (the smoke rising), and none if it has none.
   Mortar fields drop their shells on whoever calls them,
-  at random, or where two wheels (momentary_rot_button, which turn from one
-  USE to the next, and the momentary_door bars they move) say.
+  at random, or where two wheels (momentary_rot_button, which turn while USE
+  is held, and the momentary_door bars they move) say.
 - A hit to the head counts three times, as in the game. Where a shot lands
   is found on the model's own hit boxes, posed as the monster stands; a shot
   that goes through its outline but between the boxes still counts, as a
@@ -3000,8 +3006,11 @@ turns its head to whom it talks to. Rosenberg is a scientist with twice the
 health whom the player cannot provoke; his voice is the converter's: in his
 one map, where he is the only scientist, the scientists' lines are his
 (RO_). The level format is Half-Life's (76).
-Still missing: `info_node_air` (the controllers fly without it, as in
-Half-Life's maps) and `func_monsterclip`, which Half-Life's maps have too.
+Its controllers fly by the map's air nodes (`info_node_air`: see Finding
+the way), as Half-Life's do. A `func_monsterclip` stops only the monsters
+the map marks for it (their spawnflag 4, or their monstermaker's 8) and lets
+the player through, in this game's maps and in Half-Life's (soldiers,
+leeches, roaches).
 On a DS without a Pak, 34 of its 37 maps fit with room for their sounds
 (cooked 2026-11-29); ba_canal2 and ba_power1 are short of the heap even
 with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
@@ -3961,7 +3970,12 @@ are, as the game's FindShortestPath adds its float lengths -- no more for a
 node passed -- so of two ways nearly as long it takes the game's. A map
 without the game's graph has its nodes joined by the converter, which then
 adds ways DOWN from ledges as well; with the game's graph there are none
-of those, as its monsters have none. There is no table
+of those, as its monsters have none. A map with something that flies (an
+alien controller, placed or made) keeps the nodes in the air as well
+(`info_node_air`), joined only to each other: from the game's graph, or,
+without one (an install that never ran the map: of3a1, c4's controllers),
+joined as the game joins them, where the line between is clear and a box
+64 across goes from 32 over the one to 32 over the other. There is no table
 of routes on the card: the console finds a route when it needs one
 (`shared/HlWalk.hpp`, `pathStep`), over the links as they are at that
 moment, read as the game's routing tables read them: a shut door is a way
