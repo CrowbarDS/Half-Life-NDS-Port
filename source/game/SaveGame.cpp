@@ -1,6 +1,7 @@
 #include "global_header.hpp"
 
 #include "game/SaveGame.hpp"
+#include "platform/CardWait.hpp"
 
 #include "DebugLog.hpp"
 
@@ -830,6 +831,9 @@ namespace hlrt::SaveGame
         if (unsaid)
         {
             unsaid = false;
+#ifdef HLDS_CARD_TEST
+            cardtest::say("save: result", static_cast<int>(result));
+#endif
             return result;
         }
         // (Handed to the save thread, where there is one, in one go. Never

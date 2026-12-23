@@ -129,6 +129,15 @@ if os.environ.get('HLDS_LAMPREUSE_CHECK'):
     if not os.environ.get('HLDS_PROFILE'):
         raise SystemExit('HLDS_LAMPREUSE_CHECK needs HLDS_PROFILE=1 (its count is in perf.txt)')
     profile += ['HLDS_LAMPREUSE_CHECK=1']
+# HLDS_CARD_TEST=1 (with HLDS_DEV): a card that lets the game down -- each of
+# the save thread's writes a second and a half long -- and what came of it in
+# the card's data/cardtest.txt (source/platform/CardWait.cpp). 2: with the
+# card's lock given up after a second, as libnds alone has it.
+CARD_TEST = os.environ.get('HLDS_CARD_TEST')
+if CARD_TEST:
+    if not os.environ.get('HLDS_DEV') or os.environ.get('HLDS_PROFILE'):
+        raise SystemExit('HLDS_CARD_TEST needs HLDS_DEV=1, and not HLDS_PROFILE (which wraps the same calls)')
+    profile += ['HLDS_CARD_TEST=' + CARD_TEST]
 # HLDS_ITCM_OFF=1 ./make.sh: a build to measure with, not to play -- the
 # program's code out of ITCM, but for the interrupts' (HL_ITCM_IRQ) and the
 # divide's (HwMath.s), so that the I-cache profiler (build/tools/melonds-icache,
@@ -371,6 +380,10 @@ arm9 = Arm9Binary(
         # (A profiling build's: every read of the card's sectors timed, FatFs's
         # own -- its tables, a seek's walk -- told apart: source/DebugLog.cpp.)
         (['-Wl,--wrap=libnds_disk_read', '-Wl,--wrap=libnds_disk_write'] if os.environ.get('HLDS_PROFILE') else []) +
+        # (The card's lock, asked for again when libnds gives up on it:
+        # source/platform/CardWait.cpp.)
+        ['-Wl,--wrap=libnds_ff_mutex_take'] +
+        (['-Wl,--wrap=libnds_disk_write'] if CARD_TEST else []) +
         # (... and the wireless library's thread's work timed: Section::Radio.)
         (['-Wl,--wrap=Wifi_Update'] if os.environ.get('HLDS_PROFILE') else []) +
         ['-Wl,--undefined=calloc'] +

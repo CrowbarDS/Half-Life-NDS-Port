@@ -23,6 +23,7 @@
 #include "audio/Arm7Audio.hpp"
 #include "audio/DspAudio.hpp"
 #include "game/Player.hpp"
+#include "platform/CardWait.hpp"
 #include "data/LevelFile.hpp"
 #include "game/Game.hpp"
 #include "render/Camera.hpp"
@@ -2556,6 +2557,9 @@ namespace hlrt
         arm7Audio.frame();
         warningTick(ms);
         musicTick();
+#ifdef HLDS_CARD_TEST
+        cardtest::write();
+#endif
         dspAudio.frame();
         // A DSP that has let the game down is done without from here on:
         // the music goes on the DS's way.

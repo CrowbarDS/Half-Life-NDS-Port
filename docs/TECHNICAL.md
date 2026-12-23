@@ -494,7 +494,13 @@ Milestone 11, "levels of detail".
   card, and libnds runs the other threads meanwhile: that autosave is
   written on a thread of its own, under the frame and the think worker, and
   the game goes on. (Not on a DS: its heap has no room for the thread's
-  stack.) Which CPU runs a flashcart's driver is the driver's own choice
+  stack.) Whichever of the two is in one of FatFs's calls holds the lock
+  on the card, and libnds gives up on it after a second, as if the card had
+  failed -- closing one file on a card that takes 200 ms a write is that
+  long: so the lock is asked for again, for up to a minute
+  (`source/platform/CardWait.cpp`). `HLDS_CARD_TEST=1` builds a ROM whose
+  saves are slower than any card's, to try it; `2` leaves the lock as
+  libnds has it. Which CPU runs a flashcart's driver is the driver's own choice
   (libnds's autodetect).
   How it is made (`shared/HlSaveFiles.hpp`, `shared/HlSaveState.hpp`):
   the state is written with yas a field at a time, never as memory lies;

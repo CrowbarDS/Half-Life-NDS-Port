@@ -1,0 +1,86 @@
+// The card's lock, waited on. A thread in one of FatFs's calls holds it: the
+// save thread (game/SaveGame.cpp) writing while the frame reads, or the other
+// way about. libnds gives up on it after a second, and the call then fails as
+// if the card had: a save lost, a halt over an overlay not read, music cut
+// off, NitroFS reading from where it was last (it does not look at its seek).
+// A slow card is a second in one call: a DSpico takes 200 ms a write, and
+// closing a file is five. So the lock is asked for again (build.py wraps
+// libnds's function), as long as the frame waits for a save before it calls
+// it stuck. (The child has no card.)
+
+#ifndef HLDS_CHILD
+
+#include "platform/CardWait.hpp"
+
+#ifdef HLDS_CARD_TEST
+#include <cstdio>
+#include <nds.h>
+
+#include "Global.hpp"
+#include "game/SaveGame.hpp"
+#endif
+
+namespace
+{
+    constexpr int kCardWaitSeconds = 60;
+}
+
+extern "C" int __real_libnds_ff_mutex_take(int volume);
+extern "C" int __wrap_libnds_ff_mutex_take(int volume)
+{
+    for (int second = 0; second < kCardWaitSeconds; ++second)
+    {
+        if (__real_libnds_ff_mutex_take(volume) != 0)
+            return 1;
+#ifdef HLDS_CARD_TEST
+        ++hlrt::cardtest::timeouts;
+#if HLDS_CARD_TEST == 2
+        return 0; // (as libnds alone: what goes wrong without this file)
+#endif
+#endif
+    }
+    return 0;
+}
+
+#ifdef HLDS_CARD_TEST
+namespace hlrt::cardtest
+{
+    int timeouts = 0;
+    namespace
+    {
+        char lines[1024];
+        int used = 0;
+    }
+    void say(const char *what, int a, int b)
+    {
+        const int room = static_cast<int>(sizeof(lines)) - used;
+        const int n = std::snprintf(lines + used, room, "%lu %s %d %d, timeouts %d\n",
+                                    static_cast<unsigned long>(Global::vblanks()), what, a, b, timeouts);
+        used += n < room ? n : 0;
+    }
+    void write()
+    {
+        if (used == 0 || SaveGame::cardInUse())
+            return;
+        if (std::FILE *file = std::fopen(global.dataPath("cardtest.txt").c_str(), "a"))
+        {
+            std::fwrite(lines, 1, used, file);
+            std::fclose(file);
+            used = 0;
+        }
+    }
+}
+// (Each of the save thread's writes a second and a half long, the lock held
+// meanwhile and the game going on: a card slower than any.)
+extern "C" int __real_libnds_disk_write(unsigned char drive, const unsigned char *from, unsigned long sector,
+                                        unsigned int count);
+extern "C" int __wrap_libnds_disk_write(unsigned char drive, const unsigned char *from, unsigned long sector,
+                                        unsigned int count)
+{
+    for (int blanks = 0; blanks < 90 && hlrt::SaveGame::cardInUse(); ++blanks)
+        cothread_yield_irq(IRQ_VBLANK);
+    return __real_libnds_disk_write(drive, from, sector, count);
+}
+#endif
+
+#endif
