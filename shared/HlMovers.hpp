@@ -1183,6 +1183,21 @@ namespace hldata
 #else
         ;
 #endif
+        /// How far a line (in brush `m`'s own space) that meets the brush's
+        /// box at `boxAt` goes before the brush itself, by its own tree
+        /// (kFractionOne: through a hole of it). A box, a turned brush or
+        /// one with no tree: `boxAt`, as traceShotWall takes those.
+        /// (Out of the shots' way, which are in ITCM: few lines get here.)
+        [[gnu::noinline]] inline std::int32_t shotThroughModel(const MoveWorld &world, int m, const fx *a, const fx *b,
+                                                               std::int32_t boxAt)
+        {
+            const MoverHull &mover = world.movers[m];
+            const std::int32_t head = world.models[world.brushes[m].model].headNode;
+            if (mover.turned || moverIsBox(mover) || world.nodes == nullptr || head < 0)
+                return boxAt;
+            std::int32_t hit = kFractionOne;
+            return lineThrough(world, head, 0, kFractionOne, a, b, hit, 0) ? kFractionOne : hit;
+        }
         /// What is thrown against a box (traceShotWall's `toss`): where the
         /// line `a`..`b`, in the box's own space, comes into it -- its
         /// bounds a unit out, as the engine has a box's (SV_HullForBox at no
@@ -1284,6 +1299,10 @@ namespace hldata
                 if (into < 0)
                     continue;
                 at = into > at ? static_cast<std::int32_t>(into) : at;
+                // (In its box, but through a hole of it -- a frame, a grate,
+                // Boot Camp's targets in theirs -- it goes by: the brush's
+                // own tree says, as for the mark it leaves, traceShotWall.)
+                at = detail::shotThroughModel(world, m, a, b, at);
             }
             if (at >= shot.fraction)
                 continue;

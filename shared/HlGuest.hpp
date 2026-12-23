@@ -228,7 +228,9 @@ namespace hldata
     // Raised 512 bytes, with the child 428 over after a skin is laid out
     // for its map's heads (a head it has not drawn as one it has, 21 Dec
     // 2026): t0a0b1, the nearest that fits, keeps 24 KB.
-    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 13824;
+    // Raised 512 bytes, with the child 124 over after a round goes through
+    // the holes of a brush, not only past its box (23 Dec 2026): as above.
+    inline constexpr std::uint32_t kGuestImageBytes = 0x1646C8 + 40 * 1024 + 14336;
     /// The heap's end: the end of main RAM less what the start-up code keeps
     /// (48 KB) -- a DS's, and a DSi's in DSi mode (Opposing Force's guests
     /// are no other).

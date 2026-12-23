@@ -3593,6 +3593,64 @@ namespace
         std::printf("test_logic: ofboot4's first targets: %d of 3 fallen, the counter %s\n", fallen,
                     g->logic.states[counter].dead ? "fired" : "waiting");
         check(fallen == 3 && g->logic.states[counter].dead, "ofboot4: the three fallen, the sergeant goes on");
+
+        // The pistol's range, before that one: three button_targets, one
+        // after the other, each in the hole of its frame and behind an
+        // unseen wall until its turn; six rounds of the Eagle each.
+        const int first = named("target01_start_mm", LogicKind::MultiManager);
+        const int way = named("pistol_range_door_01_ms", LogicKind::MultiSource);
+        check(first >= 0 && way >= 0, "ofboot4: the pistol range's start, and what holds its way out");
+        if (first < 0 || way < 0)
+            return;
+        g->use(first);
+        g->tick(33, 5);
+        int done = 0;
+        for (int n = 1; n <= 3; ++n)
+        {
+            const std::string name = "target0" + std::to_string(n);
+            const int effects = named((name + "_fx_mm").c_str(), LogicKind::MultiManager);
+            const int count = named((name + "_counter").c_str(), LogicKind::Counter);
+            const int wall = named((name + "_blocker").c_str(), LogicKind::WallToggle);
+            int target = -1;
+            for (std::uint32_t i = 0; i < v.logicCount && effects >= 0; ++i)
+            {
+                if (v.logic[i].kind == static_cast<std::uint8_t>(LogicKind::ButtonTarget) &&
+                    v.logic[i].target == v.logic[effects].name)
+                    target = static_cast<int>(i);
+            }
+            check(effects >= 0 && count >= 0 && wall >= 0 && target >= 0,
+                  ("ofboot4: " + name + ", its wall and its counter").c_str());
+            if (effects < 0 || count < 0 || wall < 0 || target < 0)
+                return;
+            check(!g->brushStates[v.logic[wall].brush].active, ("ofboot4: " + name + "'s turn: its wall is gone").c_str());
+            const MoverHull &face = g->movers[v.logic[target].brush];
+            fx to[3];
+            for (int a = 0; a < 3; ++a)
+                to[a] = (face.mins[a] + face.maxs[a]) / 2;
+            const fx from[3] = {fxFromInt(2620), to[1], fxFromInt(64)};
+            to[0] -= fxFromInt(16);
+            int hits = 0;
+            for (int round = 0; round < 6; ++round)
+            {
+                const Shot shot = traceShot(g->move, from, to);
+                const int taker = shot.mover >= 0 ? hldata::detail::blowTaker(g->logic, shot.mover) : -1;
+                if (round == 0)
+                    std::printf("test_logic: ofboot4's %s: a round meets mover %d (its own %d) at %d\n", name.c_str(),
+                                shot.mover, static_cast<int>(v.logic[target].brush),
+                                fxToInt(from[0] + static_cast<fx>((static_cast<std::int64_t>(to[0] - from[0]) *
+                                                                   shot.fraction) >> kFractionShift)));
+                if (taker != target)
+                    break;
+                logicStrike(g->logic, g->player, taker, 34, kDmgBullet, true);
+                ++hits;
+                g->tick(33, 15);
+            }
+            check(hits == 6, ("ofboot4: " + name + " takes six rounds from the booth").c_str());
+            check(g->logic.states[count].dead, ("ofboot4: ... and " + name + " is done").c_str());
+            done += g->logic.states[count].dead;
+            g->tick(33, 40); // (the next one's start, a second on)
+        }
+        check(done == 3, "ofboot4: the pistol's three targets done, one after the other");
     }
 
 namespace
