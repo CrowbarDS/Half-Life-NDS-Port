@@ -18,6 +18,7 @@
 #include "net/AirDevice.hpp"
 #include "net/GuestLoad.hpp"
 #include "data/VramWriter.hpp"
+#include "platform/GuestCard.hpp"
 #include "platform/Slot2.hpp"
 #include <cstddef>
 extern "C" {
@@ -327,12 +328,15 @@ void Global::Init(const char *launchedFrom)
 #endif
 
 #ifdef HLDS_CHILD
-    // Sent the game: no card is looked for (on a console that has one, it is
-    // not this game's), and what was sent is on the "air:" drive. For a
-    // test, what a build was given to start with (HLDS_CHILD_TESTPACK:
-    // tools/child_testpack.py) is put there now, as though received.
+    // Sent the game: what was sent is on the "air:" drive. For a test, what
+    // a build was given to start with (HLDS_CHILD_TESTPACK:
+    // tools/child_testpack.py) is put there now, as though received. A DSi's
+    // SD card is mounted too, though the game is not on it.
     (void)launchedFrom;
     hlrt::air::install();
+#ifndef HLDS_CHILD_FROMCARD
+    guestCard = twlChild && hlrt::mountGuestCard();
+#endif
     putTestPack();
 #ifdef HLDS_CHILD_FROMCARD
     // (A test that is given its data as the air would give it, with none of

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# The DS Download Play child: the game, for a console that has no card.
+# The DS Download Play child: the game, for a console that has not got it.
 #
 # An ordinary architectds ROM, built from this folder so that its build tree
 # (child/build/...) is apart from the parent's. It is the parent's own code --
@@ -13,8 +13,9 @@
 #    ../dll/family, built against this program's ELF, as the parent's are),
 #    which the parent carries (dlplay/) and sends a demo's console when one
 #    of its maps needs them (source/game/Families.cpp);
-#  - no card is looked for; the game's data is what it is sent, served from
-#    memory by the "air:" drive (source/net/AirDevice.hpp);
+#  - the game's data is what it is sent, served from memory by the "air:"
+#    drive (source/net/AirDevice.hpp). A card is looked for on a DSi in DSi
+#    mode alone, its SD (source/platform/GuestCard.hpp);
 #  - a Nintendo DS program only (unit code 0): sent over the air it runs in
 #    DS mode, even on a DSi.
 #
@@ -95,6 +96,15 @@ if _scfg:
     _masks = ['0', '0'] if _scfg == '0' else _scfg.split(',')
     extra.append('HLDS_SCFG_REV9=0x%X' % int(_masks[0], 16))
 
+# The SD card's code, in the DSi part (tools/child_fat.py): a copy of libnds
+# found before the stock one. (Not in the test that reads the emulator's
+# card, which is a DS's too.)
+CARD_LIBS = [] if fromcard else [os.path.join('build', 'libcard')]
+if CARD_LIBS and not CLEANING:
+    import child_fat
+    child_fat.make(CARD_LIBS[0], os.path.join(os.environ.get('WONDERFUL_TOOLCHAIN', '/opt/wonderful'),
+                                              'toolchain', 'gcc-arm-none-eabi'))
+
 arm9 = Arm9Binary(
     sourcedirs=['engine', 'game'],
     includedirs=['engine', 'shared', 'thirdparty'],
@@ -102,7 +112,7 @@ arm9 = Arm9Binary(
     defines=['HL_HW_MATH', 'HLDS_CHILD', 'HL_STATIC_GAME', 'HL_FAMILIES_APART'] + CHILD['defines'] + extra,
     # (The same libraries as the parent's: see ../build.py.)
     libs=['NEA', 'nds9', 'dswifi_dl9_noip'],
-    libdirs=[
+    libdirs=CARD_LIBS + [
         '${BLOCKSDS}/libs/libnds',
         '${BLOCKSDSEXT}/dswifi_dl',
         '${BLOCKSDSEXT}/nitro-engine-advanced',

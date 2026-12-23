@@ -66,6 +66,10 @@ public:
     /// start of the program itself (tools/dlp_twl_child.py) -- not told apart
     /// by isDSi alone, which a stale header can fool.
     bool twlChild = false;
+    /// Sent the game, on a DSi whose SD card answers: it is on "sd:"
+    /// (platform/GuestCard.hpp). Not hasFat: the game's own files are not
+    /// there, nor its saves and settings.
+    bool guestCard = false;
     /// The ARM9 is running at 134 MHz. Only ever true when isDSi is.
     bool fastClock = false;
     /// SCFG_EXT as the loader left it, before Init set the mended circuits'

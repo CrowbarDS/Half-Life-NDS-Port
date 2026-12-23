@@ -6,7 +6,7 @@
 // A slow card is a second in one call: a DSpico takes 200 ms a write, and
 // closing a file is five. So the lock is asked for again (build.py wraps
 // libnds's function), as long as the frame waits for a save before it calls
-// it stuck. (The child has no card.)
+// it stuck. (The child's waits by itself: NoCard.cpp.)
 
 #ifndef HLDS_CHILD
 
