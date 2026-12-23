@@ -49,7 +49,7 @@ namespace
     /// the air. And those who sit do not sit like statues.
     struct Rest
     {
-        int seated = 0, bodies = 0, inAir = 0, shifted = 0;
+        int seated = 0, bodies = 0, inAir = 0, shifted = 0, inChair = 0;
     };
 
     void auditRest(const char *map, Game &g, Rest &rest)
@@ -69,6 +69,16 @@ namespace
                 const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + kCrouchedFeet - fxFromInt(64)};
                 // (What is under him counts whatever it is: his chair is often a
                 // func_wall.)
+                if (hullPositionFree(g.move.crouched, from) && !positionFree(g.move, true, from))
+                {
+                    // Sat inside a brush entity (c1a0's office chair, a
+                    // func_pushable): the game's drop has no room there and
+                    // leaves him where the map has him. A trace leaves out a
+                    // brush it starts inside, and would find the floor.
+                    ++rest.inChair;
+                    check(actor.pos[2] == g.view.actors[i].origin[2], "who sits inside his chair is left where the map has him");
+                    continue;
+                }
                 const Trace tr = traceAll(g.move, true, from, to);
                 air = tr.allSolid || tr.startSolid ? 0 : fxToInt(actor.pos[2] + kCrouchedFeet - tr.endPos[2]);
             }
@@ -261,10 +271,12 @@ int main()
     for (const char *map : kMaps)
         audit(dir, map, atStart, walking, people, rest);
     sergeantOnFloor(dir);
-    std::printf("test_actors: %d sit and %d lie dead; %d of them in the air; %d of the seated changed how they sit\n",
-                rest.seated, rest.bodies, rest.inAir, rest.shifted);
+    std::printf("test_actors: %d sit and %d lie dead; %d of them in the air, %d inside a chair; %d of the "
+                "seated changed how they sit\n",
+                rest.seated, rest.bodies, rest.inAir, rest.inChair, rest.shifted);
     check(rest.seated >= 3 && rest.bodies >= 20, "the seated and the dead are there");
     check(rest.inAir == 0, "nobody sits or lies in the air");
+    check(rest.inChair == 1, "only c1a0's scientist sits inside his chair");
     check(rest.shifted > 0, "the seated go from one way of sitting to another");
     std::printf("test_actors: %d who stand; %d start inside the world, %d get inside it\n", people,
                 atStart, walking);

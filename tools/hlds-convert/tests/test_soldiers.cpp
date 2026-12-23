@@ -1203,8 +1203,12 @@ namespace
                 check(crabs == 5, "c1a2's crab maker keeps five places, as many as may be alive");
             check(roaches <= 3, "... and a roach maker no more than three");
             check(wrongPlaces == 0, "... each place one for what it makes");
-            check(more == 0 || firstMore == static_cast<int>(g.view.actorCount) - more,
-                  "... those past three after every other actor");
+            // (But for the cans of its soda machines, which came later still.)
+            int others = 0;
+            for (int i = firstMore + more; more != 0 && i < static_cast<int>(g.view.actorCount); ++i)
+                others += g.view.actors[i].kind != static_cast<std::uint8_t>(ActorKind::Item) ||
+                          (g.view.actors[i].item & 0xFFu) != static_cast<std::uint32_t>(ItemKind::SodaCan);
+            check(others == 0, "... those past three after every actor but the soda cans");
         }
     }
     /// c4a1a's monster clips (5) are brushes of their own, in the way of
