@@ -2218,7 +2218,11 @@ walks round the one standing between. Once on its way, the walker's own
 plan made again (`walkPlanInto`) and its look along the way for walls
 (`aiWallRound`) see the world only: whoever steps in its way is the AI's
 look ahead's to see to (`aiHeldUp`: wait for one on the move, go round one
-standing), as the game's Move does.
+standing), as the game's Move does. A plan made afresh leaves out the
+path node nearest the walker when it can walk to the one after it, as the
+game's RouteSimplify does: that nearest node is as often behind it, and one
+following the player up c2a4e's stairs, who plans anew each time they have
+moved on, went back to the foot of them each time.
 
 A scripted walker looks 200 units along its way for the player ten times a
 second, as the game's Move does, and goes round them close by: by a corner of
@@ -2231,6 +2235,11 @@ nodes instead only if their last leg is clear of the player, or it would walk
 to the node and back for ever. A node the player stands on counts as
 reached, and a turn of its way they stand on is left out: from beside them it
 makes for its mark. (`test_talk`, `HLDS_TALK_WAY=1`.)
+
+A scientist following the player who comes to see a grunt or another enemy
+may stop dead, turned to the player, until it is out of sight. That is the
+game's: not frightened for fifteen seconds, he forgets the enemy in the think
+he sees it (`DisregardEnemy`), and sees a new one at the next.
 
 The host replays
 plan in the frame and never show a late answer: run them with

@@ -1421,18 +1421,24 @@ namespace hldata
                    feet[2] <= player.origin[2] + tall && feet[2] + height >= player.origin[2] - tall;
         }
 
-        /// A first plan's nearest node that the walker stands on already
-        /// (within 8): on to the next, if that is a walk from here -- as the
-        /// game's RouteSimplify leaves out a first waypoint whose next can be
-        /// walked to, so that no think is lost on the node it is on. (Thumb,
-        /// in main memory: once a route.)
+        /// A first plan's nearest node left out, if the one after it is a walk
+        /// from here -- the game's RouteSimplify. Without it each plan made
+        /// again on the way between two nodes began at the nearer of them, so
+        /// at the one behind for half the way: a scientist following up
+        /// c2a4e's stairs went back down to the foot of them every time the
+        /// player had moved on. And no think is lost on a node it stands on.
+        /// (Thumb, in main memory: once a route.)
         HL_COLD __attribute__((noinline)) void walkPastStoodNode(const ActorWorld &a, const MoveWorld &world, int index,
                                                                  ActorState &actor, int small, int theirs, int reach)
         {
+#ifdef HLDS_CHILD
+            // (The child, whose plans are made in the frame: only one that it
+            // stands on, within 8.)
             const fx *node = a.nodes[actor.goalNode].pos;
             const fx off[3] = {node[0] - actor.pos[0], node[1] - actor.pos[1], 0};
             if (!fxLengthAtMost(off, fxFromInt(8)))
                 return;
+#endif
             const std::uint8_t next = pathStep(a, actor.goalNode, theirs, pathSizeOf(small), opensDoors(actor.kind));
             if (next == kNoPathNode || next == actor.goalNode)
                 return;
@@ -1441,7 +1447,18 @@ namespace hldata
             const int link = pathLinkBetween(a, actor.goalNode, next);
             if (link >= 0 && a.linkShut != nullptr && a.linkShut[link] == kLinkDoor)
                 return;
-            if (!walkClear(world, &a, index, small, actor.pos, a.nodes[next].pos, reach / 16))
+            int steps = reach / 16;
+#ifndef HLDS_CHILD
+            // (As far as it is, not as far as a straight walk is looked for:
+            // from low on c2a4e's stairs the next is 500 units off. A plan
+            // with no reach is the frame's, which walks nothing.)
+            if (reach > 0)
+            {
+                const fx to[3] = {a.nodes[next].pos[0] - actor.pos[0], a.nodes[next].pos[1] - actor.pos[1], 0};
+                steps = (fxLength(to) >> (kFxShift + 4)) + 2;
+            }
+#endif
+            if (!walkClear(world, &a, index, small, actor.pos, a.nodes[next].pos, steps))
                 return;
             actor.fromNode = actor.goalNode;
             actor.goalNode = next;

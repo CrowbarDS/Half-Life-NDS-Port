@@ -1734,6 +1734,42 @@ namespace
             check(longest < 1500, "... without standing about");
     }
 
+    /// c2a4e's stairs, from a path node at their foot (1280) to one at their
+    /// head (832): a plan made part of the way up goes on up, not back to the
+    /// nearer node behind -- the game's RouteSimplify leaves that out. Who
+    /// follows the player plans anew each time they have moved on, and went
+    /// down to the foot again each time.
+    void testPlanGoesOn(const char *dir)
+    {
+        auto game = load(dir, "c2a4e");
+        if (!game)
+            return;
+        Game &g = *game;
+        int walker = -1;
+        for (int i = 0; i < g.actors.count && walker < 0; ++i)
+            walker = g.actors.states[i].active && g.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::Scientist) ? i : -1;
+        check(walker >= 0 && g.actors.nodeCount > 0, "c2a4e has a scientist and path nodes");
+        if (walker < 0 || g.actors.nodeCount == 0)
+            return;
+        const fx to[3] = {fxFromInt(592), fxFromInt(-544), fxFromInt(128)};
+        for (int x = 1260; x > 900; x -= 40)
+        {
+            ActorState him = g.actors.states[walker];
+            him.pos[0] = fxFromInt(x);
+            him.pos[1] = fxFromInt(-32);
+            him.pos[2] = fxFromInt((1280 - x) * 28 / 100 + 8); // (the slope of them, and a little)
+            actorToFloor(g.move, him, fxFromInt(8), fxFromInt(64));
+            him.hasGoal = false;
+            him.goalNode = him.fromNode = -1;
+            int door = -1;
+            hldata::detail::walkPlanInto(g.actors, g.move, walker, him, kWalkStanding, to, walkReach(false), door);
+            if (!him.hasGoal || him.goal[0] >= him.pos[0])
+                std::printf("test_talk: c2a4e's stairs, at %d %d: the plan goes to %d %d\n", x, fxToInt(him.pos[2]),
+                            him.hasGoal ? fxToInt(him.goal[0]) : 0, him.hasGoal ? fxToInt(him.goal[1]) : 0);
+            check(him.hasGoal && him.goal[0] < him.pos[0], "a plan made on c2a4e's stairs goes on up them");
+        }
+    }
+
     /// c1a1's scientists, killed -- by the crowbar, by a blast, and as the
     /// map kills them (dethvmm: the car they stand in sent down the shaft,
     /// a blast under them): each body lies on the floor under it, not held
@@ -2101,7 +2137,8 @@ int main()
         bench(valve, std::getenv("HLDS_BENCH"));
         return 0;
     }
-    // HLDS_TALK_WAY=1: only the player in a scripted walk's way.
+    // HLDS_TALK_WAY=1: only the player in a scripted walk's way, and the
+    // plans up the stairs.
     if (valve != nullptr && std::getenv("HLDS_TALK_WAY") != nullptr)
     {
         for (const InWay where : {InWay::Corner, InWay::Ahead, InWay::Mark})
@@ -2109,6 +2146,7 @@ int main()
             testScriptRoundPlayer(valve, where, false);
             testScriptRoundPlayer(valve, where, true);
         }
+        testPlanGoesOn(valve);
         std::printf(g_failures == 0 ? "test_talk: ok\n" : "test_talk: FAILED\n");
         return g_failures == 0 ? 0 : 1;
     }
@@ -2123,6 +2161,7 @@ int main()
             testScriptRoundPlayer(valve, where, false);
             testScriptRoundPlayer(valve, where, true);
         }
+        testPlanGoesOn(valve);
         testDeadLie(valve);
         testSeatedHeights(valve);
         testSodaMachine(valve);
@@ -2164,6 +2203,7 @@ int main()
             testScriptRoundPlayer(valve, where, false);
             testScriptRoundPlayer(valve, where, true);
         }
+        testPlanGoesOn(valve);
         testDeadLie(valve);
         testSeatedHeights(valve);
         testBodiesRest(valve);
