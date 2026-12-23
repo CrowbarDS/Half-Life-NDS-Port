@@ -171,6 +171,17 @@ namespace hldata
         return detail::demoCopy(save, folder + detail::demoName(kDemoFileAuto)) && maps;
     }
 
+    /// What a slot's save says of itself, in a word (demoSlotPlace...).
+    HL_DEMO_SLOTS_CODE inline std::uint16_t demoSlotWordOf(const SaveHeading &heading, int group)
+    {
+        int place = 0;
+        const char *const *maps = netDemoMaps(group);
+        for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr; ++m)
+            place = std::strcmp(maps[m], heading.map) == 0 ? m + 1 : place;
+        const std::uint32_t minutes = heading.playSeconds / 60;
+        return static_cast<std::uint16_t>(kDemoSlotHeld | place << 10 | (minutes < 1023 ? minutes : 1023));
+    }
+
     /// What a console is told of slot n (NetEventType::DemoHave): 0 none;
     /// else kDemoSlotHeld, the demo's map it is on (its place, + 1) and the
     /// minutes played.
@@ -186,11 +197,6 @@ namespace hldata
         SaveHeading heading;
         if (readSaveHeading(head, got, heading) != kSaveGood)
             return 0;
-        int place = 0;
-        const char *const *maps = netDemoMaps(group);
-        for (int m = 0; m < kDemoMapsMost && maps[m] != nullptr; ++m)
-            place = std::strcmp(maps[m], heading.map) == 0 ? m + 1 : place;
-        const std::uint32_t minutes = heading.playSeconds / 60;
-        return static_cast<std::uint16_t>(kDemoSlotHeld | place << 10 | (minutes < 1023 ? minutes : 1023));
+        return demoSlotWordOf(heading, group);
     }
 } // namespace hldata

@@ -264,6 +264,73 @@ namespace hldata
         }
     };
 
+    /// How far `had` of `all` is, as a guest says it and the host reads it.
+    HL_DL_CODE inline int dlPermille(std::uint32_t had, std::uint32_t all)
+    {
+        const std::uint32_t part = all / 1000;
+        const std::uint32_t mille = had >= all || part == 0 ? 1000 : had / part;
+        return mille < 1000 ? static_cast<int>(mille) : 1000;
+    }
+    /// How far a content is through the offer, in a thousandth of it all: a
+    /// console that says it has so much can play it.
+    HL_DL_CODE inline int dlPermilleOf(const DlOffer &offer, DlContent content)
+    {
+        std::uint32_t all = 0, to = 0;
+        for (int n = 0; n < offer.count; ++n)
+        {
+            all += offer.files[n].bytes;
+            to = offer.files[n].content <= content ? all : to;
+        }
+        return dlPermille(to, all);
+    }
+
+    // ----------------------------------------------- the host: who has got how far
+    /// What each console says of its copy (NetEventType::MapHave's words), and
+    /// when there is nobody left to send to.
+    struct DlGiving
+    {
+        static constexpr std::uint8_t kUnheard = 0xFF;
+        /// Nobody left for this long (vblanks), one of them with a demo: done.
+        static constexpr std::uint32_t kLastVblanks = 4 * 60;
+        std::uint8_t says[kNetPlayers] = {};
+        std::uint16_t permille[kNetPlayers] = {};
+        unsigned here = 0;
+        int given = 0; ///< left with a demo they can play
+        std::uint32_t emptyAt = 0;
+
+        HL_DL_CODE void begin(std::uint32_t now)
+        {
+            *this = DlGiving();
+            emptyAt = now;
+        }
+        HL_DL_CODE void heard(int c, std::uint8_t what, int mille)
+        {
+            if (c < 1 || c >= kNetPlayers)
+                return;
+            says[c] = what;
+            permille[c] = static_cast<std::uint16_t>(what == kMapHaveYes ? 1000 : mille < 0 ? 0 : mille > 1000 ? 1000 : mille);
+        }
+        /// Once a frame: who is there. `playable`: how far the first demo is.
+        HL_DL_CODE void frame(unsigned present, int playable, std::uint32_t now)
+        {
+            for (int c = 1; c < kNetPlayers; ++c)
+            {
+                const unsigned bit = 1u << c;
+                if ((present & bit) != 0 && (here & bit) == 0)
+                {
+                    says[c] = kUnheard;
+                    permille[c] = 0;
+                }
+                else if ((present & bit) == 0 && (here & bit) != 0 && says[c] != kUnheard && permille[c] >= playable)
+                    ++given;
+            }
+            here = present;
+            if ((present & ~1u) != 0)
+                emptyAt = now;
+        }
+        HL_DL_CODE bool done(std::uint32_t now) const { return given > 0 && now - emptyAt >= kLastVblanks; }
+    };
+
     // ------------------------------------------------------- the host: what each comes to
     /// What the host's files come to, kept on its card: thirty megabytes take
     /// ten seconds to read. Good for a file of the same length and date.

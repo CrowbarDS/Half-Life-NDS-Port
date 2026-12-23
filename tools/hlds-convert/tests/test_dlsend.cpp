@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "HlDlSaves.hpp"
 #include "HlDlStore.hpp"
 
 using namespace hldata;
@@ -171,6 +172,20 @@ namespace
         {
             check(!open.empty(), "a file to close");
             open.clear();
+            return true;
+        }
+        int size(const char *path)
+        {
+            const auto at = files.find(path);
+            return at == files.end() ? -1 : static_cast<int>(at->second.size());
+        }
+        bool rename(const char *from, const char *to)
+        {
+            if (!power(1))
+                return true;
+            check(files.count(from) == 1 && files.count(to) == 0, "a name for a file that is there");
+            files[to] = files[from];
+            files.erase(from);
             return true;
         }
         template <class Name>
@@ -817,10 +832,128 @@ namespace
         }
         check(caught, "damaged, it is not believed");
     }
+    /// Who has got how far, and when the host may close.
+    void giving()
+    {
+        DlOffer offer;
+        check(offer.add(kDlCommon, "common.npac", 5000000, 1) && offer.add(kDlUplink, "maps/hldemo1.npac", 6000000, 2) &&
+                  offer.add(kDlUplink, "music/track03.hsd", 9000001, 3) && offer.add(kDlHazard, "maps/t0a0.npac", 5000000, 4),
+              "an offer");
+        const int playable = dlPermilleOf(offer, kDlUplink);
+        check(playable == 800 && dlPermille(20000001, 25000001) == 800 && dlPermille(19974999, 25000001) == 798 &&
+                  dlPermilleOf(offer, kDlHazard) == 1000 && dlPermille(25000001, 25000001) == 1000 && dlPermilleOf(offer, kDlCommon) == 200,
+              "how far each demo is");
+        DlGiving all;
+        std::uint32_t now = 0xFFFFFF00u; // (the count goes round)
+        all.begin(now);
+        const auto pass = [&](unsigned present, std::uint32_t frames)
+        {
+            for (std::uint32_t n = 0; n < frames; ++n)
+                all.frame(present, playable, ++now);
+        };
+        pass(1, 5000);
+        check(!all.done(now), "nobody has come: it waits for them");
+        pass(1 | 2 | 4, 10);
+        all.heard(1, kMapHaveGetting, 300);
+        all.heard(2, kMapHaveGetting, playable);
+        all.heard(0, kMapHaveYes, 0);
+        all.heard(kNetPlayers, kMapHaveYes, 0);
+        pass(1 | 2, 5000);
+        check(all.given == 1 && !all.done(now), "one gone with a demo, one still being sent it");
+        pass(1, 5000);
+        check(all.given == 1 && all.done(now), "the other gone without: over");
+        all.begin(now);
+        pass(1 | 2, 10);
+        all.heard(1, kMapHaveCannot, 0);
+        pass(1, 5000);
+        check(all.given == 0 && !all.done(now), "gone with nothing: more may come");
+        pass(1 | 2, 1);
+        check(all.says[1] == DlGiving::kUnheard, "back again: nothing said yet");
+        all.heard(1, kMapHaveYes, 0);
+        pass(1, DlGiving::kLastVblanks - 1);
+        check(!all.done(now), "a moment for another");
+        pass(1 | 8, 1);
+        pass(1, DlGiving::kLastVblanks + 1);
+        check(all.done(now) && all.given == 1, "then over");
+    }
+    /// A demo's progress on the guest's own card.
+    void progress()
+    {
+        Card card;
+        card.folders.insert(kDlFolder);
+        DlSaves<Card> saves;
+        saves.begin(card, kDemoUplink);
+        const auto put = [&](std::uint32_t what, const Bytes &bytes)
+        {
+            bool good = false;
+            int frames = 1;
+            while (!saves.step(what, bytes.data(), static_cast<std::uint32_t>(bytes.size()), good))
+                ++frames;
+            check(frames <= static_cast<int>(bytes.size() / DlSaves<Card>::kBlock) + 2 + kDemoMapsMost, "a block a frame");
+            return good;
+        };
+        const auto has = [&](std::uint32_t what, const Bytes &bytes)
+        {
+            Bytes back(bytes.size());
+            return saves.size(what) == static_cast<int>(bytes.size()) && saves.read(what, back.data(), static_cast<int>(back.size())) && back == bytes;
+        };
+        const auto save = [](const char *map, std::uint32_t seconds)
+        {
+            SaveData data;
+            SaveHeading heading;
+            std::snprintf(heading.map, sizeof(heading.map), "%s", map);
+            heading.playSeconds = seconds;
+            Bytes bytes = writeSave(data, heading);
+            bytes.resize(bytes.size() + 40000 + roll(3000)); // (as long as one is)
+            return bytes;
+        };
+        const std::uint32_t one = nameHash("hldemo1"), two = nameHash("hldemo2"), three = nameHash("hldemo3");
+        const Bytes a = made(70000), b = made(1), automatic = save("hldemo2", 60), slot = save("hldemo2", 754);
+        check(saves.size(kDemoFileAuto) < 0 && saves.word(0) == 0, "nothing kept yet");
+        check(put(one, a) && put(two, b) && put(kDemoFileAuto, automatic) && put(kDemoFileSlot1 + 1, slot), "kept");
+        check(has(one, a) && has(two, b) && has(kDemoFileAuto, automatic) && has(kDemoFileSlot1 + 1, slot), "as they were");
+        const std::uint16_t word = saves.word(1);
+        check((word & kDemoSlotHeld) != 0 && demoSlotPlace(word) == 2 && demoSlotMinutes(word) == 12 && saves.word(0) == 0, "what a slot holds");
+        check(!put(nameHash("t0a0"), a) && !put(nameHash("c1a0"), a), "another game's map is not kept");
+        // On, past where the slot was made.
+        const Bytes a2 = made(80000), c = made(500);
+        check(put(one, a2) && put(three, c) && put(kDemoFileArrival, automatic), "further on");
+        check(!saves.back(0) && has(one, a2), "a slot with nothing in it changes nothing");
+        check(saves.back(1) && has(one, a) && has(two, b) && saves.size(three) < 0 && has(kDemoFileAuto, slot) &&
+                  saves.size(kDemoFileArrival) < 0,
+              "gone back to: the maps as they were then");
+        saves.again();
+        check(saves.size(one) < 0 && saves.size(kDemoFileAuto) < 0 && has(kDemoFileSlot1 + 1, slot) && saves.back(1) && has(one, a),
+              "begun again: the slots stay");
+        for (const auto &[name, bytes] : card.files)
+            check(name.find(".new") == std::string::npos, "nothing half-written is left");
+        // The other demo's are its own.
+        DlSaves<Card> other;
+        other.begin(card, kDemoHazard);
+        check(other.size(kDemoFileAuto) < 0 && other.word(1) == 0, "the other demo has none of it");
+        // A card that is full: what was there stays.
+        card.most = card.used() + 20000;
+        check(!put(one, a2) && has(one, a), "no room: the last is kept");
+        card.most = 0;
+        // The power gone, anywhere: a file is the last or the new one, whole
+        // -- or, between the two, gone; never a part of one.
+        for (int run = 0; run < 400; ++run)
+        {
+            check(put(kDemoFileAuto, automatic), "again");
+            card.left = static_cast<long>(roll(static_cast<std::uint32_t>(slot.size()) + 6));
+            put(kDemoFileAuto, slot);
+            card.left = -1;
+            card.open.clear();
+            saves.begin(card, kDemoUplink);
+            check(has(kDemoFileAuto, automatic) || has(kDemoFileAuto, slot) || saves.size(kDemoFileAuto) < 0, "whole, or not there");
+        }
+    }
 } // namespace
 
 int main()
 {
+    progress();
+    giving();
     offers();
     sums();
     cardSlow();
