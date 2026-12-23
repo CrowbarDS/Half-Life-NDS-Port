@@ -502,6 +502,18 @@ int main(int argc, char **argv)
         std::string line;
         std::vector<Order> ran;
         gameSkill = kSkillEasy;
+        // (The game's log can say no frame past 4096: from there a row's is
+        // told by its command -- seq, less what that was ahead of the frame
+        // when the frame was last told. As tools/ref/diagcmp.py reads it.)
+        constexpr int kFrameMost = 4096;
+        int ahead = 0;
+        auto frameOf = [&](const std::string *field)
+        {
+            const int frame = std::atoi(field[1].c_str()), seq = std::atoi(field[2].c_str());
+            if (frame < kFrameMost)
+                ahead = seq - frame;
+            return frame < kFrameMost || seq - ahead < frame ? frame : seq - ahead;
+        };
         while (std::getline(log, line))
         {
             if (line.rfind("#skill ", 0) == 0)
@@ -566,7 +578,7 @@ int main(int argc, char **argv)
                 std::string field[5];
                 for (std::string &f : field)
                     std::getline(in, f, ',');
-                ran.push_back({std::atoi(field[1].c_str()) + 1, field[4]});
+                ran.push_back({frameOf(field) + 1, field[4]});
                 continue;
             }
             if (!command)
@@ -576,7 +588,7 @@ int main(int argc, char **argv)
             std::string field[14];
             for (std::string &f : field)
                 std::getline(in, f, ',');
-            const int frame = std::atoi(field[1].c_str()), ms = std::atoi(field[5].c_str());
+            const int frame = frameOf(field), ms = std::atoi(field[5].c_str());
             if (frame > 0)
             {
                 if (static_cast<int>(gameMs.size()) <= frame)
