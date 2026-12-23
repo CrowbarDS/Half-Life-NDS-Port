@@ -138,7 +138,7 @@ int main()
     // (The game's music folder has no mp3s: the tracks the maps start put
     // on the card by hand, and one no map starts.)
     const fs::path data = hlds::Converter::dataDir(root / "card");
-    for (const char *track : {"track01.hsd", "track05.hsd", "track07.hsd", "track09.hsd"})
+    for (const char *track : {"track01.hsd", "track05.hsd", "track07.hsd", "track09.hsd", "track99.hsd"})
         write(data / "music" / track, {1, 2, 3, 4});
     write(data / "air" / "alpha.hgs", {1});
     write(data / "air" / "alphabet.hgs", {1});
@@ -161,6 +161,7 @@ int main()
     check(listed(manifestOf(root / "card")) == std::vector<std::string>{"beta"}, "the manifest lists what is left");
     check(there(root / "card", "music/track07.hsd") && there(root / "card", "music/track01.hsd"),
           "the music a map left starts stays, and the intro's");
+    check(there(root / "card", "music/track99.hsd"), "... and the title's");
     check(!there(root / "card", "music/track05.hsd") && !there(root / "card", "music/track09.hsd"),
           "the music no map left starts goes");
 

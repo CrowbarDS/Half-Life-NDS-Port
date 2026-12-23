@@ -4075,9 +4075,10 @@ namespace hlds
 
     void Converter::dropUnusedMusic()
     {
-        // The tracks the card's maps start (and the intro's): the rest of
-        // the music folder goes, as the maps that started it have.
-        std::set<int> used{hldata::kIntroTrack};
+        // The tracks the card's maps start (and the intro's and the
+        // title's): the rest of the music folder goes, as the maps that
+        // started it have.
+        std::set<int> used{hldata::kIntroTrack, hldata::kTitleTrack};
         bool readAll = true;
         for (const std::string &name : cardMaps())
         {
