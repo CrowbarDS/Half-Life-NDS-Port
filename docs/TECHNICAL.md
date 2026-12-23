@@ -836,6 +836,10 @@ Milestone 11, "levels of detail".
   words of 24576, in c0a0a). Where a loader lent NWRAM elsewhere the list
   is in main memory, as before; HLDS_LIST_IN_MAIN=1 builds it there for an
   A/B.
+  A console sent the game that runs it in DSi mode has its list there too,
+  which leaves 96 KB more of its heap; the code is DSi code, out of a DS
+  guest's room. In a match on frenzy, on the owner's DSi: 0.32 us a word
+  against 0.40 from main memory.
 - What the maps show and shake, from their own entities
   (`shared/HlEffects.hpp`): sprites and glows (`env_sprite`, `env_glow`; a
   glow, render mode 3, by the engine's rule (`glowFalloff`, HlSprite.hpp):

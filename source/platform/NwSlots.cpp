@@ -1,10 +1,9 @@
 #include "platform/NwSlots.hpp"
 
-#ifndef HLDS_CHILD
-
 #include <nds.h>
 
 #include "Global.hpp"
+#include "HlFullGuest.hpp"
 
 namespace hlrt::nw
 {
@@ -18,9 +17,10 @@ namespace hlrt::nw
         constexpr std::uint32_t kWindowSize = 256 * 1024;
         constexpr std::uint32_t kSlotSize = NWRAM_BC_SLOT_SIZE;
 
-        // (A DS reads this too, through taken(): in its own memory.)
-        bool taken_ = false;
-        std::uint8_t usedB_ = 0, usedC_ = 0; // bit i: slot i has a use (no marker)
+        // (In the card's game a DS reads this too, through taken(): in its
+        // own memory. In the child only a DSi does.)
+        HL_FULL_BSS bool taken_;
+        HL_FULL_BSS std::uint8_t usedB_, usedC_; // bit i: slot i has a use (no marker)
 
         // The marker: one word every kilobyte, each its own address.
         constexpr std::uint32_t kStride = 1024 / 4;
@@ -168,5 +168,3 @@ namespace hlrt::nw
         return n;
     }
 } // namespace hlrt::nw
-
-#endif

@@ -24,6 +24,11 @@
 // cache there) or locked them: then the ARM9 takes none of them, nor B0 and
 // C0 for the DSP, and everything runs as it would without them.
 //
+// The Download Play child does the same on a DSi in DSi mode (its loader
+// leaves B and C to the ARM9), for the world's display list alone: it has
+// no DSP sound, nor hot code there. All of this is DSi code, out of a DS
+// guest's room (HL_TWL_CODE).
+//
 // The ARM9's slots nothing uses hold a marker the debug overlay checks
 // (intact()): that a DSP start leaves them alone.
 
@@ -31,7 +36,6 @@
 
 namespace hlrt::nw
 {
-#ifndef HLDS_CHILD
     /// Once, early in main(), in DSi mode: the windows and slots set.
     void setUp();
     /// Whether B1-B7 and C1-C7 are the ARM9's.
@@ -57,10 +61,4 @@ namespace hlrt::nw
     /// marker (-1: none taken; all fourteen unused at first, fewer as the
     /// hot code and a map's list take theirs). DSi mode only.
     int intact();
-#else
-    inline void setUp() {}
-    inline bool taken() { return false; }
-    inline int intact() { return -1; }
-    inline std::uint32_t *useC(int, int) { return nullptr; }
-#endif
 } // namespace hlrt::nw
