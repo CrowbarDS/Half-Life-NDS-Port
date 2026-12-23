@@ -1,5 +1,5 @@
 diff --git a/source/arm9/dlfcn.c b/source/arm9/dlfcn.c
-index 943ae5a4..3dcca1e5 100644
+index 434a964d..15ebd953 100644
 --- a/source/arm9/dlfcn.c
 +++ b/source/arm9/dlfcn.c
 @@ -189,14 +189,53 @@ void *dlopen_FILE(FILE *f, int mode)

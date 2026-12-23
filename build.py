@@ -421,9 +421,8 @@ arm9.generate_elf()
 # Its calls are plain BL, into the program too: the loader aims those at it,
 # and a BL reaches 32 MB either way -- from anywhere on a DSi's 16 MB heap to
 # the program, in main memory or ITCM, is 16 MB at most. (Its code in NWRAM
-# is called by its entry in main memory.) libnds's loader checked a quarter
-# of that until docker/blocksds-libnds-dlfcn-reach.patch; tools/dsl_strip.py
-# loads each family at both ends of the heap to prove it.
+# is called by its entry in main memory.) tools/dsl_strip.py loads each
+# family at both ends of the heap to prove it.
 # Then tools/dsl_family.py: the program's symbols marked as such, what the
 # loader would keep for nothing dropped, the program's ID stamped in.
 FAMILY_WRAPS = ['malloc', 'free', 'calloc', 'realloc', 'memalign', 'aligned_alloc', 'posix_memalign'] + HW_MATH_WRAPS + HW_COPY_WRAPS

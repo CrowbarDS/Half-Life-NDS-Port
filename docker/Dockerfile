@@ -36,16 +36,13 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 
 # BlocksDS's libraries and start-up files, at the commit the game is pinned
 # to (versions.env), built from source over the image's own release. Its
-# tools are the release's: the pinned commit has the same ones (grit, mmutil,
-# ndstool... at their v2.0.2 versions). The version.txt written reads
-# BLOCKSDS_VERSION, which every build checks (tools/blocksds_pin.py). Its
+# tools are the release's: the pinned commit's (grit, mmutil, ndstool...) are
+# the same but for compiler flags and a warning. The version.txt written
+# reads BLOCKSDS_VERSION, which every build checks (tools/blocksds_pin.py). Its
 # libnds is taken at BLOCKSDS_LIBNDS_COMMIT when that is set: a fix there the
 # SDK does not point at yet, or an earlier commit when the SDK's breaks us.
-# Then its patches (blocksds-libnds-*.patch): its loader's reach for a
-# library's ARM branches (BL, B) is their whole 32 MB, not a quarter of it --
-# a family on a DSi's heap can call the program by plain BL; and it sets aside
-# veneer room for each B, the only branch that can need one, not for each
-# relocation.
+# Then its patches (blocksds-libnds-*.patch): its loader sets aside veneer
+# room for each B, the only branch that can need one, not for each relocation.
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
     sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds && \
