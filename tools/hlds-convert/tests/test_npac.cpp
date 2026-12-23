@@ -22,6 +22,7 @@
 #include "HlLevelReader.hpp"
 #include "HlLz77Stream.hpp"
 #include "HlModel.hpp"
+#include "HlNpacBank.hpp"
 #include "HlNpacIndex.hpp"
 #include "TestBspBuilder.hpp"
 #include "hlds/AtomicWrite.hpp"
@@ -581,11 +582,112 @@ namespace
         junk[0] = 'X';
         check(!hldata::npacMembers(junk.data(), junk.size(), files, [](auto...) {}), "nor is another file");
     }
+
+    /// A bank's member as the console's drive reads it (AirDevice), `piece` at a time.
+    Bytes bankMember(const std::uint8_t *at, const hldata::AirBankEntry &entry, std::size_t piece)
+    {
+        if (entry.packed == entry.raw)
+            return Bytes(at, at + entry.raw);
+        Bytes out(entry.raw);
+        hldata::Lz77Stream lz;
+        lz.begin(entry.raw);
+        std::size_t left = entry.packed, done = 0;
+        while (done < out.size())
+        {
+            const std::size_t got = lz.pump(at, left, out.data() + done, std::min(piece, out.size() - done));
+            if (got == 0 || lz.failed())
+                return Bytes();
+            done += got;
+        }
+        return out;
+    }
+
+    // An archive as a console sent the game reads it from its own card
+    // (HlNpacBank.hpp): every file found by its path, whole behind its table
+    // or by where it is in the file.
+    void testAsBank()
+    {
+        std::vector<NpacMember> members;
+        for (int n = 0; n < 300; ++n)
+        {
+            NpacMember m;
+            m.path = (n < 100 ? "mdl/m" : n < 200 ? "snd/weapons/s" : "tex/t") + std::to_string(n) + ".bin";
+            m.data = noise(1 + static_cast<std::size_t>(n) * 37, static_cast<unsigned>(n));
+            if (n % 2 == 0)
+                std::fill(m.data.begin(), m.data.begin() + static_cast<long>(m.data.size() * 3 / 4), std::uint8_t{7});
+            members.push_back(m);
+        }
+        const std::vector<NpacMember> given = members;
+        Bytes archive;
+        std::string error;
+        if (!buildNpac(members, true, archive, error))
+        {
+            check(false, "an archive to read as a bank");
+            std::printf("  %s\n", error.c_str());
+            return;
+        }
+        const std::uint32_t head = hldata::npacHeadBytes(archive.data(), archive.size());
+        const std::uint32_t files = hldata::npacFiles(archive.data(), head);
+        check(files == given.size() && hldata::npacFiles(archive.data(), head - 8) == 0, "its files, counted from its head");
+        const std::uint32_t whole = static_cast<std::uint32_t>(archive.size());
+        const std::uint32_t room = hldata::npacBankBytes(files);
+        for (const bool behind : {true, false})
+        {
+            const std::uint32_t base = behind ? room : 0;
+            std::vector<std::uint32_t> words((room + (behind ? whole : 0) + 3) / 4);
+            auto *bank = reinterpret_cast<std::uint8_t *>(words.data());
+            if (behind)
+                std::memcpy(bank + room, archive.data(), whole);
+            check(hldata::npacBank(bank, behind ? bank + room : archive.data(), head, whole, base), "its table made");
+            const std::uint8_t *from = behind ? bank : archive.data();
+            const std::uint32_t size = behind ? room + whole : ~0u;
+            int packed = 0, right = 0;
+            for (const NpacMember &m : given)
+            {
+                hldata::AirBankEntry entry;
+                if (!hldata::airBankFind(bank, size, hldata::nameHash(m.path.c_str()), entry) || (entry.offset & 3) != 0)
+                    continue;
+                packed += entry.packed != entry.raw;
+                right += bankMember(from + entry.offset, entry, 700) == m.data;
+            }
+            check(right == static_cast<int>(given.size()) && packed > 50, "every file, by its path, as it was");
+            hldata::AirBankEntry entry;
+            check(!hldata::airBankFind(bank, size, hldata::nameHash("snd/none.hsn"), entry), "and no other");
+        }
+        std::vector<std::uint32_t> words(room / 4);
+        auto *table = reinterpret_cast<std::uint8_t *>(words.data());
+        check(!hldata::npacBank(table, archive.data(), head, whole - 64, 0), "an archive cut short is refused");
+        check(!hldata::npacBank(table, archive.data(), head - 8, whole, 0), "and one whose index is");
+        // Damaged anywhere in its index: a table of what lies inside it, or none.
+        std::mt19937 random(5);
+        bool inside = true;
+        for (int round = 0; round < 3000; ++round)
+        {
+            Bytes hurt(archive.begin(), archive.begin() + head);
+            for (int n = 0; n < 1 + round % 4; ++n)
+                hurt[random() % head] = static_cast<std::uint8_t>(random());
+            const std::uint32_t count = hldata::npacFiles(hurt.data(), hurt.size());
+            std::vector<std::uint32_t> made(hldata::npacBankBytes(count) / 4);
+            auto *at = reinterpret_cast<std::uint8_t *>(made.data());
+            if (count == 0 || !hldata::npacBank(at, hurt.data(), hurt.size(), whole, 0))
+                continue;
+            hldata::AirBankHeader header;
+            std::memcpy(&header, at, sizeof(header));
+            for (int n = 0; n < header.count; ++n)
+            {
+                hldata::AirBankEntry entry;
+                std::memcpy(&entry, at + sizeof(header) + static_cast<std::size_t>(n) * sizeof(entry), sizeof(entry));
+                inside = inside && entry.offset <= whole && entry.packed <= whole - entry.offset && entry.raw >= entry.packed;
+            }
+        }
+        check(inside, "a damaged index gives nothing outside the archive");
+    }
 } // namespace
 
 int main()
 {
     testMemberList();
+    testAsBank();
     testLz77();
     testArchive();
     testAgainstEngine();

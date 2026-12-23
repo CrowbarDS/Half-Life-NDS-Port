@@ -16,6 +16,7 @@
 #include "HlGuest.hpp"
 #include "HlFullGuest.hpp"
 #include "net/AirDevice.hpp"
+#include "net/GuestFiles.hpp"
 #include "net/GuestLoad.hpp"
 #include "data/VramWriter.hpp"
 #include "platform/GuestCard.hpp"
@@ -278,6 +279,9 @@ void Global::Init(const char *launchedFrom)
     isDSi = isDSiMode();
     #ifdef HLDS_CHILD
     twlChild = isDSi && *reinterpret_cast<const volatile std::uint32_t *>(0x02FFDFF8) == 0x434C5754;
+#ifdef HLDS_CHILD_SDSET
+    twlChild = isDSi; // (a test started on its own, not sent)
+#endif
     #if !HLDS_WITH(OPFOR)
     hldata::gFullGuest = twlChild;
     #endif
@@ -338,6 +342,10 @@ void Global::Init(const char *launchedFrom)
     guestCard = twlChild && hlrt::mountGuestCard();
 #endif
     putTestPack();
+#ifdef HLDS_CHILD_SDSET
+    if (guestCard)
+        hlrt::files::testStart();
+#endif
 #ifdef HLDS_CHILD_FROMCARD
     // (A test that is given its data as the air would give it, with none of
     // it in memory: the streams on the emulator's card, a packet's worth at a

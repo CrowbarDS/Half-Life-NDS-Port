@@ -2,6 +2,7 @@
 #ifdef HLDS_CHILD
 #include "net/AirDevice.hpp"
 #include "Global.hpp"
+#include "net/GuestFiles.hpp"
 
 #include "HlUi.hpp"
 #include "HlLevel.hpp"
@@ -52,6 +53,9 @@ namespace hlrt::air
         const std::uint8_t *bank = nullptr;
         std::uint32_t bankSize = 0;
         File bankHit;
+        /// (Its `data` null: where it is in the archive a DSi has on its card,
+        /// GuestFiles.hpp.)
+        std::uint32_t bankHitAt = 0;
 
         /// One file open: where in which, and how far read -- or (`file`
         /// null) the stream's member under way. (Its address is the
@@ -61,6 +65,7 @@ namespace hlrt::air
         {
             const File *file;
             File inBank; ///< (a member of the bank: `file` is this)
+            std::uint32_t onCard; ///< (its `data` null: bankHitAt)
             std::uint32_t at;
             /// A packed file's: where in what it is kept as, and its undoing
             /// (made when it is first read).
@@ -168,12 +173,16 @@ namespace hlrt::air
                 return file;
             hldata::AirBankEntry entry;
             const char *want = bare(path);
-            if (bank == nullptr || !hldata::airBankFind(bank, bankSize, hldata::nameHash(want), entry))
+            const std::uint32_t whole = hldata::nameHash(want);
+            const bool banked = hldata::airBankFind(bank, bankSize, whole, entry);
+            // (Not in the map's: a DSi's card may have it, read when it is read from.)
+            if (!banked && !(global.guestCard && files::commonFind(whole, entry)))
                 return nullptr;
             bankHit = File();
             std::strncpy(bankHit.name, want, kNameBytes - 1);
             bankHit.whole = entry.name;
-            bankHit.data = bank + entry.offset;
+            bankHit.data = banked ? bank + entry.offset : nullptr;
+            bankHitAt = entry.offset;
             bankHit.size = entry.raw;
             bankHit.packedSize = entry.packed != entry.raw ? entry.packed : 0;
             return &bankHit;
@@ -203,9 +212,11 @@ namespace hlrt::air
                 return -1;
             }
             open->file = file;
+            open->inBank.owned = false;
             if (file == &bankHit)
             {
                 open->inBank = bankHit;
+                open->onCard = bankHitAt;
                 open->file = &open->inBank;
             }
             open->at = 0;
@@ -213,6 +224,15 @@ namespace hlrt::air
             open->lz = nullptr;
             (void)flags;
             return static_cast<int>(reinterpret_cast<std::uintptr_t>(open));
+        }
+
+        /// A file of the card's archive, read.
+        HL_TWL_CODE bool fromCard(Open &open)
+        {
+            File &file = open.inBank;
+            file.data = files::commonRead(open.onCard, file.packedSize != 0 ? file.packedSize : file.size);
+            file.owned = file.data != nullptr;
+            return file.owned;
         }
 
         int close(int fd)
@@ -223,6 +243,8 @@ namespace hlrt::air
                 open->lz->~Lz77Stream();
                 std::free(open->lz);
             }
+            if (open->inBank.owned)
+                std::free(const_cast<std::uint8_t *>(open->inBank.data));
             std::free(open);
             return 0;
         }
@@ -239,6 +261,11 @@ namespace hlrt::air
                 if (cursor->taken() == cursor->member().rawSize)
                     memberOpen = false;
                 return static_cast<ssize_t>(got);
+            }
+            if (open->file->data == nullptr && !fromCard(*open))
+            {
+                errno = EIO;
+                return -1;
             }
             if (open->file->packedSize != 0)
             {

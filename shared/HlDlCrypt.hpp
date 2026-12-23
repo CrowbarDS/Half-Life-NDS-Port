@@ -77,6 +77,11 @@ namespace hldata
         }
     }
 
+#ifdef HLDS_CHILD
+    /// The same, quicker, both on a word (child/dsi/DlCipher.s: the DSi's).
+    extern "C" void hlDlCipherWords(std::uint32_t state[16], const std::uint8_t *in, std::uint8_t *out, std::uint32_t blocks);
+#endif
+
     /// One file's cipher: the same call encrypts and decrypts.
     struct DlCipher
     {
@@ -104,7 +109,7 @@ namespace hldata
                 size -= some;
             }
             const std::uint32_t whole = static_cast<std::uint32_t>(size / kDlBlockBytes);
-            dlCipherBlocks(state, data, data, whole);
+            blocks(data, whole);
             data += whole * static_cast<std::size_t>(kDlBlockBytes);
             size %= kDlBlockBytes;
             if (size > 0)
@@ -112,12 +117,20 @@ namespace hldata
         }
 
     private:
+        HL_DL_CODE void blocks(std::uint8_t *data, std::uint32_t count)
+        {
+#ifdef HLDS_CHILD
+            if ((reinterpret_cast<std::uintptr_t>(data) & 3) == 0)
+                return hlDlCipherWords(state, data, data, count);
+#endif
+            dlCipherBlocks(state, data, data, count);
+        }
         /// Some of the next block, from its byte `into`.
         HL_DL_CODE void part(std::size_t into, std::uint8_t *data, std::size_t size)
         {
-            std::uint8_t block[kDlBlockBytes] = {};
+            alignas(4) std::uint8_t block[kDlBlockBytes] = {};
             std::memcpy(block + into, data, size);
-            dlCipherBlocks(state, block, block, 1);
+            blocks(block, 1);
             std::memcpy(data, block + into, size);
         }
     };

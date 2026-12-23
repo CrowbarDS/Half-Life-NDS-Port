@@ -78,6 +78,12 @@ if not CLEANING:
 # is left of the memory is then what a guest sent them over the air has.
 fromcard = os.environ.get('HLDS_CHILD_FROMCARD', '').strip()
 extra = ['HLDS_CHILD_FROMCARD=\\"%s\\"' % fromcard] if fromcard else []
+# HLDS_CHILD_SDSET=1 (with HLDS_DEV=1): a test that plays from the encrypted
+# files on the console's SD card (source/net/GuestFiles.hpp) with no host,
+# DSi mode only. Beside them, in _nds/dl_hl_nds: test.key, their keys;
+# test.txt, the map, and on the next line debug_start.txt's numbers.
+if os.environ.get('HLDS_CHILD_SDSET'):
+    extra.append('HLDS_CHILD_SDSET')
 # HLDS_CHILD_VRAMSOUND=1: the test of a sound played out of bank D given to
 # the ARM7 (Sound.hpp, vramTest), at the start.
 if os.environ.get('HLDS_CHILD_VRAMSOUND'):
@@ -106,7 +112,10 @@ if CARD_LIBS and not CLEANING:
                                               'toolchain', 'gcc-arm-none-eabi'))
 
 arm9 = Arm9Binary(
-    sourcedirs=['engine', 'game'],
+    # (dsi: the DSi part's own files. Last: what a header gives both them and
+    # a DS guest's code, the linker keeps from the first object that has it,
+    # and it must be in the part a DS has. tools/child_size.py checks.)
+    sourcedirs=['engine', 'game', 'dsi'],
     includedirs=['engine', 'shared', 'thirdparty'],
     # HL_FAMILIES_APART: the bosses and the soldiers are not linked in.
     defines=['HL_HW_MATH', 'HLDS_CHILD', 'HL_STATIC_GAME', 'HL_FAMILIES_APART'] + CHILD['defines'] + extra,

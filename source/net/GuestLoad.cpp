@@ -1,6 +1,7 @@
 // (A console that was sent the game only: HLDS_CHILD.)
 #ifdef HLDS_CHILD
 #include "net/GuestLoad.hpp"
+#include "net/GuestFiles.hpp"
 
 #include "HlDsRoom.hpp"
 #include "HlFullGuest.hpp"
@@ -812,6 +813,8 @@ namespace hlrt::guest
     {
         if (demoOn)
             return demoName(hldata::nameHash(map.c_str())) != nullptr;
+        if (global.guestCard && files::hasMap(map.c_str()))
+            return true;
         for (int i = 0; i < offerCount; ++i)
         {
             if (offers[i].map == map)
@@ -840,6 +843,11 @@ namespace hlrt::guest
         // (A console in DSi mode: the match's map's bank, had before it.)
         if (bankData != nullptr && map == bankMap)
             air::mountBank(bankData, bankSize);
+        for (std::uint32_t &bytes : heldNow.mapBytes)
+            bytes = 0;
+        // (Or its files on its card.)
+        if (global.guestCard && files::hasMap(map.c_str()))
+            return files::beginMap(map.c_str(), mapProgress);
         if (demoOn && offerCount > 0)
             offers[0].map = map;
         for (int i = 0; i < offerCount; ++i)
@@ -912,8 +920,6 @@ namespace hlrt::guest
                 endMap();
                 return false;
             }
-            for (std::uint32_t &bytes : heldNow.mapBytes)
-                bytes = 0;
             air::stream(mapCursor);
             return true;
         }
@@ -1555,6 +1561,8 @@ namespace hlrt::guest
         // on a map with monsters of a family's.)
         if (!demoOn)
         {
+            if (global.guestCard && files::family(family, data, size))
+                return true;
             *why = "a game between consoles has none";
             return false;
         }
