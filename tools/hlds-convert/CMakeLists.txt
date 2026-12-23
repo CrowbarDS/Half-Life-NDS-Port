@@ -238,6 +238,7 @@ if(HLDS_BUILD_TESTS)
             test_wifislots
             test_netnext
             test_demo
+            test_dlcache
             test_airfetch
             test_people
             test_boxes
