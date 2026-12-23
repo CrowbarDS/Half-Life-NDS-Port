@@ -588,7 +588,6 @@ namespace hlrt
         bool nightFog_ = false;
         void nightVisionToon();
         void nightFog();
-        bool fogCut_ = false;  ///< it is there for a cut (and the sky is fogged too)
         /// The eye is in a liquid that has a fog (LevelHeader::liquidFogs'
         /// word; 0 none): it is the fog, whatever the player's, and the
         /// sky and what is behind everything are in its colour.

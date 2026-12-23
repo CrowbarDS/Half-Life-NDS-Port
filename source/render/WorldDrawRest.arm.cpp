@@ -227,7 +227,6 @@ namespace hlrt
         lampHeld_ = LampHeld{};
         fogEnd_ = kNoFog;
         fogOn_ = false;
-        fogCut_ = false;
         // (Out of any liquid: what is behind everything as it was.)
         if (liquidShown_ != 0)
             NEA_ClearColorSet(behind_, 31, 63);
@@ -1963,10 +1962,16 @@ namespace hlrt
         // the box is simply made big: its sides are further away than
         // anything the walk lets through (Camera::kFarUnits). That puts it
         // beyond the hardware's far plane too, which would clip it away; so
-        // it is drawn through a projection whose z row is the w row's
-        // values, a hair short -- every point of it then sits just inside
-        // the far plane as far as clipping goes, while its depth stays its
-        // distance. The projection is read back because it is NEA's.
+        // it is drawn through a projection whose z is the same everywhere,
+        // less than nothing by a quarter of the way to its sides: no point
+        // is past the far plane, and what is nearer than that quarter, or
+        // behind the eye, is cut there, while its depth stays its distance.
+        // (Nothing on the screen is so near: a side's nearest is its
+        // middle, and the screen's corner makes that no less than half. A z
+        // of nothing, or in step with the distance, has no near plane of its
+        // own: a side that goes behind the eye is cut where the distance is
+        // 0, and the hardware puts such a corner anywhere.) The projection
+        // is read back because it is NEA's.
         const LevelView &view = level.view;
         const unsigned first = view.header->skyTexture - 1u;
 
@@ -1977,9 +1982,11 @@ namespace hlrt
         {
             for (int column = 0; column < 4; ++column)
                 flat.m[row * 4 + column] = projection[row * 4 + column];
-            flat.m[row * 4 + 2] = static_cast<int>(
-                (static_cast<std::int64_t>(projection[row * 4 + 3]) * 4095) >> 12);
+            flat.m[row * 4 + 2] = 0;
         }
+        // (Four to a unit, as the vertices are.)
+        constexpr int kSkyUnits = Camera::kFarUnits * 3 / 2;
+        flat.m[3 * 4 + 2] = -(kSkyUnits / 4) * 4;
         glMatrixMode(GL_PROJECTION);
         glPushMatrix();
         glLoadMatrix4x4(&flat);
@@ -1988,12 +1995,12 @@ namespace hlrt
         glTranslatef32(camera.pos[0] >> 10, camera.pos[1] >> 10, camera.pos[2] >> 10);
         // The box is built 64 units to a side from the eye (what fits a
         // vertex) and scaled to half as far again as the cull distance.
-        constexpr int kSkyScale = ((Camera::kFarUnits * 3 / 2) / 64) << 12;
+        constexpr int kSkyScale = (kSkyUnits / 64) << 12;
         glScalef32(kSkyScale, kSkyScale, kSkyScale);
-        // (While a cut is fogged, the sky is too: where the world's far end
-        // is left out, what shows is the fog, not the sky behind it.)
+        // (Not in the player's fog, nor in a cut's: cuts come and go from
+        // one frame to the next, and the whole sky went with them.)
         NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE,
-                       (fogOn_ && fogCut_) || liquidFog_ != 0 ? polygonMode()
+                       liquidFog_ != 0 ? polygonMode()
 #if HLDS_WITH(OPFOR)
                                          : static_cast<NEA_OtherFormatEnum>(kPolygonMode | nightMode_));
 #else

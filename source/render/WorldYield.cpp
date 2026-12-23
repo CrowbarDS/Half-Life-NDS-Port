@@ -114,11 +114,8 @@ namespace hlrt
                 --fogSolidHold_;
             fogSolid_ = wanted.hidesEdge || fogSolidHold_ > 0;
             fogStrength_ = wanted.strength;
-            fogCut_ = cut; // (the sky with it: what is left out shows fog)
         }
         fogOn_ = fogEnd_ < kNoFog;
-        if (!fogOn_)
-            fogCut_ = false;
         // What is behind everything is the fog's colour while there is fog,
         // or the far end of a cut view would show against it; and black
         // otherwise.

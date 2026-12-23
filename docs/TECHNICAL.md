@@ -431,6 +431,11 @@ Milestone 11, "levels of detail".
   converter plans the map again with that room taken, and keeps them only
   if nothing comes out smaller (about a fifth of the maps with a sky, most
   of them in Xen, at night or in They Hunger; the desert ones have no room).
+  It stands beyond the hardware's far plane, so its projection gives every
+  point of it one z (depth is W), which leaves it a near plane a quarter of
+  the way out and no far one. The near plane is needed: a z of 0, or one in
+  step with W, cuts a side that goes behind the eye where W is 0, and a
+  console puts such a corner anywhere (melonDS does not show it).
   Water need not stand still, nor be a `func_water`: anything made of
   brushes that can be walked through and whose `skin` says water, slime or
   lava is that, wherever it is -- a map floods a tunnel by sliding a train
@@ -3562,8 +3567,9 @@ than 512 units is fogged from 448 out (nearer, the screen is all fog); a
 brush entity left out for room, or cut short by it partway through its
 own surfaces, brings it in from the nearest one so;
 the pass that is cut is fogged itself (the walk sets the fog before the
-world is sent: `fogTake`), not the one after; while a cut is fogged the
-sky is too, so what is left out shows the fog, not the sky behind it; and
+world is sent: `fogTake`), not the one after; the sky is not fogged with
+it (cuts come and go from one frame to the next, and the whole sky changed
+colour with them), so what is left out shows the sky behind it; and
 a fog nearer than the cut is solid at its end while there is a cut (and a
 second after, so that a view on the edge does not make it flicker). What
 the hardware itself drops on an overflow is the one thing no fog can hide.
