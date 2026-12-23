@@ -340,9 +340,10 @@ Milestone 11, "levels of detail".
   is thrown up as it comes in), `trigger_camera` (the view from somewhere
   else, looking at what it names; the display and the weapon in hand are
   not drawn meanwhile, and with its flag 4 the player is held until it
-  ends: nothing they do is taken, not even their fall, as with a
-  `trigger_playerfreeze`; the hold is kept with the game's switches, so it
-  goes into the next map and a save, as the game keeps it on the player),
+  ends: nothing they do is taken but looking round, not even their fall, as
+  with a `trigger_playerfreeze`; the hold is kept with the game's switches,
+  so it goes into the next map and a save, as the game keeps it on the
+  player. The console's `map`, `changelevel` and `restart` let them go),
   `speaker` (the announcements of its group, now and then), `func_guntarget`
   (rides its path; shot enough, stops and fires its message),
   `button_target`, `env_blood`, `cycler_sprite`; and `item_antidote`,

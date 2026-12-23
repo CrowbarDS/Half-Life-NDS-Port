@@ -1093,8 +1093,9 @@ namespace hlrt
         // the controls, a trigger_playerfreeze): the game runs none of the
         // player's commands, so nothing they do is taken -- and they are not
         // moved (Player::frame), their weapon's times stand still and their
-        // feet are not heard. (As the frame begins: the game's command comes
-        // before the entities' thinks.)
+        // feet are not heard. They look round all the same: the game's view
+        // is the player's own, not the server's. (As the frame begins: the
+        // game's command comes before the entities' thinks.)
         const bool frozen = logicFrozen(logic);
         player.held = frozen;
         if (frozen)
@@ -1103,7 +1104,6 @@ namespace hlrt
             input.jump = input.duck = input.usePressed = input.useHeld = input.attack = input.second = false;
             input.reloadPressed = input.lampPressed = input.sprayPressed = false;
             input.weaponPick = input.weaponStep = input.weaponChoose = 0;
-            input.lookDx = input.lookDy = input.lookFineX = input.lookFineY = 0;
         }
 #if HLDS_WITH(OPFOR)
         // (Or by a gonome's bite.)

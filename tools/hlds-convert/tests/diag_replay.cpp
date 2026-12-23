@@ -1473,9 +1473,10 @@ int main(int argc, char **argv)
         const double t = timeMs / 1000.0;
         // Held where they stand (FL_FROZEN: logicFrozen), as the console's
         // Game has it, at the frame's start: none of the command is taken --
-        // the view stays where it was, the player is neither moved nor
-        // armed, the weapon's times stand still. (The cmd row is the
-        // script's, as the game's log has what was sent.)
+        // the player is neither moved nor armed, the weapon's times stand
+        // still. (The view turns on the console, as on the game's client;
+        // but the game's log is its server's, where it stays as it was. The
+        // cmd row is the script's, as that log has what was sent.)
         const Span asked = span;
         const bool frozen = f >= 1 && logicFrozen(g.logic);
         if (frozen)

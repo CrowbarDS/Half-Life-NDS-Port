@@ -1434,8 +1434,9 @@ namespace hldata
 
     /// Whether the player is held where they stand (the game's FL_FROZEN):
     /// none of what they do is taken meanwhile -- the game runs none of
-    /// their commands, so they neither move nor look round, use nor fire,
-    /// and their weapon's times stand still.
+    /// their commands, so they neither move, use nor fire, and their
+    /// weapon's times stand still. They do look round: the game's view is
+    /// the player's own, and asks no server.
     [[gnu::noinline]] inline bool logicFrozen(const LogicWorld &w)
     {
         return w.globals != nullptr && w.globals->get(kGlobalPlayerFrozen) == kGlobalOn;

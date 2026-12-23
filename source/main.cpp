@@ -2251,6 +2251,12 @@ namespace
             // changelevel: what the player carries, to the map's own start.
             // (map: the map anew, as it has always been here.)
             const hldata::Arrival carried = hldata::consoleArrival(hlrt::player.state);
+            hldata::LevelHeader header{};
+            if (!hlrt::Level::peekHeader(name, header))
+                return "no such map on the card";
+            // (Whoever is held where they stand -- a scene, a camera -- is
+            // let go: what would do so is in the maps skipped.)
+            hldata::logicSetFrozen(hlrt::game.logic, false);
             consoleJump = keep;
             const LoadResult result = loadLevel(name, keep ? &carried : nullptr, error);
             consoleJump = false;
@@ -2270,8 +2276,9 @@ namespace
         {
             const std::string again = currentMap;
             std::string error;
-            // (From its start: not as it is now.)
+            // (From its start: not as it is now, nor the player held.)
             leavingAbandoned = true;
+            hldata::logicSetFrozen(hlrt::game.logic, false);
             if (loadLevel(again, nullptr, error) == LoadResult::Failed)
                 haltWith("Cannot go on:", error.c_str(), again.c_str());
             return "";
