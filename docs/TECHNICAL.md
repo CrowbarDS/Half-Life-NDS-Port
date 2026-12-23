@@ -1270,7 +1270,10 @@ Milestone 11, "levels of detail".
   IMA, on a DS and a DSi alike: the converter writes nothing else), its
   blocks put into a ring by the ARM9 as they are
   read off the card, decoded on the ARM7 and drawn out to the output rate
-  (`shared/HlStereoMusic.hpp`), as loud as the music slider says.
+  (`shared/HlStereoMusic.hpp`), as loud as the music slider says. A block
+  the card fails to give is tried again at the next frames, five times, the
+  file opened again (FatFs keeps an error on the file it met it in), while
+  the ring plays on: only the file's end is the track's.
 - The pipeline (`arm7/source/Pipeline.arm.cpp`): the console's own mixer
   adds up the sounds' channels; its left and right are captured into rings
   in the ARM7's memory, and every 64 samples what was captured, with the

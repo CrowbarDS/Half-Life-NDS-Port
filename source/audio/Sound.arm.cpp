@@ -2458,25 +2458,83 @@ namespace hlrt
         musicTrack_ = track;
         musicRate_ = header.rate;
         musicLeft_ = header.blocks - block;
+#ifndef HLDS_CHILD
+        musicFails_ = 0;
+#endif
         musicSkipped_ = block * StereoMusic::kPairsPerBlock;
         const std::uint32_t pairs = header.pairs > musicSkipped_ ? header.pairs - musicSkipped_ : 0;
         // The ring filled first, then the ARM7 told: it begins on music.
         arm7Audio.musicPrepare();
         for (std::uint32_t n = 0; n < kMusicRingBlocks && musicLeft_ != 0; ++n)
         {
-            std::uint16_t *slot = musicRing + n * StereoMusic::kBlockWords;
-            if (std::fread(slot, 2, StereoMusic::kBlockWords, music_) != StereoMusic::kBlockWords)
-            {
-                musicLeft_ = 0;
+            if (!musicBlock(musicRing + n * StereoMusic::kBlockWords))
                 break;
-            }
-            DC_FlushRange(slot, StereoMusic::kBlockWords * 2);
-            arm7Audio.musicWrote(1);
-            --musicLeft_;
         }
         musicShown_ = (musicGain() * mixer_.focus) >> 8;
         arm7Audio.musicOpen(musicRing, kMusicRingBlocks, header.rate, pairs, musicShown_);
     }
+
+    /// The track's next block into the ring, at `slot`. False: not now. The
+    /// file's end is the track's; a card error is not -- the block is tried
+    /// again at the next frame, while the ring plays on, five times in all.
+    bool Sound::musicBlock(std::uint16_t *slot)
+    {
+#ifndef HLDS_CHILD
+        const bool open = musicFails_ == 0 || musicReopen();
+#else
+        constexpr bool open = true;
+#endif
+#ifdef HLDS_CARD_TEST
+        static bool once = false;
+        const std::uint32_t next = arm7Audio.musicWritten();
+        cardtest::failReads = next >= 200 ? 100 : next >= 40 && !once ? 1 : 0;
+        const std::size_t got = open ? std::fread(slot, 2, StereoMusic::kBlockWords, music_) : 0;
+        once = once || (next >= 40 && cardtest::failReads == 0);
+        cardtest::failReads = 0;
+        if (got == StereoMusic::kBlockWords)
+#else
+        if (open && std::fread(slot, 2, StereoMusic::kBlockWords, music_) == StereoMusic::kBlockWords)
+#endif
+        {
+            DC_FlushRange(slot, StereoMusic::kBlockWords * 2);
+            arm7Audio.musicWrote(1);
+            --musicLeft_;
+#ifndef HLDS_CHILD
+            musicFails_ = 0;
+#endif
+            return true;
+        }
+#ifndef HLDS_CHILD
+        const bool failed = !open || std::ferror(music_) != 0;
+#ifdef HLDS_CARD_TEST
+        cardtest::say(failed ? "music: read failed, blocks left" : "music: ends short, blocks left",
+                      static_cast<int>(musicLeft_), musicFails_ + 1);
+#endif
+        if (failed && ++musicFails_ < 5)
+            return false;
+#endif
+        musicLeft_ = 0;
+        return false;
+    }
+
+#ifndef HLDS_CHILD
+    /// The track's file opened again, at the next block: FatFs keeps an error
+    /// on the file it met it in, and the C library does not seek to where it
+    /// believes it is.
+    bool Sound::musicReopen()
+    {
+        char name[16];
+        musicFileName(musicTrack_, name, sizeof(name));
+        std::FILE *file = std::fopen((global.gamePath("music/") + name).c_str(), "rb");
+        if (file == nullptr)
+            return false;
+        std::fclose(music_);
+        music_ = file;
+        std::setvbuf(file, nullptr, _IONBF, 0);
+        const std::uint32_t block = musicSkipped_ / StereoMusic::kPairsPerBlock + arm7Audio.musicWritten();
+        return std::fseek(file, static_cast<long>(sizeof(StereoHeader) + block * StereoMusic::kBlockWords * 2), SEEK_SET) == 0;
+    }
+#endif
 
     std::uint32_t Sound::musicPlayed() const
     {
@@ -2533,20 +2591,23 @@ namespace hlrt
             return;
         while (musicLeft_ != 0 && written < reading + kMusicRingBlocks)
         {
-            std::uint16_t *slot = musicRing + (written % kMusicRingBlocks) * StereoMusic::kBlockWords;
-            if (std::fread(slot, 2, StereoMusic::kBlockWords, music_) != StereoMusic::kBlockWords)
-            {
-                musicLeft_ = 0; // (the file ends short: so does the track)
+            if (!musicBlock(musicRing + (written % kMusicRingBlocks) * StereoMusic::kBlockWords))
                 break;
-            }
-            DC_FlushRange(slot, StereoMusic::kBlockWords * 2);
-            arm7Audio.musicWrote(1);
             ++written;
-            --musicLeft_;
         }
-        // The track is over once all of it has been played.
-        if (arm7Audio.musicOver())
+        // The track is over once all of it has been played -- or, one that
+        // ended short, all there was.
+        bool over = arm7Audio.musicOver();
+#ifndef HLDS_CHILD
+        over = over || (musicLeft_ == 0 && reading >= written);
+#endif
+        if (over)
+        {
+#ifdef HLDS_CARD_TEST
+            cardtest::say("music: over, blocks left, played", static_cast<int>(musicLeft_), static_cast<int>(arm7Audio.musicRead() / StereoMusic::kPairsPerBlock));
+#endif
             stopMusic();
+        }
     }
 
     void Sound::frame()

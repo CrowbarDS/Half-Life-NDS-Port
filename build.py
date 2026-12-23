@@ -383,7 +383,7 @@ arm9 = Arm9Binary(
         # (The card's lock, asked for again when libnds gives up on it:
         # source/platform/CardWait.cpp.)
         ['-Wl,--wrap=libnds_ff_mutex_take'] +
-        (['-Wl,--wrap=libnds_disk_write'] if CARD_TEST else []) +
+        (['-Wl,--wrap=libnds_disk_read', '-Wl,--wrap=libnds_disk_write'] if CARD_TEST else []) +
         # (... and the wireless library's thread's work timed: Section::Radio.)
         (['-Wl,--wrap=Wifi_Update'] if os.environ.get('HLDS_PROFILE') else []) +
         ['-Wl,--undefined=calloc'] +

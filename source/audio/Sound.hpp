@@ -501,6 +501,11 @@ namespace hlrt
         bool musicHeld_ = false;
         bool musicWaits_ = false; ///< holdMusic
         bool musicLive_ = false;  ///< a demo's track, from the host as it is played (guest::demoMusicStart)
+        bool musicBlock(std::uint16_t *slot);
+#ifndef HLDS_CHILD
+        bool musicReopen();
+        int musicFails_ = 0; ///< times in a row its next block could not be read
+#endif
     };
 
     HL_ENGINE_OBJECT(Sound, sound);

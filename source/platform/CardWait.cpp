@@ -46,6 +46,7 @@ extern "C" int __wrap_libnds_ff_mutex_take(int volume)
 namespace hlrt::cardtest
 {
     int timeouts = 0;
+    int failReads = 0;
     namespace
     {
         char lines[1024];
@@ -69,6 +70,19 @@ namespace hlrt::cardtest
             used = 0;
         }
     }
+}
+// (The music's reads that fail, as a bad sector's would: one at the track's
+// 40th block, and all of them from its 200th on.)
+extern "C" int __real_libnds_disk_read(unsigned char drive, unsigned char *to, unsigned long sector, unsigned int count);
+extern "C" int __wrap_libnds_disk_read(unsigned char drive, unsigned char *to, unsigned long sector, unsigned int count)
+{
+    // (The save thread's go through: the two wait for one another here.)
+    if (hlrt::cardtest::failReads > 0 && !hlrt::SaveGame::cardInUse())
+    {
+        --hlrt::cardtest::failReads;
+        return 1; // (RES_ERROR)
+    }
+    return __real_libnds_disk_read(drive, to, sector, count);
 }
 // (Each of the save thread's writes a second and a half long, the lock held
 // meanwhile and the game going on: a card slower than any.)
