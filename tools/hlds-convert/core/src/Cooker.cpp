@@ -2319,14 +2319,18 @@ namespace hlds
         if (!options.skyName.empty())
         {
             level.skyTexture = static_cast<std::uint16_t>(level.textures.size() + 1);
-            for (const char *side : kSkySides)
+            for (int side = 0; side < 6; ++side)
             {
                 TextureRef ref{};
-                const std::string name = options.skyName + side;
+                const std::string name = options.skyName + kSkySides[side];
                 std::strncpy(ref.name, name.c_str(), sizeof(ref.name) - 1);
                 ref.width = ref.height = kSkySize;
                 ref.sourceWidth = ref.sourceHeight = 256;
                 ref.flags = kTextureSky;
+                // (Round the horizon, twice as fine on a DSi: its file
+                // beside this one.)
+                if (options.skyFiner && side < hldata::kSkyFinerSides)
+                    ref.flags |= kTextureDsiFiner;
                 ref.frames = 1;
                 ref.other = kNoTexture;
                 ref.average = 0x7FFF;

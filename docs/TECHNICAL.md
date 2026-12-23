@@ -424,7 +424,12 @@ Milestone 11, "levels of detail".
   lava; liquid surfaces sway, or ripple as the game's (the Water setting).
   The sky, as a box of six pictures behind the
   world: the game's `desert` for a map with open sky that names none
-  (crossfire), as the game gives it.
+  (crossfire), as the game gives it. Its sides are 128 texels across; on a
+  DSi the four round the horizon are 256, as their pictures are, where the
+  map's video memory has room for them after its textures and skins: the
+  converter plans the map again with that room taken, and keeps them only
+  if nothing comes out smaller (about a fifth of the maps with a sky, most
+  of them in Xen, at night or in They Hunger; the desert ones have no room).
   Water need not stand still, nor be a `func_water`: anything made of
   brushes that can be walked through and whose `skin` says water, slime or
   lava is that, wherever it is -- a map floods a tunnel by sliding a train

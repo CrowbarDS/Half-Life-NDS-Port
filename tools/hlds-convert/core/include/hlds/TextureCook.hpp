@@ -72,7 +72,10 @@ namespace hlds
     /// a .bmp or a .tga.
     bool skyExists(const std::filesystem::path &gameDir, const std::string &name);
 
-    /// Cook the six sides of `name` into `texDir`, as <name><side>_128x128.htx.
+    /// Cook the six sides of `name` into `texDir`, as <name><side>_128x128.htx;
+    /// with `finer`, the ones round the horizon (kSkyFinerSides) twice as
+    /// fine too, for a DSi, as <name><side>_256x256.htx.
     bool cookSky(const std::filesystem::path &gameDir, const std::string &name,
-                 ITextureEncoder &encoder, const std::filesystem::path &texDir, std::string &error);
+                 ITextureEncoder &encoder, const std::filesystem::path &texDir, std::string &error,
+                 bool finer = false);
 } // namespace hlds

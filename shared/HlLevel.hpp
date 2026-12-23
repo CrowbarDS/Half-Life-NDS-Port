@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 153;
+    inline constexpr std::uint16_t kLevelVersion = 154;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -263,11 +263,16 @@ namespace hldata
     /// its players leave when they die (dormant weaponboxes, HlNetGame.hpp),
     /// which it leaves asleep. 153: Opposing Force's pictures on the screen
     /// of a map's own -- a logic kind (LogicKind::HudIcon), which a build
-    /// before refuses: only a map that has one says so, kLevelHudIconReader.)
+    /// before refuses: only a map that has one says so, kLevelHudIconReader.
+    /// 154: a sky's four sides round the horizon twice as fine on a DSi
+    /// (kTextureDsiFiner on a kTextureSky), which a build before would draw
+    /// a quarter of: only a map that has them says so, kLevelSkyFinerReader.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The least reader of a map with a LogicKind::HudIcon (the converter
     /// writes it as the map's own minReader).
     inline constexpr std::uint16_t kLevelHudIconReader = 153;
+    /// ... and of one whose sky a DSi has finer.
+    inline constexpr std::uint16_t kLevelSkyFinerReader = 154;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as

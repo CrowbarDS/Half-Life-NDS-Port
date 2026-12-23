@@ -1,5 +1,6 @@
 #include "hlds/LevelWriter.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 #include "HlDsiGx.hpp"
@@ -138,6 +139,11 @@ namespace hlds
         {
             if (record.kind == static_cast<std::uint8_t>(LogicKind::HudIcon))
                 header.minReader = kLevelHudIconReader;
+        }
+        for (const TextureRef &ref : level.textures)
+        {
+            if ((ref.flags & kTextureSky) != 0 && (ref.flags & kTextureDsiFiner) != 0)
+                header.minReader = std::max(header.minReader, kLevelSkyFinerReader);
         }
         header.sectionCount = kSectionCount;
         header.fileSize = static_cast<std::uint32_t>(out.size());

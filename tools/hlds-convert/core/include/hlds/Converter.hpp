@@ -110,6 +110,10 @@ namespace hlds
         /// polygons they add, their words, and the worst view with them.
         int dsiFineSurfaces = 0, dsiFinePolygons = 0, dsiFineKb = 0, dsiWorstPolygons = 0, dsiWorstVertices = 0;
         double dsiErrorBefore = 0, dsiErrorAfter = 0;
+        /// Its sky's sides round the horizon twice as fine on a DSi, and
+        /// what of the room for streamed textures that would have left.
+        bool skyFiner = false;
+        int skyRoomKb = 0;
         /// Liquids cut for water that ripples (CookReport::water*): how
         /// many, how many could not be, what they add, their size, and the
         /// worst view with them (on a DSi, with its finer runs too).

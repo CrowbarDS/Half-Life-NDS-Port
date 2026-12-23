@@ -330,7 +330,7 @@ namespace hlds
                     packing.add(fs::is_regular_file(finerStaged, ec) ? finerStaged : stage / "tex" / finer,
                                 std::string("tex/") + finer, false);
                     Packing::PaletteMeta &finerMeta = packing.paletteMeta[std::string("tex/") + finer];
-                    finerMeta.kind = PaletteClass::Streamed;
+                    finerMeta.kind = (ref.flags & hldata::kTextureSky) != 0 ? PaletteClass::Sky : PaletteClass::Streamed;
                     finerMeta.dsi = true;
                 }
             }

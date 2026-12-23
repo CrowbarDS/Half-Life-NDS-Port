@@ -2007,12 +2007,14 @@ namespace hlrt
                                                 {-1, -3, 2}, {-2, -1, 3}, {2, -1, -3}};
         static const std::int8_t kCorner[4][2] = {{-1, -1}, {-1, 1}, {1, 1}, {1, -1}};
         constexpr int kHalf = 64 << 2;                    // 64 units, in vertex units
-        constexpr int kTexels = hldata::kSkySide << 4;    // the picture's side, 12.4
         for (int side = 0; side < 6; ++side)
         {
             // ... and its table of which picture goes on which side: the
             // second and third are the other way round from their names.
             static const std::uint8_t kPicture[6] = {0, 2, 1, 3, 4, 5};
+            // (The picture's side, 12.4: a DSi may have those round the
+            // horizon twice as fine, useFinerTextures.)
+            const int texels = view.textures[first + kPicture[side]].width << 4;
             const NEA_Material *material = textureCache.material(first + kPicture[side]);
 #ifdef HLDS_LAMPCHECK_ON
             if (check_ >= 0)
@@ -2045,8 +2047,8 @@ namespace hlrt
                 }
                 // s runs across the picture, t up it: the picture's own
                 // rows run down.
-                const int s = (kCorner[corner][0] + 1) * kTexels / 2;
-                const int t = (1 - kCorner[corner][1]) * kTexels / 2;
+                const int s = (kCorner[corner][0] + 1) * texels >> 1;
+                const int t = (1 - kCorner[corner][1]) * texels >> 1;
                 GFX_TEX_COORD = TEXTURE_PACK(s, t);
                 glVertex3v16(static_cast<v16>(v[0]), static_cast<v16>(v[1]),
                              static_cast<v16>(v[2]));

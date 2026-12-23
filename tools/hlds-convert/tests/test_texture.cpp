@@ -873,6 +873,21 @@ namespace
         check(cookSky(dir / "game", "mixed", encoder, dir / "tex", error) && encoder.seen.size() == 6 &&
                   encoder.seen[0].at(0, 0)[0] == 90 && encoder.seen[4].at(0, 0)[2] == 3,
               "a bitmap side and a TGA side each read as their own kind");
+        // For a DSi with room: the sides round the horizon at twice the size
+        // as well, up and down not.
+        encoder.seen.clear();
+        check(cookSky(dir / "game", "xen8", encoder, dir / "tex", error, true) &&
+                  encoder.seen.size() == static_cast<std::size_t>(hldata::kSkyFinerSides) &&
+                  encoder.seen.front().width == 2 * kSkySize && encoder.seen.back().height == 2 * kSkySize,
+              "a finer sky cooks its four horizon sides at twice the size (the others, made already, kept)");
+        bool finerFiles = true;
+        for (int side = 0; side < 6; ++side)
+        {
+            hldata::textureFileName((std::string("xen8") + kSkySides[side]).c_str(), 2 * kSkySize, 2 * kSkySize,
+                                    false, name);
+            finerFiles = finerFiles && fs::exists(dir / "tex" / name) == (side < hldata::kSkyFinerSides);
+        }
+        check(finerFiles, "under their own names, beside the others; none for up and down");
         fs::remove_all(dir);
     }
 

@@ -1392,10 +1392,12 @@ namespace hlds
         };
         setSkinColours(kModelSkinColours);
         // Plan maps to use 3 texture banks, with few exceptions
+        int skyExtraTexels = 0; // what the sky is asked to take more (below)
         auto planFor = [&](int worldBudget)
         {
             StreamOptions options = streamOptions;
-            return planTextures(bsp, textureWants, worldBudget - skyOnlyTexels - modelTexels - fullReserve(), colourBudget,
+            return planTextures(bsp, textureWants,
+                                worldBudget - skyOnlyTexels - skyExtraTexels - modelTexels - fullReserve(), colourBudget,
                                 alphaBudget - spriteBudget, options);
         };
         TexturePlan plan = planFor(streamOptions.enabled ? passBudget : kWorldTexelBudget);
@@ -1434,6 +1436,31 @@ namespace hlds
                 }
                 fitSkins(mapSkinTexels);
             }
+        }
+        // A DSi's sky twice as fine round the horizon (kSkyFinerSides), as
+        // its finer textures are: only where the room it takes for the
+        // whole map leaves every texture, finer copy and skin as planned --
+        // the plan made again with it taken is the same plan. (A DS, and a
+        // console sent the map, have the sky as it was: Pack.)
+        bool skyFiner = false;
+        if (!skyName.empty() && options_.textures && plan.fits)
+        {
+            constexpr int kSkyFinerTexels = hldata::kSkyFinerSides * 3 * kSkySize * kSkySize;
+            skyExtraTexels = kSkyFinerTexels;
+            const TexturePlan withSky = planFor(streamOptions.enabled ? passBudget : kWorldTexelBudget);
+            skyExtraTexels = 0;
+            auto same = [](const std::vector<TextureSize> &a, const std::vector<TextureSize> &b)
+            {
+                return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const TextureSize &x, const TextureSize &y)
+                                  { return x.width == y.width && x.height == y.height; });
+            };
+            skyFiner = withSky.fits && same(withSky.sizes, plan.sizes) && same(withSky.alphaSizes, plan.alphaSizes) &&
+                       same(withSky.lightSizes, plan.lightSizes) && same(withSky.finerSizes, plan.finerSizes);
+            result.skyFiner = skyFiner;
+            // (What that leaves the streamed textures of one view, in 4x4
+            // bytes: a quarter of a byte a texel.)
+            if (skyFiner && plan.streamedTextures != 0)
+                result.skyRoomKb = (withSky.regionTexels - withSky.worstViewTexels) / 4 / 1024;
         }
         // (No pictures made, no finer copy of any: the level says none, as
         // its archive, which keeps only what it has, does.)
@@ -1508,6 +1535,7 @@ namespace hlds
         cookOptions.guardedMerges = options_.guardedMerges;
         cookOptions.groupByLeaf = options_.groupByLeaf;
         cookOptions.skyName = skyName;
+        cookOptions.skyFiner = skyFiner;
         cookOptions.guestPlan = airMap && guestPlan.shrunk != 0 ? &guestPlan : nullptr;
         for (const auto &model : models)
         {
@@ -2759,7 +2787,7 @@ namespace hlds
                                           result.error)) &&
                             (skyName.empty() ||
                              cookSky(skyFolder(options_, skyName), skyName, encoder,
-                                     stageDir() / "tex", result.error));
+                                     stageDir() / "tex", result.error, skyFiner));
             result.textureMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                                     std::chrono::steady_clock::now() - textureStart)
                                                     .count());

@@ -49,6 +49,9 @@ namespace hlds
             /// The map's sky, when its six pictures are there to be cooked: the
         /// name they go by ("2desert"). Empty: the map is cooked without one.
         std::string skyName;
+        /// Its sides round the horizon twice as fine on a DSi
+        /// (kSkyFinerSides): the map's video memory has room for them.
+        bool skyFiner = false;
         /// The models that were cooked for this map (ModelNeed::name): the
         /// actors made of them are in the level, the rest are left out.
         std::vector<std::string> models;

@@ -75,7 +75,9 @@ namespace hldata
     inline constexpr std::uint32_t kTexturePal4 = 1u << 14;
     /// A streamed 4x4 texture there is to read, cooked twice as fine on
     /// each side beside it, for a DSi (useFinerTextures): a map's paper
-    /// screen, whose writing is lost at the size a DS has it.
+    /// screen, whose writing is lost at the size a DS has it. On a sky's
+    /// side (kTextureSky): one of the four round the horizon, where the
+    /// map's video memory has room for it (kSkyFinerSides).
     inline constexpr std::uint32_t kTextureDsiFiner = 1u << 15;
     /// With kTextureDsiFiner: the finer copy is as wide (KeepS) or as high
     /// (KeepT) as a DS's, its picture having no more on that side. (Never
@@ -147,6 +149,11 @@ namespace hldata
         out[n] = '\0';
     }
     inline constexpr int kSkySide = 128; ///< texels along each side of a sky picture
+    /// Of a sky's six sides, in their order (rt bk lf ft up dn), the first
+    /// this many -- round the horizon -- a DSi may have twice as fine. Up
+    /// and down stay as they are: little of them is seen, and the ground
+    /// hides the one.
+    inline constexpr int kSkyFinerSides = 4;
     inline constexpr int kA3I5Colours = 32;
     inline constexpr int kA5I3Colours = 8;
 

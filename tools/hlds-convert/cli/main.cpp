@@ -407,6 +407,8 @@ namespace
                         "%d KB resident\n",
                         r.streamedTextures, r.streamTotalKb, r.streamWorstViewKb, r.streamPvsViewKb, r.streamRegionKb,
                         r.streamResidentKb);
+        if (r.skyFiner)
+            std::printf("  DSi: its sky twice as fine round the horizon (%d KB left of one view's room)\n", r.skyRoomKb);
         // What can be seen, as the portals have it: the worst a view asks
         // for (and the PVS's figure it replaced), how far it reaches, and
         // whether that makes the map heavy (its fog always on).

@@ -210,6 +210,56 @@ namespace
               "a count that disagrees with the size");
     }
 
+    void testSkyFiner()
+    {
+        // A sky whose sides round the horizon a DSi has twice as fine: a
+        // build before 154 would draw a quarter of them, so the file says
+        // it needs 154; and a DSi's reading makes those four 256, the rest
+        // as they were.
+        CookedLevel level = smallLevel();
+        level.skyTexture = static_cast<std::uint16_t>(level.textures.size() + 1);
+        for (int side = 0; side < 6; ++side)
+        {
+            TextureRef ref{};
+            std::snprintf(ref.name, sizeof(ref.name), "desert%d", side);
+            ref.width = ref.height = kSkySide;
+            ref.sourceWidth = ref.sourceHeight = 256;
+            ref.flags = kTextureSky | (side < kSkyFinerSides ? kTextureDsiFiner : 0u);
+            ref.frames = 1;
+            ref.other = kNoTexture;
+            level.textures.push_back(ref);
+        }
+        std::vector<std::uint8_t> bytes;
+        std::string error;
+        check(writeLevel(level, bytes, error), "a level with a finer sky writes");
+        LevelView view;
+        check(view.open(bytes.data(), static_cast<std::uint32_t>(bytes.size())) == LevelError::Ok &&
+                  view.header->minReader == kLevelSkyFinerReader && kLevelSkyFinerReader <= kLevelVersion,
+              "and says it needs a build that draws it");
+        std::vector<TextureRef> textures(view.textures, view.textures + view.textureCount);
+        std::vector<std::uint32_t> gx(view.gxStream, view.gxStream + view.gxWordCount);
+        useFinerTextures(view, textures.data(), gx.data());
+        bool sides = true;
+        for (int side = 0; side < 6; ++side)
+        {
+            const TextureRef &ref = textures[level.skyTexture - 1 + side];
+            const int want = side < kSkyFinerSides ? 2 * kSkySide : kSkySide;
+            sides = sides && ref.width == want && ref.height == want && (ref.flags & kTextureDsiFinerBits) == 0;
+        }
+        check(sides && textures[0].width == 16 &&
+                  std::equal(gx.begin(), gx.end(), view.gxStream),
+              "a DSi has its four sides round the horizon at 256, up and down and the walls as they were");
+
+        // Without one, the file asks no more than any other.
+        level.textures.resize(level.skyTexture - 1 + 6);
+        for (TextureRef &ref : level.textures)
+            ref.flags &= ~kTextureDsiFiner;
+        check(writeLevel(level, bytes, error) &&
+                  view.open(bytes.data(), static_cast<std::uint32_t>(bytes.size())) == LevelError::Ok &&
+                  view.header->minReader == kLevelMinReader,
+              "a sky as a DS has it needs no newer build");
+    }
+
     void testIndexFaults()
     {
         std::string error;
@@ -534,6 +584,7 @@ int main()
     testRoundTrip();
     testSounds();
     testFileFaults();
+    testSkyFiner();
     testIndexFaults();
     testCrc();
     testReportSections();

@@ -545,21 +545,27 @@ namespace hlds
     }
 
     bool cookSky(const std::filesystem::path &gameDir, const std::string &name,
-                 ITextureEncoder &encoder, const std::filesystem::path &texDir, std::string &error)
+                 ITextureEncoder &encoder, const std::filesystem::path &texDir, std::string &error,
+                 bool finer)
     {
-        for (const char *side : kSkySides)
+        // (Each side at the sky's size; then, with `finer`, the ones round
+        // the horizon at twice that.)
+        const int sides = 6 + (finer ? hldata::kSkyFinerSides : 0);
+        for (int n = 0; n < sides; ++n)
         {
+            const char *side = kSkySides[n % 6];
+            const int size = n < 6 ? kSkySize : 2 * kSkySize;
             RgbaImage image;
             if (!readSkySide(skyPath(gameDir, name, side), image, error))
                 return false;
-            const std::uint32_t settings[] = {static_cast<std::uint32_t>(kSkySize),
+            const std::uint32_t settings[] = {static_cast<std::uint32_t>(size),
                                               encoder.version()};
             const std::uint32_t hash =
                 hldata::crc32(image.rgba.data(), static_cast<std::uint32_t>(image.rgba.size())) ^
                 hldata::crc32(reinterpret_cast<const std::uint8_t *>(settings), sizeof(settings)) *
                     131u;
             char fileName[40];
-            hldata::textureFileName((name + side).c_str(), kSkySize, kSkySize, false, fileName);
+            hldata::textureFileName((name + side).c_str(), size, size, false, fileName);
             const std::filesystem::path path = texDir / fileName;
 
             std::vector<std::uint8_t> existing;
@@ -571,7 +577,7 @@ namespace hlds
                 continue;
 
             CookedTexture encoded;
-            if (!encoder.encode(resample(image, kSkySize, kSkySize), 256, TextureFormat::Tex4x4,
+            if (!encoder.encode(resample(image, size, size), 256, TextureFormat::Tex4x4,
                                 encoded, error) ||
                 !writeFileAtomic(path, packTexture(encoded, hldata::kTextureSky, hash), error))
                 return false;
