@@ -5,16 +5,19 @@
 // The console's own answers are held against these same formulas by
 // tools/hwtest/dspmath.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <random>
+#include <vector>
 
 #include "HlAnim.hpp"
 #include "HlCull.hpp"
 #include "HlDsp.hpp"
 #include "HlPlayerMove.hpp"
+#include "HlSky.hpp"
 
 using namespace hldata;
 
@@ -631,6 +634,137 @@ namespace
         check(wrong == 0, "the view's culling with 16-bit multiplies as with 32-bit");
         check(outside > 100000 && outside < 1900000, "the random set has boxes both outside and not");
     }
+
+    // The sky's tiles (HlSky.hpp): every point of the screen has its tile
+    // sent, whatever the view; and no tile the usual view shows comes to the
+    // sky's near plane, a 32nd of the way out (WorldDraw::drawSky).
+    void testSky()
+    {
+        struct Shape
+        {
+            double across, high; // the tangents of half the angles
+            bool usual;
+        };
+        // 90 degrees on 4:3; the same at 16:10; 110 at 16:10, the widest.
+        const Shape shapes[] = {{1.0, 0.75, true}, {1.2, 0.75, false}, {1.2 * 1.4281, 0.75 * 1.4281, false}};
+        for (const Shape &shape : shapes)
+        {
+            int missed = 0, most = 0, behind = 0, corners = 0;
+            double worst = 0;
+            const double spare = 2 * 3.14159265358979 / 180;
+            const double h = std::atan(shape.across) + spare, v = std::atan(shape.high) + spare;
+            for (int yaw = 0; yaw < 360; yaw += 3)
+                for (int pitch = -88; pitch <= 88; pitch += 4)
+                {
+                    const double y = yaw * 3.14159265358979 / 180, p = pitch * 3.14159265358979 / 180;
+                    const double f[3] = {std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), std::sin(p)};
+                    const double r[3] = {std::sin(y), -std::cos(y), 0};
+                    const double u[3] = {-std::sin(p) * std::cos(y), -std::sin(p) * std::sin(y), std::cos(p)};
+                    std::int32_t forward[3], right[3], up[3];
+                    for (int a = 0; a < 3; ++a)
+                    {
+                        forward[a] = static_cast<std::int32_t>(std::lround(f[a] * 4096));
+                        right[a] = static_cast<std::int32_t>(std::lround(r[a] * 4096));
+                        up[a] = static_cast<std::int32_t>(std::lround(u[a] * 4096));
+                    }
+                    CullPlane planes[5] = {};
+                    cullNormals(forward, right, up, static_cast<std::int32_t>(std::lround(std::sin(h) * 4096)),
+                                static_cast<std::int32_t>(std::lround(std::cos(h) * 4096)),
+                                static_cast<std::int32_t>(std::lround(std::sin(v) * 4096)),
+                                static_cast<std::int32_t>(std::lround(std::cos(v) * 4096)), planes);
+                    std::uint32_t seen[6], shown[6] = {};
+                    for (int side = 0; side < 6; ++side)
+                        seen[side] = skyTilesSeen(side, planes);
+                    for (int i = -16; i <= 16; ++i)
+                        for (int j = -12; j <= 12; ++j)
+                        {
+                            double ray[3], size = 0;
+                            for (int a = 0; a < 3; ++a)
+                            {
+                                ray[a] = f[a] + r[a] * shape.across * i / 16 + u[a] * shape.high * j / 12;
+                                size = std::max(size, std::fabs(ray[a]));
+                            }
+                            for (int side = 0; side < 6; ++side)
+                            {
+                                double b[3] = {};
+                                for (int a = 0; a < 3; ++a)
+                                {
+                                    const int k = kSkyAxes[side][a];
+                                    b[(k < 0 ? -k : k) - 1] = (k < 0 ? -ray[a] : ray[a]) / size;
+                                }
+                                if (b[2] < 1 - 1e-9)
+                                    continue;
+                                const int s = std::min(kSkyTiles - 1, static_cast<int>((b[0] + 1) / 2 * kSkyTiles));
+                                const int t = std::min(kSkyTiles - 1, static_cast<int>((b[1] + 1) / 2 * kSkyTiles));
+                                shown[side] |= skyTileBit(t, s);
+                            }
+                        }
+                    int sent = 0, points = 0;
+                    for (int side = 0; side < 6; ++side)
+                    {
+                        missed += (shown[side] & ~seen[side]) != 0;
+                        for (int tile = 0; tile < kSkyTiles * kSkyTiles; ++tile)
+                        {
+                            const std::uint32_t bit = skyTileBit(tile / kSkyTiles, tile % kSkyTiles);
+                            if ((seen[side] & bit) == 0)
+                                continue;
+                            ++sent;
+                            // (The tile in the view's own axes, cut by the
+                            // screen's four sides.)
+                            struct Point
+                            {
+                                double x, y, w;
+                            };
+                            std::vector<Point> shape4;
+                            const int c[4][2] = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
+                            for (const auto &corner : c)
+                            {
+                                int q[3];
+                                skyPoint(side, (tile % kSkyTiles + corner[0]) * 2 - kSkyTiles,
+                                         (tile / kSkyTiles + corner[1]) * 2 - kSkyTiles, kSkyTiles, q);
+                                Point at{};
+                                for (int a = 0; a < 3; ++a)
+                                {
+                                    at.x += q[a] * r[a] / kSkyTiles / shape.across;
+                                    at.y += q[a] * u[a] / kSkyTiles / shape.high;
+                                    at.w += q[a] * f[a] / kSkyTiles;
+                                }
+                                shape4.push_back(at);
+                                behind += (shown[side] & bit) != 0 && at.w <= 1.0 / 32;
+                            }
+                            for (int side4 = 0; side4 < 4; ++side4)
+                            {
+                                const auto in = [side4](const Point &at)
+                                { return at.w + (side4 & 1 ? -1 : 1) * (side4 < 2 ? at.x : at.y); };
+                                std::vector<Point> cut;
+                                for (std::size_t n = 0; n < shape4.size(); ++n)
+                                {
+                                    const Point &a = shape4[n], &b = shape4[(n + 1) % shape4.size()];
+                                    const double da = in(a), db = in(b);
+                                    if (da >= 0)
+                                        cut.push_back(a);
+                                    if ((da >= 0) != (db >= 0))
+                                    {
+                                        const double k = da / (da - db);
+                                        cut.push_back({a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.w + (b.w - a.w) * k});
+                                    }
+                                }
+                                shape4 = cut;
+                            }
+                            points += static_cast<int>(shape4.size());
+                        }
+                    }
+                    most = std::max(most, sent);
+                    corners = std::max(corners, points);
+                    worst = std::max(worst, static_cast<double>(points) / sent);
+                }
+            std::printf("sky: %.2f by %.2f: %d tiles at most, %d corners (%.2f a tile); %d corners shown at the near plane\n",
+                        shape.across, shape.high, most, corners, worst, behind);
+            check(missed == 0, "every point of the screen has its tile of sky");
+            check(!shape.usual || behind == 0, "no tile of sky the usual view shows is cut near the eye");
+            check(worst <= 5, "a tile of sky costs five corners at most, over a view");
+        }
+    }
 } // namespace
 
 int main()
@@ -638,6 +772,7 @@ int main()
     testSine();
     testUnit();
     testCull();
+    testSky();
     testDefinition();
     testUses();
     testBones();

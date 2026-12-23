@@ -301,8 +301,7 @@ namespace hlrt
         // The sky, behind everything, where any of it can be seen from here.
         const bool sky = level.view.header->skyTexture != 0 && leaf >= 0 &&
                          (level.view.leaves[leaf].flags & kLeafSeesSky);
-        if (sky)
-            drawSky();
+        const int skyTiles = sky ? drawSky() : 0;
 
         textureCache.frame();
         sway();
@@ -310,13 +309,10 @@ namespace hlrt
             const DebugLog::Perf::Scope scope(DebugLog::Section::Walk);
             modelDraw.plan(modelPolygons_, modelVertices_);
             const int planned = modelPolygons_;
-            // (The sky's six sides count too, with what cutting them to the
+            // (The sky's tiles count too, with what cutting them to the
             // screen adds: the hardware keeps every one.)
-            if (sky)
-            {
-                modelPolygons_ += kSkyPolygons;
-                modelVertices_ += kSkyVertices;
-            }
+            modelPolygons_ += skyTiles;
+            modelVertices_ += skyTiles * kSkyTileVertices;
             // (What is only seen -- sprites, beams, bursts -- is costed
             // with the models: the world has what both leave.)
             effectDraw.gather(modelPolygons_, modelVertices_);

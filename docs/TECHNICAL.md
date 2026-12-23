@@ -432,10 +432,12 @@ Milestone 11, "levels of detail".
   if nothing comes out smaller (about a fifth of the maps with a sky, most
   of them in Xen, at night or in They Hunger; the desert ones have no room).
   It stands beyond the hardware's far plane, so its projection gives every
-  point of it one z (depth is W), which leaves it a near plane a quarter of
-  the way out and no far one. The near plane is needed: a z of 0, or one in
-  step with W, cuts a side that goes behind the eye where W is 0, and a
-  console puts such a corner anywhere (melonDS does not show it).
+  point of it one z (depth is W), which leaves it a near plane a 32nd of the
+  way out and no far one. Each side goes as 4 by 4 tiles, those the view
+  meets only (`shared/HlSky.hpp`): a whole side goes behind the eye in most
+  views, and a console misplaces what it cuts from one (pictures that do not
+  meet at the box's corners; melonDS does not show it). A tile the usual
+  view meets is all in front of the eye.
   Water need not stand still, nor be a `func_water`: anything made of
   brushes that can be walked through and whose `skin` says water, slime or
   lava is that, wherever it is -- a map floods a tunnel by sliding a train
@@ -3335,7 +3337,7 @@ the most the hardware is let hold starts at a pass of quads' (1690), is
 set 16 under wherever a pass ran out of polygon room (the registers stop
 where the list was full), rises to what a pass held without running out,
 and creeps up a polygon every 64 passes; the budget climbs only while the
-hardware holds 140 under it. The sky's six sides, cut by the screen on
+hardware holds 140 under it. The sky's tiles, cut by the screen on
 every pass, and the glows models add once the pass is costed, are counted
 now too. A beam is cut where it comes within 6 units of the eye, before it
 is sent (`EffectDraw` `ribbon`): the hardware would cut it at the near plane

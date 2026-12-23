@@ -484,7 +484,8 @@ namespace hlrt
         static constexpr int kMaxLampBrushes = 24;
         std::uint16_t lampBrushes_[kMaxLampBrushes];
         int lampBrushCount_ = 0;
-        void drawSky();
+        /// The sky, behind everything: how many of its tiles were sent.
+        int drawSky();
 #ifdef HLDS_LAMPCHECK_ON
         int check_ = -1;                    ///< the check's pass being drawn; -1: play
         std::uint16_t lampCheckColour_ = 0; ///< the lamp's surface's ID colour (in a check)
@@ -496,9 +497,9 @@ namespace hlrt
         /// it, `overlay`: as play sends it).
         void checkSurface(std::uint32_t index, bool overlay);
 #endif
-        /// What the sky costs a pass: its six sides, each cut by the screen's
-        /// sides (a polygon list entry's worth more, and four corners, each).
-        static constexpr int kSkyPolygons = 12, kSkyVertices = 48;
+        /// The corners a tile of the sky costs a pass: its four, and what the
+        /// screen's sides add to those at its edge.
+        static constexpr int kSkyTileVertices = 5;
 
         std::uint16_t *nodeFrame_ = nullptr; ///< vis stamp per node
         std::uint16_t *leafFrame_ = nullptr; ///< vis stamp per leaf

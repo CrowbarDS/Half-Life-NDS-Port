@@ -27,6 +27,7 @@
 #include "HlNightVision.hpp"
 #include "HlTexture.hpp"
 #include "HlPlaneMath.hpp"
+#include "HlSky.hpp"
 #include "game/Game.hpp"
 #include "data/LevelFile.hpp"
 #include "data/TextureCache.hpp"
@@ -1955,7 +1956,8 @@ namespace hlrt
         return true;
     }
 
-    void WorldDraw::drawSky()
+    // (Thumb: once a pass, and the Download Play child is short of room.)
+    HL_COLD_CODE int WorldDraw::drawSky()
     {
         // A box round the eye, one picture a side, that has to come out
         // BEHIND the whole world. Depth here is distance (W-buffering), so
@@ -1963,15 +1965,14 @@ namespace hlrt
         // anything the walk lets through (Camera::kFarUnits). That puts it
         // beyond the hardware's far plane too, which would clip it away; so
         // it is drawn through a projection whose z is the same everywhere,
-        // less than nothing by a quarter of the way to its sides: no point
-        // is past the far plane, and what is nearer than that quarter, or
-        // behind the eye, is cut there, while its depth stays its distance.
-        // (Nothing on the screen is so near: a side's nearest is its
-        // middle, and the screen's corner makes that no less than half. A z
-        // of nothing, or in step with the distance, has no near plane of its
-        // own: a side that goes behind the eye is cut where the distance is
-        // 0, and the hardware puts such a corner anywhere.) The projection
-        // is read back because it is NEA's.
+        // less than nothing by a 32nd of the way to its sides: no point is
+        // past the far plane, and what is nearer than that, or behind the
+        // eye, is cut there, while its depth stays its distance. (Nothing on
+        // the screen is so near: a side's nearest is its middle, and the
+        // screen's corner makes that no less than half.) The sides go as
+        // tiles, those on the screen only (HlSky.hpp says why): no tile the
+        // usual view meets comes to that plane. The projection is read back
+        // because it is NEA's.
         const LevelView &view = level.view;
         const unsigned first = view.header->skyTexture - 1u;
 
@@ -1984,9 +1985,9 @@ namespace hlrt
                 flat.m[row * 4 + column] = projection[row * 4 + column];
             flat.m[row * 4 + 2] = 0;
         }
-        // (Four to a unit, as the vertices are.)
+        // (32 to a unit: the vertices' four, times the view matrix's eight.)
         constexpr int kSkyUnits = Camera::kFarUnits * 3 / 2;
-        flat.m[3 * 4 + 2] = -(kSkyUnits / 4) * 4;
+        flat.m[3 * 4 + 2] = -(kSkyUnits / 32) * 32;
         glMatrixMode(GL_PROJECTION);
         glPushMatrix();
         glLoadMatrix4x4(&flat);
@@ -2007,21 +2008,20 @@ namespace hlrt
                                          : kPolygonMode);
 #endif
 
-        // The game's own table of which way each side faces: for a point
-        // (s, t) of a side's picture, each of x, y, z is plus or minus one of
-        // s, t and 1 (as 1, 2, 3).
-        static const std::int8_t kAxes[6][3] = {{3, -1, 2}, {-3, 1, 2},  {1, 3, 2},
-                                                {-1, -3, 2}, {-2, -1, 3}, {2, -1, -3}};
-        static const std::int8_t kCorner[4][2] = {{-1, -1}, {-1, 1}, {1, 1}, {1, -1}};
-        constexpr int kHalf = 64 << 2;                    // 64 units, in vertex units
+        constexpr int kHalf = 64 << 2; // 64 units, in vertex units
+        constexpr int kTile = 2 * kHalf / hldata::kSkyTiles;
+        int sent = 0;
         for (int side = 0; side < 6; ++side)
         {
-            // ... and its table of which picture goes on which side: the
+            // The game's own table of which picture goes on which side: the
             // second and third are the other way round from their names.
             static const std::uint8_t kPicture[6] = {0, 2, 1, 3, 4, 5};
-            // (The picture's side, 12.4: a DSi may have those round the
-            // horizon twice as fine, useFinerTextures.)
-            const int texels = view.textures[first + kPicture[side]].width << 4;
+            const std::uint32_t seen = hldata::skyTilesSeen(side, camera.planes);
+            if (seen == 0)
+                continue;
+            // (A tile's part of the picture, 12.4: a DSi may have those round
+            // the horizon twice as fine, useFinerTextures.)
+            const int texels = view.textures[first + kPicture[side]].width * (16 / hldata::kSkyTiles);
             const NEA_Material *material = textureCache.material(first + kPicture[side]);
 #ifdef HLDS_LAMPCHECK_ON
             if (check_ >= 0)
@@ -2043,22 +2043,26 @@ namespace hlrt
             }
 #endif
             glBegin(GL_QUADS);
-            for (int corner = 0; corner < 4; ++corner)
+            for (int tile = 0; tile < hldata::kSkyTiles * hldata::kSkyTiles; ++tile)
             {
-                const int b[3] = {kCorner[corner][0], kCorner[corner][1], 1};
-                int v[3];
-                for (int a = 0; a < 3; ++a)
+                const int row = tile / hldata::kSkyTiles, column = tile % hldata::kSkyTiles;
+                if ((seen & hldata::skyTileBit(row, column)) == 0)
+                    continue;
+                ++sent;
+                static const std::uint8_t kCorner[4][2] = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
+                for (const std::uint8_t (&corner)[2] : kCorner)
                 {
-                    const int k = kAxes[side][a];
-                    v[a] = (k < 0 ? -b[-k - 1] : b[k - 1]) * kHalf;
+                    const int across = column + corner[0];
+                    const int up = row + corner[1];
+                    int v[3];
+                    hldata::skyPoint(side, across * kTile - kHalf, up * kTile - kHalf, kHalf, v);
+                    // s runs across the picture, t up it: the picture's own
+                    // rows run down.
+                    const int s = across * texels;
+                    const int t = (hldata::kSkyTiles - up) * texels;
+                    GFX_TEX_COORD = TEXTURE_PACK(s, t);
+                    glVertex3v16(static_cast<v16>(v[0]), static_cast<v16>(v[1]), static_cast<v16>(v[2]));
                 }
-                // s runs across the picture, t up it: the picture's own
-                // rows run down.
-                const int s = (kCorner[corner][0] + 1) * texels >> 1;
-                const int t = (1 - kCorner[corner][1]) * texels >> 1;
-                GFX_TEX_COORD = TEXTURE_PACK(s, t);
-                glVertex3v16(static_cast<v16>(v[0]), static_cast<v16>(v[1]),
-                             static_cast<v16>(v[2]));
             }
             glEnd();
         }
@@ -2068,6 +2072,7 @@ namespace hlrt
         glPopMatrix(1);
         glMatrixMode(GL_MODELVIEW);
         NEA_PolyFormat(31, 0, static_cast<NEA_LightEnum>(0), kCull, polygonMode());
+        return sent;
     }
 
 
