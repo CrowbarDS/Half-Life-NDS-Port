@@ -338,6 +338,9 @@ namespace hlrt
         int slowCarry_ = 0; ///< host_timescale: the part of a sixtieth not yet run (Q8)
         hldata::FrameClock clock_; ///< what each frame is in milliseconds (every part of the game the same)
         char chapter_[44] = {};
+        std::uint32_t title_ = 0;    ///< the chapter's title last said as a map was come into (nameHash)
+        std::uint32_t titleMap_ = 0; ///< the map titleSaid_ is about
+        bool titleSaid_ = false;     ///< the maps before said this one's title: not said again
         /// How the player came into this map (who came with them is in
         /// it): kept for a save of the map.
         hldata::Arrival came_;

@@ -179,6 +179,24 @@ namespace hlrt
                 c = c == '\n' || c == '\r' ? ' ' : c;
             break;
         }
+        // (Said as a chapter begins, not again on each of its maps: every
+        // map of They Hunger has the title. By what is said, not by the
+        // name above: that title is not in its titles.txt, so names none.
+        // A map begun again says what it said as it was come into.)
+        if (titleMap_ != mapHash)
+        {
+            titleSaid_ = false;
+            for (std::uint32_t i = 0; i < view.messageCount; ++i)
+            {
+                if ((view.messages[i].flags & (kMessageAtStart | kMessageLogo)) != kMessageAtStart)
+                    continue;
+                const std::uint32_t title = nameHash(view.strings + view.messages[i].text);
+                titleSaid_ = title == title_;
+                title_ = title;
+                break;
+            }
+        }
+        titleMap_ = mapHash;
 
         // Every array in one block, taken at the start of the map's load
         // (reserve), before the rest of the map broke the heap up: each one
@@ -564,6 +582,7 @@ namespace hlrt
         visited_.clear();
         playMs_ = 0;
         chapter_[0] = 0;
+        title_ = titleMap_ = 0;
         came_ = Arrival();
         lamp = LampState();
     }
@@ -1227,7 +1246,8 @@ namespace hlrt
             {
                 for (std::uint32_t i = 0; i < view.messageCount; ++i)
                 {
-                    if (view.messages[i].flags & kMessageAtStart)
+                    if ((view.messages[i].flags & kMessageAtStart) &&
+                        (!titleSaid_ || (view.messages[i].flags & kMessageLogo)))
                         topText.show(view.messages[i], view.strings + view.messages[i].text);
                 }
             }
