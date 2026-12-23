@@ -6,9 +6,11 @@
 #   docker compose build                       # the default image
 #   docker compose build --build-arg WITH_TEAK=1
 #       ... with the DSi's DSP toolchain as well (the teak-llvm and libteak
-#       forks). That compiles clang: allow an hour and several GB of memory.
-#       Without it the ROM builds all the same, with no DSP audio -- which is
-#       an experiment, off by default in the game.
+#       forks). The first is copied from its own image, TEAK_LLVM_IMAGE; if
+#       that cannot be had, docker/teak-llvm/Dockerfile makes it (it compiles
+#       clang: allow an hour and several GB of memory). Without it the ROM
+#       builds all the same, with no DSP audio -- which is an experiment, off
+#       by default in the game.
 #   docker compose build --build-arg WITH_QT=1
 #       ... with Qt 6.8 as well, to build the converter's window
 #       (hlds-convert-gui) in the container: a check that it builds. The
@@ -20,6 +22,8 @@
 # the game or of this repository.
 
 ARG BLOCKSDS_IMAGE=skylyrac/blocksds:slim-v2.0.2@sha256:4beb24adee65fcf352df5c9740ddab752b675fca36868508f325645e6509adb2
+# (Its tag is TEAK_LLVM_COMMIT of versions.env, which the copy is checked by.)
+ARG TEAK_LLVM_IMAGE=ghcr.io/crowbards/half-life-nds-port-teak-llvm:1ef439c1f2f647255f9c604ddd61b95c4b96a879
 ARG WITH_TEAK=0
 ARG WITH_QT=0
 
@@ -77,15 +81,16 @@ RUN . /opt/hlds/versions.env && \
 # ------------------------------------------- the DSP toolchain, if asked for
 FROM base AS teak-0
 
+FROM ${TEAK_LLVM_IMAGE} AS teak-llvm
+
 FROM base AS teak-1
-# (How many compilers at once: each can take a gigabyte and more. And this
-# LLVM is older than the compiler here, which no longer brings in <cstdint>.)
-ARG TEAK_JOBS=4
+COPY --from=teak-llvm /llvm-teak ${BLOCKSDSEXT}/llvm-teak
 RUN . /opt/hlds/versions.env && \
-    sh /opt/hlds/fetch.sh "$TEAK_LLVM_REPO" "$TEAK_LLVM_COMMIT" /tmp/teak-llvm && \
-    cd /tmp/teak-llvm && \
-    CXXFLAGS="-include cstdint" JOBS="${TEAK_JOBS}" ./build-teak.sh configure build install && \
-    rm -rf /tmp/teak-llvm
+    if [ "$(cat "${BLOCKSDSEXT}/llvm-teak/commit.txt")" != "$TEAK_LLVM_COMMIT" ]; then \
+        echo "TEAK_LLVM_IMAGE is not of TEAK_LLVM_COMMIT (versions.env)" >&2; exit 1; \
+    fi && \
+    "${BLOCKSDSEXT}/llvm-teak/bin/clang" --version && \
+    "${BLOCKSDSEXT}/llvm-teak/bin/ld.lld" --version
 RUN . /opt/hlds/versions.env && \
     sh /opt/hlds/fetch.sh "$LIBTEAK_REPO" "$LIBTEAK_COMMIT" /tmp/libteak && \
     make -C /tmp/libteak install && \

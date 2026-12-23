@@ -25,7 +25,7 @@ Reading the Half-Life SDK or Xash3D to understand how the game behaves is fine. 
 
 On Windows, or anywhere, use `docker compose run --rm dev ./make.sh`.
 
-- `WITH_TEAK=1` adds the DSP toolchain, which compiles clang: allow about an hour. Without it, the ROM builds with no DSP audio.
+- `WITH_TEAK=1` adds the DSP toolchain. Its compiler, teak-llvm, is downloaded ready-made; if that fails, [docker/teak-llvm/Dockerfile](docker/teak-llvm/Dockerfile) says how to build it, which takes about an hour. Without the toolchain, the ROM builds with no DSP audio.
 - `WITH_QT=1` adds Qt, to check that the converter's window builds in the container.
 - If you build the converter both inside and outside the container, use different build folders. CMake remembers its paths.
 - If the image build stops with `Could not resolve host`, it's Docker's name server: try again, or set `"dns": ["1.1.1.1", "8.8.8.8"]` in Docker's engine settings.

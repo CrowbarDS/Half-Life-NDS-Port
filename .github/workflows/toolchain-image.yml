@@ -1,6 +1,8 @@
-# The build container (docker/), published so that nothing has to compile
-# teak-llvm twice. Its tag is a hash of docker/: the image is built only when
-# a pinned version there changes, and is otherwise just found.
+# The build container (docker/), published so that no build has to make its
+# tools again. Its tag is a hash of docker/: the image is built only when
+# something there changes, and is otherwise just found. teak-llvm, an hour's
+# compile, is in an image of its own by its commit (docker/teak-llvm/), and is
+# built only when that changes.
 #
 # It is built from docker/ alone (docker/.dockerignore), with no secrets: it
 # holds the tools and nothing of the game or of this repository.
@@ -33,6 +35,10 @@ jobs:
           tag="${{ hashFiles('docker/**') }}"
           owner="${GITHUB_REPOSITORY_OWNER,,}" # ghcr names are lowercase
           echo "image=ghcr.io/$owner/half-life-nds-port-toolchain:${tag:0:16}" >> "$GITHUB_OUTPUT"
+          . docker/versions.env
+          echo "teak=ghcr.io/$owner/half-life-nds-port-teak-llvm:$TEAK_LLVM_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "teak_commit=$TEAK_LLVM_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "teak_repo=$TEAK_LLVM_REPO" >> "$GITHUB_OUTPUT"
 
       - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -43,13 +49,28 @@ jobs:
       - name: Build and publish, if there is none yet
         env:
           IMAGE: ${{ steps.name.outputs.image }}
+          TEAK_IMAGE: ${{ steps.name.outputs.teak }}
+          TEAK_COMMIT: ${{ steps.name.outputs.teak_commit }}
+          TEAK_REPO: ${{ steps.name.outputs.teak_repo }}
         run: |
           if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
             echo "Already published: $IMAGE"
             exit 0
           fi
+          # (Published as soon as it is made: a step that fails after it
+          # does not cost it.)
+          if ! docker manifest inspect "$TEAK_IMAGE" > /dev/null 2>&1; then
+            docker build docker/teak-llvm \
+              --build-arg TEAK_LLVM_REPO="$TEAK_REPO" \
+              --build-arg TEAK_LLVM_COMMIT="$TEAK_COMMIT" \
+              --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+              --label "org.opencontainers.image.description=teak-llvm, the DSi DSP's compiler, for the toolchain image" \
+              -t "$TEAK_IMAGE"
+            docker push "$TEAK_IMAGE"
+          fi
           docker build docker \
             --build-arg WITH_TEAK=1 \
+            --build-arg TEAK_LLVM_IMAGE="$TEAK_IMAGE" \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.description=Toolchain for the Half-Life DS port; no game data" \
             -t "$IMAGE"
