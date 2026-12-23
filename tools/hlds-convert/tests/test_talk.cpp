@@ -1618,6 +1618,122 @@ namespace
         check(most <= fxFromInt(16), "c1a0's scientist walks round the other to the switch, not put there");
         check(longest < 1000, "c1a0's scientist never stands on his way to the switch, walking on the spot");
     }
+    /// Where the player stands in the walk below.
+    enum class InWay
+    {
+        Corner, ///< On the corner he makes for first, round the other one there.
+        Ahead,  ///< 80 units before him, once past it.
+        Mark,
+    };
+
+    /// The same walk with the player in it: stood still in his way, or on
+    /// the corner it turns by, he goes round them; on his mark, he stops short and
+    /// stands (not in his walk), however long, and is never put on it or
+    /// into them; once they leave he goes on to it. The game's Move has a
+    /// monster look 200 units ahead for the player too, and one with no way
+    /// waits -- c0a0e's guard and c1a1b's scientist did not.
+    void testScriptRoundPlayer(const char *dir, InWay where, bool slowWorker)
+    {
+        const bool onMark = where == InWay::Mark;
+        auto game = load(dir, "c1a0");
+        if (!game)
+            return;
+        Game &g = *game;
+        g.player.health = 100;
+        g.player.origin[0] = fxFromInt(-700);
+        g.player.origin[1] = fxFromInt(-700);
+        g.player.origin[2] = fxFromInt(-180);
+        g.player.facingXY[0] = kFxOne; // (looking away: he could be put on his mark unseen)
+        g.player.facingXY[1] = 0;
+        std::vector<ThinkSlot> slots;
+        ThinkQueue queue;
+        if (slowWorker)
+        {
+            slots.resize(g.actors.count);
+            queue.slots = slots.data();
+            queue.count = g.actors.count;
+            thinkClear(queue);
+            queue.deferred = true;
+            g.actors.think = &queue;
+        }
+        const auto nameId = [&](const char *n) { return nameIdOfHash(g.view.nameHashes, g.view.nameCount, nameHash(n)); };
+        int b = -1, toSwitch = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+            b = g.actors.states[i].name == nameId("bucky") ? i : b;
+        for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+            toSwitch = g.view.logic[i].name == nameId("buckylightson") ? static_cast<int>(i) : toSwitch;
+        if (b < 0 || toSwitch < 0)
+            return;
+        const ActorState &him = g.actors.states[b];
+        const fx *mark = g.view.logic[toSwitch].move;
+        int t = 0;
+        const auto step = [&]
+        {
+            tick(g);
+            if (slowWorker && ++t % 6 == 0)
+                thinkRunOne(g.logic);
+        };
+        const auto inPlayer = [&]
+        { return hldata::detail::boxInPlayer(g.player, him.pos, fxFromInt(16) - 1, fxFromInt(72)); };
+        logicFire(g.logic, g.player, nameId("write"), -1, kUseToggle, 0);
+        for (int k = 0; k < 30 * 10; ++k)
+            step();
+        logicFire(g.logic, g.player, nameId("office1mm"), -1, kUseToggle, 0);
+        const auto moving = [&]
+        { return him.script == toSwitch && g.logic.states[toSwitch].phase == hldata::detail::kScriptMoving; };
+        bool placed = false, arrived = false, into = false;
+        fx most = 0;
+        int standing = 0, longest = 0, waited = 0;
+        const ModelView *model = actorModel(g.actors, him);
+        for (int k = 0; k < 30 * 60 && !arrived; ++k)
+        {
+            const bool going = moving();
+            const fx was[3] = {him.pos[0], him.pos[1], him.pos[2]};
+            step();
+            const fx moved[3] = {him.pos[0] - was[0], him.pos[1] - was[1], 0};
+            if (going)
+            {
+                most = std::max(most, fxLength(moved));
+                standing = placed && fxLength(moved) < fxFromInt(1) ? standing + 33 : 0;
+                longest = std::max(longest, standing);
+                into |= placed && inPlayer();
+            }
+            // (Past the corner he is on his way down the room, to -y.)
+            if (!placed && going && fxLength(moved) >= fxFromInt(1) && (where != InWay::Ahead || moved[1] < -kFxOne))
+            {
+                const fx far = fxLength(moved);
+                for (int a = 0; a < 2; ++a)
+                {
+                    const fx ahead = him.pos[a] + static_cast<fx>(static_cast<std::int64_t>(moved[a]) * fxFromInt(80) / far);
+                    g.player.origin[a] = onMark ? mark[a] : where == InWay::Corner ? him.goal[a] : ahead;
+                }
+                g.player.origin[2] = him.pos[2] + kStandingFeet;
+                placed = true;
+            }
+            if (onMark && placed && longest >= 15000 && waited == 0)
+            {
+                waited = longest;
+                check(moving() && model != nullptr && him.clip != model->findClip(actorMoveClip(model, false)) &&
+                          him.clip != model->findClip(actorMoveClip(model, true)),
+                      "kept off his mark by the player, he stands and waits");
+                g.player.origin[0] = fxFromInt(-700);
+                g.player.origin[1] = fxFromInt(-700);
+            }
+            arrived = placed && !moving();
+        }
+        g.actors.think = nullptr;
+        const fx left[3] = {him.pos[0] - mark[0], him.pos[1] - mark[1], 0};
+        std::printf("test_talk: light switch with the player %s%s: longest stand %d ms, longest step %d u\n",
+                    onMark ? "on it" : where == InWay::Corner ? "on its corner" : "in the way", slowWorker ? ", a slow worker" : "", longest, fxToInt(most));
+        check(placed && arrived && fxLength(left) < fxFromInt(8), "the scientist gets to the light switch past the player");
+        check(!into, "... and is never put into them");
+        check(most <= fxFromInt(16), "... nor on his mark");
+        if (onMark)
+            check(waited >= 15000, "... having waited while they stood on it");
+        else
+            check(longest < 1500, "... without standing about");
+    }
+
     /// c1a1's scientists, killed -- by the crowbar, by a blast, and as the
     /// map kills them (dethvmm: the car they stand in sent down the shaft,
     /// a blast under them): each body lies on the floor under it, not held
@@ -1985,12 +2101,28 @@ int main()
         bench(valve, std::getenv("HLDS_BENCH"));
         return 0;
     }
+    // HLDS_TALK_WAY=1: only the player in a scripted walk's way.
+    if (valve != nullptr && std::getenv("HLDS_TALK_WAY") != nullptr)
+    {
+        for (const InWay where : {InWay::Corner, InWay::Ahead, InWay::Mark})
+        {
+            testScriptRoundPlayer(valve, where, false);
+            testScriptRoundPlayer(valve, where, true);
+        }
+        std::printf(g_failures == 0 ? "test_talk: ok\n" : "test_talk: FAILED\n");
+        return g_failures == 0 ? 0 : 1;
+    }
     // HLDS_TALK_ROUND=1: only the office scientist's walks round (quick).
     if (valve != nullptr && std::getenv("HLDS_TALK_ROUND") != nullptr)
     {
         testScriptWalksRound(valve);
         testScriptRoundSomeone(valve, false);
         testScriptRoundSomeone(valve, true);
+        for (const InWay where : {InWay::Corner, InWay::Ahead, InWay::Mark})
+        {
+            testScriptRoundPlayer(valve, where, false);
+            testScriptRoundPlayer(valve, where, true);
+        }
         testDeadLie(valve);
         testSeatedHeights(valve);
         testSodaMachine(valve);
@@ -2027,6 +2159,11 @@ int main()
         testScriptWalksRound(valve);
         testScriptRoundSomeone(valve, false);
         testScriptRoundSomeone(valve, true);
+        for (const InWay where : {InWay::Corner, InWay::Ahead, InWay::Mark})
+        {
+            testScriptRoundPlayer(valve, where, false);
+            testScriptRoundPlayer(valve, where, true);
+        }
         testDeadLie(valve);
         testSeatedHeights(valve);
         testBodiesRest(valve);

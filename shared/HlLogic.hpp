@@ -5582,6 +5582,207 @@ namespace hldata
             return w.camera >= 0 && w.camera < w.recordCount && lineClear(*w.world, w.states[w.camera].base, middle);
         }
 
+#ifndef HLDS_CHILD
+        /// The player's box, grown by a walker's (a person's): what the feet
+        /// of one going round them keep out of.
+        inline void scriptPlayerBox(const PlayerState &player, fx (*box)[3])
+        {
+            const fx tall = kPlayerHalfHeight[player.ducked ? 1 : 0];
+            for (int a = 0; a < 2; ++a)
+            {
+                box[0][a] = player.origin[a] - kPlayerHalfWidth - fxFromInt(16);
+                box[1][a] = player.origin[a] + kPlayerHalfWidth + fxFromInt(16);
+            }
+            box[0][2] = player.origin[2] - tall - fxFromInt(72);
+            box[1][2] = player.origin[2] + tall;
+        }
+
+        /// Whether `at` is in the player's box so grown, or within `more`
+        /// units of it.
+        HL_COLD __attribute__((noinline)) bool scriptAtPlayer(const PlayerState &player, const fx *at, int more = 0)
+        {
+            fx box[2][3];
+            scriptPlayerBox(player, box);
+            for (int a = 0; a < 2; ++a)
+            {
+                box[0][a] -= fxFromInt(more);
+                box[1][a] += fxFromInt(more);
+            }
+            return lineMeetsBox(at, at, box[0], box[1]);
+        }
+
+        /// Whether the player stands in the next 200 units of the walk from
+        /// `feet` to `goal` (not at its feet already: that is a hold-up's).
+        HL_COLD __attribute__((noinline)) bool scriptPlayerAhead(const PlayerState &player, const fx *feet,
+                                                                const fx *goal)
+        {
+            fx box[2][3];
+            scriptPlayerBox(player, box);
+            if (!lineMeetsBox(feet, goal, box[0], box[1]))
+                return false;
+            const fx d[3] = {player.origin[0] - feet[0], player.origin[1] - feet[1], 0};
+            return fxLengthBelow(d, fxFromInt(200 + 32));
+        }
+
+        /// A corner to make for first on the way from `feet` to `goal` round
+        /// the player: just beside them, by a corner of their box (grown by
+        /// the walker's), or by the two of one side of it. The game's own way
+        /// round (FTriangulate) tries no nearer than three widths to the
+        /// side, where a platform's pillars or a small room's walls are
+        /// (c0a0e, c1a1b's scanner): its walkers have bent their route before
+        /// they are there, or stand and wait. The shortest that can be
+        /// walked; false if none can. With the player on `goal` itself, a
+        /// turn of its way to `mark`: to the corner that is best for the
+        /// mark, its way looked for again from there (false on it already).
+        HL_COLD __attribute__((noinline)) bool scriptRoundPlayer(LogicWorld &w, int index, const PlayerState &player,
+                                                                const fx *feet, const fx *goal, const fx *mark,
+                                                                fx *corner)
+        {
+            fx box[2][3];
+            scriptPlayerBox(player, box);
+            // (Twelve units clear of it: a walker turns within eight of a
+            // corner.)
+            constexpr fx clearOf = fxFromInt(12);
+            fx at[4][3];
+            for (int k = 0; k < 4; ++k)
+            {
+                at[k][0] = k == 0 || k == 3 ? box[0][0] - clearOf : box[1][0] + clearOf;
+                at[k][1] = k < 2 ? box[0][1] - clearOf : box[1][1] + clearOf;
+                at[k][2] = feet[2];
+            }
+            auto legs = [&](const fx *from, const fx *to, fx &far)
+            {
+                const fx d[3] = {to[0] - from[0], to[1] - from[1], 0};
+                far += fxLength(d);
+                return !lineMeetsBox(from, to, box[0], box[1]);
+            };
+            auto clear = [&](const fx *from, const fx *to)
+            {
+                const fx d[3] = {to[0] - from[0], to[1] - from[1], 0};
+                return walkClear(*w.world, w.actors, index, kWalkStanding, from, to, (fxLength(d) >> (kFxShift + 4)) + 2);
+            };
+            // Touching them already: straight away from them first, by the
+            // side it is nearest; the way round is looked for from there.
+            if (lineMeetsBox(feet, feet, box[0], box[1]))
+            {
+                int axis = 0, side = 0;
+                fx least = 0x7FFFFFFF;
+                for (int k = 0; k < 4; ++k)
+                {
+                    const fx in = k & 1 ? box[1][k >> 1] - feet[k >> 1] : feet[k >> 1] - box[0][k >> 1];
+                    if (in < least)
+                    {
+                        least = in;
+                        axis = k >> 1;
+                        side = k & 1;
+                    }
+                }
+                for (int a = 0; a < 3; ++a)
+                    corner[a] = feet[a];
+                corner[axis] = side != 0 ? box[1][axis] + clearOf : box[0][axis] - clearOf;
+                return clear(feet, corner);
+            }
+            // (The sums first, for all of them; the walks, which trace, only
+            // for one that would be shorter than what is found.)
+            fx best = 0x7FFFFFFF;
+            if (lineMeetsBox(goal, goal, box[0], box[1]))
+            {
+                if (lineMeetsBox(mark, mark, box[0], box[1]))
+                    return false;
+                bool there = false;
+                for (int k = 0; k < 4; ++k)
+                {
+                    const fx on[3] = {mark[0] - at[k][0], mark[1] - at[k][1], 0};
+                    fx far = 0;
+                    const bool open = legs(feet, at[k], far);
+                    const bool here = far <= fxFromInt(8);
+                    far += fxLength(on);
+                    if (!open || far >= best || !(here || clear(feet, at[k])))
+                        continue;
+                    best = far;
+                    there = here;
+                    for (int a = 0; a < 3; ++a)
+                        corner[a] = at[k][a];
+                }
+                return best != 0x7FFFFFFF && !there;
+            }
+            for (int k = 0; k < 4; ++k)
+            {
+                fx first = 0;
+                if (!legs(feet, at[k], first) || first >= best)
+                    continue;
+                fx straight = first;
+                if (legs(at[k], goal, straight) && straight < best && clear(feet, at[k]) && clear(at[k], goal))
+                {
+                    best = straight;
+                    for (int a = 0; a < 3; ++a)
+                        corner[a] = at[k][a];
+                    continue;
+                }
+                for (int by = 1; by < 4; by += 2)
+                {
+                    const fx *second = at[(k + by) & 3];
+                    fx far = first;
+                    if (legs(at[k], second, far) && legs(second, goal, far) && far < best && clear(feet, at[k]) &&
+                        clear(at[k], second) && clear(second, goal))
+                    {
+                        best = far;
+                        for (int a = 0; a < 3; ++a)
+                            corner[a] = at[k][a];
+                    }
+                }
+            }
+            return best != 0x7FFFFFFF;
+        }
+
+        /// Whether the path nodes lead to `mark` clear of the player: the last
+        /// leg, from the node nearest it.
+        HL_COLD __attribute__((noinline)) bool scriptNodesPass(const LogicWorld &w, const PlayerState &player,
+                                                              const fx *mark)
+        {
+            const int last = w.actors->nodeCount > 0 ? pathNearest(*w.actors, *w.world, mark) : -1;
+            if (last < 0)
+                return false;
+            fx box[2][3];
+            scriptPlayerBox(player, box);
+            return !lineMeetsBox(w.actors->nodes[last].pos, mark, box[0], box[1]);
+        }
+
+        /// A way round what holds a scripted walker up, to where it was
+        /// going: round the player (scriptRoundPlayer), or past whatever else
+        /// stands at its feet (FTriangulate). A corner to make for first.
+        HL_COLD __attribute__((noinline)) bool scriptRound(LogicWorld &w, LogicState &state, ActorState &actor,
+                                                          const LogicRecord &record, const PlayerState &player,
+                                                          const fx *feet, bool byPlayer)
+        {
+            const int index = static_cast<int>(state.bits);
+            const fx mark[3] = {record.move[0], record.move[1], record.move[2] - scriptLift(actor)};
+            fx corner[3];
+            if (!(byPlayer ? scriptRoundPlayer(w, index, player, feet, actor.goal, mark, corner)
+                           : walkTriangulate(*w.world, w.actors, index, kWalkStanding, feet, actor.goal, fxFromInt(32),
+                                             0, corner)))
+                return false;
+            // (The player on the turn it was making for: from the corner on to
+            // the mark instead.)
+            if (byPlayer && actor.goalNode == -1 && scriptAtPlayer(player, actor.goal))
+            {
+                for (int a = 0; a < 3; ++a)
+                    actor.target[a] = record.move[a];
+            }
+            // (The node kept meanwhile where no plan reads it: none is made
+            // while it walks there. None on the way straight to its mark:
+            // from the corner, on to it.)
+            actor.fromNode = actor.goalNode;
+            for (int a = 0; a < 3; ++a)
+                actor.goal[a] = corner[a];
+            actor.goalNode = kWalkDetour;
+            actor.hasGoal = true;
+            actor.thinkMs = 60000;
+            state.travel[1] = 0;
+            return true;
+        }
+#endif
+
         inline void scriptTick(LogicWorld &w, PlayerState &player, int index, int ms)
         {
             const LogicRecord &record = w.records[index];
@@ -5788,13 +5989,36 @@ namespace hldata
                         actor.moveMs = 0;
                     return;
                 }
-                scriptWalkPose(w, record, actor, actor.hasGoal || distance <= fxFromInt(48));
 #endif
                 // (The walk goes by the feet, the script by its place.)
                 const fx lift = scriptLift(actor);
                 const fx to[3] = {actor.target[0], actor.target[1], actor.target[2] - lift};
                 actor.pos[2] -= lift;
 #ifndef HLDS_CHILD
+                // Ten times a second a look along its way for the player, as
+                // the game's Move has (DIST_TO_CHECK): gone round while there
+                // is room to. Found out only at their feet, there is no
+                // corner to be had past one stood straight ahead, and it
+                // waited there for ever (c0a0e's guard, on the platform).
+                // (travel[0]: ms to the next; a second, if there is no way.)
+                if ((state.travel[0] -= ms) <= 0 && actor.hasGoal && actor.goalNode != kWalkDetour)
+                {
+                    // (A path node the player stands on is as good as reached:
+                    // nobody can get to it. On to the next from here.)
+                    if (actor.goalNode >= 0 && scriptAtPlayer(player, actor.goal) &&
+                        scriptAtPlayer(player, actor.pos, 96))
+                    {
+                        actor.fromNode = actor.goalNode;
+                        actor.goalNode = -1;
+                        actor.thinkMs = 0;
+                        actor.pos[2] += lift;
+                        return;
+                    }
+                    state.travel[0] = scriptPlayerAhead(player, actor.pos, actor.goal) &&
+                                              !scriptRound(w, state, actor, record, player, actor.pos, true)
+                                          ? 1000
+                                          : 100;
+                }
                 const int went = actor.hasGoal
                                      ? walkTick(*w.actors, *w.world, static_cast<int>(state.bits), false,
                                                 to, actor.speed, ms, &player, fxFromInt(16),
@@ -5807,10 +6031,14 @@ namespace hldata
 #endif
                 const fx feet[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
                 actor.pos[2] += lift;
-                if (went == kWalkMoved)
-                    return;
                 const bool byPlayer = went == kWalkBlocked &&
                                       detail::boxInPlayer(player, feet, fxFromInt(16) + kWalkStep, fxFromInt(72));
+#ifndef HLDS_CHILD
+                // (Its walk, but stood while the player holds it up.)
+                scriptWalkPose(w, record, actor, !byPlayer && (actor.hasGoal || distance <= fxFromInt(48)));
+#endif
+                if (went == kWalkMoved)
+                    return;
 #ifndef HLDS_CHILD
                 // On its way to a path node, held up by what stands between
                 // (a corner it was put by: of0a0's medic, crouched at his
@@ -5826,34 +6054,15 @@ namespace hldata
                     (byPlayer ? actor.stuckMs <= ms
                               : state.travel[1] == 0 || state.travel[1] / 1000 != (state.travel[1] + ms) / 1000))
                 {
-                    fx corner[3];
-                    // (Clear of the player, by the walker's size too.)
-                    const fx tall = kPlayerHalfHeight[player.ducked ? 1 : 0];
-                    const fx keepOut[2][3] = {
-                        {player.origin[0] - kPlayerHalfWidth - fxFromInt(16),
-                         player.origin[1] - kPlayerHalfWidth - fxFromInt(16), player.origin[2] - tall - fxFromInt(72)},
-                        {player.origin[0] + kPlayerHalfWidth + fxFromInt(16),
-                         player.origin[1] + kPlayerHalfWidth + fxFromInt(16), player.origin[2] + tall}};
-                    if (walkTriangulate(*w.world, w.actors, static_cast<int>(state.bits), kWalkStanding, feet,
-                                        actor.goal, fxFromInt(32), 0, corner, byPlayer ? keepOut : nullptr))
-                    {
-                        // (The node kept meanwhile where no plan reads it:
-                        // none is made while it walks there. None on the way
-                        // straight to its mark: from the corner, on to it.)
-                        actor.fromNode = actor.goalNode;
-                        for (int a = 0; a < 3; ++a)
-                            actor.goal[a] = corner[a];
-                        actor.goalNode = kWalkDetour;
-                        actor.hasGoal = true;
-                        actor.thinkMs = 60000;
-                        state.travel[1] = 0;
+                    if (scriptRound(w, state, actor, record, player, feet, byPlayer))
                         return;
-                    }
                     // No way round the player on its way straight to the
                     // mark: its way made again, as the game's Move does, by
                     // the nodes -- the game's route sees the player in the
-                    // way of a straight walk, where the plan does not.
-                    if (byPlayer && actor.goalNode == -1 && w.actors->nodeCount > 0)
+                    // way of a straight walk, where the plan does not. (Not
+                    // if their last leg meets the player too: it went back
+                    // to the node and here again, over and over.)
+                    if (byPlayer && actor.goalNode == -1 && scriptNodesPass(w, player, to))
                     {
                         const fx kept[3] = {actor.goal[0], actor.goal[1], actor.goal[2]};
                         int door = -1;
@@ -5878,8 +6087,13 @@ namespace hldata
                 // Held up, or no way known. state.travel[1] counts how long
                 // -- but not while it is the player in the way, right by it,
                 // with no way round them: it waits for them to move.
+                // (Nor is that wait taken off the time it has to get there:
+                // it was put on its mark when that ran out, and into the
+                // player, if they stood on it. The game's waits.)
                 if (!byPlayer)
                     state.travel[1] += ms;
+                else
+                    actor.moveMs += ms;
                 if (distance > fxFromInt(48))
                 {
                     // Three seconds of that and it is put on its mark (when
@@ -5894,9 +6108,17 @@ namespace hldata
                 // the tram's door; a scientist's at the desk he leans on),
                 // and then the last of the way is not a walk the rules
                 // allow: those few steps are taken straight.
+                const fx on[2] = {static_cast<fx>((static_cast<std::int64_t>(d[0]) * step) / distance),
+                                  static_cast<fx>((static_cast<std::int64_t>(d[1]) * step) / distance)};
+#ifndef HLDS_CHILD
+                // (Not into the player, stood on the mark or before it.)
+                const fx next[3] = {feet[0] + on[0], feet[1] + on[1], feet[2]};
+                if (byPlayer && detail::boxInPlayer(player, next, fxFromInt(16), fxFromInt(72)))
+                    return;
+#endif
                 actor.yaw = fxAtan2Turns(d[1], d[0]);
-                actor.pos[0] += static_cast<fx>((static_cast<std::int64_t>(d[0]) * step) / distance);
-                actor.pos[1] += static_cast<fx>((static_cast<std::int64_t>(d[1]) * step) / distance);
+                actor.pos[0] += on[0];
+                actor.pos[1] += on[1];
                 if (!actorToFloorAs(*w.world, actor, fxFromInt(18), fxFromInt(36)))
                     actor.pos[2] += static_cast<fx>(
                         (static_cast<std::int64_t>(actor.target[2] - actor.pos[2]) * step) / distance);

@@ -2218,7 +2218,21 @@ walks round the one standing between. Once on its way, the walker's own
 plan made again (`walkPlanInto`) and its look along the way for walls
 (`aiWallRound`) see the world only: whoever steps in its way is the AI's
 look ahead's to see to (`aiHeldUp`: wait for one on the move, go round one
-standing), as the game's Move does. The host replays
+standing), as the game's Move does.
+
+A scripted walker looks 200 units along its way for the player ten times a
+second, as the game's Move does, and goes round them close by: by a corner of
+their box, or the two of one side (`scriptRoundPlayer`), nearer than the
+game's FTriangulate tries, whose three widths to the side are often in a
+pillar or a wall. With no way round, or the player stood on its mark, it
+stops short and stands, for as long as they stay, as the game's does; it is
+never put on its mark for that, nor steps into them. It goes by the path
+nodes instead only if their last leg is clear of the player, or it would walk
+to the node and back for ever. A node the player stands on counts as
+reached, and a turn of its way they stand on is left out: from beside them it
+makes for its mark. (`test_talk`, `HLDS_TALK_WAY=1`.)
+
+The host replays
 plan in the frame and never show a late answer: run them with
 `DIAG_DEFERRED=ds DIAG_DEFER_EVERY=6 DIAG_DEFER_MOST=1` for a DS's worker
 (`dsi` for a DSi's, whose answers are taken at once), and look for anyone
