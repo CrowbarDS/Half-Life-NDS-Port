@@ -426,9 +426,9 @@ namespace hlrt
         std::uint8_t *fetchData_[hldata::FetchHost::kSending] = {};
         bool fetchFind(const hldata::FetchHost::Asked &asked, std::uint8_t *&data, std::uint32_t &packed, std::uint32_t &raw,
                        std::uint32_t &name);
-        /// What is asked for, sent: `most` pieces this frame (0: as the air
-        /// has room for). How many were.
-        int fetchHostFrame(int most = 0);
+        /// What is asked for, sent: `most` pieces this frame (-1: as many
+        /// as leave the game its share of the air). How many were.
+        int fetchHostFrame(int most = -1);
         void fetchHostStop();
         // A map's archive sent from the card (FetchFrom::MapCard), read
         // from its file a piece at a time.

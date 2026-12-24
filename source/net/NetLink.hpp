@@ -107,6 +107,12 @@ namespace hlrt::netlink
     // --------------------------------------------------------------- frames
     /// Send a frame: the host's to all its clients, a client's to the host.
     void send(const void *bytes, int size);
+#ifndef HLDS_CHILD
+    /// The host: how many more frames would keep the radio busy until the
+    /// next video frame, and no longer -- to be sent now, if there is as much
+    /// to send. `online`: what to say there, where there is no such queue.
+    int sendRoom(int online);
+#endif
     /// The oldest frame not yet read: its bytes into `into` (which holds a
     /// frame of any length), and who it is from (a client's number; 0 for
     /// the host's). Returns its length; 0 if there is none.

@@ -87,7 +87,8 @@ namespace hlrt
             return gameApi;
         }
 
-        /// The pieces of a stream sent a frame while a match waits for it.
+        /// The pieces of a stream sent a frame while a match waits for it,
+        /// online (else as many as the radio takes: netlink::sendRoom).
         constexpr int kAirServeFrames = 4;
         /// What is asked for (HlAirBank.hpp), the pieces a frame online:
         /// a datagram each, through the relay to every client of the room.
@@ -1099,7 +1100,7 @@ namespace hlrt
         // (Online, nothing shares the air: as many as the link is found to
         // take -- each is a datagram of its own.)
         // (Serving -- a match waiting for a map -- as fast as the guests' streams.)
-        const int pieces = online() ? kOnlineFetchPieces : most > 0 ? most : clients <= 1 ? 3 : (clients <= 3 ? 2 : 1);
+        const int pieces = online() ? kOnlineFetchPieces : most >= 0 ? most : clients <= 1 ? 3 : (clients <= 3 ? 2 : 1);
         int sent = 0;
         for (int n = 0; n < pieces; ++n)
         {
@@ -3105,22 +3106,24 @@ namespace hlrt
                         send();
                     int sent = demoFrame();
                     // (The demos' files, to consoles that keep them: as fast.)
+                    const int room = netlink::sendRoom(kAirServeFrames);
                     if (dlhost::on())
                     {
                         dlhost::frame();
                         dlhost::present(netlink::clients());
-                        sent += fetchHostFrame((ticks_ & 7) == 0 ? kAirServeFrames - 1 : kAirServeFrames);
+                        sent += fetchHostFrame(room);
                     }
-                    if (sent == 0 && (ticks_ & 7) != 0)
+                    if (sent == 0 && room > 0 && (ticks_ & 7) != 0)
                         send();
                 }
                 else if ((phase_ == Phase::Serving || air_.stream == AirStream::Common) && air_.sending())
                 {
-                    // (Four a frame: queued, they go back to back -- the radio
-                    // starts the next as each exchange ends.)
+                    // (Queued, they go back to back -- the radio starts the
+                    // next as each exchange ends.)
                     if ((++ticks_ & 7) == 0)
                         send();
-                    if (airSend((ticks_ & 7) == 0 ? kAirServeFrames - 1 : kAirServeFrames) == 0 && (ticks_ & 7) != 0)
+                    const int room = netlink::sendRoom(kAirServeFrames);
+                    if (airSend(room) == 0 && room > 0 && (ticks_ & 7) != 0)
                         send();
                 }
                 else if (phase_ == Phase::Serving && serveStage_ == 3)
@@ -3130,7 +3133,8 @@ namespace hlrt
                     // one whenever there is nothing else, to be answered.
                     if ((++ticks_ & 7) == 0)
                         send();
-                    if (fetchHostFrame((ticks_ & 7) == 0 ? kAirServeFrames - 1 : kAirServeFrames) == 0 && (ticks_ & 7) != 0)
+                    const int room = netlink::sendRoom(kAirServeFrames);
+                    if (fetchHostFrame(room) == 0 && room > 0 && (ticks_ & 7) != 0)
                         send();
                 }
                 else if (!(air_.sending() && (++ticks_ & 1) && airSend(1) > 0))
@@ -4460,7 +4464,8 @@ namespace hlrt
         bool textures = false;
         for (const FetchHost::Sending &sending : fetch_.sending)
             textures = textures || sending.on;
-        for (int n = 0; n < kAirServeFrames && demoServer_.next(stream, index); ++n)
+        const int room = netlink::sendRoom(kAirServeFrames);
+        for (int n = 0; n < room && demoServer_.next(stream, index); ++n)
         {
             // (What is only being got ready waits for what is being looked at.)
             const bool live = demoServer_.streamIsLive(stream);

@@ -102,6 +102,15 @@ namespace hlrt::netlink
                 keep(aid, base, len);
         }
         volatile Sink sink = nullptr;
+
+        // The host's queue, the library's: kept with more than the radio can
+        // send in a video frame (four or five), so that it is never without,
+        // and no more than that, as what waits there is answered late.
+        constexpr int kQueueKept = 8;
+        constexpr int kQueueMost = 40; ///< (it has room for some thirty)
+        constexpr int kQueueStuck = 30; ///< frames none has left it for
+        std::uint16_t queued = 0, queueSeen = 0;
+        int queueStill = 0;
         void fromHost(Wifi_MPPacketType type, int base, int len)
         {
             if (type != WIFI_MPTYPE_CMD)
@@ -500,10 +509,37 @@ namespace hlrt::netlink
         if (size <= 0)
             return;
         if (hosting)
-            Wifi_MultiplayerHostCmdTxFrame(bytes, static_cast<std::size_t>(size));
+        {
+            if (Wifi_MultiplayerHostCmdTxFrame(bytes, static_cast<std::size_t>(size)) == 0)
+                ++queued;
+        }
         else if (client)
             Wifi_MultiplayerClientReplyTxFrame(bytes, static_cast<std::size_t>(size));
     }
+
+#ifndef HLDS_CHILD
+    int sendRoom(int online)
+    {
+        if (relay || !hosting)
+            return online;
+        // (Those given to the library, less those it has begun to send: both
+        // wrap. Out of step -- it sent frames of its own, for Download Play,
+        // or let go of some as its mode changed, and none leaves a queue that
+        // is said to have some -- they are put back together.)
+        Wifi_MultiplayerHostCounters counts = {};
+        Wifi_MultiplayerGetHostCounters(&counts);
+        const int waiting = static_cast<std::int16_t>(static_cast<std::uint16_t>(queued - counts.cmd_armed));
+        queueStill = counts.cmd_armed == queueSeen ? queueStill + 1 : 0;
+        queueSeen = counts.cmd_armed;
+        if (waiting < 0 || waiting > kQueueMost || queueStill > kQueueStuck)
+        {
+            queued = counts.cmd_armed;
+            queueStill = 0;
+            return kQueueKept;
+        }
+        return waiting < kQueueKept ? kQueueKept - waiting : 0;
+    }
+#endif
 
     int take(std::uint8_t *into, int &from)
     {
