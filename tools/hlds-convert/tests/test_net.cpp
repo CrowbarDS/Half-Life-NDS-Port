@@ -516,6 +516,7 @@ namespace
                     guest.up.send(frame, ask);
                 for (const auto &bytes : guest.up.land())
                     sender.asked(1, bytes.data(), static_cast<int>(bytes.size()));
+                sender.frame();
                 std::uint32_t index;
                 for (int n = 0; n < 2 && sender.next(index); ++n)
                     guest.down.send(frame, sender.piece(index, stream->data() + index * kAirPiece,
@@ -679,6 +680,7 @@ namespace
                 up.send(frame, takes.ask(frame));
                 for (const auto &bytes : up.land())
                     sends.asked(4, bytes.data(), static_cast<int>(bytes.size()));
+                sends.frame();
                 std::uint32_t index;
                 if (sends.next(index))
                     down.send(frame, sends.piece(index, picture.data() + index * kAirPiece, sends.pieceBytes(index), frame));

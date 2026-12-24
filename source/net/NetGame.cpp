@@ -92,6 +92,8 @@ namespace hlrt
         /// What is asked for (HlAirBank.hpp), the pieces a frame online:
         /// a datagram each, through the relay to every client of the room.
         constexpr int kOnlineFetchPieces = 4;
+        /// ... and the frames an answer may take (NetSentLately).
+        constexpr int kOnlineAnswerFrames = 15;
         /// A client that has said nothing of the host's map for this long
         /// (ten seconds) is not waited for: it has it, or it never will.
         constexpr std::uint32_t kMapQuietVblanks = 600;
@@ -1028,7 +1030,7 @@ namespace hlrt
 
     int NetGame::fetchHostFrame(int most)
     {
-        fetch_.frame();
+        fetch_.frame(online() ? kOnlineAnswerFrames : NetSentLately::kFrames);
         // Let go of what nobody wants any more.
         for (int k = 0; k < FetchHost::kSending; ++k)
         {

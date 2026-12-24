@@ -147,7 +147,7 @@ namespace hldata
             std::uint32_t room = 0; ///< the first it has no room for yet
             std::uint32_t silent = 0;
         } wants[kNetPlayers];
-        std::uint32_t cursor = 0; ///< the next piece to look at
+        NetSentLately lately;
 
         bool sending() const { return stream != AirStream::None; }
         std::uint32_t pieces() const { return airPieces(length); }
@@ -228,6 +228,7 @@ namespace hldata
         unsigned frame()
         {
             unsigned out = 0;
+            lately.frame();
             for (int c = 1; c < kNetPlayers; ++c)
             {
                 if (wants[c].on && !wants[c].done && ++wants[c].silent > kAirSilentFrames)
@@ -283,9 +284,9 @@ namespace hldata
             return index == want.base || !((want.have >> (index - want.base - 1)) & 1);
         }
 
-        /// Which piece to send now: one that a guest lacks, lowest first,
-        /// going round from the lowest any lacks to 64 past it. False if
-        /// nobody lacks any it has room for.
+        /// Which piece to send now: the lowest a guest lacks, up to 64 past
+        /// the first any does, that has not only just gone. False if there is
+        /// none that it has room for.
         bool next(std::uint32_t &index)
         {
             const std::uint32_t all = pieces();
@@ -293,16 +294,15 @@ namespace hldata
             if (from >= all)
                 return false;
             const std::uint32_t end = from + kAirWindow + 1 < all ? from + kAirWindow + 1 : all;
-            if (cursor < from || cursor >= end)
-                cursor = from;
-            for (std::uint32_t tries = 0; tries < end - from; ++tries)
+            for (std::uint32_t at = from; at < end; ++at)
             {
-                const std::uint32_t at = cursor;
-                cursor = cursor + 1 >= end ? from : cursor + 1;
+                if (lately.has(at))
+                    continue;
                 for (int c = 1; c < kNetPlayers; ++c)
                 {
                     if (lacks(c, at))
                     {
+                        lately.sent(at);
                         index = at;
                         return true;
                     }

@@ -752,6 +752,39 @@ namespace hldata
         return true;
     }
 
+    /// Which pieces of what is being sent have only just gone: not to be sent
+    /// again before those they went to can have said they came. (Gone round
+    /// the window instead, a host sends everything on its way again each time
+    /// one piece is lost.)
+    struct NetSentLately
+    {
+        /// Frames of the host's, at least; twice that at most. More than an
+        /// answer takes (its queue, the guest's own frame, the way back: five
+        /// or six), and fewer than a window of pieces does.
+        static constexpr int kFrames = 7;
+        std::uint32_t bits[2][4] = {}; ///< by the last seven bits of the piece: a window is 65
+        std::uint8_t age = 0;
+
+        bool has(std::uint32_t index) const
+        {
+            const std::uint32_t word = index >> 5 & 3, bit = 1u << (index & 31);
+            return ((bits[0][word] | bits[1][word]) & bit) != 0;
+        }
+        void sent(std::uint32_t index) { bits[0][index >> 5 & 3] |= 1u << (index & 31); }
+        /// Once a frame of the host's.
+        void frame(int frames = kFrames)
+        {
+            if (++age < frames)
+                return;
+            age = 0;
+            for (int n = 0; n < 4; ++n)
+            {
+                bits[1][n] = bits[0][n];
+                bits[0][n] = 0;
+            }
+        }
+    };
+
     // ----------------------------------------------------------------- files
 
     /// A file's name on the wire: "map:/lvl/crossfire.lvl", cut to this.

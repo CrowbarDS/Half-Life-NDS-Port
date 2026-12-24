@@ -524,7 +524,7 @@ namespace
         int stream;
         std::uint32_t index;
         check(server.next(stream, index) && server.streams[stream].map == c.map, "what is wanted now goes first");
-        server.streams[stream].air.cursor = 0; // (only looked at: not sent)
+        server.streams[stream].air.lately = NetSentLately(); // (only looked at: not sent)
         air(server, {&a, &b, &c, &d, &e}, consoles, 10, 1);
         check(cc.taking.base >= 8 && ca.taking.base == 0 && cb.taking.base == 0 && ce.taking.base == 0, "... before what is wanted for later");
         // All the streams busy: a live request puts out one for later, which goes on after.

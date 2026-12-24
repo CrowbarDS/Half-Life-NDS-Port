@@ -246,7 +246,7 @@ namespace hldata
             bool on = false;
             FetchHead head;
             int pieces = 0;
-            std::uint32_t cursor = 0;
+            NetSentLately lately;
             Want wants[kPlayers];
             std::uint32_t offset = 0; ///< (the caller's: where in its file)
         };
@@ -342,12 +342,14 @@ namespace hldata
             }
         }
         /// Once a frame: who has said nothing for too long is let go of.
-        void frame()
+        /// (`answer`: the frames an answer may take, NetSentLately.)
+        void frame(int answer = NetSentLately::kFrames)
         {
             for (Sending &s : sending)
             {
                 if (!s.on)
                     continue;
+                s.lately.frame(answer);
                 for (Want &w : s.wants)
                 {
                     if (w.on && ++w.silent > kFetchSilentFrames)
@@ -452,9 +454,9 @@ namespace hldata
             const std::uint32_t past = index - w.base - 1;
             return past < kFetchWindow && !((w.have >> past) & 1);
         }
-        /// One someone lacks, going round from the lowest any lacks to the
-        /// window past it (not round all of it: what is past the window is
-        /// wanted by nobody yet, and before it, had).
+        /// The lowest someone lacks, that has not only just gone. (Up to the
+        /// window past the first any lacks: what is past that is wanted by
+        /// nobody yet, and before it, had.)
         static bool pick(Sending &s, std::uint32_t &index)
         {
             std::uint32_t from = static_cast<std::uint32_t>(s.pieces);
@@ -467,16 +469,15 @@ namespace hldata
             if (from >= all)
                 return false;
             const std::uint32_t end = from + kFetchWindow + 1 < all ? from + kFetchWindow + 1 : all;
-            if (s.cursor < from || s.cursor >= end)
-                s.cursor = from;
-            for (std::uint32_t tries = 0; tries < end - from; ++tries)
+            for (std::uint32_t at = from; at < end; ++at)
             {
-                const std::uint32_t at = s.cursor;
-                s.cursor = at + 1 >= end ? from : at + 1;
+                if (s.lately.has(at))
+                    continue;
                 for (const Want &w : s.wants)
                 {
                     if (lacks(w, at))
                     {
+                        s.lately.sent(at);
                         index = at;
                         return true;
                     }

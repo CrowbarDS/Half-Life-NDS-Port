@@ -121,10 +121,67 @@ namespace
         }
         return -1;
     }
+
+    /// The radio as it is: `rate` pieces a frame, an answer heard five frames
+    /// after the piece it speaks of went, `loss` pieces in a thousand lost.
+    /// What went for `pieces` of them (0: it never came).
+    int sentFor(int pieces, int rate, int loss)
+    {
+        struct Said
+        {
+            std::uint32_t base = 0;
+            std::uint64_t have = 0;
+        };
+        FetchHost host;
+        FetchTaking taking;
+        Bytes room(static_cast<std::size_t>(pieces * kFetchPiece));
+        taking.want(FetchFrom::Picture, 1);
+        FetchHost::Asked asked;
+        int who = 0;
+        check(host.ask(1, FetchFrom::Picture, 1) && host.nextAsked(who, asked), "asked");
+        host.begin(who, asked, 1, static_cast<std::uint32_t>(room.size()), static_cast<std::uint32_t>(room.size()), 1, 0);
+        Said said[5];
+        int went = 0;
+        const Bytes data(kFetchPiece);
+        for (int frame = 0; frame < 20000; ++frame)
+        {
+            host.frame();
+            if (taking.known)
+                host.have(1, taking.id, said[frame % 5].base, said[frame % 5].have);
+            FetchHost::Sending *s = nullptr;
+            std::uint32_t index = 0;
+            for (int n = 0; n < rate && host.next(s, index); ++n)
+            {
+                ++went;
+                if (std::rand() % 1000 < loss)
+                    continue;
+                FetchHead head = s->head;
+                head.index = static_cast<std::uint16_t>(index);
+                head.count = kFetchPiece;
+                head.data = data.data();
+                if (taking.needsRoom(head))
+                    taking.begin(head);
+                taking.piece(head, room.data());
+            }
+            said[frame % 5] = {taking.base, taking.have};
+            if (!host.busy())
+                return went;
+        }
+        return 0;
+    }
 } // namespace
 
 int main()
 {
+    // Nothing that is still on its way goes again: only what was lost, and
+    // little else.
+    for (const int rate : {1, 4, 5, 8})
+    {
+        const int clean = sentFor(3000, rate, 0), lossy = sentFor(3000, rate, 20);
+        std::printf("%d a frame: %d pieces for 3000, %d with one in fifty lost\n", rate, clean, lossy);
+        check(clean == 3000, "none lost: none goes twice");
+        check(lossy >= 3000 && lossy < 3000 + 3000 / 50 * 2, "some lost: little else goes twice");
+    }
     std::srand(7);
     const Bytes file = made(90000, 3); // (150 pieces: more than a window)
 
