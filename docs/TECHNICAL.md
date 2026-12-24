@@ -3727,6 +3727,61 @@ ladder went up), `overlay-held-poly-mean` (what the DSi light held back
 would have cost), `yield-freed-mean` (what the step gave back) and
 `marks-cut-mean` (marks in view not drawn).
 
+**Maps made for a PC.** Four of the game's deathmatch maps came with its
+anniversary update and were never meant for a small machine: `pool_party`,
+`contamination`, `disposal` and `rocket_frenzy`. A leaf of theirs sees some
+ten times what one of the older maps' does, and much of what is seen is
+furniture kept as entities, and glows. The converter goes further for these
+alone (`HeavyMaps.hpp`; a list by name). What is solid is not touched.
+
+- *What a leaf sees* is worked out again (`StrictVis.cpp`). The map's own
+  lists give way wherever its compiler could not tell; here straight lines
+  are tried from the holes of one leaf to those of the other, and two leaves
+  no line joins are taken off each other's lists. Where the leaf next door
+  does see it, more lines are tried round the one that got through, until a
+  round finds nothing new. Leaves that see all but the same then share one
+  list: thousands of long lists were over a megabyte.
+- *Fixed furniture* (a `func_wall` or `func_illusionary` nothing can name) is
+  drawn as part of the world, so the walk finds it with the walls. It is
+  still its own brush for whoever walks into it.
+- *Far copies* (`FarCells.cpp`): each part of the map -- a branch of the
+  render tree -- has one or two simpler copies, its small surfaces joined and
+  thinned, in the texture's average colour. A copy is a leaf after the map's
+  own (`kLeafFar`) that lists its surfaces. Before the walk, the copy of a
+  part far enough off is hung in the tree in the branch's place, and after it
+  the branch is put back: the walk itself knows nothing of it. How far off
+  the parts are is looked at an eighth of them a pass.
+- *Glows*: two alike, close together with nothing solid between, become one;
+  and each has a distance past which it is not drawn (`thinGlows`), where it
+  is down to the faintest there is. The console asks that before anything
+  else about it.
+- The console keeps the leaves of the places it asked about last
+  (`WorldDraw::keptLeaf`): these maps' things to pick up and glows stand
+  still, and the way down their trees is long.
+- A surface joined from several, and a far copy, faces several ways, so the
+  walk can't leave out its backs. The hardware is told to, for those alone
+  (`manyPlanes_`): kept, they took the room the walk had counted as free, and
+  the farthest walls were dropped for it. A plain wall is still drawn from
+  both sides, as an eye just behind it is to see it.
+
+Two things every map gains from, these the most:
+
+- *The records are listed by what a frame does with them* (`RecordWalk`,
+  `recordsOf`). Of `disposal`'s 609, 381 are glows, and a dozen loops a frame
+  each went through all of them for the few they were after, missing the cache
+  at every one. The lists are made at `logicInit` from what the map says of a
+  record alone, never from how it is just now, so nothing has to keep them up
+  to date: a kind that begins to use a timer or to be touched has to be let
+  into `kWalkTick`. A DSi's; a DS, and a Download Play guest, look at every
+  record.
+- *A changing light is worked out on what is drawn* (`LightSurfaces`). One
+  pulsing style of `disposal`'s reaches 5,758 vertices, ten times a second.
+  Now a change only marks the surfaces it reaches; those the walk has chosen
+  are worked out before they are sent, a brush's as it is drawn, and the rest
+  stay marked. It needs the patches in the converter's order (by the styles
+  that reach them, then as the stream has them); without it, every vertex is
+  worked out at the change, as before.
+
 ## Bank D
 
 Texture memory is Banks A to D, 128 KB each. A 4x4 texture's texels can only
