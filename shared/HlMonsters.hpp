@@ -172,6 +172,8 @@ namespace hldata
                    ? 35
                    : 20;
     }
+    /// ... of Blue Shift's Rosenberg: twice as much as a scientist.
+    inline int doctorHealth() { return personHealth(static_cast<std::uint8_t>(ActorKind::Scientist)) * 2; }
     /// ... and what one of them, of `kind`, at `index` in `a` (an
     /// ActorWorld) starts with: that, or in They Hunger the map's "health"
     /// (actorOwnHealth). (Always inlined: elsewhere it is personHealth, as
@@ -189,6 +191,11 @@ namespace hldata
 #else
         (void)a;
         (void)index;
+#endif
+#if HLDS_WITH(SHIFT)
+        if (kind == static_cast<std::uint8_t>(ActorKind::Scientist) && index < a.recordCount && a.records != nullptr &&
+            (a.records[index].item & kPersonRosenberg) != 0)
+            return doctorHealth();
 #endif
         return personHealth(kind);
     }
