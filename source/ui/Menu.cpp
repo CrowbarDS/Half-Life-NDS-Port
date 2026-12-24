@@ -1163,7 +1163,7 @@ namespace hlrt
         }
         // What YES does, once asked.
         constexpr int kAskReset = 1, kAskOverwrite = 2, kAskLoad = 3, kAskDelete = 4, kAskLeave = 5, kAskKick = 6,
-                      kAskSend = 7, kAskAdmit = 8;
+                      kAskSend = 7, kAskAdmit = 8, kAskAlone = 9;
         int kickWho = -1;
 
         /// What depends on the letters' height.
@@ -2934,6 +2934,11 @@ namespace hlrt
                 return;
             }
 #endif
+            if (sheetAsking_ == kAskAlone)
+            {
+                drawWrapped(canvas, small, x, y, g.line, 0, kLast, uiText(lob::StartAlone), inkFor(small, kUiWhite), kWidth);
+                return;
+            }
             // The host's map, not on this card as the host has it: when it is
             // sent, and how far it has come.
             if (!chosen && netGame.mapLine(said, sizeof(said)))
@@ -3410,7 +3415,10 @@ namespace hlrt
         if (sheetAsking_ == kAskAdmit)
             netGame.answerKnock(admitTicket_, false);
 #endif
+        const bool alone = sheetAsking_ == kAskAlone;
         sheetAsking_ = 0;
+        if (alone)
+            drawSheetDetail(); // (it said why that was asked)
     }
 
     /// YES to what was asked.
@@ -3421,6 +3429,9 @@ namespace hlrt
         switch (what)
         {
 #ifndef HLDS_CHILD
+        case kAskAlone:
+            startMatch();
+            return Action::None;
         case kAskAdmit:
             netGame.answerKnock(admitTicket_, true);
             drawSheetBar();
@@ -3564,6 +3575,41 @@ namespace hlrt
         return Action::None;
     }
 
+    /// Whether HOST's START can begin a match now.
+    bool Menu::hostCanStart() const
+    {
+        return hostIndex() >= 0 && netGame.phase() != NetGame::Phase::Serving && hostMapFits();
+    }
+
+    /// HOST's START: the match, on every console. (Whoever runs the screens
+    /// loads the map when the match says it has begun: main.cpp.)
+    void Menu::startMatch()
+    {
+#ifndef HLDS_CHILD
+        // (With a vote, what is voted for: it begins when that is decided.)
+        if (settings.nextMode == kNextVote && playersHere() > 1)
+        {
+            if (netGame.phase() == NetGame::Phase::Hosting)
+            {
+                settings.save();
+                untintSeats();
+                netGame.startFirstVote(skill_);
+            }
+            return;
+        }
+#endif
+        if (!hostCanStart())
+        {
+            drawSheetBar();
+            return;
+        }
+        settings.save();
+        untintSeats();
+        netGame.start(netGame.maps()[static_cast<std::size_t>(hostIndex())], settings.fragLimit, settings.minuteLimit, skill_);
+        netShown_ = 0;
+        openSheet(Page::NetStarting);
+    }
+
     Menu::Action Menu::sheetBarPress(int button)
     {
         if (onPage(Page::Achievements))
@@ -3578,31 +3624,17 @@ namespace hlrt
         }
         if (onPage(Page::NetHost) && button == 0)
         {
-            // START: the match, on every console. (Whoever runs the screens
-            // loads the map when the match says it has begun: main.cpp. A
-            // host alone may look round a map, too -- though nobody can come
-            // once it has begun.)
+            // (A host alone may look round a map, too -- though nobody can
+            // come once it has begun: asked first.)
 #ifndef HLDS_CHILD
-            // (With a vote, what is voted for: it begins when that is decided.)
-            if (settings.nextMode == kNextVote && playersHere() > 1)
+            if (!netGame.linked() && hostCanStart())
             {
-                if (netGame.phase() == NetGame::Phase::Hosting)
-                {
-                    settings.save();
-                    untintSeats();
-                    netGame.startFirstVote(skill_);
-                }
+                sheetAsk(kAskAlone, "START ALONE?");
+                drawSheetDetail(); // (which says why it is asked)
                 return Action::None;
             }
 #endif
-            const int at = hostIndex();
-            if (at < 0 || netGame.phase() == NetGame::Phase::Serving || !hostMapFits())
-                return Action::None;
-            settings.save();
-            untintSeats();
-            netGame.start(netGame.maps()[static_cast<std::size_t>(at)], settings.fragLimit, settings.minuteLimit, skill_);
-            netShown_ = 0;
-            openSheet(Page::NetStarting);
+            startMatch();
             return Action::None;
         }
 #ifndef HLDS_CHILD

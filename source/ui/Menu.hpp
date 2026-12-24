@@ -310,6 +310,8 @@ namespace hlrt
         void wifiEdit(int id); ///< (... a row's value typed: likewise)
         Action sheetBarPress(int button);
         Action sheetYes();
+        bool hostCanStart() const;
+        void startMatch();
         void sheetAsk(int what, const char *question);
         void sheetTurn(int step);
         void sheetSelect(int row);

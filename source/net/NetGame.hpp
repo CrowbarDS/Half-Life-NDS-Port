@@ -152,6 +152,9 @@ namespace hlrt
         /// How strong the link to player `p` is, in bars (0..4); -1 if it is
         /// not known (a client knows only its host's).
         int bars(int p) const;
+        /// (The host's.) Whether any other console is linked to this one, be
+        /// it still being sent the game.
+        bool linked() const { return clientsWere_ != 0; }
         /// (The host's.) Whether player `p` has not been heard for a while.
 #ifndef HLDS_CHILD
         bool silent(int p) const { return isHost() && p > 0 && p < hldata::kNetPlayers && quiet_[p].silent; }
