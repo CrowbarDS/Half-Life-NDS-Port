@@ -39,12 +39,17 @@
 #define HL_OVL_STR(x) HL_OVL_STR2(x)
 #if HL_OVL_COUNT > 0
 #define HL_OVL_CODE(name) __attribute__((section(".ovl." #name ".text." HL_OVL_STR(__COUNTER__)), noinline))
+// The same, built for size: what draws a page once, not every frame. (Its
+// inline helpers may stay out of line in the PROGRAM: look before adding one.)
+#define HL_OVL_SMALL(name) \
+    __attribute__((section(".ovl." #name ".text." HL_OVL_STR(__COUNTER__)), noinline, cold))
 #define HL_OVL_BSS(name) __attribute__((section(".ovl." #name ".bss." HL_OVL_STR(__COUNTER__))))
 #define HL_OVL_RODATA(name) __attribute__((section(".ovl." #name ".rodata." HL_OVL_STR(__COUNTER__))))
 #else
 // (No overlays -- the child, a program without regions: the program's own,
 // and free to be inlined into its gate.)
 #define HL_OVL_CODE(name)
+#define HL_OVL_SMALL(name)
 #define HL_OVL_BSS(name)
 #define HL_OVL_RODATA(name)
 #endif

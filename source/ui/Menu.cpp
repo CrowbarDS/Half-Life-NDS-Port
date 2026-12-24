@@ -2761,7 +2761,7 @@ namespace hlrt
         drawSeatBody(band, x, y, textY, seat, tinted);
     }
 
-    HL_OVL_CODE(front) void Menu::drawSeatBody(Canvas &band, int x, int y, int textY, int seat, bool tinted)
+    HL_OVL_SMALL(front) void Menu::drawSeatBody(Canvas &band, int x, int y, int textY, int seat, bool tinted)
     {
         const SheetGeometry g = sheetGeometry();
         const FontView &small = touchCanvas.font(kFontSmall);
@@ -4010,7 +4010,7 @@ namespace hlrt
         sendBeginBody(set);
     }
 
-    HL_OVL_CODE(front) void Menu::sendBeginBody(bool set)
+    HL_OVL_SMALL(front) void Menu::sendBeginBody(bool set)
     {
 #ifndef HLDS_CHILD
         sound.ui(kUiSoundPress);
@@ -5660,7 +5660,7 @@ namespace hlrt
     // SERVER SETTINGS: the card's server.ini, its host and port, as the
     // online library reads them (dll/online/: each time it goes online);
     // written as the page is left, its other lines as they were.
-    HL_OVL_CODE(front) HL_WIFI_NO_TABLES void Menu::serverOpen()
+    HL_OVL_SMALL(front) HL_WIFI_NO_TABLES void Menu::serverOpen()
     {
         if (wifiState == nullptr)
         {
@@ -5874,7 +5874,7 @@ namespace hlrt
         w.rowCount = n;
     }
 
-    HL_OVL_CODE(front) HL_WIFI_NO_TABLES void Menu::wifiEdit(int id)
+    HL_OVL_SMALL(front) HL_WIFI_NO_TABLES void Menu::wifiEdit(int id)
     {
         WifiPages &w = *wifiState;
         WifiSlot &slot = w.slots[w.slot];

@@ -163,7 +163,7 @@ namespace hlrt
         showBody(map, name);
     }
 
-    HL_OVL_CODE(front) void MapCard::showBody(const NetMapInfo *map, const std::string &name)
+    HL_OVL_SMALL(front) void MapCard::showBody(const NetMapInfo *map, const std::string &name)
     {
         release();
         shownName_ = name;
