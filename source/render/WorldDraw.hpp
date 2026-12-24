@@ -426,6 +426,11 @@ namespace hlrt
         void fogTake(bool now);
         void markVisible(int leaf);
         void walk();
+        /// The far copies of the map's parts (kLeafFar) that this pass shows
+        /// put in the tree in their parts' place, and taken out again: the
+        /// walk goes to a copy as to any leaf.
+        void farCopiesIn();
+        void farCopiesOut();
         void emit();
         void emitList();
         void finishList();
@@ -510,6 +515,15 @@ namespace hlrt
 
         std::uint16_t *nodeFrame_ = nullptr; ///< vis stamp per node
         std::uint16_t *leafFrame_ = nullptr; ///< vis stamp per leaf
+        /// A part of the map that has far copies (kLeafFar).
+        struct FarPart
+        {
+            std::uint16_t parent; ///< the node it hangs from
+            std::int16_t branch;  ///< what hangs there: a child as Node has it
+            std::uint16_t copy;   ///< the leaf of its first copy
+            std::uint8_t copies : 6, back : 1, in : 1; ///< in: the copy is in the tree now
+            std::uint8_t step;    ///< which copy the eye is far enough for (0: none)
+        };
 #ifndef HLDS_CHILD
         /// The changing lights, worked out for what is drawn as it is drawn
         /// (LightSurfaces; a DSi's), and how strong each is (Game's).
@@ -518,6 +532,28 @@ namespace hlrt
         const std::uint16_t *lightValues_ = nullptr;
         void lightsSettle(int word, std::uint32_t drawn);
 #endif
+        FarPart *farParts_ = nullptr;
+        int farCount_ = 0;
+        /// The plane (as Surface::planeRef has it) of the surfaces with
+        /// several of their own, joined or a far copy: kPlaneBelowAll. The
+        /// walk can't tell which of their polygons look away, so the
+        /// hardware leaves those out (emitList).
+        std::uint16_t manyPlanes_ = 0xFFFF;
+        /// The part whose distance is looked at next, and where the eye was
+        /// when they last all were (units).
+        int farNext_ = 0;
+        std::int32_t farEye_[3] = {};
+        /// On such a map, the leaves of the places last asked about
+        /// (ballVisible), by place: its hundreds of glows and things to pick
+        /// up stand still, and its tree is deep.
+        struct LeafKept
+        {
+            std::int16_t at[3];
+            std::int16_t leaf; ///< negative: none yet
+        };
+        static constexpr int kLeavesKept = 512; ///< (a power of two)
+        LeafKept *leavesKept_ = nullptr;
+        int keptLeaf(const std::int16_t *at) const;
         std::uint32_t *chosen_ = nullptr;    ///< one bit per surface
         std::uint32_t *far_ = nullptr;       ///< ... of those, the far ones: sent last
 #ifdef HLDS_BOX_TEST

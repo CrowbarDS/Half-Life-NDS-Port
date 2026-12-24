@@ -21,6 +21,7 @@
 
 #include "DebugLog.hpp"
 #include "HlPlaneMath.hpp"
+#include "HlPolygonIds.hpp"
 #include "data/LevelFile.hpp"
 #include "data/TextureCache.hpp"
 #include "data/TextureStream.hpp"
@@ -84,6 +85,12 @@ namespace hlrt
         const bool nwram = listStats_.inNwram;
         const LevelView &view = level.view;
         std::uint32_t bound = 0xFFFFFFFFu;
+        const std::uint32_t solidFormat = NEA_PolyFormatGet();
+        const std::uint32_t grateBits = NEA_TRANS_DEPTH_UPDATE | POLY_ID(kIdSeeThroughFirst);
+        // (Of a surface with several planes, what looks away: kept, it would
+        // take the room in the hardware that the walk counted as free.)
+        constexpr std::uint32_t kBacksOut = static_cast<std::uint32_t>(NEA_CULL_NONE) ^ static_cast<std::uint32_t>(NEA_CULL_BACK);
+        std::uint32_t grate = 0, format = solidFormat;
         // `sent` .. `at` is put together but not yet handed over. It is
         // handed over whenever the DMA has finished with the piece before:
         // the geometry engine is being fed while the rest is put together.
@@ -119,7 +126,7 @@ namespace hlrt
                 const std::uint32_t *waveWords =
                     level.waterOf(static_cast<std::uint32_t>((w << 5) + b), wave, wavePoints);
                 const std::uint32_t own = waveWords != nullptr ? wave->words : surface.gxWords;
-                const std::uint32_t need = own + 4u + (over != nullptr ? overWords + 10u : 0u);
+                const std::uint32_t need = own + 8u + (over != nullptr ? overWords + 10u : 0u);
                 if (at + need > end)
                 {
                     // No room left (it does not happen: see kListWords): all
@@ -149,13 +156,30 @@ namespace hlrt
                 {
                     // What NEA_MaterialUse writes to registers, as commands.
                     bound = surface.texture;
-                    const unsigned picture = textureCache.shown(bound);
-                    noteTextureDrawn(picture);
-                    const std::uint32_t *bind = textureCache.bind(picture);
+                    // (A grate that is part of the world -- kBrushInWorld:
+                    // see-through to the hardware, so with its depth kept,
+                    // as a Cutout brush's is.)
+                    const bool holes = bound != kNoTexture && (view.textures[bound].flags & kTextureA3I5) != 0;
+                    grate = holes ? grateBits : 0u;
+                    static constexpr std::uint32_t kPlain[2] = {0, 0};
+                    const std::uint32_t *bind = kPlain;
+                    if (bound != kNoTexture) // (a far copy's: its corners' colours alone)
+                    {
+                        const unsigned picture = textureCache.shown(bound);
+                        noteTextureDrawn(picture);
+                        bind = textureCache.bind(picture);
+                    }
                     *at++ = FIFO_COMMAND_PACK(FIFO_PAL_FORMAT, FIFO_COLOR, FIFO_TEX_FORMAT, FIFO_NOP);
                     *at++ = bind[1];
                     *at++ = 0x7FFF;
                     *at++ = bind[0];
+                }
+                const std::uint32_t now = (solidFormat | grate) ^ (surface.planeRef == manyPlanes_ ? kBacksOut : 0u);
+                if (now != format)
+                {
+                    format = now;
+                    *at++ = FIFO_POLY_FORMAT;
+                    *at++ = now;
                 }
                 if (over != nullptr)
                     at = projectionPullWords(at, -kUnderPush);
@@ -178,6 +202,11 @@ namespace hlrt
                     sent = at;
                 }
             }
+        }
+        if (format != solidFormat)
+        {
+            *at++ = FIFO_POLY_FORMAT; // (`need` counts it)
+            *at++ = solidFormat;
         }
         if (at != sent)
         {
@@ -243,9 +272,14 @@ namespace hlrt
                     bound = surface.texture;
                     // Textures not on the card are baked light alone,
                     // textures streamed and not in memory yet are flattened.
-                    const unsigned picture = textureCache.shown(bound);
-                    noteTextureDrawn(picture);
-                    textureCache.use(picture);
+                    if (bound != kNoTexture)
+                    {
+                        const unsigned picture = textureCache.shown(bound);
+                        noteTextureDrawn(picture);
+                        textureCache.use(picture);
+                    }
+                    else
+                        GFX_TEX_FORMAT = 0; // (a far copy's: its corners' colours alone)
                 }
                 // (The light a DSi lays over it, as emitList sends it.)
                 std::uint16_t overWords = 0;
@@ -345,7 +379,12 @@ namespace hlrt
                 // (The tree alone, without the planning above: what
                 // culling changes.)
                 const DebugLog::Perf::Scope tree(DebugLog::Section::Tree);
+                // (Asked here: theirs is a DSi's code.)
+                if (farCount_ != 0)
+                    farCopiesIn();
                 walk();
+                if (farCount_ != 0)
+                    farCopiesOut();
             }
 #ifndef HLDS_CHILD
             // (The changing lights, on what is about to be sent.)

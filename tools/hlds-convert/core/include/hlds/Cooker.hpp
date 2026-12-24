@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "hlds/FarCells.hpp"
 #include "hlds/PathNodes.hpp"
 #include "hlds/SoundCook.hpp"
 #include "hlds/BspFile.hpp"
@@ -42,6 +43,11 @@ namespace hlds
         /// it), so that a surface is drawn only where its own leaf is seen
         /// (the portal flood: HlPortals.hpp). Off: across leaves, as before.
         bool groupByLeaf = true;
+        /// The map is one a console cannot draw as it was made (isHeavyMap):
+        /// its fixed furniture is drawn as part of the world, and its parts
+        /// have simpler copies for afar (FarCells.hpp).
+        bool heavyMap = false;
+        FarCellOptions farCells;
         /// The sizes a console sent the map has its textures at
         /// (guestTexturePlan), said in each TextureRef::guestHalvings; null:
         /// as the host has them.
@@ -117,6 +123,11 @@ namespace hlds
         double sourceArea = 0;   ///< of every drawn face, square units, on the grid
         double lostArea = 0;     ///< of that, what no surface covers: should be nothing
         int droppedFaces = 0;  ///< tool and sky faces, and faces of undrawn brushes
+        /// Of a heavy map (CookOptions::heavyMap): the brush entities drawn
+        /// as part of the world, their faces, and those left out because
+        /// they lie against solid and nobody can see them.
+        int mergedBrushes = 0, mergedFaces = 0, buriedFaces = 0, joinedGlows = 0;
+        FarCellReport farCells;
         int brushes = 0;       ///< brush entities cooked
         int hiddenBrushes = 0; ///< of those, solid but never drawn
         int logicRecords = 0;  ///< entities that do something

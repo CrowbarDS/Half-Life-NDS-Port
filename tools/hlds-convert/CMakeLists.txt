@@ -51,6 +51,7 @@ add_library(hlds_convert_core STATIC
     core/src/FaceBuilder.cpp
     core/src/GameIcon.cpp
     core/src/GxStream.cpp
+    core/src/FarCells.cpp
     core/src/HeavyMaps.cpp
     core/src/StrictVis.cpp
     core/src/HeldPlaces.cpp

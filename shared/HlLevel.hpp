@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 155;
+    inline constexpr std::uint16_t kLevelVersion = 156;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -268,13 +268,19 @@ namespace hldata
     /// (kTextureDsiFiner on a kTextureSky), which a build before would draw
     /// a quarter of: only a map that has them says so, kLevelSkyFinerReader.
     /// 155: an actor tinted by his floor's light (actorLightChannel), whom a
-    /// build before draws dark.)
+    /// build before draws dark.
+    /// 156: the furniture of a heavy map in the world's surfaces
+    /// (kBrushInWorld), and far copies of its parts (kLeafFar), which a build
+    /// before would refuse: only a map that has them says so,
+    /// kLevelFarCellReader.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The least reader of a map with a LogicKind::HudIcon (the converter
     /// writes it as the map's own minReader).
     inline constexpr std::uint16_t kLevelHudIconReader = 153;
     /// ... and of one whose sky a DSi has finer.
     inline constexpr std::uint16_t kLevelSkyFinerReader = 154;
+    /// ... and of one with far copies (kLeafFar).
+    inline constexpr std::uint16_t kLevelFarCellReader = 156;
     /// The oldest level format whose saves are still read.
     /// 26 -> 27 added multiplayer fields, 27 -> 28 added texture table fields,
     /// 28 -> 29 a func_train's global name (extra[3], 0 before: read as
@@ -483,7 +489,23 @@ namespace hldata
     /// liquid sees; 0: none. (A brush of liquid's leaves have its own.)
     inline constexpr int kLeafFogShift = 1;
     inline constexpr std::uint8_t kLeafFogMask = 3 << kLeafFogShift;
-
+    /// Not a place: a simpler copy of a part of the map, drawn in its stead
+    /// from afar (the converter's FarCells.hpp). After every real leaf. The
+    /// part is the branch of the render tree under node `parent`, on its
+    /// back side with kLeafFarBack; `mins`..`maxs` hold what is drawn of it,
+    /// `visOfs` is how far off that is to be, in units.
+    inline constexpr std::uint8_t kLeafFar = 8;
+    inline constexpr std::uint8_t kLeafFarBack = 16;
+    /// How much nearer the eye has to come before a copy is put away again
+    /// than it was off when it came, in units: one who stands about that far
+    /// off does not see the part change back and forth.
+    inline constexpr std::int32_t kFarCellMargin = 32;
+    /// The eye has gone further than this each way in one pass: it was put
+    /// there, and did not walk (units).
+    inline constexpr std::int32_t kFarEyeJump = 64;
+    /// The distance (fx) of the plane, straight up, that every eye is in
+    /// front of: a surface on it has several planes of its own.
+    inline constexpr std::int32_t kPlaneBelowAll = -(32768 << 12);
 
     inline constexpr std::int8_t kContentsEmpty = -1;
     inline constexpr std::int8_t kContentsSolid = -2;
@@ -622,6 +644,11 @@ namespace hldata
     /// func_monsterclip: the game's FL_MONSTERCLIP; kActorLightMonsterClip).
     /// Never drawn, never solid to the player. (From level version 84.)
     inline constexpr std::uint8_t kBrushMonsterClip = 64;
+    /// What it looks like is in the world's own surfaces, listed by the
+    /// leaves (the furniture of a map too heavy to draw entity by entity):
+    /// its Model has none, and it is only in the way. (From level version
+    /// 156.)
+    inline constexpr std::uint8_t kBrushInWorld = 128;
 
     /// One brush entity: a piece of the map that is its own object -- a door,
     /// a grate, a pane of glass, an invisible wall.
@@ -815,7 +842,8 @@ namespace hldata
         /// solid it is (1..31) in the next 8 and its scale (Q4) in the top 8;
         /// extra[3] bit 0: it plays through once and goes out; bit 1: it is a
         /// glow, seen through what it sits in; bit 2: a cycler_sprite, always
-        /// there, whose frames using it stops and starts. Used, it is
+        /// there, whose frames using it stops and starts; the top 16: how
+        /// many units off it is no longer drawn (0: any). Used, it is
         /// switched on and off (kLogicStartOpen: on from the start).
         Sprite,
         /// A beam from `move` to `mins` (whole units): env_beam, env_laser.

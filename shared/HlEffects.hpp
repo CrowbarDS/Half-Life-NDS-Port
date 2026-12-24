@@ -132,6 +132,16 @@ namespace hldata
         return static_cast<int>((record.extra[2] >> 16) & 31);
     }
 
+    /// Whether a Sprite is too far off to be drawn, `d` (whole units) from
+    /// the eye: the converter says from where, on the maps with too many.
+    inline bool spriteTooFar(const LogicRecord &record, const std::int32_t *d)
+    {
+        const std::uint32_t far = record.extra[3] >> 16;
+        return far != 0 && static_cast<std::uint32_t>(d[0] * d[0]) + static_cast<std::uint32_t>(d[1] * d[1]) +
+                                   static_cast<std::uint32_t>(d[2] * d[2]) >
+                               far * far;
+    }
+
     /// Where an Opposing Force sprite train is (HlOpfor.hpp keeps it): its
     /// way from `base`, `phase` of `travel` along it.
     inline void spriteTrainAt(const LogicState &state, fx *out)

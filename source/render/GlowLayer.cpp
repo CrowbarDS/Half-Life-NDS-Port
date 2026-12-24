@@ -236,6 +236,10 @@ namespace hlrt
             const std::int32_t depth = (d[0] * camera.forward[0] + d[1] * camera.forward[1] + d[2] * camera.forward[2]) >> 12;
             if (depth < 8)
                 continue;
+#ifndef HLDS_CHILD
+            if (spriteTooFar(record, d))
+                continue;
+#endif
             const std::int32_t across = (d[0] * camera.right[0] + d[1] * camera.right[1] + d[2] * camera.right[2]) >> 12;
             const std::int32_t up = (d[0] * camera.up[0] + d[1] * camera.up[1] + d[2] * camera.up[2]) >> 12;
             const std::int32_t perX = camera.hudPixelX * depth, perY = camera.hudPixel * depth;

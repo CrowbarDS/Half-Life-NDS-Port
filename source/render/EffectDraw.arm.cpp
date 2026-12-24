@@ -1160,6 +1160,17 @@ namespace hlrt
                 continue;
             if (record.kind == static_cast<std::uint8_t>(LogicKind::Sprite) || train)
             {
+#ifndef HLDS_CHILD
+                // (Before all else: a map that says so has hundreds.)
+                if (record.extra[3] >> 16 != 0)
+                {
+                    const std::int32_t d[3] = {fxToInt(record.move[0] - camera.pos[0]),
+                                               fxToInt(record.move[1] - camera.pos[1]),
+                                               fxToInt(record.move[2] - camera.pos[2])};
+                    if (spriteTooFar(record, d))
+                        continue;
+                }
+#endif
                 const SpriteRef *known = spriteCache.ref(record.extra[0]);
                 if (known == nullptr || glowLayer.taken(i))
                     continue;

@@ -124,6 +124,37 @@ namespace hlrt
         }
 #endif
         detailKept_ = static_cast<std::uint32_t *>(std::malloc((chosenWords_ + 1) * 4));
+        // (A DSi's: no map that has them fits a DS.)
+        int copies = static_cast<int>(view.leafCount);
+        while (isDSiMode() && copies > 0 && (view.leaves[copies - 1].flags & kLeafFar) != 0)
+            --copies;
+        const int copyCount = static_cast<int>(view.leafCount) - copies;
+        // (No room: the map as it is near.)
+        if (copyCount != 0)
+            farParts_ = static_cast<FarPart *>(std::malloc(copyCount * sizeof(FarPart)));
+        for (int i = copies; farParts_ != nullptr && i < static_cast<int>(view.leafCount); ++i)
+        {
+            const Leaf &leaf = view.leaves[i];
+            const bool back = (leaf.flags & kLeafFarBack) != 0;
+            if (farCount_ != 0 && farParts_[farCount_ - 1].parent == leaf.parent &&
+                (farParts_[farCount_ - 1].back != 0) == back)
+            {
+                ++farParts_[farCount_ - 1].copies;
+                continue;
+            }
+            FarPart &part = farParts_[farCount_++];
+            part.parent = leaf.parent;
+            part.branch = view.nodes[leaf.parent].children[back ? 1 : 0];
+            part.copy = static_cast<std::uint16_t>(i);
+            part.copies = 1;
+            part.back = back ? 1 : 0;
+            part.in = 0;
+            part.step = 0;
+        }
+        if (farCount_ != 0)
+            leavesKept_ = static_cast<LeafKept *>(std::malloc(kLeavesKept * sizeof(LeafKept)));
+        for (int i = 0; leavesKept_ != nullptr && i < kLeavesKept; ++i)
+            leavesKept_[i].leaf = -1;
 #ifndef HLDS_CHILD
         // (No room, or a map cooked before its patches were in order: all of
         // them as the light changes, Game::frame.)
@@ -137,6 +168,12 @@ namespace hlrt
                 lights_.make(view.lightPatches, view.lightPatchCount, view.surfaces, surfaces, lightsBlock_);
         }
 #endif
+        manyPlanes_ = 0xFFFF;
+        for (std::uint32_t i = 0; isDSiMode() && i < view.planeCount; ++i)
+            if (view.planes[i].dist == kPlaneBelowAll)
+                manyPlanes_ = static_cast<std::uint16_t>(i);
+        farNext_ = 0;
+        farEye_[0] = farEye_[1] = farEye_[2] = 1 << 20; // (nowhere: all are looked at first)
         if (nodeFrame_ == nullptr || leafFrame_ == nullptr || chosen_ == nullptr || skipped_ == nullptr || far_ == nullptr ||
             detailKept_ == nullptr)
         {
@@ -226,12 +263,17 @@ namespace hlrt
 #endif
         std::free(detailKept_);
         detailKept_ = nullptr;
+        std::free(leavesKept_);
+        leavesKept_ = nullptr;
 #ifndef HLDS_CHILD
         lights_.runCount = 0;
         lights_.waiting = false;
         std::free(lightsBlock_);
         lightsBlock_ = nullptr;
 #endif
+        std::free(farParts_);
+        farParts_ = nullptr;
+        farCount_ = 0;
         if (!listStats_.inNwram)
             std::free(list_);
         list_ = nullptr; // (listStats_ kept for perf.txt: create resets it)
@@ -311,6 +353,72 @@ namespace hlrt
                     stamp(index + b);
             }
             index += 8;
+        }
+    }
+
+    HL_FULL_CODE void WorldDraw::farCopiesIn()
+    {
+        // How far off the parts are: an eighth of them a pass, for nobody
+        // walks far in eight -- or all of them, where the eye was put
+        // somewhere else.
+        const std::int32_t eye[3] = {fxToInt(camera.pos[0]), fxToInt(camera.pos[1]), fxToInt(camera.pos[2])};
+        int look = (farCount_ + 7) >> 3;
+        for (int a = 0; a < 3; ++a)
+        {
+            const std::int32_t gone = eye[a] - farEye_[a];
+            if (gone > kFarEyeJump || gone < -kFarEyeJump)
+                look = farCount_;
+            farEye_[a] = eye[a];
+        }
+        for (; look > 0; --look)
+        {
+            FarPart &part = farParts_[farNext_];
+            farNext_ = farNext_ + 1 < farCount_ ? farNext_ + 1 : 0;
+            const Leaf *const copies = level.view.leaves + part.copy;
+            std::int32_t off = 0; // squared: a map is 8192 units across at the most, each way
+            for (int a = 0; a < 3; ++a)
+            {
+                const std::int32_t d = eye[a] < copies->mins[a]   ? copies->mins[a] - eye[a]
+                                       : eye[a] > copies->maxs[a] ? eye[a] - copies->maxs[a]
+                                                                  : 0;
+                off += d * d;
+            }
+            int step = 0;
+            for (; step < part.copies; ++step)
+            {
+                const std::int32_t from = copies[step].visOfs - (part.step > step ? kFarCellMargin : 0);
+                if (off <= from * from)
+                    break;
+            }
+            part.step = static_cast<std::uint8_t>(step);
+        }
+
+        // (The tree is in main memory, and the walk alone reads it between
+        // here and farCopiesOut.)
+        Node *const nodes = const_cast<Node *>(level.view.nodes);
+        for (int i = 0; i < farCount_; ++i)
+        {
+            FarPart &part = farParts_[i];
+            if (part.step == 0 ||
+                (part.branch >= 0 ? nodeFrame_[part.branch] : leafFrame_[-1 - part.branch]) != visFrame_)
+                continue; // (near, or nothing of it can be seen)
+            const int copy = part.copy + part.step - 1;
+            leafFrame_[copy] = visFrame_;
+            nodes[part.parent].children[part.back] = static_cast<std::int16_t>(-1 - copy);
+            part.in = 1;
+        }
+    }
+
+    HL_FULL_CODE void WorldDraw::farCopiesOut()
+    {
+        Node *const nodes = const_cast<Node *>(level.view.nodes);
+        for (int i = 0; i < farCount_; ++i)
+        {
+            FarPart &part = farParts_[i];
+            if (part.in == 0)
+                continue;
+            nodes[part.parent].children[part.back] = part.branch;
+            part.in = 0;
         }
     }
 
@@ -697,7 +805,8 @@ namespace hlrt
             const bool active = brushState_ != nullptr ? brushState_[i].active
                                                        : (brush.flags & kBrushStartsOff) == 0;
             const fx *pos = brushState_ != nullptr ? brushState_[i].pos : brush.origin;
-            if (!active || brush.renderClass == static_cast<std::uint8_t>(RenderClass::Hidden))
+            if (!active || brush.renderClass == static_cast<std::uint8_t>(RenderClass::Hidden) ||
+                (brush.flags & kBrushInWorld) != 0)
                 continue;
 
             // In a leaf the eye can see? A brush that roams is not asked: it
@@ -1701,7 +1810,14 @@ namespace hlrt
             {
                 const int b = __builtin_ctz(bits);
                 bits &= bits - 1;
-                offer((w << 5) + b, game.lampAt, -1);
+                // (Not the grates that are part of the world: their light
+                // would show in their holes.)
+                const std::uint16_t texture = view.surfaces[(w << 5) + b].texture;
+                // (Nor what has several planes: small things joined, far copies.)
+                const std::uint16_t plane = view.surfaces[(w << 5) + b].planeRef & kSurfacePlaneMask;
+                if (texture != kNoTexture && (view.textures[texture].flags & kTextureA3I5) == 0 &&
+                    view.planes[plane].dist != kPlaneBelowAll)
+                    offer((w << 5) + b, game.lampAt, -1);
             }
         }
         // A DSi's grates (the see-through list's Cutout brushes, as the game
@@ -1967,10 +2083,22 @@ namespace hlrt
         // -- an enemy is drawn there, and the fog has it.)
         if (sphereOutside(camera.planes, centre, radius, anyDistance ? Camera::kPlaneCount - 1 : Camera::kPlaneCount))
             return false;
-        const int leaf = leafAt(centre);
+        const int leaf = leavesKept_ != nullptr ? keptLeaf(centre) : leafAt(centre);
         // In solid (leaf 0) it cannot be judged by leaf: an actor standing
         // half in a wall is still drawn if the view test lets it be.
         return leaf == 0 || leafFrame_[leaf] == visFrame_;
+    }
+
+    HL_FULL_CODE int WorldDraw::keptLeaf(const std::int16_t *at) const
+    {
+        LeafKept &kept = leavesKept_[static_cast<unsigned>(at[0] * 7 + at[1] * 61 + at[2] * 241) % kLeavesKept];
+        if (kept.leaf < 0 || kept.at[0] != at[0] || kept.at[1] != at[1] || kept.at[2] != at[2])
+        {
+            for (int a = 0; a < 3; ++a)
+                kept.at[a] = at[a];
+            kept.leaf = static_cast<std::int16_t>(leafAt(at));
+        }
+        return kept.leaf;
     }
 
     int WorldDraw::leafAt(const std::int16_t *at) const

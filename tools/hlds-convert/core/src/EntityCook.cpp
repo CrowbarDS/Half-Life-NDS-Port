@@ -3,6 +3,7 @@
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "hlds/EntityCook.hpp"
+#include "hlds/HeavyMaps.hpp"
 #include "hlds/NumberText.hpp"
 #include "hlds/MarkPieces.hpp"
 #include "hlds/WadFile.hpp"
@@ -5023,7 +5024,10 @@ namespace hlds
                     // and keep their size on the screen: glowFalloff.)
                     const bool keeps = static_cast<int>(numberKey(entity, "renderfx")) == 14;
                     record.extra[3] = (!glow && !cycler && (spawnflags & 2) ? 1 : 0) | (glow || mode == 3 ? 2 : 0) |
-                                      (cycler ? 4 : 0) | (keeps ? 8 : 0);
+                                      (cycler ? 4 : 0) | (keeps ? 8 : 0) |
+                                      (static_cast<std::uint32_t>(
+                                           std::clamp(numberKey(entity, kSpriteFarKey), 0.0, 65535.0))
+                                       << 16);
                     if (glow || cycler || (spawnflags & 1) || !named)
                         record.flags |= kLogicStartOpen;
                 }

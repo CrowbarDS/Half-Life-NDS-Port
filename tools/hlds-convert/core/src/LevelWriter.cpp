@@ -145,6 +145,8 @@ namespace hlds
             if ((ref.flags & kTextureSky) != 0 && (ref.flags & kTextureDsiFiner) != 0)
                 header.minReader = std::max(header.minReader, kLevelSkyFinerReader);
         }
+        if (!level.leaves.empty() && (level.leaves.back().flags & kLeafFar) != 0)
+            header.minReader = std::max(header.minReader, kLevelFarCellReader);
         header.sectionCount = kSectionCount;
         header.fileSize = static_cast<std::uint32_t>(out.size());
         for (int i = 0; i < 3; ++i)

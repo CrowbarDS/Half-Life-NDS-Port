@@ -349,8 +349,11 @@ namespace hldata
         {
             const Leaf &l = leaves[i];
             if (static_cast<std::uint32_t>(l.firstMark) + l.markCount > markCount ||
-                (l.visOfs >= 0 && static_cast<std::uint32_t>(l.visOfs) >= visSize) ||
+                (l.visOfs >= 0 && static_cast<std::uint32_t>(l.visOfs) >= visSize && (l.flags & kLeafFar) == 0) ||
                 l.visOfs < -1 || (l.parent != kNoParent && l.parent >= nodeCount))
+                return LevelError::BadIndex;
+            // (A copy: of a branch there is, after every place an eye can be.)
+            if ((l.flags & kLeafFar) != 0 && (l.parent == kNoParent || i <= header->visLeafCount))
                 return LevelError::BadIndex;
         }
         for (std::uint32_t i = 0; i < markCount; ++i)
@@ -805,7 +808,7 @@ namespace hldata
             {
                 const Leaf &leaf = view.leaves[l];
                 const bool liquid = leaf.contents <= kContentsWater && leaf.contents >= kContentsLava;
-                if (liquid != (pass == 0))
+                if (liquid != (pass == 0) || (leaf.flags & kLeafFar) != 0)
                     continue;
                 for (std::uint32_t m = 0; m < leaf.markCount; ++m)
                 {

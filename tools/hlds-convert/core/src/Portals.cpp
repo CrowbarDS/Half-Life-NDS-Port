@@ -1,5 +1,7 @@
 #include "hlds/Portals.hpp"
 
+#include "hlds/FarCells.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -382,6 +384,8 @@ namespace hlds
         const double h = 47.0 * M_PI / 180.0, v = 39.0 * M_PI / 180.0;
         const double far = 8192.0;
         std::vector<double> leafFar;
+        // (Of a map whose parts have copies for afar: which leaf's.)
+        const std::vector<int> copyOf = farLeafOf(level);
         auto leafAt = [&](const double *p) { return leafAtPoint(bsp, p); };
         auto placeEye = [&](double *eye, int leaf) { return placeEyeIn(bsp, eye, leaf); };
         // (Stopped, it gives up: Stop.hpp. Its caller does not use what it
@@ -469,9 +473,11 @@ namespace hlds
                             const double d[3] = {corner[0] - eyeAt[0], corner[1] - eyeAt[1], corner[2] - eyeAt[2]};
                             farthest = std::max(farthest, std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]));
                         }
-                        for (int k = 0; k < sl.markCount; ++k)
+                        // (Its part's copy, if that is far enough off.)
+                        const hldata::Leaf *drawn = drawnFor(level, seen, copyOf[seen], eyeAt);
+                        for (int k = 0; k < drawn->markCount; ++k)
                         {
-                            const int s = level.marks[sl.firstMark + k];
+                            const int s = level.marks[drawn->firstMark + k];
                             if (stamp[s] == stampNow)
                                 continue;
                             stamp[s] = stampNow;

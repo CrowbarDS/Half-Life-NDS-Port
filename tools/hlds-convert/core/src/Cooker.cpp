@@ -5,6 +5,7 @@
 #include "hlds/NumberText.hpp"
 #include "hlds/PathNodes.hpp"
 #include "hlds/Cooker.hpp"
+#include "hlds/HeavyMaps.hpp"
 #include "hlds/Portals.hpp"
 #include "hlds/Materials.hpp"
 
@@ -38,6 +39,15 @@ namespace hlds
 {
     using namespace hldata;
 
+    /// Whether the game's renderer warps a face of this texture as a
+    /// liquid: what it draws only the top of on a brush entity
+    /// (shownAsLiquidTop).
+    bool isWarpedTexture(std::string_view name)
+    {
+        return !name.empty() && (name[0] == '!' || name[0] == '*' || name.rfind("water", 0) == 0 ||
+                                 name.rfind("laser", 0) == 0);
+    }
+
     namespace
     {
         constexpr int kNone = -1;
@@ -57,15 +67,6 @@ namespace hlds
             const bool uFar = u >= 0x4000 || u < -0x4000;
             const bool vFar = v >= 0x4000 || v < -0x4000;
             return !(uFar && finerShiftS(flags) != 0) && !(vFar && finerShiftT(flags) != 0);
-        }
-
-        /// Whether the game's renderer warps a face of this texture as a
-        /// liquid: what it draws only the top of on a brush entity
-        /// (shownAsLiquidTop).
-        bool isWarpedTexture(std::string_view name)
-        {
-            return !name.empty() && (name[0] == '!' || name[0] == '*' || name.rfind("water", 0) == 0 ||
-                                     name.rfind("laser", 0) == 0);
         }
 
         /// A face of a brush entity's liquid that the game draws: only one
@@ -109,10 +110,27 @@ namespace hlds
                 return static_cast<std::uint16_t>(remap_[bspPlane]);
             }
 
+            /// A plane every eye is in front of, for a surface that has no
+            /// one plane (FarCells.hpp).
+            std::uint16_t front()
+            {
+                if (front_ == kNone)
+                {
+                    front_ = static_cast<int>(planes.size());
+                    Plane plane{};
+                    plane.normal[2] = normalFromDouble(1);
+                    plane.dist = hldata::kPlaneBelowAll;
+                    planes.push_back(plane);
+                    types.push_back(kPlaneAxisZ);
+                }
+                return static_cast<std::uint16_t>(front_);
+            }
+
             std::vector<Plane> planes;
             std::vector<std::uint8_t> types;
 
         private:
+            int front_ = kNone;
             const BspFile &bsp_;
             std::vector<int> remap_;
         };
@@ -799,6 +817,8 @@ namespace hlds
         addStartDark(entities);
         addStartMusic(entities);
         addHungerEnd(entities);
+        if (options.heavyMap)
+            report.joinedGlows = thinGlows(bsp, entities);
 
         // The cooked format indexes these with 16 bits.
         if (bsp.faces.size() > 0xFFFF || bsp.nodes.size() > 0x7FFF ||
@@ -822,6 +842,10 @@ namespace hlds
 
         const std::vector<BrushInfo> brushes = analyseBrushes(bsp, entities);
         const std::vector<const BrushInfo *> brushOwner = brushOfModel(bsp, brushes);
+        // (Of a map too heavy as it is: which brush entities are drawn as
+        // the world's own. HeavyMaps.hpp.)
+        const std::vector<char> merged =
+            options.heavyMap ? mergedModels(bsp, entities, brushes) : std::vector<char>(bsp.models.size(), 0);
         // The light of each corner, fitted to its face's lightmap
         // (LightFit.hpp): of the world, and of each brush entity that is
         // drawn lit, where it was put.
@@ -988,6 +1012,36 @@ namespace hlds
                 }
             }
         }
+        // The faces drawn as the world's: its own, and those of the brushes
+        // that are part of it, with the brush each is of. Those are listed by
+        // the leaves they are met in, which the map does not say.
+        std::vector<int> worldList;
+        std::vector<const BrushInfo *> wornBy(bsp.faces.size(), nullptr);
+        std::vector<std::vector<int>> mergedIn(bsp.leaves.size()); // by leaf: the faces
+        for (std::size_t m = 0; m < bsp.models.size(); ++m)
+        {
+            if (m != 0 && !merged[m])
+                continue;
+            for (int f = bsp.models[m].firstFace; f < bsp.models[m].firstFace + bsp.models[m].faceCount; ++f)
+            {
+                if (m != 0)
+                {
+                    const std::vector<int> leaves = leavesOfFace(bsp, bsp.faces[f]);
+                    if (leaves.empty() || facesSolid(bsp, bsp.faces[f]))
+                    {
+                        ++report.buriedFaces;
+                        continue;
+                    }
+                    wornBy[f] = brushOwner[m];
+                    faceLeaf[f] = leaves[0];
+                    for (const int leaf : leaves)
+                        mergedIn[leaf].push_back(f);
+                    ++report.mergedFaces;
+                }
+                worldList.push_back(f);
+            }
+            report.mergedBrushes += m != 0 ? 1 : 0;
+        }
 
         // The world's floors as the DS draws them -- each polygon it is sent,
         // after the strips are made -- for a see-through sheet over them to
@@ -1009,7 +1063,7 @@ namespace hlds
         auto stands = [&](std::size_t m)
         {
             const BrushInfo *b = brushOwner[m];
-            return m != 0 && b != nullptr && b->drawn() && !b->hasPivot && !b->rides && b->origin[0] == 0 &&
+            return m != 0 && !merged[m] && b != nullptr && b->drawn() && !b->hasPivot && !b->rides && b->origin[0] == 0 &&
                    b->origin[1] == 0 && b->origin[2] == 0;
         };
         std::vector<MeshEdge> entitySides;        // of every brush that stands, each way round
@@ -1049,8 +1103,9 @@ namespace hlds
             // The world is drawn as it is. Any other model is drawn the way
             // the entity that owns it says -- and not at all if that entity is
             // never visible, or if nothing owns it.
+            // (One that is part of the world has been drawn with it.)
             const BrushInfo *brush = brushOwner[m];
-            const bool modelDrawn = m == 0 || (brush != nullptr && brush->drawn());
+            const bool modelDrawn = m == 0 || (brush != nullptr && brush->drawn() && !merged[m]);
             const bool flatColour =
                 brush != nullptr && brush->renderClass == RenderClass::Colour;
             const bool fullBright = brush != nullptr && brush->fullBright();
@@ -1063,18 +1118,22 @@ namespace hlds
             std::map<std::tuple<int, int, int, int, int, int>, int> keys; // (plane, side, mapping, texture, leaf, lamp) -> key
             std::vector<int> keyPlane, keySide, keyTexture;
             std::vector<char> keyForm;
-            for (int f = src.firstFace; f < src.firstFace + src.faceCount; ++f)
+            std::vector<int> faceList = m == 0 ? worldList : std::vector<int>();
+            for (int f = src.firstFace; m != 0 && !merged[m] && f < src.firstFace + src.faceCount; ++f)
+                faceList.push_back(f);
+            for (const int f : faceList)
             {
                 if (stopped())
                     return false;
                 const BspFace &face = bsp.faces[f];
+                const BrushInfo *const worn = m == 0 ? wornBy[f] : brush;
                 // (What it wears: one of a '-' texture's variants, by where
                 // the face is.)
                 const int bspTexture = wornTexture(bsp, face);
                 const BspTexture &tex = bsp.textures[bspTexture];
-                const bool holes = brush != nullptr && brush->cutsHoles() && !tex.name.empty() &&
+                const bool holes = worn != nullptr && worn->cutsHoles() && !tex.name.empty() &&
                                    tex.name[0] == '{';
-                const int form = brush != nullptr && brush->asLight() ? kFormLight
+                const int form = worn != nullptr && worn->asLight() ? kFormLight
                                  : holes                              ? kFormHoles
                                                                       : kFormOpaque;
                 const bool planned = flatColour || sizesOf(form).empty() || sizesOf(form)[bspTexture].width != 0;
@@ -1100,7 +1159,7 @@ namespace hlds
                 }
                 const auto keyId = std::make_tuple(static_cast<int>(face.plane),
                                                    face.side != 0 ? 1 : 0,
-                                                   mappingOf[face.texInfo], bspTexture,
+                                                   mappingOf[face.texInfo], bspTexture * 4 + form,
                                                    m == 0 && options.groupByLeaf ? faceLeaf[f] : 0, lamp ? f : -1);
                 auto found = keys.find(keyId);
                 if (found == keys.end())
@@ -1708,6 +1767,13 @@ namespace hlds
         }
 
         // --- Leaves and their marks, with undrawn faces dropped from the lists.
+        // (As lists of their own until they are whole: MarkLists.)
+        MarkLists lists{std::vector<std::vector<int>>(bsp.leaves.size()), std::vector<std::vector<int>>(bsp.nodes.size())};
+        const auto listed = [](std::vector<int> &marks, int surface)
+        {
+            if (surface != kNone && std::find(marks.begin(), marks.end(), surface) == marks.end())
+                marks.push_back(surface);
+        };
         level.leaves.resize(bsp.leaves.size());
         std::vector<char> leafHasSky(bsp.leaves.size(), 0);
         for (std::size_t i = 0; i < bsp.leaves.size(); ++i)
@@ -1723,7 +1789,6 @@ namespace hlds
                 leaf.mins[a] = src.mins[a];
                 leaf.maxs[a] = src.maxs[a];
             }
-            leaf.firstMark = static_cast<std::uint16_t>(level.marks.size());
             // Several of a leaf's faces may now be one surface: list it once.
             for (int k = 0; k < src.markSurfaceCount; ++k)
             {
@@ -1733,25 +1798,13 @@ namespace hlds
                 // further down.
                 if (bsp.textures[bsp.texInfos[bsp.faces[faceIndex].texInfo].miptex].name == "sky")
                     leafHasSky[i] = 1;
-                const int surface = surfaceOfFace[faceIndex];
-                if (surface == kNone)
-                    continue;
-                const auto mark = static_cast<std::uint16_t>(surface);
-                if (std::find(level.marks.begin() + leaf.firstMark, level.marks.end(), mark) ==
-                    level.marks.end())
-                    level.marks.push_back(mark);
+                listed(lists.leaves[i], surfaceOfFace[faceIndex]);
             }
-            leaf.markCount =
-                static_cast<std::uint16_t>(level.marks.size() - leaf.firstMark);
+            for (const int faceIndex : mergedIn[i])
+                listed(lists.leaves[i], surfaceOfFace[faceIndex]);
             leaf.parent = leafParent[i];
             leaf.contents = static_cast<std::int8_t>(std::clamp(src.contents, -128, 127));
         }
-        if (level.marks.size() > 0xFFFF)
-        {
-            error = "the map has more leaf-to-surface marks than the cooked format holds";
-            return false;
-        }
-
         // --- Each node's own surfaces: what lies on its plane (the BSP's
         // node faces), which the game draws whenever it goes through the
         // node -- whether or not a leaf that can be seen lists them.
@@ -1759,22 +1812,39 @@ namespace hlds
         for (std::size_t i = 0; i < bsp.nodes.size(); ++i)
         {
             const BspNode &src = bsp.nodes[i];
-            NodeSpan &span = level.nodeSpans[i];
-            span.first = static_cast<std::uint16_t>(std::min<std::size_t>(level.nodeMarks.size(), 0xFFFF));
             for (int f = src.firstFace; f < src.firstFace + src.faceCount; ++f)
             {
-                if (f < 0 || f >= static_cast<int>(surfaceOfFace.size()) || surfaceOfFace[f] == kNone)
-                    continue;
-                const auto mark = static_cast<std::uint16_t>(surfaceOfFace[f]);
-                if (std::find(level.nodeMarks.begin() + span.first, level.nodeMarks.end(), mark) == level.nodeMarks.end())
-                    level.nodeMarks.push_back(mark);
+                if (f >= 0 && f < static_cast<int>(surfaceOfFace.size()))
+                    listed(lists.nodes[i], surfaceOfFace[f]);
             }
-            span.count = static_cast<std::uint16_t>(level.nodeMarks.size() - span.first);
         }
-        if (level.nodeMarks.size() > 0xFFFF)
-        {
-            error = "the map has more node-to-surface marks than the cooked format holds";
+        if (options.heavyMap)
+            joinSmall(level, lists, options.farCells, planes.front(), report.farCells);
+        if (!packMarks(lists, level, error))
             return false;
+        if (options.heavyMap)
+        {
+            // (What a level can hold may leave no room for all of them: then
+            // fewer, of larger parts; and with none the map is as it is near.)
+            const CookedLevel bare = level;
+            const FarCellReport joined = report.farCells;
+            FarCellOptions farCells = options.farCells;
+            for (int tries = 0;; ++tries)
+            {
+                if (stopped())
+                    return false;
+                if (addFarCells(level, farCells, planes.front(), report.farCells, error))
+                    break;
+                level = bare;
+                report.farCells = joined;
+                error.clear();
+                if (tries == 3)
+                    break;
+                if (tries == 1 && farCells.steps.size() > 1)
+                    farCells.steps.erase(farCells.steps.begin() + 1, farCells.steps.end());
+                else
+                    farCells.cellSize *= 2;
+            }
         }
 
         // --- The changing lights' patches: what the same styles reach
@@ -1865,7 +1935,8 @@ namespace hlds
         std::vector<std::array<double, 3>> restLo, restHi; // each brush's box where it was built
         for (const BrushInfo &info : brushes)
         {
-            if (!info.drawn() && !info.solid && !info.usable && !info.looked && !info.rides && !info.heard &&
+            const bool inWorld = merged[info.model] != 0;
+            if ((!info.drawn() || inWorld) && !info.solid && !info.usable && !info.looked && !info.rides && !info.heard &&
                 !info.monsterClip)
                 continue;
             brushRecordOfEntity[info.entity] = static_cast<int>(level.brushes.size());
@@ -1879,7 +1950,8 @@ namespace hlds
                                                      (info.hasPivot ? kBrushHasPivot : 0) |
                                                      (info.startsOff ? kBrushStartsOff : 0) |
                                                      (info.startsUnseen ? kBrushStartsUnseen : 0) |
-                                                     (info.monsterClip ? kBrushMonsterClip : 0));
+                                                     (info.monsterClip ? kBrushMonsterClip : 0) |
+                                                     (inWorld ? kBrushInWorld : 0));
             record.logic = kNoLogic;
             // A func_water is a door whose "skin" says what it is full of
             // (-3 water, -4 slime, -5 lava) -- and so is anything else made

@@ -416,7 +416,10 @@ namespace
                     r.worstPolygons, r.worstVertices, r.pvsWorstPolygons, r.pvsWorstVertices, r.farUnits,
                     hldata::levelIsHeavy(r.worstPolygons, r.worstVertices) ? "heavy (fog always)" : "light");
         if (r.seenBefore != 0)
-            std::printf("  made for a PC: pairs of leaves that see each other %lld -> %lld\n", r.seenBefore, r.seenAfter);
+            std::printf("  made for a PC: pairs of leaves that see each other %lld -> %lld; %d brushes (%d faces) joined to "
+                        "the world; small surfaces %d -> %d; %d simpler copies for far away; %d glows joined to others\n",
+                        r.seenBefore, r.seenAfter, r.mergedBrushes, r.mergedFaces, r.farCells.joinedFrom,
+                        r.farCells.joinedInto, r.farCells.cells, r.joinedGlows);
         if (r.dsiFineSurfaces != 0)
             std::printf("  DSi: light laid over %d surfaces (+%d polygons, %d KB; their light off by %.1f, now %.1f of 255); "
                         "seen worst %d polygons / %d vertices\n",

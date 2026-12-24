@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "hlds/FarCells.hpp"
 #include "hlds/LevelReport.hpp"
 #include "hlds/PaletteStudy.hpp"
 #include "hlds/Portals.hpp"
@@ -125,8 +126,11 @@ namespace hlds
         int pvsWorstVertices = 0;
         int farUnits = 0;
         /// Of a heavy map (HeavyMaps.hpp): the pairs of leaves that see each
-        /// other, as the map has them and as they are kept (StrictVis.hpp).
+        /// other, as the map has them and as they are kept (StrictVis.hpp);
+        /// and what its cook joined, merged and copied.
         long long seenBefore = 0, seenAfter = 0;
+        int mergedBrushes = 0, mergedFaces = 0, joinedGlows = 0;
+        FarCellReport farCells;
         int portals = 0;
         int surfacesSpanningLeaves = 0;
         std::vector<SeenWorst::Hotspot> hotspots;

@@ -1545,11 +1545,59 @@ namespace hlds
         };
         reportPlan();
 
+        // The average colour of a texture, by its name.
+        std::map<std::string, std::uint16_t> averages;
+        const auto averageOf = [&](const std::string &name) -> std::uint16_t
+        {
+            const auto known = averages.find(name);
+            if (known != averages.end())
+                return known->second;
+            IndexedImage image;
+            std::string ignored;
+            bool have = false;
+            for (const BspTexture &t : bsp.textures)
+            {
+                if (t.embedded && t.name == name && t.pixels.size() == static_cast<std::size_t>(t.width) * t.height &&
+                    t.palette.size() >= 768)
+                {
+                    image.width = t.width;
+                    image.height = t.height;
+                    image.pixels = t.pixels;
+                    image.palette = t.palette;
+                    have = true;
+                    break;
+                }
+            }
+            have = have || wads.read(name, image, ignored);
+            std::uint16_t average = 0x7FFF;
+            if (have && !image.pixels.empty() && image.palette.size() >= 768)
+            {
+                const bool key = !name.empty() && name[0] == '{';
+                std::uint64_t sum[3] = {0, 0, 0}, count = 0;
+                for (const std::uint8_t index : image.pixels)
+                {
+                    if (key && index == 255)
+                        continue; // the colour that is a hole
+                    for (int c = 0; c < 3; ++c)
+                        sum[c] += image.palette[index * 3 + c];
+                    ++count;
+                }
+                if (count != 0)
+                {
+                    auto five = [&](int c) { return static_cast<std::uint16_t>((sum[c] / count) >> 3); };
+                    average = static_cast<std::uint16_t>(five(0) | (five(1) << 5) | (five(2) << 10));
+                }
+            }
+            return averages[name] = average;
+        };
+
         CookOptions cookOptions;
         cookOptions.lightScale = options_.lightScale;
         cookOptions.lightPower = options_.lightPower;
         cookOptions.guardedMerges = options_.guardedMerges;
         cookOptions.groupByLeaf = options_.groupByLeaf;
+        cookOptions.heavyMap = isHeavyMap(result.name);
+        cookOptions.farCells.average = averageOf;
         cookOptions.skyName = skyName;
         cookOptions.skyFiner = skyFiner;
         cookOptions.guestPlan = airMap && guestPlan.shrunk != 0 ? &guestPlan : nullptr;
@@ -1780,57 +1828,9 @@ namespace hlds
         // Store color such that it can be properly drawn
         // even if the texture is not loaded yet.
         {
-            std::map<std::string, std::uint16_t> averages;
             for (hldata::TextureRef &ref : level.textures)
-            {
-                if ((ref.flags & hldata::kTextureSky) != 0)
-                    continue;
-                const std::string name(ref.name);
-                const auto known = averages.find(name);
-                if (known != averages.end())
-                {
-                    ref.average = known->second;
-                    continue;
-                }
-                IndexedImage image;
-                std::string ignored;
-                bool have = false;
-                for (const BspTexture &t : bsp.textures)
-                {
-                    if (t.embedded && t.name == name && t.pixels.size() == static_cast<std::size_t>(t.width) * t.height &&
-                        t.palette.size() >= 768)
-                    {
-                        image.width = t.width;
-                        image.height = t.height;
-                        image.pixels = t.pixels;
-                        image.palette = t.palette;
-                        have = true;
-                        break;
-                    }
-                }
-                have = have || wads.read(name, image, ignored);
-                std::uint16_t average = 0x7FFF;
-                if (have && !image.pixels.empty() && image.palette.size() >= 768)
-                {
-                    const bool key = !name.empty() && name[0] == '{';
-                    std::uint64_t sum[3] = {0, 0, 0}, count = 0;
-                    for (const std::uint8_t index : image.pixels)
-                    {
-                        if (key && index == 255)
-                            continue; // the colour that is a hole
-                        for (int c = 0; c < 3; ++c)
-                            sum[c] += image.palette[index * 3 + c];
-                        ++count;
-                    }
-                    if (count != 0)
-                    {
-                        auto five = [&](int c) { return static_cast<std::uint16_t>((sum[c] / count) >> 3); };
-                        average = static_cast<std::uint16_t>(five(0) | (five(1) << 5) | (five(2) << 10));
-                    }
-                }
-                averages[name] = average;
-                ref.average = average;
-            }
+                if ((ref.flags & hldata::kTextureSky) == 0)
+                    ref.average = averageOf(ref.name);
         }
 
         // The liquids' fogs (LevelHeader::liquidFogs), from their textures'
@@ -3169,6 +3169,10 @@ namespace hlds
             result.waterKb = static_cast<int>((bytes + 1023) / 1024);
         }
         result.farUnits = static_cast<int>(level.farUnits);
+        result.mergedBrushes = report.mergedBrushes;
+        result.joinedGlows = report.joinedGlows;
+        result.mergedFaces = report.mergedFaces;
+        result.farCells = report.farCells;
         result.portals = report.portals;
         result.surfacesSpanningLeaves = report.surfacesSpanningLeaves;
         result.hotspots = report.hotspots;
