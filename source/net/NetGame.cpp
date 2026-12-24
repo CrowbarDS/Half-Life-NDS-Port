@@ -125,6 +125,9 @@ namespace hlrt
         /// nothing for longer than that, but stays the host's client all
         /// the while: it is the radio that is asked, not the frames.)
         constexpr int kLostFrames = 120;
+        /// The host's frames that do not count a client in, before it takes
+        /// itself to have been let go (three seconds or so of them).
+        constexpr int kUnplacedFrames = 90;
 
         std::uint16_t tokenOfThisConsole()
         {
@@ -2126,35 +2129,99 @@ namespace hlrt
             stage = 0;
     }
 
+    /// Everyone told that a player is not heard any more, or is again.
+    void NetGame::sayQuiet(int c, bool quiet)
+    {
+        match_.host().out.add(netEvent(NetEventType::Quiet, c, quiet ? 1 : 0));
+        if (match_.noticeCount < NetMatch::kMostNotices)
+        {
+            NetNotice &notice = match_.notices[match_.noticeCount++];
+            notice.type = NetEventType::Quiet;
+            notice.who = static_cast<std::uint8_t>(c);
+            notice.other = quiet ? 1 : 0;
+        }
+    }
+
     void NetGame::hostLinks()
     {
         NetHost &host = match_.host();
         const std::uint32_t now = Global::vblanks();
-        // (Not online: the relay takes a session up again on its own, and one
-        // let go there could not come back -- it has no radio address.)
-        if (!matchOn() || online())
+        // (This console busy a while itself -- a load, the card: nobody could
+        // be heard meanwhile.)
+        const std::uint32_t away = now - linksLooked_;
+        linksLooked_ = now;
+        const bool match = matchOn(), wasMatch = linksMatch_;
+        linksMatch_ = match;
+        // (A lobby with files going to someone has its own limits for them.)
+        const bool lobby = phase_ == Phase::Hosting && !match_.playing && !starting_ && match_.rules.demo == 0 &&
+                           !air_.sending() && !fetch_.busy() && !dlhost::on();
+        const auto letGo = [&](int c)
         {
-            for (std::uint32_t &at : heardAt_)
-                at = now;
-            return;
-        }
-        constexpr std::uint32_t kMost = 10u * 60u;
+            host.clients[c].here = false;
+            netlink::kick(c);
+            kickAgainAt_ = now + 60;
+        };
         int lagging = -1;
         std::uint16_t lag = 0;
+        const bool again = static_cast<std::int32_t>(now - kickAgainAt_) >= 0;
         for (int c = 1; c < kNetPlayers; ++c)
         {
             NetHost::Client &client = host.clients[c];
+            NetQuietWatch &quiet = quiet_[c];
             if (!client.here)
-                continue;
-            // Silent too long in a match (one come back has its map to load):
-            // let go -- and so held, if it can come back.
-            if (client.heard <= 1)
-                heardAt_[c] = now;
-            else if (now - heardAt_[c] >= (backStage_[c] == 1 ? 90u * 60u : kMost) && kickAt_[c] == 0)
             {
-                client.here = false;
-                netlink::kick(c);
+                // (Let go, and the link still there: told again.)
+                if (again && ((clientsWere_ >> c) & 1))
+                    letGo(c);
                 continue;
+            }
+            if (away > 60)
+                quiet.excuse(now, away);
+            if (!match && !lobby)
+            {
+                // (The match over with one of them out of it: it has missed
+                // the end, and what follows.)
+                if (wasMatch && quiet.out)
+                    letGo(c);
+                quiet.reset(now);
+                continue;
+            }
+            if (match != wasMatch)
+                quiet.reset(now);
+            switch (quiet.step(now, !match                ? kNetQuietLobby
+                                    : backStage_[c] == 1 ? kNetQuietLoading
+                                    : online()           ? kNetQuietOnline
+                                    : (guests_ >> c) & 1 ? kNetQuietGuest
+                                                         : kNetQuietLocal))
+            {
+            case NetQuiet::Silent:
+                if (match)
+                    sayQuiet(c, true);
+                break;
+            case NetQuiet::Out:
+                // (Its body leaves the world; its name and its score stay.
+                // Heard again, it is where it says it is.)
+                host.players[c] = NetPlayer();
+                host.players[c].flags = kNetHere;
+                client.waitless = true;
+                break;
+            case NetQuiet::Returned:
+                netCatchUp(match_);
+                [[fallthrough]];
+            case NetQuiet::Back:
+                if (match)
+                    sayQuiet(c, false);
+                break;
+            case NetQuiet::Gone:
+                // (By local wireless in a match, and with the game: held.)
+                if (kickAt_[c] == 0)
+                {
+                    letGo(c);
+                    continue;
+                }
+                break;
+            default:
+                break;
             }
             // One come back, told the map and gone quiet to load it: the stream
             // goes on without it (and takes it up when it is heard again).
@@ -2171,12 +2238,10 @@ namespace hlrt
             }
         }
         // The stream full for one that has stopped taking it: that one is let
-        // go (and held), not everyone's events lost.
-        if (lagging > 0 && host.out.count >= NetOutbox::kMost - 4)
-        {
-            host.clients[lagging].here = false;
-            netlink::kick(lagging);
-        }
+        // go (and held), not everyone's events lost. (Not online, where it
+        // could not come back.)
+        if (match && !online() && lagging > 0 && host.out.count >= NetOutbox::kMost - 4)
+            letGo(lagging);
     }
 
     void NetGame::lostLink(const char *why)
@@ -2326,6 +2391,7 @@ namespace hlrt
         fetchHostStop();
         serveCharacters_ = 0;
         starting_ = true;
+        aloneSay_ = false;
         ready_ = 0;
         goAsked_ = false;
         phase_ = Phase::Serving;
@@ -2900,7 +2966,7 @@ namespace hlrt
                             mac[2] | mac[3] << 8 | mac[4] << 16 | static_cast<std::uint32_t>(mac[5]) << 24;
                     mapHave_[c] = kMapUnheard;
                     mapHeardAt_[c] = Global::vblanks();
-                    heardAt_[c] = Global::vblanks();
+                    quiet_[c].reset(Global::vblanks());
                     // (A match on: a player back to their place, or nobody.)
                     if (matchOn())
                         comeBack(c);
@@ -2944,6 +3010,11 @@ namespace hlrt
                     }
                 }
             }
+#ifndef HLDS_CHILD
+            // (The last of them gone, of a match or of one about to begin.)
+            if (clientsWere_ != 0 && now == 0 && (starting_ || matchOn()))
+                aloneSay_ = true;
+#endif
             clientsWere_ = now;
 #ifndef HLDS_CHILD
             idleCheck();
@@ -2962,7 +3033,8 @@ namespace hlrt
         {
             lostFrames_ = 0;
             // (The radio can go on saying it is joined to a console switched
-            // off. Nothing heard: twenty seconds in a match; while the host
+            // off. Nothing heard: ten seconds in a match (online, where the
+            // network may come back, twenty); while the host
             // may be loading, a minute. In seconds, not frames -- a slow frame
             // rate stretched them; and not while the relay session is taken
             // up again, which gives up on its own, nor across a long load of
@@ -2974,7 +3046,14 @@ namespace hlrt
                 silentSince_ = now;
             }
             silentLooked_ = now;
-            if (now - silentSince_ >= (phase_ == Phase::Playing ? 20u : 60u) * 60u)
+            // (Heard, but its place not this console's any more, for some
+            // seconds: let go while it could not hear that it was.)
+            if (phase_ == Phase::Playing && match_.playing && match_.client().unplaced >= kUnplacedFrames)
+            {
+                lostLink("The link to the host was lost.");
+                return;
+            }
+            if (now - silentSince_ >= (phase_ != Phase::Playing ? 60u : online() ? 20u : 10u) * 60u)
             {
                 lostLink("The host has gone quiet.");
                 return;
@@ -2988,6 +3067,10 @@ namespace hlrt
         for (int size; (size = netlink::take(bytes, from)) > 0;)
         {
             ++heard_;
+#ifndef HLDS_CHILD
+            if (isHost() && from > 0 && from < kNetPlayers)
+                quiet_[from].heard(Global::vblanks());
+#endif
 #ifndef HLDS_CHILD
             if (size > 3 && bytes[3] == kNetFrameAirAsk)
             {
@@ -5006,6 +5089,14 @@ namespace hlrt
             std::snprintf(line, static_cast<std::size_t>(room), "1 MINUTE REMAINING");
             return true;
         }
+#ifndef HLDS_CHILD
+        if (aloneSay_ && match_.noticeCount == 0 && isHost() && matchOn())
+        {
+            aloneSay_ = false;
+            std::snprintf(line, static_cast<std::size_t>(room), "You are alone in the match");
+            return true;
+        }
+#endif
         if (match_.noticeCount == 0)
             return false;
         const NetNotice notice = match_.notices[0];
@@ -5030,6 +5121,9 @@ namespace hlrt
                 std::snprintf(line, static_cast<std::size_t>(room), "%s lost the link", name(notice.who));
             else
                 std::snprintf(line, static_cast<std::size_t>(room), "A player has left");
+            break;
+        case NetEventType::Quiet:
+            std::snprintf(line, static_cast<std::size_t>(room), notice.other ? "%s: no signal" : "%s is back", name(notice.who));
             break;
         case NetEventType::End:
             std::snprintf(line, static_cast<std::size_t>(room), "THE MATCH IS OVER");

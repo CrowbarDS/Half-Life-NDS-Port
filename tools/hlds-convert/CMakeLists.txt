@@ -237,6 +237,7 @@ if(HLDS_BUILD_TESTS)
             test_netmaps
             test_wifislots
             test_netnext
+            test_netquiet
             test_demo
             test_dlcache
             test_dlsend

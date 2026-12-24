@@ -785,7 +785,7 @@ namespace hlrt
         for (int p = 0; p < kNetPlayers; ++p)
         {
             sum = sum * 7u + static_cast<unsigned>(netGame.bars(p) + 1);
-            sum = sum * 31u + (netHere(match, p) ? 1u : 0u);
+            sum = sum * 31u + (netHere(match, p) ? 1u : 0u) + (netGame.silent(p) ? 2u : 0u);
             for (const char *c = match.names[p]; *c != 0; ++c)
                 sum = sum * 31u + static_cast<unsigned char>(*c);
             sum = sum * 31u + static_cast<unsigned>(netShownFrags(match, p) + 1000) +
@@ -2788,7 +2788,8 @@ namespace hlrt
         }
         char name[40];
         std::snprintf(name, sizeof(name), "%s%s%s", match.names[p][0] != 0 ? match.names[p] : "...",
-                      p == 0 ? uiText(lob::SeatHost) : "", p == match.me ? uiText(lob::SeatYou) : "");
+                      p == 0 ? uiText(lob::SeatHost) : (netGame.silent(p) ? uiText(lob::SeatSilent) : ""),
+                      p == match.me ? uiText(lob::SeatYou) : "");
         drawFitted(band, small, x + 28, textY, name, inkFor(small, p == match.me ? kUiWhite : kUiOrange), 150);
         if (match.rules.teams() && match.profiles[p].team != 0)
         {
@@ -5563,6 +5564,9 @@ namespace hlrt
         {
             Global::waitVBlank();
             sound.frame();
+            // (In a lobby, the others go on hearing this console.)
+            if (netGame.on())
+                netGame.frame();
             scanKeys();
             switch (keyboard.poll())
             {

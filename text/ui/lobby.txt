@@ -69,6 +69,7 @@ DeadNoMap = No multiplayer map on the card.
 SeatOpen = open
 SeatHost =  (host)
 SeatYou =  (you)
+SeatSilent =  (no signal)
 SeatOpenHelp = An open place: a console looking for a game can join.
 # A player touched: how they do, and how good their link is.
 SeatLine = %s: %d frags, %d deaths.%s%s%s

@@ -153,6 +153,7 @@ namespace hldata
                   ///< (quarter units)
         Icon,     ///< (Opposing Force) the host's: the map's picture on the screen in slot `a` (ctf_hudicon) is
                   ///< record v[0] - 1; 0, none
+        Quiet,    ///< host: player `a` is not heard any more (v[0] 1), or is again (0)
     };
     /// What a player did at a mounted gun (Tank's `a`): has it and turns it,
     /// fired a round, let go.
@@ -519,6 +520,7 @@ namespace hldata
         NetPlayer players[kNetPlayers]; ///< the others, as last heard
         std::uint32_t heard = 0;        ///< frames since the host was last heard
         std::uint32_t hostFrame = 0;    ///< the host's count of its own frames, as last heard
+        std::uint32_t unplaced = 0;     ///< its frames since one that counted this console in
     };
 
     /// The host's.
@@ -659,7 +661,11 @@ namespace hldata
                 return true; // (the host has not heard this console yet)
         }
         else if (tokens[client.me] != client.token)
-            return true; // (a frame from before this console had its place)
+        {
+            ++client.unplaced;
+            return true; // (a frame from before this console had its place -- or after it was let go)
+        }
+        client.unplaced = 0;
         client.out.acked(has[client.me]);
         // (Following from where it joined -- or again, from where the host
         // took it up after a load it did not wait for: what it wanted is gone.)

@@ -21,6 +21,7 @@
 #include "HlNetAir.hpp"
 #include "HlNetGame.hpp"
 #include "HlNetMaps.hpp"
+#include "HlNetQuiet.hpp"
 #include "net/MapShare.hpp"
 #include "HlGameBuild.hpp"
 
@@ -151,6 +152,12 @@ namespace hlrt
         /// How strong the link to player `p` is, in bars (0..4); -1 if it is
         /// not known (a client knows only its host's).
         int bars(int p) const;
+        /// (The host's.) Whether player `p` has not been heard for a while.
+#ifndef HLDS_CHILD
+        bool silent(int p) const { return isHost() && p > 0 && p < hldata::kNetPlayers && quiet_[p].silent; }
+#else
+        bool silent(int) const { return false; }
+#endif
         /// The map of the match being waited for: the host's own, or (a
         /// client) the one its beacon said, if this card has it; "" if not.
         const char *lobbyMap() const;
@@ -542,14 +549,19 @@ namespace hlrt
         // known by the radio's address: those held (bit n: place n), whose
         // each is, and those sent away on purpose (not held). Each come back:
         // 1 told the map, 2 told to go, then told the match (netCatchUp).
-        // And when each was last heard (vblanks): one silent too long in a
-        // match is let go (and held).
+        // And how long each has been silent: too long, it is let go (and
+        // held, in a match by local wireless).
         unsigned away_ = 0, sentAway_ = 0;
         std::uint32_t matchHash_ = 0; ///< (the host's) the match's map, by its name's hash
         std::uint32_t awayConsole_[hldata::kNetPlayers] = {};
         std::uint8_t backStage_[hldata::kNetPlayers] = {};
         std::uint16_t startAt_[hldata::kNetPlayers] = {}; ///< (where in the stream its Start is)
-        std::uint32_t heardAt_[hldata::kNetPlayers] = {};
+        hldata::NetQuietWatch quiet_[hldata::kNetPlayers];
+        std::uint32_t linksLooked_ = 0; ///< when hostLinks last looked
+        bool linksMatch_ = false;       ///< ... and whether a match was on
+        std::uint32_t kickAgainAt_ = 0; ///< (a kick can be lost on the way)
+        bool aloneSay_ = false;         ///< the last of the others has gone: to be said once the match is on
+        void sayQuiet(int c, bool quiet);
         bool matchOn() const { return phase_ == Phase::Playing && match_.playing && !match_.over; }
         void hostLinks();
         void comeBack(int c);

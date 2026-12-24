@@ -83,6 +83,7 @@ namespace hlrt
         static void sayProfile() {}
         static void askTeam(int) {}
         static int bars(int) { return -1; }
+        static constexpr bool silent(int) { return false; }
         static const char *lobbyMap() { return ""; }
 
         static void start(const std::string &, int, int, int) {}

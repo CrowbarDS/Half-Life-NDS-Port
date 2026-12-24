@@ -2157,6 +2157,10 @@ namespace hldata
                 if (match.passedCount < NetMatch::kMostNotices)
                     match.passed[match.passedCount++] = event;
                 break;
+            case NetEventType::Quiet:
+                if (!host && event.a < kNetPlayers && event.a != match.me)
+                    netNotice(match, NetEventType::Quiet, event.a, event.v[0] != 0 ? 1 : 0);
+                break;
             case NetEventType::End:
                 // (v[0] 1: given up, with no scores to show.)
                 if (!match.over && event.v[0] != 1)
