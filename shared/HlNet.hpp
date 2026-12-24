@@ -219,6 +219,10 @@ namespace hldata
         NetEvent() { std::memset(text, 0, sizeof(text)); }
     };
     inline constexpr int kNetEventBytes = 15;
+    /// ... a client's while the host only sends files: every frame of the
+    /// host's keeps the air free for an answer this long from each client.
+    /// Its own part (28 bytes) and two events.
+    inline constexpr int kNetShortReplyBytes = 64;
     inline constexpr int kNetClientEvents = 6; ///< in a frame of a client's, at most
     /// A host's frame before its events (a header, each player's place and
     /// stream, the events' count): with eight, still room for thirty.

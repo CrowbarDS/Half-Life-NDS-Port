@@ -2193,13 +2193,14 @@ namespace hldata
 
     // ---------------------------------------------------------- the frames
 
-    /// This console's frame for the air; 0 if there is none to send.
-    inline int netWrite(NetMatch &match, std::uint8_t *bytes)
+    /// This console's frame for the air; 0 if there is none to send. (A
+    /// client's: `room` bytes at most.)
+    inline int netWrite(NetMatch &match, std::uint8_t *bytes, int room = kNetReplyBytes)
     {
         if (match.role == NetMatch::Role::Host)
             return netHostWrite(match.host(), match.mine, bytes);
         if (match.role == NetMatch::Role::Client)
-            return netClientWrite(match.client(), match.mine, bytes);
+            return netClientWrite(match.client(), match.mine, bytes, room);
         return 0;
     }
     /// A frame from the air: from client `who`, if this is the host (the

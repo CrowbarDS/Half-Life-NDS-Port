@@ -105,13 +105,21 @@ namespace hlrt::netlink
     bool refused();    ///< ... or the host would not have it
 
     // --------------------------------------------------------------- frames
-    /// Send a frame: the host's to all its clients, a client's to the host.
+    /// Send a frame: the host's to all its clients, a client's to the host
+    /// (of answerBytes() at most: a longer one is let go of).
     void send(const void *bytes, int size);
+    /// A client: how long a frame of its own may be now, as the host's last
+    /// said (shortAnswers).
+    int answerBytes();
 #ifndef HLDS_CHILD
     /// The host: how many more frames would keep the radio busy until the
     /// next video frame, and no longer -- to be sent now, if there is as much
     /// to send. `online`: what to say there, where there is no such queue.
     int sendRoom(int online);
+    /// The host: ask the clients for frames of kNetShortReplyBytes at most
+    /// (or no longer). Time is kept for each one's answer after every frame
+    /// of the host's, as long as it might be: shorter, and more frames go.
+    void shortAnswers(bool on);
 #endif
     /// The oldest frame not yet read: its bytes into `into` (which holds a
     /// frame of any length), and who it is from (a client's number; 0 for

@@ -37,6 +37,7 @@ namespace hlrt::netlink
         using hldata::kNetCmdBytes;
         using hldata::kNetPlayers;
         using hldata::kNetReplyBytes;
+        using hldata::kNetShortReplyBytes;
 
         constexpr int kModeWaitFrames = 90;
 #if HLDS_WITH(OPFOR)
@@ -111,6 +112,7 @@ namespace hlrt::netlink
         constexpr int kQueueStuck = 30; ///< frames none has left it for
         std::uint16_t queued = 0, queueSeen = 0;
         int queueStill = 0;
+        bool answersShort = false;
         void fromHost(Wifi_MPPacketType type, int base, int len)
         {
             if (type != WIFI_MPTYPE_CMD)
@@ -265,6 +267,7 @@ namespace hlrt::netlink
         most = most < 2 ? 2 : (most > kNetPlayers ? kNetPlayers : most);
         if (Wifi_MultiplayerHostMode(most - 1, kNetCmdBytes, kNetReplyBytes) != 0)
             return false;
+        answersShort = false;
         Wifi_MultiplayerFromClientSetPacketHandler(fromClient);
         waitForMode();
         Wifi_SetChannel(kChannel);
@@ -513,8 +516,16 @@ namespace hlrt::netlink
             if (Wifi_MultiplayerHostCmdTxFrame(bytes, static_cast<std::size_t>(size)) == 0)
                 ++queued;
         }
-        else if (client)
+        // (More than the host has left room for would be said over the next
+        // guest's: let go of. Whoever writes it asks answerBytes() first.)
+        else if (client && size <= answerBytes())
             Wifi_MultiplayerClientReplyTxFrame(bytes, static_cast<std::size_t>(size));
+    }
+
+    int answerBytes()
+    {
+        const int room = relay || hosting ? -1 : Wifi_MultiplayerClientGetReplySize();
+        return room > 0 && room < kNetReplyBytes ? room : kNetReplyBytes;
     }
 
 #ifndef HLDS_CHILD
@@ -538,6 +549,14 @@ namespace hlrt::netlink
             return kQueueKept;
         }
         return waiting < kQueueKept ? kQueueKept - waiting : 0;
+    }
+
+    void shortAnswers(bool on)
+    {
+        if (relay || !hosting || on == answersShort)
+            return;
+        if (Wifi_MultiplayerHostSetReplySize(on ? kNetShortReplyBytes : kNetReplyBytes) == 0)
+            answersShort = on;
     }
 #endif
 

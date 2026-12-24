@@ -2805,7 +2805,7 @@ namespace hlrt
             answered_ = heard_;
         }
         std::uint8_t bytes[kNetCmdBytes];
-        const int size = netWrite(match_, bytes);
+        const int size = netWrite(match_, bytes, netlink::answerBytes());
         if (size > 0)
         {
             netlink::send(bytes, size);
@@ -3082,6 +3082,7 @@ namespace hlrt
 
         // The lobby's part of it; with a map loaded, the game's tick does
         // the rest.
+        [[maybe_unused]] bool brief = false; ///< only files going: the guests say little
         if (!match_.playing)
         {
             static LogicWorld none;
@@ -3112,6 +3113,11 @@ namespace hlrt
                         dlhost::frame();
                         dlhost::present(netlink::clients());
                         sent += fetchHostFrame(room);
+                        // (A console that plays from here has its saves to
+                        // send, which want all the room there is.)
+                        brief = fetch_.busy();
+                        for (const std::uint16_t token : demoTokens_)
+                            brief = brief && token == 0;
                     }
                     if (sent == 0 && room > 0 && (ticks_ & 7) != 0)
                         send();
@@ -3125,6 +3131,9 @@ namespace hlrt
                     const int room = netlink::sendRoom(kAirServeFrames);
                     if (airSend(room) == 0 && room > 0 && (ticks_ & 7) != 0)
                         send();
+                    // (One with a card may have an older game, that says as
+                    // much as it likes.)
+                    brief = (netlink::clients() & ~guests_) == 0;
                 }
                 else if (phase_ == Phase::Serving && serveStage_ == 3)
                 {
@@ -3187,6 +3196,10 @@ namespace hlrt
                     send();
             }
         }
+
+#ifndef HLDS_CHILD
+        netlink::shortAnswers(brief);
+#endif
 
         // Everyone in their own colours, as their profiles say.
         if (match_.profileStamp != profilesSeen_)
