@@ -145,9 +145,10 @@ stats peers=12 rooms=3 in=21600 in_bytes=9431200 out=64800 out_bytes=27100000 dr
 
 ## Tests
 
-`ctest` runs two:
+`ctest` runs three:
 
 - `test_relay`: every message, every limit, every way a console goes.
+- `relay_loadtest_smoke`: two full rooms over real UDP for three seconds.
 - `fuzz_relay`: a million datagrams, mostly wrong ones. Consoles play as they
   should, the same datagrams come with bits flipped, cut short or run on,
   strangers say anything in sessions they make up, and noise. After each,
@@ -328,6 +329,11 @@ sudo systemctl daemon-reload
 
 (The SSH and update settings are good to keep.)
 
+To update a relay already there, run the same command again with the new
+binary: it puts the program in place and restarts the service. Every console
+is told the relay stopped, and rooms open then are closed, so pick a moment
+when nobody plays (`stats` in the log, or the website's counts).
+
 ## The service
 
 On a server, systemd runs the relay: it starts it with the machine, starts
@@ -458,6 +464,27 @@ addresses cut to their first three numbers (`--log-ips`), and a line of
 counts a minute; never a player's or room's name. To keep it shorter, lower
 `MaxRetentionSec`, then `sudo systemctl restart systemd-journald@hlds-relay`.
 To delete it all now: `sudo journalctl --namespace=hlds-relay --rotate --vacuum-time=1s`.
+
+## The search for players
+
+A game played alone can look for others who are online (SEARCH FOR PLAYERS,
+off unless the player turns it on). While it does:
+
+- The console says so every five seconds (`Seek`): which game, and the
+  player's name.
+- The relay answers with who else is there, of the same game (`Around`): how
+  many, and up to eight names -- hosts whose room still lets people in first,
+  then the newest of those who look too. A host's name is the one its room
+  is listed under.
+- A console that has said nothing for fifteen seconds is let go, not after
+  the usual three and a half minutes.
+
+Names go to other players' consoles and nowhere else: none is logged. In the
+counts (`peers`, the website's `consoles`) a console that looks is one more
+console.
+
+A relay from before the search (v0.7.1 and older) lets `Seek` fall, and the
+game says that this server has none; nothing else changes, either way round.
 
 ## The website's counts
 

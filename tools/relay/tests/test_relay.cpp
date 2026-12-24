@@ -13,6 +13,7 @@
 #include "HlIni.hpp"
 #include "HlNetGame.hpp"
 #include "HlRelay.hpp"
+#include "HlSeek.hpp"
 #include "Relay.hpp"
 #include "Serve.hpp"
 #include "SipHash.hpp"
@@ -1749,10 +1750,186 @@ namespace
         relay.receive(at(1), bytes, relaySmallWrite(bytes, RelayKind::Bye, comeIn(relay, 1, now)), now, out);
         check(list(relay, 2, rooms, now, out) == 0, "a host's goodbye takes its room out of the list at once");
     }
+
+    /// `n` says it plays alone, as `name`: how many it is told are there (-1:
+    /// it is not answered), and who.
+    int seek(Relay &relay, int n, const char *name, std::uint32_t now, std::vector<Out> &out,
+             std::vector<RelayPerson> *people = nullptr, int game = kGameHalfLife)
+    {
+        std::uint8_t bytes[kRelayMostBytes];
+        const std::uint32_t session = comeIn(relay, n, now);
+        out.clear();
+        relay.receive(at(n), bytes, relaySeekWrite(bytes, session, game, name), now, out);
+        const auto got = sentTo(out, at(n), RelayKind::Around);
+        RelayPerson read[kRelayAroundMost];
+        int online = -1;
+        const int count =
+            got.size() == 1 ? relayAroundRead(got[0].data(), static_cast<int>(got[0].size()), online, read) : -1;
+        if (people != nullptr)
+            people->assign(read, read + (count > 0 ? count : 0));
+        return count < 0 ? -1 : online;
+    }
+
+    void testSeek()
+    {
+        g_sessions.clear();
+        Relay relay;
+        std::vector<Out> out;
+        std::vector<RelayPerson> who;
+        std::uint32_t now = 100000;
+        check(seek(relay, 0, "GORDON", now, out, &who) == 0 && who.empty() && relay.seekers() == 1,
+              "one alone looking for players: nobody is there");
+        check(seek(relay, 1, "BARNEY", now, out, &who) == 1 && who.size() == 1 && !who[0].match &&
+                  std::strcmp(who[0].name, "GORDON") == 0,
+              "... a second is told of the first");
+        check(seek(relay, 0, "GORDON", now + 1000, out) == -1, "asked again too soon: not answered");
+        now += kRelaySeekMs;
+        check(seek(relay, 0, "GORDON", now, out, &who) == 1 && who.size() == 1 && std::strcmp(who[0].name, "BARNEY") == 0,
+              "... and in its time told of the second, not of itself");
+        check(seek(relay, 2, "SHEPHARD", now, out, &who, kGameOpFor) == 0 && who.empty(),
+              "one of another game is told of neither");
+
+        // A room: its host by name, all in it counted.
+        const std::uint32_t room = open(relay, 5, "KLEINER", 4, now, out);
+        join(relay, 6, room, now, out, 5);
+        now += kRelaySeekMs;
+        seek(relay, 1, "BARNEY", now, out);
+        check(seek(relay, 0, "GORDON", now, out, &who) == 3 && who.size() == 2 && who[0].match &&
+                  std::strcmp(who[0].name, "KLEINER") == 0 && !who[1].match,
+              "a room's host is named first, as one with a match, and those in it are counted");
+        std::uint8_t bytes[kRelayMostBytes];
+        relay.receive(at(5), bytes, relaySmallWrite(bytes, RelayKind::Admit, comeIn(relay, 5, now), 0), now, out);
+        now += kRelaySeekMs;
+        relay.receive(at(5), bytes, relaySmallWrite(bytes, RelayKind::Ping, comeIn(relay, 5, now)), now, out);
+        seek(relay, 1, "BARNEY", now, out);
+        check(seek(relay, 0, "GORDON", now, out, &who) == 3 && who.size() == 1 && !who[0].match,
+              "... one that lets nobody in: counted, not named");
+
+        // Alone no longer.
+        check(open(relay, 1, "BARNEY", 4, now, out) != 0 && relay.seekers() == 2, "one who opens a room looks no more");
+        check(seek(relay, 1, "BARNEY", now, out) == -1 && relay.seekers() == 2, "... nor can it say so from its room");
+
+        // Gone without a word: not there, then not known.
+        now += kRelaySeekGoneMs + 1;
+        seek(relay, 0, "GORDON", now, out, &who);
+        check(who.empty() || who[0].match, "one not heard for fifteen seconds is not there");
+        out.clear();
+        relay.tick(now, out);
+        check(!relay.knows(at(2)) && relay.knows(at(0)) && relay.knows(at(5)) && relay.consistent().empty(),
+              "... and is let go, while a host as quiet keeps its room");
+
+        // Many: the newest eight.
+        g_sessions.clear();
+        Relay full;
+        now = 100000;
+        for (int n = 0; n < 12; ++n)
+        {
+            char name[kNetTextBytes];
+            std::snprintf(name, sizeof(name), "P%d", n);
+            seek(full, n, name, now + static_cast<std::uint32_t>(n) * 100, out);
+        }
+        check(seek(full, 20, "LATE", now + 2000, out, &who) == 12 && who.size() == kRelayAroundMost &&
+                  std::strcmp(who[0].name, "P11") == 0 && std::strcmp(who[7].name, "P4") == 0,
+              "twelve there: all counted, the newest eight named");
+
+        // Not known: told so, as for anything else a console says.
+        out.clear();
+        full.receive(at(40), bytes, relaySeekWrite(bytes, 0x1234, kGameHalfLife, "X"), now, out);
+        check(onlyUnknown(out, 1), "one not known that asks is told it is not");
+        // Cut short, or claiming more than it holds: not read.
+        RelayPerson people[kRelayAroundMost];
+        int online = 0;
+        const int size = relayAroundWrite(bytes, 1, 300, people, kRelayAroundMost);
+        check(size == kRelayAroundMostBytes && relayAroundRead(bytes, size, online, people) == kRelayAroundMost &&
+                  online == 255 && relayAroundRead(bytes, size - 1, online, people) == -1,
+              "a full answer reads back, and one cut short does not");
+        bytes[kRelayHeadBytes + 1] = kRelayAroundMost + 1;
+        check(relayAroundRead(bytes, size, online, people) == -1, "... nor one that says it has more than it may");
+    }
+
+    /// What the player is told of who is there.
+    void testSeekNews()
+    {
+        SeekNews news;
+        char name[kNetTextBytes];
+        bool match = false;
+        std::uint32_t now = 5000;
+        auto person = [](const char *who, bool hosts)
+        {
+            RelayPerson p;
+            p.match = hosts;
+            std::snprintf(p.name, sizeof(p.name), "%s", who);
+            return p;
+        };
+        check(!news.take(now, name, match), "nobody there: nothing is said");
+        const RelayPerson both[] = {person("GORDON", false), person("KLEINER", true), person("ME", false)};
+        news.heard(both, 3, "ME", now);
+        check(news.take(now, name, match) && match && std::strcmp(name, "KLEINER") == 0,
+              "two are there: the one with a match is said first");
+        check(!news.take(now + kSeekSpace - 1, name, match), "... nobody else within thirty seconds");
+        now += kSeekSpace;
+        news.heard(both, 3, "ME", now);
+        check(news.take(now, name, match) && !match && std::strcmp(name, "GORDON") == 0, "... then the other");
+        // Ten minutes of the same, an answer each five seconds.
+        int said = 0;
+        for (int i = 0; i < 120; ++i)
+        {
+            now += 5 * 60;
+            news.heard(both, 3, "ME", now);
+            said += news.take(now, name, match);
+        }
+        check(said == 0, "ten minutes on, both still there: neither is said again, nor the player's own name");
+
+        // Someone new, who opens a match a minute later.
+        const std::uint32_t came = now;
+        std::uint32_t second = 0;
+        for (int i = 0; i < 120 && second == 0; ++i, now += 5 * 60)
+        {
+            const RelayPerson one[] = {person("BARNEY", now - came >= 60 * 60)};
+            news.heard(one, 1, "ME", now);
+            if (news.take(now, name, match) && now != came)
+                second = now;
+        }
+        check(second - came == kSeekSame && match, "one who comes, then opens a match: said twice, five minutes apart");
+
+        // Gone, back soon; gone, back late.
+        const RelayPerson one[] = {person("ALYX", false)};
+        now += kSeekSpace;
+        news.heard(one, 1, "ME", now);
+        check(news.take(now, name, match), "another comes");
+        now += 2 * 60 * 60;
+        news.heard(one, 1, "ME", now);
+        check(!news.take(now, name, match), "... gone two minutes and back: not said");
+        now += kSeekSame;
+        news.heard(one, 1, "ME", now);
+        check(news.take(now, name, match), "... gone five: said");
+        news.heard(one, 1, "ME", now += kSeekSame);
+        check(!news.take(now + kSeekFresh, name, match), "one the relay no longer says is there is not said to be");
+
+        // A stranger's name may hold anything.
+        SeekNews odd;
+        const RelayPerson strange[] = {person("\n\t ", false), person("A\nB\x7f", false)};
+        odd.heard(strange, 2, "ME", now);
+        check(odd.take(now, name, match) && std::strcmp(name, "A B ") == 0, "line ends in a name are spaces");
+        check(!odd.take(now + kSeekSpace, name, match), "... and a name of nothing else is nobody's");
+
+        // More than there is room for.
+        SeekNews crowd;
+        for (int i = 0; i < 100; ++i)
+        {
+            char many[kNetTextBytes];
+            std::snprintf(many, sizeof(many), "N%d", i);
+            const RelayPerson next[] = {person(many, false)};
+            crowd.heard(next, 1, "ME", now);
+        }
+        check(crowd.take(now, name, match), "a hundred at once do no harm");
+    }
 } // namespace
 
 int main()
 {
+    testSeek();
+    testSeekNews();
     testQuietHostNotListed();
     testDatagrams();
     testRooms();

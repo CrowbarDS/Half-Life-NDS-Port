@@ -162,7 +162,8 @@ int main()
         {
             if (host)
                 return relayAnswerWrite(bytes, s, c.ticket != 0 ? c.ticket : static_cast<int>(below(256)), below(5) != 0);
-            return relaySmallWrite(bytes, RelayKind::List, s);
+            return below(2) ? relaySmallWrite(bytes, RelayKind::List, s)
+                            : relaySeekWrite(bytes, s, static_cast<int>(below(3)), "fuzz");
         }
         if (roll < 78)
             return relaySmallWrite(bytes, RelayKind::Admit, s, static_cast<int>(below(4) ? 3 : below(4)));

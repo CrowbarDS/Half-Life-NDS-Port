@@ -1,5 +1,6 @@
 #include "Relay.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "SipHash.hpp"
@@ -303,6 +304,14 @@ namespace hlrelay
         return n;
     }
 
+    std::size_t Relay::seekers() const
+    {
+        std::size_t n = 0;
+        for (const auto &[id, peer] : peers_)
+            n += peer.seeking;
+        return n;
+    }
+
     int Relay::Room::count() const
     {
         int n = 1;
@@ -357,6 +366,49 @@ namespace hlrelay
         const int size = relaySmallWrite(bytes, RelayKind::Status, host->session, static_cast<int>(room.mask()));
         say(out, *host, bytes, size);
         room.statusMs = nowMs;
+    }
+
+    void Relay::around(const Peer &me, std::uint32_t nowMs, std::vector<Out> &out)
+    {
+        // Those who host a room anyone may ask into first, then the newest.
+        struct Found
+        {
+            RelayPerson person;
+            std::uint32_t forMs;
+        };
+        std::vector<Found> found;
+        std::size_t online = 0;
+        for (const auto &[id, peer] : peers_)
+        {
+            if (!peer.seeking || id == me.id || peer.seekGame != me.seekGame || nowMs - peer.seekMs > kRelaySeekGoneMs)
+                continue;
+            ++online;
+            Found one{{}, nowMs - peer.seekSinceMs};
+            std::memcpy(one.person.name, peer.seekName, sizeof(one.person.name));
+            found.push_back(one);
+        }
+        for (const auto &[id, room] : rooms_)
+        {
+            const Peer *host = byId(room.host);
+            if (relayRoomGame(room.open) != me.seekGame || host == nullptr || nowMs - host->heardMs > kListQuietMs)
+                continue;
+            online += static_cast<std::size_t>(room.count());
+            if (!room.admit || room.count() >= room.open.most)
+                continue;
+            Found one{{}, nowMs - room.openedMs};
+            one.person.match = true;
+            std::memcpy(one.person.name, room.open.name, sizeof(one.person.name));
+            found.push_back(one);
+        }
+        std::stable_sort(found.begin(), found.end(), [](const Found &a, const Found &b)
+                         { return a.person.match != b.person.match ? a.person.match : a.forMs < b.forMs; });
+        RelayPerson people[kRelayAroundMost];
+        const int count = static_cast<int>(std::min<std::size_t>(found.size(), kRelayAroundMost));
+        for (int i = 0; i < count; ++i)
+            people[i] = found[static_cast<std::size_t>(i)].person;
+        std::uint8_t bytes[kRelayAroundMostBytes];
+        say(out, me, bytes,
+            relayAroundWrite(bytes, me.session, static_cast<int>(std::min<std::size_t>(online, 255)), people, count));
     }
 
     void Relay::knock(const Room &room, const Knock &k, std::vector<Out> &out)
@@ -580,6 +632,7 @@ namespace hlrelay
             RelayOpen open;
             if (!relayOpenRead(bytes, size, open))
                 break;
+            me->seeking = false;
             auto it = rooms_.find(me->room);
             if (it != rooms_.end() && me->slot != 0)
             {
@@ -618,6 +671,7 @@ namespace hlrelay
             // game's rooms are listed then, as the eight first of all of them
             // could all be of another.)
             const int game = relaySmallRead(bytes, size);
+            me->seeking = false;
             RelayRoom list[kRelayListMost];
             int count = 0;
             for (const auto &[id, room] : rooms_)
@@ -647,6 +701,7 @@ namespace hlrelay
             std::uint32_t id = 0;
             if (!relayRoomIdRead(bytes, size, id))
                 break;
+            me->seeking = false;
             // (Asked again, its answer lost: the same answer. Still at the
             // door: still waiting -- the host is asked again by tick.)
             if (me->room == id && me->slot > 0)
@@ -805,6 +860,27 @@ namespace hlrelay
             }
             break;
         }
+        case RelayKind::Seek:
+        {
+            // (One in a room, or at a door, is not alone.)
+            int game = 0;
+            char name[kNetTextBytes];
+            if (me->room != 0 || me->knocking != 0 || !relaySeekRead(bytes, size, game, name))
+                break;
+            const bool first = !me->seeking;
+            if (first)
+                me->seekSinceMs = nowMs;
+            me->seeking = true;
+            me->seekGame = game;
+            std::memcpy(me->seekName, name, sizeof(me->seekName));
+            me->seekMs = nowMs;
+            // (Asked more often than it is answered: let fall.)
+            if (!first && nowMs - me->aroundMs < kRelayAroundMs)
+                break;
+            me->aroundMs = nowMs;
+            around(*me, nowMs, out);
+            break;
+        }
         case RelayKind::Bye:
             drop(me->id, out, 0);
             break;
@@ -908,7 +984,8 @@ namespace hlrelay
     {
         std::vector<std::uint32_t> silent;
         for (const auto &[id, peer] : peers_)
-            if (nowMs - peer.heardMs > limits.silentSeconds * 1000u)
+            if (nowMs - peer.heardMs > limits.silentSeconds * 1000u ||
+                (peer.seeking && nowMs - peer.heardMs > kRelaySeekGoneMs))
                 silent.push_back(id);
         for (std::uint32_t id : silent)
         {

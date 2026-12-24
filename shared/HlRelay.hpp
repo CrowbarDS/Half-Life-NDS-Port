@@ -28,6 +28,13 @@
 //
 // std-only, no heap: the console and the relay both compile it, and the
 // relay's tests run it.
+//
+// LOOKING FOR PLAYERS. A console playing alone may say so now and then
+// (Seek: its game, its player's name), and is answered with who else is
+// there, of its game (Around): how many, and the names of the newest -- those
+// playing alone as it is, and those who host a room that lets people in. (An
+// older relay does not know Seek, and lets it fall: the console, answered
+// its Pings but not that, knows the relay has no search.)
 
 #include <cstdint>
 #include <cstring>
@@ -61,6 +68,15 @@ namespace hldata
     /// How long a console asking to join waits for the host's answer before
     /// it is told the host did not answer (milliseconds).
     inline constexpr std::uint32_t kRelayKnockMs = 30000;
+    /// A console playing alone, looking for others: how often it says so
+    /// (milliseconds); the least between two answers to it (a little less,
+    /// for one that came late on the way); and how long after the last time
+    /// it is still there.
+    inline constexpr std::uint32_t kRelaySeekMs = 5000;
+    inline constexpr std::uint32_t kRelayAroundMs = 4000;
+    inline constexpr std::uint32_t kRelaySeekGoneMs = 15000;
+    /// Names in one answer.
+    inline constexpr int kRelayAroundMost = 8;
     /// Consoles waiting at a room's door at once.
     inline constexpr int kRelayKnocksMost = 8;
 
@@ -88,8 +104,10 @@ namespace hldata
         Enter = 20,     ///< console, its nonce for session: the cookie, and a token (0: none) (kRelayEnterBytes)
         Welcome = 21,   ///< relay, to the nonce: your session (u32), and your token (u64)
         Unknown = 22,   ///< relay: I do not know you (in that session, at that address): its head alone
+        Seek = 23,      ///< console: I play this game alone (u8), I am (name); who else is there?
+        Around = 24,    ///< relay: how many are (u8), and RelayPerson entries, a count first
     };
-    inline constexpr RelayKind kRelayLastKind = RelayKind::Unknown;
+    inline constexpr RelayKind kRelayLastKind = RelayKind::Around;
     /// Whether a console says `kind` (not only the relay): what the relay
     /// answers with Unknown if it does not know who says it.
     inline bool relayConsoleSays(RelayKind kind)
@@ -105,6 +123,7 @@ namespace hldata
         case RelayKind::Data:
         case RelayKind::Answer:
         case RelayKind::Voice:
+        case RelayKind::Seek:
             return true;
         default:
             return false;
@@ -413,6 +432,74 @@ namespace hldata
             room.most = in[5 + kNetTextBytes];
             room.open = in[6 + kNetTextBytes] != 0;
             std::memcpy(room.room, in + 7 + kNetTextBytes, kNetRoomBytes);
+        }
+        return count;
+    }
+
+    // --------------------------------------------- looking for players
+
+    /// `Seek`: the asker's game, and its player's name (which the others
+    /// that look are shown).
+    inline constexpr int kRelaySeekBytes = kRelayHeadBytes + 1 + kNetTextBytes;
+    inline int relaySeekWrite(std::uint8_t *out, std::uint32_t session, int game, const char *name)
+    {
+        int at = relayHeadWrite(out, RelayKind::Seek, session);
+        out[at++] = static_cast<std::uint8_t>(game);
+        std::memset(out + at, 0, kNetTextBytes);
+        for (int i = 0; i < kNetTextBytes - 1 && name[i] != 0; ++i)
+            out[at + i] = static_cast<std::uint8_t>(name[i]);
+        return kRelaySeekBytes;
+    }
+    inline bool relaySeekRead(const std::uint8_t *bytes, int size, int &game, char *name)
+    {
+        if (size < kRelaySeekBytes)
+            return false;
+        game = bytes[kRelayHeadBytes];
+        std::memcpy(name, bytes + kRelayHeadBytes + 1, kNetTextBytes);
+        name[kNetTextBytes - 1] = 0;
+        return true;
+    }
+
+    /// Who is there, as an `Around` gives them.
+    struct RelayPerson
+    {
+        bool match = false; ///< hosts a room that lets people in (else: plays alone)
+        char name[kNetTextBytes] = {};
+    };
+    inline constexpr int kRelayAroundMostBytes = kRelayHeadBytes + 2 + kRelayAroundMost * (1 + kNetTextBytes);
+    static_assert(kRelayAroundMostBytes <= kRelayMostBytes, "an answer in one datagram");
+    /// `online`: how many are there in all, the asker not among them.
+    inline int relayAroundWrite(std::uint8_t *out, std::uint32_t session, int online, const RelayPerson *people, int count)
+    {
+        count = count < 0 ? 0 : (count > kRelayAroundMost ? kRelayAroundMost : count);
+        int at = relayHeadWrite(out, RelayKind::Around, session);
+        out[at++] = static_cast<std::uint8_t>(online < 0 ? 0 : (online > 255 ? 255 : online));
+        out[at++] = static_cast<std::uint8_t>(count);
+        for (int i = 0; i < count; ++i)
+        {
+            out[at++] = people[i].match ? 1 : 0;
+            std::memcpy(out + at, people[i].name, kNetTextBytes);
+            out[at + kNetTextBytes - 1] = 0;
+            at += kNetTextBytes;
+        }
+        return at;
+    }
+    /// How many were read into `people` (kRelayAroundMost of them at most);
+    /// -1 if it is not a whole answer.
+    inline int relayAroundRead(const std::uint8_t *bytes, int size, int &online, RelayPerson *people)
+    {
+        if (size < kRelayHeadBytes + 2)
+            return -1;
+        const int count = bytes[kRelayHeadBytes + 1];
+        if (count > kRelayAroundMost || size < kRelayHeadBytes + 2 + count * (1 + kNetTextBytes))
+            return -1;
+        online = bytes[kRelayHeadBytes];
+        const std::uint8_t *in = bytes + kRelayHeadBytes + 2;
+        for (int i = 0; i < count; ++i, in += 1 + kNetTextBytes)
+        {
+            people[i].match = (in[0] & 1) != 0;
+            std::memcpy(people[i].name, in + 1, kNetTextBytes);
+            people[i].name[kNetTextBytes - 1] = 0;
         }
         return count;
     }

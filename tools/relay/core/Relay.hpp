@@ -122,6 +122,8 @@ namespace hlrelay
         std::size_t rooms() const { return rooms_.size(); }
         /// Consoles in a room: its host and those let in.
         std::size_t inRooms() const;
+        /// Consoles playing alone that look for others (Seek).
+        std::size_t seekers() const;
         const Drops &drops() const { return drops_; }
         /// Whether a console is known at `at`.
         bool knows(const Address &at) const { return at_.count(at.key()) != 0; }
@@ -143,6 +145,12 @@ namespace hlrelay
             std::uint32_t room = 0; ///< the room it hosts or is in; 0: none
             int slot = -1;          ///< 0: its host; 1..7: a client of it
             std::uint32_t knocking = 0; ///< the room whose host it waits to be let in by; 0: none
+            /// Playing alone, looking for others (Seek): which game, who,
+            /// since when; and when it last said so, and was last answered.
+            bool seeking = false;
+            int seekGame = 0;
+            char seekName[hldata::kNetTextBytes] = {};
+            std::uint32_t seekSinceMs = 0, seekMs = 0, aroundMs = 0;
             Bucket control, data, dataBytes, voice; ///< Limits.hpp
         };
         /// A console at a room's door, waiting for its host's answer.
@@ -184,6 +192,8 @@ namespace hlrelay
         void knock(const Room &room, const Knock &knock, std::vector<Out> &out);
         /// `peer` let into `room`, or told why not.
         void admitInto(Room &room, Peer &peer, std::uint32_t nowMs, std::vector<Out> &out);
+        /// `me`, who looks for others, told who is there.
+        void around(const Peer &me, std::uint32_t nowMs, std::vector<Out> &out);
         /// `id` forgotten, out of its room first (`why`: as leave).
         void drop(std::uint32_t id, std::vector<Out> &out, int why);
         void status(Room &room, std::uint32_t nowMs, std::vector<Out> &out);
