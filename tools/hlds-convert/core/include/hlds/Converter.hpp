@@ -124,6 +124,9 @@ namespace hlds
         int chromeModels = 0, chromeBatches = 0, chromeTexels = 0;
         int pvsWorstVertices = 0;
         int farUnits = 0;
+        /// Of a heavy map (HeavyMaps.hpp): the pairs of leaves that see each
+        /// other, as the map has them and as they are kept (StrictVis.hpp).
+        long long seenBefore = 0, seenAfter = 0;
         int portals = 0;
         int surfacesSpanningLeaves = 0;
         std::vector<SeenWorst::Hotspot> hotspots;

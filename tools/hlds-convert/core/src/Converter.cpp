@@ -1,6 +1,8 @@
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
 #include "HlTouchLayout.hpp"
+#include "hlds/HeavyMaps.hpp"
+#include "hlds/StrictVis.hpp"
 #include "hlds/UiCook.hpp"
 #include "hlds/HudScript.hpp"
 #include "hlds/SoundCook.hpp"
@@ -556,6 +558,12 @@ namespace hlds
         BspFile bsp;
         if (!bsp.load(bspPath, result.error))
             return result;
+        if (isHeavyMap(result.name))
+        {
+            const StrictVisReport seen = tightenVisibility(bsp);
+            result.seenBefore = seen.before;
+            result.seenAfter = seen.after;
+        }
         std::vector<Entity> entities;
         if (!parseEntities(bsp.entities, entities, result.error) || stopped())
             return result;
