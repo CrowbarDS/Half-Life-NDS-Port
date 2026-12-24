@@ -69,34 +69,12 @@ namespace hlrt::guest
         /// sending it to others), and its sending.
         char takenMap[hldata::kAirNameBytes] = {};
         std::uint16_t takenCharacter = 0;
-        bool takenFull = false; ///< (a console in DSi mode) the match's map came at full quality
         std::uint16_t takenServe = 0;
         std::uint32_t takenLength = 0;
         std::uint8_t takenSkill = 2;
-        /// (A console in DSi mode) the match's map's bank, had whole before
-        /// the map (AirStream::MapBank): what that map asks for as it is
-        /// played -- its guns, their sounds, the textures that stream --
-        /// mounted with it (beginMap), as a demo's map's is. Kept until the
-        /// next match's.
-        std::uint8_t *bankData = nullptr;
-        std::uint32_t bankSize = 0;
-        char bankMap[hldata::kAirNameBytes] = {};
-        std::uint16_t bankServe = 0;
-        void bankDrop()
-        {
-            air::mountBank(nullptr, 0);
-            std::free(bankData);
-            bankData = nullptr;
-            bankSize = 0;
-            bankMap[0] = '\0';
-            bankServe = 0;
-        }
         /// How long (vblanks) a guest waits for the host to say anything.
         constexpr std::uint32_t kAirQuietVblanks = 600;
         constexpr std::uint32_t kAirStoppedVblanks = 240;
-        /// The longest map bank a guest takes: more than a DSi has (a length
-        /// near 4 GB, rounded up, would come to a few bytes).
-        constexpr std::uint32_t kBankMostBytes = 16u * 1024 * 1024;
         std::uint32_t pumpedAt = 0; ///< when the radio was last listened to
         /// ... and how many times it says it has all of a stream once it
         /// has, before it goes back to the game's frames (one lost answer
@@ -845,9 +823,6 @@ namespace hlrt::guest
         // (The last map's weapons, kept packed, go with it; and its bank.)
         air::dropMapFiles();
         air::mountBank(nullptr, 0);
-        // (A console in DSi mode: the match's map's bank, had before it.)
-        if (bankData != nullptr && map == bankMap)
-            air::mountBank(bankData, bankSize);
         for (std::uint32_t &bytes : heldNow.mapBytes)
             bytes = 0;
         // (Or its files on its card.)
@@ -897,9 +872,7 @@ namespace hlrt::guest
             {
                 // (Begun when the host's first frame of it was heard:
                 // airFrame.)
-                if ((receiver.stream != hldata::AirStream::Map && receiver.stream != hldata::AirStream::MapFull) ||
-                    receiver.ring == nullptr ||
-                    map != receiver.name)
+                if (receiver.stream != hldata::AirStream::Map || receiver.ring == nullptr || map != receiver.name)
                     return false;
                 airSupply.progress = mapProgress;
                 airSupply.shown = -1;
@@ -944,8 +917,7 @@ namespace hlrt::guest
         // A map from the air: all of it here, which the host is told. (Not
         // one only begun to be heard: the map about to be read from it lets
         // go of whatever was mounted first.)
-        if (mapOnAir && (receiver.stream == hldata::AirStream::Map || receiver.stream == hldata::AirStream::MapFull) &&
-            receiver.ring != nullptr)
+        if (mapOnAir && receiver.stream == hldata::AirStream::Map && receiver.ring != nullptr)
         {
             // (The last piece read let go of: then it is all handed on --
             // and what the cursor did not ask for, there being no more of
@@ -960,7 +932,6 @@ namespace hlrt::guest
             {
                 std::strncpy(takenMap, receiver.name, sizeof(takenMap) - 1);
                 takenServe = receiver.serve;
-                takenFull = receiver.stream == hldata::AirStream::MapFull;
                 takenLength = receiver.length;
                 takenSkill = receiver.skill;
                 linger();
@@ -998,54 +969,6 @@ namespace hlrt::guest
             }
             return false;
         }
-        // The match's map's bank: for a console in DSi mode alone, whole,
-        // into memory of its own (held already, from this sending: said so).
-        // No room for it: said to be held, and what the map asks for in play
-        // is fetched as before.
-        if (head.stream == hldata::AirStream::MapBank)
-        {
-            if (!global.twlChild)
-                return false;
-            if (bankData != nullptr && std::strcmp(head.name, bankMap) == 0 && head.serve == bankServe)
-            {
-                replySize = hldata::airHave(head.stream, head.serve, head.length, reply);
-                return false;
-            }
-            // (The last map still loaded, its bank with it: not heard yet. The
-            // host sends it again, for as long as it waits for this console.)
-            if (bankData != nullptr && level.loaded())
-                return false;
-            bankDrop();
-            auto *room = head.length != 0 && head.length <= kBankMostBytes
-                             ? static_cast<std::uint8_t *>(memalign(32, (head.length + 31u) & ~31u))
-                             : nullptr;
-            if (room == nullptr)
-            {
-                replySize = hldata::airHave(head.stream, head.serve, head.length, reply);
-                return false;
-            }
-            ringDirect(head.stream, head.name, room, head.length);
-            {
-                const Hold hold;
-                receiver.frame(head);
-            }
-            quietSince = Global::vblanks();
-            return true;
-        }
-        // At full quality: for a console in DSi mode alone. It has all it
-        // needs of the map then, and the others' base and map go by.
-        if (head.stream == hldata::AirStream::MapFull && !global.twlChild)
-            return false;
-        if (takenFull && (head.stream == hldata::AirStream::Base || head.stream == hldata::AirStream::Map))
-            return false;
-        if (receiver.stream == hldata::AirStream::MapFull && receiver.ring != nullptr &&
-            (head.stream == hldata::AirStream::Base || head.stream == hldata::AirStream::Map))
-            return false;
-        if (head.stream == hldata::AirStream::MapFull && std::strcmp(head.name, takenMap) == 0 && head.serve == takenServe)
-        {
-            replySize = hldata::airHave(head.stream, head.serve, head.length, reply);
-            return false;
-        }
         // What is held already: said so, and nothing taken.
         if (head.stream == hldata::AirStream::Base && std::strcmp(head.name, heldBase) == 0)
         {
@@ -1059,13 +982,8 @@ namespace hlrt::guest
         }
         // Who another chose to be: taken only if there is room for it, twice
         // over for the moment it is read -- else said to be held, and they
-        // stay the suit here. (Taken already: the same.) At its finest, for a
-        // console in DSi mode alone; the others', once that has it, go by.
-        if (head.stream == hldata::AirStream::CharacterFull && !global.twlChild)
-            return false;
-        if (head.stream == hldata::AirStream::Character && takenFull)
-            return false;
-        if (head.stream == hldata::AirStream::Character || head.stream == hldata::AirStream::CharacterFull)
+        // stay the suit here. (Taken already: the same.)
+        if (head.stream == hldata::AirStream::Character)
         {
             if (head.serve == takenCharacter || global.heapHeadroom() < head.length * 2 + hldata::kGuestPlayBytes)
             {
@@ -1074,8 +992,7 @@ namespace hlrt::guest
             }
         }
         // (The common stream, to a console that came later: this one has it.)
-        else if (head.stream != hldata::AirStream::Base && head.stream != hldata::AirStream::Map &&
-                 head.stream != hldata::AirStream::MapFull)
+        else if (head.stream != hldata::AirStream::Base && head.stream != hldata::AirStream::Map)
             return false;
         if (!ringOn(head.stream, head.name))
             return false;
@@ -1087,77 +1004,16 @@ namespace hlrt::guest
         return true;
     }
 
-    namespace
-    {
-        /// The match's map's bank (taken by airFrame, into its own memory):
-        /// heard until it is all here, then kept for the map (beginMap).
-        bool receiveBank(void (*progress)(int percent))
-        {
-            int shown = -1;
-            bool ok = false;
-            for (;;)
-            {
-                bool done;
-                std::uint32_t have, pieces;
-                {
-                    const Hold hold;
-                    done = receiver.done();
-                    have = receiver.base;
-                    pieces = receiver.pieces();
-                }
-                if (done)
-                {
-                    ok = true;
-                    break;
-                }
-                if (!pump())
-                    break;
-                // (Hundredths of it: once a frame, out of the game's loop.)
-                const int percent = pieces != 0 ? static_cast<int>((static_cast<std::uint64_t>(have) * 100u) / pieces) : 0;
-                if (progress != nullptr && percent != shown)
-                {
-                    shown = percent;
-                    progress(percent);
-                }
-                Global::waitVBlank();
-            }
-            // (All here: said for a while -- the memory still the stream's
-            // -- then the memory the bank's.)
-            if (ok)
-                linger();
-            std::uint8_t *room;
-            {
-                const Hold hold;
-                room = receiver.ring;
-                receiver.ring = nullptr;
-                receiver.stream = hldata::AirStream::None;
-            }
-            if (!ok)
-            {
-                std::free(room);
-                return false;
-            }
-            bankData = room;
-            bankSize = receiver.length;
-            std::strncpy(bankMap, receiver.name, sizeof(bankMap) - 1);
-            bankMap[sizeof(bankMap) - 1] = '\0';
-            bankServe = receiver.serve;
-            return true;
-        }
-    } // namespace
-
     bool receiveAir(void (*progress)(int percent))
     {
         if (receiver.ring == nullptr)
             return false;
-        if (receiver.stream == hldata::AirStream::MapBank)
-            return receiveBank(progress);
         airSupply.progress = progress;
         airSupply.shown = -1;
         bool ok = false;
         if (receiver.stream == hldata::AirStream::Common)
             ok = receiveCommon(airSupply);
-        else if (receiver.stream == hldata::AirStream::Character || receiver.stream == hldata::AirStream::CharacterFull)
+        else if (receiver.stream == hldata::AirStream::Character)
         {
             takenCharacter = receiver.serve;
             ok = receiveWhole(airSupply, [](const char *name, std::uint8_t *block, std::uint32_t size)
@@ -1782,17 +1638,8 @@ namespace hlrt::guest
 
     void forgetTaken()
     {
-        // (The bank of a map still loaded -- the next match's start heard
-        // at the last one's scores -- is what its models and sounds are
-        // read from: only no longer said to be held. It goes once the map
-        // has: airFrame.)
-        if (!level.loaded())
-            bankDrop();
-        bankMap[0] = 0;
-        bankServe = 0;
         takenMap[0] = 0;
         takenCharacter = 0;
-        takenFull = false;
     }
 
     void hear()

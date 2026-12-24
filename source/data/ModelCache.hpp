@@ -148,9 +148,6 @@ namespace hlrt
         /// of the map's stream, after the player is in).
         /// The model of the weapon wanted is here (it was not when wanted).
         bool wantedHere() const { return wanted_ >= 0 && views_ != nullptr && views_[wanted_].header != nullptr; }
-        /// A console in DSi mode, nothing else to ask for: the next of these
-        /// it has not. False: it has all there is to ask for.
-        bool fetchAhead();
         void rewield()
         {
             if (wanted_ >= 0)
@@ -224,7 +221,7 @@ namespace hlrt
             std::uint32_t usedAt = 0;  ///< the frame it was last wanted (TextureStream::blanks)
             std::uint32_t triedAt = 0; ///< ... and last failed to load, not to try every frame
             bool failed = false;
-            bool skinWait = false; ///< its skin is not read yet (on its way, or no room): tried again
+            bool skinWait = false; ///< its skin is not read yet (no room): tried again
             std::uint32_t bundles = 0; ///< hldata::bundlesOf
         };
         std::int16_t *heldRefs_ = nullptr;
@@ -232,8 +229,6 @@ namespace hlrt
         int characterIds_[hldata::kCharacterSlots] = {};
         int playerCharacter_[kPlayerColours] = {-1, -1, -1, -1, -1, -1, -1, -1};
         LazyState *lazy_ = nullptr;
-        int aheadNext_ = 0;
-        std::uint32_t gunsAsked_ = 0; ///< whose sounds have been asked for
         std::uint32_t lazyMask_ = 0;     ///< the weapons (bits) picked up just now, to load ahead
         std::uint32_t haveSeen_ = 0;     ///< what the player had when last looked
         bool haveKnown_ = false;

@@ -85,15 +85,6 @@ namespace hlrt
         /// `keepBack` bytes (what play will take). With an Expansion Pak:
         /// every streamed picture, in the Pak, and none on the heap.
         void makeCopies(std::size_t keepBack);
-        /// A console in DSi mode: on with asking the host for the textures it
-        /// has not (those wanted first, then the widest, as long as the map
-        /// lasts); what it asked for came, or never will.
-        void fetchTick();
-        void fetched(std::uint8_t *data, std::uint32_t size);
-        void fetchFailed(bool never);
-        bool fetchHeard() const { return fetchCame_; }
-        /// Those most views want are here (or will not come).
-        bool prerolled() const;
         void end(bool keepRam = false);
         bool active() const { return active_; }
 

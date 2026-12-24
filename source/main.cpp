@@ -1691,14 +1691,7 @@ namespace
 #else
         hlrt::bottomScreen.showMessage("WAITING", "for the others to load the map");
 #endif
-        // In DSi mode: the textures most views want asked for, for a few
-        // seconds once the host answers (it may still be loading the map, or
-        // sending who the others are, which is heard below all the while),
-        // before it says it is ready: not to begin flat.
-        bool said = !global.twlChild;
-        int heard = 0;
-        if (said)
-            hlrt::netGame.loadedMap();
+        hlrt::netGame.loadedMap();
         for (int n = 0; n < 3 * 60 * 60; ++n)
         {
             Global::waitVBlank();
@@ -1707,18 +1700,10 @@ namespace
             if (!hlrt::netGame.on() || hlrt::netGame.cancelled())
                 return false;
 #ifdef HLDS_CHILD
-            hlrt::textureStream.fetchTick();
-            heard += hlrt::textureStream.fetchHeard() ? 1 : 0;
-            if (!said && (hlrt::textureStream.prerolled() || heard >= 6 * 60 || n >= 15 * 60))
-            {
-                said = true;
-                hlrt::netGame.loadedMap();
-            }
             // Who another chose to be, on its way: taken, read, let go of.
             {
                 hldata::AirHead air;
-                if (hlrt::netGame.airAsked(air) &&
-                    (air.stream == hldata::AirStream::Character || air.stream == hldata::AirStream::CharacterFull))
+                if (hlrt::netGame.airAsked(air) && air.stream == hldata::AirStream::Character)
                 {
                     hlrt::bottomScreen.showProgress("JOINING THE MATCH", "Ready", "Hearing who the others are", 100, 100, false, true);
                     if (hlrt::guest::receiveAir(nullptr))
@@ -1756,25 +1741,9 @@ namespace
         return false;
     }
 #ifdef HLDS_CHILD
-    /// A demo's map loaded: its first textures got, behind the curtain, not to
-    /// begin flat.
+    /// A demo's map loaded, all of it (it was sent with its bank).
     void demoReady()
     {
-        // (Sent with its bank, as a demo's map is: all of it here already.)
-        const bool whole = hlrt::air::bankMounted();
-        if (!whole)
-            hlrt::bottomScreen.showProgress(hldata::netDemoTitle(hlrt::netGame.demo()), "Ready", "Getting the textures", 100, 100, false, true);
-        int heard = 0;
-        for (int n = 0; n < 15 * 60 && hlrt::netGame.on() && !whole; ++n)
-        {
-            Global::waitVBlank();
-            hlrt::sound.frame();
-            hlrt::netGame.frame();
-            hlrt::textureStream.fetchTick();
-            heard += hlrt::textureStream.fetchHeard() ? 1 : 0;
-            if (hlrt::textureStream.prerolled() || heard >= 6 * 60)
-                break;
-        }
         hlrt::bottomScreen.showPad();
         hlrt::screenFade.curtainUp(curtainFrames());
     }
@@ -3162,8 +3131,7 @@ int main(int argc, char *argv[])
             {
                 leaving();
                 hlrt::netGame.forMapLoad();
-                // (The base -- or, to a console in DSi mode, the map's bank.)
-                if (air.stream == hldata::AirStream::Base || air.stream == hldata::AirStream::MapBank)
+                if (air.stream == hldata::AirStream::Base)
                 {
                     guestBaseProgress(0);
                     if (!hlrt::guest::receiveAir(guestBaseProgress))
@@ -3175,7 +3143,7 @@ int main(int argc, char *argv[])
                             Global::waitVBlank();
                     }
                 }
-                else if (air.stream == hldata::AirStream::Map || air.stream == hldata::AirStream::MapFull)
+                else if (air.stream == hldata::AirStream::Map)
                 {
                     hlrt::game.resetProgress();
                     hlrt::game.globals.set(hldata::kGlobalSkill, air.skill);

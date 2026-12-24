@@ -25,9 +25,9 @@ namespace hlrt::air
         constexpr int kNameBytes = 32;
 
         constexpr int kOwnedFiles = 64;
-        /// In DSi mode what a match asks for comes here too: all of a map's
-        /// bank that is not a texture has a place. (From the heap, there being
-        /// plenty: a DS keeps its 64 in the program.)
+        /// A DSi keeps more of the common stream (keptCommon), and has room
+        /// for more beside it. (From the heap, there being plenty: a DS keeps
+        /// its 64 in the program.)
         constexpr int kOwnedFilesMore = 192;
 
         struct File

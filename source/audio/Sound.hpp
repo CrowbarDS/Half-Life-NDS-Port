@@ -393,19 +393,6 @@ namespace hlrt
         char stems_[kStemWindow][hldata::kCommonStemBytes] = {};
         /// Whether the heap has room to read sound `index` while playing.
         bool lateRoom(int index) const;
-        public:
-        /// A console in DSi mode, nothing else to ask for: the next it has not.
-        bool fetchAhead();
-        /// ... and now what goes with a gun (its view model's name): one
-        /// picked up, or in someone's hand.
-        void askGun(const char *viewModel);
-#ifdef HLDS_CHILD
-    private:
-        void askGunSounds(const char *viewModel);
-    public:
-#endif
-        private:
-        int aheadNext_ = 0;
         LoadStats stats_;
         bool prepared_ = false;
         bool *kept_ = nullptr; ///< between prepare() and load(): which are the map's

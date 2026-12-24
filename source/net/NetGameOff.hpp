@@ -137,9 +137,6 @@ namespace hlrt
         static bool personHere(int) { return false; }
         static void wantPerson(int) {}
         static void forMapLoad() {}
-        static void fetchMap(std::uint32_t) {}
-        static constexpr bool fetchBusy() { return false; }
-        static bool fetchFile(const char *, bool = false) { return false; }
         static void kick(int) {}
         static void toLobbyFromLoad() {}
         static void endMatch() {}

@@ -324,15 +324,6 @@ namespace hlrt
         void wantPerson(int id);
         /// A map's load is about to begin: what the lobby asked for goes.
         void forMapLoad();
-        /// Something of the match's map, by the hash of its name; delivered
-        /// to TextureStream. fetchBusy: one at a time.
-        void fetchMap(std::uint32_t name);
-        bool fetchBusy() const { return takingOn_ || fileCount_ > 0; }
-        /// A file of the match's map the console in DSi mode has not (its
-        /// bank's, by path): put with the others when it comes (air::). False
-        /// if it is not to be had, or there is no room to ask; `first`: ahead
-        /// of the rest. Those of a texture wait until these are done.
-        bool fetchFile(const char *path, bool first = false);
         void kick(int p);
         /// The host, its map loaded and not begun: its lobby again.
         void toLobbyFromLoad();
@@ -391,11 +382,6 @@ namespace hlrt
         std::uint16_t demoSlots_[3] = {};
 #endif
         int joinFrames_ = 0;
-        bool fullGuests_ = true;
-        bool fullTried_ = false;
-        bool bankTried_ = false; ///< (Serving) the map's bank offered to those in DSi mode
-        bool characterFullDone_ = false; ///< (Serving) this character has gone to those in DSi mode
-        unsigned fullSent_ = 0; ///< (Serving) those sent the map at full quality
         /// Since when (vblanks) nothing has come from the host; and when it
         /// was last looked at (a long load in between is not its silence).
         std::uint32_t silentSince_ = 0, silentLooked_ = 0;
@@ -430,13 +416,6 @@ namespace hlrt
         void fetchAsk(hldata::FetchFrom from, std::uint32_t what);
         void fetchSayHave();
         void fetchDrop();
-        static constexpr int kFileAsks = 12;
-        static constexpr int kFilePath = 56;
-        char fileAsks_[kFileAsks][kFilePath] = {};
-        int fileCount_ = 0;
-        char filePath_[kFilePath] = {}; ///< the one on its way ('\0': none, or a texture)
-        std::uint32_t fileNone_[64] = {};
-        int fileNoneCount_ = 0;
         void fetchGaveUp(bool none = false);
         void fetchFrame(const hldata::FetchHead &head);
         void fetchDeliver();

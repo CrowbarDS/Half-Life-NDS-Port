@@ -556,88 +556,6 @@ namespace hlrt
         ++ramCount;
     }
 
-#ifdef HLDS_CHILD
-    namespace
-    {
-        /// The texture to ask the host for next, if any, asked for (a DSi
-        /// guest's: in its memory).
-        HL_FULL_CODE void fetchNext()
-        {
-            int best = -1, bestScore = -1;
-            for (int id = 0; id < worldCount; ++id)
-            {
-                if (!infos[id].streamed || ram[id] != nullptr || fetchNever[id] != 0)
-                    continue;
-                const int score = (fetchWanted[id] != 0 ? 1000 : 0) + level.view.textures[id].share;
-                if (score > bestScore)
-                {
-                    best = id;
-                    bestScore = score;
-                }
-            }
-            // (All here: on with what is not wanted yet, while it is quiet. And
-            // nothing wanted just now: in turn with the rest of the textures.)
-            static bool heardTurn = false;
-            heardTurn = !heardTurn;
-            if (best < 0 || (bestScore < 1000 && heardTurn && textureStream.prerolled()))
-            {
-                if ((sound.fetchAhead() || modelCache.fetchAhead()) || best < 0)
-                    return;
-            }
-            const TextureRef &ref = level.view.textures[best];
-            char name[48] = "tex/";
-            hldata::textureFileName(ref.name, ref.width, ref.height, false, name + 4);
-            fetchAsked = best;
-            netGame.fetchMap(hldata::nameHash(name));
-        }
-    } // namespace
-#endif
-
-    void TextureStream::fetchTick()
-    {
-#ifdef HLDS_CHILD
-        // (A demo's map came with all of its textures: nothing to ask for.)
-        if (!global.twlChild || !active_ || netGame.fetchBusy() || air::bankMounted())
-            return;
-        fetchNext();
-#endif
-    }
-
-    void TextureStream::fetched(std::uint8_t *data, std::uint32_t size)
-    {
-        if (fetchAsked < 0 || fetchAsked >= kStreamMaxTextures || ram[fetchAsked] != nullptr ||
-            size <= sizeof(TextureHeader))
-        {
-            std::free(data);
-            fetchAsked = -1;
-            return;
-        }
-        ram[fetchAsked] = data;
-        ramBytes += size;
-        ++ramCount;
-        fetchWanted[fetchAsked] = 0;
-        fetchAsked = -1;
-        fetchCame_ = true;
-        planner.retryFailed();
-    }
-
-    void TextureStream::fetchFailed(bool never)
-    {
-        if (never && fetchAsked >= 0 && fetchAsked < kStreamMaxTextures)
-            fetchNever[fetchAsked] = 1;
-        fetchAsked = -1;
-    }
-
-    bool TextureStream::prerolled() const
-    {
-        for (int id = 0; id < worldCount; ++id)
-        {
-            if (infos[id].streamed && ram[id] == nullptr && fetchNever[id] == 0 && level.view.textures[id].share >= 20)
-                return false;
-        }
-        return true;
-    }
-
     void TextureStream::begin(std::size_t keepBack)
     {
         // (Slots set by before the map's textures: kept.)
@@ -804,19 +722,7 @@ namespace hlrt
         pvs.reset(count);
         pvsStamp = worldDraw.visStamp();
 
-        // (A console in DSi mode has nothing yet: all of it is asked for.)
-        std::memset(fetchWanted, 0, sizeof(fetchWanted));
-        std::memset(fetchNever, 0, sizeof(fetchNever));
-        fetchAsked = -1;
-        fetchCame_ = false;
-        bool nothingYet = global.twlChild;
-#ifdef HLDS_CHILD
-        nothingYet = nothingYet && !air::bankMounted(); // (a demo's map: they are all here)
-#endif
-        if (nothingYet)
-        {
-        }
-        else if (planner.allFit(count, skinTexels, skinPalettes))
+        if (planner.allFit(count, skinTexels, skinPalettes))
         {
             // Nothing to stream: every texture is there for good.
             bool leftOut = false;
@@ -1194,7 +1100,6 @@ namespace hlrt
             return;
         ++frameNo;
         g_textureFrame = frameNo;
-        fetchTick();
         if (perfLogging())
             noteFlatSpell();
         // The eye is in another leaf: what it can see is walked again, a
@@ -1271,7 +1176,6 @@ namespace hlrt
             if (!fileFor(s.id, s.header, stage + s.at, span - used))
             {
                 planner.failed(s.id);
-                fetchWanted[s.id] = 1;
                 continue;
             }
             if (!fitsPlan(s.id, s.header))

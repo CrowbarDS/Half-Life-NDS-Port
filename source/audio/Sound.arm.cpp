@@ -258,7 +258,6 @@ namespace hlrt
         if (clips_ == nullptr)
             return;
         const int count = count_;
-        aheadNext_ = 0;
         soundsKept(view.logic, view.logicCount, view.logicSounds, view.logicSoundCount,
                    view.soundCount, kept, view.modelSounds, view.modelSoundCount, nullptr,
                    commonsOf(view.header->version));
@@ -304,7 +303,7 @@ namespace hlrt
                     if (!clips_[i].shared)
                         guest::count(hldata::GuestKind::Sound, clips_[i].bytes);
                 }
-                // (In DSi mode what did not come with the map is asked for.)
+                // (In DSi mode the map's files may have it, though it did not come with it.)
                 else if (lazy_ != nullptr && global.twlChild)
                     lazy_[i] = 1;
             }
@@ -925,55 +924,7 @@ namespace hlrt
     }
 
     /// A weapon's sound the map has not, about to be played: read now if it
-    /// is not in memory (a frame's wait, once), and said to be played. (A
-    /// DSi guest's alone: TextureStream's fetchNext.)
-    HL_FULL_CODE bool Sound::fetchAhead()
-    {
-#ifdef HLDS_CHILD
-        for (; lazy_ != nullptr && aheadNext_ < count_; ++aheadNext_)
-        {
-            if (lazy_[aheadNext_] == 0)
-                continue;
-            const std::string path = std::string("snd/") + level.view.sound(aheadNext_).name + ".hsn";
-            if (air::has(path.c_str()))
-                continue;
-            if (netGame.fetchFile(path.c_str()))
-                return true;
-        }
-#endif
-        return false;
-    }
-
-    void Sound::askGun(const char *viewModel)
-    {
-#ifdef HLDS_CHILD
-        if (global.twlChild && lazy_ != nullptr && viewModel != nullptr)
-            askGunSounds(viewModel);
-#else
-        (void)viewModel;
-#endif
-    }
-
-#ifdef HLDS_CHILD
-    /// askGun's, in a DSi guest's memory.
-    HL_FULL_CODE void Sound::askGunSounds(const char *viewModel)
-    {
-        for (const GunSounds &gun : kGunSounds)
-        {
-            if (std::strcmp(gun.viewModel, viewModel) != 0)
-                continue;
-            for (int i = static_cast<int>(gun.first); i <= static_cast<int>(gun.last) && i < count_; ++i)
-            {
-                if (lazy_[i] == 0 || clips_[i].data != nullptr)
-                    continue;
-                const std::string path = std::string("snd/") + level.view.sound(i).name + ".hsn";
-                if (!air::has(path.c_str()))
-                    netGame.fetchFile(path.c_str(), true);
-            }
-        }
-    }
-#endif
-
+    /// is not in memory (a frame's wait, once), and said to be played.
     void Sound::lazyTouch(int sound)
     {
         if (lazy_ == nullptr || sound < 0 || sound >= count_ || lazy_[sound] == 0)
@@ -982,8 +933,8 @@ namespace hlrt
         if (global.twlChild)
         {
             const SoundRef ref = refOf(sound);
-            if (clips_[sound].data == nullptr && !readClip(ref.name, clips_[sound]))
-                netGame.fetchFile((std::string("snd/") + ref.name + ".hsn").c_str(), true);
+            if (clips_[sound].data == nullptr)
+                readClip(ref.name, clips_[sound]);
             return;
         }
         const std::uint32_t now = Global::vblanks();

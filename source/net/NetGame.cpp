@@ -4,7 +4,6 @@
 #include "net/NetGame.hpp"
 #include "HlNetNext.hpp"
 #include "net/AirDevice.hpp"
-#include "data/TextureStream.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -592,15 +591,6 @@ namespace hlrt
         }
         else if (from == FetchFrom::Picture || from == FetchFrom::PictureFull)
             pictureNext_ = -1;
-        else if ((from == FetchFrom::Map || from == FetchFrom::MapFull) && filePath_[0] != '\0')
-        {
-            // (Nothing there is never asked for again; no answer: it may be.)
-            if (none && fileNoneCount_ < static_cast<int>(sizeof(fileNone_) / sizeof(fileNone_[0])))
-                fileNone_[fileNoneCount_++] = nameHash(filePath_);
-            filePath_[0] = '\0';
-        }
-        else if (from == FetchFrom::Map || from == FetchFrom::MapFull)
-            textureStream.fetchFailed(none); // (no answer: the host may be busy; asked again)
         else
         {
 #ifdef HLDS_CHILD
@@ -610,51 +600,6 @@ namespace hlrt
             personTaking_ = 0;
 #endif
         }
-    }
-
-    void NetGame::fetchMap(std::uint32_t name)
-    {
-        filePath_[0] = '\0';
-        fetchAsk(FetchFrom::MapFull, name);
-    }
-
-    bool NetGame::fetchFile(const char *path, bool first)
-    {
-        if (!global.twlChild || std::strlen(path) >= kFilePath)
-            return false;
-        const std::uint32_t name = nameHash(path);
-        for (int i = 0; i < fileNoneCount_; ++i)
-        {
-            if (fileNone_[i] == name)
-                return false;
-        }
-        if (std::strcmp(filePath_, path) == 0)
-            return true;
-        for (int i = 0; i < fileCount_; ++i)
-        {
-            if (std::strcmp(fileAsks_[i], path) != 0)
-                continue;
-            if (first && i > 0)
-            {
-                char was[kFilePath];
-                std::memcpy(was, fileAsks_[i], kFilePath);
-                std::memmove(fileAsks_[1], fileAsks_[0], static_cast<std::size_t>(i) * kFilePath);
-                std::memcpy(fileAsks_[0], was, kFilePath);
-            }
-            return true;
-        }
-        if (fileCount_ >= kFileAsks)
-        {
-            if (!first)
-                return false;
-            --fileCount_; // (the last goes: it will be asked for again)
-        }
-        const int at = first ? 0 : fileCount_;
-        if (first)
-            std::memmove(fileAsks_[1], fileAsks_[0], static_cast<std::size_t>(fileCount_) * kFilePath);
-        std::strcpy(fileAsks_[at], path);
-        ++fileCount_;
-        return true;
     }
 
     void NetGame::fetchFrame(const FetchHead &head)
@@ -758,25 +703,6 @@ namespace hlrt
             return;
         }
 #endif
-        if (from == FetchFrom::Map || from == FetchFrom::MapFull)
-        {
-            if (filePath_[0] != '\0')
-            {
-#ifdef HLDS_CHILD
-                if (!air::putMapFile(filePath_, data, raw))
-#endif
-                {
-                    // (No place for it: not asked for again and again.)
-                    std::free(data);
-                    if (fileNoneCount_ < static_cast<int>(sizeof(fileNone_) / sizeof(fileNone_[0])))
-                        fileNone_[fileNoneCount_++] = nameHash(filePath_);
-                }
-                filePath_[0] = '\0';
-            }
-            else
-                textureStream.fetched(data, raw);
-            return;
-        }
         if (from == FetchFrom::VotePicture)
         {
             const std::uint32_t slot = taking_.what;
@@ -838,8 +764,8 @@ namespace hlrt
 
     void NetGame::fetchTick()
     {
-        // In its lobby, what it has asked for there; with a map (loaded, and
-        // waiting to begin, or in play), that map's.
+        // In its lobby, what it has asked for there; not with a map (loaded,
+        // and waiting to begin, or in play).
         // (A demo stays in its lobby, and its map is played from there.)
 #ifdef HLDS_CHILD
         const bool played = starting_ || (match_.rules.demo != 0 && !guest::demoLoading());
@@ -849,13 +775,9 @@ namespace hlrt
         const bool lobby = phase_ == Phase::Lobby && !played;
         const bool map = phase_ == Phase::Playing || (phase_ == Phase::Lobby && played);
         // (The vote's pictures are had with or without a map.)
-        const bool ofMap = taking_.from == FetchFrom::Map || taking_.from == FetchFrom::MapFull;
         if ((!lobby && !map) || (takingOn_ && taking_.from != FetchFrom::VotePicture && taking_.from != FetchFrom::DemoSave &&
-                                 taking_.from != FetchFrom::MapCard && taking_.from != FetchFrom::MapIndex && ofMap != map))
+                                 taking_.from != FetchFrom::MapCard && taking_.from != FetchFrom::MapIndex && map))
         {
-            if (takingOn_ && ofMap && filePath_[0] == '\0')
-                textureStream.fetchFailed(false);
-            filePath_[0] = '\0';
             fetchDrop();
             if (!lobby && !map)
                 return;
@@ -871,14 +793,6 @@ namespace hlrt
                 return;
             }
 #endif
-            // (Files first, one at a time; else TextureStream asks: fetchMap.)
-            if (fileCount_ > 0)
-            {
-                std::memcpy(filePath_, fileAsks_[0], kFilePath);
-                --fileCount_;
-                std::memmove(fileAsks_[0], fileAsks_[1], static_cast<std::size_t>(fileCount_) * kFilePath);
-                fetchAsk(FetchFrom::MapFull, nameHash(filePath_));
-            }
             return;
         }
         const std::uint32_t now = Global::vblanks();
@@ -919,7 +833,7 @@ namespace hlrt
             const std::string file = std::string("chr/") + characterFile(personWanted_) + ".hmd";
             personTaking_ = personWanted_;
             personStage_ = 0;
-            fetchAsk(full ? FetchFrom::PeopleFull : FetchFrom::People, nameHash(file.c_str()));
+            fetchAsk(FetchFrom::People, nameHash(file.c_str()));
             return;
         }
         // Then every picture of the host's maps, while there is room.
@@ -954,7 +868,7 @@ namespace hlrt
         // is not the lobby's alone.)
         // (Not while one is being read: its model, if that came first, would
         // go. It finishes, under its own name, and they go when next chosen.)
-        const bool reading = takingOn_ && (taking_.from == FetchFrom::People || taking_.from == FetchFrom::PeopleFull);
+        const bool reading = takingOn_ && taking_.from == FetchFrom::People;
         if (personsHad_[0] != 0 && personsHad_[1] != 0 && !reading)
             dropPeople();
         personWanted_ = id;
@@ -977,9 +891,6 @@ namespace hlrt
     void NetGame::forMapLoad()
     {
         fetchDrop();
-        fileCount_ = 0;
-        fileNoneCount_ = 0;
-        filePath_[0] = '\0';
         dropPeople();
         personWanted_ = personTaking_ = 0;
         mapCard.dropPicture();
@@ -1079,17 +990,10 @@ namespace hlrt
             name = asked.what;
             return true;
         }
-        // A member of a bank. (A demo's: of the map that console is playing.)
-        const char *demoBank = match_.rules.demo != 0 && demoMapOf_[fetchWho_] != 0
-                                   ? netDemoMaps(match_.rules.demo)[demoMapOf_[fetchWho_] - 1]
-                                   : nullptr;
-        const std::string bank = asked.from == FetchFrom::People       ? std::string("air/chr.bank")
-                                 : asked.from == FetchFrom::PeopleFull ? std::string("air/chr.dsi.bank")
-                                 : asked.from == FetchFrom::MapFull
-                                     ? "air/" + (demoBank != nullptr ? std::string(demoBank) : pendingMap_) + ".dsi.bank"
-                                                                       : std::string();
-        if (bank.empty())
+        // A member of a bank.
+        if (asked.from != FetchFrom::People)
             return false;
+        const std::string bank = "air/chr.bank";
         std::FILE *file = std::fopen(global.gamePath(bank).c_str(), "rb");
         if (file == nullptr)
             return false;
@@ -2416,8 +2320,6 @@ namespace hlrt
         serveSkill_ = skill;
         serveStage_ = 0;
         serveCharacter_ = 1;
-        fullTried_ = false;
-        bankTried_ = false;
         fetchHostStop();
         serveCharacters_ = 0;
         starting_ = true;
@@ -2465,38 +2367,6 @@ namespace hlrt
     HL_OVL_CODE(front) void NetGame::serveNextBody()
     {
         unsigned mask = guests_ & netlink::clients() & ~cardGuests_;
-        // Those in DSi mode first: the map's bank, whole -- what the map at
-        // full quality asks for as it is played (its guns, their sounds, the
-        // textures that stream), had before the map so that nothing is asked
-        // for in play (as a demo's map) -- then the map at full quality, all
-        // of it in one stream (if this card has them); the rest of what
-        // follows is the others'.
-        if (serveStage_ == 0 && !bankTried_)
-        {
-            bankTried_ = true;
-            unsigned dsi = 0;
-            for (int c = 1; c < kNetPlayers; ++c)
-                dsi |= tiers_[c] != 0 ? 1u << c : 0u;
-            dsi &= mask;
-            if (fullGuests_ && dsi != 0 && airBegin(AirStream::MapBank, pendingMap_, "air/" + pendingMap_ + ".dsi.bank", dsi, serveSkill_))
-                return;
-        }
-        if (serveStage_ == 0 && !fullTried_)
-        {
-            fullTried_ = true;
-            fullSent_ = 0;
-            unsigned dsi = 0;
-            for (int c = 1; c < kNetPlayers; ++c)
-                dsi |= tiers_[c] != 0 ? 1u << c : 0u;
-            dsi &= mask;
-            if (fullGuests_ && dsi != 0 && airBegin(AirStream::MapFull, pendingMap_, "air/" + pendingMap_ + ".dsi.hgs", dsi, serveSkill_))
-            {
-                fullSent_ = dsi;
-                return;
-            }
-        }
-        const unsigned everyone = mask;
-        mask &= ~fullSent_;
         const NetMapInfo *info = nullptr;
         for (const NetMapInfo &one : mapInfo_)
         {
@@ -2527,23 +2397,13 @@ namespace hlrt
         }
         // Who they chose to be, for those sent the game (a guest takes what it
         // has room for: HlCharacters.hpp).
-        mask = everyone;
         for (; mask != 0 && serveCharacter_ < characterTotal() && serveCharacters_ < kCharacterSlots; ++serveCharacter_)
         {
             bool wanted = false;
             for (int p = 0; p < kNetPlayers; ++p)
                 wanted = wanted || (netHere(match_, p) && match_.profiles[p].known && netCharacter(match_, p) == serveCharacter_);
             const std::string name = characterFile(serveCharacter_);
-            // Those in DSi mode first, at its finest; then the others, once.
-            if (wanted && fullSent_ != 0 && !characterFullDone_ &&
-                airBegin(AirStream::CharacterFull, name, "air/chr_" + name + ".dsi.hgs", fullSent_))
-            {
-                characterFullDone_ = true;
-                return;
-            }
-            characterFullDone_ = false;
-            const unsigned others = mask & ~fullSent_;
-            if (wanted && others != 0 && airBegin(AirStream::Character, name, "air/chr_" + name + ".hgs", others))
+            if (wanted && airBegin(AirStream::Character, name, "air/chr_" + name + ".hgs", mask))
             {
                 ++serveCharacter_;
                 ++serveCharacters_;
@@ -4683,11 +4543,6 @@ namespace hlrt
 
     HL_FULL_CODE void NetGame::demoFile(std::uint32_t what)
     {
-        const bool textures = takingOn_ && (taking_.from == FetchFrom::Map || taking_.from == FetchFrom::MapFull);
-        const bool file = filePath_[0] != '\0';
-        if (textures && !file)
-            textureStream.fetchFailed(false);
-        filePath_[0] = '\0';
         fetchAsk(FetchFrom::DemoSave, what);
     }
 
@@ -4810,7 +4665,7 @@ namespace hlrt
                 }
                 else
 #endif
-                if (!fetchBusy())
+                if (!takingOn_)
                     fetchAsk(FetchFrom::VotePicture, static_cast<std::uint32_t>(wanted));
             }
             // What has come, on the screen: one a frame.

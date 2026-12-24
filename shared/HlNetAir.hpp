@@ -72,12 +72,11 @@ namespace hldata
         Base,   ///< a group's (HlManifest.hpp's AirGroup), by its name: "match"
         Map,    ///< a map's own, by its name
         Preview, ///< the picture of the host's map (HlPreview.hpp), by the map's name: to any console without one
-        MapFull, ///< a map's own at full quality (<map>.dsi.hgs), to a console in DSi mode: before the others' base and map
-        CharacterFull, ///< ... at its finest, to a console in DSi mode (before the others' Character)
-        Character, ///< who a player chose to be (HlCharacters.hpp), by its name: after the map, to those with room
+        MapFull, ///< a demo's map at full quality, and its bank after it (HlDemo.hpp), to a console in DSi mode
+        // (6: no longer sent.)
+        Character = 7, ///< who a player chose to be (HlCharacters.hpp), by its name: after the map, to those with room
         Music,     ///< a track of a demo's map (music/trackNN.hsd), by "trackNN": to a demo's console as it plays it (HlDemo.hpp's DemoMusicFeed)
         Library,   ///< a family of the game's built for the child (dlplay/<family>.dsl), by the family's name: to a demo's console, as the map that needs it is loaded
-        MapBank,   ///< what a map at full quality asks for as it is played (<map>.dsi.bank), by the map's name: to a match's console in DSi mode, before the map, kept whole
     };
     /// A stream's name on the wire.
     inline constexpr int kAirNameBytes = 24;

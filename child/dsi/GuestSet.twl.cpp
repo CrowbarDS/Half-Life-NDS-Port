@@ -875,7 +875,7 @@ namespace hlrt::files
             {
                 matches.went = true;
                 head = AirHead();
-                head.stream = AirStream::MapFull;
+                head.stream = AirStream::Map;
                 head.skill = matches.skill;
                 std::memcpy(head.name, name, sizeof(head.name) - 1); // (its end: AirHead())
                 if (hasMap(head.name))

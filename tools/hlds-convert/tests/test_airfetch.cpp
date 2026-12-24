@@ -45,8 +45,8 @@ namespace
         guests.assign(static_cast<std::size_t>(count), Guest());
         for (int g = 0; g < count; ++g)
         {
-            guests[static_cast<std::size_t>(g)].taking.want(FetchFrom::Map, 77);
-            check(host.ask(g + 1, FetchFrom::Map, 77), "asked");
+            guests[static_cast<std::size_t>(g)].taking.want(FetchFrom::Picture, 77);
+            check(host.ask(g + 1, FetchFrom::Picture, 77), "asked");
         }
         int who = 0;
         FetchHost::Asked asked;
@@ -177,8 +177,8 @@ int main()
         // Turn by turn: one console's long list doesn't keep another waiting.
         FetchHost host;
         for (std::uint32_t t = 1; t <= 4; ++t)
-            host.ask(1, FetchFrom::Map, t);
-        host.ask(2, FetchFrom::Map, 100);
+            host.ask(1, FetchFrom::Picture, t);
+        host.ask(2, FetchFrom::Picture, 100);
         int who = 0;
         FetchHost::Asked asked;
         check(host.nextAsked(who, asked) && who == 1, "the first");

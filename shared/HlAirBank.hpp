@@ -1,9 +1,9 @@
 #pragma once
 
 // What a console sent the game asks for when it wants it, over the radio
-// (a texture as it comes into view, a weapon taken up, a map's picture, who
-// another player chose to be) -- where a stream (HlNetAir.hpp) is one thing
-// for everyone, from its start to its end.
+// (a map's picture or its archive, a demo's progress, who another player
+// chose to be) -- where a stream (HlNetAir.hpp) is one thing for everyone,
+// from its start to its end.
 //
 // A bank is a file of the host's: a table, then its members, each packed on
 // its own, so that any one can be taken alone. The table says what each
@@ -89,11 +89,10 @@ namespace hldata
     /// What is asked for: from where, and what.
     enum class FetchFrom : std::uint8_t
     {
-        Map,       ///< air/<the match's map>.bank: a member by its name's hash
-        MapFull,   ///< ... .dsi.bank
-        People,    ///< air/chr.bank: who a player may be seen as
-        PeopleFull,///< air/chr.dsi.bank
-        Picture,   ///< the `what`-th map's picture the host has; small
+        // (0, 1 and 3: no longer asked for.)
+        None = 0,
+        People = 2, ///< air/chr.bank: who a player may be seen as, a file by its name's hash
+        Picture = 4, ///< the `what`-th map's picture the host has; small
         PictureFull,
         DemoSave,  ///< the file of this console's demo progress (HlDemoSave.hpp)
         VotePicture, ///< the small picture of the `what`-th map of the vote
@@ -147,7 +146,7 @@ namespace hldata
     struct FetchHead
     {
         std::uint8_t id = 0;     ///< which sending (FetchHave says)
-        FetchFrom from = FetchFrom::Map;
+        FetchFrom from = FetchFrom::None;
         std::uint32_t what = 0;  ///< as it was asked for
         std::uint32_t name = 0;  ///< what it is (a picture: its map's hash)
         std::uint32_t packed = 0;
@@ -232,7 +231,7 @@ namespace hldata
         struct Asked
         {
             bool on = false;
-            FetchFrom from = FetchFrom::Map;
+            FetchFrom from = FetchFrom::None;
             std::uint32_t what = 0;
         };
         struct Want
@@ -504,7 +503,7 @@ namespace hldata
     {
         bool known = false;
         std::uint8_t id = 0;
-        FetchFrom from = FetchFrom::Map;
+        FetchFrom from = FetchFrom::None;
         std::uint32_t what = 0;
         std::uint32_t name = 0, packed = 0, raw = 0, crc = 0;
         std::uint32_t base = 0;

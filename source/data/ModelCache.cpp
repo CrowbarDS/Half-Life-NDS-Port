@@ -587,8 +587,6 @@ namespace hlrt
     void ModelCache::wield(int index)
     {
         wanted_ = index;
-        if (index >= 0 && index < count_)
-            sound.askGun(level.view.modelRefs[index].name);
         if (!lazy(index))
             return;
         // (Now, not a frame on: the game looks into a weapon's clips as it
@@ -678,9 +676,6 @@ namespace hlrt
             length = std::ftell(file);
             std::fclose(file);
         }
-        // (Sent the game in DSi mode: not here is not yet. Asked for; tried again.)
-        if (length == 0)
-            netGame.fetchFile((std::string("wpn/") + name + ".hmd").c_str(), index == wanted_);
         int resident = 0;
         for (int i = 0; i < count_; ++i)
             resident += lazy(i) && views_[i].header != nullptr ? 1 : 0;
@@ -754,51 +749,9 @@ namespace hlrt
                 dropLazy(gone);
             return false;
         }
-        // Not here: asked for (and not drawn without it, for the moment it takes).
-        const std::string asked = "wpn/" + hldata::modelSkinFile(name, views_[index].header->atlasWidth, views_[index].header->atlasHeight);
-        if (netGame.fetchFile(asked.c_str(), index == wanted_))
-        {
-            state.skinWait = true;
-            kept_[index] = 1;
-            return false;
-        }
         ++bare_;
         kept_[index] = 0;
         state.skinWait = false;
-        return false;
-    }
-
-    // (A DSi guest's alone: TextureStream's fetchNext.)
-    HL_FULL_CODE bool ModelCache::fetchAhead()
-    {
-        for (; lazy_ != nullptr && aheadNext_ < count_; ++aheadNext_)
-        {
-            if (!lazy(aheadNext_))
-                continue;
-            const char *name = level.view.modelRefs[aheadNext_].name;
-            const std::string model = std::string("wpn/") + name + ".hmd";
-            std::FILE *file = std::fopen(global.commonPath(model).c_str(), "rb");
-            if (file == nullptr)
-            {
-                if (netGame.fetchFile(model.c_str()))
-                    return true;
-                continue;
-            }
-            hldata::ModelHeader header;
-            const bool read = std::fread(&header, sizeof(header), 1, file) == 1;
-            std::fclose(file);
-            if (!read || header.atlasWidth == 0)
-                continue;
-            const std::string skin = "wpn/" + hldata::modelSkinFile(name, header.atlasWidth, header.atlasHeight);
-            file = std::fopen(global.commonPath(skin).c_str(), "rb");
-            if (file != nullptr)
-            {
-                std::fclose(file);
-                continue;
-            }
-            if (netGame.fetchFile(skin.c_str()))
-                return true;
-        }
         return false;
     }
 
@@ -817,29 +770,6 @@ namespace hlrt
             lazyMask_ |= have & ~haveSeen_;
         haveSeen_ = have;
         haveKnown_ = true;
-        // What is heard with a gun, once it is anyone's: asked for ahead.
-        {
-            std::uint32_t guns = have;
-#if HLDS_WITH(NET)
-            const hldata::NetMatch &match = netGame.match();
-            for (int p = 0; match.playing && p < hldata::kNetPlayers; ++p)
-            {
-                const int weapon = hldata::netPlayer(match, p).weapon;
-                if (p != match.me && hldata::netHere(match, p) && weapon > 0 && weapon < hldata::kWeaponCount)
-                    guns |= 1u << weapon;
-            }
-#endif
-            for (int weapon = hldata::kWeaponCrowbar; weapon < hldata::kWeaponRows; ++weapon)
-            {
-                if (((guns & ~gunsAsked_) >> weapon) & 1)
-#if HLDS_WITH(HUNGER)
-                    sound.askGun(hldata::weaponBundle(weapon).models[0]);
-#else
-                    sound.askGun(hldata::kWeaponBundles[weapon].models[0]);
-#endif
-            }
-            gunsAsked_ = guns | gunsAsked_;
-        }
         const std::uint32_t inHand = wanted_ >= 0 && lazy(wanted_) ? lazy_[wanted_].bundles : 0;
         for (int i = 0; i < count_; ++i)
         {
@@ -977,8 +907,6 @@ namespace hlrt
             return false;
         }
         count_ = count;
-        aheadNext_ = 0;
-        gunsAsked_ = 0;
         shortOfRoom_ = false;
 #ifndef HLDS_CHILD
         // A DS's second try at a map (RoomKeeper.hpp): the debris of what
