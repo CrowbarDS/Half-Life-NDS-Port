@@ -17,6 +17,12 @@ SlotUsed = %d  %s
 # Under its rows.
 SettingsTried = Tried in order, then the console's own.
 SettingsPlain = Keys are kept on the card as typed.
+# Its row for looking for players while playing alone (net/Seeker.hpp), a
+# DSi's; and under the rows, what it does.
+RowSearchOff = SEARCH FOR PLAYERS: OFF
+RowSearchOn = SEARCH FOR PLAYERS: ON
+SearchTells = Search: who is online as you play alone;
+SearchShown = they see your name. No local wireless.
 # A connection's rows.
 RowNetwork = Network
 RowKind = Security

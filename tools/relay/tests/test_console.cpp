@@ -1,0 +1,402 @@
+// The console's own side of online play (dll/online/NetRelay.arm.cpp: the
+// program's very source, over tests/console/'s stand-ins for the wireless
+// library and its sockets) against the relay's core, on a network that loses
+// datagrams and goes away: SEARCH FOR PLAYERS from start to end, and a room
+// opened after it.
+
+#include "net/NetRelay.hpp" // (the program's, before the stand-ins)
+#include "net/OnlineApi.hpp"
+
+#include "console/Stub.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <filesystem>
+#include <vector>
+
+#include "HlGame.hpp"
+#include "HlSeek.hpp"
+#include "Relay.hpp"
+
+extern "C" bool GetOnlineAPI(std::uint32_t version, hlrt::OnlineFuncs *out);
+
+using namespace hldata;
+using hlrelay::Address;
+using hlrelay::Out;
+using hlrelay::Relay;
+using hlrt::netrelay::Connect;
+using hlrt::netrelay::Seek;
+
+Global global;
+
+namespace
+{
+    int g_failures = 0;
+    void check(bool ok, const char *what)
+    {
+        std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+        if (!ok)
+            ++g_failures;
+    }
+
+    std::uint32_t g_seed = 77;
+    std::uint32_t rnd()
+    {
+        g_seed = g_seed * 1664525u + 1013904223u;
+        return g_seed >> 8;
+    }
+
+    std::uint32_t g_blanks = 1000; ///< the console's clock
+    std::uint32_t nowMs() { return static_cast<std::uint32_t>(static_cast<std::uint64_t>(g_blanks) * 1000 / 60); }
+
+    // The network: the access point up or not, how much it loses, and the
+    // relay at the other end (or none).
+    bool g_ap = true;
+    unsigned g_loss = 0; ///< of a hundred
+    Relay *g_relay = nullptr;
+    bool g_oldRelay = false; ///< one before Seek: it lets it fall
+    std::deque<std::vector<std::uint8_t>> g_toConsole;
+    constexpr std::uint32_t kRelayIp = 0x01020304;
+    constexpr std::uint16_t kPort = 27500;
+    const Address kConsole{0x0A000001, 4000};
+    int g_sockets = 0;  ///< open now
+    int g_yields = 0;   ///< cothread_yield's
+    int g_files = 0;    ///< the card's files asked for
+    bool g_joined = false;
+    int g_seeksSent = 0;
+
+    void deliver(const std::vector<Out> &out)
+    {
+        for (const Out &one : out)
+            if (one.to == kConsole && g_ap && rnd() % 100 >= g_loss)
+                g_toConsole.push_back(one.bytes);
+    }
+
+    std::filesystem::path g_card;
+    hlrt::OnlineFuncs f;
+
+    void frames(int n, bool step, Seek *went = nullptr, int *online = nullptr)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            ++g_blanks;
+            if (g_relay != nullptr && g_blanks % 6 == 0)
+            {
+                std::vector<Out> out;
+                g_relay->tick(nowMs(), out);
+                deliver(out);
+            }
+            if (step && g_blanks % 4 == 0)
+            {
+                int count = -1;
+                const Seek at = static_cast<Seek>(f.seekStep(count));
+                if (went != nullptr)
+                    *went = at;
+                if (online != nullptr)
+                    *online = count;
+            }
+        }
+    }
+
+    /// Another console, told to the relay by hand: it comes in as `n`.
+    struct Other
+    {
+        Address at;
+        std::uint32_t session = 0;
+    };
+    Other comeIn(Relay &relay, int n)
+    {
+        Other me{{0x0B000000u + static_cast<std::uint32_t>(n), 5000}, 0};
+        std::vector<Out> out;
+        std::uint8_t bytes[64], cookie[kRelayCookieBytes] = {}, token[kRelayTokenBytes];
+        relay.receive(me.at, bytes, relayHelloWrite(bytes, 9000u + static_cast<std::uint32_t>(n)), nowMs(), out);
+        for (const Out &one : out)
+            relayChallengeRead(one.bytes.data(), static_cast<int>(one.bytes.size()), cookie);
+        out.clear();
+        relay.receive(me.at, bytes, relayEnterWrite(bytes, 9000u + static_cast<std::uint32_t>(n), cookie, nullptr),
+                      nowMs(), out);
+        for (const Out &one : out)
+            relayWelcomeRead(one.bytes.data(), static_cast<int>(one.bytes.size()), me.session, token);
+        return me;
+    }
+    void seekAs(Relay &relay, const Other &me, const char *name)
+    {
+        std::vector<Out> out;
+        std::uint8_t bytes[kRelaySeekBytes];
+        relay.receive(me.at, bytes, relaySeekWrite(bytes, me.session, hldata::activeGame, name), nowMs(), out);
+        deliver(out);
+    }
+
+    /// Going online as the title does it, a step a frame.
+    Connect goOnline(int most)
+    {
+        f.connectBegin();
+        Connect at = Connect::Off;
+        for (int i = 0; i < most; ++i)
+        {
+            frames(1, false);
+            at = static_cast<Connect>(f.connectStep());
+            if (at == Connect::Ready || at == Connect::Failed)
+                break;
+        }
+        return at;
+    }
+
+    void testSearch()
+    {
+        Relay relay;
+        g_relay = &relay;
+        g_loss = 0;
+        check(goOnline(600) == Connect::Ready && f.ready() && relay.peers() == 1, "a console goes online");
+        check(f.seek("GORDON"), "... and looks for players");
+        check(relay.peers() == 1, "... in the session it has");
+
+        Seek went = Seek::Lost;
+        int online = -1;
+        g_yields = g_files = 0;
+        frames(60, true, &went, &online);
+        check(went == Seek::On && online == 0, "nobody else is there");
+        check(relay.seekers() == 1, "the relay knows it looks");
+        char name[kNetTextBytes];
+        bool match = false;
+        check(!f.seekNews(name, match), "... and there is nothing to say");
+
+        const Other barney = comeIn(relay, 1);
+        seekAs(relay, barney, "BARNEY");
+        frames(6 * 60, true, &went, &online);
+        check(went == Seek::On && online == 1, "one more is counted");
+        check(f.seekNews(name, match) && std::strcmp(name, "BARNEY") == 0 && !match, "... and told of");
+        check(!f.seekNews(name, match), "... once");
+        check(g_yields == 0 && g_files == 0, "in play it lets no other thread run, and reads no file");
+
+        // A minute of a network that loses a third of all: still there.
+        g_loss = 33;
+        const int seeksBefore = g_seeksSent;
+        bool lost = false;
+        for (int i = 0; i < 60; ++i)
+        {
+            seekAs(relay, barney, "BARNEY");
+            frames(60, true, &went, &online);
+            lost = lost || went == Seek::Lost || went == Seek::NoSearch;
+        }
+        check(!lost && went == Seek::On && online == 1, "a third of all lost for a minute: still there");
+        check(g_seeksSent - seeksBefore >= 10 && g_seeksSent - seeksBefore <= 14, "... asking every five seconds, and no more");
+        g_loss = 0;
+
+        // A map loading: not heard of for twenty seconds, and forgotten.
+        frames(20 * 60, false);
+        check(relay.seekers() == 0, "silent for twenty seconds, it is forgotten");
+        frames(3 * 60, true, &went, &online);
+        check(relay.seekers() == 1 && went == Seek::On, "... and comes back by itself");
+
+        // The relay started again: it knows nobody.
+        Relay after;
+        g_relay = &after;
+        frames(15 * 60, true, &went, &online);
+        check(after.seekers() == 1 && went == Seek::On, "the relay started again: it is there again");
+
+        // The network gone.
+        g_ap = false;
+        frames(3 * 60, true, &went, &online);
+        check(went != Seek::Lost, "the network gone a moment is waited for");
+        frames(80 * 60, true, &went, &online);
+        check(went == Seek::Lost && online == -1, "... and gone for long, it is lost");
+        f.powerDown();
+        check(!f.ready() && g_sockets == 0, "... and let go of, its socket too");
+
+        // Again, in play: the card is not read.
+        g_files = g_yields = 0;
+        f.connectAgain();
+        frames(30 * 60, true, &went, &online);
+        check(went == Seek::Lost && !f.ready() && g_sockets == 0, "tried again with no network: lost again");
+        g_ap = true;
+        f.connectAgain();
+        for (int i = 0; i < 20 * 60 && !f.ready(); ++i)
+            frames(1, true, &went, &online);
+        check(f.ready() && f.seek("GORDON"), "the network back: online again");
+        frames(3 * 60, true, &went, &online);
+        check(went == Seek::On, "... and asking again");
+        check(g_files == 0 && g_yields == 0, "... with no file read, and no other thread let run");
+
+        // A room opened: the search is over for the relay, and the host is
+        // in its room.
+        check(f.host("GORDON", 4), "a room opened after it");
+        for (int i = 0; i < 120; ++i)
+        {
+            frames(1, false);
+            f.clients();
+        }
+        check(after.rooms() == 1 && after.seekers() == 0 && after.peers() == 1, "... is there, and nobody looks any more");
+        f.powerDown();
+        check(after.rooms() == 0 && after.peers() == 0 && g_sockets == 0, "... and all of it gone as it is left");
+    }
+
+    void testOldRelay()
+    {
+        Relay relay;
+        g_relay = &relay;
+        g_oldRelay = true;
+        g_loss = 10;
+        check(goOnline(900) == Connect::Ready && f.seek("GORDON"), "a relay with no search: online all the same");
+        Seek went = Seek::Lost;
+        int online = 0;
+        int waited = 0;
+        for (; waited < 60 && went != Seek::NoSearch; ++waited)
+            frames(60, true, &went, &online);
+        check(went == Seek::NoSearch && online == -1 && waited >= 10 && waited <= 40, "... and that it has none is known");
+        g_oldRelay = false;
+        g_loss = 0;
+        f.powerDown();
+    }
+
+    void testMenuTakesOver()
+    {
+        // ONLINE chosen while the search is on its way: it goes on, and is
+        // not begun again.
+        Relay relay;
+        g_relay = &relay;
+        f.connectBegin();
+        for (int i = 0; i < 8; ++i)
+        {
+            frames(1, false);
+            f.connectStep();
+        }
+        g_files = 0;
+        check(goOnline(600) == Connect::Ready && g_files == 0 && g_sockets == 1, "the menu goes on with what the search began");
+        f.connectCancel();
+        check(f.ready(), "... and cancelled too late, it is online");
+        f.powerDown();
+        f.connectBegin();
+        frames(1, false);
+        f.connectStep();
+        f.connectCancel();
+        int online = 0;
+        check(static_cast<Seek>(f.seekStep(online)) == Seek::Lost && g_sockets == 0, "cancelled in time, it is off");
+
+        // A map loading as the search goes online, whichever step it is at.
+        bool all = true;
+        for (int step = 1; step <= 6; ++step)
+        {
+            Relay fresh;
+            g_relay = &fresh;
+            f.connectBegin();
+            f.connectStep();
+            Seek went = Seek::Coming;
+            for (int i = 0; i < step; ++i)
+                frames(4, true, &went, &online);
+            frames(40 * 60, false);
+            for (int i = 0; i < 60 && !f.ready(); ++i)
+                frames(4, true, &went, &online);
+            all = all && f.ready();
+            f.powerDown();
+        }
+        check(all, "a map loaded for forty seconds meanwhile does not end it");
+        g_relay = &relay;
+    }
+
+    void testNoFile()
+    {
+        g_relay = nullptr;
+        std::filesystem::remove(g_card / "server.ini");
+        check(goOnline(10) == Connect::Failed && f.why()[0] != 0, "no server.ini: not online, and why is said");
+    }
+} // namespace
+
+// ------------------------------------------------- what the console asks
+std::uint32_t Global::vblanks() { return g_blanks; }
+std::string Global::dataPath(const char *name) const
+{
+    ++g_files;
+    return (g_card / name).string();
+}
+bool isDSiMode() { return true; }
+void cothread_yield() { ++g_yields; }
+bool Wifi_InitDefault(int) { return true; }
+int Wifi_GetInitFailStage() { return 0; }
+void Wifi_InternetMode() {}
+void Wifi_ScanMode() {}
+bool Wifi_LibraryModeReady() { return true; }
+void Wifi_AutoConnect() { g_joined = true; }
+void Wifi_DisconnectAP() { g_joined = false; }
+int Wifi_AssocStatus() { return g_joined && g_ap ? ASSOCSTATUS_ASSOCIATED : 0; }
+int Wifi_GetNumAP() { return 0; }
+void Wifi_GetAPData(int, Wifi_AccessPoint *ap) { *ap = {}; }
+void Wifi_SetIP(u32, u32, u32, u32, u32) {}
+int Wifi_ConnectSecureAP(Wifi_AccessPoint *, const u8 *, std::size_t) { return -1; }
+u32 Wifi_GetIP() { return kConsole.ip; }
+int Wifi_GetData(int, int size, u8 *out)
+{
+    std::memset(out, 7, static_cast<std::size_t>(size));
+    return size;
+}
+u32 Wifi_GetStats(int) { return 0; }
+void Wifi_LwipInstall() {}
+int Wifi_LwipResolveBegin(const char *) { return 0; }
+int Wifi_LwipResolvePoll(std::uint32_t *address)
+{
+    *address = kRelayIp;
+    return 1;
+}
+void Wifi_LwipResolveCancel() {}
+u16 htons(u16 value) { return value; }
+int socket(int, int, int)
+{
+    ++g_sockets;
+    g_toConsole.clear();
+    return 3;
+}
+int closesocket(int)
+{
+    --g_sockets;
+    return 0;
+}
+int sendto(int, const void *bytes, std::size_t size, int, const sockaddr *, socklen_t)
+{
+    const auto *from = static_cast<const std::uint8_t *>(bytes);
+    const bool seek = from[3] == static_cast<std::uint8_t>(RelayKind::Seek);
+    g_seeksSent += seek;
+    if (g_relay == nullptr || !g_ap || rnd() % 100 < g_loss || (seek && g_oldRelay))
+        return static_cast<int>(size);
+    // (A copy of its own size: a read past it is seen.)
+    const std::vector<std::uint8_t> copy(from, from + size);
+    std::vector<Out> out;
+    g_relay->receive(kConsole, copy.data(), static_cast<int>(size), nowMs(), out);
+    deliver(out);
+    return static_cast<int>(size);
+}
+int recvfrom(int, void *into, std::size_t room, int, sockaddr *from, socklen_t *)
+{
+    if (g_toConsole.empty())
+        return -1;
+    const std::vector<std::uint8_t> one = g_toConsole.front();
+    g_toConsole.pop_front();
+    const std::size_t size = one.size() < room ? one.size() : room;
+    std::memcpy(into, one.data(), size);
+    auto *at = reinterpret_cast<sockaddr_in *>(from);
+    at->sin_addr.s_addr = kRelayIp;
+    at->sin_port = kPort;
+    return static_cast<int>(size);
+}
+
+int main()
+{
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    g_card = std::filesystem::temp_directory_path() / ("hl_test_console_" + std::to_string(std::rand()) + "_" +
+                                                       std::to_string(reinterpret_cast<std::uintptr_t>(&g_card) >> 12));
+    std::filesystem::create_directories(g_card);
+    if (std::FILE *file = std::fopen((g_card / "server.ini").string().c_str(), "wb"))
+    {
+        std::fputs("host = relay.test\nport = 27500\n", file);
+        std::fclose(file);
+    }
+    check(GetOnlineAPI(hlrt::kOnlineApiVersion, &f), "the library gives its functions");
+    testSearch();
+    testOldRelay();
+    testMenuTakesOver();
+    testNoFile();
+    std::filesystem::remove_all(g_card);
+    std::printf("%s\n", g_failures == 0 ? "all passed" : "FAILED");
+    return g_failures == 0 ? 0 : 1;
+}

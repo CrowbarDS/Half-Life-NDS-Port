@@ -272,6 +272,32 @@ namespace hlrt::netrelay
     }
 
 #ifndef HLDS_CHILD
+    void connectAgain()
+    {
+        if (const OnlineFuncs *f = api())
+            f->connectAgain();
+    }
+
+    bool seek(const char *name)
+    {
+        const OnlineFuncs *f = api();
+        return f != nullptr && f->seek(name);
+    }
+
+    Seek seekStep(int &online)
+    {
+        if (const OnlineFuncs *f = api())
+            return static_cast<Seek>(f->seekStep(online));
+        online = -1;
+        return Seek::Lost;
+    }
+
+    bool seekNews(char *name, bool &match)
+    {
+        const OnlineFuncs *f = api();
+        return f != nullptr && f->seekNews(name, match);
+    }
+
     void allowVoice(bool allow)
     {
         if (const OnlineFuncs *f = api())

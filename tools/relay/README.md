@@ -145,9 +145,14 @@ stats peers=12 rooms=3 in=21600 in_bytes=9431200 out=64800 out_bytes=27100000 dr
 
 ## Tests
 
-`ctest` runs three:
+`ctest` runs four:
 
 - `test_relay`: every message, every limit, every way a console goes.
+- `test_console`: the game's own side (`dll/online/NetRelay.arm.cpp`, the
+  very source) against this relay, with stand-ins for the wireless library
+  (`tests/console/`): the search for players on a network that loses a third
+  of all, goes away and comes back, against a relay started again, and
+  against one from before the search.
 - `relay_loadtest_smoke`: two full rooms over real UDP for three seconds.
 - `fuzz_relay`: a million datagrams, mostly wrong ones. Consoles play as they
   should, the same datagrams come with bits flipped, cut short or run on,

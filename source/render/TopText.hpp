@@ -53,6 +53,8 @@ namespace hlrt
         /// a slot nothing is in: false, and nothing shown, if there is
         /// none. `text` must stay where it is.
         bool announce(const char *text, int holdMs);
+        /// Whether anything is written there now.
+        bool writing() const { return slots_[0].busy || slots_[1].busy; }
         /// `ms` more milliseconds.
         void tick(int ms);
         /// Nothing written: the map is going.

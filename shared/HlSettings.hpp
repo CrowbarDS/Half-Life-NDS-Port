@@ -220,6 +220,9 @@ namespace hldata
         std::uint8_t sprayWay = kSprayBar;
         /// A match hosted: one who comes while it is on (kHostJoin*; version 36).
         std::uint8_t hostJoin = kHostJoinAsk;
+        /// SEARCH FOR PLAYERS: playing alone, others who are online looked for
+        /// (a DSi's; 0, the default: no).
+        std::uint8_t seekPlayers = 0;
 
         /// What a file of version 8 held: all but the controls.
         template <class Ar>
@@ -295,9 +298,17 @@ namespace hldata
                 ar &keys[a];
             ar &sprayWay;
             ar &hostJoin;
+            ar &seekPlayers;
 #endif
         }
 #ifndef HLDS_CHILD
+        /// ... and of version 36: nobody was looked for (read as so).
+        template <class Ar>
+        void serializeThirtySix(Ar &ar)
+        {
+            serializeThirtyFive(ar);
+            ar &hostJoin;
+        }
         /// ... and of version 35: nobody joined during a match (read as the
         /// host being asked, the default).
         template <class Ar>
@@ -487,8 +498,9 @@ namespace hldata
     inline constexpr std::uint8_t kQualityStandard = 0, kQualityHigh = 1, kQualityChoices = 2;
 
     inline constexpr char kSettingsMagic[4] = {'H', 'L', 'S', 'T'};
-    inline constexpr std::uint16_t kSettingsVersion = 36;
-    /// The versions before, which are still read: 35 let nobody join during
+    inline constexpr std::uint16_t kSettingsVersion = 37;
+    /// The versions before, which are still read: 36 looked for nobody online
+    /// while playing alone (read as so); 35 let nobody join during
     /// a match (read as asked); 34 had SPRAY only on the
     /// touch screen's bar (read as there); 33 had no water setting
     /// (read as the console's); 32 had no favour, nor
@@ -513,6 +525,7 @@ namespace hldata
     /// 11 had no achievements' pop-ups to turn off; 10 had no autoaim; 9 had
     /// the layouts but no aim speed, custom buttons or stylus pressure; 8 no
     /// controls to choose.
+    inline constexpr std::uint16_t kSettingsVersionThirtySix = 36;
     inline constexpr std::uint16_t kSettingsVersionThirtyFive = 35;
     inline constexpr std::uint16_t kSettingsVersionThirtyFour = 34;
     inline constexpr std::uint16_t kSettingsVersionThirtyThree = 33;
@@ -639,6 +652,8 @@ namespace hldata
             data.serializeThirtyTwo(ar);
         else if (version == kSettingsVersionThirtyThree)
             data.serializeThirtyThree(ar);
+        else if (version == kSettingsVersionThirtySix)
+            data.serializeThirtySix(ar);
         else if (version == kSettingsVersionThirtyFive)
             data.serializeThirtyFive(ar);
         else if (version == kSettingsVersionThirtyFour)
@@ -658,7 +673,7 @@ namespace hldata
     inline constexpr std::uint16_t kSettingsPayload[] = {
         17,  20,  52,  53,  54,  57,  100, 168, 169, 170, 174, // 8 to 18
         175, 176, 178, 179, 180, 188, 189, 192, 193, 194, 195, // 19 to 29
-        196, 197, 198, 200, 201, 204, 205,                     // 30 to 36
+        196, 197, 198, 200, 201, 204, 205, 206,                // 30 to 37
     };
     static_assert(sizeof(kSettingsPayload) / sizeof(kSettingsPayload[0]) ==
                       kSettingsVersion - kSettingsVersionBefore + 1,
@@ -694,7 +709,8 @@ namespace hldata
             return false;
         std::memcpy(&header, bytes, sizeof(header));
         if (std::memcmp(header.magic, kSettingsMagic, sizeof(header.magic)) != 0 ||
-            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtyFive &&
+            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtySix &&
+             header.version != kSettingsVersionThirtyFive &&
              header.version != kSettingsVersionThirtyFour &&
              header.version != kSettingsVersionThirtyThree &&
              header.version != kSettingsVersionThirtyTwo &&
@@ -788,7 +804,7 @@ namespace hldata
         // (A console sent the game hosts nothing, and reads no file: what it
         // does not check, it has no room for.)
         if (!idleStep(read.hostIdleMinutes) || read.vibration >= kRumbleSettings || read.sprayWay >= kSprayWays ||
-            read.hostJoin >= kHostJoinChoices)
+            read.hostJoin >= kHostJoinChoices || read.seekPlayers > 1)
             return false;
 #endif
         out = read;

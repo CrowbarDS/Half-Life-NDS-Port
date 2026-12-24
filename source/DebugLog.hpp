@@ -51,6 +51,7 @@ namespace hlrt::DebugLog
         SndLoops, ///< the loops and what has a place, ten times a second (inside Sound)
         Traces,   ///< the traces on the frame's thread, a trace inside another not again (HlTraceCount.hpp)
         WTraces,  ///< ... on the think worker's
+        Search,   ///< the search for players online (net/Seeker.hpp), on the frame's thread
         Count
     };
 

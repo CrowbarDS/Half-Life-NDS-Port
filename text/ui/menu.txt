@@ -16,6 +16,9 @@ NewGame = NEW GAME
 Options = OPTIONS
 Achievements = ACHIEVEMENTS
 Command = COMMAND
+# The pause menu's, others being online (a DSi's: net/Seeker.hpp).
+PlayOnline = PLAY ONLINE
+PlayOnlineMany = PLAY ONLINE (%d)
 QuitToMainMenu = QUIT TO MAIN MENU
 Chat = CHAT
 Spray = SPRAY

@@ -85,7 +85,7 @@ namespace hlrt::DebugLog::Perf
                                                 "keys", "sound", "stream", "vblank", "hblank", "radio", "card", "lamp", "tree",
                                                 "fires", "marks", "links", "clips", "movers", "lights", "hazards", "aiworld",
                                                 "pieces", "makers", "actors", "shots", "weapons", "sndstart", "speech",
-                                                "sndroom", "sndloops", "traces", "wtraces"};
+                                                "sndroom", "sndloops", "traces", "wtraces", "search"};
         // Key reads since the last line: how many, the longest one, and what
         // of the worst frame was reading keys (does a read make that frame?).
         std::uint32_t keyReads = 0, keyLongest = 0, keysInWorstFrame = 0;

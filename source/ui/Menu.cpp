@@ -38,6 +38,7 @@
 #include "net/NetGame.hpp"
 #include "net/NetRelay.hpp"
 #include "net/OnlineDll.hpp"
+#include "net/Seeker.hpp"
 #include "render/BottomScreen.hpp"
 #include "render/Camera.hpp"
 #include "render/HudDraw.hpp"
@@ -216,6 +217,8 @@ namespace hlrt
             kNetCancelConnect, ///< CONNECTING's: give up going online
             kNetWifi,          ///< ONLINE's: ONLINE SETTINGS
             kNetServer,        ///< ... SERVER SETTINGS
+            kWifiSearch,       ///< ONLINE SETTINGS': SEARCH FOR PLAYERS
+            kPlayOnline,       ///< the pause page's: PLAY ONLINE
             kServerHost,       ///< SERVER SETTINGS': the relay's name or address
             kServerPort,
             kWifiSlotRow,      ///< ONLINE SETTINGS': a connection (which, by its row)
@@ -254,7 +257,11 @@ namespace hlrt
         };
         const Row kMain[] = {{Kind::Button, kResume, ui::txt::menu::Resume},       {Kind::Button, kSave, ui::txt::menu::QuickSave},
                              {Kind::Button, kSaveGame, ui::txt::menu::SaveGame}, {Kind::Button, kLoadGame, ui::txt::menu::LoadGame},
-                             {Kind::Button, kNewGame, ui::txt::menu::NewGame},   {Kind::Button, kOptions, ui::txt::menu::Options},
+                             {Kind::Button, kNewGame, ui::txt::menu::NewGame},
+#if HLDS_WITH(NET) && !defined(HLDS_CHILD)
+                             {Kind::Button, kPlayOnline, ui::txt::menu::PlayOnline},
+#endif
+                             {Kind::Button, kOptions, ui::txt::menu::Options},
                              {Kind::Button, kAchievementsOpen, ui::txt::menu::Achievements},
                              {Kind::Button, kCommand, ui::txt::menu::Command},
                              {Kind::Button, kLeave, ui::txt::menu::QuitToMainMenu}};
@@ -298,6 +305,7 @@ namespace hlrt
             WifiSlot slots[kWifiSlots];
             int slot = 0; ///< the one open
             bool changed = false;
+            bool searchWas = settings.seekPlayers; ///< SEARCH FOR PLAYERS, as the pages were opened
             netlink::AccessPoint aps[kWifiApsListed];
             int apCount = 0;
             std::uint32_t scanAt = 0;
@@ -401,6 +409,8 @@ namespace hlrt
         constexpr Layout kMainLayout = {28, 32, 200, 18, 20};
         // (The pause menu's nine: a little closer.)
         constexpr Layout kPauseLayout = {28, 26, 200, 16, 18};
+        // (... and with PLAY ONLINE, ten.)
+        constexpr Layout kFullLayout = {28, 26, 200, 15, 16};
         constexpr Layout kOptionLayout = {8, 2, 240, 17, 19};
         /// The title's version line (drawVersion): no row may come down to it.
         constexpr int kVersionY = 176;
@@ -458,6 +468,13 @@ namespace hlrt
         }
 #endif
 
+#ifndef HLDS_CHILD
+        /// Others online, as the search for players had them when the pause
+        /// page was opened (-1: not known, and no PLAY ONLINE): its rows do
+        /// not change under the stylus.
+        int othersOnline = -1;
+#endif
+
         bool hiddenRow(Id id)
         {
 #ifdef HLDS_CHILD
@@ -466,6 +483,9 @@ namespace hlrt
                 return true;
 #endif
 #ifndef HLDS_CHILD
+            // (Nor with no map to play them on: nothing to host or to join with.)
+            if (id == kPlayOnline)
+                return othersOnline < 0 || netGame.maps().empty();
             // (Matches are Half-Life's and Opposing Force's, achievements
             // the games' with a set: the game's own table says.)
             if ((id == kMultiplayer && !activeGameInfo().multiplayer) ||
@@ -765,6 +785,21 @@ namespace hlrt
     /// The pages with the most rows, or with something under them: closer.
     bool Menu::closeRows() const { return onPage(Page::Main) || onPage(Page::Title) || onPage(Page::NetPause); }
 
+#ifndef HLDS_CHILD
+    void Menu::openOnline()
+    {
+        page_ = Page::NetOnline;
+        draw();
+    }
+
+    seeker::Held Menu::onlinePages() const
+    {
+        return onPage(Page::NetConnecting) ? seeker::Held::All
+               : wifiPage()                ? seeker::Held::Start
+                                           : seeker::Held::No;
+    }
+#endif
+
     bool Menu::big() const
     {
         return onPage(Page::Main) || onPage(Page::Title) || onPage(Page::Confirm) || onPage(Page::Multiplayer) ||
@@ -879,6 +914,9 @@ namespace hlrt
         // (The next map said on the screen has come and gone, while nothing here ran.)
         nextHeld_ = false;
         page_ = netGame.playing() || netGame.demo() != 0 ? Page::NetPause : Page::Main;
+#ifndef HLDS_CHILD
+        othersOnline = seeker::online();
+#endif
         active_ = -1;
         // (The touch that opened it, if there was one, is not a press.)
         touching_ = (keysHeld() & KEY_TOUCH) != 0;
@@ -4596,7 +4634,7 @@ namespace hlrt
             drawBars(canvas, kOptionLayout.x + kOptionLayout.width - 18, y + (kOptionLayout.height - 10) / 2, found.bars);
             return;
         }
-        const Layout &at = main ? (closeRows() ? kPauseLayout : kMainLayout) : kOptionLayout;
+        const Layout &at = !main ? kOptionLayout : !closeRows() ? kMainLayout : rowCount() > 9 ? kFullLayout : kPauseLayout;
         const int y = at.top + row * at.pitch;
         const FontView &font = touchCanvas.font(main ? kFontMedium : kFontSmall);
         const int textY = y + (at.height - font.height()) / 2;
@@ -4616,6 +4654,10 @@ namespace hlrt
 #ifndef HLDS_CHILD
         case kMic:
             std::snprintf(text, sizeof(text), "%s: %s", item.label.text(), voice::muted() ? "OFF" : "ON");
+            break;
+        case kPlayOnline:
+            std::snprintf(text, sizeof(text), othersOnline > 0 ? uiText(ui::txt::menu::PlayOnlineMany) : item.label.text(),
+                          othersOnline);
             break;
 #endif
         default:
@@ -4649,7 +4691,7 @@ namespace hlrt
             }
             return -1;
         }
-        const Layout &at = big() ? (closeRows() ? kPauseLayout : kMainLayout) : kOptionLayout;
+        const Layout &at = !big() ? kOptionLayout : !closeRows() ? kMainLayout : rowCount() > 9 ? kFullLayout : kPauseLayout;
         if (x < at.x || x >= at.x + at.width || y < at.top)
             return -1;
         const int row = (y - at.top) / at.pitch;
@@ -4661,7 +4703,8 @@ namespace hlrt
 #ifndef HLDS_CHILD
         // (Online once, this time the game runs: the Wi-Fi is the Internet's
         // until it is started again -- NetRelay.hpp, holdsWifi.)
-        constexpr TextRef kLocalBlocked = host::LocalBlocked;
+        // (... and with SEARCH FOR PLAYERS on, it is as soon as it starts.)
+        const TextRef kLocalBlocked = settings.seekPlayers && isDSiMode() ? host::LocalSearch : host::LocalBlocked;
 #endif
 #ifndef HLDS_CHILD
         // (A DS that has gone online: the online library and its IP stack
@@ -5067,6 +5110,7 @@ namespace hlrt
             break;
         case kNetWifi:
         case kNetServer:
+        case kWifiSearch:
         case kServerHost:
         case kServerPort:
         case kWifiSlotRow:
@@ -5082,6 +5126,8 @@ namespace hlrt
         case kWifiTypeName:
         case kWifiConsoleSlot:
             return wifiFire(item.id, row);
+        case kPlayOnline:
+            return Action::PlayOnline;
         case kChat:
             chatWanted_ = true;
             break;
@@ -5908,6 +5954,8 @@ namespace hlrt
                     std::snprintf(line, sizeof(line), uiText(wtx::SlotEmpty), s + 1);
                 add(kWifiSlotRow, line);
             }
+            if (isDSiMode())
+                add(kWifiSearch, uiText(settings.seekPlayers ? wtx::RowSearchOn : wtx::RowSearchOff));
             break;
         case Page::NetWifiSlot:
         {
@@ -6091,6 +6139,9 @@ namespace hlrt
             w.slot = row >= 0 && row < kWifiSlots ? row : 0;
             page_ = Page::NetWifiSlot;
             break;
+        case kWifiSearch:
+            settings.seekPlayers = !settings.seekPlayers;
+            break;
         case kWifiNetwork:
             // The networks near, to choose from: with the radio in local
             // play's mode, let go again after. (Online already, the radio is
@@ -6241,7 +6292,10 @@ namespace hlrt
         case Page::NetServer:
             // SERVER SETTINGS left: what was changed written to server.ini.
             if (wifiState->serverChanged)
+            {
                 serverSave();
+                seeker::changed();
+            }
             delete wifiState;
             wifiState = nullptr;
             page_ = Page::NetOnline;
@@ -6274,7 +6328,11 @@ namespace hlrt
                     }
                     std::free(text);
                 }
+                seeker::changed();
             }
+            // (... and SEARCH FOR PLAYERS, if it was switched.)
+            if (wifiState->searchWas != settings.seekPlayers)
+                settings.save();
             delete wifiState;
             wifiState = nullptr;
             page_ = Page::NetOnline;
@@ -6321,7 +6379,7 @@ namespace hlrt
         draw();
     }
 
-    HL_OVL_CODE(front) void Menu::wifiDrawBody()
+    HL_OVL_SMALL(front) void Menu::wifiDrawBody()
     {
         Canvas &canvas = touchCanvas.canvas();
         const FontView &small = touchCanvas.font(kFontSmall);
@@ -6329,7 +6387,12 @@ namespace hlrt
         {
             const int top = kMainLayout.top + rowCount() * kMainLayout.pitch + 8;
             drawTextCentred(canvas, small, 128, top, uiText(wtx::SettingsTried), inkFor(small, kUiGrey));
-            drawTextCentred(canvas, small, 128, top + 12, uiText(wtx::SettingsPlain), inkFor(small, kUiGrey));
+            drawTextCentred(canvas, small, 128, top + 10, uiText(wtx::SettingsPlain), inkFor(small, kUiGrey));
+            if (isDSiMode())
+            {
+                drawTextCentred(canvas, small, 128, top + 22, uiText(wtx::SearchTells), inkFor(small, kUiGrey));
+                drawTextCentred(canvas, small, 128, top + 32, uiText(wtx::SearchShown), inkFor(small, kUiGrey));
+            }
         }
         else if (onPage(Page::NetServer))
         {

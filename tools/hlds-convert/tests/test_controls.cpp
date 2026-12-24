@@ -1935,7 +1935,7 @@ namespace
             check(!readSettings(wrong.data(), wrong.size(), back), "... and a place there is not, refused");
         }
 
-        // This version's: whether someone may come during a match.
+        // Version 36's: whether someone may come during a match.
         {
             SettingsData data;
             data.hostJoin = kHostJoinNo;
@@ -1946,6 +1946,49 @@ namespace
             data.hostJoin = kHostJoinChoices;
             const std::vector<std::uint8_t> wrong = writeSettings(data);
             check(!readSettings(wrong.data(), wrong.size(), back), "... and an answer there is not, refused");
+        }
+
+        // This version's: whether others online are looked for, playing alone.
+        {
+            SettingsData data;
+            check(data.seekPlayers == 0, "nobody is looked for unless asked");
+            data.seekPlayers = 1;
+            const std::vector<std::uint8_t> written = writeSettings(data);
+            SettingsData back;
+            check(readSettings(written.data(), written.size(), back) && back.seekPlayers == 1,
+                  "that others are looked for is kept");
+            data.seekPlayers = 2;
+            const std::vector<std::uint8_t> wrong = writeSettings(data);
+            check(!readSettings(wrong.data(), wrong.size(), back), "... and an answer there is not, refused");
+        }
+
+        // A version 36 file: nobody was looked for online.
+        {
+            constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
+            SettingsData old;
+            old.graphics.water = kWaterStill;
+            old.keys[kActionTalk] = static_cast<std::uint16_t>(kButtonR);
+            old.keys[kActionSpray] = static_cast<std::uint16_t>(kButtonSelect);
+            old.sprayWay = kSprayOff;
+            old.hostJoin = kHostJoinNo;
+            old.seekPlayers = 1; // (not in a version 36 file)
+            yas::mem_ostream os;
+            yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
+            serializeSettings(kSettingsVersionThirtySix, old, oa);
+            const auto buf = os.get_intrusive_buffer();
+            SettingsHeader header{};
+            std::memcpy(header.magic, kSettingsMagic, sizeof(header.magic));
+            header.version = kSettingsVersionThirtySix;
+            header.payloadBytes = static_cast<std::uint16_t>(buf.size);
+            header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data), static_cast<std::uint32_t>(buf.size));
+            std::vector<std::uint8_t> file(sizeof(header) + buf.size);
+            std::memcpy(file.data(), &header, sizeof(header));
+            std::memcpy(file.data() + sizeof(header), buf.data, buf.size);
+            SettingsData back;
+            check(readSettings(file.data(), file.size(), back) && back.graphics.water == kWaterStill &&
+                      back.keys[kActionTalk] == kButtonR && back.keys[kActionSpray] == kButtonSelect && back.sprayWay == kSprayOff &&
+                      back.hostJoin == kHostJoinNo && back.seekPlayers == 0,
+                  "a version 36 file is read with who may come during a match, and looks for nobody");
         }
 
         // A version 35 file: nobody joined during a match.

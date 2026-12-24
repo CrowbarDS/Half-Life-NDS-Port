@@ -28,6 +28,7 @@
 #include "HlIni.hpp"
 #include "HlNet.hpp"
 #include "HlRelay.hpp"
+#include "HlSeek.hpp"
 // (Its own copies of these: the program's are in its front end's overlay.)
 #define HL_WIFI_SLOTS_LINKAGE static inline
 #include "HlWifiSlots.hpp"
@@ -85,6 +86,10 @@ namespace hlrt::relay
     void sendVoice(int player, int number, int rate, const std::uint8_t *packet);
     bool takeVoice(int &player, int &number, int &rate, std::uint8_t *packet);
     void radioCounts(char *out, int room);
+    void connectAgain();
+    bool seek(const char *name);
+    std::uint8_t seekStep(int &online);
+    bool seekNews(char *name, bool &match);
 
     namespace
     {
@@ -144,6 +149,7 @@ namespace hlrt::relay
             Host,
             Scan,
             Client,
+            Seek, ///< playing alone, looking for others (netrelay::seek)
         };
 
         // (Plain variables, a few bytes on a DS too: what is read before it
@@ -258,6 +264,33 @@ namespace hlrt::relay
         Holder holder;
         State &s = holder.state;
 
+        // Playing alone, looking for others. Its Pings are further apart than
+        // a match's (nothing hangs on a second here), and so is the silence
+        // that says the relay is gone -- well within the time after which
+        // the relay forgets it (kRelaySeekGoneMs).
+        constexpr std::uint32_t kSeekFrames = kRelaySeekMs * 60 / 1000;
+        constexpr std::uint32_t kSeekPingFrames = 2 * 60;
+        constexpr std::uint32_t kSeekQuietFrames = 8 * 60;
+        /// Asked this many times, its Pings answered but not that: the relay
+        /// is an older one, with no search.
+        constexpr int kSeekUnanswered = 4;
+        char seekName[kNetTextBytes] = "";
+        int seekOnline = -1; ///< others there, as the relay last said; -1: it has not
+        int seeksAsked = 0;  ///< since it last did
+        std::uint32_t lastSeek = 0;
+        std::uint32_t stepped = 0; ///< the last step of going online (seekStep's, or its beginning)
+        /// What the player is told of them: kept while the console is off
+        /// the network, not to be told again.
+        constinit SeekNews news;
+        /// In play the frame lets the other threads run where it waits for
+        /// the screen, and not here: the actors' thinking is one of them.
+        bool yields = true;
+        void letRun()
+        {
+            if (yields)
+                cothread_yield();
+        }
+
         void fail(int code, const char *text)
         {
             failCode = code;
@@ -269,6 +302,7 @@ namespace hlrt::relay
             if (iniRead)
                 return;
             iniRead = true;
+            iniThere = false; // (whatever it said the last time)
             static const char kRead[] = "rb";
             std::FILE *file = std::fopen(global.dataPath(kIniName).c_str(), kRead);
             if (file == nullptr)
@@ -321,6 +355,15 @@ namespace hlrt::relay
             std::uint8_t bytes[kRelayHeadBytes + 4 + kNetTextBytes + 1];
             sendRaw(bytes, relayJoinWrite(bytes, s.session, s.joinId, s.name, hldata::activeGame));
             s.lastJoin = Global::vblanks();
+        }
+
+        void sendSeek()
+        {
+            std::uint8_t bytes[kRelaySeekBytes];
+            sendRaw(bytes, relaySeekWrite(bytes, s.session, hldata::activeGame, seekName));
+            lastSeek = Global::vblanks();
+            if (seeksAsked < kSeekUnanswered)
+                ++seeksAsked;
         }
 
         /// Hello, or Enter with the cookie: whichever it is at.
@@ -431,6 +474,10 @@ namespace hlrt::relay
                 if (s.slot < 0 && !s.refusedNow)
                     sendJoin();
                 break;
+            case Role::Seek:
+                seeksAsked = 0;
+                sendSeek();
+                break;
             default:
                 break;
             }
@@ -515,6 +562,19 @@ namespace hlrt::relay
                     const int count = relayRoomsRead(bytes, size, s.rooms, kRelayListMost);
                     if (count >= 0)
                         s.roomCount = count;
+                }
+                break;
+            case RelayKind::Around:
+                if (s.role == Role::Seek)
+                {
+                    int online = 0;
+                    RelayPerson people[kRelayAroundMost];
+                    const int count = relayAroundRead(bytes, size, online, people);
+                    if (count < 0)
+                        break;
+                    seekOnline = online;
+                    seeksAsked = 0;
+                    news.heard(people, count, seekName, Global::vblanks());
                 }
                 break;
             case RelayKind::Joined:
@@ -627,8 +687,8 @@ namespace hlrt::relay
         bool drain()
         {
             // (Twice: once for what has come in, once for what was sent.)
-            cothread_yield();
-            cothread_yield();
+            letRun();
+            letRun();
             bool pong = false;
             for (;;)
             {
@@ -671,7 +731,7 @@ namespace hlrt::relay
             {
                 // The relay answers a Ping each second: nothing for long
                 // while listening, it is gone. And the console's own Wi-Fi.
-                if (since(now, s.lastHeard) >= kRelayQuietFrames)
+                if (since(now, s.lastHeard) >= (s.role == Role::Seek ? kSeekQuietFrames : kRelayQuietFrames))
                     resume();
                 else if (since(now, s.lastWifiLook) >= 60)
                 {
@@ -687,6 +747,14 @@ namespace hlrt::relay
             {
                 s.byeWhy = 0;
                 s.roomCount = 0;
+                beginEnter();
+            }
+            // (... and for players, the same: but with the network gone, or
+            // the relay silent for long, seekStep says so, and it is left at
+            // that.)
+            if (!s.in && s.role == Role::Seek && s.byeWhy != 0 && s.byeWhy != kByeWifi && s.byeWhy != kByeNoAnswer)
+            {
+                s.byeWhy = 0;
                 beginEnter();
             }
             if (!s.in)
@@ -718,6 +786,10 @@ namespace hlrt::relay
                 if (s.slot < 0 && !s.refusedNow && since(now, s.lastJoin) >= 30)
                     sendJoin();
                 break;
+            case Role::Seek:
+                if (since(now, lastSeek) >= kSeekFrames)
+                    sendSeek();
+                break;
             default:
                 break;
             }
@@ -725,7 +797,7 @@ namespace hlrt::relay
             // of a console it does not hear, and its Pong is what says the
             // relay is there -- a client hears nothing else while its host
             // loads a map.)
-            if (since(now, s.lastPing) >= 60)
+            if (since(now, s.lastPing) >= (s.role == Role::Seek ? kSeekPingFrames : 60))
             {
                 sendSmall(RelayKind::Ping);
                 s.lastPing = now;
@@ -771,6 +843,19 @@ namespace hlrt::relay
         int slotTried = -1;   ///< the slot joined, -1: the console's own
         int wpaSkipped = -1;  ///< a WPA slot in range a DS could not join
         int badKey = -1;      ///< a slot in range whose key is not its kind's
+        /// Going online again in play (connectAgain): the card is not read,
+        /// what it said the last time holds.
+        bool again = false;
+
+        bool anySlot()
+        {
+            for (const WifiSlot &slot : slots)
+            {
+                if (slot.used())
+                    return true;
+            }
+            return false;
+        }
 
         bool readSlots()
         {
@@ -784,12 +869,7 @@ namespace hlrt::relay
             const std::size_t size = std::fread(text, 1, sizeof(text), file);
             std::fclose(file);
             wifiSlotsRead(text, size, slots);
-            for (const WifiSlot &slot : slots)
-            {
-                if (slot.used())
-                    return true;
-            }
-            return false;
+            return anySlot();
         }
 
         /// The first of the slots heard in the scan joined: false if none.
@@ -890,7 +970,7 @@ namespace hlrt::relay
                 // The game's own connections looked for first (in the
                 // library's Internet mode, where it scans for networks);
                 // with none, the console's own saved ones.
-                if (readSlots())
+                if (again ? anySlot() : readSlots())
                 {
                     Wifi_InternetMode();
                     look = Look::Mode;
@@ -907,7 +987,7 @@ namespace hlrt::relay
             case Connect::Joining:
             {
                 // (The IP stack's thread gets its address meanwhile.)
-                cothread_yield();
+                letRun();
                 if (look == Look::Mode)
                 {
                     if (Wifi_LibraryModeReady())
@@ -1027,6 +1107,12 @@ namespace hlrt::relay
             phase = Connect::Ready;
             return;
         }
+        // (On its way already -- the search for players was going online: it
+        // goes on.)
+        if (phase == Connect::Starting || phase == Connect::Joining || phase == Connect::Finding ||
+            phase == Connect::Waiting)
+            return;
+        again = false;
         // (server.ini read again at each going online: SERVER SETTINGS may
         // have changed it since.)
         iniRead = false;
@@ -1037,7 +1123,19 @@ namespace hlrt::relay
             return;
         }
         phase = Connect::Starting;
-        phaseAt = Global::vblanks();
+        phaseAt = stepped = Global::vblanks();
+    }
+
+    void connectAgain()
+    {
+        if (started || !wifiUp || !iniThere)
+        {
+            phase = started ? Connect::Ready : Connect::Failed;
+            return;
+        }
+        again = true;
+        phase = Connect::Starting;
+        phaseAt = stepped = Global::vblanks();
     }
 
     Connect connectStep()
@@ -1251,6 +1349,67 @@ namespace hlrt::relay
         s.lastList = Global::vblanks();
         beginEnter(); // (the list asked once it is in: sayRole)
         return true;
+    }
+
+    bool seek(const char *name)
+    {
+        if (!started)
+            return false;
+        if (s.role == Role::Seek)
+            return true;
+        // (Just come in, and nothing asked of the relay yet: it is known
+        // there already.)
+        const bool fresh = s.in && s.role == Role::None;
+        if (!fresh)
+            shutdown();
+        s.role = Role::Seek;
+        s.byeWhy = 0;
+        std::snprintf(seekName, sizeof(seekName), kText, name);
+        seekOnline = -1;
+        seeksAsked = 0;
+        if (fresh)
+            sayRole();
+        else
+            beginEnter();
+        return true;
+    }
+
+    std::uint8_t seekStep(int &online)
+    {
+        using netrelay::Seek;
+        online = -1;
+        if (!started)
+        {
+            // (Going online: a step of it. A map loaded since the last one is
+            // no time the network or the relay had to answer in.)
+            const std::uint32_t now = Global::vblanks(), gap = since(now, stepped);
+            if (gap > 60)
+            {
+                phaseAt += gap;
+                lookAt += gap;
+            }
+            stepped = now;
+            yields = false;
+            stepConnect();
+            yields = true;
+            return static_cast<std::uint8_t>(phase == Connect::Failed || phase == Connect::Off ? Seek::Lost : Seek::Coming);
+        }
+        if (s.role != Role::Seek)
+            return static_cast<std::uint8_t>(Seek::Coming);
+        yields = false;
+        pump();
+        yields = true;
+        if (!s.in && (s.byeWhy == kByeWifi || s.byeWhy == kByeNoAnswer))
+            return static_cast<std::uint8_t>(Seek::Lost);
+        if (seekOnline < 0 && seeksAsked >= kSeekUnanswered)
+            return static_cast<std::uint8_t>(Seek::NoSearch);
+        online = seekOnline;
+        return static_cast<std::uint8_t>(seekOnline < 0 ? Seek::Coming : Seek::On);
+    }
+
+    bool seekNews(char *name, bool &match)
+    {
+        return news.take(Global::vblanks(), name, match);
     }
 
     int found()
@@ -1491,5 +1650,9 @@ extern "C" __attribute__((visibility("default"))) bool GetOnlineAPI(std::uint32_
     out->sendVoice = sendVoice;
     out->takeVoice = takeVoice;
     out->radioCounts = radioCounts;
+    out->connectAgain = connectAgain;
+    out->seek = seek;
+    out->seekStep = seekStep;
+    out->seekNews = seekNews;
     return true;
 }

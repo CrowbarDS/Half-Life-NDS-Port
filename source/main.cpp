@@ -5,6 +5,7 @@
 #include "net/NetGame.hpp"
 #include "net/NetLink.hpp"
 #include "net/NetRelay.hpp"
+#include "net/Seeker.hpp"
 #include "audio/Arm7Audio.hpp"
 #include "audio/Voice.hpp"
 #include "global_header.hpp"
@@ -2703,6 +2704,32 @@ namespace
         return !hlrt::netGame.on() && !hlrt::netlink::radioOn();
     }
 
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+    /// The lid shut on a player who plays alone, with the Wi-Fi started (the
+    /// search for players, or online play before): the console cannot sleep
+    /// with it, so its screens are put out and nothing goes on until the lid
+    /// opens -- the relay not talked to either, which takes the player for
+    /// gone, as they are. (After lidWantsSleep, which counts the passes. Not
+    /// while the game is sent to others: that is the local wireless's.)
+    bool lidWantsDark()
+    {
+        return lidShutPasses >= 10 && !hlrt::netGame.on() && hlrt::netrelay::holdsWifi();
+    }
+    HL_TWL_CODE void darkUntilLidOpens()
+    {
+        hlrt::sound.holdPipeline(true);
+        powerOff(PM_BACKLIGHT_TOP | PM_BACKLIGHT_BOTTOM);
+        do
+        {
+            Global::waitVBlank();
+            scanKeys();
+        } while ((keysHeld() & KEY_LID) != 0);
+        powerOn(PM_BACKLIGHT_TOP | PM_BACKLIGHT_BOTTOM);
+        hlrt::sound.holdPipeline(false);
+        lidShutPasses = 0;
+    }
+#endif
+
     /// The console asleep until the lid opens, put to sleep from here --
     /// between passes, where nothing is half done -- and not by libnds
     /// whenever its message comes (main() turns that off): a card read, a
@@ -2974,8 +3001,11 @@ int main(int argc, char *argv[])
     // The title: go on with the last save, load another, begin -- or a game
     // between consoles, which begins when its host says on which map. True
     // if it loaded something; false for a new game.
+    // (PLAY ONLINE, from the pause page: the title opens on ONLINE.)
+    [[maybe_unused]] bool toOnline = false;
     auto titleScreen = [&]() -> bool
     {
+        hlrt::seeker::prepare();
         // The menus have no map: its archive goes (once nothing of the map
         // is loaded), and with it the map's overlay -- the memory the front
         // end's code is read into (ProfileView.cpp).
@@ -3049,7 +3079,12 @@ int main(int argc, char *argv[])
         if (hlrt::netGame.backSoon()[0] != 0)
             hlrt::menu.openJoin();
         else
+        {
             hlrt::menu.openTitle();
+            if (toOnline)
+                hlrt::menu.openOnline();
+        }
+        toOnline = false;
 #endif
 #ifdef HLDS_CHILD
         // (Sent the game, it has no card to keep this on: asked as it comes.)
@@ -3075,9 +3110,14 @@ int main(int argc, char *argv[])
             leaveIfAsked();
             if (lidWantsSleep())
                 sleepUntilLidOpens();
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+            else if (isDSiMode() && lidWantsDark())
+                darkUntilLidOpens();
+#endif
             hlrt::sound.frame();
 #ifndef HLDS_CHILD
             titleMusicTick();
+            hlrt::seeker::frame(true, hlrt::menu.onlinePages());
 #endif
             hlrt::netGame.frame();
 #if !defined(HLDS_CHILD) && HLDS_WITH(NET)
@@ -3432,6 +3472,17 @@ int main(int argc, char *argv[])
         lastVblank = lastPass = Global::vblanks();
     };
 
+    // (The lid shut in play: paused, as START pauses it.)
+    const auto pauseForLid = [&]()
+    {
+        if (paused)
+            return;
+        paused = true;
+        hlrt::sound.setPaused(true);
+        hlrt::input.dropWeaponList();
+        hlrt::menu.open();
+    };
+
     while (true)
     {
         // (The wait is when the actors' thinking is done, the world let go
@@ -3451,16 +3502,18 @@ int main(int argc, char *argv[])
         // the console asleep until it opens.
         if (lidWantsSleep())
         {
-            if (!paused)
-            {
-                paused = true;
-                hlrt::sound.setPaused(true);
-                hlrt::input.dropWeaponList();
-                hlrt::menu.open();
-            }
+            pauseForLid();
             sleepUntilLidOpens();
             lastVblank = lastPass = Global::vblanks();
         }
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+        else if (isDSiMode() && lidWantsDark())
+        {
+            pauseForLid();
+            darkUntilLidOpens();
+            lastVblank = lastPass = Global::vblanks();
+        }
+#endif
         Global::latchDrawClock();
         // What is to be written to video memory is queued (VramWriter writes
         // it in the vertical blanks), and what is written is drawn.
@@ -3533,6 +3586,15 @@ int main(int argc, char *argv[])
                     char line[40];
                     static std::uint32_t reconnectSaid = 0;
                     bool have = hlrt::netGame.notice(line, sizeof(line)) && line[0] != 0;
+#ifndef HLDS_CHILD
+                    // (Playing alone: who has come online -- when there is
+                    // nothing else to see or hear: no scripted scene, nobody
+                    // talking, nothing written there.)
+                    if (!inGame && !paused && hlrt::player.state.health > 0 && !hlrt::topText.writing() &&
+                        !hlrt::sound.anyoneSpeaking() && hlrt::game.logic.camera < 0 &&
+                        !hldata::logicFrozen(hlrt::game.logic))
+                        have = hlrt::seeker::news(line, sizeof(line));
+#endif
                     if (!have && inMatch && hlrt::netlink::reconnecting() &&
                         Global::vblanks() - reconnectSaid >= 3 * 60)
                     {
@@ -3553,6 +3615,9 @@ int main(int argc, char *argv[])
                         hlrt::topText.show(said, line);
                     }
                 }
+#ifndef HLDS_CHILD
+                hlrt::seeker::frame(false, hlrt::seeker::Held::No);
+#endif
 #if HLDS_WITH(NET)
                 showAimed(inMatch);
 #endif
@@ -3629,6 +3694,22 @@ int main(int argc, char *argv[])
                         backToTitle();
                         return;
                     }
+#ifndef HLDS_CHILD
+                    if (item == Menu::Action::PlayOnline)
+                    {
+                        // (The game kept first, at once: CONTINUE comes back
+                        // to it. Not kept, it is not left, and why is said.)
+                        hlrt::bottomScreen.showPad();
+                        if (saveNow(hldata::kSlotAuto, true))
+                        {
+                            toOnline = true;
+                            backToTitle();
+                            return;
+                        }
+                        paused = false;
+                        hlrt::sound.setPaused(false);
+                    }
+#endif
                     if (item == Menu::Action::EndMatch)
                         hlrt::netGame.endMatch();
                     if (item == Menu::Action::Save || item == Menu::Action::SaveTo)

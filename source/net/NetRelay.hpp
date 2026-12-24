@@ -107,6 +107,31 @@ namespace hlrt::netrelay
     void answer(int ticket, bool yes);
 
 #ifndef HLDS_CHILD
+    // ------------------------------------------- looking for players
+    // (net/Seeker.cpp's: playing alone, who else is online is asked of the
+    // relay now and then -- HlRelay.hpp's Seek. A match, its lobby and the
+    // list of rooms take the relay's session for their own: it is over then.)
+    enum class Seek : std::uint8_t
+    {
+        Coming,   ///< going online, or not answered yet
+        On,       ///< answered: who is there is known
+        NoSearch, ///< the relay is an older one, which has none
+        Lost,     ///< no network, or no relay
+    };
+    /// connectBegin for a console that is playing: the Wi-Fi must have been
+    /// started before (holdsWifi), and the card is not read. seekStep goes on
+    /// with it.
+    void connectAgain();
+    /// Once Ready: look for players, as `name`.
+    bool seek(const char *name);
+    /// Every few frames, in play or not: how it is going, and how many
+    /// others are there (-1: not known). It never waits, nor lets another
+    /// thread run.
+    Seek seekStep(int &online);
+    /// Someone the player is to be told of, if there is (HlSeek.hpp): their
+    /// name (kNetTextBytes), and whether they opened a match.
+    bool seekNews(char *name, bool &match);
+
     // ----------------------------------------------------- voice
     /// A host: whether those in its room may talk (the relay passes Voice
     /// on only then). Said to the relay when it changes, and with the room.

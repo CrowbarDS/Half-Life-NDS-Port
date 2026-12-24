@@ -103,6 +103,7 @@ DemoCopyDsi = SD card copies need a DSi host.
 ServeWaiting = Waiting for consoles. Stay near them.
 # Why a row can do nothing, or why it did not.
 LocalBlocked = Restart the game for the local wireless
+LocalSearch = Search for players off, then restart
 CampaignBlocked = Restart the game to play the campaign
 NoGameToSend = This program has no game to send
 DemoHasGame = A demo is for a console without the game

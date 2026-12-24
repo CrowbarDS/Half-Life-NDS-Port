@@ -19,6 +19,7 @@
 #include "HlGameBuild.hpp"
 #include "HlSaveFiles.hpp"
 #include "HlUi.hpp"
+#include "net/Seeker.hpp"
 
 namespace hlrt
 {
@@ -48,6 +49,7 @@ namespace hlrt
             StopDemo,   ///< the host's: no more of the demo being served
             SendDemo,   ///< the host's: all out for a moment, to give the game to more
             LetIn,      ///< the host's: one come during the match, let in to watch it
+            PlayOnline, ///< the pause page's: the game saved, then openOnline()
         };
 
         /// Whether QUIT is offered: there is somewhere to go back to (the
@@ -73,6 +75,13 @@ namespace hlrt
         /// if it has nowhere else (one sent the game), and says why.
         void openJoin();
         void openJoinBody(); ///< (its work, in the front end's overlay: Menu.cpp)
+#ifndef HLDS_CHILD
+        /// ONLINE's page, at the title (after openTitle).
+        void openOnline();
+        /// Whether its pages leave the connection to the search for players
+        /// (net/Seeker.hpp).
+        seeker::Held onlinePages() const;
+#endif
         bool onJoin() const { return onPage(Page::NetJoin); }
         bool onHand() const { return onPage(Page::Hand); }
         bool onLobby() const { return onPage(Page::NetLobby); }

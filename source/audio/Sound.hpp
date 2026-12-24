@@ -155,6 +155,9 @@ namespace hlrt
         /// fine while they talk, and the pauses between sentences do not
         /// make it flicker.
         bool speaking(int actor) const;
+        /// Whether anyone is, or was a moment ago (the dialogue's focus
+        /// follows it, on or off).
+        bool anyoneSpeaking() const { return focus_.holdMs > 0; }
 
     private:
         struct Clip

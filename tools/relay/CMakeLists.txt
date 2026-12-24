@@ -70,6 +70,20 @@ if(HLDS_BUILD_TESTS)
         target_link_libraries(${test_name} PRIVATE hlds_relay_core)
         add_test(NAME ${test_name} COMMAND ${test_name})
     endforeach()
+    # The console's own side of it (the ROM's source, over stand-ins for the
+    # wireless library: tests/console/), against the relay's core.
+    add_library(hlds_console_online OBJECT "${REPO_ROOT}/dll/online/NetRelay.arm.cpp")
+    target_include_directories(hlds_console_online BEFORE PRIVATE tests/console "${REPO_ROOT}/source"
+                               "${REPO_ROOT}/shared" "${REPO_ROOT}/thirdparty")
+    target_compile_definitions(hlds_console_online PRIVATE _LITTLE_ENDIAN)
+    if(NOT MSVC)
+        # (A name cut short in a message is as long as the menu shows.)
+        target_compile_options(hlds_console_online PRIVATE -Wno-format-truncation)
+    endif()
+    add_executable(test_console tests/test_console.cpp $<TARGET_OBJECTS:hlds_console_online>)
+    target_include_directories(test_console PRIVATE tests "${REPO_ROOT}/source")
+    target_link_libraries(test_console PRIVATE hlds_relay_core)
+    add_test(NAME test_console COMMAND test_console)
     # (A short one, the relay started by the test itself: that it serves two
     # full rooms over real UDP, a map being sent in one go, with little lost.)
     add_test(NAME relay_loadtest_smoke

@@ -114,6 +114,7 @@ void Settings::load()
 #ifndef HLDS_CHILD
         hostIdleMinutes = data.hostIdleMinutes;
         hostJoin = data.hostJoin;
+        seekPlayers = data.seekPlayers != 0;
         vibration = data.vibration;
         lastGame = data.lastGame;
 #endif
@@ -274,6 +275,7 @@ bool Settings::save() const
 #ifndef HLDS_CHILD
     data.hostIdleMinutes = hostIdleMinutes;
     data.hostJoin = hostJoin;
+    data.seekPlayers = seekPlayers;
     data.vibration = vibration;
     data.lastGame = lastGame;
 #endif
