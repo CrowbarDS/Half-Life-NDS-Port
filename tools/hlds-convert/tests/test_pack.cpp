@@ -470,8 +470,8 @@ namespace
             const auto *w = reinterpret_cast<const std::uint8_t *>(&water);
             hlds::writeFileAtomic(stage / "maps" / "boxroom.watergx", Bytes(w, w + sizeof(water)), error);
         }
-        std::size_t bytes = 0, memory = 0;
-        check(hlds::packAirFull(stage, card, "boxroom", bytes, memory, error), "sent at full quality");
+        std::size_t bytes = 0, memory = 0, bank = 0;
+        check(hlds::packAirFull(stage, card, "boxroom", bytes, memory, bank, error), "sent at full quality");
         check(firstColour(sentMember(card / "air" / "boxroom.dsi.hgs", card / "air" / "boxroom.dsi.bank",
                                      "tex/" + name)) == marks[1],
               "... a console sent the map at full quality has the base list's file, not the card's");

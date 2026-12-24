@@ -91,20 +91,19 @@ namespace hlds
                     bool compress, PackReport &report, std::string &error,
                     const std::vector<std::string> *maps = nullptr);
 
-    /// <card>/air/<map>.dsi.hgs: the whole of a map at the quality this card
-    /// has it, for a console sent the game that runs in DSi mode with its
-    /// 16 MB: the host's level as it is, the finer models, the better sounds,
-    /// the weapons it has not, in the order that console's loaders ask for
-    /// them. `bytes`: how big, `memory`: what it comes to in that memory
-    /// (all but its textures' video-memory part).
-    ///
-    /// `demo`: a demo's map (HlDemo.hpp), whose console is sent all of its
-    /// bank before it plays: every sound goes to the bank, kept as it is and
-    /// on a 4-byte boundary, to be played where it lies; and the bank names
-    /// the tracks the map plays (kDemoTracksFile). `bankBytes`: the bank's size.
+    /// <card>/air/<map>.dsi.hgs and .dsi.bank: a demo's map (HlDemo.hpp) at
+    /// the quality this card has it, for a console sent the game that runs in
+    /// DSi mode with its 16 MB. The stream: the host's level as it is, the
+    /// finer models and what everyone starts with, in the order that
+    /// console's loaders ask for them. The bank, sent whole with it before it
+    /// is played: the textures that stream, the weapons it has not, every
+    /// sound, the better copy, kept as it is and on a 4-byte boundary, to be
+    /// played where it lies; and the tracks the map plays (kDemoTracksFile).
+    /// `bytes`: how big the stream is, `memory`: what it comes to in that
+    /// memory (all but its textures' video-memory part), `bankBytes`: the
+    /// bank's size.
     bool packAirFull(const std::filesystem::path &stage, const std::filesystem::path &card, const std::string &map,
-                     std::size_t &bytes, std::size_t &memory, std::string &error, bool demo = false,
-                     std::size_t *bankBytes = nullptr);
+                     std::size_t &bytes, std::size_t &memory, std::size_t &bankBytes, std::string &error);
 
     /// A level as a console sent the map has it: each texture made as much
     /// smaller as its TextureRef::guestHalvings say (the converter cooked it

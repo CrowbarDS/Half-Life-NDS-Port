@@ -211,6 +211,16 @@ namespace hlds
             if (!packAirCommon(stageDir(), cardDir(), report, why))
                 common_.warnings.push_back("the air common archive was not made: " + why);
         }
+        // (Only the demos' maps are sent at full quality: what a card from
+        // before has of a match's, and of who a player may be seen as, goes.)
+        for (const std::string &map : groups[0])
+        {
+            for (const char *kind : {".dsi.hgs", ".dsi.bank"})
+                fs::remove(cardDir() / "air" / (map + kind), ec);
+        }
+        fs::remove(cardDir() / "air" / "chr.dsi.bank", ec);
+        for (int c = 1; c < hldata::characterTotal(); ++c)
+            fs::remove(cardDir() / "air" / (std::string("chr_") + hldata::characterFile(c) + ".dsi.hgs"), ec);
         for (int g = 0; g < kGroups; ++g)
         {
             std::sort(groups[g].begin(), groups[g].end());
@@ -239,16 +249,14 @@ namespace hlds
             }
             // What each takes of a guest's memory: its level, models and
             // sounds, and the base's (textures are in video memory).
-            for (const std::string &map : groups[g])
+            for (const std::string &map : g != 0 ? groups[g] : std::vector<std::string>())
             {
                 std::size_t bytes = 0, memory = 0, bank = 0;
                 std::string failed;
-                // (The demos' maps, groups after the first: sent with all of
-                // their bank.)
-                if (packAirFull(stageDir(), cardDir(), map, bytes, memory, failed, g != 0, &bank))
+                if (packAirFull(stageDir(), cardDir(), map, bytes, memory, bank, failed))
                     common_.guest.push_back("  " + map + " at full quality: " + std::to_string(bytes / 1024) + " KB sent, " +
-                                            std::to_string(memory / 1024) + " KB in memory" +
-                                            (g != 0 ? ", bank " + std::to_string(bank / 1024) + " KB" : std::string()));
+                                            std::to_string(memory / 1024) + " KB in memory, bank " +
+                                            std::to_string(bank / 1024) + " KB");
                 else
                     common_.warnings.push_back("the full-quality stream of " + map + " was not made: " + failed);
             }

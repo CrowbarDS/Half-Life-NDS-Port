@@ -1163,7 +1163,7 @@ namespace hlds
                           std::size_t *size = nullptr);
 
     bool packAirFull(const fs::path &stage, const fs::path &card, const std::string &map, std::size_t &bytes,
-                     std::size_t &memory, std::string &error, bool demo, std::size_t *bankBytes)
+                     std::size_t &memory, std::size_t &bankBytes, std::string &error)
     {
         PackReport report;
         Packing packing;
@@ -1278,65 +1278,25 @@ namespace hlds
                     members.push_back(std::move(rest[m]));
             }
         }
-        // The sounds kept, in the order the console reads them, the better
-        // copy where there is one; and what the people say, on a map where
-        // they speak. The rest, and those of the guns not everyone starts
-        // with, are asked for: in the bank by the plain name, whichever copy.
-        bool match = false;
-        for (std::uint32_t e = 0; e < view.entityCount; ++e)
-            match = match || view.entities[e].classId == static_cast<std::uint16_t>(hldata::EntityClass::InfoPlayerDeathmatch);
-        std::vector<char> kept(view.soundCount + 1, 0);
-        hldata::soundsKept(view.logic, view.logicCount, view.logicSounds, view.logicSoundCount, view.soundCount,
-                           reinterpret_cast<bool *>(kept.data()), view.modelSounds, view.modelSoundCount, nullptr,
-                           hldata::commonsOf(view.header->version));
-        // (Not a weapon's the map has not: read when it is first played.)
-        for (std::uint32_t i = 0; i < view.soundCount; ++i)
-            kept[i] = kept[i] != 0 && !view.soundLazyAt(i);
-        std::vector<char> talk;
-        talkWords(view, talk);
-        std::vector<char> gunOnly(view.soundCount + 1, 0);
-        for (const hldata::GunSounds &gun : hldata::kGunSounds)
-        {
-            if (std::strcmp(gun.viewModel, "v_crowbar") == 0 || std::strcmp(gun.viewModel, "v_9mmhandgun") == 0)
-                continue;
-            for (int i = static_cast<int>(gun.first); i <= static_cast<int>(gun.last) && i < static_cast<int>(view.soundCount); ++i)
-                gunOnly[static_cast<std::size_t>(i)] = 1;
-        }
-        Packing sounds;
-        sounds.report = &report;
+        // Every sound the map has, the better copy where there is one: in the
+        // bank by the plain name, whichever copy, and played where it lies.
         std::set<std::string> soundsAsked;
-        for (int pass = 0; pass < 2; ++pass)
+        for (std::uint32_t i = 0; i < view.soundCount; ++i)
         {
-            for (std::uint32_t i = 0; i < view.soundCount; ++i)
-            {
-                const hldata::SoundRef ref = view.sound(i);
-                if (ref.name[0] == '\0' || (kept[i] != 0) != (pass == 0) || (match && talk[i] != 0))
-                    continue;
-                // (A demo's: all of them, the bank being sent whole, where they
-                // are played from as they lie.)
-                const bool ask = demo || pass == 1 || gunOnly[i] != 0 || hldata::soundLazy(ref);
-                const std::string plain = std::string("snd/") + ref.name + ".hsn";
-                char twin[sizeof(hldata::SoundRef)];
-                const bool hasTwin = hldata::soundTwinName(ref, twin, sizeof(twin));
-                if (ask)
-                {
-                    if (!soundsAsked.insert(plain).second)
-                        continue;
-                    NpacMember member;
-                    std::string ignored;
-                    member.path = plain;
-                    if ((hasTwin && readFile(stage / "snd" / (std::string(twin) + ".hsn"), member.data, ignored)) ||
-                        readFile(stage / "snd" / (std::string(ref.name) + ".hsn"), member.data, ignored))
-                        asked.push_back(std::move(member));
-                    continue;
-                }
-                if (hasTwin && sounds.add(stage / "snd" / (std::string(twin) + ".hsn"), std::string("snd/") + twin + ".hsn", false, false))
-                    continue;
-                sounds.add(stage / "snd" / (std::string(ref.name) + ".hsn"), plain, false, false);
-            }
+            const hldata::SoundRef ref = view.sound(i);
+            if (ref.name[0] == '\0')
+                continue;
+            NpacMember member;
+            member.path = std::string("snd/") + ref.name + ".hsn";
+            if (!soundsAsked.insert(member.path).second)
+                continue;
+            char twin[sizeof(hldata::SoundRef)];
+            std::string ignored;
+            if ((hldata::soundTwinName(ref, twin, sizeof(twin)) &&
+                 readFile(stage / "snd" / (std::string(twin) + ".hsn"), member.data, ignored)) ||
+                readFile(stage / "snd" / (std::string(ref.name) + ".hsn"), member.data, ignored))
+                asked.push_back(std::move(member));
         }
-        for (NpacMember &member : sounds.members)
-            members.push_back(std::move(member));
         // The weapons it has not: asked for as they are taken up or seen, in
         // the bank by the plain name, whichever cook. (What everyone starts
         // with, and what it spits out, comes with the map.)
@@ -1372,32 +1332,29 @@ namespace hlds
         };
         for (NpacMember &member : weapons.members)
             (startsWith(member.path) ? members : asked).push_back(std::move(member));
-        // A demo's: the tracks the map plays, for the console to be sent them
-        // before it plays it.
-        if (demo)
+        // The tracks the map plays, for the console to be sent them before it
+        // plays it.
+        std::set<int> tracks;
+        for (std::uint32_t i = 0; i < view.logicCount; ++i)
         {
-            std::set<int> tracks;
-            for (std::uint32_t i = 0; i < view.logicCount; ++i)
+            const hldata::LogicRecord &record = view.logic[i];
+            if (record.kind == static_cast<std::uint8_t>(hldata::LogicKind::Music) && record.extra[0] >= 2 &&
+                record.extra[0] <= 99)
+                tracks.insert(static_cast<int>(record.extra[0]));
+        }
+        if (!tracks.empty())
+        {
+            NpacMember member;
+            member.path = hldata::kDemoTracksFile;
+            for (const int track : tracks)
             {
-                const hldata::LogicRecord &record = view.logic[i];
-                if (record.kind == static_cast<std::uint8_t>(hldata::LogicKind::Music) && record.extra[0] >= 2 &&
-                    record.extra[0] <= 99)
-                    tracks.insert(static_cast<int>(record.extra[0]));
+                if (member.data.size() < static_cast<std::size_t>(hldata::kDemoTracksMost))
+                    member.data.push_back(static_cast<std::uint8_t>(track));
             }
-            if (!tracks.empty())
-            {
-                NpacMember member;
-                member.path = hldata::kDemoTracksFile;
-                for (const int track : tracks)
-                {
-                    if (member.data.size() < static_cast<std::size_t>(hldata::kDemoTracksMost))
-                        member.data.push_back(static_cast<std::uint8_t>(track));
-                }
-                asked.push_back(std::move(member));
-            }
+            asked.push_back(std::move(member));
         }
         fs::create_directories(card / "air");
-        if (!writeBank(asked, card / "air" / (map + ".dsi.bank"), error, demo, bankBytes))
+        if (!writeBank(asked, card / "air" / (map + ".dsi.bank"), error, true, &bankBytes))
             return false;
         std::size_t raw[kGuestRawSlots] = {};
         fs::create_directories(card / "air");
@@ -1883,18 +1840,6 @@ namespace hlds
             person.report = packing.report;
             person.add(stage / "chr" / ("g_" + name + ".hmd"), "chr/" + name + ".hmd", true, false);
             person.add(stage / "chr" / ("g_" + name + ".htx"), "chr/" + name + ".htx", true, false);
-            // (... and at its finest, for a console in DSi mode.)
-            {
-                Packing fine;
-                fine.report = packing.report;
-                fine.add(stage / "chr" / (name + ".dsi.hmd"), "chr/" + name + ".hmd", true, false);
-                fine.add(stage / "chr" / (name + ".dsi.htx"), "chr/" + name + ".htx", true, false);
-                std::size_t none[kGuestRawSlots] = {};
-                std::size_t fineBytes = 0;
-                if (!fine.members.empty() &&
-                    !writeGuest(fine.members, card / "air" / ("chr_" + name + ".dsi.hgs"), none, fineBytes, error))
-                    return false;
-            }
             if (person.members.empty())
                 continue;
             std::size_t ignored[kGuestRawSlots] = {};
@@ -1905,18 +1850,15 @@ namespace hlds
         // ... and the same again as banks, to be asked for one at a time in a
         // lobby: who is looked at there.
         {
-            Packing lean, fine;
-            lean.report = fine.report = packing.report;
+            Packing lean;
+            lean.report = packing.report;
             for (int c = 1; c < hldata::characterTotal(); ++c)
             {
                 const std::string name = hldata::characterFile(c);
                 lean.add(stage / "chr" / ("g_" + name + ".hmd"), "chr/" + name + ".hmd", false, false);
                 lean.add(stage / "chr" / ("g_" + name + ".htx"), "chr/" + name + ".htx", false, false);
-                fine.add(stage / "chr" / (name + ".dsi.hmd"), "chr/" + name + ".hmd", false, false);
-                fine.add(stage / "chr" / (name + ".dsi.htx"), "chr/" + name + ".htx", false, false);
             }
-            if (!writeBank(lean.members, card / "air" / "chr.bank", error) ||
-                !writeBank(fine.members, card / "air" / "chr.dsi.bank", error))
+            if (!writeBank(lean.members, card / "air" / "chr.bank", error))
                 return false;
         }
         std::size_t raw[kGuestRawSlots] = {};
