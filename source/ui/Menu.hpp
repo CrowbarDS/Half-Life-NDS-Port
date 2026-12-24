@@ -47,6 +47,7 @@ namespace hlrt
             DemoLoad,     ///< ... from one of its slots (slot())
             StopDemo,   ///< the host's: no more of the demo being served
             SendDemo,   ///< the host's: all out for a moment, to give the game to more
+            LetIn,      ///< the host's: one come during the match, let in to watch it
         };
 
         /// Whether QUIT is offered: there is somewhere to go back to (the
@@ -398,6 +399,7 @@ namespace hlrt
         void drawLobbyChat(hldata::Canvas &canvas, const hldata::FontView &small, int x, int y, int pitch, int last, int width);
 #endif
         unsigned netSignature() const;
+        bool closeRows() const;
         bool big() const;
         int active_ = -1; ///< the row the stylus went down on, or -1
         bool touching_ = false;

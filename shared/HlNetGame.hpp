@@ -48,7 +48,8 @@ namespace hldata
     /// it is off to send the game, and will be back.
     inline constexpr int kNetRefuseFull = 1, kNetRefuseKicked = 2, kNetByeBackSoon = 3, kNetRefuseLate = 4, kNetRefuseNoRoom = 5,
                          kNetRefuseIdle = 6, ///< (sent away for doing nothing: the host's setting)
-                         kNetRefuseMatchOn = 7; ///< (a match is on: only a player back to their own place comes in)
+                         kNetRefuseMatchOn = 7, ///< (a match is on: only a player back to their own place comes in)
+                         kNetRefuseNo = 8;      ///< (a match is on, and the host said no, or nothing)
 
     inline constexpr int kNetSprayWaitMs = 30000; ///< a spray, then none until this long after (decalfrequency)
     inline constexpr int kNetSprayReach = 128;    ///< how far off a wall may be sprayed
@@ -349,6 +350,26 @@ namespace hldata
         /// The host's, in a match: the places of consoles come while it is on
         /// with no place held for them (bit p: place p), told so (their Hello).
         std::uint32_t strangers = 0;
+        /// Who only watches, a bit each (the host's say, to everyone): among
+        /// the consoles, not among the players.
+        std::uint8_t watching = 0;
+        /// The player here is out of the world, watching (netStepOut).
+        bool steppedOut = false;
+#ifndef HLDS_CHILD
+        /// The host's: consoles come while a match is on may ask to be let
+        /// in (its setting); those that have (a bit each), and their names.
+        bool doorOpen = false;
+        std::uint8_t knocking = 0;
+        char knockNames[kNetPlayers][kNetTextBytes] = {};
+        /// A client's: the host is being asked whether to let it in, and
+        /// the map it would need.
+        bool atDoor = false;
+        std::uint32_t doorMap = 0;
+        /// Watching: the player looked at (-1: nobody), and whether through
+        /// their eyes -- their body is not drawn then (HlNetWatch.hpp).
+        std::int8_t watched = -1;
+        bool watchedEyes = false;
+#endif
         NetSprayMark sprays[kNetPlayers];
         std::int32_t sprayWaitMs = 0; ///< until this console's player may spray again
         std::int32_t playedMs = 0;
@@ -496,7 +517,24 @@ namespace hldata
     }
     inline bool netHere(const NetMatch &match, int p)
     {
+#ifndef HLDS_CHILD
+        // (At the door, it is not in yet.)
+        if ((match.strangers >> p) & 1u)
+            return false;
+#endif
         return p == match.me || (netPlayer(match, p).flags & kNetHere) != 0;
+    }
+    /// Whether player `p` only watches ...
+    inline bool netWatching(const NetMatch &match, int p) { return ((match.watching >> p) & 1) != 0; }
+    /// ... or is there to play: on the scores, on a team, one of those the
+    /// rules let play.
+    inline bool netPlays(const NetMatch &match, int p) { return netHere(match, p) && !netWatching(match, p); }
+    inline int netPlayerCount(const NetMatch &match)
+    {
+        int count = 0;
+        for (int p = 0; p < kNetPlayers; ++p)
+            count += netPlays(match, p) ? 1 : 0;
+        return count;
     }
 
     /// Say something to everyone.
@@ -872,7 +910,7 @@ namespace hldata
             final.stamp = static_cast<std::uint16_t>(stamp + 1);
             for (int p = 0; p < kNetPlayers; ++p)
             {
-                if (!netHere(match, p))
+                if (!netPlays(match, p))
                     continue;
                 NetFinal::Row &row = final.rows[p];
                 std::memcpy(row.name, match.names[p], kNetTextBytes);
@@ -1050,7 +1088,7 @@ namespace hldata
         inline void netPickTeam(NetMatch &match, int p)
         {
             int team = 0;
-            if (match.rules.teams())
+            if (match.rules.teams() && !netWatching(match, p) && ((match.strangers >> p) & 1u) == 0)
             {
                 int count[3] = {0, 0, 0};
                 for (int q = 0; q < kNetPlayers; ++q)
@@ -1081,6 +1119,7 @@ namespace hldata
             match.host().out.add(netEvent(NetEventType::RulesMore, match.rules.demoMusic, match.rules.chatSeconds, match.rules.nextMode,
                                         match.rules.totals ? 1 : 0, match.rules.voteSeconds, match.rules.demo, match.rules.demoLongest));
             match.host().out.add(rules);
+            match.host().out.add(netEvent(NetEventType::Watch, 0, match.watching));
             for (int p = 0; p < kNetPlayers; ++p)
             {
                 if (!match.profiles[p].known || !netHere(match, p))
@@ -1129,6 +1168,11 @@ namespace hldata
         swap(match.sessionDeaths[a], match.sessionDeaths[b]);
         swap(match.profiles[a], match.profiles[b]);
         swap(match.characterModel[a], match.characterModel[b]);
+        if (netWatching(match, a) != netWatching(match, b))
+        {
+            match.watching = static_cast<std::uint8_t>(match.watching ^ (1u << a | 1u << b));
+            match.host().out.add(netEvent(NetEventType::Watch, 0, match.watching));
+        }
         match.sprays[a] = match.sprays[b] = NetSprayMark();
         match.relayed[a] = match.relayed[b] = 0;
         ++match.profileStamp;
@@ -1721,6 +1765,41 @@ namespace hldata
         }
 #endif
 
+        /// The host: console `from` is in, called `name`: everyone's name to
+        /// everyone, as the newcomer has none yet, and what else it needs.
+        inline void netWelcome(NetMatch &match, int from, const char *name)
+        {
+            std::memcpy(match.names[from], name, kNetTextBytes);
+            match.names[from][kNetTextBytes - 1] = 0;
+            for (int p = 0; p < kNetPlayers; ++p)
+            {
+                if (!netHere(match, p) && p != from)
+                    continue;
+                NetEvent roster;
+                roster.type = NetEventType::Roster;
+                roster.a = static_cast<std::uint8_t>(p);
+                std::memcpy(roster.text, match.names[p], kNetTextBytes);
+                match.host().out.add(roster);
+            }
+            netTellAll(match);
+            netNotice(match, NetEventType::Hello, from);
+        }
+
+        /// The host: player `p` would watch, or play: done, unless as many
+        /// play already as may -- and everyone told who watches, either way.
+        /// (Not once the match is over: its scores are taken.)
+        inline void netSetWatch(NetMatch &match, int p, bool watch)
+        {
+            if (watch != netWatching(match, p) && !match.over && (watch || netPlayerCount(match) < match.rules.most))
+            {
+                match.watching = static_cast<std::uint8_t>(match.watching ^ 1u << p);
+                netPickTeam(match, p);
+                if (p != match.me)
+                    netNotice(match, NetEventType::Watch, p, watch ? 1 : 0);
+            }
+            match.host().out.add(netEvent(NetEventType::Watch, 0, match.watching));
+        }
+
         inline void netApply(NetMatch &match, LogicWorld &w, PlayerState &player, const NetEvent &event)
         {
             // (No map is loaded in the lobby: `playing` guards everything
@@ -1736,44 +1815,46 @@ namespace hldata
             case NetEventType::Hello:
                 if (host && from > 0 && from < kNetPlayers)
                 {
-                    // (More than the rules let play: told so, and nothing more.
-                    // Counted as they came: the host and those it has let in,
-                    // whom it knows by name.)
-                    int here = 2;
-                    for (int p = 1; p < kNetPlayers; ++p)
-                        here += p != from && match.names[p][0] != 0 && netHere(match, p) ? 1 : 0;
-                    if (here > match.rules.most)
-                    {
-                        match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseFull));
-                        break;
-                    }
                     // (One it has let go, come back.)
                     if (netBanned(match, from))
                     {
                         match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseKicked));
                         break;
                     }
-                    // (A match on, and no place held for it: nobody new.)
+                    // (A match on, and no place held for it: the host is
+                    // asked, if it would be; else nobody new.)
                     if (match.strangers & 1u << from)
                     {
+#ifndef HLDS_CHILD
+                        if (match.doorOpen && !match.over)
+                        {
+                            // (How it looks, it says next: kept for then.)
+                            match.profiles[from] = NetProfile();
+                            std::memcpy(match.knockNames[from], event.text, kNetTextBytes);
+                            match.knockNames[from][kNetTextBytes - 1] = 0;
+                            match.knocking = static_cast<std::uint8_t>(match.knocking | 1u << from);
+                            match.host().out.add(netEvent(NetEventType::Door, from,
+                                                          static_cast<int>(match.rules.mapHash & 0xFFFF),
+                                                          static_cast<int>(match.rules.mapHash >> 16)));
+                            break;
+                        }
+#endif
                         match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseMatchOn));
                         break;
                     }
-                    std::memcpy(match.names[from], event.text, kNetTextBytes);
-                    match.names[from][kNetTextBytes - 1] = 0;
-                    // Everyone's name to everyone: the newcomer has none yet.
-                    for (int p = 0; p < kNetPlayers; ++p)
+                    // (More than the rules let play: told so, and nothing more.
+                    // Counted as they came: the host and those it has let in,
+                    // whom it knows by name. Who watches is not counted, back
+                    // to their place either.)
+                    int here = netWatching(match, from) ? 1 : 2 - (netWatching(match, 0) ? 1 : 0);
+                    for (int p = 1; p < kNetPlayers; ++p)
+                        here += p != from && match.names[p][0] != 0 && netPlays(match, p) ? 1 : 0;
+                    if (here > match.rules.most)
                     {
-                        if (!netHere(match, p) && p != from)
-                            continue;
-                        NetEvent roster;
-                        roster.type = NetEventType::Roster;
-                        roster.a = static_cast<std::uint8_t>(p);
-                        std::memcpy(roster.text, match.names[p], kNetTextBytes);
-                        match.host().out.add(roster);
+                        match.host().out.add(netEvent(NetEventType::Bye, from, kNetRefuseFull));
+                        break;
                     }
-                    netTellAll(match);
-                    netNotice(match, NetEventType::Hello, from);
+                    netWelcome(match, from, event.text);
                 }
                 break;
             case NetEventType::Roster:
@@ -1781,6 +1862,10 @@ namespace hldata
                 {
                     std::memcpy(match.names[event.a], event.text, kNetTextBytes);
                     match.names[event.a][kNetTextBytes - 1] = 0;
+#ifndef HLDS_CHILD
+                    // (Its own: it is in.)
+                    match.atDoor = match.atDoor && event.a != match.me;
+#endif
                 }
                 break;
             case NetEventType::Shot:
@@ -2148,7 +2233,7 @@ namespace hldata
                 // alone, and the match goes on for the rest.)
                 if (from == 0 && (event.v[0] == kNetRefuseFull || event.v[0] == kNetRefuseKicked || event.v[0] == kNetRefuseLate ||
                                   event.v[0] == kNetRefuseNoRoom || event.v[0] == kNetRefuseIdle ||
-                                  event.v[0] == kNetRefuseMatchOn))
+                                  event.v[0] == kNetRefuseMatchOn || event.v[0] == kNetRefuseNo))
                 {
                     if (event.a != match.me || match.me == 0)
                         break;
@@ -2156,6 +2241,37 @@ namespace hldata
                 }
                 if (match.passedCount < NetMatch::kMostNotices)
                     match.passed[match.passedCount++] = event;
+                break;
+            case NetEventType::Watch:
+                if (host)
+                {
+                    if (from != match.me)
+                        netSetWatch(match, from, event.v[0] != 0);
+                }
+                else
+                {
+                    const auto was = static_cast<unsigned>(match.watching);
+                    match.watching = static_cast<std::uint8_t>(event.v[0]);
+                    ++match.profileStamp;
+                    for (int p = 0; p < kNetPlayers && match.playing; ++p)
+                    {
+                        if (((was ^ match.watching) >> p) & 1u && p != match.me)
+                            netNotice(match, NetEventType::Watch, p, netWatching(match, p) ? 1 : 0);
+                    }
+                }
+                break;
+            case NetEventType::Door:
+                if (!host && event.a == match.me && match.me != 0)
+                {
+#ifndef HLDS_CHILD
+                    match.atDoor = true;
+                    match.doorMap = static_cast<std::uint16_t>(event.v[0]) |
+                                    static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
+#else
+                    // (A console sent the game comes in with a match's start alone.)
+                    match.refused = kNetRefuseMatchOn;
+#endif
+                }
                 break;
             case NetEventType::Quiet:
                 if (!host && event.a < kNetPlayers && event.a != match.me)
@@ -2202,7 +2318,14 @@ namespace hldata
     inline int netWrite(NetMatch &match, std::uint8_t *bytes, int room = kNetReplyBytes)
     {
         if (match.role == NetMatch::Role::Host)
+        {
+#ifndef HLDS_CHILD
+            // (Who is at the door is nobody the others know of.)
+            for (unsigned rest = match.strangers; rest != 0; rest &= rest - 1)
+                match.host().players[__builtin_ctz(rest)] = NetPlayer();
+#endif
             return netHostWrite(match.host(), match.mine, bytes);
+        }
         if (match.role == NetMatch::Role::Client)
             return netClientWrite(match.client(), match.mine, bytes, room);
         return 0;
@@ -2437,6 +2560,89 @@ namespace hldata
         netSay(match, netEvent(NetEventType::Spawned));
     }
 
+#ifndef HLDS_CHILD
+    /// Where the body of someone who watches is kept, each way (units): out
+    /// of any map, touching nothing.
+    inline constexpr int kNetNowhere = 8100;
+
+    /// The local player leaves the world to watch: nobody is hit there, takes
+    /// anything or sets anything off. (No death: the score stays. A flag or
+    /// a power-up they had is let go by the host, which sees them gone.)
+    inline void netStepOut(NetMatch &match, LogicWorld &w, PlayerState &player)
+    {
+        Arsenal *keep = player.arsenal;
+        const Cheats *cheats = player.cheats;
+        const bool silent = player.suit.silent;
+        tankRelease(w);
+        egonQuiet(w, 0);
+        player = PlayerState();
+        player.arsenal = keep;
+        player.cheats = cheats;
+        player.suit.silent = silent;
+        if (keep != nullptr)
+            *keep = Arsenal();
+        player.inv.have = 0;
+        player.inv.current = kWeaponNone;
+        player.onGround = false;
+        for (int i = 0; i < 3; ++i)
+            player.origin[i] = fxFromInt(kNetNowhere);
+        match.steppedOut = true;
+        match.watched = -1;
+        match.watchedEyes = false;
+        detail::netNotice(match, NetEventType::Watch, match.me, 1); // (how to look about)
+        match.wasAlive = false;
+        match.deadMs = 0;
+        match.blamed = kNetPlayers;
+        match.blameMs = 0;
+#if HLDS_WITH(OPFOR)
+        match.shellMs = 0;
+#endif
+        if (w.actors != nullptr)
+            w.actors->wanted = -1;
+    }
+
+    /// This console's player would watch, or play: the host says whether
+    /// they do (netWatching). Not while a match's scores are shown.
+    inline void netAskWatch(NetMatch &match, bool watch)
+    {
+        if (match.role == NetMatch::Role::Host)
+            detail::netSetWatch(match, match.me, watch);
+        else
+            netSay(match, netEvent(NetEventType::Watch, 0, watch ? 1 : 0));
+    }
+
+    /// The host: the console at place `p`, at the door, is let in: to watch
+    /// until it asks to play, or (`watch` false: the match over) to play.
+    inline void netLetIn(NetMatch &match, int p, bool watch = true)
+    {
+        const std::uint32_t bit = 1u << p;
+        match.strangers &= ~bit;
+        match.knocking = static_cast<std::uint8_t>(match.knocking & ~bit);
+        match.watching = static_cast<std::uint8_t>(watch ? match.watching | bit : match.watching & ~bit);
+        match.frags[p] = match.deaths[p] = 0;
+        match.kills[p] = match.streaks[p] = match.bestStreaks[p] = match.suicides[p] = 0;
+        match.sessionFrags[p] = match.sessionDeaths[p] = 0;
+        match.profiles[p].team = 0;
+        match.host().players[p].flags = kNetHere;
+        detail::netWelcome(match, p, match.knockNames[p]);
+        detail::netPickTeam(match, p);
+    }
+
+    /// The host: whoever was at place `p` is gone, and their place is not
+    /// kept: who comes there next begins as anyone does.
+    inline void netSeatEmpty(NetMatch &match, int p)
+    {
+        const std::uint32_t bit = 1u << p;
+        match.strangers &= ~bit;
+        match.knocking = static_cast<std::uint8_t>(match.knocking & ~bit);
+        if (netWatching(match, p))
+        {
+            match.watching = static_cast<std::uint8_t>(match.watching & ~bit);
+            match.host().out.add(netEvent(NetEventType::Watch, 0, match.watching));
+        }
+    }
+#endif
+
     /// The map is loaded: the match begins on this console. `firstActor` is
     /// the first of kNetPlayers actor slots that are the map's to spare,
     /// `model` the players' model in its ModelRefs (-1: it has none, and
@@ -2540,6 +2746,20 @@ namespace hldata
             a.states[match.boxFirst + b].active = false;
             actorPlaceBox(a, match.boxFirst + b);
         }
+        match.steppedOut = false;
+#ifndef HLDS_CHILD
+        if (netWatching(match, match.me))
+        {
+            // (Seen first from where they would have come in.)
+            if (const int s = detail::netSpot(match); s >= 0)
+            {
+                for (int i = 0; i < 3; ++i)
+                    match.mine.pos[i] = static_cast<std::int16_t>(match.spawnPoints[s].pos[i] >> 10);
+            }
+            netStepOut(match, w, player);
+            return;
+        }
+#endif
         netSpawn(match, w, player);
     }
 
@@ -2598,7 +2818,7 @@ namespace hldata
             match.profiles[p].team = 0;
         for (int p = 0; p < kNetPlayers; ++p)
         {
-            if (netHere(match, p) && (again || (match.rules.teams() && match.profiles[p].team == 0)))
+            if (netPlays(match, p) && (again || (match.rules.teams() && match.profiles[p].team == 0)))
                 detail::netPickTeam(match, p);
         }
     }
@@ -2741,6 +2961,16 @@ namespace hldata
                 {
                     while (match.host().clients[c].here && match.host().clients[c].in.take(event))
                     {
+#ifndef HLDS_CHILD
+                        // (At the door: who it is, and no more than that.)
+                        if ((match.strangers >> c) & 1u)
+                        {
+                            if (event.type == NetEventType::Hello || event.type == NetEventType::Profile ||
+                                event.type == NetEventType::SprayPiece || event.type == NetEventType::Room)
+                                detail::netApply(match, w, player, event);
+                            continue;
+                        }
+#endif
                         detail::netApply(match, w, player, event);
                         // What the other clients need of it, passed on.
                         switch (event.type)
@@ -3193,11 +3423,13 @@ namespace hldata
             for (int p = 0; p < kNetPlayers; ++p)
             {
                 const NetPlayer &heard = netPlayer(match, p);
-                alive[p] = netHere(match, p) && (p == match.me ? player.health > 0
+                alive[p] = netPlays(match, p) && (p == match.me ? player.health > 0
                                                                : (heard.flags & kNetAlive) && (heard.flags & kNetInGame));
-                low[p] = p == match.me ? player.ducked : (heard.flags & kNetCrouched) != 0;
+                // (One gone to watch: where they were as they went.)
+                const bool here = p == match.me && !match.steppedOut;
+                low[p] = here ? player.ducked : (heard.flags & kNetCrouched) != 0;
                 for (int i = 0; i < 3; ++i)
-                    at[p][i] = p == match.me ? fxToInt(player.origin[i]) : heard.pos[i] / 4;
+                    at[p][i] = here ? fxToInt(player.origin[i]) : heard.pos[i] / 4;
             }
             const auto touches = [&](int p, const fx *spot)
             {
@@ -3561,6 +3793,22 @@ namespace hldata
         const bool host = match.role == NetMatch::Role::Host;
         detail::netPlace(match);
 
+#ifndef HLDS_CHILD
+        // ---- in to play, or out to watch, as the host has it
+        if (match.playing && !match.over && netWatching(match, match.me) != match.steppedOut)
+        {
+            if (!match.steppedOut)
+            {
+                netStepOut(match, w, player);
+            }
+            else
+            {
+                match.steppedOut = false;
+                netSpawn(match, w, player);
+            }
+        }
+#endif
+
         // ---- what this console's player did
         if (match.playing)
         {
@@ -3690,7 +3938,8 @@ namespace hldata
 
         // ---- where they are, for the next frame
         NetPlayer &mine = match.mine;
-        for (int i = 0; i < 3; ++i)
+        // (Watching: nowhere, and last seen where they left the world.)
+        for (int i = 0; i < 3 && !match.steppedOut; ++i)
         {
             const std::int32_t quarter = player.origin[i] >> 10;
             mine.pos[i] = static_cast<std::int16_t>(quarter < -32768 ? -32768 : (quarter > 32767 ? 32767 : quarter));
@@ -3710,6 +3959,10 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
         if (match.shellMs > 0)
             mine.flags = static_cast<std::uint8_t>(mine.flags | kNetShocked);
+#endif
+#ifndef HLDS_CHILD
+        if (match.steppedOut)
+            mine.flags = kNetHere;
 #endif
 
         // ---- what the others did

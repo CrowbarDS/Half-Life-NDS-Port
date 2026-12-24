@@ -887,10 +887,16 @@ namespace hlrt
         int linesLeft = settleFrames_ > 0 ? kLooked : (isDSiMode() ? 10 : 6);
         if (settleFrames_ > 0)
             --settleFrames_;
+        // (Watching a match through a player's eyes: their body is not seen.)
+        int unseen = -1;
+#ifndef HLDS_CHILD
+        if (HLDS_WITH(NET) && netGame.steppedOut() && netGame.match().watchedEyes)
+            unseen = netGame.match().firstActor + netGame.match().watched;
+#endif
         for (int i = 0; actors.states != nullptr && i < actors.count; ++i)
         {
             const ActorState &actor = actors.states[i];
-            const ModelView *model = actor.active ? actorModel(actors, actor) : nullptr;
+            const ModelView *model = actor.active && i != unseen ? actorModel(actors, actor) : nullptr;
             if (model == nullptr)
                 continue;
             // In view if any part of it is: a ball round its middle and one

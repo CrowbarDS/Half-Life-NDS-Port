@@ -95,6 +95,7 @@ namespace hlrt
         static constexpr int kMaxSprays = 8; ///< (kNetPlayers)
         void *sprayMaterials_[kMaxSprays] = {};
         void *sprayPalettes_[kMaxSprays] = {};
+        std::uint32_t sprayMade_[kMaxSprays] = {}; ///< the hash of the spray in each
         int refused_ = 0; ///< this pass: what was in view and found the list full
         int lateGlows_ = 0; ///< this pass: begin()'s glows from the models
 

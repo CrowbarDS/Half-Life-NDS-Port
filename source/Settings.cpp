@@ -113,6 +113,7 @@ void Settings::load()
         hostVoice = data.hostVoice;
 #ifndef HLDS_CHILD
         hostIdleMinutes = data.hostIdleMinutes;
+        hostJoin = data.hostJoin;
         vibration = data.vibration;
         lastGame = data.lastGame;
 #endif
@@ -272,6 +273,7 @@ bool Settings::save() const
     data.hostVoice = hostVoice;
 #ifndef HLDS_CHILD
     data.hostIdleMinutes = hostIdleMinutes;
+    data.hostJoin = hostJoin;
     data.vibration = vibration;
     data.lastGame = lastGame;
 #endif

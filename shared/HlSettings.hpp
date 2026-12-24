@@ -70,6 +70,10 @@ namespace hldata
     inline constexpr std::uint8_t kHostVoiceTalk = 1;    ///< TALK held
     inline constexpr std::uint8_t kHostVoiceOpenMic = 2; ///< the microphone open (kRuleOpenMic)
 
+    /// SettingsData::hostJoin: one who comes while a match is on.
+    inline constexpr std::uint8_t kHostJoinAsk = 0, ///< the host is asked whether to let them in
+        kHostJoinNo = 1, kHostJoinChoices = 2;
+
     struct SettingsData
     {
         /// Deprecated, can be reused for something else later
@@ -214,6 +218,8 @@ namespace hldata
         /// Where a match's SPRAY is (kSpray*, HlControls.hpp; version 35):
         /// on the touch screen's bar unless asked otherwise.
         std::uint8_t sprayWay = kSprayBar;
+        /// A match hosted: one who comes while it is on (kHostJoin*; version 36).
+        std::uint8_t hostJoin = kHostJoinAsk;
 
         /// What a file of version 8 held: all but the controls.
         template <class Ar>
@@ -288,9 +294,20 @@ namespace hldata
             for (int a = kActionsBeforeSpray; a < kActionCount; ++a)
                 ar &keys[a];
             ar &sprayWay;
+            ar &hostJoin;
 #endif
         }
 #ifndef HLDS_CHILD
+        /// ... and of version 35: nobody joined during a match (read as the
+        /// host being asked, the default).
+        template <class Ar>
+        void serializeThirtyFive(Ar &ar)
+        {
+            serializeThirtyFour(ar);
+            for (int a = kActionsBeforeSpray; a < kActionCount; ++a)
+                ar &keys[a];
+            ar &sprayWay;
+        }
         /// ... and of version 34: SPRAY only on the touch screen's bar (read
         /// as there, the default), and no button of its own.
         template <class Ar>
@@ -470,8 +487,9 @@ namespace hldata
     inline constexpr std::uint8_t kQualityStandard = 0, kQualityHigh = 1, kQualityChoices = 2;
 
     inline constexpr char kSettingsMagic[4] = {'H', 'L', 'S', 'T'};
-    inline constexpr std::uint16_t kSettingsVersion = 35;
-    /// The versions before, which are still read: 34 had SPRAY only on the
+    inline constexpr std::uint16_t kSettingsVersion = 36;
+    /// The versions before, which are still read: 35 let nobody join during
+    /// a match (read as asked); 34 had SPRAY only on the
     /// touch screen's bar (read as there); 33 had no water setting
     /// (read as the console's); 32 had no favour, nor
     /// decals and debris (read as people and high); 31 had no crouch jump (read
@@ -495,6 +513,7 @@ namespace hldata
     /// 11 had no achievements' pop-ups to turn off; 10 had no autoaim; 9 had
     /// the layouts but no aim speed, custom buttons or stylus pressure; 8 no
     /// controls to choose.
+    inline constexpr std::uint16_t kSettingsVersionThirtyFive = 35;
     inline constexpr std::uint16_t kSettingsVersionThirtyFour = 34;
     inline constexpr std::uint16_t kSettingsVersionThirtyThree = 33;
     inline constexpr std::uint16_t kSettingsVersionThirtyTwo = 32;
@@ -620,6 +639,8 @@ namespace hldata
             data.serializeThirtyTwo(ar);
         else if (version == kSettingsVersionThirtyThree)
             data.serializeThirtyThree(ar);
+        else if (version == kSettingsVersionThirtyFive)
+            data.serializeThirtyFive(ar);
         else if (version == kSettingsVersionThirtyFour)
             data.serializeThirtyFour(ar);
 #endif
@@ -637,7 +658,7 @@ namespace hldata
     inline constexpr std::uint16_t kSettingsPayload[] = {
         17,  20,  52,  53,  54,  57,  100, 168, 169, 170, 174, // 8 to 18
         175, 176, 178, 179, 180, 188, 189, 192, 193, 194, 195, // 19 to 29
-        196, 197, 198, 200, 201, 204,                          // 30 to 35
+        196, 197, 198, 200, 201, 204, 205,                     // 30 to 36
     };
     static_assert(sizeof(kSettingsPayload) / sizeof(kSettingsPayload[0]) ==
                       kSettingsVersion - kSettingsVersionBefore + 1,
@@ -673,7 +694,8 @@ namespace hldata
             return false;
         std::memcpy(&header, bytes, sizeof(header));
         if (std::memcmp(header.magic, kSettingsMagic, sizeof(header.magic)) != 0 ||
-            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtyFour &&
+            (header.version != kSettingsVersion && header.version != kSettingsVersionThirtyFive &&
+             header.version != kSettingsVersionThirtyFour &&
              header.version != kSettingsVersionThirtyThree &&
              header.version != kSettingsVersionThirtyTwo &&
              header.version != kSettingsVersionThirtyOne &&
@@ -765,7 +787,8 @@ namespace hldata
 #ifndef HLDS_CHILD
         // (A console sent the game hosts nothing, and reads no file: what it
         // does not check, it has no room for.)
-        if (!idleStep(read.hostIdleMinutes) || read.vibration >= kRumbleSettings || read.sprayWay >= kSprayWays)
+        if (!idleStep(read.hostIdleMinutes) || read.vibration >= kRumbleSettings || read.sprayWay >= kSprayWays ||
+            read.hostJoin >= kHostJoinChoices)
             return false;
 #endif
         out = read;

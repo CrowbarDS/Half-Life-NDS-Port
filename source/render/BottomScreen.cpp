@@ -722,7 +722,10 @@ namespace hlrt
             for (; at > 0; --at)
             {
                 const int q = order[at - 1];
-                if (netShownFrags(match, q) > netShownFrags(match, p) ||
+                // (Who only watches, after everyone who plays.)
+                const bool late = netWatching(match, q);
+                if (late != netWatching(match, p) ? !late
+                                                  : netShownFrags(match, q) > netShownFrags(match, p) ||
                     (netShownFrags(match, q) == netShownFrags(match, p) && match.deaths[q] <= match.deaths[p]))
                     break;
                 order[at] = q;
@@ -758,6 +761,8 @@ namespace hlrt
         for (int row = 0; row < count; ++row)
         {
             const int p = order[row], cell = firstCell + row * rowCells, y = cell * 8;
+            if (cell + rowCells > 24)
+                break;
             const int textY = y + (rowCells * 8 - font.height()) / 2;
             if (p == match.me)
                 canvas.fill(24, y, 232, rowCells * 8, kUiPanel);
@@ -772,6 +777,11 @@ namespace hlrt
             std::snprintf(text, sizeof(text), "%.*s", textFit(font, match.names[p][0] != 0 ? match.names[p] : "...", 140),
                           match.names[p][0] != 0 ? match.names[p] : "...");
             drawText(canvas, font, kNameX + 2, textY, text, inkFor(font, ink));
+            if (netWatching(match, p))
+            {
+                drawTextCentred(canvas, font, (kFragsX + kDeathsX) / 2, textY, "WATCHING", inkFor(font, kUiGrey));
+                continue;
+            }
             std::snprintf(text, sizeof(text), "%d", netShownFrags(match, p));
             drawTextCentred(canvas, font, kFragsX, textY, text, inkFor(font, ink));
             std::snprintf(text, sizeof(text), "%d", match.deaths[p]);

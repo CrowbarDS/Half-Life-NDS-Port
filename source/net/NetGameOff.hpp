@@ -62,6 +62,11 @@ namespace hlrt
         static constexpr bool onlineReady() { return false; }
         static bool knock(int &, char *) { return false; }
         static void answerKnock(int, bool) {}
+        static constexpr bool watching() { return false; }
+        static void watch(bool) {}
+        static constexpr bool placeLeft() { return false; }
+        static constexpr bool steppedOut() { return false; }
+        static constexpr bool atDoor() { return false; }
         static constexpr bool guestsOffered() { return false; }
         static bool host() { return false; }
         static bool scan() { return false; }

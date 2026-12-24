@@ -2054,6 +2054,7 @@ namespace hlrt
                 NEA_MaterialSetPalette(material, palette);
                 sprayMaterials_[p] = material;
                 sprayPalettes_[p] = palette;
+                sprayMade_[p] = profile.sprayHash;
 #ifndef HLDS_CHILD
                 // (In Bank D: made again from the match's profile, after
                 // the bank has held a picture -- BankD.)
@@ -2101,7 +2102,9 @@ namespace hlrt
         for (int p = 0; p < kNetPlayers; ++p)
         {
             const NetSprayMark &mark = match.sprays[p];
-            if (!mark.active || sprayMaterials_[p] == nullptr)
+            // (Another player come to that place during the match: their own
+            // is made with the next map, and the last one's is not theirs.)
+            if (!mark.active || sprayMaterials_[p] == nullptr || sprayMade_[p] != match.profiles[p].sprayHash)
                 continue;
             const fx *n = mark.normal;
             const std::int32_t d[3] = {fxToInt(camera.pos[0] - mark.at[0]), fxToInt(camera.pos[1] - mark.at[1]),

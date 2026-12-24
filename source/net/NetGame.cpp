@@ -232,7 +232,13 @@ namespace hlrt
             rules.mode = kNetModeCtf;
 #endif
         netSetRules(match_, rules);
+        sayCard();
+    }
+
+    void NetGame::sayCard()
+    {
         // What the beacon says of it.
+        const NetRules &rules = match_.rules;
         NetRoomInfo room;
         room.mode = rules.mode;
 #if HLDS_WITH(OPFOR)
@@ -244,14 +250,21 @@ namespace hlrt
         room.most = match_.rules.most;
         room.guests = guestsOffered();
         room.game = static_cast<std::uint8_t>(hldata::activeGame);
+#ifndef HLDS_CHILD
+        room.door = match_.doorOpen;
+#endif
         if (match_.rules.demo != 0)
         {
             room.mode = static_cast<std::uint8_t>(kNetModeDemoBase + match_.rules.demo - kDemoHazard);
             room.guests = true;
         }
-        const std::string *map = hostedMap(maps_);
         // (A demo: nothing of the host's to show, which plays nothing.)
-        room.mapHash = map != nullptr && match_.rules.demo == 0 ? nameHash(map->c_str()) : 0;
+        room.mapHash = 0;
+        if (match_.rules.demo == 0)
+        {
+            const std::string *map = hostedMap(maps_);
+            room.mapHash = room.door ? rules.mapHash : map != nullptr ? nameHash(map->c_str()) : 0;
+        }
         std::uint8_t bytes[kNetRoomBytes];
         netRoomWrite(room, bytes);
         netlink::hostRoom(bytes, kNetRoomBytes);
@@ -382,12 +395,36 @@ namespace hlrt
 
     bool NetGame::knock(int &ticket, char *name)
     {
+        // (A match on: one at the door, of those with the game, a second
+        // after it said who it is -- a console sent the game says that it is
+        // one by then, and goes.)
+        for (int c = 1; c < kNetPlayers && matchOn() && isHost(); ++c)
+        {
+            if (((match_.knocking >> c) & 1) && doorTicket_[c] != 0 && Global::vblanks() - doorAt_[c] >= 60 &&
+                !((guests_ >> c) & 1))
+            {
+                ticket = doorTicket_[c];
+                std::memcpy(name, match_.knockNames[c], kNetTextBytes);
+                return true;
+            }
+        }
         return online() && netrelay::knock(ticket, name);
     }
 
     void NetGame::answerKnock(int ticket, bool yes)
     {
-        netrelay::answer(ticket, yes);
+        if (ticket < kDoorTickets)
+        {
+            netrelay::answer(ticket, yes);
+            return;
+        }
+        const int c = ticket & 7;
+        if (doorTicket_[c] != ticket || !((match_.knocking >> c) & 1))
+            return; // (gone meanwhile)
+        if (yes)
+            letIn(c);
+        else
+            turnAway(c, kNetRefuseNo);
     }
 #endif
 
@@ -2041,7 +2078,7 @@ namespace hlrt
         const bool counting = most != 0 && phase_ == Phase::Playing && match_.playing && !match_.over;
         for (int c = 1; c < kNetPlayers; ++c)
         {
-            const bool in = counting && ((ready_ >> c) & 1) && netHere(match_, c);
+            const bool in = counting && ((ready_ >> c) & 1) && netPlays(match_, c);
             if (idle_[c].step(match_.host().players[c], in, now, most) && kickAt_[c] == 0)
             {
                 // (As a late one: not banned -- it may come back.)
@@ -2066,8 +2103,106 @@ namespace hlrt
             match_.notices[match_.noticeCount].who = static_cast<std::uint8_t>(c);
             match_.notices[match_.noticeCount++].other = 1; // (lost, not gone)
         }
-        // (So that it can come back: anyone else is told a match is on.)
-        netlink::admit(true);
+        // (So that it can come back.)
+        doorSet();
+    }
+
+    /// The host: consoles let link to this one during a match or not -- one
+    /// whose place is kept, always; anyone, if they are to be asked about --
+    /// and the room's card says so.
+    void NetGame::doorSet()
+    {
+        const bool open = matchOn() && settings.hostJoin == kHostJoinAsk && match_.rules.demo == 0;
+        // (First: the card made below says whether anyone may come, and the
+        // radio does not look at it again.)
+        if (matchOn())
+            netlink::admit(open || away_ != 0);
+        if (open != match_.doorOpen)
+        {
+            match_.doorOpen = open;
+            sayCard();
+        }
+    }
+
+    /// The host: who is at the door (NetMatch::strangers), looked at every frame.
+    void NetGame::doorFrame()
+    {
+        const std::uint32_t now = Global::vblanks();
+        for (int c = 1; c < kNetPlayers; ++c)
+        {
+            const unsigned bit = 1u << c;
+            if (!(match_.strangers & bit) || !(match_.knocking & bit))
+            {
+                doorTicket_[c] = 0;
+                continue;
+            }
+            if (doorTicket_[c] == 0)
+            {
+                doorTicket_[c] = kDoorTickets | (++doorCount_ & 0xFFFF) << 3 | c;
+                doorAt_[c] = now;
+            }
+            if ((guests_ & bit) || (matchOn() && !match_.doorOpen))
+                turnAway(c, kNetRefuseMatchOn);
+            else if (doorFull_ & bit)
+                turnAway(c, kNetRefuseFull);
+            // (The match over meanwhile: in, to play the next. Online, the
+            // host has been asked already, before the relay let it link.)
+            else if (!matchOn() || online())
+                letIn(c);
+            else if (now - doorAt_[c] >= kDoorVblanks)
+                turnAway(c, kNetRefuseNo);
+        }
+        // Said on the screen, once for each who asks.
+        int ticket = 0;
+        char name[kNetTextBytes];
+        if (matchOn() && knock(ticket, name) && ticket != doorSaid_)
+        {
+            doorSaid_ = ticket;
+            std::memcpy(doorName_, name, sizeof(doorName_));
+            doorLine_ = true;
+        }
+        lateIn_ &= match_.watching; // (who has played since is as the rest)
+    }
+
+    void NetGame::turnAway(int c, int why)
+    {
+        match_.knocking = static_cast<std::uint8_t>(match_.knocking & ~(1u << c));
+        doorTicket_[c] = 0;
+        match_.host().out.add(netEvent(NetEventType::Bye, c, why));
+        kickAt_[c] = Global::vblanks() + 90;
+    }
+
+    void NetGame::letIn(int c)
+    {
+        const bool on = matchOn();
+        doorTicket_[c] = 0;
+        // (The match over: to play, unless as many do as may.)
+        netLetIn(match_, c, on || netPlayerCount(match_) >= match_.rules.most);
+        lateIn_ |= 1u << c;
+        if (on)
+            tellMap(c);
+    }
+
+    /// The host: a console come into the match under way told its map: it
+    /// loads it, and says Ready.
+    void NetGame::tellMap(int c)
+    {
+        backStage_[c] = 1;
+        ready_ &= ~(1u << c);
+        startAt_[c] = match_.host().out.next();
+        match_.host().out.add(netEvent(NetEventType::Start, c, static_cast<std::int16_t>(matchHash_ & 0xFFFF),
+                                       static_cast<std::int16_t>(matchHash_ >> 16), match_.fragLimit, match_.minuteLimit,
+                                       pendingSkill_));
+    }
+
+    /// The place held at `from` kept at `to` instead, with whose it is; what
+    /// was held at `to`, at `from`.
+    void NetGame::moveHeld(int from, int to)
+    {
+        const unsigned a = (away_ >> from) & 1, b = (away_ >> to) & 1;
+        netSwapSeats(match_, from, to);
+        std::swap(awayConsole_[from], awayConsole_[to]);
+        away_ = (away_ & ~(1u << from | 1u << to)) | b << from | a << to;
     }
 
     void NetGame::comeBack(int c)
@@ -2082,33 +2217,35 @@ namespace hlrt
         }
         if (held < 0)
         {
-            // Nobody's place: its Hello is told a match is on, then the link goes.
+            // Nobody's place: the host is asked about it, once it has said
+            // who it is (doorFrame) -- or it is told a match is on, and the
+            // link goes. (A place held under the number the radio gave it
+            // goes to a free one: with none, there is no room for it.)
             match_.strangers |= bit;
-            kickAt_[c] = Global::vblanks() + 90;
+            match_.knocking = static_cast<std::uint8_t>(match_.knocking & ~bit);
+            doorTicket_[c] = 0;
+            doorFull_ &= ~bit;
+            if (away_ & bit)
+            {
+                int free = 0;
+                for (int f = 1; f < kNetPlayers; ++f)
+                    free = f != c && !(((away_ | netlink::clients()) >> f) & 1) ? f : free;
+                if (free != 0)
+                    moveHeld(c, free);
+                else
+                    doorFull_ |= bit;
+            }
+            if (!match_.doorOpen)
+                kickAt_[c] = Global::vblanks() + 90;
             return;
         }
         // (The radio may give it another number: its place goes there, and
         // whoever's was held there goes to its old one.)
         if (held != c)
-        {
-            const bool other = (away_ & bit) != 0;
-            netSwapSeats(match_, held, c);
-            std::swap(awayConsole_[held], awayConsole_[c]);
-            if (other)
-                away_ |= 1u << held;
-            else
-                away_ &= ~(1u << held);
-        }
+            moveHeld(held, c);
         away_ &= ~bit;
-        backStage_[c] = 1;
-        ready_ &= ~bit;
-        // The map, to it alone: it loads it, and says Ready.
-        startAt_[c] = match_.host().out.next();
-        match_.host().out.add(netEvent(NetEventType::Start, c, static_cast<std::int16_t>(matchHash_ & 0xFFFF),
-                                       static_cast<std::int16_t>(matchHash_ >> 16), match_.fragLimit, match_.minuteLimit,
-                                       pendingSkill_));
-        if (away_ == 0)
-            netlink::admit(false);
+        tellMap(c);
+        doorSet();
     }
 
     void NetGame::releaseHeld()
@@ -2118,6 +2255,7 @@ namespace hlrt
             if (!((away_ >> c) & 1))
                 continue;
             match_.names[c][0] = 0;
+            netSeatEmpty(match_, c);
             NetEvent gone;
             gone.type = NetEventType::Roster;
             gone.a = static_cast<std::uint8_t>(c);
@@ -2188,6 +2326,13 @@ namespace hlrt
             }
             if (match != wasMatch)
                 quiet.reset(now);
+            // (At the door: nobody the others know of.)
+            if ((match_.strangers >> c) & 1u)
+            {
+                if (quiet.step(now, kNetQuietLocal) == NetQuiet::Gone && kickAt_[c] == 0)
+                    letGo(c);
+                continue;
+            }
             switch (quiet.step(now, !match                ? kNetQuietLobby
                                     : backStage_[c] == 1 ? kNetQuietLoading
                                     : online()           ? kNetQuietOnline
@@ -2823,8 +2968,15 @@ namespace hlrt
         detail::netCtfStart(match_, view);
 #endif
         phase_ = Phase::Playing;
+#ifndef HLDS_CHILD
+        if (isHost())
+        {
+            lateIn_ = 0;
+            doorSet();
+        }
+#endif
         // Everyone's spray, made into its picture now, while the map is
-        // being put up (nobody comes once the match has begun).
+        // being put up (one who comes during the match: with the next map).
         effectDraw.loadSprays(match_);
         profilesSeen_ = 0;
         overMs_ = 0;
@@ -2960,6 +3112,10 @@ namespace hlrt
                 }
             }
             const unsigned now = netlink::clients();
+#ifndef HLDS_CHILD
+            // (Not who is only at the door.)
+            const unsigned others = clientsWere_ & ~match_.strangers;
+#endif
             for (int c = 1; c < kNetPlayers; ++c)
             {
                 const unsigned bit = 1u << c;
@@ -2985,20 +3141,25 @@ namespace hlrt
 #ifndef HLDS_CHILD
                     // (Its link lost in a match, not sent away, a console with
                     // the game: its place kept for it, as it was.)
-                    const bool hold = matchOn() && !(sentAway_ & bit) && !(guests_ & bit) && !online() &&
+                    const bool stranger = (match_.strangers & bit) != 0;
+                    const bool hold = matchOn() && !stranger && !(sentAway_ & bit) && !(guests_ & bit) && !online() &&
                                       match_.host().clients[c].console != 0 && match_.names[c][0] != 0;
                     sentAway_ &= ~bit;
                     backStage_[c] = 0;
-                    match_.strangers &= ~bit;
+                    if (!hold)
+                        netSeatEmpty(match_, c);
                     air_.drop(c);
                     fetch_.forget(c);
                     guests_ &= ~bit;
                     cardTakers_ &= ~bit;
-                    if (hold)
+                    if (hold || stranger)
                     {
                         rooms_[c] = 0;
                         tiers_[c] = 0;
-                        holdPlace(c);
+                        if (hold)
+                            holdPlace(c);
+                        else
+                            netHostLeave(match_.host(), c); // (nobody anyone knew of)
                         continue;
                     }
 #endif
@@ -3020,13 +3181,14 @@ namespace hlrt
             }
 #ifndef HLDS_CHILD
             // (The last of them gone, of a match or of one about to begin.)
-            if (clientsWere_ != 0 && now == 0 && (starting_ || matchOn()))
+            if (others != 0 && (now & ~match_.strangers) == 0 && (starting_ || matchOn()))
                 aloneSay_ = true;
 #endif
             clientsWere_ = now;
 #ifndef HLDS_CHILD
             idleCheck();
             hostLinks();
+            doorFrame();
 #endif
         }
         else if (!netlink::joined())
@@ -3315,10 +3477,29 @@ namespace hlrt
                  : match_.refused == kNetRefuseLate ? "This console took too long to load the map."
                  : match_.refused == kNetRefuseNoRoom ? netDemoRefusal(false)
                  : match_.refused == kNetRefuseMatchOn ? "A match is on: try again when it is over."
+                 : match_.refused == kNetRefuseNo   ? "The host did not let you in."
                                                     : "The game is full.");
             return;
         }
 
+#ifndef HLDS_CHILD
+        // (At the door of a match, whose map this card must have: nothing is
+        // sent while one is on.)
+        if (match_.atDoor && match_.doorMap != 0)
+        {
+            bool own = false;
+            for (const std::string &map : maps_)
+                own = own || nameHash(map.c_str()) == match_.doorMap;
+            match_.doorMap = 0; // (looked at once)
+            if (!own)
+            {
+                match_.passedCount = 0;
+                leave();
+                ended_ = "This card has not the host's map.";
+                return;
+            }
+        }
+#endif
         // What the match leaves to whoever runs the screens.
         for (int n = 0; n < match_.passedCount; ++n)
         {
@@ -4963,6 +5144,7 @@ namespace hlrt
         nextChosen_ = true;
         nextMap_.clear();
         // (Who comes now waits, and plays the next one.)
+        doorSet();
         netlink::admit(true);
         // (Alone, there is nobody to vote with or to take turns with: the lobby.)
         int here = 0;
@@ -5061,7 +5243,18 @@ namespace hlrt
 #ifndef HLDS_CHILD
         // (The places held for those whose link was lost: free again.)
         if (isHost())
+        {
             releaseHeld();
+            doorSet();
+            // (Who came during the match, and watched it: to play the next,
+            // while there is a place.)
+            for (int c = 1; c < kNetPlayers; ++c)
+            {
+                if ((lateIn_ >> c) & 1)
+                    hldata::detail::netSetWatch(match_, c, false);
+            }
+            lateIn_ = 0;
+        }
 #endif
         // (The host takes newcomers again, between matches.)
         if (isHost())
@@ -5074,7 +5267,7 @@ namespace hlrt
 
     bool NetGame::spray()
     {
-        if (phase_ != Phase::Playing)
+        if (phase_ != Phase::Playing || match_.steppedOut)
             return false;
         if (!netSpray(match_, game.logic, player.state, camera.pos, camera.forward))
             return false;
@@ -5102,6 +5295,13 @@ namespace hlrt
         {
             aloneSay_ = false;
             std::snprintf(line, static_cast<std::size_t>(room), "You are alone in the match");
+            return true;
+        }
+        if (doorLine_)
+        {
+            doorLine_ = false;
+            sound.ui(kUiSoundHudOn, 127);
+            std::snprintf(line, static_cast<std::size_t>(room), "%s asks to join: PAUSE", doorName_);
             return true;
         }
 #endif
@@ -5132,6 +5332,12 @@ namespace hlrt
             break;
         case NetEventType::Quiet:
             std::snprintf(line, static_cast<std::size_t>(room), notice.other ? "%s: no signal" : "%s is back", name(notice.who));
+            break;
+        case NetEventType::Watch:
+            if (notice.who == match_.me)
+                std::snprintf(line, static_cast<std::size_t>(room), "FIRE: next player. JUMP: view");
+            else
+                std::snprintf(line, static_cast<std::size_t>(room), notice.other ? "%s watches" : "%s plays", name(notice.who));
             break;
         case NetEventType::End:
             std::snprintf(line, static_cast<std::size_t>(room), "THE MATCH IS OVER");

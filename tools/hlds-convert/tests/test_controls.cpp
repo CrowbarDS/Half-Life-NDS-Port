@@ -1920,7 +1920,7 @@ namespace
             check(out.jump && !out.duck, "... two taps held, no crouch");
         }
 
-        // This version's: SPRAY's own button and where SPRAY is.
+        // Version 35's: SPRAY's own button and where SPRAY is.
         {
             SettingsData data;
             data.keys[kActionSpray] = static_cast<std::uint16_t>(kButtonSelect);
@@ -1933,6 +1933,47 @@ namespace
             data.sprayWay = kSprayWays;
             const std::vector<std::uint8_t> wrong = writeSettings(data);
             check(!readSettings(wrong.data(), wrong.size(), back), "... and a place there is not, refused");
+        }
+
+        // This version's: whether someone may come during a match.
+        {
+            SettingsData data;
+            data.hostJoin = kHostJoinNo;
+            const std::vector<std::uint8_t> written = writeSettings(data);
+            SettingsData back;
+            check(readSettings(written.data(), written.size(), back) && back.hostJoin == kHostJoinNo,
+                  "that nobody comes during a match is kept");
+            data.hostJoin = kHostJoinChoices;
+            const std::vector<std::uint8_t> wrong = writeSettings(data);
+            check(!readSettings(wrong.data(), wrong.size(), back), "... and an answer there is not, refused");
+        }
+
+        // A version 35 file: nobody joined during a match.
+        {
+            constexpr std::size_t flags = yas::mem | yas::binary | yas::no_header;
+            SettingsData old;
+            old.graphics.water = kWaterStill;
+            old.keys[kActionTalk] = static_cast<std::uint16_t>(kButtonR);
+            old.keys[kActionSpray] = static_cast<std::uint16_t>(kButtonSelect);
+            old.sprayWay = kSprayOff;
+            old.hostJoin = kHostJoinNo; // (not in a version 35 file)
+            yas::mem_ostream os;
+            yas::binary_oarchive<yas::mem_ostream, flags> oa(os);
+            serializeSettings(kSettingsVersionThirtyFive, old, oa);
+            const auto buf = os.get_intrusive_buffer();
+            SettingsHeader header{};
+            std::memcpy(header.magic, kSettingsMagic, sizeof(header.magic));
+            header.version = kSettingsVersionThirtyFive;
+            header.payloadBytes = static_cast<std::uint16_t>(buf.size);
+            header.crc32 = crc32(reinterpret_cast<const std::uint8_t *>(buf.data), static_cast<std::uint32_t>(buf.size));
+            std::vector<std::uint8_t> file(sizeof(header) + buf.size);
+            std::memcpy(file.data(), &header, sizeof(header));
+            std::memcpy(file.data() + sizeof(header), buf.data, buf.size);
+            SettingsData back;
+            check(readSettings(file.data(), file.size(), back) && back.graphics.water == kWaterStill &&
+                      back.keys[kActionTalk] == kButtonR && back.keys[kActionSpray] == kButtonSelect && back.sprayWay == kSprayOff &&
+                      back.hostJoin == kHostJoinAsk,
+                  "a version 35 file is read with its SPRAY, the host asked about who comes during a match");
         }
 
         // A version 34 file: SPRAY only on the touch screen's bar.

@@ -71,6 +71,7 @@ SeatHost =  (host)
 SeatYou =  (you)
 SeatSilent =  (no signal)
 StartAlone = Nobody else is here, and nobody can join once the match has begun.
+StartAloneAsk = Nobody else is here. Others can ask to join once the match has begun.
 SeatOpenHelp = An open place: a console looking for a game can join.
 # A player touched: how they do, and how good their link is.
 SeatLine = %s: %d frags, %d deaths.%s%s%s

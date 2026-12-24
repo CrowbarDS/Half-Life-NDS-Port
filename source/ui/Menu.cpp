@@ -234,6 +234,10 @@ namespace hlrt
             kWifiConsoleDsi,   ///< ... one a DS cannot join (WPA)
             kChat,             ///< the match's pause page: CHAT
             kNetIdle,          ///< HOST's MATCH: players doing nothing sent away after
+            kNetJoinOn,        ///< ... one who comes while the match is on: asked about, or not let in
+            kNetWatch,         ///< PLAYERS' and the lobby's: whether this console's player plays or watches
+            kSpectate,         ///< the match's pause page: SPECTATE
+            kPlayAgain,        ///< ... or, watching, PLAY
             // (Last, so that no switch on the others changes for them.)
             kDemoSlot1,        ///< a demo's slots (Page::DemoSlots)
             kDemoSlot2,
@@ -330,6 +334,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
                                      {Kind::Button, kChat, ui::txt::menu::Chat},     {Kind::Button, kSpray, ui::txt::menu::Spray},
                                      {Kind::Button, kMic, ui::txt::menu::Mic},
+                                     {Kind::Button, kSpectate, "SPECTATE"}, {Kind::Button, kPlayAgain, "PLAY"},
 #else
                                      // (A demo's: into the slots its host keeps.)
                                      {Kind::Button, kSaveGame, ui::txt::menu::SaveGame}, {Kind::Button, kLoadGame, ui::txt::menu::LoadGame},
@@ -490,6 +495,11 @@ namespace hlrt
                    // its place, or it is on a button of its own -- and never when off.)
                    (id == kSpray && (childConsole || settings.sprayWay == kSprayOff ||
                                      (settings.sprayWay == kSprayBar && !netGame.talkAllowed()))) ||
+#ifndef HLDS_CHILD
+                   // (One or the other, while the match is on.)
+                   (id == kSpectate && (!netGame.playing() || netGame.watching() || netGame.match().over)) ||
+                   (id == kPlayAgain && (!netGame.playing() || !netGame.watching() || netGame.match().over)) ||
+#endif
                    // (MIC: here when the room's microphones are open.)
                    (id == kMic && (childConsole || !netGame.openMic()));
         }
@@ -752,6 +762,9 @@ namespace hlrt
 
     int netlinkFailStage();
 
+    /// The pages with the most rows, or with something under them: closer.
+    bool Menu::closeRows() const { return onPage(Page::Main) || onPage(Page::Title) || onPage(Page::NetPause); }
+
     bool Menu::big() const
     {
         return onPage(Page::Main) || onPage(Page::Title) || onPage(Page::Confirm) || onPage(Page::Multiplayer) ||
@@ -769,6 +782,7 @@ namespace hlrt
         unsigned sum = static_cast<unsigned>(netGame.phase()) * 7919u + match.profileStamp * 104729u +
                        static_cast<unsigned>(match.rules.mode) * 31u + match.rules.most + netGame.guestRoom() * 977u;
 #ifndef HLDS_CHILD
+        sum = sum * 3u + (netGame.atDoor() ? 1u : 0u);
         // (What was said, and whether it is still shown.)
         sum = sum * 131u + netGame.chatStamp() * 2u + (isDSiMode() && chatRecent() ? 1u : 0u);
 #endif
@@ -785,7 +799,8 @@ namespace hlrt
         for (int p = 0; p < kNetPlayers; ++p)
         {
             sum = sum * 7u + static_cast<unsigned>(netGame.bars(p) + 1);
-            sum = sum * 31u + (netHere(match, p) ? 1u : 0u) + (netGame.silent(p) ? 2u : 0u);
+            sum = sum * 31u + (netHere(match, p) ? 1u : 0u) + (netGame.silent(p) ? 2u : 0u) +
+                  (netWatching(match, p) ? 4u : 0u);
             for (const char *c = match.names[p]; *c != 0; ++c)
                 sum = sum * 31u + static_cast<unsigned char>(*c);
             sum = sum * 31u + static_cast<unsigned>(netShownFrags(match, p) + 1000) +
@@ -1019,7 +1034,7 @@ namespace hlrt
 #endif
         if (onPage(Page::NetPause) && netGame.demo() == 0)
         {
-            bottomScreen.drawScores(kMainLayout.top + rowCount() * kMainLayout.pitch + 4);
+            bottomScreen.drawScores(kPauseLayout.top + rowCount() * kPauseLayout.pitch + 4);
             netShown_ = netSignature();
         }
     }
@@ -1472,6 +1487,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
                                  {Kind::Value, kNetVoice, host::RowVoice},
                                  {Kind::Value, kNetIdle, host::RowIdle},
+                                 {Kind::Value, kNetJoinOn, host::RowJoin},
 #endif
                                  {Kind::Value, kNetSkill, lob::RowSkill},
                                  {Kind::Value, kNetGuests, lob::RowGuests}};
@@ -1527,11 +1543,21 @@ namespace hlrt
         /// asked for, in teamplay; then a row for each place the match has.
         const Row *seatRows(int &count)
         {
-            static Row rows[kNetPlayers + 1];
+            static Row rows[kNetPlayers + 2];
             count = 0;
-            if (netGame.match().rules.teams())
+            const NetMatch &match = netGame.match();
+            // (At the door of a match: who plays is not known yet.)
+            if (netGame.atDoor())
+                return rows;
+            if (match.rules.teams())
                 rows[count++] = Row{Kind::Value, kNetTeam, lob::RowTeam};
-            const int most = netGame.match().rules.most;
+            int most = match.rules.most;
+#ifndef HLDS_CHILD
+            rows[count++] = Row{Kind::Value, kNetWatch, host::RowWatch};
+            // (Who watches has a row too, beside the places to play.)
+            for (int p = 0; p < kNetPlayers; ++p)
+                most += netHere(match, p) && netWatching(match, p) ? 1 : 0;
+#endif
             for (int n = 0; n < most && n < kNetPlayers; ++n)
                 rows[count++] = Row{Kind::Value, kSeat, ""};
             return rows;
@@ -1680,6 +1706,14 @@ namespace hlrt
                 here += netHere(netGame.match(), p) ? 1 : 0;
             return here;
         }
+        /// How many of seatRows()'s are before the places.
+        int seatsFrom(const Row *rows)
+        {
+            int n = 0;
+            while (rows[n].id == kNetTeam || rows[n].id == kNetWatch)
+                ++n;
+            return n;
+        }
         /// The player in place `n` of PLAYERS: those there, in turn; then
         /// -1, an open place.
         int seatPlayer(int n)
@@ -1715,6 +1749,8 @@ namespace hlrt
 #ifndef HLDS_CHILD
             case kNetVoice:
                 return netGame.online() ? nullptr : uiText(host::DeadVoice);
+            case kNetWatch:
+                return netGame.watching() && !netGame.placeLeft() ? uiText(host::DeadPlay) : nullptr;
 #endif
             case kNetGuests:
                 return netAnyGuestMap(netGame.mapInfo(), netGame.guestRoom())
@@ -1737,6 +1773,9 @@ namespace hlrt
             // holding the overlay's memory: only HOST's and the lobby's
             // can be dead, and those show with no map up.)
             if (id != kNetFriendly && id != kNetVoice && id != kNetGuests && id != kNetMap
+#ifndef HLDS_CHILD
+                && id != kNetWatch
+#endif
 #if HLDS_WITH(OPFOR)
                 && id != kNetMode
 #endif
@@ -1846,6 +1885,10 @@ namespace hlrt
                 else
                     std::snprintf(out, size, uiText(host::IdleOut), settings.hostIdleMinutes);
                 break;
+            case kNetJoinOn:
+                ui::putText(out, size, settings.hostJoin == hldata::kHostJoinAsk ? host::JoinAsk : host::JoinNo);
+                break;
+            case kNetWatch: ui::putText(out, size, netGame.watching() ? host::Watching : host::Playing); break;
 #endif
             case kNetGuests: ui::putText(out, size, settings.allowGuests ? lob::LetIn : lob::NotLetIn); break;
             case kNetTeam:
@@ -2104,6 +2147,8 @@ namespace hlrt
             case kRotOut: return uiText(host::HelpOut);
             case kNetVoice: return uiText(host::HelpVoice);
             case kNetIdle: return uiText(host::HelpIdle);
+            case kNetJoinOn: return uiText(host::HelpJoin);
+            case kNetWatch: return uiText(host::HelpWatch);
             default: break;
             }
 #endif
@@ -2386,6 +2431,13 @@ namespace hlrt
                 settings.hostIdleMinutes = kIdleSteps[(at + kSteps + (step < 0 ? -1 : 1)) % kSteps];
                 return true;
             }
+            case kNetJoinOn: cycle(settings.hostJoin, hldata::kHostJoinChoices); return true;
+            case kNetWatch:
+                if (hostDead(id) != nullptr)
+                    return false;
+                // (The host has it at once; a client when the host has said so.)
+                netGame.watch(!netGame.watching());
+                return true;
 #endif
             case kNetGuests:
                 if (hostDead(id) != nullptr)
@@ -2637,7 +2689,7 @@ namespace hlrt
 #if HLDS_WITH(NET)
                 if (item.id == kSeat)
                 {
-                    drawSeat(band, x, y, textY, n - (rows[0].id == kNetTeam ? 1 : 0), x == 0 && current);
+                    drawSeat(band, x, y, textY, n - seatsFrom(rows), x == 0 && current);
                     continue;
                 }
                 if (item.id == kStartSeat)
@@ -2787,7 +2839,11 @@ namespace hlrt
             touchCanvas.tint(kSwatchCellX, cellY, 2, 1, three, kSwatchFirstBank + seat);
         }
         char name[40];
-        std::snprintf(name, sizeof(name), "%s%s%s", match.names[p][0] != 0 ? match.names[p] : "...",
+        std::snprintf(name, sizeof(name), "%s%s%s%s", match.names[p][0] != 0 ? match.names[p] : "...",
+#ifndef HLDS_CHILD
+                      netWatching(match, p) ? uiText(host::SeatWatches) :
+#endif
+                      "",
                       p == 0 ? uiText(lob::SeatHost) : (netGame.silent(p) ? uiText(lob::SeatSilent) : ""),
                       p == match.me ? uiText(lob::SeatYou) : "");
         drawFitted(band, small, x + 28, textY, name, inkFor(small, p == match.me ? kUiWhite : kUiOrange), 150);
@@ -2936,7 +2992,9 @@ namespace hlrt
 #endif
             if (sheetAsking_ == kAskAlone)
             {
-                drawWrapped(canvas, small, x, y, g.line, 0, kLast, uiText(lob::StartAlone), inkFor(small, kUiWhite), kWidth);
+                drawWrapped(canvas, small, x, y, g.line, 0, kLast,
+                            uiText(settings.hostJoin == hldata::kHostJoinAsk ? lob::StartAloneAsk : lob::StartAlone),
+                            inkFor(small, kUiWhite), kWidth);
                 return;
             }
             // The host's map, not on this card as the host has it: when it is
@@ -2946,6 +3004,14 @@ namespace hlrt
                 drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, kUiWhite), kWidth);
                 return;
             }
+#ifndef HLDS_CHILD
+            // (Come during a match: the host is being asked.)
+            if (!chosen && netGame.atDoor())
+            {
+                drawWrapped(canvas, small, x, y, g.line, 0, kLast, uiText(host::AtDoor), inkFor(small, kUiWhite), kWidth);
+                return;
+            }
+#endif
             if (!chosen)
             {
                 if (onPage(Page::NetHost))
@@ -2975,7 +3041,7 @@ namespace hlrt
             const Row &item = sheetRows(static_cast<int>(page_), chapter, count)[sheetSelected_];
             if (item.id == kSeat)
             {
-                const int p = seatPlayer(sheetSelected_ - (sheetRows(static_cast<int>(page_), chapter, count)[0].id == kNetTeam ? 1 : 0));
+                const int p = seatPlayer(sheetSelected_ - seatsFrom(sheetRows(static_cast<int>(page_), chapter, count)));
                 if (p < 0)
                 {
                     drawWrapped(canvas, small, x, y, g.line, 0, kLast, uiText(lob::SeatOpenHelp), inkFor(small, kUiGrey), kWidth);
@@ -3492,7 +3558,7 @@ namespace hlrt
         int count = 0;
         const int chapter = sheetChapter();
         const Row *rows = sheetRows(static_cast<int>(page_), chapter, count);
-        const int p = seatPlayer(row - (rows[0].id == kNetTeam ? 1 : 0));
+        const int p = seatPlayer(row - seatsFrom(rows));
         if (!onPage(Page::NetHost) || p <= 0)
             return;
         kickWho = p;
@@ -3627,6 +3693,13 @@ namespace hlrt
             // (A host alone may look round a map, too -- though nobody can
             // come once it has begun: asked first.)
 #ifndef HLDS_CHILD
+            // (With nobody to play there is no match.)
+            if (netPlayerCount(netGame.match()) == 0)
+            {
+                sound.ui(kUiSoundTick);
+                showReason(uiText(host::NobodyPlays));
+                return Action::None;
+            }
             if (!netGame.linked() && hostCanStart())
             {
                 sheetAsk(kAskAlone, "START ALONE?");
@@ -4500,6 +4573,7 @@ namespace hlrt
             char text[64];
             std::snprintf(text, sizeof(text), "%s  %s  %s  %d/%d", found.name,
                           found.room.version == 0 ? ""
+                          : found.room.door       ? "in play"
                           : found.room.mode >= kNetModeDemoBase
                               ? (found.room.mode == kNetModeDemoBase       ? "demo: Hazard Course"
                                  : found.room.mode == kNetModeDemoBase + 1 ? "demo: Uplink"
@@ -4522,7 +4596,7 @@ namespace hlrt
             drawBars(canvas, kOptionLayout.x + kOptionLayout.width - 18, y + (kOptionLayout.height - 10) / 2, found.bars);
             return;
         }
-        const Layout &at = main ? ((onPage(Page::Main) || onPage(Page::Title)) ? kPauseLayout : kMainLayout) : kOptionLayout;
+        const Layout &at = main ? (closeRows() ? kPauseLayout : kMainLayout) : kOptionLayout;
         const int y = at.top + row * at.pitch;
         const FontView &font = touchCanvas.font(main ? kFontMedium : kFontSmall);
         const int textY = y + (at.height - font.height()) / 2;
@@ -4575,7 +4649,7 @@ namespace hlrt
             }
             return -1;
         }
-        const Layout &at = big() ? ((onPage(Page::Main) || onPage(Page::Title)) ? kPauseLayout : kMainLayout) : kOptionLayout;
+        const Layout &at = big() ? (closeRows() ? kPauseLayout : kMainLayout) : kOptionLayout;
         if (x < at.x || x >= at.x + at.width || y < at.top)
             return -1;
         const int row = (y - at.top) / at.pitch;
@@ -4619,6 +4693,8 @@ namespace hlrt
 #endif
             return demoThere_[0] || demoThere_[1] ? nullptr : uiText(front::NoDemoMaps);
 #ifndef HLDS_CHILD
+        case kPlayAgain:
+            return netGame.placeLeft() ? nullptr : "All the places to play are taken.";
         case kNetOnline:
             return netGame.onlineUnavailable();
         case kWifiApDsi:
@@ -4658,7 +4734,7 @@ namespace hlrt
         const NetGame::Found &found = foundList[row];
         if (found.room.version != 0 && found.room.version != kNetVersion)
             return uiText(front::OtherVersion);
-        const int most = found.room.version != 0 ? found.room.most : found.most;
+        const int most = found.room.version != 0 ? found.room.room() : found.most;
         if (found.players >= most)
             return uiText(front::Full);
 #ifdef HLDS_CHILD
@@ -4705,6 +4781,10 @@ namespace hlrt
             // (Where the player is looking, as SPRAY on the touch screen; and
             // back to the match.)
             netGame.spray();
+            return Action::Resume;
+        case kSpectate:
+        case kPlayAgain:
+            netGame.watch(item.id == kSpectate);
             return Action::Resume;
         case kMic:
             // (The player's own microphone, on or off; the page stays.)
@@ -4813,6 +4893,13 @@ namespace hlrt
                 outOfGame();
                 break;
             }
+            if (action == Action::LetIn)
+            {
+                netGame.answerKnock(admitTicket_, true);
+                page_ = asker_;
+                draw();
+                break;
+            }
             if (action == Action::SendDemo)
             {
                 netGame.sayBackSoon();
@@ -4823,6 +4910,10 @@ namespace hlrt
             return action;
         }
         case kNo:
+#ifndef HLDS_CHILD
+            if (asked_ == Action::LetIn)
+                netGame.answerKnock(admitTicket_, false);
+#endif
             page_ = asker_;
             asked_ = Action::None;
             draw();
@@ -5148,7 +5239,8 @@ namespace hlrt
             const bool lobby = onPage(Page::NetHost) || onPage(Page::NetLobby) || onPage(Page::NetStarting);
             hudDraw.setMenuLogo(!lobby && !onPage(Page::NetJoin) && !onPage(Page::NetServe));
             const NetRules &rules = netGame.match().rules;
-            mapCard.setRules(lobby, rules.mode * 31u + rules.flags * 131u + rules.most * 7u + rules.frags * 1009u +
+            // (At the door of a match, the host has not said them yet.)
+            mapCard.setRules(lobby && !netGame.atDoor(), rules.mode * 31u + rules.flags * 131u + rules.most * 7u + rules.frags * 1009u +
                                         rules.minutes * 65537u);
             // PROFILE and OPTIONS from the lobby: its card and its model are
             // kept for coming back to, not made again.
@@ -5167,7 +5259,7 @@ namespace hlrt
                 const Row *rows = sheetRows(static_cast<int>(page_), sheetChapter(), count);
                 if (sheetSelected_ < count && rows[sheetSelected_].id == kSeat)
                 {
-                    const int chosen = seatPlayer(sheetSelected_ - (rows[0].id == kNetTeam ? 1 : 0));
+                    const int chosen = seatPlayer(sheetSelected_ - seatsFrom(rows));
                     seat = chosen >= 0 ? chosen : seat;
                 }
             }
@@ -5342,6 +5434,9 @@ namespace hlrt
                         netShown_ = netSignature();
                     }
                 }
+                // (Someone has come: no longer alone, nothing to ask.)
+                if (sheetAsking_ == kAskAlone && netGame.linked())
+                    sheetAsking_ = 0;
                 // (Fewer places than before: nothing past them read out.)
                 if (sheetSelected_ >= sheetCount(sheetChapter()))
                     sheetSelected_ = -1;
@@ -5399,7 +5494,33 @@ namespace hlrt
         {
             if (netGame.demo() == 0 && netSignature() != netShown_ && active_ < 0)
                 draw();
+#ifndef HLDS_CHILD
+            // One at the door of the match: let in, or not.
+            char name[kNetTextBytes];
+            if (netGame.demo() == 0 && active_ < 0 && netGame.isHost() && netGame.knock(admitTicket_, name))
+            {
+                char line[40];
+                std::snprintf(line, sizeof(line), "LET %s IN?", name);
+                asker_ = page_;
+                ask(Action::LetIn, line);
+                return Action::None;
+            }
+#endif
         }
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+        else if (onPage(Page::Confirm) && asked_ == Action::LetIn && active_ < 0)
+        {
+            // (Gone, or answered by the half minute: nothing to say to it.)
+            int ticket = 0;
+            char name[kNetTextBytes];
+            if (!netGame.knock(ticket, name) || ticket != admitTicket_)
+            {
+                page_ = asker_;
+                asked_ = Action::None;
+                draw();
+            }
+        }
+#endif
 #ifndef HLDS_CHILD
         else if (onPage(Page::NetServe) && active_ < 0 && Global::vblanks() - servedAt_ >= 30)
         {

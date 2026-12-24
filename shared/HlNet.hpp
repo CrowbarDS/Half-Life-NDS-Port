@@ -46,7 +46,7 @@ namespace hldata
     /// frame of another game, or of another build of this one, is not read.
     /// (Version 2: eight players, profiles, the rules, teams, sprays.)
     inline constexpr std::uint16_t kNetMagic = 0x4C48; // "HL"
-    inline constexpr std::uint8_t kNetVersion = 16;
+    inline constexpr std::uint8_t kNetVersion = 17;
 
     // ------------------------------------------------------------ the state
 
@@ -154,6 +154,9 @@ namespace hldata
         Icon,     ///< (Opposing Force) the host's: the map's picture on the screen in slot `a` (ctf_hudicon) is
                   ///< record v[0] - 1; 0, none
         Quiet,    ///< host: player `a` is not heard any more (v[0] 1), or is again (0)
+        Watch,    ///< who only watches: the host's, v[0] a bit for each player; a client's, v[0] 1 it would watch, 0 play
+        Door,     ///< host: to console `a`, come while a match is on: the host is asked whether to let it in; v[0..1]
+                  ///< the hash of the map it would need
     };
     /// What a player did at a mounted gun (Tank's `a`): has it and turns it,
     /// fired a round, let go.
@@ -455,13 +458,17 @@ namespace hldata
         std::uint8_t most = 4;
         bool guests = false;
         std::uint8_t game = 0;
+        bool door = false; ///< a match is on, and its host may be asked to let one in
         std::uint32_t mapHash = 0;
+        /// How many consoles may be in it: who may play -- or, a match on,
+        /// all there is room for, as who comes then watches.
+        int room() const { return door ? kNetPlayers : most; }
     };
     inline constexpr int kNetRoomBytes = 8;
     inline void netRoomWrite(const NetRoomInfo &room, std::uint8_t *out)
     {
         out[0] = room.version;
-        out[1] = room.mode;
+        out[1] = static_cast<std::uint8_t>(room.mode | (room.door ? 0x80 : 0));
         out[2] = room.most;
         out[3] = static_cast<std::uint8_t>((room.guests ? 1 : 0) | room.game << 1);
         for (int i = 0; i < 4; ++i)
@@ -476,7 +483,8 @@ namespace hldata
         if (size < kNetRoomBytes)
             return false;
         room.version = bytes[0];
-        room.mode = bytes[1];
+        room.mode = bytes[1] & 0x7F;
+        room.door = (bytes[1] & 0x80) != 0;
         room.most = bytes[2];
         room.guests = (bytes[3] & 1) != 0;
         room.game = static_cast<std::uint8_t>(bytes[3] >> 1);

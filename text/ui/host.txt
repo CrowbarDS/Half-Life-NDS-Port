@@ -17,6 +17,9 @@ RowOut = Take off
 # MATCH's, online.
 RowVoice = Voice chat
 RowIdle = Idle players
+RowJoin = Join during a match
+# PLAYERS' and the lobby's: what this console's player does.
+RowWatch = You
 
 # Their values.
 On = on
@@ -34,6 +37,12 @@ VoiceOpen = open mic
 VoiceHold = hold TALK
 IdleKept = kept
 IdleOut = out after %d min
+JoinAsk = ask me
+JoinNo = no
+Playing = play
+Watching = watch
+# ... after the name of a player who watches.
+SeatWatches =  (watches)
 NotOnCard = (not on this card)
 
 # What each does.
@@ -52,7 +61,11 @@ HelpMove = Moves the map marked > in the list.
 HelpOut = Takes the map marked > off the list.
 HelpVoice = Online: whether the players may talk: holding TALK (in SPRAY's place), or with the microphone always open -- in the lobby and the votes too; each may mute theirs (START). Headphones keep the game out of it.
 HelpIdle = Whether a player who neither moves, turns nor changes weapon is sent away, and after how long.
+HelpJoin = Whether someone who has the map may come while a match is on: you are asked (START), and they watch until there is a place to play.
+HelpWatch = Watch the match instead of playing it: follow the others or fly round the map. START has PLAY to join in.
 # Why a row can do nothing now.
+DeadPlay = All the places to play are taken.
+NobodyPlays = Everyone watches: someone has to play.
 DeadVoice = Online only: the local wireless has no room for voices.
 DeadVote = Next map is set to vote: START opens a vote for it.
 
@@ -77,6 +90,8 @@ TitleConnecting = CONNECTING
 TitleServing = SERVING THE DEMO
 # JOIN, online.
 AskingHost = Asking the host...
+# The lobby, come to a match that is on.
+AtDoor = A match is on. Asking the host whether to let you in: you will watch it, and play when there is a place.
 # ONLINE, under its rows.
 OnlineRelay = Through the relay in server.ini,
 OnlineWifi = on the console's saved Wi-Fi.

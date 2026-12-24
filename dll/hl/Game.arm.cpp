@@ -1043,6 +1043,37 @@ namespace hlrt
         }
     }
 
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+    void Game::watchView(NetWatchInput ask, int ms)
+    {
+        NetMatch &match = netGame.match();
+        if (!watchOn_)
+        {
+            watchOn_ = true;
+            fx at[3];
+            for (int i = 0; i < 3; ++i)
+                at[i] = static_cast<fx>(match.mine.pos[i]) * 1024; // (the frame's are quarters of a unit)
+            watch_.begin(at, camera.yaw);
+            weapon_ = WeaponState();
+            player.view = ViewState();
+            lamp = LampState();
+            logicSetFrozen(logic, false);
+        }
+        // (Turned as a player turns: Player::frame has done it.)
+        watch_.yaw = camera.yaw;
+        watch_.pitch = camera.pitch;
+        watch_.step(match, logic, ask, ms);
+        match.watched = watch_.mode == NetWatchMode::Free ? -1 : watch_.who;
+        match.watchedEyes = watch_.mode == NetWatchMode::Eyes;
+        for (int i = 0; i < 3; ++i)
+            camera.pos[i] = watch_.pos[i];
+        camera.yaw = watch_.yaw;
+        camera.pitch = static_cast<std::int16_t>(watch_.pitch);
+        camera.kickPitch = camera.kickYaw = camera.roll = 0;
+        camera.update();
+    }
+#endif
+
     void Game::cameraView()
     {
         const int index = logic.camera;
@@ -1134,7 +1165,26 @@ namespace hlrt
         // feet are not heard. They look round all the same: the game's view
         // is the player's own, not the server's. (As the frame begins: the
         // game's command comes before the entities' thinks.)
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+        // (Watching a match, they are nowhere in it: held there, and what is
+        // pressed is for the view -- watchView.)
+        const bool watching = netGame.steppedOut();
+        NetWatchInput ask;
+        if (watching)
+        {
+            ask.forward = input.moveForward * 4096;
+            ask.side = input.moveSide * 4096;
+            ask.up = ((input.useHeld ? 1 : 0) - (input.duck ? 1 : 0)) * 4096;
+            const auto held = static_cast<std::uint8_t>((input.attack ? 1 : 0) | (input.jump ? 2 : 0));
+            const unsigned down = held & ~watchHeld_ & (watchOn_ ? 3u : 0u);
+            watchHeld_ = held;
+            ask.next = (down & 1) != 0;
+            ask.change = (down & 2) != 0;
+        }
+        const bool frozen = watching || logicFrozen(logic);
+#else
         const bool frozen = logicFrozen(logic);
+#endif
         player.held = frozen;
         if (frozen)
         {
@@ -1644,6 +1694,12 @@ namespace hlrt
             }
         }
         cameraView();
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+        if (watching)
+            watchView(ask, ms);
+        else
+            watchOn_ = false;
+#endif
         // A game between consoles: what this player did goes out, what the
         // others did comes in (HlNetGame.hpp). And a player just put back
         // into the map looks where that place faces, with a weapon as it

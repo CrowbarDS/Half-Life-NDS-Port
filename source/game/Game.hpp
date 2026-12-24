@@ -28,6 +28,9 @@
 #include "HlLamp.hpp"
 #include "HlLightStyle.hpp"
 #include "HlMonsters.hpp"
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+#include "HlNetWatch.hpp"
+#endif
 #include "HlSave.hpp"
 #include "HlTransition.hpp"
 #include "HlVisitorMinds.hpp"
@@ -323,6 +326,14 @@ namespace hlrt
         /// way the player looks, which is the camera's) are kept here
         /// meanwhile, and given back as it ends.
         void cameraView();
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+        /// A match only watched (HlNetWatch.hpp): the camera put where whoever
+        /// watches is looking from, by what they ask for.
+        void watchView(hldata::NetWatchInput ask, int ms);
+        hldata::NetWatchView watch_;
+        bool watchOn_ = false;
+        std::uint8_t watchHeld_ = 0; ///< (the buttons that were down: 1 fire, 2 jump)
+#endif
         mutable std::int16_t leftWith_[hldata::kMaxVisitors] = {-1, -1, -1, -1, -1, -1, -1, -1};
         /// What of the map's global entities goes along (makeArrival), until
         /// the next map takes it (applyArrival).

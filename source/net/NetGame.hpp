@@ -107,6 +107,22 @@ namespace hlrt
         /// ticket and name (kNetTextBytes); the same until answered.
         bool knock(int &ticket, char *name);
         void answerKnock(int ticket, bool yes);
+#ifndef HLDS_CHILD
+        /// This console's player only watches (HlNetWatch.hpp), in the match
+        /// or in its lobby; asking to, or to play again; whether there is a
+        /// place left to play.
+        bool watching() const { return on() && hldata::netWatching(match_, match_.me); }
+        void watch(bool on) { hldata::netAskWatch(match_, on); }
+        bool placeLeft() const { return hldata::netPlayerCount(match_) < match_.rules.most; }
+        /// ... and is out of the map, which is being watched.
+        bool steppedOut() const { return playing() && match_.steppedOut; }
+        /// A client's: the host is being asked whether to let it in.
+        bool atDoor() const { return match_.atDoor; }
+#else
+        static constexpr bool watching() { return false; }
+        static constexpr bool steppedOut() { return false; }
+        static constexpr bool atDoor() { return false; }
+#endif
         /// Whether consoles without the game are offered it: the setting's
         /// word, and never online (nothing is sent by Download Play there).
         bool guestsOffered() const;
@@ -570,6 +586,25 @@ namespace hlrt
         bool matchOn() const { return phase_ == Phase::Playing && match_.playing && !match_.over; }
         void hostLinks();
         void comeBack(int c);
+        void tellMap(int c);
+        void moveHeld(int from, int to);
+        // (The host's.) Consoles come during a match with no place of their
+        // own (NetMatch::strangers): whose question is which (doorTicket_: from
+        // kDoorTickets on, the relay's being below; 0: none yet), since when,
+        // those there is no room for, and the last said on the screen. Those let
+        // in, to watch, play the next match (lateIn_).
+        static constexpr int kDoorTickets = 0x1000000;
+        static constexpr std::uint32_t kDoorVblanks = 30 * 60;
+        int doorTicket_[hldata::kNetPlayers] = {};
+        int doorCount_ = 0, doorSaid_ = 0;
+        std::uint32_t doorAt_[hldata::kNetPlayers] = {};
+        unsigned doorFull_ = 0, lateIn_ = 0;
+        char doorName_[hldata::kNetTextBytes] = {};
+        bool doorLine_ = false;
+        void doorSet();
+        void doorFrame();
+        void turnAway(int c, int why);
+        void letIn(int c);
         void holdPlace(int c);
         void releaseHeld();
         // (A client's.) Told to go as one come back: the match's time then,
@@ -708,6 +743,7 @@ namespace hlrt
 
         void send(bool always = false);
         void sayRules();
+        void sayCard();
         void lost(const char *why);
         /// ... the link to the host: in a match, looked for again (backSoon).
         void lostLink(const char *why);
