@@ -353,6 +353,88 @@ namespace
         check(looked > 1000 && wrong == 0, "... and each surface drawn has the light it would have, all worked out at once");
     }
 
+    /// The lists a frame goes through (recordsOf) leave out nothing that
+    /// matters: a map played with them and with every record looked at is
+    /// the same map, whatever is used, struck, walked into or stood on.
+    void testWalks(const char *dir)
+    {
+        const std::unique_ptr<Game> game = load(dir, "c1a0b");
+        if (game == nullptr)
+            return;
+        Game with, without;
+        Globals globals[2];
+        Game *both[2] = {&with, &without};
+        for (int k = 0; k < 2; ++k)
+        {
+            both[k]->bytes = game->bytes;
+            both[k]->view.open(both[k]->bytes.data(), static_cast<std::uint32_t>(both[k]->bytes.size()));
+            setUp(*both[k], &globals[k]);
+        }
+        const LogicWorld::NameIndex &lists = with.logic.byName.value;
+        const int count = with.logic.recordCount;
+        check(lists.walks != nullptr && lists.walkFrom[kWalks] > 0 && lists.walkFrom[kWalks] < count * 3,
+              "a map's records are listed by what a frame goes through them for");
+        without.logic.byName.value.walks = nullptr;
+        std::uint32_t seed = 7;
+        const auto random = [&seed]() { return (seed = seed * 1664525u + 1013904223u) >> 8; };
+        bool same = true;
+        for (int tick = 0; tick < 1000 && same; ++tick)
+        {
+            const int ms = 16 + static_cast<int>(random() % 50);
+            const int at = static_cast<int>(random() % static_cast<std::uint32_t>(count));
+            const std::uint32_t what = random() % 60;
+            for (Game *g : both)
+            {
+                g->player.health = 100;
+                const LogicRecord &record = g->logic.records[at];
+                if (what < 4)
+                {
+                    const bool brush = record.brush < g->logic.brushCount;
+                    const std::int16_t *lo = brush ? g->logic.brushes[record.brush].mins : record.mins;
+                    const std::int16_t *hi = brush ? g->logic.brushes[record.brush].maxs : record.maxs;
+                    for (int a = 0; a < 3; ++a)
+                        g->player.origin[a] = fxFromInt((lo[a] + hi[a]) / 2);
+                    g->player.onGround = brush;
+                    g->player.groundMover = brush ? static_cast<std::int16_t>(record.brush) : std::int16_t(-1);
+                }
+                else if (what < 10)
+                {
+                    logicUse(g->logic, g->player, at, -1, kUseToggle);
+                }
+                else if (what < 13)
+                {
+                    logicStrike(g->logic, g->player, at, 50, 0);
+                }
+                itemsTouch(g->logic, g->player);
+                logicTick(g->logic, g->player, ms);
+                monstersTick(g->logic, g->player, ms);
+                PlayerState ghost = g->player;
+                logicGhostTouch(g->logic, ghost);
+                g->logic.pendingChange = -1;
+                g->logic.brokeCount = 0;
+                if (g->logic.heard != nullptr)
+                    g->logic.heard->count = 0;
+            }
+            for (int i = 0; i < count && same; ++i)
+            {
+                LogicState a = with.states[static_cast<std::size_t>(i)], b = without.states[static_cast<std::size_t>(i)];
+                // (A glow of one frame: which one it is at is not kept.)
+                if (with.logic.records[i].kind == static_cast<std::uint8_t>(LogicKind::Sprite) &&
+                    !recordWalked(kWalkEffects, with.logic.records[i], with.logic.sprites, with.logic.spriteCount))
+                    a.phase = b.phase = 0;
+                same = std::memcmp(&a, &b, sizeof(a)) == 0;
+            }
+            same = same &&
+                   std::memcmp(with.brushStates.data(), without.brushStates.data(),
+                               with.brushStates.size() * sizeof(BrushState)) == 0 &&
+                   std::memcmp(with.actorStates.data(), without.actorStates.data(),
+                               with.actorStates.size() * sizeof(ActorState)) == 0 &&
+                   std::memcmp(with.player.origin, without.player.origin, sizeof(with.player.origin)) == 0 &&
+                   with.player.health == without.player.health && with.logic.stylesOff == without.logic.stylesOff;
+        }
+        check(same, "... and the map played by the lists is the one played by looking at every record");
+    }
+
     /// t0a0's jump lamps (jump1l..jump3l, styles 36..38): small boards whose
     /// switched light falls inside them, not on their corners. Each is lit
     /// by its light as its brightest sample is (not left near dark), and
@@ -1712,6 +1794,7 @@ int main()
         testFallingLift(dir);
         testValve(dir);
         testLights(dir);
+        testWalks(dir);
         testMicrowave(dir);
         testPlacedOnWhatIsUnder(dir);
         testHazardLamps(dir);

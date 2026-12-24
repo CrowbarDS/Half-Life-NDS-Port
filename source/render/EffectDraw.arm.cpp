@@ -1148,8 +1148,10 @@ namespace hlrt
             }
             add(kEffect, n, middle, 1 << 14, quads, corners);
         }
-        for (int i = 0; i < logic.recordCount; ++i)
+        const RecordList drawn = recordsOf(logic, kWalkDrawn);
+        for (int k = 0; k < drawn.count; ++k)
         {
+            const int i = drawn[k];
             const LogicRecord &record = logic.records[i];
             const bool train = record.kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain);
             if ((record.kind != static_cast<std::uint8_t>(LogicKind::Sprite) &&

@@ -224,8 +224,10 @@ namespace hlrt
         const LogicWorld &logic = game.logic;
         Candidate list[kCandidates];
         int count = 0;
-        for (int i = 0; i < logic.recordCount; ++i)
+        const RecordList drawn = recordsOf(logic, kWalkDrawn);
+        for (int n = 0; n < drawn.count; ++n)
         {
+            const int i = drawn[n];
             const LogicRecord &record = logic.records[i];
             if (!isGlow(record) || static_cast<int>(record.extra[0]) != sprite_ || !effectSeen(record, logic.states[i]))
                 continue;

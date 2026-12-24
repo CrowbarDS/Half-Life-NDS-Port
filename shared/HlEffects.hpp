@@ -677,8 +677,10 @@ namespace hldata
             }
         }
         ActorWorld *a = w.actors;
-        for (int i = 0; i < w.recordCount; ++i)
+        const RecordList effects = recordsOf(w, kWalkEffects);
+        for (int n = 0; n < effects.count; ++n)
         {
+            const int i = effects[n];
             const LogicRecord &record = w.records[i];
             LogicState &state = w.states[i];
             if (state.dead)
@@ -772,8 +774,8 @@ namespace hldata
                 if (w.heard != nullptr && record.extra[3] != 0)
                 {
                     // (Always six of them: a constant, not a divide.)
-                    const std::uint32_t n = detail::effectChance(w) % 6u;
-                    w.heard->add(static_cast<std::uint16_t>(record.extra[n / 2] >> (n % 2 * 16)), record.move,
+                    const std::uint32_t one = detail::effectChance(w) % 6u;
+                    w.heard->add(static_cast<std::uint16_t>(record.extra[one / 2] >> (one % 2 * 16)), record.move,
                                  13 + static_cast<int>(detail::effectChance(w) % 26), kRadiusLarge);
                 }
                 else if (w.heard != nullptr && w.sounds != nullptr && w.sounds[i].move != kNoSound)
@@ -824,7 +826,7 @@ namespace hldata
                 }
                 // (With no time between them, all at once.)
                 if (record.extra[1] == 0 && state.running)
-                    --i;
+                    --n;
                 break;
             default:
                 break;

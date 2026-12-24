@@ -54,7 +54,7 @@ namespace hlrt
         struct ArrayPlan
         {
             std::uint32_t brushStates, movers, reach, moverOrder, moverSlot, groupReach, states, ladders, ladderModels, corners, actorStates, actorBoxes,
-                linkShut, aiSlots, aiHeld, boxPlanes, thrown, nameFirst, nameNext, sources, total;
+                linkShut, aiSlots, aiHeld, boxPlanes, thrown, nameFirst, nameNext, sources, walks, total;
             int ladderCount, actorCount, sourceCount;
         };
 
@@ -101,6 +101,15 @@ namespace hlrt
             take(plan.nameFirst, (view.nameCount + 1) * sizeof(std::uint16_t));
             take(plan.nameNext, (view.logicCount + 1) * sizeof(std::uint16_t));
             take(plan.sources, (plan.sourceCount + 1) * sizeof(std::uint16_t));
+#ifndef HLDS_CHILD
+            // (... and what each frame's walks go through: a DSi's, whose
+            // maps are the big ones.)
+            if (isDSiMode())
+                take(plan.walks, (logicWalksRoom(view.logic, static_cast<int>(view.logicCount), view.sprites,
+                                                 static_cast<int>(view.spriteCount)) +
+                                  1) *
+                                     sizeof(std::uint16_t));
+#endif
             // (Its boxes' hulls: the planes of each size of box.)
             static_assert(kDsBoxSizeBytes == kBoxPlanes * sizeof(Plane), "HlDsRoom.hpp counts them so");
             take(plan.boxPlanes,
@@ -386,6 +395,9 @@ namespace hlrt
         logic.byName.value.first = reinterpret_cast<std::uint16_t *>(arrays_ + plan.nameFirst);
         logic.byName.value.next = reinterpret_cast<std::uint16_t *>(arrays_ + plan.nameNext);
         logic.byName.value.sources = reinterpret_cast<std::uint16_t *>(arrays_ + plan.sources);
+#ifndef HLDS_CHILD
+        logic.byName.value.walks = isDSiMode() ? reinterpret_cast<std::uint16_t *>(arrays_ + plan.walks) : nullptr;
+#endif
         // Places every brush where the map starts it, for the renderer and
         // the collision alike.
         logicInit(logic);

@@ -1953,8 +1953,10 @@ namespace hlrt
         // the layer's own share (the mixer sees to both).
         int want[kLoops], wantVolume[kLoops], wantPan[kLoops], wantWeight[kLoops], wantPitch[kLoops];
         int wanted = 0;
-        for (std::uint32_t i = 0; i < view.logicCount; ++i)
+        const RecordList loops = recordsOf(game.logic, kWalkLoops);
+        for (int k = 0; k < loops.count; ++k)
         {
+            const std::uint32_t i = static_cast<std::uint32_t>(loops[k]);
             const LogicRecord &record = view.logic[i];
             const bool ambient = record.kind == static_cast<std::uint8_t>(LogicKind::Ambient) &&
                                  (record.flags & kLogicToggle);

@@ -4965,8 +4965,16 @@ namespace hldata
         inline void hurtPlaces(LogicWorld &w, PlayerState &player)
         {
             ActorWorld &a = *w.actors;
-            for (int r = 0; r < w.recordCount; ++r)
+            // (A match has nobody but the players: nobody to look for.)
+            bool any = false;
+            for (int i = 0; i < a.count && !any; ++i)
+                any = a.states[i].active && canBeHurt(a.states[i].kind);
+            if (!any)
+                return;
+            const RecordList hurts = recordsOf(w, kWalkHurts);
+            for (int h = 0; h < hurts.count; ++h)
             {
+                const int r = hurts[h];
                 const LogicRecord &record = w.records[r];
                 if (record.kind != static_cast<std::uint8_t>(LogicKind::TriggerHurt))
                     continue;
@@ -5039,8 +5047,10 @@ namespace hldata
         inline void crushPlaces(LogicWorld &w)
         {
             ActorWorld &a = *w.actors;
-            for (int r = 0; r < w.recordCount && w.movers != nullptr; ++r)
+            const RecordList crushes = recordsOf(w, kWalkCrushes);
+            for (int c = 0; c < crushes.count && w.movers != nullptr; ++c)
             {
+                const int r = crushes[c];
                 const LogicRecord &record = w.records[r];
                 const LogicState &state = w.states[r];
                 const auto kind = static_cast<LogicKind>(record.kind);
@@ -5101,8 +5111,10 @@ namespace hldata
         inline void monsterJumps(LogicWorld &w)
         {
             ActorWorld &a = *w.actors;
-            for (int r = 0; r < w.recordCount; ++r)
+            const RecordList jumps = recordsOf(w, kWalkJumps);
+            for (int j = 0; j < jumps.count; ++j)
             {
+                const int r = jumps[j];
                 const LogicRecord &record = w.records[r];
                 if (record.kind != static_cast<std::uint8_t>(LogicKind::MonsterJump) || w.states[r].dead ||
                     !w.states[r].running)
@@ -5320,8 +5332,10 @@ namespace hldata
         inline void monsterPushes(LogicWorld &w, int ms)
         {
             ActorWorld &a = *w.actors;
-            for (int i = 0; i < w.recordCount; ++i)
+            const RecordList pushes = recordsOf(w, kWalkPushes);
+            for (int p = 0; p < pushes.count; ++p)
             {
+                const int i = pushes[p];
                 const LogicRecord &record = w.records[i];
                 const LogicState &state = w.states[i];
                 if (record.kind != static_cast<std::uint8_t>(LogicKind::TriggerPush) || state.running || state.dead ||
@@ -5506,8 +5520,10 @@ namespace hldata
         }
         {
             HL_LOGIC_PART(Makers);
-            for (int i = 0; i < w.recordCount; ++i)
+            const RecordList makers = recordsOf(w, kWalkMakers);
+            for (int n = 0; n < makers.count; ++n)
             {
+                const int i = makers[n];
                 const auto kind = static_cast<LogicKind>(w.records[i].kind);
                 if (kind == LogicKind::Maker)
                     detail::makerTick(w, player, i, ms);

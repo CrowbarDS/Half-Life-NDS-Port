@@ -48,7 +48,7 @@ namespace hldstest
         std::vector<LadderVolume> ladders;
         std::vector<std::uint16_t> ladderModels;
         std::vector<std::uint8_t> cornerState;
-        std::vector<std::uint16_t> nameFirst, nameNext, nameSources; ///< LogicWorld::byName
+        std::vector<std::uint16_t> nameFirst, nameNext, nameSources, nameWalks; ///< LogicWorld::byName
         // The map's models, cooked as the converter cooks them, and its actors.
         std::vector<std::vector<std::uint32_t>> modelBlocks;
         /// Models to cook as if they had been, with no file behind them: what
@@ -451,6 +451,11 @@ namespace hldstest
             g.logic.byName.value.first = g.nameFirst.data();
             g.logic.byName.value.next = g.nameNext.data();
             g.logic.byName.value.sources = g.nameSources.data();
+            g.nameWalks.assign(static_cast<std::size_t>(logicWalksRoom(v.logic, static_cast<int>(v.logicCount), v.sprites,
+                                                                      static_cast<int>(v.spriteCount))) +
+                                   1,
+                               0);
+            g.logic.byName.value.walks = g.nameWalks.data();
         }
         logicInit(g.logic);
         moverReachAll(g.move);

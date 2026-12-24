@@ -246,6 +246,25 @@ namespace hldata
     };
     inline ExpansionHooks expansionHooks;
 
+    /// What a frame goes through the records for, a list of each
+    /// (LogicWorld::NameIndex::walks): most of a big map's records are
+    /// glows, sounds and marks, which most of these have nothing to do with.
+    enum RecordWalk : std::uint8_t
+    {
+        kWalkTick,    ///< the logic's own: timers, movement, the player's touches
+        kWalkLights,  ///< the switched lights
+        kWalkShown,   ///< what a brush shows of its textures; conveyors
+        kWalkPushes,  ///< what pushes monsters
+        kWalkHurts,   ///< what hurts them
+        kWalkJumps,   ///< ... and throws them
+        kWalkCrushes, ///< the movers that hurt what they come into
+        kWalkMakers,  ///< makers, chargers, guns
+        kWalkEffects, ///< the effects with something to work out
+        kWalkDrawn,   ///< sprites and beams
+        kWalkLoops,   ///< what may be heard for as long as it is on
+        kWalks,
+    };
+
     struct LogicWorld
     {
         const LogicRecord *records = nullptr;
@@ -295,6 +314,14 @@ namespace hldata
             std::uint16_t *next = nullptr;
             std::uint16_t *sources = nullptr;
             int sourceCount = 0;
+#ifndef HLDS_CHILD // (a guest's program has no room for the lists)
+            /// The records of each RecordWalk, in their order, one list
+            /// after another: walk k's from walkFrom[k] to walkFrom[k + 1].
+            /// Room for logicWalksRoom() of them, or null: every record is
+            /// looked at.
+            std::uint16_t *walks = nullptr;
+            std::uint16_t walkFrom[kWalks + 1] = {};
+#endif
         };
         Unsaved<NameIndex> byName;
 
@@ -1107,6 +1134,113 @@ namespace hldata
     } // namespace detail
 
     // ------------------------------------------------------------------ firing
+
+    /// Whether walk `walk` has anything to do with a record, ever: by what
+    /// the map says of it alone, never by how it is just now.
+    inline bool recordWalked(RecordWalk walk, const LogicRecord &record, const SpriteRef *sprites, int spriteCount)
+    {
+        const auto kind = static_cast<LogicKind>(record.kind);
+        const bool brush = record.brush != kNoBrush;
+        switch (walk)
+        {
+        case kWalkTick:
+            // (All but those that never have a timer, do not move and are
+            // not touched.)
+            return brush || (kind != LogicKind::Sprite && kind != LogicKind::Ambient && kind != LogicKind::Mark &&
+                             kind != LogicKind::Light && kind != LogicKind::Target);
+        case kWalkLights:
+            return kind == LogicKind::Light && record.extra[0] >= 32 && record.extra[0] < kLightStyles;
+        case kWalkShown:
+            return brush && (kind == LogicKind::Button || kind == LogicKind::Static || kind == LogicKind::ButtonTarget ||
+                             kind == LogicKind::HealthCharger || kind == LogicKind::SuitCharger ||
+                             kind == LogicKind::Conveyor);
+        case kWalkPushes:
+            return kind == LogicKind::TriggerPush && !(record.flags & kLogicFireOnce);
+        case kWalkHurts:
+            return kind == LogicKind::TriggerHurt;
+        case kWalkJumps:
+            return kind == LogicKind::MonsterJump;
+        case kWalkCrushes:
+            return brush && record.damage != 0 &&
+                   (kind == LogicKind::Door || kind == LogicKind::DoorRotating || kind == LogicKind::Train);
+        case kWalkMakers:
+            return kind == LogicKind::Maker || kind == LogicKind::HealthCharger || kind == LogicKind::SuitCharger ||
+                   kind == LogicKind::Tank || kind == LogicKind::MortarField || kind == LogicKind::Repel;
+        case kWalkEffects:
+            // (A sprite known to be of one frame that does not go out by
+            // itself, or whose frames stand still, is always the same.)
+            if (kind == LogicKind::Sprite)
+                return (record.extra[3] & 1) != 0 ||
+                       (record.extra[1] != 0 &&
+                        !(sprites != nullptr && record.extra[0] < static_cast<std::uint32_t>(spriteCount) &&
+                          sprites[record.extra[0]].sourceFrames == 1));
+            return kind == LogicKind::Beam || kind == LogicKind::WarpBall || kind == LogicKind::SpriteTrain ||
+                   kind == LogicKind::Wire || kind == LogicKind::BlowerCannon || kind == LogicKind::XenReturn ||
+                   kind == LogicKind::Mortar || kind == LogicKind::MortarWheel || kind == LogicKind::Spark ||
+                   kind == LogicKind::Shooter;
+        case kWalkDrawn:
+            return kind == LogicKind::Sprite || kind == LogicKind::Beam || kind == LogicKind::SpriteTrain;
+        case kWalkLoops:
+            return (kind == LogicKind::Ambient && (record.flags & kLogicToggle)) || kind == LogicKind::TrackTrain ||
+                   kind == LogicKind::Rotating;
+        default:
+            return true;
+        }
+    }
+
+    /// The records a walk goes through: `for n < count`, `list[n]`.
+    struct RecordList
+    {
+        const std::uint16_t *at;
+        int count;
+        int operator[](int n) const { return at != nullptr ? at[n] : n; }
+    };
+    inline RecordList recordsOf([[maybe_unused]] const LogicWorld &w, [[maybe_unused]] RecordWalk walk)
+    {
+#ifndef HLDS_CHILD
+        const LogicWorld::NameIndex &n = w.byName.value;
+        if (n.walks != nullptr)
+            return {n.walks + n.walkFrom[walk], n.walkFrom[walk + 1] - n.walkFrom[walk]};
+#endif
+        return {nullptr, w.recordCount};
+    }
+
+#ifndef HLDS_CHILD
+    /// How many places the lists of a map's records take (NameIndex::walks).
+    inline int logicWalksRoom(const LogicRecord *records, int recordCount, const SpriteRef *sprites, int spriteCount)
+    {
+        int room = 0;
+        for (int walk = 0; walk < kWalks; ++walk)
+            for (int i = 0; i < recordCount; ++i)
+                room += recordWalked(static_cast<RecordWalk>(walk), records[i], sprites, spriteCount);
+        return room;
+    }
+
+    /// The lists filled (logicInit does it).
+    inline void logicListWalks(LogicWorld &w)
+    {
+        LogicWorld::NameIndex &n = w.byName.value;
+        if (n.walks == nullptr)
+            return;
+        // (More than an index of it can say: every record looked at.)
+        if (w.recordCount > 0xFFFF || logicWalksRoom(w.records, w.recordCount, w.sprites, w.spriteCount) > 0xFFFF)
+        {
+            n.walks = nullptr;
+            return;
+        }
+        int at = 0;
+        for (int walk = 0; walk < kWalks; ++walk)
+        {
+            n.walkFrom[walk] = static_cast<std::uint16_t>(at);
+            for (int i = 0; i < w.recordCount; ++i)
+            {
+                if (recordWalked(static_cast<RecordWalk>(walk), w.records[i], w.sprites, w.spriteCount))
+                    n.walks[at++] = static_cast<std::uint16_t>(i);
+            }
+        }
+        n.walkFrom[kWalks] = static_cast<std::uint16_t>(at);
+    }
+#endif
 
     /// In LogicWorld::NameIndex's `first`: a track corner has the name too.
     inline constexpr std::uint16_t kNamedCorner = 0x8000;
@@ -7438,6 +7572,9 @@ namespace hldata
     inline void logicInit(LogicWorld &w)
     {
         logicIndexNames(w);
+#ifndef HLDS_CHILD
+        logicListWalks(w);
+#endif
         for (LogicEvent &event : w.events)
             event = LogicEvent();
         w.eventsDropped = 0;
@@ -8030,8 +8167,10 @@ namespace hldata
 
         {
             HL_LOGIC_PART(Movers);
-            for (int i = 0; i < w.recordCount; ++i)
+            const RecordList ticked = recordsOf(w, kWalkTick);
+            for (int n = 0; n < ticked.count; ++n)
             {
+                const int i = ticked[n];
                 const LogicRecord &record = w.records[i];
                 LogicState &state = w.states[i];
                 if (state.dead)
@@ -8321,8 +8460,10 @@ namespace hldata
             // 4. The switched lights: each style is as the last light of it
             //    says.
             w.stylesOff = 0;
-            for (int i = 0; i < w.recordCount; ++i)
+            const RecordList lights = recordsOf(w, kWalkLights);
+            for (int n = 0; n < lights.count; ++n)
             {
+                const int i = lights[n];
                 const LogicRecord &record = w.records[i];
                 if (record.kind != static_cast<std::uint8_t>(LogicKind::Light) || record.extra[0] >= kLightStyles ||
                     record.extra[0] < 32)
@@ -8336,8 +8477,10 @@ namespace hldata
             }
 
             // 5. What each brush shows of its textures, and the conveyors.
-            for (int i = 0; i < w.recordCount; ++i)
+            const RecordList shown = recordsOf(w, kWalkShown);
+            for (int n = 0; n < shown.count; ++n)
             {
+                const int i = shown[n];
                 const LogicRecord &record = w.records[i];
                 const LogicState &state = w.states[i];
                 if (record.brush == kNoBrush || record.brush >= w.brushCount)
@@ -8400,8 +8543,10 @@ namespace hldata
     {
         const bool sharing = w.sharing;
         w.sharing = false; // (nothing a ghost does is told back)
-        for (int i = 0; i < w.recordCount; ++i)
+        const RecordList ticked = recordsOf(w, kWalkTick);
+        for (int n = 0; n < ticked.count; ++n)
         {
+            const int i = ticked[n];
             const LogicRecord &record = w.records[i];
             LogicState &state = w.states[i];
             if (state.dead)
