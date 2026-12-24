@@ -1940,6 +1940,22 @@ Milestone 11, "levels of detail".
     Download Play): one console the host, up to seven its clients. Every
     frame the host sends one frame all clients hear, and each client answers
     with one the host hears. Nothing else is used during a match.
+    Files (a map to a console without it, the game's own to a guest) go in
+    the same frames, and three things say how fast:
+    - After each frame of the host's the radio keeps time for every
+      client's answer, as long as an answer might be: 220 bytes. While only
+      files go, and every client is a console sent the game, the host asks
+      for 64 at most (`netlink::shortAnswers`), and more frames fit.
+    - The library sends a queue of frames, one after the other. The host
+      keeps eight in it (`netlink::sendRoom`), so that it is never empty
+      before the next video frame.
+    - A piece that has just gone is not sent again before those it went to
+      can have said they have it (`NetSentLately`: 7 to 14 of the host's
+      frames, 15 to 30 online). One lost piece used to have everything on
+      its way sent twice.
+
+    Measured on a DSi, one guest, its copy of a demo: 102 KB/s before the
+    three, 135 with them.
   - **Online** (MULTIPLAYER, ONLINE), **the relay** stands in for the radio
     (`tools/relay`, `shared/HlRelay.hpp`, `dll/online/NetRelay.arm.cpp`).
     A host opens a room on it, a console looking is given the list of rooms
@@ -2126,8 +2142,7 @@ Milestone 11, "levels of detail".
     by each other, hit, killed and scored, back after three seconds, two
     reaching for one shotgun, a button used, a trigger walked into, one
     leaving, the frag limit. Also the sending of a file in pieces (only the
-    pieces the other end lacks), which is for consoles started by Download
-    Play, when that is built.
+    pieces the other end lacks).
 
 ## The game, and its families
 
@@ -2354,14 +2369,15 @@ without `HL_NET_APART`), which took 92 KB off its image (1,517 KB to 1,425;
   its defines and its own ID, and the parent carries them as
   `dlplay/<family>.dsl`.
 - Only Uplink's maps need them (hldemo1 the bosses, hldemo2 and hldemo3 the
-  soldiers). A demo's console asks the host for one once the map's level is
-  read (a guest does not know a map's header before that). It comes as a
-  stream of its own (`AirStream::Library`, by the family's name) into a
+  soldiers). Sent a demo as it is played, a console asks the host for one
+  once the map's level is read (a guest does not know a map's header before
+  that). It comes as a stream of its own (`AirStream::Library`, by the family's name) into a
   block of its own, is loaded from there (`dlopen_FILE` on `fmemopen`), and
   the block is let go.
 - `demoBegin` keeps room for it: the received block and the largest family
   beside it.
-- A demo's music comes as it is played, never whole (a track is up to 3 MB):
+- Such a demo's music comes as it is played too, never whole (a track is up
+  to 3 MB):
   when a map starts a track, the guest asks for it from the block it takes
   it up at, and the host reads it off its card piece by piece (`Music`, by
   "trackNN"; the stream's crc field says the track's pairs). The guest's
@@ -2377,12 +2393,12 @@ without `HL_NET_APART`), which took 92 KB off its image (1,517 KB to 1,425;
 - A guest's loading page says where a stream has stopped, once it has not
   moved on for two seconds or was refused (`guest::airStalled`), in its grey
   line: `k<kind> <name> <had>/<pieces> r<refused> c<re-fetches> q<seconds>`.
-  The kind is `AirStream`'s number (5 a map at full quality, 8 a track, 9 a
-  family, 10 a match map's bank); `c` counts a demo's streams that came wrong
+  The kind is `AirStream`'s number (3 a match's map, 5 a demo's at full
+  quality, 8 a track, 9 a family); `c` counts a demo's streams that came wrong
   and were asked for again; `q` is how long the host has been quiet. The page
   is drawn again once a second while it waits, so `q` counts on.
-- A demo's progress is kept on the host's card, under
-  `saves/demo/<demo>/<console>/` (`HlDemoSave.hpp`): its own save, its
+- The progress of a demo sent as it is played is kept on the host's card,
+  under `saves/demo/<demo>/<console>/` (`HlDemoSave.hpp`): its own save, its
   arrival save and the state of each map left.
   - The guest has three slots there too, from the pause page's SAVE GAME and
     LOAD GAME, or LOAD GAME on the demo's first page.
@@ -2475,12 +2491,94 @@ share across a level change (env_global, visitors' minds).
 - A test in a hot loop costs the DS too. Better one call into the DSi's
   code than several branches in the DS's: a lambda can go there as well
   (`[&]() HL_TWL_CODE { ... }`).
-- What a DSi guest alone ever ran -- what it asks the host for, a texture,
-  a model, a gun's sounds -- is there too: the DS's part came out smaller
+- What a DSi guest alone ever ran is there too -- its SD card's files and
+  their pages, a demo sent as it is played: the DS's part came out smaller
   than before the DSi's guests had any of this.
 - `tools/child_size.py` still holds the DS's part to `kGuestImageBytes`;
   compare the child's symbols below `__end__` with the build before to see
   what a change put there.
+
+**A DSi guest's own copy.** A DSi's guest keeps what it is sent on its SD
+card and plays from there, as the card's game does: the archives as they are
+on the host's card, once, rather than a stream at each map. It is so for a
+demo (SEND DEMO) and for a match's maps. The form of it is
+`shared/HlDlCache.hpp` and its neighbours (`HlDlCrypt`, `HlDlSend`,
+`HlDlStore`, `HlDlShelf`, `HlDlSaves`), which the host tests run over a radio
+that loses frames and on a card cut off at any byte (`test_dlcache`,
+`test_dlsend`); the host's side is `source/net/DlHost.cpp`, the guest's
+`child/dsi/GuestSet.twl.cpp` (its pages, the copying) and
+`GuestFiles.twl.cpp` (the files, and play from them).
+- **Who gets what.** Both consoles must be in DSi mode, and the guest's SD
+  card must answer (`Global::guestCard`).
+
+  | Host | Guest | A demo | A match |
+  |---|---|---|---|
+  | DSi | DSi, its player says COPY | copied, then played alone | the map copied in the lobby |
+  | DSi | DSi, NO, no SD card or no room | sent as it is played | the DS's smaller files (`air/<map>.hgs`), each match |
+  | DS | DSi | sent as it is played | the DS's smaller files |
+  | any | DS | none | the DS's smaller files |
+
+  So the converter still makes a demo's `air/*.dsi.*`, which a demo sent as
+  it is played is read from, and no match's (it deletes those of a card
+  from before).
+- **What is sent.** The host lists its files in the order they are to be had
+  (`DlOffer`): what every map shares (`common.npac`), then Uplink whole --
+  its maps, the child's families, its tracks -- then the Hazard Course; for
+  Opposing Force, Boot Camp. A file the host's card has not got is passed
+  over: with no Hazard Course converted, Uplink alone is offered. A match
+  offers `common.npac` and the lobby's map. What each file comes to
+  (a crc32) is worked out while the consoles come, and kept in the host's
+  `saves/dlsend/sums`, by length and date.
+- **How it is sent.** In pieces, as a map to a console with a card: once for
+  all who want it (`FetchFrom::SetList`, `SetFile`). The guest holds a 64 KB
+  window of them and writes them in order, 16 KB a frame. A file is in its
+  list once it is all written and comes to what the host said, and not
+  before: cut off, the copy goes on from the last whole file. A file that
+  has changed on the host is sent again, alone.
+- **The session of a demo ends with the copy.** Once Uplink is whole it can
+  be played, or the Hazard Course waited for. PLAY leaves the host, the
+  radio goes off, and the guest is on its own; the host's page ends when all
+  who came have gone. The program itself is not kept: to play again, it is
+  sent again by the same host, with the keys, and nothing else.
+- **The files are encrypted**, so that the card's are of no use without
+  their host. ChaCha20 (RFC 8439), a nonce of its own for each file written.
+  A key for each content (what is shared, each demo, the matches' maps),
+  random, made by the host for each guest and kept on the host's card alone
+  (`saves/dlsend/<the guest's radio address>.key`). A session sends the ones
+  it needs, and the guest has them in memory only. It is a lock on the
+  files, not on the radio: the keys go by it as everything else does.
+- **On the card**: `sd:/_nds/dl_hl_nds/<the host's name for this guest>/`,
+  a random name, the files numbered (`100.bin`). Each content has a list,
+  encrypted, written in two files in turn, so that one is whole whenever the
+  power goes. Its head is not encrypted: how much there is and when the host
+  was last seen can be read with no key.
+- **The player is asked first**, with the size and after a look at the
+  card's room: COPY or NO. Files another host sent do not open; SEND AGAIN
+  or DELETE THEM. SD CARD FILES (SELECT in a match's lobby) lists what every
+  host left, to be deleted.
+- **What goes by itself**: files cut short; the copies of a host not seen
+  for 30 days; and, for want of room, the other hosts' oldest -- the page
+  says so before COPY.
+- **Play from it.** A map's archive is read and decrypted whole into memory
+  as the map loads, checked, and mounted as a bank of the `air:` drive, so
+  the loaders are the ones a stream feeds and play does not wait for the
+  card. Too long for memory with its files undone beside it (rocket_frenzy),
+  its table alone is, and its files are read as they are opened. That is how
+  `common.npac` always is. The music is read from the card.
+- **In a match** the copying begins in the lobby. The host's Start says who
+  loads from a card (its last value, a bit a player), and those are not sent
+  the map; one whose copy is not whole yet finishes it, and the others wait
+  as they do for any player.
+- **A demo's progress** is in `dl_hl_nds/saves/<demo>/`, on the guest's card,
+  the files a host would keep, not encrypted: there is nothing of the game's
+  in them, and the demo goes on whichever host sent it.
+- **None of it is a DS guest's.** libnds's file code is in the child's DSi
+  part (`tools/child_fat.py` renames its sections), and libnds asks
+  `fat_isdrive()` before any of it; that one is the child's own
+  (`source/platform/NoCard.cpp`), and says no until the SD card is mounted.
+  Our own code asks `Global::guestCard`. A call that forgets to is no build
+  error: a DS runs whatever its heap has there. So a match between two DSs
+  is run after any change here.
 
 `./make.sh` builds each net game's child after its parent, and the parent
 again with it; CI ships it beside the ROM.
@@ -2663,7 +2761,7 @@ A game's set is kept for the console in its own folder
 through every new game, and what counts towards one (500 headcrabs, 250
 broken things) adds up across all of them. Each file begins with its set's
 own mark, so one is never read as another's. Not in a game between
-consoles, nor in a Download Play guest, which has no card to keep them on.
+consoles, nor in a Download Play guest, whose program has none of this.
 
 - **What earns them** is `shared/HlAchievements.hpp`: the file and the
   rules' kinds, and the tracker that applies a set (`AchSet`). Each game's
@@ -3808,7 +3906,7 @@ each other, and no two textures share much -- and was not made.
 4x4 world texture is there under a name that says its colours
 (`crate_64x64.c88.htx`), and each map lists the ones it uses
 (`maps/<map>.tcol`, `TextureVariants.hpp`): **card**, what its archive packs;
-**base**, the rule's colours, what a console sent the map at full quality
+**base**, the rule's colours, what a console sent a demo as it is played
 gets; **guest**, a guest's smaller copies, with the rule's colours too. In
 the archive the member is still `tex/crate_64x64.htx`. Before, the shared
 file was the last map cooked's, and a map packed after had that map's
