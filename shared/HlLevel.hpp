@@ -1813,10 +1813,12 @@ namespace hldata
         familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyOpfor) | familyBit(kFamilyOpforBoss) |
             familyBit(kFamilyNet),
         familyBit(kFamilyBoss) | familyBit(kFamilyMilitary),
+        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary),
     };
     /// The family every map of a game needs, its own (none: Half-Life's
     /// maps need none of theirs alone).
-    inline constexpr GameFamily kGameOwnFamily[kGameCount] = {kFamilyCore, kFamilyShift, kFamilyOpfor, kFamilyCore};
+    inline constexpr GameFamily kGameOwnFamily[kGameCount] = {kFamilyCore, kFamilyShift, kFamilyOpfor, kFamilyCore,
+                                                               kFamilyCore};
 
     /// Which family a kind's code is in.
     inline GameFamily familyOfKind(std::uint8_t kind)
@@ -2783,7 +2785,10 @@ namespace hldata
     /// from 0), and so how many the converter cooks: four in Half-Life and
     /// its expansions; They Hunger's people have a fifth (the asylum's
     /// zombie guard, the patient).
-    inline constexpr int actorSkinsOf(GameId game) { return game == kGameHunger ? 5 : 4; }
+    inline constexpr int actorSkinsOf(GameId game)
+    {
+        return game == kGameDecay ? 6 : (game == kGameHunger ? 5 : 4);
+    }
     /// A monster_generic nothing hurts, which a shot rings off (Opposing
     /// Force's loader, monster_op4loader): in the low bit, one of the
     /// people's (kPersonPreDisaster), which a generic, who follows no one,

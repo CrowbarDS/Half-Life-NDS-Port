@@ -81,7 +81,7 @@ namespace
     QString gameTitle(int game)
     {
         static const char *const kTitles[hldata::kGameCount] = {"Half-Life", "Blue Shift", "Opposing Force",
-                                                                          "They Hunger"};
+                                                                          "They Hunger", "Decay"};
         return QLatin1String(game >= 0 && game < hldata::kGameCount ? kTitles[game] : kTitles[0]);
     }
 

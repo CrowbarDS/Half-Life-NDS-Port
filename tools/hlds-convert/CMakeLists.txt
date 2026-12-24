@@ -141,18 +141,20 @@ target_compile_features(hlds_install PUBLIC cxx_std_20)
 
 # The console's programs, built into the converter: a release's converter is
 # given the ROMs made with it -- one a game: Half-Life's, Blue Shift's,
-# Opposing Force's, They Hunger's -- and puts each on the card when the card has its game's
-# data and none, or another. Empty (a build for working on the converter):
+# Opposing Force's, They Hunger's, Decay's -- and puts each on the card when
+# the card has its game's data and none, or another. Empty (a build for working on the converter):
 # none is built in, and the window looks for them beside it. (One source a
 # program: all in one would strain the compiler's memory.)
 set(HLDS_BUNDLED_ROM "" CACHE FILEPATH "Half-Life's console program to build into the converter (empty: none)")
 set(HLDS_BUNDLED_ROM_BSHIFT "" CACHE FILEPATH "Blue Shift's console program to build into the converter (empty: none)")
 set(HLDS_BUNDLED_ROM_GEARBOX "" CACHE FILEPATH "Opposing Force's console program to build into the converter (empty: none)")
 set(HLDS_BUNDLED_ROM_HUNGER "" CACHE FILEPATH "They Hunger's console program to build into the converter (empty: none)")
+set(HLDS_BUNDLED_ROM_DECAY "" CACHE FILEPATH "Decay's console program to build into the converter (empty: none)")
 add_executable(hlds-embed-rom cmake/EmbedRom.cpp)
 set(hlds_rom_sources "")
 set(hlds_rom_game 0)
-foreach(hlds_rom_var HLDS_BUNDLED_ROM HLDS_BUNDLED_ROM_BSHIFT HLDS_BUNDLED_ROM_GEARBOX HLDS_BUNDLED_ROM_HUNGER)
+foreach(hlds_rom_var HLDS_BUNDLED_ROM HLDS_BUNDLED_ROM_BSHIFT HLDS_BUNDLED_ROM_GEARBOX HLDS_BUNDLED_ROM_HUNGER
+        HLDS_BUNDLED_ROM_DECAY)
     set(hlds_rom_file "${CMAKE_CURRENT_BINARY_DIR}/generated/BundledRom${hlds_rom_game}.gen.cpp")
     if(${hlds_rom_var})
         if(NOT EXISTS "${${hlds_rom_var}}")
@@ -318,7 +320,7 @@ if(HLDS_BUILD_TESTS)
     # shared/HlGameBuild.hpp), and as the converter does: no converter linked
     # in (its inline functions are the converter's way). Each writes a save
     # and settings, which must be the same bytes as the converter's way's.
-    foreach(hlds_flag_game hl shift opfor hunger all)
+    foreach(hlds_flag_game hl shift opfor hunger decay all)
         add_executable(test_gameflags_${hlds_flag_game} tests/test_gameflags.cpp)
         target_include_directories(test_gameflags_${hlds_flag_game} PRIVATE "${REPO_ROOT}/shared" "${REPO_ROOT}/thirdparty")
         target_compile_definitions(test_gameflags_${hlds_flag_game} PRIVATE _LITTLE_ENDIAN)
@@ -331,7 +333,8 @@ if(HLDS_BUILD_TESTS)
     target_compile_definitions(test_gameflags_shift PRIVATE HLDS_GAME=1)
     target_compile_definitions(test_gameflags_opfor PRIVATE HLDS_GAME=2)
     target_compile_definitions(test_gameflags_hunger PRIVATE HLDS_GAME=3)
-    foreach(hlds_flag_game hl shift opfor hunger)
+    target_compile_definitions(test_gameflags_decay PRIVATE HLDS_GAME=4)
+    foreach(hlds_flag_game hl shift opfor hunger decay)
         add_test(NAME test_gameflags_same_${hlds_flag_game}
                  COMMAND ${CMAKE_COMMAND} -E compare_files ${CMAKE_CURRENT_BINARY_DIR}/gameflags_all.bin
                          ${CMAKE_CURRENT_BINARY_DIR}/gameflags_${hlds_flag_game}.bin)

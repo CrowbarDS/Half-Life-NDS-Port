@@ -144,6 +144,12 @@ int main()
               !gameInfo(kGameHunger).achievements && !gameInfo(kGameHunger).multiplayer &&
               gameInfo(kGameHunger).trainMap[0] == '\0',
           "They Hunger: its own folder, a DS's too, five slots, no achievements, matches or training");
+    check(gameFromFolder("Decay") == kGameDecay && std::strcmp(gameInfo(kGameDecay).cardDir, "decay/") == 0 &&
+              gameInfo(kGameDecay).dsiOnly && gameInfo(kGameDecay).weaponSlots == 5 &&
+              std::strcmp(gameInfo(kGameDecay).startMap, "dy_accident1") == 0 &&
+              !gameInfo(kGameDecay).achievements && gameInfo(kGameDecay).trainMap[0] == '\0' &&
+              gameEpisodes(kGameDecay).count == 0,
+          "Decay: its own folder, a DSi's alone, its first map's name whole, no achievements or training");
     {
         const GameEpisodes &episodes = gameEpisodes(kGameHunger);
         check(episodes.count == 3 && std::strcmp(episodes.startMap[0], gameInfo(kGameHunger).startMap) == 0 &&

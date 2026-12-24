@@ -48,10 +48,11 @@ namespace hlds::install
 
     /// The games' programs, by the game's number (shared/HlGame.hpp's
     /// GameId): each one's name at the card's root, and its game code.
-    inline constexpr int kRomGames = 4;
+    inline constexpr int kRomGames = 5;
     inline constexpr const char *kRomNames[kRomGames] = {"half-life-nds-port.nds", "blue-shift-nds-port.nds",
-                                                         "opposing-force-nds-port.nds", "they-hunger-nds-port.nds"};
-    inline constexpr const char *kRomCodes[kRomGames] = {"WHLD", "WHLB", "WHLO", "WHLT"};
+                                                         "opposing-force-nds-port.nds", "they-hunger-nds-port.nds",
+                                                         "decay-nds-port.nds"};
+    inline constexpr const char *kRomCodes[kRomGames] = {"WHLD", "WHLB", "WHLO", "WHLT", "WHLC"};
     /// The game whose program has that name; -1 for another name.
     int romGameOf(std::string_view name);
 

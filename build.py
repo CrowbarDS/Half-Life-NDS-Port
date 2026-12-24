@@ -38,11 +38,10 @@ blocksds_pin.check(os.environ.get('BLOCKSDS', '/opt/blocksds/core'))
 
 from architectds import *
 
-# ONE ROM A GAME: Half-Life's is built here; Blue Shift's, Opposing Force's
-# and They Hunger's in roms/bshift/, roms/gearbox/ and roms/hunger/ -- folders
-# of links to this one's sources, so that each has its own build tree
-# (architectds writes build/ where it is run, as child/ does). Which game is the folder's name. Each
-# program has its own families, built against it, and plays its own game
+# ONE ROM A GAME: Half-Life's is built here; the others' in roms/<game>/
+# (bshift, gearbox, hunger, decay) -- folders of links to this one's sources,
+# so that each has its own build tree (architectds writes build/ where it is
+# run, as child/ does). Which game is the folder's name. Each program has its own families, built against it, and plays its own game
 # (shared/HlGame.hpp) -- HLDS_GAME, the game's GameId, in the program, its
 # families and its online library alike: what they share is the same only if
 # it is compiled the same.
@@ -60,6 +59,8 @@ GAMES = {
                 'icon': 'LogoOpFor.bmp', 'families': ('boss', 'military', 'opfor', 'opforboss', 'net'), 'net': True},
     'hunger': {'id': 3, 'rom': 'they-hunger-nds-port.nds', 'title': 'THEY HUNGER', 'code': 'WHLT',
                'icon': 'LogoHunger.bmp', 'families': ('boss', 'military'), 'net': False},
+    'decay': {'id': 4, 'rom': 'decay-nds-port.nds', 'title': 'HALF-LIFE: DECAY', 'code': 'WHLC',
+              'icon': 'LogoDecay.bmp', 'families': ('boss', 'military'), 'net': False},
 }
 if GAME not in GAMES:
     raise SystemExit('build.py: no game %r (roms/<game>: %s)' % (GAME, ', '.join(GAMES)))

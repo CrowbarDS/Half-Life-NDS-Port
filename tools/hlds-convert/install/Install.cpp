@@ -348,6 +348,9 @@ namespace hlds::install
         {
             for (int g = 1; g < hldata::kGameCount; ++g)
             {
+                // (Decay: not offered until it can be played through.)
+                if (g == hldata::kGameDecay)
+                    continue;
                 const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
                 const fs::path beside = findIn(source, game.valve.parent_path(), info.steamDir, true);
                 // (A game with no training course needs none: They Hunger.)

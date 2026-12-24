@@ -266,7 +266,7 @@ failed = []
 # there. (Code and static data only: room.sh measures the rest.) Only a
 # release is held to it (its hlReleaseBuild, source/Guard.arm.cpp): a build
 # that profiles, measures or debugs is bigger by what it does.
-if kind_of_elf == "main" and os.environ["GAME"] == "gearbox":
+if kind_of_elf == "main" and os.environ["GAME"] in ("gearbox", "decay"):
     summary += "; no map heap margin (a DSi'"'"'s program only)"
 elif kind_of_elf == "main" and "__end__" in marks:
     room = open(os.path.join(os.environ["ROOT"], "shared", "HlDsRoom.hpp")).read()

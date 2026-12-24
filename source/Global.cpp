@@ -626,6 +626,8 @@ const char *Global::DataStatusTitle(DataStatus s)
     case DataStatus::NoData:
         return hldata::activeGame == hldata::kGameOpFor      ? "No Opposing Force data on the card."
                : hldata::activeGame == hldata::kGameBlueShift ? "No Blue Shift data on the card."
+               : hldata::activeGame == hldata::kGameHunger    ? "No They Hunger data on the card."
+               : hldata::activeGame == hldata::kGameDecay     ? "No Decay data on the card."
                                                               : "No Half-Life data on the card.";
     case DataStatus::OtherVersion: return "The data is from another version.";
     case DataStatus::Damaged:      return "The data on the card is damaged.";

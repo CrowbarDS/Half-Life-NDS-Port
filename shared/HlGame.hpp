@@ -1,7 +1,8 @@
 #pragma once
 
-// The games a card can hold: Half-Life, its two expansions and They Hunger
-// (a mod on Half-Life, in three episodes).
+// The games a card can hold: Half-Life, its two expansions, They Hunger (a
+// mod on Half-Life, in three episodes) and Decay (the PlayStation 2 game's
+// missions for two, as the mod of 2008 brought them to the PC).
 //
 // Each has its own folder of the player's game (steamDir, beside valve/),
 // its own folder on the card (cardDir, under _nds/hl_nds/data/) and its own
@@ -9,8 +10,8 @@
 // is data/ itself, as it always was, so a card made before the expansions
 // reads as Half-Life's.
 //
-// A DS plays Blue Shift and They Hunger as a DSi does; Opposing Force is a DSi's only
-// (dsiOnly). Each game is a ROM of its own (build.py), so a console's
+// A DS plays Blue Shift and They Hunger as a DSi does; Opposing Force and
+// Decay are a DSi's only (dsiOnly). Each game is a ROM of its own (build.py), so a console's
 // program plays one, fixed when it is built (HLDS_GAME: HlGameBuild.hpp);
 // the converter and the host suites play whichever they are given.
 
@@ -26,7 +27,8 @@ namespace hldata
         kGameBlueShift = 1,
         kGameOpFor = 2,
         kGameHunger = 3,
-        kGameCount = 4,
+        kGameDecay = 4,
+        kGameCount = 5,
     };
 
     /// A DS colour: five bits of red, green and blue (r | g << 5 | b << 10).
@@ -39,10 +41,10 @@ namespace hldata
     /// in the DSi's memory with the rest of their part of the table.)
     struct GameInfo
     {
-        char steamDir[8];   ///< the player's game folder, in small letters: valve, bshift, gearbox, hunger
-        char cardDir[9];    ///< under data/: "" (Half-Life), "bshift/", "gearbox/", "hunger/"
+        char steamDir[8];   ///< the player's game folder, in small letters: valve, bshift, gearbox, hunger, decay
+        char cardDir[9];    ///< under data/: "" (Half-Life), "bshift/", "gearbox/", "hunger/", "decay/"
         char heading[16];   ///< the title page's heading
-        char startMap[12];  ///< where NEW GAME starts (liblist.gam's startmap)
+        char startMap[13];  ///< where NEW GAME starts (liblist.gam's startmap)
         char trainMap[12];  ///< the training course (liblist.gam's trainmap); empty: none
         char trainName[16]; ///< ... as the title's row names it
         char uplinkMap[8];  ///< the demo; empty: none
@@ -97,6 +99,13 @@ namespace hldata
          gameRgb15(31, 20, 2), gameRgb15(14, 9, 1), gameRgb15(31, 20, 0),
          {gameRgb15(9, 0, 0), gameRgb15(17, 1, 1), gameRgb15(25, 2, 2)}, gameRgb15(11, 2, 2)};
 
+    // Decay's HUD is (212, 212, 212) for its first player, Gina Cross. Its
+    // missions are one map each, all but the first and the last.
+    inline constexpr GameInfo kDecayInfo =
+        {"decay", "decay/", "DECAY", "dy_accident1", "", "", "", 5, true, false, false, true, false, false,
+         gameRgb15(26, 26, 26), gameRgb15(12, 12, 12), gameRgb15(26, 26, 26),
+         {gameRgb15(7, 7, 8), gameRgb15(15, 15, 16), gameRgb15(26, 26, 26)}, gameRgb15(9, 9, 10)};
+
     /// A game made of episodes that came out one after another: where each
     /// starts. Their maps are one chain, the end of one leading on into the
     /// next; NEW GAME asks which to start at.
@@ -131,6 +140,8 @@ namespace hldata
             return kOpForInfo;
         case kGameHunger:
             return kHungerInfo;
+        case kGameDecay:
+            return kDecayInfo;
         default:
             return kHalfLifeInfo;
         }
