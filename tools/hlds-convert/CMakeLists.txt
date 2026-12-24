@@ -306,6 +306,7 @@ if(HLDS_BUILD_TESTS)
             test_revisit
             test_skill
             test_achievements
+            test_decay
             test_games
             test_pak)
         add_executable(${test_name} tests/${test_name}.cpp)

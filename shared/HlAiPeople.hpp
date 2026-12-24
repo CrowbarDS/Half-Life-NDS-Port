@@ -143,6 +143,10 @@ namespace hldata
             if (activeGame == kGameHunger)
                 return false;
 #endif
+#if HLDS_WITH(DECAY)
+            if (c.me.item & kPersonKeller)
+                return false;
+#endif
             if (c.m.talk.healTime > c.ai.now || c.m.targetEnt == kAiNone)
                 return false;
             AiTarget t;
@@ -192,6 +196,11 @@ namespace hldata
             if (c.ai.now < c.m.talk.painTime)
                 return;
             c.m.talk.painTime = c.ai.now + aiRandomMs(c.a, 500, 750);
+            if (talk::isDoctor(c))
+            {
+                talk::say(c, talk::lineOf(c, kTalkDoctorPain), 127, kAttnNorm);
+                return;
+            }
             static const CommonSound kPain[] = {CommonSound::ScientistPain, CommonSound::ScientistPain2,
                                                 CommonSound::ScientistPain3, CommonSound::ScientistPain4,
                                                 CommonSound::ScientistPain5};
@@ -520,10 +529,11 @@ namespace hldata
 
         /// TakeDamage: the player who hurts him (by his own hand, not a
         /// blast's) provokes him, and he follows no more. (Not Rosenberg:
-        /// Blue Shift's game never has him turn on the player.)
+        /// Blue Shift's game never has him turn on the player. Decay's does.)
         inline bool takeDamage(AiCtx &c, AiDamage &d)
         {
-            if (d.attacker == kAiPlayer && !(d.type & kDmgBlast) && !(c.me.item & kPersonRosenberg))
+            if (d.attacker == kAiPlayer && !(d.type & kDmgBlast) &&
+                (!(c.me.item & kPersonRosenberg) || talk::isDoctor(c)))
             {
                 aiRemember(c, kMemoryProvoked);
                 talk::stopFollowing(c, true);
@@ -542,7 +552,7 @@ namespace hldata
         {
             // His voice by his head (TalkInit).
             static const std::uint8_t kPitch[4] = {105, 100, 95, 100};
-            c.m.talk.voicePitch = kPitch[c.me.body % 4];
+            c.m.talk.voicePitch = talk::isDoctor(c) ? 100 : kPitch[c.me.body % 4];
             talk::started(c);
         }
 

@@ -172,8 +172,18 @@ namespace hldata
                    ? 35
                    : 20;
     }
-    /// ... of Blue Shift's Rosenberg: twice as much as a scientist.
-    inline int doctorHealth() { return personHealth(static_cast<std::uint8_t>(ActorKind::Scientist)) * 2; }
+    /// ... of the doctors, who have more than a scientist (`item`: kPerson*):
+    /// Blue Shift's Rosenberg twice as much; in Decay a guard's, and
+    /// Rosenberg ten more.
+    inline int doctorHealth(std::uint32_t item)
+    {
+#if HLDS_WITH(DECAY)
+        if (activeGame == kGameDecay)
+            return personHealth(static_cast<std::uint8_t>(ActorKind::Guard)) + ((item & kPersonRosenberg) ? 10 : 0);
+#endif
+        (void)item;
+        return personHealth(static_cast<std::uint8_t>(ActorKind::Scientist)) * 2;
+    }
     /// ... and what one of them, of `kind`, at `index` in `a` (an
     /// ActorWorld) starts with: that, or in They Hunger the map's "health"
     /// (actorOwnHealth). (Always inlined: elsewhere it is personHealth, as
@@ -192,10 +202,10 @@ namespace hldata
         (void)a;
         (void)index;
 #endif
-#if HLDS_WITH(SHIFT)
+#if HLDS_WITH(SHIFT) || HLDS_WITH(DECAY)
         if (kind == static_cast<std::uint8_t>(ActorKind::Scientist) && index < a.recordCount && a.records != nullptr &&
-            (a.records[index].item & kPersonRosenberg) != 0)
-            return doctorHealth();
+            (a.records[index].item & (kPersonRosenberg | kPersonKeller)) != 0)
+            return doctorHealth(a.records[index].item);
 #endif
         return personHealth(kind);
     }
@@ -1879,11 +1889,10 @@ namespace hldata
         inline void chargerSound(LogicWorld &w, int index, std::uint16_t sound, std::uint8_t flags)
         {
             const LogicRecord &record = w.records[index];
-            if (w.heard == nullptr || record.brush == kNoBrush || w.movers == nullptr)
+            fx mins[3], maxs[3];
+            if (w.heard == nullptr || !usableBox(w, record, mins, maxs))
                 return;
-            const MoverHull &hull = w.movers[record.brush];
-            const fx at[3] = {(hull.mins[0] + hull.maxs[0]) / 2, (hull.mins[1] + hull.maxs[1]) / 2,
-                              (hull.mins[2] + hull.maxs[2]) / 2};
+            const fx at[3] = {(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2};
             // (The suit's at 0.85 of the health's: h_battery.cpp's.)
             const int volume = record.kind == static_cast<std::uint8_t>(LogicKind::SuitCharger) ? 108 : 127;
             w.heard->add(sound, at, volume, kRadiusLarge, flags, 100, static_cast<std::uint16_t>(index));
@@ -8920,6 +8929,9 @@ namespace hldata
 #endif
 #if HLDS_WITH(HUNGER)
 #include "HlHungerWeapons.hpp"
+#endif
+#if HLDS_WITH(DECAY)
+#include "HlDecay.hpp"
 #endif
 
 namespace hldata

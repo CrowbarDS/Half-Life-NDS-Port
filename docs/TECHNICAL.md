@@ -3179,6 +3179,44 @@ On a DS without a Pak, 34 of its 37 maps fit with room for their sounds
 (cooked 2026-11-29); ba_canal2 and ba_power1 are short of the heap even
 with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 
+## Decay
+
+(Being made, December 2026: the game's maps can be walked by one player; the
+two-player missions are not there yet.) Half-Life: Decay's twelve maps, from
+its PC version's folder `decay` beside `valve`, are a game of their own
+(`kGameDecay`, `roms/decay/`, `HLDS_WITH(DECAY)`), a DSi's only. The installer
+does not offer it yet. Its families are the bosses' and the soldiers'; what
+only its maps have is in the program itself (`shared/HlDecay.hpp`), not in a
+family of its own.
+
+Most of what its maps call by names of their own is made one of the port's
+own entities as they are converted (`decayEntities`, `EntityCook.cpp`), so
+the console knows nothing of it:
+
+- `env_warpball` lets monsters in out of a ball of light. It becomes a
+  monstermaker, whose target is a warp ball of its own; that ball fires what
+  the map wanted fired.
+- `info_player_coop` are the two players' places, the first player's first;
+  the map's other starts were for trying it alone.
+- `env_model` and `object_model` are scenery, held in their sequence.
+- `monster_modeltrain` (the helicopters over dy_dampen) is a model that is
+  only seen, and a `ModelTrain` record that flies it from the first place of
+  its path to the second and back.
+- A light that is out a second after it is lit is left out.
+
+Six kinds of record are new: `TriggerRandom`, `TriggerBit` and `BitCounter`,
+`EyeScanner`, `MissionEnd` and `ModelTrain`. A mission's end holds the
+player, fades, and goes on to the next mission, or begins the same one again
+if it was lost. The wall units for health and the suit are models here, not
+brushes, so what USE finds is the record's own box.
+
+Dr. Keller and Dr. Rosenberg are scientists with a mark each (`kPerson*`),
+a guard's health and voices of their own (`kVoiceKeller`,
+`kVoiceRosenberg`), which may be in a map beside other scientists. What they
+say of being hurt has no line in the game's `sentences.txt`: the converter
+makes one of each sound. A mission is lost as soon as one of them is hurt,
+by the maps' own triggers.
+
 ## Not yet
 
 A roach measures the one light that changes most over its floor --

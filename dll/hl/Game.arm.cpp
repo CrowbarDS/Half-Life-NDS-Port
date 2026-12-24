@@ -872,6 +872,9 @@ namespace hlrt
         logic.musicRequest = -1;
         logic.reloadMs = -1;
         logic.endSection = false;
+#if HLDS_WITH(DECAY)
+        logic.missionEndMs = -1;
+#endif
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
         // (A save from before the hold was kept among the game's switches
         // has it in its trigger_playerfreezes.)
@@ -933,6 +936,9 @@ namespace hlrt
         logic.saveRequested = false;
         logic.reloadMs = -1;
         logic.endSection = false;
+#if HLDS_WITH(DECAY)
+        logic.missionEndMs = -1;
+#endif
         logic.camera = -1;
         return streamMapState(out, logic, player.state, level.view.header->crc32) && aiStreamState(out, actors);
     }

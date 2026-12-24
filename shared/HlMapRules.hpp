@@ -5,11 +5,13 @@
 // both families send them here (HlShift.hpp, HlOpfor.hpp); each game's
 // program has only its own family, so neither can lean on the other's.
 //
-// Included by those families' headers, at the end of HlMonsters.hpp.
+// (Decay's maps have them too: HlDecay.hpp.)
+//
+// Included by those headers, at the end of HlMonsters.hpp.
 
 #include "HlGameBuild.hpp"
 
-#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
 
 namespace hldata::maprules
 {

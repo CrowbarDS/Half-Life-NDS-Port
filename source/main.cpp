@@ -3875,6 +3875,29 @@ int main(int argc, char *argv[])
                     }
                     lastVblank = wentBack = Global::vblanks();
                 }
+#if HLDS_WITH(DECAY)
+                // The mission is over (a trigger_enddecay): the next one, or
+                // this one again.
+                if (hlrt::game.logic.missionEndMs == 0)
+                {
+                    hldata::LogicWorld &w = hlrt::game.logic;
+                    w.missionEndMs = -1;
+                    hldata::logicSetFrozen(w, false);
+                    const char *after = w.missionWon && !w.missionStays
+                                            ? hldata::decay::missionAfter(currentMap.c_str())
+                                            : nullptr;
+                    if (w.missionWon && after == nullptr)
+                    {
+                        // (The last of them, or the bonus.)
+                        backToTitle();
+                        return;
+                    }
+                    const std::string next = after != nullptr ? after : currentMap;
+                    if (loadLevel(next, nullptr, error) != LoadResult::Ok)
+                        haltWith("Cannot go on:", error.c_str(), next.c_str());
+                    lastVblank = wentBack = Global::vblanks();
+                }
+#endif
                 // The end of a part of the game (a trigger_endsection): the
                 // title.
                 if (hlrt::game.logic.endSection)

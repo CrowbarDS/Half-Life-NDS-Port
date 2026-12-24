@@ -297,7 +297,10 @@ namespace hlrt
             }
             // (A monster_generic the map has see-through, or a hologram:
             // fading with distance and flickering, as the game's does.)
-            const std::uint32_t look = actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && id < actors.recordCount
+            // (Decay's scenery of glass is a Pose.)
+            const bool looks = actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) ||
+                               (HLDS_WITH(DECAY) && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose));
+            const std::uint32_t look = looks && id < actors.recordCount
                                            ? (actors.records[id].item >> kActorLookShift) & kActorLookMask
                                            : 0;
             if (look == 0)

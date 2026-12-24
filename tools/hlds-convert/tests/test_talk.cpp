@@ -311,7 +311,7 @@ namespace
                                              "MG_HEAL0 fgrunt/heal\nST_ALERT0 strooper/alert\nDR_POK0 drill/pok\n",
                         "");
             std::unique_ptr<Game> people = cookRoom({"scientist", "otis", "hgrunt_medic", "strooper", "drill", "recruit"}, of.dir.c_str());
-            check(people != nullptr && people->ai.talkVoices == kVoicesMost &&
+            check(people != nullptr && people->ai.talkVoices == kVoiceRecruit + 1 &&
                       linesOf(*people, kVoiceScientist, kTalkHello).size() == kTalkLines &&
                       linesOf(*people, kVoiceOtis, kTalkHello).size() == 1 &&
                       linesOf(*people, kVoiceAlly, kTalkHello).size() == 1 &&

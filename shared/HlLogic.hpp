@@ -541,6 +541,13 @@ namespace hldata
         /// The end of a part of the game (LogicKind::EndSection): the caller
         /// goes back to the title, and clears this.
         bool endSection = false;
+#if HLDS_WITH(DECAY)
+        /// The mission is over (LogicKind::MissionEnd): ms until what comes
+        /// next, -1 while it goes on -- and at 0 the caller sees to it, by
+        /// whether it was won, and whether the map says to stay.
+        std::int32_t missionEndMs = -1;
+        bool missionWon = false, missionStays = false;
+#endif
         /// The Camera record the view is from, -1 none; and how long it has
         /// still to be (ms). The caller sets the view from it after the
         /// player's own (cameraView).
@@ -1177,7 +1184,8 @@ namespace hldata
             return kind == LogicKind::Beam || kind == LogicKind::WarpBall || kind == LogicKind::SpriteTrain ||
                    kind == LogicKind::Wire || kind == LogicKind::BlowerCannon || kind == LogicKind::XenReturn ||
                    kind == LogicKind::Mortar || kind == LogicKind::MortarWheel || kind == LogicKind::Spark ||
-                   kind == LogicKind::Shooter;
+                   kind == LogicKind::EyeScanner || kind == LogicKind::MissionEnd ||
+                   kind == LogicKind::ModelTrain || kind == LogicKind::Shooter;
         case kWalkDrawn:
             return kind == LogicKind::Sprite || kind == LogicKind::Beam || kind == LogicKind::SpriteTrain;
         case kWalkLoops:
@@ -6894,6 +6902,13 @@ namespace hldata
         inline void ctfGenericGoes(LogicWorld &w, PlayerState &player, int i);
     }
 #endif
+#if HLDS_WITH(DECAY)
+    namespace decay // (HlDecay.hpp)
+    {
+        inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType, int depth);
+        inline void logicTick(LogicWorld &w, PlayerState &player, int index, int ms);
+    } // namespace decay
+#endif
 
     inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType,
                          int depth)
@@ -7447,12 +7462,29 @@ namespace hldata
 #endif
             // (The expansions' map rules, warp balls, sprite trains, wires,
             // cannons and mortars: their families', in their own programs
-            // only.)
+            // only. Decay's are its program's own.)
+#if HLDS_WITH(DECAY)
+            if (activeGame == kGameDecay)
+            {
+                decay::logicUse(w, player, index, caller, useType, depth);
+                break;
+            }
+#endif
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
             if (expansionHooks.logicUse != nullptr)
                 expansionHooks.logicUse(w, player, index, useType, depth);
 #endif
             break;
+
+#if HLDS_WITH(DECAY)
+        case LogicKind::TriggerRandom:
+        case LogicKind::TriggerBit:
+        case LogicKind::EyeScanner:
+        case LogicKind::MissionEnd:
+        case LogicKind::ModelTrain:
+            decay::logicUse(w, player, index, caller, useType, depth);
+            break;
+#endif
 
         case LogicKind::Counter:
             // The count-th use is the one that fires; then it is done.
@@ -8108,6 +8140,10 @@ namespace hldata
                 detail::cameraEnd(w, player);
             if (w.reloadMs > 0)
                 w.reloadMs = w.reloadMs > ms ? w.reloadMs - ms : 0;
+#if HLDS_WITH(DECAY)
+            if (w.missionEndMs > 0)
+                w.missionEndMs = w.missionEndMs > ms ? w.missionEndMs - ms : 0;
+#endif
             // 1. Fires that have come due. A fire can queue more with no delay, so
             //    go round until nothing is due. (A multisource's latch is for
             //    the tick it was on in: logicUse.)
@@ -8185,6 +8221,9 @@ namespace hldata
                 if (state.timer >= 0 && kind != LogicKind::Pushable && kind != LogicKind::Script &&
                     kind != LogicKind::Tank && kind != LogicKind::MortarField && kind != LogicKind::MomentaryDoor &&
                     kind != LogicKind::Speaker && kind != LogicKind::SpriteTrain && kind != LogicKind::Wire
+#if HLDS_WITH(DECAY)
+                    && kind != LogicKind::EyeScanner && kind != LogicKind::ModelTrain
+#endif
 #if HLDS_WITH(OPFOR)
                     && kind != LogicKind::BlowerCannon
 #endif
@@ -8573,6 +8612,38 @@ namespace hldata
         w.sharing = sharing;
     }
 
+    namespace detail
+    {
+        /// The box of a record that can be used, where it is now: its
+        /// brush's (false: gone) -- or, Decay's chargers and scanners being
+        /// models, the record's own.
+        inline bool usableBox(const LogicWorld &w, const LogicRecord &record, fx *mins, fx *maxs)
+        {
+            if (record.brush == kNoBrush)
+            {
+#if HLDS_WITH(DECAY)
+                for (int a = 0; a < 3; ++a)
+                {
+                    mins[a] = fxFromInt(record.mins[a]);
+                    maxs[a] = fxFromInt(record.maxs[a]);
+                }
+                return record.maxs[2] > record.mins[2];
+#else
+                return false;
+#endif
+            }
+            if (w.movers == nullptr || !w.brushStates[record.brush].active)
+                return false;
+            const MoverHull &hull = w.movers[record.brush];
+            for (int a = 0; a < 3; ++a)
+            {
+                mins[a] = hull.mins[a];
+                maxs[a] = hull.maxs[a];
+            }
+            return true;
+        }
+    } // namespace detail
+
     /// What USE would work on: the nearest usable thing within reach that the
     /// player is facing. `forward` is the view direction, unit length, Q12.
     /// Returns a record index, or -1.
@@ -8597,21 +8668,23 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
                             kind == LogicKind::MortarWheel ||
 #endif
+#if HLDS_WITH(DECAY)
+                            kind == LogicKind::EyeScanner ||
+#endif
                             kind == LogicKind::Pushable ||
                             ((kind == LogicKind::Door || kind == LogicKind::DoorRotating ||
                               kind == LogicKind::ButtonTarget) &&
                              (record.flags & kLogicUseOnly)));
-            if (!usable || w.states[i].dead || record.brush == kNoBrush ||
-                !w.brushStates[record.brush].active)
+            if (!usable || w.states[i].dead)
+                continue;
+            fx mins[3], maxs[3];
+            if (!detail::usableBox(w, record, mins, maxs))
                 continue;
             // The point of its box nearest the eye.
-            const MoverHull &mover = w.movers[record.brush];
             fx to[3];
             for (int a = 0; a < 3; ++a)
             {
-                const fx nearest = eye[a] < mover.mins[a]
-                                       ? mover.mins[a]
-                                       : (eye[a] > mover.maxs[a] ? mover.maxs[a] : eye[a]);
+                const fx nearest = eye[a] < mins[a] ? mins[a] : (eye[a] > maxs[a] ? maxs[a] : eye[a]);
                 to[a] = nearest - eye[a];
             }
             const fx distance = fxLength(to);

@@ -3313,11 +3313,13 @@ namespace hldata
     {
         c.m.capability = c.kind.capability;
         // (As much as its kind has at the game's difficulty.)
-        // (Rosenberg has twice a scientist's.)
-        int health = skillHealth(skillOf(c.w), c.me.kind, c.kind.health) *
-                     (c.me.kind == static_cast<std::uint8_t>(ActorKind::Scientist) && (c.me.item & kPersonRosenberg)
-                          ? 2
-                          : 1);
+        int health = skillHealth(skillOf(c.w), c.me.kind, c.kind.health);
+#if HLDS_WITH(SHIFT) || HLDS_WITH(DECAY)
+        // (The doctors have more than a scientist.)
+        if (c.me.kind == static_cast<std::uint8_t>(ActorKind::Scientist) &&
+            (c.me.item & (kPersonRosenberg | kPersonKeller)))
+            health = doctorHealth(c.me.item);
+#endif
 #if HLDS_WITH(OPFOR)
         // (Opposing Force's zombie soldier has a fifth more than a zombie.)
         if (c.me.kind == static_cast<std::uint8_t>(ActorKind::Zombie) && (c.me.item & kZombieSoldier) &&

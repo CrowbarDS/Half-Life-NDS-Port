@@ -1109,7 +1109,8 @@ namespace hldata
         /// units, the view shakes, its sound (LogicSound::move) is heard,
         /// and it fires `target`. What is at its middle is hurt: at once
         /// with no delay (extra[1], ms), else after it if extra[2] bit 1.
-        /// extra[2] bit 0: it is done once played.
+        /// extra[2] bit 0: it is done once played; bit 2: it hurts nobody
+        /// (Decay's).
         WarpBall,
         /// Opposing Force's sprite on a route (env_spritetrain): its sprite
         /// as a Sprite record's (extra[0..2]), taken from path corner to
@@ -1198,8 +1199,47 @@ namespace hldata
         /// drawn << 8 | how high << 16, pixels of the screen (the 640
         /// display's at 0.4, as the HUD's).
         HudIcon,
+        // Decay's (its maps only; HlDecay.hpp).
+        /// One of several, by chance (trigger_random): used, it fires one
+        /// name of its LogicAux list (each `target` a name), with the use it
+        /// was given.
+        TriggerRandom,
+        /// Flips a bit (trigger_bit): used, bit extra[0] (a mask) of every
+        /// BitCounter its target names, each then looked at.
+        TriggerBit,
+        /// The bits (trigger_bit_counter): extra[0] those it begins with;
+        /// when a TriggerBit leaves it at extra[1], it fires its target (on).
+        BitCounter,
+        /// An eye scanner on a wall (item_eyescanner): used -- by the player
+        /// facing its box (mins/maxs), or by name -- it looks for a while
+        /// (kEyeScan*), then fires extra[0] (a name) if whoever used it may
+        /// pass, else extra[1]. extra[2]: the name of the one who may (0:
+        /// anybody). Its LogicSound: `move` each blink, `unlocked`, `locked`.
+        EyeScanner,
+        /// The end of a mission (trigger_enddecay): walked into (kLogicTouch,
+        /// a volume) or used, the players are held, the screen goes to its
+        /// colour over extra[0] ms and message extra[1] (into Messages;
+        /// 0xFFFFFFFF none) is shown; then the next mission, if extra[2] bit
+        /// 0 (it was a success; bit 1: it stays where it is), or this one
+        /// again. Its LogicAux list, one each for the wounds, the kills and
+        /// the aim: `delayMs` the least (for wounds the most) for an A, a B
+        /// and a C, ten bits each from the lowest.
+        MissionEnd,
+        /// A model that flies along a path and back (monster_modeltrain): the
+        /// actor of its own name goes from `move` to mins in waitMs, fires
+        /// extra[0] (a name) there, goes back, fires extra[1], and so on
+        /// until it is taken away. Used: goes, or stops where it is.
+        /// extra[2]: 2^32 / waitMs, so that nothing is divided.
+        ModelTrain,
         Count
     };
+    /// LogicKind::EyeScanner: before its first blink, between two, and how
+    /// many there are (three rounds of its four lit pictures).
+    inline constexpr int kEyeScanWaitMs = 1500, kEyeScanBlinkMs = 150, kEyeScanBlinks = 12;
+    /// LogicKind::MissionEnd: from its use until what comes next, and its
+    /// extra[2].
+    inline constexpr int kMissionEndMs = 7000;
+    inline constexpr std::uint32_t kMissionWon = 1, kMissionStays = 2;
     /// LogicKind::TriggerHurt's extra[2]: the gene worm's claw.
     inline constexpr std::uint32_t kGeneWormHit = 0x80000000u;
     /// LogicKind::Repel's (and StandGround's) extra[0] when it has no
@@ -2008,6 +2048,9 @@ namespace hldata
     /// monster_rosenberg): twice the health, and not to be provoked. (His
     /// voice is the converter's: in his map, the scientists' lines are his.)
     inline constexpr std::uint32_t kPersonRosenberg = 2;
+    /// ... and Decay's Dr. Keller (monster_wheelchair): a guard's health, and
+    /// no needle.
+    inline constexpr std::uint32_t kPersonKeller = 8;
     /// ... and They Hunger's zombie cop (a guard with the map's spawnflag
     /// 64, SF_MONSTER_ZOMBIECOP): one of the dead, on the monsters' side,
     /// his aim five times looser, with nothing to say; not one to follow
@@ -2227,7 +2270,10 @@ namespace hldata
     inline constexpr int kVoiceTrooper = 6;     ///< ST_: the shock troopers, fighting: kSpeak*
     inline constexpr int kVoiceDrill = 7;       ///< DR_: the drill sergeant, Barney's slots
     inline constexpr int kVoiceRecruit = 8;     ///< RC_: the recruits, likewise
-    inline constexpr int kVoicesMost = 9;
+    // Decay's: the two doctors, who may be in a map with other scientists.
+    inline constexpr int kVoiceKeller = 9;     ///< DK_
+    inline constexpr int kVoiceRosenberg = 10; ///< RO_ (Blue Shift's, alone in his map, has the scientists')
+    inline constexpr int kVoicesMost = 11;
     enum : int
     {
         kTalkAnswer,
@@ -2259,6 +2305,9 @@ namespace hldata
                          kTalkPlFear = kTalkExtra4;
     inline constexpr int kTalkAttack = kTalkExtra1, kTalkMad = kTalkExtra2, kTalkShot = kTalkExtra3,
                          kTalkKill = kTalkExtra4;
+    /// Decay's doctors: what they say of being hurt, in a slot they have no
+    /// lines for. (Not one of kOpForVoiceSlots: nothing else is to say it.)
+    inline constexpr int kTalkDoctorPain = kTalkPHello;
     /// kVoiceAllyCalls's slots.
     inline constexpr int kTalkMedicHeal = 0, kTalkMedicNotHeal = 1, kTalkTorchOpen = 2, kTalkTorchNotOpen = 3,
                          kTalkTorchCutIt = 4;
@@ -2297,6 +2346,8 @@ namespace hldata
         0xFFFu,    // the shock troopers: kSpeak*
         0x7FF9FFu, // the drill sergeant: all but PHELLO and PIDLE
         0x7FF9FFu, // the recruits: likewise
+        0x6C01FCu, // Keller: no questions, no cures, no wounds
+        0x7F70F0u, // Rosenberg: nothing to say until spoken to
     };
     /// Whether `voice` has a group in `slot` (null: not one; a group of no
     /// lines in the map still is).

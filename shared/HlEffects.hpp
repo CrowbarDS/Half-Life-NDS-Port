@@ -759,12 +759,27 @@ namespace hldata
             case LogicKind::MortarWheel:
 #endif
                 // (Blue Shift's, Opposing Force's: their families',
-                // HlShift.hpp, HlOpfor.hpp, in their own programs only.)
+                // HlShift.hpp, HlOpfor.hpp, in their own programs only.
+                // Decay's: HlDecay.hpp.)
+#if HLDS_WITH(DECAY)
+                if (activeGame == kGameDecay)
+                {
+                    decay::logicTick(w, player, i, ms);
+                    break;
+                }
+#endif
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
                 if (expansionHooks.logicTick != nullptr)
                     expansionHooks.logicTick(w, player, i, ms);
 #endif
                 break;
+#if HLDS_WITH(DECAY)
+            case LogicKind::EyeScanner:
+            case LogicKind::MissionEnd:
+            case LogicKind::ModelTrain:
+                decay::logicTick(w, player, i, ms);
+                break;
+#endif
             case LogicKind::Spark:
                 if (!state.running || (state.phase -= ms) > 0)
                     break;

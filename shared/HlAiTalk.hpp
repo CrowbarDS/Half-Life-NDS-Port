@@ -180,6 +180,23 @@ namespace hldata
                    : isOpForIn(kind, kOpForSoldiers)                   ? kVoiceAlly
                                                                        : kVoiceScientist;
         }
+        /// Decay's two doctors, who have a voice each.
+        inline bool isDoctor(const AiCtx &c)
+        {
+#if HLDS_WITH(DECAY)
+            return activeGame == kGameDecay && c.me.kind == static_cast<std::uint8_t>(ActorKind::Scientist) &&
+                   (c.me.item & (kPersonRosenberg | kPersonKeller)) != 0;
+#else
+            (void)c;
+            return false;
+#endif
+        }
+        inline int voiceOf(const AiCtx &c)
+        {
+            if (isDoctor(c))
+                return (c.me.item & kPersonKeller) ? kVoiceKeller : kVoiceRosenberg;
+            return voiceOf(c.me.kind);
+        }
         inline bool preDisaster(const AiCtx &c)
         {
             return (c.me.item & kPersonPreDisaster) != 0 || c.me.kind == static_cast<std::uint8_t>(ActorKind::Sitter);
@@ -210,7 +227,7 @@ namespace hldata
             return c.w.speech[start + first + aiRandomLong(c.a, 0, count - 1)];
         }
         /// ... of its own voice.
-        inline int lineOf(AiCtx &c, int slot) { return lineOfVoice(c, voiceOf(c.me.kind), slot); }
+        inline int lineOf(AiCtx &c, int slot) { return lineOfVoice(c, voiceOf(c), slot); }
 
         /// The line itself said (EMIT_SOUND_DYN on its voice channel): from
         /// its mouth, with its voice.
@@ -230,7 +247,7 @@ namespace hldata
         /// after it.
         inline void playSentence(AiCtx &c, int slot, int ms, int radius, int volume = 127)
         {
-            if (!talkHasGroup(voiceOf(c.me.kind), slot))
+            if (!talkHasGroup(voiceOf(c), slot))
                 return;
             talkFor(c, ms);
             c.ai.talkWait = c.ai.now + ms + 2000;
@@ -429,6 +446,9 @@ namespace hldata
         /// FIdleSpeak
         inline bool idleSpeak(AiCtx &c)
         {
+            // (Decay's doctors never talk to pass the time.)
+            if (isDoctor(c))
+                return true;
             if (!okToSpeak(c))
                 return false;
             const bool before = preDisaster(c);

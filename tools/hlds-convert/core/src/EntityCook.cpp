@@ -93,6 +93,7 @@ namespace hlds
                 "monster_geneworm", "trigger_geneworm_hit", "item_nuclearbomb", "monster_blkop_apache", "trigger_ctfgeneric",
                 "info_target", "path_corner", "info_landmark", "path_track",
                 "info_teleport_destination", "monster_scientist", "monster_barney", "monster_gman", "monster_rosenberg",
+                "monster_wheelchair",
                 "monster_sitting_scientist", "monster_scientist_dead", "monster_barney_dead",
                 "monster_miniturret", "monster_sentry", "monster_turret",
                 "monster_generic", "monster_furniture", "cycler", "monster_headcrab",
@@ -812,6 +813,14 @@ namespace hlds
                 info = {true, ActorKind::Pose, "models/hgrunt.mdl", {clip}, clip};
                 info.solid = false;
             }
+            else if (cls == "monster_wheelchair")
+            {
+                // (Decay's Keller: what of a scientist's he has in his chair.)
+                info = {true, ActorKind::Scientist, "models/wheelchair_sci.mdl",
+                        {"idle", "walk", "run", "run_scared", "turn_left", "turn_right", "big_flinch", "small_flinch",
+                         "scared", "scared2", "scared3", "die1", "die2"},
+                        "idle"};
+            }
             else if (cls == "monster_scientist" || cls == "monster_rosenberg" || cls == "monster_cleansuit_scientist" ||
                      cls == "einar_civ")
             {
@@ -826,6 +835,8 @@ namespace hlds
                 info = {true, ActorKind::Scientist,
                         cls == "monster_cleansuit_scientist" ? "models/cleansuit_scientist.mdl"
                         : cls == "einar_civ"                 ? "models/civ.mdl"
+                        : cls == "monster_rosenberg" && activeGame == kGameDecay
+                            ? "models/scientist_rosenberg.mdl"
                                                              : "models/scientist.mdl",
                         {"idle1", "walk", "walk_scared", "run", "run1", "flinch", "flinch1", "crouchstand",
                          "crouch_idle", "panic", "pull_needle", "return_needle", "give_shot", "diesimple",
@@ -1099,9 +1110,15 @@ namespace hlds
                 info.file = lowered(entity.value("model"));
                 info.solid = false;
                 info.firstSequence = true;
+                const std::string held(entity.value("_pose")); // (Decay's: decayEntities)
                 if (sequence.empty())
                 {
                     info.kind = ActorKind::Pose;
+                    if (!held.empty())
+                    {
+                        info.clips = {held};
+                        info.startClip = held;
+                    }
                 }
                 else
                 {
@@ -1150,6 +1167,19 @@ namespace hlds
                         info.firstSequence = true;
                     }
                 }
+            }
+            else if (activeGame == kGameDecay &&
+                     (cls == "item_healthcharger" || cls == "item_recharge" || cls == "item_eyescanner"))
+            {
+                // Decay's wall units are models: this is what is seen, their
+                // record what is used.
+                if (cls == "item_healthcharger")
+                    info = {true, ActorKind::Pose, "models/health_charger_body.mdl", {"inactive"}, "inactive"};
+                else if (cls == "item_recharge")
+                    info = {true, ActorKind::Pose, "models/hev.mdl", {"rest"}, "rest"};
+                else
+                    info = {true, ActorKind::Pose, "models/eye_scanner.mdl", {"idle_closed"}, "idle_closed"};
+                info.solid = false;
             }
             else if (cls == "ammo_spore")
             {
@@ -1226,7 +1256,7 @@ namespace hlds
         int kindOfClass(const std::string &cls)
         {
             if (cls == "monster_scientist" || cls == "monster_rosenberg" || cls == "monster_cleansuit_scientist" ||
-                cls == "einar_civ")
+                cls == "einar_civ" || cls == "monster_wheelchair")
                 return static_cast<int>(ActorKind::Scientist);
             if (cls == "monster_barney")
                 return static_cast<int>(ActorKind::Guard);
@@ -1490,8 +1520,180 @@ namespace hlds
         return false;
     }
 
+    namespace
+    {
+        /// `key` made `value` in `entity` (its first, or a new one).
+        void putKey(Entity &entity, std::string_view key, std::string value)
+        {
+            for (auto &pair : entity.pairs)
+            {
+                if (pair.first == key)
+                {
+                    pair.second = std::move(value);
+                    return;
+                }
+            }
+            entity.pairs.emplace_back(std::string(key), std::move(value));
+        }
+
+        /// Decay's entities by the names this port has for what they do, and
+        /// without those that do nothing in the game either. What is left
+        /// under a name of its own has a record of its own (HlDecay.hpp).
+        void decayEntities(std::vector<Entity> &entities)
+        {
+            // (Left over from the maps' making, which the game's program has
+            // no code for; and what is only seen while the other character
+            // is picked, by a lens the port has not got, or never.)
+            static const char *const kNothing[] = {
+                "info_texlights", "monster_generic_bkup", "env_extremefunnel", "info_displacer_earthdeastination",
+                "func_frame", "env_lensflare", "func_notepad", "env_rtcamera", "info_cheathelper",
+                "info_player_deathmatch",
+                // (Lights that are out a second after they are lit, and a
+                // zombie's flags put back that no longer mean anything.)
+                "env_dlight", "env_elight", "info_flaghelper"};
+            auto nothing = [&](const Entity &entity)
+            {
+                const std::string cls = lowered(entity.className());
+                return (cls.size() > 9 && cls.compare(cls.size() - 9, 9, "_obsolete") == 0) ||
+                       std::any_of(std::begin(kNothing), std::end(kNothing), [&](const char *name) { return cls == name; });
+            };
+            entities.erase(std::remove_if(entities.begin(), entities.end(), nothing), entities.end());
+
+            // Where the two players start, the first player's place first (by
+            // the map's "index", else in its order): the map's only starts.
+            // Its others were for trying it alone.
+            std::vector<Entity> starts;
+            for (const int turn : {1, 0, 2})
+            {
+                for (const Entity &entity : entities)
+                {
+                    const int index = static_cast<int>(numberKey(entity, "index"));
+                    if (lowered(entity.className()) == "info_player_coop" && (index == 1 || index == 2 ? index : 0) == turn)
+                        starts.push_back(entity);
+                }
+            }
+            if (!starts.empty())
+            {
+                entities.erase(std::remove_if(entities.begin(), entities.end(),
+                                              [](const Entity &entity)
+                                              {
+                                                  const std::string cls = lowered(entity.className());
+                                                  return cls == "info_player_start" || cls == "info_player_coop";
+                                              }),
+                               entities.end());
+                for (Entity &start : starts)
+                {
+                    putKey(start, "classname", "info_player_start");
+                    entities.push_back(start);
+                }
+            }
+
+            // (Its warps' places: another entity's, if they name one that
+            // has a place.)
+            const std::vector<Entity> before = entities;
+            std::vector<Entity> balls;
+            for (Entity &entity : entities)
+            {
+                const std::string cls = lowered(entity.className());
+                const int spawnflags = static_cast<int>(numberKey(entity, "spawnflags"));
+                if (cls == "trigger_new_hurt")
+                {
+                    // (A trigger_hurt that minds whether it is told on or
+                    // off: the port's all do.)
+                    putKey(entity, "classname", "trigger_hurt");
+                }
+                else if (cls == "trigger_clientspawn")
+                {
+                    // A player come into the game: as the map begins.
+                    putKey(entity, "classname", "trigger_auto");
+                    putKey(entity, "spawnflags", std::to_string(spawnflags & 1));
+                }
+                else if (cls == "env_model" || cls == "object_model")
+                {
+                    // Scenery, in nobody's way: held in its sequence.
+                    putKey(entity, "classname", "item_generic");
+                    putKey(entity, "sequencename", "");
+                    const int sequence = static_cast<int>(numberKey(entity, "sequence"));
+                    if (sequence > 0)
+                        putKey(entity, "_pose", "@" + std::to_string(sequence));
+                }
+                else if (cls == "env_warpball")
+                {
+                    // A monstermaker, whose children come out of a ball of
+                    // light: five seconds apart, where its "warp_target" is.
+                    const bool named = !entity.value("targetname").empty();
+                    const std::string at(entity.value("warp_target"));
+                    for (const Entity &other : before)
+                    {
+                        if (at.empty() || other.value("targetname") != at || other.value("origin").empty())
+                            continue;
+                        putKey(entity, "origin", std::string(other.value("origin")));
+                        putKey(entity, "angles", std::string(other.value("angles", "0 0 0")));
+                        break;
+                    }
+                    putKey(entity, "classname", "monstermaker");
+                    putKey(entity, "m_imaxlivechildren", std::string(entity.value("maxlivechildren", "1")));
+                    putKey(entity, "delay", "5");
+                    if (spawnflags & 1)
+                        putKey(entity, "monstercount", "1");
+                    putKey(entity, "spawnflags", std::to_string((spawnflags & 4) | (named ? 0 : 1)));
+                    // (What it fires, the ball fires: it is fired by it.)
+                    Entity ball;
+                    const std::string name = "__warp" + std::to_string(balls.size());
+                    ball.pairs = {{"classname", "env_warpball"},
+                                  {"targetname", name},
+                                  {"origin", std::string(entity.value("origin", "0 0 0"))},
+                                  {"target", std::string(entity.value("target"))}};
+                    putKey(entity, "target", name);
+                    balls.push_back(std::move(ball));
+                }
+                else if (cls == "cycler_sprite" && lowered(entity.value("model")).find(".mdl") != std::string::npos)
+                {
+                    putKey(entity, "classname", "item_generic");
+                }
+                else if (cls == "monster_modeltrain")
+                {
+                    // A helicopter on a path: a model that is only seen, and
+                    // what flies it from the first place of the path to the
+                    // next, facing as they do.
+                    Entity path;
+                    path.pairs = {{"classname", "_modeltrain"},
+                                  {"targetname", std::string(entity.value("targetname"))},
+                                  {"speed", std::string(entity.value("speed", "100"))}};
+                    std::string next(entity.value("target"));
+                    for (const char *place : {"origin", "_to"})
+                    {
+                        for (const Entity &other : before)
+                        {
+                            if (next.empty() || lowered(other.className()) != "path_track" || other.value("targetname") != next)
+                                continue;
+                            putKey(path, place, std::string(other.value("origin")));
+                            putKey(path, place == std::string("origin") ? "_back" : "_out", std::string(other.value("message")));
+                            putKey(entity, "angles", std::string(other.value("angles", "0 0 0")));
+                            next = std::string(other.value("target"));
+                            break;
+                        }
+                    }
+                    putKey(entity, "classname", "item_generic");
+                    putKey(entity, "sequencename", "idle");
+                    if (!path.value("_to").empty())
+                        balls.push_back(std::move(path));
+                }
+                else if (cls == "effect_warpball")
+                {
+                    // The ball alone: what it fires, two seconds on.
+                    putKey(entity, "classname", "env_warpball");
+                    putKey(entity, "delay", "2");
+                }
+            }
+            entities.insert(entities.end(), balls.begin(), balls.end());
+        }
+    } // namespace
+
     void standInEntities(std::vector<Entity> &entities)
     {
+        if (activeGame == kGameDecay)
+            decayEntities(entities);
         // Opposing Force's guns on mounts are Half-Life's under other names
         // (the Unified SDK merges them so): renamed in every map.
         static const char *const kSameAs[][2] = {
@@ -2899,6 +3101,7 @@ namespace hlds
         // (A cut mark's pieces, as bytes, by the record it will be: its list.)
         std::map<std::size_t, std::vector<std::uint8_t>> markLists;
         std::map<std::size_t, std::vector<LogicAux>> equipLists; // (by record: what it gives)
+        std::map<std::size_t, std::vector<LogicAux>> ownLists;   // (by record: Decay's kinds')
         // (A map with a nihilanth keeps its named info_targets: it goes by
         // them, and the map takes them away.)
         // (... as a map with a pit worm keeps them: its levels.)
@@ -3008,6 +3211,11 @@ namespace hlds
         auto sentenceIndex = [&](const std::string &name) -> int
         {
             const Sentence *sentence = book != nullptr ? book->find(name) : nullptr;
+            if (sentence == nullptr && activeGame == kGameDecay)
+            {
+                static const SentenceBook pains = parseSentences(kDoctorPains);
+                sentence = pains.find(name);
+            }
             if (sentence == nullptr || sentence->words.size() > 255)
                 return -1;
             const auto known = sentenceIds.find(name);
@@ -3401,6 +3609,17 @@ namespace hlds
             // so not reported as missing.
             bool inertInGame = false;
             bool delayIsOwn = false, renderTarget = false;
+            // (What is used of a wall unit that is a model: its box, `wide`
+            // each way from its origin, from `low` to `high`.)
+            auto modelBox = [&](LogicRecord &of, int wide, int low, int high)
+            {
+                for (int a = 0; a < 3; ++a)
+                {
+                    const long at = std::lround(origin[a]);
+                    of.mins[a] = static_cast<std::int16_t>(std::clamp(at + (a < 2 ? -wide : low), -32768L, 32767L));
+                    of.maxs[a] = static_cast<std::int16_t>(std::clamp(at + (a < 2 ? wide : high), -32768L, 32767L));
+                }
+            };
             (void)renderTarget;
 
             LogicRecord record{};
@@ -4503,9 +4722,101 @@ namespace hlds
                     record.netName = nameId(entity.value("warp_target"));
                     record.extra[0] = flare | static_cast<std::uint32_t>(glow) << 16;
                     record.extra[1] = static_cast<std::uint32_t>(std::max(0, millis(numberKey(entity, "damage_delay"))));
-                    record.extra[2] = static_cast<std::uint32_t>(spawnflags & 3);
+                    // (Decay's hurts nobody: what comes out of it stands there.)
+                    record.extra[2] = activeGame == kGameDecay ? 4u : static_cast<std::uint32_t>(spawnflags & 3);
                     record.maxs[0] = static_cast<std::int16_t>(
                         std::clamp(std::lround(numberKey(entity, "radius", 256)), 16L, 4096L));
+                }
+            }
+            else if (activeGame == kGameDecay && cls == "trigger_random")
+            {
+                // One of <target>0, <target>1 ... by chance.
+                const std::string stem(entity.value("target"));
+                const long range = std::clamp(std::lround(numberKey(entity, "randomrange")), 0L, 64L);
+                if (!stem.empty() && range > 0)
+                {
+                    make = true;
+                    record.kind = static_cast<std::uint8_t>(LogicKind::TriggerRandom);
+                    for (long n = 0; n < range; ++n)
+                        ownLists[out.records.size()].push_back(LogicAux{nameId(stem + std::to_string(n)), 0, 0});
+                }
+            }
+            else if (activeGame == kGameDecay && cls == "trigger_bit")
+            {
+                const long bit = std::lround(numberKey(entity, "skin"));
+                if (bit >= 1 && bit <= 32)
+                {
+                    make = true;
+                    record.kind = static_cast<std::uint8_t>(LogicKind::TriggerBit);
+                    record.extra[0] = 1u << (bit - 1);
+                }
+            }
+            else if (activeGame == kGameDecay && cls == "trigger_bit_counter")
+            {
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::BitCounter);
+                record.extra[0] = static_cast<std::uint32_t>(std::lround(numberKey(entity, "skin")));
+                record.extra[1] = static_cast<std::uint32_t>(std::lround(numberKey(entity, "triggermask")));
+            }
+            else if (activeGame == kGameDecay && cls == "item_eyescanner")
+            {
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::EyeScanner);
+                record.extra[0] = nameId(entity.value("unlocked_target"));
+                record.extra[1] = nameId(entity.value("locked_target"));
+                record.extra[2] = nameId(entity.value("unlockersname"));
+                modelBox(record, 13, -15, 22);
+            }
+            else if (activeGame == kGameDecay && cls == "_modeltrain")
+            {
+                double to[3] = {0, 0, 0}, length = 0;
+                std::sscanf(std::string(entity.value("_to")).c_str(), "%lf %lf %lf", &to[0], &to[1], &to[2]);
+                for (int a = 0; a < 3; ++a)
+                {
+                    length += (to[a] - origin[a]) * (to[a] - origin[a]);
+                    record.move[a] = fxFromDouble(origin[a]);
+                    record.mins[a] = static_cast<std::int16_t>(std::clamp(std::lround(to[a]), -32768L, 32767L));
+                }
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::ModelTrain);
+                record.waitMs = static_cast<std::int32_t>(
+                    std::clamp(std::sqrt(length) * 1000 / std::max(1.0, numberKey(entity, "speed")), 1.0, 600000.0));
+                record.extra[0] = nameId(entity.value("_out"));
+                record.extra[1] = nameId(entity.value("_back"));
+                record.extra[2] = static_cast<std::uint32_t>(0xFFFFFFFFu / static_cast<std::uint32_t>(record.waitMs));
+            }
+            else if (activeGame == kGameDecay && cls == "trigger_enddecay")
+            {
+                // The end of a mission: walked into (flag 1: only used). Its
+                // marks are for the wounds, the kills and the aim, each the
+                // least there is for an A, a B and a C (HlLevel.hpp).
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::MissionEnd);
+                if (model != nullptr && !(spawnflags & 1))
+                {
+                    record.flags |= kLogicTouch;
+                    record.pad = shapedVolume(bsp, model);
+                    for (int a = 0; a < 3; ++a)
+                    {
+                        record.mins[a] = static_cast<std::int16_t>(
+                            std::clamp(std::floor(model->mins[a] + origin[a]), -32768.0, 32767.0));
+                        record.maxs[a] = static_cast<std::int16_t>(
+                            std::clamp(std::ceil(model->maxs[a] + origin[a]), -32768.0, 32767.0));
+                    }
+                }
+                record.extra[0] = static_cast<std::uint32_t>(std::max(0, millis(numberKey(entity, "duration"))));
+                const std::string said(entity.value("message"));
+                record.extra[1] = said.empty() ? 0xFFFFFFFFu : addMessage(said, 0);
+                record.extra[2] = (numberKey(entity, "success") != 0 ? kMissionWon : 0u) |
+                                  ((spawnflags & 2) ? kMissionStays : 0u);
+                for (const char *mark : {"wounds", "kills", "accuracy"})
+                {
+                    std::uint32_t packed = 0;
+                    for (int grade = 0; grade < 3; ++grade)
+                        packed |= static_cast<std::uint32_t>(std::clamp(
+                                      std::lround(numberKey(entity, (mark + std::string(1, "abc"[grade])).c_str())), 0L, 1023L))
+                                  << (10 * grade);
+                    ownLists[out.records.size()].push_back(LogicAux{0, 0, packed});
                 }
             }
             else if (cls == "trigger_playerfreeze")
@@ -4842,11 +5153,13 @@ namespace hlds
                 if (spawnflags & 1)
                     record.extra[0] |= 1; // "no push"
             }
-            else if ((cls == "func_healthcharger" || cls == "func_recharge") &&
-                     brushRecordOfEntity[e] >= 0)
+            else if (((cls == "func_healthcharger" || cls == "func_recharge") && brushRecordOfEntity[e] >= 0) ||
+                     (activeGame == kGameDecay && (cls == "item_healthcharger" || cls == "item_recharge")))
             {
                 make = true;
-                const bool suit = cls == "func_recharge";
+                const bool suit = cls == "func_recharge" || cls == "item_recharge";
+                if (brushRecordOfEntity[e] < 0)
+                    modelBox(record, 11, -17, 16);
                 record.kind = static_cast<std::uint8_t>(suit ? LogicKind::SuitCharger
                                                              : LogicKind::HealthCharger);
                 // (What it holds is the game's level's: chargerCapacity. This,
@@ -5544,6 +5857,7 @@ namespace hlds
                 record.kind != static_cast<std::uint8_t>(LogicKind::Train) &&
                 record.kind != static_cast<std::uint8_t>(LogicKind::GunTarget) &&
                 record.kind != static_cast<std::uint8_t>(LogicKind::TrackTrain) &&
+                record.kind != static_cast<std::uint8_t>(LogicKind::TriggerRandom) &&
                 record.kind != static_cast<std::uint8_t>(LogicKind::TriggerTeleport))
                 record.target = nameId(entity.value("target"));
             // (A beam's "target" is what its start follows, if anything.)
@@ -5686,7 +6000,19 @@ namespace hlds
             }
             else if (cls == "env_warpball")
             {
-                sound.move = soundIndex("debris/alien_teleport.wav", false);
+                if (activeGame == kGameDecay)
+                {
+                    sound.move = soundIndex("debris/beamstart7.wav", false);
+                    sound.stop = soundIndex("debris/beamstart2.wav", false);
+                }
+                else
+                    sound.move = soundIndex("debris/alien_teleport.wav", false);
+            }
+            else if (record.kind == static_cast<std::uint8_t>(LogicKind::EyeScanner))
+            {
+                sound.move = soundIndex("buttons/blip1.wav", false);
+                sound.unlocked = soundIndex("buttons/blip2.wav", false);
+                sound.locked = soundIndex("buttons/button11.wav", false);
             }
             else if (cls == "func_tracktrain")
             {
@@ -5718,11 +6044,13 @@ namespace hlds
                         sound.unlocked = soundIndex("plats/train_use" + n + ".wav", false);
                 }
             }
-            else if (cls == "func_healthcharger" || cls == "func_recharge")
+            else if (cls == "func_healthcharger" || cls == "func_recharge" ||
+                     record.kind == static_cast<std::uint8_t>(LogicKind::HealthCharger) ||
+                     record.kind == static_cast<std::uint8_t>(LogicKind::SuitCharger))
             {
                 // A wall charger's: as it starts, as it goes on (round and
                 // round, from the file's cue), and as it refuses.
-                const bool suit = cls == "func_recharge";
+                const bool suit = record.kind == static_cast<std::uint8_t>(LogicKind::SuitCharger);
                 sound.unlocked = soundIndex(suit ? "items/suitchargeok1.wav" : "items/medshot4.wav", false);
                 sound.move = soundIndex(suit ? "items/suitcharge1.wav" : "items/medcharge4.wav", true);
                 sound.locked = soundIndex(suit ? "items/suitchargeno1.wav" : "items/medshotno1.wav", false);
@@ -6199,12 +6527,19 @@ namespace hlds
                 // Blue Shift's Rosenberg: a scientist with a voice of his own.
                 if (lowered(entity.className()) == "monster_rosenberg")
                     actor.item |= kPersonRosenberg;
+                if (lowered(entity.className()) == "monster_wheelchair")
+                    actor.item |= kPersonKeller;
+                // (In Decay each of the two is in a model of one head.)
+                if (activeGame == kGameDecay && info.kind == ActorKind::Scientist &&
+                    (actor.item & (kPersonRosenberg | kPersonKeller)))
+                    actor.body = 0;
                 if (activeGame == kGameHunger && info.kind == ActorKind::Guard)
                     hungerGuard(actor, spawnflags, e);
                 // How a monster_generic is drawn: see-through (the game's
                 // render modes 2 and 5), or as its hologram (renderfx 16).
                 const int mode = static_cast<int>(numberKey(entity, "rendermode"));
-                if (info.kind == ActorKind::Generic && (mode == 2 || mode == 5))
+                if ((info.kind == ActorKind::Generic || (activeGame == kGameDecay && info.kind == ActorKind::Pose)) &&
+                    (mode == 2 || mode == 5))
                 {
                     // (Of nothing at all, unseen: kActorLightUnseen, above.)
                     const std::uint32_t look =
@@ -6870,6 +7205,11 @@ namespace hlds
                 for (const LogicAux &entry : equipLists[r])
                     out.aux.push_back(entry);
             }
+            else if (ownLists.count(r) != 0)
+            {
+                for (const LogicAux &entry : ownLists[r])
+                    out.aux.push_back(entry);
+            }
             else if (record.kind == static_cast<std::uint8_t>(LogicKind::Speaker) && r < speakerLinesOf.size())
             {
                 for (const std::uint16_t line : speakerLinesOf[r])
@@ -7360,6 +7700,15 @@ namespace hlds
         {
             for (const std::string &model : models)
                 voices[voice] = voices[voice] || opForVoiceOfModel(voice, model);
+            // (Decay's doctors, by who they are: their models are its
+            // scenes' too.)
+            const std::uint32_t doctor = voice == kVoiceKeller      ? kPersonKeller
+                                         : voice == kVoiceRosenberg ? kPersonRosenberg
+                                                                    : 0;
+            for (const ActorRecord &actor : out.actors)
+                voices[voice] = voices[voice] ||
+                                (activeGame == kGameDecay && (actor.item & doctor) != 0 &&
+                                 actor.kind == static_cast<std::uint8_t>(ActorKind::Scientist));
             if (voices[voice])
                 voiceCount = voice + 1;
         }
@@ -7372,7 +7721,7 @@ namespace hlds
         for (const Entity &entity : entities)
         {
             const std::string cls = lowered(entity.className());
-            if (cls == "monster_rosenberg")
+            if (cls == "monster_rosenberg" && activeGame != kGameDecay)
                 rosenbergOnly = true;
             else if (cls == "monster_scientist" || cls == "monster_sitting_scientist" ||
                      cls == "monster_cleansuit_scientist")
@@ -7387,6 +7736,8 @@ namespace hlds
                 "RO_ANSWER", "RO_QUESTION", "RO_IDLE",   "RO_STARE",  "RO_OK",     "RO_WAIT",   "RO_STOP",   "RO_SCARED",
                 "RO_HELLO",  "RO_PHELLO",   "RO_PIDLE",  "RO_PQUEST", "!RO_CUREA", "!RO_CUREB", "!RO_CUREC", "RO_SMELL",
                 "RO_WOUND",  "RO_MORTAL",   "RO_POK",    "RO_SCREAM", "RO_HEAL",   "RO_FEAR",   "RO_PLFEAR"};
+            if (slot == kTalkDoctorPain && (voice == kVoiceKeller || voice == kVoiceRosenberg))
+                return voice == kVoiceKeller ? "DK_PAIN" : "RO_PAIN";
             if (voice >= kVoicesHalfLife)
                 return opForTalkGroup(voice, slot);
             return rosenbergOnly && voice == kVoiceScientist ? kRosenberg[slot] : talkGroupName(voice, slot);

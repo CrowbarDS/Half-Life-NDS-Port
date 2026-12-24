@@ -45,6 +45,16 @@ namespace hlds
         static const char *const kTrooper[kSpeechGroups] = {"ST_GREN",  "ST_ALERT", "ST_COVER", "ST_THROW",
                                                             "ST_TAUNT", "ST_CHARGE", "ST_IDLE", "ST_QUEST",
                                                             "ST_ANSWER", "ST_CLEAR", "ST_CHECK", "ST_MONST"};
+        // (Decay's doctors: they scream and put the player off in the other
+        // scientists' lines. Their pain is not here: kDoctorPains.)
+        static const char *const kKeller[kTalkSlots] = {
+            nullptr,    nullptr, "DK_IDLE", "DK_STARE",  "DK_OK", "DK_WAIT", "DK_STOP", "DK_SCARED",
+            "DK_HELLO", nullptr, nullptr,   nullptr,     nullptr, nullptr,   nullptr,   nullptr,
+            nullptr,    nullptr, "SC_POK",  "SC_SCREAM", nullptr, "DK_FEAR", "DK_PLFEAR"};
+        static const char *const kRosenberg[kTalkSlots] = {
+            nullptr,    nullptr,     nullptr,  nullptr,     "RO_OK",     "RO_WAIT",   "RO_STOP",   "RO_SCARED",
+            nullptr,    nullptr,     nullptr,  nullptr,     "!RO_CUREA", "!RO_CUREB", "!RO_CUREC", nullptr,
+            "RO_WOUND", "RO_MORTAL", "SC_POK", "SC_SCREAM", "RO_HEAL",   "RO_FEAR",   "RO_PLFEAR"};
         if (slot < 0 || slot >= kTalkSlots)
             return nullptr;
         switch (voice)
@@ -56,9 +66,20 @@ namespace hlds
         case kVoiceTrooper: return slot < kSpeechGroups ? kTrooper[slot] : nullptr;
         case kVoiceDrill: return kDrill[slot];
         case kVoiceRecruit: return kRecruit[slot];
+        case kVoiceKeller: return kKeller[slot];
+        case kVoiceRosenberg: return kRosenberg[slot];
         default: return nullptr;
         }
     }
+
+    /// What Decay's doctors say of being hurt (kTalkDoctorPain): sounds with
+    /// no line of their own in the game's sentences.txt, as lines.
+    inline constexpr const char *kDoctorPains =
+        "DK_PAIN0 keller/dk_pain1\nDK_PAIN1 keller/dk_pain2\nDK_PAIN2 keller/dk_pain3\nDK_PAIN3 keller/dk_pain4\n"
+        "DK_PAIN4 keller/dk_pain5\nDK_PAIN5 keller/dk_pain6\nDK_PAIN6 keller/dk_pain7\n"
+        "RO_PAIN0 rosenberg/ro_pain0\nRO_PAIN1 rosenberg/ro_pain1\nRO_PAIN2 rosenberg/ro_pain2\n"
+        "RO_PAIN3 rosenberg/ro_pain3\nRO_PAIN4 rosenberg/ro_pain4\nRO_PAIN5 rosenberg/ro_pain5\n"
+        "RO_PAIN6 rosenberg/ro_pain6\nRO_PAIN7 rosenberg/ro_pain7\n";
 
     /// Each Opposing Force voice's people, by the model they are drawn
     /// with: a map with one of these has that voice's lines.
