@@ -50,10 +50,9 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 # and a program with a DS header running in DSi mode is offered the SD card.
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
-    sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds && \
-    git -C /tmp/blocksds submodule update --init --recursive -q && \
+    sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds libs sys && \
     if [ -n "$BLOCKSDS_LIBNDS_COMMIT" ]; then \
-        git -C /tmp/blocksds/libs/libnds fetch -q origin "$BLOCKSDS_LIBNDS_COMMIT" && \
+        git -C /tmp/blocksds/libs/libnds fetch -q --depth 1 origin "$BLOCKSDS_LIBNDS_COMMIT" && \
         git -C /tmp/blocksds/libs/libnds checkout -q FETCH_HEAD; \
     fi && \
     for patch in /opt/hlds/blocksds-libnds-*.patch; do \
