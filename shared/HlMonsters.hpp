@@ -1855,7 +1855,9 @@ namespace hldata
                 --state.phase;
             state.speed = record.waitMs > 0 ? record.waitMs : 1000;
             ++state.bits;
-            logicUseTargets(w, player, index, kUseToggle, 0);
+            // (At once: a maker's "delay" is the time between two, not one
+            // before what it fires.)
+            logicFire(w, player, logicTargetOf(w, index), index, kUseToggle, 0);
             if (record.extra[2] != 0 && state.bits >= record.extra[2])
                 state.dead = true;
         }
