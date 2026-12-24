@@ -269,6 +269,9 @@ namespace hlds
                                         std::to_string(base / 1024) + " KB):");
             for (const AirReport::Map &map : report.maps)
             {
+                if (map.missingTextures != 0)
+                    common_.warnings.push_back(map.name + ": " + std::to_string(map.missingTextures) +
+                                               " textures are not in what a console sent the game gets");
                 const std::size_t level = of(map.raw, hldata::GuestKind::Level);
                 const std::size_t models = of(map.raw, hldata::GuestKind::Model);
                 const std::size_t sounds = of(map.raw, hldata::GuestKind::Sound);

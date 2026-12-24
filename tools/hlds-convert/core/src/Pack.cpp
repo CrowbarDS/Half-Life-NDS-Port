@@ -288,6 +288,10 @@ namespace hlds
             // (Which of the stage's files each 4x4 texture is: TextureVariants.hpp.)
             TextureVariants variants;
             readTextureVariants(textureVariantsPath(stage, map), variants);
+            // (A map with nothing smaller for a guest has no list of a
+            // guest's: they are the base's.)
+            if (variant == TextureVariant::Guest && variants.of(variant).empty())
+                variant = TextureVariant::Base;
             std::vector<std::uint8_t> level;
             if (!readFile(stage / "maps" / (map + ".hlm"), level, error))
                 return false;
@@ -312,8 +316,9 @@ namespace hlds
                 // during play, straight into where it goes.)
                 std::error_code ec;
                 const fs::path staged = stage / "tex" / stagedTextureFile(variants, variant, name);
-                packing.add(fs::is_regular_file(staged, ec) ? staged : stage / "tex" / name, std::string("tex/") + name,
-                            false);
+                if (!packing.add(fs::is_regular_file(staged, ec) ? staged : stage / "tex" / name,
+                                 std::string("tex/") + name, false))
+                    ++packing.report->missingTextures;
                 Packing::PaletteMeta &meta = packing.paletteMeta[std::string("tex/") + name];
                 meta.kind = (ref.flags & hldata::kTextureSky) != 0        ? PaletteClass::Sky
                             : (ref.flags & hldata::kTextureStreamed) != 0 ? PaletteClass::Streamed
@@ -1513,6 +1518,7 @@ namespace hlds
             AirReport::Map line;
             line.name = maps[m];
             line.missing = reports[m].missing;
+            line.missingTextures = reports[m].missingTextures;
             if (!writeGuest(own, card / "air" / (maps[m] + ".hgs"), line.raw, line.bytes, error))
                 return false;
             report.maps.push_back(line);

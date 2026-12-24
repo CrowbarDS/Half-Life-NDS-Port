@@ -31,6 +31,7 @@ namespace hlds
         int members = 0;
         int compressed = 0;
         int missing = 0;            ///< named by the level, not in the stage
+        int missingTextures = 0;    ///< ... of them, the world's textures
         std::size_t rawBytes = 0;   ///< what the members come to
         std::size_t cardBytes = 0;  ///< the archive
         std::uint32_t indexBytes = 0; ///< what its index takes on the console (HlArchive.hpp)
@@ -55,7 +56,7 @@ namespace hlds
             /// what of it is kept packed (the weapons lying about), and the
             /// biggest of that undone.
             std::size_t raw[10] = {};
-            int missing = 0;
+            int missing = 0, missingTextures = 0; ///< (as PackReport's)
         };
         std::size_t baseBytes = 0;
         std::size_t baseRaw[10] = {};

@@ -449,6 +449,18 @@ namespace
                           "... with every record the host's has, where it has it");
                     check(guest.models[0].clipLarge == hldata::kContentsEmpty && guest.clipNodeCount < theirs.clipNodeCount,
                           "... and without the large hull's nodes");
+                    // Every texture it names is there with it.
+                    int without = 0;
+                    for (std::uint32_t i = 0; i < guest.textureCount; ++i)
+                    {
+                        const hldata::TextureRef &ref = guest.textures[i];
+                        char name[40];
+                        hldata::textureFileName(ref.name, ref.width, ref.height, (ref.flags & hldata::kTextureA3I5) != 0,
+                                                name, (ref.flags & hldata::kTextureLight) != 0);
+                        without += sent.count(std::string("tex/") + name) == 0 ? 1 : 0;
+                    }
+                    check(guest.textureCount > 0 && without == 0 && report.maps[m].missingTextures == 0,
+                          "... and every texture it names");
                     std::printf("test_npac: %s's guest level: %zu KB (the host's %zu)\n", maps[m].c_str(),
                                 level.size() / 1024, host.size() / 1024);
                     // Its sounds come in the order the console asks for them.
@@ -483,15 +495,17 @@ namespace
                     hldata::ModelHeader header;
                     std::memcpy(&header, member.data.data(), sizeof(header));
                     const std::string name = member.path.substr(4, member.path.size() - 8);
-                    skinned = skinned && (header.atlasWidth == 0 ||
-                                          sent.count("mdl/" + hldata::modelSkinFile(
-                                                                  name.c_str(), header.atlasWidth, header.atlasHeight,
-                                                                  (header.flags & hldata::kModelSkinHalved) != 0)) != 0);
+                    // (By its name and size: what is after them tells a map's own from others'.)
+                    std::string skin = "mdl/" + hldata::modelSkinFile(name.c_str(), header.atlasWidth, header.atlasHeight,
+                                                                      (header.flags & hldata::kModelSkinHalved) != 0);
+                    skin.resize(skin.rfind('.'));
+                    const auto at = sent.lower_bound(skin);
+                    skinned = skinned && (header.atlasWidth == 0 || (at != sent.end() && at->rfind(skin, 0) == 0));
                 }
             }
             check(skinned, "every model's skin is sent with it");
             // And of what the card's archive has, all a match needs is there:
-            // every texture and sprite, every model but the guns' and the
+            // every sprite (the textures: above), every model but the guns' and the
             // player's (which a guest has as its own, lighter) -- the sounds
             // being only those a match plays there.
             PackReport cardReport;
@@ -507,7 +521,7 @@ namespace
             int lost = 0;
             for (const NpacMember &member : whole)
             {
-                const bool needed = member.path.rfind("tex/", 0) == 0 || member.path.rfind("spr/", 0) == 0 ||
+                const bool needed = member.path.rfind("spr/", 0) == 0 ||
                                     member.path.rfind("level.", 0) == 0 ||
                                     (member.path.rfind("mdl/", 0) == 0 && member.path.rfind("mdl/v_", 0) != 0 &&
                                      member.path.rfind("mdl/player", 0) != 0 &&
@@ -519,7 +533,7 @@ namespace
                     std::printf("test_npac: %s lacks %s\n", maps[m].c_str(), member.path.c_str());
                 }
             }
-            check(lost == 0, "the guest has every texture, sprite and model a match shows");
+            check(lost == 0, "the guest has every sprite and model a match shows");
             std::printf("test_npac: %s by air: %zu KB of its own, %zu KB with the base\n", maps[m].c_str(),
                         report.maps[m].bytes / 1024, (report.maps[m].bytes + report.baseBytes) / 1024);
         }
