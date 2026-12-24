@@ -121,8 +121,11 @@ if [ "${EMU_INSTANCES:-1}" = 3 ]; then
 fi
 if [ "${EMU_INSTANCES:-1}" = 2 ]; then
     EMU_SCREEN="${EMU_SCREEN:-640x480}"
-    PICK2="${EMU_PICK2:-tap 200 47}"
-    [ "${EMU_ROM2:-}" = child ] && PICK2="${EMU_PICK2:-tap 200 75}"
+    # (Well inside it: the menu ends at the screen's right side and is as wide
+    # as the ROM's path, so a short one begins past x 200. And not at 420,
+    # where the pointer is already: a menu takes no touch it has not moved to.)
+    PICK2="${EMU_PICK2:-tap 300 47}"
+    [ "${EMU_ROM2:-}" = child ] && PICK2="${EMU_PICK2:-tap 300 75}"
     SCRIPT="sleep 6; place 0 0 0; sleep 0.5; tap 75 15; sleep 0.8; tap 120 387; sleep 0.8; tap 300 387; sleep 3; place 1 320 0; sleep 1; tap 340 15; sleep 1; tap 420 47; sleep 1; $PICK2; sleep 12; $SCRIPT"
 fi
 # (The wait: the emulator writes the card back to its folder as it quits --
