@@ -940,6 +940,7 @@ namespace
         hlrt::rumble::stop();
         hlrt::sound.unload();
         hlrt::sound.dropMatchWarning();
+        hlrt::netGame.mapGone();
         hlrt::game.destroy();
         hlrt::worldDraw.destroy();
         hlrt::textureStream.end();

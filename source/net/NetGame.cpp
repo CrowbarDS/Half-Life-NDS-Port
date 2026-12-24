@@ -2754,6 +2754,14 @@ namespace hlrt
         return true;
     }
 
+    void NetGame::mapGone()
+    {
+        // (Kept, the list sat where the map had been, above the rest of the
+        // heap, and the next map's level had to go over it.)
+        match_.spawnCount = 0;
+        std::vector<NetSpawn>().swap(spawns_);
+    }
+
     void NetGame::mapLoaded()
     {
         profilesSeen_ = 0; // (who they chose to be: what the map has now loaded)

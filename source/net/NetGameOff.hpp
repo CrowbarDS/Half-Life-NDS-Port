@@ -114,6 +114,7 @@ namespace hlrt
         static constexpr bool starting() { return false; }
         static bool startAsked(std::string &, int &) { return false; }
         static void mapLoaded() {}
+        static void mapGone() {}
         static bool lobbyAsked() { return false; }
         static void toLobby() {}
         static const char *nextName() { return ""; }

@@ -240,6 +240,8 @@ namespace hlrt
         bool startAsked(std::string &map, int &skill);
         /// The map is loaded: the match begins here.
         void mapLoaded();
+        /// The map is let go: what was kept of it goes too.
+        void mapGone();
         /// The match is over and its scores have been shown: the map is to
         /// be left for the host's lobby, where the host may start another.
         /// True once per match.
