@@ -68,19 +68,65 @@ namespace hldata
         return (((letter < 'a' ? 'a' : (letter > 'z' ? 'z' : letter)) - 'a') * kStyleWhole) / 12;
     }
 
-    /// Every style's strength at once, into `values` (kLightStyles of
-    /// them). True if any is not what `values` had.
-    inline bool lightStyleValues(std::uint32_t tick, std::uint64_t off, std::uint16_t *values,
-                                 const char *const *patterns = nullptr)
+    /// The styles a map's changing lights are of, a bit each.
+    inline std::uint64_t lightStylesUsed(const LightPatch *patches, std::uint32_t count)
     {
-        bool changed = false;
-        for (int style = 0; style < kLightStyles; ++style)
+        std::uint64_t used = 0;
+        for (std::uint32_t i = 0; i < count; ++i)
         {
+            if (patches[i].style != kPatchBase)
+                used |= std::uint64_t(1) << (patches[i].style < kLightStyles ? patches[i].style : 0);
+        }
+        return used;
+    }
+
+    /// The strength of each style in `used`, into `values` (kLightStyles of
+    /// them; the rest are left alone). Those that are not what `values` had,
+    /// a bit each: a pattern no light of the map plays does not count, or a
+    /// map with one switched light would have every vertex worked out again
+    /// ten times a second.
+    inline std::uint64_t lightStyleValues(std::uint32_t tick, std::uint64_t off, std::uint16_t *values,
+                                 const char *const *patterns = nullptr, std::uint64_t used = ~std::uint64_t(0))
+    {
+        std::uint64_t changed = 0;
+        for (int style = 0; used != 0; ++style, used >>= 1)
+        {
+            if ((used & 1) == 0)
+                continue;
             const auto value = static_cast<std::uint16_t>(lightStyleValue(style, tick, off, patterns));
-            changed = changed || value != values[style];
+            if (value != values[style])
+                changed |= std::uint64_t(1) << style;
             values[style] = value;
         }
         return changed;
+    }
+
+    /// A stretch of the light patches (whole groups: a base and what is
+    /// added to it), and the styles that reach any of it. The converter puts
+    /// the groups the same styles reach together.
+    struct LightRun
+    {
+        std::uint64_t styles;
+        std::uint32_t first, count;
+    };
+    /// Into `runs`, at most `most` of them: the last takes all that is left.
+    /// How many there are.
+    inline int lightRuns(const LightPatch *patches, std::uint32_t count, LightRun *runs, int most)
+    {
+        int made = 0;
+        for (std::uint32_t i = 0; i < count;)
+        {
+            const std::uint32_t first = i;
+            for (++i; i < count && patches[i].style != kPatchBase; ++i)
+            {
+            }
+            const std::uint64_t styles = lightStylesUsed(patches + first, i - first);
+            if (made == 0 || (made < most && runs[made - 1].styles != styles))
+                runs[made++] = LightRun{styles, first, 0};
+            runs[made - 1].styles |= styles;
+            runs[made - 1].count = i - runs[made - 1].first;
+        }
+        return made;
     }
 
     /// The colours of the vertices that changing light reaches, written
@@ -109,4 +155,129 @@ namespace hldata
             stream[word] = static_cast<std::uint32_t>(r | g << 5 | b << 10);
         }
     }
+
+    /// The changing lights, worked out for a surface as it is drawn and not
+    /// for the whole map as they change: a lamp that flickers ten times a
+    /// second in a big map reaches thousands of vertices, and few of them
+    /// are in sight. For each stretch of the patches (a LightRun), which
+    /// surfaces it reaches, where each one's patches are, and which have not
+    /// been worked out since its light last changed.
+    struct LightSurfaces
+    {
+        static constexpr int kRunsMost = 16;
+        struct Reach
+        {
+            std::uint32_t first, count; ///< into the patches
+        };
+        struct Run
+        {
+            std::uint64_t styles;
+            std::uint32_t *has;    ///< a bit a surface: it reaches it
+            std::uint32_t *stale;  ///< ... and it is yet to be worked out
+            std::uint16_t *before; ///< a word: how many of `has` are before it
+            Reach *reach;          ///< by that count
+        };
+        Run runs[kRunsMost];
+        int runCount = 0; ///< 0: not in use
+        int words = 0;    ///< of 32 surfaces
+        bool waiting = false;
+
+        /// How much room it takes; 0: the patches are not in an order it can
+        /// use (a map cooked before: every vertex as the light changes).
+        /// With `block`, that much room and on four: it is made there.
+        std::uint32_t make(const LightPatch *patches, std::uint32_t patchCount, const Surface *surfaces, int surfaceCount,
+                           void *block)
+        {
+            LightRun stretches[kRunsMost + 1];
+            const int count = lightRuns(patches, patchCount, stretches, kRunsMost + 1);
+            runCount = 0;
+            waiting = false;
+            words = (surfaceCount + 31) >> 5;
+            if (count == 0 || count > kRunsMost)
+                return 0;
+            auto *at = static_cast<std::uint8_t *>(block);
+            std::uint32_t bytes = 0;
+            const auto take = [&](std::uint32_t size) {
+                const std::uint32_t where = bytes;
+                bytes += (size + 3) & ~3u;
+                return at != nullptr ? at + where : nullptr;
+            };
+            for (int n = 0; n < count; ++n)
+            {
+                Run &run = runs[n];
+                const std::uint32_t end = stretches[n].first + stretches[n].count;
+                const auto bits = static_cast<std::uint32_t>(words) * 4;
+                run.styles = stretches[n].styles;
+                run.has = reinterpret_cast<std::uint32_t *>(take(bits));
+                run.stale = reinterpret_cast<std::uint32_t *>(take(bits));
+                run.before = reinterpret_cast<std::uint16_t *>(take(static_cast<std::uint32_t>(words) * 2));
+                run.reach = nullptr;
+                Reach *reach = at != nullptr ? reinterpret_cast<Reach *>(at + bytes) : nullptr;
+                run.reach = reach;
+                std::uint32_t i = stretches[n].first, reached = 0;
+                for (int s = 0; s < surfaceCount; ++s)
+                {
+                    if (at != nullptr && (s & 31) == 0)
+                    {
+                        run.has[s >> 5] = run.stale[s >> 5] = 0;
+                        run.before[s >> 5] = static_cast<std::uint16_t>(reached);
+                    }
+                    const std::uint32_t from = surfaces[s].gxOfs, to = from + surfaces[s].gxWords;
+                    const std::uint32_t first = i;
+                    while (i < end && patches[i].word >= from && patches[i].word < to)
+                        ++i;
+                    if (i == first)
+                        continue;
+                    if (reach != nullptr)
+                    {
+                        run.has[s >> 5] |= 1u << (s & 31);
+                        reach[reached] = Reach{first, i - first};
+                    }
+                    ++reached;
+                }
+                if (i != end) // (they are in another order)
+                    return 0;
+                take(reached * static_cast<std::uint32_t>(sizeof(Reach)));
+            }
+            if (at != nullptr)
+                runCount = count;
+            return bytes;
+        }
+
+        /// The styles `changed` are not as they were: what they reach waits
+        /// to be drawn.
+        void change(std::uint64_t changed)
+        {
+            for (int n = 0; n < runCount; ++n)
+            {
+                if ((runs[n].styles & changed) == 0)
+                    continue;
+                for (int w = 0; w < words; ++w)
+                    runs[n].stale[w] = runs[n].has[w];
+                waiting = true;
+            }
+        }
+
+        /// Those of the 32 surfaces of word `w` that are in `drawn`, about to
+        /// be drawn, and wait are worked out.
+        void settleWord(int w, std::uint32_t drawn, const LightPatch *patches, const std::uint16_t *values,
+                        std::uint32_t *stream)
+        {
+            for (int n = 0; n < runCount; ++n)
+            {
+                const Run &run = runs[n];
+                std::uint32_t now = run.stale[w] & drawn;
+                if (now == 0)
+                    continue;
+                run.stale[w] &= ~now;
+                for (; now != 0; now &= now - 1)
+                {
+                    const std::uint32_t below = (now & (~now + 1)) - 1;
+                    const Reach &of =
+                        run.reach[run.before[w] + static_cast<std::uint32_t>(__builtin_popcount(run.has[w] & below))];
+                    lightPatchApply(patches + of.first, of.count, values, stream);
+                }
+            }
+        }
+    };
 } // namespace hldata

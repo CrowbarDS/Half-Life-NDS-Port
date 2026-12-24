@@ -1,4 +1,5 @@
 #include "HlLevelReader.hpp"
+#include "HlLightStyle.hpp"
 #include "HlSound.hpp"
 #include "hlds/SoundCook.hpp"
 #include "hlds/NumberText.hpp"
@@ -1774,6 +1775,36 @@ namespace hlds
         {
             error = "the map has more node-to-surface marks than the cooked format holds";
             return false;
+        }
+
+        // --- The changing lights' patches: what the same styles reach
+        // together, so that a console works out again only what the ones that
+        // changed do (lightRuns, HlLightStyle.hpp).
+        {
+            struct Group
+            {
+                std::uint64_t styles;
+                std::size_t first, count;
+            };
+            std::vector<Group> groups;
+            const std::vector<LightPatch> &from = level.lightPatches;
+            for (std::size_t i = 0; i < from.size();)
+            {
+                const std::size_t first = i;
+                for (++i; i < from.size() && from[i].style != kPatchBase; ++i)
+                {
+                }
+                groups.push_back({lightStylesUsed(from.data() + first, static_cast<std::uint32_t>(i - first)), first,
+                                  i - first});
+            }
+            std::stable_sort(groups.begin(), groups.end(),
+                             [](const Group &a, const Group &b) { return a.styles < b.styles; });
+            std::vector<LightPatch> sorted;
+            sorted.reserve(from.size());
+            for (const Group &group : groups)
+                sorted.insert(sorted.end(), from.begin() + static_cast<std::ptrdiff_t>(group.first),
+                              from.begin() + static_cast<std::ptrdiff_t>(group.first + group.count));
+            level.lightPatches.swap(sorted);
         }
 
         // --- The holes between the leaves (Portals.cpp): what the worst

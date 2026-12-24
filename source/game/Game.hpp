@@ -282,6 +282,17 @@ namespace hlrt
         /// How strong each of the map's changing lights was when the
         /// vertices they reach were last worked out (HlLightStyle.hpp).
         std::uint16_t styleValues_[hldata::kLightStyles];
+        /// The styles those lights are of, a bit each; and the stretches of
+        /// the level's patches that the same styles reach. (A guest's
+        /// program has no room for more than one: all of them.)
+        std::uint64_t stylesUsed_ = 0;
+#ifdef HLDS_CHILD
+        static constexpr int kLightRunsMost = 1;
+#else
+        static constexpr int kLightRunsMost = 32;
+#endif
+        hldata::LightRun lightRuns_[kLightRunsMost];
+        int lightRunCount_ = 0;
         /// Until what the map writes as it is come into is written (ms);
         /// negative: it has been, or is not to be.
         int startMessagesMs_ = -1;

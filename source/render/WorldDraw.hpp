@@ -51,6 +51,7 @@
 
 #include "HlCull.hpp"
 #include "HlFog.hpp"
+#include "HlLightStyle.hpp"
 #include "HlTexture.hpp"
 #include "HlYield.hpp"
 #include "Settings.hpp"
@@ -217,6 +218,12 @@ namespace hlrt
         /// Allocate the per-level working arrays. Call after a level loads.
         bool create();
         void destroy();
+#ifndef HLDS_CHILD
+        /// The light styles `changed` (a bit each) are as strong as `values`
+        /// says now (kept hold of): what they reach is worked out as it is
+        /// drawn. False: the caller is to do it, for all of it.
+        bool lightsChanged(std::uint64_t changed, const std::uint16_t *values);
+#endif
 
         /// Choose and send the world's surfaces. Call inside the frame's draw
         /// callback, after Camera::apply().
@@ -503,6 +510,14 @@ namespace hlrt
 
         std::uint16_t *nodeFrame_ = nullptr; ///< vis stamp per node
         std::uint16_t *leafFrame_ = nullptr; ///< vis stamp per leaf
+#ifndef HLDS_CHILD
+        /// The changing lights, worked out for what is drawn as it is drawn
+        /// (LightSurfaces; a DSi's), and how strong each is (Game's).
+        hldata::LightSurfaces lights_;
+        void *lightsBlock_ = nullptr;
+        const std::uint16_t *lightValues_ = nullptr;
+        void lightsSettle(int word, std::uint32_t drawn);
+#endif
         std::uint32_t *chosen_ = nullptr;    ///< one bit per surface
         std::uint32_t *far_ = nullptr;       ///< ... of those, the far ones: sent last
 #ifdef HLDS_BOX_TEST

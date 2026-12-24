@@ -29,6 +29,9 @@
 #include "render/TopText.hpp"
 #include "render/BottomScreen.hpp"
 #include "render/Camera.hpp"
+#ifndef HLDS_CHILD
+#include "render/WorldDraw.hpp"
+#endif
 
 // The game's half of Game (game/Game.hpp), in the game library: the engine's
 // Game.cpp hands each call on to these through the GameFuncs table
@@ -164,6 +167,10 @@ namespace hlrt
         arraysBytes_ = reservedBytes;
         // (Nothing of the changing lights has been worked out yet.)
         std::memset(styleValues_, 0xFF, sizeof(styleValues_));
+        lightRunCount_ = lightRuns(level.view.lightPatches, level.view.lightPatchCount, lightRuns_, kLightRunsMost);
+        stylesUsed_ = 0;
+        for (int n = 0; n < lightRunCount_; ++n)
+            stylesUsed_ |= lightRuns_[n].styles;
         // The chapter's name, half a second into the map (not from a save:
         // placeFromSave says so).
         startMessagesMs_ = 500;
@@ -1231,11 +1238,23 @@ namespace hlrt
         // switch, or a tenth of a second of a flicker), the colours of the
         // vertices they reach are worked out again, in the level's own
         // stream -- which is what is drawn from.
-        if (level.view.lightPatchCount != 0 &&
-            lightStyleValues(Global::vblanks() / 6, logic.stylesOff, styleValues_, logic.stylePattern.value.data()))
+        if (stylesUsed_ != 0)
         {
-            lightPatchApply(level.view.lightPatches, level.view.lightPatchCount, styleValues_,
-                            const_cast<std::uint32_t *>(level.view.gxStream));
+            const std::uint64_t changed = lightStyleValues(Global::vblanks() / 6, logic.stylesOff, styleValues_,
+                                                           logic.stylePattern.value.data(), stylesUsed_);
+            // (Only what the ones that changed reach; and on a DSi, only as
+            // it is drawn.)
+            bool all = changed != 0;
+#ifndef HLDS_CHILD
+            if (all && worldDraw.lightsChanged(changed, styleValues_))
+                all = false;
+#endif
+            for (int n = 0; all && n < lightRunCount_; ++n)
+            {
+                if ((lightRuns_[n].styles & changed) != 0)
+                    lightPatchApply(level.view.lightPatches + lightRuns_[n].first, lightRuns_[n].count, styleValues_,
+                                    const_cast<std::uint32_t *>(level.view.gxStream));
+            }
         }
 
         // What the map writes on the screen: as it is come into, and when

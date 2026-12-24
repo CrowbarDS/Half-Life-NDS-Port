@@ -124,6 +124,19 @@ namespace hlrt
         }
 #endif
         detailKept_ = static_cast<std::uint32_t *>(std::malloc((chosenWords_ + 1) * 4));
+#ifndef HLDS_CHILD
+        // (No room, or a map cooked before its patches were in order: all of
+        // them as the light changes, Game::frame.)
+        if (isDSiMode() && view.lightPatchCount != 0)
+        {
+            const auto surfaces = static_cast<int>(view.surfaceCount);
+            const std::uint32_t bytes = lights_.make(view.lightPatches, view.lightPatchCount, view.surfaces, surfaces, nullptr);
+            if (bytes != 0)
+                lightsBlock_ = std::malloc(bytes);
+            if (lightsBlock_ != nullptr)
+                lights_.make(view.lightPatches, view.lightPatchCount, view.surfaces, surfaces, lightsBlock_);
+        }
+#endif
         if (nodeFrame_ == nullptr || leafFrame_ == nullptr || chosen_ == nullptr || skipped_ == nullptr || far_ == nullptr ||
             detailKept_ == nullptr)
         {
@@ -213,6 +226,12 @@ namespace hlrt
 #endif
         std::free(detailKept_);
         detailKept_ = nullptr;
+#ifndef HLDS_CHILD
+        lights_.runCount = 0;
+        lights_.waiting = false;
+        std::free(lightsBlock_);
+        lightsBlock_ = nullptr;
+#endif
         if (!listStats_.inNwram)
             std::free(list_);
         list_ = nullptr; // (listStats_ kept for perf.txt: create resets it)
@@ -435,6 +454,22 @@ namespace hlrt
         }
     } // namespace
 
+#ifndef HLDS_CHILD
+    bool WorldDraw::lightsChanged(std::uint64_t changed, const std::uint16_t *values)
+    {
+        if (lights_.runCount == 0)
+            return false;
+        lightValues_ = values;
+        lights_.change(changed);
+        return true;
+    }
+
+    void WorldDraw::lightsSettle(int word, std::uint32_t drawn)
+    {
+        lights_.settleWord(word, drawn, level.view.lightPatches, lightValues_, const_cast<std::uint32_t *>(level.view.gxStream));
+    }
+#endif
+
     bool WorldDraw::drawBrush(std::uint32_t index, int polygonId)
     {
         const std::uint8_t look =
@@ -606,6 +641,13 @@ namespace hlrt
                 sendWater(waveWords, *wave, wavePoints);
             else
             {
+#ifndef HLDS_CHILD
+                if (lights_.waiting)
+                {
+                    const auto s = static_cast<std::uint32_t>(surface - view.surfaces);
+                    lightsSettle(static_cast<int>(s >> 5), 1u << (s & 31));
+                }
+#endif
                 const std::uint32_t *word = level.gxAt(*surface);
                 for (int k = surface->gxWords; k > 0; --k)
                     GFX_FIFO = *word++;

@@ -59,6 +59,14 @@ namespace
         const bool same = lightStyleValues(0, 0, values);
         const bool flicker = lightStyleValues(1, 0, values);
         check(first && !same && flicker, "a change of any style is told, and no change is not");
+        const LightPatch switched[] = {{0, 0, kPatchBase, 0}, {0, 1, 32, 0}, {1, 0, kPatchBase, 0}, {1, 1, 63, 0}};
+        const std::uint64_t used = lightStylesUsed(switched, 4);
+        std::uint16_t some[kLightStyles] = {};
+        const bool begun = lightStyleValues(0, 0, some, nullptr, used);
+        const bool others = lightStyleValues(1, 0, some, nullptr, used);
+        const bool thrown = lightStyleValues(1, std::uint64_t(1) << 63, some, nullptr, used);
+        check(used == ((std::uint64_t(1) << 32) | (std::uint64_t(1) << 63)) && begun && !others && thrown && some[1] == 0,
+              "only the styles a map's lights are of are looked at: another's flicker is no change");
         // A vertex: dim by itself, with a switched light adding to it.
         const LightPatch patches[] = {{2, 4 | 4 << 5 | 4 << 10, kPatchBase, 0},
                                       {2, 20 | 10 << 5 | 0 << 10, 40, 0},
@@ -305,6 +313,44 @@ namespace
         for (std::uint32_t i = 0; i < v.gxWordCount; ++i)
             differ += stream[i] != v.gxStream[i];
         check(differ == 0, "... and switched back, they are as they were");
+        // A surface at a time, as each is drawn: the same.
+        LightSurfaces late;
+        const std::uint32_t bytes =
+            late.make(v.lightPatches, v.lightPatchCount, v.surfaces, static_cast<int>(v.surfaceCount), nullptr);
+        std::vector<std::uint32_t> block(bytes / 4 + 1, 0x5A5A5A5Au);
+        const bool made = bytes != 0 && late.make(v.lightPatches, v.lightPatchCount, v.surfaces,
+                                                  static_cast<int>(v.surfaceCount), block.data()) == bytes;
+        check(made && block.back() == 0x5A5A5A5Au, "the changing lights are listed by surface, in the room they ask for");
+        std::vector<std::uint32_t> drawn(stream);
+        std::uint32_t seed = 5, wrong = 0, looked = 0;
+        const auto random = [&seed]() { return (seed = seed * 1664525u + 1013904223u) >> 8; };
+        for (int turn = 0; made && turn < 50; ++turn)
+        {
+            std::uint64_t moved = 0;
+            for (int k = 0; k < kLightStyles; ++k)
+            {
+                if (turn != 0 && random() % 4 != 0)
+                    continue;
+                values[k] = static_cast<std::uint16_t>(random() % 500);
+                moved |= std::uint64_t(1) << k;
+            }
+            lightPatchApply(v.lightPatches, v.lightPatchCount, values, stream.data());
+            late.change(moved);
+            for (std::uint32_t w = 0; w < (v.surfaceCount + 31) / 32; ++w)
+            {
+                const std::uint32_t seen = random() & random() & 0xFFFFFF;
+                late.settleWord(static_cast<int>(w), seen, v.lightPatches, values, drawn.data());
+                for (std::uint32_t k = 0; k < 32 && w * 32 + k < v.surfaceCount; ++k)
+                {
+                    const Surface &surface = v.surfaces[w * 32 + k];
+                    if (((seen >> k) & 1) == 0)
+                        continue;
+                    ++looked;
+                    wrong += std::memcmp(&stream[surface.gxOfs], &drawn[surface.gxOfs], surface.gxWords * 4u) != 0;
+                }
+            }
+        }
+        check(looked > 1000 && wrong == 0, "... and each surface drawn has the light it would have, all worked out at once");
     }
 
     /// t0a0's jump lamps (jump1l..jump3l, styles 36..38): small boards whose

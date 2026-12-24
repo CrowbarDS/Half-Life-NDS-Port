@@ -347,6 +347,14 @@ namespace hlrt
                 const DebugLog::Perf::Scope tree(DebugLog::Section::Tree);
                 walk();
             }
+#ifndef HLDS_CHILD
+            // (The changing lights, on what is about to be sent.)
+            for (std::uint32_t w = 0; lights_.waiting && w < chosenWords_; ++w)
+            {
+                if (chosen_[w] != 0)
+                    lightsSettle(static_cast<int>(w), chosen_[w]);
+            }
+#endif
             stats_.worldPolygons = stats_.polygons;
             // (Cut: the fog over it this very pass, not the next -- what is
             // drawn from here on is sent with it.)
