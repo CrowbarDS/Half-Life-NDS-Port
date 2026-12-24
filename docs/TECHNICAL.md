@@ -2098,7 +2098,9 @@ Milestone 11, "levels of detail".
     where each is, for the drawing and for the touches (`watchLayout`,
     `shared/HlTouchLayout.hpp`), and `controlsStep` lets nothing else
     through, so the host tests run it (`test_controls`); whose view it is,
-    and how, is `shared/HlNetWatch.hpp` (`test_netjoin`).
+    and how, is `shared/HlNetWatch.hpp` (`test_netjoin`). The upper screen
+    has the name and health of whoever is followed, and no display of the
+    watcher's own.
   - **Spray** (the game's impulse 201). Where it is, is the player's
     choice (CONTROLS, Spray): on the touch bar, on a button of its own
     (BUTTONS, Spray; the bar's place goes back to WALK and USE), or off.

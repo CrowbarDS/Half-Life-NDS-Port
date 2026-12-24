@@ -1652,7 +1652,8 @@ namespace
             who = hldata::netAimedPlayer(hlrt::game.logic, match, hlrt::camera.pos, hlrt::camera.forward);
         if (who < 0)
         {
-            if (shown >= 0 && ++away >= 8)
+            // (Watching, and now flying: nobody is followed, at once.)
+            if (shown >= 0 && (++away >= 8 || hlrt::netGame.steppedOut()))
             {
                 hlrt::topText.endStatus(300);
                 shown = -1;
@@ -1663,6 +1664,23 @@ namespace
         const int team = match.profiles[match.me].team;
         const bool teams = match.rules.teams() && team != 0;
         const bool friendly = teams && match.profiles[who].team == team;
+#if HLDS_WATCHES
+        // (Watching: whoever is followed, with their health, on no side.)
+        if (hlrt::netGame.steppedOut())
+        {
+            const int health100 = (hldata::netPlayer(match, who).flags & hldata::kNetAlive) != 0
+                                      ? hldata::netPlayer(match, who).health
+                                      : 0;
+            // (The same line as last said, of the same player.)
+            if (who == shown && health100 == health)
+                return;
+            shown = who;
+            health = health100;
+            std::snprintf(line, sizeof(line), "%s  Health: %d%%", match.names[who], health);
+            hlrt::topText.status(line, static_cast<std::uint16_t>(31 | 20 << 5 | 4 << 10));
+            return;
+        }
+#endif
         const int now = friendly ? hldata::netPlayer(match, who).health : -1;
         if (who == shown && now == health)
             return;
