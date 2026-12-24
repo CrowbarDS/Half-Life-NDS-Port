@@ -1063,8 +1063,8 @@ namespace hlrt
         watch_.yaw = camera.yaw;
         watch_.pitch = camera.pitch;
         watch_.step(match, logic, ask, ms);
-        match.watched = watch_.mode == NetWatchMode::Free ? -1 : watch_.who;
-        match.watchedEyes = watch_.mode == NetWatchMode::Eyes;
+        match.watchMode = watch_.shown();
+        match.watched = match.watchMode == NetWatchMode::Free ? -1 : watch_.who;
         for (int i = 0; i < 3; ++i)
             camera.pos[i] = watch_.pos[i];
         camera.yaw = watch_.yaw;
@@ -1174,12 +1174,10 @@ namespace hlrt
         {
             ask.forward = input.moveForward * 4096;
             ask.side = input.moveSide * 4096;
-            ask.up = ((input.useHeld ? 1 : 0) - (input.duck ? 1 : 0)) * 4096;
-            const auto held = static_cast<std::uint8_t>((input.attack ? 1 : 0) | (input.jump ? 2 : 0));
-            const unsigned down = held & ~watchHeld_ & (watchOn_ ? 3u : 0u);
-            watchHeld_ = held;
-            ask.next = (down & 1) != 0;
-            ask.change = (down & 2) != 0;
+            ask.up = input.watchUp * 4096;
+            ask.pick = input.watchPick;
+            ask.step = input.watchStep;
+            ask.mode = input.watchView;
         }
         const bool frozen = watching || logicFrozen(logic);
 #else

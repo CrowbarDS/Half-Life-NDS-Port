@@ -37,6 +37,15 @@
 #include <initializer_list>
 
 #include "HlGame.hpp"
+#include "HlGameBuild.hpp"
+
+/// Whether this program's player may watch a match (HlNetWatch.hpp): not a
+/// console sent the game's.
+#if !defined(HLDS_CHILD) && HLDS_WITH(NET)
+#define HLDS_WATCHES 1
+#else
+#define HLDS_WATCHES 0
+#endif
 
 namespace hldata
 {
@@ -175,4 +184,107 @@ namespace hldata
         }
         return kTouchAim;
     }
+
+#if HLDS_WATCHES
+    // Watching a match, the screen has other controls (watchLayout):
+    //
+    //    0 +--------------------------------+
+    //      |[ MENU ]     WATCHING    [ PLAY ]|   (TALK between, where one may)
+    //   24 |+----------------------+ +------+|
+    //      ||                      | |BEHIND||
+    //      ||     the aim pad      | | EYES ||
+    //      ||                      | | FLY  ||
+    //      ||                      | |UP|DWN||   (flying only)
+    //  156 |+----------------------+ +------+|
+    //  158 |[ Anna ][ Bob  ][ Carl ][ Dave  ]|   who there is to follow
+    //  192 +--------------------------------+
+    //
+    // Past four to follow, the names are in two rows of four, and what is
+    // over them is ten pixels shorter. Mirrored, all but the names change
+    // sides.
+
+    /// The most there is to follow: everyone else.
+    inline constexpr int kWatchNamesMost = 7;
+    /// ... and how many a row holds.
+    inline constexpr int kWatchNamesRow = 4;
+    // What a touch is on there (kTouchAim, kTouchMenu and kTouchSpray -- TALK
+    // -- are as they are for a player).
+    inline constexpr int kTouchPlay = kTouchSlot7 + 1;
+    inline constexpr int kTouchView = kTouchPlay + 1; ///< ... and the two after it: NetWatchMode's order
+    inline constexpr int kTouchFlyUp = kTouchView + 3;
+    inline constexpr int kTouchFlyDown = kTouchFlyUp + 1;
+    inline constexpr int kTouchName = kTouchFlyDown + 1; ///< ... and the six after it
+
+    struct WatchLayout
+    {
+        TouchRect menu, title, play, pad;
+        TouchRect talk;    ///< in the title's place; none (no width) where nobody may talk
+        TouchRect view[3]; ///< BEHIND, EYES, FLY
+        TouchRect up, down; ///< none (no width) but flying
+        TouchRect name[kWatchNamesMost];
+        int names; ///< how many of them there are
+    };
+
+    inline constexpr WatchLayout watchLayout(bool mirrored, int names, bool flying, bool talk)
+    {
+        WatchLayout at{};
+        at.names = names < 0 ? 0 : names > kWatchNamesMost ? kWatchNamesMost : names;
+        const bool two = at.names > kWatchNamesRow;
+        const int foot = two ? 146 : kTouchPadTop + kTouchPadHeight;
+        at.menu = {0, 0, 64, kTouchBarHeight};
+        at.title = {68, 0, 120, kTouchBarHeight};
+        at.play = {192, 0, 64, kTouchBarHeight};
+        if (talk)
+            at.talk = at.title;
+        at.pad = {0, kTouchPadTop, 180, static_cast<std::int16_t>(foot - kTouchPadTop)};
+        const int step = two ? 31 : 34;
+        for (int n = 0; n < 3; ++n)
+            at.view[n] = {184, static_cast<std::int16_t>(kTouchPadTop + n * step), 72, static_cast<std::int16_t>(step - 2)};
+        if (flying)
+        {
+            const int top = kTouchPadTop + 3 * step;
+            at.up = {184, static_cast<std::int16_t>(top), 35, static_cast<std::int16_t>(foot - top)};
+            at.down = {221, static_cast<std::int16_t>(top), 35, static_cast<std::int16_t>(foot - top)};
+        }
+        if (mirrored)
+        {
+            for (TouchRect *r : {&at.menu, &at.title, &at.play, &at.talk, &at.pad, &at.view[0], &at.view[1], &at.view[2]})
+                r->x = static_cast<std::int16_t>(kTouchWidth - r->x - r->w);
+            // (UP stays on the left of DOWN.)
+            at.up.x = 0;
+            at.down.x = 37;
+        }
+        for (int n = 0; n < at.names; ++n)
+            at.name[n] = {static_cast<std::int16_t>(n % kWatchNamesRow * 64),
+                          static_cast<std::int16_t>(two ? 148 + n / kWatchNamesRow * 22 : kTouchSlotTop), 64,
+                          static_cast<std::int16_t>(two ? 22 : 34)};
+        return at;
+    }
+
+    /// What the point (x, y) is on, watching: a kTouch*.
+    inline constexpr int watchHit(const WatchLayout &at, int x, int y)
+    {
+        if (at.menu.has(x, y))
+            return kTouchMenu;
+        if (at.play.has(x, y))
+            return kTouchPlay;
+        if (at.talk.has(x, y))
+            return kTouchSpray;
+        for (int n = 0; n < 3; ++n)
+        {
+            if (at.view[n].has(x, y))
+                return kTouchView + n;
+        }
+        if (at.up.has(x, y))
+            return kTouchFlyUp;
+        if (at.down.has(x, y))
+            return kTouchFlyDown;
+        for (int n = 0; n < at.names; ++n)
+        {
+            if (at.name[n].has(x, y))
+                return kTouchName + n;
+        }
+        return kTouchAim;
+    }
+#endif
 } // namespace hldata

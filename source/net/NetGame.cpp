@@ -5335,7 +5335,7 @@ namespace hlrt
             break;
         case NetEventType::Watch:
             if (notice.who == match_.me)
-                std::snprintf(line, static_cast<std::size_t>(room), "FIRE: next player. JUMP: view");
+                std::snprintf(line, static_cast<std::size_t>(room), "You are watching");
             else
                 std::snprintf(line, static_cast<std::size_t>(room), notice.other ? "%s watches" : "%s plays", name(notice.who));
             break;

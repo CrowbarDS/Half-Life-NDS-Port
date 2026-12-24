@@ -65,6 +65,13 @@ namespace hlrt
         void setLongJump(bool has);
         /// Which control the stylus is on (a kTouch*).
         void setPressed(int held);
+#if HLDS_WATCHES
+        /// Watching a match, the pad gives way to a watcher's controls
+        /// (HlTouchLayout.hpp's watchLayout): once a frame, after setPressed,
+        /// what of them has changed is drawn again, and the one put in the
+        /// other's place as the player goes to watch, or to play.
+        void watchFrame();
+#endif
         /// Two lines in the middle of the screen, in place of the pad: for
         /// the moments the game is busy.
         void showMessage(const char *line1, const char *line2);
@@ -153,11 +160,35 @@ namespace hlrt
         {
             Nothing,
             Pad,
+            Watch, ///< a watcher's controls
             Message,
         };
         Shown shown_ = Shown::Nothing;
         void drawBar();
         void drawPad();
+        /// The aim pad's frame and mark, in `r`.
+        void drawPadIn(const hldata::TouchRect &r);
+#if HLDS_WATCHES
+        /// What a watcher's controls say: as drawn, compared with each frame.
+        struct WatchSaid
+        {
+            struct Name
+            {
+                std::int16_t frags;
+                bool dead;
+                char text[13]; ///< (as much of it as could fit a button)
+            } name[hldata::kWatchNamesMost];
+            std::int16_t held;       ///< the control the stylus is on
+            std::int8_t followed;    ///< which name (-1: none)
+            std::uint8_t names, view;
+            bool talk, place, mirrored;
+        };
+        void watchNow(WatchSaid &said) const;
+        /// Parts of them (kWatchBar and the like), in the match overlay.
+        void drawWatch(unsigned parts);
+        void drawWatchBody(unsigned parts);
+        WatchSaid watchSaid_;
+#endif
         void drawColumn();
         /// The pad and the column beside it, and the weapons' list over them
         /// if it is up: drawn off the screen, put on it in the next vertical

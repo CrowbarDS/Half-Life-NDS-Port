@@ -90,8 +90,16 @@ namespace hlrt
         const hldata::TouchLayout at = hldata::touchLayout(settings.leftHanded, matchBar, settings.jumpWalks, longJump);
         const bool landed = in.touching && !touchWas_;
         touchWas_ = in.touching;
+#if HLDS_WATCHES
+        // (Watching a match: a watcher's controls, and no weapons.)
+        const bool watching = netGame.steppedOut();
+        if (watching)
+            dropWeaponList();
+#else
+        constexpr bool watching = false;
+#endif
         const hldata::WeaponListTouch list =
-            playing ? hldata::weaponListStep(weaponList_, at, in.touching, landed, in.touchX, in.touchY, in.blank)
+            playing && !watching ? hldata::weaponListStep(weaponList_, at, in.touching, landed, in.touchX, in.touchY, in.blank)
                     : hldata::WeaponListTouch();
         hldata::ControlsIn theirs = in;
         if (list.consumed)
@@ -103,8 +111,28 @@ namespace hlrt
         controls.openMic = netGame.openMic();
 #endif
         controls.longJump = longJump;
+#if HLDS_WATCHES
+        std::int8_t names[hldata::kNetPlayers];
+        controls.watching = watching;
+        if (watching)
+        {
+            controls.watchNames = static_cast<std::uint8_t>(hldata::netWatchList(netGame.match(), names));
+            controls.flying = netGame.match().watchMode == hldata::NetWatchMode::Free;
+        }
+#endif
         static_cast<hldata::ControlsOut &>(*this) = hldata::controlsStep(controls, theirs, state_);
         weaponChoose = list.chosen;
+#if HLDS_WATCHES
+        watchPick = watchName >= 0 && watchName < controls.watchNames ? names[watchName] : -1;
+        if (!playing)
+        {
+            watchPick = watchView = -1;
+            watchPlay = false;
+            watchStep = watchUp = 0;
+        }
+        else if (watching && (watchPick >= 0 || watchView >= 0 || watchStep != 0))
+            sound.ui(hldata::kUiSoundMove, 127);
+#endif
         // (A menu over the game: its touches are the menu's, and no weapon
         // is asked for nor heard.)
         if (!playing)

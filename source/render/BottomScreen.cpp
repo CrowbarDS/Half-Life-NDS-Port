@@ -95,6 +95,11 @@ namespace hlrt
             }
         }
 
+#if HLDS_WATCHES
+        /// The parts of a watcher's controls (drawWatch).
+        constexpr unsigned kWatchBar = 1, kWatchPad = 2, kWatchViews = 4, kWatchNames = 8;
+#endif
+
         // What a control is drawn in: at rest a dim amber line on the
         // screen's own dark, held (or in hand) the full amber on a lit
         // plate.
@@ -240,8 +245,12 @@ namespace hlrt
 
     void BottomScreen::drawPad()
     {
+        drawPadIn(touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_).pad);
+    }
+
+    void BottomScreen::drawPadIn(const TouchRect &r)
+    {
         Canvas &canvas = touchCanvas.canvas();
-        const TouchRect r = touchLayout(mirrored_, barOfMatch(), settings.jumpWalks, longJump_).pad;
         canvas.plate(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 6, kUiBack, kUiOrange);
         // The mark of the place in its middle, as faint as a line can be:
         // it is where the stylus rests, not something to read.
@@ -602,9 +611,18 @@ namespace hlrt
         Canvas &canvas = touchCanvas.canvas();
         canvas.clear();
         touchCanvas.untintAll(); // (a menu's colours of its own go)
-        shown_ = Shown::Pad;
         padPending_ = false; // (drawn on the screen now, all of it)
         mirrored_ = settings.leftHanded;
+#if HLDS_WATCHES
+        if (netGame.steppedOut())
+        {
+            shown_ = Shown::Watch;
+            watchNow(watchSaid_);
+            drawWatch(kWatchBar | kWatchPad | kWatchViews | kWatchNames);
+            return;
+        }
+#endif
+        shown_ = Shown::Pad;
         drawBar();
         drawPad();
         drawColumn();
@@ -612,6 +630,149 @@ namespace hlrt
         if (list_.open())
             drawWeaponList();
     }
+
+#if HLDS_WATCHES
+    void BottomScreen::watchNow(WatchSaid &said) const
+    {
+        // (All of it, its padding too: it is compared as bytes.)
+        std::memset(&said, 0, sizeof(said));
+        const NetMatch &match = netGame.match();
+        std::int8_t who[kNetPlayers];
+        said.names = static_cast<std::uint8_t>(netWatchList(match, who));
+        said.followed = -1;
+        for (int n = 0; n < said.names; ++n)
+        {
+            const int p = who[n];
+            WatchSaid::Name &name = said.name[n];
+            std::strncpy(name.text, match.names[p][0] != 0 ? match.names[p] : "...", sizeof(name.text) - 1);
+            name.frags = static_cast<std::int16_t>(netShownFrags(match, p));
+            name.dead = (netPlayer(match, p).flags & kNetAlive) == 0;
+            if (p == match.watched)
+                said.followed = static_cast<std::int8_t>(n);
+        }
+        said.held = static_cast<std::int16_t>(held_);
+        said.view = static_cast<std::uint8_t>(match.watchMode);
+        said.talk = netGame.talkAllowed();
+        said.place = netGame.placeLeft();
+        said.mirrored = settings.leftHanded;
+    }
+
+    void BottomScreen::watchFrame()
+    {
+        if (shown_ != Shown::Pad && shown_ != Shown::Watch)
+            return;
+        if (netGame.steppedOut() != (shown_ == Shown::Watch))
+        {
+            showPad();
+            return;
+        }
+        if (shown_ != Shown::Watch)
+            return;
+        WatchSaid now;
+        watchNow(now);
+        if (std::memcmp(&now, &watchSaid_, sizeof(now)) == 0)
+            return;
+        const WatchSaid was = watchSaid_;
+        watchSaid_ = now;
+        // (A second row of names, or the other hand: everything moves.)
+        if ((now.names > kWatchNamesRow) != (was.names > kWatchNamesRow) || now.mirrored != was.mirrored)
+        {
+            showPad();
+            return;
+        }
+        auto on = [&](int first, int last)
+        { return now.held != was.held && ((now.held >= first && now.held <= last) || (was.held >= first && was.held <= last)); };
+        unsigned parts = 0;
+        if (now.talk != was.talk || now.place != was.place || on(kTouchMenu, kTouchMenu) || on(kTouchSpray, kTouchSpray) ||
+            on(kTouchPlay, kTouchPlay))
+            parts |= kWatchBar;
+        if (now.view != was.view || on(kTouchView, kTouchFlyDown))
+            parts |= kWatchViews;
+        if (now.names != was.names || now.followed != was.followed || std::memcmp(now.name, was.name, sizeof(now.name)) != 0 ||
+            on(kTouchName, kTouchName + kWatchNamesMost - 1))
+            parts |= kWatchNames;
+        if (parts != 0)
+            drawWatch(parts);
+    }
+
+    HL_OVL_GATED void BottomScreen::drawWatch(unsigned parts)
+    {
+        HL_MATCH_WORK();
+        drawWatchBody(parts);
+    }
+
+    HL_MATCH_CODE void BottomScreen::drawWatchBody(unsigned parts)
+    {
+        Canvas &canvas = touchCanvas.canvas();
+        const FontView &font = touchCanvas.font(kFontSmall);
+        const WatchSaid &said = watchSaid_;
+        const bool flying = said.view == static_cast<std::uint8_t>(NetWatchMode::Free);
+        const WatchLayout at = watchLayout(said.mirrored, said.names, flying, said.talk);
+        if (parts & kWatchBar)
+        {
+            canvas.fill(0, 0, kTouchWidth, kTouchBarHeight, kUiBack);
+            label(at.menu, "MENU", said.held == kTouchMenu);
+            if (said.talk)
+                label(at.talk, "TALK", said.held == kTouchSpray);
+            else
+                drawTextCentred(canvas, font, at.title.x + at.title.w / 2, at.title.y + (at.title.h - font.height()) / 2,
+                                "WATCHING", inkFor(font, kUiGrey));
+            // (PLAY is faint while every place to play is taken.)
+            plate(at.play, said.place && said.held == kTouchPlay, !said.place);
+            drawTextCentred(canvas, font, at.play.x + at.play.w / 2, at.play.y + (at.play.h - font.height()) / 2, "PLAY",
+                            inkFor(font, !said.place ? kUiGrey : said.held == kTouchPlay ? kUiWhite : kUiOrange));
+        }
+        if (parts & kWatchPad)
+            drawPadIn(at.pad);
+        if (parts & kWatchViews)
+        {
+            static const char *const kViews[3] = {"BEHIND", "EYES", "FLY"};
+            canvas.fill(at.view[0].x, kTouchPadTop, at.view[0].w, at.pad.h, kUiBack);
+            for (int n = 0; n < 3; ++n)
+                label(at.view[n], kViews[n], said.view == n || said.held == kTouchView + n);
+            if (flying)
+            {
+                for (const bool up : {true, false})
+                {
+                    const TouchRect &r = up ? at.up : at.down;
+                    const bool lit = said.held == (up ? kTouchFlyUp : kTouchFlyDown);
+                    plate(r, lit);
+                    chevron(r.x + r.w / 2, r.y + r.h / 2, up, lit ? kUiWhite + 2 : kUiOrange + 2);
+                }
+            }
+        }
+        if (parts & kWatchNames)
+        {
+            const int top = at.pad.y + at.pad.h;
+            canvas.fill(0, top, kTouchWidth, 192 - top, kUiBack);
+            for (int n = 0; n < said.names; ++n)
+            {
+                const TouchRect &r = at.name[n];
+                const WatchSaid::Name &name = said.name[n];
+                const bool lit = n == said.followed || said.held == kTouchName + n;
+                plate(r, lit);
+                const Ink ink = inkFor(font, name.dead ? kUiGrey : lit ? kUiWhite : kUiOrange);
+                char frags[8], text[sizeof(name.text)];
+                std::snprintf(frags, sizeof(frags), "%d", name.frags);
+                // One row: the frags under the name. Two: beside it.
+                const bool under = said.names <= kWatchNamesRow;
+                const int wide = textWidth(font, frags), room = under ? r.w - 8 : r.w - 12 - wide;
+                std::snprintf(text, sizeof(text), "%.*s", textFit(font, name.text, room), name.text);
+                if (under)
+                {
+                    drawTextCentred(canvas, font, r.x + r.w / 2, r.y + 3, text, ink);
+                    drawTextCentred(canvas, font, r.x + r.w / 2, r.y + r.h - font.height() - 3, frags, ink);
+                }
+                else
+                {
+                    const int y = r.y + (r.h - font.height()) / 2;
+                    drawText(canvas, font, r.x + 4, y, text, ink);
+                    drawText(canvas, font, r.x + r.w - 5 - wide, y, frags, ink);
+                }
+            }
+        }
+    }
+#endif
 
     void BottomScreen::setStatus(int weapon, int clip, int spare, unsigned have, unsigned empty, bool canReload)
     {

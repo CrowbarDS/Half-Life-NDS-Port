@@ -2211,10 +2211,139 @@ namespace
             check(j.longJumps == 1, "the player's own crouch and jump: the long jump, as before");
         }
     }
+
+    /// Watching a match: a watcher's touch screen, and buttons that only go
+    /// about and look.
+    void testWatching()
+    {
+        for (int which = 0; which < 2 * (kWatchNamesMost + 1) * 4; ++which)
+        {
+            const bool left = (which & 1) != 0, flying = (which & 2) != 0, talk = (which & 4) != 0;
+            const int names = which / 8;
+            const WatchLayout at = watchLayout(left, names, flying, talk);
+            struct Spot
+            {
+                TouchRect r;
+                int id;
+            } spots[16];
+            int count = 0;
+            spots[count++] = {at.menu, kTouchMenu};
+            spots[count++] = {at.play, kTouchPlay};
+            spots[count++] = {at.pad, kTouchAim};
+            for (int n = 0; n < 3; ++n)
+                spots[count++] = {at.view[n], kTouchView + n};
+            if (talk)
+                spots[count++] = {at.talk, kTouchSpray};
+            if (flying)
+            {
+                spots[count++] = {at.up, kTouchFlyUp};
+                spots[count++] = {at.down, kTouchFlyDown};
+            }
+            for (int n = 0; n < names; ++n)
+                spots[count++] = {at.name[n], kTouchName + n};
+            bool apart = true, inside = true, right = at.names == names;
+            for (int a = 0; a < count; ++a)
+            {
+                const TouchRect &r = spots[a].r;
+                inside = inside && r.x >= 0 && r.y >= 0 && r.w >= 30 && r.h >= 20 && r.x + r.w <= 256 && r.y + r.h <= 192;
+                for (int b = 0; b < a; ++b)
+                {
+                    const TouchRect &o = spots[b].r;
+                    apart = apart && (r.x >= o.x + o.w || o.x >= r.x + r.w || r.y >= o.y + o.h || o.y >= r.y + r.h);
+                }
+                ControlSettings set;
+                set.leftHanded = left;
+                set.match = true;
+                set.talk = talk;
+                set.watching = true;
+                set.flying = flying;
+                set.watchNames = static_cast<std::uint8_t>(names);
+                ControlsState state;
+                ControlsIn in;
+                in.blank = 100;
+                in.touching = true;
+                in.touchX = r.x + r.w / 2;
+                in.touchY = r.y + r.h / 2;
+                const ControlsOut out = controlsStep(set, in, state);
+                const int id = spots[a].id;
+                right = right && out.touchOn == id && out.menuPressed == (id == kTouchMenu) && out.watchPlay == (id == kTouchPlay) &&
+                        out.watchView == (id >= kTouchView && id < kTouchView + 3 ? id - kTouchView : -1) &&
+                        out.watchName == (id >= kTouchName ? id - kTouchName : -1) && out.talkHeld == (id == kTouchSpray) &&
+                        out.watchUp == (id == kTouchFlyUp ? 1 : id == kTouchFlyDown ? -1 : 0);
+                // Held on: what was asked once is not asked again.
+                in.blank += 2;
+                const ControlsOut again = controlsStep(set, in, state);
+                right = right && !again.watchPlay && again.watchView == -1 && again.watchName == -1 && !again.menuPressed &&
+                        again.watchUp == out.watchUp && again.talkHeld == out.talkHeld;
+            }
+            check(inside, "watching: every control is on the screen, and big enough to touch");
+            check(apart, "watching: no control is over another");
+            check(right, "watching: each does what it says, once");
+        }
+
+        // Every button, alone and together, in every layout: nothing a player
+        // does.
+        bool still = true, steps = true, flies = true;
+        for (int scheme = 0; scheme < kControlsSchemes; ++scheme)
+        {
+            for (int k = 0; k < 4; ++k)
+            {
+                ControlSettings set;
+                set.scheme = static_cast<std::uint8_t>(scheme);
+                set.leftHanded = (k & 1) != 0;
+                set.duckToggle = set.walkToggle = (k & 2) != 0;
+                defaultKeys(kControlsModern, set.leftHanded, set.keys);
+                set.match = set.watching = true;
+                set.watchNames = 3;
+                ControlsState state;
+                std::uint32_t seed = 7;
+                for (int n = 0; n < 4000; ++n)
+                {
+                    seed = seed * 1664525u + 1013904223u;
+                    ControlsIn in;
+                    in.blank = 100u + static_cast<std::uint32_t>(n) * 2u;
+                    in.held = seed >> 20;
+                    set.flying = (seed & 0x400) != 0;
+                    in.touching = (seed & 0x800) != 0;
+                    in.touchX = static_cast<int>(seed >> 5 & 0xFF);
+                    in.touchY = static_cast<int>((seed >> 12 & 0xFF) * 3 / 4);
+                    in.inAir = (seed & 0x200) != 0;
+                    const ControlsOut out = controlsStep(set, in, state);
+                    still = still && !out.attack && !out.second && !out.jump && !out.duck && !out.usePressed && !out.useHeld &&
+                            !out.reloadPressed && !out.lampPressed && !out.sprayPressed && !out.walk && out.weaponPick == 0 &&
+                            out.weaponStep == 0 && !state.crouched && !state.walking;
+                    steps = steps && (!set.flying || out.watchStep == 0);
+                }
+                // The step to the side: the one before, the one after, a press each.
+                std::uint16_t keys[kActionCount];
+                keysOf(set, keys);
+                state = ControlsState();
+                set.flying = false;
+                ControlsIn in;
+                in.blank = 100;
+                in.held = keys[kActionRight];
+                steps = steps && controlsStep(set, in, state).watchStep == 1;
+                in.blank += 2;
+                steps = steps && controlsStep(set, in, state).watchStep == 0;
+                in.held = keys[kActionLeft];
+                in.blank += 2;
+                steps = steps && controlsStep(set, in, state).watchStep == -1;
+                set.flying = true;
+                in.held = keys[kActionRight] | keys[kActionForward];
+                in.blank += 2;
+                const ControlsOut out = controlsStep(set, in, state);
+                flies = flies && out.watchStep == 0 && out.moveSide == 1 && out.moveForward == 1;
+            }
+        }
+        check(still, "watching: no button fires, jumps, crouches, uses or takes up anything, nor is left on");
+        check(steps, "watching: the steps to the side go from player to player, one a press");
+        check(flies, "... and flying, they and the others fly");
+    }
 } // namespace
 
 int main()
 {
+    testWatching();
     testClassicIsAsBefore();
     testModern();
     testCrouchAim();

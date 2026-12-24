@@ -10,21 +10,14 @@
 
 namespace hldata
 {
-    enum class NetWatchMode : std::uint8_t
-    {
-        Behind, ///< a player, from behind: turned about them by whoever watches
-        Eyes,   ///< ... through their eyes
-        Free,   ///< flying, stopped by what a crouched player is
-        Count,
-    };
-
     /// What whoever watches asks for this frame: where to fly (Q12, along the
-    /// view, to the right, straight up), and the buttons as they go down.
+    /// view, to the right, straight up), and what they touched.
     struct NetWatchInput
     {
         fx forward = 0, side = 0, up = 0;
-        bool next = false;   ///< the next player
-        bool change = false; ///< another way to look
+        int pick = -1; ///< this player
+        int step = 0;  ///< the one before (-1) or after (1) who is looked at
+        int mode = -1; ///< another way to look (a NetWatchMode)
     };
 
     inline constexpr int kNetWatchBack = 96;  ///< how far behind a player (units)
@@ -46,6 +39,9 @@ namespace hldata
                    w.actors->states[match.firstActor + p].active;
         }
 
+        /// What it comes to: with nobody to look at, it flies.
+        NetWatchMode shown() const { return who < 0 ? NetWatchMode::Free : mode; }
+
         /// Begins at `at` (Q12), at whoever there is.
         void begin(const fx *at, std::uint16_t yawNow)
         {
@@ -63,13 +59,16 @@ namespace hldata
             const std::int8_t was = who;
             if (who >= 0 && !seen(match, w, who))
                 who = -1;
-            if (who < 0 || in.next)
+            const bool picked = in.pick >= 0 && in.pick < kNetPlayers && seen(match, w, in.pick);
+            if (picked)
+                who = static_cast<std::int8_t>(in.pick);
+            else if (who < 0 || in.step != 0)
             {
                 // (Round from the one there was.)
-                const int from = was >= 0 ? was : kNetPlayers - 1;
+                const int from = was >= 0 ? was : kNetPlayers - 1, step = in.step < 0 ? kNetPlayers - 1 : 1;
                 for (int n = 1; n <= kNetPlayers; ++n)
                 {
-                    const int p = (from + n) % kNetPlayers;
+                    const int p = (from + n * step) % kNetPlayers;
                     if (seen(match, w, p))
                     {
                         who = static_cast<std::int8_t>(p);
@@ -77,12 +76,14 @@ namespace hldata
                     }
                 }
             }
-            if (in.change)
-                mode = static_cast<NetWatchMode>((static_cast<int>(mode) + 1) % static_cast<int>(NetWatchMode::Count));
-            else if (in.next && mode == NetWatchMode::Free && who >= 0)
+            const NetWatchMode before = mode;
+            if (in.mode >= 0 && in.mode < static_cast<int>(NetWatchMode::Count))
+                mode = static_cast<NetWatchMode>(in.mode);
+            else if (picked && mode == NetWatchMode::Free)
                 mode = NetWatchMode::Behind;
+            const bool change = mode != before;
             // (Out of somebody's eyes: from behind them, not from inside their head.)
-            const bool out = in.change && mode == NetWatchMode::Free;
+            const bool out = change && mode == NetWatchMode::Free;
             if ((mode == NetWatchMode::Free && !out) || who < 0)
             {
                 fly(w, in, ms);
@@ -98,7 +99,7 @@ namespace hldata
             {
                 // (Half of what is left each time, as their body glides.)
                 const std::int32_t to = static_cast<std::int32_t>(heard.pitch) << 8;
-                const bool whole = who != was || in.change;
+                const bool whole = who != was || change;
                 yaw = whole ? heard.yaw : static_cast<std::uint16_t>(yaw + static_cast<std::int16_t>(heard.yaw - yaw) / 2);
                 pitch = whole ? to : pitch + (to - pitch) / 2;
                 for (int i = 0; i < 3; ++i)

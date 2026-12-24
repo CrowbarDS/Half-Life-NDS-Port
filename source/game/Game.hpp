@@ -332,7 +332,6 @@ namespace hlrt
         void watchView(hldata::NetWatchInput ask, int ms);
         hldata::NetWatchView watch_;
         bool watchOn_ = false;
-        std::uint8_t watchHeld_ = 0; ///< (the buttons that were down: 1 fire, 2 jump)
 #endif
         mutable std::int16_t leftWith_[hldata::kMaxVisitors] = {-1, -1, -1, -1, -1, -1, -1, -1};
         /// What of the map's global entities goes along (makeArrival), until

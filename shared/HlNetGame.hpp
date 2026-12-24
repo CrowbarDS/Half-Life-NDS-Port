@@ -70,6 +70,15 @@ namespace hldata
     };
     inline constexpr std::uint8_t kNetSpawnAny = 0xFF;
 
+    /// How someone who only watches a match sees it (HlNetWatch.hpp).
+    enum class NetWatchMode : std::uint8_t
+    {
+        Behind, ///< a player, from behind: turned about them by whoever watches
+        Eyes,   ///< ... through their eyes: their body is not drawn
+        Free,   ///< flying, stopped by what a crouched player is
+        Count,
+    };
+
     /// Something for whoever draws the screen to say: who killed whom, who
     /// came, who went, the match over.
     struct NetNotice
@@ -365,10 +374,10 @@ namespace hldata
         /// the map it would need.
         bool atDoor = false;
         std::uint32_t doorMap = 0;
-        /// Watching: the player looked at (-1: nobody), and whether through
-        /// their eyes -- their body is not drawn then (HlNetWatch.hpp).
+        /// Watching: the player looked at (-1: nobody), and how
+        /// (HlNetWatch.hpp).
         std::int8_t watched = -1;
-        bool watchedEyes = false;
+        NetWatchMode watchMode = NetWatchMode::Behind;
 #endif
         NetSprayMark sprays[kNetPlayers];
         std::int32_t sprayWaitMs = 0; ///< until this console's player may spray again
@@ -606,6 +615,19 @@ namespace hldata
     }
 
 #ifndef HLDS_CHILD
+    /// Whom someone watching may follow, in the order the touch screen has
+    /// them: everyone else who plays. How many.
+    inline int netWatchList(const NetMatch &match, std::int8_t (&who)[kNetPlayers])
+    {
+        int count = 0;
+        for (int p = 0; p < kNetPlayers; ++p)
+        {
+            if (p != match.me && netPlays(match, p))
+                who[count++] = static_cast<std::int8_t>(p);
+        }
+        return count;
+    }
+
     namespace detail
     {
         inline void netChatKeep(NetMatch &match, int who, const char *text)
@@ -2588,7 +2610,7 @@ namespace hldata
             player.origin[i] = fxFromInt(kNetNowhere);
         match.steppedOut = true;
         match.watched = -1;
-        match.watchedEyes = false;
+        match.watchMode = NetWatchMode::Behind;
         detail::netNotice(match, NetEventType::Watch, match.me, 1); // (how to look about)
         match.wasAlive = false;
         match.deadMs = 0;

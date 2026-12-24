@@ -62,7 +62,7 @@ HelpOut = Takes the map marked > off the list.
 HelpVoice = Online: whether the players may talk: holding TALK (in SPRAY's place), or with the microphone always open -- in the lobby and the votes too; each may mute theirs (START). Headphones keep the game out of it.
 HelpIdle = Whether a player who neither moves, turns nor changes weapon is sent away, and after how long.
 HelpJoin = Whether someone who has the map may come while a match is on: you are asked (START), and they watch until there is a place to play.
-HelpWatch = Watch the match instead of playing it: follow the others or fly round the map. START has PLAY to join in.
+HelpWatch = Watch the match instead of playing it: the touch screen has who to follow, how to look, and PLAY to join in.
 # Why a row can do nothing now.
 DeadPlay = All the places to play are taken.
 NobodyPlays = Everyone watches: someone has to play.

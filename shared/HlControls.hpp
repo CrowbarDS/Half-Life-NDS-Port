@@ -205,6 +205,14 @@ namespace hldata
         /// mutes the player's or opens it again. (The touch screen keeps SPRAY.)
         bool openMic = false;
 #endif
+#if HLDS_WATCHES
+        /// The match is only watched: the touch screen has a watcher's
+        /// controls (watchLayout), and the buttons only go about and look.
+        /// `watchNames`: how many there are to follow; `flying`: nobody is.
+        bool watching = false;
+        bool flying = false;
+        std::uint8_t watchNames = 0;
+#endif
     };
 
     /// The touch screen's bar has a match's place (SPRAY, or TALK in it):
@@ -420,6 +428,14 @@ namespace hldata
         /// or live again.
         bool micToggle = false;
 #endif
+#if HLDS_WATCHES
+        // Watching: what is asked for this frame.
+        bool watchPlay = false; ///< PLAY
+        int watchView = -1;     ///< another way to look (NetWatchMode), or -1
+        int watchName = -1;     ///< the name touched, of those shown, or -1
+        int watchStep = 0;      ///< the one before (-1) or after (1) who is followed
+        int watchUp = 0;        ///< flying: straight up (1) or down (-1), for as long as it is held
+#endif
         bool startPressed = false;
         bool tapped = false; ///< the stylus came down this frame, at (tapX, tapY)
         int tapX = 0, tapY = 0;
@@ -489,6 +505,11 @@ namespace hldata
     inline ControlsOut controlsStep(const ControlSettings &set, const ControlsIn &in, ControlsState &state)
     {
         ControlsOut out;
+#if HLDS_WATCHES
+        const bool watching = set.watching;
+#else
+        constexpr bool watching = false;
+#endif
         const std::uint32_t held = in.held;
         const std::uint32_t pressed = held & ~state.lastHeld;
         const bool classic = set.scheme == kControlsClassic;
@@ -546,7 +567,7 @@ namespace hldata
         {
             // With the second shoulder held, the pad's up and down are how
             // the player stands, and not a step.
-            if (on(kActionAltFire))
+            if (on(kActionAltFire) && !watching)
             {
                 if (now(kActionBack))
                     state.crouched = true;
@@ -585,6 +606,18 @@ namespace hldata
                 out.tapY = in.touchY;
                 // Where a touch STARTS decides what it is for its whole life.
                 state.touch = touchHit(layout, in.touchX, in.touchY);
+#if HLDS_WATCHES
+                if (watching)
+                {
+                    const int on = watchHit(watchLayout(set.leftHanded, set.watchNames, set.flying, talk), in.touchX, in.touchY);
+                    state.touch = on;
+                    out.watchPlay = on == kTouchPlay;
+                    if (on >= kTouchView && on < kTouchView + 3)
+                        out.watchView = on - kTouchView;
+                    if (on >= kTouchName && on < kTouchName + kWatchNamesMost)
+                        out.watchName = on - kTouchName;
+                }
+#endif
                 // USE, MENU, RELOAD and a weapon's slot are presses, not
                 // holds: they happen on the frame the stylus lands on them.
                 out.usePressed = out.usePressed || state.touch == kTouchUse;
@@ -856,6 +889,20 @@ namespace hldata
 #ifndef HLDS_CHILD
         out.talkHeld = set.talk && (on(kActionTalk) || (state.touching && state.touch == kTouchSpray));
         out.micToggle = set.openMic && !set.talk && now(kActionTalk);
+#endif
+#if HLDS_WATCHES
+        if (watching)
+        {
+            // (Nothing a player does: neither now, nor left on for when they
+            // play.)
+            out.jump = out.duck = out.walk = out.usePressed = out.useHeld = out.attack = out.second = false;
+            out.reloadPressed = out.lampPressed = out.sprayPressed = out.firm = false;
+            out.weaponPick = out.weaponStep = 0;
+            state.crouched = state.walking = state.jumping = state.usePending = state.longJumping = false;
+            out.watchUp = !state.touching ? 0 : state.touch == kTouchFlyUp ? 1 : state.touch == kTouchFlyDown ? -1 : 0;
+            if (!set.flying && !padTurns)
+                out.watchStep = (now(kActionRight) ? 1 : 0) - (now(kActionLeft) ? 1 : 0);
+        }
 #endif
         state.lastHeld = held;
         state.lastBlank = in.blank;

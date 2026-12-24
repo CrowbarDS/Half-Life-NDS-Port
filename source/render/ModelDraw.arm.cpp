@@ -890,7 +890,8 @@ namespace hlrt
         // (Watching a match through a player's eyes: their body is not seen.)
         int unseen = -1;
 #ifndef HLDS_CHILD
-        if (HLDS_WITH(NET) && netGame.steppedOut() && netGame.match().watchedEyes)
+        if (HLDS_WITH(NET) && netGame.steppedOut() && netGame.match().watchMode == hldata::NetWatchMode::Eyes &&
+            netGame.match().watched >= 0)
             unseen = netGame.match().firstActor + netGame.match().watched;
 #endif
         for (int i = 0; actors.states != nullptr && i < actors.count; ++i)

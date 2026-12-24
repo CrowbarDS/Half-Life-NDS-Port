@@ -2087,6 +2087,18 @@ Milestone 11, "levels of detail".
     the lobby's box for a while and, in a match, low on the picture as
     "NAME: text", apart from who killed whom. One line every two seconds a
     console.
+  - **Watching** (SPECTATE in the lobby or on the pause page, or a match
+    joined while it is on; not on a console sent the game). The touch screen
+    shows a panel in place of the player's controls: who plays, by name with
+    their frags, along the bottom (grey while dead); BEHIND, EYES and FLY at
+    the side, with up and down under FLY; MENU and PLAY in the bar, TALK
+    between them where the host allows voice. The sidestep buttons go to the
+    player before or after, and fly sideways in FLY. Nothing the player does
+    otherwise (fire, jump, use, the lamp) does anything. One table says
+    where each is, for the drawing and for the touches (`watchLayout`,
+    `shared/HlTouchLayout.hpp`), and `controlsStep` lets nothing else
+    through, so the host tests run it (`test_controls`); whose view it is,
+    and how, is `shared/HlNetWatch.hpp` (`test_netjoin`).
   - **Spray** (the game's impulse 201). Where it is, is the player's
     choice (CONTROLS, Spray): on the touch bar, on a button of its own
     (BUTTONS, Spray; the bar's place goes back to WALK and USE), or off.

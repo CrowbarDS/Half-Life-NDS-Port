@@ -3658,6 +3658,24 @@ int main(int argc, char *argv[])
                         hlrt::bottomScreen.setWalking(hlrt::input.walk);
                         hlrt::bottomScreen.setLongJump((hlrt::player.arsenal.have & hldata::kArsenalLongJump) != 0);
                         hlrt::bottomScreen.setWeaponList(hlrt::input.weaponList());
+#if HLDS_WATCHES
+                        // (Watching the match: PLAY, on the touch screen.)
+                        if (hlrt::input.watchPlay && hlrt::netGame.steppedOut() && !hlrt::netGame.match().over)
+                        {
+                            const bool place = hlrt::netGame.placeLeft();
+                            hlrt::sound.ui(place ? hldata::kUiSoundPress : hldata::kUiSoundHudOff, 127);
+                            if (place)
+                            {
+                                hlrt::netGame.watch(false);
+                            }
+                            else
+                            {
+                                hlrt::topText.notice("All the places are taken");
+                                hlrt::topText.endNotice(1500);
+                            }
+                        }
+                        hlrt::bottomScreen.watchFrame();
+#endif
                         // (The match over: nobody does anything more.)
                         if (inMatch && hlrt::netGame.match().over)
                             hlrt::input.quiet();

@@ -210,11 +210,23 @@ namespace
         check(view.who == 0 && view.mode == NetWatchMode::Behind && view.eyesOf() == -1 &&
                   apart(view.pos, bob.other(0).pos) < 140,
               "he looks at the first of them, from behind");
-        in.next = true;
+        in.step = 1;
         view.step(*bob.match, bob.g().logic, in, 33);
-        check(view.who == 1 && apart(view.pos, bob.other(1).pos) < 140, "fire: the next");
+        check(view.who == 1 && apart(view.pos, bob.other(1).pos) < 140, "the next");
         view.step(*bob.match, bob.g().logic, in, 33);
         check(view.who == 0, "... and round to the first again");
+        in.step = -1;
+        view.step(*bob.match, bob.g().logic, in, 33);
+        check(view.who == 1, "... and the other way round");
+        in.step = 0;
+        in.pick = 2;
+        view.step(*bob.match, bob.g().logic, in, 33);
+        check(view.who == 1, "his own name is nobody to follow");
+        in.pick = 0;
+        view.step(*bob.match, bob.g().logic, in, 33);
+        check(view.who == 0 && view.mode == NetWatchMode::Behind, "a name touched: that one");
+        std::int8_t names[kNetPlayers];
+        check(netWatchList(*bob.match, names) == 2 && names[0] == 0 && names[1] == 1, "the names he has: the two who play");
         // Whatever way he turns, a wall is not looked through.
         in = NetWatchInput();
         bool clear = true;
@@ -227,12 +239,21 @@ namespace
             clear = clear && lineClear(bob.g().logic.world[0], eye, view.pos);
         }
         check(clear, "turned all round them, nothing is between");
-        in.change = true;
+        in.mode = static_cast<int>(NetWatchMode::Eyes);
         view.step(*bob.match, bob.g().logic, in, 33);
         check(view.mode == NetWatchMode::Eyes && view.eyesOf() == 0 && view.yaw == netPlayer(*bob.match, 0).yaw,
-              "jump: through their eyes, the way they look");
+              "EYES: through their eyes, the way they look");
+        in = NetWatchInput();
+        in.pick = 1;
         view.step(*bob.match, bob.g().logic, in, 33);
-        check(view.mode == NetWatchMode::Free, "... and again: on his own");
+        check(view.mode == NetWatchMode::Eyes && view.eyesOf() == 1, "another name: through theirs");
+        in.pick = 0;
+        view.step(*bob.match, bob.g().logic, in, 33);
+        in = NetWatchInput();
+        in.mode = static_cast<int>(NetWatchMode::Free);
+        view.step(*bob.match, bob.g().logic, in, 33);
+        check(view.mode == NetWatchMode::Free, "FLY: on his own");
+        check(view.shown() == NetWatchMode::Free, "... and is said to be");
         const Trace start = traceAll(*bob.g().logic.world, true, view.pos, view.pos);
         check(!start.startSolid && apart(view.pos, bob.other(0).pos) > 24 && apart(view.pos, bob.other(0).pos) < 140,
               "... from behind them, out of their head and out of the walls");
@@ -261,6 +282,14 @@ namespace
         }
         check(out, "he flies ten thousand frames and is never in a wall");
         check(most > 500, "... and gets about the map");
+        in = NetWatchInput();
+        in.step = 1;
+        view.step(*bob.match, bob.g().logic, in, 33);
+        check(view.mode == NetWatchMode::Free, "flying, nothing but a name or a view ends it");
+        in.step = 0;
+        in.pick = 1;
+        view.step(*bob.match, bob.g().logic, in, 33);
+        check(view.mode == NetWatchMode::Behind && view.who == 1, "... a name does: that one, from behind");
 
         // He plays.
         netAskWatch(*bob.match, false);
@@ -285,6 +314,14 @@ namespace
         view.begin(at, 0);
         view.step(*host.match, host.g().logic, NetWatchInput(), 33);
         check(view.who == 2, "... and sees who is left");
+        bob.match->watching |= 1u << 2;
+        host.match->watching |= 1u << 2;
+        view.step(*host.match, host.g().logic, NetWatchInput(), 33);
+        check(view.who == -1 && view.shown() == NetWatchMode::Free, "nobody left to follow: he flies");
+        bob.match->watching &= static_cast<std::uint8_t>(~(1u << 2));
+        host.match->watching &= static_cast<std::uint8_t>(~(1u << 2));
+        view.step(*host.match, host.g().logic, NetWatchInput(), 33);
+        check(view.who == 2 && view.shown() == NetWatchMode::Behind, "... and follows again when somebody plays");
         // The end: only who plays is on the scores.
         netEndMatch(*host.match);
         room.run(60);
