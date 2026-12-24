@@ -1919,15 +1919,16 @@ namespace hlrt
     {
         if (!level.loaded() || leafFrame_ == nullptr)
             return false;
-        const fx at[3] = {fxFromInt(centre[0]), fxFromInt(centre[1]), fxFromInt(centre[2])};
-        const int leaf = findLeaf(level.view, at);
+        // (The view first: most of what is asked about is behind the eye or
+        // beside it, and the way down the tree to a leaf is long and all of
+        // it in main memory. `anyDistance`: past the far end of the view too
+        // -- an enemy is drawn there, and the fog has it.)
+        if (sphereOutside(camera.planes, centre, radius, anyDistance ? Camera::kPlaneCount - 1 : Camera::kPlaneCount))
+            return false;
+        const int leaf = leafAt(centre);
         // In solid (leaf 0) it cannot be judged by leaf: an actor standing
         // half in a wall is still drawn if the view test lets it be.
-        if (leaf != 0 && leafFrame_[leaf] != visFrame_)
-            return false;
-        // (`anyDistance`: past the far end of the view too -- an enemy is
-        // drawn there, and the fog has it.)
-        return !sphereOutside(camera.planes, centre, radius, anyDistance ? Camera::kPlaneCount - 1 : Camera::kPlaneCount);
+        return leaf == 0 || leafFrame_[leaf] == visFrame_;
     }
 
     int WorldDraw::leafAt(const std::int16_t *at) const
