@@ -125,6 +125,9 @@ its recent list before the script begins.
 - `debug_net.txt` on the card ("x y z yaw", whole units and degrees) puts the
   host there when a match starts and the client 160 units in front of it,
   facing it. Remove it afterwards.
+- `debug_cut.txt` ("player from for": 0 the host, 1 the client; seconds after
+  the map's load) cuts that console's link for a while, both ways. (melonDS's
+  own pause stops both consoles.) Remove it afterwards.
 - The two instances share the card folder, and both are called "melonDS".
 - `EMU_ROM2=child` starts the second on the Download Play child
   (`child/out/hl-child.nds`, the second entry of the recent list in

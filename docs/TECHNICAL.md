@@ -2733,8 +2733,8 @@ neighbour whose links had been zeroed) -- the culprit long gone.
     build is without it.
   - **A development build** (`HLDS_DEV=1 ./make.sh`) has what the
     emulator's tools start and steer the game with: `debug_start.txt` (a
-    start, armed, and its `go` walk of the maps), `debug_net.txt` and
-    `debug_reopen.txt`. A release reads none of them and has none of their
+    start, armed, and its `go` walk of the maps), `debug_net.txt`,
+    `debug_cut.txt` and `debug_reopen.txt`. A release reads none of them and has none of their
     code: 3.7 KB of a DS's map heap. (The READOUT option, and the `perf.txt`
     lines it writes, are a release's.)
   - NEA's video memory lists take no blocks during play: each

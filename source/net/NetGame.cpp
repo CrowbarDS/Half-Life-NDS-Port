@@ -2927,6 +2927,23 @@ namespace hlrt
         std::vector<NetSpawn>().swap(spawns_);
     }
 
+#ifdef HLDS_DEV
+    namespace
+    {
+        /// The link cut, to see what is made of it: debug_cut.txt, "player
+        /// from for", in seconds from the map's load -- that console then
+        /// neither hears nor is heard.
+        int cutPlayer = -1, cutFrom = 0, cutFor = 0;
+        std::uint32_t cutLoaded = 0;
+        bool cut(int me)
+        {
+            const std::uint32_t second = (Global::vblanks() - cutLoaded) / 60;
+            return me == cutPlayer && second >= static_cast<std::uint32_t>(cutFrom) &&
+                   second < static_cast<std::uint32_t>(cutFrom + cutFor);
+        }
+    } // namespace
+#endif
+
     void NetGame::mapLoaded()
     {
         profilesSeen_ = 0; // (who they chose to be: what the map has now loaded)
@@ -3018,6 +3035,17 @@ namespace hlrt
         }
 #endif
 
+#ifdef HLDS_DEV
+        // (Another, below: the link cut, for a while.)
+        cutPlayer = -1;
+        if (std::FILE *file = std::fopen(global.dataPath("debug_cut.txt").c_str(), "r"))
+        {
+            if (std::fscanf(file, "%d %d %d", &cutPlayer, &cutFrom, &cutFor) != 3)
+                cutPlayer = -1;
+            std::fclose(file);
+            cutLoaded = Global::vblanks();
+        }
+#endif
         // A development aid (tools/emu/play.sh with two consoles; HLDS_DEV):
         // "x y z yaw" in debug_net.txt, whole units and degrees, puts the host
         // there and every client 160 units in front of it, facing it -- so
@@ -3046,6 +3074,10 @@ namespace hlrt
 
     void NetGame::send(bool always)
     {
+#ifdef HLDS_DEV
+        if (cut(match_.me))
+            return;
+#endif
         // A client answers the host's frames, one for each it has heard: a
         // client running faster than its host would queue more than the
         // radio can carry away, until nothing moves at all.
@@ -3261,6 +3293,10 @@ namespace hlrt
         int from = 0;
         for (int size; (size = netlink::take(bytes, from)) > 0;)
         {
+#ifdef HLDS_DEV
+            if (cut(match_.me))
+                continue;
+#endif
             ++heard_;
 #ifndef HLDS_CHILD
             if (isHost() && from > 0 && from < kNetPlayers)
