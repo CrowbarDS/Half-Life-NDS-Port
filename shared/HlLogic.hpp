@@ -7158,6 +7158,14 @@ namespace hldata
         case LogicKind::DoorRotating:
             // Only from rest: at the bottom, or at the top if it is the kind
             // that stays there.
+#if HLDS_WITH(DECAY)
+            // (Decay's, of that kind, told ON only leave their bottom, and
+            // told OFF only their top: what shuts its airlocks goes on
+            // telling them for as long as the two stand inside.)
+            if (activeGame == kGameDecay && (record.flags & kLogicToggle) && useType != kUseToggle &&
+                state.move != (useType == kUseOn ? MoveState::AtBottom : MoveState::AtTop))
+                break;
+#endif
             if (state.move == MoveState::AtBottom ||
                 ((record.flags & kLogicToggle) && state.move == MoveState::AtTop))
                 detail::doorActivate(w, player, index);

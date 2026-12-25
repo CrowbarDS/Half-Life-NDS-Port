@@ -3222,6 +3222,8 @@ brushes, so what USE finds is the record's own box.
 Some of the game's own entities do more in this mod, and its missions hang on
 it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:
 
+- A door that stays where it is sent, told to open or to shut, does nothing if
+  it is so already.
 - A wheel fires its `endlocktarget` when it is let go of all the way round, and
   stays there. The end of dy_dampen hangs on three.
 

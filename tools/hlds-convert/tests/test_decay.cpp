@@ -234,6 +234,40 @@ namespace
         check(state.phase == 65536 && counted(*g, "wound") == 1, "wheel: let go of there, it does what it is for, and stays");
     }
 
+    /// A door that stays where it is sent, told to open and to shut: told
+    /// again what it is already, it does nothing.
+    void testDoorTold()
+    {
+        BoxRoom room;
+        BrushBox door;
+        door.mins[0] = 90, door.mins[1] = -20, door.mins[2] = 0;
+        door.maxs[0] = 100, door.maxs[1] = 20, door.maxs[2] = 60;
+        door.className = "func_door";
+        door.keys = keys({"targetname", "lock", "angle", "-1", "speed", "200", "wait", "-1", "spawnflags", "32"});
+        room.brushes.push_back(door);
+        room.extraEntities = make({"classname", "trigger_relay", "targetname", "open", "target", "lock", "triggerstate", "1"}) +
+                             make({"classname", "trigger_relay", "targetname", "shut", "target", "lock"}) +
+                             make({"classname", "trigger_relay", "targetname", "turn", "target", "lock", "triggerstate", "2"});
+        auto g = cook(room);
+        const int lock = g->ok ? named(*g, "lock", LogicKind::Door) : -1;
+        check(lock >= 0, "door: cooked");
+        if (lock < 0)
+            return;
+        standAt(*g, 0, 0);
+        const LogicState &state = g->states[static_cast<std::size_t>(lock)];
+        const auto told = [&](const char *what)
+        {
+            use(*g, named(*g, what, LogicKind::TriggerRelay));
+            ticks(*g, 30);
+            return state.move;
+        };
+        check(told("shut") == MoveState::AtBottom, "door: shut, told to shut");
+        check(told("open") == MoveState::AtTop, "door: told to open");
+        check(told("open") == MoveState::AtTop, "door: open, told to open");
+        check(told("shut") == MoveState::AtBottom, "door: told to shut");
+        check(told("turn") == MoveState::AtTop && told("turn") == MoveState::AtBottom, "door: told only to change, it does");
+    }
+
     void testWarp()
     {
         // A warp by name, whose place is another entity's; and one that
@@ -943,6 +977,7 @@ int main()
     testScanner();
     testChargers();
     testWheelEnd();
+    testDoorTold();
     testWarp();
     testMissionEnd();
     testStartsAndNames();
