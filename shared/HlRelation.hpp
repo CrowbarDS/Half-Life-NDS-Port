@@ -239,6 +239,8 @@ namespace hldata
         if (zombieCop(actor) || hungerCrab(actor) != 0 || megaSquid(actor))
             return kClassAlienMonster;
 #endif
+        if (alienFlyer(actor))
+            return kClassAlienMonster;
         return kindClass(actor.kind);
     }
 } // namespace hldata

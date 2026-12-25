@@ -1845,6 +1845,140 @@ namespace
                   portsRight == ports,
               (std::string(map) + ": triggers mind who comes").c_str());
     }
+
+    /// A name of the map, fired on the host's console.
+    void fireName(Pair &t, const char *name)
+    {
+        Game &host = t.c[0]->g();
+        const std::uint32_t hash = nameHash(name);
+        std::uint16_t id = 0;
+        for (std::uint32_t n = 1; n < host.view.nameCount; ++n)
+            id = host.view.nameHashes[n] == hash ? static_cast<std::uint16_t>(n) : id;
+        check(id != 0, (std::string(name) + " is a name of the map").c_str());
+        logicFire(host.logic, host.player, id, -1, kUseToggle, 0);
+    }
+
+    /// The laser that mirrors turn, on both consoles the same: its beams and
+    /// its colour, whatever is done to it.
+    void testLaser(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        int compared = 0, differ = 0, shown = 0;
+        for (const char *what : {"lab_init", "mirror01_mm", "yellowlaser", "mirror01_mm", "mirror03_mm", "redlaser", "mirror02_mm",
+                                 "collar_zap", "mirror03_mm", "bluelaser", "mirror02_mm"})
+        {
+            for (int f = 0; f < 75; ++f)
+                t.tick();
+            const Game &host = t.c[0]->g(), &there = t.c[1]->g();
+            for (int i = 0; i < host.logic.recordCount; ++i)
+            {
+                const LogicRecord &r = host.logic.records[i];
+                if (r.kind != static_cast<std::uint8_t>(LogicKind::Beam) || !(r.maxs[1] & kBeamPlaced))
+                    continue;
+                fx a[2][3], b[2][3];
+                beamEnds(host.logic, i, a[0], a[1]);
+                beamEnds(there.logic, i, b[0], b[1]);
+                const bool on = host.logic.states[i].running;
+                const bool same = on == there.logic.states[i].running &&
+                                  (!on || (std::memcmp(a, b, sizeof(a)) == 0 && effectColour(host.logic, r) == effectColour(there.logic, r)));
+                ++compared;
+                shown += on;
+                differ += !same;
+                if (!same)
+                    std::printf("    before %s: record %d on %d %d, to %d,%d and %d,%d\n", what, i, on, there.logic.states[i].running,
+                                fxToInt(a[1][0]), fxToInt(a[1][1]), fxToInt(b[1][0]), fxToInt(b[1][1]));
+            }
+            fireName(t, what);
+        }
+        std::printf("  %s: %d beams looked at, %d on, %d not alike\n", map, compared, shown, differ);
+        check(shown > 20 && differ == 0, (std::string(map) + ": the laser is alike on both").c_str());
+    }
+
+    /// The last mission's emitter and flyer, on both consoles: where each has
+    /// the flyer and how tipped, where the lens looks, and the ends of the
+    /// beams they carry.
+    void testFlyer(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        const Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        int craft = -1, lens = -1;
+        for (int i = 0; i < host.actors.count; ++i)
+        {
+            craft = alienFlyer(host.actors.states[i]) ? i : craft;
+            lens = host.actors.states[i].kind == static_cast<std::uint8_t>(ActorKind::FocusEmitter) ? i : lens;
+        }
+        check(craft >= 0 && lens >= 0, (std::string(map) + ": its flyer and its emitter are there").c_str());
+        if (craft < 0 || lens < 0)
+            return;
+        fireName(t, "openemitter");
+        for (int f = 0; f < 60 * 13; ++f)
+            t.tick();
+        fireName(t, "emittertarget_special");
+        fireName(t, "aflyer");
+        int frames = 0, on = 0, notOn = 0, farBeams = 0, worstOff = 0, worstTurn = 0, worstBeam = 0;
+        std::int64_t off = 0, turned = 0;
+        for (int f = 0; f < 60 * 70; ++f)
+        {
+            t.tick();
+            const ActorState &a = host.actors.states[craft], &b = there.actors.states[craft];
+            if (f < 60 || !a.active || !b.active)
+                continue;
+            ++frames;
+            const int far = fxToInt(aiDist(a.pos, b.pos));
+            int turn = 0;
+            for (const std::int32_t d : {a.wantPitch - b.wantPitch, a.wantYaw - b.wantYaw, a.yaw - b.yaw})
+                turn = std::max(turn, std::abs(static_cast<int>(static_cast<std::int16_t>(d))) * 360 / 65536);
+            off += far;
+            turned += turn;
+            worstOff = std::max(worstOff, far);
+            worstTurn = std::max(worstTurn, turn);
+            for (int i = 0; i < host.logic.recordCount; ++i)
+            {
+                const LogicRecord &r = host.logic.records[i];
+                if (r.kind != static_cast<std::uint8_t>(LogicKind::Beam) || !(r.maxs[1] & kBeamCarried))
+                    continue;
+                if (host.logic.states[i].running != there.logic.states[i].running)
+                {
+                    ++notOn;
+                    continue;
+                }
+                if (!host.logic.states[i].running)
+                    continue;
+                ++on;
+                fx x[2][3], y[2][3];
+                beamEnds(host.logic, i, x[0], x[1]);
+                beamEnds(there.logic, i, y[0], y[1]);
+                const int apart = std::max(fxToInt(aiDist(x[0], y[0])), fxToInt(aiDist(x[1], y[1])));
+                worstBeam = std::max(worstBeam, apart);
+                farBeams += apart > 48;
+            }
+        }
+        const ActorState &a = host.actors.states[lens], &b = there.actors.states[lens];
+        std::printf("  %s: %d frames; the flyer %d units off (at worst %d), %d degrees (%d); its beams on %d, %d not alike, "
+                    "%d more than 48 off (at worst %d); the lens at %d %d and %d %d, its clip %d and %d\n",
+                    map, frames, frames > 0 ? static_cast<int>(off / frames) : 0, worstOff,
+                    frames > 0 ? static_cast<int>(turned / frames) : 0, worstTurn, on, notOn, farBeams, worstBeam,
+                    static_cast<int>(a.aimYaw), static_cast<int>(a.aimPitch), static_cast<int>(b.aimYaw), static_cast<int>(b.aimPitch),
+                    a.clip, b.clip);
+        check(frames > 60 * 60, (std::string(map) + ": the flyer flies on both").c_str());
+        check(frames > 0 && off / frames <= 20 && turned / frames <= 6, (std::string(map) + ": ... the same way").c_str());
+        check(on > 400 && notOn * 50 < on && farBeams * 20 < on, (std::string(map) + ": ... its beams with it").c_str());
+        check(a.aimYaw == b.aimYaw && a.aimPitch == b.aimPitch && a.clip == b.clip && a.aimYaw != 0,
+              (std::string(map) + ": the lens looks the same way on both").c_str());
+    }
+
 } // namespace
 
 int main()
@@ -1892,6 +2026,10 @@ int main()
     for (const char *map : {"dy_accident2", "dy_dampen", "dy_uplink", "dy_dorms"})
         if (wanted((std::string("rejoin ") + map).c_str()))
             testRejoin(decay.string(), map);
+    if (wanted("laser dy_lasers"))
+        testLaser(decay.string(), "dy_lasers");
+    if (wanted("flyer dy_fubar"))
+        testFlyer(decay.string(), "dy_fubar");
     if (wanted("slots"))
         testSlots();
     if (wanted("book"))

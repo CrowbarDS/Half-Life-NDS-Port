@@ -686,8 +686,11 @@ namespace hldata
                         return LevelError::BadIndex;
                 }
             }
-            // A multisource's list holds record indices.
-            if (r.kind == static_cast<std::uint8_t>(LogicKind::MultiSource))
+            // A multisource's list holds record indices; and what Decay's
+            // laser and collar have.
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::MultiSource) ||
+                r.kind == static_cast<std::uint8_t>(LogicKind::MirroredLaser) ||
+                r.kind == static_cast<std::uint8_t>(LogicKind::SlaveCollar))
             {
                 for (std::uint32_t a = 0; a < r.auxCount; ++a)
                 {

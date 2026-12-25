@@ -2196,7 +2196,7 @@ namespace hlrt
             int halfWide = known->worldWidth * scale / 32;
             int halfHigh = known->worldHeight * scale / 32;
             int alpha = effectAlpha(record);
-            std::uint16_t colour = effectColour(record);
+            std::uint16_t colour = effectColour(logic, record);
             // A security monitor's scan lines, before the camera looked
             // through (its mark: HlEffects, Game's noise): the game adds a
             // tenth of their green, which leaves the picture's own colours;
@@ -2272,7 +2272,7 @@ namespace hlrt
                                          static_cast<std::int16_t>(fxToInt(to[2]))};
             if (!worldDraw.ballVisible(a16, 32) && !worldDraw.ballVisible(b16, 32))
                 return;
-            const SpriteRef *ref = sprite(record.extra[0], effectAlpha(record), effectColour(record));
+            const SpriteRef *ref = sprite(record.extra[0], effectAlpha(record), effectColour(logic, record));
             if (ref == nullptr)
                 return;
             // (Its width is in tenths of a unit, across; a strip takes

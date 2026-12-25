@@ -169,7 +169,7 @@ namespace hldata
         inline int coopEntryBytes(std::uint8_t has, bool brush)
         {
             return 3 + ((has & kCoopHasPos) ? (brush ? 9 : 6) : 0) + ((has & kCoopHasSpeed) ? (brush ? 6 : 3) : 0) +
-                   ((has & kCoopHasAngles) ? (brush ? 6 : 1) : 0) + ((has & kCoopHasTurn) ? 6 : 0) +
+                   ((has & kCoopHasAngles) ? (brush ? 6 : 1) : 0) + ((has & kCoopHasTurn) ? (brush ? 6 : 2) : 0) +
                    ((has & kCoopHasLook) ? 1 : 0) + ((has & kCoopHasClip) ? 3 : 0) + ((has & kCoopHasKind) ? 5 : 0);
         }
     } // namespace detail
@@ -284,7 +284,12 @@ namespace hldata
             // once it has stopped. What walks: nearer, closer.)
             const bool still = truth.speed[0] == 0 && truth.speed[1] == 0 && truth.speed[2] == 0;
             const fx most = brush ? (still ? 16 : kFxOne / 4) : fxFromInt(near == 0 ? 3 : near == 1 ? 10 : 48);
-            const int mostAngle = brush ? (truth.turn[0] | truth.turn[1] | truth.turn[2] ? 128 : 0) : near == 2 ? 16384 : 2200;
+            // (... and what flies, by its beams.)
+            const bool tipped = (truth.angles[0] | truth.angles[2]) != 0;
+            const int mostAngle = brush       ? (truth.turn[0] | truth.turn[1] | truth.turn[2] ? 128 : 0)
+                                  : tipped    ? 700
+                                  : near == 2 ? 16384
+                                              : 2200;
             const bool stopped = still && speedOff;
             if (off > most || (brush && speedOff) || (!brush && near < 2 && stopped))
             {
@@ -326,8 +331,14 @@ namespace hldata
                 if ((has & kCoopHasAngles) && (truth.turn[0] | truth.turn[1] | truth.turn[2]))
                     has |= kCoopHasTurn;
             }
+            // (What walks has no turn to tell; what flies, how it is tipped
+            // goes there, with the way it faces.)
             if (!brush)
+            {
                 has &= static_cast<std::uint8_t>(~kCoopHasTurn);
+                if ((has & kCoopHasAngles) && (truth.angles[0] | truth.angles[2] | shown.angles[0] | shown.angles[2]))
+                    has |= kCoopHasTurn;
+            }
             return press;
         }
 
@@ -356,8 +367,10 @@ namespace hldata
                 out.u8(static_cast<std::uint8_t>(truth.angles[1] >> 8));
             for (int k = 0; (has & kCoopHasAngles) && brush && k < 3; ++k)
                 out.u16(truth.angles[k]);
-            for (int k = 0; (has & kCoopHasTurn) && k < 3; ++k)
+            for (int k = 0; (has & kCoopHasTurn) && brush && k < 3; ++k)
                 out.u16(static_cast<std::uint16_t>(truth.turn[k]));
+            for (int k = 0; (has & kCoopHasTurn) && !brush && k < 3; k += 2)
+                out.u8(static_cast<std::uint8_t>(truth.angles[k] >> 8));
             if (has & kCoopHasLook)
                 out.u8(brush ? truth.look : static_cast<std::uint8_t>(truth.look | ((truth.flags & (kCoopSolid | kCoopDead)) << 5)));
             if (has & kCoopHasClip)
@@ -449,6 +462,11 @@ namespace hldata
                 s.was[t][k] = actor.pos[k];
             }
             truth.angles[1] = actor.yaw;
+            if (actor.kind == static_cast<std::uint8_t>(ActorKind::Apache))
+            {
+                truth.angles[0] = static_cast<std::uint16_t>(actor.wantPitch);
+                truth.angles[2] = static_cast<std::uint16_t>(actor.wantYaw);
+            }
             truth.clip = actor.clip;
             truth.clipFrame = static_cast<std::uint16_t>(((actor.frame >> 8) & 0x7FFF) | (actor.once ? 0x8000 : 0));
             truth.again = actor.once && actor.frame < s.wasClipFrame[i];
@@ -542,7 +560,7 @@ namespace hldata
                                   leafSees(*w.world, a.ai->coop->eyeLeaf[1], m->leaf);
                 const int dx = fxToInt(partner->origin[0] - truth.pos[0]), dy = fxToInt(partner->origin[1] - truth.pos[1]);
                 const int far = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
-                near = !seen ? 2 : far > 1200 ? 1 : 0;
+                near = alienFlyer(a.states[i]) ? 0 : !seen ? 2 : far > 1200 ? 1 : 0;
             }
             look(kCoopBrushes + i, truth, false, near);
         }
@@ -779,8 +797,10 @@ namespace hldata
                 shown.angles[k] = static_cast<std::uint16_t>(in.u16());
                 shown.turn[k] = 0;
             }
-            for (int k = 0; (has & kCoopHasTurn) && k < 3; ++k)
+            for (int k = 0; (has & kCoopHasTurn) && brush && k < 3; ++k)
                 shown.turn[k] = static_cast<std::int16_t>(in.u16());
+            for (int k = 0; (has & kCoopHasTurn) && !brush && k < 3; k += 2)
+                shown.angles[k] = static_cast<std::uint16_t>(in.u8() << 8);
             shown.flags = static_cast<std::uint8_t>((shown.flags & (kCoopSolid | kCoopDead)) | kCoopKnown | kCoopWaiting |
                                                     ((has & kCoopIsThere) ? kCoopThere : 0));
             if (has & kCoopHasLook)
@@ -964,6 +984,13 @@ namespace hldata
             }
             const auto turn = static_cast<std::int16_t>(shown.angles[1] - actor.yaw);
             actor.yaw = came ? shown.angles[1] : static_cast<std::uint16_t>(actor.yaw + turn / 2);
+            if (actor.kind == static_cast<std::uint8_t>(ActorKind::Apache))
+            {
+                const auto pitch = static_cast<std::int16_t>(shown.angles[0] - actor.wantPitch);
+                const auto roll = static_cast<std::int16_t>(shown.angles[2] - actor.wantYaw);
+                actor.wantPitch = static_cast<std::uint16_t>(actor.wantPitch + (came ? pitch : pitch / 2));
+                actor.wantYaw = static_cast<std::uint16_t>(actor.wantYaw + (came ? roll : roll / 2));
+            }
             actor.skin = shown.look & 7;
             actor.body = (shown.look >> 3) & 7;
             actor.flags = static_cast<std::uint8_t>((actor.flags & ~kActorSolid) | ((shown.flags & kCoopSolid) ? kActorSolid : 0));

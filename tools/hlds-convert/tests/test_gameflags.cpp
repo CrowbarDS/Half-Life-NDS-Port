@@ -91,20 +91,27 @@ int main(int argc, char **argv)
             const GameFamily f = familyOfKind(static_cast<std::uint8_t>(k));
             const bool refused = f != kFamilyCore && (has & familyBit(f)) == 0;
             // (What this program has of a kind: Opposing Force's, and They
-            // Hunger's after them, are the only ones a program leaves out --
-            // They Hunger's from its enum, so its maps are refused as bad.)
+            // Hunger's and Decay's one each after them, are the only ones a
+            // program leaves out -- the last two's from its enum's end, so
+            // the maps with them are refused as bad.)
 #if HLDS_WITH(HUNGER)
-            const bool hungerKind = k >= static_cast<int>(ActorKind::ZombieBull);
+            const bool hungerKind = k == static_cast<int>(ActorKind::ZombieBull);
 #else
             const bool hungerKind = false;
 #endif
-            const bool built = k < kFirstOpForKind || (hungerKind ? true : opfor);
+#if HLDS_WITH(DECAY)
+            const bool decayKind = k == static_cast<int>(ActorKind::FocusEmitter);
+#else
+            const bool decayKind = false;
+#endif
+            const bool lastKind = hungerKind || decayKind;
+            const bool built = k < kFirstOpForKind || lastKind || opfor;
 #ifdef HLDS_GAME
             kindsMatch = kindsMatch && built != refused;
 #else
             // (Every kind is built here: those another game's maps have are
             // refused by this game's program alone.)
-            kindsMatch = kindsMatch && (built && (refused == (k >= kFirstOpForKind && !hungerKind && g != kGameOpFor)));
+            kindsMatch = kindsMatch && (built && (refused == (k >= kFirstOpForKind && !lastKind && g != kGameOpFor)));
 #endif
         }
         check(kindsMatch, "a kind is refused exactly where its game's program leaves it out");

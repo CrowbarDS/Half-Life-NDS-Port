@@ -118,6 +118,8 @@ namespace hlds
                 "monster_apache", "monster_bigmomma", "info_bigmomma", "monster_nihilanth",
                 "monster_flyer_flock", "monster_grunt_repel", "func_traincontrols",
                 "monster_vortigaunt", "monster_flyer",
+                // Decay's (actorOf).
+                "monster_alienflyer", "item_focusemitter",
                 // They Hunger's (actorOf).
                 "einar_civ", "einar_civ_sit", "einar_civ_dead", "monster_th_chicken", "einar_hand",
                 "monster_th_zombiebull", "monster_th_megasquid", "monster_th_babykelly", "monster_th_cyberfranklin",
@@ -745,6 +747,17 @@ namespace hlds
                         : activeGame == kGameHunger && !entity.value("model").empty() ? lowered(entity.value("model"))
                                                                                     : "models/apache.mdl",
                         {"idle"}, "idle"};
+            }
+            // (Decay's: what flies as an apache does, and what it flies at.)
+            else if (activeGame == kGameDecay && cls == "monster_alienflyer")
+            {
+                info = {true, ActorKind::Apache, "models/flyer.mdl", {"idle1"}, "idle1"};
+            }
+            else if (activeGame == kGameDecay && cls == "item_focusemitter")
+            {
+                info = {true, ActorKind::FocusEmitter, "models/focus_emitter.mdl",
+                        {"idle_closed", "deploy", "idle_open", "broken1", "broken2", "death"}, "idle_closed"};
+                info.solid = true;
             }
             // (They Hunger's boss: an apache in a model of its own, or the
             // map's -- kApacheBoss.)
@@ -1540,6 +1553,89 @@ namespace hlds
             entity.pairs.emplace_back(std::string(key), std::move(value));
         }
 
+        /// The beams a mirrored laser may need at once, `limit` at most: one to
+        /// each mirror of its longest way, and the last. The mirrors go on and
+        /// off, so its way may go on from any whose box a beam comes through,
+        /// as the console finds them (laserWalk); not told where the walls
+        /// are, it counts no fewer than there can be. A way that comes round
+        /// again needs all of `limit`, which also ends the search.
+        long laserBeams(const std::vector<Entity> &entities, const Entity &laser, long limit)
+        {
+            struct Place
+            {
+                double at[3] = {0, 0, 0}, way[3] = {0, 0, 0};
+                bool last = false;
+            };
+            auto placeOf = [](const Entity &entity)
+            {
+                Place place;
+                double angles[3] = {0, 0, 0};
+                entity.vec3("origin", place.at);
+                entity.vec3("angles", angles);
+                const double pitch = angles[0] * 3.14159265358979323846 / 180, yaw = angles[1] * 3.14159265358979323846 / 180;
+                double reach = numberKey(entity, "searchdistance");
+                reach = reach == 0 ? 1024 : std::clamp(reach, 1.0, 8192.0);
+                place.way[0] = std::cos(pitch) * std::cos(yaw) * reach;
+                place.way[1] = std::cos(pitch) * std::sin(yaw) * reach;
+                place.way[2] = -std::sin(pitch) * reach;
+                return place;
+            };
+            // The laser first, then the mirrors.
+            std::vector<Place> places = {placeOf(laser)};
+            for (const Entity &other : entities)
+            {
+                if (lowered(other.className()) != "env_lasermirror")
+                    continue;
+                places.push_back(placeOf(other));
+                places.back().last = (std::lround(numberKey(other, "spawnflags")) & 1) != 0;
+            }
+            auto meets = [](const Place &from, const Place &mirror)
+            {
+                static constexpr double kMins[3] = {-24, -24, -8}, kMaxs[3] = {8, 24, 24};
+                double enter = 0, leave = 1;
+                for (int k = 0; k < 3; ++k)
+                {
+                    const double low = mirror.at[k] + kMins[k] - from.at[k], high = mirror.at[k] + kMaxs[k] - from.at[k];
+                    // (Along the other axes: what is left of a right angle's cosine.)
+                    if (std::abs(from.way[k]) < 1e-3)
+                    {
+                        if (low > 0 || high < 0)
+                            return false;
+                        continue;
+                    }
+                    const double t0 = low / from.way[k], t1 = high / from.way[k];
+                    enter = std::max(enter, std::min(t0, t1));
+                    leave = std::min(leave, std::max(t0, t1));
+                }
+                return enter <= leave;
+            };
+            std::vector<bool> here(places.size(), false);
+            here[0] = true;
+            long beams = 1;
+            for (; beams < limit; ++beams)
+            {
+                std::vector<bool> next(places.size(), false);
+                bool goesOn = false;
+                for (std::size_t from = 0; from < places.size(); ++from)
+                {
+                    if (!here[from])
+                        continue;
+                    for (std::size_t to = 1; to < places.size(); ++to)
+                    {
+                        if (to == from || !meets(places[from], places[to]))
+                            continue;
+                        // (The beam to a last mirror is counted already.)
+                        next[to] = !places[to].last;
+                        goesOn |= !places[to].last;
+                    }
+                }
+                if (!goesOn)
+                    break;
+                here = std::move(next);
+            }
+            return beams;
+        }
+
         /// Decay's entities by the names this port has for what they do, and
         /// without those that do nothing in the game either. What is left
         /// under a name of its own has a record of its own (HlDecay.hpp).
@@ -1683,6 +1779,145 @@ namespace hlds
                     putKey(entity, "sequencename", "idle");
                     if (!path.value("_to").empty())
                         balls.push_back(std::move(path));
+                }
+                else if (cls == "env_mirroredlaser" || cls == "item_slave_collar")
+                {
+                    // What shows itself with beams that it puts in place
+                    // (kBeamPlaced): as many as it may need, by a name that
+                    // nothing else has. And the collar's machine to be seen.
+                    const bool laser = cls == "env_mirroredlaser";
+                    long most = 2;
+                    if (laser)
+                    {
+                        most = laserBeams(before, entity,
+                                          std::clamp(std::lround(numberKey(entity, "maxstep", 12)), 1L,
+                                                     static_cast<long>(hldata::decay::detail::kLaserSteps)));
+                    }
+                    const std::string name = "__beams" + std::to_string(balls.size());
+                    putKey(entity, "_beams", name);
+                    for (long n = 0; n < most; ++n)
+                    {
+                        Entity beam;
+                        beam.pairs = {{"classname", "env_beam"},
+                                      {"targetname", name},
+                                      {"_placed", laser ? "2" : "1"},
+                                      {"origin", std::string(entity.value("origin", "0 0 0"))},
+                                      {"texture", laser ? "sprites/laserbeam.spr" : "sprites/lgtning.spr"},
+                                      {"BoltWidth", laser ? "32" : "50"},
+                                      {"NoiseAmplitude", laser ? "1" : "20"},
+                                      {"TextureScroll", laser ? "35" : "0"},
+                                      {"rendercolor", laser ? std::string(entity.value("rendercolor", "255 255 255")) : "180 255 96"},
+                                      {"renderamt", laser ? std::string(entity.value("renderamt", "255")) : "255"}};
+                        balls.push_back(std::move(beam));
+                    }
+                    if (!laser)
+                    {
+                        Entity machine;
+                        machine.pairs = {{"classname", "item_generic"},
+                                         {"model", "models/collar_test.mdl"},
+                                         {"origin", std::string(entity.value("origin", "0 0 0"))},
+                                         {"angles", std::string(entity.value("angles", "0 0 0"))},
+                                         {"sequencename", "idle"}};
+                        balls.push_back(std::move(machine));
+                    }
+                }
+                else if (cls == "monster_alienflyer")
+                {
+                    // Its two beams, which hang under it (kBeamCarried).
+                    const std::string name = "__beams" + std::to_string(balls.size());
+                    putKey(entity, "_beams", name);
+                    if (entity.value("targetname").empty())
+                        putKey(entity, "targetname", "__flyer" + std::to_string(balls.size()));
+                    for (const bool wide : {true, false})
+                    {
+                        Entity beam;
+                        beam.pairs = {{"classname", "env_beam"},
+                                      {"targetname", name},
+                                      {"_carrier", std::string(entity.value("targetname"))},
+                                      {"_ends", "513"}, // (its first attachment, and its second)
+                                      {"origin", std::string(entity.value("origin", "0 0 0"))},
+                                      {"texture", wide ? "sprites/xenobeam.spr" : "sprites/laserbeam.spr"},
+                                      {"BoltWidth", wide ? "255" : "30"},
+                                      {"NoiseAmplitude", wide ? "3" : "100"},
+                                      {"TextureScroll", wide ? "40" : "35"},
+                                      {"rendercolor", wide ? "254 244 233" : "255 255 255"},
+                                      {"renderamt", wide ? "150" : "125"}};
+                        balls.push_back(std::move(beam));
+                    }
+                }
+                else if (cls == "item_focusemitter")
+                {
+                    // Open, it sets off what the map has for that, and all
+                    // that is seen and heard of it: the beam to its lens, a
+                    // hum, a flash. Broken, the beam goes, and what the map
+                    // has for that comes.
+                    if (entity.value("targetname").empty())
+                        putKey(entity, "targetname", "__emitter");
+                    putKey(entity, "body", "2");
+                    putKey(entity, "_opened", "__emitter_opened");
+                    putKey(entity, "_broken", "__emitter_broken");
+                    std::string at(entity.value("origin", "0 0 0"));
+                    for (const Entity &other : before)
+                    {
+                        if (other.value("targetname") == entity.value("lasertarget") && !other.value("origin").empty() &&
+                            !entity.value("lasertarget").empty())
+                        {
+                            at = std::string(other.value("origin"));
+                            break;
+                        }
+                    }
+                    const std::string from(entity.value("origin", "0 0 0"));
+                    Entity opened, broken, beam, hum, flash;
+                    opened.pairs = {{"classname", "multi_manager"},
+                                    {"targetname", "__emitter_opened"},
+                                    {"origin", from},
+                                    {"__emitter_beam", "0"},
+                                    {"__emitter_seen", "0"}};
+                    if (!entity.value("deploy_target").empty())
+                        opened.pairs.emplace_back(std::string(entity.value("deploy_target")), "0");
+                    broken.pairs = {{"classname", "trigger_relay"},
+                                    {"targetname", "__emitter_broken"},
+                                    {"origin", from},
+                                    {"triggerstate", "2"},
+                                    {"target", std::string(entity.value("death_target"))},
+                                    {"killtarget", "__emitter_beam"}};
+                    beam.pairs = {{"classname", "env_beam"},
+                                  {"targetname", "__emitter_beam"},
+                                  {"_carrier", std::string(entity.value("targetname"))},
+                                  {"_ends", "768"}, // (from where it is, to its third attachment)
+                                  {"origin", at},
+                                  {"texture", "sprites/lgtning.spr"},
+                                  {"BoltWidth", "50"},
+                                  {"NoiseAmplitude", "3"},
+                                  {"TextureScroll", "35"},
+                                  {"rendercolor", "255 255 255"},
+                                  {"renderamt", "255"}};
+                    hum.pairs = {{"classname", "ambient_generic"}, {"targetname", "__emitter_seen"},
+                                 {"origin", from},                 {"message", "debris/beamstart4.wav"},
+                                 {"health", "5"},                  {"pitch", "150"},
+                                 {"pitchstart", "150"},            {"spawnflags", "56"}};
+                    flash.pairs = {{"classname", "env_fade"}, {"targetname", "__emitter_seen"},
+                                   {"origin", from},          {"duration", "1"},
+                                   {"holdtime", "0.1"},       {"renderamt", "150"},
+                                   {"rendercolor", "255 255 255"}, {"spawnflags", "1"}};
+                    for (Entity *made : {&opened, &broken, &beam, &hum, &flash})
+                        balls.push_back(std::move(*made));
+                }
+                else if (cls == "env_lasermirror")
+                {
+                    // (Without one it keeps the "target" it may have.)
+                    if (!entity.value("activated_target").empty())
+                        putKey(entity, "target", std::string(entity.value("activated_target")));
+                }
+                else if (cls == "env_render" && entity.value("target").empty() && !entity.value("netname").empty())
+                {
+                    // One that names what it changes by "netname": the
+                    // colour of the laser and the glows with it.
+                    putKey(entity, "classname", "_lasercolour");
+                }
+                else if (cls == "env_sprite" && lowered(entity.value("netname")) == "markcolors")
+                {
+                    putKey(entity, "_marked", "1");
                 }
                 else if (cls == "effect_warpball")
                 {
@@ -3456,6 +3691,33 @@ namespace hlds
             if (found != cornerOfName.end())
                 out.corners[c].next = found->second;
         }
+        // (An alien flyer's: which way it faces at each, and what it does
+        // there -- the map's 8 its beams, 16 its strike.)
+        for (const Entity &flyer : entities)
+        {
+            if (activeGame != kGameDecay || lowered(flyer.className()) != "monster_alienflyer")
+                continue;
+            const auto first = cornerOfName.find(std::string(flyer.value("target")));
+            std::vector<bool> had(out.corners.size());
+            for (std::size_t c = first != cornerOfName.end() ? first->second : kNoCorner; c < had.size() && !had[c];
+                 c = out.corners[c].next)
+            {
+                had[c] = true;
+                for (const Entity &entity : entities)
+                {
+                    const auto its = cornerOfName.find(std::string(entity.value("targetname")));
+                    if (entity.className() != "path_corner" || its == cornerOfName.end() || its->second != c)
+                        continue;
+                    double angles[3] = {0, 0, 0};
+                    entity.vec3("angles", angles);
+                    const int flags = static_cast<int>(numberKey(entity, "spawnflags"));
+                    out.corners[c].waitMs = static_cast<std::int32_t>(std::lround(angles[1] * 65536 / 360)) & 0xFFFF;
+                    out.corners[c].flags |= static_cast<std::uint16_t>((flags & 8 ? kCornerLaser : 0) |
+                                                                       (flags & 16 ? kCornerAttack : 0));
+                    break;
+                }
+            }
+        }
 
         // A track is the same list again, in a namespace of its own: a
         // path_track's "target" is another path_track, and so is its
@@ -4809,6 +5071,73 @@ namespace hlds
                 record.extra[1] = nameId(entity.value("_back"));
                 record.extra[2] = static_cast<std::uint32_t>(0xFFFFFFFFu / static_cast<std::uint32_t>(record.waitMs));
             }
+            else if (activeGame == kGameDecay &&
+                     (cls == "env_mirroredlaser" || cls == "env_lasermirror" || cls == "item_slave_collar"))
+            {
+                // The laser that mirrors turn, a mirror of it; the machine
+                // that zaps a collar: each at a place, facing a way.
+                make = true;
+                double angles[3] = {0, 0, 0};
+                entity.vec3("angles", angles);
+                const double pitch = angles[0] * 3.14159265358979323846 / 180, yaw = angles[1] * 3.14159265358979323846 / 180;
+                const double way[3] = {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), -std::sin(pitch)};
+                for (int a = 0; a < 3; ++a)
+                {
+                    record.move[a] = fxFromDouble(origin[a]);
+                    record.mins[a] = static_cast<std::int16_t>(std::lround(way[a] * 16384));
+                }
+                if (cls == "item_slave_collar")
+                {
+                    record.kind = static_cast<std::uint8_t>(LogicKind::SlaveCollar);
+                    if (spawnflags & 1)
+                        record.flags |= kLogicStartOpen;
+                    // (Where its model has its two ends, which it stands
+                    // still with: collar_test.mdl's first two attachments.)
+                    static constexpr double kEnds[2][3] = {{-26.5, -5.6, 71.6}, {34.2, -7.9, 76}};
+                    for (int n = 0; n < 6; ++n)
+                    {
+                        const double *end = kEnds[n / 3];
+                        const double turned[3] = {end[0] * std::cos(yaw) - end[1] * std::sin(yaw),
+                                                  end[0] * std::sin(yaw) + end[1] * std::cos(yaw), end[2]};
+                        const long at = std::clamp(std::lround(origin[n % 3] + turned[n % 3]), -32768L, 32767L);
+                        record.extra[n / 2] |= static_cast<std::uint32_t>(static_cast<std::uint16_t>(at)) << (n % 2 * 16);
+                    }
+                }
+                else
+                {
+                    record.kind = static_cast<std::uint8_t>(cls == "env_lasermirror" ? LogicKind::LaserMirror
+                                                                                     : LogicKind::MirroredLaser);
+                    const long reach = std::lround(numberKey(entity, "searchdistance"));
+                    record.extra[0] = static_cast<std::uint32_t>(std::clamp(reach == 0 ? 1024L : reach, 1L, 8192L));
+                }
+                if (cls == "env_lasermirror")
+                {
+                    const long when = std::lround(numberKey(entity, "useglobalstatewhen"));
+                    record.flags |= kLogicStartOpen | ((spawnflags & 2) ? kLogicFireOnce : 0);
+                    if (when >= 0 && !entity.value("globalstate").empty())
+                        record.extra[1] = static_cast<std::uint32_t>(std::min(when, 2L) + 1);
+                    record.extra[2] = nameId(entity.value("snoozed_target"));
+                    record.extra[3] = static_cast<std::uint32_t>(spawnflags & 1);
+                }
+                else
+                    record.netName = nameId(entity.value("_beams"));
+            }
+            else if (activeGame == kGameDecay && cls == "info_emittertarget")
+            {
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::EmitterTarget);
+                for (int a = 0; a < 3; ++a)
+                    record.move[a] = fxFromDouble(origin[a]);
+            }
+            else if (activeGame == kGameDecay && cls == "_lasercolour")
+            {
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::LaserColour);
+                double rgb[3] = {255, 255, 255};
+                entity.vec3("rendercolor", rgb);
+                for (int k = 0; k < 3; ++k)
+                    record.extra[0] |= static_cast<std::uint32_t>(std::clamp(std::lround(rgb[k]), 0L, 255L) >> 3) << (5 * k);
+            }
             else if (activeGame == kGameDecay && cls == "trigger_enddecay")
             {
                 // The end of a mission: walked into (flag 1: only used). Its
@@ -5364,6 +5693,7 @@ namespace hlds
                     const bool keeps = static_cast<int>(numberKey(entity, "renderfx")) == 14;
                     record.extra[3] = (!glow && !cycler && (spawnflags & 2) ? 1 : 0) | (glow || mode == 3 ? 2 : 0) |
                                       (cycler ? 4 : 0) | (keeps ? 8 : 0) |
+                                      (numberKey(entity, "_marked") != 0 ? kSpriteMarked : 0) |
                                       (static_cast<std::uint32_t>(
                                            std::clamp(numberKey(entity, kSpriteFarKey), 0.0, 65535.0))
                                        << 16);
@@ -5613,6 +5943,20 @@ namespace hlds
                         how |= kBeamRandom;
                         record.maxs[0] = static_cast<std::int16_t>(
                             std::clamp(std::lround(numberKey(entity, "Radius", 256)), 16L, 4096L));
+                    }
+                    // (Decay's, put in place by what shows itself with it.)
+                    if (const int placed = static_cast<int>(numberKey(entity, "_placed")); placed != 0)
+                    {
+                        how = static_cast<std::uint16_t>(kBeamPlaced | (placed == 2 ? kBeamMarked : 0));
+                        record.maxs[0] = 0;
+                    }
+                    // (... or on what carries it.)
+                    if (!entity.value("_carrier").empty())
+                    {
+                        how = kBeamCarried;
+                        record.maxs[0] = 0;
+                        record.maxs[2] = static_cast<std::int16_t>(numberKey(entity, "_ends"));
+                        beamStart = nameId(entity.value("_carrier"));
                     }
                     if (!laser && (spawnflags & 8))
                         how |= kBeamRing;
@@ -6033,6 +6377,11 @@ namespace hlds
                 }
                 else
                     sound.move = soundIndex("debris/alien_teleport.wav", false);
+            }
+            else if (record.kind == static_cast<std::uint8_t>(LogicKind::SlaveCollar))
+            {
+                sound.move = soundIndex("debris/zap4.wav", false);
+                sound.stop = soundIndex("weapons/electro4.wav", false);
             }
             else if (record.kind == static_cast<std::uint8_t>(LogicKind::EyeScanner))
             {
@@ -6490,6 +6839,14 @@ namespace hlds
                     actor.flags |= kActorCeiling; // (apache::kActorWaitTrigger)
                 if (spawnflags & 8)
                     actor.flags |= kActorAuto;
+                // (Decay's flyer: its beams, and what its end sets off.)
+                if (activeGame == kGameDecay && actorClass == "monster_alienflyer")
+                {
+                    actor.flags = static_cast<std::uint8_t>((actor.flags & ~kActorAuto) | kApacheBoss);
+                    actor.item = (actor.item & 0xFFFF) |
+                                 (static_cast<std::uint32_t>(nameId(entity.value("_beams"))) << kActorSquadShift);
+                    actor.target = nameId(entity.value("death_target"));
+                }
                 // They Hunger's: its boss, and what it sets off when it is
                 // down (the only TriggerCondition its apache keeps: 4).
                 if (activeGame == kGameHunger)
@@ -6499,6 +6856,11 @@ namespace hlds
                     if (static_cast<int>(numberKey(entity, "TriggerCondition")) == 4)
                         actor.target = nameId(entity.value("TriggerTarget"));
                 }
+            }
+            else if (info.kind == ActorKind::FocusEmitter)
+            {
+                actor.item = static_cast<std::uint32_t>(nameId(entity.value("_opened"))) << kActorSquadShift;
+                actor.target = nameId(entity.value("_broken"));
             }
             else if (info.kind == ActorKind::Osprey)
             {
@@ -7251,6 +7613,28 @@ namespace hlds
                     std::memcpy(&entry, bytes.data() + at, sizeof(entry));
                     out.aux.push_back(entry);
                 }
+            }
+            else if (record.kind == static_cast<std::uint8_t>(LogicKind::MirroredLaser) ||
+                     record.kind == static_cast<std::uint8_t>(LogicKind::SlaveCollar))
+            {
+                // The laser's mirrors, first; the beams that are its own;
+                // and its colours.
+                auto put = [&](LogicKind kind)
+                {
+                    for (std::size_t other = 0; other < out.records.size(); ++other)
+                    {
+                        const LogicRecord &its = out.records[other];
+                        if (its.kind != static_cast<std::uint8_t>(kind) || out.aux.size() - record.firstAux >= 64 ||
+                            (kind == LogicKind::Beam && ((its.maxs[1] & kBeamPlaced) == 0 || its.name != record.netName)))
+                            continue;
+                        out.aux.push_back(LogicAux{static_cast<std::uint16_t>(other), 0, 0});
+                    }
+                };
+                if (record.kind == static_cast<std::uint8_t>(LogicKind::MirroredLaser))
+                    put(LogicKind::LaserMirror);
+                put(LogicKind::Beam);
+                if (record.kind == static_cast<std::uint8_t>(LogicKind::MirroredLaser))
+                    put(LogicKind::LaserColour);
             }
             else if (record.kind == static_cast<std::uint8_t>(LogicKind::Beam) && r < beamPlacesOf.size())
             {

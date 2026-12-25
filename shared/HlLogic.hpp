@@ -576,6 +576,11 @@ namespace hldata
             /// The host's: how many each of the two has killed.
             std::uint16_t kills[2] = {};
             std::int16_t endBy = -1; ///< (missionEndMs) the end that was come to
+            /// The mirrored laser, worked out from what its records say
+            /// (HlDecay.hpp): the mirrors its beams were last placed by, and
+            /// its colour now (RGB15; -1: each record's own).
+            std::uint32_t laserKey = 0xFFFFFFFFu;
+            std::int32_t laserColour = -1;
         };
         Unsaved<Coop> coop;
 #endif
@@ -1256,7 +1261,9 @@ namespace hldata
                    kind == LogicKind::Wire || kind == LogicKind::BlowerCannon || kind == LogicKind::XenReturn ||
                    kind == LogicKind::Mortar || kind == LogicKind::MortarWheel || kind == LogicKind::Spark ||
                    kind == LogicKind::EyeScanner || kind == LogicKind::MissionEnd ||
-                   kind == LogicKind::ModelTrain || kind == LogicKind::Shooter;
+                   kind == LogicKind::ModelTrain || kind == LogicKind::MirroredLaser ||
+                   kind == LogicKind::SlaveCollar || kind == LogicKind::EmitterTarget ||
+                   kind == LogicKind::Shooter;
         case kWalkDrawn:
             return kind == LogicKind::Sprite || kind == LogicKind::Beam || kind == LogicKind::SpriteTrain;
         case kWalkLoops:
@@ -7118,6 +7125,7 @@ namespace hldata
     {
         inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType, int depth);
         inline void logicTick(LogicWorld &w, PlayerState &player, int index, int ms);
+        inline void beamCarried(const LogicWorld &w, const LogicRecord &record, fx *from, fx *to);
     } // namespace decay
 #endif
 
@@ -7699,6 +7707,11 @@ namespace hldata
         case LogicKind::EyeScanner:
         case LogicKind::MissionEnd:
         case LogicKind::ModelTrain:
+        case LogicKind::MirroredLaser:
+        case LogicKind::LaserMirror:
+        case LogicKind::LaserColour:
+        case LogicKind::SlaveCollar:
+        case LogicKind::EmitterTarget:
             decay::logicUse(w, player, index, caller, useType, depth);
             break;
 #endif
@@ -7837,6 +7850,10 @@ namespace hldata
         w.laserFiring.value = 0;
         w.ctf.value = LogicWorld::CtfShare();
 #endif
+#if HLDS_WITH(DECAY)
+        w.coop.value.laserKey = 0xFFFFFFFFu;
+        w.coop.value.laserColour = -1;
+#endif
         w.tankShot.value = LogicWorld::TankShot();
         w.viewTurn = 0;
         w.shakeMs = 0;
@@ -7866,6 +7883,8 @@ namespace hldata
                 record.kind == static_cast<std::uint8_t>(LogicKind::Ambient) ||
                 record.kind == static_cast<std::uint8_t>(LogicKind::Sprite) ||
                 record.kind == static_cast<std::uint8_t>(LogicKind::Beam) ||
+                record.kind == static_cast<std::uint8_t>(LogicKind::LaserMirror) ||
+                record.kind == static_cast<std::uint8_t>(LogicKind::SlaveCollar) ||
                 record.kind == static_cast<std::uint8_t>(LogicKind::Spark))
                 state.running = (record.flags & kLogicStartOpen) != 0;
             // (A beam that strikes from the start does so a second in.)

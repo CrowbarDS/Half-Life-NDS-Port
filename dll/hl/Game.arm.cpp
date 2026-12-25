@@ -1334,6 +1334,16 @@ namespace hlrt
 #else
         const bool frozen = logicFrozen(logic);
 #endif
+#if HLDS_DEV && HLDS_WITH(DECAY)
+        for (int n = 0; n < 2; ++n)
+        {
+            if (debugHold[n] > 0)
+            {
+                (n == 0 ? input.attack : input.second) = true;
+                debugHold[n] -= ms;
+            }
+        }
+#endif
         player.held = frozen;
         if (frozen)
         {

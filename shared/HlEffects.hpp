@@ -127,6 +127,19 @@ namespace hldata
     {
         return static_cast<std::uint16_t>(record.extra[2] & 0x7FFF);
     }
+    /// ... now: Decay's laser and its mirrors' glows are of the colour it
+    /// was last given (LogicKind::LaserColour).
+    inline std::uint16_t effectColour([[maybe_unused]] const LogicWorld &w, const LogicRecord &record)
+    {
+#if HLDS_WITH(DECAY)
+        const bool marked = record.kind == static_cast<std::uint8_t>(LogicKind::Beam)
+                                ? (record.maxs[1] & kBeamMarked) != 0
+                                : (record.extra[3] & kSpriteMarked) != 0;
+        if (marked && w.coop.value.laserColour >= 0)
+            return static_cast<std::uint16_t>(w.coop.value.laserColour);
+#endif
+        return effectColour(record);
+    }
     inline int effectAlpha(const LogicRecord &record)
     {
         return static_cast<int>((record.extra[2] >> 16) & 31);
@@ -299,6 +312,19 @@ namespace hldata
         {
             const LogicRecord &record = w.records[index];
             const LogicState &state = w.states[index];
+#if HLDS_WITH(DECAY)
+            if (record.maxs[1] & kBeamCarried)
+            {
+                decay::beamCarried(w, record, from, to);
+                return;
+            }
+            if (record.maxs[1] & kBeamPlaced)
+            {
+                for (int k = 0; k < 3; ++k)
+                    from[k] = state.base[k], to[k] = state.travel[k];
+                return;
+            }
+#endif
             if (!placeOfName(w, record.target, from))
             {
                 for (int k = 0; k < 3; ++k)
@@ -708,7 +734,10 @@ namespace hldata
 #if HLDS_WITH(DECAY)
             // (The partner's console: what only shows. The rest is the host's.)
             if (w.coop.value.guest && record.kind != static_cast<std::uint8_t>(LogicKind::Sprite) &&
-                record.kind != static_cast<std::uint8_t>(LogicKind::Beam))
+                record.kind != static_cast<std::uint8_t>(LogicKind::Beam) &&
+                record.kind != static_cast<std::uint8_t>(LogicKind::MirroredLaser) &&
+                record.kind != static_cast<std::uint8_t>(LogicKind::SlaveCollar) &&
+                record.kind != static_cast<std::uint8_t>(LogicKind::EmitterTarget))
                 continue;
 #endif
             switch (static_cast<LogicKind>(record.kind))
@@ -793,6 +822,9 @@ namespace hldata
             case LogicKind::EyeScanner:
             case LogicKind::MissionEnd:
             case LogicKind::ModelTrain:
+            case LogicKind::MirroredLaser:
+            case LogicKind::SlaveCollar:
+            case LogicKind::EmitterTarget:
                 decay::logicTick(w, player, i, ms);
                 break;
 #endif

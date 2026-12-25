@@ -3185,10 +3185,8 @@ with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 
 ## Decay
 
-(Being made, December 2026: two consoles can play the missions together, but
-the pieces only a few of them have are not there yet: the lasers' mirrors,
-the last mission's boss, the vortigaunt player.) Half-Life: Decay's twelve maps, from its PC version's folder `decay`
-beside `valve`, are a game of their own (`kGameDecay`, `roms/decay/`,
+(Being made, December 2026.) Half-Life: Decay's twelve maps, from its PC
+version's folder `decay` beside `valve`, are a game of their own (`kGameDecay`, `roms/decay/`,
 `HLDS_WITH(DECAY)`), a DSi's only. The installer offers it only if it has its
 program, which releases do not carry yet. Its families are the bosses', the
 soldiers' and the matches'; what only its maps have is in the program itself
@@ -3209,8 +3207,12 @@ the console knows nothing of it:
   its path to the second and back.
 - A light that is out a second after it is lit is left out.
 
-Six kinds of record are new: `TriggerRandom`, `TriggerBit` and `BitCounter`,
-`EyeScanner`, `MissionEnd` and `ModelTrain`. A mission's end holds the
+- The parts of `env_mirroredlaser`, of the slave's collar and of the flyer
+  that are beams become beams by a name of their own, which the console puts
+  in place each frame.
+
+New kinds of record: `TriggerRandom`, `TriggerBit` and `BitCounter`,
+`EyeScanner`, `MissionEnd`, `ModelTrain`, and those of the pieces below. A mission's end holds the
 player, fades, and goes on to the next mission, or begins the same one again
 if it was lost. The wall units for health and the suit are models here, not
 brushes, so what USE finds is the record's own box.
@@ -3233,6 +3235,18 @@ there for a finer picture. The pack has its models' animations in the game's
 order but gives some another name (`attack3_1`); each takes the name it has in
 the model it stands in for (`nameSequencesAs`), which is what the game and the
 maps ask for.
+
+### The pieces only one mission has
+
+- **The lasers** (dy_lasers, `HlDecay.hpp`). A `MirroredLaser` goes from
+  mirror to mirror (`LaserMirror`) for as long as each is turned to send it
+  on; its beams are placed again only when a mirror or its colour has changed.
+  Each `LaserColour` that is on adds its colour to it. The host says which
+  mirrors and colours are on, and each console works out the beams.
+- **The flyer and the emitter** (dy_fubar, `HlDecayBoss.hpp`). The boss flies
+  its route as an Apache does and strikes what is under it with two beams:
+  the players, and the emitter it goes for. That one (`FocusEmitter`) is an
+  actor, whose lens turns to the `EmitterTarget` it is told of.
 
 ### Two players in a mission
 
@@ -3338,7 +3352,10 @@ Development builds: `HLDS_COOP_BENCH=1` measures what a second player costs
 the host, and `test_coop` plays the real maps between two consoles over a link
 that loses one frame in ten. In `data/`, `debug_lose.txt` (seconds, one for
 each time the mission begins) loses the mission, or on the partner's card
-forgets its checkpoints; `mission.txt` says what became of them.
+forgets its checkpoints; `mission.txt` says what became of them. `debug_fire.txt` has
+lines of a second and what is done then: a name the host's map is told of,
+`@ x y z yaw pitch` to be put there, `god`, or `attack`/`attack2` and how many
+tenths of a second that trigger is held.
 
 ## Not yet
 

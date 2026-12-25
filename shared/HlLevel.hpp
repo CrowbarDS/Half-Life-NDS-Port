@@ -1231,6 +1231,35 @@ namespace hldata
         /// until it is taken away. Used: goes, or stops where it is.
         /// extra[2]: 2^32 / waitMs, so that nothing is divided.
         ModelTrain,
+        /// A laser that mirrors turn (env_mirroredlaser), from `move` the way
+        /// of mins (a unit vector, Q14), extra[0] units to the first mirror
+        /// at most: used, it is on, and finds its way again; told off, off.
+        /// Its LogicAux list (each `target` a record): the map's mirrors,
+        /// the beams it shows itself with, as many as it may need
+        /// (kBeamPlaced), and what colours it (LaserColour).
+        MirroredLaser,
+        /// A mirror for it (env_lasermirror), at `move`: there from the start,
+        /// and away, or back, each time it is used. It sends the laser on the
+        /// way of mins, extra[0] units at most; extra[3] bit 0: no further.
+        /// Told that the laser has come to it, it fires its target; that it
+        /// has left, extra[2] (a name). With extra[1] not 0, only while its
+        /// global state is extra[1] - 1 (its target), or is not (extra[2]);
+        /// kLogicFireOnce: its target once only.
+        LaserMirror,
+        /// Used, the laser and what else has its mark (kBeamMarked,
+        /// kSpriteMarked) is of the colour extra[0] (RGB15) from then on
+        /// (env_render by "netname").
+        LaserColour,
+        /// The machine that zaps a slave's collar (item_slave_collar): while
+        /// it is on, two beams (its LogicAux list: records) from where it has
+        /// them -- extra[0..2], six whole coordinates, two to a word -- to
+        /// the wall it faces from `move` along mins (Q14); and every five
+        /// seconds sparks there, and its two sounds (LogicSound `move`,
+        /// `stop`).
+        SlaveCollar,
+        /// Where a focus emitter's lens turns to (info_emittertarget, at
+        /// `move`): at once when it is used, and it fires its target.
+        EmitterTarget,
         Count
     };
     /// LogicKind::EyeScanner: before its first blink, between two, and how
@@ -1479,6 +1508,17 @@ namespace hldata
     /// ... the time to strike again is drawn each time, from none to all of
     /// it: the game's flag 4. (114; a build before waits all of it.)
     inline constexpr std::uint16_t kBeamStrikeRandom = 32;
+    /// ... its ends are put where they are by the record that has it in its
+    /// list (LogicKind::MirroredLaser, SlaveCollar), from its state's `base`
+    /// to its `travel`.
+    inline constexpr std::uint16_t kBeamPlaced = 64;
+    /// ... a LaserColour colours it; and LogicKind::Sprite's, in extra[3].
+    inline constexpr std::uint16_t kBeamMarked = 128;
+    inline constexpr std::uint32_t kSpriteMarked = 16;
+    /// ... its ends are on the actor its `target` names: in maxs[2], which of
+    /// its model's attachments each is on, plus one (its start's in the low
+    /// byte, its end's in the next; 0: at `move`).
+    inline constexpr std::uint16_t kBeamCarried = 256;
     /// How long one of a beam's strikes shows (LogicKind::Beam: extra[3]'s
     /// low half, ms). 0: a beam that is simply on or off (a laser, one with
     /// no life), which burns so much a second; one that strikes deals its
@@ -1551,6 +1591,10 @@ namespace hldata
     inline constexpr std::uint16_t kCornerDisableTrain = 16; ///< the train stops being drivable
     /// Its branch is the way back from it, not on: path_track's "branch reverse".
     inline constexpr std::uint16_t kCornerAltReverse = 32;
+    // On an alien flyer's way (alienFlyer), whose `waitMs` is which way it
+    // faces there (65536 to the circle):
+    inline constexpr std::uint16_t kCornerLaser = 64;   ///< its beams come on
+    inline constexpr std::uint16_t kCornerAttack = 128; ///< it strikes what is under it
 
     /// A point that is the same place in two maps: info_landmark. The player
     /// leaves one map so far from it and arrives in the next as far from the
@@ -1729,6 +1773,15 @@ namespace hldata
         /// (HlAiMonsters.hpp's zombiebull). Only in its program.
         ZombieBull,
 #endif
+#if HLDS_WITH(DECAY)
+        /// Decay's focus emitter (item_focusemitter): used, it unfolds, and
+        /// sets off its `item`'s name when it stands open; its lens turned
+        /// to the place last asked for (LogicKind::EmitterTarget: aimYaw,
+        /// aimPitch). It can be broken, and its target is what then happens
+        /// (HlDecayBoss.hpp). Only in its program; its number the same in
+        /// all.
+        FocusEmitter = static_cast<int>(NuclearBomb) + 2,
+#endif
         Count
     };
     /// ActorKind::NuclearBomb's `item`: on at the start; used once, it is
@@ -1868,6 +1921,12 @@ namespace hldata
     /// Which family a kind's code is in.
     inline GameFamily familyOfKind(std::uint8_t kind)
     {
+#if HLDS_WITH(DECAY) && !HLDS_WITH(HUNGER)
+        // (They Hunger's own kind, whose number is below Decay's: not in this
+        // program, which refuses its maps by a family it has not.)
+        if (kind == static_cast<int>(ActorKind::NuclearBomb) + 1)
+            return kFamilyOpfor;
+#endif
         switch (static_cast<ActorKind>(kind))
         {
         case ActorKind::Gargantua:
@@ -1881,6 +1940,9 @@ namespace hldata
         case ActorKind::Osprey:
         case ActorKind::Assassin:
         case ActorKind::Apache:
+#if HLDS_WITH(DECAY)
+        case ActorKind::FocusEmitter: // (with what flies at it)
+#endif
             return kFamilyMilitary;
         case ActorKind::Otis:
         case ActorKind::GruntAlly:
@@ -1968,6 +2030,9 @@ namespace hldata
 #endif
 #if HLDS_WITH(HUNGER)
         case ActorKind::ZombieBull:
+#endif
+#if HLDS_WITH(DECAY)
+        case ActorKind::FocusEmitter:
 #endif
         case ActorKind::Sitter:
         case ActorKind::Gman:
@@ -2172,6 +2237,20 @@ namespace hldata
     {
 #if HLDS_WITH(HUNGER)
         return activeGame == kGameHunger && actor.kind == static_cast<std::uint8_t>(ActorKind::Apache) &&
+               (actor.flags & kApacheBoss) != 0;
+#else
+        (void)actor;
+        return false;
+#endif
+    }
+    /// Decay's alien flyer (monster_alienflyer): an apache's flight, with
+    /// neither gun nor rocket, and ways of its own (HlDecayBoss.hpp). The
+    /// same bit of its flags.
+    template <class Actor>
+    inline bool alienFlyer(const Actor &actor)
+    {
+#if HLDS_WITH(DECAY)
+        return activeGame == kGameDecay && actor.kind == static_cast<std::uint8_t>(ActorKind::Apache) &&
                (actor.flags & kApacheBoss) != 0;
 #else
         (void)actor;

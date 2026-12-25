@@ -3384,6 +3384,9 @@ namespace hldata
                 health = own;
         }
 #endif
+        // (Decay's flyer, at every level.)
+        if (alienFlyer(c.me))
+            health = 1500;
         c.m.maxHealth = health;
         c.m.idealState = kStateIdle;
         c.m.idealActivity = kActIdle;

@@ -390,6 +390,299 @@ namespace
         check(g.logic.missionEndMs < 0, "Keller: all is well");
     }
 
+    /// The beams a laser is given: as many as its own way can have, whatever
+    /// other mirrors the map has; and a mirror's own target.
+    void testLaserBeams()
+    {
+        auto beams = [](const std::string &rest, std::vector<Entity> *all = nullptr)
+        {
+            std::vector<Entity> entities;
+            std::string error;
+            check(parseEntities(make({"classname", "worldspawn"}) + rest, entities, error), "beams: the list reads");
+            standInEntities(entities);
+            int count = 0;
+            for (const Entity &one : entities)
+                count += one.className() == "env_beam" ? 1 : 0;
+            if (all != nullptr)
+                *all = std::move(entities);
+            return count;
+        };
+        const std::string laser = make({"classname", "env_mirroredlaser", "origin", "0 0 0", "angles", "0 0 0"});
+        const std::string first = make({"classname", "env_lasermirror", "origin", "500 0 0", "angles", "0 90 0"});
+        const std::string second = make({"classname", "env_lasermirror", "origin", "500 500 0", "angles", "0 180 0"});
+        const std::string away = make({"classname", "env_lasermirror", "origin", "0 -500 0", "angles", "0 0 0"});
+        check(beams(laser) == 1, "beams: one without a mirror");
+        check(beams(laser + away + away) == 1, "beams: none for mirrors it can't come to");
+        check(beams(laser + first + away) == 2, "beams: one more for a mirror");
+        check(beams(laser + first + second + away) == 3, "beams: from mirror to mirror");
+        // Behind the first, which may be off.
+        const std::string behind = make({"classname", "env_lasermirror", "origin", "900 0 0", "angles", "0 90 0"});
+        const std::string last = make({"classname", "env_lasermirror", "origin", "900 500 0", "angles", "0 90 0"});
+        const std::string end = make({"classname", "env_lasermirror", "origin", "900 1000 0", "spawnflags", "1"});
+        check(beams(laser + first + behind + last) == 3, "beams: the way past a mirror that is off");
+        check(beams(laser + behind + last + end) == 3, "beams: no more from a last mirror");
+        check(beams(make({"classname", "env_mirroredlaser", "origin", "0 0 0", "searchdistance", "300"}) + first) == 1,
+              "beams: none for a mirror out of reach");
+        // Two that face each other: round and round, to the most there may be.
+        const std::string back = make({"classname", "env_lasermirror", "origin", "500 0 0", "angles", "0 180 0"}) +
+                                 make({"classname", "env_lasermirror", "origin", "100 0 0", "angles", "0 0 0"});
+        check(beams(laser + back) == decay::detail::kLaserSteps, "beams: a way that comes round again ends");
+        check(beams(make({"classname", "env_mirroredlaser", "origin", "0 0 0", "maxstep", "3"}) + back) == 3,
+              "beams: no more than the laser's own most");
+
+        std::vector<Entity> all;
+        beams(make({"classname", "env_lasermirror", "targetname", "a", "target", "kept"}) +
+                  make({"classname", "env_lasermirror", "targetname", "b", "target", "old", "activated_target", "new"}),
+              &all);
+        for (const Entity &one : all)
+        {
+            if (one.value("targetname") == "a")
+                check(one.value("target") == "kept", "beams: a mirror keeps its target");
+            if (one.value("targetname") == "b")
+                check(one.value("target") == "new", "beams: ... unless it has one for the laser");
+        }
+    }
+
+    /// The laser of dy_lasers: where its beams go from mirror to mirror, in
+    /// each colour, and the puzzle they solve.
+    void testLasers(const std::string &decay)
+    {
+        Game g;
+        std::string error;
+        Globals globals;
+        if (g.bsp.load(decay + "/maps/dy_lasers.bsp", error))
+            finish(g, &globals, decay.c_str());
+        const int laser = g.ok ? named(g, "resynclasers", LogicKind::MirroredLaser) : -1;
+        check(laser >= 0, "lasers: the laser is there");
+        if (laser < 0)
+            return;
+        ticks(g, 90);
+        auto way = [&]
+        {
+            std::string text;
+            const LogicRecord &r = g.view.logic[laser];
+            for (int n = 0; n < r.auxCount; ++n)
+            {
+                const int i = g.logic.aux[r.firstAux + n].target;
+                if (g.view.logic[i].kind != static_cast<std::uint8_t>(LogicKind::Beam) || !g.states[i].running)
+                    continue;
+                fx from[3], to[3];
+                beamEnds(g.logic, i, from, to);
+                if (text.empty())
+                    text = std::to_string(fxToInt(from[0])) + "," + std::to_string(fxToInt(from[1]));
+                text += " " + std::to_string(fxToInt(to[0])) + "," + std::to_string(fxToInt(to[1]));
+            }
+            return text;
+        };
+        auto is = [&](const char *wanted, const char *what)
+        {
+            const std::string now = way();
+            if (now != wanted)
+                std::printf("    the laser goes %s\n", now.c_str());
+            check(now == wanted, what);
+        };
+        // (By name, as the buttons do once the power is on.)
+        auto press = [&](const char *name)
+        {
+            const std::uint32_t hash = nameHash(name);
+            std::uint16_t id = 0;
+            for (std::uint32_t n = 1; n < g.view.nameCount; ++n)
+                id = g.view.nameHashes[n] == hash ? static_cast<std::uint16_t>(n) : id;
+            check(id != 0, (std::string("lasers: ") + name + " is there").c_str());
+            logicFire(g.logic, g.player, id, -1, kUseToggle, 0);
+            ticks(g, 60);
+        };
+        auto colour = [&]
+        {
+            for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+            {
+                if (g.view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::Beam) && (g.view.logic[i].maxs[1] & kBeamMarked))
+                    return static_cast<int>(effectColour(g.logic, g.view.logic[i]));
+            }
+            return -1;
+        };
+        auto lit = [&](const char *name) // (a colour's own light, which its target sets off)
+        {
+            const int i = named(g, name, LogicKind::Beam);
+            return i >= 0 && g.states[i].running;
+        };
+        auto global = [&](const char *name) { return globals.get(nameHash(name)); };
+        const int white = 25 | 25 << 5 | 25 << 10;
+        is("1376,-244 802,-238 798,14 611,16 610,342 610,1012", "lasers: from mirror to mirror, white");
+        check(colour() == white, "lasers: white to begin with");
+        press("yellowlaser");
+        check(colour() == (31 | 31 << 10), "lasers: without yellow, purple");
+        is("1376,-244 802,-238 798,14 611,16 610,342 610,1012", "lasers: ... the same way");
+        check(!lit("purple_active"), "lasers: ... which is not where it is wanted");
+        press("mirror01_mm");
+        is("1376,-244 48,-240", "lasers: without its first mirror, straight on");
+        check(lit("purple_active") && !lit("green_active") && !lit("orange_active"), "lasers: purple is where it is wanted");
+        press("mirror01_mm");
+        is("1376,-244 802,-238 798,14 611,16 610,342 610,1012", "lasers: the mirror back, round again");
+        press("yellowlaser");
+        press("redlaser");
+        check(colour() == 31 << 5, "lasers: without red, green");
+        press("mirror03_mm");
+        is("1376,-244 802,-238 798,14 -24,16", "lasers: without its third, to the green one");
+        check(lit("green_active") && !lit("orange_active"), "lasers: green is where it is wanted");
+        press("mirror03_mm");
+        press("redlaser");
+        press("bluelaser");
+        press("mirror02_mm");
+        is("1376,-244 802,-238 798,292", "lasers: without its second, to the orange one");
+        check(lit("orange_active"), "lasers: orange is where it is wanted");
+        check(global("laser_puzzle_complete") != kGlobalOn, "lasers: not solved by three");
+        press("mirror02_mm");
+        press("bluelaser");
+        check(colour() == white, "lasers: white again");
+        ticks(g, 120);
+        check(global("laser_puzzle_complete") == kGlobalOn, "lasers: solved by the fourth");
+
+        // The machine that zaps a slave, on and off.
+        const int collar = named(g, "collar_zap", LogicKind::SlaveCollar);
+        check(collar >= 0, "lasers: the collar's machine is there");
+        if (collar < 0)
+            return;
+        const int first = g.logic.aux[g.view.logic[collar].firstAux].target;
+        std::printf("  the collar: %s\n", g.states[collar].running ? "on" : "off");
+        const bool on = g.states[collar].running;
+        check(g.states[first].running == on, "lasers: its beams are there while it is on");
+        fx from[3], to[3];
+        if (!on)
+            use(g, collar);
+        ticks(g, 2);
+        beamEnds(g.logic, first, from, to);
+        std::printf("  from %d,%d,%d to %d,%d,%d\n", fxToInt(from[0]), fxToInt(from[1]), fxToInt(from[2]), fxToInt(to[0]),
+                    fxToInt(to[1]), fxToInt(to[2]));
+        check(g.states[first].running && fxToInt(from[2]) == -48 && fxToInt(to[2]) == -70 && to[0] < from[0], "lasers: to the wall it faces");
+        use(g, collar);
+        ticks(g, 2);
+        check(!g.states[first].running, "lasers: none when it is off");
+    }
+
+    void testFubar(const std::string &decay)
+    {
+        Game g;
+        std::string error;
+        Globals globals;
+        if (g.bsp.load(decay + "/maps/dy_fubar.bsp", error))
+            finish(g, &globals, decay.c_str());
+        check(g.ok, "fubar: cooks");
+        if (!g.ok)
+            return;
+        auto actorOfKind = [&](ActorKind kind)
+        {
+            for (int i = 0; i < g.actors.count; ++i)
+            {
+                if (g.actors.states[i].active && g.actors.states[i].kind == static_cast<std::uint8_t>(kind))
+                    return i;
+            }
+            return -1;
+        };
+        const int emitter = actorOfKind(ActorKind::FocusEmitter), flyer = actorOfKind(ActorKind::Apache);
+        check(emitter >= 0 && flyer >= 0, "fubar: the emitter and the flyer are there");
+        if (emitter < 0 || flyer < 0)
+            return;
+        ActorState &lens = g.actors.states[emitter], &craft = g.actors.states[flyer];
+        check(alienFlyer(craft) && actorClass(craft) == kClassAlienMonster, "fubar: the flyer is one");
+        auto fire = [&](const char *name)
+        {
+            const std::uint32_t hash = nameHash(name);
+            std::uint16_t id = 0;
+            for (std::uint32_t n = 1; n < g.view.nameCount; ++n)
+                id = g.view.nameHashes[n] == hash ? static_cast<std::uint16_t>(n) : id;
+            check(id != 0, (std::string("fubar: ") + name + " is there").c_str());
+            logicFire(g.logic, g.player, id, -1, kUseToggle, 0);
+        };
+        const int light = named(g, "__emitter_beam", LogicKind::Beam);
+        check(light >= 0, "fubar: the emitter's beam is there");
+        if (light < 0)
+            return;
+        Cheats cheats;
+        cheats.god = true;
+        g.player.cheats = &cheats;
+        ticks(g, 30);
+        const fx post[3] = {craft.pos[0], craft.pos[1], craft.pos[2]};
+        fire("openemitter");
+        ticks(g, 30 * 8);
+        check(!g.states[light].running, "fubar: the emitter takes its time");
+        ticks(g, 30 * 5);
+        check(g.states[light].running, "fubar: open, its beam is on");
+        fx from[3], to[3];
+        auto ends = [&](int beam, const char *what)
+        {
+            beamEnds(g.logic, beam, from, to);
+            std::printf("  %s: %d,%d,%d to %d,%d,%d\n", what, fxToInt(from[0]), fxToInt(from[1]), fxToInt(from[2]), fxToInt(to[0]),
+                        fxToInt(to[1]), fxToInt(to[2]));
+        };
+        ends(light, "its beam");
+        for (const char *name : {"emittertarget1", "emittertarget2", "emittertarget3", "emittertarget_special"})
+        {
+            fire(name);
+            ticks(g, 4);
+            std::printf("  %s: %d round, %d down; ", name, (lens.aimYaw & 0xFFFF) * 360 / 65536,
+                        static_cast<int>(static_cast<std::int16_t>(lens.aimPitch)) * 360 / 65536);
+            ends(light, "its beam");
+        }
+        check(craft.pos[0] == post[0] && craft.pos[1] == post[1] && craft.pos[2] == post[2], "fubar: the flyer waits");
+        int beam = -1;
+        for (std::uint32_t i = 0; i < g.view.logicCount && beam < 0; ++i)
+        {
+            const LogicRecord &r = g.view.logic[i];
+            if (r.kind == static_cast<std::uint8_t>(LogicKind::Beam) && (r.maxs[1] & kBeamCarried) && static_cast<int>(i) != light)
+                beam = static_cast<int>(i);
+        }
+        check(beam >= 0, "fubar: the flyer's beams are there");
+        if (beam < 0)
+            return;
+        fire("aflyer");
+        int lit = 0, struck = 0, was = lens.health, corner = -2;
+        const AiMonster *m = aiFind(g.actors, flyer);
+        for (int n = 0; n < 30 * 600 && lens.health > 0; ++n)
+        {
+            ticks(g, 1);
+            if (g.states[beam].running && lit++ == 0)
+                ends(beam, "the flyer's beam");
+            if (!g.states[beam].running && lit > 0)
+                std::printf("  lit for %d ms\n", lit * 33), lit = 0;
+            if (m->other != corner)
+            {
+                corner = m->other;
+                if (std::getenv("HLDS_FLYER"))
+                    std::printf("  %6d ms: %d,%d,%d on to corner %d, %d a second\n", n * 33, fxToInt(craft.pos[0]),
+                                fxToInt(craft.pos[1]), fxToInt(craft.pos[2]), corner, fxToInt(fxLength(craft.velocity)));
+            }
+            if (lens.health != was)
+            {
+                ++struck;
+                std::printf("  struck at %d ms: %d left\n", n * 33, lens.health);
+                was = lens.health;
+            }
+        }
+        check(struck == 4 && lens.health <= 0, "fubar: four strikes, and the emitter is broken");
+        ticks(g, 30);
+        check(!g.states[light].running || g.states[light].dead, "fubar: its beam is out");
+        const ModelView *model = actorModel(g.actors, lens);
+        check(model != nullptr && lens.clip == model->findClip(nameHash("death")), "fubar: it comes down");
+
+        // And the flyer: a blast hurts it twice, a pistol not at all.
+        const int whole = craft.health;
+        monsterHurt(g.logic, flyer, 12, true, kHitBody);
+        check(whole == 1500 && craft.health == whole, "fubar: a pistol does nothing to it");
+        monsterHurt(g.logic, flyer, 100, false, kHitBody, kDmgBlast);
+        check(craft.health == whole - 200, "fubar: a blast counts twice");
+        const int won = named(g, "previctory_mm", LogicKind::MultiManager);
+        for (int n = 0; n < 20 && craft.ai < kAiDying; ++n)
+            monsterHurt(g.logic, flyer, 100, false, kHitBody, kDmgBlast);
+        check(craft.ai == kAiDying, "fubar: enough of them, and it dies");
+        ticks(g, 30 * 2);
+        monsterHurt(g.logic, flyer, 100, false, kHitBody, kDmgBlast);
+        check(craft.active, "fubar: ... coming down, whatever else hits it");
+        check(won >= 0 && g.states[won].running, "fubar: ... which is the victory");
+        ticks(g, 30);
+        check(!craft.active, "fubar: and gone");
+    }
+
     /// The game's own maps, whose every warp has its monster's place.
     void testWithTheGame(const std::string &decay)
     {
@@ -425,11 +718,15 @@ namespace
             check(g.player.health > 0 && g.logic.missionEndMs < 0, (std::string(name) + ": ten seconds in, all is well").c_str());
         }
     }
+
 } // namespace
 
 int main()
 {
     activeGame = kGameDecay;
+    // (HLDS_DECAY_PART: one part of what is played on the game's maps.)
+    const char *part = std::getenv("HLDS_DECAY_PART");
+    auto wanted = [&](const char *name) { return part == nullptr || *part == '\0' || std::strcmp(part, name) == 0; };
     testBits();
     testRandom();
     testScanner();
@@ -437,14 +734,21 @@ int main()
     testWarp();
     testMissionEnd();
     testStartsAndNames();
+    testLaserBeams();
     const char *valve = std::getenv("HLDS_VALVE_DIR");
     if (valve != nullptr && *valve != '\0')
     {
         const std::filesystem::path decay = gameBeside(valve, "decay");
         if (std::filesystem::exists(decay / "maps" / "dy_accident2.bsp"))
         {
-            testWithTheGame(decay.string());
-            testDampen(decay.string());
+            if (wanted("maps"))
+                testWithTheGame(decay.string());
+            if (wanted("dampen"))
+                testDampen(decay.string());
+            if (wanted("lasers"))
+                testLasers(decay.string());
+            if (wanted("fubar"))
+                testFubar(decay.string());
         }
         else
             std::printf("  Decay is not installed beside %s: its maps not played\n", valve);

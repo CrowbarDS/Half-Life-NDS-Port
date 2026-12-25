@@ -1087,6 +1087,9 @@ namespace hldata
             }
             if (unit(way) == 0)
                 aiForward(c.me.yaw, way);
+            // (An alien flyer: as the corner says.)
+            if (alienFlyer(c.me))
+                aiForward(static_cast<std::uint16_t>(at.waitMs), way);
             for (int k = 0; k < 3; ++k)
                 vecGoal(c)[k] = way[k];
         }
@@ -1168,14 +1171,15 @@ namespace hldata
             // (Its pitch here is the game's angles.x, which is nose up.)
             const fx p = pitch + av[0];
             if (dist > 0 && speed < c.m.value2 && p > -fxFromInt(40))
-                av[0] -= fxFromInt(12);
+                av[0] -= fxFromInt(alienFlyer(c.me) ? 24 : 12);
             else if (dist < 0 && speed > -fxFromInt(50) && p < fxFromInt(20))
                 av[0] += fxFromInt(12);
             else if (p > 0)
                 av[0] -= fxFromInt(4);
             else if (p < 0)
                 av[0] += fxFromInt(4);
-            rotor(c, true);
+            if (!alienFlyer(c.me))
+                rotor(c, true);
         }
 
 #if HLDS_WITH(HUNGER)
@@ -1365,9 +1369,25 @@ namespace hldata
             c.m.flag3 = !c.m.flag3;
         }
 
+    } // namespace apache
+} // namespace hldata
+
+#include "HlDecayBoss.hpp"
+
+namespace hldata
+{
+    namespace apache
+    {
         /// HuntThink.
         inline void hunt(AiCtx &c)
         {
+#if HLDS_WITH(DECAY)
+            if (alienFlyer(c.me))
+            {
+                flyer::hunt(c);
+                return;
+            }
+#endif
             if (c.m.other < 0 && c.m.time1 == 0)
             {
                 goalAt(c, firstCorner(c));
@@ -1538,6 +1558,13 @@ namespace hldata
             actorPlaceBox(c.a, c.index);
             if (!c.m.flag2)
                 return;
+#if HLDS_WITH(DECAY)
+            if (alienFlyer(c.me))
+            {
+                flyer::falls(c, ms, met);
+                return;
+            }
+#endif
             // DyingThink: blasts about it, five a second, as it comes down.
             c.m.time3 -= ms;
             if (c.m.time3 <= 0 && !met && c.ai.now < c.m.time1)
@@ -1602,7 +1629,9 @@ namespace hldata
             if (activeGame == kGameHunger)
                 return hungerTraceAttack(c, d);
 #endif
-            (void)c;
+            // (Decay's flyer, dead: it falls, and nothing more is done to it.)
+            if (alienFlyer(c.me) && c.m.flag2)
+                return false;
             const bool counts = d.amount > 50 || d.group == 1 || d.group == 2 || (d.type & kDmgBlast) != 0;
             if (d.type & kDmgBlast)
                 d.amount *= 2;
@@ -1623,6 +1652,10 @@ namespace hldata
                                         ? 4000
                                         : 15000);
             c.m.time3 = 0;
+#if HLDS_WITH(DECAY)
+            if (alienFlyer(c.me))
+                flyer::killed(c);
+#endif
             return true;
         }
 
@@ -1669,6 +1702,9 @@ namespace hldata
             aiFamilyKind[static_cast<int>(ActorKind::Osprey)] = on ? &osprey::kind : nullptr;
             aiFamilyKind[static_cast<int>(ActorKind::Assassin)] = on ? &assassin::kind : nullptr;
             aiFamilyKind[static_cast<int>(ActorKind::Apache)] = on ? &apache::kind : nullptr;
+#if HLDS_WITH(DECAY)
+            aiFamilyKind[static_cast<int>(ActorKind::FocusEmitter)] = on ? &emitter::kind : nullptr;
+#endif
             aiFamilySchedules[kFamilyMilitary] = on ? kSchedules : nullptr;
             aiFamilyScheduleCount[kFamilyMilitary] =
                 on ? static_cast<int>(sizeof(kSchedules) / sizeof(kSchedules[0])) : 0;

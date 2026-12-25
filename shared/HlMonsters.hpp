@@ -106,6 +106,9 @@ namespace hldata
     inline bool isMachine(std::uint8_t kind)
     {
         return kind == static_cast<std::uint8_t>(ActorKind::Osprey) ||
+#if HLDS_WITH(DECAY)
+               kind == static_cast<std::uint8_t>(ActorKind::FocusEmitter) ||
+#endif
                kind == static_cast<std::uint8_t>(ActorKind::Apache);
     }
     /// The military's assassins: they fight, and bleed red.
@@ -336,6 +339,10 @@ namespace hldata
         // (The apache's box is the game's, 64 across and below where it is:
         // targetBox.)
         static const MonsterKind kApache = {250, false, fxFromInt(32), fxFromInt(64), 0, "idle", "idle", "idle", "idle"};
+#if HLDS_WITH(DECAY)
+        static const MonsterKind kEmitter = {600, false, fxFromInt(30), fxFromInt(700), 0,
+                                             "idle_open", "idle_open", "idle_open", "death"};
+#endif
         // (Big momma is shot at as the game's box, 190 across and high; she
         // walks as something 64 across: monsterHull.)
         static const MonsterKind kBigMomma = {225, false, fxFromInt(95), fxFromInt(190), fxFromInt(80),
@@ -400,6 +407,9 @@ namespace hldata
         case ActorKind::Ichthyosaur: return kIchthyosaur;
         case ActorKind::Tentacle:   return kTentacle;
         case ActorKind::Apache:     return kApache;
+#if HLDS_WITH(DECAY)
+        case ActorKind::FocusEmitter: return kEmitter;
+#endif
         case ActorKind::BigMomma:   return kBigMomma;
         case ActorKind::Nihilanth:  return kNihilanth;
         case ActorKind::Boid:       return kBoid;

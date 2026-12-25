@@ -960,6 +960,15 @@ namespace hldata
             controls[0] = actor.aimPitch;
             return controls[0] != 0;
         }
+#if HLDS_WITH(DECAY)
+        if (actor.kind == static_cast<std::uint8_t>(ActorKind::FocusEmitter))
+        {
+            // Its lens, turned and tipped (HlDecay.hpp).
+            controls[0] = static_cast<std::int16_t>(actor.aimYaw);
+            controls[1] = static_cast<std::int16_t>(actor.aimPitch);
+            return controls[0] != 0 || controls[1] != 0;
+        }
+#endif
 #if HLDS_WITH(OPFOR)
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Mortar))
         {
@@ -1249,6 +1258,9 @@ namespace hldata
         case ActorKind::Cockroach:
         case ActorKind::Leech:      half = 1; height = 2; return true;
         case ActorKind::Snark:      half = 4; height = 8; return true;
+#if HLDS_WITH(DECAY)
+        case ActorKind::FocusEmitter: half = 30; height = 700; return true;
+#endif
         default:                    return false;
         }
     }
@@ -1442,6 +1454,9 @@ namespace hldata
         case ActorKind::Mortar:
         case ActorKind::GeneWorm:
 #endif
+#if HLDS_WITH(DECAY)
+        case ActorKind::FocusEmitter:
+#endif
             return true;
         default:
             return isTurret(kind) || isOpForIn(kind, kOpForPlants);
@@ -1573,6 +1588,9 @@ namespace hldata
         // the one skin.)
         const bool flies = record.kind == static_cast<std::uint8_t>(ActorKind::Osprey) ||
                            record.kind == static_cast<std::uint8_t>(ActorKind::Apache) ||
+#if HLDS_WITH(DECAY)
+                           record.kind == static_cast<std::uint8_t>(ActorKind::FocusEmitter) || // (its: a name)
+#endif
                            record.kind == static_cast<std::uint8_t>(ActorKind::BigMomma) || // (hers: her path)
                            record.kind == static_cast<std::uint8_t>(ActorKind::Boid);       // (its: its leader)
         // (A plant of Xen's: which, and a light's colour; one skin.)

@@ -66,6 +66,9 @@ namespace hlrt
         /// The COMMAND line's cheats, for the session (not saved): the
         /// player's state points here.
         hldata::Cheats cheats;
+#if HLDS_DEV && HLDS_WITH(DECAY)
+        std::int32_t debugHold[2] = {}; ///< a trigger held by debug_fire.txt, for so long (ms)
+#endif
         /// What the game has told the achievements this frame (the logic
         /// points here once a map is loaded: Achievements::attach).
         hldata::AchEvents achievements;

@@ -175,6 +175,7 @@ namespace hldata
             {
             case LogicKind::Light:
             case LogicKind::MultiSource:
+            case LogicKind::LaserMirror:
             case LogicKind::HealthCharger:
             case LogicKind::SuitCharger: return true;
             default: return false;
@@ -189,6 +190,10 @@ namespace hldata
             {
             case LogicKind::Sprite:
             case LogicKind::Beam:
+            case LogicKind::MirroredLaser:
+            case LogicKind::LaserColour:
+            case LogicKind::SlaveCollar:
+            case LogicKind::EmitterTarget:
             case LogicKind::Breakable:
             case LogicKind::Pushable:
             case LogicKind::Conveyor:

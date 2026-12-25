@@ -283,7 +283,7 @@ namespace hlrt
             c.halfX = static_cast<std::int16_t>(halfX < 1 ? 1 : halfX);
             c.halfY = static_cast<std::int16_t>(halfY < 1 ? 1 : halfY);
             c.alpha = static_cast<std::uint8_t>(alpha > 31 ? 31 : alpha);
-            const std::uint16_t own = effectColour(record);
+            const std::uint16_t own = effectColour(game.logic, record);
             c.colour = 0;
             for (int k = 0; k < 3; ++k)
                 c.colour = static_cast<std::uint16_t>(

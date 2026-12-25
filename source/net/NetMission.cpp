@@ -52,6 +52,61 @@ namespace hlrt
             }
             ++loseNext;
         }
+        /// Another: debug_fire.txt, lines of "<seconds> <name>", what the
+        /// host's map is told by name so long after the mission is begun;
+        /// "<seconds> @ <x> <y> <z> <yaw> <pitch>" puts whoever has the file
+        /// there; "<seconds> god" keeps them alive, and minded by nobody;
+        /// "<seconds> attack <tenths>" and "attack2" hold a trigger so long.
+        void fireStep(std::uint32_t since, bool host)
+        {
+            static int done = 0;
+            static std::uint32_t was = 0;
+            if (since < was)
+                done = 0;
+            const bool look = since / 30 != was / 30;
+            was = since;
+            if (!look)
+                return;
+            std::FILE *file = done >= 0 ? std::fopen(global.dataPath("debug_fire.txt").c_str(), "r") : nullptr;
+            if (file == nullptr)
+            {
+                done = -1;
+                return;
+            }
+            int at = 0, n = 0;
+            char name[40];
+            while (std::fscanf(file, "%d %39s", &at, name) == 2)
+            {
+                int to[5] = {};
+                const bool place = name[0] == '@' && std::fscanf(file, "%d %d %d %d %d", &to[0], &to[1], &to[2], &to[3], &to[4]) == 5;
+                int tenths = 0;
+                const bool second = std::strcmp(name, "attack2") == 0, trigger = second || std::strcmp(name, "attack") == 0;
+                if (trigger && std::fscanf(file, "%d", &tenths) != 1)
+                    break;
+                if (n++ < done || static_cast<std::uint32_t>(at) * 60u > since)
+                    continue;
+                done = n;
+                if (place)
+                {
+                    for (int k = 0; k < 3; ++k)
+                        player.state.origin[k] = fxFromInt(to[k]);
+                    camera.yaw = static_cast<std::uint16_t>(to[3] * 65536 / 360);
+                    camera.pitch = to[4] * 65536 / 360;
+                }
+                else if (trigger)
+                    game.debugHold[second ? 1 : 0] = tenths * 100;
+                else if (std::strcmp(name, "god") == 0)
+                    game.cheats.god = game.cheats.notarget = true;
+                else if (host)
+                {
+                    const LogicWorld &w = game.logic;
+                    for (std::uint32_t id = 1; w.nameHashes != nullptr && id < static_cast<std::uint32_t>(w.nameCount); ++id)
+                        if (w.nameHashes[id] == nameHash(name))
+                            logicFire(game.logic, player.state, static_cast<std::uint16_t>(id), -1, kUseToggle, 0);
+                }
+            }
+            std::fclose(file);
+        }
         void noted(const char *what, int a, int b = 0, int c = 0)
         {
             if (std::FILE *file = std::fopen(global.dataPath("mission.txt").c_str(), "a"))
@@ -582,6 +637,7 @@ namespace hlrt
             else
                 missionSlots_.failed(0), missionSlots_.failed(1);
         }
+        fireStep(Global::vblanks() - missionBackAt_, isHost());
 #endif
         if (!missionTaken_ && missionResult() != nullptr)
             missionTake();
