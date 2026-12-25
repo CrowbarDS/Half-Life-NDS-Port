@@ -3234,6 +3234,8 @@ it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:
   it. (That last is this port's, so that dy_accident1's cart cannot be stuck.)
 - A second use of an eye scanner does not break off its look at the one it
   knows. (This port's too: in the mod it does, and the door stays shut.)
+- A turret whose `TriggerCondition` is 4 fires its `TriggerTarget` when it is
+  destroyed, and only then: not as it comes out or goes back in.
 
 Dr. Keller and Dr. Rosenberg are scientists with a mark each (`kPerson*`),
 a guard's health and voices of their own (`kVoiceKeller`,

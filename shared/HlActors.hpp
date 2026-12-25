@@ -1608,6 +1608,9 @@ namespace hldata
         actor.item = record.kind == static_cast<std::uint8_t>(ActorKind::Item) ||
                              record.kind == static_cast<std::uint8_t>(ActorKind::Grunt) || plant ||
                              (actorThinks(record.kind) && !flies)
+#if HLDS_WITH(DECAY)
+                             || (activeGame == kGameDecay && isTurret(record.kind))
+#endif
                          ? static_cast<std::uint8_t>(record.item)
                          : std::uint8_t(0);
         // (... and a spore plant how it is tipped, the same way.)

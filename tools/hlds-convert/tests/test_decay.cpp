@@ -311,6 +311,36 @@ namespace
         check(counted(*g, "told") == 1, "takes away: ... and a second later, without using it");
     }
 
+    /// A turret that is to set something off when it is destroyed: then, once,
+    /// and not as it comes out.
+    void testTurretEnds()
+    {
+        BoxRoom room;
+        room.extraEntities = make({"classname", "monster_miniturret", "targetname", "gun", "origin", "80 0 1", "orientation", "0", "spawnflags", "32",
+                                   "TriggerTarget", "ended", "TriggerCondition", "4"}) +
+                             counter("ended");
+        auto g = cook(room, {"miniturret"});
+        int gun = -1;
+        for (int i = 0; g->ok && i < static_cast<int>(g->view.actorCount); ++i)
+            if (g->view.actors[i].kind == static_cast<std::uint8_t>(ActorKind::Miniturret))
+                gun = i;
+        check(gun >= 0, "turret: cooked");
+        if (gun < 0)
+            return;
+        standAt(*g, -80, 0);
+        bool out = false;
+        for (int f = 0; f < 200; ++f)
+        {
+            g->player.health = 100;
+            g->frame();
+            out = out || g->actorStates[static_cast<std::size_t>(gun)].ai != kTurretOff;
+        }
+        check(out && counted(*g, "ended") == 0, "turret: out, it sets nothing off");
+        turretHurt(g->logic, gun, 1000, false, 0);
+        ticks(*g, 30);
+        check(counted(*g, "ended") == 1, "turret: ... destroyed, it does");
+    }
+
     /// A lift whose way starts straight up: its car faces as the game's does,
     /// turned about from no direction at all.
     void testLiftFaces()
@@ -958,7 +988,7 @@ namespace
     /// The game's own maps, whose every warp has its monster's place.
     void testWithTheGame(const std::string &decay)
     {
-        for (const char *name : {"dy_accident2", "dy_hazard", "dy_lasers"})
+        for (const char *name : {"dy_accident1", "dy_accident2", "dy_hazard", "dy_uplink", "dy_dampen", "dy_dorms", "dy_signal", "dy_focus", "dy_lasers", "dy_fubar"})
         {
             Game g;
             std::string error;
@@ -984,6 +1014,21 @@ namespace
             std::printf("  %s: %u records, %u actors, %d makers (%d with nobody)\n", name,
                         static_cast<unsigned>(g.view.logicCount), static_cast<unsigned>(g.view.actorCount), warps, empty);
             check(empty == 0, (std::string(name) + ": every maker has whom to make").c_str());
+            // (What the map's monsters are to set off, someone does.)
+            const std::string &text = g.bsp.entities;
+            const std::string word = "\"TriggerTarget\" \"";
+            for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))
+            {
+                const std::size_t from = at + word.size();
+                const std::string target = text.substr(from, text.find('"', from) - from);
+                bool set = false;
+                for (std::uint32_t i = 0; i < g.view.actorCount && !set; ++i)
+                {
+                    const std::uint32_t fires = g.view.actors[i].target;
+                    set = fires != 0 && fires < g.view.nameCount && g.view.nameHashes[fires] == nameHash(target.c_str());
+                }
+                check(set, (std::string(name) + ": a monster sets off " + target).c_str());
+            }
             check(g.recordOfKind(LogicKind::MissionEnd) >= 0, (std::string(name) + ": its mission ends").c_str());
             for (int i = 0; i < 300; ++i)
                 g.frame();
@@ -1087,6 +1132,7 @@ int main()
     testWheelEnd();
     testDoorTold();
     testTakesAway();
+    testTurretEnds();
     testLiftFaces();
     testLongCart();
     testWarp();

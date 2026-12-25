@@ -7200,6 +7200,13 @@ namespace hlds
                 if ((spawnflags & 32) && !(spawnflags & 64))
                     actor.flags |= kActorAuto;
                 actor.target = nameId(entity.value("target"));
+                // (Decay's: or only once it is destroyed. dy_hazard's way
+                // out is opened when its last two are.)
+                if (activeGame == kGameDecay && actor.target == 0 && static_cast<int>(numberKey(entity, "TriggerCondition")) == 4)
+                {
+                    actor.target = nameId(entity.value("TriggerTarget"));
+                    actor.item |= 4u << kGruntTriggerShift;
+                }
             }
             if (info.kind == ActorKind::Tentacle)
             {

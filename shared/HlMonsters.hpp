@@ -3707,6 +3707,17 @@ namespace hldata
                 detail::bulletLands(w, eye, end);
         }
 
+        /// Whether what a turret sets off is for when it is destroyed alone:
+        /// Decay's turrets heed a TriggerCondition, the game's do not.
+        inline bool turretFiresDead([[maybe_unused]] const ActorState &actor)
+        {
+#if HLDS_WITH(DECAY)
+            return activeGame == kGameDecay && (actor.item >> kGruntTriggerShift) == 4;
+#else
+            return false;
+#endif
+        }
+
         inline void turretDeploy(LogicWorld &w, PlayerState &player, ActorState &actor, bool alarmed)
         {
             ActorWorld &a = *w.actors;
@@ -3717,7 +3728,7 @@ namespace hldata
             turretMachineSound(w, actor, CommonSound::TurretDeploy);
             // What it sets off as it comes out (a tripped sentry wakes the
             // others of its name this way).
-            if (actor.fires != 0)
+            if (actor.fires != 0 && !turretFiresDead(actor))
                 logicFire(w, player, actor.fires, -1, kUseOn, 0);
         }
 
@@ -3909,7 +3920,7 @@ namespace hldata
                     actor.once = true;
                     actor.finished = false;
                     turretMachineSound(w, actor, CommonSound::TurretDeploy, 120); // (closing: higher)
-                    if (actor.fires != 0)
+                    if (actor.fires != 0 && !turretFiresDead(actor))
                         logicFire(w, player, actor.fires, -1, kUseOff, 0);
                 }
                 else if (retire < 0 || actor.frame == 0)
