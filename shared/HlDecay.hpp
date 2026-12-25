@@ -16,6 +16,7 @@
 #include "HlGame.hpp"
 #include "HlMapRules.hpp"
 #include "HlMissionGrade.hpp"
+#include "HlSpriteTrain.hpp"
 #include "HlWarpBall.hpp"
 
 #if HLDS_WITH(DECAY)
@@ -455,6 +456,7 @@ namespace hldata::decay
         case LogicKind::MissionEnd: detail::missionEnd(w, index); break;
         case LogicKind::ModelTrain:
         case LogicKind::LaserMirror: w.states[index].running = !w.states[index].running; break;
+        case LogicKind::SpriteTrain: hldata::detail::spriteTrainUse(w, player, index); break;
         case LogicKind::MirroredLaser: detail::laserUse(w, player, index, useType, depth); break;
         case LogicKind::LaserColour: detail::laserColourUse(w, index); break;
         case LogicKind::EmitterTarget: detail::emitterTargetUse(w, player, index, depth); break;
@@ -505,6 +507,18 @@ namespace hldata::decay
         case LogicKind::EyeScanner: detail::eyeTick(w, player, index, ms); break;
         case LogicKind::ModelTrain: detail::modelTrainTick(w, player, index, ms); break;
         case LogicKind::MirroredLaser: detail::laserShow(w, index); break;
+        case LogicKind::SpriteTrain:
+            if (LogicState &state = w.states[index]; w.coop.value.guest && state.hurt != 0)
+            {
+                // (Told it is off: off along its route here too, and on to
+                // the next corner though the host's is there already.)
+                if (state.move == MoveState::GoingUp)
+                    state.running = true;
+                else if (state.running && state.timer < 0)
+                    hldata::detail::spriteTrainNext(w, player, index);
+            }
+            hldata::detail::spriteTrainTick(w, player, index, ms);
+            break;
         case LogicKind::SlaveCollar: detail::collarTick(w, index, ms); break;
         case LogicKind::EmitterTarget: detail::emitterTargetTick(w, index); break;
         case LogicKind::MissionEnd:

@@ -191,6 +191,7 @@ namespace hldata
             case LogicKind::Sprite:
             case LogicKind::Beam:
             case LogicKind::MirroredLaser:
+            case LogicKind::SpriteTrain:
             case LogicKind::LaserColour:
             case LogicKind::SlaveCollar:
             case LogicKind::EmitterTarget:

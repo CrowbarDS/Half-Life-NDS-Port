@@ -1979,6 +1979,70 @@ namespace
               (std::string(map) + ": the lens looks the same way on both").c_str());
     }
 
+    /// The outro as it plays by itself, both consoles taken from scene to
+    /// scene by its teleports: through the dark place, which ends when the
+    /// sprite gets to its route's end, to a camera for each, and the credits.
+    void testOutro(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        const LevelView &v = t.c[0]->g().view;
+        const auto nameOf = [&](int record) { return record >= 0 ? v.nameHashes[v.logic[record].name] : 0u; };
+        int train = -1, credits = -1;
+        for (std::uint32_t i = 0; i < v.logicCount; ++i)
+        {
+            train = v.logic[i].kind == static_cast<std::uint8_t>(LogicKind::SpriteTrain) ? static_cast<int>(i) : train;
+            credits = nameOf(static_cast<int>(i)) == nameHash("roll_the_credits") ? static_cast<int>(i) : credits;
+        }
+        check(train >= 0 && credits >= 0, "the sprite's route and the credits are there");
+        if (train < 0 || credits < 0)
+            return;
+        // Where each scene is watched from, by the first player and the second.
+        static constexpr int kScenes[5][2][3] = {{{-352, -544, 1568}, {352, -480, 1568}},
+                                                 {{544, -1392, 1728}, {-40, -2112, 1920}},
+                                                 {{-2976, -2400, -2688}, {-2848, -2720, -2688}},
+                                                 {{-416, 288, 1568}, {608, 160, 1568}},
+                                                 {{248, -2080, 1928}, {248, -2016, 1928}}};
+        int seen[2] = {0, 0};
+        bool camera[2] = {false, false}, rolled = false;
+        for (int f = 0; f < 70 * 30 && !rolled; ++f)
+        {
+            for (int n = 0; n < 2; ++n) // (they stand, and fall)
+                for (int step = 0; step < 2 && t.c[n]->match->playing; ++step)
+                    playerMove(t.c[n]->g().player, MoveCommand(), t.c[n]->g().move, kPlayerTick);
+            t.tick();
+            for (int n = 0; n < 2; ++n)
+            {
+                const Game &g = t.c[n]->g();
+                if (seen[n] < 5 && std::abs(g.player.origin[0] - fxFromInt(kScenes[seen[n]][n][0])) < fxFromInt(8) &&
+                    std::abs(g.player.origin[1] - fxFromInt(kScenes[seen[n]][n][1])) < fxFromInt(8) &&
+                    std::abs(g.player.origin[2] - fxFromInt(kScenes[seen[n]][n][2])) < fxFromInt(64))
+                {
+                    std::printf("  %s: scene %d for player %d at %d ms\n", map, seen[n] + 1, n + 1, f * 33);
+                    ++seen[n];
+                }
+                camera[n] = camera[n] || nameOf(g.logic.camera) == nameHash(n == 0 ? "p1cam" : "p2cam");
+            }
+            rolled = t.c[0]->g().states[static_cast<std::size_t>(credits)].running;
+        }
+        check(seen[0] == 5 && seen[1] == 5, "each is taken to their own place in every scene");
+        for (int n = 0; n < 2; ++n)
+        {
+            fx at[3];
+            spriteTrainAt(t.c[n]->g().states[static_cast<std::size_t>(train)], at);
+            check(std::abs(at[0] + fxFromInt(1344)) < fxFromInt(2) && std::abs(at[1] + fxFromInt(2976)) < fxFromInt(2) &&
+                      std::abs(at[2] + fxFromInt(2112)) < fxFromInt(2),
+                  "the sprite gets to the end of its route, on both");
+        }
+        check(camera[0] && camera[1], "each sees the last one by a camera of their own");
+        check(rolled, "and the credits roll");
+    }
+
 } // namespace
 
 int main()
@@ -2030,6 +2094,8 @@ int main()
         testLaser(decay.string(), "dy_lasers");
     if (wanted("flyer dy_fubar"))
         testFlyer(decay.string(), "dy_fubar");
+    if (wanted("outro dy_outro"))
+        testOutro(decay.string(), "dy_outro");
     if (wanted("slots"))
         testSlots();
     if (wanted("book"))

@@ -3210,6 +3210,8 @@ the console knows nothing of it:
 - The parts of `env_mirroredlaser`, of the slave's collar and of the flyer
   that are beams become beams by a name of their own, which the console puts
   in place each frame.
+- The corners a sprite's route is laid with are a track train's in these maps,
+  and become a `func_train`'s, as `HlSpriteTrain.hpp` goes by.
 
 New kinds of record: `TriggerRandom`, `TriggerBit` and `BitCounter`,
 `EyeScanner`, `MissionEnd`, `ModelTrain`, and those of the pieces below. A mission's end holds the
@@ -3247,6 +3249,8 @@ maps ask for.
   its route as an Apache does and strikes what is under it with two beams:
   the players, and the emitter it goes for. That one (`FocusEmitter`) is an
   actor, whose lens turns to the `EmitterTarget` it is told of.
+- **The end** (dy_outro). Each player looks through a camera of their own: the
+  partner's is the host's to choose, and told as it changes.
 
 ### Two players in a mission
 

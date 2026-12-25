@@ -734,6 +734,7 @@ namespace hldata
 #if HLDS_WITH(DECAY)
             // (The partner's console: what only shows. The rest is the host's.)
             if (w.coop.value.guest && record.kind != static_cast<std::uint8_t>(LogicKind::Sprite) &&
+                record.kind != static_cast<std::uint8_t>(LogicKind::SpriteTrain) &&
                 record.kind != static_cast<std::uint8_t>(LogicKind::Beam) &&
                 record.kind != static_cast<std::uint8_t>(LogicKind::MirroredLaser) &&
                 record.kind != static_cast<std::uint8_t>(LogicKind::SlaveCollar) &&

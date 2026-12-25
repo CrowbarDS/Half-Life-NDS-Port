@@ -1659,6 +1659,25 @@ namespace hlds
             };
             entities.erase(std::remove_if(entities.begin(), entities.end(), nothing), entities.end());
 
+            // A sprite's route, which its maps lay with a track train's
+            // corners: a func_train's, as the port's sprite trains go by.
+            for (const Entity &train : entities)
+            {
+                if (lowered(train.className()) != "env_spritetrain")
+                    continue;
+                std::string next(train.value("target"));
+                for (int n = 0; n < 32 && !next.empty(); ++n)
+                {
+                    const auto corner = std::find_if(entities.begin(), entities.end(), [&](const Entity &other) {
+                        return lowered(other.className()) == "path_track" && other.value("targetname") == next;
+                    });
+                    if (corner == entities.end())
+                        break;
+                    putKey(*corner, "classname", "path_corner");
+                    next = std::string(corner->value("target"));
+                }
+            }
+
             // Where the two players start, the first player's place first (by
             // the map's "index", else in its order): the map's only starts.
             // Its others were for trying it alone.
