@@ -366,6 +366,7 @@ namespace hldata
         inline void coopCome(NetMatch &match, CoopGame &coop, LogicWorld &w, PlayerState &player)
         {
             coopBegin(w, coop.minds, player, coop.partner, match.firstActor, match.model);
+            match.pose[1] = 0; // (their body is a new one: how it stands is begun again)
             const std::uint16_t frame = coop.sender.frame;
             coopSenderBegin(coop.sender, w);
             coop.sender.frame = frame;

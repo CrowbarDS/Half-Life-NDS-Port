@@ -556,6 +556,9 @@ namespace
             t.tick();
         check(t.c[1]->match->playing && t.coop[0].here, (std::string(map) + ": the partner is in").c_str());
         check(there.logic.coop.value.guest && !host.logic.coop.value.guest, (std::string(map) + ": the host alone runs the map").c_str());
+        // (Neither has moved: with no animation a body is not seen at all.)
+        for (int n = 0; n < 2; ++n)
+            check(t.c[n]->other(1 - n).clip >= 0, (std::string(map) + ": who stands still from the first is seen by the other").c_str());
         for (const Game *g : {&host, &there})
             check(!g->logic.flatFalls.value && !g->logic.lampBanned.value && !g->logic.weaponsStay.value && g->logic.matchAutoaim.value < 0,
                   (std::string(map) + ": the campaign's rules, not a match's").c_str());
