@@ -3226,6 +3226,7 @@ it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:
   it is so already.
 - A wheel fires its `endlocktarget` when it is let go of all the way round, and
   stays there. The end of dy_dampen hangs on three.
+- A monster that is let in touches the triggers it falls into.
 - A pushed box meets a trigger with the first 64 units of it, as the engine's
   own hull does; and a door that comes down on top of a long one does not hold
   it. (That last is this port's, so that dy_accident1's cart cannot be stuck.)

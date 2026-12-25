@@ -1816,6 +1816,12 @@ namespace hldata
 
         // --------------------------------------------- makers and chargers
 
+#if HLDS_WITH(DECAY)
+        inline constexpr int kMonsterVolumes = 32;
+        HL_FULL_APART int monsterVolumesOf(const LogicWorld &w, std::int16_t *out);
+        HL_FULL_APART void monsterVolumes(LogicWorld &w, PlayerState &player, const std::int16_t *volumes, int count,
+                                          int index, const fx *from);
+#endif
         inline void makerTick(LogicWorld &w, PlayerState &player, int index, int ms)
         {
             const LogicRecord &record = w.records[index];
@@ -1926,6 +1932,18 @@ namespace hldata
             }
             aiForget(a, slot); // (a new monster in the old one's place: it thinks afresh)
             actorPlaceBox(a, slot);
+#if HLDS_WITH(DECAY)
+            // (It comes a little over the floor and falls to it: so it touches
+            // what it falls in, though it then stands still. The slave beamed
+            // onto the platform over dy_hazard's range brings it down.)
+            if (activeGame == kGameDecay && !made)
+            {
+                std::int16_t volumes[kMonsterVolumes];
+                const fx *at = a.states[slot].pos;
+                const fx from[3] = {at[0], at[1], at[2] + kFxOne};
+                monsterVolumes(w, player, volumes, monsterVolumesOf(w, volumes), slot, from);
+            }
+#endif
             if (state.phase > 0)
                 --state.phase;
             state.speed = record.waitMs > 0 ? record.waitMs : 1000;
@@ -4952,7 +4970,9 @@ namespace hldata
         /// the player alone: half a second's worth every half second.
         /// The most trigger volumes the monsters set off that a map may
         /// have looked at in a frame (c1a0e has eight).
+#if !HLDS_WITH(DECAY)
         inline constexpr int kMonsterVolumes = 32;
+#endif
 
         /// The triggers the monsters set off (kLogicMonsters): a teleport,
         /// a trigger_once or trigger_multiple, as they are now.

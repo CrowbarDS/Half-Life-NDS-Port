@@ -335,6 +335,12 @@ namespace
         // A warp by name, whose place is another entity's; and one that
         // lets in a single slave and is done.
         BoxRoom room;
+        BrushBox landing; // (what one that is let in falls into)
+        landing.className = "trigger_multiple";
+        landing.mins[0] = 40, landing.mins[1] = 40, landing.mins[2] = 0;
+        landing.maxs[0] = 80, landing.maxs[1] = 80, landing.maxs[2] = 60;
+        landing.keys = keys({"target", "landed", "wait", "1", "spawnflags", "3"});
+        room.brushes.push_back(landing);
         room.extraEntities =
             make({"classname", "env_warpball", "targetname", "warp", "origin", "-60 -60 40", "monstertype", "monster_alien_slave",
                   "monstercount", "-1", "maxlivechildren", "1", "spawnflags", "4", "warp_target", "place", "target", "came"}) +
@@ -342,7 +348,7 @@ namespace
                   "monstercount", "-1", "maxlivechildren", "1", "spawnflags", "1", "target", "came1"}) +
             make({"classname", "path_corner", "targetname", "place", "origin", "60 60 40", "angles", "0 90 0"}) +
             make({"classname", "effect_warpball", "targetname", "ball", "origin", "60 -60 40", "target", "after"}) +
-            counter("came") + counter("came1") + counter("after");
+            counter("came") + counter("came1") + counter("after") + counter("landed");
         auto g = cook(room, {"islave"});
         const int warp = g->ok ? named(*g, "warp", LogicKind::Maker) : -1;
         const int single = g->ok ? named(*g, "single", LogicKind::Maker) : -1;
@@ -364,8 +370,10 @@ namespace
         check(g->actorStates[first].active, "warps: used, a slave is there");
         check(counted(*g, "came") == 1, "warps: ... and what the warp fires is fired, at once");
         check(g->actorStates[first].ai != kAiDead && g->actorStates[first].health > 0, "warps: ... unhurt by its ball");
+        check(counted(*g, "landed") == 1, "warps: ... in a trigger, it sets it off");
         ticks(*g, 200);
         check(g->actorStates[first].active && counted(*g, "came") == 1, "warps: one each use");
+        check(counted(*g, "landed") == 1, "warps: ... and standing there it does not again");
 
         use(*g, single);
         ticks(*g, 3);
