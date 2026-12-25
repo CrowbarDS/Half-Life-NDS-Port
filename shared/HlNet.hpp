@@ -168,6 +168,8 @@ namespace hldata
         CoopKey,    ///< the host's as the mission begins, for the partner to keep; a console's as it joins, the last it
                     ///< was given: v[0..1] the mission's secret
         CoopKept,   ///< the host's: checkpoint `v[0]` of the mission is made, and is there to be asked for; the partner's: it has it
+        CoopOffer,  ///< in the lobby: the partner's: its card has a checkpoint, of the mission v[0..1] (its secret), on map
+                    ///< v[2..3], made at v[4..5]; the host's: it is to be sent (HlMission.hpp's kMissionUpFile)
         CoopCarry,  ///< partner: what it carries, the words of group `a` (HlMission.hpp's CoopCarry)
     };
     /// What a player did at a mounted gun (Tank's `a`): has it and turns it,

@@ -3301,6 +3301,12 @@ whoever stands in it -- and shows the rest as the host tells it
   The host's `Start` says which checkpoint; the partner reads it from its own
   card, or is sent it. Both lay it over the map and compare what they come to:
   unlike, the mission begins from its start.
+- **Continue mission.** After giving up, a lost host or a console switched
+  off, the host's lobby offers its card's last checkpoint (the first row of
+  MATCH), and START goes on from it. The partner says in the lobby what its own
+  card has (`CoopOffer`); one made later than the host's is said on the host's
+  screen, and chosen, it is sent up in small pieces (`DemoUpSender`) and
+  becomes the host's last. A mission won takes its checkpoints off both cards.
 - **The end.** Either player's death sets off the end the map has for it
   (`coopDied`): the mission is lost, on both screens, and nobody comes back
   into it. The host then takes both consoles to the lobby and on, to the next

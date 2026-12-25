@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 #include <nds.h>
 
@@ -170,6 +171,11 @@ namespace hlrt
         missionResumes_ = true;
         missionSerial_ = missionSlots_.one[missionSlots_.at].number;
         noted("begins from checkpoint, file", missionSerial_, missionSlots_.at);
+        // (Said before the start: the partner looks for that mission's on
+        // its card, whichever it played last.)
+        missionSecret_ = missionSlots_.one[missionSlots_.at].secret;
+        netSay(match_, netEvent(NetEventType::CoopKey, 0, static_cast<std::int16_t>(missionSecret_ & 0xFFFF),
+                                static_cast<std::int16_t>(missionSecret_ >> 16)));
         return missionSerial_;
     }
 
@@ -199,6 +205,233 @@ namespace hlrt
         nextAt_ = Global::vblanks();
         cancelled_ = true;
         return true;
+    }
+
+    // ------------------------------------------------------------ the lobby
+
+    /// Won: what it could be gone back to is of no more use.
+    void NetGame::missionDone()
+    {
+        missionSlots_ = MissionSlots();
+        missionListed_ = true;
+        for (const char *name : kMissionFiles)
+            SaveGame::dropKept(name);
+        noted("won: none kept", 0);
+    }
+
+    /// Whether this card has the map called that.
+    bool NetGame::missionHere(std::uint32_t map) const
+    {
+        for (const std::string &name : maps_)
+        {
+            if (nameHash(name.c_str()) == map)
+                return true;
+        }
+        return false;
+    }
+    bool NetGame::missionAny() const
+    {
+        const int last = missionSlots_.latest();
+        return (last >= 0 && missionHere(missionSlots_.one[last].map)) || missionTheirsNewer();
+    }
+    bool NetGame::missionTheirsNewer() const { return missionNewer(missionSlots_, missionOffer_) && missionHere(missionOffer_.map); }
+
+    void NetGame::missionOpen()
+    {
+        missionList();
+        const int last = missionSlots_.latest();
+        missionChoice_ = last >= 0 && missionHere(missionSlots_.one[last].map) ? kMissionOwn : kMissionNew;
+    }
+
+    bool NetGame::missionTurn(int step)
+    {
+        const int last = missionSlots_.latest();
+        const bool there[3] = {true, last >= 0 && missionHere(missionSlots_.one[last].map), missionTheirsNewer()};
+        for (int n = 1; n < 3; ++n)
+        {
+            const int next = (missionChoice_ + (step < 0 ? 3 - n : n)) % 3;
+            if (!there[next])
+                continue;
+            missionChoice_ = next;
+            if (next == kMissionTheirs)
+                missionWant();
+            return true;
+        }
+        return false;
+    }
+
+    std::uint32_t NetGame::missionMap() const
+    {
+        const int last = missionSlots_.latest();
+        return missionChoice_ == kMissionTheirs ? missionOffer_.map
+               : missionChoice_ == kMissionOwn && last >= 0 ? missionSlots_.one[last].map
+                                                            : 0;
+    }
+
+    void NetGame::missionSays(char *out, std::size_t size) const
+    {
+        const int last = missionSlots_.latest();
+        if (missionChoice_ == kMissionTheirs)
+        {
+            const std::uint32_t total = missionTaker_.total;
+            std::snprintf(out, size, "partner's, %u%%", static_cast<unsigned>(total != 0 ? missionTaker_.upTo / (total / 100 + 1) : 0));
+            return;
+        }
+        if (missionChoice_ != kMissionOwn || last < 0)
+        {
+            std::snprintf(out, size, missionAny() ? "no" : "none");
+            return;
+        }
+        const std::time_t made = static_cast<std::time_t>(missionSlots_.one[last].made);
+        const std::tm *when = std::localtime(&made);
+        if (made == 0 || when == nullptr)
+            std::snprintf(out, size, "yes");
+        else
+            std::snprintf(out, size, "%02d/%02d %02d:%02d", when->tm_mday, when->tm_mon + 1, when->tm_hour, when->tm_min);
+    }
+
+    void NetGame::missionPick()
+    {
+        missionFrom_ = -1;
+        missionQuick_ = 0;
+        const int last = missionSlots_.latest();
+        if (missionChoice_ != kMissionOwn || last < 0)
+            return;
+        missionFrom_ = static_cast<std::int8_t>(last);
+        missionSlots_.at = last;
+        missionSecret_ = missionSlots_.one[last].secret;
+    }
+
+    /// No more of a checkpoint between the two, either way. (The partner's
+    /// own is held for it, and goes with it: before another is read.)
+    void NetGame::missionUpStop()
+    {
+        if (missionUp_.data != nullptr)
+            missionDrop();
+        missionUp_ = DemoUpSender();
+        std::free(missionTaker_.room);
+        missionTaker_ = DemoUpTaker();
+    }
+
+    /// Each frame out of a match: the partner says what its card has, once
+    /// each time it is in the lobby; the host asks for it until it comes.
+    void NetGame::missionLobby()
+    {
+        const std::uint32_t now = Global::vblanks();
+        if (isHost())
+        {
+            if (phase_ == Phase::Hosting && (netlink::clients() & 2u) != 0)
+            {
+                if (missionChoice_ == kMissionTheirs && now - missionWantAt_ >= 3 * 60)
+                    missionWant();
+                return;
+            }
+            if (missionOffer_.on || missionTaker_.room != nullptr)
+            {
+                missionUpStop();
+                missionOffer_ = MissionOffer();
+            }
+            if (missionChoice_ == kMissionTheirs)
+                missionOpen();
+            return;
+        }
+        if (phase_ != Phase::Lobby || starting_ || !netPlaced(match_))
+        {
+            missionTold_ = false;
+            if (missionUp_.on)
+                missionUpStop();
+            return;
+        }
+        if (missionTold_)
+            return;
+        missionTold_ = true;
+        missionList();
+        const int last = missionSlots_.latest();
+        if (last < 0)
+            return;
+        const MissionSlots::One &one = missionSlots_.one[last];
+        netSay(match_, netEvent(NetEventType::CoopOffer, 0, static_cast<std::int16_t>(one.secret & 0xFFFF),
+                                static_cast<std::int16_t>(one.secret >> 16), static_cast<std::int16_t>(one.map & 0xFFFF),
+                                static_cast<std::int16_t>(one.map >> 16), static_cast<std::int16_t>(one.made & 0xFFFF),
+                                static_cast<std::int16_t>(one.made >> 16)));
+    }
+
+    /// The host: the partner's checkpoint is to come.
+    void NetGame::missionWant()
+    {
+        missionWantAt_ = Global::vblanks();
+        const MissionOffer &one = missionOffer_;
+        netSay(match_, netEvent(NetEventType::CoopOffer, 0, static_cast<std::int16_t>(one.secret & 0xFFFF),
+                                static_cast<std::int16_t>(one.secret >> 16), static_cast<std::int16_t>(one.map & 0xFFFF),
+                                static_cast<std::int16_t>(one.map >> 16), static_cast<std::int16_t>(one.made & 0xFFFF),
+                                static_cast<std::int16_t>(one.made >> 16)));
+    }
+
+    /// The host: what the partner's card has. The partner: that is wanted.
+    void NetGame::missionOffered(const NetEvent &event)
+    {
+        const auto word = [&](int n) {
+            return static_cast<std::uint16_t>(event.v[n]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[n + 1])) << 16;
+        };
+        const MissionOffer said{true, word(0), word(2), word(4)};
+        if (isHost())
+        {
+            if (event.from == 1)
+                missionOffer_ = said;
+            noted("the partner has one: newer", missionTheirsNewer());
+            return;
+        }
+        const int slot = missionSlots_.madeAt(said.secret, said.made);
+        if (phase_ != Phase::Lobby || starting_ || missionUp_.on || slot < 0 || !missionRead(slot))
+            return;
+        missionUp_.begin(kMissionUpFile, missionData_, missionBytes_);
+        noted("sends the host its own: bytes", static_cast<int>(missionBytes_));
+    }
+
+    int NetGame::missionUpFrame(std::uint8_t *reply) { return missionUp_.frame(reply, kNetReplyBytes); }
+
+    void NetGame::missionUpHeard(int from, const std::uint8_t *bytes, int size)
+    {
+        DemoUpHead head;
+        if (from != 1 || phase_ != Phase::Hosting || !demoUpRead(bytes, size, head) || head.what != kMissionUpFile ||
+            head.total > kMissionMost)
+            return;
+        missionWantAt_ = Global::vblanks();
+        if (!missionTaker_.taking(head))
+        {
+            // (Not chosen any more: not answered, and it stops with the lobby.)
+            if (missionChoice_ != kMissionTheirs)
+                return;
+            std::free(missionTaker_.room);
+            missionTaker_ = DemoUpTaker();
+            auto *room = static_cast<std::uint8_t *>(std::malloc(head.total > 0 ? head.total : 1));
+            if (room == nullptr)
+                return;
+            missionTaker_.open(head, room);
+        }
+        if (missionTaker_.take(head))
+        {
+            // Whole: onto this card, and it is this one's last from now on.
+            MissionHead whole;
+            std::uint8_t *room = missionTaker_.room;
+            missionTaker_.room = nullptr;
+            const bool good = hldata::missionRead(room, head.total, whole);
+            missionDrop();
+            missionData_ = room;
+            missionBytes_ = head.total;
+            missionSlots_.at = missionSlots_.latest();
+            if (good)
+                missionWrite();
+            missionDrop();
+            missionOffer_ = MissionOffer();
+            if (missionChoice_ == kMissionTheirs)
+                missionOpen();
+            noted("the partner's came: good, file", good, missionSlots_.latest());
+        }
+        std::uint8_t ack[32];
+        const int length = demoAckWrite(from, head.what, head.crc, missionTaker_.whole ? head.total : missionTaker_.upTo, ack, sizeof(ack));
+        if (length > 0)
+            netlink::send(ack, length);
     }
 
     /// The map is up and the mission begins (`resumes`: goes on, from what was laid).
@@ -298,6 +531,7 @@ namespace hlrt
         MissionHead head = coopPartnerKept(*coop_);
         head.secret = missionSecret_;
         head.map = matchHash_;
+        head.made = static_cast<std::uint32_t>(std::time(nullptr));
         head.level = level.view.header->crc32;
         head.number = missionSerial_ = static_cast<std::int16_t>(missionSerial_ >= 0x7FFF ? 1 : missionSerial_ + 1);
         const SaveData now = game.snapshot(*map);

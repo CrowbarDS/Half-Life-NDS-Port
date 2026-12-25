@@ -239,6 +239,7 @@ namespace hlrt
             kNetIdle,          ///< HOST's MATCH: players doing nothing sent away after
             kNetJoinOn,        ///< ... one who comes while the match is on: asked about, or not let in
             kNetWatch,         ///< PLAYERS' and the lobby's: whether this console's player plays or watches
+            kNetContinue,      ///< HOST's MATCH, a mission's: from its last checkpoint
             kSpectate,         ///< the match's pause page: SPECTATE
             kPlayAgain,        ///< ... or, watching, PLAY
             // (Last, so that no switch on the others changes for them.)
@@ -716,6 +717,13 @@ namespace hlrt
         openLobbyBody();
     }
 
+#if HLDS_WITH(DECAY)
+    namespace
+    {
+        void missionMapSet();
+    }
+#endif
+
     HL_OVL_CODE(front) void Menu::openLobbyBody()
     {
         open(false);
@@ -733,6 +741,14 @@ namespace hlrt
             bottomScreen.showMessage(uiText(lob::TitleNextMap), next);
             return;
         }
+#if HLDS_WITH(DECAY)
+        if (netGame.isHost())
+        {
+            netGame.missionOpen();
+            missionMapSet();
+            netGame.hostChanged();
+        }
+#endif
         openSheet(netGame.isHost() ? Page::NetHost : Page::NetLobby);
     }
 
@@ -821,6 +837,9 @@ namespace hlrt
         sum = sum * 3u + (netGame.atDoor() ? 1u : 0u);
         // (What was said, and whether it is still shown.)
         sum = sum * 131u + netGame.chatStamp() * 2u + (isDSiMode() && chatRecent() ? 1u : 0u);
+#endif
+#if HLDS_WITH(DECAY)
+        sum = sum * 131u + netGame.missionStamp();
 #endif
         // (What is being sent to the consoles given the game, and how far.)
         const char *what = "";
@@ -1513,7 +1532,11 @@ namespace hlrt
         constexpr int kPageSettings = 1, kPageHost = 8, kPageLobby = 10, kPageProfile = 17, kPageSend = 18,
                       kPageStarting = 19;
         /// HOST's MATCH: the settings of the match it is to start.
-        const Row kHostRows[] = {{Kind::Value, kNetMode, lob::RowMode},
+        const Row kHostRows[] = {
+#if HLDS_WITH(DECAY)
+                                 {Kind::Value, kNetContinue, host::RowContinue},
+#endif
+                                 {Kind::Value, kNetMode, lob::RowMode},
                                  {Kind::Value, kNetMap, lob::RowMap},
                                  {Kind::Value, kNetFrags, lob::RowFrags},
                                  {Kind::Value, kNetMinutes, lob::RowMinutes},
@@ -1735,6 +1758,18 @@ namespace hlrt
             HL_MENU_FRONT();
             setHostMapBody(index);
         }
+#if HLDS_WITH(DECAY)
+        /// The map of the checkpoint chosen, if one is.
+        void missionMapSet()
+        {
+            const std::uint32_t map = netGame.missionMap();
+            for (std::size_t n = 0; map != 0 && n < netGame.mapInfo().size(); ++n)
+            {
+                if (nameHash(netGame.mapInfo()[n].name.c_str()) == map)
+                    setHostMap(static_cast<int>(n));
+            }
+        }
+#endif
         /// How many are in the game (the host among them).
         int playersHere()
         {
@@ -1769,6 +1804,15 @@ namespace hlrt
         /// The players' swatches back to the touch screen's own colours
         /// (Menu::drawSeat).
         void untintSeats();
+#if HLDS_WITH(DECAY)
+        /// What CONTINUE MISSION's row says of itself.
+        TextRef missionHelpText()
+        {
+            return netGame.missionChoice() == NetGame::kMissionTheirs ? host::MissionComing
+                   : netGame.missionTheirsNewer()                     ? host::MissionNewer
+                                                                      : host::HelpContinue;
+        }
+#endif
         /// Why a row of HOST or of the lobby can do nothing now (null: it
         /// can).
         HL_OVL_CODE(front) const char *hostDeadBody(Id id)
@@ -1790,6 +1834,10 @@ namespace hlrt
                 return netGame.online() ? nullptr : uiText(host::DeadVoice);
             case kNetWatch:
                 return netGame.watching() && !netGame.placeLeft() ? uiText(host::DeadPlay) : nullptr;
+#if HLDS_WITH(DECAY)
+            case kNetContinue:
+                return netGame.missionAny() ? nullptr : uiText(host::DeadContinue);
+#endif
 #endif
             case kNetGuests:
                 return netAnyGuestMap(netGame.mapInfo(), netGame.guestRoom())
@@ -1813,7 +1861,7 @@ namespace hlrt
             // can be dead, and those show with no map up.)
             if (id != kNetFriendly && id != kNetVoice && id != kNetGuests && id != kNetMap
 #ifndef HLDS_CHILD
-                && id != kNetWatch
+                && id != kNetWatch && id != kNetContinue
 #endif
 #if HLDS_WITH(OPFOR)
                 && id != kNetMode
@@ -1928,6 +1976,9 @@ namespace hlrt
                 ui::putText(out, size, settings.hostJoin == hldata::kHostJoinAsk ? host::JoinAsk : host::JoinNo);
                 break;
             case kNetWatch: ui::putText(out, size, netGame.watching() ? host::Watching : host::Playing); break;
+#if HLDS_WITH(DECAY)
+            case kNetContinue: netGame.missionSays(out, size); break;
+#endif
 #endif
             case kNetGuests: ui::putText(out, size, settings.allowGuests ? lob::LetIn : lob::NotLetIn); break;
             case kNetTeam:
@@ -2188,6 +2239,9 @@ namespace hlrt
             case kNetIdle: return uiText(host::HelpIdle);
             case kNetJoinOn: return uiText(host::HelpJoin);
             case kNetWatch: return uiText(host::HelpWatch);
+#if HLDS_WITH(DECAY)
+            case kNetContinue: return uiText(missionHelpText());
+#endif
             default: break;
             }
 #endif
@@ -2364,9 +2418,20 @@ namespace hlrt
                 if (next < 0)
                     return false;
                 setHostMap(next);
+#if HLDS_WITH(DECAY)
+                netGame.missionNew(); // (another mission: from its start)
+#endif
                 netGame.hostChanged();
                 return true;
             }
+#if HLDS_WITH(DECAY)
+            case kNetContinue:
+                if (!netGame.missionTurn(step))
+                    return false;
+                missionMapSet();
+                netGame.hostChanged();
+                return true;
+#endif
             case kNetFrags:
             case kNetMinutes:
             {
@@ -3053,6 +3118,11 @@ namespace hlrt
 #endif
             if (!chosen)
             {
+#if HLDS_WITH(DECAY)
+                if (onPage(Page::NetHost) && netGame.missionTheirsNewer())
+                    ui::putText(said, sizeof(said), missionHelpText());
+                else
+#endif
                 if (onPage(Page::NetHost))
                     ui::putText(said, sizeof(said), chapter != kHostPlayers ? lob::HostHelpMatch
                                          : canSend()             ? lob::HostHelpPlayersSend
@@ -3710,6 +3780,9 @@ namespace hlrt
         }
         settings.save();
         untintSeats();
+#if HLDS_WITH(DECAY)
+        netGame.missionPick();
+#endif
         netGame.start(netGame.maps()[static_cast<std::size_t>(hostIndex())], settings.fragLimit, settings.minuteLimit, skill_);
         netShown_ = 0;
         openSheet(Page::NetStarting);
@@ -3745,6 +3818,12 @@ namespace hlrt
             {
                 sound.ui(kUiSoundTick);
                 showReason(uiText(host::MissionForTwo));
+                return Action::None;
+            }
+            if (netGame.missionChoice() == NetGame::kMissionTheirs)
+            {
+                sound.ui(kUiSoundTick);
+                showReason(uiText(host::MissionComing));
                 return Action::None;
             }
 #endif
@@ -4096,6 +4175,11 @@ namespace hlrt
         if (netGame.host())
         {
             hostChapter_ = 0;
+#if HLDS_WITH(DECAY)
+            netGame.missionOpen();
+            missionMapSet();
+            netGame.hostChanged();
+#endif
             openSheet(Page::NetHost);
             return;
         }

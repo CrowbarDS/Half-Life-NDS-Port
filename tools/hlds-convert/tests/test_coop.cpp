@@ -936,6 +936,21 @@ namespace
         check(well, "slots: one cut short leaves the other");
         s.failed(last);
         check(s.at == 1 - last && s.next() == last, "slots: one that failed is written again");
+        // In the lobby: this card's last, or the partner's, made after it.
+        {
+            MissionSlots mine;
+            MissionOffer theirs{true, 5, 9, 1000};
+            check(mine.latest() == -1 && missionNewer(mine, theirs), "slots: the partner's, where there is none");
+            check(!missionNewer(mine, MissionOffer()), "slots: and not one nobody has");
+            mine.one[0] = {true, 7, 5, 9, 900, 1};
+            mine.one[1] = {true, 8, 5, 9, 1000, 2};
+            check(mine.latest() == 1 && mine.madeAt(5, 900) == 0 && mine.madeAt(6, 900) == -1, "slots: the last, and one by when it was made");
+            check(!missionNewer(mine, theirs), "slots: the same one on both cards is no news");
+            theirs.made = 950;
+            check(!missionNewer(mine, theirs), "slots: nor one made before");
+            theirs.made = 1200, theirs.secret = 6;
+            check(missionNewer(mine, theirs), "slots: one made after is, whichever console hosted it");
+        }
         // A new mission: over the older, and then the other.
         s.at = -1;
         const int fresh = write(7, 1);

@@ -280,7 +280,7 @@ namespace hldata
     {
         CoopGame *coop = match.coop;
         const bool host = match.role == NetMatch::Role::Host;
-        if (event.type == NetEventType::CoopKey || event.type == NetEventType::CoopKept)
+        if (event.type == NetEventType::CoopKey || event.type == NetEventType::CoopKept || event.type == NetEventType::CoopOffer)
             return false; // (whoever runs the game's: who may come in)
         if (coop == nullptr || !match.playing)
             return event.type >= NetEventType::CoopHurt;

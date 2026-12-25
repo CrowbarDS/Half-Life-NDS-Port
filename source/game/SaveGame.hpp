@@ -49,6 +49,8 @@ namespace hlrt::SaveGame
     bool keptWell();
     /// The first `most` bytes of one, once none is being written.
     bool readKept(const char *name, std::vector<std::uint8_t> &out, std::size_t most);
+    /// One no longer wanted, off the card.
+    void dropKept(const char *name);
 #endif
     /// One of the player's saves gone from the card and the list. False if
     /// it is not theirs or would not go.

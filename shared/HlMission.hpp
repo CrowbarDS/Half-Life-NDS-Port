@@ -73,7 +73,7 @@ namespace hldata
     }
 
     inline constexpr char kMissionMagic[4] = {'H', 'L', 'D', 'M'};
-    inline constexpr std::uint16_t kMissionVersion = 2;
+    inline constexpr std::uint16_t kMissionVersion = 3;
     /// What the mission starts with; the save's bytes follow it.
     struct MissionHead
     {
@@ -92,10 +92,11 @@ namespace hldata
         std::int16_t health = 0, armor = 0;
         std::int16_t number = 0;   ///< it is the mission's so-many-th, 1 the first
         std::int16_t spare = 0;
+        std::uint32_t made = 0;    ///< when, by the clock of the console it was made on (0: not known)
         CoopCarry carry;
         std::uint32_t crc = 0;     ///< of all this before it, and of the save
     };
-    static_assert(sizeof(MissionHead) == 116);
+    static_assert(sizeof(MissionHead) == 120);
     /// More than any of them is: one that says so is not one.
     inline constexpr std::uint32_t kMissionMost = 512 * 1024;
 
@@ -157,7 +158,7 @@ namespace hldata
         struct One
         {
             bool good = false;
-            std::uint32_t stamp = 0, secret = 0, map = 0;
+            std::uint32_t stamp = 0, secret = 0, map = 0, made = 0;
             std::int16_t number = 0;
         };
         One one[2];
@@ -177,7 +178,7 @@ namespace hldata
             if (std::memcmp(&file, &right, sizeof(file)) != 0 || std::memcmp(head.magic, kMissionMagic, 4) != 0 ||
                 head.version != kMissionVersion)
                 return;
-            one[n] = One{true, file.stamp, head.secret, head.map, head.number};
+            one[n] = One{true, file.stamp, head.secret, head.map, head.made, head.number};
         }
         /// Where the next goes: never over the one gone on from.
         int next() const
@@ -195,8 +196,21 @@ namespace hldata
         }
         void wrote(int n, const MissionHead &head, std::uint32_t stamp)
         {
-            one[n] = One{true, stamp, head.secret, head.map, head.number};
+            one[n] = One{true, stamp, head.secret, head.map, head.made, head.number};
             at = n;
+        }
+        /// The one this card was given last, of whatever mission, or -1.
+        int latest() const
+        {
+            return one[0].good && (!one[1].good || one[0].stamp > one[1].stamp) ? 0 : one[1].good ? 1 : -1;
+        }
+        /// Mission `secret`'s made at `made`, or -1.
+        int madeAt(std::uint32_t secret, std::uint32_t made) const
+        {
+            for (int n = 0; n < 2; ++n)
+                if (one[n].good && one[n].secret == secret && one[n].made == made)
+                    return n;
+            return -1;
         }
         /// It was not written after all.
         void failed(int n)
@@ -231,6 +245,24 @@ namespace hldata
             return other.good && other.secret == secret && other.number < one[last].number ? 1 - last : -1;
         }
     };
+
+    // In the lobby, before a mission: what it may go on from. The latest on
+    // the host's own card; or on the partner's, if that was made after it
+    // (the two were made by whichever console hosted them).
+
+    inline constexpr std::uint32_t kMissionUpFile = 0x4D495353u; ///< (HlDemoSave.hpp's `what`) one the partner sends
+    struct MissionOffer
+    {
+        bool on = false;
+        std::uint32_t secret = 0, map = 0, made = 0;
+    };
+    inline bool missionNewer(const MissionSlots &mine, const MissionOffer &theirs)
+    {
+        if (!theirs.on)
+            return false;
+        const int last = mine.latest();
+        return last < 0 || (theirs.made > mine.one[last].made && mine.madeAt(theirs.secret, theirs.made) < 0);
+    }
 
     /// The partner put in the map as the host had them. False if what they
     /// carried is not known: they are placed, and are to be equipped.

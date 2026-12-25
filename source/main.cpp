@@ -3982,7 +3982,9 @@ int main(int argc, char *argv[])
                     if (hlrt::netGame.playing())
                     {
                         const std::string on = after != nullptr ? after : currentMap;
-                        if (!w.missionWon)
+                        if (w.missionWon)
+                            hlrt::netGame.missionDone();
+                        else
                         {
                             hlrt::netGame.missionLost(on.c_str());
                             return;

@@ -821,6 +821,11 @@ namespace hlrt::SaveGame
         waitThread();
         return card.read(name, out, most);
     }
+    void dropKept(const char *name)
+    {
+        waitThread();
+        card.remove(name);
+    }
 #endif
 
     HL_OVL_GATED void dropNamedAuto()

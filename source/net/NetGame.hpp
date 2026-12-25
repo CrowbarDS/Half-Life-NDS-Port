@@ -379,6 +379,31 @@ namespace hlrt
         /// ... and lost: it is begun again (missionOver) from its last
         /// checkpoint, or the one before, or its start (deathChoice).
         void missionLost(const char *map);
+        /// ... and won, on either console: its checkpoints are no longer
+        /// gone back to.
+        void missionDone();
+        // The host's lobby: what the next mission begins from.
+        static constexpr int kMissionNew = 0;    ///< its map's start
+        static constexpr int kMissionOwn = 1;    ///< this card's last checkpoint
+        static constexpr int kMissionTheirs = 2; ///< the partner's, made later: being sent
+        /// The lobby is shown: this card's last checkpoint, if there is one.
+        void missionOpen();
+        /// The next choice there is, and false if there is no other.
+        bool missionTurn(int step);
+        void missionNew() { missionChoice_ = kMissionNew; }
+        int missionChoice() const { return missionChoice_; }
+        bool missionAny() const;
+        bool missionTheirsNewer() const;
+        /// The chosen one's map (nameHash; 0: none is), and what the row says.
+        std::uint32_t missionMap() const;
+        void missionSays(char *out, std::size_t size) const;
+        /// Changes with what it says.
+        unsigned missionStamp() const
+        {
+            return static_cast<unsigned>(missionChoice_) * 7u + (missionTheirsNewer() ? 3u : 0u) + (missionTaker_.upTo >> 12) * 31u;
+        }
+        /// START was touched: the mission begins from what is chosen.
+        void missionPick();
         /// Whether the mission stands still, its two out of touch: no step
         /// of the game is run then, and heldTick is called in its place.
         bool held() const { return phase_ == Phase::Playing && coopHeld(match_); }
@@ -671,6 +696,22 @@ namespace hlrt
         std::int16_t missionKeep_ = 0;
         std::int8_t missionFrom_ = -1, missionWriting_ = -1;
         bool missionDue_ = false, missionListed_ = false;
+        // In the lobby: what the host has chosen to begin from; the
+        // partner's last checkpoint, as it has said (missionTold_: a partner,
+        // that it has); and that one on its way up.
+        int missionChoice_ = kMissionNew;
+        hldata::MissionOffer missionOffer_;
+        bool missionTold_ = false;
+        std::uint32_t missionWantAt_ = 0;
+        hldata::DemoUpSender missionUp_;
+        hldata::DemoUpTaker missionTaker_;
+        bool missionHere(std::uint32_t map) const;
+        void missionLobby();
+        void missionOffered(const hldata::NetEvent &event);
+        void missionWant();
+        void missionUpStop();
+        int missionUpFrame(std::uint8_t *reply);
+        void missionUpHeard(int from, const std::uint8_t *bytes, int size);
         void missionList();
         void missionWrite();
         bool missionRead(int slot);

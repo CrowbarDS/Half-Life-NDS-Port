@@ -18,6 +18,8 @@ RowOut = Take off
 RowVoice = Voice chat
 RowIdle = Idle players
 RowJoin = Join during a match
+# MATCH's, a mission's (Decay).
+RowContinue = Continue mission
 # PLAYERS' and the lobby's: what this console's player does.
 RowWatch = You
 
@@ -62,11 +64,15 @@ HelpOut = Takes the map marked > off the list.
 HelpVoice = Online: whether the players may talk: holding TALK (in SPRAY's place), or with the microphone always open -- in the lobby and the votes too; each may mute theirs (START). Headphones keep the game out of it.
 HelpIdle = Whether a player who neither moves, turns nor changes weapon is sent away, and after how long.
 HelpJoin = Whether someone who has the map may come while a match is on: you are asked (START), and they watch until there is a place to play.
+HelpContinue = Goes on from the last checkpoint of the two of you, or begins the mission anew.
 HelpWatch = Watch the match instead of playing it: the touch screen has who to follow, how to look, and PLAY to join in.
 # Why a row can do nothing now.
 DeadPlay = All the places to play are taken.
 NobodyPlays = Everyone watches: someone has to play.
 MissionForTwo = A mission takes two players, each on a console: wait for the other to join.
+DeadContinue = There is no checkpoint yet: one is made as you play.
+MissionComing = Your partner's checkpoint is on its way.
+MissionNewer = Your partner's card has a later checkpoint than yours: touch Continue mission to go on from it.
 DeadVoice = Online only: the local wireless has no room for voices.
 DeadVote = Next map is set to vote: START opens a vote for it.
 

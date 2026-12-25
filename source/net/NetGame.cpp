@@ -321,6 +321,7 @@ namespace hlrt
 #ifndef HLDS_CHILD
         delete links_;
 #if HLDS_WITH(DECAY)
+        missionUpStop();
         missionDrop();
         missionWait_ = missionResumes_ = false;
         knockAt_ = againAt_ = 0;
@@ -3361,6 +3362,7 @@ namespace hlrt
             doorFrame();
 #if HLDS_WITH(DECAY)
             missionFrame();
+            missionLobby();
 #endif
 #endif
         }
@@ -3429,10 +3431,23 @@ namespace hlrt
 #ifndef HLDS_CHILD
             if (size > 3 && bytes[3] == kNetFrameDemoUp)
             {
+#if HLDS_WITH(DECAY)
+                if (isHost())
+                    missionUpHeard(from, bytes, size);
+#else
                 if (isHost())
                     demoUpHeard(from, bytes, size);
+#endif
                 continue;
             }
+#if HLDS_WITH(DECAY)
+            if (size > 3 && bytes[3] == kNetFrameDemoAck)
+            {
+                if (!isHost() && missionUp_.heard(bytes, size, match_.me))
+                    missionUpStop();
+                continue;
+            }
+#endif
             if (size > 3 && bytes[3] == kNetFrameDlAsk)
             {
                 if (isHost() && dlhost::on())
@@ -3620,6 +3635,12 @@ namespace hlrt
                 if (takingOn_ && taking_.from == FetchFrom::MapCard && (++ticks_ & 7) != 0)
                     size = mapHaveReply(reply);
 #endif
+#if HLDS_WITH(DECAY)
+                missionLobby();
+                // (A checkpoint for the host: the game's every fourth frame.)
+                if (missionUp_.on && (++ticks_ & 3) != 0)
+                    size = missionUpFrame(reply);
+#endif
                 if (size > 0)
                     netlink::send(reply, size);
                 else
@@ -3773,6 +3794,11 @@ namespace hlrt
                 missionKept(event.v[0]);
                 continue;
             }
+            if (event.type == NetEventType::CoopOffer)
+            {
+                missionOffered(event);
+                continue;
+            }
 #endif
 #ifndef HLDS_CHILD
             if (event.type == NetEventType::DemoWant && isHost())
@@ -3881,6 +3907,7 @@ namespace hlrt
                 // (A mission gone back to: from this card, if it has that
                 // checkpoint; or, to this console alone, one it was in: sent
                 // first, as it stands now.)
+                missionUpStop(); // (the host has it, or wants it no more)
                 missionDrop();
                 missionResumes_ = event.a == 0 && event.v[5] != 0 && missionToStart(event.v[5]);
                 missionWait_ = event.v[5] != 0 && !missionResumes_;
