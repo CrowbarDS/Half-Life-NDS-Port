@@ -312,7 +312,10 @@ namespace hldata
     /// The displacer's ball (CDisplacerBall): at 500 units a second, arcs
     /// thrown about it, until it meets something -- which it may take away
     /// -- and then goes off (HlOpforDisplacer.hpp). `sprite`: its state.
+    /// (Decay's too, its own way: HlDecayWeapons.hpp. Of both, `sprite`'s
+    /// top bit is that it has met something, and `leftMs` its time to go off.)
     inline constexpr std::uint8_t kShotDisplacer = 25;
+    inline constexpr std::uint16_t kDisplacerLanded = 0x8000;
     /// The spore launcher's (CSpore): its rocket, straight on at 2,400 units
     /// a second until it meets anything, and bursts; and its grenade, a
     /// spore as the shock trooper's but at the world's whole pull, bouncing

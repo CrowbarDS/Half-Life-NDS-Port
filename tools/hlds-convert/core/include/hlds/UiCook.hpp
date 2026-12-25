@@ -83,6 +83,12 @@ namespace hlds
     bool hudCtfPictures(const std::vector<HudPiece> &pieces,
                         const std::function<const SprFile *(const std::string &)> &sheetOf, RgbaImage &out);
 
+    /// An alien slave's display (HlUi.hpp: kSlaveSightTexture): the 640
+    /// pieces Decay's hud.txt (`pieces`) has for it and the digits, the same
+    /// way. False, and nothing made, if any is missing.
+    bool slaveSightPictures(const std::vector<HudPiece> &pieces,
+                            const std::function<const SprFile *(const std::string &)> &sheetOf, RgbaImage &out);
+
     /// A map's own pictures on the screen (HlUi.hpp: kHudIconsTexture):
     /// each of `pieces` (its ctf_hudicons', by cell) averaged down to 0.4,
     /// at the left of its cell, from the sprites `sheetOf` gives by name

@@ -2137,6 +2137,15 @@ namespace hlds
             want("grenade", {});
     }
 
+    /// Decay's map whose players are alien slaves (worldspawn's "slavecoop").
+    bool slaveCoop(const std::vector<Entity> &entities)
+    {
+        return hldata::activeGame == hldata::kGameDecay &&
+               std::any_of(entities.begin(), entities.end(), [](const Entity &entity) {
+                   return entity.className() == "worldspawn" && numberKey(entity, "slavecoop") != 0;
+               });
+    }
+
     void addMultiplayerNeeds(const std::vector<Entity> &entities, std::vector<ModelNeed> &needs)
     {
         if (!isMultiplayerMap(entities))
@@ -2145,7 +2154,9 @@ namespace hlds
         other.name = kPlayerModelName;
         // (The game's own player: Gordon's suit, or Opposing Force's Shephard.)
         // (Decay's: Gina and Colette, one model with a head each.)
-        const std::string suit = hldata::activeGame == hldata::kGameDecay ? "ginacol" : hldata::characterFile(0);
+        const std::string suit = slaveCoop(entities)                          ? "dm_slave"
+                                 : hldata::activeGame == hldata::kGameDecay ? "ginacol"
+                                                                            : hldata::characterFile(0);
         other.file = "models/player/" + suit + "/" + suit + ".mdl";
         other.clips = {"look_idle", "run",        "walk",          "crouch_idle",  "crawl",   "jump",
                        "die_simple", "die_backwards", "die_forwards", "headshot", "gutshot"};
@@ -4989,6 +5000,8 @@ namespace hlds
                 make = true;
                 record.kind = static_cast<std::uint8_t>(LogicKind::PlayerEquip);
                 record.extra[0] = static_cast<std::uint32_t>(spawnflags & 1);
+                // (Decay's last mission: its players are alien slaves.)
+                record.extra[2] = slaveCoop(entities) ? 1 : 0;
                 // A team's: its master a game_team_master, whose teamindex
                 // (0, 1) is the team less one.
                 const std::string master(entity.value("master"));
@@ -7109,6 +7122,12 @@ namespace hlds
                 if (static_cast<int>(numberKey(entity, "spawnflags")) & 1)
                     actor.flags |= kActorQuick;
             }
+            if (activeGame == kGameDecay && info.kind == ActorKind::Item && actorClass.rfind("weapon_", 0) == 0)
+            {
+                // Put there for one of the two players: nobody else's.
+                const int whose = static_cast<int>(numberKey(entity, "player_index"));
+                actor.flags |= whose == 1 ? kItemForFirst : whose == 2 ? kItemForSecond : 0;
+            }
             if (isTurret(actor.kind))
             {
                 // Under a ceiling or on a floor; out by itself at the sight
@@ -7809,8 +7828,26 @@ namespace hlds
                 // nothing of Half-Life's does.)
                 if (activeGame == kGameHunger && gun.item == ItemKind::Egon)
                     continue;
+                // (Decay's displacer has fewer, below.)
+                if (activeGame == kGameDecay && gun.item == ItemKind::Displacer)
+                    continue;
                 if (holds(gun.viewModel, gun.item, gun.other))
                     use(gun.first, gun.last);
+            }
+            if (activeGame == kGameDecay && holds("v_displacer", ItemKind::Displacer, ItemKind::None))
+            {
+                use(CommonSound::DisplacerTeleport, CommonSound::DisplacerTeleport);
+                use(CommonSound::DisplacerSpin, CommonSound::DisplacerSpin);
+                use(CommonSound::DisplacerFire, CommonSound::DisplacerFire);
+                use(CommonSound::BeamStart, CommonSound::BeamStart);
+                use(CommonSound::VoltigoreCharge, CommonSound::VoltigoreCharge);
+            }
+            if (activeGame == kGameDecay && holds("v_slave", ItemKind::None, ItemKind::None))
+            {
+                use(CommonSound::ClawStrike, CommonSound::ClawMiss);
+                use(CommonSound::ClawStrike2, CommonSound::ClawStrike3);
+                use(CommonSound::Electro4, CommonSound::Electro6);
+                use(CommonSound::VortiCharge, CommonSound::VortiCharge);
             }
             // (They Hunger's pistol with its silencer on sounds as an
             // assassin's.)

@@ -200,7 +200,13 @@ namespace hlds
                 else if (cls == "info_intermission")
                     record.classId = static_cast<std::uint16_t>(EntityClass::InfoIntermission);
                 else if (cls == "info_displacer_xen_target")
+                {
                     record.classId = static_cast<std::uint16_t>(EntityClass::DisplacerXenTarget);
+                    // (Decay's: which of its two players it is for.)
+                    if (activeGame == kGameDecay)
+                        record.flags = static_cast<std::uint16_t>(
+                            std::clamp(std::lround(readNumber(std::string(entity.value("player_index", "0")))), 0L, 2L));
+                }
                 else if (cls == "info_displacer_earth_target")
                     record.classId = static_cast<std::uint16_t>(EntityClass::DisplacerEarthTarget);
                 else if (cls == "info_ctfspawn" || cls == "info_ctfspawn_powerup")

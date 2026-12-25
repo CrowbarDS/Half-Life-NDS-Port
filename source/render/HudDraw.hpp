@@ -160,6 +160,14 @@ namespace hlrt
         /// 3D pass, after the world.
         void drawScope();
 #endif
+#if HLDS_WITH(DECAY)
+        /// An alien slave's display (Decay's last mission; HlUi.hpp,
+        /// kSlaveSightTexture): its sight, by how far its charge has come
+        /// (setCharge: 0 none, 1 begun, 2 to be let go), its health. In the
+        /// 3D pass, after the world.
+        void drawSlave();
+        void setCharge(int charge) { charge_ = static_cast<std::uint8_t>(charge); }
+#endif
 #if HLDS_WITH(OPFOR)
         /// In a match on a map with its own pictures on the screen
         /// (ctf_hudicon: op4cp_park's points), those the host shows, where
@@ -219,6 +227,11 @@ namespace hlrt
         void *scopePalette_ = nullptr;
         /// The sight is shown this frame: the crosshair is not.
         bool scopeShown() const;
+#endif
+#if HLDS_WITH(DECAY)
+        void *slaveMaterial_ = nullptr; ///< an alien slave's display (kSlaveSightTexture), in Bank D
+        void *slavePalette_ = nullptr;
+        std::uint8_t charge_ = 0;
 #endif
 #if HLDS_WITH(OPFOR)
         void *iconMaterial_ = nullptr; ///< the map's own pictures on the screen (kHudIconsTexture), in Bank D

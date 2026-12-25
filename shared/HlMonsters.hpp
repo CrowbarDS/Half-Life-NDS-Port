@@ -145,6 +145,10 @@ namespace hldata
             }
         }
 #endif
+#if HLDS_WITH(DECAY)
+        if (slavePlayers && kind == static_cast<std::uint8_t>(ActorKind::Player))
+            return kBloodYellow;
+#endif
         if (isGrunt(kind) || isPerson(kind) || isAssassin(kind) || kind == static_cast<std::uint8_t>(ActorKind::Barnacle) ||
             kind == static_cast<std::uint8_t>(ActorKind::Player))
             return kBloodRed;
@@ -1483,13 +1487,25 @@ namespace hldata
                     return true;
                 }
                 return false;
+#endif
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
             case ItemKind::Displacer:
             {
+#if HLDS_WITH(DECAY)
+                // (Decay's comes with sixty.)
+                if (activeGame == kGameDecay)
+                {
+                    const bool mine = later(kWeaponDisplacer);
+                    return add(ars->uranium, 60, 100) || mine;
+                }
+#endif
                 // (The uranium of the gauss and the egon: a new one comes
                 // with 40, another is 40 more.)
                 const bool fresh = later(kWeaponDisplacer);
                 return add(ars->uranium, 40, 100) || fresh;
             }
+#endif
+#if HLDS_WITH(OPFOR)
             case ItemKind::SporeLauncher:
                 // A new one comes with its five in it; another is five more
                 // to carry (20 at most).
@@ -2102,6 +2118,16 @@ namespace hldata
     };
     inline FamilyHooks familyHooks;
 
+#if HLDS_WITH(DECAY)
+    namespace decay
+    {
+        // (HlDecayWeapons.hpp: its displacer's ball in flight.)
+        namespace displacer
+        {
+            inline void tick(LogicWorld &w, PlayerState &player, Projectile &shot, int ms);
+        }
+    } // namespace decay
+#endif
 #if HLDS_WITH(HUNGER)
     namespace hunger
     {
@@ -2505,6 +2531,13 @@ namespace hldata
                 if (shot.kind == kShotFlame)
                 {
                     hunger::flameTick(w, player, shot, ms);
+                    continue;
+                }
+#endif
+#if HLDS_WITH(DECAY)
+                if (shot.kind == kShotDisplacer && activeGame == kGameDecay)
+                {
+                    decay::displacer::tick(w, player, shot, ms);
                     continue;
                 }
 #endif
@@ -5465,6 +5498,18 @@ namespace hldata
         if (kind == ItemKind::SodaCan && actor.cooldownMs > 0)
             return;
         const bool weapon = itemIsWeapon(kind), box = kind == ItemKind::Weaponbox;
+#if HLDS_WITH(DECAY)
+        // (An alien slave takes nothing.)
+        if (slavePlayers)
+            return;
+        // (A weapon put there for one of the two is theirs alone.)
+        if (weapon && activeGame == kGameDecay && a.records != nullptr && i < a.recordCount &&
+            !detail::isFor(w, player,
+                           (a.records[i].flags & kItemForFirst)    ? kForFirst
+                           : (a.records[i].flags & kItemForSecond) ? kForSecond
+                                                                   : 0))
+            return;
+#endif
         // (A weaponbox only once it is down: CWeaponBox::Touch.)
         if (box && actor.airborne)
             return;
@@ -5960,9 +6005,11 @@ namespace hldata
         case kWeaponSatchel: return ars != nullptr && ars->satchels <= 0;
         case kWeaponTripmine: return ars != nullptr && ars->tripmines <= 0;
         case kWeaponSnark: return ars != nullptr && ars->snarks <= 0;
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
+        case kWeaponDisplacer: return ars != nullptr && ars->uranium < 20;
+#endif
 #if HLDS_WITH(OPFOR)
         case kWeaponEagle: return ars != nullptr && ars->of[kOfEagleClip] + inv.ammo357 <= 0;
-        case kWeaponDisplacer: return ars != nullptr && ars->uranium < 20;
         case kWeaponSpores: return ars != nullptr && ars->of[kOfSporeClip] + ars->of[kOfSpores] <= 0;
         case kWeaponM249: return ars != nullptr && ars->of[kOfM249Clip] + ars->of[kOf556] <= 0;
         case kWeaponSniper: return ars != nullptr && ars->of[kOfSniperClip] + ars->of[kOf762] <= 0;
@@ -6000,7 +6047,7 @@ namespace hldata
             return ars != nullptr ? &ars->snarks : nullptr;
         case kWeaponGauss:
         case kWeaponEgon:
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
         case kWeaponDisplacer:
 #endif
             return ars != nullptr ? &ars->uranium : nullptr;
@@ -7303,6 +7350,8 @@ namespace hldata
         0,  0,  10, 15, 5,  15, 15, 10, -10, -10, 5,  20, 20, 20, 10, // none .. hornetgun
 #if HLDS_WITH(OPFOR) || HLDS_WITH(HUNGER)
         0,  2,  21, 15, 20, 10, 10, 20, 15,  5,                       // knife .. penguin
+#elif HLDS_WITH(DECAY)
+        0,  0,  0,  0,  0,  20,                                       // .. its aliens' hands, the displacer
 #endif
 #if HLDS_WITH(HUNGER)
         0,  0,  15, 15, 15, 15, 15,                                   // shovel .. medkit
@@ -7341,6 +7390,14 @@ namespace hldata
             kWeaponNone};
         if (activeGame == kGameOpFor)
             order = kOpFor;
+#endif
+#if HLDS_WITH(DECAY)
+        static const std::uint8_t kDecay[] = {
+            kWeaponVorti,   kWeaponCrowbar,  kWeaponPython,    kWeaponGlock,    kWeaponCrossbow, kWeaponShotgun,
+            kWeaponMp5,     kWeaponHornetgun, kWeaponEgon,     kWeaponGauss,    kWeaponRpg,      kWeaponDisplacer,
+            kWeaponSnark,   kWeaponTripmine, kWeaponSatchel,   kWeaponGrenade,  kWeaponNone};
+        if (activeGame == kGameDecay)
+            order = kDecay;
 #endif
 #if HLDS_WITH(HUNGER)
         static const std::uint8_t kHunger[] = {
@@ -7759,6 +7816,10 @@ namespace hldata
     /// m_iWeaponVolume, weapon by weapon); `secondary`: its other fire.
     inline int weaponVolume(std::uint8_t weapon, bool secondary)
     {
+#if HLDS_WITH(DECAY)
+        if (activeGame == kGameDecay && weapon == kWeaponVorti)
+            return kGaussFireVolume;
+#endif
         switch (weapon)
         {
         case kWeaponGlock:
@@ -7775,6 +7836,15 @@ namespace hldata
         }
     }
 
+#if HLDS_WITH(DECAY)
+    // Decay's weapons (HlDecayWeapons.hpp).
+    namespace decay
+    {
+        inline std::uint32_t weaponTick(LogicWorld &w, PlayerState &player, WeaponState &state, const fx *eye,
+                                        const fx *forward, const fx *right, const fx *up, bool attack, bool second,
+                                        int ms);
+    } // namespace decay
+#endif
 #if HLDS_WITH(HUNGER)
     // They Hunger's weapons (HlHungerWeapons.hpp).
     namespace hunger
@@ -7941,7 +8011,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
             // (A displacer put away wound up spends what it was wound up
             // for all the same: 20, or 60 to go away.)
-            if (state.minded == kWeaponDisplacer && state.loading >= 2 && ars != nullptr)
+            if (activeGame != kGameDecay && state.minded == kWeaponDisplacer && state.loading >= 2 && ars != nullptr)
                 ars->uranium = static_cast<std::int16_t>(ars->uranium - (state.loading == 3 ? 60 : 20));
 #endif
             state.minded = inv.current;
@@ -7960,6 +8030,11 @@ namespace hldata
             state.seed = state.seed * 1664525u + 1013904223u;
             return state.seed >> 8;
         };
+#if HLDS_WITH(DECAY)
+        // Decay's own, in its game.
+        if (activeGame == kGameDecay && inv.current >= kWeaponFirstOpFor)
+            return did | decay::weaponTick(w, player, state, eye, forward, right, up, attack, second, ms);
+#endif
 #if HLDS_WITH(HUNGER)
         // They Hunger's own, in its game.
         if (activeGame == kGameHunger && hunger::weaponOwns(inv.current))
@@ -9059,6 +9134,9 @@ namespace hldata
 #endif
 #if HLDS_WITH(HUNGER)
 #include "HlHungerWeapons.hpp"
+#endif
+#if HLDS_WITH(DECAY)
+#include "HlDecayWeapons.hpp"
 #endif
 #if HLDS_WITH(DECAY)
 #include "HlDecay.hpp"

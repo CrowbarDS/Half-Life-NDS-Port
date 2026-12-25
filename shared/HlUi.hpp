@@ -307,6 +307,18 @@ namespace hldata
     inline constexpr int kHudIconCells = kHudIconsHeight / kHudIconCellHeight;
 #endif
 
+#if HLDS_WITH(DECAY)
+    // The display of an alien slave (Decay's last mission), in its map's
+    // archive: the four pictures of its sight -- the outer ring, the inner,
+    // the middle, and the charged one -- its bar of health and the digits,
+    // the 640 display's pieces at 0.4, A3I5 (drawn in the display's colour).
+    inline constexpr const char *kSlaveSightTexture = "hudicons.htx";
+    inline constexpr int kSlaveSightWidth = 128, kSlaveSightHeight = 64;
+    inline constexpr UiRect kSlaveSight[4] = {{0, 0, 47, 51}, {48, 0, 32, 34}, {102, 0, 13, 13}, {81, 0, 20, 20}};
+    inline constexpr UiRect kSlaveHealth = {0, 51, 102, 13};
+    inline constexpr UiRect slaveDigit(int n) { return UiRect{static_cast<std::uint8_t>(48 + 8 * n), 36, 8, 10}; }
+#endif
+
     // ------------------------------------------------------------- marks
     //
     // What shots, blows, blood and blasts leave on a wall: the game's own

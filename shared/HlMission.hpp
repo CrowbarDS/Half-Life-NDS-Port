@@ -22,6 +22,7 @@ namespace hldata
     struct CoopCarry
     {
         static constexpr int kGroup = 6, kGroups = 5, kWords = kGroup * kGroups;
+        static constexpr int kOwn = 22;   ///< Decay's own weapons (Arsenal::haveOf)
         static constexpr int kTally = 24; ///< where the last of them are: what they have done (MissionTally)
         std::int16_t words[kWords] = {};
     };
@@ -53,7 +54,8 @@ namespace hldata
         carry.words[n++] = static_cast<std::int16_t>(arsenal.have);
         carry.words[n++] = static_cast<std::int16_t>((lampCharge < 0 ? 0 : lampCharge > 100000 ? 100000 : lampCharge) / 8 * 2 | (lampOn ? 1 : 0));
         detail::coopCarryWords(inv, arsenal, [&](std::int16_t &field) { carry.words[n++] = field; });
-        static_assert(CoopCarry::kTally + 3 <= CoopCarry::kWords);
+        static_assert(3 + 19 == CoopCarry::kOwn && CoopCarry::kTally + 3 <= CoopCarry::kWords);
+        carry.words[CoopCarry::kOwn] = static_cast<std::int16_t>(arsenal.haveOf);
         carry.words[CoopCarry::kTally] = static_cast<std::int16_t>(did.damage);
         carry.words[CoopCarry::kTally + 1] = static_cast<std::int16_t>(did.shots);
         carry.words[CoopCarry::kTally + 2] = static_cast<std::int16_t>(did.hits);
@@ -75,6 +77,7 @@ namespace hldata
         Arsenal &arsenal = player.arsenal != nullptr ? *player.arsenal : none;
         arsenal = Arsenal();
         arsenal.have = static_cast<std::uint16_t>(static_cast<std::uint16_t>(carry.words[n++]) & kArsenalKept);
+        arsenal.haveOf = static_cast<std::uint16_t>(static_cast<std::uint16_t>(carry.words[CoopCarry::kOwn]) & kArsenalOfWeapons);
         const int lamp = static_cast<std::uint16_t>(carry.words[n++]);
         lampOn = (lamp & 1) != 0;
         lampCharge = (lamp >> 1) * 8;

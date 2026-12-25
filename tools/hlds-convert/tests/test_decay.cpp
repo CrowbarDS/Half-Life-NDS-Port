@@ -719,6 +719,87 @@ namespace
         }
     }
 
+    /// The dormitories' displacer: its wait, its ball, what each costs.
+    void testDorms(const std::string &decay)
+    {
+        Game g;
+        std::string error;
+        Globals globals;
+        if (g.bsp.load(decay + "/maps/dy_dorms.bsp", error))
+            finish(g, &globals, decay.c_str());
+        check(g.ok, "dorms: cooks");
+        if (!g.ok)
+            return;
+        Arsenal carried;
+        Cheats cheats;
+        cheats.god = true;
+        g.player.arsenal = &carried;
+        g.player.cheats = &cheats;
+        ticks(g, 30);
+        int one = -1, room = -1;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorState &actor = g.actors.states[i];
+            if (!actor.active)
+                continue;
+            if (actor.kind == static_cast<std::uint8_t>(ActorKind::Item) && (actor.item & 0xFF) == static_cast<std::uint32_t>(ItemKind::Displacer) && one < 0)
+                one = i;
+            const fx beside[3] = {actor.pos[0] + fxFromInt(120), actor.pos[1], actor.pos[2] + kStandingFeet + fxFromInt(2)};
+            const fx middle[3] = {actor.pos[0], actor.pos[1], beside[2]};
+            if (room < 0 && fights(actor.kind) && isFlesh(actor.kind) && !isTurret(actor.kind) && actor.ai < kAiDying && positionFree(g.move, false, beside) &&
+                traceShot(*g.logic.world, beside, middle).fraction >= kFractionOne)
+                room = i;
+        }
+        check(one >= 0 && room >= 0, "dorms: a displacer, and someone to turn it on");
+        if (one < 0 || room < 0)
+            return;
+        const fx *lies = g.actors.states[one].pos;
+        g.player.origin[0] = lies[0];
+        g.player.origin[1] = lies[1];
+        g.player.origin[2] = lies[2] + kStandingFeet + fxFromInt(1);
+        ticks(g, 2);
+        check(hasWeapon(g.player, kWeaponDisplacer) && carried.uranium >= 60, "dorms: it comes with sixty");
+        carried.uranium = 40;
+        g.player.inv.current = kWeaponDisplacer;
+        ActorState &target = g.actors.states[room];
+        const fx stand[3] = {target.pos[0], target.pos[1], target.pos[2]};
+        target.health = 2000;
+        std::printf("  dorms: it is turned on a %d, at %d %d %d\n", target.kind, fxToInt(stand[0]), fxToInt(stand[1]), fxToInt(stand[2]));
+        WeaponState state;
+        int shotAt = -1, landedAt = -1, second = -1;
+        auto frame = [&](bool attack)
+        {
+            for (int k = 0; k < 3; ++k)
+                target.pos[k] = stand[k];
+            g.player.origin[0] = stand[0] + fxFromInt(120);
+            g.player.origin[1] = stand[1];
+            g.player.origin[2] = stand[2] + kStandingFeet + fxFromInt(2);
+            const fx eye[3] = {g.player.origin[0], g.player.origin[1], stand[2] + fxFromInt(16)};
+            const fx forward[3] = {-kFxOne, 0, 0}, right[3] = {0, kFxOne, 0}, up[3] = {0, 0, kFxOne};
+            const std::uint32_t did = weaponsTick(g.logic, g.player, state, eye, forward, right, up, attack, false, 33, false); // (at its middle)
+            ticks(g, 1);
+            return did;
+        };
+        for (int f = 0; f < 40; ++f)
+            frame(false); // (drawn)
+        for (int f = 0; f < 120; ++f)
+        {
+            if (frame(true) & kWeaponFired)
+                (shotAt < 0 ? shotAt : second) = f;
+            if (landedAt < 0 && target.health < 2000)
+                landedAt = f;
+        }
+        std::printf("  dorms: the ball away after %d ms, again %d ms on; %d lost at %d ms; %d uranium left\n", shotAt * 33, (second - shotAt) * 33,
+                    2000 - target.health, landedAt * 33, carried.uranium);
+        check(shotAt >= 32 && shotAt <= 36, "dorms: it winds up over a second");
+        check(second > shotAt && carried.uranium == 0, "dorms: twenty a ball");
+        check(landedAt > shotAt + 5, "dorms: and its ball hurts, a moment after it lands");
+        const int left = carried.uranium;
+        for (int f = 0; f < 60; ++f)
+            check(!(frame(true) & kWeaponFired), "dorms: nothing left, nothing fired");
+        check(carried.uranium == left, "dorms: ... nor spent");
+    }
+
 } // namespace
 
 int main()
@@ -749,6 +830,8 @@ int main()
                 testLasers(decay.string());
             if (wanted("fubar"))
                 testFubar(decay.string());
+            if (wanted("dorms"))
+                testDorms(decay.string());
         }
         else
             std::printf("  Decay is not installed beside %s: its maps not played\n", valve);

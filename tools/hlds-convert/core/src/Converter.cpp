@@ -809,7 +809,9 @@ namespace hlds
                  {"idle1", "idle2", "idle3", "idle4", "idle5", "shoot", "shoot_empty", "reload", "reload_noshot", "draw",
                   "holster"}},
                 {"v_shock", opFor && ofFrom("of1a5b"), {"idle1", "idle3", "fire", "draw", "holster"}},
-                {"v_displacer", opFor && ofFrom("of3a5"), {"idle1", "idle2", "spinup", "fire", "draw"}},
+                {"v_displacer",
+                 (opFor && ofFrom("of3a5")) || (options_.game == hldata::kGameDecay && map == "dy_dorms"),
+                 {"idle1", "idle2", "spinup", "fire", "draw"}},
                 {"v_spore_launcher", opFor && ofFrom("of4a2"),
                  {"idle", "idle2", "fidget", "fire", "draw1", "reload_reach", "reload_load", "reload_aim"}},
                 {"v_bgrap", opFor && ofFrom("of4a3"),
@@ -822,6 +824,10 @@ namespace hlds
                 {"v_m40a1", opFor && ofFrom("of5a1", true),
                  {"slowidle", "slowidle2", "fire", "firelastround", "reload1", "reload2", "reload3", "draw", "holster"}},
                 {"v_penguin", opFor && ofFrom(nullptr), {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}},
+                // (Decay's aliens', their mission only.)
+                {"v_slave", options_.game == hldata::kGameDecay && map == "dy_alien",
+                 {"idle1", "idle2", "attack1miss", "attack2", "attack2hit", "attack3", "attack3hit", "charge",
+                  "charge_loop", "zap"}},
                 // (They Hunger's, its maps only.)
                 {"v_tnt", thFrom(4), {"idle", "fidget", "pinpull", "throw1", "throw2", "throw3", "draw"}},
                 {"v_tfc_spanner", thFrom(16), {"idle", "attack1", "attack2", "draw"}},
@@ -2735,18 +2741,30 @@ namespace hlds
                 const fs::path file = stageDir() / "maps" / (result.name + ".hudicons.htx");
                 std::error_code gone;
                 fs::remove(file, gone);
-                if (!level.hudIcons.empty())
+                std::map<std::string, SprFile> sheets;
+                const auto sheetOf = [&](const std::string &name) -> const SprFile *
                 {
-                    std::map<std::string, SprFile> sheets;
-                    const auto sheetOf = [&](const std::string &name) -> const SprFile *
-                    {
-                        SprFile &sheet = sheets[name];
-                        std::string unread;
-                        const fs::path at = findGameFile(options_, "sprites/" + name + ".spr");
-                        return !at.empty() && sheet.load(at, unread) && !sheet.frames.empty() ? &sheet : nullptr;
-                    };
+                    SprFile &sheet = sheets[name];
+                    std::string unread;
+                    const fs::path at = findGameFile(options_, "sprites/" + name + ".spr");
+                    return !at.empty() && sheet.load(at, unread) && !sheet.frames.empty() ? &sheet : nullptr;
+                };
+                // (Or, of Decay's last mission, its players' display:
+                // kSlaveSightTexture.)
+                RgbaImage slaves;
+                if (options_.game == hldata::kGameDecay && result.name == "dy_alien")
+                {
+                    std::vector<std::uint8_t> text;
+                    std::string unread;
+                    const fs::path script = findGameFile(options_, "sprites/hud.txt");
+                    if (script.empty() || !readFile(script, text, unread) ||
+                        !slaveSightPictures(parseHudScript(std::string(text.begin(), text.end())), sheetOf, slaves))
+                        result.warnings.push_back("the alien slaves' display was not made");
+                }
+                if (!level.hudIcons.empty() || !slaves.rgba.empty())
+                {
                     int missing = 0;
-                    const RgbaImage image = hudIconPictures(level.hudIcons, sheetOf, missing);
+                    const RgbaImage image = !slaves.rgba.empty() ? std::move(slaves) : hudIconPictures(level.hudIcons, sheetOf, missing);
                     CookedTexture encoded;
                     std::string why;
                     const std::uint32_t hash = hldata::crc32(image.rgba.data(), static_cast<std::uint32_t>(image.rgba.size()));

@@ -498,6 +498,7 @@ namespace hldata
     inline void coopDied(NetMatch &match, LogicWorld &w, PlayerState &player, int who);
     inline bool coopTheirs(const NetMatch &match, int shot);
     inline void coopShotHeard(NetMatch &match, LogicWorld &w, int weapon, bool second);
+    inline void coopShotShow(NetMatch &match, LogicWorld &w, int from, const NetEvent &event);
     inline bool coopHeld(const NetMatch &match);
     inline void coopHoldStep(NetMatch &match, int ms);
     inline int coopFrameRoom(const NetMatch &match, int room);
@@ -609,6 +610,8 @@ namespace hldata
             return kNetBurstGrenade + 1;
         if (kind == kShotSporeRocket || kind == kShotSporeThrown)
             return kNetBurstSpore + 1;
+#endif
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
         if (kind == kShotDisplacer)
             return kNetBurstDisplacer + 1;
 #endif
@@ -1953,6 +1956,13 @@ namespace hldata
                     event.a > kWeaponCrowbar && event.a < kWeaponCount && event.a != kWeaponGrenade &&
                     event.a != kWeaponEgon && event.a != kWeaponSatchel && event.a != kWeaponTripmine)
                 {
+#if HLDS_WITH(DECAY)
+                    if (match.isCoop() && event.a >= kWeaponFirstOpFor)
+                    {
+                        coopShotShow(match, w, from, event);
+                        break;
+                    }
+#endif
                     // (Its own. Not the egon's, which fires a dozen times a
                     // second, nor what is only put down.)
                     CommonSound shot = event.a == kWeaponGauss       ? CommonSound::GaussFire
@@ -2028,6 +2038,15 @@ namespace hldata
                 {
                     // (Seen and heard: who it hurt is told by who let it go.)
                     const fx at[3] = {event.v[0] * 1024, event.v[1] * 1024, event.v[2] * 1024};
+#if HLDS_WITH(DECAY)
+                    if (match.isCoop() && event.a == kNetBurstDisplacer)
+                    {
+                        if (w.actors != nullptr)
+                            effectAdd(*w.actors, kEffectRing, at, nullptr, decay::displacer::kReach, 400).colour =
+                                decay::displacer::kRingColour;
+                        break;
+                    }
+#endif
 #if HLDS_WITH(OPFOR)
                     if (event.a == kNetBurstSpore)
                     {
@@ -2520,6 +2539,15 @@ namespace hldata
         {
 #if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
             bool any = activeGame == kGameDecay;
+#if HLDS_WITH(DECAY)
+            if (slavePlayers)
+            {
+                player.inv.have = 0;
+                giveWeapon(player, kWeaponVorti);
+                player.inv.current = kWeaponVorti;
+                return true;
+            }
+#endif
             if (any)
                 player.inv.have = 1;
             for (int r = 0; r < w.recordCount; ++r)
@@ -3384,6 +3412,8 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
             // Opposing Force's.
             "knife",   "wrench",   "barnacle", "eagle",  "M249",    "displacer", "sniper", "spore", "shock", "penguin",
+#elif HLDS_WITH(DECAY)
+            "", "", "", "", "claws", "displacer",
 #endif
 #if HLDS_WITH(HUNGER)
             // (They Hunger's: never in a match.)
@@ -4236,8 +4266,10 @@ namespace hldata
                 match.pose[p] = 0;
             }
             actor.model = static_cast<std::uint16_t>(match.characterModel[p] != 0 ? match.characterModel[p] : match.model);
+#if HLDS_WITH(DECAY)
             if (match.isCoop())
-                actor.body = p == 0 ? 1 : 0; // (the host is Gina: her head is the model's second)
+                actor.body = p == 0 && !slavePlayers ? 1 : 0; // (the host is Gina: her head is the model's second)
+#endif
             // (Where their middle is: the players' model has its origin
             // there, as the game's player has -- not at their feet, as most
             // actors' do. HlActors.hpp's boxes for a Player know it.)

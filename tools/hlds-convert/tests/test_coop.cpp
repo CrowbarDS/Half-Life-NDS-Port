@@ -1691,7 +1691,8 @@ namespace
         };
         constexpr Kind kinds[] = {{kShotGrenade, "grenade", 400},   {kShotContact, "launched grenade", 5000}, {kShotSatchel, "satchel", 0x3FFFFFFF},
                                   {kShotRocket, "rocket", 5000},    {kShotSnark, "snark", 15000},             {kShotBolt, "bolt", 5000},
-                                  {kShotHornet, "hornet", 5000}, {kShotMine, "mine", 2500}};
+                                  {kShotHornet, "hornet", 5000}, {kShotMine, "mine", 2500},
+                                  {kShotDisplacer, "displacer's ball", 5000}};
         for (const Kind &kind : kinds)
         {
             int tried = 0, hurt[2] = {};
@@ -1719,8 +1720,8 @@ namespace
                              off[3] = {-kFxOne, 0, 0};
                     const bool lies = kind.kind == kShotGrenade || kind.kind == kShotSatchel;
                     if (Projectile *shot = projectileAdd(from.actors, kind.kind, at, kind.kind == kShotMine ? off : lies ? slow : fast, kind.ms);
-                        shot != nullptr && kind.kind == kShotSnark)
-                        shot->sprite = 0; // (no bite yet)
+                        shot != nullptr && (kind.kind == kShotSnark || kind.kind == kShotDisplacer))
+                        shot->sprite = 0; // (no bite yet; not landed)
                     int lost = 0;
                     for (int f = 0; f < 120; ++f)
                     {
@@ -1979,6 +1980,207 @@ namespace
               (std::string(map) + ": the lens looks the same way on both").c_str());
     }
 
+    /// A weapon in the hands of the player of console `n`, for `count` ticks:
+    /// what it did in all.
+    std::uint32_t holds(Pair &t, int n, WeaponState &state, const fx *forward, bool attack, bool second, int count)
+    {
+        Console &c = *t.c[n];
+        Game &g = c.g();
+        std::uint32_t all = 0;
+        for (int f = 0; f < count; ++f)
+        {
+            const fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + fxFromInt(28)};
+            const fx right[3] = {forward[1], -forward[0], 0}, up[3] = {0, 0, kFxOne};
+            const std::uint32_t did = weaponsTick(g.logic, g.player, state, eye, forward, right, up, attack, false, 33, second);
+            c.did |= did;
+            all |= did;
+            t.tick();
+        }
+        return all;
+    }
+
+    /// The displacers of the dormitories: one for each player, and its place
+    /// in Xen for each.
+    void testDisplacer(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        Arsenal carried[2];
+        for (int n = 0; n < 2; ++n)
+            t.c[n]->g().player.arsenal = &carried[n];
+        t.begin(0);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        const fx away[3] = {fxFromInt(-7900), fxFromInt(-7900), fxFromInt(-7900)};
+        const fx lie[2][3] = {{fxFromInt(1241), fxFromInt(3025), 0}, {fxFromInt(1289), fxFromInt(2842), 0}};
+        int items[2] = {-1, -1};
+        for (int i = 0; i < host.actors.count; ++i)
+        {
+            const ActorState &actor = host.actors.states[i];
+            if (actor.kind != static_cast<std::uint8_t>(ActorKind::Item) || (actor.item & 0xFF) != static_cast<std::uint32_t>(ItemKind::Displacer))
+                continue;
+            for (int n = 0; n < 2; ++n)
+                if (std::abs(actor.pos[0] - lie[n][0]) < fxFromInt(8) && std::abs(actor.pos[1] - lie[n][1]) < fxFromInt(8))
+                    items[n] = i;
+        }
+        check(items[0] >= 0 && items[1] >= 0, "a displacer lies there for each");
+        if (items[0] < 0 || items[1] < 0)
+            return;
+        const auto stand = [&](int n, int on)
+        {
+            const fx *at = host.actors.states[items[on]].pos;
+            const fx feet[3] = {at[0], at[1], at[2] + kStandingFeet + fxFromInt(1)};
+            for (int f = 0; f < 40; ++f)
+            {
+                put(t.c[n]->g().player, feet);
+                put(t.c[1 - n]->g().player, away);
+                host.player.health = there.player.health = 30000;
+                t.tick();
+            }
+        };
+        for (int n = 0; n < 2; ++n)
+        {
+            Game &g = t.c[n]->g();
+            stand(n, 1 - n);
+            check(!hasWeapon(g.player, kWeaponDisplacer) && host.actors.states[items[1 - n]].active, "the other's is not theirs to take");
+        }
+        for (int n = 0; n < 2; ++n)
+        {
+            Game &g = t.c[n]->g();
+            stand(n, n);
+            check(hasWeapon(g.player, kWeaponDisplacer) && g.player.arsenal->uranium >= 60 && !host.actors.states[items[n]].active &&
+                      !there.actors.states[items[n]].active,
+                  "their own is, with its uranium");
+            // (And they have it still after a lost link, or a checkpoint.)
+            PlayerState again;
+            Arsenal hands;
+            again.arsenal = &hands;
+            bool lamp = false;
+            std::int32_t charge = 0;
+            coopCarryPut(coopCarryOf(g.player, false, 0), again, lamp, charge);
+            check(hasWeapon(again, kWeaponDisplacer) && hands.uranium == g.player.arsenal->uranium, "... and is kept with what they carry");
+        }
+        // Away with it: to the place of each, the ball going off behind them.
+        const fx forward[3] = {kFxOne, 0, 0}, xen[2][3] = {{fxFromInt(-636), fxFromInt(-858), fxFromInt(-560)},
+                                                          {fxFromInt(-1088), fxFromInt(-224), fxFromInt(-560)}};
+        for (int n = 1; n >= 0; --n)
+        {
+            Game &g = t.c[n]->g(), &other = t.c[1 - n]->g();
+            WeaponState state;
+            const fx back[3] = {lie[n][0], lie[n][1], fxFromInt(528 + 40)};
+            put(g.player, back);
+            put(other.player, away);
+            g.player.inv.current = kWeaponDisplacer;
+            g.player.arsenal->uranium = 59;
+            holds(t, n, state, forward, false, false, 40);
+            holds(t, n, state, forward, false, true, 2);
+            check(g.player.arsenal->uranium == 59 && std::abs(g.player.origin[0] - back[0]) < fxFromInt(4), "short of uranium, it stays");
+            g.player.arsenal->uranium = 100;
+            holds(t, n, state, forward, false, false, 30);
+            other.logic.fading = g.logic.fading = false;
+            holds(t, n, state, forward, false, true, 1);
+            int balls = 0;
+            for (const Projectile &shot : g.actors.shots)
+                balls += shot.active && shot.kind == kShotDisplacer;
+            const bool faded = g.logic.fading;
+            std::printf("  %s: player %d comes out at %d %d %d\n", map, n + 1, fxToInt(g.player.origin[0]), fxToInt(g.player.origin[1]),
+                        fxToInt(g.player.origin[2]));
+            check(std::abs(g.player.origin[0] - xen[n][0]) < fxFromInt(4) && std::abs(g.player.origin[1] - xen[n][1]) < fxFromInt(4) &&
+                      std::abs(g.player.origin[2] - xen[n][2] - kStandingFeet) < fxFromInt(4),
+                  "their own place in Xen");
+            check(g.player.arsenal->uranium == 40 && balls == 1 && faded, "for sixty, a ball left, and a green flash");
+            bool told = false;
+            for (int f = 0; f < 60; ++f)
+            {
+                put(other.player, away);
+                t.tick();
+                told = told || other.logic.fading;
+            }
+            check(!told, "... theirs alone");
+        }
+    }
+
+    /// The last mission's players: an alien slave's claws and its beam, by
+    /// the partner and by the host's.
+    void testVorti(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        Arsenal carried[2];
+        for (int n = 0; n < 2; ++n)
+            t.c[n]->g().player.arsenal = &carried[n];
+        t.begin(0);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        const fx away[3] = {fxFromInt(-7900), fxFromInt(-7900), fxFromInt(-7900)};
+        for (int n = 0; n < 2; ++n)
+        {
+            const PlayerState &p = t.c[n]->g().player;
+            check(hasWeapon(p, kWeaponVorti) && p.inv.current == kWeaponVorti && (weaponBits(p) & ~1u) == 1u << kWeaponVorti,
+                  "each has its claws, and nothing else");
+        }
+        int tried = 0;
+        for (int i = 0; i < host.actors.count && tried < 2; ++i)
+        {
+            ActorState &actor = host.actors.states[i];
+            if (!actor.active || actor.ai >= kAiDying || !fights(actor.kind) || isTurret(actor.kind) || isMachine(actor.kind) ||
+                !there.actors.states[i].active)
+                continue;
+            const fx claw[3] = {actor.pos[0] + fxFromInt(44), actor.pos[1], actor.pos[2] + kStandingFeet + fxFromInt(2)};
+            if (!positionFree(host.move, false, claw))
+                continue;
+            ++tried;
+            for (int n = 1; n >= 0; --n)
+            {
+                Game &g = t.c[n]->g(), &other = t.c[1 - n]->g();
+                const fx still[3] = {actor.pos[0], actor.pos[1], actor.pos[2]};
+                // (As it stands now: held where it is, looked at.)
+                for (const bool beam : {false, true})
+                {
+                    WeaponState state;
+                    actor.health = 2000;
+                    g.player.health = 50;
+                    int bolts = 0;
+                    std::uint32_t did = 0;
+                    for (int f = 0; f < (beam ? 130 : 40); ++f)
+                    {
+                        for (int k = 0; k < 3; ++k)
+                            actor.pos[k] = still[k];
+                        const fx at[3] = {still[0] + fxFromInt(44), still[1], claw[2]};
+                        put(g.player, at);
+                        put(other.player, away);
+                        other.player.health = 30000;
+                        const int middle = (fxToInt(still[2]) + 20) - (fxToInt(at[2]) + 28);
+                        fx way[3] = {-fxFromInt(44), 0, fxFromInt(middle)};
+                        const fx length = fxLength(way);
+                        for (fx &k : way)
+                            k = static_cast<fx>((static_cast<std::int64_t>(k) << kFxShift) / length);
+                        g.player.health = f == 0 ? 50 : g.player.health;
+                        did |= holds(t, n, state, way, !beam && f < 12, beam && f < 100, 1);
+                        for (const Effect &e : other.actors.effects)
+                            bolts += e.kind == kEffectBolt && e.colour == decay::vorti::kColour;
+                    }
+                    const int lost = 2000 - actor.health;
+                    std::printf("  %s: monster %d (kind %d), by player %d's %s: %d lost, they have %d; %d beams seen there\n", map, i, actor.kind,
+                                n + 1, beam ? "beam" : "claws", lost, g.player.health, bolts);
+                    check(lost > 0, "it is hurt");
+                    check(!beam || bolts > 0, "... and the other sees the beam");
+                }
+            }
+        }
+        check(tried > 0, "someone to try them on");
+    }
+
     /// The outro as it plays by itself, both consoles taken from scene to
     /// scene by its teleports: through the dark place, which ends when the
     /// sprite gets to its route's end, to a camera for each, and the credits.
@@ -2094,6 +2296,10 @@ int main()
         testLaser(decay.string(), "dy_lasers");
     if (wanted("flyer dy_fubar"))
         testFlyer(decay.string(), "dy_fubar");
+    if (wanted("displacer dy_dorms"))
+        testDisplacer(decay.string(), "dy_dorms");
+    if (wanted("vorti dy_alien"))
+        testVorti(decay.string(), "dy_alien");
     if (wanted("outro dy_outro"))
         testOutro(decay.string(), "dy_outro");
     if (wanted("slots"))

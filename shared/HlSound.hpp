@@ -689,7 +689,10 @@ namespace hldata
         CtfArmorCharge,
         CtfBackpack,
         CtfBigJump,
-        Count
+        Count,
+        /// What an alien slave the player is charges with: Decay's, in the
+        /// place of one its displacer has no use for (commonSoundPath).
+        VortiCharge = DisplacerSpin2,
     };
     /// How many of these a map of level version 29 or before has.
     inline constexpr std::uint16_t kCommonSoundsBefore30 = static_cast<std::uint16_t>(CommonSound::XbowFire);
@@ -786,6 +789,9 @@ namespace hldata
         case ItemKind::Gauss: return "v_gauss";
         case ItemKind::Egon: return "v_egon";
         case ItemKind::Hornetgun: return "v_hgun";
+#if HLDS_WITH(DECAY) && !HLDS_WITH(OPFOR)
+        case ItemKind::Displacer: return "v_displacer";
+#endif
 #if HLDS_WITH(OPFOR)
         case ItemKind::PipeWrench: return "v_pipe_wrench";
         case ItemKind::Knife: return "v_knife";
@@ -964,6 +970,23 @@ namespace hldata
     /// Where each of them is in the game's sound folder.
     inline const char *commonSoundPath(CommonSound sound)
     {
+#if HLDS_WITH(DECAY)
+        if (activeGame == kGameDecay && sound == CommonSound::VortiCharge)
+            return "debris/zap1.wav";
+#endif
+#if HLDS_WITH(DECAY) && !HLDS_WITH(OPFOR)
+        // (Of those that came for Opposing Force, Decay's own.)
+        switch (sound)
+        {
+        case CommonSound::DisplacerTeleport: return "weapons/displacer_teleport.wav";
+        case CommonSound::DisplacerSpin: return "weapons/displacer_spin.wav";
+        case CommonSound::DisplacerFire: return "weapons/displacer_fire.wav";
+        case CommonSound::VoltigoreCharge: return "debris/beamstart2.wav";
+        case CommonSound::ClawStrike2: return "zombie/claw_strike2.wav";
+        case CommonSound::ClawStrike3: return "zombie/claw_strike3.wav";
+        default: break;
+        }
+#endif
         static const char *const kPaths[] = {
             "player/pl_step1.wav",    "player/pl_step2.wav",     "player/pl_step3.wav",
             "player/pl_step4.wav",    "player/pl_pain2.wav",     "weapons/cbar_miss1.wav",

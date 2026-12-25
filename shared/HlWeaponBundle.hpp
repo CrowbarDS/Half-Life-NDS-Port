@@ -61,6 +61,10 @@ namespace hldata
         {{"v_penguin", "w_penguin", nullptr}},
 #elif HLDS_WITH(HUNGER)
         {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+#elif HLDS_WITH(DECAY)
+        {}, {}, {}, {},
+        {{"v_slave", nullptr, nullptr}},
+        {{"v_displacer", nullptr, nullptr}},
 #endif
 #if HLDS_WITH(HUNGER)
         // They Hunger's (its TNT and chaingun: kHungerBundles).
@@ -93,6 +97,12 @@ namespace hldata
                 return own.bundle;
         }
 #endif
+#if HLDS_WITH(DECAY) && HLDS_WITH(OPFOR)
+        // (The converter's: every game's rows, and Decay's one its own.)
+        static constexpr WeaponBundle kVorti = {{"v_slave", nullptr, nullptr}};
+        if (activeGame == kGameDecay && weapon == kWeaponVorti)
+            return kVorti;
+#endif
         return kWeaponBundles[weapon];
     }
 
@@ -108,6 +118,10 @@ namespace hldata
         "p_spore_launcher", "p_shock", "p_penguin",
 #elif HLDS_WITH(HUNGER)
         nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+#elif HLDS_WITH(DECAY)
+        nullptr, nullptr, nullptr, nullptr,
+        nullptr, // (an alien slave's own arms)
+        "p_displacer",
 #endif
 #if HLDS_WITH(HUNGER)
         // (They Hunger's: never seen held by another, with no match.)
@@ -123,6 +137,8 @@ namespace hldata
                                                          0, 0, 1, 1, 3, 5, 3, 4, 3, 1,
 #elif HLDS_WITH(HUNGER)
                                                          0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+#elif HLDS_WITH(DECAY)
+                                                         0, 0, 0, 0, 0, 5,
 #endif
 #if HLDS_WITH(HUNGER)
                                                          0, 0, 0, 0, 0, 0, 0,

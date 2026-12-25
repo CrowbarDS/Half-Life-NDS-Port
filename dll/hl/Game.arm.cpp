@@ -456,6 +456,8 @@ namespace hlrt
                                               // (No Opposing Force's here.)
                                               nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
                                               nullptr, nullptr,
+#elif HLDS_WITH(DECAY)
+                                              nullptr, nullptr, nullptr, nullptr, "v_slave", "v_displacer",
 #endif
 #if HLDS_WITH(HUNGER)
                                               // They Hunger's.
@@ -471,6 +473,8 @@ namespace hlrt
 #elif HLDS_WITH(HUNGER)
                                             nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
                                             nullptr, nullptr,
+#elif HLDS_WITH(DECAY)
+                                            nullptr, nullptr, nullptr, nullptr, "idle1", "idle1",
 #endif
 #if HLDS_WITH(HUNGER)
                                             "idle1", "idle", "idle1", "idle1", "idle", "autoidle", "idle",
@@ -487,6 +491,8 @@ namespace hlrt
 #elif HLDS_WITH(HUNGER)
                                             nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
                                             nullptr, nullptr,
+#elif HLDS_WITH(DECAY)
+                                            nullptr, nullptr, nullptr, nullptr, "idle1", "draw",
 #endif
 #if HLDS_WITH(HUNGER)
                                             "draw",  "draw", "draw", "draw2", "draw", "autodraw", "draw",
@@ -2029,6 +2035,11 @@ namespace hlrt
                               inv.current == kWeaponMp5 ? inv.ammoAr : -1);
 #if HLDS_WITH(HUNGER)
             hudDraw.setNoHev(suitNoHev(player.state));
+#endif
+#if HLDS_WITH(DECAY)
+            hudDraw.setCharge(inv.current != kWeaponVorti || weapon_.loading != 1 ? 0
+                              : weapon_.loadMs < decay::vorti::kLeastMs         ? 1
+                                                                                : 2);
 #endif
         }
         // With the eyes under, the liquid's fog (WorldDraw's), or in a map

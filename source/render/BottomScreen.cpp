@@ -391,6 +391,8 @@ namespace hlrt
                                                          "DISP", "M40A1", "SPORE", "SHOCK", "PENG",
 #elif HLDS_WITH(HUNGER)
                                                          "", "", "", "", "", "", "", "", "", "",
+#elif HLDS_WITH(DECAY)
+                                                         "", "", "", "", "CLAWS", "DISP",
 #endif
 #if HLDS_WITH(HUNGER)
                                                          // They Hunger's.
@@ -548,6 +550,8 @@ namespace hlrt
                                                         "PENGUINS",
 #elif HLDS_WITH(HUNGER)
                                                         "", "", "", "", "", "", "", "", "", "",
+#elif HLDS_WITH(DECAY)
+                                                        "", "", "", "", "CLAWS", "DISPLACER",
 #endif
 #if HLDS_WITH(HUNGER)
                                                         // They Hunger's.
@@ -890,7 +894,7 @@ namespace hlrt
             std::snprintf(shown, sizeof(shown), "%.*s", textFit(small, name, 130), name);
             const Ink ink = inkFor(small, p == match.me ? kUiWhite : kUiOrange);
             drawText(canvas, small, 30, textY, shown, ink);
-            drawText(canvas, small, 180, textY, p == 0 ? "Gina" : "Colette", ink);
+            drawText(canvas, small, 180, textY, playerRole(p), ink);
         }
 #else
         // Who is here, the most frags first (then the fewest deaths) -- in

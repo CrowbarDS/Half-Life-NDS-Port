@@ -174,6 +174,17 @@ namespace hldata
     inline GameId activeGame = kGameHalfLife;
 #endif
 
+#if HLDS_WITH(DECAY)
+    /// The two players are alien slaves (Decay's last mission, dy_alien):
+    /// their own hands and nothing else, no suit, yellow blood. The map says
+    /// so (LogicKind::PlayerEquip's extra[2]), as a mission starts on it.
+    inline bool slavePlayers = false;
+    inline const char *playerRole(int seat)
+    {
+        return slavePlayers ? (seat == 0 ? "X-8973" : "R-4913") : (seat == 0 ? "Gina" : "Colette");
+    }
+#endif
+
     inline const GameInfo &activeGameInfo()
     {
         return gameInfo(activeGame);

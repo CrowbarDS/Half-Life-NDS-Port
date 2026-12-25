@@ -814,6 +814,10 @@ namespace
         // crosshair.
         hlrt::hudDraw.drawScope();
 #endif
+#if HLDS_WITH(DECAY)
+        // An alien slave's display.
+        hlrt::hudDraw.drawSlave();
+#endif
 #if HLDS_WITH(OPFOR)
         // A map's own pictures on the screen (op4cp_park's points).
         hlrt::hudDraw.drawIcons();

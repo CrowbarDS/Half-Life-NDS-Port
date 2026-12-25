@@ -126,6 +126,10 @@ namespace hldata
     inline constexpr std::uint8_t kWeaponSpores = 22;    ///< the spore launcher
     inline constexpr std::uint8_t kWeaponShock = 23;     ///< the shock roach: grows its own
     inline constexpr std::uint8_t kWeaponPenguin = 24;
+    // ... and Decay's: the displacer above, its own way (HlDecayWeapons.hpp);
+    // and in the M249's place, which its game has not, what the players of
+    // its last mission are: an alien slave's claws and its beam.
+    inline constexpr std::uint8_t kWeaponVorti = kWeaponM249;
     // ... and They Hunger's own (Arsenal::haveOf, which its game has no
     // other use for). Its flamethrower is the egon's place, its chaingun the
     // hornetgun's, its TNT the hand grenade's: what they took the place of.
@@ -144,7 +148,7 @@ namespace hldata
     /// gauss, the egon -- and in Opposing Force the displacer.
     inline constexpr bool fedUranium(int which)
     {
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
         return which == kWeaponGauss || which == kWeaponEgon || which == kWeaponDisplacer;
 #else
         return which == kWeaponGauss || which == kWeaponEgon;
@@ -166,6 +170,10 @@ namespace hldata
         // (They Hunger's chaingun, in the hornetgun's place, has a belt.)
         if (which == kWeaponHornetgun && activeGame == kGameHunger)
             return AmmoShown::Clip;
+#endif
+#if HLDS_WITH(DECAY)
+        if (which == kWeaponVorti && activeGame == kGameDecay)
+            return AmmoShown::None;
 #endif
         if (which == kWeaponGlock || which == kWeaponShotgun || which == kWeaponMp5 || which == kWeaponPython ||
             which == kWeaponCrossbow || which == kWeaponRpg
@@ -200,8 +208,10 @@ namespace hldata
     /// others (HlGameBuild.hpp), which have no Opposing Force to meet, not
     /// Opposing Force's. Read a row past it as none.
     /// (They Hunger's, whose rows are after Opposing Force's, has those as
-    /// none.)
-#if !HLDS_WITH(OPFOR) && !HLDS_WITH(HUNGER)
+    /// none; Decay's end at the displacer.)
+#if HLDS_WITH(DECAY) && !HLDS_WITH(OPFOR) && !HLDS_WITH(HUNGER)
+    inline constexpr std::uint8_t kWeaponRows = kWeaponDisplacer + 1;
+#elif !HLDS_WITH(OPFOR) && !HLDS_WITH(HUNGER)
     inline constexpr std::uint8_t kWeaponRows = kWeaponFirstOpFor;
 #else
     inline constexpr std::uint8_t kWeaponRows = kWeaponCount;
@@ -925,6 +935,17 @@ namespace hldata
             count = 0;
             return nullptr;
         }
+#if HLDS_WITH(DECAY)
+        // Decay's two of its own: its aliens' hands, the displacer.
+        static const std::uint8_t kDecayHands[] = {kWeaponCrowbar, kWeaponVorti};
+        static const std::uint8_t kDecayThrown[] = {kWeaponGrenade, kWeaponSatchel, kWeaponTripmine, kWeaponSnark,
+                                                    kWeaponDisplacer};
+        if (activeGame == kGameDecay && (category == 1 || category == 5))
+        {
+            count = category == 1 ? 2 : 5;
+            return category == 1 ? kDecayHands : kDecayThrown;
+        }
+#endif
         count = kCounts[category - 1];
         return kLists[category - 1];
     }

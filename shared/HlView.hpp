@@ -12,6 +12,7 @@
 //
 // Angles here are degrees in Q12. std-only and inline: the host tests run it.
 
+#include "HlGame.hpp"
 #include "HlGameBuild.hpp"
 #include "HlFixed.hpp"
 
@@ -218,6 +219,11 @@ namespace hldata
     /// it; `chance` any number, for the one that kicks either way.
     inline fx weaponKick(int weapon, std::uint32_t chance)
     {
+#if HLDS_WITH(DECAY)
+        // (Decay's aliens' beam; its displacer has none.)
+        if (activeGame == kGameDecay && weapon >= 15)
+            return weapon == 19 ? 2 * kViewDegree : 0;
+#endif
         switch (weapon)
         {
         case 2:  return 2 * kViewDegree;  // the pistol

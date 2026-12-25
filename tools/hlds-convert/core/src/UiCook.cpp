@@ -380,6 +380,40 @@ namespace hlds
         return atlas;
     }
 
+    namespace
+    {
+        struct WantedPiece
+        {
+            const char *name;
+            hldata::UiRect to;
+        };
+
+        /// Each of `wanted`, from the 640 pieces `pieces` have for it,
+        /// averaged down to its place in `atlas`: false if one is missing.
+        template <std::size_t N>
+        bool piecesInto(RgbaImage &atlas, const WantedPiece (&wanted)[N], const std::vector<HudPiece> &pieces,
+                        const std::function<const SprFile *(const std::string &)> &sheetOf)
+        {
+            std::map<std::string, RgbaImage> frames;
+            for (const WantedPiece &each : wanted)
+            {
+                const HudPiece *piece = hudPiece(pieces, each.name, 640);
+                if (piece == nullptr)
+                    return false;
+                if (frames.count(piece->sprite) == 0)
+                {
+                    const SprFile *sheet = sheetOf(piece->sprite);
+                    frames[piece->sprite] = sheet != nullptr ? additiveFrame(*sheet, 0) : RgbaImage();
+                }
+                const RgbaImage &from = frames[piece->sprite];
+                if (from.width < piece->x + piece->w || from.height < piece->y + piece->h)
+                    return false;
+                shrinkInto(atlas, from, piece->x, piece->y, piece->w, piece->h, each.to);
+            }
+            return true;
+        }
+    } // namespace
+
     bool hudCtfPictures(const std::vector<HudPiece> &pieces,
                         const std::function<const SprFile *(const std::string &)> &sheetOf, RgbaImage &out)
     {
@@ -387,12 +421,7 @@ namespace hlds
         atlas.width = hldata::kHudCtfWidth;
         atlas.height = hldata::kHudCtfHeight;
         atlas.rgba.assign(static_cast<std::size_t>(atlas.width) * atlas.height * 4, 0);
-        struct Wanted
-        {
-            const char *name;
-            hldata::UiRect to;
-        };
-        const Wanted wanted[] = {
+        const WantedPiece wanted[] = {
             {"item_ctfflagh", hldata::hudCtfFlag(hldata::kHudCtfFlagHome)},
             {"item_ctfflagc", hldata::hudCtfFlag(hldata::kHudCtfFlagTaken)},
             {"item_ctfflagd", hldata::hudCtfFlag(hldata::kHudCtfFlagDropped)},
@@ -405,22 +434,31 @@ namespace hlds
             {"item_ctfbpack", hldata::hudCtfPowerup(hldata::kPowerupBackpack)},
             {"item_ctfaccel", hldata::hudCtfPowerup(hldata::kPowerupAccelerator)},
         };
-        std::map<std::string, RgbaImage> frames;
-        for (const Wanted &each : wanted)
-        {
-            const HudPiece *piece = hudPiece(pieces, each.name, 640);
-            if (piece == nullptr)
-                return false;
-            if (frames.count(piece->sprite) == 0)
-            {
-                const SprFile *sheet = sheetOf(piece->sprite);
-                frames[piece->sprite] = sheet != nullptr ? additiveFrame(*sheet, 0) : RgbaImage();
-            }
-            const RgbaImage &from = frames[piece->sprite];
-            if (from.width < piece->x + piece->w || from.height < piece->y + piece->h)
-                return false;
-            shrinkInto(atlas, from, piece->x, piece->y, piece->w, piece->h, each.to);
-        }
+        if (!piecesInto(atlas, wanted, pieces, sheetOf))
+            return false;
+        out = std::move(atlas);
+        return true;
+    }
+
+    bool slaveSightPictures(const std::vector<HudPiece> &pieces,
+                            const std::function<const SprFile *(const std::string &)> &sheetOf, RgbaImage &out)
+    {
+        RgbaImage atlas;
+        atlas.width = hldata::kSlaveSightWidth;
+        atlas.height = hldata::kSlaveSightHeight;
+        atlas.rgba.assign(static_cast<std::size_t>(atlas.width) * atlas.height * 4, 0);
+        const WantedPiece wanted[] = {
+            {"islave_outer", hldata::kSlaveSight[0]},  {"islave_inner", hldata::kSlaveSight[1]},
+            {"islave_center", hldata::kSlaveSight[2]}, {"islave_charged", hldata::kSlaveSight[3]},
+            {"islave_health", hldata::kSlaveHealth},   {"number_0", hldata::slaveDigit(0)},
+            {"number_1", hldata::slaveDigit(1)},       {"number_2", hldata::slaveDigit(2)},
+            {"number_3", hldata::slaveDigit(3)},       {"number_4", hldata::slaveDigit(4)},
+            {"number_5", hldata::slaveDigit(5)},       {"number_6", hldata::slaveDigit(6)},
+            {"number_7", hldata::slaveDigit(7)},       {"number_8", hldata::slaveDigit(8)},
+            {"number_9", hldata::slaveDigit(9)},
+        };
+        if (!piecesInto(atlas, wanted, pieces, sheetOf))
+            return false;
         out = std::move(atlas);
         return true;
     }

@@ -1507,7 +1507,7 @@ namespace hlrt
             // The displacer's ball: a green portal (exit1, at three
             // quarters of its size), turning, its middle bright; met, it
             // swells as it waits to go off.
-            const int half = (shot.sprite & opfor::displacer::kLanded) ? 30 - ((shot.leftMs * 15) >> 10) : 20;
+            const int half = (shot.sprite & kDisplacerLanded) ? 30 - ((shot.leftMs * 15) >> 10) : 20;
             if (const SpriteRef *ref = sprite(CommonSprite::Glow, 24, RGB15(10, 31, 8)))
                 picture(*ref, static_cast<int>(Global::drawClock() / 3 % (ref->frames > 0 ? ref->frames : 1)), shot.pos,
                         camera.right, camera.up, half, half);
@@ -2495,7 +2495,7 @@ namespace hlrt
         case kEffectBolt:
             // (A slave's is green; a live wire's, size 1, white; the
             // displacer's ball's, its own.)
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
             if (const SpriteRef *ref =
                     sprite(CommonSprite::Lightning, 31,
                            effect.colour != 0x7FFF ? effect.colour
@@ -2609,7 +2609,7 @@ namespace hlrt
         case kEffectRing:
             // Flat on the ground, spreading. (The displacer's ball's in
             // its own colour.)
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
             if (const SpriteRef *ref =
                     sprite(CommonSprite::Shock, left, effect.colour != 0x7FFF ? effect.colour : RGB15(18, 24, 31)))
 #else

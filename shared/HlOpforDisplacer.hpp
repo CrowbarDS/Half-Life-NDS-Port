@@ -33,7 +33,7 @@ namespace hldata::opfor::displacer
     inline constexpr int kLandedMs = 700, kTakenGoneMs = 200;
     /// Its `sprite`: met (its `leftMs` is then its time to go off);
     /// fired by the player; and one more than the monster it took.
-    inline constexpr std::uint16_t kLanded = 0x8000, kThePlayers = 0x4000, kTaken = 0x0FFF;
+    inline constexpr std::uint16_t kLanded = kDisplacerLanded, kThePlayers = 0x4000, kTaken = 0x0FFF;
     /// The arcs' colour where they meet nothing that can be hurt (the
     /// game's 96 128 16, at its brightest).
     inline constexpr std::uint16_t kArcColour = 23 | 31 << 5 | 4 << 10;

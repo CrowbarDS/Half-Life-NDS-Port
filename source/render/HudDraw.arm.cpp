@@ -650,7 +650,7 @@ namespace hlrt
             case kWeaponRpg: return hud640Ammo(kHudAmmo640Rocket);
             case kWeaponGauss:
             case kWeaponEgon:
-#if HLDS_WITH(OPFOR)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
             case kWeaponDisplacer:
 #endif
                 return hud640Ammo(kHudAmmo640Uranium);
@@ -801,6 +801,13 @@ namespace hlrt
             NEA_PaletteDelete(static_cast<NEA_Palette *>(scopePalette_));
         scopeMaterial_ = scopePalette_ = nullptr;
 #endif
+#if HLDS_WITH(DECAY)
+        if (slaveMaterial_ != nullptr)
+            NEA_MaterialDelete(static_cast<NEA_Material *>(slaveMaterial_));
+        if (slavePalette_ != nullptr)
+            NEA_PaletteDelete(static_cast<NEA_Palette *>(slavePalette_));
+        slaveMaterial_ = slavePalette_ = nullptr;
+#endif
 #if HLDS_WITH(OPFOR)
         if (iconMaterial_ != nullptr)
             NEA_MaterialDelete(static_cast<NEA_Material *>(iconMaterial_));
@@ -841,6 +848,20 @@ namespace hlrt
             {
                 iconMaterial_ = material;
                 iconPalette_ = palette;
+            }
+        }
+#endif
+#if HLDS_WITH(DECAY)
+        // (An alien slave's display, on the one map that has it.)
+        if (global.hasData)
+        {
+            NEA_Material *material = nullptr;
+            NEA_Palette *palette = nullptr;
+            if (TextureCache::loadFile(global.mapPath(kSlaveSightTexture).c_str(), false, kSlaveSightWidth, kSlaveSightHeight, 1,
+                                       material, palette))
+            {
+                slaveMaterial_ = material;
+                slavePalette_ = palette;
             }
         }
 #endif
@@ -1119,6 +1140,88 @@ namespace hlrt
         }
         if (!begun)
             return;
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix(1);
+        glMatrixMode(GL_MODELVIEW);
+    }
+#endif
+
+#if HLDS_WITH(DECAY)
+    void HudDraw::drawSlave()
+    {
+        if (slaveMaterial_ == nullptr || !slavePlayers || game.logic.camera >= 0 || player.state.health <= 0)
+            return;
+        // (Through a projection of its own, pixels straight to the screen:
+        // as a sight's, drawScope.)
+        constexpr int kW = 120;
+        m4x4 flat = {};
+        flat.m[0] = 15;
+        flat.m[5] = 20;
+        flat.m[15] = kW;
+        glMatrixMode(GL_PROJECTION);
+        glPushMatrix();
+        glLoadMatrix4x4(&flat);
+        MATRIX_CONTROL = GL_MODELVIEW;
+        MATRIX_IDENTITY = 0;
+        NEA_MaterialUse(static_cast<NEA_Material *>(slaveMaterial_));
+        // (Two of one polygon ID do not show through each other: each layer
+        // has another.)
+        int id = 0;
+        const auto layer = [&](int alpha, std::uint16_t colour)
+        {
+            NEA_PolyFormat(alpha, 48 + id++, static_cast<NEA_LightEnum>(0), NEA_CULL_NONE, static_cast<NEA_OtherFormatEnum>(0));
+            GFX_COLOR = colour;
+            GFX_BEGIN = GL_QUADS;
+        };
+        const auto at = [](int px, int py, int s, int t)
+        {
+            GFX_TEX_COORD = TEXTURE_PACK(s << 4, t << 4);
+            GFX_VERTEX16 = (static_cast<std::uint32_t>(-(py - 96) * 256) << 16) |
+                           (static_cast<std::uint32_t>((px - 128) * 256) & 0xFFFF);
+            GFX_VERTEX16 = 0;
+        };
+        const auto piece = [&](int x, int y, const UiRect &from)
+        {
+            at(x, y, from.x, from.y);
+            at(x, y + from.h, from.x, from.y + from.h);
+            at(x + from.w, y + from.h, from.x + from.w, from.y + from.h);
+            at(x + from.w, y, from.x + from.w, from.y);
+        };
+        constexpr std::uint16_t kGreen = RGB15(22, 31, 12), kRed = RGB15(31, 0, 0);
+        if (game.crosshair)
+        {
+            // The outer ring always; the inner while it charges; and the red
+            // one once it may be let go.
+            const int layers[3] = {0, 1, 3};
+            for (int n = 0; n < 3 && n <= charge_; ++n)
+            {
+                const UiRect &from = kSlaveSight[layers[n]];
+                layer(31, layers[n] == 3 ? kRed : kGreen);
+                piece(128 - from.w / 2, 96 - from.h / 2, from);
+            }
+        }
+        // Its health: a bar in the middle at the bottom, all of it faintly,
+        // brighter over what is left, which shrinks from both its ends; and
+        // the number, at the left.
+        constexpr int kBarX = 75, kBarY = 178, kNumberX = 13;
+        const int health = player.state.health > 999 ? 999 : player.state.health;
+        const int gone = (kSlaveHealth.w * (100 - (health > 100 ? 100 : health)) * 82) >> 14; // (a two-hundredth of it a point)
+        layer(12, kGreen);
+        piece(kBarX, kBarY, kSlaveHealth);
+        for (int n = 0, unit = 100; n < 3; ++n, unit = n == 1 ? 10 : 1)
+        {
+            int digit = 0, left = n == 0 ? health : n == 1 ? health % 100 : health % 10;
+            for (; left >= unit; left -= unit)
+                ++digit;
+            piece(kNumberX + n * 8, kBarY, slaveDigit(digit));
+        }
+        if (2 * gone < kSlaveHealth.w)
+        {
+            layer(12, kGreen);
+            piece(kBarX + gone, kBarY,
+                  UiRect{static_cast<std::uint8_t>(kSlaveHealth.x + gone), kSlaveHealth.y,
+                         static_cast<std::uint8_t>(kSlaveHealth.w - 2 * gone), kSlaveHealth.h});
+        }
         glMatrixMode(GL_PROJECTION);
         glPopMatrix(1);
         glMatrixMode(GL_MODELVIEW);

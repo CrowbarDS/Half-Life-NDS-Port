@@ -3249,8 +3249,22 @@ maps ask for.
   its route as an Apache does and strikes what is under it with two beams:
   the players, and the emitter it goes for. That one (`FocusEmitter`) is an
   actor, whose lens turns to the `EmitterTarget` it is told of.
+- **The displacer** (dy_dorms, `HlDecayWeapons.hpp`) is not Opposing Force's:
+  its ball takes nobody away, but hurts all round where it lands, and the
+  other trigger takes each player to a place in Xen of their own
+  (`info_displacer_xen_target`, by its `player_index`). A weapon the map
+  leaves for one of the two can only be taken by that one.
 - **The end** (dy_outro). Each player looks through a camera of their own: the
   partner's is the host's to choose, and told as it changes.
+- **The alien slaves** (dy_alien). Its world says its players are slaves
+  (`slavecoop`): the converter marks its `PlayerEquip` record and brings the
+  slave's player model and hands, and `slavePlayers` is set as the mission
+  starts. They have their own hands and nothing else (`kWeaponVorti`): claws,
+  which give back health as they strike, and a beam that is charged for a
+  second at least and three at most, through as many as ten. No suit, so no
+  charger works for them, and nothing that lies about is taken. Their display
+  is a sight that says how far the charge has come, and a bar of health
+  (`HudDraw::drawSlave`; its pictures are in the map's archive).
 
 ### Two players in a mission
 

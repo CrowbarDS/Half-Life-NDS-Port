@@ -1157,6 +1157,7 @@ namespace hldata
         /// pistol; one of extra[0] bit 0 is given only when used, and one
         /// with a master only to who it allows. extra[1]: the team it is
         /// for (1, 2: its master a game_team_master; 0: any).
+        /// (Decay's: extra[2] 1, the map's players are alien slaves.)
         PlayerEquip,
         /// Opposing Force's mortar (op4mortar), at `move`: its model is the
         /// actor of its name (ActorKind::Mortar). Used by a player while it
@@ -2082,6 +2083,10 @@ namespace hldata
     inline constexpr std::uint8_t kActorAuto = 8;
     /// A tripmine: armed a second after the map starts, not two and a half.
     inline constexpr std::uint8_t kActorQuick = kActorAuto;
+    /// ... a weapon lying about in one of Decay's maps, there for the first
+    /// of its two players alone, or for the second.
+    inline constexpr std::uint8_t kItemForFirst = kActorAuto;
+    inline constexpr std::uint8_t kItemForSecond = 32;
     /// A soldier: one who does nothing until a script has had him; his
     /// squad's leader; one who does nothing until the player has seen him;
     /// one who has nothing to say while all is quiet.

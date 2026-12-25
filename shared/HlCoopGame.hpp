@@ -450,6 +450,9 @@ namespace hldata
         w.coop.value.camera = -1;
         w.coop.value.partner = nullptr;
         w.coop.value.two = true;
+        slavePlayers = false;
+        for (int i = 0; i < w.recordCount; ++i)
+            slavePlayers = slavePlayers || (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::PlayerEquip) && w.records[i].extra[2] != 0);
         logicSetFrozen(w, false); // (the last mission's end held them)
         coop.hold = CoopHold();
         coop.calm = CoopCalm();
@@ -733,7 +736,9 @@ namespace hldata
             // again. By what it is, and not its clock alone: one that holds
             // the dark first counts up to 0, where the next one begins.)
             const std::int32_t fade[4] = {w.fadeWholeMs, w.fadeHoldMs, w.fadeDark | (w.fadeFrom ? 256 : 0), w.fadeColour};
-            if (w.fading && (!was.fading || w.fadeMs < was.fadeMs || std::memcmp(fade, was.fade, sizeof(fade)) != 0))
+            // (One the host's player has from their displacer is theirs alone.)
+            const bool theirs = w.fadeFrom && w.fadeWholeMs == decay::kOwnFadeMs;
+            if (w.fading && !theirs && (!was.fading || w.fadeMs < was.fadeMs || std::memcmp(fade, was.fade, sizeof(fade)) != 0))
                 say(kCoopScreenFade, w.fadeMs, w.fadeWholeMs, w.fadeHoldMs, w.fadeDark | (w.fadeFrom ? 256 : 0), w.fadeColour);
             was.fading = w.fading;
             was.fadeMs = w.fadeMs;
@@ -987,6 +992,41 @@ namespace hldata
         const int volume = weaponVolume(static_cast<std::uint8_t>(weapon), second);
         if (volume > 0)
             soundInsert(w.actors->ai->sounds, w.actors->ai->now, kSoundCombat, coop.partner.origin, volume, 300);
+    }
+
+    /// The other player fired one of Decay's own (`event`, a Shot): heard, and
+    /// a slave's beam seen, from where they are seen.
+    inline void coopShotShow(NetMatch &match, LogicWorld &w, int from, const NetEvent &event)
+    {
+        const fx *at = match.glide[from].pos;
+        const bool second = event.v[2] != 0;
+        if (event.a == kWeaponDisplacer)
+        {
+            w.heard->add(second ? CommonSound::BeamStart : CommonSound::DisplacerFire, at, 127, kRadiusLarge);
+            return;
+        }
+        if (!second)
+        {
+            w.heard->add(CommonSound::ClawMiss, at, 110, kRadiusMedium);
+            return;
+        }
+        w.heard->add(CommonSound::Electro4, at, 110, kRadiusLarge);
+        if (w.world == nullptr || w.actors == nullptr)
+            return;
+        const std::uint16_t angle[2] = {static_cast<std::uint16_t>(event.v[0]), static_cast<std::uint16_t>(event.v[1])};
+        fx sine[2], cosine[2];
+        for (int k = 0; k < 2; ++k)
+            fxSinCos(angle[k], sine[k], cosine[k]);
+        const fx forward[3] = {fxMul(cosine[1], cosine[0]), fxMul(cosine[1], sine[0]), sine[1]};
+        const fx right[3] = {sine[0], -cosine[0], 0}, up[3] = {0, 0, kFxOne};
+        const fx eye[3] = {at[0], at[1], at[2] + fxFromInt(28)};
+        fx reached[3];
+        beamReach(w, eye, forward, 8192, match.firstActor + from, reached);
+        decay::vorti::beams(*w.actors, eye, right, up, reached);
+        // (Not told them back.)
+        for (int n = 0; match.role == NetMatch::Role::Host && n < kMaxEffects; ++n)
+            if (w.actors->effects[n].kind == kEffectBolt && w.actors->effects[n].colour == decay::vorti::kColour)
+                match.coop->sender.wasLeft[n] = w.actors->effects[n].leftMs;
     }
 
     /// Whether the mission stands still.

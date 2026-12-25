@@ -62,9 +62,10 @@ int main(int argc, char **argv)
 #endif
     constexpr bool opfor = HLDS_WITH(OPFOR);
     constexpr bool hunger = HLDS_WITH(HUNGER);
-    check(kWeaponRows == (opfor || hunger ? kWeaponCount : kWeaponFirstOpFor) &&
+    constexpr bool decay = HLDS_WITH(DECAY);
+    check(kWeaponRows == (opfor || hunger ? kWeaponCount : decay ? kWeaponDisplacer + 1 : kWeaponFirstOpFor) &&
               kWeaponCount == (hunger ? kWeaponFirstHunger + 7 : kWeaponFirstHunger),
-          "weapon rows: Opposing Force's and They Hunger's only in their own");
+          "weapon rows: Opposing Force's and They Hunger's only in their own, Decay's to its displacer");
     check(isOpForIn(static_cast<std::uint8_t>(ActorKind::Otis), kOpForPeople) == opfor &&
               isOpForIn(static_cast<std::uint8_t>(ActorKind::ShockTrooper), kOpForRaceX) == opfor &&
               !isOpForIn(static_cast<std::uint8_t>(ActorKind::Guard), kOpForPeople),
