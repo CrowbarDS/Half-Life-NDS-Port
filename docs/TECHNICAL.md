@@ -3185,7 +3185,7 @@ with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 
 ## Decay
 
-(Being made, December 2026.) Half-Life: Decay's twelve maps, from its PC
+Half-Life: Decay's twelve maps, from its PC
 version's folder `decay` beside `valve`, are a game of their own (`kGameDecay`, `roms/decay/`,
 `HLDS_WITH(DECAY)`), a DSi's only. The installer offers it only if it has its
 program, which releases do not carry yet. Its families are the bosses', the
@@ -3240,6 +3240,13 @@ it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:
 In dy_lasers, dy_fubar and dy_outro the two wait for each other in a black
 room, and are let out to `levelstart1`. The converter gives those maps an
 `info_intermission` there, or at the map's camera, for the lobby's picture.
+
+`test_missions` plays each mission through, from its start to its end, with two
+consoles' worth of the game and the link between them (`MissionPlayer.hpp`): two
+players who look for what can be reached, press, shoot, push and ride it until
+the mission is won. A few steps of each map are told to them (`kSteps`). It
+needs the game's files. It shows that a mission can be won, not that it plays
+well, nor that a console draws it in time.
 
 Dr. Keller and Dr. Rosenberg are scientists with a mark each (`kPerson*`),
 a guard's health and voices of their own (`kVoiceKeller`,

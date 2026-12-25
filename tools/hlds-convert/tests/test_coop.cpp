@@ -2,15 +2,18 @@
 // players. With HLDS_VALVE_DIR and Decay installed beside that folder, on the
 // game's own maps.
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 
 #include "HlCoopSync.hpp"
 #include "HlSaveState.hpp"
-#include "NetHarness.hpp"
+#include "CoopPair.hpp"
 #include "TestGame.hpp"
 
 using namespace hlds;
@@ -51,16 +54,6 @@ namespace
             g.drain();
         }
     };
-
-    void put(PlayerState &player, const fx *at)
-    {
-        for (int k = 0; k < 3; ++k)
-        {
-            player.origin[k] = at[k];
-            player.velocity[k] = 0;
-        }
-        player.onGround = true;
-    }
 
     /// Each player in turn stood before each kind of monster of the map, the
     /// other far off: the monster fights whoever is there, and only them.
@@ -366,100 +359,78 @@ namespace
         check(different == 0, (std::string(map) + ": every brush is where the host has it").c_str());
         check(who == 0, (std::string(map) + ": whoever is there is there on both").c_str());
     }
-    /// Two consoles, each with the map, joined as they are in a game: every
-    /// frame and event through the match's own code (HlNetGame.hpp).
-    struct Pair
-    {
-        std::unique_ptr<Console> c[2];
-        CoopGame coop[2];
-        Globals globals[2];
-        Air down, up;
-        int now = 0;
-        std::int64_t bytes = 0;
-        int most = 0, frames = 0;
 
-        bool load(const std::string &decay, const char *map, int loss)
+    /// One player on top of the other, on either console: dy_dorms's way on is
+    /// a vent over a bench, too high for one alone.
+    void testClimbed(const std::string &decay)
+    {
+        const char *const map = "dy_dorms";
+        for (int n = 0; n < 2; ++n) // (who climbs)
         {
-            down.lossPercent = up.lossPercent = loss;
-            down.mostDelay = up.mostDelay = 1;
-            for (int n = 0; n < 2; ++n)
+            Pair t;
+            if (!t.load(decay, map, 0))
             {
-                c[n] = console(decay.c_str(), map, NetMatch::Role::Client, n, n == 0 ? "Gina" : "Colette");
-                if (c[n] == nullptr || !c[n]->g().ok)
-                    return false;
-                const LevelView &v = c[n]->g().view;
-                for (std::uint32_t e = 0; e < v.entityCount; ++e)
-                {
-                    if (v.entities[e].classId != static_cast<std::uint16_t>(EntityClass::InfoPlayerStart))
-                        continue;
-                    NetSpawn spawn;
-                    for (int k = 0; k < 3; ++k)
-                        spawn.pos[k] = v.entities[e].origin[k];
-                    spawn.yaw = v.entities[e].angles[1];
-                    c[n]->spawns.push_back(spawn);
-                }
-                for (std::uint32_t m = 0; m < v.modelRefCount && c[n]->model < 0; ++m)
-                    if (std::strcmp(v.modelRefs[m].name, "player") == 0)
-                        c[n]->model = static_cast<int>(m);
-            }
-            netBegin(*c[0]->match, testLinks(), NetMatch::Role::Host, 0, "Gina");
-            netHostJoin(c[0]->match->host(), 1);
-            return true;
-        }
-        void begin(int n)
-        {
-            Game &g = c[n]->g();
-            c[n]->match->coop = &coop[n];
-            netStart(*c[n]->match, g.logic, g.player, static_cast<int>(g.view.actorCount), c[n]->model < 0 ? 0 : c[n]->model,
-                     c[n]->spawns.data(), static_cast<int>(c[n]->spawns.size()), 77u);
-        }
-        bool away = false;                   ///< the partner's console is not there at all
-        bool cutDown = false, cutUp = false; ///< nothing gets to the partner; to the host
-        bool loading = false;                ///< (the partner) linked, and its map not begun
-        int steps[2] = {0, 0};               ///< each console's of the game
-        void tick()
-        {
-            ++now;
-            for (int n = 0; n < (away ? 1 : 2); ++n)
-            {
-                Game &g = c[n]->g();
-                if (!coopHeld(*c[n]->match))
-                {
-                    logicTick(g.logic, g.player, 33);
-                    g.logic.viewTurn = 0;
-                    monstersTick(g.logic, g.player, 33);
-                    ++steps[n];
-                }
-                if (n == 1 && !c[1]->match->playing && netPlaced(*c[1]->match) && !loading)
-                    begin(1);
-                netTick(*c[n]->match, g.logic, g.player, 0, 0, c[n]->did, false, 33);
-                c[n]->did = 0;
-                g.drain();
-                g.player.hurt = 0;
-            }
-            std::uint8_t frame[kNetCmdBytes];
-            const int size = netWrite(*c[0]->match, frame);
-            bytes += size;
-            most = size > most ? size : most;
-            ++frames;
-            down.now = up.now = now;
-            if (away)
-            {
-                down.land(), up.land();
+                check(false, "dy_dorms cooks");
                 return;
             }
-            if (!cutDown)
-                down.send(frame, size);
-            for (const auto &heard : down.land())
-                netRead(*c[1]->match, heard.data(), static_cast<int>(heard.size()));
-            std::uint8_t reply[kNetReplyBytes];
-            const int answer = netWrite(*c[1]->match, reply, 200);
-            if (!cutUp)
-                up.send(reply, answer);
-            for (const auto &heard : up.land())
-                netRead(*c[0]->match, heard.data(), static_cast<int>(heard.size()), 1);
+            t.begin(0);
+            const std::string who = std::string(map) + (n == 0 ? ", the host" : ", the partner");
+            LogicWorld &w = t.c[0]->g().logic;
+            for (int r = 0; r < w.recordCount; ++r)
+            {
+                fx lo[3], hi[3];
+                if (w.records[r].kind == static_cast<std::uint8_t>(LogicKind::Breakable) && hldata::detail::usableBox(w, w.records[r], lo, hi) &&
+                    fxToInt(lo[0]) >= 2965 && fxToInt(hi[0]) <= 2980 && lo[1] > fxFromInt(600) && hi[1] < fxFromInt(800))
+                    logicStrike(w, t.c[0]->g().player, r, 2000, kDmgGeneric, true);
+            }
+            Game *const g[2] = {&t.c[0]->g(), &t.c[1]->g()};
+            const fx under[3] = {fxFromInt(3012), fxFromInt(701), fxFromInt(744 + 18)};
+            const fx over[3] = {fxFromInt(3012), fxFromInt(701), fxFromInt(744 + 36 + 37)};
+            const auto run = [&](int frames, const MoveCommand &way)
+            {
+                for (int f = 0; f < frames; ++f)
+                {
+                    for (int m = 0; m < 2; ++m)
+                    {
+                        MoveCommand still;
+                        still.duck = true;
+                        const MoveCommand &does = m == n ? way : still;
+                        playerMove(g[m]->player, does, g[m]->move, kPlayerTick), playerMove(g[m]->player, does, g[m]->move, kPlayerTick);
+                        g[m]->player.health = 100;
+                    }
+                    t.tick();
+                }
+            };
+            for (int f = 0; f < 90; ++f)
+                t.tick(); // (both are in)
+            put(g[1 - n]->player, under);
+            g[1 - n]->player.ducked = true;
+            fx aside[3] = {under[0], under[1] + fxFromInt(100), fxFromInt(724 + 37)};
+            put(g[n]->player, aside);
+            run(15, MoveCommand());
+            put(g[n]->player, over);
+            g[n]->player.ducked = false;
+            run(30, MoveCommand());
+            const PlayerState &climber = g[n]->player;
+            const int feet = fxToInt(climber.origin[2]) - (climber.ducked ? 18 : 36);
+            check(climber.onGround && std::abs(feet - 780) <= 2, (who + ": stands on the other").c_str());
+            check(std::abs(g[1 - n]->player.origin[2] - under[2]) <= fxFromInt(1), (who + ": ... who stays where they are").c_str());
+            MoveCommand up;
+            up.forward = 1;
+            up.forwardXY[0] = -kFxOne, up.forwardXY[1] = 0;
+            up.rightXY[0] = 0, up.rightXY[1] = kFxOne;
+            int highest = 0;
+            for (int f = 0; f < 60 && climber.origin[0] > fxFromInt(2950); ++f)
+            {
+                up.jump = up.duck = f >= 3; // (a step first)
+                run(1, up);
+                highest = std::max(highest, fxToInt(climber.origin[2]) - (climber.ducked ? 18 : 36));
+            }
+            std::printf("  %s: stood at %d on the other, up to %d in a jump; now at %d %d %d\n", who.c_str(), feet, highest, fxToInt(climber.origin[0]),
+                        fxToInt(climber.origin[1]), fxToInt(climber.origin[2]));
+            check(climber.origin[0] <= fxFromInt(2950) && climber.origin[2] > fxFromInt(824), (who + ": ... and climbs into the vent from there").c_str());
         }
-    };
+    }
 
     /// The link goes, both ways or one: neither console runs a step of the
     /// mission until it is back, and they go on as they were.
@@ -2296,6 +2267,8 @@ int main()
         testLaser(decay.string(), "dy_lasers");
     if (wanted("flyer dy_fubar"))
         testFlyer(decay.string(), "dy_fubar");
+    if (wanted("climbed dy_dorms"))
+        testClimbed(decay);
     if (wanted("displacer dy_dorms"))
         testDisplacer(decay.string(), "dy_dorms");
     if (wanted("vorti dy_alien"))

@@ -308,14 +308,37 @@ namespace hldstest
             decalsOpen = decals.open(std::filesystem::path(modelsFrom) / "decals.wad", ignored);
         }
         cookOptions.decals = modelsFrom != nullptr && decalsOpen ? &decals : nullptr;
-        g.ok = cookLevel(g.bsp, cookOptions, TexturePlan(), level, report, error) &&
-               writeLevel(level, g.bytes, error) &&
+        // (HLDS_TEST_COOKED: a folder where a game's own maps are kept as they
+        // were cooked, for a test run many times over. Emptied by hand when
+        // the converter changes.)
+        std::string kept;
+        if (const char *folder = std::getenv("HLDS_TEST_COOKED"); folder != nullptr && modelsFrom != nullptr)
+        {
+            std::uint64_t mark = 1469598103934665603ull;
+            for (const char c : std::string(modelsFrom) + g.bsp.entities)
+                mark = (mark ^ static_cast<std::uint8_t>(c)) * 1099511628211ull;
+            for (const std::string &model : cookOptions.models)
+                for (const char c : model)
+                    mark = (mark ^ static_cast<std::uint8_t>(c)) * 1099511628211ull;
+            kept = std::string(folder) + "/" + std::to_string(mark) + ".gx";
+            std::ifstream file(kept, std::ios::binary);
+            g.bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        }
+        const bool cook = kept.empty() || g.bytes.empty();
+        g.ok = (!cook || (cookLevel(g.bsp, cookOptions, TexturePlan(), level, report, error) && writeLevel(level, g.bytes, error))) &&
                g.view.open(g.bytes.data(), static_cast<std::uint32_t>(g.bytes.size())) ==
                    LevelError::Ok;
         if (!g.ok)
         {
             std::fprintf(stderr, "game failed: %s\n", error.c_str());
             return;
+        }
+        if (cook && !kept.empty())
+        {
+            const std::string part = kept + "." + std::to_string(reinterpret_cast<std::uintptr_t>(&error));
+            std::ofstream(part, std::ios::binary).write(reinterpret_cast<const char *>(g.bytes.data()), static_cast<std::streamsize>(g.bytes.size()));
+            std::error_code ignored;
+            std::filesystem::rename(part, kept, ignored);
         }
         setUp(g, globals);
     }

@@ -318,6 +318,17 @@ if(HLDS_BUILD_TESTS)
         set_tests_properties(${test_name} PROPERTIES SKIP_RETURN_CODE 77)
     endforeach()
 
+    # Decay's missions, each played from start to end: a test each, to run
+    # side by side; always optimised, as they look for ways all over a map.
+    add_executable(test_missions tests/test_missions.cpp)
+    target_compile_options(test_missions PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/O2,-O2>)
+    target_link_libraries(test_missions PRIVATE hlds_convert_core)
+    foreach(hlds_mission accident1 accident2 hazard uplink dampen dorms signal focus lasers fubar alien)
+        add_test(NAME test_mission_${hlds_mission} COMMAND test_missions)
+        set_tests_properties(test_mission_${hlds_mission} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 3000
+                             ENVIRONMENT "HLDS_MISSION=dy_${hlds_mission}")
+    endforeach()
+
     # The shared code as each game's console program compiles it (HLDS_GAME:
     # shared/HlGameBuild.hpp), and as the converter does: no converter linked
     # in (its inline functions are the converter's way). Each writes a save
