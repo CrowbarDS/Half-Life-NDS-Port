@@ -221,6 +221,44 @@ int main()
               "what a DS has room for, of a map the stage has not got: as the manifest said");
     }
 
+    // ------------------------------------------- Decay, with its add-on or not
+    // What is made with the one does not stay for the other: the stage starts
+    // again, and the common archive's old members go once every map is made
+    // again. (The suit stands for a file only one of the two makes.)
+    {
+        write(root / "decay" / "maps" / "alpha.bsp", boxRoom(0));
+        write(root / "decay" / "maps" / "beta.bsp", boxRoom(0));
+        write(root / "decay_addon" / "models" / "none.mdl", {1});
+        hlds::ConvertOptions with = optionsFor(root, "decay-card", "decay-stage");
+        with.gameDir = root / "decay";
+        hlds::ConvertOptions without = with;
+        without.addon = false;
+        const fs::path stage = hlds::Converter::gameDataDir(with.stageRoot, kGameDecay);
+        const fs::path common = hlds::Converter::gameDataDir(with.cardRoot, kGameDecay) / "common.npac";
+        const auto hasSuit = [&]()
+        {
+            std::vector<std::uint8_t> bytes;
+            std::vector<hlds::NpacMember> members;
+            std::string why;
+            return hlds::readFile(common, bytes, why) && hlds::readNpac(bytes, members, why) &&
+                   std::any_of(members.begin(), members.end(), [](const auto &m) { return m.path == kProfileModelFile; });
+        };
+        check(cook(with, {"alpha", "beta"}) == 0, "Decay with its add-on");
+        write(stage / "gst" / "player.hmd", model);
+        check(cook(with, {"alpha"}) == 0 && hasSuit() && fs::exists(stage / "maps" / "beta.hlm"),
+              "the same choice again: the stage is kept");
+        check(cook(without, {"alpha"}) == 0 && !fs::exists(stage / "gst" / "player.hmd") && !fs::exists(stage / "maps" / "beta.hlm"),
+              "without it: the stage starts again");
+        check(hasSuit(), "... what a map not made again may want is kept");
+        check(cook(without, {"beta"}) == 0 && fs::exists(stage / "maps" / "alpha.hlm") && !hasSuit(),
+              "... and let go once every map is made again");
+        write(root / "decay_addon" / "models" / "more.mdl", {1, 2});
+        check(cook(without, {"alpha"}) == 0 && fs::exists(stage / "maps" / "beta.hlm"), "an add-on not used may change");
+        check(cook(with, {"alpha"}) == 0 && !fs::exists(stage / "maps" / "beta.hlm"), "with it again: from the start");
+        check(fs::exists(hlds::Converter::gameDataDir(with.cardRoot, kGameDecay) / "maps" / "beta.npac"),
+              "... the card's own maps are left alone");
+    }
+
     // ---------------------------------------------------------- all of them
     {
         hlds::Converter converter(whole);

@@ -4,7 +4,6 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
@@ -59,22 +58,11 @@ namespace
 
     /// What a stamp says of the add-on beside the game (Decay's): its files,
     /// how many and how new, so that one put there, taken away or changed
-    /// cooks the maps again. Nothing without one.
-    QString addonOf(const QString &game)
+    /// cooks the maps again. Nothing without one, or with one not used.
+    QString addonOf(const QString &game, bool used)
     {
-        const std::filesystem::path folder = hlds::addonFolder(toPath(game));
-        if (folder.empty())
-            return QString();
-        qint64 files = 0, bytes = 0, newest = 0;
-        QDirIterator it(QString::fromStdWString(folder.wstring()), QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext())
-        {
-            it.next();
-            ++files;
-            bytes += it.fileInfo().size();
-            newest = std::max(newest, it.fileInfo().lastModified().toSecsSinceEpoch());
-        }
-        return QStringLiteral(" addon %1 %2 %3").arg(files).arg(bytes).arg(newest);
+        const std::string said = used ? hlds::addonStamp(hlds::addonFolder(toPath(game))) : std::string();
+        return said.empty() ? QString() : QLatin1Char(' ') + QString::fromStdString(said);
     }
 
     /// The file of `map` in the game's maps folder, whatever its case.
@@ -139,8 +127,8 @@ int InstallWorker::cookOneMain(int argc, char *argv[])
     std::setlocale(LC_NUMERIC, "C");
     const QStringList a = QCoreApplication::arguments();
     // program, kCookOne, result, game, card, stage, map, textures, pak,
-    // jobs, language, ptexconv
-    if (a.size() < 12)
+    // jobs, language, ptexconv, add-on
+    if (a.size() < 13)
         return 2;
     hlds::ConvertOptions options;
     options.gameDir = toPath(a[3]);
@@ -149,6 +137,7 @@ int InstallWorker::cookOneMain(int argc, char *argv[])
     options.textures = a[7] == QLatin1String("1");
     options.pakTier = a[8] == QLatin1String("1");
     options.jobs = a[9].toInt();
+    options.addon = a[12] == QLatin1String("1");
     hlds::MapResult result;
     result.name = a[6].toStdString();
     // Stopped by the installer: a line on what it reads of this program, or
@@ -190,7 +179,7 @@ int InstallWorker::cookOneMain(int argc, char *argv[])
     return result.ok ? 0 : 1;
 }
 
-hlds::MapResult InstallWorker::cookApart(const QString &game, const QString &cardCache, const QString &stage,
+hlds::MapResult InstallWorker::cookApart(const Job::Game &game, const QString &cardCache, const QString &stage,
                                          const QString &results, int jobs, const std::string &map) const
 {
     hlds::MapResult result;
@@ -199,10 +188,10 @@ hlds::MapResult InstallWorker::cookApart(const QString &game, const QString &car
     QFile::remove(file);
     QProcess child;
     child.setProgram(QCoreApplication::applicationFilePath());
-    child.setArguments({QString::fromLatin1(kCookOne), file, game, cardCache, stage, QString::fromStdString(map),
+    child.setArguments({QString::fromLatin1(kCookOne), file, game.folder, cardCache, stage, QString::fromStdString(map),
                         job_.textures ? QStringLiteral("1") : QStringLiteral("0"),
                         job_.pakTier ? QStringLiteral("1") : QStringLiteral("0"), QString::number(jobs), job_.language,
-                        job_.ptexconv});
+                        job_.ptexconv, game.addon ? QStringLiteral("1") : QStringLiteral("0")});
     // (Nothing it prints is wanted; a pipe nobody reads would stop it once full.)
     child.setStandardOutputFile(QProcess::nullDevice());
     child.setStandardErrorFile(QProcess::nullDevice());
@@ -342,9 +331,9 @@ namespace
 }
 
 int InstallWorker::mapsDone(const QString &cache, const QString &folder, const QStringList &maps, bool textures,
-                            const QString &language, bool pakTier)
+                            const QString &language, bool pakTier, bool addonUsed)
 {
-    const QString stamps = stampsOf(cache, folder), addon = addonOf(folder);
+    const QString stamps = stampsOf(cache, folder), addon = addonOf(folder, addonUsed);
     int done = 0;
     for (const QString &map : maps)
     {
@@ -365,9 +354,11 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     // (An expansion's in a folder of its own, as on the card: HlGame.hpp.)
     const hldata::GameId id = hlds::gameOfFolder(toPath(game));
     const QString own = QString::fromLatin1(hldata::gameInfo(id).cardDir);
-    const QString stamps = stampsOf(job_.cache, game), addon = addonOf(game);
+    const QString stamps = stampsOf(job_.cache, game), addon = addonOf(game, chosen.addon);
     if (!addon.isEmpty())
         emit logLine(QStringLiteral("The add-on beside the game is used: its files before the game's own"));
+    else if (!chosen.addon)
+        emit logLine(QStringLiteral("The add-on beside the game is not used"));
     QDir().mkpath(cardCache);
     QDir().mkpath(stamps);
 
@@ -393,6 +384,7 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     options.textures = job_.textures;
     options.pakTier = job_.pakTier;
     options.jobs = job_.threads;
+    options.addon = chosen.addon;
     // (Said each time: with some maps left out, the game's own first may be
     // one of them. Adding maps or taking some off: the converter's choice,
     // the start the card had if it is still there -- adding a match's map
@@ -569,7 +561,7 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
                 emit progress(kConvertShare * now / total, QStringLiteral("Converted %1 of %2 maps").arg(now).arg(total));
             },
             &stop_, error,
-            [&](const std::string &map) { return cookApart(game, cardCache, stage, results, childJobs, map); });
+            [&](const std::string &map) { return cookApart(chosen, cardCache, stage, results, childJobs, map); });
         for (const std::string &warning : converter.common().warnings)
             emit logLine(QString::fromStdString(warning));
     }

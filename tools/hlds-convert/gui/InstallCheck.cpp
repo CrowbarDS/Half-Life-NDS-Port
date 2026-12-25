@@ -13,6 +13,7 @@
 // the Choose maps window's picture taken too, with Half-Life's maps.
 // HLDS_CHECK_MODE=add|remove: the maps named added to the card's, or taken
 // off it, in place of replacing them.
+// HLDS_CHECK_ADDON=0|1: Decay's add-on left out, or used, as its box would.
 
 #include <QApplication>
 #include <QDir>
@@ -64,6 +65,9 @@ int main(int argc, char *argv[])
         wizard.presetCardMode(hlds::install::CardMode::Remove);
     else if (!mode.isEmpty() && mode != "replace")
         return 2;
+    const QByteArray addon = qgetenv("HLDS_CHECK_ADDON");
+    if (!addon.isEmpty())
+        wizard.presetAddon(addon != "0");
     wizard.show();
     const QByteArray unfinished = qgetenv("HLDS_CHECK_UNFINISHED");
     if (!unfinished.isEmpty())

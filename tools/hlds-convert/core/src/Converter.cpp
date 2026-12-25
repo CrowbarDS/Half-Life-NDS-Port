@@ -4154,6 +4154,7 @@ namespace hlds
         cancel_ = cancel;
         stopFlag().store(cancel, std::memory_order_release);
         say("Preparing what all the maps share");
+        startStageOfAddon();
         common_ = cookCommon();
         // (What it read is not what the maps read: let go.)
         forgetReadFiles();
@@ -4334,6 +4335,74 @@ namespace hlds
             fs::remove(file, ec);
     }
 
+    namespace
+    {
+        /// The add-on the stage was made with, and the one the common
+        /// archive was: a file each, in the stage.
+        constexpr const char *kStageAddon = "addon.stage";
+        constexpr const char *kCommonAddon = "addon.common";
+
+        bool saysAddon(const fs::path &file, const std::string &now)
+        {
+            std::vector<std::uint8_t> was;
+            std::string ignored;
+            return readFile(file, was, ignored) && std::string(was.begin(), was.end()) == now;
+        }
+
+        void sayAddon(const fs::path &file, const std::string &now)
+        {
+            std::error_code ec;
+            std::string ignored;
+            fs::create_directories(file.parent_path(), ec);
+            writeFileAtomic(file, std::vector<std::uint8_t>(now.begin(), now.end()), ignored);
+        }
+
+        std::string addonSaid(const fs::path &addonDir)
+        {
+            return addonDir.empty() ? std::string("none") : addonStamp(addonDir);
+        }
+    }
+
+    void Converter::startStageOfAddon()
+    {
+        if (options_.game != hldata::kGameDecay)
+            return;
+        const fs::path stage = stageDir();
+        const std::string now = addonSaid(options_.addonDir);
+        if (saysAddon(stage / kStageAddon, now))
+            return;
+        std::error_code ec;
+        // (Never the card's own folder, were the two one.)
+        if (fs::exists(stage, ec) && !fs::equivalent(stage, cardDir(), ec))
+            fs::remove_all(stage, ec);
+        sayAddon(stage / kStageAddon, now);
+    }
+
+    void Converter::dropCommonOfOldAddon(const std::vector<std::string> &maps)
+    {
+        if (options_.game != hldata::kGameDecay)
+            return;
+        // (The stage's own word: maps may be taken off with no game folder.)
+        std::vector<std::uint8_t> said;
+        std::string ignored;
+        if (!readFile(stageDir() / kStageAddon, said, ignored))
+            return;
+        const std::string now(said.begin(), said.end());
+        if (saysAddon(stageDir() / kCommonAddon, now))
+            return;
+        std::error_code ec;
+        for (const std::string &map : maps)
+        {
+            if (fs::exists(stageDir() / "maps" / (map + ".hlm"), ec))
+                continue;
+            common_.warnings.push_back("the add-on in use has changed, and " + map +
+                                       " is still as it was before: convert every map again");
+            return;
+        }
+        fs::remove(cardDir() / "common.npac", ec);
+        sayAddon(stageDir() / kCommonAddon, now);
+    }
+
     bool Converter::finishCard(std::string &error)
     {
         const auto say = [&](const char *what)
@@ -4345,6 +4414,7 @@ namespace hlds
         // (Again, now that the maps are: what their people say is in it --
         // the card's maps', whichever run cooked them.)
         const std::vector<std::string> maps = cardMaps();
+        dropCommonOfOldAddon(maps);
         {
             PackReport report;
             std::string why;
@@ -4369,6 +4439,7 @@ namespace hlds
         PackReport commonReport;
         std::string why;
         const std::vector<std::string> onCard = cardMaps();
+        dropCommonOfOldAddon(onCard);
         if (!packCommon(stageDir(), cardDir(), options_.compress, commonReport, why, &onCard))
             common_.warnings.push_back("the common archive was not made: " + why);
         std::vector<std::string> names;
@@ -4680,6 +4751,28 @@ namespace hlds
         const fs::path found = findNoCase(dir.parent_path(), dir.filename().string() + "_addon");
         std::error_code ec;
         return !found.empty() && fs::is_directory(found, ec) ? found : fs::path();
+    }
+
+    std::string addonStamp(const std::filesystem::path &addonDir)
+    {
+        if (addonDir.empty())
+            return std::string();
+        std::uint64_t files = 0, bytes = 0;
+        long long newest = 0;
+        std::error_code ec;
+        for (auto it = fs::recursive_directory_iterator(addonDir, ec); !ec && it != fs::recursive_directory_iterator();
+             it.increment(ec))
+        {
+            std::error_code one;
+            if (!it->is_regular_file(one))
+                continue;
+            ++files;
+            bytes += it->file_size(one);
+            newest = std::max(newest, static_cast<long long>(std::chrono::duration_cast<std::chrono::seconds>(
+                                                                 it->last_write_time(one).time_since_epoch())
+                                                                 .count()));
+        }
+        return "addon " + std::to_string(files) + " " + std::to_string(bytes) + " " + std::to_string(newest);
     }
 
     std::vector<std::filesystem::path> gameFolders(const ConvertOptions &options)

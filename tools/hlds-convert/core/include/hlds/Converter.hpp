@@ -400,6 +400,14 @@ namespace hlds
         /// how many archives went.
         int forgetMaps(const std::vector<std::string> &names);
         void dropUnusedMusic();
+        /// Decay's: the stage was made with another choice of add-on, or
+        /// another add-on: it starts again empty, as what all the maps share
+        /// is made of all it holds, and some of that is made only if it is
+        /// not there.
+        void startStageOfAddon();
+        /// ... and the common archive's old members, which stand in for what
+        /// the stage has not got, are let go once the stage has every map.
+        void dropCommonOfOldAddon(const std::vector<std::string> &maps);
         /// The game's game.ico as its icon on the card (HlIcon.hpp); none if
         /// it has none to use.
         void writeIcon();
@@ -438,6 +446,9 @@ namespace hlds
     /// game's own models are made for a PC): another game's may well be
     /// there for a finer picture than a DS has room for.
     std::filesystem::path addonFolder(const std::filesystem::path &gameDir);
+    /// What tells an add-on from another, or from itself changed: how many
+    /// files it has, their bytes and the newest's date. Empty for no folder.
+    std::string addonStamp(const std::filesystem::path &addonDir);
     /// The folders a game's files are looked for in, the first to have one
     /// giving it: the add-on's, the translation's, the game's own, then (an expansion's)
     /// Half-Life's translation's and Half-Life's.
