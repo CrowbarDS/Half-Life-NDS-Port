@@ -465,6 +465,20 @@ namespace
               "sized by what is seen all round: nothing is made smaller");
         check(plan.worstViewTexels == 128 * 128 && plan.pvsWorstViewTexels == 2 * 128 * 128,
               "the worst view is what is seen all round; the PVS's is told beside it");
+        // Their colours: by the PVS both palettes count, and there are too few
+        // for one a 16 texels; by what is seen all round only the first does.
+        // (The same margin is taken off the budget.)
+        const int fewColours = 700;
+        plan = planTextures(bsp, needs, budget, fewColours, kAlphaTexelBudget, stream);
+        check(plan.fits && plan.texelsPerColour > 16 && plan.paletteColours[0] < 512,
+              "colours counted by the PVS: both textures go with fewer");
+        stream.coloursByRound = true;
+        plan = planTextures(bsp, needs, budget, fewColours, kAlphaTexelBudget, stream);
+        check(plan.fits && plan.texelsPerColour == 16 && plan.paletteColours[0] == 512 && plan.colours <= fewColours * 88 / 100,
+              "counted by what is seen all round: each has all of its own");
+        plan = planTextures(bsp, needs, budget, 540, kAlphaTexelBudget, stream);
+        check(plan.fits && plan.texelsPerColour > 16, "... with the margin kept");
+        stream.coloursByRound = false;
         // A margin that leaves less than one: it is made smaller after all.
         stream.roundMarginPercent = 30;
         plan = planTextures(bsp, needs, budget, kPaletteColourBudget, kAlphaTexelBudget, stream);

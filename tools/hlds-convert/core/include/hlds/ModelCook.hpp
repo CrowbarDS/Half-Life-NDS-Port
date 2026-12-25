@@ -200,6 +200,10 @@ namespace hlds
     /// every map, the room for them counted apart from the map's skins'.
     inline constexpr int kSpareSkinTexels = 128 * 128;
     inline constexpr int kSpareSkinColours = 256;
+    /// Decay's skins of so few texels, as they are kept in video memory, have
+    /// so many colours at most.
+    inline constexpr int kDecaySmallSkinTexels = 64 * 64;
+    inline constexpr int kDecaySmallSkinColours = 128;
     /// A guest's weapons.
     inline constexpr ModelLean kGuestLean = {true, 1.5, 0.5};
 

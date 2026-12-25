@@ -102,6 +102,9 @@ namespace hlds
         /// percent: for what the points across a leaf did not see, a brush
         /// that moves, and the gaps between what is in video memory.
         int roundMarginPercent = 12;
+        /// Their colours counted by what is seen all round too, less the
+        /// same margin, and not by what the worst PVS lists.
+        bool coloursByRound = false;
         /// The textures a DSi has finer, by name (sharpTextures): halved
         /// last on a DS too, or (dsiSharp) sized there as any other. Null:
         /// none.
@@ -140,6 +143,7 @@ namespace hlds
         /// streamed textures it lists: what rebalanceColours checks again.
         int colourBudget = 0;
         int alphaColours = 0;
+        int texelsPerColour = 0; ///< what the 4x4 palettes were given: 16 is the most
         std::vector<std::vector<int>> streamedViews;
         /// By texture lump index: the size a DSi has it at as well, twice
         /// `sizes` on each side its picture has that much on, one at least

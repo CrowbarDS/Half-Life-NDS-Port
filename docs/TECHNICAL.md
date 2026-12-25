@@ -3250,6 +3250,9 @@ games' maps come out as they did:
 - A map holds only the weapons it gives of itself (`weaponsOnMap`): lying
   there, in a crate, handed out at the start, or left by a guard or a soldier.
   Any other is loaded when it is taken up, as a weapon always could be.
+- Colours are counted by what is seen all round, as sizes are, and not by the
+  PVS. Skins of 64 by 64 or less have 128 colours at most, and the larger ones
+  give up half of theirs before the walls go with fewer.
 
 ### The pieces only one mission has
 

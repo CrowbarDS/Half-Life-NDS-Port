@@ -1418,6 +1418,7 @@ namespace hlds
         streamOptions.sharp = &sharp;
         streamOptions.dsiSharp = &dsiSharp;
         streamOptions.enabled = options_.streamTextures;
+        streamOptions.coloursByRound = decay;
         const TextureNeeds textureWants = textureNeeds(bsp, brushes, findHiddenTextures(bsp, wads));
         // What each leaf sees all round, the streamed textures' sizes are
         // planned by (planTextures): what one place asks for, not all its
@@ -1447,15 +1448,23 @@ namespace hlds
         // textures have no room otherwise (one crowded with models).
         int skinColours = kModelSkinColours;
         int colourBudget = 0;
+        // (Decay's smallest, as they are kept in video memory -- clips, what
+        // breaks comes apart into: a few pixels on the screen, half as many
+        // colours or fewer. There are up to thirty of them on a map.)
+        auto coloursOf = [&](int texels, int colours)
+        { return decay && texels <= kDecaySmallSkinTexels ? std::min(colours, kDecaySmallSkinColours) : colours; };
         auto setSkinColours = [&](int colours)
         {
             skinColours = colours;
+            int spared = 0;
+            for (std::size_t m = 0; m < models.size(); ++m)
+                spared += colours - coloursOf(residentOf(m), colours);
             // (Two palettes more for the finer skins read in: fullReserve.)
             colourBudget = kPaletteColourBudget - (skyName.empty() ? 0 : 6 * 256) -
                            static_cast<int>(models.size() + (lazyNeeds.empty() ? 0 : hldata::kLazyResident) +
                                             (fullReserve() != 0 ? 2 : 0)) *
-                               colours -
-                           spareSkins() * kSpareSkinColours -
+                               colours +
+                           spared - spareSkins() * kSpareSkinColours -
                            kSpriteColourBudget;
         };
         setSkinColours(kModelSkinColours);
@@ -1498,6 +1507,17 @@ namespace hlds
         }
         if (!plan.fits)
             setSkinColours(kModelSkinColours);
+        // (Decay: nor do the skins keep all of theirs where the walls have
+        // to go with fewer for it.)
+        if (decay && plan.fits && skinColours == kModelSkinColours && plan.texelsPerColour > 16)
+        {
+            setSkinColours(kModelSkinColours / 2);
+            const TexturePlan fewer = planFor(streamOptions.enabled ? passBudget : kWorldTexelBudget);
+            if (fewer.fits && fewer.texelsPerColour < plan.texelsPerColour)
+                plan = fewer;
+            else
+                setSkinColours(kModelSkinColours);
+        }
         // With streaming, what the worst view leaves of the room for the
         // streamed textures goes to the skins: larger ones, as long as the
         // textures are no smaller for it. (The worst PVS's view: what
@@ -1510,6 +1530,8 @@ namespace hlds
             for (int attempt = 0; attempt < 3 && extra >= kMinExtraSkinTexels; ++attempt, extra /= 2)
             {
                 fitSkins(mapSkinTexels + extra);
+                if (decay)
+                    setSkinColours(skinColours);
                 const TexturePlan larger = planFor(passBudget);
                 if (larger.fits && larger.pvsWorstViewTexels >= plan.pvsWorstViewTexels && larger.shrunk <= plan.shrunk)
                 {
@@ -1517,6 +1539,8 @@ namespace hlds
                     break;
                 }
                 fitSkins(mapSkinTexels);
+                if (decay)
+                    setSkinColours(skinColours);
             }
         }
         // A DSi's sky twice as fine round the horizon (kSkyFinerSides), as
@@ -1653,7 +1677,7 @@ namespace hlds
                 if (!decay || models[m].indexed.width == 0)
                     (m == inHand ? told.heldSkin : told.skins) += residentOf(m) * (decay && m == inHand ? 2 : 1);
                 told.models.push_back({models[m].name, models[m].atlas.width, models[m].atlas.height, halvable(m) ? 1 : 0,
-                                       skinColours, residentOf(m) + spare});
+                                       coloursOf(residentOf(m), skinColours), residentOf(m) + spare});
             }
             int measured = 0;
             long colours = 0;
@@ -2998,8 +3022,9 @@ namespace hlds
             {
                 // (One with fewer colours is this map's own: under its name.
                 // The spare heads' are the same on every map.)
-                const bool fewer = mapsOwn && !spare && skinColours != kModelSkinColours;
-                const int colours = spare ? kSpareSkinColours : fewer ? skinColours : kModelSkinColours;
+                const int own = coloursOf(atlas.width * atlas.height, skinColours);
+                const bool fewer = mapsOwn && !spare && own != kModelSkinColours;
+                const int colours = spare ? kSpareSkinColours : fewer ? own : kModelSkinColours;
                 const std::uint32_t settings[] = {static_cast<std::uint32_t>(colours), encoder.version()};
                 const std::uint32_t hash =
                     hldata::crc32(atlas.rgba.data(), static_cast<std::uint32_t>(atlas.rgba.size())) ^

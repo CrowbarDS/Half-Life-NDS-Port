@@ -630,10 +630,16 @@ namespace hlds
                 alphaColours += hldata::kA3I5Colours;
         }
         plan.pvsViews = views;
+        if (stream.coloursByRound && stream.seenRound != nullptr && !stream.seenRound->empty() && !views.empty())
+        {
+            views = plan.sizedViews;
+            colourBudget = colourBudget * (100 - stream.roundMarginPercent) / 100;
+        }
         static constexpr int kDivisors[] = {16, 24, 32, 48, 64, 96, 128};
         for (int divisor : kDivisors)
         {
             plan.colours = alphaColours;
+            plan.texelsPerColour = divisor;
             for (std::size_t t = 0; t < plan.sizes.size(); ++t)
             {
                 if (plan.sizes[t].width == 0)
