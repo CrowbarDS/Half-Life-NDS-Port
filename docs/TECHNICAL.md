@@ -3244,6 +3244,9 @@ Only a DSi plays Decay, and its maps are crowded with models, so its textures
 are planned by rules of their own (`decay` in `Converter.cpp`); the other
 games' maps come out as they did:
 
+- The budget is what banks A and C hold less what the console was measured to
+  keep of them (`kDecayTexelBudget`). The player's skin is not counted, as it
+  is in Bank D; the weapon in hand is counted twice, for its two slots.
 - A map holds only the weapons it gives of itself (`weaponsOnMap`): lying
   there, in a crate, handed out at the start, or left by a guard or a soldier.
   Any other is loaded when it is taken up, as a weapon always could be.

@@ -1392,7 +1392,8 @@ namespace hlds
         const int mapSkinTexels = airMap ? kSentMapSkinTexels : kMapSkinTexels;
         const int alphaBudget = (airMap ? kSentAlphaTexelBudget : kAlphaTexelBudget) - markExtra;
         const int spriteBudget = airMap ? kSentSpriteTexelBudget : kSpriteTexelBudget;
-        const int passBudget = (airMap ? kGuestTexelBudget : kSinglePassTexelBudget) - (airMap ? markExtra : 0);
+        const int passBudget =
+            airMap ? kGuestTexelBudget - markExtra : decay ? kDecayTexelBudget : kSinglePassTexelBudget;
         result.markSheetHeight = markSheet.height;
         result.markCells = markSheet.cellsUsed;
         result.markOwnWanted = markSheet.ownWanted;
@@ -1460,11 +1461,25 @@ namespace hlds
         setSkinColours(kModelSkinColours);
         // Plan maps to use 3 texture banks, with few exceptions
         int skyExtraTexels = 0; // what the sky is asked to take more (below)
+        // What the skins take of the banks the budget is of (kDecayTexelBudget).
+        auto countedSkins = [&]()
+        {
+            int texels = modelTexels;
+            const std::size_t inHand = largestHeld();
+            for (std::size_t m = 0; decay && m < models.size(); ++m)
+            {
+                if (models[m].indexed.width != 0)
+                    texels -= residentOf(m);
+                else if (m == inHand)
+                    texels += residentOf(m);
+            }
+            return texels;
+        };
         auto planFor = [&](int worldBudget)
         {
             StreamOptions options = streamOptions;
             return planTextures(bsp, textureWants,
-                                worldBudget - skyOnlyTexels - skyExtraTexels - modelTexels - fullReserve(), colourBudget,
+                                worldBudget - skyOnlyTexels - skyExtraTexels - countedSkins() - fullReserve(), colourBudget,
                                 alphaBudget - spriteBudget, options);
         };
         TexturePlan plan = planFor(streamOptions.enabled ? passBudget : kWorldTexelBudget);
