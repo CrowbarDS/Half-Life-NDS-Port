@@ -1696,6 +1696,34 @@ namespace
     }
 #endif
 
+#if HLDS_WITH(DECAY)
+    /// A mission standing still (`held`): the sound stops with it, and whose
+    /// console is not heard is said where the controls are -- unless the
+    /// menu is there (`paused`), and again once it has been left.
+    __attribute__((noinline, optimize("Os"))) void sayHeld(bool held, bool paused)
+    {
+        static bool was = false, said = false;
+        if (held != was)
+        {
+            was = held;
+            hlrt::sound.setPaused(held); // (the menu, left meanwhile, keeps to it)
+            hlrt::input.dropWeaponList();
+        }
+        const bool say = held && !paused;
+        if (say && !said)
+        {
+            char line[48];
+            std::snprintf(line, sizeof(line), "WAITING FOR %s", hlrt::netGame.partnerName());
+            hlrt::bottomScreen.showMessage(line, "The mission stands still until then");
+        }
+        else if (said && !held && !paused && !hlrt::netGame.match().over)
+        {
+            hlrt::bottomScreen.showPad();
+        }
+        said = say;
+    }
+#endif
+
     /// A match's map loaded, on any console: the others told (a client says
     /// it is ready), and the word to begin waited for, behind the curtain,
     /// the radio heard all the while -- then the match begins on all of
@@ -3566,7 +3594,11 @@ int main(int argc, char *argv[])
                     const hlrt::DebugLog::Perf::Scope scope(hlrt::DebugLog::Section::Input);
                     // (The match over: the touch screen is the scores' and the
                     // vote's, and no weapon slot is touched or heard.)
-                    hlrt::input.poll(!paused && !(hlrt::netGame.playing() && hlrt::netGame.match().over));
+                    bool played = !paused && !(hlrt::netGame.playing() && hlrt::netGame.match().over);
+#if HLDS_WITH(DECAY)
+                    played = played && !hlrt::netGame.held();
+#endif
+                    hlrt::input.poll(played);
                 }
                 const std::uint32_t now = Global::vblanks();
                 const int elapsed = static_cast<int>(now - lastVblank);
@@ -3666,6 +3698,29 @@ int main(int argc, char *argv[])
                 }
 #endif
 
+#if HLDS_WITH(DECAY)
+                // A mission whose two are out of touch: it stands still, on
+                // both consoles, with nothing heard and that said.
+                const bool held = inMatch && hlrt::netGame.held();
+                sayHeld(held, paused);
+#else
+                constexpr bool held = false;
+#endif
+                // One step of the game (`elapsed` vblanks of it), or none.
+                const auto run = [&]()
+                {
+#if HLDS_WITH(DECAY)
+                    if (held)
+                    {
+                        hlrt::netGame.heldTick(elapsed * 1000 / 60);
+                        return false;
+                    }
+#endif
+                    hlrt::game.frame(elapsed);
+                    achievements.frame();
+                    return true;
+                };
+
                 if (!paused)
                 {
                     if (hlrt::input.startPressed || hlrt::input.menuPressed)
@@ -3704,11 +3759,16 @@ int main(int argc, char *argv[])
                         // (The match over: nobody does anything more.)
                         if (inMatch && hlrt::netGame.match().over)
                             hlrt::input.quiet();
-                        hlrt::game.frame(elapsed);
-                        achievements.frame();
-                        debugFadeTick();
-                        // (A Rumble Pak: what the step was felt as.)
-                        hlrt::rumble::frame(elapsed);
+                        if (run())
+                        {
+                            debugFadeTick();
+                            // (A Rumble Pak: what the step was felt as.)
+                            hlrt::rumble::frame(elapsed);
+                        }
+                        else
+                        {
+                            hlrt::rumble::stop();
+                        }
                     }
                 }
                 else
@@ -3721,8 +3781,7 @@ int main(int argc, char *argv[])
                     if (inMatch)
                     {
                         hlrt::input.quiet();
-                        hlrt::game.frame(elapsed);
-                        achievements.frame();
+                        run();
                         hlrt::input.startPressed = startPressed;
                     }
                     using hlrt::Menu;
@@ -3822,8 +3881,8 @@ int main(int argc, char *argv[])
                         achievements.flush();
                         // (Once the card has been written to and the
                         // pictures are back: nothing then stands in the
-                        // sound's way.)
-                        hlrt::sound.setPaused(false);
+                        // sound's way -- but a mission's wait.)
+                        hlrt::sound.setPaused(held);
                         hlrt::bottomScreen.showPad();
                     }
                     // However the menu was left for the game: the tap

@@ -362,6 +362,12 @@ namespace hlrt
         /// The host: the mission is over. Both consoles go back to the
         /// lobby, and on from it to `next` (null: they stay there).
         void missionOver(const char *next);
+        /// Whether the mission stands still, its two out of touch: no step
+        /// of the game is run then, and heldTick is called in its place.
+        bool held() const { return phase_ == Phase::Playing && coopHeld(match_); }
+        void heldTick(int ms) { tick(0, 0, 0, false, ms); }
+        /// The other player's name.
+        const char *partnerName() const { return match_.names[isHost() ? 1 : 0]; }
 #endif
         /// The host: the match given up, everyone back in its lobby -- those
         /// still loading it too.

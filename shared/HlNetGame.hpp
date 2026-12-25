@@ -494,6 +494,8 @@ namespace hldata
     inline void coopDied(NetMatch &match, LogicWorld &w, PlayerState &player, int who);
     inline bool coopTheirs(const NetMatch &match, int shot);
     inline void coopShotHeard(NetMatch &match, LogicWorld &w, int weapon, bool second);
+    inline bool coopHeld(const NetMatch &match);
+    inline void coopHoldStep(NetMatch &match, int ms);
     inline int coopFrameRoom(const NetMatch &match, int room);
     inline int coopFrameWrite(NetMatch &match, std::uint8_t *bytes, int size, int room);
     inline void coopFrameRead(NetMatch &match, const std::uint8_t *bytes, int size, int who);
@@ -3055,15 +3057,51 @@ namespace hldata
             match.mortarAimMs = kNetMortarAimMs;
         }
 #endif
+#if HLDS_WITH(DECAY)
+        /// What is heard while a mission stands still: who comes and goes,
+        /// and what is fetched. What is of the map waits its turn.
+        inline bool netHeardHeld(const NetEvent &event)
+        {
+            switch (event.type)
+            {
+            case NetEventType::Hello:
+            case NetEventType::Profile:
+            case NetEventType::SprayPiece:
+            case NetEventType::Roster:
+            case NetEventType::Bye:
+            case NetEventType::Quiet:
+            case NetEventType::End:
+            case NetEventType::Start:
+            case NetEventType::Ready:
+            case NetEventType::Go:
+            case NetEventType::Cancel:
+            case NetEventType::Fetch:
+            case NetEventType::FetchHave:
+            case NetEventType::FetchAgain:
+            case NetEventType::FetchNone:
+            case NetEventType::MapSum:
+            case NetEventType::MapHave:
+            case NetEventType::Chat: return true;
+            default: return false;
+            }
+        }
+#endif
+
         inline void netEvents(NetMatch &match, LogicWorld &w, PlayerState &player)
         {
             const bool host = match.role == NetMatch::Role::Host;
+#if HLDS_WITH(DECAY)
+            const bool held = match.isCoop() && coopHeld(match);
+            const auto next = [held](auto &in, NetEvent &event) { return held ? in.takeIf(event, netHeardHeld) : in.take(event); };
+#else
+            const auto next = [](auto &in, NetEvent &event) { return in.take(event); };
+#endif
             NetEvent event;
             if (host)
             {
                 for (int c = 1; c < kNetPlayers; ++c)
                 {
-                    while (match.host().clients[c].here && match.host().clients[c].in.take(event))
+                    while (match.host().clients[c].here && next(match.host().clients[c].in, event))
                     {
 #ifndef HLDS_CHILD
                         // (At the door: who it is, and no more than that.)
@@ -3104,7 +3142,7 @@ namespace hldata
             }
             else
             {
-                while (match.client().in.take(event))
+                while (next(match.client().in, event))
                     detail::netApply(match, w, player, event);
             }
         }
@@ -3894,6 +3932,21 @@ namespace hldata
             netLobby(match, none, nobody);
             return;
         }
+#if HLDS_WITH(DECAY)
+        // (The two of a mission out of touch: it stands still. Whoever runs
+        // the game runs no step of it meanwhile, but goes on calling this.)
+        if (match.isCoop())
+        {
+            coopHoldStep(match, ms);
+            if (coopHeld(match))
+            {
+                detail::netPlace(match);
+                detail::netEvents(match, w, player);
+                detail::netShare(match);
+                return;
+            }
+        }
+#endif
         ActorWorld &a = *w.actors;
         const bool host = match.role == NetMatch::Role::Host;
         detail::netPlace(match);

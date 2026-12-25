@@ -3267,6 +3267,12 @@ whoever stands in it -- and shows the rest as the host tells it
 - **The map's hold on a screen** -- its messages, fades, shakes, cameras, a
   player held still or stripped of all they carry -- is told the partner as it
   begins (`CoopScreen`), and runs on by itself there.
+- **Out of touch** (`CoopHold`). A console that has not heard the other for
+  half a second runs no step of the mission until it does, and says so in its
+  frames, so that the other stops too when only one way of the link is down.
+  `NetGame::heldTick` is called in the place of `Game::frame`: the link, the
+  menu and who comes and goes, and nothing of the map. What was said of the map
+  meanwhile waits in its order (`NetInbox::takeIf`).
 - **The end.** Either player's death sets off the end the map has for it
   (`coopDied`): the mission is lost, on both screens, and nobody comes back
   into it. The host then takes both consoles to the lobby and on, to the next

@@ -2093,7 +2093,7 @@ namespace hlrt
         const std::uint32_t most = static_cast<std::uint32_t>(settings.hostIdleMinutes) * 60 * 60;
         // (Counted only in a match, for a player whose map is loaded: not
         // in the lobby, nor while the scores are shown, nor while it loads.)
-        const bool counting = most != 0 && phase_ == Phase::Playing && match_.playing && !match_.over;
+        const bool counting = most != 0 && phase_ == Phase::Playing && match_.playing && !match_.over && !match_.isCoop();
         for (int c = 1; c < kNetPlayers; ++c)
         {
             const bool in = counting && ((ready_ >> c) & 1) && netPlays(match_, c);

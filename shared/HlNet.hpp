@@ -436,6 +436,23 @@ namespace hldata
             --count;
             return true;
         }
+        /// ... the first of those that `wanted` says yes to; the rest wait,
+        /// in their order.
+        template <class Wanted>
+        bool takeIf(NetEvent &event, Wanted &&wanted)
+        {
+            for (int n = 0; n < count; ++n)
+            {
+                if (!wanted(events[(head + n) % kMost]))
+                    continue;
+                event = events[(head + n) % kMost];
+                for (int k = n; k + 1 < count; ++k)
+                    events[(head + k) % kMost] = events[(head + k + 1) % kMost];
+                --count;
+                return true;
+            }
+            return false;
+        }
         /// An event numbered `number` has come. Kept if it is the one
         /// wanted (and there is room: if not, it will be sent again).
         void arrive(std::uint16_t number, const NetEvent &event)

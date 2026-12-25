@@ -9,6 +9,7 @@
 #include <string>
 
 #include "HlCoopSync.hpp"
+#include "HlSaveState.hpp"
 #include "NetHarness.hpp"
 #include "TestGame.hpp"
 
@@ -412,15 +413,21 @@ namespace
             netStart(*c[n]->match, g.logic, g.player, static_cast<int>(g.view.actorCount), c[n]->model < 0 ? 0 : c[n]->model,
                      c[n]->spawns.data(), static_cast<int>(c[n]->spawns.size()), 77u);
         }
+        bool cutDown = false, cutUp = false; ///< nothing gets to the partner; to the host
+        int steps[2] = {0, 0};               ///< each console's of the game
         void tick()
         {
             ++now;
             for (int n = 0; n < 2; ++n)
             {
                 Game &g = c[n]->g();
-                logicTick(g.logic, g.player, 33);
-                g.logic.viewTurn = 0;
-                monstersTick(g.logic, g.player, 33);
+                if (!coopHeld(*c[n]->match))
+                {
+                    logicTick(g.logic, g.player, 33);
+                    g.logic.viewTurn = 0;
+                    monstersTick(g.logic, g.player, 33);
+                    ++steps[n];
+                }
                 if (n == 1 && !c[1]->match->playing && netPlaced(*c[1]->match))
                     begin(1);
                 netTick(*c[n]->match, g.logic, g.player, 0, 0, c[n]->did, false, 33);
@@ -434,15 +441,73 @@ namespace
             most = size > most ? size : most;
             ++frames;
             down.now = up.now = now;
-            down.send(frame, size);
+            if (!cutDown)
+                down.send(frame, size);
             for (const auto &heard : down.land())
                 netRead(*c[1]->match, heard.data(), static_cast<int>(heard.size()));
             std::uint8_t reply[kNetReplyBytes];
-            up.send(reply, netWrite(*c[1]->match, reply, 200));
+            const int answer = netWrite(*c[1]->match, reply, 200);
+            if (!cutUp)
+                up.send(reply, answer);
             for (const auto &heard : up.land())
                 netRead(*c[0]->match, heard.data(), static_cast<int>(heard.size()), 1);
         }
     };
+
+    /// The link goes, both ways or one: neither console runs a step of the
+    /// mission until it is back, and they go on as they were.
+    void testHeld(const std::string &decay, const char *map)
+    {
+        for (int way = 0; way < 3; ++way) // (both, to the partner, to the host)
+        {
+            Pair t;
+            if (!t.load(decay, map, 10))
+            {
+                check(false, (std::string(map) + " cooks").c_str());
+                return;
+            }
+            t.begin(0);
+            static constexpr const char *kWay[] = {"the link lost", "the host not heard", "the partner not heard"};
+            const auto name = [&](const char *what) { return std::string(map) + ", " + kWay[way] + ": " + what; };
+            for (int f = 0; f < 150; ++f)
+                t.tick();
+            check(!coopHeld(*t.c[0]->match) && !coopHeld(*t.c[1]->match), name("they play before it").c_str());
+            t.cutDown = way != 2;
+            t.cutUp = way != 1;
+            for (int f = 0; f < 45; ++f)
+                t.tick();
+            const auto state = [&](int n) {
+                Game &g = t.c[n]->g();
+                return takeMapState(g.logic, g.player, 1);
+            };
+            check(coopHeld(*t.c[0]->match) && coopHeld(*t.c[1]->match), name("both stand still").c_str());
+            const std::vector<std::uint8_t> was[2] = {state(0), state(1)};
+            const int steps[2] = {t.steps[0], t.steps[1]};
+            for (int f = 0; f < 30 * 30; ++f)
+                t.tick();
+            for (int n = 0; n < 2; ++n)
+                check(t.steps[n] == steps[n] && state(n) == was[n], name("nothing has moved in half a minute").c_str());
+            t.cutDown = t.cutUp = false;
+            int until = 0;
+            while ((coopHeld(*t.c[0]->match) || coopHeld(*t.c[1]->match)) && until < 100)
+            {
+                t.tick();
+                ++until;
+            }
+            const int apart = std::abs((t.steps[0] - steps[0]) - (t.steps[1] - steps[1]));
+            check(until < 20 && apart < 10, name("both go on, at once").c_str());
+            for (int f = 0; f < 150; ++f)
+                t.tick();
+            Game &host = t.c[0]->g(), &there = t.c[1]->g();
+            int differ = 0;
+            for (int i = 0; i < static_cast<int>(host.view.actorCount); ++i)
+                differ += host.actors.states[i].active != there.actors.states[i].active &&
+                          host.actors.states[i].kind != static_cast<std::uint8_t>(ActorKind::Item);
+            check(differ == 0 && there.player.health == t.coop[0].partner.health, name("and are the same after it").c_str());
+            std::printf("  %s, %s: %d steps and none in 30 s; on again after %d frames, %d apart; %d actors differ\n", map, kWay[way],
+                        steps[0], until, apart, differ);
+        }
+    }
 
     /// One of the two dies: the mission is lost, on both consoles, and
     /// neither comes back into it. And won, it is won on both.
@@ -1199,6 +1264,9 @@ int main()
     for (const char *map : {"dy_accident2", "dy_uplink"})
         if (wanted((std::string("end ") + map).c_str()))
             testEnd(decay.string(), map);
+    for (const char *map : {"dy_accident2", "dy_dampen"})
+        if (wanted((std::string("held ") + map).c_str()))
+            testHeld(decay.string(), map);
     if (wanted("thrown dy_dampen"))
         testThrown(decay.string(), "dy_dampen");
     if (wanted("left dy_accident2"))

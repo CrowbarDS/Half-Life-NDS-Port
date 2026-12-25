@@ -47,9 +47,26 @@ namespace hldata
 
     inline constexpr std::uint8_t kCoopRecordDead = 1, kCoopRecordRunning = 2, kCoopRecordBits = 4, kCoopRecordFull = 8;
 
+    /// A mission stands still while its two do not hear each other: neither
+    /// console runs a step of it, so that both are where they were when they
+    /// do again. Each says in its frames when it has not heard the other for
+    /// a while (`deaf`), as only one way of the link may be down.
+    struct CoopHold
+    {
+        static constexpr int kQuietMs = 500;
+        static constexpr int kPassMs = 100; ///< the most a pass counts for: one held up by the card heard nobody either
+        std::int32_t quietMs = 0; ///< since the other was last heard, in this mission
+        bool heard = false;       ///< ... since the last step
+        bool deaf = false;        ///< this console does not hear the other
+        bool theirs = false;      ///< the other said it does not hear this one
+    };
+    /// In a frame's last word, the block's length: its sender is deaf.
+    inline constexpr std::uint16_t kCoopDeaf = 0x8000;
+
     /// One console's account of a mission.
     struct CoopGame
     {
+        CoopHold hold;
         CoopMinds minds;
         CoopSender sender;
         CoopReceiver receiver;
@@ -328,6 +345,7 @@ namespace hldata
         w.coop.value.partner = nullptr;
         w.coop.value.two = true;
         logicSetFrozen(w, false); // (the last mission's end held them)
+        coop.hold = CoopHold();
         coop.here = coop.said = false;
         coop.toldCount = coop.blockSize = coop.recordNext = 0;
         coop.number = coop.taken = 0;
@@ -674,6 +692,27 @@ namespace hldata
             soundInsert(w.actors->ai->sounds, w.actors->ai->now, kSoundCombat, coop.partner.origin, volume, 300);
     }
 
+    /// Whether the mission stands still.
+    inline bool coopHeld(const NetMatch &match)
+    {
+        return match.isCoop() && match.playing && !match.over && (match.coop->hold.deaf || match.coop->hold.theirs);
+    }
+    /// Once a frame, standing still or not.
+    inline void coopHoldStep(NetMatch &match, int ms)
+    {
+        CoopHold &hold = match.coop->hold;
+        if (hold.heard)
+        {
+            hold.quietMs = 0;
+            hold.deaf = hold.heard = false;
+        }
+        else if ((hold.quietMs += ms < CoopHold::kPassMs ? ms : CoopHold::kPassMs) >= CoopHold::kQuietMs)
+        {
+            hold.quietMs = CoopHold::kQuietMs;
+            hold.deaf = true;
+        }
+    }
+
     /// What a frame has for all but the block.
     inline int coopFrameRoom(const NetMatch &match, int room)
     {
@@ -690,9 +729,11 @@ namespace hldata
         if (size <= 0 || !match.playing)
             return size;
         detail::NetOut out{bytes + size, bytes + room};
+        // (Standing still: nothing new to say of the map.)
+        const bool held = coopHeld(match);
         if (match.role == NetMatch::Role::Host)
         {
-            out.bytes(coop.block, coop.blockSize);
+            out.bytes(coop.block, held ? 0 : coop.blockSize);
         }
         else
         {
@@ -707,7 +748,7 @@ namespace hldata
             for (int k = 0; k < 2; ++k)
                 out.u16(static_cast<std::uint16_t>(hands.speed[k]));
         }
-        out.u16(static_cast<std::uint32_t>(out.at - bytes - size));
+        out.u16(static_cast<std::uint32_t>(out.at - bytes - size) | (coop.hold.deaf ? kCoopDeaf : 0u));
         return out.ok ? static_cast<int>(out.at - bytes) : size;
     }
 
@@ -717,8 +758,17 @@ namespace hldata
         CoopGame &coop = *match.coop;
         if (!match.playing || size < 2 || bytes[3] != kNetFrameGame)
             return;
-        const int block = bytes[size - 2] | bytes[size - 1] << 8;
-        if (block <= 0 || block > size - 2)
+        // (Only of a console that is in the mission: one that loads its map
+        // says nothing of it, and its frames have no block.)
+        if (who < 0 || who > 1 || (netPlayer(match, match.role == NetMatch::Role::Host ? who : 0).flags & kNetInGame) == 0)
+            return;
+        const int last = bytes[size - 2] | bytes[size - 1] << 8;
+        const int block = last & ~kCoopDeaf;
+        if (block > size - 2)
+            return;
+        coop.hold.heard = true;
+        coop.hold.theirs = (last & kCoopDeaf) != 0;
+        if (block == 0)
             return;
         const std::uint8_t *at = bytes + size - 2 - block;
         if (match.role != NetMatch::Role::Host)
