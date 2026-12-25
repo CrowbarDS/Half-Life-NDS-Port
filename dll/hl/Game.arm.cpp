@@ -828,6 +828,9 @@ namespace hlrt
             (framed && std::memcmp(have.magic, kConsoleMagic, sizeof(have.magic)) != 0) ||
             !layMapState(bytes + at, length, logic, player.state, level.view.header->crc32))
             return false;
+#if HLDS_WITH(DECAY)
+        laidDigest = stateDigest();
+#endif
         at += length;
         weapon_ = WeaponState();
         player.view = ViewState();
@@ -862,6 +865,31 @@ namespace hlrt
         lastHealth_ = player.state.health;
         return true;
     }
+
+#if HLDS_WITH(DECAY)
+    std::uint32_t Game::stateDigest()
+    {
+        std::uint32_t crc = kCrcStart;
+        const bool whole = streamState(
+            [](void *context, const std::uint8_t *bytes, std::size_t size)
+            {
+                auto &so = *static_cast<std::uint32_t *>(context);
+                so = crc32Update(so, bytes, size);
+                return true;
+            },
+            &crc);
+        return whole ? crc32Finish(crc) : 0;
+    }
+
+    void Game::takenUp()
+    {
+        weapon_ = WeaponState();
+        weapon_.seed = 777u;
+        player.view = ViewState();
+        inHand_ = -1;
+        lastHealth_ = player.state.health;
+    }
+#endif
 
     void Game::afterLay()
     {
@@ -1858,6 +1886,13 @@ namespace hlrt
         // is first taken out.
         if (netGame.playing())
         {
+#if HLDS_WITH(DECAY)
+            if (CoopGame *coop = netGame.match().coop; coop != nullptr)
+            {
+                coop->lampOn = lamp.on; // (told the host, for a partner who comes back)
+                coop->lampCharge = lamp.charge;
+            }
+#endif
             netGame.tick(camera.yaw, camera.pitch, netDid, lamp.on, ms);
             NetMatch &match = netGame.match();
             if (match.respawned)

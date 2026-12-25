@@ -321,6 +321,9 @@ namespace hlrt
 #ifndef HLDS_CHILD
         delete links_;
 #if HLDS_WITH(DECAY)
+        missionDrop();
+        missionWait_ = missionResumes_ = false;
+        knockAt_ = againAt_ = 0;
         delete coop_;
         coop_ = nullptr;
         match_.coop = nullptr;
@@ -644,6 +647,14 @@ namespace hlrt
             return;
         }
 #endif
+#if HLDS_WITH(DECAY)
+        // (Asked for again, in a while: the host lets go of who takes too long.)
+        if (from == FetchFrom::Mission)
+        {
+            missionAskAt_ = Global::vblanks() + 60;
+            return;
+        }
+#endif
         if (from == FetchFrom::VotePicture)
         {
             // (None there is a card with its name alone; no answer: asked again.)
@@ -764,6 +775,13 @@ namespace hlrt
             return;
         }
 #endif
+#if HLDS_WITH(DECAY)
+        if (from == FetchFrom::Mission)
+        {
+            missionCame(data, raw);
+            return;
+        }
+#endif
         if (from == FetchFrom::VotePicture)
         {
             const std::uint32_t slot = taking_.what;
@@ -837,7 +855,8 @@ namespace hlrt
         const bool map = phase_ == Phase::Playing || (phase_ == Phase::Lobby && played);
         // (The vote's pictures are had with or without a map.)
         if ((!lobby && !map) || (takingOn_ && taking_.from != FetchFrom::VotePicture && taking_.from != FetchFrom::DemoSave &&
-                                 taking_.from != FetchFrom::MapCard && taking_.from != FetchFrom::MapIndex && map))
+                                 taking_.from != FetchFrom::MapCard && taking_.from != FetchFrom::MapIndex &&
+                                 taking_.from != FetchFrom::Mission && map))
         {
             fetchDrop();
             if (!lobby && !map)
@@ -853,6 +872,11 @@ namespace hlrt
                 mapAsk();
                 return;
             }
+#if HLDS_WITH(DECAY)
+            // A mission come back to: as it stands, before its map is loaded.
+            if (missionWait_ && phase_ == Phase::Lobby && static_cast<std::int32_t>(Global::vblanks() - missionAskAt_) >= 0)
+                fetchAsk(FetchFrom::Mission, static_cast<std::uint32_t>(missionSerial_));
+#endif
 #endif
             return;
         }
@@ -1025,6 +1049,18 @@ namespace hlrt
             }
             return false;
         }
+#if HLDS_WITH(DECAY)
+        if (asked.from == FetchFrom::Mission)
+        {
+            if (missionData_ == nullptr || asked.what != static_cast<std::uint32_t>(missionSerial_) ||
+                (data = static_cast<std::uint8_t *>(std::malloc(missionBytes_))) == nullptr)
+                return false;
+            std::memcpy(data, missionData_, missionBytes_);
+            packed = raw = missionBytes_;
+            name = asked.what;
+            return true;
+        }
+#endif
         if (asked.from == FetchFrom::DemoSave)
         {
             if (!demoFileAllowed(match_.rules.demo, asked.what))
@@ -1971,6 +2007,12 @@ namespace hlrt
         }
         netBegin(match_, *links_, NetMatch::Role::Client, tokenOfThisConsole(), name);
         sayProfile();
+#if HLDS_WITH(DECAY)
+        {
+            const std::uint32_t key = missionKeyRead();
+            netSay(match_, netEvent(NetEventType::CoopKey, 0, static_cast<std::int16_t>(key & 0xFFFF), static_cast<std::int16_t>(key >> 16)));
+        }
+#endif
         profilesSeen_ = 0;
         phase_ = Phase::Joining;
         lostFrames_ = 0;
@@ -2113,6 +2155,14 @@ namespace hlrt
         const unsigned bit = 1u << c;
         away_ |= bit;
         awayConsole_[c] = match_.host().clients[c].console;
+#if HLDS_WITH(DECAY)
+        // (A mission stands still until they are back, whoever else comes.)
+        if (match_.isCoop())
+        {
+            coop_->hold.waiting = true;
+            knockAt_ = againAt_ = 0;
+        }
+#endif
         // (Its body leaves the world; its name and its score stay.)
         netHostLeave(match_.host(), c);
         if (match_.noticeCount < NetMatch::kMostNotices)
@@ -2130,7 +2180,7 @@ namespace hlrt
     /// and the room's card says so.
     void NetGame::doorSet()
     {
-        const bool open = matchOn() && settings.hostJoin == kHostJoinAsk && match_.rules.demo == 0;
+        const bool open = matchOn() && settings.hostJoin == kHostJoinAsk && match_.rules.demo == 0 && !match_.isCoop();
         // (First: the card made below says whether anyone may come, and the
         // radio does not look at it again.)
         if (matchOn())
@@ -2210,7 +2260,12 @@ namespace hlrt
         startAt_[c] = match_.host().out.next();
         match_.host().out.add(netEvent(NetEventType::Start, c, static_cast<std::int16_t>(matchHash_ & 0xFFFF),
                                        static_cast<std::int16_t>(matchHash_ >> 16), match_.fragLimit, match_.minuteLimit,
-                                       pendingSkill_));
+                                       pendingSkill_,
+#if HLDS_WITH(DECAY)
+                                       missionSerial_));
+#else
+                                       0));
+#endif
     }
 
     /// The place held at `from` kept at `to` instead, with whose it is; what
@@ -2225,6 +2280,13 @@ namespace hlrt
 
     void NetGame::comeBack(int c)
     {
+#if HLDS_WITH(DECAY)
+        if (match_.isCoop())
+        {
+            missionKnock(c);
+            return;
+        }
+#endif
         const unsigned bit = 1u << c;
         const std::uint32_t console = match_.host().clients[c].console;
         int held = -1;
@@ -2280,6 +2342,10 @@ namespace hlrt
             match_.host().out.add(gone);
         }
         away_ = 0;
+#if HLDS_WITH(DECAY)
+        missionDrop();
+        knockAt_ = againAt_ = 0;
+#endif
         match_.strangers = 0;
         for (std::uint8_t &stage : backStage_)
             stage = 0;
@@ -2362,6 +2428,9 @@ namespace hlrt
                     sayQuiet(c, true);
                 break;
             case NetQuiet::Out:
+                // (A mission stands still, and nothing of it is passed over.)
+                if (match_.isCoop())
+                    break;
                 // (Its body leaves the world; its name and its score stay.
                 // Heard again, it is where it says it is.)
                 host.players[c] = NetPlayer();
@@ -2369,7 +2438,8 @@ namespace hlrt
                 client.waitless = true;
                 break;
             case NetQuiet::Returned:
-                netCatchUp(match_);
+                if (!match_.isCoop())
+                    netCatchUp(match_);
                 [[fallthrough]];
             case NetQuiet::Back:
                 if (match)
@@ -2873,7 +2943,12 @@ namespace hlrt
         if (isHost())
             loadedAt_ = Global::vblanks();
         else
-            netSay(match_, netEvent(NetEventType::Ready));
+            netSay(match_, netEvent(NetEventType::Ready, 0,
+#if HLDS_WITH(DECAY)
+                                    static_cast<std::int16_t>(missionDigest_ & 0xFFFF), static_cast<std::int16_t>(missionDigest_ >> 16)));
+#else
+                                    0));
+#endif
     }
 
     bool NetGame::goAsked()
@@ -2885,6 +2960,20 @@ namespace hlrt
             // Everyone there ready -- or thirty seconds since this console
             // was: those not yet are let go, and the rest begin.
             const unsigned here = netlink::clients();
+#if HLDS_WITH(DECAY)
+            // (A mission begins with both or not at all: a heavy map's load is
+            // waited for longer, and a partner who is gone is not.)
+            if (!(ready_ & here & 2u))
+            {
+                const std::uint32_t waited = Global::vblanks() - loadedAt_;
+                if (waited < ((here & 2u) ? 90u : 5u) * 60u)
+                    return false;
+                abortMatch();
+                toLobbyFromLoad();
+                cancelled_ = true;
+                return false;
+            }
+#endif
             if ((ready_ & here) != here && Global::vblanks() - loadedAt_ < kReadyVblanks)
                 return false;
             for (int c = 1; c < kNetPlayers; ++c)
@@ -2911,7 +3000,7 @@ namespace hlrt
 
     bool NetGame::startAsked(std::string &map, int &skill)
     {
-        if (!startPending_)
+        if (!startDue())
             return false;
         startPending_ = false;
         map = pendingMap_;
@@ -3002,12 +3091,33 @@ namespace hlrt
         }
 #if HLDS_WITH(DECAY)
         match_.coop = coop_;
+        const bool resumes = !isHost() && missionResumes_;
+        match_.resumes = resumes;
 #endif
         rules().netStart(match_, game.logic, player.state, static_cast<int>(view.actorCount), model, spawns_.data(),
                  static_cast<int>(spawns_.size()), tokenOfThisConsole());
 #if HLDS_WITH(OPFOR)
         // Capture the Flag: the flags, the power-ups, the map's rules.
         detail::netCtfStart(match_, view);
+#endif
+#if HLDS_WITH(DECAY)
+        match_.resumes = false;
+        missionResumes_ = missionWait_ = false;
+        missionDigest_ = 0;
+        if (resumes)
+        {
+            if (missionEquip_)
+                hldata::detail::netEquip(game.logic, player.state, match_.profiles[match_.me].team);
+            missionEquip_ = false;
+        }
+        else if (isHost())
+        {
+            // Whose mission it is, for the partner to keep.
+            missionSecret_ = (Global::vblanks() * 2654435761u ^ (static_cast<std::uint32_t>(tokenOfThisConsole()) << 16) ^ matchHash_) | 1u;
+            netSay(match_, netEvent(NetEventType::CoopKey, 0, static_cast<std::int16_t>(missionSecret_ & 0xFFFF),
+                                    static_cast<std::int16_t>(missionSecret_ >> 16)));
+        }
+        missionDrop();
 #endif
         phase_ = Phase::Playing;
 #ifndef HLDS_CHILD
@@ -3051,6 +3161,10 @@ namespace hlrt
         // there and every client 160 units in front of it, facing it -- so
         // that the two see each other from the first frame.
 #ifdef HLDS_DEV
+#if HLDS_WITH(DECAY)
+        if (resumes)
+            return; // (they are where they were)
+#endif
         if (std::FILE *file = std::fopen(global.dataPath("debug_net.txt").c_str(), "r"))
         {
             int x, y, z, yaw;
@@ -3199,8 +3313,10 @@ namespace hlrt
                     // (Its link lost in a match, not sent away, a console with
                     // the game: its place kept for it, as it was.)
                     const bool stranger = (match_.strangers & bit) != 0;
-                    const bool hold = matchOn() && !stranger && !(sentAway_ & bit) && !(guests_ & bit) && !online() &&
-                                      match_.host().clients[c].console != 0 && match_.names[c][0] != 0;
+                    // (A mission's partner's always: it does not go on without.)
+                    const bool hold = matchOn() && !stranger &&
+                                      (match_.isCoop() || (!(sentAway_ & bit) && !(guests_ & bit) && !online() &&
+                                                           match_.host().clients[c].console != 0 && match_.names[c][0] != 0));
                     sentAway_ &= ~bit;
                     backStage_[c] = 0;
                     if (!hold)
@@ -3246,6 +3362,9 @@ namespace hlrt
             idleCheck();
             hostLinks();
             doorFrame();
+#if HLDS_WITH(DECAY)
+            missionFrame();
+#endif
 #endif
         }
         else if (!netlink::joined())
@@ -3539,6 +3658,10 @@ namespace hlrt
                  : match_.refused == kNetRefuseNoRoom ? netDemoRefusal(false)
                  : match_.refused == kNetRefuseMatchOn ? "A match is on: try again when it is over."
                  : match_.refused == kNetRefuseNo   ? "The host did not let you in."
+#if HLDS_WITH(DECAY)
+                 : match_.refused == kNetRefuseMission ? "Only the lost partner can come back."
+                 : match_.refused == kNetRefuseUnlike  ? "The mission could not be brought over."
+#endif
                                                     : "The game is full.");
             return;
         }
@@ -3572,6 +3695,12 @@ namespace hlrt
                 // One come back: its map up, it is told to go, with the match's
                 // time; begun, it is told the match as it stands.
                 const int c = event.from;
+#if HLDS_WITH(DECAY)
+                if (match_.isCoop() && backStage_[c] == 1 && matchOn() &&
+                    !missionReady(c, static_cast<std::uint16_t>(event.v[0]) |
+                                         static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16))
+                    continue;
+#endif
                 if (backStage_[c] == 1 && matchOn())
                 {
                     match_.host().out.add(netEvent(NetEventType::Go, c, static_cast<std::int16_t>(match_.playedMs & 0xFFFF),
@@ -3582,6 +3711,13 @@ namespace hlrt
                 {
                     netCatchUp(match_);
                     backStage_[c] = 0;
+#if HLDS_WITH(DECAY)
+                    if (match_.isCoop())
+                    {
+                        coopResume(match_, game.logic);
+                        missionDrop();
+                    }
+#endif
                 }
 #endif
                 continue;
@@ -3620,6 +3756,18 @@ namespace hlrt
                     for (int n = 0; n < kDemoSlots; ++n)
                         demoSlots_[n] = static_cast<std::uint16_t>(event.v[1 + n]);
                 }
+                continue;
+            }
+#endif
+#if HLDS_WITH(DECAY)
+            if (event.type == NetEventType::CoopKey)
+            {
+                const std::uint32_t key = static_cast<std::uint16_t>(event.v[0]) |
+                                          static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
+                if (isHost())
+                    missionKeyHeard(event.from, key);
+                else
+                    missionKeyKeep(key);
                 continue;
             }
 #endif
@@ -3704,6 +3852,9 @@ namespace hlrt
             if (event.type == NetEventType::Cancel && !isHost())
             {
                 starting_ = goAsked_ = startPending_ = false;
+#if HLDS_WITH(DECAY)
+                missionWait_ = missionResumes_ = false;
+#endif
                 cancelled_ = true;
                 continue;
             }
@@ -3723,6 +3874,15 @@ namespace hlrt
                 match_.minuteLimit = event.v[3];
                 // (A host from before there was a choice says 0: MEDIUM.)
                 pendingSkill_ = event.v[4] >= 1 && event.v[4] <= 3 ? event.v[4] : 2;
+#if HLDS_WITH(DECAY)
+                // (To this console alone: a mission it was in, sent first.)
+                missionDrop();
+                missionResumes_ = false;
+                missionWait_ = event.a != 0 && event.v[5] != 0;
+                missionSerial_ = event.v[5];
+                missionAskAt_ = Global::vblanks();
+                missionDigest_ = 0;
+#endif
 #ifdef HLDS_CHILD
                 // (Sent the game: its map comes as the host sends it -- airAsked
                 // -- or is on its SD card, or on its way there.)

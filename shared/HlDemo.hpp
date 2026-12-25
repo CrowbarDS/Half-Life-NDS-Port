@@ -334,7 +334,9 @@ namespace hldata
 
         /// Player `seat`, called `token` (it may have been on another seat when
         /// the link was lost), wants `map`'s stream from piece `from`.
-        void want(std::uint16_t token, int seat, std::uint32_t map, bool live, std::uint32_t from, const char *name,
+        // (Out of line, lost() too: called from the front end's overlay, whose
+        // room is short.)
+        [[gnu::noinline]] void want(std::uint16_t token, int seat, std::uint32_t map, bool live, std::uint32_t from, const char *name,
                   std::uint32_t length, std::uint32_t crc, std::uint16_t serve, AirStream kind = AirStream::MapFull)
         {
             const bool music = kind == AirStream::Music;
@@ -390,7 +392,7 @@ namespace hldata
         }
         /// Their link is lost: not sent to, but kept for when they come back.
         /// (`music` alone: they play no track now.)
-        void lost(std::uint16_t token, bool musicAlone = false)
+        [[gnu::noinline]] void lost(std::uint16_t token, bool musicAlone = false)
         {
             for (const bool music : {false, true})
             {

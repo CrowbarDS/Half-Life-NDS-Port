@@ -135,6 +135,10 @@ namespace hlrt::SaveGame::work
     void landed(const std::string &left, std::uint8_t mask);
     void newRun(std::uint32_t runId);
     bool fromSave(int slot, const hldata::SaveData &save, std::uint32_t runId);
+#if HLDS_WITH(DECAY)
+    std::vector<std::uint8_t> bytesOf(const hldata::SaveData &save);
+    bool fromBytes(const std::uint8_t *bytes, std::size_t size, hldata::SaveData &out);
+#endif
     void dropNamedAuto();
     const hldata::RunIndex &runIndex();
 } // namespace hlrt::SaveGame::work

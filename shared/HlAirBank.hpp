@@ -100,6 +100,7 @@ namespace hldata
         MapIndex,  ///< ... its start: mapCardHead, then the archive up to its members' data (HlNpacIndex.hpp)
         SetList,   ///< what the host has for a console to keep (HlDlSend.hpp's DlOffer)
         SetFile,   ///< ... the `what`-th file of it
+        Mission,   ///< a mission of Decay's as it stands, for the partner come back to it (HlMission.hpp): the `what`-th told
     };
     /// What a MapCard sending begins with: the map's name, nul-padded, so a
     /// console that has not got the map learns what it is called.

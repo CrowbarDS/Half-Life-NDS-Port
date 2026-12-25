@@ -3273,6 +3273,19 @@ whoever stands in it -- and shows the rest as the host tells it
   `NetGame::heldTick` is called in the place of `Game::frame`: the link, the
   menu and who comes and goes, and nothing of the map. What was said of the map
   meanwhile waits in its order (`NetInbox::takeIf`).
+- **Coming back** (`HlMission.hpp`, `NetMission.cpp`). A link that is lost
+  altogether leaves the host standing still for as long as it takes
+  (`CoopHold::waiting`). As a mission begins the host tells the partner a
+  secret, which the partner keeps on its card (`mission.key`) and says
+  whenever it joins: a console whose secret is another, or by local wireless
+  one with another radio address, is turned away. The right one is sent the
+  mission as it stands: a save's bytes, and the partner's place, health and
+  what they carried, which their console tells the host as it changes
+  (`CoopCarry`). It loads the map, lays the state over it and says what its map
+  now comes to (`Game::stateDigest`). If that is not the host's own the mission
+  is sent again, three times at the most, and never goes on unlike. Then both
+  go on together. A mission does not begin with one player either: the host
+  waits for the partner's map, and goes back to the lobby if they are gone.
 - **The end.** Either player's death sets off the end the map has for it
   (`coopDied`): the mission is lost, on both screens, and nobody comes back
   into it. The host then takes both consoles to the lobby and on, to the next

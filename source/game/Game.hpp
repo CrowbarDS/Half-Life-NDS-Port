@@ -197,6 +197,16 @@ namespace hlrt
         /// map is then as it begins, with the player put back (the older,
         /// coarser way). Call after placeFromSave.
         bool layState(const hldata::SaveData &save);
+#if HLDS_WITH(DECAY)
+        /// The CRC of the map's state as it is now (streamState): what two
+        /// consoles compare before a mission goes on; and as layState had
+        /// just laid it.
+        std::uint32_t stateDigest();
+        std::uint32_t laidDigest = 0;
+        /// A player put into a mission as they were (HlMission.hpp): the
+        /// weapon in their hand taken up afresh.
+        void takenUp();
+#endif
         /// What a save says of itself: where, the chapter, how long played.
         hldata::SaveHeading heading(const std::string &map) const;
 

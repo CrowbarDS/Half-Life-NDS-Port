@@ -221,6 +221,14 @@ namespace hlrt::SaveGame::work
         return list;
     }
 
+#if HLDS_WITH(DECAY)
+    std::vector<std::uint8_t> bytesOf(const hldata::SaveData &save) { return hldata::writeSave(save); }
+    bool fromBytes(const std::uint8_t *bytes, std::size_t size, hldata::SaveData &out)
+    {
+        return hldata::readSave(bytes, size, out);
+    }
+#endif
+
     bool read(hldata::SaveData &out, int slot)
     {
         if (!global.hasFat)

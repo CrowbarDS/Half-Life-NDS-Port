@@ -36,6 +36,12 @@ namespace hlrt::SaveGame
     /// full after a map's load, has not got in one piece (2026-11-16: the
     /// heap trace of c1a3a).
     bool writeGame(const std::string &map, int slot, const hldata::SaveHeading &heading);
+#if HLDS_WITH(DECAY)
+    /// A save as the bytes of its file, and read from them: a mission sent
+    /// to the partner's console.
+    std::vector<std::uint8_t> bytesOf(const hldata::SaveData &save);
+    bool fromBytes(const std::uint8_t *bytes, std::size_t size, hldata::SaveData &out);
+#endif
     /// One of the player's saves gone from the card and the list. False if
     /// it is not theirs or would not go.
     bool remove(int slot);

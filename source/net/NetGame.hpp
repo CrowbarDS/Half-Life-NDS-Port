@@ -30,6 +30,13 @@
 // nothing behind it.)
 #include "net/NetGameOff.hpp"
 #else
+#if HLDS_WITH(DECAY)
+namespace hldata
+{
+    struct SaveData; // HlSave.hpp
+}
+#endif
+
 namespace hlrt
 {
     class NetGame
@@ -227,7 +234,14 @@ namespace hlrt
         /// shows (main.cpp).
         bool mapReceiving(int &percent, char *step, char *note) const;
         /// A match's map is to be loaded now (startAsked will say which).
-        bool startDue() const { return startPending_; }
+        bool startDue() const
+        {
+#if HLDS_WITH(DECAY)
+            if (missionWait_)
+                return false; // (the mission itself is on its way)
+#endif
+            return startPending_;
+        }
 #ifdef HLDS_CHILD
         /// A console that was sent the game: a stream the host has begun
         /// sending it, to be taken now (GuestLoad's receiveAir, or a map
@@ -365,7 +379,13 @@ namespace hlrt
         /// Whether the mission stands still, its two out of touch: no step
         /// of the game is run then, and heldTick is called in its place.
         bool held() const { return phase_ == Phase::Playing && coopHeld(match_); }
-        void heldTick(int ms) { tick(0, 0, 0, false, ms); }
+        void heldTick(int ms);
+        /// The partner: the match to load is a mission it was in, sent as
+        /// the host has it: the save it is (false: it would not read); and,
+        /// once that is laid over its map, the player put where they were.
+        bool missionResumes() const { return missionResumes_; }
+        bool missionSave(hldata::SaveData &out) const;
+        void missionLaid();
         /// The other player's name.
         const char *partnerName() const { return match_.names[isHost() ? 1 : 0]; }
 #endif
@@ -620,6 +640,33 @@ namespace hlrt
         void turnAway(int c, int why);
         void letIn(int c);
         void holdPlace(int c);
+#if HLDS_WITH(DECAY)
+        // A mission come back to (HlMission.hpp). The host tells the partner
+        // a secret as it begins (missionSecret_), which the partner keeps on
+        // its card (missionKey_) and says as it joins: whoever links while
+        // the place is kept is asked for it (knockAt_: since when), and by
+        // local wireless is to be the same console too. Let in, it is sent
+        // the mission as it stands (missionData_, the missionSerial_-th),
+        // lays it and says what its map comes to (missionDigest_): not as the
+        // host's, it is sent again (againAt_: when), a few times.
+        std::uint32_t missionSecret_ = 0, missionKey_ = 0;
+        std::uint32_t missionDigest_ = 0;
+        std::uint8_t *missionData_ = nullptr;
+        std::uint32_t missionBytes_ = 0;
+        std::int16_t missionSerial_ = 0;
+        std::uint32_t knockAt_ = 0, againAt_ = 0, missionAskAt_ = 0;
+        int missionTries_ = 0;
+        bool missionWait_ = false, missionResumes_ = false, missionEquip_ = false;
+        void missionDrop();
+        bool missionMake();
+        void missionKnock(int c);
+        void missionKeyHeard(int c, std::uint32_t key);
+        bool missionReady(int c, std::uint32_t digest);
+        void missionFrame();
+        void missionCame(std::uint8_t *data, std::uint32_t bytes);
+        void missionKeyKeep(std::uint32_t key);
+        std::uint32_t missionKeyRead();
+#endif
         void releaseHeld();
         // (A client's.) Told to go as one come back: the match's time then,
         // for once the map is up (mapLoaded), which then says so.

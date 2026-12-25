@@ -49,7 +49,9 @@ namespace hldata
     inline constexpr int kNetRefuseFull = 1, kNetRefuseKicked = 2, kNetByeBackSoon = 3, kNetRefuseLate = 4, kNetRefuseNoRoom = 5,
                          kNetRefuseIdle = 6, ///< (sent away for doing nothing: the host's setting)
                          kNetRefuseMatchOn = 7, ///< (a match is on: only a player back to their own place comes in)
-                         kNetRefuseNo = 8;      ///< (a match is on, and the host said no, or nothing)
+                         kNetRefuseNo = 8,      ///< (a match is on, and the host said no, or nothing)
+                         kNetRefuseMission = 9, ///< (a mission is on, and this is not the console that was in it)
+                         kNetRefuseUnlike = 10; ///< (... and it is, but its map would not come out as the host's)
 
     inline constexpr int kNetSprayWaitMs = 30000; ///< a spray, then none until this long after (decalfrequency)
     inline constexpr int kNetSprayReach = 128;    ///< how far off a wall may be sprayed
@@ -228,6 +230,7 @@ namespace hldata
 #if HLDS_WITH(DECAY)
         /// A mission of Decay's: its account, its owner's to keep. Null: a match.
         CoopGame *coop = nullptr;
+        bool resumes = false; ///< (a mission's partner) the match begun next is one come back to: nothing in it starts afresh
 #endif
         /// Whether what goes on is a mission, not a match.
         bool isCoop() const
@@ -488,7 +491,8 @@ namespace hldata
     // (A mission's part of what follows: HlCoopGame.hpp.)
     inline bool coopApply(NetMatch &match, LogicWorld &w, PlayerState &player, const NetEvent &event);
     inline void coopStart(NetMatch &match, LogicWorld &w);
-    inline void coopTell(NetMatch &match, LogicWorld &w);
+    inline void coopTakeUp(NetMatch &match, LogicWorld &w, PlayerState &player);
+    inline void coopTell(NetMatch &match, LogicWorld &w, const PlayerState &player);
     inline void coopShow(NetMatch &match, LogicWorld &w, PlayerState &player, int ms);
     inline int coopLostBy(const LogicWorld &w, int who);
     inline void coopDied(NetMatch &match, LogicWorld &w, PlayerState &player, int who);
@@ -1888,6 +1892,15 @@ namespace hldata
                     // asked, if it would be; else nobody new.)
                     if (match.strangers & 1u << from)
                     {
+#if HLDS_WITH(DECAY)
+                        // (A mission: its key says whether it may, NetGame.)
+                        if (match.isCoop())
+                        {
+                            std::memcpy(match.knockNames[from], event.text, kNetTextBytes);
+                            match.knockNames[from][kNetTextBytes - 1] = 0;
+                            break;
+                        }
+#endif
 #ifndef HLDS_CHILD
                         if (match.doorOpen && !match.over)
                         {
@@ -2310,7 +2323,8 @@ namespace hldata
                 // alone, and the match goes on for the rest.)
                 if (from == 0 && (event.v[0] == kNetRefuseFull || event.v[0] == kNetRefuseKicked || event.v[0] == kNetRefuseLate ||
                                   event.v[0] == kNetRefuseNoRoom || event.v[0] == kNetRefuseIdle ||
-                                  event.v[0] == kNetRefuseMatchOn || event.v[0] == kNetRefuseNo))
+                                  event.v[0] == kNetRefuseMatchOn || event.v[0] == kNetRefuseNo || event.v[0] == kNetRefuseMission ||
+                                  event.v[0] == kNetRefuseUnlike))
                 {
                     if (event.a != match.me || match.me == 0)
                         break;
@@ -2379,6 +2393,7 @@ namespace hldata
             case NetEventType::DemoHave:
             case NetEventType::MapSum:
             case NetEventType::MapHave:
+            case NetEventType::CoopKey:
                 if (match.passedCount < NetMatch::kMostNotices)
                     match.passed[match.passedCount++] = event;
                 break;
@@ -2821,9 +2836,15 @@ namespace hldata
         }
         for (int s = 0; s < kMaxProjectiles; ++s)
             match.shotWas[s] = 0;
-        // (Nobody at a mounted gun.)
-        tankRelease(w);
-        for (int r = 0; r < w.recordCount; ++r)
+        // (Nobody at a mounted gun. In a mission come back to, whoever was.)
+#if HLDS_WITH(DECAY)
+        const bool resumes = match.isCoop() && match.resumes;
+#else
+        constexpr bool resumes = false;
+#endif
+        if (!resumes)
+            tankRelease(w);
+        for (int r = 0; r < w.recordCount && !resumes; ++r)
         {
             if (w.records[r].kind == static_cast<std::uint8_t>(LogicKind::Tank))
                 w.states[r].phase = 0;
@@ -2851,6 +2872,11 @@ namespace hldata
 #if HLDS_WITH(DECAY)
         if (match.isCoop())
             coopStart(match, w);
+        if (resumes)
+        {
+            coopTakeUp(match, w, player);
+            return;
+        }
 #endif
 #ifndef HLDS_CHILD
         if (netWatching(match, match.me))
@@ -3081,6 +3107,7 @@ namespace hldata
             case NetEventType::FetchNone:
             case NetEventType::MapSum:
             case NetEventType::MapHave:
+            case NetEventType::CoopKey:
             case NetEventType::Chat: return true;
             default: return false;
             }
@@ -3108,7 +3135,8 @@ namespace hldata
                         if ((match.strangers >> c) & 1u)
                         {
                             if (event.type == NetEventType::Hello || event.type == NetEventType::Profile ||
-                                event.type == NetEventType::SprayPiece || event.type == NetEventType::Room)
+                                event.type == NetEventType::SprayPiece || event.type == NetEventType::Room ||
+                                event.type == NetEventType::CoopKey)
                                 detail::netApply(match, w, player, event);
                             continue;
                         }
@@ -3145,6 +3173,41 @@ namespace hldata
                 while (next(match.client().in, event))
                     detail::netApply(match, w, player, event);
             }
+        }
+    } // namespace detail
+
+    namespace detail
+    {
+        /// Where this console's player is, and how, for the next frame.
+        inline void netMine(NetMatch &match, const PlayerState &player, std::uint16_t yaw, std::int32_t pitch, std::uint32_t did, bool lamp)
+        {
+            NetPlayer &mine = match.mine;
+            // (Watching: nowhere, and last seen where they left the world.)
+            for (int i = 0; i < 3 && !match.steppedOut; ++i)
+            {
+                const std::int32_t quarter = player.origin[i] >> 10;
+                mine.pos[i] = static_cast<std::int16_t>(quarter < -32768 ? -32768 : (quarter > 32767 ? 32767 : quarter));
+                const std::int32_t speed = fxToInt(player.velocity[i]) / 8;
+                mine.velocity[i] = static_cast<std::int8_t>(speed < -127 ? -127 : (speed > 127 ? 127 : speed));
+            }
+            mine.yaw = yaw;
+            mine.pitch = static_cast<std::int8_t>(pitch >> 8);
+            mine.weapon = player.inv.current;
+            mine.health = static_cast<std::uint8_t>(player.health < 0 ? 0 : (player.health > 255 ? 255 : player.health));
+            mine.spawns = match.spawns;
+            mine.flags = static_cast<std::uint8_t>(kNetHere | (match.playing ? kNetInGame : 0) |
+                                                   (match.playing && player.health > 0 ? kNetAlive : 0) |
+                                                   (player.ducked ? kNetCrouched : 0) | (player.onGround ? kNetOnGround : 0) |
+                                                   ((did & (kWeaponFired | kWeaponBeam)) ? kNetFiring : 0) |
+                                                   (lamp ? kNetLamp : 0));
+#if HLDS_WITH(OPFOR)
+            if (match.shellMs > 0)
+                mine.flags = static_cast<std::uint8_t>(mine.flags | kNetShocked);
+#endif
+#ifndef HLDS_CHILD
+            if (match.steppedOut)
+                mine.flags = kNetHere;
+#endif
         }
     } // namespace detail
 
@@ -3941,6 +4004,7 @@ namespace hldata
             if (coopHeld(match))
             {
                 detail::netPlace(match);
+                detail::netMine(match, player, yaw, pitch, 0, lamp);
                 detail::netEvents(match, w, player);
                 detail::netShare(match);
                 return;
@@ -4040,7 +4104,7 @@ namespace hldata
                                        (did & kWeaponSecondary) ? 1 : 0));
 #if HLDS_WITH(DECAY)
             if (match.isCoop())
-                coopTell(match, w);
+                coopTell(match, w, player);
 #endif
             // A grenade that was in flight and is not: it went off there.
             for (int s = 0; s < kMaxProjectiles; ++s)
@@ -4114,33 +4178,7 @@ namespace hldata
             a.wanted = -1;
 
         // ---- where they are, for the next frame
-        NetPlayer &mine = match.mine;
-        // (Watching: nowhere, and last seen where they left the world.)
-        for (int i = 0; i < 3 && !match.steppedOut; ++i)
-        {
-            const std::int32_t quarter = player.origin[i] >> 10;
-            mine.pos[i] = static_cast<std::int16_t>(quarter < -32768 ? -32768 : (quarter > 32767 ? 32767 : quarter));
-            const std::int32_t speed = fxToInt(player.velocity[i]) / 8;
-            mine.velocity[i] = static_cast<std::int8_t>(speed < -127 ? -127 : (speed > 127 ? 127 : speed));
-        }
-        mine.yaw = yaw;
-        mine.pitch = static_cast<std::int8_t>(pitch >> 8);
-        mine.weapon = player.inv.current;
-        mine.health = static_cast<std::uint8_t>(player.health < 0 ? 0 : (player.health > 255 ? 255 : player.health));
-        mine.spawns = match.spawns;
-        mine.flags = static_cast<std::uint8_t>(kNetHere | (match.playing ? kNetInGame : 0) |
-                                               (match.playing && player.health > 0 ? kNetAlive : 0) |
-                                               (player.ducked ? kNetCrouched : 0) | (player.onGround ? kNetOnGround : 0) |
-                                               ((did & (kWeaponFired | kWeaponBeam)) ? kNetFiring : 0) |
-                                               (lamp ? kNetLamp : 0));
-#if HLDS_WITH(OPFOR)
-        if (match.shellMs > 0)
-            mine.flags = static_cast<std::uint8_t>(mine.flags | kNetShocked);
-#endif
-#ifndef HLDS_CHILD
-        if (match.steppedOut)
-            mine.flags = kNetHere;
-#endif
+        detail::netMine(match, player, yaw, pitch, did, lamp);
 
         // ---- what the others did
         detail::netEvents(match, w, player);

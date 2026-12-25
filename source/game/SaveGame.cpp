@@ -764,6 +764,20 @@ namespace hlrt::SaveGame
         return work::fromSave(slot, save, runId);
     }
 
+#if HLDS_WITH(DECAY)
+    HL_OVL_GATED std::vector<std::uint8_t> bytesOf(const hldata::SaveData &save)
+    {
+        HL_SAVE_WORK();
+        return work::bytesOf(save);
+    }
+
+    HL_OVL_GATED bool fromBytes(const std::uint8_t *bytes, std::size_t size, hldata::SaveData &out)
+    {
+        HL_SAVE_WORK();
+        return work::fromBytes(bytes, size, out);
+    }
+#endif
+
     HL_OVL_GATED void dropNamedAuto()
     {
         HL_SAVE_WORK();

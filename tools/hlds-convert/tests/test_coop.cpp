@@ -413,12 +413,14 @@ namespace
             netStart(*c[n]->match, g.logic, g.player, static_cast<int>(g.view.actorCount), c[n]->model < 0 ? 0 : c[n]->model,
                      c[n]->spawns.data(), static_cast<int>(c[n]->spawns.size()), 77u);
         }
+        bool away = false;                   ///< the partner's console is not there at all
         bool cutDown = false, cutUp = false; ///< nothing gets to the partner; to the host
+        bool loading = false;                ///< (the partner) linked, and its map not begun
         int steps[2] = {0, 0};               ///< each console's of the game
         void tick()
         {
             ++now;
-            for (int n = 0; n < 2; ++n)
+            for (int n = 0; n < (away ? 1 : 2); ++n)
             {
                 Game &g = c[n]->g();
                 if (!coopHeld(*c[n]->match))
@@ -428,7 +430,7 @@ namespace
                     monstersTick(g.logic, g.player, 33);
                     ++steps[n];
                 }
-                if (n == 1 && !c[1]->match->playing && netPlaced(*c[1]->match))
+                if (n == 1 && !c[1]->match->playing && netPlaced(*c[1]->match) && !loading)
                     begin(1);
                 netTick(*c[n]->match, g.logic, g.player, 0, 0, c[n]->did, false, 33);
                 c[n]->did = 0;
@@ -441,6 +443,11 @@ namespace
             most = size > most ? size : most;
             ++frames;
             down.now = up.now = now;
+            if (away)
+            {
+                down.land(), up.land();
+                return;
+            }
             if (!cutDown)
                 down.send(frame, size);
             for (const auto &heard : down.land())
@@ -507,6 +514,171 @@ namespace
             std::printf("  %s, %s: %d steps and none in 30 s; on again after %d frames, %d apart; %d actors differ\n", map, kWay[way],
                         steps[0], until, apart, differ);
         }
+    }
+
+    /// The partner's console is switched off, and comes back to the mission
+    /// as it stands: the same map, laid to the last byte, the partner where
+    /// and as they were, and the two alike as they go on.
+    void testRejoin(const std::string &decay, const char *map)
+    {
+        const auto name = [&](const char *what) { return std::string(map) + ", come back to: " + what; };
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        Game &host = t.c[0]->g();
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        // Something behind them: the partner before a few monsters, some shot.
+        {
+            Game &there = t.c[1]->g();
+            const fx away[3] = {fxFromInt(-7900), fxFromInt(-7900), fxFromInt(-7900)};
+            int met = 0;
+            for (int i = 0; i < static_cast<int>(host.view.actorCount) && met < 5; ++i)
+            {
+                const ActorState &actor = host.actors.states[i];
+                if (!actor.active || !(isMonster(actor.kind) || isGrunt(actor.kind)) || actor.ai >= kAiDying || actor.script >= 0)
+                    continue;
+                fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + kStandingFeet + fxFromInt(2)};
+                fx sine, cosine;
+                fxSinCos(actor.yaw, sine, cosine);
+                to[0] += cosine * 120;
+                to[1] += sine * 120;
+                if (!positionFree(host.move, false, to))
+                    continue;
+                if (++met & 1)
+                    netSay(*t.c[1]->match, netEvent(NetEventType::CoopStruck, 0, i, 400, static_cast<int>(kDmgBlast)));
+                for (int f = 0; f < 90; ++f)
+                {
+                    put(there.player, to);
+                    put(host.player, away);
+                    host.player.health = 30000;
+                    there.player.health = 80;
+                    t.tick();
+                }
+            }
+            // (What they carry, that the host is to know.)
+            there.player.inv.have = 1u | 1u << kWeaponGlock | 1u << kWeaponShotgun;
+            there.player.inv.current = kWeaponShotgun;
+            there.player.inv.clipShotgun = 5;
+            there.player.inv.ammoBuck = 37;
+            there.player.inv.ammo9mm = 141;
+            if (there.player.arsenal != nullptr)
+                there.player.arsenal->uranium = 66;
+            t.coop[1].lampOn = true;
+            t.coop[1].lampCharge = 40000;
+            there.player.health = 61;
+            // (Where nobody is after them: the last blow would be the host's
+            // to count, and not theirs yet.)
+            for (int f = 0; f < 90; ++f)
+            {
+                put(there.player, t.c[1]->spawns.back().pos);
+                put(host.player, away);
+                host.player.health = 30000;
+                there.player.health = 61;
+                there.player.inv.armor = 23;
+                t.tick();
+            }
+        }
+        const PlayerState before = t.c[1]->g().player;
+        // Off it goes.
+        t.away = true;
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        check(coopHeld(*t.c[0]->match), name("the host stands still").c_str());
+        netHostLeave(t.c[0]->match->host(), 1);
+        t.coop[0].hold.waiting = true;
+        const auto stateOf = [](Game &g) { return takeMapState(g.logic, g.player, 7); };
+        const std::vector<std::uint8_t> stands = stateOf(host);
+        const int steps = t.steps[0];
+        for (int f = 0; f < 300; ++f)
+            t.tick();
+        check(t.steps[0] == steps && stateOf(host) == stands, name("and nothing moves in it").c_str());
+
+        // What it is sent.
+        MissionHead head = coopPartnerKept(t.coop[0]);
+        head.digest = crc32(stands.data(), static_cast<std::uint32_t>(stands.size()));
+        missionSeal(head, stands);
+        std::vector<std::uint8_t> sent(sizeof(head) + stands.size());
+        std::memcpy(sent.data(), &head, sizeof(head));
+        std::memcpy(sent.data() + sizeof(head), stands.data(), stands.size());
+        MissionHead got;
+        for (const std::size_t at : {std::size_t(9), sizeof(head) + 5, sent.size() - 1})
+        {
+            std::vector<std::uint8_t> spoilt = sent;
+            spoilt[at] ^= 0x10;
+            check(!missionRead(spoilt.data(), spoilt.size(), got), name("one that is damaged is refused").c_str());
+        }
+        check(!missionRead(sent.data(), sent.size() - 1, got), name("one that is cut short is refused").c_str());
+        check(missionRead(sent.data(), sent.size(), got), name("it is read").c_str());
+
+        // Another console altogether: nothing of the mission in it.
+        t.c[1] = console(decay.c_str(), map, NetMatch::Role::Client, 1, "Colette");
+        t.coop[1] = CoopGame();
+        t.c[1]->model = t.c[0]->model;
+        t.c[1]->spawns = t.c[0]->spawns;
+        netHostJoin(t.c[0]->match->host(), 1);
+        t.away = false;
+        t.loading = true;
+        for (int f = 0; f < 30; ++f)
+            t.tick();
+        check(netPlaced(*t.c[1]->match) && t.steps[0] == steps, name("it is linked, and the host waits yet").c_str());
+        Game &there = t.c[1]->g();
+        const std::uint8_t *save = sent.data() + sizeof(got);
+        const bool laid = layMapState(save, got.bytes, there.logic, there.player, 7);
+        const std::vector<std::uint8_t> has = stateOf(there);
+        check(laid && crc32(has.data(), static_cast<std::uint32_t>(has.size())) == got.digest, name("its map is the host's, to the byte").c_str());
+        bool lampOn = false;
+        std::int32_t lampCharge = 0;
+        check(missionPlace(got, there.player, lampOn, lampCharge), name("what they carry is known").c_str());
+        t.c[1]->match->resumes = true;
+        t.begin(1);
+        t.loading = false;
+        const int bodies = t.c[1]->match->firstActor;
+        check(bodies >= 0 && !there.actors.states[bodies + 1].active, name("no body of their own stands where they do").c_str());
+        const PlayerState &after = there.player;
+        int off = 0;
+        for (int k = 0; k < 3; ++k)
+            off = std::max(off, std::abs(fxToInt(after.origin[k] - before.origin[k])));
+        std::printf("  %s: %d bytes sent; the partner put %d units from where they were, health %d (%d), armour %d (%d)\n", map,
+                    static_cast<int>(sent.size()), off, after.health, before.health, after.inv.armor, before.inv.armor);
+        check(off <= 40, name("they are where they were").c_str());
+        check(after.health == before.health && after.inv.armor == before.inv.armor, name("as well as they were").c_str());
+        check(after.inv.have == before.inv.have && after.inv.current == before.inv.current && after.inv.clipShotgun == before.inv.clipShotgun &&
+                  after.inv.ammoBuck == before.inv.ammoBuck && after.inv.ammo9mm == before.inv.ammo9mm && lampOn && lampCharge == 40000 &&
+                  (after.arsenal == nullptr || after.arsenal->uranium == 66),
+              name("with what they carried").c_str());
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        check(t.steps[0] == steps && t.steps[1] > 0 && coopHeld(*t.c[1]->match) && stateOf(host) == stands,
+              name("neither goes on before the host says so").c_str());
+        const int theirs = t.steps[1];
+        coopResume(*t.c[0]->match, host.logic);
+        for (int f = 0; f < 20; ++f)
+            t.tick();
+        const int apart = std::abs((t.steps[0] - steps) - (t.steps[1] - theirs));
+        check(t.steps[0] > steps + 5 && t.steps[1] > theirs + 5 && apart < 10, name("both go on, at once").c_str());
+        check(t.coop[0].here && after.health > 0 && t.c[1]->match->spawns == 1, name("nobody has come in anew").c_str());
+        for (int f = 0; f < 150; ++f)
+            t.tick();
+        int differ = 0, moved = 0;
+        for (int i = 0; i < static_cast<int>(host.view.actorCount); ++i)
+        {
+            const ActorState &a = host.actors.states[i], &b = there.actors.states[i];
+            differ += a.active != b.active && a.kind != static_cast<std::uint8_t>(ActorKind::Item);
+            if (a.active && b.active && isMonster(a.kind))
+                for (int k = 0; k < 2; ++k)
+                    moved += std::abs(fxToInt(a.pos[k] - b.pos[k])) > 64;
+        }
+        for (int b = 0; b < host.logic.brushCount; ++b)
+            for (int k = 0; k < 3; ++k)
+                differ += std::abs(fxToInt(host.logic.brushStates[b].pos[k] - there.logic.brushStates[b].pos[k])) > 40;
+        check(differ == 0 && moved == 0, name("and are the same after it").c_str());
+        check(t.coop[0].partner.health == there.player.health, name("with one health for the partner").c_str());
+        std::printf("  %s: on again, %d steps apart; %d actors or brushes differ, %d monsters are elsewhere\n", map, apart, differ, moved);
     }
 
     /// One of the two dies: the mission is lost, on both consoles, and
@@ -1267,6 +1439,9 @@ int main()
     for (const char *map : {"dy_accident2", "dy_dampen"})
         if (wanted((std::string("held ") + map).c_str()))
             testHeld(decay.string(), map);
+    for (const char *map : {"dy_accident2", "dy_dampen", "dy_uplink", "dy_dorms"})
+        if (wanted((std::string("rejoin ") + map).c_str()))
+            testRejoin(decay.string(), map);
     if (wanted("thrown dy_dampen"))
         testThrown(decay.string(), "dy_dampen");
     if (wanted("left dy_accident2"))

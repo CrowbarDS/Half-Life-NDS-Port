@@ -24,6 +24,7 @@
 #include <cstring>
 
 #include "HlCoopSync.hpp"
+#include "HlMission.hpp"
 #include "HlNetGame.hpp"
 
 namespace hldata
@@ -59,6 +60,7 @@ namespace hldata
         bool heard = false;       ///< ... since the last step
         bool deaf = false;        ///< this console does not hear the other
         bool theirs = false;      ///< the other said it does not hear this one
+        bool waiting = false;     ///< (the host's) the partner's link is gone: until they are back in the map, as it stands
     };
     /// In a frame's last word, the block's length: its sender is deaf.
     inline constexpr std::uint16_t kCoopDeaf = 0x8000;
@@ -73,6 +75,15 @@ namespace hldata
         CoopGuest guest;
         CoopHurts hurts;
         PlayerState partner; ///< (the host's) the other player
+        std::uint16_t yaw = 0;  ///< ... where they look
+        std::int16_t pitch = 0;
+        /// What they carry: as their console told it; there, as it was last
+        /// told. A bit for each group of it that is.
+        CoopCarry carry;
+        std::uint8_t carryHas = 0;
+        std::uint8_t carryNext = 0, carryWait = 0; ///< (the partner's) the next group looked at, and in how many frames
+        bool lampOn = false;                       ///< (the partner's own lamp, as whoever runs it says)
+        std::int32_t lampCharge = 0;
         bool here = false;   ///< ... is in the map
         fx given[3] = {0, 0, 0}; ///< ... the speed they were given to begin the frame with
         /// What the partner has been told of, and may not have taken yet.
@@ -253,6 +264,8 @@ namespace hldata
     {
         CoopGame *coop = match.coop;
         const bool host = match.role == NetMatch::Role::Host;
+        if (event.type == NetEventType::CoopKey)
+            return false; // (whoever runs the game's: who may come in)
         if (coop == nullptr || !match.playing)
             return event.type >= NetEventType::CoopHurt;
         switch (event.type)
@@ -299,6 +312,13 @@ namespace hldata
             if (!host)
                 detail::coopScreenTake(w, player, event);
             return true;
+        case NetEventType::CoopCarry:
+            if (host && event.a < CoopCarry::kGroups)
+            {
+                std::memcpy(coop->carry.words + event.a * CoopCarry::kGroup, event.v, sizeof(std::int16_t) * CoopCarry::kGroup);
+                coop->carryHas = static_cast<std::uint8_t>(coop->carryHas | 1u << event.a);
+            }
+            return true;
         case NetEventType::CoopRecord:
             for (int n = 0; n < 6; n += 3)
                 detail::coopRecordTake(*coop, w, event.v[n], event.v[n + 1], static_cast<std::uint16_t>(event.v[n + 2]), host);
@@ -337,6 +357,7 @@ namespace hldata
         coop.guest = CoopGuest();
         coop.hurts = CoopHurts();
         coop.partner = PlayerState();
+        coop.carryHas = coop.carryNext = coop.carryWait = 0;
         coop.hands = CoopGame::Hands();
         coop.screen = CoopGame::Screen();
         w.coop.value.shownCount = 0;
@@ -375,6 +396,73 @@ namespace hldata
             w.actors->ai->coop = nullptr;
             w.actors->ai->guest = host ? nullptr : &coop.guest;
         }
+    }
+
+    /// The partner, their link lost, has the mission back as it stands (its
+    /// map laid by the host's own state: HlMission.hpp) and is where they
+    /// were: nobody comes in anew, and it stands still until the host is heard
+    /// to go on.
+    inline void coopTakeUp(NetMatch &match, LogicWorld &w, PlayerState &player)
+    {
+        // (The host's map has a body for this player: here they have none.)
+        if (match.firstActor >= 0)
+        {
+            w.actors->states[match.firstActor + match.me].active = false;
+            actorPlaceBox(*w.actors, match.firstActor + match.me);
+        }
+        ++match.spawns;
+        match.wasAlive = player.health > 0;
+        match.deadMs = 0;
+        match.blamed = kNetPlayers;
+        match.blameMs = 0;
+        match.respawned = false;
+        match.coop->hold.theirs = true;
+    }
+
+    /// The host: the partner is back in the map, which stands there as it
+    /// does here: it goes on. (The monsters go on after whom they were: they
+    /// did not see anyone leave.)
+    inline void coopResume(NetMatch &match, LogicWorld &w)
+    {
+        CoopGame &coop = *match.coop;
+        match.pose[1] = 0;
+        const std::uint16_t frame = coop.sender.frame;
+        coopSenderBegin(coop.sender, w);
+        coop.sender.frame = frame;
+        for (CoopShown &shown : coop.sender.shown)
+            shown.flags = kCoopThere;
+        for (int i = 0; i < w.recordCount && i < CoopGame::kMostRecords; ++i)
+        {
+            coop.recordSaid[i] = detail::coopRecordOf(w.states[i]);
+            coop.bitsSaid[i] = static_cast<std::uint16_t>(detail::coopBitsTold(w.records[i].kind) ? w.states[i].bits : 0);
+        }
+        coop.screen = CoopGame::Screen();
+        coop.hands = CoopGame::Hands();
+        coop.hurts = CoopHurts();
+        coop.toldCount = coop.blockSize = 0;
+        coop.number = coop.taken = 0;
+        coop.said = false;
+        coop.carryHas = 0;
+        coop.hold.waiting = false;
+    }
+
+    /// ... and what is kept of them for it, but the map's own state.
+    inline MissionHead coopPartnerKept(const CoopGame &coop)
+    {
+        MissionHead head;
+        for (int k = 0; k < 3; ++k)
+        {
+            head.origin[k] = coop.partner.origin[k];
+            head.velocity[k] = coop.partner.velocity[k];
+        }
+        head.ducked = coop.partner.ducked ? 1 : 0;
+        head.health = static_cast<std::int16_t>(coop.partner.health);
+        head.armor = coop.partner.inv.armor;
+        head.yaw = coop.yaw;
+        head.pitch = coop.pitch;
+        head.carry = coop.carry;
+        head.carried = coop.carryHas == (1u << CoopCarry::kGroups) - 1u ? 1 : 0;
+        return head;
     }
 
     namespace detail
@@ -573,7 +661,7 @@ namespace hldata
 
     /// Each frame, before what the other says is taken: what happened here
     /// that is theirs to know.
-    inline void coopTell(NetMatch &match, LogicWorld &w)
+    inline void coopTell(NetMatch &match, LogicWorld &w, const PlayerState &player)
     {
         CoopGame &coop = *match.coop;
         if (match.role == NetMatch::Role::Host)
@@ -597,6 +685,28 @@ namespace hldata
             netSay(match, netEvent(NetEventType::CoopPerson, 0, coop.guest.person));
         coop.guest.person = -1;
         detail::coopRecordsSay(match, coop, w, true);
+        // What they carry: a group of it at most every few frames, one that
+        // is not as the host was last told.
+        if (coop.carryWait > 0)
+        {
+            --coop.carryWait;
+            return;
+        }
+        const CoopCarry now = coopCarryOf(player, coop.lampOn, coop.lampCharge);
+        for (int n = 0; n < CoopCarry::kGroups; ++n)
+        {
+            const int group = coop.carryNext;
+            coop.carryNext = static_cast<std::uint8_t>((group + 1) % CoopCarry::kGroups);
+            const std::int16_t *is = now.words + group * CoopCarry::kGroup;
+            std::int16_t *said = coop.carry.words + group * CoopCarry::kGroup;
+            if ((coop.carryHas & 1u << group) && std::memcmp(is, said, sizeof(std::int16_t) * CoopCarry::kGroup) == 0)
+                continue;
+            std::memcpy(said, is, sizeof(std::int16_t) * CoopCarry::kGroup);
+            coop.carryHas = static_cast<std::uint8_t>(coop.carryHas | 1u << group);
+            netSay(match, netEvent(NetEventType::CoopCarry, group, is[0], is[1], is[2], is[3], is[4], is[5]));
+            coop.carryWait = 6;
+            break;
+        }
     }
 
     namespace detail
@@ -665,6 +775,8 @@ namespace hldata
             return;
         coop.hands.freshMs -= ms;
         detail::coopPartnerMake(match, coop, w);
+        coop.yaw = heard.yaw;
+        coop.pitch = static_cast<std::int16_t>(heard.pitch * 256);
         if (coop.partner.health > 0)
         {
             logicGhostTouch(w, coop.partner);
@@ -695,7 +807,7 @@ namespace hldata
     /// Whether the mission stands still.
     inline bool coopHeld(const NetMatch &match)
     {
-        return match.isCoop() && match.playing && !match.over && (match.coop->hold.deaf || match.coop->hold.theirs);
+        return match.isCoop() && match.playing && !match.over && (match.coop->hold.deaf || match.coop->hold.theirs || match.coop->hold.waiting);
     }
     /// Once a frame, standing still or not.
     inline void coopHoldStep(NetMatch &match, int ms)
@@ -748,7 +860,7 @@ namespace hldata
             for (int k = 0; k < 2; ++k)
                 out.u16(static_cast<std::uint16_t>(hands.speed[k]));
         }
-        out.u16(static_cast<std::uint32_t>(out.at - bytes - size) | (coop.hold.deaf ? kCoopDeaf : 0u));
+        out.u16(static_cast<std::uint32_t>(out.at - bytes - size) | (coop.hold.deaf || coop.hold.waiting ? kCoopDeaf : 0u));
         return out.ok ? static_cast<int>(out.at - bytes) : size;
     }
 

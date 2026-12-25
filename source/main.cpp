@@ -2121,6 +2121,21 @@ namespace
         dropSaveBeingLaid(); // (tens of kilobytes: not kept)
     }
 
+#if HLDS_WITH(DECAY)
+    /// (The same, of a mission sent to this console as the host has it.)
+    void layMission()
+    {
+        hldata::SaveData &save = saveBeingLaid;
+        if (hlrt::netGame.missionSave(save))
+        {
+            hlrt::game.placeFromSave(save);
+            if (hlrt::game.layState(save))
+                hlrt::netGame.missionLaid();
+        }
+        dropSaveBeingLaid();
+    }
+#endif
+
     /// Go to where the save in `slot` says: its map begun, and the whole of
     /// its state laid over it. NotThere -- with nothing changed -- if there
     /// is none, or its map is not on the card.
@@ -3362,7 +3377,17 @@ int main(int argc, char *argv[])
                 // line's comes into it.)
                 freshSession();
                 holdLoad = true;
+#if HLDS_WITH(DECAY)
+                // (A mission come back to: what it had come to, before its
+                // map reads the switches; and all of it, laid once that is up.)
+                const bool resumes = hlrt::netGame.missionResumes();
+                if (resumes && hlrt::netGame.missionSave(saveBeingLaid))
+                    hlrt::game.adoptProgress(saveBeingLaid);
+                dropSaveBeingLaid();
+                const LoadResult loaded = loadLevel(map, nullptr, error, resumes ? layMission : nullptr);
+#else
                 const LoadResult loaded = loadLevel(map, nullptr, error);
+#endif
                 holdLoad = false;
                 if (loaded == LoadResult::Ok && waitForGo(map))
                     break;
