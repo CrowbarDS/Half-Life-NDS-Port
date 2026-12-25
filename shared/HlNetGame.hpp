@@ -3272,7 +3272,7 @@ namespace hldata
         }
 #if HLDS_WITH(DECAY)
         // (A mission's maps have only where its two begin.)
-        for (std::uint32_t e = 0; e < view.entityCount; ++e)
+        for (std::uint32_t e = 0; activeGame == kGameDecay && e < view.entityCount; ++e)
         {
             if (view.entities[e].classId == static_cast<std::uint16_t>(EntityClass::InfoPlayerStart))
             {
