@@ -1610,6 +1610,89 @@ namespace hlds
             }
         };
         reportPlan();
+        if (plan.streamedTextures != 0)
+        {
+            TextureReport &told = result.textures;
+            told.made = true;
+            auto viewOf = [&](const std::vector<std::vector<int>> &views, TextureReport::View &view)
+            {
+                for (std::size_t l = 1; l < views.size(); ++l)
+                {
+                    long whole = 0, planned = 0, colours = 0;
+                    for (const int t : views[l])
+                    {
+                        whole += static_cast<long>(plan.wholeSizes[t].width) * plan.wholeSizes[t].height;
+                        planned += static_cast<long>(plan.sizes[t].width) * plan.sizes[t].height;
+                        colours += plan.paletteColours[t];
+                    }
+                    view.planned = std::max(view.planned, planned);
+                    view.colours = std::max(view.colours, colours);
+                    if (whole <= view.whole)
+                        continue;
+                    view.whole = whole;
+                    view.leaf = static_cast<int>(l);
+                    view.textures = static_cast<int>(views[l].size());
+                    for (int a = 0; l < bsp.leaves.size() && a < 3; ++a)
+                        view.at[a] = (bsp.leaves[l].mins[a] + bsp.leaves[l].maxs[a]) / 2;
+                }
+            };
+            viewOf(plan.sizedViews, told.round);
+            viewOf(plan.pvsViews, told.pvs);
+            told.pool = passBudget;
+            told.sky = skyOnlyTexels;
+            told.finerSkins = fullReserve();
+            told.resident = plan.residentTexels;
+            told.region = plan.regionTexels;
+            const std::size_t inHand = largestHeld();
+            for (std::size_t m = 0; m < models.size(); ++m)
+            {
+                const int spare = models[m].spare.width * models[m].spare.height;
+                told.spareSkins += spare;
+                if (heldModel(m) && m != inHand)
+                    continue;
+                if (!decay || models[m].indexed.width == 0)
+                    (m == inHand ? told.heldSkin : told.skins) += residentOf(m) * (decay && m == inHand ? 2 : 1);
+                told.models.push_back({models[m].name, models[m].atlas.width, models[m].atlas.height, halvable(m) ? 1 : 0,
+                                       skinColours, residentOf(m) + spare});
+            }
+            int measured = 0;
+            long colours = 0;
+            for (std::size_t t = 0; t < plan.sizes.size(); ++t)
+            {
+                if (plan.sizes[t].width == 0)
+                    continue;
+                ++measured;
+                colours += plan.paletteColours[t];
+                if (!plan.streamed[t])
+                {
+                    told.residentColours += plan.paletteColours[t];
+                    continue;
+                }
+                ++told.halved[std::min(plan.halvings[t], 3)];
+                told.wholeTexels += static_cast<long>(plan.wholeSizes[t].width) * plan.wholeSizes[t].height;
+                told.keptTexels += static_cast<long>(plan.sizes[t].width) * plan.sizes[t].height;
+                if (t < plan.finerSizes.size() && plan.finerSizes[t].width != 0)
+                    told.finer.push_back(bsp.textures[t].name);
+            }
+            for (const int t : plan.finerRefused)
+                told.finerRefused.push_back(bsp.textures[t].name);
+            told.residentColours += plan.alphaColours;
+            told.coloursEach = measured != 0 ? static_cast<double>(colours) / measured : 0;
+            told.colourBudget = plan.colourBudget;
+            told.coloursUsed = plan.colours;
+            told.skinColours = skinColours;
+            told.skinPalettes = static_cast<int>(models.size()) + (lazyNeeds.empty() ? 0 : hldata::kLazyResident) +
+                                (fullReserve() != 0 ? 2 : 0);
+            if (static_cast<std::size_t>(told.round.leaf) < plan.sizedViews.size())
+            {
+                for (const int t : plan.sizedViews[told.round.leaf])
+                    told.viewed.push_back({bsp.textures[t].name, plan.sizes[t].width, plan.sizes[t].height, plan.halvings[t],
+                                           plan.paletteColours[t], static_cast<long>(plan.sizes[t].width) * plan.sizes[t].height});
+            }
+            for (std::vector<TextureReport::Item> *list : {&told.viewed, &told.models})
+                std::stable_sort(list->begin(), list->end(), [](const TextureReport::Item &a, const TextureReport::Item &b)
+                                 { return a.texels > b.texels; });
+        }
 
         // The average colour of a texture, by its name.
         std::map<std::string, std::uint16_t> averages;

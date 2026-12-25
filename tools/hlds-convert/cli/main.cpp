@@ -118,6 +118,8 @@ namespace
                      "                         32-bit build). Default: every thread there is\n"
                      "      --hotspots         list each map's ten worst leaves as seen\n"
                      "                         (where, which way, what they cost)\n"
+                     "      --texture-report   what each map's textures were planned from:\n"
+                     "                         the room, the worst view, what was halved\n"
                      "      --group-across-leaves  let a surface span two leaves (as before\n"
                      "                         the portals): fewer surfaces, drawn whole\n"
                      "                         wherever any of their leaves is seen\n"
@@ -361,6 +363,50 @@ namespace
 
     /// --hotspots: each map's worst leaves as seen, where and which way.
     bool verboseHotspots = false;
+    /// --texture-report: what each map's textures were planned from.
+    bool textureReport = false;
+
+    void printTextureReport(const hlds::MapResult &r)
+    {
+        const hlds::TextureReport &t = r.textures;
+        if (!t.made)
+        {
+            std::printf("  textures: none streamed\n");
+            return;
+        }
+        const auto k = [](long texels) { return static_cast<double>(texels) / 1024; };
+        std::printf("  textures (K texels): %.0f in all = sky %.0f + skins %.0f + weapon %.0f + spare heads %.0f + finer "
+                    "skins %.0f + kept %.0f; %.0f for one view\n",
+                    k(t.pool), k(t.sky), k(t.skins), k(t.heldSkin), k(t.spareSkins), k(t.finerSkins), k(t.resident),
+                    k(t.region));
+        for (const auto &view : {std::make_pair("all round", &t.round), std::make_pair("its PVS", &t.pvs)})
+            std::printf("    worst view, %s: %.0f whole, %.0f as cooked; %ld colours; %d textures at leaf %d (%d %d %d)\n",
+                        view.first, k(view.second->whole), k(view.second->planned), view.second->colours,
+                        view.second->textures, view.second->leaf, view.second->at[0], view.second->at[1],
+                        view.second->at[2]);
+        std::printf("    halved: %d not, %d once, %d twice, %d more; %.0f of %.0f kept (%.0f%%)\n", t.halved[0], t.halved[1],
+                    t.halved[2], t.halved[3], k(t.keptTexels), k(t.wholeTexels),
+                    t.wholeTexels != 0 ? 100.0 * static_cast<double>(t.keptTexels) / static_cast<double>(t.wholeTexels) : 100.0);
+        std::printf("    finer on a DSi: %zu", t.finer.size());
+        for (const std::string &name : t.finer)
+            std::printf(" %s", name.c_str());
+        std::printf("; no room for %zu", t.finerRefused.size());
+        for (const std::string &name : t.finerRefused)
+            std::printf(" %s", name.c_str());
+        std::printf("\n    colours: %d of %d (%d of them kept); %.0f a texture; %d skins' palettes of %d\n", t.coloursUsed,
+                    t.colourBudget, t.residentColours, t.coloursEach, t.skinPalettes, t.skinColours);
+        if (r.farCells.size > 0)
+            std::printf("    far away in one colour, by size: %.0f%%, then %.0f%%\n", 100 * r.farCells.flatSize[0] / r.farCells.size,
+                        100 * r.farCells.flatSize[1] / r.farCells.size);
+        for (const auto &list : {std::make_pair("that view", &t.viewed), std::make_pair("skins", &t.models)})
+        {
+            std::printf("    %s:", list.first);
+            for (const auto &item : *list.second)
+                std::printf(" %s %dx%d%s", item.name.c_str(), item.width, item.height,
+                            std::string(static_cast<std::size_t>(item.halvings), '/').c_str());
+            std::printf("\n");
+        }
+    }
 
     void printResult(const MapResult &r)
     {
@@ -445,6 +491,8 @@ namespace
         }
         printLevelReport(r.level);
         printArchive(r);
+        if (textureReport)
+            printTextureReport(r);
         if (r.heldPlaces != 0)
             std::printf("  %d places where the player is kept shut in or still; %d models seen close from them, "
                         "their skins made smaller last\n",
@@ -741,6 +789,8 @@ namespace
                 options.groupByLeaf = false;
             else if (args[i] == "--hotspots")
                 verboseHotspots = true;
+            else if (args[i] == "--texture-report")
+                textureReport = true;
             else if (args[i] == "--start" && i + 1 < args.size())
                 options.startMap = args[++i];
             else if (args[i] == "--stage" && i + 1 < args.size())

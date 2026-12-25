@@ -741,6 +741,8 @@ namespace hlds
         const Parts parts = partsOf(level, options.cellSize);
         const std::vector<std::vector<int>> leavesOf = leavesOfSurface(level);
         const PatchFinder patches(level);
+        for (const Surface &surface : level.surfaces)
+            report.size += double(surface.radius) * surface.radius;
         std::set<int> water;
         for (const CookedLevel::WaterRun &run : level.water)
             water.insert(run.surface);
@@ -819,6 +821,7 @@ namespace hlds
                 Thinner thinner;
                 std::vector<std::uint16_t> list;
                 int after = 0, thinFrom = 0;
+                double flat = 0;
                 for (const int s : all)
                 {
                     const Surface &surface = level.surfaces[s];
@@ -827,6 +830,8 @@ namespace hlds
                                        (flags & (kTextureLiquid | kTextureA3I5 | kTextureColourKey)) == 0;
                     // (Joined ones have many small faces in a wider ball.)
                     const bool small = surface.radius < how.textured || surface.planeRef == front;
+                    if (plain && small && home[s] == part)
+                        flat += double(surface.radius) * surface.radius;
                     if (surface.radius < how.error * 0.75 || (plain && small && home[s] != part))
                         continue;
                     if (!plain || !small)
@@ -905,6 +910,7 @@ namespace hlds
                 report.nearPolygons += before;
                 report.farPolygons += after;
                 report.smallPolygons += thinFrom;
+                report.flatSize[std::min<std::size_t>(step, 1)] += flat;
                 report.thinPolygons += surface.polygons;
                 before = after;
                 marksBefore = list.size();

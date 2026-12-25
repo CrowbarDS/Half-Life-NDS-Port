@@ -147,6 +147,14 @@ namespace hlds
         /// read (kSharpTextures), and only where the worst view still fits
         /// with it.
         std::vector<TextureSize> finerSizes;
+        /// For the texture report: what the streamed ones were sized by, and
+        /// what each PVS lists (as streamedViews), each one's size before any
+        /// was halved and how many times it was, and those a DSi had no room
+        /// to have finer.
+        std::vector<std::vector<int>> sizedViews, pvsViews;
+        std::vector<TextureSize> wholeSizes;
+        std::vector<int> halvings;
+        std::vector<int> finerRefused;
     };
 
     /// A texture a DSi has twice as fine as a DS (TexturePlan's

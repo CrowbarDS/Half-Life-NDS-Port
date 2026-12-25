@@ -492,6 +492,7 @@ namespace hlds
             const long target = round ? static_cast<long>(plan.regionTexels) * (100 - stream.roundMarginPercent) / 100
                                       : plan.regionTexels;
             auto texelsOf = [&](int t) { return static_cast<long>(plan.sizes[t].width) * plan.sizes[t].height; };
+            plan.wholeSizes = plan.sizes;
             // The worst view must fit what is left of the budget: halve,
             // in that view, whatever does the least with its memory -- but
             // every texture of the view once before any is halved twice, and
@@ -596,6 +597,8 @@ namespace hlds
                                                            : texelsOf(u); });
                 if (withIt <= plan.regionTexels)
                     plan.finerSizes[t] = finer;
+                else
+                    plan.finerRefused.push_back(static_cast<int>(t));
             }
             plan.worstViewTexels = static_cast<int>(worstView(sizing, texelsOf));
             plan.pvsWorstViewTexels = static_cast<int>(worstView(views, texelsOf));
@@ -603,6 +606,15 @@ namespace hlds
             // (What the report calls the map's texels: all that is ever in
             // video memory at once, at the most.)
             plan.texels += plan.worstViewTexels;
+            plan.sizedViews = sizing;
+            // (By the sizes: `halvings` counts the one picked of a cycle.)
+            plan.halvings.assign(plan.sizes.size(), 0);
+            for (std::size_t t = 0; t < plan.sizes.size(); ++t)
+            {
+                for (long whole = static_cast<long>(plan.wholeSizes[t].width) * plan.wholeSizes[t].height;
+                     plan.sizes[t].width != 0 && whole > texelsOf(static_cast<int>(t)); whole /= 2)
+                    ++plan.halvings[t];
+            }
         }
 
         // The palette bank is shared: every A3I5 texture takes 32 colours of
@@ -617,6 +629,7 @@ namespace hlds
             if (t < plan.lightSizes.size() && plan.lightSizes[t].width != 0)
                 alphaColours += hldata::kA3I5Colours;
         }
+        plan.pvsViews = views;
         static constexpr int kDivisors[] = {16, 24, 32, 48, 64, 96, 128};
         for (int divisor : kDivisors)
         {

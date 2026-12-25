@@ -32,6 +32,9 @@ namespace hlds
         int cells = 0;                      ///< parts with a copy
         int nearPolygons = 0, farPolygons = 0; ///< of all of those, each way
         int smallPolygons = 0, thinPolygons = 0; ///< of that, what was thinned: before, after
+        /// Of the parts' surfaces, by the square of their size: all of them,
+        /// and what the nearest copy and the farthest draw in one colour.
+        double size = 0, flatSize[2] = {0, 0};
     };
 
     struct FarCellOptions

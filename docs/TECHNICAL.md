@@ -4057,6 +4057,10 @@ in that view are halved until it does (`TextureBudget.cpp`, `StreamOptions`).
 The report says how many there are, how much they come to in all, what the worst view
 lists of them and how much room they have. Everything else is planned as
 before, within 40 percent of the texel budget.
+`hlds-convert cook ... --texture-report` prints what each map's plan was made
+from: what the sky, the skins and the weapon in hand take of the video memory,
+the worst view before and after the halving and where it is, how many textures
+were halved, the colours, and the textures and skins by name.
 
 The level (format version 27+) carries what the console needs: each texture's
 **average colour** (`TextureRef::average`), the **share** of the map's

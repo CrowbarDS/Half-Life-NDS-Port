@@ -97,6 +97,41 @@ namespace hlds
         std::function<void(const std::string &)> status;
     };
 
+    /// What the plan for a map's textures was made from (--texture-report):
+    /// in texels and colours, so that two games' maps can be compared.
+    struct TextureReport
+    {
+        /// The most one place lists of the streamed textures: seen all round
+        /// (what they are sized by), and by its PVS.
+        struct View
+        {
+            int leaf = 0, textures = 0;
+            int at[3] = {0, 0, 0}; ///< the middle of that leaf
+            long whole = 0;        ///< the most any place asks for before any is halved
+            long planned = 0;      ///< ... and as they are cooked
+            long colours = 0;      ///< the most their palettes come to
+        };
+        bool made = false; ///< false: the map streams none
+        View round, pvs;
+        long pool = 0; ///< video memory for all of it
+        long sky = 0, skins = 0, heldSkin = 0, spareSkins = 0, finerSkins = 0, resident = 0;
+        long region = 0; ///< what is left for the streamed ones of one view
+        int halved[4] = {0, 0, 0, 0}; ///< streamed textures not halved, once, twice, more
+        long wholeTexels = 0, keptTexels = 0; ///< all of them, before and after
+        std::vector<std::string> finer, finerRefused;
+        int colourBudget = 0, coloursUsed = 0, residentColours = 0;
+        int skinColours = 0, skinPalettes = 0;
+        double coloursEach = 0; ///< a 4x4 texture's palette, on average
+        /// The round view's textures and the skins, largest first.
+        struct Item
+        {
+            std::string name;
+            int width = 0, height = 0, halvings = 0, colours = 0;
+            long texels = 0;
+        };
+        std::vector<Item> viewed, models;
+    };
+
     struct MapResult
     {
         std::string name;
@@ -162,6 +197,7 @@ namespace hlds
         int streamRegionKb = 0;     ///< what they may take of one view
         int streamResidentKb = 0;   ///< and what the rest of its 4x4 textures take for good
         int streamTotalKb = 0;      ///< all the streamed textures together
+        TextureReport textures;
         int alphaTexelKb = 0; ///< A3I5 texels, a byte each
         int brushes = 0;
         int logicRecords = 0;
