@@ -3255,6 +3255,12 @@ whoever stands in it -- and shows the rest as the host tells it
 - **The map's hold on a screen** -- its messages, fades, shakes, cameras, a
   player held still or stripped of all they carry -- is told the partner as it
   begins (`CoopScreen`), and runs on by itself there.
+- **The end.** Either player's death sets off the end the map has for it
+  (`coopDied`): the mission is lost, on both screens, and nobody comes back
+  into it. The host then takes both consoles to the lobby and on, to the next
+  mission or to this one again (`NetGame::missionOver`). The rules are the
+  campaign's, whatever the host has set for its matches: falls, the lamp, the
+  autoaim, weapons taken.
 
 Development builds: `HLDS_COOP_BENCH=1` measures what a second player costs
 the host, and `test_coop` plays the real maps between two consoles over a link

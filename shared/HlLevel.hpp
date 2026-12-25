@@ -1237,9 +1237,9 @@ namespace hldata
     /// many there are (three rounds of its four lit pictures).
     inline constexpr int kEyeScanWaitMs = 1500, kEyeScanBlinkMs = 150, kEyeScanBlinks = 12;
     /// LogicKind::MissionEnd: from its use until what comes next, and its
-    /// extra[2].
+    /// extra[2]. (FirstDead, SecondDead: what a player's death sets off.)
     inline constexpr int kMissionEndMs = 7000;
-    inline constexpr std::uint32_t kMissionWon = 1, kMissionStays = 2;
+    inline constexpr std::uint32_t kMissionWon = 1, kMissionStays = 2, kMissionFirstDead = 4, kMissionSecondDead = 8;
     /// LogicKind::TriggerHurt's extra[2]: the gene worm's claw.
     inline constexpr std::uint32_t kGeneWormHit = 0x80000000u;
     /// LogicKind::Repel's (and StandGround's) extra[0] when it has no

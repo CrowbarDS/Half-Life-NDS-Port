@@ -3893,6 +3893,14 @@ int main(int argc, char *argv[])
                     const char *after = w.missionWon && !w.missionStays
                                             ? hldata::decay::missionAfter(currentMap.c_str())
                                             : nullptr;
+                    // (Played by two: the host takes both on, the partner
+                    // waits for it.)
+                    if (hlrt::netGame.playing())
+                    {
+                        const std::string on = after != nullptr ? after : currentMap;
+                        hlrt::netGame.missionOver(w.missionWon && after == nullptr ? nullptr : on.c_str());
+                        return;
+                    }
                     if (w.missionWon && after == nullptr)
                     {
                         // (The last of them, or the bonus.)

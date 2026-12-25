@@ -444,6 +444,56 @@ namespace
         }
     };
 
+    /// One of the two dies: the mission is lost, on both consoles, and
+    /// neither comes back into it. And won, it is won on both.
+    void testEnd(const std::string &decay, const char *map)
+    {
+        for (int how = 0; how < 3; ++how) // (the host dies, the partner dies, won)
+        {
+            Pair t;
+            if (!t.load(decay, map, 10))
+            {
+                check(false, (std::string(map) + " cooks").c_str());
+                return;
+            }
+            for (int n = 0; n < 2; ++n)
+                t.c[n]->g().logic.globals = &t.globals[n];
+            t.begin(0);
+            for (int f = 0; f < 60; ++f)
+                t.tick();
+            Game &host = t.c[0]->g(), &there = t.c[1]->g();
+            const auto name = [&](const char *what) {
+                static constexpr const char *kHow[] = {"the host dead", "the partner dead", "won"};
+                return std::string(map) + ", " + kHow[how] + ": " + what;
+            };
+            check(host.logic.missionEndMs < 0 && there.logic.missionEndMs < 0, name("not over before it").c_str());
+            if (how < 2)
+                (how == 0 ? host : there).player.health = 0;
+            for (int i = 0; how == 2 && i < host.logic.recordCount; ++i)
+            {
+                const LogicRecord &r = host.logic.records[i];
+                if (r.kind == static_cast<std::uint8_t>(LogicKind::MissionEnd) && (r.extra[2] & kMissionWon))
+                    logicUse(host.logic, host.player, i, -1, kUseOn, 0);
+            }
+            for (int f = 0; f < 30; ++f)
+                t.tick();
+            for (const Game *g : {&host, &there})
+            {
+                check(g->logic.missionEndMs > 0 && g->logic.missionWon == (how == 2), name("over, on both").c_str());
+                check(g->logic.fading && logicFrozen(g->logic), name("the screen goes dark, nobody moves").c_str());
+            }
+            check(!there.logic.fadeFrom && there.logic.fadeWholeMs == host.logic.fadeWholeMs &&
+                      there.logic.fadeHoldMs == host.logic.fadeHoldMs && std::abs(there.logic.fadeMs - host.logic.fadeMs) < 200,
+                  name("the same dark comes on both").c_str());
+            for (int f = 0; f < 200; ++f)
+                t.tick();
+            check(how == 2 || (how == 0 ? host : there).player.health <= 0, name("nobody comes back").c_str());
+            for (int f = 0; f < 240; ++f)
+                t.tick();
+            check(host.logic.missionEndMs == 0, name("then the host takes them on").c_str());
+        }
+    }
+
     /// The host is killed beside its partner and comes back at its start,
     /// the partner left free (nobody held in their place) before what killed
     /// it: it goes on to the partner until she is dead too.
@@ -506,6 +556,9 @@ namespace
             t.tick();
         check(t.c[1]->match->playing && t.coop[0].here, (std::string(map) + ": the partner is in").c_str());
         check(there.logic.coop.value.guest && !host.logic.coop.value.guest, (std::string(map) + ": the host alone runs the map").c_str());
+        for (const Game *g : {&host, &there})
+            check(!g->logic.flatFalls.value && !g->logic.lampBanned.value && !g->logic.weaponsStay.value && g->logic.matchAutoaim.value < 0,
+                  (std::string(map) + ": the campaign's rules, not a match's").c_str());
         const auto settle = [&](int frames) { for (int f = 0; f < frames; ++f) t.tick(); };
         const auto name = [&](const char *what) { return std::string(map) + ": " + what; };
 
@@ -1140,6 +1193,9 @@ int main()
     for (const char *map : {"dy_accident1", "dy_dorms", "dy_lasers", "dy_uplink"})
         if (wanted((std::string("meant ") + map).c_str()))
             testMeantFor(decay.string(), map);
+    for (const char *map : {"dy_accident2", "dy_uplink"})
+        if (wanted((std::string("end ") + map).c_str()))
+            testEnd(decay.string(), map);
     if (wanted("thrown dy_dampen"))
         testThrown(decay.string(), "dy_dampen");
     if (wanted("left dy_accident2"))

@@ -358,6 +358,11 @@ namespace hlrt
         /// The host: the match over now, as if its limit had been reached
         /// (END MATCH).
         void endMatch();
+#if HLDS_WITH(DECAY)
+        /// The host: the mission is over. Both consoles go back to the
+        /// lobby, and on from it to `next` (null: they stay there).
+        void missionOver(const char *next);
+#endif
         /// The host: the match given up, everyone back in its lobby -- those
         /// still loading it too.
         void abortMatch();

@@ -490,6 +490,8 @@ namespace hldata
     inline void coopStart(NetMatch &match, LogicWorld &w);
     inline void coopTell(NetMatch &match, LogicWorld &w);
     inline void coopShow(NetMatch &match, LogicWorld &w, PlayerState &player, int ms);
+    inline int coopLostBy(const LogicWorld &w, int who);
+    inline void coopDied(NetMatch &match, LogicWorld &w, PlayerState &player, int who);
     inline bool coopTheirs(const NetMatch &match, int shot);
     inline void coopShotHeard(NetMatch &match, LogicWorld &w, int weapon, bool second);
     inline int coopFrameRoom(const NetMatch &match, int room);
@@ -1668,7 +1670,7 @@ namespace hldata
 #endif
             // (Weapons stay: a weapon is given, and is still there for the
             // next -- who has not got it: HlMonsters.hpp asks only then.)
-            const bool stays = match.rules.has(kRuleWeaponsStay) && itemViewModel(item) != nullptr;
+            const bool stays = !match.isCoop() && match.rules.has(kRuleWeaponsStay) && itemViewModel(item) != nullptr;
             const bool left = index >= match.boxFirst && index < match.boxFirst + match.boxCount;
             if (who == match.me && left)
                 netBoxTake(w, player, index);
@@ -2043,6 +2045,10 @@ namespace hldata
                 }
                 if (host)
                     netScore(match, from, event.a);
+#if HLDS_WITH(DECAY)
+                if (host && match.isCoop() && from != match.me)
+                    coopDied(match, w, player, from);
+#endif
                 break;
             case NetEventType::Score:
                 if (!host && event.a < kNetPlayers)
@@ -2353,7 +2359,7 @@ namespace hldata
                     match.endDraw = static_cast<std::uint16_t>(event.v[1]);
                     netFinalTake(match);
                 }
-                if (!match.over)
+                if (!match.over && !match.isCoop()) // (a mission says its own end)
                     netNotice(match, NetEventType::End, 0);
                 match.over = true;
                 [[fallthrough]];
@@ -2773,10 +2779,14 @@ namespace hldata
         a.shared = true;
         a.wanted = -1;
         w.sharing = true;
-        w.weaponsStay.value = match.rules.has(kRuleWeaponsStay);
-        w.flatFalls.value = !match.rules.has(kRuleRealisticFall);
-        w.lampBanned.value = !match.rules.has(kRuleFlashlight);
-        w.matchAutoaim.value = match.rules.has(kRuleAutoaim) ? 1 : 0;
+        // (A mission of Decay's goes by the campaign's rules, whatever the
+        // host has set for its matches: a fall costs by its speed, the lamp
+        // is theirs to light, the autoaim each player's own to choose.)
+        const bool mission = match.isCoop();
+        w.weaponsStay.value = !mission && match.rules.has(kRuleWeaponsStay);
+        w.flatFalls.value = !mission && !match.rules.has(kRuleRealisticFall);
+        w.lampBanned.value = !mission && !match.rules.has(kRuleFlashlight);
+        w.matchAutoaim.value = mission ? -1 : match.rules.has(kRuleAutoaim) ? 1 : 0;
 #if HLDS_WITH(OPFOR)
         w.mortarMatch.value = LogicWorld::MortarMatch();
         w.mortarMatch.value.on = true;
@@ -3127,7 +3137,8 @@ namespace hldata
         detail::netFinalTake(match);
         match.over = true;
         match.host().out.add(netEvent(NetEventType::End, 0, 0, static_cast<std::int16_t>(match.endDraw)));
-        detail::netNotice(match, NetEventType::End, 0);
+        if (!match.isCoop()) // (a mission says its own end)
+            detail::netNotice(match, NetEventType::End, 0);
     }
 
     /// Where a map is shown from between matches: one of its
@@ -4030,8 +4041,17 @@ namespace hldata
                     detail::netCount(match, match.me, killer);
                     if (host)
                         detail::netScore(match, match.me, killer);
+#if HLDS_WITH(DECAY)
+                    if (match.isCoop())
+                        coopDied(match, w, player, match.me);
+#endif
                 }
                 match.deadMs += ms;
+#if HLDS_WITH(DECAY)
+                // (A mission is lost with either of them: nobody comes back.)
+                if (match.isCoop() && coopLostBy(w, match.me) >= 0)
+                    match.deadMs = 0;
+#endif
                 if (match.deadMs >= kNetRespawnMs && !match.over)
                     netSpawn(match, w, player);
             }

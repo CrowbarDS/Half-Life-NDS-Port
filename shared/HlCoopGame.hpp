@@ -291,6 +291,27 @@ namespace hldata
         }
     }
 
+    /// The end the map has for the death of player `who` (0, 1): its record,
+    /// or -1 -- there they come back, as in a match.
+    inline int coopLostBy(const LogicWorld &w, int who)
+    {
+        for (int i = 0; i < w.recordCount; ++i)
+        {
+            if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::MissionEnd) &&
+                (w.records[i].extra[2] & (who == 0 ? kMissionFirstDead : kMissionSecondDead)) != 0)
+                return i;
+        }
+        return -1;
+    }
+
+    /// The host: one of the two has died, and the mission with them.
+    inline void coopDied(NetMatch &match, LogicWorld &w, PlayerState &player, int who)
+    {
+        const int end = match.role == NetMatch::Role::Host ? coopLostBy(w, who) : -1;
+        if (end >= 0)
+            logicUse(w, player, end, -1, kUseOn, 0);
+    }
+
     /// The map is loaded, and nothing in it has moved yet.
     inline void coopStart(NetMatch &match, LogicWorld &w)
     {

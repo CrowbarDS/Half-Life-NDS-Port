@@ -5070,6 +5070,18 @@ namespace hlrt
         lobbyAsked_ = true;
     }
 
+#if HLDS_WITH(DECAY)
+    void NetGame::missionOver(const char *next)
+    {
+        if (!isHost() || lobbyAsked_)
+            return;
+        nextMap_.clear();
+        if (next != nullptr)
+            sayNext(next, -1);
+        goBackToLobby();
+    }
+#endif
+
     void NetGame::sendAllToLobby()
     {
         if (!isHost() || lobbyAsked_)
