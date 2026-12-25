@@ -84,6 +84,12 @@ namespace hldata
             "Dual Access", "Dual Access, part 2", "Hazardous Course", "Surface Call", "Resonance", "Domestic Violence",
             "Code Green",  "Crossfire",           "Intensity",        "Rift",         "Epilogue",  "Xen Attacks"};
 
+        /// The colour of each of the two, as the console's own (five bits
+        /// each of red, green, blue): Gina's silver, Colette's yellow. Their
+        /// display is in it, and its dim half in the darker one.
+        inline constexpr std::uint16_t kSeatColour[2] = {26 | 26 << 5 | 26 << 10, 31 | 20 << 5};
+        inline constexpr std::uint16_t kSeatDim[2] = {12 | 12 << 5 | 12 << 10, 14 | 9 << 5 | 1 << 10};
+
         /// Which of them `map` is; -1: none.
         inline int missionOf(const char *map)
         {

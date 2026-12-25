@@ -872,6 +872,27 @@ namespace hlrt
     {
         Canvas &canvas = touchCanvas.canvas();
         const NetMatch &match = netGame.match();
+#if HLDS_WITH(DECAY)
+        // A mission's two: who plays whom.
+        const FontView &small = touchCanvas.font(kFontSmall);
+        const int first = (top + 7) / 8 + 1;
+        canvas.fill(0, top, 256, 192 - top, kUiBack);
+        for (int p = 0; p < 2; ++p)
+        {
+            const int cell = first + p * 2, y = cell * 8, textY = y + (16 - small.height()) / 2;
+            if (p == match.me)
+                canvas.fill(24, y, 232, 16, kUiPanel);
+            canvas.fill(8, y, 16, 8, 1);
+            const std::uint16_t own[3] = {decay::kSeatColour[p], decay::kSeatColour[p], uiColour(kUiEdge)};
+            touchCanvas.tint(1, cell, 2, 1, own, 2 + p);
+            const char *name = netHere(match, p) && match.names[p][0] != 0 ? match.names[p] : "...";
+            char shown[24];
+            std::snprintf(shown, sizeof(shown), "%.*s", textFit(small, name, 130), name);
+            const Ink ink = inkFor(small, p == match.me ? kUiWhite : kUiOrange);
+            drawText(canvas, small, 30, textY, shown, ink);
+            drawText(canvas, small, 180, textY, p == 0 ? "Gina" : "Colette", ink);
+        }
+#else
         // Who is here, the most frags first (then the fewest deaths) -- in
         // Capture the Flag, with their points (netShownFrags).
         int order[kNetPlayers], count = 0;
@@ -948,6 +969,7 @@ namespace hlrt
             std::snprintf(text, sizeof(text), "%d", match.deaths[p]);
             drawTextCentred(canvas, font, kDeathsX, textY, text, inkFor(font, ink));
         }
+#endif
     }
 
     HL_MATCH_CODE void BottomScreen::drawFinal(int top)

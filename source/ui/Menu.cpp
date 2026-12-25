@@ -3025,12 +3025,17 @@ namespace hlrt
         // (Not one scrolled up past the list's top: those cells are the header's.)
         if (tinted && cellY >= kSheetListTop / 8 && cellY * 8 + 8 <= screenY + g.row - 1 && cellY < 24)
         {
-            const NetProfile &profile = match.profiles[p];
             const int bandY = cellY * 8 - kSheetListTop;
             band.fill(kSwatchCellX * 8, bandY, 8, 8, 1);
             band.fill(kSwatchCellX * 8 + 8, bandY, 8, 8, 2);
+#if HLDS_WITH(DECAY)
+            const std::uint16_t own = decay::kSeatColour[p & 1];
+            const std::uint16_t three[3] = {own, own, uiColour(kUiEdge)};
+#else
+            const NetProfile &profile = match.profiles[p];
             const std::uint16_t three[3] = {hueColour(profile.known ? profile.top : 30),
                                             hueColour(profile.known ? profile.bottom : 6), uiColour(kUiEdge)};
+#endif
             touchCanvas.tint(kSwatchCellX, cellY, 2, 1, three, kSwatchFirstBank + seat);
         }
         char name[40];

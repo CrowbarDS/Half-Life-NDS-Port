@@ -28,6 +28,10 @@
 #include "render/MapCard.hpp"
 #include "render/BankD.hpp"
 #include "render/ProfileView.hpp"
+#if HLDS_WITH(DECAY)
+#include "HlMissionGrade.hpp"
+#include "net/NetGame.hpp"
+#endif
 #if HLDS_WITH(OPFOR)
 #include "net/NetGame.hpp"
 #endif
@@ -137,13 +141,25 @@ namespace hlrt
         constexpr std::uint16_t kOrange = RGB15(31, 20, 2);
         constexpr std::uint16_t kRed = RGB15(31, 3, 2);
         constexpr std::uint16_t kDim = RGB15(14, 9, 1);
+#if HLDS_WITH(DECAY)
+        /// Whose display this is: Gina's (0) or Colette's (1); and whose the
+        /// sheet's ramps were made for.
+        int hudSeat() { return netGame.playing() ? netGame.match().me & 1 : 0; }
+        int sheetSeat = 0;
+#endif
         // Another game's display (HlGame.hpp) -- Blue Shift's blue,
         // Opposing Force's green: its classic colour (0), dim half (1), 640
         // layout's (2).
         [[gnu::noinline]] std::uint16_t otherHudColour(int which)
         {
+#if HLDS_WITH(DECAY)
+            // (Each of the two has a colour of their own.)
+            const int seat = hudSeat();
+            return which == 1 ? decay::kSeatDim[seat] : decay::kSeatColour[seat];
+#else
             const hldata::GameInfo &game = hldata::activeGameInfo();
             return which == 0 ? game.hud : (which == 1 ? game.hudDim : game.hud640);
+#endif
         }
 
         // ------------------------------------------------- the display in 2D
@@ -1216,6 +1232,10 @@ namespace hlrt
 #else
         constexpr bool noHev = false;
 #endif
+#if HLDS_WITH(DECAY)
+        if (hudSeat() != sheetSeat)
+            sheetMade = false;
+#endif
         if (!sheetMade)
         {
             sheet.tiles = sheetRam;
@@ -1234,6 +1254,9 @@ namespace hlrt
             shownTrain = -1;
             if (hldata::activeGame != hldata::kGameHalfLife)
                 otherHudRamps(false);
+#if HLDS_WITH(DECAY)
+            sheetSeat = hudSeat();
+#endif
 #if HLDS_WITH(HUNGER)
             sheetNoHev = noHev;
             if (noHev)
@@ -1435,6 +1458,10 @@ namespace hlrt
 #else
         constexpr bool noHev = false;
 #endif
+#if HLDS_WITH(DECAY)
+        if (hudSeat() != sheetSeat)
+            sheetMade = false;
+#endif
         if (!sheetMade)
         {
             sheet.tiles = sheetRam;
@@ -1463,6 +1490,9 @@ namespace hlrt
 #endif
             if (hldata::activeGame != hldata::kGameHalfLife)
                 otherHudRamps(true);
+#if HLDS_WITH(DECAY)
+            sheetSeat = hudSeat();
+#endif
 #if HLDS_WITH(HUNGER)
             sheetNoHev = noHev;
             if (noHev)

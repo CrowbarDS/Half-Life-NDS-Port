@@ -3331,7 +3331,8 @@ whoever stands in it -- and shows the rest as the host tells it
   each mission.
 - **The lobby** has the missions in place of a match's settings, with what
   each is about and why one is locked: the host's card says so. The host
-  plays Gina and whoever joins plays Colette.
+  plays Gina and whoever joins plays Colette. Each has a colour of their own,
+  for their display too (`decay::kSeatColour`).
 
 Development builds: `HLDS_COOP_BENCH=1` measures what a second player costs
 the host, and `test_coop` plays the real maps between two consoles over a link
