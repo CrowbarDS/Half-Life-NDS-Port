@@ -1333,6 +1333,9 @@ namespace hldata
     /// A door that stays where it is sent until used again; a button that
     /// stays in until pressed again.
     inline constexpr std::uint16_t kLogicToggle = 2;
+    /// (The same bit on a multi_manager, Decay's: what it names it takes
+    /// away, each at its time, and does not use.)
+    inline constexpr std::uint16_t kLogicTakesAway = 2;
     inline constexpr std::uint16_t kLogicUseOnly = 4;   ///< a door the player opens with USE
     inline constexpr std::uint16_t kLogicTouch = 8;     ///< works by being walked into
     inline constexpr std::uint16_t kLogicFireOnce = 16; ///< a relay that removes itself

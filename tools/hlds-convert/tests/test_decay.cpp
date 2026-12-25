@@ -273,6 +273,44 @@ namespace
         check(told("turn") == MoveState::AtTop && told("turn") == MoveState::AtBottom, "door: told only to change, it does");
     }
 
+    /// A manager that takes away what it names, each at its time, and uses
+    /// none of it; nor is it one of the inputs of what it takes away.
+    void testTakesAway()
+    {
+        BoxRoom room;
+        BrushBox wall;
+        wall.className = "func_wall";
+        wall.mins[0] = 60, wall.mins[1] = -20, wall.mins[2] = 0;
+        wall.maxs[0] = 70, wall.maxs[1] = 20, wall.maxs[2] = 60;
+        wall.keys = keys({"targetname", "wall"});
+        room.brushes.push_back(wall);
+        room.extraEntities = make({"classname", "multi_manager", "targetname", "begone", "spawnflags", "2", "wall", "0", "tell", "1", "both", "1"}) +
+                             make({"classname", "trigger_relay", "targetname", "tell", "target", "told", "triggerstate", "2"}) +
+                             make({"classname", "trigger_relay", "targetname", "one", "target", "both", "triggerstate", "2"}) +
+                             make({"classname", "multisource", "targetname", "both", "target", "on"}) + counter("told") + counter("on");
+        auto g = cook(room);
+        const int begone = g->ok ? named(*g, "begone", LogicKind::MultiManager) : -1, tell = g->ok ? named(*g, "tell", LogicKind::TriggerRelay) : -1;
+        const int stands = g->ok ? named(*g, "wall", LogicKind::WallToggle) : -1, wallRecord = stands >= 0 ? stands : named(*g, "wall", LogicKind::Static);
+        const int one = g->ok ? named(*g, "one", LogicKind::TriggerRelay) : -1;
+        check(begone >= 0 && tell >= 0 && wallRecord >= 0 && one >= 0, "takes away: cooked");
+        if (begone < 0 || tell < 0 || wallRecord < 0 || one < 0)
+            return;
+        standAt(*g, 0, 0);
+        use(*g, one);
+        ticks(*g, 3);
+        check(counted(*g, "on") == 1, "takes away: ... it is no input of what it takes away");
+        use(*g, begone);
+        ticks(*g, 3);
+        check(!g->brushStates[g->view.logic[wallRecord].brush].active, "takes away: the wall, at once");
+        use(*g, tell);
+        ticks(*g, 3);
+        check(counted(*g, "told") == 1, "takes away: the other not yet");
+        ticks(*g, 60);
+        use(*g, tell);
+        ticks(*g, 3);
+        check(counted(*g, "told") == 1, "takes away: ... and a second later, without using it");
+    }
+
     /// A lift whose way starts straight up: its car faces as the game's does,
     /// turned about from no direction at all.
     void testLiftFaces()
@@ -1048,6 +1086,7 @@ int main()
     testChargers();
     testWheelEnd();
     testDoorTold();
+    testTakesAway();
     testLiftFaces();
     testLongCart();
     testWarp();

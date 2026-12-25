@@ -65,6 +65,7 @@ namespace hlds
         constexpr int kTriggerNoClients = 2;
         constexpr int kRelayFireOnce = 1;
         constexpr int kManagerThread = 1;
+        constexpr int kManagerTakesAway = 2; // (Decay's)
 
         /// Classes that have no logic record and are not "unsupported" either:
         /// they are handled elsewhere, or are data the cooker has already used.
@@ -6252,6 +6253,8 @@ namespace hlds
                 record.kind = static_cast<std::uint8_t>(LogicKind::MultiManager);
                 if (spawnflags & kManagerThread)
                     record.flags |= kLogicThread;
+                if (activeGame == kGameDecay && (spawnflags & kManagerTakesAway))
+                    record.flags |= kLogicTakesAway;
                 // Every key that is not one of the entity's own is a target,
                 // and its value is how long after the manager is used it
                 // fires. The editor writes a repeated name as "name#1".
@@ -7755,10 +7758,11 @@ namespace hlds
                     // limit is the same.
                     // What targets it -- and a multi_manager targets what
                     // its keys name, which is how the game's own maps switch
-                    // a multisource on from a sequence.
+                    // a multisource on from a sequence. (Not one of Decay's
+                    // that takes it away.)
                     bool targets = out.records[other].target == record.name;
                     for (const ManagerOutput &output : managerOutputs[other])
-                        targets = targets || output.target == record.name;
+                        targets = targets || (output.target == record.name && !(out.records[other].flags & kLogicTakesAway));
                     if (targets && out.aux.size() - record.firstAux < 32)
                         out.aux.push_back(LogicAux{static_cast<std::uint16_t>(other), 0, 0});
                 }

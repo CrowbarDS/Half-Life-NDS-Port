@@ -7265,6 +7265,13 @@ namespace hldata
             for (int a = 0; a < record.auxCount; ++a)
             {
                 const LogicAux &out = w.aux[record.firstAux + a];
+#if HLDS_WITH(DECAY)
+                if (record.flags & kLogicTakesAway)
+                {
+                    logicEnqueue(w, 0, out.target, kUseToggle, index, static_cast<std::int32_t>(out.delayMs));
+                    continue;
+                }
+#endif
                 logicEnqueue(w, out.target, 0, kUseToggle, index, static_cast<std::int32_t>(out.delayMs));
             }
             // Usable again once its last has gone off (logicTick), as the
