@@ -2268,7 +2268,7 @@ int main()
     if (wanted("flyer dy_fubar"))
         testFlyer(decay.string(), "dy_fubar");
     if (wanted("climbed dy_dorms"))
-        testClimbed(decay);
+        testClimbed(decay.string());
     if (wanted("displacer dy_dorms"))
         testDisplacer(decay.string(), "dy_dorms");
     if (wanted("vorti dy_alien"))
