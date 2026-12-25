@@ -65,9 +65,25 @@ namespace hldata
     /// In a frame's last word, the block's length: its sender is deaf.
     inline constexpr std::uint16_t kCoopDeaf = 0x8000;
 
+    /// When the host makes a checkpoint: at a quiet moment -- both well on
+    /// their feet, nobody after either, nothing in the air, no script with a
+    /// hold on them -- that has lasted; the first as the mission begins, then
+    /// some minutes on, if they have got anywhere.
+    struct CoopCalm
+    {
+        static constexpr int kCalmMs = 3000, kApartMs = 3 * 60 * 1000;
+        static constexpr int kFar = 512;
+        std::int32_t calmMs = 0;  ///< how long it has been quiet
+        std::int32_t sinceMs = 0; ///< ... and since the last one
+        bool any = false;         ///< there is one, of this mission
+        std::int16_t health[2] = {0, 0};
+        fx at[2][3] = {};         ///< where the two were then
+    };
+
     /// One console's account of a mission.
     struct CoopGame
     {
+        CoopCalm calm;
         CoopHold hold;
         CoopMinds minds;
         CoopSender sender;
@@ -264,7 +280,7 @@ namespace hldata
     {
         CoopGame *coop = match.coop;
         const bool host = match.role == NetMatch::Role::Host;
-        if (event.type == NetEventType::CoopKey)
+        if (event.type == NetEventType::CoopKey || event.type == NetEventType::CoopKept)
             return false; // (whoever runs the game's: who may come in)
         if (coop == nullptr || !match.playing)
             return event.type >= NetEventType::CoopHurt;
@@ -367,6 +383,7 @@ namespace hldata
         w.coop.value.two = true;
         logicSetFrozen(w, false); // (the last mission's end held them)
         coop.hold = CoopHold();
+        coop.calm = CoopCalm();
         coop.here = coop.said = false;
         coop.toldCount = coop.blockSize = coop.recordNext = 0;
         coop.number = coop.taken = 0;
@@ -417,6 +434,89 @@ namespace hldata
         match.blameMs = 0;
         match.respawned = false;
         match.coop->hold.theirs = true;
+    }
+
+    /// Whether it is quiet around the two just now (CoopCalm).
+    inline bool coopQuiet(const NetMatch &match, const LogicWorld &w, const PlayerState &player)
+    {
+        const CoopGame &coop = *match.coop;
+        if (!coop.here || coop.toldCount != 0 || coop.carryHas != (1u << CoopCarry::kGroups) - 1u || w.missionEndMs >= 0 ||
+            w.camera >= 0 || coop.screen.camera >= 0 || w.fading || w.shakeMs > 0 ||
+            (w.globals != nullptr && w.globals->get(kGlobalPlayerFrozen) == kGlobalOn))
+            return false;
+        for (const PlayerState *one : {&player, &coop.partner})
+        {
+            if (one->health <= 0 || !one->onGround || one->onLadder || one->waterLevel > 1)
+                return false;
+        }
+        const ActorWorld &a = *w.actors;
+        for (const Projectile &shot : a.shots)
+        {
+            if (shot.active && shot.kind != kShotGib && shot.kind != kShotBolt && shot.kind != kShotSatchel && shot.kind != kShotMine)
+                return false;
+        }
+        for (int i = 0; i < a.count; ++i)
+        {
+            const ActorState &actor = a.states[i];
+            if (!actor.active || actor.ai >= kAiDying)
+                continue;
+            if (isTurret(actor.kind) && actor.ai != kAiIdle)
+                return false;
+            const int slot = a.ai != nullptr && i < a.ai->actorCount ? a.ai->slotOf[i] : -1;
+            if (slot < 0)
+                continue;
+            const int enemy = a.ai->monsters[slot].enemy;
+            if (enemy == kAiPlayer || (enemy >= 0 && enemy >= match.firstActor && enemy < match.firstActor + 2))
+                return false;
+        }
+        return true;
+    }
+
+    /// The host, each step of the mission: whether a checkpoint is to be made
+    /// now (coopKept, once it is).
+    inline bool coopKeepDue(NetMatch &match, const LogicWorld &w, const PlayerState &player, int ms)
+    {
+        CoopGame &coop = *match.coop;
+        CoopCalm &calm = coop.calm;
+        const std::int16_t health[2] = {static_cast<std::int16_t>(player.health), static_cast<std::int16_t>(coop.partner.health)};
+        const bool hurt = health[0] < calm.health[0] || health[1] < calm.health[1];
+        calm.health[0] = health[0], calm.health[1] = health[1];
+        calm.sinceMs += ms;
+        // (Not yet, whatever it is like: the monsters are not looked over.)
+        if (calm.any && calm.sinceMs < CoopCalm::kApartMs - CoopCalm::kCalmMs)
+            return false;
+        if (hurt || !coopQuiet(match, w, player))
+        {
+            calm.calmMs = 0;
+            return false;
+        }
+        calm.calmMs += ms;
+        if (calm.calmMs < CoopCalm::kCalmMs)
+            return false;
+        if (!calm.any)
+            return true;
+        for (int p = 0; p < 2 && calm.sinceMs >= CoopCalm::kApartMs; ++p)
+        {
+            const fx *at = p == 0 ? player.origin : coop.partner.origin;
+            for (int k = 0; k < 3; ++k)
+            {
+                const fx off = at[k] - calm.at[p][k];
+                if (off > fxFromInt(CoopCalm::kFar) || off < -fxFromInt(CoopCalm::kFar))
+                    return true;
+            }
+        }
+        return false;
+    }
+    /// There is one, of the two as they are: it was made now, or gone back to.
+    inline void coopKept(CoopGame &coop, const PlayerState &player)
+    {
+        coop.calm.any = true;
+        coop.calm.calmMs = coop.calm.sinceMs = 0;
+        for (int k = 0; k < 3; ++k)
+        {
+            coop.calm.at[0][k] = player.origin[k];
+            coop.calm.at[1][k] = coop.partner.origin[k];
+        }
     }
 
     /// The host: the partner is back in the map, which stands there as it

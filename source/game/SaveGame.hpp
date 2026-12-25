@@ -41,6 +41,14 @@ namespace hlrt::SaveGame
     /// to the partner's console.
     std::vector<std::uint8_t> bytesOf(const hldata::SaveData &save);
     bool fromBytes(const std::uint8_t *bytes, std::size_t size, hldata::SaveData &out);
+    /// A file of the saves' folder written whole from `bytes`, which are
+    /// malloc's and this's from here on: on the save thread where there is one
+    /// (busy() until it is, and step() says what came of it), else at once.
+    bool keep(const char *name, std::uint8_t *bytes, std::size_t size);
+    /// Whether the last of them was written.
+    bool keptWell();
+    /// The first `most` bytes of one, once none is being written.
+    bool readKept(const char *name, std::vector<std::uint8_t> &out, std::size_t most);
 #endif
     /// One of the player's saves gone from the card and the list. False if
     /// it is not theirs or would not go.

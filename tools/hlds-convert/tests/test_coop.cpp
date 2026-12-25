@@ -681,6 +681,267 @@ namespace
         std::printf("  %s: on again, %d steps apart; %d actors or brushes differ, %d monsters are elsewhere\n", map, apart, differ, moved);
     }
 
+    /// A checkpoint: made at a quiet moment and not before, and what both
+    /// consoles begin again from, alike.
+    void testKeep(const std::string &decay, const char *map)
+    {
+        const auto name = [&](const char *what) { return std::string(map) + ", a checkpoint: " + what; };
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        Game &host = t.c[0]->g();
+        const auto stateOf = [](Game &g) { return takeMapState(g.logic, g.player, 7); };
+        NetMatch &match = *t.c[0]->match;
+        // Until the first is due; at the most a minute of it.
+        int first = -1;
+        for (int f = 0; f < 1800 && first < 0; ++f)
+        {
+            t.tick();
+            // (Nobody walks here: what the movement would say of them.)
+            host.player.onGround = t.c[1]->g().player.onGround = true;
+            if (coopKeepDue(match, host.logic, host.player, 33))
+                first = f;
+        }
+        std::printf("  %s: the first after %d ms\n", map, first * 33);
+        check(first >= CoopCalm::kCalmMs / 33 - 2, name("one, once it has been quiet a while").c_str());
+        if (first < 0)
+        {
+            const CoopGame &c = t.coop[0];
+            const PlayerState &a = host.player, &b = c.partner;
+            int after = 0, shots = 0;
+            for (int i = 0; host.actors.ai != nullptr && i < host.actors.count && i < host.actors.ai->actorCount; ++i)
+                after += host.actors.ai->slotOf[i] >= 0 && host.actors.ai->monsters[host.actors.ai->slotOf[i]].enemy != -1;
+            for (const Projectile &shot : host.actors.shots)
+                shots += shot.active;
+            std::printf("  here %d told %d carry %x end %d camera %d/%d fading %d shake %d; host %d %d %d %d, partner %d %d %d %d; %d enemies, %d shots\n",
+                        c.here, c.toldCount, c.carryHas, static_cast<int>(host.logic.missionEndMs), static_cast<int>(host.logic.camera),
+                        static_cast<int>(c.screen.camera), host.logic.fading, static_cast<int>(host.logic.shakeMs), static_cast<int>(a.health),
+                        a.onGround, a.onLadder, static_cast<int>(a.waterLevel), static_cast<int>(b.health), b.onGround, b.onLadder,
+                        static_cast<int>(b.waterLevel), after, shots);
+            return;
+        }
+        coopKept(t.coop[0], host.player);
+        // Not again at once, nor for time alone.
+        CoopCalm &calm = t.coop[0].calm;
+        const auto due = [&](int steps) {
+            for (int f = 0; f < steps; ++f)
+                if (coopKeepDue(match, host.logic, host.player, 33))
+                    return true;
+            return false;
+        };
+        check(!due(300), name("no other at once").c_str());
+        calm.sinceMs = CoopCalm::kApartMs;
+        check(!due(300), name("nor where the last one was").c_str());
+        calm.at[1][0] += fxFromInt(CoopCalm::kFar + 40);
+        check(due(300), name("but some way on").c_str());
+        // What keeps one back.
+        const auto keptBack = [&](const char *what, auto &&set) {
+            const PlayerState was = host.player, partner = t.coop[0].partner;
+            const std::uint8_t carry = t.coop[0].carryHas;
+            const std::int32_t end = host.logic.missionEndMs;
+            const std::int16_t camera = static_cast<std::int16_t>(host.logic.camera);
+            set();
+            check(!coopQuiet(match, host.logic, host.player), name(what).c_str());
+            host.player = was;
+            t.coop[0].partner = partner;
+            t.coop[0].carryHas = carry;
+            host.logic.missionEndMs = end;
+            host.logic.camera = camera;
+        };
+        check(coopQuiet(match, host.logic, host.player), name("quiet, as they stand").c_str());
+        keptBack("not with one in the air", [&] { host.player.onGround = false; });
+        keptBack("not with the partner in the air", [&] { t.coop[0].partner.onGround = false; });
+        keptBack("not with one dead", [&] { t.coop[0].partner.health = 0; });
+        keptBack("not before what they carry is known", [&] { t.coop[0].carryHas = 1; });
+        keptBack("not once the mission is over", [&] { host.logic.missionEndMs = 100; });
+        keptBack("not while a camera has them", [&] { host.logic.camera = 0; });
+        if (host.actors.ai != nullptr)
+        {
+            AiWorld &ai = *host.actors.ai;
+            int tried = 0, held = 0;
+            for (int i = 0; i < host.actors.count && i < ai.actorCount; ++i)
+            {
+                const int slot = ai.slotOf[i];
+                if (slot < 0 || !host.actors.states[i].active || host.actors.states[i].ai >= kAiDying)
+                    continue;
+                const auto enemy = ai.monsters[slot].enemy;
+                for (const int who : {static_cast<int>(kAiPlayer), match.firstActor + 1})
+                {
+                    ai.monsters[slot].enemy = static_cast<decltype(ai.monsters[slot].enemy)>(who);
+                    ++tried;
+                    held += !coopQuiet(match, host.logic, host.player);
+                }
+                ai.monsters[slot].enemy = enemy;
+            }
+            std::printf("  %s: %d of %d enemies hold it back\n", map, held, tried);
+            check(tried == held, name("not with anyone after either").c_str());
+        }
+
+        // Made: as the host has it, and both begin again from the one file.
+        calm.any = true;
+        MissionHead head = coopPartnerKept(t.coop[0]);
+        const std::vector<std::uint8_t> stands = stateOf(host);
+        head.digest = crc32(stands.data(), static_cast<std::uint32_t>(stands.size()));
+        head.number = 1;
+        missionSeal(head, stands);
+        {
+            // (A save's: how they came in before it, the console's own after.)
+            std::vector<std::uint8_t> state;
+            Arrival came{};
+            appendArrival(state, came);
+            state.insert(state.end(), stands.begin(), stands.end());
+            check(savedMapCrc(state) == head.digest, name("known by a save's own bytes").c_str());
+            state.insert(state.end(), 40, 7);
+            check(savedMapCrc(state) == head.digest, name("whatever follows them").c_str());
+            state.resize(200);
+            check(savedMapCrc(state) == 0, name("and not by a part of them").c_str());
+        }
+        const PlayerState were[2] = {host.player, t.c[1]->g().player};
+        const int model = t.c[0]->model;
+        Pair u;
+        check(u.load(decay, map, 10), name("the map again").c_str());
+        for (int n = 0; n < 2; ++n)
+        {
+            Game &g = u.c[n]->g();
+            check(layMapState(stands.data(), head.bytes, g.logic, g.player, 7), name("it is laid").c_str());
+            const std::vector<std::uint8_t> has = stateOf(g);
+            check(crc32(has.data(), static_cast<std::uint32_t>(has.size())) == head.digest, name("the same on both, to the byte").c_str());
+            if (n == 0)
+            {
+                // (The host's own place is the save's to say: placeFromSave.)
+                Arsenal *const arsenal = g.player.arsenal;
+                g.player = were[0];
+                g.player.arsenal = arsenal;
+            }
+            else
+            {
+                bool lampOn = false;
+                std::int32_t lampCharge = 0;
+                check(missionPlace(head, g.player, lampOn, lampCharge), name("what the partner carries").c_str());
+            }
+            u.c[n]->match->resumes = true;
+            u.c[n]->model = model;
+        }
+        u.begin(0);
+        u.c[0]->match->resumes = false;
+        const int bodies = u.c[0]->match->firstActor;
+        for (int f = 0; f < 60; ++f)
+        {
+            u.tick();
+            if (u.c[1]->match->playing)
+                u.c[1]->match->resumes = false;
+        }
+        check(!coopHeld(*u.c[0]->match) && !coopHeld(*u.c[1]->match) && u.steps[0] > 20 && u.steps[1] > 20, name("both go on").c_str());
+        for (int n = 0; n < 2; ++n)
+        {
+            const PlayerState &is = u.c[n]->g().player;
+            int off = 0;
+            for (int k = 0; k < 3; ++k)
+                off = std::max(off, std::abs(fxToInt(is.origin[k] - were[n].origin[k])));
+            check(off <= 40 && is.health == were[n].health && is.inv.have == were[n].inv.have,
+                  name(n == 0 ? "the host as they were" : "the partner as they were").c_str());
+        }
+        check(bodies >= 0 && u.coop[0].here && u.c[0]->g().actors.states[bodies + 1].active && !u.c[0]->g().actors.states[bodies].active,
+              name("the partner is seen, and the host is not in their own way").c_str());
+        for (int f = 0; f < 240; ++f)
+            u.tick();
+        Game &a = u.c[0]->g(), &b = u.c[1]->g();
+        int differ = 0, elsewhere = 0;
+        for (int i = 0; i < static_cast<int>(a.view.actorCount); ++i)
+        {
+            const ActorState &x = a.actors.states[i], &y = b.actors.states[i];
+            differ += x.active != y.active && x.kind != static_cast<std::uint8_t>(ActorKind::Item);
+            if (x.active && y.active && isMonster(x.kind))
+                for (int k = 0; k < 2; ++k)
+                    elsewhere += std::abs(fxToInt(x.pos[k] - y.pos[k])) > 64;
+        }
+        for (int m = 0; m < a.logic.brushCount; ++m)
+            for (int k = 0; k < 3; ++k)
+                differ += std::abs(fxToInt(a.logic.brushStates[m].pos[k] - b.logic.brushStates[m].pos[k])) > 40;
+        std::printf("  %s: begun again, %d actors or brushes differ, %d monsters are elsewhere\n", map, differ, elsewhere);
+        check(differ == 0 && elsewhere == 0, name("and stay alike").c_str());
+    }
+
+    /// The two files of a card: which is written, and which gone back to.
+    void testSlots()
+    {
+        const std::vector<std::uint8_t> save(400, 0x5A);
+        std::vector<std::uint8_t> files[2];
+        const auto fileOf = [&](std::uint32_t secret, int number, std::uint32_t stamp) {
+            MissionHead head;
+            head.secret = secret;
+            head.map = 9;
+            head.number = static_cast<std::int16_t>(number);
+            missionSeal(head, save);
+            const MissionFile file = missionFile(stamp);
+            std::vector<std::uint8_t> bytes(sizeof(file) + sizeof(head) + save.size());
+            std::memcpy(bytes.data(), &file, sizeof(file));
+            std::memcpy(bytes.data() + sizeof(file), &head, sizeof(head));
+            std::memcpy(bytes.data() + sizeof(file) + sizeof(head), save.data(), save.size());
+            return bytes;
+        };
+        MissionSlots s;
+        const auto write = [&](std::uint32_t secret, int number) {
+            const int n = s.next();
+            const std::uint32_t stamp = s.stamp();
+            files[n] = fileOf(secret, number, stamp);
+            MissionHead head;
+            std::memcpy(&head, files[n].data() + sizeof(MissionFile), sizeof(head));
+            s.wrote(n, head, stamp);
+            return n;
+        };
+        const auto switchedOn = [&] {
+            MissionSlots now;
+            for (int n = 0; n < 2; ++n)
+                now.read(n, files[n].data(), files[n].size());
+            return now;
+        };
+        check(s.back(1, false) == -1 && s.back(1, true) == -1, "slots: nothing to go back to at first");
+        const int one = write(1, 1), two = write(1, 2), three = write(1, 3);
+        check(one != two && three == one, "slots: the two are written in turn");
+        check(s.back(1, false) == three && s.back(1, true) == two, "slots: back to the last, and to the one before");
+        check(s.back(2, false) == -1, "slots: never to another mission's");
+        check(switchedOn().back(1, false) == three && switchedOn().next() == two, "slots: the same after the console was off");
+        // Gone back to the one before: the next goes over the one that was the trouble.
+        s.at = two;
+        check(s.back(1, false) == two && s.back(1, true) == -1, "slots: gone back, there is none before");
+        check(s.next() == three, "slots: and it is not written over");
+        const int again = write(1, 3);
+        check(s.find(1, 3) == again && s.find(1, 2) == two && s.find(1, 4) == -1, "slots: found by its number");
+        // (The partner's card may hold two of a number.)
+        const int newer = write(1, 3);
+        check(newer != again && s.find(1, 3) == newer && switchedOn().find(1, 3) == newer, "slots: of two with one number, the later");
+        // Switched off in the middle of a write: any length of the file.
+        write(1, 4);
+        const int last = s.at;
+        const std::vector<std::uint8_t> whole = files[last];
+        bool well = true;
+        for (std::size_t size = 0; size < whole.size(); size += 7)
+        {
+            files[last].assign(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(size));
+            MissionSlots now = switchedOn();
+            int from = now.back(1, false);
+            MissionHead head;
+            if (from == last && !missionRead(files[from].data() + sizeof(MissionFile), size - sizeof(MissionFile), head))
+            {
+                now.failed(from);
+                from = now.back(1, false);
+            }
+            well = well && from == 1 - last && missionRead(files[from].data() + sizeof(MissionFile), files[from].size() - sizeof(MissionFile), head);
+        }
+        check(well, "slots: one cut short leaves the other");
+        s.failed(last);
+        check(s.at == 1 - last && s.next() == last, "slots: one that failed is written again");
+        // A new mission: over the older, and then the other.
+        s.at = -1;
+        const int fresh = write(7, 1);
+        check(s.back(7, false) == fresh && s.back(7, true) == -1, "slots: a new mission has its own alone");
+    }
+
     /// One of the two dies: the mission is lost, on both consoles, and
     /// neither comes back into it. And won, it is won on both.
     void testEnd(const std::string &decay, const char *map)
@@ -1442,6 +1703,11 @@ int main()
     for (const char *map : {"dy_accident2", "dy_dampen", "dy_uplink", "dy_dorms"})
         if (wanted((std::string("rejoin ") + map).c_str()))
             testRejoin(decay.string(), map);
+    if (wanted("slots"))
+        testSlots();
+    for (const char *map : {"dy_accident2", "dy_dampen", "dy_uplink", "dy_dorms"})
+        if (wanted((std::string("keep ") + map).c_str()))
+            testKeep(decay.string(), map);
     if (wanted("thrown dy_dampen"))
         testThrown(decay.string(), "dy_dampen");
     if (wanted("left dy_accident2"))

@@ -2394,6 +2394,7 @@ namespace hldata
             case NetEventType::MapSum:
             case NetEventType::MapHave:
             case NetEventType::CoopKey:
+            case NetEventType::CoopKept:
                 if (match.passedCount < NetMatch::kMostNotices)
                     match.passed[match.passedCount++] = event;
                 break;
@@ -3108,6 +3109,7 @@ namespace hldata
             case NetEventType::MapSum:
             case NetEventType::MapHave:
             case NetEventType::CoopKey:
+            case NetEventType::CoopKept:
             case NetEventType::Chat: return true;
             default: return false;
             }

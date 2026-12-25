@@ -167,6 +167,7 @@ namespace hldata
         CoopRecord, ///< the map's record v[0] is as v[1] (kCoopRecord*) and v[2] say; and v[3..5], another (-1: none)
         CoopKey,    ///< the host's as the mission begins, for the partner to keep; a console's as it joins, the last it
                     ///< was given: v[0..1] the mission's secret
+        CoopKept,   ///< the host's: checkpoint `v[0]` of the mission is made, and is there to be asked for; the partner's: it has it
         CoopCarry,  ///< partner: what it carries, the words of group `a` (HlMission.hpp's CoopCarry)
     };
     /// What a player did at a mounted gun (Tank's `a`): has it and turns it,

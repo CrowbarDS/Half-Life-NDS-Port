@@ -737,6 +737,26 @@ namespace hldata
         appendState(bytes, arrival.carried.value);
     }
 
+#if HLDS_WITH(DECAY)
+    /// The crc32 of the map's own state in a save's (`state`, as this build
+    /// makes it): what takeMapState's bytes come to, without taking it again.
+    /// 0 if there is none.
+    inline std::uint32_t savedMapCrc(const std::vector<std::uint8_t> &state)
+    {
+        std::vector<std::uint8_t> before;
+        Arrival none{};
+        appendArrival(before, none);
+        detail::StateHeading heading;
+        if (state.size() < before.size() + sizeof(heading))
+            return 0;
+        std::memcpy(&heading, state.data() + before.size(), sizeof(heading));
+        const std::size_t bytes = sizeof(heading) + heading.bytes;
+        if (state.size() - before.size() < bytes)
+            return 0;
+        return crc32(state.data() + before.size(), static_cast<std::uint32_t>(bytes));
+    }
+#endif
+
     /// ... read back, of save `version`: with room for four who came along
     /// before version 12, and carrying nothing of the player before 13.
     [[gnu::noinline]] inline bool readArrival(const std::uint8_t *bytes, std::size_t size, std::size_t &at,

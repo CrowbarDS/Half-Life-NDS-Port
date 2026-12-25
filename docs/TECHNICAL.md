@@ -3286,16 +3286,33 @@ whoever stands in it -- and shows the rest as the host tells it
   is sent again, three times at the most, and never goes on unlike. Then both
   go on together. A mission does not begin with one player either: the host
   waits for the partner's map, and goes back to the lobby if they are gone.
+- **Checkpoints** (`CoopCalm`, `MissionSlots`). The host makes one at a quiet
+  moment that has lasted three seconds: both alive and on their feet, nobody
+  after either, nothing in the air, no camera, fade or script with a hold on
+  them. The first comes as the mission begins, the others three minutes apart
+  at least, and only if one of the two has got somewhere since. It is the same
+  bytes as a partner coming back is sent, numbered. Each card has two files
+  (`mission.0`, `mission.1`) written in turn, so that a console switched off in
+  the middle of one still has the other. The save thread writes the host's; the
+  partner fetches it while they play, a piece a frame, and writes its own.
+- **Going back.** A mission lost begins again from the last checkpoint. Lost
+  three times running, each within twenty seconds, it goes back to the one
+  before, and then to the mission's start (`deathChoice`, the campaign's rule).
+  The host's `Start` says which checkpoint; the partner reads it from its own
+  card, or is sent it. Both lay it over the map and compare what they come to:
+  unlike, the mission begins from its start.
 - **The end.** Either player's death sets off the end the map has for it
   (`coopDied`): the mission is lost, on both screens, and nobody comes back
   into it. The host then takes both consoles to the lobby and on, to the next
-  mission or to this one again (`NetGame::missionOver`). The rules are the
+  mission or to this one again (`NetGame::missionOver`, `missionLost`). The rules are the
   campaign's, whatever the host has set for its matches: falls, the lamp, the
   autoaim, weapons taken.
 
 Development builds: `HLDS_COOP_BENCH=1` measures what a second player costs
 the host, and `test_coop` plays the real maps between two consoles over a link
-that loses one frame in ten.
+that loses one frame in ten. In `data/`, `debug_lose.txt` (seconds, one for
+each time the mission begins) loses the mission, or on the partner's card
+forgets its checkpoints; `mission.txt` says what became of them.
 
 ## Not yet
 

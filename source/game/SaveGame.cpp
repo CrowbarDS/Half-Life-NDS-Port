@@ -621,8 +621,27 @@ namespace hlrt::SaveGame
         volatile bool running = false, unsaid = false;
         volatile hldata::SaveWriter::Result result = hldata::SaveWriter::Result::Done;
 
+#if HLDS_WITH(DECAY)
+        /// A file to be written as it is (keep()), in place of a save.
+        const char *keepName = nullptr;
+        std::uint8_t *keepBytes = nullptr;
+        std::size_t keepSize = 0;
+        bool keepWell = true;
+        hldata::SaveWriter::Result keepWrite()
+        {
+            keepWell = card.write(keepName, keepBytes, keepSize);
+            std::free(keepBytes);
+            keepBytes = nullptr;
+            return keepWell ? hldata::SaveWriter::Result::Done : hldata::SaveWriter::Result::Failed;
+        }
+#endif
+
         HL_OVL_GATED hldata::SaveWriter::Result stepOnThread()
         {
+#if HLDS_WITH(DECAY)
+            if (keepBytes != nullptr)
+                return keepWrite();
+#endif
             HL_SAVE_WORK();
             return work::step(true);
         }
@@ -775,6 +794,32 @@ namespace hlrt::SaveGame
     {
         HL_SAVE_WORK();
         return work::fromBytes(bytes, size, out);
+    }
+#endif
+
+#if HLDS_WITH(DECAY)
+    bool keep(const char *name, std::uint8_t *bytes, std::size_t size)
+    {
+        if (busy() || bytes == nullptr)
+        {
+            std::free(bytes);
+            return false;
+        }
+        keepName = name;
+        keepSize = size;
+        keepBytes = bytes;
+        if (made)
+        {
+            handOff();
+            return true;
+        }
+        return keepWrite() == hldata::SaveWriter::Result::Done;
+    }
+    bool keptWell() { return keepWell; }
+    bool readKept(const char *name, std::vector<std::uint8_t> &out, std::size_t most)
+    {
+        waitThread();
+        return card.read(name, out, most);
     }
 #endif
 

@@ -3,7 +3,8 @@
 // A mission of Decay's as its host keeps it for the other player: the map as
 // it stands (an ordinary save's bytes, HlSave.hpp), and that player -- where
 // they are, how they are and what they carry. What a partner whose link was
-// lost comes back to, whole.
+// lost comes back to, whole; and, kept on both consoles' cards, what the two
+// go back to when the mission is lost (its checkpoints).
 
 #include <cstdint>
 #include <cstring>
@@ -72,7 +73,7 @@ namespace hldata
     }
 
     inline constexpr char kMissionMagic[4] = {'H', 'L', 'D', 'M'};
-    inline constexpr std::uint16_t kMissionVersion = 1;
+    inline constexpr std::uint16_t kMissionVersion = 2;
     /// What the mission starts with; the save's bytes follow it.
     struct MissionHead
     {
@@ -81,6 +82,7 @@ namespace hldata
         std::uint8_t ducked = 0;
         std::uint8_t carried = 0;  ///< what they carry is known (else: what the map gives whoever comes in)
         std::uint32_t secret = 0;  ///< whose mission it is: the host's, told the partner alone
+        std::uint32_t map = 0;     ///< its map's name (nameHash)
         std::uint32_t level = 0;   ///< the cooked map's crc32
         std::uint32_t digest = 0;  ///< of the map's state, as it is laid (missionDigest)
         std::uint32_t bytes = 0;   ///< of the save
@@ -88,10 +90,12 @@ namespace hldata
         std::uint16_t yaw = 0;
         std::int16_t pitch = 0;
         std::int16_t health = 0, armor = 0;
+        std::int16_t number = 0;   ///< it is the mission's so-many-th, 1 the first
+        std::int16_t spare = 0;
         CoopCarry carry;
         std::uint32_t crc = 0;     ///< of all this before it, and of the save
     };
-    static_assert(sizeof(MissionHead) == 108);
+    static_assert(sizeof(MissionHead) == 116);
     /// More than any of them is: one that says so is not one.
     inline constexpr std::uint32_t kMissionMost = 512 * 1024;
 
@@ -124,6 +128,109 @@ namespace hldata
         head = read;
         return true;
     }
+
+    // ------------------------------------------------------- checkpoints
+    //
+    // Two files on each console's card, written in turn: a console switched
+    // off in the middle of one still has the other. Each is this, and then
+    // the mission as above, which knows itself whether it is whole.
+
+    inline constexpr const char *kMissionFiles[2] = {"mission.0", "mission.1"};
+    struct MissionFile
+    {
+        char magic[4] = {'H', 'L', 'D', 'C'};
+        std::uint32_t stamp = 0; ///< goes up with each one this card is given: the highest is the latest
+        std::uint32_t check = 0; ///< the stamp's other half: it is what was written
+    };
+    static_assert(sizeof(MissionFile) == 12);
+    inline MissionFile missionFile(std::uint32_t stamp)
+    {
+        MissionFile file;
+        file.stamp = stamp;
+        file.check = ~stamp;
+        return file;
+    }
+
+    /// What a card has of them, by their beginnings.
+    struct MissionSlots
+    {
+        struct One
+        {
+            bool good = false;
+            std::uint32_t stamp = 0, secret = 0, map = 0;
+            std::int16_t number = 0;
+        };
+        One one[2];
+        int at = -1; ///< the one the mission goes on from: written last, or gone back to (-1: neither yet)
+
+        /// As the first bytes of file `n` say (`size`: how many there are).
+        void read(int n, const std::uint8_t *bytes, std::size_t size)
+        {
+            one[n] = One();
+            MissionFile file;
+            MissionHead head;
+            if (size < sizeof(file) + sizeof(head))
+                return;
+            std::memcpy(&file, bytes, sizeof(file));
+            std::memcpy(&head, bytes + sizeof(file), sizeof(head));
+            const MissionFile right = missionFile(file.stamp);
+            if (std::memcmp(&file, &right, sizeof(file)) != 0 || std::memcmp(head.magic, kMissionMagic, 4) != 0 ||
+                head.version != kMissionVersion)
+                return;
+            one[n] = One{true, file.stamp, head.secret, head.map, head.number};
+        }
+        /// Where the next goes: never over the one gone on from.
+        int next() const
+        {
+            if (at >= 0)
+                return 1 - at;
+            return !one[0].good ? 0 : !one[1].good ? 1 : one[0].stamp < one[1].stamp ? 0 : 1;
+        }
+        std::uint32_t stamp() const
+        {
+            std::uint32_t most = 0;
+            for (const One &o : one)
+                most = o.good && o.stamp > most ? o.stamp : most;
+            return most + 1;
+        }
+        void wrote(int n, const MissionHead &head, std::uint32_t stamp)
+        {
+            one[n] = One{true, stamp, head.secret, head.map, head.number};
+            at = n;
+        }
+        /// It was not written after all.
+        void failed(int n)
+        {
+            one[n] = One();
+            if (at == n)
+                at = one[1 - n].good ? 1 - n : -1;
+        }
+        /// The mission's `number`-th, or -1. (Both may say so, the mission
+        /// having gone back and on again: the later is meant.)
+        int find(std::uint32_t secret, int number) const
+        {
+            int found = -1;
+            for (int n = 0; n < 2; ++n)
+                if (one[n].good && one[n].secret == secret && one[n].number == number && (found < 0 || one[n].stamp > one[found].stamp))
+                    found = n;
+            return found;
+        }
+        /// The one a lost mission goes back to, or -1: the last; `before`:
+        /// the one before it.
+        int back(std::uint32_t secret, bool before) const
+        {
+            int last = -1;
+            for (int n = 0; n < 2; ++n)
+                if (one[n].good && one[n].secret == secret && (last < 0 || one[n].stamp > one[last].stamp))
+                    last = n;
+            if (at >= 0 && one[at].good && one[at].secret == secret)
+                last = at;
+            if (!before || last < 0)
+                return last;
+            const One &other = one[1 - last];
+            return other.good && other.secret == secret && other.number < one[last].number ? 1 - last : -1;
+        }
+    };
 
     /// The partner put in the map as the host had them. False if what they
     /// carried is not known: they are placed, and are to be equipped.

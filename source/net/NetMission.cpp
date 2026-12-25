@@ -20,6 +20,7 @@
 
 #include "Global.hpp"
 #include "HlMission.hpp"
+#include "HlSave.hpp"
 #include "data/LevelFile.hpp"
 #include "game/Game.hpp"
 #include "game/Player.hpp"
@@ -31,6 +32,42 @@ using namespace hldata;
 
 namespace hlrt
 {
+#ifdef HLDS_DEV
+    namespace
+    {
+        /// A development aid: debug_lose.txt, seconds: how long after each
+        /// time the mission is begun, or gone back to, the host dies; on the
+        /// partner's card, forgets the checkpoints it has. And what becomes
+        /// of the checkpoints, in mission.txt.
+        int loseAt = 0, loseNext = 0;
+        void loseRead()
+        {
+            loseAt = 0;
+            if (std::FILE *file = std::fopen(global.dataPath("debug_lose.txt").c_str(), "r"))
+            {
+                for (int n = 0, at = 0; n <= loseNext && std::fscanf(file, "%d", &at) == 1; ++n)
+                    loseAt = n == loseNext ? at : 0;
+                std::fclose(file);
+            }
+            ++loseNext;
+        }
+        void noted(const char *what, int a, int b = 0, int c = 0)
+        {
+            if (std::FILE *file = std::fopen(global.dataPath("mission.txt").c_str(), "a"))
+            {
+                std::fprintf(file, "%lu %s %d %d %d\n", static_cast<unsigned long>(Global::vblanks()), what, a, b, c);
+                std::fclose(file);
+            }
+        }
+        int sinceMs(std::uint64_t from) { return static_cast<int>((systemCounterGetTicks() - from) * 64 / 33514); }
+    } // namespace
+#else
+    namespace
+    {
+        inline void noted(const char *, int, int = 0, int = 0) {}
+    } // namespace
+#endif
+
     void NetGame::heldTick(int ms) { tick(camera.yaw, camera.pitch, 0, game.lamp.on, ms); }
 
     void NetGame::missionDrop()
@@ -38,6 +75,211 @@ namespace hlrt
         std::free(missionData_);
         missionData_ = nullptr;
         missionBytes_ = 0;
+    }
+
+    /// What this card has of checkpoints: looked at once.
+    void NetGame::missionList()
+    {
+        if (missionListed_)
+            return;
+        missionListed_ = true;
+        std::vector<std::uint8_t> bytes;
+        for (int n = 0; n < 2; ++n)
+        {
+            if (!SaveGame::readKept(kMissionFiles[n], bytes, sizeof(MissionFile) + sizeof(MissionHead)))
+                bytes.clear();
+            missionSlots_.read(n, bytes.data(), bytes.size());
+        }
+    }
+
+    /// The mission just made or sent (missionData_), onto this card.
+    void NetGame::missionWrite()
+    {
+        missionList();
+        const int slot = missionSlots_.next();
+        const MissionFile file = missionFile(missionSlots_.stamp());
+        MissionHead head;
+        std::memcpy(&head, missionData_, sizeof(head));
+        auto *bytes = static_cast<std::uint8_t *>(std::malloc(sizeof(file) + missionBytes_));
+        if (bytes == nullptr)
+            return;
+        std::memcpy(bytes, &file, sizeof(file));
+        std::memcpy(bytes + sizeof(file), missionData_, missionBytes_);
+        if (!SaveGame::keep(kMissionFiles[slot], bytes, sizeof(file) + missionBytes_))
+        {
+            // (Not all of it, or none: that file is no checkpoint now.)
+            if (!SaveGame::busy())
+                missionSlots_.failed(slot);
+            return;
+        }
+        missionSlots_.wrote(slot, head, file.stamp);
+        missionWriting_ = static_cast<std::int8_t>(slot);
+    }
+
+    /// The checkpoint in file `slot`, whole: it is what the mission begins from.
+    bool NetGame::missionRead(int slot)
+    {
+        std::vector<std::uint8_t> bytes;
+        MissionHead head;
+        if (!SaveGame::readKept(kMissionFiles[slot], bytes, kMissionMost + sizeof(MissionFile)) || bytes.size() <= sizeof(MissionFile) ||
+            !hldata::missionRead(bytes.data() + sizeof(MissionFile), bytes.size() - sizeof(MissionFile), head))
+        {
+            missionSlots_.failed(slot);
+            return false;
+        }
+        missionDrop();
+        missionBytes_ = static_cast<std::uint32_t>(bytes.size() - sizeof(MissionFile));
+        missionData_ = static_cast<std::uint8_t *>(std::malloc(missionBytes_));
+        if (missionData_ == nullptr)
+        {
+            missionBytes_ = 0;
+            return false;
+        }
+        std::memcpy(missionData_, bytes.data() + sizeof(MissionFile), missionBytes_);
+        missionSlots_.at = slot;
+        return true;
+    }
+
+    /// The host: the mission is lost: which checkpoint the next begins from.
+    void NetGame::missionBack()
+    {
+        // (Not one that is itself the trouble: HlSave.hpp.)
+        DeathLoop loop;
+        loop.quick = missionQuick_;
+        const int choice = deathChoice(loop, static_cast<int>((Global::vblanks() - missionBackAt_) / 60 * 1000));
+        missionQuick_ = loop.quick;
+        missionFrom_ = static_cast<std::int8_t>(choice == kBackStart ? -1 : missionSlots_.back(missionSecret_, choice == kBackArrival));
+        noted("lost: choice, file", choice, missionFrom_);
+    }
+
+    /// The host: the mission on `map` is to begin: from the checkpoint it is
+    /// to go back to, whose number this is, or (0) from its start.
+    int NetGame::missionStart(std::uint32_t map)
+    {
+        const int from = missionFrom_;
+        missionFrom_ = -1;
+        missionDrop();
+        missionTheirs_ = 0;
+        missionResumes_ = false;
+        if (from < 0 || missionSlots_.one[from].map != map)
+            return 0;
+        // (Damaged: the other, if it is this mission's.)
+        const int other = missionSlots_.back(missionSecret_, true) == 1 - from ? 1 - from : -1;
+        if (!missionRead(from) && (other < 0 || !missionRead(other)))
+            return 0;
+        missionResumes_ = true;
+        missionSerial_ = missionSlots_.one[missionSlots_.at].number;
+        noted("begins from checkpoint, file", missionSerial_, missionSlots_.at);
+        return missionSerial_;
+    }
+
+    /// The partner: the host goes on from checkpoint `number`: this card's.
+    bool NetGame::missionToStart(std::int16_t number)
+    {
+        missionList();
+        const int slot = missionSlots_.find(missionKeyRead(), number);
+        const bool have = slot >= 0 && missionRead(slot);
+        noted("told to begin from checkpoint, file, have", number, slot, have);
+        return have;
+    }
+
+    /// The host, both maps up: whether the two came out unlike -- they never
+    /// go on so: the mission is begun again, from its start.
+    bool NetGame::missionUnlike()
+    {
+        if (!missionResumes_ || (missionDigest_ != 0 && missionTheirs_ == missionDigest_))
+            return false;
+        noted("unlike", static_cast<int>(missionDigest_), static_cast<int>(missionTheirs_));
+        const std::string map = pendingMap_;
+        abortMatch();
+        toLobbyFromLoad();
+        missionDrop();
+        missionResumes_ = false;
+        nextMap_ = map;
+        nextAt_ = Global::vblanks();
+        cancelled_ = true;
+        return true;
+    }
+
+    /// The map is up and the mission begins (`resumes`: goes on, from what was laid).
+    void NetGame::missionBegun(bool resumes)
+    {
+        match_.resumes = false;
+#ifdef HLDS_DEV
+        loseRead();
+        noted("begun: resumes, digest", resumes, static_cast<int>(missionDigest_), loseAt);
+#endif
+        missionResumes_ = missionWait_ = missionDue_ = false;
+        missionDigest_ = 0;
+        missionBackAt_ = Global::vblanks();
+        missionList();
+        if (resumes)
+        {
+            if (missionEquip_)
+                hldata::detail::netEquip(game.logic, player.state, match_.profiles[match_.me].team);
+            missionEquip_ = false;
+        }
+        if (isHost())
+        {
+            // Whose mission it is, for the partner to keep: the same, gone back to.
+            MissionHead head;
+            if (resumes)
+            {
+                std::memcpy(&head, missionData_, sizeof(head));
+                missionSecret_ = head.secret;
+                for (int k = 0; k < 3; ++k)
+                    coop_->partner.origin[k] = head.origin[k];
+                coopKept(*coop_, player.state);
+            }
+            else
+            {
+                missionSecret_ = (Global::vblanks() * 2654435761u ^ (match_.seed << 16) ^ matchHash_) | 1u;
+                missionSerial_ = 0;
+                missionSlots_.at = -1;
+            }
+            netSay(match_, netEvent(NetEventType::CoopKey, 0, static_cast<std::int16_t>(missionSecret_ & 0xFFFF),
+                                    static_cast<std::int16_t>(missionSecret_ >> 16)));
+        }
+        missionDrop();
+    }
+
+    /// Each step of the match: a checkpoint, if it is time for one. (Made
+    /// between two steps: missionFrame.)
+    void NetGame::missionStep(int ms)
+    {
+        if (missionWriting_ >= 0 && !SaveGame::busy())
+        {
+            if (!SaveGame::keptWell())
+                missionSlots_.failed(missionWriting_);
+            noted("written: file, well", missionWriting_, SaveGame::keptWell());
+            missionWriting_ = -1;
+        }
+#ifdef HLDS_DEV
+        if (loseAt != 0 && Global::vblanks() - missionBackAt_ > static_cast<std::uint32_t>(loseAt) * 60u)
+        {
+            loseAt = 0;
+            if (isHost())
+                player.state.health = 0;
+            else
+                missionSlots_.failed(0), missionSlots_.failed(1);
+        }
+#endif
+        if (isHost() && match_.isCoop() && !coopHeld(match_) && !SaveGame::busy() && coopKeepDue(match_, game.logic, player.state, ms))
+            missionDue_ = true;
+    }
+
+    /// The host has made checkpoint `number`: asked for (fetchTick). Or the
+    /// partner has it: no need to hold it any more.
+    void NetGame::missionKept(std::int16_t number)
+    {
+        if (isHost())
+        {
+            if (number == missionSerial_ && away_ == 0 && backStage_[1] == 0)
+                missionDrop();
+            return;
+        }
+        missionKeep_ = number;
+        missionAskAt_ = Global::vblanks();
     }
 
     /// The host: the mission as it stands, for the partner.
@@ -55,9 +297,12 @@ namespace hlrt
             return false;
         MissionHead head = coopPartnerKept(*coop_);
         head.secret = missionSecret_;
+        head.map = matchHash_;
         head.level = level.view.header->crc32;
-        head.digest = game.stateDigest();
-        const std::vector<std::uint8_t> save = SaveGame::bytesOf(game.snapshot(*map));
+        head.number = missionSerial_ = static_cast<std::int16_t>(missionSerial_ >= 0x7FFF ? 1 : missionSerial_ + 1);
+        const SaveData now = game.snapshot(*map);
+        head.digest = savedMapCrc(now.state);
+        const std::vector<std::uint8_t> save = SaveGame::bytesOf(now);
         missionSeal(head, save);
         missionData_ = static_cast<std::uint8_t *>(std::malloc(sizeof(head) + save.size()));
         if (missionData_ == nullptr)
@@ -65,7 +310,6 @@ namespace hlrt
         std::memcpy(missionData_, &head, sizeof(head));
         std::memcpy(missionData_ + sizeof(head), save.data(), save.size());
         missionBytes_ = static_cast<std::uint32_t>(sizeof(head) + save.size());
-        missionSerial_ = static_cast<std::int16_t>(missionSerial_ >= 0x7FFF ? 1 : missionSerial_ + 1);
         return true;
     }
 
@@ -135,6 +379,26 @@ namespace hlrt
     void NetGame::missionFrame()
     {
         const std::uint32_t now = Global::vblanks();
+        if (missionDue_)
+        {
+            missionDue_ = false;
+#ifdef HLDS_DEV
+            const std::uint64_t from = systemCounterGetTicks();
+#endif
+            if (matchOn() && away_ == 0 && backStage_[1] == 0 && missionMake())
+            {
+#ifdef HLDS_DEV
+                const int made = sinceMs(from);
+                missionWrite();
+                noted("made: bytes, ms, ms to the thread", static_cast<int>(missionBytes_), made, sinceMs(from) - made);
+#else
+                missionWrite();
+#endif
+                netSay(match_, netEvent(NetEventType::CoopKept, 0, missionSerial_));
+            }
+            // (Or not, for want of room: not tried again at once.)
+            coopKept(*coop_, player.state);
+        }
         if (knockAt_ != 0 && now - knockAt_ >= 8 * 60 && static_cast<std::int32_t>(now - knockAt_) > 0)
         {
             knockAt_ = 0;
@@ -157,7 +421,27 @@ namespace hlrt
     void NetGame::missionCame(std::uint8_t *data, std::uint32_t bytes)
     {
         MissionHead head;
-        if (!missionWait_ || !missionRead(data, bytes, head))
+        // (A checkpoint, in play: for this card.)
+        if (missionKeep_ != 0 && phase_ == Phase::Playing)
+        {
+            if (hldata::missionRead(data, bytes, head) && head.number == missionKeep_ && head.secret == missionKey_)
+            {
+                missionDrop();
+                missionData_ = data;
+                missionBytes_ = bytes;
+                missionWrite();
+                noted("kept the host's: number, bytes", missionKeep_, static_cast<int>(bytes));
+                missionDrop();
+                netSay(match_, netEvent(NetEventType::CoopKept, 0, missionKeep_));
+                missionKeep_ = 0;
+                return;
+            }
+            std::free(data);
+            missionAskAt_ = Global::vblanks() + 60;
+            return;
+        }
+        noted("sent the mission: bytes", static_cast<int>(bytes));
+        if (!missionWait_ || !hldata::missionRead(data, bytes, head))
         {
             std::free(data);
             missionAskAt_ = Global::vblanks() + 60;
@@ -182,10 +466,14 @@ namespace hlrt
         std::memcpy(&head, missionData_, sizeof(head));
         // (As it was laid, and not the word sent with it.)
         missionDigest_ = game.laidDigest;
-        game.lamp = LampState();
-        missionEquip_ = !missionPlace(head, player.state, game.lamp.on, game.lamp.charge);
-        camera.yaw = head.yaw;
-        camera.pitch = head.pitch;
+        // (The host is where the save itself has it: placeFromSave.)
+        if (!isHost())
+        {
+            game.lamp = LampState();
+            missionEquip_ = !missionPlace(head, player.state, game.lamp.on, game.lamp.charge);
+            camera.yaw = head.yaw;
+            camera.pitch = head.pitch;
+        }
         camera.clampPitch();
         // (Seen from there at once: it stands still a while yet, and nothing
         // else places the eye until it goes on.)

@@ -376,6 +376,9 @@ namespace hlrt
         /// The host: the mission is over. Both consoles go back to the
         /// lobby, and on from it to `next` (null: they stay there).
         void missionOver(const char *next);
+        /// ... and lost: it is begun again (missionOver) from its last
+        /// checkpoint, or the one before, or its start (deathChoice).
+        void missionLost(const char *map);
         /// Whether the mission stands still, its two out of touch: no step
         /// of the game is run then, and heldTick is called in its place.
         bool held() const { return phase_ == Phase::Playing && coopHeld(match_); }
@@ -657,6 +660,27 @@ namespace hlrt
         std::uint32_t knockAt_ = 0, againAt_ = 0, missionAskAt_ = 0;
         int missionTries_ = 0;
         bool missionWait_ = false, missionResumes_ = false, missionEquip_ = false;
+        // Its checkpoints (MissionSlots): made by the host at quiet moments
+        // (CoopCalm), written to its card, and asked for by the partner
+        // (missionKeep_: which) for its own. A lost mission's (missionFrom_:
+        // which file) is what the next begins from, on both.
+        hldata::MissionSlots missionSlots_;
+        int missionQuick_ = 0;            ///< (DeathLoop) missions lost on end, each soon after going back
+        std::uint32_t missionBackAt_ = 0; ///< when this mission was begun, or gone back to
+        std::uint32_t missionTheirs_ = 0; ///< what the partner's map came to, as it began
+        std::int16_t missionKeep_ = 0;
+        std::int8_t missionFrom_ = -1, missionWriting_ = -1;
+        bool missionDue_ = false, missionListed_ = false;
+        void missionList();
+        void missionWrite();
+        bool missionRead(int slot);
+        void missionBegun(bool resumes);
+        int missionStart(std::uint32_t map);
+        void missionBack();
+        bool missionToStart(std::int16_t number);
+        bool missionUnlike();
+        void missionKept(std::int16_t number);
+        void missionStep(int ms);
         void missionDrop();
         bool missionMake();
         void missionKnock(int c);
