@@ -563,6 +563,8 @@ namespace hlds
             return result;
         }
         result.name = lower(bspPath.stem().string());
+        // (Decay's maps, a DSi's only, have budgets of their own.)
+        const bool decay = options_.game == hldata::kGameDecay;
 
         BspFile bsp;
         if (!bsp.load(bspPath, result.error))
@@ -780,6 +782,11 @@ namespace hlds
             // (An expansion's maps are not Half-Life's order: each may have
             // any of them.)
             const bool halfLife = options_.game == hldata::kGameHalfLife;
+            // (Decay's maps are missions, each begun with what it hands out:
+            // what it gives of itself is there, the rest loaded if it is
+            // ever taken up.)
+            const std::set<std::string> given = decay ? weaponsOnMap(entities) : std::set<std::string>();
+            auto gives = [&](const char *model) { return given.count(model) != 0; };
             const bool campaign = map.size() >= 4 && map[0] == 'c' && map[2] == 'a';
             // (Opposing Force's own map for each: ofFirst, none for those its
             // campaign has not.)
@@ -810,7 +817,7 @@ namespace hlds
                   "holster"}},
                 {"v_shock", opFor && ofFrom("of1a5b"), {"idle1", "idle3", "fire", "draw", "holster"}},
                 {"v_displacer",
-                 (opFor && ofFrom("of3a5")) || (options_.game == hldata::kGameDecay && map == "dy_dorms"),
+                 (opFor && ofFrom("of3a5")) || gives("v_displacer"),
                  {"idle1", "idle2", "spinup", "fire", "draw"}},
                 {"v_spore_launcher", opFor && ofFrom("of4a2"),
                  {"idle", "idle2", "fidget", "fire", "draw1", "reload_reach", "reload_load", "reload_aim"}},
@@ -825,7 +832,7 @@ namespace hlds
                  {"slowidle", "slowidle2", "fire", "firelastround", "reload1", "reload2", "reload3", "draw", "holster"}},
                 {"v_penguin", opFor && ofFrom(nullptr), {"idle1", "fidgetfit", "fidgetnip", "up", "throw"}},
                 // (Decay's aliens', their mission only.)
-                {"v_slave", options_.game == hldata::kGameDecay && map == "dy_alien",
+                {"v_slave", decay && map == "dy_alien",
                  {"idle1", "idle2", "attack1miss", "attack2", "attack2hit", "attack3", "attack3hit", "charge",
                   "charge_loop", "zap"}},
                 // (They Hunger's, its maps only.)
@@ -841,9 +848,22 @@ namespace hlds
                 {"v_tfac", thFrom(48), {"idle", "idle2", "spinup", "spindown", "fire", "draw", "holster"}},
                 {"v_tfc_medkit", thFrom(53), {"idle", "longidle", "longuse", "draw", "holster"}},
             };
+            // (The crowbar and an alien slave's arms stay as listed.)
+            auto wanted = [&](const Held &one)
+            {
+                const std::string model = one.name;
+                if (!decay || model == kViewModelName || model == "v_slave")
+                    return one.wanted;
+                return one.wanted && gives(model == "w_satchel"       ? "v_satchel"
+                                           : model == "w_squeak"      ? "v_squeak"
+                                           : model == "crossbow_bolt" ? "v_crossbow"
+                                           : model == "rpgrocket"     ? "v_rpg"
+                                           : model == "hornet"        ? "v_hgun"
+                                                                      : one.name);
+            };
             auto hold = [&](const Held &one)
             {
-                if (!one.wanted)
+                if (!wanted(one))
                 {
                     ModelNeed lazy;
                     lazy.name = one.name;
@@ -911,8 +931,8 @@ namespace hlds
             // ... and the spent casings out of the guns (EjectBrass): wherever
             // the player may have the pistol, the MP5 or the shotgun, or a
             // soldier or an assassin is (or may come along from next door).
-            addCasingNeeds(kHeld[1].wanted || kHeld[2].wanted || kHeld[4].wanted, needs);
-            addGrenadeNeeds(kHeld[3].wanted || thFrom(4), kHeld[4].wanted, needs);
+            addCasingNeeds(wanted(kHeld[1]) || wanted(kHeld[2]) || wanted(kHeld[4]), needs);
+            addGrenadeNeeds(wanted(kHeld[3]) || thFrom(4), wanted(kHeld[4]), needs);
         }
         // A multiplayer map: the others in the game are seen. One model for
         // all of them, the game's own player in the suit, with what a body

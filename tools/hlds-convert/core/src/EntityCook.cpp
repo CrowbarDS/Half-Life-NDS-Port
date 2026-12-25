@@ -2146,6 +2146,60 @@ namespace hlds
                });
     }
 
+    std::set<std::string> weaponsOnMap(const std::vector<Entity> &entities)
+    {
+        struct Named
+        {
+            const char *cls;
+            const char *model;
+        };
+        static constexpr Named kNamed[] = {
+            {"weapon_crowbar", "v_crowbar"},     {"weapon_glock", "v_9mmhandgun"},
+            {"weapon_9mmhandgun", "v_9mmhandgun"}, {"weapon_shotgun", "v_shotgun"},
+            {"weapon_handgrenade", "v_grenade"}, {"weapon_9mmar", "v_9mmar"},
+            {"weapon_mp5", "v_9mmar"},           {"weapon_357", "v_357"},
+            {"weapon_python", "v_357"},          {"weapon_crossbow", "v_crossbow"},
+            {"weapon_satchel", "v_satchel"},     {"weapon_satchel", "v_satchel_radio"},
+            {"weapon_tripmine", "v_tripmine"},   {"weapon_snark", "v_squeak"},
+            {"weapon_rpg", "v_rpg"},             {"weapon_gauss", "v_gauss"},
+            {"weapon_egon", "v_egon"},           {"weapon_hornetgun", "v_hgun"},
+            {"weapon_displacer", "v_displacer"}};
+        std::set<std::string> models;
+        if (slaveCoop(entities))
+            return models;
+        auto add = [&](const std::string &cls)
+        {
+            for (const Named &one : kNamed)
+            {
+                if (cls == one.cls)
+                    models.insert(one.model);
+            }
+        };
+        for (const Entity &entity : entities)
+        {
+            const std::string cls = lowered(entity.className());
+            add(cls);
+            if (const ItemClass *left = spawnObjectOf(entity))
+                add(left->cls);
+            if (cls == "game_player_equip" || cls == "weaponbox")
+            {
+                for (const auto &pair : entity.pairs)
+                    add(lowered(pair.first));
+            }
+            // (One a maker makes, as one who stands there.)
+            const std::string who = cls == "monstermaker" ? lowered(entity.value("monstertype")) : cls;
+            if (who == "monster_barney" || who == "monster_barney_dead")
+                add("weapon_9mmhandgun");
+            else if (who == "monster_human_grunt" || who == "monster_grunt_repel" || who == "monster_hgrunt_dead")
+            {
+                // ("weapons": 8 a shotgun; else, or with none said, the MP5.)
+                const bool shotgun = cls != "monstermaker" && (std::lround(numberKey(entity, "weapons")) & 8) != 0;
+                add(shotgun ? "weapon_shotgun" : "weapon_9mmar");
+            }
+        }
+        return models;
+    }
+
     void addMultiplayerNeeds(const std::vector<Entity> &entities, std::vector<ModelNeed> &needs)
     {
         if (!isMultiplayerMap(entities))

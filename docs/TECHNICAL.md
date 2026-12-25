@@ -3238,6 +3238,16 @@ order but gives some another name (`attack3_1`); each takes the name it has in
 the model it stands in for (`nameSequencesAs`), which is what the game and the
 maps ask for.
 
+### Its textures
+
+Only a DSi plays Decay, and its maps are crowded with models, so its textures
+are planned by rules of their own (`decay` in `Converter.cpp`); the other
+games' maps come out as they did:
+
+- A map holds only the weapons it gives of itself (`weaponsOnMap`): lying
+  there, in a crate, handed out at the start, or left by a guard or a soldier.
+  Any other is loaded when it is taken up, as a weapon always could be.
+
 ### The pieces only one mission has
 
 - **The lasers** (dy_lasers, `HlDecay.hpp`). A `MirroredLaser` goes from

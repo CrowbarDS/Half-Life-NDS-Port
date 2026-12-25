@@ -392,6 +392,46 @@ namespace
 
     /// The beams a laser is given: as many as its own way can have, whatever
     /// other mirrors the map has; and a mirror's own target.
+    /// The weapons a mission gives of itself are held in memory on it, the
+    /// others loaded if they are ever taken up.
+    void testWeaponsOnMap()
+    {
+        auto given = [](const std::string &rest)
+        {
+            std::vector<Entity> entities;
+            std::string error;
+            check(parseEntities(make({"classname", "worldspawn"}) + rest, entities, error), "weapons: the list reads");
+            return weaponsOnMap(entities);
+        };
+        using Models = std::set<std::string>;
+        check(given("").empty(), "weapons: a bare map gives none");
+        check(given(make({"classname", "weapon_python"}) + make({"classname", "weapon_satchel"})) ==
+                  Models{"v_357", "v_satchel", "v_satchel_radio"},
+              "weapons: what lies there, a satchel with its radio");
+        check(given(make({"classname", "ammo_357"}) + make({"classname", "item_battery"})).empty(),
+              "weapons: rounds alone bring none");
+        check(given(make({"classname", "func_breakable", "spawnobject", "8"}) +
+                    make({"classname", "func_breakable", "spawnobject", "9"})) == Models{"v_shotgun"},
+              "weapons: what a crate holds, its rounds not");
+        check(given(make({"classname", "game_player_equip", "weapon_9mmhandgun", "1", "weapon_crowbar", "1"})) ==
+                  Models{"v_9mmhandgun", "v_crowbar"},
+              "weapons: what the players begin with");
+        check(given(make({"classname", "monster_barney"})) == Models{"v_9mmhandgun"}, "weapons: a guard's pistol");
+        check(given(make({"classname", "monster_human_grunt", "weapons", "8"})) == Models{"v_shotgun"} &&
+                  given(make({"classname", "monster_human_grunt", "weapons", "5"})) == Models{"v_9mmar"} &&
+                  given(make({"classname", "monstermaker", "monstertype", "monster_human_grunt"})) == Models{"v_9mmar"},
+              "weapons: a soldier's, one a maker makes too");
+        check(given(make({"classname", "monstermaker", "monstertype", "monster_headcrab"})).empty(),
+              "weapons: an animal leaves none");
+        check(given(make({"classname", "weapon_displacer"})) == Models{"v_displacer"}, "weapons: the displacer");
+        std::vector<Entity> slaves;
+        std::string error;
+        check(parseEntities(make({"classname", "worldspawn", "slavecoop", "1"}) + make({"classname", "weapon_python"}),
+                            slaves, error) &&
+                  weaponsOnMap(slaves).empty(),
+              "weapons: none for alien slaves");
+    }
+
     void testLaserBeams()
     {
         auto beams = [](const std::string &rest, std::vector<Entity> *all = nullptr)
@@ -815,6 +855,7 @@ int main()
     testWarp();
     testMissionEnd();
     testStartsAndNames();
+    testWeaponsOnMap();
     testLaserBeams();
     const char *valve = std::getenv("HLDS_VALVE_DIR");
     if (valve != nullptr && *valve != '\0')

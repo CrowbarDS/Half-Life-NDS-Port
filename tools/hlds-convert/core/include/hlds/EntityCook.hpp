@@ -13,6 +13,7 @@
 // sound entities still cooks; the count is how far the port has to go.
 
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -244,6 +245,12 @@ namespace hlds
     /// script to stand, within kHeldSkinReach of its eye. The Osprey's
     /// soldiers in of0a0, a yard from the player for the whole flight.
     std::vector<std::string> modelsNearHeld(const std::vector<Entity> &entities, const std::vector<HeldPlace> &held);
+
+    /// The held models (v_*) of the weapons a map gives of itself: lying on
+    /// it, in what breaks, handed out as its players begin, and left by its
+    /// guards and its soldiers. None where the players are alien slaves, who
+    /// have their own hands and take up nothing else.
+    std::set<std::string> weaponsOnMap(const std::vector<Entity> &entities);
 
     /// Add to `needs` what a multiplayer map needs besides: the model the
     /// other players are seen as (kPlayerModelName), with what a body does
