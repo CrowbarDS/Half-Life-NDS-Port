@@ -53,15 +53,21 @@ namespace hldata::decay
             }
         }
 
-        /// Looked into: from the start again, if it was looking already.
+        /// Looked into: from the start again, if it was looking already --
+        /// but not by a stranger while it looks at the one it knows. (In the
+        /// mod it is: a player's USE just after the guard's, and dy_accident1's
+        /// door stays shut for good.)
         inline void eyeUse(LogicWorld &w, int index, int caller)
         {
             const LogicRecord &record = w.records[index];
             LogicState &state = w.states[index];
+            const bool known = record.extra[2] == 0 || (caller >= 0 && w.records[caller].name == record.extra[2]);
+            if (state.running && state.bits != 0 && !known)
+                return;
             state.running = true;
             state.timer = kEyeScanWaitMs;
             state.phase = 0;
-            state.bits = record.extra[2] == 0 || (caller >= 0 && w.records[caller].name == record.extra[2]);
+            state.bits = known;
         }
 
         inline void eyeTick(LogicWorld &w, PlayerState &player, int index, int ms)

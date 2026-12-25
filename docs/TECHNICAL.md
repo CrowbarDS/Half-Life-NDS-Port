@@ -3226,6 +3226,8 @@ it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:
   it is so already.
 - A wheel fires its `endlocktarget` when it is let go of all the way round, and
   stays there. The end of dy_dampen hangs on three.
+- A second use of an eye scanner does not break off its look at the one it
+  knows. (This port's too: in the mod it does, and the door stays shut.)
 
 Dr. Keller and Dr. Rosenberg are scientists with a mark each (`kPerson*`),
 a guard's health and voices of their own (`kVoiceKeller`,

@@ -163,6 +163,11 @@ namespace
         use(*g, named(*g, "friend", LogicKind::TriggerRelay));
         ticks(*g, 120);
         check(counted(*g, "shut") == 2 && counted(*g, "open") == 1, "scanner: the one it knows is let through");
+        use(*g, named(*g, "friend", LogicKind::TriggerRelay));
+        ticks(*g, 30);
+        use(*g, eye);
+        ticks(*g, 120);
+        check(counted(*g, "shut") == 2 && counted(*g, "open") == 2, "scanner: ... whoever uses it meanwhile");
     }
 
     void testChargers()
