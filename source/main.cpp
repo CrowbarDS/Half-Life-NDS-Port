@@ -1709,14 +1709,14 @@ namespace
             hlrt::sound.setPaused(held); // (the menu, left meanwhile, keeps to it)
             hlrt::input.dropWeaponList();
         }
-        const bool say = held && !paused;
+        const bool say = held && !paused && hlrt::netGame.missionResult() == nullptr;
         if (say && !said)
         {
             char line[48];
             std::snprintf(line, sizeof(line), "WAITING FOR %s", hlrt::netGame.partnerName());
             hlrt::bottomScreen.showMessage(line, "The mission stands still until then");
         }
-        else if (said && !held && !paused && !hlrt::netGame.match().over)
+        else if (said && !held && !paused && !hlrt::netGame.match().over && hlrt::netGame.missionResult() == nullptr)
         {
             hlrt::bottomScreen.showPad();
         }
@@ -2122,6 +2122,55 @@ namespace
     }
 
 #if HLDS_WITH(DECAY)
+    /// A frame of a mission between two consoles: whether it is over, and
+    /// what then. The host takes both on; the partner waits for it. Won, what
+    /// each did is shown until the host goes on. True: this frame of the game
+    /// ends here.
+    __attribute__((noinline, optimize("Os"))) bool missionEnded(bool paused)
+    {
+        static bool shown = false, touchWas = false, asked = false;
+        hldata::LogicWorld &w = hlrt::game.logic;
+        const hldata::CoopResult *result = hlrt::netGame.missionResult();
+        if (result == nullptr)
+        {
+            shown = asked = false;
+            if (!hlrt::netGame.isHost())
+                return false;
+            const bool over = w.missionEndMs == 0;
+            if (over && !w.missionWon)
+            {
+                hlrt::netGame.missionLost(currentMap.c_str());
+                return true;
+            }
+            if (over || w.pendingChange >= 0 || w.endSection)
+                hlrt::netGame.missionWon();
+            return false;
+        }
+        if (paused)
+        {
+            shown = false; // (the menu has the touch screen)
+            return false;
+        }
+        if (result->graded && !shown)
+        {
+            shown = true;
+            hlrt::bottomScreen.showMission();
+        }
+        // Gone on with: CONTINUE, or A; at once, if there is nothing to see.
+        touchPosition at{};
+        const bool touch = (keysHeld() & KEY_TOUCH) != 0;
+        if (touch)
+            touchRead(&at);
+        // (Pressed before the partner has it too: as soon as they do.)
+        asked = asked || (keysDown() & KEY_A) != 0 || (touch && !touchWas && hlrt::BottomScreen::continueAt(at.px, at.py));
+        touchWas = touch;
+        if (!hlrt::netGame.isHost() || !hlrt::netGame.missionMayGoOn() || (result->graded && !asked))
+            return false;
+        hlrt::sound.ui(hldata::kUiSoundPress, 127);
+        hlrt::netGame.missionOver(hldata::decay::missionAfter(currentMap.c_str()));
+        return true;
+    }
+
     /// (The same, of a mission sent to this console as the host has it.)
     void layMission()
     {
@@ -3968,8 +4017,14 @@ int main(int argc, char *argv[])
                 }
 #if HLDS_WITH(DECAY)
                 // The mission is over (a trigger_enddecay): the next one, or
-                // this one again.
-                if (hlrt::game.logic.missionEndMs == 0)
+                // this one again. Or it is, as some are, where the map leads
+                // on to the next, or the story ends.
+                if (hlrt::netGame.playing())
+                {
+                    if (missionEnded(paused))
+                        return;
+                }
+                else if (hlrt::game.logic.missionEndMs == 0)
                 {
                     hldata::LogicWorld &w = hlrt::game.logic;
                     w.missionEndMs = -1;
@@ -3977,21 +4032,6 @@ int main(int argc, char *argv[])
                     const char *after = w.missionWon && !w.missionStays
                                             ? hldata::decay::missionAfter(currentMap.c_str())
                                             : nullptr;
-                    // (Played by two: the host takes both on, the partner
-                    // waits for it.)
-                    if (hlrt::netGame.playing())
-                    {
-                        const std::string on = after != nullptr ? after : currentMap;
-                        if (w.missionWon)
-                            hlrt::netGame.missionDone();
-                        else
-                        {
-                            hlrt::netGame.missionLost(on.c_str());
-                            return;
-                        }
-                        hlrt::netGame.missionOver(w.missionWon && after == nullptr ? nullptr : on.c_str());
-                        return;
-                    }
                     if (w.missionWon && after == nullptr)
                     {
                         // (The last of them, or the bonus.)

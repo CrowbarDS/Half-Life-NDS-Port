@@ -325,6 +325,7 @@ namespace hlrt
         missionDrop();
         missionWait_ = missionResumes_ = false;
         knockAt_ = againAt_ = 0;
+        player.state.coop.value.tally = nullptr; // (which it had)
         delete coop_;
         coop_ = nullptr;
         match_.coop = nullptr;

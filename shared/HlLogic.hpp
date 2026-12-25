@@ -573,6 +573,9 @@ namespace hldata
             std::uint8_t shownCount = 0;
             bool stripped = false, shaken = false;
             std::int16_t camera = -1;
+            /// The host's: how many each of the two has killed.
+            std::uint16_t kills[2] = {};
+            std::int16_t endBy = -1; ///< (missionEndMs) the end that was come to
         };
         Unsaved<Coop> coop;
 #endif

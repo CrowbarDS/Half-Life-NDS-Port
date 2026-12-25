@@ -379,9 +379,24 @@ namespace hlrt
         /// ... and lost: it is begun again (missionOver) from its last
         /// checkpoint, or the one before, or its start (deathChoice).
         void missionLost(const char *map);
-        /// ... and won, on either console: its checkpoints are no longer
-        /// gone back to.
-        void missionDone();
+        /// ... and won: both stand still, and are shown what each of them
+        /// did (missionResult), until the host goes on.
+        void missionWon();
+        /// What that is, on either console; null: not won, or not known yet.
+        const hldata::CoopResult *missionResult() const
+        {
+            return phase_ == Phase::Playing && match_.isCoop() && coop_ != nullptr && coop_->result.on ? &coop_->result : nullptr;
+        }
+        /// (The host's.) It has been there long enough for the partner to
+        /// have it too: missionOver may be.
+        bool missionMayGoOn() const { return missionResult() != nullptr && Global::vblanks() - missionWonAt_ >= 60; }
+        /// Whose grade in it is better than any before, a bit each; and 4,
+        /// the bonus mission is open from now on.
+        int missionNews() const { return missionNews_; }
+        /// What this card has of the missions: those done, the best grades.
+        const hldata::MissionBook &missionBook();
+        /// Which mission is played (decay::kMissions), or -1.
+        int missionNow() const;
         // The host's lobby: what the next mission begins from.
         static constexpr int kMissionNew = 0;    ///< its map's start
         static constexpr int kMissionOwn = 1;    ///< this card's last checkpoint
@@ -696,6 +711,14 @@ namespace hlrt
         std::int16_t missionKeep_ = 0;
         std::int8_t missionFrom_ = -1, missionWriting_ = -1;
         bool missionDue_ = false, missionListed_ = false;
+        // Won: it is put down in this card's book, once (missionTaken_), and
+        // its checkpoints are no longer gone back to.
+        hldata::MissionBook missionBook_;
+        bool missionBookRead_ = false, missionTaken_ = false;
+        std::uint8_t missionNews_ = 0;
+        std::uint32_t missionWonAt_ = 0;
+        void missionTake();
+        void missionDone();
         // In the lobby: what the host has chosen to begin from; the
         // partner's last checkpoint, as it has said (missionTold_: a partner,
         // that it has); and that one on its way up.

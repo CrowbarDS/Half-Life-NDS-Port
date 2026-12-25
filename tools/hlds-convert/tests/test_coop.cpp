@@ -599,7 +599,7 @@ namespace
         check(t.steps[0] == steps && stateOf(host) == stands, name("and nothing moves in it").c_str());
 
         // What it is sent.
-        MissionHead head = coopPartnerKept(t.coop[0]);
+        MissionHead head = coopPartnerKept(t.coop[0], host.logic);
         head.digest = crc32(stands.data(), static_cast<std::uint32_t>(stands.size()));
         missionSeal(head, stands);
         std::vector<std::uint8_t> sent(sizeof(head) + stands.size());
@@ -783,7 +783,7 @@ namespace
 
         // Made: as the host has it, and both begin again from the one file.
         calm.any = true;
-        MissionHead head = coopPartnerKept(t.coop[0]);
+        MissionHead head = coopPartnerKept(t.coop[0], host.logic);
         const std::vector<std::uint8_t> stands = stateOf(host);
         head.digest = crc32(stands.data(), static_cast<std::uint32_t>(stands.size()));
         head.number = 1;
@@ -864,6 +864,177 @@ namespace
                 differ += std::abs(fxToInt(a.logic.brushStates[m].pos[k] - b.logic.brushStates[m].pos[k])) > 40;
         std::printf("  %s: begun again, %d actors or brushes differ, %d monsters are elsewhere\n", map, differ, elsewhere);
         check(differ == 0 && elsewhere == 0, name("and stay alike").c_str());
+    }
+
+    /// The grades by themselves, and what a card keeps of them.
+    void testBook()
+    {
+        const auto mark = [](int a, int b, int c) { return static_cast<std::uint32_t>(a | b << 10 | c << 20); };
+        const MissionMarks marks{mark(100, 150, 250), mark(14, 10, 5), mark(75, 60, 45)};
+        const auto graded = [&](int damage, int kills, int shots, int hits) {
+            MissionTally did;
+            MissionTally::add(did.damage, damage);
+            did.shots = static_cast<std::uint16_t>(shots), did.hits = static_cast<std::uint16_t>(hits);
+            const MissionGrades g = missionGrade(marks, did, kills);
+            return std::string{gradeLetter(g.damage), gradeLetter(g.kills), gradeLetter(g.aim), gradeLetter(g.whole)};
+        };
+        check(graded(100, 14, 100, 75) == "AAAA", "grades: an A is had at its mark");
+        check(graded(101, 13, 100, 74) == "BBBB", "grades: and a B just short of it");
+        check(graded(250, 5, 100, 45) == "CCCC", "grades: a C at its own");
+        check(graded(251, 4, 100, 44) == "DDDD", "grades: under them all, a D");
+        check(graded(0, 0, 0, 0) == "ADDC", "grades: no shot fired is a D for the aim");
+        check(graded(0, 20, 50, 23) == "AACA", "grades: the whole is the mean, its fraction dropped");
+        check(graded(120, 20, 50, 23) == "BACB", "grades: 0, 1 and 2 are a B");
+        check(graded(1 << 20, 20, 32767, 32767) == "DAAB", "grades: more than there is room to count");
+        MissionTally much;
+        much.shots = much.hits = 0x7FFF;
+        much.fired(true);
+        check(much.shots == 0x7FFF && much.hits == 0x7FFF, "grades: nor counted round to nothing");
+
+        MissionBook book;
+        check(book.open(0) && book.open(1) && !book.open(2) && !book.open(decay::kMissionBonus), "book: the first two, with nothing done");
+        check(!book.open(-1) && !book.open(decay::kMissionCount), "book: nor what is no mission");
+        const MissionGrades good{0, 0, 0, 0}, fair{1, 1, 1, 1};
+        const MissionGrades both[2] = {good, good}, first[2] = {good, fair}, second[2] = {fair, good};
+        book.won(0, nullptr);
+        check(book.best[0][0] == kGradeNone && !book.open(2), "book: the one with no grade is done, and has none");
+        book.won(1, first);
+        check(book.open(2) && !book.open(3), "book: one won opens the next alone");
+        check(book.best[1][0] == kGradeA && book.best[1][1] == 1, "book: each has their own");
+        for (int i = 2; i < decay::kMissionBonus; ++i)
+            check(!book.won(i, decay::missionGraded(i) ? both : nullptr), "book: the bonus stays shut");
+        check(!book.open(decay::kMissionBonus), "book: with one B of the second player's");
+        check(book.won(1, second), "book: an A in another run opens it, whichever mission that is");
+        check(book.open(decay::kMissionBonus) && book.best[1][0] == kGradeA, "book: and nobody's best is made worse");
+        check(!book.won(1, both), "book: it is news once");
+        int graded_ = 0;
+        for (int i = 0; i < decay::kMissionBonus; ++i)
+            graded_ += decay::missionGraded(i);
+        check(graded_ == 9, "book: nine are graded");
+        check(decay::missionOf("dy_fubar") == 9 && decay::missionOf("dy_") == -1 && decay::missionOf("c1a0") == -1, "book: by their maps' names");
+        check(std::string(decay::missionAfter("dy_accident1")) == "dy_accident2" && std::string(decay::missionAfter("dy_fubar")) == "dy_outro" &&
+                  decay::missionAfter("dy_outro") == nullptr && decay::missionAfter("dy_alien") == nullptr && decay::missionAfter("c1a0") == nullptr,
+              "book: what comes after each");
+    }
+
+    /// A mission won: what each of the two did is counted once, on their own
+    /// console or the host's, goes with a checkpoint, and both consoles come
+    /// to the same grades.
+    void testGrades(const std::string &decay, const char *map)
+    {
+        const auto name = [&](const char *what) { return std::string(map) + ", graded: " + what; };
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        for (int f = 0; f < 90; ++f)
+            t.tick();
+        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        // (Each fires at the floor, at the sky, at a monster put before them.)
+        const auto shoot = [&](int n, bool up) {
+            Game &g = t.c[n]->g();
+            WeaponState weapon;
+            g.player.inv.have |= 1u << kWeaponShotgun;
+            g.player.inv.current = kWeaponShotgun;
+            g.player.inv.clipShotgun = 8;
+            fx eye[3] = {g.player.origin[0], g.player.origin[1], g.player.origin[2] + g.player.viewHeight};
+            const fx forward[3] = {0, 0, up ? kFxOne : -kFxOne}, right[3] = {0, -kFxOne, 0}, over[3] = {kFxOne, 0, 0};
+            for (int f = 0; f < 60 && g.player.inv.clipShotgun == 8; ++f)
+                weaponsTick(g.logic, g.player, weapon, eye, forward, right, over, true, false, 33);
+            check(g.player.inv.clipShotgun == 7, name("a shot is fired").c_str());
+        };
+        shoot(0, false);
+        shoot(0, true);
+        shoot(1, false);
+        check(t.coop[0].own.shots == 2 && t.coop[0].own.hits < 2 && t.coop[1].own.shots == 1, name("a shell is one shot, whatever flies out of it").c_str());
+        // Killed: two by the host, one by the partner, whose console only claims it.
+        int left[2] = {2, 1};
+        for (int i = 0; i < static_cast<int>(host.view.actorCount) && left[0] + left[1] > 0; ++i)
+        {
+            const ActorState &actor = host.actors.states[i];
+            if (!actor.active || !isMonster(actor.kind) || actor.ai >= kAiDying || actor.script >= 0 || !there.actors.states[i].active)
+                continue;
+            const int n = left[0] > 0 ? 0 : 1;
+            for (int tries = 0; tries < 40 && actor.active && actor.ai < kAiDying; ++tries)
+            {
+                monsterHurt(t.c[n]->g().logic, i, 400, true, kHitBody);
+                for (int f = 0; f < 4; ++f)
+                    t.tick();
+            }
+            if (!actor.active || actor.ai >= kAiDying)
+                --left[n];
+            // (One that is dead is not killed again.)
+            for (int again = 0; again < 3; ++again)
+                monsterHurt(t.c[n]->g().logic, i, 5, true, kHitBody);
+        }
+        check(left[0] == 0 && left[1] == 0, name("three are there to be killed").c_str());
+        for (int f = 0; f < 30; ++f)
+            t.tick();
+        const std::uint16_t *kills = host.logic.coop.value.kills;
+        std::printf("  %s: %d and %d killed\n", map, kills[0], kills[1]);
+        check(kills[0] == 2 && kills[1] == 1, name("each kill is whoever's it was, once").c_str());
+        // Hurt: the host's player here; the partner by a fall (their console
+        // alone knows) and by something of the map's (the host does it).
+        const std::uint16_t was[2] = {t.coop[0].own.damage, t.coop[1].own.damage};
+        host.player.health = there.player.health = 100;
+        host.player.inv.armor = 50;
+        playerTakeDamage(host.player, 20);
+        playerTakeDamage(there.player, 7, kDmgFall);
+        t.tick();
+        t.coop[0].partner.health = 90;
+        coopHurtNoted(t.coop[0].partner, 11, nullptr, kDmgSlash);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        check(t.coop[0].own.damage >= was[0] + 20 && t.coop[1].own.damage >= was[1] + 18, name("what they took, all of it, armour or not").c_str());
+        check(coopCarryTally(t.coop[0].carry).damage == t.coop[1].own.damage && coopCarryTally(t.coop[0].carry).shots == t.coop[1].own.shots,
+              name("the host knows the partner's").c_str());
+        // Into a checkpoint and out of it.
+        {
+            MissionHead head = coopPartnerKept(t.coop[0], host.logic);
+            const CoopGame were[2] = {t.coop[0], t.coop[1]};
+            for (int n = 0; n < 2; ++n)
+            {
+                coopStart(*t.c[n]->match, t.c[n]->g().logic);
+                check(t.coop[n].own.shots == 0 && t.c[n]->g().logic.coop.value.kills[0] == 0, name("a mission begun has counted nothing").c_str());
+                coopDoneBefore(*t.c[n]->match, t.c[n]->g().logic, head);
+                check(t.coop[n].own.shots == were[n].own.shots && t.coop[n].own.damage == were[n].own.damage, name("gone back to, as much as then").c_str());
+                t.coop[n] = were[n];
+            }
+            check(kills[0] == 2 && kills[1] == 1, name("and the kills").c_str());
+        }
+        // Won.
+        for (int i = 0; i < host.logic.recordCount; ++i)
+            if (host.logic.records[i].kind == static_cast<std::uint8_t>(LogicKind::MissionEnd) && (host.logic.records[i].extra[2] & kMissionWon))
+                logicUse(host.logic, host.player, i, -1, kUseOn, 0);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        const MissionTally at[2] = {t.coop[0].own, t.coop[1].own};
+        playerTakeDamage(host.player, 5);
+        playerTakeDamage(there.player, 5);
+        t.tick();
+        check(t.coop[0].own.damage == at[0].damage && t.coop[1].own.damage == at[1].damage, name("nothing counts once it is over").c_str());
+        check(!t.coop[1].result.on, name("no result before the host says it").c_str());
+        coopWon(*t.c[0]->match, host.logic);
+        const int steps = t.steps[0];
+        for (int f = 0; f < 40; ++f)
+            t.tick();
+        const CoopResult &a = t.coop[0].result, &b = t.coop[1].result;
+        check(a.on && b.on && a.graded && b.graded, name("the result is on both").c_str());
+        check(t.steps[0] == steps && coopHeld(*t.c[1]->match), name("which stand still for it").c_str());
+        for (int p = 0; p < 2; ++p)
+        {
+            check(a.did[p].damage == at[p].damage && a.did[p].shots == at[p].shots && a.did[p].hits == at[p].hits && a.kills[p] == kills[p],
+                  name("as each counted it").c_str());
+            check(std::memcmp(&a.did[p], &b.did[p], sizeof(MissionTally)) == 0 && a.kills[p] == b.kills[p] &&
+                      std::memcmp(&a.grades[p], &b.grades[p], sizeof(MissionGrades)) == 0,
+                  name("the same on the two").c_str());
+            std::printf("  %s: player %d: damage %d %c, kills %d %c, %d of %d shots %c: %c\n", map, p + 1, a.did[p].damage,
+                        gradeLetter(a.grades[p].damage), a.kills[p], gradeLetter(a.grades[p].kills), a.did[p].hits, a.did[p].shots,
+                        gradeLetter(a.grades[p].aim), gradeLetter(a.grades[p].whole));
+        }
     }
 
     /// The two files of a card: which is written, and which gone back to.
@@ -1720,6 +1891,11 @@ int main()
             testRejoin(decay.string(), map);
     if (wanted("slots"))
         testSlots();
+    if (wanted("book"))
+        testBook();
+    for (const char *map : {"dy_accident2", "dy_uplink"})
+        if (wanted((std::string("grades ") + map).c_str()))
+            testGrades(decay.string(), map);
     for (const char *map : {"dy_accident2", "dy_dampen", "dy_uplink", "dy_dorms"})
         if (wanted((std::string("keep ") + map).c_str()))
             testKeep(decay.string(), map);

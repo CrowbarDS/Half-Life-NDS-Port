@@ -46,7 +46,7 @@ namespace hldata
     /// for in a frame: the last ones together.)
     inline bool coopHurtNoted(PlayerState &player, int damage, const fx *from, std::uint32_t type)
     {
-        CoopHurts *list = player.coopHurts.value;
+        CoopHurts *list = player.coop.value.hurts;
         if (list == nullptr)
             return false;
         if (damage <= 0 || player.health <= 0)
@@ -80,6 +80,13 @@ namespace hldata
             return -1;
         const int p = id - a.ai->coop->first;
         return p >= 0 && p < kCoopPlayers ? p : -1;
+    }
+
+    /// "The player" has killed something: whichever of the two that is now.
+    inline void coopKilled(LogicWorld &w)
+    {
+        const CoopMinds *coop = w.actors->ai != nullptr ? w.actors->ai->coop : nullptr;
+        ++w.coop.value.kills[coop != nullptr ? coop->now : 0];
     }
 
     /// Player `p`'s actor put where they are; `there`: in the world, or away

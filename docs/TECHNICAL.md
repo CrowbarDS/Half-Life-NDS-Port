@@ -3185,9 +3185,9 @@ with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 
 ## Decay
 
-(Being made, December 2026: two consoles can play in a mission together;
-checkpoints, coming back after a lost link, briefings and grades are not there
-yet.) Half-Life: Decay's twelve maps, from its PC version's folder `decay`
+(Being made, December 2026: two consoles can play the missions together, but
+the pieces only a few of them have are not there yet: the lasers' mirrors,
+the last mission's boss, the vortigaunt player.) Half-Life: Decay's twelve maps, from its PC version's folder `decay`
 beside `valve`, are a game of their own (`kGameDecay`, `roms/decay/`,
 `HLDS_WITH(DECAY)`), a DSi's only. The installer offers it only if it has its
 program, which releases do not carry yet. Its families are the bosses', the
@@ -3311,8 +3311,24 @@ whoever stands in it -- and shows the rest as the host tells it
   (`coopDied`): the mission is lost, on both screens, and nobody comes back
   into it. The host then takes both consoles to the lobby and on, to the next
   mission or to this one again (`NetGame::missionOver`, `missionLost`). The rules are the
-  campaign's, whatever the host has set for its matches: falls, the lamp, the
-  autoaim, weapons taken.
+  campaign's, whatever the host has set for its matches: falls, the lamp,
+  weapons taken. What lies about is taken once, by whoever comes first, and a
+  wall charger does not fill again.
+- **Grades** (`HlMissionGrade.hpp`). A mission won says how each of the two
+  did: the damage they took, before their armour; the monsters they killed;
+  how many of their shots hit something other than the map. Each is an A to a
+  D by the figures of the map's own end, and the grade is the mean of the
+  three, a whole number (two A's and a C are an A). A console counts its own
+  player's damage and shots (`MissionTally`); the partner's come to the host
+  with what they carry, and the host counts the kills. All of it is in a
+  checkpoint, so that what is played again is not counted twice. The host
+  works the grades out and tells them, and both consoles show the same page
+  until the host goes on.
+- **What was won** (`MissionBook`, `missions.dat` on each card): the missions
+  done, and the best grade of each player in each. A mission opens the one
+  after it; the bonus opens once both have an A in all nine that are graded,
+  not always in the same go, nor with the same partner. It is looked at after
+  each mission.
 
 Development builds: `HLDS_COOP_BENCH=1` measures what a second player costs
 the host, and `test_coop` plays the real maps between two consoles over a link

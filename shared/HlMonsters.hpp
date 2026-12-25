@@ -1190,6 +1190,10 @@ namespace hldata
         {
             const bool standing = actor.ai < kAiDying;
             turretHurt(w, index, damage, bullet, group);
+#if HLDS_WITH(DECAY)
+            if (standing && actor.ai >= kAiDying && attacker == kAiPlayer)
+                coopKilled(w);
+#endif
             if (standing && actor.ai >= kAiDying && w.achievements != nullptr)
                 w.achievements->push(AchEventType::Killed, 0, actor.kind, attacker == kAiPlayer ? kAchByPlayer : 0);
             return;
@@ -8836,6 +8840,11 @@ namespace hldata
             state.anim = anim;
             state.idleMs = 10000 + static_cast<int>(chance() % 5000);
             did |= kWeaponFired | (hit ? kWeaponHit : 0);
+#if HLDS_WITH(DECAY)
+            // (However many pellets: it is one shot, and one that hit.)
+            if (player.coop.value.tally != nullptr)
+                player.coop.value.tally->fired(hit);
+#endif
         };
 
         const bool fires = attack || (second && (inv.current == kWeaponGlock || inv.current == kWeaponShotgun ||

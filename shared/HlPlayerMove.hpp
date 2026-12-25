@@ -29,6 +29,7 @@
 #include "HlDsp.hpp"
 #include "HlFields.hpp"
 #include "HlGame.hpp"
+#include "HlMissionGrade.hpp"
 #include "HlMovers.hpp"
 
 namespace hldata
@@ -584,9 +585,16 @@ namespace hldata
         /// Where the guns' aim was bent to (HlMonsters.hpp's autoaim).
         Unsaved<AutoAim> autoAim;
 #if HLDS_WITH(DECAY)
-        /// Decay's partner, on the host: what hurts them is noted here, to
-        /// be told their own console (HlCoop.hpp). Null: nobody's partner.
-        Unsaved<CoopHurts *> coopHurts;
+        struct Coop
+        {
+            /// Decay's partner, on the host: what hurts them is noted here,
+            /// to be told their own console (HlCoop.hpp). Null: nobody's
+            /// partner.
+            CoopHurts *hurts = nullptr;
+            /// Where what they do in a mission is counted; null: nowhere.
+            MissionTally *tally = nullptr;
+        };
+        Unsaved<Coop> coop;
 #endif
         /// The brush entity the last move ran into sideways, as a mover
         /// index; -1 if none. What a box that can be pushed is pushed by.
@@ -732,6 +740,10 @@ namespace hldata
         if (amount <= 0 || godMode(player) || player.health <= 0)
             return 0;
         player.hurt += amount;
+#if HLDS_WITH(DECAY)
+        if (player.coop.value.tally != nullptr)
+            MissionTally::add(player.coop.value.tally->damage, amount);
+#endif
         player.hurtKnown = from != nullptr;
         for (int i = 0; from != nullptr && i < 3; ++i)
             player.hurtFrom[i] = from[i];

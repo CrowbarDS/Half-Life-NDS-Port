@@ -71,6 +71,7 @@ namespace hldata
 #if HLDS_WITH(DECAY)
     /// `t`, one of two players by their actor (HlCoop.hpp): told of as they are.
     inline bool coopTarget(LogicWorld &w, std::int16_t id, AiTarget &t);
+    inline void coopKilled(LogicWorld &w);
 #endif
 
     // (Out of ITCM since round three: less missed for its size than what
@@ -3137,6 +3138,10 @@ namespace hldata
         }
         if (c.me.health <= 0)
         {
+#if HLDS_WITH(DECAY)
+            if (d.attacker == kAiPlayer && !aiHasMemory(c, kMemoryKilled))
+                coopKilled(c.w);
+#endif
             if (c.w.achievements != nullptr && !aiHasMemory(c, kMemoryKilled))
                 c.w.achievements->push(AchEventType::Killed,
                                        c.w.nameHashes != nullptr && c.me.name < c.w.nameCount ? c.w.nameHashes[c.me.name] : 0,

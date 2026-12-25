@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "HlLevel.hpp"
+#include "HlMissionGrade.hpp"
 #include "HlPlayerMove.hpp"
 
 #if HLDS_WITH(DECAY)
@@ -20,10 +21,11 @@ namespace hldata
     /// group of them in an event (NetEventType::CoopCarry), those that change.
     struct CoopCarry
     {
-        static constexpr int kGroup = 6, kGroups = 4, kWords = kGroup * kGroups;
+        static constexpr int kGroup = 6, kGroups = 5, kWords = kGroup * kGroups;
+        static constexpr int kTally = 24; ///< where the last of them are: what they have done (MissionTally)
         std::int16_t words[kWords] = {};
     };
-    static_assert(sizeof(CoopCarry) == 48);
+    static_assert(sizeof(CoopCarry) == 60);
 
     namespace detail
     {
@@ -41,7 +43,7 @@ namespace hldata
     } // namespace detail
 
     /// (`lampCharge`: 0..100000.)
-    inline CoopCarry coopCarryOf(const PlayerState &player, bool lampOn, std::int32_t lampCharge)
+    inline CoopCarry coopCarryOf(const PlayerState &player, bool lampOn, std::int32_t lampCharge, const MissionTally &did = MissionTally())
     {
         CoopCarry carry;
         Inventory inv = player.inv;
@@ -51,7 +53,17 @@ namespace hldata
         carry.words[n++] = static_cast<std::int16_t>(arsenal.have);
         carry.words[n++] = static_cast<std::int16_t>((lampCharge < 0 ? 0 : lampCharge > 100000 ? 100000 : lampCharge) / 8 * 2 | (lampOn ? 1 : 0));
         detail::coopCarryWords(inv, arsenal, [&](std::int16_t &field) { carry.words[n++] = field; });
+        static_assert(CoopCarry::kTally + 3 <= CoopCarry::kWords);
+        carry.words[CoopCarry::kTally] = static_cast<std::int16_t>(did.damage);
+        carry.words[CoopCarry::kTally + 1] = static_cast<std::int16_t>(did.shots);
+        carry.words[CoopCarry::kTally + 2] = static_cast<std::int16_t>(did.hits);
         return carry;
+    }
+    inline MissionTally coopCarryTally(const CoopCarry &carry)
+    {
+        const std::int16_t *at = carry.words + CoopCarry::kTally;
+        const auto word = [](std::int16_t v) { return static_cast<std::uint16_t>(v < 0 ? 0 : v); };
+        return MissionTally{word(at[0]), word(at[1]), word(at[2])};
     }
     inline void coopCarryPut(const CoopCarry &carry, PlayerState &player, bool &lampOn, std::int32_t &lampCharge)
     {
@@ -73,7 +85,7 @@ namespace hldata
     }
 
     inline constexpr char kMissionMagic[4] = {'H', 'L', 'D', 'M'};
-    inline constexpr std::uint16_t kMissionVersion = 3;
+    inline constexpr std::uint16_t kMissionVersion = 4;
     /// What the mission starts with; the save's bytes follow it.
     struct MissionHead
     {
@@ -91,12 +103,13 @@ namespace hldata
         std::int16_t pitch = 0;
         std::int16_t health = 0, armor = 0;
         std::int16_t number = 0;   ///< it is the mission's so-many-th, 1 the first
-        std::int16_t spare = 0;
+        std::uint16_t kills[2] = {0, 0}; ///< of the two
+        MissionTally host;         ///< what the host's player had done (the partner's: in what they carry)
         std::uint32_t made = 0;    ///< when, by the clock of the console it was made on (0: not known)
         CoopCarry carry;
         std::uint32_t crc = 0;     ///< of all this before it, and of the save
     };
-    static_assert(sizeof(MissionHead) == 120);
+    static_assert(sizeof(MissionHead) == 140);
     /// More than any of them is: one that says so is not one.
     inline constexpr std::uint32_t kMissionMost = 512 * 1024;
 

@@ -14,34 +14,13 @@
 
 #include "HlGame.hpp"
 #include "HlMapRules.hpp"
+#include "HlMissionGrade.hpp"
 #include "HlWarpBall.hpp"
 
 #if HLDS_WITH(DECAY)
 
 namespace hldata::decay
 {
-    /// The missions, in order. The last of the list is the bonus, which
-    /// nothing leads to.
-    inline constexpr const char *kMissions[] = {"dy_accident1", "dy_accident2", "dy_hazard", "dy_uplink",
-                                                "dy_dampen",    "dy_dorms",     "dy_signal", "dy_focus",
-                                                "dy_lasers",    "dy_fubar",     "dy_outro",  "dy_alien"};
-    inline constexpr int kMissionCount = static_cast<int>(sizeof(kMissions) / sizeof(kMissions[0]));
-
-    /// The mission after `map`; null after the last of the story, for the
-    /// bonus, and for a map that is no mission.
-    inline const char *missionAfter(const char *map)
-    {
-        for (int i = 0; i + 2 < kMissionCount; ++i)
-        {
-            const char *a = kMissions[i], *b = map;
-            while (*a != 0 && *a == *b)
-                ++a, ++b;
-            if (*a == *b)
-                return kMissions[i + 1];
-        }
-        return nullptr;
-    }
-
     namespace detail
     {
         /// One name of its list, any as likely as another.
@@ -150,6 +129,7 @@ namespace hldata::decay
             if (w.missionEndMs >= 0)
                 return;
             w.missionEndMs = kMissionEndMs;
+            w.coop.value.endBy = static_cast<std::int16_t>(index);
             w.missionWon = (record.extra[2] & kMissionWon) != 0;
             w.missionStays = (record.extra[2] & kMissionStays) != 0;
             logicSetFrozen(w, true);
@@ -168,6 +148,17 @@ namespace hldata::decay
             }
         }
     } // namespace detail
+
+    /// The marks of the end `index`; false: it has none.
+    inline bool missionMarks(const LogicWorld &w, int index, MissionMarks &marks)
+    {
+        if (index < 0 || index >= w.recordCount || w.records[index].kind != static_cast<std::uint8_t>(LogicKind::MissionEnd) ||
+            w.records[index].auxCount < 3)
+            return false;
+        const LogicAux *list = w.aux + w.records[index].firstAux;
+        marks = MissionMarks{list[0].delayMs, list[1].delayMs, list[2].delayMs};
+        return true;
+    }
 
     /// A record of Decay's kinds, or of those it has with another game, used.
     inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType, int depth)

@@ -209,7 +209,90 @@ namespace hlrt
 
     // ------------------------------------------------------------ the lobby
 
-    /// Won: what it could be gone back to is of no more use.
+    namespace
+    {
+        std::string missionBookPath() { return global.gameSavesDir() + "missions.dat"; }
+        std::uint32_t missionBookCrc(const MissionBook &book)
+        {
+            std::uint8_t bytes[sizeof(book) - 4];
+            std::memcpy(bytes, &book, sizeof(bytes));
+            return crc32(bytes, sizeof(bytes));
+        }
+        /// (The one written beside it is there only if a console was switched
+        /// off before it took the other's place.)
+        bool missionBookFrom(const std::string &path, MissionBook &book)
+        {
+            std::FILE *file = std::fopen(path.c_str(), "rb");
+            if (file == nullptr)
+                return false;
+            MissionBook read;
+            const bool whole = std::fread(&read, sizeof(read), 1, file) == 1 && std::memcmp(read.magic, book.magic, 4) == 0 &&
+                               read.version == book.version && read.crc == missionBookCrc(read);
+            std::fclose(file);
+            if (whole)
+                book = read;
+            return whole;
+        }
+    } // namespace
+
+    const MissionBook &NetGame::missionBook()
+    {
+        if (!missionBookRead_)
+        {
+            missionBookRead_ = true;
+            const std::string path = missionBookPath();
+            if (!missionBookFrom(path, missionBook_))
+                missionBookFrom(path + ".new", missionBook_);
+        }
+        return missionBook_;
+    }
+
+    int NetGame::missionNow() const
+    {
+        for (int i = 0; i < decay::kMissionCount; ++i)
+            if (pendingMap_ == decay::kMissions[i])
+                return i;
+        return -1;
+    }
+
+    void NetGame::missionWon()
+    {
+        if (isHost() && match_.isCoop() && !coop_->result.on)
+            coopWon(match_, game.logic);
+    }
+
+    /// Won, and what the two did is known: put down on this card.
+    void NetGame::missionTake()
+    {
+        missionTaken_ = true;
+        missionWonAt_ = Global::vblanks();
+        missionNews_ = 0;
+        const CoopResult &result = coop_->result;
+        const int mission = missionNow();
+        missionBook();
+        if (mission >= 0)
+        {
+            for (int p = 0; result.graded && p < 2; ++p)
+                missionNews_ |= result.grades[p].whole < missionBook_.best[mission][p] ? 1u << p : 0u;
+            missionNews_ |= missionBook_.won(mission, result.graded ? result.grades : nullptr) ? 4u : 0u;
+            missionBook_.crc = missionBookCrc(missionBook_);
+            const std::string path = missionBookPath(), beside = path + ".new";
+            mkdir(global.gameSavesDir().c_str(), 0777);
+            if (std::FILE *file = std::fopen(beside.c_str(), "wb"))
+            {
+                const bool whole = std::fwrite(&missionBook_, sizeof(missionBook_), 1, file) == 1;
+                if (std::fclose(file) == 0 && whole)
+                {
+                    std::remove(path.c_str());
+                    std::rename(beside.c_str(), path.c_str());
+                }
+            }
+        }
+        noted("won: mission, grades, news", mission, result.graded ? result.grades[0].whole * 10 + result.grades[1].whole : -1, missionNews_);
+        missionDone();
+    }
+
+    /// What it could be gone back to is of no more use.
     void NetGame::missionDone()
     {
         missionSlots_ = MissionSlots();
@@ -442,7 +525,7 @@ namespace hlrt
         loseRead();
         noted("begun: resumes, digest", resumes, static_cast<int>(missionDigest_), loseAt);
 #endif
-        missionResumes_ = missionWait_ = missionDue_ = false;
+        missionResumes_ = missionWait_ = missionDue_ = missionTaken_ = false;
         missionDigest_ = 0;
         missionBackAt_ = Global::vblanks();
         missionList();
@@ -451,6 +534,9 @@ namespace hlrt
             if (missionEquip_)
                 hldata::detail::netEquip(game.logic, player.state, match_.profiles[match_.me].team);
             missionEquip_ = false;
+            MissionHead head;
+            std::memcpy(&head, missionData_, sizeof(head));
+            coopDoneBefore(match_, game.logic, head);
         }
         if (isHost())
         {
@@ -497,6 +583,8 @@ namespace hlrt
                 missionSlots_.failed(0), missionSlots_.failed(1);
         }
 #endif
+        if (!missionTaken_ && missionResult() != nullptr)
+            missionTake();
         if (isHost() && match_.isCoop() && !coopHeld(match_) && !SaveGame::busy() && coopKeepDue(match_, game.logic, player.state, ms))
             missionDue_ = true;
     }
@@ -528,7 +616,7 @@ namespace hlrt
         // (Four times over at the most, as it is made.)
         if (map == nullptr || !level.loaded() || global.heapHeadroom() + mallinfo().fordblks < 4u * game.storedBytes() + 128u * 1024u)
             return false;
-        MissionHead head = coopPartnerKept(*coop_);
+        MissionHead head = coopPartnerKept(*coop_, game.logic);
         head.secret = missionSecret_;
         head.map = matchHash_;
         head.made = static_cast<std::uint32_t>(std::time(nullptr));
@@ -573,7 +661,8 @@ namespace hlrt
             return;
         knockAt_ = 0;
         const std::uint32_t console = match_.host().clients[c].console;
-        if (key != missionSecret_ || (!online() && (console == 0 || console != awayConsole_[c])))
+        // (Nor once it is won: they come to the lobby, where the host will be.)
+        if (coop_->result.on || key != missionSecret_ || (!online() && (console == 0 || console != awayConsole_[c])))
         {
             turnAway(c, kNetRefuseMission);
             return;

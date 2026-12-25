@@ -1382,6 +1382,95 @@ namespace hlrt
         touchCanvas.pageOn();
     }
 
+#if HLDS_WITH(DECAY)
+    namespace
+    {
+        constexpr int kGoOnX = 68, kGoOnY = 166, kGoOnW = 120, kGoOnH = 22;
+    }
+
+    bool BottomScreen::continueAt(int x, int y)
+    {
+        return x >= kGoOnX && x < kGoOnX + kGoOnW && y >= kGoOnY && y < kGoOnY + kGoOnH;
+    }
+
+    HL_OVL_GATED void BottomScreen::showMission()
+    {
+        HL_MATCH_WORK();
+        showMissionBody();
+    }
+
+    HL_MATCH_CODE void BottomScreen::showMissionBody()
+    {
+        const CoopResult *result = netGame.missionResult();
+        if (result == nullptr)
+            return;
+        stopShown = false;
+        touchCanvas.listOff();
+        touchCanvas.pageOff();
+        Canvas &canvas = touchCanvas.canvas();
+        canvas.clear();
+        touchCanvas.untintAll();
+        shown_ = Shown::Message;
+        padPending_ = false;
+        const FontView &title = touchCanvas.font(kFontTitle), &medium = touchCanvas.font(kFontMedium),
+                       &small = touchCanvas.font(kFontSmall);
+        const NetMatch &match = netGame.match();
+        const int mission = netGame.missionNow(), news = netGame.missionNews();
+        char text[40];
+        drawTextCentred(canvas, title, 128, 4, "MISSION COMPLETE", inkFor(title, kUiOrange));
+        drawTextCentred(canvas, small, 128, 6 + title.height(), mission >= 0 ? decay::kMissionNames[mission] : "",
+                        inkFor(small, kUiGrey));
+        // A column for each of the two, this console's on a panel.
+        constexpr int kColumn[2] = {136, 212}, kColumnW = 74, kTop = 36, kRow = 17, kLabelX = 8;
+        constexpr int kRows = kTop + 34, kGradeY = kRows + 3 * kRow + 2;
+        canvas.fill(kColumn[match.me & 1] - kColumnW / 2, kTop, kColumnW, kGradeY + title.height() + small.height() + 3 - kTop, kUiPanel);
+        const auto label = [&](int row, const char *what) {
+            drawText(canvas, small, kLabelX, kRows + row * kRow, what, inkFor(small, kUiGrey));
+        };
+        label(0, "Damage taken");
+        label(1, "Kills");
+        label(2, "Accuracy");
+        drawText(canvas, medium, kLabelX, kGradeY + (title.height() - medium.height()) / 2, "GRADE", inkFor(medium, kUiWhite));
+        for (int p = 0; p < 2; ++p)
+        {
+            const int x = kColumn[p];
+            const MissionTally &did = result->did[p];
+            const MissionGrades &grades = result->grades[p];
+            drawTextCentred(canvas, medium, x, kTop + 2, p == 0 ? "GINA" : "COLETTE", inkFor(medium, kUiWhite));
+            std::snprintf(text, sizeof(text), "%.*s", textFit(small, match.names[p], kColumnW - 6), match.names[p]);
+            drawTextCentred(canvas, small, x, kTop + 4 + medium.height(), text, inkFor(small, kUiGrey));
+            const auto value = [&](int row, const char *what, int grade) {
+                const int y = kRows + row * kRow;
+                drawText(canvas, small, x - 30, y, what, inkFor(small, kUiWhite));
+                const char letter[2] = {gradeLetter(grade), 0};
+                drawText(canvas, small, x + 20, y, letter, inkFor(small, kUiOrange));
+            };
+            std::snprintf(text, sizeof(text), "%d", did.damage);
+            value(0, text, grades.damage);
+            std::snprintf(text, sizeof(text), "%d", result->kills[p]);
+            value(1, text, grades.kills);
+            std::snprintf(text, sizeof(text), "%d%%", did.shots > 0 ? did.hits * 100 / did.shots : 0);
+            value(2, text, grades.aim);
+            const char whole[2] = {gradeLetter(grades.whole), 0};
+            drawTextCentred(canvas, title, x, kGradeY, whole, inkFor(title, kUiOrange));
+            if (news >> p & 1)
+                drawTextCentred(canvas, small, x, kGradeY + title.height() + 1, "new best", inkFor(small, kUiGrey));
+        }
+        if (news & 4)
+            drawTextCentred(canvas, small, 128, kGoOnY - small.height() - 1, "All A's: the bonus mission is open", inkFor(small, kUiWhite));
+        if (netGame.isHost())
+        {
+            canvas.button(kGoOnX, kGoOnY, kGoOnW, kGoOnH, false);
+            drawTextCentred(canvas, medium, 128, kGoOnY + (kGoOnH - medium.height()) / 2, "CONTINUE", inkFor(medium, kUiOrange));
+        }
+        else
+        {
+            drawTextCentred(canvas, small, 128, kGoOnY + 4, "Waiting for the host", inkFor(small, kUiGrey));
+        }
+        touchCanvas.pageOn();
+    }
+#endif
+
     void BottomScreen::showProgress(const char *title, const char *step, const char *note, int done, int total,
                                     bool stop, bool percent)
     {

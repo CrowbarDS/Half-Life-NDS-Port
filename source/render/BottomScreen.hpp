@@ -105,6 +105,13 @@ namespace hlrt
         bool lobbyButtonAt(int x, int y) const;
         /// A match over: that table, all of the screen, until showPad().
         void showScores();
+#if HLDS_WITH(DECAY)
+        /// A mission won: what each of the two did and their grades, all of
+        /// the screen (NetGame::missionResult).
+        void showMission();
+        /// Whether its CONTINUE is there.
+        static bool continueAt(int x, int y);
+#endif
         /// Three lines and nothing else: what is said when the game cannot
         /// go on. Sets the screen up itself if nothing has.
         void showFatal(const char *line1, const char *line2, const char *line3);
@@ -143,6 +150,9 @@ namespace hlrt
         };
         /// drawScores' work, in the match overlay (BottomScreen.cpp).
         void drawScoresBody(int top);
+#if HLDS_WITH(DECAY)
+        void showMissionBody();
+#endif
         void voteList();
         void voteSlots();
         void voteMarker();

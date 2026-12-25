@@ -42,9 +42,11 @@ namespace hldata
     /// it, v[4] its colour); a shake (v[0] how far, 16ths of a unit, v[1] ms); a
     /// camera (v[0] its record, -1 none); held where they stand (v[0]);
     /// the mission over (v[0] ms until what comes next, v[1] 1 won, 2 it
-    /// stays here); all they carry taken.
+    /// stays here); all they carry taken; the mission won, and what one of
+    /// the two did in it (v[0] which | the end's record + 1, twice; v[1] the
+    /// damage they took, v[2] their kills, v[3] shots, v[4] hits).
     inline constexpr std::uint8_t kCoopScreenSay = 0, kCoopScreenFade = 1, kCoopScreenShake = 2, kCoopScreenCamera = 3,
-                                  kCoopScreenHeld = 4, kCoopScreenEnd = 5, kCoopScreenStrip = 6;
+                                  kCoopScreenHeld = 4, kCoopScreenEnd = 5, kCoopScreenStrip = 6, kCoopScreenDid = 7;
 
     inline constexpr std::uint8_t kCoopRecordDead = 1, kCoopRecordRunning = 2, kCoopRecordBits = 4, kCoopRecordFull = 8;
 
@@ -80,6 +82,18 @@ namespace hldata
         fx at[2][3] = {};         ///< where the two were then
     };
 
+    /// The mission won, on both consoles: what each of the two did, and how
+    /// good that was. It stands still while it is looked at.
+    struct CoopResult
+    {
+        bool on = false;     ///< both players' are here
+        bool graded = false; ///< the map has marks for them
+        std::uint8_t had = 0; ///< (the partner's) a bit for each player's that has come
+        std::uint16_t kills[2] = {0, 0};
+        MissionTally did[2];
+        MissionGrades grades[2];
+    };
+
     /// One console's account of a mission.
     struct CoopGame
     {
@@ -91,6 +105,8 @@ namespace hldata
         CoopGuest guest;
         CoopHurts hurts;
         PlayerState partner; ///< (the host's) the other player
+        MissionTally own;    ///< what this console's player has done
+        CoopResult result;
         std::uint16_t yaw = 0;  ///< ... where they look
         std::int16_t pitch = 0;
         /// What they carry: as their console told it; there, as it was last
@@ -273,6 +289,47 @@ namespace hldata
     namespace detail
     {
         inline void coopScreenTake(LogicWorld &w, PlayerState &player, const NetEvent &event);
+
+        /// Both players' counts are here: their grades, by the marks of the
+        /// end `end` (a record; -1: it has none).
+        inline void coopResultMade(CoopResult &result, const LogicWorld &w, int end)
+        {
+            MissionMarks marks;
+            result.graded = decay::missionMarks(w, end, marks);
+            for (int p = 0; result.graded && p < 2; ++p)
+                result.grades[p] = missionGrade(marks, result.did[p], result.kills[p]);
+            result.on = true;
+        }
+        inline void coopResultTake(CoopResult &result, const LogicWorld &w, const NetEvent &event)
+        {
+            const int p = event.v[0] & 1;
+            const auto word = [](std::int16_t v) { return static_cast<std::uint16_t>(v < 0 ? 0 : v); };
+            result.did[p] = MissionTally{word(event.v[1]), word(event.v[3]), word(event.v[4])};
+            result.kills[p] = word(event.v[2]);
+            result.had = static_cast<std::uint8_t>(result.had | 1u << p);
+            if (result.had == 3 && !result.on)
+                coopResultMade(result, w, (event.v[0] >> 1) - 1);
+        }
+    }
+
+    /// The host: the mission is won. What the two did is told the partner,
+    /// and both stand still from here.
+    inline void coopWon(NetMatch &match, const LogicWorld &w)
+    {
+        CoopGame &coop = *match.coop;
+        CoopResult &result = coop.result;
+        const int end = w.missionEndMs >= 0 && w.missionWon ? w.coop.value.endBy : -1;
+        result = CoopResult();
+        result.did[0] = coop.own;
+        result.did[1] = coopCarryTally(coop.carry);
+        for (int p = 0; p < 2; ++p)
+        {
+            result.kills[p] = w.coop.value.kills[p] > 0x7FFF ? std::uint16_t(0x7FFF) : w.coop.value.kills[p];
+            netSay(match, netEvent(NetEventType::CoopScreen, kCoopScreenDid, static_cast<std::int16_t>(p | (end + 1) << 1),
+                                   static_cast<std::int16_t>(result.did[p].damage), static_cast<std::int16_t>(result.kills[p]),
+                                   static_cast<std::int16_t>(result.did[p].shots), static_cast<std::int16_t>(result.did[p].hits)));
+        }
+        detail::coopResultMade(result, w, end);
     }
 
     /// The events that are Decay's alone. True: it was one.
@@ -325,7 +382,9 @@ namespace hldata
             }
             return true;
         case NetEventType::CoopScreen:
-            if (!host)
+            if (!host && event.a == kCoopScreenDid)
+                detail::coopResultTake(coop->result, w, event);
+            else if (!host)
                 detail::coopScreenTake(w, player, event);
             return true;
         case NetEventType::CoopCarry:
@@ -373,6 +432,10 @@ namespace hldata
         coop.guest = CoopGuest();
         coop.hurts = CoopHurts();
         coop.partner = PlayerState();
+        coop.own = MissionTally();
+        coop.result = CoopResult();
+        w.coop.value.kills[0] = w.coop.value.kills[1] = 0;
+        coop.carry = CoopCarry();
         coop.carryHas = coop.carryNext = coop.carryWait = 0;
         coop.hands = CoopGame::Hands();
         coop.screen = CoopGame::Screen();
@@ -547,9 +610,11 @@ namespace hldata
     }
 
     /// ... and what is kept of them for it, but the map's own state.
-    inline MissionHead coopPartnerKept(const CoopGame &coop)
+    inline MissionHead coopPartnerKept(const CoopGame &coop, const LogicWorld &w)
     {
         MissionHead head;
+        head.host = coop.own;
+        head.kills[0] = w.coop.value.kills[0], head.kills[1] = w.coop.value.kills[1];
         for (int k = 0; k < 3; ++k)
         {
             head.origin[k] = coop.partner.origin[k];
@@ -563,6 +628,18 @@ namespace hldata
         head.carry = coop.carry;
         head.carried = coop.carryHas == (1u << CoopCarry::kGroups) - 1u ? 1 : 0;
         return head;
+    }
+
+    /// ... and what the two had done by then, in a mission gone on with
+    /// from it (coopStart has been).
+    inline void coopDoneBefore(NetMatch &match, LogicWorld &w, const MissionHead &head)
+    {
+        match.coop->own = match.role == NetMatch::Role::Host ? head.host : coopCarryTally(head.carry);
+        if (match.role != NetMatch::Role::Host)
+            return;
+        match.coop->carry = head.carry;
+        for (int p = 0; p < 2; ++p)
+            w.coop.value.kills[p] = head.kills[p];
     }
 
     namespace detail
@@ -744,7 +821,7 @@ namespace hldata
             made.inv.current = heard.weapon;
             made.viewHeight = made.ducked ? kDuckViewHeight : kViewHeight;
             made.suit.silent = true;
-            made.coopHurts.value = &coop.hurts;
+            made.coop.value.hurts = &coop.hurts;
             // (Walking into it, by their own console's word: where they are
             // is a little old here, and what they push goes on ahead.)
             if (coop.hands.freshMs > 0 && coop.hands.on >= 0 && !coop.hands.held && made.health > 0)
@@ -792,7 +869,7 @@ namespace hldata
             --coop.carryWait;
             return;
         }
-        const CoopCarry now = coopCarryOf(player, coop.lampOn, coop.lampCharge);
+        const CoopCarry now = coopCarryOf(player, coop.lampOn, coop.lampCharge, coop.own);
         for (int n = 0; n < CoopCarry::kGroups; ++n)
         {
             const int group = coop.carryNext;
@@ -846,6 +923,8 @@ namespace hldata
     inline void coopShow(NetMatch &match, LogicWorld &w, PlayerState &player, int ms)
     {
         CoopGame &coop = *match.coop;
+        // (Nothing counts any more once it is over.)
+        player.coop.value.tally = w.missionEndMs < 0 ? &coop.own : nullptr;
         if (match.role != NetMatch::Role::Host)
         {
             coopPartnerShow(coop.receiver, w, player, ms, &coop.guest);
@@ -907,7 +986,7 @@ namespace hldata
     /// Whether the mission stands still.
     inline bool coopHeld(const NetMatch &match)
     {
-        return match.isCoop() && match.playing && !match.over && (match.coop->hold.deaf || match.coop->hold.theirs || match.coop->hold.waiting);
+        return match.isCoop() && match.playing && !match.over && (match.coop->hold.deaf || match.coop->hold.theirs || match.coop->hold.waiting || match.coop->result.on);
     }
     /// Once a frame, standing still or not.
     inline void coopHoldStep(NetMatch &match, int ms)
