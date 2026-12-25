@@ -177,18 +177,23 @@ namespace hlds
     inline constexpr std::uint8_t kSharpBlueShift = 1u << hldata::kGameBlueShift;
     inline constexpr std::uint8_t kSharpOpFor = 1u << hldata::kGameOpFor;
     inline constexpr std::uint8_t kSharpHunger = 1u << hldata::kGameHunger;
+    inline constexpr std::uint8_t kSharpDecay = 1u << hldata::kGameDecay;
     /// Half-Life: c2a5g's paper screen of the place the mortars fall on,
     /// c1a4b's silo D; c1a0's and the others' lab walls. Blue Shift: the
     /// tram's map of routes, ba_hazard2's dome (c1a4f's too); ba_security2's
     /// posters, the teleport's and the power plant's gauges, ba_maint's lab
     /// wall. Opposing Force: op4ctf_power's direction boards; of3a4's and
     /// the others' lab walls, of3a6's warning. They Hunger: its posters,
-    /// pictures and signs.
+    /// pictures and signs. Decay: dy_dorms' map of the tram, the signs of
+    /// dy_dampen, dy_uplink and dy_alien. (Not its posters: on a screen 256
+    /// wide they look the same at 128. Nor dy_dorms' signs: with theirs too,
+    /// what is near them no longer fits, and walls go flat.)
     inline constexpr SharpTexture kSharpTextures[] = {
         {"c2a5g_map", kSharpHalfLife},
         {"c1a4_silo4c", kSharpHalfLife},
         {"c1a4_dome", kSharpHalfLife | kSharpBlueShift},
         {"tram_map_01", kSharpBlueShift},
+        {"tram_map_01", kSharpDecay, true},
         {"ba_propaganda1", kSharpBlueShift, true},
         {"ba_propaganda2", kSharpBlueShift, true},
         {"ba_propaganda3", kSharpBlueShift, true},
@@ -206,7 +211,14 @@ namespace hlds
         {"nm_pic8", kSharpHunger},
         {"nm_sign6", kSharpHunger},
         {"nm_bb_16", kSharpHunger},
-        {"nm_cop2", kSharpHunger, true}};
+        {"nm_cop2", kSharpHunger, true},
+        {"ba_sign_16", kSharpDecay, true},
+        {"ba_telesign2", kSharpDecay, true},
+        {"c1a1sign2a", kSharpDecay, true},
+        {"c1a1sign2b", kSharpDecay, true},
+        {"trrm_sign5", kSharpDecay, true},
+        {"sign87", kSharpDecay, true},
+        {"sign1b", kSharpDecay, true}};
     /// kSharpTextures' names for `game`: those halved last on a DS too, or
     /// (`dsiOnly`) the others.
     std::vector<std::string> sharpTextures(hldata::GameId game, bool dsiOnly = false);

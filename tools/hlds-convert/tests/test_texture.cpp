@@ -554,6 +554,11 @@ namespace
                   has(hldata::kGameHalfLife, "c1a4_dome") && has(hldata::kGameBlueShift, "c1a4_dome") &&
                   has(hldata::kGameHunger, "nm_pic5") && !has(hldata::kGameHalfLife, "nm_pic5"),
               "each game has its own textures finer");
+        const std::vector<std::string> decaySigns = sharpTextures(hldata::kGameDecay, true);
+        check(sharpTextures(hldata::kGameDecay).empty() && decaySigns.size() == 8 &&
+                  std::count(decaySigns.begin(), decaySigns.end(), "tram_map_01") == 1 &&
+                  has(hldata::kGameBlueShift, "tram_map_01"),
+              "Decay's signs are finer on a DSi alone, the tram's map Blue Shift's on a DS too");
     }
 
     /// A texture that is all holes is left out of the plan, and with it the

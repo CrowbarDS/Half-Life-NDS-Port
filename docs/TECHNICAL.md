@@ -3255,6 +3255,10 @@ games' maps come out as they did:
   give up half of theirs before the walls go with fewer.
 - A side of the sky that is all one colour is cooked at 16 by 16. Three maps
   have a sky that is only black.
+- Seven signs and dy_dorms' map of the tram have a finer copy
+  (`kSharpTextures`). dy_dorms' own signs have none: with those too, what is
+  wanted round them no longer fits, textures take each other's place every
+  frame, and walls are drawn flat.
 
 Textures that look nearly alike were measured too, to be cooked as one: true
 copies save nothing in any map's worst view, and loose ones, which join pictures
