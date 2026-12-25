@@ -44,6 +44,7 @@ namespace hldata
         std::int16_t clip = -1;
         std::uint8_t look = 0;             ///< a brush's `look` and `frame`; an actor's skin and body
         std::uint8_t flags = 0;            ///< kCoop*
+        std::uint8_t owed = 0;             ///< (the host's) kCoopHas*: what has been said of it that may not have come
     };
     inline constexpr std::uint8_t kCoopThere = 1;   ///< it is there at all
     inline constexpr std::uint8_t kCoopSolid = 2;   ///< (an actor) in the way
@@ -190,6 +191,8 @@ namespace hldata
             shown.flags &= static_cast<std::uint8_t>(~kCoopWaiting);
             if (ago != 0 && (ago > 32 || !((before >> (ago - 1)) & 1)))
                 shown.flags |= kCoopLost;
+            else
+                shown.owed = 0;
         }
     }
 
@@ -313,6 +316,16 @@ namespace hldata
                 if (!brush)
                     has |= kCoopHasAngles | kCoopHasClip | (came ? kCoopHasKind : 0);
             }
+            // (Said again before the last of it is known to have come: that
+            // too, or, lost, it would be taken for known once this has come.)
+            if (press > 0 && (shown.flags & (kCoopWaiting | kCoopLost)))
+            {
+                has |= shown.owed & (kCoopHasPos | kCoopHasAngles | kCoopHasLook | kCoopHasClip | kCoopHasKind);
+                if ((has & kCoopHasPos) && !still)
+                    has |= kCoopHasSpeed;
+                if ((has & kCoopHasAngles) && (truth.turn[0] | truth.turn[1] | truth.turn[2]))
+                    has |= kCoopHasTurn;
+            }
             if (!brush)
                 has &= static_cast<std::uint8_t>(~kCoopHasTurn);
             return press;
@@ -389,6 +402,7 @@ namespace hldata
             shown.flags = static_cast<std::uint8_t>((truth.flags & (kCoopThere | kCoopSolid | kCoopDead)) | kCoopKnown | kCoopWaiting);
             shown.atMs = now;
             shown.sent = frame;
+            shown.owed = has;
         }
 
         /// Whether brush `b` stands as it did last frame and as the partner
