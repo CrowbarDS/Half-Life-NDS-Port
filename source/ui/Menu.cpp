@@ -3739,6 +3739,15 @@ namespace hlrt
                 showReason(uiText(host::NobodyPlays));
                 return Action::None;
             }
+#if HLDS_WITH(DECAY)
+            // (A mission is for two.)
+            if (!netGame.linked())
+            {
+                sound.ui(kUiSoundTick);
+                showReason(uiText(host::MissionForTwo));
+                return Action::None;
+            }
+#endif
             if (!netGame.linked() && hostCanStart())
             {
                 sheetAsk(kAskAlone, "START ALONE?");

@@ -66,6 +66,7 @@ HelpWatch = Watch the match instead of playing it: the touch screen has who to f
 # Why a row can do nothing now.
 DeadPlay = All the places to play are taken.
 NobodyPlays = Everyone watches: someone has to play.
+MissionForTwo = A mission takes two players, each on a console: wait for the other to join.
 DeadVoice = Online only: the local wireless has no room for voices.
 DeadVote = Next map is set to vote: START opens a vote for it.
 
