@@ -217,6 +217,19 @@ int main()
         check(folders.size() == 3 && folders[0] == options.languageDir && folders[1] == options.gameDir &&
                   folders[2] == options.baseDir,
               "looked for: the translation's, the game's, then Half-Life's");
+        // An add-on's folder: Decay's is used unasked, before everything
+        // else; another game's is not.
+        fs::create_directories(root / "decay" / "maps");
+        check(hlds::addonFolder(root / "decay").empty(), "Decay's add-on: none there, none used");
+        fs::create_directories(root / "Decay_Addon" / "models");
+        fs::create_directories(root / "bshift_addon" / "models");
+        check(hlds::addonFolder(root / "decay") == root / "Decay_Addon" && hlds::addonFolder(root / "decay/") == root / "Decay_Addon",
+              "Decay's add-on is found, any case");
+        check(hlds::addonFolder(root / "bshift").empty() && hlds::addonFolder(root / "valve").empty(),
+              "another game's add-on is left alone");
+        options.addonDir = root / "Decay_Addon";
+        const auto first = hlds::gameFolders(options);
+        check(first.size() == 4 && first[0] == options.addonDir && first[1] == options.languageDir, "an add-on is looked in first");
         hlds::WadSet wads;
         std::vector<std::string> missing;
         wads.openForMap(std::vector<fs::path>{root / "bshift", root / "valve"}, "\\hl\\valve\\shared.wad;onlyvalve.wad;gone.wad",

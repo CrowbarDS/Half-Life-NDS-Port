@@ -204,6 +204,12 @@ namespace hlds
         bool decode(int sequence, std::vector<MdlPose> &out, std::string &error, int blend = 0) const;
 
         int sequenceByName(const std::string &label) const; ///< case-insensitive; -1 if none
+        /// The animations take the names of `own`'s, one for one: this is a
+        /// model that stands in for it (an add-on's), and the game knows an
+        /// animation by its number or by the name in the model it shipped
+        /// with ("attack3", which the add-on's may call "attack3_1"). One
+        /// with fewer than `own` keeps its names.
+        void nameSequencesAs(const MdlFile &own);
         /// The sub-model of each body part that `body` selects.
         std::vector<const MdlSubModel *> selectBody(int body) const;
         /// Which bones any vertex of the model is on.

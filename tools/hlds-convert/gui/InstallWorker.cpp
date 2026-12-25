@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
@@ -54,6 +55,26 @@ namespace
             .arg(textures ? 1 : 0)
             .arg(language.isEmpty() ? QStringLiteral("english") : language)
             .arg(pakTier ? QStringLiteral(" pak") : QString());
+    }
+
+    /// What a stamp says of the add-on beside the game (Decay's): its files,
+    /// how many and how new, so that one put there, taken away or changed
+    /// cooks the maps again. Nothing without one.
+    QString addonOf(const QString &game)
+    {
+        const std::filesystem::path folder = hlds::addonFolder(toPath(game));
+        if (folder.empty())
+            return QString();
+        qint64 files = 0, bytes = 0, newest = 0;
+        QDirIterator it(QString::fromStdWString(folder.wstring()), QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext())
+        {
+            it.next();
+            ++files;
+            bytes += it.fileInfo().size();
+            newest = std::max(newest, it.fileInfo().lastModified().toSecsSinceEpoch());
+        }
+        return QStringLiteral(" addon %1 %2 %3").arg(files).arg(bytes).arg(newest);
     }
 
     /// The file of `map` in the game's maps folder, whatever its case.
@@ -323,13 +344,13 @@ namespace
 int InstallWorker::mapsDone(const QString &cache, const QString &folder, const QStringList &maps, bool textures,
                             const QString &language, bool pakTier)
 {
-    const QString stamps = stampsOf(cache, folder);
+    const QString stamps = stampsOf(cache, folder), addon = addonOf(folder);
     int done = 0;
     for (const QString &map : maps)
     {
         QFile stamp(stamps + QLatin1Char('/') + map);
         done += stamp.open(QIODevice::ReadOnly) &&
-                QString::fromUtf8(stamp.readAll()) == stampOf(bspOf(folder, map), textures, language, pakTier);
+                QString::fromUtf8(stamp.readAll()) == stampOf(bspOf(folder, map), textures, language, pakTier) + addon;
     }
     return done;
 }
@@ -344,7 +365,9 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     // (An expansion's in a folder of its own, as on the card: HlGame.hpp.)
     const hldata::GameId id = hlds::gameOfFolder(toPath(game));
     const QString own = QString::fromLatin1(hldata::gameInfo(id).cardDir);
-    const QString stamps = stampsOf(job_.cache, game);
+    const QString stamps = stampsOf(job_.cache, game), addon = addonOf(game);
+    if (!addon.isEmpty())
+        emit logLine(QStringLiteral("The add-on beside the game is used: its files before the game's own"));
     QDir().mkpath(cardCache);
     QDir().mkpath(stamps);
 
@@ -483,7 +506,7 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     for (const QString &map : toDo)
     {
         QFile stamp(stamps + QLatin1Char('/') + map);
-        const QString now = stampOf(bspOf(game, map), job_.textures, job_.language, job_.pakTier);
+        const QString now = stampOf(bspOf(game, map), job_.textures, job_.language, job_.pakTier) + addon;
         if (stamp.open(QIODevice::ReadOnly) && QString::fromUtf8(stamp.readAll()) == now)
             continue;
         names.push_back(map.toStdString());
@@ -540,7 +563,7 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
                                          .arg(r.colourPsnrAfter, 0, 'f', 2));
                     QFile stamp(stamps + QLatin1Char('/') + name);
                     if (stamp.open(QIODevice::WriteOnly))
-                        stamp.write(stampOf(bspOf(game, name), job_.textures, job_.language, job_.pakTier).toUtf8());
+                        stamp.write((stampOf(bspOf(game, name), job_.textures, job_.language, job_.pakTier) + addon).toUtf8());
                 }
                 const int now = ++done;
                 emit progress(kConvertShare * now / total, QStringLiteral("Converted %1 of %2 maps").arg(now).arg(total));

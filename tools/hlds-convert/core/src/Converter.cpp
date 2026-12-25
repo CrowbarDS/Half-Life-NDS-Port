@@ -83,6 +83,10 @@ namespace hlds
             options_.game = gameOfFolder(options_.gameDir);
         if (options_.game != hldata::kGameHalfLife && options_.baseDir.empty())
             options_.baseDir = baseFolder(options_.gameDir);
+        if (!options_.addon)
+            options_.addonDir.clear();
+        else if (options_.addonDir.empty())
+            options_.addonDir = addonFolder(options_.gameDir);
         // A folder that keeps its files in pak archives is read through a
         // copy of what the engine would find in it (PakFile.hpp): the game's
         // and Half-Life's under it alike. (Its name is the folder's: the
@@ -424,13 +428,13 @@ namespace hlds
             }
             return fs::path();
         }
-        /// ... the same, of the game's own folders only (its translation's
-        /// and its own): what would be wrong taken from Half-Life's.
+        /// ... the same, of the game's own folders only (its add-on's, its
+        /// translation's and its own): what would be wrong taken from Half-Life's.
         fs::path findOwnFile(const ConvertOptions &options, const std::string &relative)
         {
-            if (!options.languageDir.empty())
+            for (const fs::path *folder : {&options.addonDir, &options.languageDir})
             {
-                fs::path found = findNoCase(options.languageDir, relative);
+                fs::path found = folder->empty() ? fs::path() : findNoCase(*folder, relative);
                 if (!found.empty())
                     return found;
             }
@@ -954,14 +958,22 @@ namespace hlds
             // The map names the file in whatever case its author typed. An
             // expansion's own model (its hands, its scientists) before
             // Half-Life's of the same name.
-            fs::path file;
+            // (An add-on's before them both; `instead`: what it stands for.)
+            fs::path file, instead;
             for (const fs::path &folder : gameFolders(options_))
             {
                 if (folder == options_.languageDir || folder == options_.baseLanguageDir)
                     continue; // (translations have no models)
-                file = findNoCase(folder, need.file);
-                if (!file.empty())
-                    break;
+                const fs::path found = findNoCase(folder, need.file);
+                if (found.empty())
+                    continue;
+                if (file.empty() && folder == options_.addonDir)
+                {
+                    file = found;
+                    continue;
+                }
+                (file.empty() ? file : instead) = found;
+                break;
             }
             const bool found = !file.empty();
             MdlFile mdl;
@@ -973,6 +985,9 @@ namespace hlds
                                               (why.empty() ? "" : ": " + why));
                 return false;
             }
+            if (MdlFile own; !instead.empty() && own.load(instead, why))
+                mdl.nameSequencesAs(own);
+            why.clear();
             if (need.held && !bakeHeldModel(mdl, why))
                 return false;
             std::vector<std::string> clips, clipsDsi;
@@ -4486,10 +4501,20 @@ namespace hlds
         return std::string();
     }
 
+    std::filesystem::path addonFolder(const std::filesystem::path &gameDir)
+    {
+        const fs::path dir = gameDir.has_filename() ? gameDir : gameDir.parent_path();
+        if (dir.empty() || gameOfFolder(dir) != hldata::kGameDecay)
+            return fs::path();
+        const fs::path found = findNoCase(dir.parent_path(), dir.filename().string() + "_addon");
+        std::error_code ec;
+        return !found.empty() && fs::is_directory(found, ec) ? found : fs::path();
+    }
+
     std::vector<std::filesystem::path> gameFolders(const ConvertOptions &options)
     {
         std::vector<fs::path> out;
-        for (const fs::path *folder : {&options.languageDir, &options.gameDir, &options.baseLanguageDir, &options.baseDir})
+        for (const fs::path *folder : {&options.addonDir, &options.languageDir, &options.gameDir, &options.baseLanguageDir, &options.baseDir})
         {
             if (!folder->empty() && std::find(out.begin(), out.end(), *folder) == out.end())
                 out.push_back(*folder);

@@ -3222,6 +3222,18 @@ say of being hurt has no line in the game's `sentences.txt`: the converter
 makes one of each sound. A mission is lost as soon as one of them is hurt,
 by the maps' own triggers.
 
+The PC version's models are the game's high-definition ones: twice the
+triangles of the older kind, and up to four times. The players' "Classic" pack
+for it brings the older ones back, in a folder `decay_addon` beside `decay`,
+where the game itself looks first when it is let use add-ons. So does the
+converter (`addonFolder`), for every file, with nothing to choose:
+`--no-addon` leaves it out, and the installer converts the maps again when the
+pack comes, goes or changes. Another game's add-on is left alone, as it may be
+there for a finer picture. The pack has its models' animations in the game's
+order but gives some another name (`attack3_1`); each takes the name it has in
+the model it stands in for (`nameSequencesAs`), which is what the game and the
+maps ask for.
+
 ### Two players in a mission
 
 A mission is a match of two with the monsters left in (`NetMatch::coop`). The

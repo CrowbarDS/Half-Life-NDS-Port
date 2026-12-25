@@ -160,8 +160,24 @@ namespace
     }
 } // namespace
 
+/// A model that stands in for another: its animations by the other's names.
+void testNames()
+{
+    MdlFile own, addon;
+    for (const char *name : {"idle1", "attack3", "attack3"})
+        own.sequences.emplace_back().label = name;
+    for (const char *name : {"idle", "attack3_1", "attack3_2", "extra"})
+        addon.sequences.emplace_back().label = name;
+    addon.nameSequencesAs(own);
+    check(addon.sequenceByName("attack3") == 1 && addon.sequenceByName("idle1") == 0 && addon.sequenceByName("extra") == 3,
+          "an add-on's animations answer to the names of the model it stands in for");
+    own.nameSequencesAs(addon);
+    check(own.sequenceByName("extra") < 0 && own.sequenceByName("idle1") == 0, "one with fewer animations keeps its names");
+}
+
 int main()
 {
+    testNames();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir == nullptr || *dir == '\0')
     {

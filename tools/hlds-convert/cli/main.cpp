@@ -95,6 +95,9 @@ namespace
                      "                         the picture: A3I5 has 8 steps of see-through and\n"
                      "                         32 colours, A5I3 32 steps and 8 colours\n"
                      "      --no-compress      archives with nothing in them compressed\n"
+                     "      --no-addon         Decay as it was released: without the files of\n"
+                     "                         decay_addon beside it (its classic pack), which\n"
+                     "                         are used if they are there\n"
                      "      --no-textures      levels only; the DS draws them in light alone\n"
                      "      --pak-tier         for a DS with an Expansion Pak too: a map cut for\n"
                      "                         a DS also says what one with a Pak need not cut\n"
@@ -698,6 +701,8 @@ namespace
                     return 2;
                 deviceTold = true;
             }
+            else if (args[i] == "--no-addon")
+                options.addon = false;
             else if (args[i] == "--no-textures")
                 options.textures = false;
             else if (args[i] == "--pak-tier")
@@ -810,6 +815,8 @@ namespace
         if (converter.game() != hldata::kGameHalfLife)
             std::printf("game: %s, over Half-Life's files from %s\n", hldata::gameInfo(converter.game()).heading,
                         (options.baseDir.empty() ? baseFolder(options.gameDir) : options.baseDir).string().c_str());
+        if (const std::filesystem::path addon = addonFolder(options.gameDir); options.addon && !addon.empty())
+            std::printf("add-on: its files first, from %s\n", addon.string().c_str());
         const std::string problem = converter.preflight();
         if (!problem.empty())
         {

@@ -536,6 +536,14 @@ namespace hlds
         return -1;
     }
 
+    void MdlFile::nameSequencesAs(const MdlFile &own)
+    {
+        if (sequences.size() < own.sequences.size())
+            return;
+        for (std::size_t i = 0; i < own.sequences.size(); ++i)
+            sequences[i].label = own.sequences[i].label;
+    }
+
     std::vector<const MdlSubModel *> MdlFile::selectBody(int body) const
     {
         std::vector<const MdlSubModel *> chosen;

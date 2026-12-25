@@ -55,6 +55,11 @@ namespace hlds
         /// as the game itself does. Empty baseDir: "valve" beside gameDir.
         std::filesystem::path baseDir;
         std::filesystem::path baseLanguageDir;
+        /// An add-on's folder beside the game's (decay_addon): each file it
+        /// has is taken in place of the game's, as the game itself does with
+        /// "Allow custom addon content". Empty: the one there is, if `addon`.
+        std::filesystem::path addonDir;
+        bool addon = true;
         std::filesystem::path cardRoot; ///< the root of the SD card
         /// Where the converter keeps its own files -- levels, textures,
         /// models and sounds one by one, which the card's archives are then
@@ -392,8 +397,13 @@ namespace hlds
     std::string gameTitle(const std::filesystem::path &gameDir);
     /// Half-Life's folder ("valve", any case) beside `gameDir`; empty if none.
     std::filesystem::path baseFolder(const std::filesystem::path &gameDir);
+    /// The add-on's folder beside `gameDir` that is used unasked; empty if
+    /// none. Decay's alone (decay_addon, where its classic pack goes: the
+    /// game's own models are made for a PC): another game's may well be
+    /// there for a finer picture than a DS has room for.
+    std::filesystem::path addonFolder(const std::filesystem::path &gameDir);
     /// The folders a game's files are looked for in, the first to have one
-    /// giving it: the translation's, the game's own, then (an expansion's)
+    /// giving it: the add-on's, the translation's, the game's own, then (an expansion's)
     /// Half-Life's translation's and Half-Life's.
     std::vector<std::filesystem::path> gameFolders(const ConvertOptions &options);
     /// The translations installed beside `gameDir` (Steam's valve_french:
