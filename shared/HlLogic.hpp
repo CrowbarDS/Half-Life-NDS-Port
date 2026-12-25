@@ -94,7 +94,9 @@ namespace hldata
         std::uint32_t bits = 0;
         fx speed = 0;            ///< a train's current speed: corners change it
         std::int16_t master = -1; ///< its multisource, as a record index; -1 = none
-        fx base[3] = {0, 0, 0};   ///< a mover's position at phase 0
+        /// A mover's position at phase 0. For a pushable: ms until its scrape
+        /// may be heard again, and what holds it still (pushableTick).
+        fx base[3] = {0, 0, 0};
         fx travel[3] = {0, 0, 0}; ///< ... and its whole travel from there
         /// What it fires, if a trigger_changetarget has given it something
         /// else to (a name id); 0: the map's own (LogicRecord::target).
@@ -3963,6 +3965,30 @@ namespace hldata
         ;
 #endif
 
+#ifndef HLDS_CHILD
+        /// How box `box` and brush `by`, which holds it up or in, stand: the
+        /// same number for as long as neither moves, turns, or comes or goes.
+        /// 0, never the same, for a conveyor, which may start to run under
+        /// it with nothing of that to see.
+        [[gnu::noinline]] inline std::uint32_t boxHeldAs(const LogicWorld &w, int box, int by)
+        {
+            if (by < 0 || by >= w.brushCount)
+                return 0;
+            const std::uint16_t r = w.brushes[by].logic;
+            if (r != kNoLogic && r < w.recordCount && w.records[r].kind == static_cast<std::uint8_t>(LogicKind::Conveyor))
+                return 0;
+            const BrushState &on = w.brushStates[by];
+            std::uint32_t sum = (on.active ? 2u : 0u) | (w.movers[by].solid ? 4u : 0u);
+            for (int a = 0; a < 3; ++a)
+            {
+                sum = (sum ^ static_cast<std::uint32_t>(on.pos[a])) * 0x01000193u;
+                sum = (sum ^ on.angles[a]) * 0x01000193u;
+                sum = (sum ^ static_cast<std::uint32_t>(w.brushStates[box].pos[a])) * 0x01000193u;
+            }
+            return sum | 1u;
+        }
+#endif
+
         inline void pushableTick(LogicWorld &w, PlayerState &player, int index, int ms)
         {
             const LogicRecord &record = w.records[index];
@@ -4010,7 +4036,18 @@ namespace hldata
             // waits a part of the half second of its own, so that they do not
             // all look on the same frame from then on -- a dozen looks at
             // once, every half second, on ba_canal1.)
-            if ((state.bits == 1 || state.bits == 3) && v[0] == 0 && v[1] == 0 && v[2] == 0 &&
+            // (On a brush, or held against one's side with nowhere to fall:
+            // the same, for as long as that brush stands as it did --
+            // base[1], one more than which; base[2], how: boxHeldAs. Ten
+            // crates of dy_uplink, two of them so, took 3.7 ms a frame.)
+#ifndef HLDS_CHILD
+            const bool held = state.base[1] != 0 && state.bits != 1 && state.bits != 3 &&
+                              boxHeldAs(w, brush, state.base[1] - 1) == static_cast<std::uint32_t>(state.base[2]) &&
+                              !playerInsideBrush(w, player, brush);
+#else
+            constexpr bool held = false;
+#endif
+            if ((state.bits == 1 || state.bits == 3 || held) && v[0] == 0 && v[1] == 0 && v[2] == 0 &&
                 player.touchedMover != brush)
             {
                 if (state.speed == 0)
@@ -4036,6 +4073,15 @@ namespace hldata
                         return;
                 }
             }
+#ifndef HLDS_CHILD
+            state.base[1] = 0;
+            const auto heldBy = [&](int by)
+            {
+                const std::uint32_t as = boxHeldAs(w, brush, by);
+                state.base[1] = as != 0 ? by + 1 : 0;
+                state.base[2] = static_cast<fx>(as);
+            };
+#endif
             if (record.speed > 0 && !atIt)
                 wet = boxInWater(w, brush, &depth);
             // (At rest on the world when last looked at: see byCorner.)
@@ -4190,13 +4236,20 @@ namespace hldata
             if (fullGuest() && resting && !byCorner && floor.mover >= 0)
                 conveyorCarry(w, floor.mover, carry);
             if (v[0] == 0 && v[1] == 0 && v[2] == 0 && !raised && carry[0] == 0 && carry[1] == 0 && carry[2] == 0)
+            {
+#ifndef HLDS_CHILD
+                if (state.bits == 2)
+                    heldBy(floor.mover);
+#endif
                 return;
+            }
             for (int a = 0; a < 3; ++a)
                 v[a] += carry[a];
 
             // The move, sliding along what it meets: twice is enough for a
             // box on a floor against a wall.
             fx at[3] = {middle[0], middle[1], middle[2]};
+            int against = -1; // (the brush that stopped it)
             std::int32_t left = ms;
             for (int bump = 0; bump < 2 && left > 0; ++bump)
             {
@@ -4233,6 +4286,7 @@ namespace hldata
                     at[a] = tr.endPos[a];
                 if (tr.fraction >= kFractionOne)
                     break;
+                against = tr.mover;
                 if (tr.mover >= 0 && tr.mover != brush && tr.normal[2] == 0)
                     boxShoveOn(w, tr.mover, v);
                 // Take away the part of the velocity that goes into what was
@@ -4265,6 +4319,12 @@ namespace hldata
             // speed while it is held up.
             if (!moveBrush(w, player, brush, moved))
                 v[0] = v[1] = v[2] = 0;
+#ifndef HLDS_CHILD
+            // (It went nowhere, and has no speed: held where it is.)
+            if (!resting && against >= 0 && v[0] == 0 && v[1] == 0 && v[2] == 0 && at[0] == was[0] && at[1] == was[1] &&
+                at[2] == was[2])
+                heldBy(against);
+#endif
         }
 
         /// A box shoved by `delta` by something else that moves (a door, a

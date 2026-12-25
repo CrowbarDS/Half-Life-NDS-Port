@@ -988,6 +988,51 @@ namespace
 
     /// As CPushable::Spawn has it: picked up a unit, settling back, not
     /// slowed till its first slide -- across a save, too.
+    /// A crate on something that may move or go rests on it (its floor not
+    /// traced every frame), and falls the moment that is broken.
+    void testHeld()
+    {
+        BoxRoom room = spawnRoom();
+        room.brushes.clear();
+        BrushBox under = crate(0, -32, 64, 48), top = crate(0, -32, 64, 48);
+        under.className = "func_breakable";
+        under.keys = "\"health\" \"10\"\n";
+        top.mins[2] = 48, top.maxs[2] = 112;
+        room.brushes = {under, top};
+        std::unique_ptr<Game> a = cook(room);
+        check(a != nullptr && boxesOf(*a).size() == 1, "the room with a crate on a breakable cooks");
+        if (a == nullptr || boxesOf(*a).empty())
+            return;
+        const int box = boxesOf(*a)[0], thing = a->recordOfKind(LogicKind::Breakable);
+        const MoverHull &hull = a->movers[a->view.logic[box].brush];
+        a->player.origin[0] = fxFromInt(-80);
+        a->player.origin[1] = 0;
+        a->player.origin[2] = fxFromInt(37);
+        for (int n = 0; n < 60; ++n)
+            a->frame();
+        const fx high = hull.mins[2];
+        check(high >= fxFromInt(47) && high <= fxFromInt(49), "a crate on a breakable stays on it");
+        check(a->states[box].base[1] != 0, "... and rests there");
+        // (A look at its floor is what `speed` counts down to: at rest.)
+        const fx before = a->states[box].speed;
+        a->frame();
+        check(a->states[box].speed != before, "... looked at only now and then");
+        for (int n = 0; n < 60; ++n)
+            a->frame();
+        check(hull.mins[2] == high, "... for as long as it is left alone");
+        logicUse(a->logic, a->player, thing, -1, kUseToggle);
+        int late = 0;
+        while (hull.mins[2] == high && late < 60)
+        {
+            a->frame();
+            ++late;
+        }
+        check(late <= 2, "broken from under it, it falls at once");
+        for (int n = 0; n < 60; ++n)
+            a->frame();
+        check(hull.mins[2] <= fxFromInt(1) / 8, "... onto the floor");
+    }
+
     void testSpawnRules()
     {
         std::unique_ptr<Game> a = cook(spawnRoom());
@@ -1430,6 +1475,7 @@ int main()
 {
     testBoxSaves();
     testSpawnRules();
+    testHeld();
     testPushFeel();
     testClimb();
     testRooms();

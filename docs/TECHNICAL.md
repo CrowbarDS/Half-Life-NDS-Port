@@ -390,6 +390,10 @@ Milestone 11, "levels of detail".
   they are moved out of it. A door, a lift or a train pushes a box in its
   way, or is stopped by it as it is by the player, and carries one that
   stands on it. Its scrape along the floor is the game's.
+  A box at rest costs next to nothing: its floor is looked at twice a second,
+  not every frame. One on a brush, or held against the side of one, rests the
+  same way for as long as that brush stands as it did (`boxHeldAs`), and moves
+  on the frame it goes.
   The pusher keeps their own speed, stopped by the box's face (the engine
   puts back the speed of the player's move once its touches are done), so
   they stop when they stop pushing. What is thrown and lies on a door, a
