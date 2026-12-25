@@ -295,6 +295,41 @@ namespace
         check(g->brushStates[g->view.logic[lift].brush].angles[1] == 32768, "lift: turned about, as the game's is");
     }
 
+    /// A long cart pushed along the floor: a trigger meets the first 64 units
+    /// of it and no more. (What comes down on it: dy_accident1, played.)
+    void testLongCart()
+    {
+        BoxRoom room;
+        room.mins[0] = -300, room.maxs[0] = 300;
+        BrushBox cart;
+        cart.className = "func_pushable";
+        cart.mins[0] = -200, cart.mins[1] = -20, cart.mins[2] = 0;
+        cart.maxs[0] = -95, cart.maxs[1] = 20, cart.maxs[2] = 40;
+        cart.keys = keys({"friction", "0"});
+        room.brushes.push_back(cart);
+        BrushBox at;
+        at.className = "trigger_multiple";
+        at.mins[0] = 0, at.mins[1] = -40, at.mins[2] = 0;
+        at.maxs[0] = 40, at.maxs[1] = 40, at.maxs[2] = 60;
+        at.keys = keys({"target", "met", "wait", "1", "spawnflags", "6"});
+        room.brushes.push_back(at);
+        room.extraEntities = counter("met");
+        auto g = cook(room);
+        const int box = g->ok ? g->recordOfKind(LogicKind::Pushable) : -1;
+        check(box >= 0, "cart: cooked");
+        if (box < 0)
+            return;
+        standAt(*g, 200, 80);
+        const MoverHull &hull = g->movers[g->view.logic[box].brush];
+        ticks(*g, 10);
+        for (int f = 0; f < 200 && counted(*g, "met") == 0; ++f)
+        {
+            g->states[static_cast<std::size_t>(box)].travel[0] = fxFromInt(60);
+            g->frame();
+        }
+        check(counted(*g, "met") == 1 && hull.mins[0] > fxFromInt(-68) && hull.mins[0] < fxFromInt(-55), "cart: a trigger meets 64 units of it");
+    }
+
     void testWarp()
     {
         // A warp by name, whose place is another entity's; and one that
@@ -1006,6 +1041,7 @@ int main()
     testWheelEnd();
     testDoorTold();
     testLiftFaces();
+    testLongCart();
     testWarp();
     testMissionEnd();
     testStartsAndNames();

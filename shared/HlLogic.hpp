@@ -3488,6 +3488,13 @@ namespace hldata
                     traceHull(Hull{world.standing.nodes, world.standing.planes, world.standing.planeTypes, root}, la, lb);
                 if (t.allSolid)
                 {
+#if HLDS_WITH(DECAY)
+                    // (But one that has come down on top of it lets it go:
+                    // dy_accident1's cart has to be drawn on into the lift
+                    // from under the lift's door, or the mission stops there.)
+                    if (activeGame == kGameDecay && mover.mins[2] > hi[2] - fxFromInt(2))
+                        continue;
+#endif
                     // (In it all the way: the engine's box is stuck, and goes
                     // nowhere.)
                     best = boxStopped(a, b);
@@ -8281,6 +8288,16 @@ namespace hldata
                         lo[k] = fxFromInt(brush.mins[k]) + at.pos[k] - brush.origin[k];
                         hi[k] = fxFromInt(brush.maxs[k]) + at.pos[k] - brush.origin[k];
                     }
+#if HLDS_WITH(DECAY)
+                    // (And met as the engine's hull for it, set at its low
+                    // corner: 64 units of a longer one. dy_accident1's cart is
+                    // 105 long, and with all of it the lift's door would come
+                    // down on it, halfway in.)
+                    if (activeGame == kGameDecay)
+                        for (int k = 0; k < 2; ++k)
+                            if (const fx most = lo[k] + fxFromInt(brush.maxs[0] - brush.mins[0] <= 36 ? 32 : 64); hi[k] > most)
+                                hi[k] = most;
+#endif
                     touched = lo[0] <= maxs[0] && hi[0] >= mins[0] && lo[1] <= maxs[1] && hi[1] >= mins[1] &&
                               lo[2] <= maxs[2] && hi[2] >= mins[2];
                 }
