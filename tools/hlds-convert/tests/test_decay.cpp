@@ -273,6 +273,28 @@ namespace
         check(told("turn") == MoveState::AtTop && told("turn") == MoveState::AtBottom, "door: told only to change, it does");
     }
 
+    /// A lift whose way starts straight up: its car faces as the game's does,
+    /// turned about from no direction at all.
+    void testLiftFaces()
+    {
+        BoxRoom room;
+        BrushBox car;
+        car.className = "func_tracktrain";
+        car.mins[0] = -20, car.mins[1] = -32, car.mins[2] = 0;
+        car.maxs[0] = 60, car.maxs[1] = 32, car.maxs[2] = 8;
+        car.keys = keys({"targetname", "lift", "origin", "0 0 0", "target", "low", "speed", "50", "height", "0", "wheels", "30", "spawnflags", "2"});
+        room.brushes.push_back(car);
+        room.extraEntities = make({"classname", "path_track", "targetname", "low", "target", "high", "origin", "0 0 8"}) +
+                             make({"classname", "path_track", "targetname", "high", "origin", "0 0 60"});
+        auto g = cook(room);
+        const int lift = g->ok ? g->recordOfKind(LogicKind::TrackTrain) : -1;
+        check(lift >= 0, "lift: cooked");
+        if (lift < 0)
+            return;
+        ticks(*g, 3);
+        check(g->brushStates[g->view.logic[lift].brush].angles[1] == 32768, "lift: turned about, as the game's is");
+    }
+
     void testWarp()
     {
         // A warp by name, whose place is another entity's; and one that
@@ -983,6 +1005,7 @@ int main()
     testChargers();
     testWheelEnd();
     testDoorTold();
+    testLiftFaces();
     testWarp();
     testMissionEnd();
     testStartsAndNames();

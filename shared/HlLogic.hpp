@@ -8128,7 +8128,9 @@ namespace hldata
                 {
                     const fx *node = w.corners[record.firstAux].pos;
                     const fx pos[3] = {node[0], node[1], node[2] + static_cast<fx>(record.extra[1])};
-                    std::uint16_t yaw = 0;
+                    // A track straight up or down (a lift's) gives no
+                    // direction: that is 0, and turned about like any other.
+                    std::uint16_t yaw = 32768;
                     detail::trackFacing(w, record, record.firstAux, pos, yaw);
                     logicPlaceBrush(w, record.brush, pos, yaw);
                 }
