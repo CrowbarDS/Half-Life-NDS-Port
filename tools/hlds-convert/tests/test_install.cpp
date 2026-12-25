@@ -137,9 +137,12 @@ namespace
         game = checkGame(root / "th/valve");
         check(game.ok && game.expansions.size() == 1 && game.expansions[0].filename() == "Hunger",
               "They Hunger found by the first map in its pak");
-        // Decay beside it is not offered: it cannot be played through yet.
-        put(root / "th/decay/maps/dy_accident1.bsp");
-        check(checkGame(root / "th/valve").expansions.size() == 1, "Decay's folder beside it not offered yet");
+        // Decay beside it, its folder's name in any case.
+        put(root / "th/Decay/maps/dy_accident1.bsp");
+        game = checkGame(root / "th/valve");
+        check(game.expansions.size() == 2 && game.expansions[1].filename() == "Decay", "Decay found beside it");
+        game = checkGame(root / "th/Decay");
+        check(game.ok && game.valve.filename() == "valve", "Decay's folder chosen: the valve folder beside it");
         put(root / "thno/valve/liblist.gam");
         put(root / "thno/valve/halflife.wad");
         put(root / "thno/Hunger/pak0.pak", "PACK rubbish");

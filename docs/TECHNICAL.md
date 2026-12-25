@@ -3185,10 +3185,10 @@ with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 checkpoints, coming back after a lost link, briefings and grades are not there
 yet.) Half-Life: Decay's twelve maps, from its PC version's folder `decay`
 beside `valve`, are a game of their own (`kGameDecay`, `roms/decay/`,
-`HLDS_WITH(DECAY)`), a DSi's only. The installer does not offer it yet. Its
-families are the bosses', the soldiers' and the matches'; what only its maps
-have is in the program itself (`shared/HlDecay.hpp`), not in a family of its
-own.
+`HLDS_WITH(DECAY)`), a DSi's only. The installer offers it only if it has its
+program, which releases do not carry yet. Its families are the bosses', the
+soldiers' and the matches'; what only its maps have is in the program itself
+(`shared/HlDecay.hpp`), not in a family of its own.
 
 Most of what its maps call by names of their own is made one of the port's
 own entities as they are converted (`decayEntities`, `EntityCook.cpp`), so
