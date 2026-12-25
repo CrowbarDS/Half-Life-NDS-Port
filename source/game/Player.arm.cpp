@@ -207,7 +207,7 @@ namespace hlrt
             cmd.duck = input.duck;
             cmd.walk = input.walk;
             // (Not in a match: a guest's USE isn't sent as it is held.)
-            cmd.use = input.useHeld && !netGame.playing();
+            cmd.use = input.useHeld && (!netGame.playing() || activeGame == kGameDecay);
             // libnds angles are 32768 to the circle; ours are 65536.
             const fx s = sinLerp(static_cast<s16>(camera.yaw >> 1));
             const fx c = cosLerp(static_cast<s16>(camera.yaw >> 1));

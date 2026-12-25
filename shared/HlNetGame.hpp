@@ -2488,11 +2488,15 @@ namespace hldata
         /// the map has none, and the crowbar and the pistol are given.
         /// A team's give only to a player of `team`. (Those used only, or
         /// with another master, give nothing here, but still stand in for
-        /// them.) Opposing Force's maps alone have them.
+        /// them.) Opposing Force's maps have them, and Decay's, whose
+        /// players have nothing but the suit where there is none, and are
+        /// given what one that waits to be used gives too.
         inline bool netEquip(LogicWorld &w, PlayerState &player, int team)
         {
-#if HLDS_WITH(OPFOR)
-            bool any = false;
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
+            bool any = activeGame == kGameDecay;
+            if (any)
+                player.inv.have = 1;
             for (int r = 0; r < w.recordCount; ++r)
             {
                 const LogicRecord &record = w.records[r];

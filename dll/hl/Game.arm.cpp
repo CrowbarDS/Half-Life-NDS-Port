@@ -1338,7 +1338,11 @@ namespace hlrt
             const DebugLog::Perf::Scope scope(DebugLog::Section::Logic);
             // (A box isn't pushed by someone holding USE, who is pulling it.
             // Not in a match: a guest's USE isn't sent as it is held.)
-            logic.useHeld.value = input.useHeld && !netGame.playing();
+            // (Decay's is: LogicWorld::heldOn.)
+            logic.useHeld.value = input.useHeld && (!netGame.playing() || activeGame == kGameDecay);
+#if HLDS_WITH(DECAY)
+            logic.coop.value.heldOn = -1;
+#endif
             // (What the player stands in is theirs before a trigger moves
             // them: monstersTick's itemsTouch says why.)
             itemsTouch(logic, player.state);
@@ -1379,6 +1383,12 @@ namespace hlrt
                     logic.mortarMatch.value.usedHereMs = 0;
 #endif
                     logicUse(logic, player.state, target, -1, kUseSet);
+#if HLDS_WITH(DECAY)
+                    // (A wheel is held, and said as it is.)
+                    if (logic.records[target].kind == static_cast<std::uint8_t>(LogicKind::MomentaryButton))
+                        logic.coop.value.heldOn = static_cast<std::int16_t>(target);
+                    else
+#endif
                     netGame.used(target); // (a game between consoles: they are told)
                     sound.ui(kUiSoundWeapon, kUseVolume);
                 }
@@ -1408,7 +1418,13 @@ namespace hlrt
                 const bool wheel = target >= 0 && logic.useHeld.value &&
                                    logic.records[target].kind == static_cast<std::uint8_t>(LogicKind::MomentaryButton);
                 if (target >= 0 && (logicContinuousUse(logic.records[target]) || wheel))
+                {
                     logicUse(logic, player.state, target, -1, kUseSet);
+#if HLDS_WITH(DECAY)
+                    if (wheel)
+                        logic.coop.value.heldOn = static_cast<std::int16_t>(target);
+#endif
+                }
                 else if (target >= 0 && logic.useHeld.value && logic.records[target].kind == static_cast<std::uint8_t>(LogicKind::Pushable))
                     pulled = target;
                 else if (target < 0)
@@ -1455,6 +1471,11 @@ namespace hlrt
             }
             for (int n = 0; n < logic.shownCount; ++n)
             {
+#if HLDS_WITH(DECAY)
+                // (On the partner's screen too: the host tells them.)
+                if (LogicWorld::Coop &coop = logic.coop.value; coop.partner != nullptr && coop.shownCount < 4)
+                    coop.shown[coop.shownCount++] = logic.shown[n];
+#endif
                 if (logic.shown[n] < view.messageCount)
                     topText.show(view.messages[logic.shown[n]], view.strings + view.messages[logic.shown[n]].text);
             }
@@ -1527,7 +1548,13 @@ namespace hlrt
         // The box being pulled takes the speed of this frame's move, as the
         // game's PlayerUse does after the move: it then goes before the next.
         if (pulled >= 0)
+        {
+#if HLDS_WITH(DECAY)
+            logic.coop.value.heldOn = static_cast<std::int16_t>(pulled); // (the partner's: the host pulls it)
+            if (!logic.coop.value.guest)
+#endif
             logicPull(logic, player.state, pulled, ms);
+        }
         // The weapon in hand, after the move, as the game's are (its
         // PostThink): a round is fired from where the player now is, and what
         // a weapon does to the player (the gauss's kick) moves them next.

@@ -423,6 +423,16 @@ namespace hldata
         {
             const fx d[3] = {player.origin[0] - record.move[0], player.origin[1] - record.move[1],
                              player.origin[2] - record.move[2]};
+#if HLDS_WITH(DECAY)
+            // (Everywhere, or where the partner is.)
+            if (const PlayerState *partner = w.coop.value.partner)
+            {
+                const fx far[3] = {partner->origin[0] - record.move[0], partner->origin[1] - record.move[1],
+                                   partner->origin[2] - record.move[2]};
+                if (record.extra[2] == 0 || fxLengthBelow(far, fxFromInt(static_cast<int>(record.extra[2]))))
+                    w.coop.value.shaken = true;
+            }
+#endif
             if (record.extra[2] == 0 || fxLengthBelow(d, fxFromInt(static_cast<int>(record.extra[2]))))
                 shakeStart(w, static_cast<fx>(record.extra[0]) << 4, static_cast<int>(record.extra[1]));
             break;
@@ -697,7 +707,7 @@ namespace hldata
                 continue;
 #if HLDS_WITH(DECAY)
             // (The partner's console: what only shows. The rest is the host's.)
-            if (w.guest.value && record.kind != static_cast<std::uint8_t>(LogicKind::Sprite) &&
+            if (w.coop.value.guest && record.kind != static_cast<std::uint8_t>(LogicKind::Sprite) &&
                 record.kind != static_cast<std::uint8_t>(LogicKind::Beam))
                 continue;
 #endif

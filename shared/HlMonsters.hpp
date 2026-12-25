@@ -2707,7 +2707,9 @@ namespace hldata
                     for (int i = 0; i < a.count; ++i)
                     {
                         const ActorState &actor = a.states[i];
-                        const bool another = a.shared && actor.kind == static_cast<std::uint8_t>(ActorKind::Player);
+                        // (Decay's two are on one side.)
+                        const bool another = a.shared && activeGame != kGameDecay &&
+                                             actor.kind == static_cast<std::uint8_t>(ActorKind::Player);
                         if (!actor.active || actor.ai >= kAiDying ||
                             (another ? foe || !(actor.flags & kActorSolid)
                              : foe   ? !(isPerson(actor.kind) || isGrunt(actor.kind))
@@ -5550,7 +5552,7 @@ namespace hldata
             if (player.gib.value != 0)
                 detail::playerGibs(w, player);
 #if HLDS_WITH(DECAY)
-            if (w.guest.value)
+            if (w.coop.value.guest)
             {
                 detail::guestTick(w, player, ms);
                 return;

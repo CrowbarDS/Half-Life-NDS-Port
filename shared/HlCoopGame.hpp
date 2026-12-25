@@ -21,6 +21,8 @@
 #include "HlGameBuild.hpp"
 #if HLDS_WITH(DECAY)
 
+#include <cstring>
+
 #include "HlCoopSync.hpp"
 #include "HlNetGame.hpp"
 
@@ -29,9 +31,19 @@ namespace hldata
     /// Of a host's frame, for the block: what is left with every player's
     /// place in it and three events.
     inline constexpr int kCoopBlockBytes = 480;
-    /// The partner's block: what it has had of the host's, and how it is.
-    inline constexpr int kCoopReplyBytes = 11;
+    /// The partner's block: what it has had of the host's, how it is, and
+    /// what its player has their hands on.
+    inline constexpr int kCoopReplyBytes = 17;
     static_assert(kNetHostFixedBytes + 3 * kNetEventBytes + kCoopBlockBytes + 2 <= kNetCmdBytes, "a host's frame too long for the block");
+
+    /// What CoopScreen says: a message of the map's (v[0]); a fade (v[0] ms
+    /// into it, v[1] of how long, v[2] held for, v[3] how dark | 256 from
+    /// it, v[4] its colour); a shake (v[0] how far, 16ths of a unit, v[1] ms); a
+    /// camera (v[0] its record, -1 none); held where they stand (v[0]);
+    /// the mission over (v[0] ms until what comes next, v[1] 1 won, 2 it
+    /// stays here); all they carry taken.
+    inline constexpr std::uint8_t kCoopScreenSay = 0, kCoopScreenFade = 1, kCoopScreenShake = 2, kCoopScreenCamera = 3,
+                                  kCoopScreenHeld = 4, kCoopScreenEnd = 5, kCoopScreenStrip = 6;
 
     inline constexpr std::uint8_t kCoopRecordDead = 1, kCoopRecordRunning = 2, kCoopRecordBits = 4, kCoopRecordFull = 8;
 
@@ -60,6 +72,28 @@ namespace hldata
         std::int16_t health = 0;
         std::uint8_t armor = 0, taken = 0;
         bool said = false;
+        /// What the partner walks into (a brush; what is pushed so is the
+        /// host's to move), or holds USE on (`held`: a record, a box they
+        /// pull or a wheel they turn), -1 nothing; and how fast they go, in
+        /// quarter units a second. Good for as long as it is fresh.
+        struct Hands
+        {
+            std::int16_t on = -1;
+            bool held = false;
+            std::int16_t speed[2] = {0, 0};
+            std::int32_t freshMs = 0;
+        };
+        static constexpr int kHandsMs = 150;
+        static constexpr std::uint16_t kHeld = 0x4000, kNoHands = 0xFFFF;
+        Hands hands;
+        /// The host's screen as the partner's was last told of it.
+        struct Screen
+        {
+            bool fading = false, held = false, ending = false;
+            std::int32_t fadeMs = 0, fade[4] = {};
+            std::int16_t camera = -1;
+        };
+        Screen screen;
         std::uint8_t block[kCoopBlockBytes];
         int blockSize = 0;
         /// How each record was last said to be; and where the next look
@@ -192,6 +226,11 @@ namespace hldata
         }
     } // namespace detail
 
+    namespace detail
+    {
+        inline void coopScreenTake(LogicWorld &w, PlayerState &player, const NetEvent &event);
+    }
+
     /// The events that are Decay's alone. True: it was one.
     inline bool coopApply(NetMatch &match, LogicWorld &w, PlayerState &player, const NetEvent &event)
     {
@@ -239,6 +278,10 @@ namespace hldata
                 coopTurn(w, 0);
             }
             return true;
+        case NetEventType::CoopScreen:
+            if (!host)
+                detail::coopScreenTake(w, player, event);
+            return true;
         case NetEventType::CoopRecord:
             for (int n = 0; n < 6; n += 3)
                 detail::coopRecordTake(*coop, w, event.v[n], event.v[n + 1], static_cast<std::uint16_t>(event.v[n + 2]), host);
@@ -256,6 +299,14 @@ namespace hldata
         coop.guest = CoopGuest();
         coop.hurts = CoopHurts();
         coop.partner = PlayerState();
+        coop.hands = CoopGame::Hands();
+        coop.screen = CoopGame::Screen();
+        w.coop.value.shownCount = 0;
+        w.coop.value.stripped = w.coop.value.shaken = false;
+        w.coop.value.camera = -1;
+        w.coop.value.partner = nullptr;
+        w.coop.value.two = true;
+        logicSetFrozen(w, false); // (the last mission's end held them)
         coop.here = coop.said = false;
         coop.toldCount = coop.blockSize = coop.recordNext = 0;
         coop.number = coop.taken = 0;
@@ -277,7 +328,7 @@ namespace hldata
         for (int n = 0; n < 8; ++n)
             coop.receiver.soundsHad[n] = coop.receiver.sightsHad[n] = 0;
         coopShownBegin(coop.receiver, w);
-        w.guest.value = !host;
+        w.coop.value.guest = !host;
         w.sharing = !host; // (what is struck is told the host; and the host tells nobody)
         w.actors->shared = !host;
         if (w.actors->ai != nullptr)
@@ -307,6 +358,7 @@ namespace hldata
             for (int i = 0; i < w.actors->count; ++i)
                 coopMind(*w.actors, i, 0);
             w.actors->ai->coop = nullptr;
+            w.coop.value.partner = nullptr;
             coop.here = coop.said = false;
             coop.blockSize = 0;
         }
@@ -351,6 +403,94 @@ namespace hldata
                 pushed = 0;
         }
 
+        /// What the map does to everyone's screen and hands, and to the
+        /// partner's own, told them as it begins.
+        inline void coopTellScreen(NetMatch &match, CoopGame &coop, LogicWorld &w)
+        {
+            CoopGame::Screen &was = coop.screen;
+            LogicWorld::Coop &own = w.coop.value;
+            const auto say = [&](std::uint8_t what, std::int32_t v0 = 0, std::int32_t v1 = 0, std::int32_t v2 = 0, std::int32_t v3 = 0,
+                                 std::int32_t v4 = 0)
+            {
+                const auto fits = [](std::int32_t v) { return static_cast<int>(v > 32767 ? 32767 : v < -32768 ? -32768 : v); };
+                netSay(match, netEvent(NetEventType::CoopScreen, what, fits(v0), fits(v1), fits(v2), fits(v3), static_cast<std::int16_t>(v4)));
+            };
+            for (int n = 0; n < own.shownCount; ++n)
+                say(kCoopScreenSay, own.shown[n]);
+            own.shownCount = 0;
+            // (A fade goes on by itself there: a new one, or this one begun
+            // again. By what it is, and not its clock alone: one that holds
+            // the dark first counts up to 0, where the next one begins.)
+            const std::int32_t fade[4] = {w.fadeWholeMs, w.fadeHoldMs, w.fadeDark | (w.fadeFrom ? 256 : 0), w.fadeColour};
+            if (w.fading && (!was.fading || w.fadeMs < was.fadeMs || std::memcmp(fade, was.fade, sizeof(fade)) != 0))
+                say(kCoopScreenFade, w.fadeMs, w.fadeWholeMs, w.fadeHoldMs, w.fadeDark | (w.fadeFrom ? 256 : 0), w.fadeColour);
+            was.fading = w.fading;
+            was.fadeMs = w.fadeMs;
+            std::memcpy(was.fade, fade, sizeof(fade));
+            if (own.shaken)
+                say(kCoopScreenShake, w.shakeAmplitude / (kFxOne / 16), w.shakeMs);
+            own.shaken = false;
+            if (own.camera != was.camera)
+                say(kCoopScreenCamera, own.camera >= 0 ? own.camera : was.camera, own.camera >= 0);
+            was.camera = own.camera;
+            const bool held = logicFrozen(w);
+            if (held != was.held)
+                say(kCoopScreenHeld, held);
+            was.held = held;
+            const bool ending = w.missionEndMs >= 0;
+            if (ending && !was.ending)
+                say(kCoopScreenEnd, w.missionEndMs, (w.missionWon ? 1 : 0) | (w.missionStays ? 2 : 0));
+            was.ending = ending;
+            if (own.stripped)
+                say(kCoopScreenStrip);
+            own.stripped = false;
+        }
+
+        /// ... and there.
+        inline void coopScreenTake(LogicWorld &w, PlayerState &player, const NetEvent &event)
+        {
+            switch (event.a)
+            {
+            case kCoopScreenSay:
+                if (w.shownCount == 4)
+                    --w.shownCount;
+                w.shown[w.shownCount++] = static_cast<std::uint16_t>(event.v[0]);
+                break;
+            case kCoopScreenFade:
+                w.fadeFrom = (event.v[3] & 256) != 0;
+                w.fadeMs = event.v[0];
+                w.fadeWholeMs = event.v[1];
+                w.fadeHoldMs = event.v[2];
+                w.fadeDark = static_cast<std::uint8_t>(event.v[3] & 255);
+                w.fadeColour = static_cast<std::uint16_t>(event.v[4]);
+                w.fadeLevel = w.fadeFrom ? w.fadeDark : 0;
+                w.fading = true;
+                break;
+            case kCoopScreenShake:
+                shakeStart(w, event.v[0] * (kFxOne / 16), event.v[1]);
+                break;
+            case kCoopScreenCamera:
+                if (event.v[0] >= 0 && event.v[0] < w.recordCount && w.records[event.v[0]].kind == static_cast<std::uint8_t>(LogicKind::Camera))
+                    cameraUse(w, player, event.v[0], event.v[1] != 0 ? kUseOn : kUseOff);
+                break;
+            case kCoopScreenHeld:
+                logicSetFrozen(w, event.v[0] != 0);
+                break;
+            case kCoopScreenEnd:
+                w.missionEndMs = event.v[0];
+                w.missionWon = (event.v[1] & 1) != 0;
+                w.missionStays = (event.v[1] & 2) != 0;
+                break;
+            case kCoopScreenStrip:
+                player.inv = Inventory{.have = static_cast<std::uint8_t>(player.inv.have & 1u), .armor = player.inv.armor};
+                if (player.arsenal != nullptr)
+                    *player.arsenal = Arsenal();
+                break;
+            default:
+                break;
+            }
+        }
+
         /// The partner as their console last said, less what they have been
         /// hurt by since and it did not know of yet.
         inline void coopPartnerMake(NetMatch &match, CoopGame &coop, const LogicWorld &w)
@@ -377,6 +517,14 @@ namespace hldata
             made.viewHeight = made.ducked ? kDuckViewHeight : kViewHeight;
             made.suit.silent = true;
             made.coopHurts.value = &coop.hurts;
+            // (Walking into it, by their own console's word: where they are
+            // is a little old here, and what they push goes on ahead.)
+            if (coop.hands.freshMs > 0 && coop.hands.on >= 0 && !coop.hands.held && made.health > 0)
+            {
+                made.touchedMover = coop.hands.on;
+                for (int k = 0; k < 2; ++k)
+                    made.touchVelocity[k] = coop.hands.speed[k] * (kFxOne / 4);
+            }
             coop.partner = made;
             for (int k = 0; k < 3; ++k)
                 coop.given[k] = made.velocity[k];
@@ -393,6 +541,7 @@ namespace hldata
             if (coop.here)
             {
                 detail::coopTellHurts(match, coop);
+                detail::coopTellScreen(match, coop, w);
                 detail::coopRecordsSay(match, coop, w, false);
             }
             return;
@@ -410,6 +559,38 @@ namespace hldata
         detail::coopRecordsSay(match, coop, w, true);
     }
 
+    namespace detail
+    {
+        /// The host: what the partner holds USE on, a frame of it: a box
+        /// comes the way they go, a wheel turns.
+        inline void coopHeld(CoopGame &coop, LogicWorld &w, int ms)
+        {
+            const int i = coop.hands.on;
+            if (coop.hands.freshMs <= 0 || !coop.hands.held || i < 0 || i >= w.recordCount || w.states[i].dead)
+                return;
+            const auto kind = static_cast<LogicKind>(w.records[i].kind);
+            if (kind == LogicKind::Pushable)
+            {
+                fx was[2];
+                for (int k = 0; k < 2; ++k)
+                {
+                    was[k] = coop.partner.velocity[k];
+                    coop.partner.velocity[k] = coop.hands.speed[k] * (kFxOne / 4);
+                }
+                logicPull(w, coop.partner, i, ms);
+                for (int k = 0; k < 2; ++k)
+                    coop.partner.velocity[k] = was[k];
+            }
+            else if (kind == LogicKind::MomentaryButton)
+            {
+                const bool mine = w.useHeld.value;
+                w.useHeld.value = true;
+                logicUse(w, coop.partner, i, -1, kUseSet);
+                w.useHeld.value = mine;
+            }
+        }
+    } // namespace detail
+
     /// ... and after it: the host's other player as they now are, and the
     /// block for them; the partner's console, everything where it is said to be.
     inline void coopShow(NetMatch &match, LogicWorld &w, PlayerState &player, int ms)
@@ -420,6 +601,10 @@ namespace hldata
             coopPartnerShow(coop.receiver, w, player, ms, &coop.guest);
             coop.health = player.health < 0 ? std::int16_t(0) : static_cast<std::int16_t>(player.health);
             coop.armor = static_cast<std::uint8_t>(player.inv.armor < 0 ? 0 : player.inv.armor > 255 ? 255 : player.inv.armor);
+            coop.hands.held = w.coop.value.heldOn >= 0;
+            coop.hands.on = coop.hands.held ? w.coop.value.heldOn : player.health > 0 ? player.touchedMover : std::int16_t(-1);
+            for (int k = 0; k < 2; ++k)
+                coop.hands.speed[k] = static_cast<std::int16_t>((coop.hands.held ? player.velocity[k] : player.touchVelocity[k]) / (kFxOne / 4));
             return;
         }
         const NetPlayer &heard = netPlayer(match, 1);
@@ -438,9 +623,13 @@ namespace hldata
         }
         if (!here)
             return;
+        coop.hands.freshMs -= ms;
         detail::coopPartnerMake(match, coop, w);
         if (coop.partner.health > 0)
+        {
             logicGhostTouch(w, coop.partner);
+            detail::coopHeld(coop, w, ms);
+        }
         if (w.heard != nullptr)
             coopHearHost(coop.sender, *w.heard, coop.partner);
         coopSeeHost(coop.sender, *w.actors, coop.partner);
@@ -491,6 +680,10 @@ namespace hldata
             out.u8(coop.number);
             out.u16(static_cast<std::uint16_t>(coop.health));
             out.u8(coop.armor);
+            const CoopGame::Hands &hands = coop.hands;
+            out.u16(hands.on < 0 ? CoopGame::kNoHands : static_cast<std::uint16_t>(hands.on | (hands.held ? CoopGame::kHeld : 0)));
+            for (int k = 0; k < 2; ++k)
+                out.u16(static_cast<std::uint16_t>(hands.speed[k]));
         }
         out.u16(static_cast<std::uint32_t>(out.at - bytes - size));
         return out.ok ? static_cast<int>(out.at - bytes) : size;
@@ -522,6 +715,12 @@ namespace hldata
         coop.taken = static_cast<std::uint8_t>(in.u8());
         coop.health = static_cast<std::int16_t>(in.u16());
         coop.armor = static_cast<std::uint8_t>(in.u8());
+        const auto on = static_cast<std::uint16_t>(in.u16());
+        coop.hands.held = on != CoopGame::kNoHands && (on & CoopGame::kHeld) != 0;
+        coop.hands.on = on == CoopGame::kNoHands ? std::int16_t(-1) : static_cast<std::int16_t>(on & (CoopGame::kHeld - 1));
+        for (int k = 0; k < 2; ++k)
+            coop.hands.speed[k] = static_cast<std::int16_t>(in.u16());
+        coop.hands.freshMs = CoopGame::kHandsMs;
         coop.said = true;
     }
 } // namespace hldata

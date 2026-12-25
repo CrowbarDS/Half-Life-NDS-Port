@@ -1695,6 +1695,20 @@ namespace hlds
         }
     } // namespace
 
+    namespace
+    {
+        /// Whom of the two a trigger is for (kFor*): only one with flag 256
+        /// says so, and with no "player_index" it waits for both in it
+        /// (`both`; a teleport takes whoever comes).
+        std::uint32_t decayFor(const Entity &entity, bool both)
+        {
+            if (!(static_cast<int>(numberKey(entity, "spawnflags")) & 256))
+                return 0;
+            const int index = static_cast<int>(numberKey(entity, "player_index"));
+            return index == 1 ? kForFirst : index == 2 ? kForSecond : both ? kForBoth : 0;
+        }
+    } // namespace
+
     void standInEntities(std::vector<Entity> &entities)
     {
         if (activeGame == kGameDecay)
@@ -4482,6 +4496,8 @@ namespace hlds
                         record.move[2] = fxFromDouble(at[2] + 36);
                         record.extra[0] = static_cast<std::uint16_t>(
                             std::lround(angles[1] * 65536.0 / 360.0));
+                        if (activeGame == kGameDecay)
+                            record.extra[3] = decayFor(entity, false);
                         break;
                     }
                 }
@@ -4516,6 +4532,8 @@ namespace hlds
                     // its episodes' titles, its credits. Its id plus one.)
                     if (activeGame == kGameHunger && !entity.value("message").empty())
                         record.extra[3] = addMessage(std::string(entity.value("message")), 0) + 1;
+                    if (activeGame == kGameDecay)
+                        record.extra[3] = decayFor(entity, true);
                     for (int a = 0; a < 3; ++a)
                     {
                         record.mins[a] = static_cast<std::int16_t>(

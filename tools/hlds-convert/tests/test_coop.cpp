@@ -505,7 +505,7 @@ namespace
         for (int f = 0; f < 60; ++f)
             t.tick();
         check(t.c[1]->match->playing && t.coop[0].here, (std::string(map) + ": the partner is in").c_str());
-        check(there.logic.guest.value && !host.logic.guest.value, (std::string(map) + ": the host alone runs the map").c_str());
+        check(there.logic.coop.value.guest && !host.logic.coop.value.guest, (std::string(map) + ": the host alone runs the map").c_str());
         const auto settle = [&](int frames) { for (int f = 0; f < frames; ++f) t.tick(); };
         const auto name = [&](const char *what) { return std::string(map) + ": " + what; };
 
@@ -678,6 +678,430 @@ namespace
         check(states == 0, name("every record that shows is alike").c_str());
         check(one <= 1, name("whoever is there is there on both").c_str());
     }
+    /// What the partner does to the map and the map to them: boxes pushed and
+    /// pulled, a wheel turned, a door that stops for them, triggers meant for
+    /// one or for both, what is written and shown on their screen.
+    void testHands(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        const auto name = [&](const char *what) { return std::string(map) + ": " + what; };
+        const fx away[3] = {fxFromInt(-7900), fxFromInt(-7900), fxFromInt(-7900)};
+        host.player.health = there.player.health = 30000;
+        for (int i = 0; i < static_cast<int>(host.view.actorCount); ++i)
+            if (isMonster(host.actors.states[i].kind) || isGrunt(host.actors.states[i].kind))
+                host.actors.states[i].active = false; // (nobody in the way)
+
+        // Each box, walked into from whichever side there is room at: it goes
+        // that way on both; and pulled back with USE held.
+        int boxes = 0, pushed = 0, pulled = 0, apart = 0, byHost = 0;
+        for (int r = 0; r < host.logic.recordCount; ++r)
+        {
+            const LogicRecord &record = host.logic.records[r];
+            if (record.kind != static_cast<std::uint8_t>(LogicKind::Pushable) || record.brush == kNoBrush)
+                continue;
+            const MoverHull &hull = host.logic.movers[record.brush];
+            const BrushState &here = host.logic.brushStates[record.brush], &shown = there.logic.brushStates[record.brush];
+            bool went = false, tried = false, back = false;
+            for (int side = 0; side < 4 && !went; ++side)
+            {
+                const int axis = side >> 1, way = side & 1 ? 1 : -1;
+                fx at[3] = {(hull.mins[0] + hull.maxs[0]) / 2, (hull.mins[1] + hull.maxs[1]) / 2, hull.mins[2] + kStandingFeet + fxFromInt(1)};
+                at[axis] = (way > 0 ? hull.mins[axis] : hull.maxs[axis]) - way * fxFromInt(24);
+                if (!positionFree(there.move, false, at))
+                    continue;
+                tried = true;
+                MoveCommand cmd;
+                cmd.forward = 1;
+                cmd.forwardXY[axis] = way * kFxOne;
+                cmd.forwardXY[1 - axis] = cmd.rightXY[axis] = 0;
+                cmd.rightXY[1 - axis] = kFxOne;
+                const fx from = here.pos[axis];
+                const auto walk = [&](Game &who, Game &other, int frames)
+                {
+                    for (int f = 0; f < frames; ++f)
+                    {
+                        put(other.player, away);
+                        playerMove(who.player, cmd, who.move, kPlayerTick);
+                        t.tick();
+                        if (std::getenv("HLDS_COOP_TRACE") != nullptr && f < 12)
+                            std::printf("      [%d] %s at %d.%02d touches %d speed %d; box %d.%02d there %d.%02d, v %d, bits %u\n", f, &who == &host ? "he" : "she",
+                                        who.player.origin[axis] >> 12, (who.player.origin[axis] & 4095) * 100 / 4096, who.player.touchedMover,
+                                        fxToInt(who.player.touchVelocity[axis]), here.pos[axis] >> 12, (here.pos[axis] & 4095) * 100 / 4096,
+                                        shown.pos[axis] >> 12, (shown.pos[axis] & 4095) * 100 / 4096, fxToInt(host.logic.states[r].travel[axis]),
+                                        host.logic.states[r].bits);
+                    }
+                };
+                put(there.player, at);
+                walk(there, host, 45);
+                const fx stopped[3] = {there.player.origin[0], there.player.origin[1], there.player.origin[2]};
+                const int touches = there.player.touchedMover, ground = there.player.onGround ? there.player.groundMover : -9;
+                went = (here.pos[axis] - from) * way > fxFromInt(8);
+                if (!went)
+                {
+                    // (Would the host's own player have moved it?)
+                    put(host.player, at);
+                    host.player.touchedMover = -1;
+                    walk(host, there, 45);
+                    byHost += (here.pos[axis] - from) * way > fxFromInt(8);
+                    if (std::getenv("HLDS_COOP_TRACE") != nullptr)
+                        std::printf("    box %d side %d from %d %d %d: she got to %d %d %d (touch %d of %d, ground %d); he moved it %d\n", r, side, fxToInt(at[0]), fxToInt(at[1]),
+                                    fxToInt(at[2]), fxToInt(stopped[0]), fxToInt(stopped[1]), fxToInt(stopped[2]), touches, record.brush, ground,
+                                    fxToInt((here.pos[axis] - from) * way));
+                    host.player.touchedMover = -1;
+                    continue;
+                }
+                for (int f = 0; f < 10; ++f) // (let go of)
+                {
+                    there.player.touchedMover = -1;
+                    t.tick();
+                }
+                const fx rest = here.pos[axis];
+                cmd.forward = -1;
+                cmd.use = true;
+                for (int f = 0; f < 45; ++f)
+                {
+                    put(host.player, away);
+                    playerMove(there.player, cmd, there.move, kPlayerTick);
+                    there.logic.coop.value.heldOn = static_cast<std::int16_t>(r);
+                    t.tick();
+                }
+                there.logic.coop.value.heldOn = -1;
+                back = (rest - here.pos[axis]) * way > fxFromInt(4);
+            }
+            if (!tried)
+                continue;
+            for (int f = 0; f < 40; ++f)
+            {
+                there.player.touchedMover = -1;
+                t.tick();
+            }
+            ++boxes;
+            pushed += went;
+            pulled += back;
+            for (int k = 0; k < 3; ++k)
+                apart += std::abs(here.pos[k] - shown.pos[k]) > fxFromInt(1);
+        }
+        std::printf("  %s: %d boxes walked into by the partner: %d pushed, %d of them pulled back; %d off afterwards; %d more moved for the host\n", map, boxes, pushed,
+                    pulled, apart, byHost);
+        check(pushed > 0 && byHost == 0, name("the partner pushes what the host would").c_str());
+        check(pulled * 2 >= pushed, name("... and pulls them").c_str());
+        check(apart == 0, name("... to the same place on both").c_str());
+
+        // A wheel turned by them, for as long as they hold it.
+        int wheels = 0, turned = 0, stood = 0;
+        for (int r = 0; r < host.logic.recordCount; ++r)
+        {
+            if (host.logic.records[r].kind != static_cast<std::uint8_t>(LogicKind::MomentaryButton) || host.logic.states[r].dead ||
+                !logicMasterAllows(host.logic, r))
+                continue;
+            ++wheels;
+            put(there.player, away);
+            const std::int32_t from = host.logic.states[r].phase;
+            for (int f = 0; f < 20; ++f)
+            {
+                there.logic.coop.value.heldOn = static_cast<std::int16_t>(r);
+                t.tick();
+            }
+            there.logic.coop.value.heldOn = -1;
+            for (int f = 0; f < 10; ++f)
+                t.tick();
+            const std::int32_t then = host.logic.states[r].phase;
+            turned += then != from;
+            t.tick();
+            stood += !host.logic.states[r].running;
+        }
+        std::printf("  %s: %d wheels held by the partner: %d turned, %d let go of\n", map, wheels, turned, stood);
+        check(wheels > 0 && turned == wheels && stood == wheels, name("the partner turns wheels").c_str());
+
+        // The screen: written on, faded, shaken; held, and all they carry
+        // taken, on theirs alone.
+        host.logic.coop.value.shown[0] = 0;
+        host.logic.coop.value.shownCount = 1;
+        host.logic.fading = true;
+        host.logic.fadeFrom = false;
+        host.logic.fadeMs = 0;
+        host.logic.fadeWholeMs = 4000;
+        host.logic.fadeHoldMs = 500;
+        host.logic.fadeDark = 200;
+        host.logic.fadeColour = 0x7FFF;
+        host.logic.coop.value.shaken = true;
+        shakeStart(host.logic, fxFromInt(5), 2000);
+        there.logic.shownCount = 0;
+        there.player.inv.grenades = 3;
+        host.player.inv.grenades = 3;
+        host.logic.coop.value.stripped = true;
+        for (int n = 0; n < 2; ++n)
+            t.c[n]->g().logic.globals = &t.globals[n];
+        logicSetFrozen(host.logic, true);
+        for (int f = 0; f < 30; ++f)
+            t.tick();
+        std::printf("  %s: %d messages, a fade %d of 255 in %04x there (%d here), a shake of %d; %s, %d grenades\n", map, there.logic.shownCount,
+                    there.logic.fadeLevel, there.logic.fadeColour, host.logic.fadeLevel, fxToInt(there.logic.shakeAmplitude),
+                    logicFrozen(there.logic) ? "held" : "free", there.player.inv.grenades);
+        check(there.logic.shownCount == 1, name("what is written is written there, once").c_str());
+        check(std::abs(there.logic.fadeLevel - host.logic.fadeLevel) <= 12 && there.logic.fadeLevel > 20 && there.logic.fadeColour == 0x7FFF,
+              name("a fade is theirs too").c_str());
+        check(there.logic.shakeAmplitude == fxFromInt(5) && there.logic.shakeMs > 0, name("a shake too").c_str());
+        check(logicFrozen(there.logic), name("held there too").c_str());
+        check(there.player.inv.grenades == 0 && host.player.inv.grenades == 3, name("what is taken from them is theirs alone").c_str());
+        logicSetFrozen(host.logic, false);
+        for (int f = 0; f < 10; ++f)
+            t.tick();
+        check(!logicFrozen(there.logic), name("... and let go").c_str());
+    }
+
+    /// A door closing on the partner stops for them, wherever the host is,
+    /// and hurts them if it hurts.
+    void testDoors(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 0))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        const fx away[3] = {fxFromInt(-7900), fxFromInt(-7900), fxFromInt(-7900)};
+        for (int i = 0; i < static_cast<int>(host.view.actorCount); ++i)
+            if (isMonster(host.actors.states[i].kind) || isGrunt(host.actors.states[i].kind))
+                host.actors.states[i].active = false;
+        int doors = 0, stopped = 0, passed = 0, hurt = 0, hurting = 0;
+        for (int r = 0; r < host.logic.recordCount && doors < 16; ++r)
+        {
+            const LogicRecord &record = host.logic.records[r];
+            LogicState &state = host.logic.states[r];
+            if (record.kind != static_cast<std::uint8_t>(LogicKind::Door) || record.brush == kNoBrush || state.dead || state.phase != 0 ||
+                state.move != MoveState::AtBottom || record.waitMs < 0 || !host.logic.movers[record.brush].solid)
+                continue;
+            const fx rest[3] = {(host.logic.movers[record.brush].mins[0] + host.logic.movers[record.brush].maxs[0]) / 2,
+                                (host.logic.movers[record.brush].mins[1] + host.logic.movers[record.brush].maxs[1]) / 2,
+                                host.logic.movers[record.brush].mins[2] + kStandingFeet + fxFromInt(1)};
+            put(there.player, away);
+            put(host.player, away);
+            // (Opened, and held there.)
+            state.move = MoveState::GoingUp;
+            for (int f = 0; f < 240 && state.move == MoveState::GoingUp; ++f)
+            {
+                put(host.player, away);
+                put(there.player, away);
+                t.tick();
+            }
+            if (state.move != MoveState::AtTop || !positionFree(host.move, false, rest))
+                continue;
+            ++doors;
+            there.player.health = 30000;
+            state.timer = 1;
+            bool reached = false, shut = false;
+            for (int f = 0; f < 240 && !reached; ++f)
+            {
+                put(host.player, away);
+                put(there.player, rest);
+                t.tick();
+                reached = state.move == MoveState::GoingUp;
+                shut = shut || state.move == MoveState::AtBottom;
+            }
+            stopped += reached;
+            passed += shut;
+            for (int f = 0; f < 5; ++f)
+                t.tick();
+            hurting += reached && record.damage > 0;
+            hurt += reached && record.damage > 0 && there.player.health < 30000;
+            put(there.player, away);
+            for (int f = 0; f < 20; ++f)
+                t.tick();
+        }
+        std::printf("  %s: %d doors closed on the partner: %d opened again, %d shut through them; %d of %d that hurt did\n", map, doors, stopped,
+                    passed, hurt, hurting);
+        check(doors > 0 && stopped == doors && passed == 0, (std::string(map) + ": doors stop for the partner").c_str());
+        check(hurt == hurting, (std::string(map) + ": ... and hurt them if they hurt").c_str());
+    }
+
+    /// Each thing the partner throws or fires that flies, let go by a monster:
+    /// it is hurt on the host.
+    void testThrown(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        const fx away[3] = {fxFromInt(-7900), fxFromInt(-7900), fxFromInt(-7900)};
+        struct Kind
+        {
+            std::uint8_t kind;
+            const char *name;
+            int ms;
+        };
+        constexpr Kind kinds[] = {{kShotGrenade, "grenade", 400},   {kShotContact, "launched grenade", 5000}, {kShotSatchel, "satchel", 0x3FFFFFFF},
+                                  {kShotRocket, "rocket", 5000},    {kShotSnark, "snark", 15000},             {kShotBolt, "bolt", 5000},
+                                  {kShotHornet, "hornet", 5000}, {kShotMine, "mine", 2500}};
+        for (const Kind &kind : kinds)
+        {
+            int tried = 0, hurt[2] = {};
+            for (int i = 0; i < static_cast<int>(host.view.actorCount) && tried < 6; ++i)
+            {
+                ActorState &actor = host.actors.states[i];
+                if (!actor.active || actor.ai >= kAiDying || !fights(actor.kind) || isTurret(actor.kind) || actor.script >= 0 ||
+                    !there.actors.states[i].active)
+                    continue;
+                fx at[3] = {actor.pos[0] + fxFromInt(60), actor.pos[1], actor.pos[2] + fxFromInt(kind.kind == kShotSnark ? 40 : 12)};
+                fx feet[3] = {actor.pos[0] + fxFromInt(60), actor.pos[1], actor.pos[2] + kStandingFeet + fxFromInt(2)};
+                if (!positionFree(host.move, false, feet))
+                    continue;
+                ++tried;
+                // By the partner, and the same by the host's own player: what
+                // each does. (To whoever it goes for: a snark chooses.)
+                for (int who = 1; who >= 0; --who)
+                {
+                    Game &from = who != 0 ? there : host;
+                    std::vector<int> before;
+                    actor.health = 20000;
+                    for (int o = 0; o < static_cast<int>(host.view.actorCount); ++o)
+                        before.push_back(host.actors.states[o].health);
+                    const fx slow[3] = {-fxFromInt(20), 0, 0}, fast[3] = {-fxFromInt(kind.kind == kShotBolt ? 2000 : kind.kind == kShotSnark ? 150 : 600), 0, 0},
+                             off[3] = {-kFxOne, 0, 0};
+                    const bool lies = kind.kind == kShotGrenade || kind.kind == kShotSatchel;
+                    if (Projectile *shot = projectileAdd(from.actors, kind.kind, at, kind.kind == kShotMine ? off : lies ? slow : fast, kind.ms);
+                        shot != nullptr && kind.kind == kShotSnark)
+                        shot->sprite = 0; // (no bite yet)
+                    int lost = 0;
+                    for (int f = 0; f < 120; ++f)
+                    {
+                        for (Projectile &shot : from.actors.shots)
+                            if (f == 10 && shot.active && shot.kind == kShotSatchel)
+                                shot.sprite = 1; // (set off)
+                        there.player.health = host.player.health = 30000;
+                        put(there.player, away);
+                        put(host.player, away);
+                        t.tick();
+                        for (int o = 0; o < static_cast<int>(host.view.actorCount); ++o)
+                            lost = std::max(lost, fights(host.actors.states[o].kind) ? before[static_cast<std::size_t>(o)] - host.actors.states[o].health : 0);
+                    }
+                    hurt[who] += lost > 0;
+                    // (The host's first, and the partner's console told: a
+                    // shot it shows is the host's to take away.)
+                    for (Projectile &shot : host.actors.shots)
+                        shot.active = false;
+                    for (int f = 0; f < 30; ++f)
+                        t.tick();
+                    for (Projectile &shot : there.actors.shots)
+                        shot.active = false;
+                }
+                actor.health = 100;
+            }
+            std::printf("  %s: the partner's %s let go by %d monsters: %d hurt, %d by the host's\n", map, kind.name, tried, hurt[1], hurt[0]);
+            check(hurt[1] > 0 && hurt[1] + 1 >= hurt[0], (std::string(map) + ": the partner's " + kind.name + " hurts").c_str());
+        }
+    }
+
+    /// Triggers meant for the first player, the second, or both together;
+    /// and teleports for one of them.
+    void testMeantFor(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 0))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        const fx away[3] = {fxFromInt(-7900), fxFromInt(-7900), fxFromInt(-7900)};
+        for (int i = 0; i < static_cast<int>(host.view.actorCount); ++i)
+            if (isMonster(host.actors.states[i].kind) || isGrunt(host.actors.states[i].kind))
+                host.actors.states[i].active = false;
+        // What each starts with: what the map says, and the suit.
+        const Inventory &a = host.player.inv, &b = there.player.inv;
+        std::printf("  %s: both start with %02x, armour %d\n", map, a.have, a.armor);
+        check((a.have & 1) != 0 && a.have == b.have && a.armor == b.armor && a.clipShotgun == b.clipShotgun, (std::string(map) + ": both start alike").c_str());
+
+        int tried[4] = {}, right[4] = {}, ports = 0, portsRight = 0;
+        for (int r = 0; r < host.logic.recordCount; ++r)
+        {
+            const LogicRecord &record = host.logic.records[r];
+            const auto kind = static_cast<LogicKind>(record.kind);
+            const std::uint32_t whom = record.extra[3];
+            const fx middle[3] = {fxFromInt(record.mins[0] + record.maxs[0]) / 2, fxFromInt(record.mins[1] + record.maxs[1]) / 2,
+                                  fxFromInt(record.mins[2] + record.maxs[2]) / 2};
+            if (kind == LogicKind::TriggerTeleport && (whom == kForFirst || whom == kForSecond) && logicMasterAllows(host.logic, r) &&
+                logicMasterAllows(there.logic, r))
+            {
+                // (Theirs and the other's are in one place: this one alone.)
+                for (int n = 0; n < 2; ++n)
+                    for (int o = 0; o < host.logic.recordCount; ++o)
+                        if (host.logic.records[o].kind == record.kind)
+                            t.c[n]->g().logic.states[o].dead = o != r;
+                bool sent[2];
+                put(host.player, middle);
+                put(there.player, middle);
+                t.tick();
+                sent[0] = std::abs(host.player.origin[0] - middle[0]) > fxFromInt(8) || std::abs(host.player.origin[1] - middle[1]) > fxFromInt(8);
+                sent[1] = std::abs(there.player.origin[0] - middle[0]) > fxFromInt(8) || std::abs(there.player.origin[1] - middle[1]) > fxFromInt(8);
+                ++ports;
+                portsRight += sent[0] == (whom == kForFirst) && sent[1] == (whom == kForSecond);
+                continue;
+            }
+            if ((kind != LogicKind::TriggerOnce && kind != LogicKind::TriggerMultiple) || whom < kForFirst || whom > kForBoth ||
+                host.logic.states[r].dead || !logicMasterAllows(host.logic, r))
+                continue;
+            LogicState &state = host.logic.states[r];
+            // The host's player alone, the partner alone, both.
+            bool fired[3];
+            for (int who = 0; who < 3; ++who)
+            {
+                state.dead = false;
+                put(host.player, away);
+                put(there.player, away);
+                for (int f = 0; f < 6; ++f)
+                    t.tick();
+                state.timer = -1;
+                state.dead = false;
+                fired[who] = false;
+                for (int f = 0; f < 10; ++f)
+                {
+                    host.player.health = there.player.health = 30000;
+                    put(host.player, who != 1 ? middle : away);
+                    put(there.player, who != 0 ? middle : away);
+                    t.tick();
+                    fired[who] = fired[who] || state.dead || state.timer >= 0;
+                }
+            }
+            ++tried[whom];
+            const bool good = fired[0] == (whom == kForFirst) && fired[1] == (whom == kForSecond) && fired[2];
+            right[whom] += good;
+            if (!good)
+                std::printf("    flags %04x, kind %d, box %d %d %d to %d %d %d\n", record.flags, record.kind, record.mins[0], record.mins[1], record.mins[2],
+                            record.maxs[0], record.maxs[1], record.maxs[2]);
+                std::printf("    record %d, for %u: %d %d %d (at %d %d %d, they are at %d %d %d and %d %d %d, health %d %d)\n", r, whom, fired[0], fired[1],
+                            fired[2], fxToInt(middle[0]), fxToInt(middle[1]), fxToInt(middle[2]), fxToInt(host.player.origin[0]),
+                            fxToInt(host.player.origin[1]), fxToInt(host.player.origin[2]), fxToInt(t.coop[0].partner.origin[0]),
+                            fxToInt(t.coop[0].partner.origin[1]), fxToInt(t.coop[0].partner.origin[2]), host.player.health, t.coop[0].partner.health);
+        }
+        std::printf("  %s: %d of %d triggers for the first alone, %d of %d for the second, %d of %d for both, %d of %d teleports\n", map, right[1],
+                    tried[1], right[2], tried[2], right[3], tried[3], portsRight, ports);
+        check(tried[1] + tried[2] + tried[3] + ports > 0 && right[1] == tried[1] && right[2] == tried[2] && right[3] == tried[3] &&
+                  portsRight == ports,
+              (std::string(map) + ": triggers mind who comes").c_str());
+    }
 } // namespace
 
 int main()
@@ -707,6 +1131,17 @@ int main()
     for (const char *map : {"dy_accident2", "dy_dampen"})
         if (wanted((std::string("pair ") + map).c_str()))
             testPair(decay.string(), map);
+    for (const char *map : {"dy_dampen", "dy_uplink"})
+        if (wanted((std::string("hands ") + map).c_str()))
+            testHands(decay.string(), map);
+    for (const char *map : {"dy_dampen", "dy_hazard"})
+        if (wanted((std::string("doors ") + map).c_str()))
+            testDoors(decay.string(), map);
+    for (const char *map : {"dy_accident1", "dy_dorms", "dy_lasers", "dy_uplink"})
+        if (wanted((std::string("meant ") + map).c_str()))
+            testMeantFor(decay.string(), map);
+    if (wanted("thrown dy_dampen"))
+        testThrown(decay.string(), "dy_dampen");
     if (wanted("left dy_accident2"))
         testLeftAlone(decay.string(), "dy_accident2", {-100, 1240, -160}, {-100, 1400, -160});
     if (g_failures == 0)

@@ -118,7 +118,7 @@ namespace hldata
             return false;
 #if HLDS_WITH(DECAY)
         // (The partner's console: the host's to do.)
-        if (w.guest.value && w.actors->ai != nullptr && w.actors->ai->guest != nullptr)
+        if (w.coop.value.guest && w.actors->ai != nullptr && w.actors->ai->guest != nullptr)
         {
             w.actors->ai->guest->person = static_cast<std::int16_t>(best);
             return true;

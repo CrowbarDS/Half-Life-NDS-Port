@@ -163,6 +163,7 @@ namespace hldata
         CoopKick,   ///< host: ... and thrown, v[0..2] (units a second), their view kicked v[3..5] (eighths of a degree)
         CoopStruck, ///< partner: it struck actor v[0] for v[1], v[2..3] what kind; `a` the part (bit 7: by a bullet)
         CoopPerson, ///< partner: it used actor v[0]
+        CoopScreen, ///< host: what the map does to the partner's screen and hands: `a` kCoopScreen*, v what it says
         CoopRecord, ///< the map's record v[0] is as v[1] (kCoopRecord*) and v[2] say; and v[3..5], another (-1: none)
     };
     /// What a player did at a mounted gun (Tank's `a`): has it and turns it,

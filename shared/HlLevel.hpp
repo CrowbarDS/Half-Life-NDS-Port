@@ -1345,6 +1345,10 @@ namespace hldata
     /// going in: its travel is an angle, as a door on hinges' is -- which
     /// way round in extra[0], how far in move[0], both as that door has them.
     inline constexpr std::uint16_t kLogicTurns = 16384;
+    /// Decay's: whom a trigger (its extra[3]) or a teleport is for: the
+    /// first player, the second, or, of a trigger, both at once in it; 0,
+    /// anyone.
+    inline constexpr std::uint32_t kForFirst = 1, kForSecond = 2, kForBoth = 3;
     /// A track train that is driven forwards only.
     inline constexpr std::uint16_t kLogicForwardOnly = 32768;
 

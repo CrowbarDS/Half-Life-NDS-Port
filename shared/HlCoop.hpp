@@ -261,6 +261,7 @@ namespace hldata
         coop.first = static_cast<std::int16_t>(first);
         a.ai->coop = &coop;
         a.ai->player = &host;
+        w.coop.value.partner = &partner;
         for (int p = 0; p < kCoopPlayers; ++p)
         {
             ActorState &actor = a.states[first + p];

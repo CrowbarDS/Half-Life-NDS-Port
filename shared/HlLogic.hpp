@@ -549,9 +549,32 @@ namespace hldata
         /// whether it was won, and whether the map says to stay.
         std::int32_t missionEndMs = -1;
         bool missionWon = false, missionStays = false;
-        /// The partner's console: the map is the host's to run, and only
-        /// what is done to the player here is done here (HlCoopGame.hpp).
-        Unsaved<bool> guest;
+        /// The two consoles of a mission (HlCoopGame.hpp).
+        struct Coop
+        {
+            /// The partner's console: the map is the host's to run, and only
+            /// what is done to the player here is done here.
+            bool guest = false;
+            /// What the player here holds USE on (a box, a wheel): its
+            /// record, said each frame, -1 for nothing. The partner's is the
+            /// host's to pull and to turn.
+            std::int16_t heldOn = -1;
+            /// The host's: the other player, as their console last said,
+            /// while they are in the map; null, nobody.
+            PlayerState *partner = nullptr;
+            /// Played by two: a trigger meant for one of them, or for both,
+            /// is (kFor*). Someone alone, trying a map, sets off them all.
+            bool two = false;
+            /// The host's, for the partner's console to be told (HlCoopGame.hpp):
+            /// what the map has written on the screen; that everything they
+            /// carry is taken from them; that the ground has shaken; and the
+            /// camera they look through (-1: their own eyes).
+            std::uint16_t shown[4] = {};
+            std::uint8_t shownCount = 0;
+            bool stripped = false, shaken = false;
+            std::int16_t camera = -1;
+        };
+        Unsaved<Coop> coop;
 #endif
         /// The Camera record the view is from, -1 none; and how long it has
         /// still to be (ms). The caller sets the view from it after the
@@ -760,6 +783,38 @@ namespace hldata
 
         inline bool boxShove(LogicWorld &w, PlayerState &player, int record, const fx *delta);
 
+#if HLDS_WITH(DECAY)
+        /// The host: whether the partner is caught by mover `index`, which
+        /// has just gone `delta`: in it, with nowhere to go that way. Where
+        /// they are is a little old, and their own console carries them and
+        /// shoves them; so one it reaches is only caught if there is no room
+        /// ahead of it at all, however far into them it already is. (Nor is
+        /// one just behind it, who pushes it: said to a quarter of a unit,
+        /// they may be a hair in it.)
+        [[gnu::noinline]] inline bool partnerCaught(LogicWorld &w, int index, const fx *delta)
+        {
+            PlayerState *partner = w.coop.value.partner;
+            if (partner == nullptr || partner->health <= 0 || !playerInsideBrush(w, *partner, index))
+                return false;
+            const fx length = fxLength(delta);
+            const fx stood[3] = {partner->origin[0], partner->origin[1], partner->origin[2]};
+            bool caught = true;
+            for (const int reach : {-4, 16, 64})
+            {
+                if (!caught || length <= 0)
+                    break;
+                fx way[3];
+                for (int a = 0; a < 3; ++a)
+                    way[a] = static_cast<fx>(static_cast<std::int64_t>(delta[a]) * fxFromInt(reach) / length);
+                pushPlayer(w, *partner, index, way);
+                caught = playerInsideBrush(w, *partner, index);
+                for (int a = 0; a < 3; ++a)
+                    partner->origin[a] = stood[a];
+            }
+            return caught;
+        }
+#endif
+
         /// A box's reach each way from its middle, as the engine has it:
         /// its model's bounds grown by a unit each way (logicPlaceBrush).
         inline void boxHalf(const Brush &brush, fx *half)
@@ -928,10 +983,10 @@ namespace hldata
         /// can be pushed: one standing on it goes where it goes, one in its
         /// way is pushed along. False -- with the brush put back, and the
         /// player where they were -- if the player or a box ends up with
-        /// nowhere to go: it is BLOCKED (`byPlayer`, if given, says whether by
-        /// the player).
+        /// nowhere to go: it is BLOCKED (`by`, if given, says by which player,
+        /// if it is by one).
         inline bool moveBrush(LogicWorld &w, PlayerState &player, int index, const fx *pos,
-                              bool *byPlayer = nullptr)
+                              PlayerState **by = nullptr)
         {
             fx old[3], delta[3];
             for (int a = 0; a < 3; ++a)
@@ -1002,11 +1057,19 @@ namespace hldata
                 pushPlayer(w, player, index, delta);
                 if (playerInsideBrush(w, player, index))
                 {
-                    if (byPlayer != nullptr)
-                        *byPlayer = true;
+                    if (by != nullptr)
+                        *by = &player;
                     return refuse();
                 }
             }
+#if HLDS_WITH(DECAY)
+            if (partnerCaught(w, index, delta))
+            {
+                if (by != nullptr)
+                    *by = w.coop.value.partner;
+                return refuse();
+            }
+#endif
             // The boxes: carried, pushed, or in the way. (Not when this is
             // itself a box being shoved by another: one deep is enough.)
             static int depth = 0;
@@ -1355,7 +1418,7 @@ namespace hldata
         if (name == 0)
             return;
 #if HLDS_WITH(DECAY)
-        if (w.guest.value)
+        if (w.coop.value.guest)
             return; // (the host's to fire)
 #endif
         if (depth > kMaxFireDepth)
@@ -2189,8 +2252,20 @@ namespace hldata
                     arcDelta(was, angles, state.base, player.origin, delta);
                     pushPlayer(w, player, record.brush, delta);
                 }
-                if (playerInsideBrush(w, player, record.brush) ||
-                    (rider && !stuckBefore && playerStuckBesides(w, player, record.brush)))
+                PlayerState *caught = playerInsideBrush(w, player, record.brush) ||
+                                              (rider && !stuckBefore && playerStuckBesides(w, player, record.brush))
+                                          ? &player
+                                          : nullptr;
+#if HLDS_WITH(DECAY)
+                if (caught == nullptr && w.coop.value.partner != nullptr && playerInsideBrush(w, *w.coop.value.partner, record.brush))
+                {
+                    fx delta[3];
+                    arcDelta(was, angles, state.base, w.coop.value.partner->origin, delta);
+                    if (partnerCaught(w, record.brush, delta))
+                        caught = w.coop.value.partner;
+                }
+#endif
+                if (caught != nullptr)
                 {
                     for (int a = 0; a < 3; ++a)
                         player.origin[a] = stood[a];
@@ -2198,7 +2273,7 @@ namespace hldata
                         w.viewTurn -= turn;
                     angles[axis] = before;
                     logicPlaceBrushTurned(w, record.brush, state.base, angles);
-                    crushPlayer(w, player, index, ms);
+                    crushPlayer(w, *caught, index, ms);
                     if (record.waitMs >= 0)
                         state.move = up ? MoveState::GoingDown : MoveState::GoingUp;
                     return;
@@ -2213,14 +2288,14 @@ namespace hldata
                              static_cast<fx>((static_cast<std::int64_t>(state.travel[a]) * phase) >>
                                              kFractionShift);
                 }
-                bool byPlayer = false;
-                if (!moveBrush(w, player, record.brush, pos, &byPlayer))
+                PlayerState *by = nullptr;
+                if (!moveBrush(w, player, record.brush, pos, &by))
                 {
                     // Something is in the way: the player is hurt by it, if
                     // it hurts. A door that returns by itself turns round;
                     // one that waits for ever just keeps trying.
-                    if (byPlayer)
-                        crushPlayer(w, player, index, ms);
+                    if (by != nullptr)
+                        crushPlayer(w, *by, index, ms);
                     if (record.kind == static_cast<std::uint8_t>(LogicKind::Door) &&
                         record.waitMs >= 0)
                         state.move = up ? MoveState::GoingDown : MoveState::GoingUp;
@@ -2456,11 +2531,11 @@ namespace hldata
             }
             // A blocked train does not turn round: it waits, pushing -- and
             // hurting the player in its way.
-            bool byPlayer = false;
-            if (!moveBrush(w, player, record.brush, pos, &byPlayer))
+            PlayerState *by = nullptr;
+            if (!moveBrush(w, player, record.brush, pos, &by))
             {
-                if (byPlayer)
-                    crushPlayer(w, player, index, ms);
+                if (by != nullptr)
+                    crushPlayer(w, *by, index, ms);
                 return;
             }
             state.phase = phase;
@@ -3014,6 +3089,19 @@ namespace hldata
         inline void cameraUse(LogicWorld &w, PlayerState &player, int index, int useType)
         {
             const LogicRecord &record = w.records[index];
+#if HLDS_WITH(DECAY)
+            // (Set off by the partner, it is theirs: their console's to
+            // look through.)
+            if (LogicWorld::Coop &coop = w.coop.value; &player == coop.partner)
+            {
+                const bool look = useType == kUseToggle ? coop.camera != index : useType != kUseOff;
+                if (look)
+                    coop.camera = static_cast<std::int16_t>(index);
+                else if (coop.camera == index)
+                    coop.camera = -1;
+                return;
+            }
+#endif
             const bool on = useType == kUseToggle ? w.camera != index : useType != kUseOff;
             if (!on)
             {
@@ -3203,7 +3291,7 @@ namespace hldata
         LogicState &state = w.states[index];
 #if HLDS_WITH(DECAY)
         // (The partner's console: told, and the host does it.)
-        if (w.guest.value)
+        if (w.coop.value.guest)
         {
             if (!state.dead && w.struckCount < 8)
             {
@@ -4001,7 +4089,16 @@ namespace hldata
             // once it is known to be more than at rest -- below -- unless the
             // player is on it or at it now, for whom the water counts first.)
             fx depth = 0;
+#if HLDS_WITH(DECAY)
+            // (Decay's other player pushes it too, and stands on it.)
+            PlayerState *const partner = w.coop.value.partner;
+            const bool byPartner = partner != nullptr && partner->touchedMover == brush;
+            const bool atIt = player.groundMover == brush || player.touchedMover == brush || byPartner ||
+                              (partner != nullptr && partner->groundMover == brush);
+#else
+            constexpr bool byPartner = false;
             const bool atIt = player.groundMover == brush || player.touchedMover == brush;
+#endif
             int wet = record.speed > 0 && atIt ? boxInWater(w, brush, &depth) : 0;
 
             // The shove: the player's own speed along the floor, added to the
@@ -4011,22 +4108,29 @@ namespace hldata
             // off one afloat, sends it down a little.
             if (state.base[0] > 0)
                 state.base[0] -= ms; // (until its scrape may be heard again)
-            if (player.groundMover == brush && player.onGround && wet > 0)
-                v[2] += player.velocity[2] / 10;
-            if (player.touchedMover == brush && (player.onGround || wet > 0) && player.groundMover != brush &&
-                !w.useHeldAtTouch.value)
+            const auto shove = [&](const PlayerState &by, bool pulling)
             {
-                if (player.touchVelocity[0] != 0 || player.touchVelocity[1] != 0)
-                    boxScrape(w, index);
-                v[0] += player.onGround ? player.touchVelocity[0] : player.touchVelocity[0] / 10;
-                v[1] += player.onGround ? player.touchVelocity[1] : player.touchVelocity[1] / 10;
-                boxLimit(record, v);
-                // (The game's CPushable::Move gives the pusher the box's
-                // speed too, but the engine puts back the speed the player's
-                // move ended with once the touches are done: the pusher keeps
-                // their own, stopped by the box's face, and so stops when
-                // they stop pushing.)
-            }
+                if (by.groundMover == brush && by.onGround && wet > 0)
+                    v[2] += by.velocity[2] / 10;
+                if (by.touchedMover == brush && (by.onGround || wet > 0) && by.groundMover != brush && !pulling)
+                {
+                    if (by.touchVelocity[0] != 0 || by.touchVelocity[1] != 0)
+                        boxScrape(w, index);
+                    v[0] += by.onGround ? by.touchVelocity[0] : by.touchVelocity[0] / 10;
+                    v[1] += by.onGround ? by.touchVelocity[1] : by.touchVelocity[1] / 10;
+                    boxLimit(record, v);
+                    // (The game's CPushable::Move gives the pusher the box's
+                    // speed too, but the engine puts back the speed the player's
+                    // move ended with once the touches are done: the pusher keeps
+                    // their own, stopped by the box's face, and so stops when
+                    // they stop pushing.)
+                }
+            };
+            shove(player, w.useHeldAtTouch.value);
+#if HLDS_WITH(DECAY)
+            if (partner != nullptr)
+                shove(*partner, false); // (one they pull is not said to be touched)
+#endif
 
             // At rest on a floor with nobody at it, there is nothing to work
             // out: the floor is looked at again only twice a second (it may
@@ -4048,7 +4152,7 @@ namespace hldata
             constexpr bool held = false;
 #endif
             if ((state.bits == 1 || state.bits == 3 || held) && v[0] == 0 && v[1] == 0 && v[2] == 0 &&
-                player.touchedMover != brush)
+                player.touchedMover != brush && !byPartner)
             {
                 if (state.speed == 0)
                 {
@@ -4358,6 +4462,10 @@ namespace hldata
         inline void pushBoxes(LogicWorld &w, PlayerState &player, int index, int ms)
         {
             const LogicRecord &record = w.records[index];
+#if HLDS_WITH(DECAY)
+            if (w.coop.value.guest)
+                return; // (the host's to move)
+#endif
             pushableList(w);
             if (w.pushableCount <= 0 || !logicMasterAllows(w, index))
                 return;
@@ -4610,8 +4718,9 @@ namespace hldata
         /// anything the car does not), and where the brush does not turn
         /// they are moved by the very same amount, so that where they stand
         /// in it does not change by a hair however long the ride.
-        inline bool carryBrush(LogicWorld &w, PlayerState &player, int index, const fx *pos,
-                               std::uint16_t yaw)
+        /// Whoever it is blocked by, or null.
+        inline PlayerState *carryBrush(LogicWorld &w, PlayerState &player, int index, const fx *pos,
+                                       std::uint16_t yaw)
         {
             const BrushState &state = w.brushStates[index];
             // Standing on it -- or, for a car one rides INSIDE, simply within
@@ -4648,7 +4757,7 @@ namespace hldata
                         player.origin[a] = stood[a];
                     if (turn != 0)
                         w.viewTurn -= turn;
-                    return true;
+                    return &player;
                 }
             }
             if (w.movers[index].solid && playerInsideBrush(w, player, index))
@@ -4665,9 +4774,26 @@ namespace hldata
                     pushOutOfBrush(w, player, index);
                 }
                 // Nowhere to put them: it is blocked by them.
-                return playerInsideBrush(w, player, index);
+                if (playerInsideBrush(w, player, index))
+                    return &player;
             }
-            return false;
+#if HLDS_WITH(DECAY)
+            // (Not a car they ride inside: where they are in it is their own
+            // console's.)
+            if (w.coop.value.partner != nullptr && !((w.brushes[index].flags & kBrushRoams) && playerAboard(w, *w.coop.value.partner, index)) &&
+                partnerCaught(w, index, moved))
+            {
+                if (rider)
+                {
+                    for (int a = 0; a < 3; ++a)
+                        player.origin[a] = stood[a];
+                    if (turn != 0)
+                        w.viewTurn -= turn;
+                }
+                return w.coop.value.partner;
+            }
+#endif
+            return nullptr;
         }
 
         /// Back where it was (a blocked pusher does not move: SV_PushMove).
@@ -4831,17 +4957,17 @@ namespace hldata
                     for (int a = 0; a < 3; ++a)
                         to[a] = pos[a] + static_cast<fx>((static_cast<std::int64_t>(left[a]) * step) /
                                                          distance);
-                    if (carryBrush(w, player, record.brush, to, brush.angles[kYaw]))
+                    if (PlayerState *by = carryBrush(w, player, record.brush, to, brush.angles[kYaw]))
                     {
                         brushPutBack(w, record.brush, pos, brush.angles[kYaw]);
-                        trackTrainBlocked(w, player, index);
+                        trackTrainBlocked(w, *by, index);
                     }
                     return;
                 }
-                if (carryBrush(w, player, record.brush, ahead, brush.angles[kYaw]))
+                if (PlayerState *by = carryBrush(w, player, record.brush, ahead, brush.angles[kYaw]))
                 {
                     brushPutBack(w, record.brush, pos, brush.angles[kYaw]);
-                    trackTrainBlocked(w, player, index);
+                    trackTrainBlocked(w, *by, index);
                     return;
                 }
                 state.speed = 0;
@@ -4869,10 +4995,10 @@ namespace hldata
             for (int a = 0; a < 3; ++a)
                 to[a] = pos[a] + static_cast<fx>(
                                      (static_cast<std::int64_t>(ahead[a] - pos[a]) * share) / 1000);
-            if (carryBrush(w, player, record.brush, to, yaw))
+            if (PlayerState *by = carryBrush(w, player, record.brush, to, yaw))
             {
                 brushPutBack(w, record.brush, pos, brush.angles[kYaw]);
-                trackTrainBlocked(w, player, index);
+                trackTrainBlocked(w, *by, index);
                 return;
             }
 
@@ -6655,12 +6781,12 @@ namespace hldata
             const BrushState &was = w.brushStates[record.brush];
             const fx from[3] = {was.pos[0], was.pos[1], was.pos[2]};
             const std::uint16_t fromYaw = was.angles[kYaw];
-            if (carryBrush(w, player, record.brush, pos, platYaw(record, phase)))
+            if (PlayerState *by = carryBrush(w, player, record.brush, pos, platYaw(record, phase)))
             {
                 // CFuncPlat::Blocked: one point of crushing, and back the way
                 // it came.
                 brushPutBack(w, record.brush, from, fromYaw);
-                logicHurt(player, 1, 0, kDmgCrush);
+                logicHurt(*by, 1, 0, kDmgCrush);
                 state.move = up ? MoveState::GoingDown : MoveState::GoingUp;
                 return;
             }
@@ -7002,7 +7128,7 @@ namespace hldata
 #if HLDS_WITH(DECAY)
         // (The partner's console: a charger alone, which gives to the player
         // here; the rest is the host's to use.)
-        if (w.guest.value && !logicContinuousUse(record))
+        if (w.coop.value.guest && !logicContinuousUse(record))
             return;
 #endif
 
@@ -7600,6 +7726,10 @@ namespace hldata
         case LogicKind::WeaponStrip:
         {
             // Everything but the suit (bit 0 of Inventory::have).
+#if HLDS_WITH(DECAY)
+            if (&player == w.coop.value.partner)
+                w.coop.value.stripped = true;
+#endif
             Inventory &inv = player.inv;
             const std::uint8_t suit = static_cast<std::uint8_t>(inv.have & 1u);
             const std::int16_t armor = inv.armor;
@@ -8034,6 +8164,18 @@ namespace hldata
         }
 #endif
 
+#if HLDS_WITH(DECAY)
+        /// Whether a trigger or a teleport meant for `whom` (kFor*) is for
+        /// `player`: the first is the host's.
+        inline bool isFor(const LogicWorld &w, const PlayerState &player, std::uint32_t whom)
+        {
+            const LogicWorld::Coop &coop = w.coop.value;
+            if (whom != kForFirst && whom != kForSecond)
+                return true;
+            return !coop.two || (whom == kForSecond) == (coop.guest || &player == coop.partner);
+        }
+#endif
+
         /// What record `i` does on being walked into by `player`: a trigger
         /// that fires its targets, a door or a button that goes at a touch.
         /// (Apart from logicTick so that it can be asked of someone who is
@@ -8069,6 +8211,13 @@ namespace hldata
                 // cart sets off the resonance cascade this way).
                 bool touched = !(record.flags & kLogicNoPlayer) &&
                                detail::playerTouchesBox(player, mins, maxs, 0);
+#if HLDS_WITH(DECAY)
+                // (For both: asked for the host's player, each tick.)
+                touched = touched && isFor(w, player, record.extra[3]) &&
+                          (record.extra[3] != kForBoth || !w.coop.value.two ||
+                           (w.coop.value.partner != nullptr && &player != w.coop.value.partner && w.coop.value.partner->health > 0 &&
+                            detail::playerTouchesBox(*w.coop.value.partner, mins, maxs, 0)));
+#endif
 #if HLDS_WITH(HUNGER)
                 const bool byPlayer = touched;
 #endif
@@ -8153,6 +8302,10 @@ namespace hldata
 #if HL_FULL_HAS_BODY
         {
             const LogicRecord &record = w.records[i];
+#if HLDS_WITH(DECAY)
+            if (w.coop.value.guest)
+                return; // (the host's to break)
+#endif
             pushableList(w);
             if (w.pushableCount <= 0 || !logicMasterAllows(w, i))
                 return;
@@ -8202,7 +8355,7 @@ namespace hldata
             w.marksDueMs -= ms;
             w.linksDueMs -= ms;
 #if HLDS_WITH(DECAY)
-            if (w.guest.value)
+            if (w.coop.value.guest)
                 w.marksDueMs = w.linksDueMs = kMarksEveryMs; // (nobody here walks by them)
 #endif
             if (w.marksDueMs <= 0)
@@ -8291,7 +8444,7 @@ namespace hldata
             HL_LOGIC_PART(Clips);
             // The actors' clips, before the scripts look at where they have got to.
 #if HLDS_WITH(DECAY)
-            if (!w.guest.value) // (the partner's: coopPartnerShow's)
+            if (!w.coop.value.guest) // (the partner's: coopPartnerShow's)
 #endif
             detail::actorsTick(w, player, ms);
         }
@@ -8310,7 +8463,7 @@ namespace hldata
                 HL_LOGIC_RECORD(i, record.kind);
 #if HLDS_WITH(DECAY)
                 // (The partner's console: what is done to the player here.)
-                if (w.guest.value && kind != LogicKind::TriggerHurt && kind != LogicKind::TriggerPush &&
+                if (w.coop.value.guest && kind != LogicKind::TriggerHurt && kind != LogicKind::TriggerPush &&
                     kind != LogicKind::TriggerTeleport && kind != LogicKind::TriggerGravity && kind != LogicKind::Friction)
                     continue;
 #endif
@@ -8465,6 +8618,9 @@ namespace hldata
                          kind == LogicKind::Friction)
                 {
                     const bool inside = detail::playerInVolume(w, player, record) && logicMasterAllows(w, i) &&
+#if HLDS_WITH(DECAY)
+                                        (kind != LogicKind::TriggerTeleport || detail::isFor(w, player, record.extra[3])) &&
+#endif
                                         !(kind == LogicKind::TriggerHurt && (record.flags & kLogicNoPlayer));
                     if (kind == LogicKind::TriggerHurt)
                     {

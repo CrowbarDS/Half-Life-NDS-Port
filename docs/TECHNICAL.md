@@ -3244,6 +3244,17 @@ whoever stands in it -- and shows the rest as the host tells it
   order. A monster's blow on the partner is worked out by the host and taken
   by the partner's own console, armour and push included; the partner's hits
   on a monster are claims that the host carries out.
+- **What the partner's hands are on** goes to the host with each of their
+  frames: a box they walk into, or one they pull or a wheel they turn with USE
+  held. The host moves it. A door, a lift or a train is stopped by either
+  player (`detail::partnerCaught`: the partner's place is a little old and
+  rounded, so a box they push is not taken for one they are caught by).
+- **Triggers for one of them.** A trigger or a teleport can be the first
+  player's, the second's, or want both inside at once (`kForFirst`,
+  `kForSecond`, `kForBoth`; the converter reads them off the map).
+- **The map's hold on a screen** -- its messages, fades, shakes, cameras, a
+  player held still or stripped of all they carry -- is told the partner as it
+  begins (`CoopScreen`), and runs on by itself there.
 
 Development builds: `HLDS_COOP_BENCH=1` measures what a second player costs
 the host, and `test_coop` plays the real maps between two consoles over a link
