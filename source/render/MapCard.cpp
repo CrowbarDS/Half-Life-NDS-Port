@@ -17,6 +17,7 @@
 #include "net/NetGame.hpp"
 #include "render/LobbyVram.hpp"
 #include "ui/TouchCanvas.hpp"
+#include "ui/UiText.hpp"
 
 namespace hlrt
 {
@@ -240,16 +241,50 @@ namespace hlrt
         const FontView &small = touchCanvas.font(kFontSmall);
         char line[48];
         int y = 4;
+#if HLDS_WITH(DECAY)
+        const int mission = decay::missionOf(name.c_str());
+        std::snprintf(line, sizeof(line), "%s", mission >= 0 ? decay::kMissionNames[mission] : name.c_str());
+#else
         std::snprintf(line, sizeof(line), "%s", name.c_str());
+#endif
         for (char &c : line)
             c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
-        drawText(canvas, medium, 6, y, line, inkFor(medium, kUiOrange));
+        // (A name too long for the card in those letters: in the small ones.)
+        const FontView &head = textFit(medium, line, kTextW - 12) < static_cast<int>(std::strlen(line)) ? small : medium;
+        drawText(canvas, head, 6, y, line, inkFor(head, kUiOrange));
         y += medium.height() + 3;
         auto say = [&](const char *text, int ramp)
         {
             drawText(canvas, small, 6, y, text, inkFor(small, ramp));
             y += small.height() + 2;
         };
+#if HLDS_WITH(DECAY)
+        namespace mis = ui::txt::mission;
+        using ui::uiText;
+        if (mission >= 0)
+        {
+            // Which it is, whether it may be played, and how well it has been.
+            const MissionBook &book = netGame.missionBook();
+            if (mission == decay::kMissionBonus)
+                std::snprintf(line, sizeof(line), "%s", uiText(mis::CardBonus));
+            else
+                std::snprintf(line, sizeof(line), uiText(mis::CardNumber), mission + 1, decay::kMissionBonus);
+            say(line, kUiWhite);
+            if (netGame.isHost() && !book.open(mission))
+                say(uiText(mis::CardLocked), kUiOrange);
+            if (decay::missionGraded(mission))
+            {
+                say(uiText(mis::CardBest), kUiGrey);
+                std::snprintf(line, sizeof(line), uiText(mis::CardGina), gradeLetter(book.best[mission][0]));
+                say(line, kUiWhite);
+                std::snprintf(line, sizeof(line), uiText(mis::CardColette), gradeLetter(book.best[mission][1]));
+                say(line, kUiWhite);
+            }
+            else
+                say(uiText(mis::CardNoGrade), kUiGrey);
+        }
+        else
+#endif
         if (map != nullptr)
         {
             std::snprintf(line, sizeof(line), "For up to %d players", netMapPlayers(*map));
@@ -272,7 +307,7 @@ namespace hlrt
             say("Not on this card", kUiGrey);
 #endif
         // How the match is set up, as the host says it (HOST's and a lobby's).
-        if (showRules_)
+        if (showRules_ && !HLDS_WITH(DECAY))
         {
             const NetRules &rules = netGame.match().rules;
             std::snprintf(line, sizeof(line), "%s, %d frags",

@@ -1,0 +1,53 @@
+# Decay's missions, in place of a match's settings and rules: HOST's list of
+# them, the lobby, the players' seats (source/ui/Menu.cpp, MapCard.cpp): only
+# its program asks for them.
+@home front
+
+# HOST's sheet, and its row; the next one on its way.
+TitleMission = MISSION
+TitleNext = NEXT MISSION
+RowMission = Mission
+# Its value: its number (or its letter, the bonus's) and its name.
+Which = %d. %s
+WhichLocked = %d. %s (locked)
+
+# What each is about, in the order they are played.
+About1 = Gina and Colette report for the day's test. Get the crystal, and the machine, ready for it.
+About2 = The test has gone wrong. Get through the wrecked labs with Dr. Rosenberg.
+About3 = Bring Dr. Rosenberg up to the surface, by way of the Hazard Course.
+About4 = Dr. Rosenberg can call for help, if the satellite dish can be made to work.
+About5 = Dr. Keller wants the dampening fields reset, before the resonance gets any worse.
+About6 = A security guard is caught in the dormitories. Find him, and get him out.
+About7 = Soldiers hold the way to the satellite's controls. Send it its code.
+About8 = Raise the displacement beacon, and hold on until it is done.
+About9 = Turn the lasers on their targets, and bring the beam matrix to life.
+About10 = Set off the resonance reversal, whatever comes to stop you.
+About11 = How it ends.
+About12 = Two vortigaunts go to Black Mesa, for the crystals that were taken from Xen.
+# Why it cannot be played yet: %s the one before it.
+LockedAfter = Locked: win %s first.
+LockedBonus = Locked: Gina and Colette each need an A in all nine missions that are graded.
+
+HelpDifficulty = How strong the monsters are, for the two of you.
+HelpAim = Whether your guns' aim, and your partner's, bends towards an enemy near it.
+# The lobby, the host's mission as it is set: its number and its name.
+Lobby = Mission %d, %s. You play Colette. Waiting for the host to start.
+LobbyNone = You play Colette. Waiting for the host to choose a mission.
+
+# PLAYERS, and while both consoles load.
+HelpPlayers = Gina is the host's, Colette is whoever joins. START when both are here.
+StartingLoads = Both consoles load the map; the mission begins on the two together. CANCEL: back to the lobby.
+
+# The two, and one of them touched.
+Gina = Gina
+Colette = Colette
+SeatLine = %s plays %s.%s%s%s
+
+# The card on the top screen.
+CardNumber = Mission %d of %d
+CardBonus = The bonus mission
+CardLocked = Locked
+CardBest = Best grades:
+CardGina = Gina: %c
+CardColette = Colette: %c
+CardNoGrade = Not graded

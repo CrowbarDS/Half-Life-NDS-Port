@@ -213,11 +213,14 @@ namespace hlrt
         rules.chatSeconds = settings.chatSeconds;
 #if HLDS_WITH(DECAY)
         // (A mission: its two, no frags to reach and no time to do it in.)
+        rules.mode = kNetModeDeathmatch;
+        rules.flags = static_cast<std::uint16_t>((rules.flags & ~(kRuleWeaponsStay | kRuleFriendlyFire | kRuleGuests)) |
+                                                 kRuleRealisticFall | kRuleFlashlight);
         rules.most = hldata::kCoopPlayers;
         rules.frags = 0;
         rules.minutes = 0;
 #endif
-        rules.nextMode = settings.nextMode;
+        rules.nextMode = HLDS_WITH(DECAY) ? kNextHost : settings.nextMode;
         rules.totals = settings.sessionTotals != 0;
         rules.voteSeconds = settings.voteSeconds;
         rules.demo = match_.rules.demo;
@@ -3353,7 +3356,7 @@ namespace hlrt
             }
 #ifndef HLDS_CHILD
             // (The last of them gone, of a match or of one about to begin.)
-            if (others != 0 && (now & ~match_.strangers) == 0 && (starting_ || matchOn()))
+            if (others != 0 && (now & ~match_.strangers) == 0 && (starting_ || matchOn()) && !HLDS_WITH(DECAY))
                 aloneSay_ = true;
 #endif
             clientsWere_ = now;
@@ -5315,7 +5318,12 @@ namespace hlrt
             return;
         nextMap_.clear();
         if (next != nullptr)
+        {
+            // (HOST's mission from now on, too: START in the lobby, if they
+            // stop there, begins that one.)
+            std::snprintf(settings.hostMap, sizeof(settings.hostMap), "%s", next);
             sayNext(next, -1);
+        }
         goBackToLobby();
     }
 #endif

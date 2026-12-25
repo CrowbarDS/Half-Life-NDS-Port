@@ -58,7 +58,7 @@ namespace
                      "  hlds-convert cook <game folder | disc image> --maps <a,b,...> -o <card root> [options]\n"
                      "      The game folder is Half-Life's (valve) or another game's beside it\n"
                      "      (bshift; gearbox, DSi only; Hunger, They Hunger; decay, DSi only,\n"
-                     "      not yet playable), which takes what\n"
+                     "      for two consoles), which takes what\n"
                      "      it has not got of its own from valve, as the game does. Such a game\n"
                      "      goes to a folder of its own on the card, data/bshift/, data/gearbox/,\n"
                      "      data/hunger/ or data/decay/. A game that keeps its files in pak archives (They\n"

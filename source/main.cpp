@@ -151,7 +151,8 @@ namespace
 #else
     void guestProgress(int percent) { guestPage("HALF-LIFE DS", "Receiving the game", percent); }
 #endif
-    void guestBaseProgress(int percent) { guestPage("JOINING THE MATCH", "Receiving the map's models and sounds", percent); }
+    constexpr const char *kJoining = HLDS_WITH(DECAY) ? "JOINING THE MISSION" : "JOINING THE MATCH";
+    void guestBaseProgress(int percent) { guestPage(kJoining, "Receiving the map's models and sounds", percent); }
     std::string guestMapName;
     /// A demo's save loaded: the map that comes is the save's, said as it
     /// comes. (DSi code: a DS plays no demo.)
@@ -184,7 +185,7 @@ namespace
         const char *besides = hlrt::guest::demoStep();
         const std::string step = besides != nullptr ? std::string(besides) : "Receiving " + guestMapName;
         const int demo = hlrt::netGame.demo();
-        guestPage(demo != 0 ? hldata::netDemoTitle(demo) : "JOINING THE MATCH", step.c_str(), percent);
+        guestPage(demo != 0 ? hldata::netDemoTitle(demo) : kJoining, step.c_str(), percent);
     }
     /// Waited for, a frame at a time with the radio heard, until the match
     /// says this console is in the host's lobby (or `frames` pass).
@@ -1551,7 +1552,11 @@ namespace
     /// its map. False if nothing is being sent.
     HL_TWL_CODE bool receiveHostMapTwl()
     {
+#if HLDS_WITH(DECAY)
+        static TWL_DATA const char kTitle[] = "JOINING THE MISSION";
+#else
         static TWL_DATA const char kTitle[] = "JOINING THE MATCH";
+#endif
         int percent = 0;
         char step[64], note[64];
         if (!hlrt::netGame.mapReceiving(percent, step, note))
@@ -1740,7 +1745,7 @@ namespace
             takePreview(map);
         hlrt::screenFade.curtainDown();
 #ifdef HLDS_CHILD
-        hlrt::bottomScreen.showProgress("JOINING THE MATCH", "Ready", "Waiting for the host to begin", 100, 100, false,
+        hlrt::bottomScreen.showProgress(kJoining, "Ready", "Waiting for the host to begin", 100, 100, false,
                                         true);
 #else
         hlrt::bottomScreen.showMessage("WAITING", "for the others to load the map");
@@ -1759,11 +1764,11 @@ namespace
                 hldata::AirHead air;
                 if (hlrt::netGame.airAsked(air) && air.stream == hldata::AirStream::Character)
                 {
-                    hlrt::bottomScreen.showProgress("JOINING THE MATCH", "Ready", "Hearing who the others are", 100, 100, false, true);
+                    hlrt::bottomScreen.showProgress(kJoining, "Ready", "Hearing who the others are", 100, 100, false, true);
                     if (hlrt::guest::receiveAir(nullptr))
                         hlrt::modelCache.loadCharacters();
                     hlrt::air::dropCharacters();
-                    hlrt::bottomScreen.showProgress("JOINING THE MATCH", "Ready", "Waiting for the host to begin", 100, 100, false, true);
+                    hlrt::bottomScreen.showProgress(kJoining, "Ready", "Waiting for the host to begin", 100, 100, false, true);
                 }
             }
 #endif

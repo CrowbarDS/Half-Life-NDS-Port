@@ -349,7 +349,12 @@ namespace hlrt
                                      {Kind::Button, kSaveGame, ui::txt::menu::SaveGame}, {Kind::Button, kLoadGame, ui::txt::menu::LoadGame},
 #endif
                                      {Kind::Button, kOptions, ui::txt::menu::Options},
-                                     {Kind::Button, kEndMatch, ui::txt::menu::EndMatch}, {Kind::Button, kLeave, ui::txt::menu::LeaveGame}};
+#if HLDS_WITH(DECAY)
+                                     {Kind::Button, kEndMatch, "END MISSION"},
+#else
+                                     {Kind::Button, kEndMatch, ui::txt::menu::EndMatch},
+#endif
+                                     {Kind::Button, kLeave, ui::txt::menu::LeaveGame}};
         // The games found: made when they are shown, then BACK.
         constexpr int kFoundListed = 4;
         Row foundRows[kFoundListed + 1];
@@ -395,6 +400,9 @@ namespace hlrt
 #ifndef HLDS_CHILD
         namespace host = ui::txt::host;
         namespace wtx = ui::txt::wifi;
+#endif
+#if HLDS_WITH(DECAY)
+        namespace mis = ui::txt::mission;
 #endif
         using ui::TextRef;
         using ui::uiText;
@@ -519,7 +527,7 @@ namespace hlrt
                                      (settings.sprayWay == kSprayBar && !netGame.talkAllowed()))) ||
 #ifndef HLDS_CHILD
                    // (One or the other, while the match is on.)
-                   (id == kSpectate && (!netGame.playing() || netGame.watching() || netGame.match().over)) ||
+                   (id == kSpectate && (HLDS_WITH(DECAY) || !netGame.playing() || netGame.watching() || netGame.match().over)) ||
                    (id == kPlayAgain && (!netGame.playing() || !netGame.watching() || netGame.match().over)) ||
 #endif
                    // (MIC: here when the room's microphones are open.)
@@ -738,7 +746,12 @@ namespace hlrt
             page_ = netGame.isHost() ? Page::NetHost : Page::NetLobby;
             nextHeld_ = true;
             nextHeldAt_ = Global::vblanks();
+#if HLDS_WITH(DECAY)
+            const int mission = decay::missionOf(next);
+            bottomScreen.showMessage(uiText(mis::TitleNext), mission >= 0 ? decay::kMissionNames[mission] : next);
+#else
             bottomScreen.showMessage(uiText(lob::TitleNextMap), next);
+#endif
             return;
         }
 #if HLDS_WITH(DECAY)
@@ -1481,9 +1494,11 @@ namespace hlrt
         // --- PROFILE: the player as the others see them in a match, a sheet
         // of one page whose rows are settings' rows.
         const Row kProfileRows[] = {{Kind::Value, kProfName, lob::RowName},
+#if !HLDS_WITH(DECAY) // (Gina and Colette look as they do)
                                     {Kind::Value, kProfModel, lob::RowModel},
                                     {Kind::Slider, kProfTop, lob::RowTop},
                                     {Kind::Slider, kProfBottom, lob::RowBottom},
+#endif
                                     {Kind::Value, kProfSpray, lob::RowSpray},
                                     {Kind::Value, kProfSprayColour, lob::RowSprayColour}};
         const TextRef kSprayColourName[kSprayColours] = {lob::SprayOrange, lob::SprayYellow,    lob::SprayBlue,
@@ -1534,8 +1549,13 @@ namespace hlrt
         /// HOST's MATCH: the settings of the match it is to start.
         const Row kHostRows[] = {
 #if HLDS_WITH(DECAY)
+                                 // (A mission: its two, and it is played one way.)
                                  {Kind::Value, kNetContinue, host::RowContinue},
-#endif
+                                 {Kind::Value, kNetMap, mis::RowMission},
+                                 {Kind::Value, kNetSkill, lob::RowSkill},
+                                 {Kind::Value, kNetAim, lob::RowAim},
+                                 {Kind::Value, kNetVoice, host::RowVoice}};
+#else
                                  {Kind::Value, kNetMode, lob::RowMode},
                                  {Kind::Value, kNetMap, lob::RowMap},
                                  {Kind::Value, kNetFrags, lob::RowFrags},
@@ -1553,9 +1573,15 @@ namespace hlrt
 #endif
                                  {Kind::Value, kNetSkill, lob::RowSkill},
                                  {Kind::Value, kNetGuests, lob::RowGuests}};
+#endif
 #ifndef HLDS_CHILD
         /// The chapters of HOST.
+#if HLDS_WITH(DECAY)
+        // (Its missions follow each other: nothing to say of what is next.)
+        constexpr int kHostMatch = 0, kHostNext = -1, kHostPlayers = 1;
+#else
         constexpr int kHostMatch = 0, kHostNext = 1, kHostPlayers = 2;
+#endif
         /// NEXT MAP's: what follows a match; with Rotation, its list.
         int rotChosen = 0;
 #if HLDS_WITH(NET)
@@ -1615,7 +1641,9 @@ namespace hlrt
                 rows[count++] = Row{Kind::Value, kNetTeam, lob::RowTeam};
             int most = match.rules.most;
 #ifndef HLDS_CHILD
+#if !HLDS_WITH(DECAY) // (nobody watches a mission)
             rows[count++] = Row{Kind::Value, kNetWatch, host::RowWatch};
+#endif
             // (Who watches has a row too, beside the places to play.)
             for (int p = 0; p < kNetPlayers; ++p)
                 most += netHere(match, p) && netWatching(match, p) ? 1 : 0;
@@ -1693,7 +1721,7 @@ namespace hlrt
             {
                 count = static_cast<int>(sizeof(kHostRows) / sizeof(kHostRows[0]));
                 // (Online: no Download Play there -- its row, the last, not shown.)
-                if (netGame.online())
+                if (netGame.online() && !HLDS_WITH(DECAY))
                     --count;
                 return kHostRows;
             }
@@ -1768,6 +1796,51 @@ namespace hlrt
                 if (nameHash(netGame.mapInfo()[n].name.c_str()) == map)
                     setHostMap(static_cast<int>(n));
             }
+        }
+#endif
+#if HLDS_WITH(DECAY)
+        /// Which mission is hosted (decay::kMissions), or -1.
+        int hostMission()
+        {
+            const int at = hostIndex();
+            return at < 0 ? -1 : decay::missionOf(netGame.mapInfo()[static_cast<std::size_t>(at)].name.c_str());
+        }
+        /// The next of the missions the card has, in their own order.
+        int missionStep(int step)
+        {
+            const std::vector<NetMapInfo> &maps = netGame.mapInfo();
+            int mission = hostMission();
+            for (int n = 0; n < decay::kMissionCount; ++n)
+            {
+                mission = (mission + step + decay::kMissionCount) % decay::kMissionCount;
+                for (std::size_t i = 0; i < maps.size(); ++i)
+                    if (maps[i].name == decay::kMissions[mission])
+                        return static_cast<int>(i);
+            }
+            return -1;
+        }
+        /// It may not be begun yet. (Gone on with, it was begun before: on
+        /// the partner's console, if not on this one.)
+        bool missionShut()
+        {
+            return netGame.missionChoice() == NetGame::kMissionNew && !netGame.missionBook().open(hostMission());
+        }
+        /// What the mission is about; or why it cannot be played.
+        void missionAbout(char *out, std::size_t size)
+        {
+            static constexpr TextRef kAbout[decay::kMissionCount] = {mis::About1, mis::About2,  mis::About3,  mis::About4,
+                                                                     mis::About5, mis::About6,  mis::About7,  mis::About8,
+                                                                     mis::About9, mis::About10, mis::About11, mis::About12};
+            const int mission = hostMission();
+            out[0] = 0;
+            if (mission < 0)
+                ui::putText(out, size, lob::DeadNoMap);
+            else if (!missionShut())
+                ui::putText(out, size, kAbout[mission]);
+            else if (mission == decay::kMissionBonus)
+                ui::putText(out, size, mis::LockedBonus);
+            else
+                std::snprintf(out, size, uiText(mis::LockedAfter), decay::kMissionNames[mission - 1]);
         }
 #endif
         /// How many are in the game (the host among them).
@@ -1845,7 +1918,7 @@ namespace hlrt
                            : uiText(lob::DeadGuests);
             case kNetMap:
 #ifndef HLDS_CHILD
-                if (settings.nextMode == kNextVote && playersHere() > 1)
+                if (!HLDS_WITH(DECAY) && settings.nextMode == kNextVote && playersHere() > 1)
                     return uiText(host::DeadVote);
 #endif
                 return netGame.mapInfo().empty() ? uiText(lob::DeadNoMap) : nullptr;
@@ -1911,6 +1984,13 @@ namespace hlrt
                 break;
             case kNetMap:
             {
+#if HLDS_WITH(DECAY)
+                if (const int mission = hostMission(); mission >= 0)
+                {
+                    std::snprintf(out, size, uiText(missionShut() ? mis::WhichLocked : mis::Which), mission + 1, decay::kMissionNames[mission]);
+                    break;
+                }
+#endif
                 const int at = hostIndex();
                 std::snprintf(out, size, "%s", at < 0 ? uiText(lob::None) : netGame.mapInfo()[static_cast<std::size_t>(at)].name.c_str());
                 break;
@@ -2241,6 +2321,8 @@ namespace hlrt
             case kNetWatch: return uiText(host::HelpWatch);
 #if HLDS_WITH(DECAY)
             case kNetContinue: return uiText(missionHelpText());
+            case kNetSkill: return uiText(mis::HelpDifficulty);
+            case kNetAim: return uiText(mis::HelpAim);
 #endif
             default: break;
             }
@@ -2414,7 +2496,11 @@ namespace hlrt
                 return true;
             case kNetMap:
             {
+#if HLDS_WITH(DECAY)
+                const int next = missionStep(step);
+#else
                 const int next = netMapStep(netGame.mapInfo(), hostIndex(), step, netGame.guestsOffered(), netGame.guestRoom());
+#endif
                 if (next < 0)
                     return false;
                 setHostMap(next);
@@ -2713,7 +2799,12 @@ namespace hlrt
         const char *name = onPage(Page::Achievements) ? uiText(ui::ach::chapter(chapter))
                            : onPage(Page::Settings)   ? uiText(kSettingsChapterNames[chapter])
                            : onPage(Page::Profile)    ? uiText(lob::TitleProfile)
-                           : onPage(Page::NetHost)    ? uiText(chapter == kHostMatch     ? lob::TitleMatch
+                           : onPage(Page::NetHost)    ? uiText(chapter == kHostMatch     ?
+#if HLDS_WITH(DECAY)
+                                                                                            mis::TitleMission
+#else
+                                                                                            lob::TitleMatch
+#endif
                                                                 : chapter == kHostPlayers ? lob::TitlePlayers
                                                                                           : lob::TitleNextMap)
                            : onPage(Page::NetLobby)   ? uiText(lob::TitleLobby)
@@ -2961,6 +3052,9 @@ namespace hlrt
 #endif
             drawText(band, small, x + 192, textY, team, inkFor(small, kUiWhite));
         }
+#if HLDS_WITH(DECAY)
+        drawText(band, small, x + 180, textY, uiText(p == 0 ? mis::Gina : mis::Colette), inkFor(small, kUiWhite));
+#endif
         drawBars(band, x + kSheetListWidth - 20, y + (g.row - 10) / 2, p == match.me ? -1 : netGame.bars(p));
     }
 
@@ -3063,7 +3157,11 @@ namespace hlrt
                               consoles == 1 ? "" : "s", percent, radio);
             }
             else
+#if HLDS_WITH(DECAY)
+                ui::putText(said, sizeof(said), mis::StartingLoads);
+#else
                 ui::putText(said, sizeof(said), lob::StartingLoads);
+#endif
             drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, kUiGrey), kWidth);
             return;
         }
@@ -3121,12 +3219,26 @@ namespace hlrt
 #if HLDS_WITH(DECAY)
                 if (onPage(Page::NetHost) && netGame.missionTheirsNewer())
                     ui::putText(said, sizeof(said), missionHelpText());
+                else if (onPage(Page::NetHost) && chapter == kHostMatch)
+                    missionAbout(said, sizeof(said));
+                else if (onPage(Page::NetLobby))
+                {
+                    const int mission = decay::missionOf(netGame.lobbyMap());
+                    if (mission >= 0)
+                        std::snprintf(said, sizeof(said), uiText(mis::Lobby), mission + 1, decay::kMissionNames[mission]);
+                    else
+                        ui::putText(said, sizeof(said), mis::LobbyNone);
+                }
                 else
 #endif
                 if (onPage(Page::NetHost))
+#if HLDS_WITH(DECAY)
+                    ui::putText(said, sizeof(said), mis::HelpPlayers); // (the missions' chapter: above)
+#else
                     ui::putText(said, sizeof(said), chapter != kHostPlayers ? lob::HostHelpMatch
                                          : canSend()             ? lob::HostHelpPlayersSend
                                                                  : lob::HostHelpPlayers);
+#endif
                 else
                 {
                     // What the host has set up, as its rules say.
@@ -3171,12 +3283,26 @@ namespace hlrt
                 }
                 if (onPage(Page::NetHost) && p > 0)
                     std::strncat(room, uiText(lob::SeatKick), sizeof(room) - std::strlen(room) - 1);
+#if HLDS_WITH(DECAY)
+                std::snprintf(said, sizeof(said), uiText(mis::SeatLine), match.names[p][0] ? match.names[p] : "...",
+                              uiText(p == 0 ? mis::Gina : mis::Colette), bars
+#else
                 std::snprintf(said, sizeof(said), uiText(lob::SeatLine), match.names[p][0] ? match.names[p] : "...",
-                              netShownFrags(match, p), match.deaths[p], bars >= 0 && p != match.me ? uiText(lob::SeatLink) : "",
+                              netShownFrags(match, p), match.deaths[p], bars
+#endif
+                               >= 0 && p != match.me ? uiText(lob::SeatLink) : "",
                               bars >= 0 && p != match.me ? uiText(kLinks[bars > 4 ? 4 : bars]) : "", room);
                 drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, kUiWhite), kWidth);
                 return;
             }
+#if HLDS_WITH(DECAY)
+            if (item.id == kNetMap)
+            {
+                missionAbout(said, sizeof(said));
+                drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, missionShut() ? kUiGrey : kUiWhite), kWidth);
+                return;
+            }
+#endif
             const char *why = hostDead(item.id);
             drawWrapped(canvas, small, x, y, g.line, 0, kLast, why != nullptr ? why : settingHelp(item.id),
                         inkFor(small, why != nullptr ? kUiGrey : kUiWhite), kWidth);
@@ -3762,7 +3888,7 @@ namespace hlrt
     {
 #ifndef HLDS_CHILD
         // (With a vote, what is voted for: it begins when that is decided.)
-        if (settings.nextMode == kNextVote && playersHere() > 1)
+        if (!HLDS_WITH(DECAY) && settings.nextMode == kNextVote && playersHere() > 1)
         {
             if (netGame.phase() == NetGame::Phase::Hosting)
             {
@@ -3813,6 +3939,14 @@ namespace hlrt
                 return Action::None;
             }
 #if HLDS_WITH(DECAY)
+            if (missionShut())
+            {
+                char why[128];
+                missionAbout(why, sizeof(why));
+                sound.ui(kUiSoundTick);
+                showReason(why);
+                return Action::None;
+            }
             // (A mission is for two.)
             if (!netGame.linked())
             {
@@ -4703,6 +4837,11 @@ namespace hlrt
             const bool dead = foundDead(row) != nullptr;
             canvas.button(kOptionLayout.x, y, kOptionLayout.width, kOptionLayout.height, down && !dead);
             char text[64];
+#if HLDS_WITH(DECAY)
+            const int mission = found.map != nullptr ? decay::missionOf(found.map) : -1;
+            std::snprintf(text, sizeof(text), "%s  %s%s  %d/%d", found.name, found.room.door ? "in play  " : "",
+                          mission >= 0 ? decay::kMissionNames[mission] : "",
+#else
             std::snprintf(text, sizeof(text), "%s  %s  %s  %d/%d", found.name,
                           found.room.version == 0 ? ""
                           : found.room.door       ? "in play"
@@ -4719,6 +4858,7 @@ namespace hlrt
                                               : (found.room.mapHash != 0 ? "(not on this card)" : ""),
 #else
                                               : "",
+#endif
 #endif
 
                           found.players, found.room.version != 0 ? found.room.most : found.most);
@@ -4948,7 +5088,7 @@ namespace hlrt
             return Action::None;
         case kEndMatch:
             asker_ = page_;
-            ask(Action::EndMatch, "END THE MATCH?");
+            ask(Action::EndMatch, HLDS_WITH(DECAY) ? "END THE MISSION?" : "END THE MATCH?");
             break;
 #endif
         case kSave:    return Action::Save;
