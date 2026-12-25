@@ -1773,6 +1773,9 @@ namespace
         const Inventory &a = host.player.inv, &b = there.player.inv;
         std::printf("  %s: both start with %02x, armour %d\n", map, a.have, a.armor);
         check((a.have & 1) != 0 && a.have == b.have && a.armor == b.armor && a.clipShotgun == b.clipShotgun, (std::string(map) + ": both start alike").c_str());
+        // (The lobby's picture of it is taken from where they do.)
+        bool spawn = false;
+        check(hldata::netIntermissionPoint(host.view, 0, spawn) != nullptr && spawn, (std::string(map) + ": there is a place to picture it from").c_str());
 
         int tried[4] = {}, right[4] = {}, ports = 0, portsRight = 0;
         for (int r = 0; r < host.logic.recordCount; ++r)
