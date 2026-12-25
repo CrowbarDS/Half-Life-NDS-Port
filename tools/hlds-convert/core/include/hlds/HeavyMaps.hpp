@@ -1,10 +1,17 @@
 #pragma once
 
 // Maps made for a PC's reach, which a DS console cannot draw as they are: the
-// four that came with the game's anniversary update. A leaf of theirs sees
-// about ten times what one of the older maps' does, and up to half their
-// faces are furniture kept as entities. For these alone the converter goes
-// further than what cannot be seen:
+// four that came with the game's anniversary update, a leaf of which sees
+// about ten times what one of the older maps' does, with up to half their
+// faces furniture kept as entities; and six of Decay's twelve.
+//
+// Decay's are built as the campaign's maps are, only larger, and were chosen
+// by the clock: each of the twelve was timed on a DSi in the emulator from
+// its start and from two of its worst views. These are the ones with a view
+// that misses 60 pictures a second more than one time in four (the worst
+// first: dorms, accident1, uplink, accident2, focus, dampen).
+//
+// For these alone the converter goes further than what cannot be seen:
 //
 //   - fixed furniture (func_wall, func_illusionary) becomes part of the world
 //     (mergedModels), so that the walk that finds the walls finds it, and it

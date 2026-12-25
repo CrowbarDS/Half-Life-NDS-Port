@@ -3815,8 +3815,11 @@ would have cost), `yield-freed-mean` (what the step gave back) and
 anniversary update and were never meant for a small machine: `pool_party`,
 `contamination`, `disposal` and `rocket_frenzy`. A leaf of theirs sees some
 ten times what one of the older maps' does, and much of what is seen is
-furniture kept as entities, and glows. The converter goes further for these
-alone (`HeavyMaps.hpp`; a list by name). What is solid is not touched.
+furniture kept as entities, and glows. Six of Decay's twelve maps are on the
+list too: nothing like as heavy, but each has a view that misses 60 pictures a
+second on a DSi with one player, and they are played by two. The converter goes
+further for these alone (`HeavyMaps.hpp`; a list by name). What is solid is not
+touched.
 
 - *What a leaf sees* is worked out again (`StrictVis.cpp`). The map's own
   lists give way wherever its compiler could not tell; here straight lines
@@ -3824,7 +3827,8 @@ alone (`HeavyMaps.hpp`; a list by name). What is solid is not touched.
   no line joins are taken off each other's lists. Where the leaf next door
   does see it, more lines are tried round the one that got through, until a
   round finds nothing new. Leaves that see all but the same then share one
-  list: thousands of long lists were over a megabyte.
+  list: thousands of long lists were over a megabyte. (Decay's maps have
+  nothing to take off: they keep their own lists.)
 - *Fixed furniture* (a `func_wall` or `func_illusionary` nothing can name) is
   drawn as part of the world, so the walk finds it with the walls. It is
   still its own brush for whoever walks into it.

@@ -94,7 +94,10 @@ namespace hlds
         std::string lower(name);
         for (char &c : lower)
             c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
-        for (const char *map : {"pool_party", "contamination", "disposal", "rocket_frenzy"})
+        for (const char *map : {"pool_party", "contamination", "disposal", "rocket_frenzy",
+                                // Decay's (the header has how they were chosen).
+                                "dy_accident1", "dy_accident2", "dy_dampen", "dy_dorms",
+                                "dy_focus", "dy_uplink"})
         {
             if (lower == map)
                 return true;

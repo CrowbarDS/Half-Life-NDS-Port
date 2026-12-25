@@ -563,9 +563,14 @@ namespace hlds
             return result;
         if (isHeavyMap(result.name))
         {
+            // (A map whose compiler left nothing to take off -- Decay's --
+            // keeps its own lists: shared ones hold more.)
+            BspFile own = bsp;
             const StrictVisReport seen = tightenVisibility(bsp);
             result.seenBefore = seen.before;
-            result.seenAfter = seen.after;
+            result.seenAfter = std::min(seen.before, seen.after);
+            if (seen.after >= seen.before)
+                bsp = std::move(own);
         }
         std::vector<Entity> entities;
         if (!parseEntities(bsp.entities, entities, result.error) || stopped())

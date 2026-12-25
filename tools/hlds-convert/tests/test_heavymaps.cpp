@@ -306,12 +306,18 @@ int main()
         std::printf("test_heavymaps: HLDS_VALVE_DIR not set, the game's maps were not read\n");
         return 77;
     }
-    // (contamination: one of the four. crossfire: one that never needed it.)
-    for (const std::string map : {"crossfire", "contamination"})
+    for (const char *map : {"contamination", "dy_uplink", "DY_DORMS"})
+        check(isHeavyMap(map), std::string(map) + " is one of them");
+    for (const char *map : {"crossfire", "dy_fubar", "uplink"})
+        check(!isHeavyMap(map), std::string(map) + " is not one of them");
+    // (contamination: one of the four. crossfire: one that never needed it.
+    // dy_accident1: one of Decay's, if that is installed beside the game.)
+    for (const std::string map : {"crossfire", "contamination", "dy_accident1"})
     {
         BspFile bsp;
         std::string error;
-        if (!bsp.load(std::string(dir) + "/maps/" + map + ".bsp", error))
+        const std::string folder = map.rfind("dy_", 0) == 0 ? std::string(dir) + "/../decay" : std::string(dir);
+        if (!bsp.load(folder + "/maps/" + map + ".bsp", error))
         {
             std::printf("test_heavymaps: %s: %s (skipped)\n", map.c_str(), error.c_str());
             continue;
