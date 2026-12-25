@@ -3237,6 +3237,10 @@ it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:
 - A turret whose `TriggerCondition` is 4 fires its `TriggerTarget` when it is
   destroyed, and only then: not as it comes out or goes back in.
 
+In dy_lasers, dy_fubar and dy_outro the two wait for each other in a black
+room, and are let out to `levelstart1`. The converter gives those maps an
+`info_intermission` there, or at the map's camera, for the lobby's picture.
+
 Dr. Keller and Dr. Rosenberg are scientists with a mark each (`kPerson*`),
 a guard's health and voices of their own (`kVoiceKeller`,
 `kVoiceRosenberg`), which may be in a map beside other scientists. What they

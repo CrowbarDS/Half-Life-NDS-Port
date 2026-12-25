@@ -1709,6 +1709,32 @@ namespace hlds
                 }
             }
 
+            // Where the lobby's picture of it is taken from, if its two wait
+            // for each other in a black room and are let out of it to
+            // "levelstart1": the map's camera, or there, at the eye's height.
+            const Entity *view = nullptr;
+            for (const Entity &entity : entities)
+            {
+                if (entity.value("targetname") == "levelstart1")
+                    view = view == nullptr ? &entity : view;
+            }
+            for (const Entity &entity : entities)
+            {
+                if (view != nullptr && view->className() != "trigger_camera" && entity.className() == "trigger_camera")
+                    view = &entity;
+            }
+            if (double at[3]; view != nullptr && view->vec3("origin", at))
+            {
+                Entity shown = *view;
+                if (view->className() != "trigger_camera")
+                    putKey(shown, "origin", std::to_string(static_cast<int>(at[0])) + " " +
+                                                std::to_string(static_cast<int>(at[1])) + " " +
+                                                std::to_string(static_cast<int>(at[2]) + 64));
+                putKey(shown, "classname", "info_intermission");
+                putKey(shown, "targetname", "");
+                entities.push_back(shown);
+            }
+
             // (Its warps' places: another entity's, if they name one that
             // has a place.)
             const std::vector<Entity> before = entities;

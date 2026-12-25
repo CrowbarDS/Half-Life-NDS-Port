@@ -17,6 +17,7 @@
 
 #include "TestBspBuilder.hpp"
 #include "TestGame.hpp"
+#include "HlNetGame.hpp"
 
 using namespace hlds;
 using namespace hldata;
@@ -988,7 +989,7 @@ namespace
     /// The game's own maps, whose every warp has its monster's place.
     void testWithTheGame(const std::string &decay)
     {
-        for (const char *name : {"dy_accident1", "dy_accident2", "dy_hazard", "dy_uplink", "dy_dampen", "dy_dorms", "dy_signal", "dy_focus", "dy_lasers", "dy_fubar"})
+        for (const char *name : {"dy_accident1", "dy_accident2", "dy_hazard", "dy_uplink", "dy_dampen", "dy_dorms", "dy_signal", "dy_focus", "dy_lasers", "dy_fubar", "dy_outro"})
         {
             Game g;
             std::string error;
@@ -1002,6 +1003,11 @@ namespace
             check(g.ok, (std::string(name) + " cooks").c_str());
             if (!g.ok)
                 continue;
+            // (Its picture in the lobby: not of the black room some begin in.)
+            bool spawn = false;
+            const EntityRecord *shown = netIntermissionPoint(g.view, 0, spawn);
+            const bool waits = std::strcmp(name, "dy_lasers") == 0 || std::strcmp(name, "dy_fubar") == 0 || std::strcmp(name, "dy_outro") == 0;
+            check(shown != nullptr && spawn == !waits, (std::string(name) + " is shown from inside the map").c_str());
             int warps = 0, empty = 0;
             for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
             {
@@ -1029,7 +1035,9 @@ namespace
                 }
                 check(set, (std::string(name) + ": a monster sets off " + target).c_str());
             }
-            check(g.recordOfKind(LogicKind::MissionEnd) >= 0, (std::string(name) + ": its mission ends").c_str());
+            // (The last map ends the game instead: test_coop's testOutro.)
+            check(g.recordOfKind(LogicKind::MissionEnd) >= 0 || std::strcmp(name, "dy_outro") == 0,
+                  (std::string(name) + ": its mission ends").c_str());
             for (int i = 0; i < 300; ++i)
                 g.frame();
             check(g.player.health > 0 && g.logic.missionEndMs < 0, (std::string(name) + ": ten seconds in, all is well").c_str());
