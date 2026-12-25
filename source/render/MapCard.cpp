@@ -249,8 +249,23 @@ namespace hlrt
 #endif
         for (char &c : line)
             c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
+#if HLDS_WITH(DECAY)
+        // (A mission in two parts: which one, on a line of its own.)
+        char *part = std::strstr(line, ", ");
+        if (part != nullptr)
+            *part = '\0', part += 2;
+#endif
         // (A name too long for the card in those letters: in the small ones.)
         const FontView &head = textFit(medium, line, kTextW - 12) < static_cast<int>(std::strlen(line)) ? small : medium;
+#if HLDS_WITH(DECAY)
+        // (And too long even so: its last word on the line below.)
+        if (part == nullptr && textFit(small, line, kTextW - 12) < static_cast<int>(std::strlen(line)))
+        {
+            part = std::strrchr(line, ' ');
+            if (part != nullptr)
+                *part++ = '\0';
+        }
+#endif
         drawText(canvas, head, 6, y, line, inkFor(head, kUiOrange));
         y += medium.height() + 3;
         auto say = [&](const char *text, int ramp)
@@ -259,6 +274,8 @@ namespace hlrt
             y += small.height() + 2;
         };
 #if HLDS_WITH(DECAY)
+        if (part != nullptr)
+            say(part, kUiOrange);
         namespace mis = ui::txt::mission;
         using ui::uiText;
         if (mission >= 0)
@@ -270,11 +287,14 @@ namespace hlrt
             else
                 std::snprintf(line, sizeof(line), uiText(mis::CardNumber), mission + 1, decay::kMissionBonus);
             say(line, kUiWhite);
-            if (netGame.isHost() && !book.open(mission))
+            const bool locked = netGame.isHost() && !book.open(mission);
+            if (locked)
                 say(uiText(mis::CardLocked), kUiOrange);
             if (decay::missionGraded(mission))
             {
-                say(uiText(mis::CardBest), kUiGrey);
+                // (The card has no room for that line and a locked one's.)
+                if (!locked)
+                    say(uiText(mis::CardBest), kUiGrey);
                 std::snprintf(line, sizeof(line), uiText(mis::CardGina), gradeLetter(book.best[mission][0]));
                 say(line, kUiWhite);
                 std::snprintf(line, sizeof(line), uiText(mis::CardColette), gradeLetter(book.best[mission][1]));
