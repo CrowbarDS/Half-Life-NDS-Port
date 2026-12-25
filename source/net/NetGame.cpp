@@ -211,6 +211,12 @@ namespace hlrt
         rules.frags = static_cast<std::uint8_t>(settings.fragLimit);
         rules.minutes = static_cast<std::uint8_t>(settings.minuteLimit);
         rules.chatSeconds = settings.chatSeconds;
+#if HLDS_WITH(DECAY)
+        // (A mission: its two, no frags to reach and no time to do it in.)
+        rules.most = hldata::kCoopPlayers;
+        rules.frags = 0;
+        rules.minutes = 0;
+#endif
         rules.nextMode = settings.nextMode;
         rules.totals = settings.sessionTotals != 0;
         rules.voteSeconds = settings.voteSeconds;
@@ -300,6 +306,12 @@ namespace hlrt
 #else
         if (links_ == nullptr)
             links_ = new (std::nothrow) hldata::NetLinks;
+#if HLDS_WITH(DECAY)
+        if (coop_ == nullptr)
+            coop_ = new (std::nothrow) hldata::CoopGame;
+        if (coop_ == nullptr)
+            return false;
+#endif
 #endif
         return links_ != nullptr;
     }
@@ -308,6 +320,11 @@ namespace hlrt
     {
 #ifndef HLDS_CHILD
         delete links_;
+#if HLDS_WITH(DECAY)
+        delete coop_;
+        coop_ = nullptr;
+        match_.coop = nullptr;
+#endif
 #endif
         links_ = nullptr;
     }
@@ -430,7 +447,8 @@ namespace hlrt
 
     bool NetGame::guestsOffered() const
     {
-        return settings.allowGuests && !online();
+        // (Decay is not sent to a console: it is for the DSi, from its card.)
+        return !HLDS_WITH(DECAY) && settings.allowGuests && !online();
     }
 
     bool NetGame::localBlocked() const
@@ -2518,6 +2536,8 @@ namespace hlrt
         // (The rules as they are now, before the start: in that order on
         // every console.)
         sayRules();
+        if (HLDS_WITH(DECAY))
+            fragLimit = minuteLimit = 0;
         const std::uint32_t hash = nameHash(map.c_str());
         // (How hard: every console runs its own monsters and chargers.)
         // (And who loads it from their SD cards, of those sent the game.)
@@ -2917,7 +2937,9 @@ namespace hlrt
         for (std::uint32_t e = 0; e < view.entityCount; ++e)
         {
             const EntityRecord &entity = view.entities[e];
-            if (entity.classId != static_cast<std::uint16_t>(EntityClass::InfoPlayerDeathmatch))
+            // (Decay's: where its two start, in their order.)
+            if (entity.classId != static_cast<std::uint16_t>(HLDS_WITH(DECAY) ? EntityClass::InfoPlayerStart
+                                                                              : EntityClass::InfoPlayerDeathmatch))
                 continue;
             NetSpawn spawn;
             for (int i = 0; i < 3; ++i)
@@ -2961,6 +2983,9 @@ namespace hlrt
             if (std::strcmp(view.modelRefs[m].name, "player") == 0)
                 model = static_cast<int>(m);
         }
+#if HLDS_WITH(DECAY)
+        match_.coop = coop_;
+#endif
         rules().netStart(match_, game.logic, player.state, static_cast<int>(view.actorCount), model, spawns_.data(),
                  static_cast<int>(spawns_.size()), tokenOfThisConsole());
 #if HLDS_WITH(OPFOR)

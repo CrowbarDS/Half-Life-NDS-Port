@@ -67,6 +67,11 @@ namespace hldata
     }
 
     inline bool aiAlive(const ActorWorld &a, int index);
+    inline bool aiClientInPvs(const AiCtx &c);
+#if HLDS_WITH(DECAY)
+    /// `t`, one of two players by their actor (HlCoop.hpp): told of as they are.
+    inline bool coopTarget(LogicWorld &w, std::int16_t id, AiTarget &t);
+#endif
 
     // (Out of ITCM since round three: less missed for its size than what
     // took its place, by the clean counts.)
@@ -112,6 +117,10 @@ namespace hldata
         const ActorState &actor = w.actors->states[id];
         if (!actor.active)
             return false;
+#if HLDS_WITH(DECAY)
+        if (coopTarget(w, id, t))
+            return true;
+#endif
         t.valid = true;
         t.kind = actor.kind;
         t.monster = isMonster(actor.kind) || isGrunt(actor.kind) || isPerson(actor.kind) || isTurret(actor.kind) ||
@@ -167,6 +176,20 @@ namespace hldata
         }
         return true;
     }
+
+#if HLDS_WITH(DECAY)
+    inline bool coopTarget(LogicWorld &w, std::int16_t id, AiTarget &t)
+    {
+        const int p = coopPlayerOf(*w.actors, id);
+        if (p < 0)
+            return false;
+        aiTargetOf(w, *w.actors->ai->coop->players[p], kAiPlayer, t);
+        t.id = id;
+        t.isPlayer = false;
+        t.kind = static_cast<std::uint8_t>(ActorKind::Player);
+        return true;
+    }
+#endif
 
     /// IsAlive(): not dead or dying, and something left of it.
     inline bool aiAlive(const ActorWorld &a, int index)
@@ -296,6 +319,10 @@ namespace hldata
                 theirs = c.ai.playerEyeLeaf;
             else if (const AiMonster *m = aiFind(c.a, t.id); m != nullptr && m->started)
                 theirs = m->leaf;
+#if HLDS_WITH(DECAY)
+            else if (const int p = coopPlayerOf(c.a, t.id); p >= 0)
+                theirs = c.ai.coop->eyeLeaf[p];
+#endif
             if (theirs < 0)
                 theirs = worldLeaf(*c.w.world, t.eye);
             if (!leafSees(*c.w.world, c.m.leaf, theirs))
@@ -2722,7 +2749,7 @@ namespace hldata
                 aiTaskComplete(c);
             break;
         case kTaskWaitPvs:
-            if (c.w.world->vis == nullptr || leafSees(*c.w.world, c.m.leaf, c.ai.playerLeaf))
+            if (aiClientInPvs(c))
                 aiTaskComplete(c);
             break;
         case kTaskWaitIndefinite:
@@ -2880,6 +2907,11 @@ namespace hldata
     /// Whether the player is in what it can see of the map (FIND_CLIENT_IN_PVS).
     inline bool aiClientInPvs(const AiCtx &c)
     {
+#if HLDS_WITH(DECAY)
+        // (Either of two.)
+        if (const CoopMinds *coop = c.ai.coop; coop != nullptr && c.w.world->vis != nullptr)
+            return leafSees(*c.w.world, c.m.leaf, coop->leaf[0]) || leafSees(*c.w.world, c.m.leaf, coop->leaf[1]);
+#endif
         return c.w.world->vis == nullptr || leafSees(*c.w.world, c.m.leaf, c.ai.playerLeaf);
     }
 
@@ -3483,6 +3515,11 @@ namespace hldata
         // (Whoever is about: the blow's own rules need no player but its
         // place, and a stand-in will do when none is given.)
         static PlayerState nobody;
+#if HLDS_WITH(DECAY)
+        // (A player's: the one it minds from now on.)
+        if (d.attacker == kAiPlayer && a.ai->coop != nullptr)
+            coopMind(a, index, a.ai->coop->now);
+#endif
         AiCtx c = aiCtx(w, player != nullptr ? *player : nobody, index, *m, *kind);
         if (!m->started && m->maxHealth == 0)
             aiInit(c);

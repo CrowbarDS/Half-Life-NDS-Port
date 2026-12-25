@@ -1510,11 +1510,15 @@ namespace hlds
         return false;
     }
 
+    /// What a start of Decay's two is marked by, for isMultiplayerMap.
+    static constexpr const char *kCoopStartKey = "_hlds_coop";
+
     bool isMultiplayerMap(const std::vector<Entity> &entities)
     {
         for (const Entity &entity : entities)
         {
-            if (entity.className() == "info_player_deathmatch")
+            // (Or one of Decay's, where two start: decayEntities.)
+            if (entity.className() == "info_player_deathmatch" || !entity.value(kCoopStartKey).empty())
                 return true;
         }
         return false;
@@ -1584,6 +1588,7 @@ namespace hlds
                 for (Entity &start : starts)
                 {
                     putKey(start, "classname", "info_player_start");
+                    putKey(start, kCoopStartKey, "1");
                     entities.push_back(start);
                 }
             }
@@ -1871,7 +1876,8 @@ namespace hlds
         ModelNeed other;
         other.name = kPlayerModelName;
         // (The game's own player: Gordon's suit, or Opposing Force's Shephard.)
-        const std::string suit = hldata::characterFile(0);
+        // (Decay's: Gina and Colette, one model with a head each.)
+        const std::string suit = hldata::activeGame == hldata::kGameDecay ? "ginacol" : hldata::characterFile(0);
         other.file = "models/player/" + suit + "/" + suit + ".mdl";
         other.clips = {"look_idle", "run",        "walk",          "crouch_idle",  "crawl",   "jump",
                        "die_simple", "die_backwards", "die_forwards", "headshot", "gutshot"};

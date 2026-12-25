@@ -26,6 +26,22 @@
 #include "hlds/MdlFile.hpp"
 #include "hlds/ModelCook.hpp"
 
+/// The folder of another game beside `valve`, its name in any case (Steam's
+/// and the installers' differ); none: empty.
+inline std::filesystem::path gameBeside(const char *valve, const std::string &name)
+{
+    std::error_code ec;
+    for (const auto &entry : std::filesystem::directory_iterator(std::filesystem::path(valve).parent_path(), ec))
+    {
+        std::string low = entry.path().filename().string();
+        for (char &c : low)
+            c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+        if (low == name)
+            return entry.path();
+    }
+    return {};
+}
+
 namespace hldstest
 {
     using namespace hlds;

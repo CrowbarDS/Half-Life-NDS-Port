@@ -1143,7 +1143,7 @@ namespace hlds
         // Blue Shift has no matches.)
         // Such a map keeps the budgets all maps had before bank D was the
         // textures' that are not 4x4: a guest has no bank D.
-        const bool sendable = hldata::gameInfo(options_.game).multiplayer;
+        const bool sendable = hldata::gameInfo(options_.game).multiplayer && options_.game != hldata::kGameDecay;
         bool airMap = sendable && (result.name.rfind("t0a0", 0) == 0 || result.name.rfind("hldemo", 0) == 0 ||
                                    result.name.rfind("ofboot", 0) == 0);
         for (const Entity &entity : entities)
@@ -4161,7 +4161,8 @@ namespace hlds
                 common_.warnings.push_back("the common archive was not made: " + why);
         }
         say("Packing the maps for Download Play");
-        if (hldata::gameInfo(options_.game).multiplayer)
+        // (Decay's are never sent: its two consoles each have a card.)
+        if (hldata::gameInfo(options_.game).multiplayer && options_.game != hldata::kGameDecay)
             packAirGroups();
         dropUnusedMusic();
         writeIcon();
@@ -4291,6 +4292,10 @@ namespace hlds
             {
                 if (view.entities[e].classId == static_cast<std::uint16_t>(hldata::EntityClass::InfoPlayerDeathmatch) &&
                     map.spawns < 255)
+                    ++map.spawns;
+                // (Decay's: its missions are played by two, each with a start.)
+                if (options_.game == hldata::kGameDecay && map.spawns < 255 &&
+                    view.entities[e].classId == static_cast<std::uint16_t>(hldata::EntityClass::InfoPlayerStart))
                     ++map.spawns;
                 ctfSpawns += view.entities[e].classId == static_cast<std::uint16_t>(hldata::EntityClass::CtfSpawn);
             }

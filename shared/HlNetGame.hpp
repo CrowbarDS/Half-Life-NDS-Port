@@ -190,6 +190,10 @@ namespace hldata
     /// client's (only one is used). Kept apart from the match, in what its
     /// owner gives netBegin -- on a console, memory taken only while there is
     /// a match: 8.8 KB a DS would otherwise keep through single play.
+#if HLDS_WITH(DECAY)
+    struct CoopGame; // (HlCoopGame.hpp)
+#endif
+
     struct NetLinks
     {
         NetHost host;
@@ -219,6 +223,20 @@ namespace hldata
             if (links == nullptr) [[unlikely]]
                 __builtin_trap();
             return *links;
+        }
+
+#if HLDS_WITH(DECAY)
+        /// A mission of Decay's: its account, its owner's to keep. Null: a match.
+        CoopGame *coop = nullptr;
+#endif
+        /// Whether what goes on is a mission, not a match.
+        bool isCoop() const
+        {
+#if HLDS_WITH(DECAY)
+            return coop != nullptr;
+#else
+            return false;
+#endif
         }
 
         char names[kNetPlayers][kNetTextBytes] = {};
@@ -466,6 +484,19 @@ namespace hldata
         int passedCount = 0;
     };
 
+#if HLDS_WITH(DECAY)
+    // (A mission's part of what follows: HlCoopGame.hpp.)
+    inline bool coopApply(NetMatch &match, LogicWorld &w, PlayerState &player, const NetEvent &event);
+    inline void coopStart(NetMatch &match, LogicWorld &w);
+    inline void coopTell(NetMatch &match, LogicWorld &w);
+    inline void coopShow(NetMatch &match, LogicWorld &w, PlayerState &player, int ms);
+    inline bool coopTheirs(const NetMatch &match, int shot);
+    inline void coopShotHeard(NetMatch &match, LogicWorld &w, int weapon, bool second);
+    inline int coopFrameRoom(const NetMatch &match, int room);
+    inline int coopFrameWrite(NetMatch &match, std::uint8_t *bytes, int size, int room);
+    inline void coopFrameRead(NetMatch &match, const std::uint8_t *bytes, int size, int who);
+#endif
+
     inline constexpr std::uint8_t kPoseIdle = 1;
     inline constexpr std::uint8_t kPoseWalk = 2;
     inline constexpr std::uint8_t kPoseRun = 3;
@@ -680,6 +711,8 @@ namespace hldata
     /// Whether `a` and `b` are on one team, and may not hurt each other.
     inline bool netTeammates(const NetMatch &match, int a, int b)
     {
+        if (match.isCoop())
+            return a != b;
         return match.rules.teams() && !match.rules.has(kRuleFriendlyFire) && a != b && a >= 0 && b >= 0 &&
                a < kNetPlayers && b < kNetPlayers && match.profiles[a].team != 0 &&
                match.profiles[a].team == match.profiles[b].team;
@@ -1644,7 +1677,7 @@ namespace hldata
             a.states[index].active = stays;
             actorPlaceBox(a, index);
             match.host().out.add(netEvent(NetEventType::Taken, who, index, stays ? 1 : 0));
-            if (stays)
+            if (stays || match.isCoop()) // (a mission's things are there once)
                 return;
             // (A box a player left: gone for good.)
             if (left)
@@ -1832,6 +1865,10 @@ namespace hldata
             // the game's, whatever else it says.)
             if (from >= kNetPlayers)
                 return;
+#if HLDS_WITH(DECAY)
+            if (coopApply(match, w, player, event))
+                return;
+#endif
             switch (event.type)
             {
             case NetEventType::Hello:
@@ -1891,6 +1928,10 @@ namespace hldata
                 }
                 break;
             case NetEventType::Shot:
+#if HLDS_WITH(DECAY)
+                if (host && match.isCoop() && match.playing)
+                    coopShotHeard(match, w, event.a, event.v[2] != 0);
+#endif
                 if (from != match.me && from < kNetPlayers && match.playing && w.heard != nullptr &&
                     event.a > kWeaponCrowbar && event.a < kWeaponCount && event.a != kWeaponGrenade &&
                     event.a != kWeaponEgon && event.a != kWeaponSatchel && event.a != kWeaponTripmine)
@@ -2210,9 +2251,11 @@ namespace hldata
                 {
                     ActorWorld &a = *w.actors;
                     const bool left = event.v[0] >= match.boxFirst && event.v[0] < match.boxFirst + match.boxCount;
-                    if (event.a == match.me && a.states[event.v[0]].active && left)
+                    // (A mission's may be seen to go before this has come.)
+                    const bool lies = a.states[event.v[0]].active || match.isCoop();
+                    if (event.a == match.me && lies && left)
                         netBoxTake(w, player, event.v[0]);
-                    else if (event.a == match.me && a.states[event.v[0]].active)
+                    else if (event.a == match.me && lies)
                         itemPickUp(w, player, event.v[0]);
                     // (v[1]: weapons stay, and so does this.)
                     a.states[event.v[0]].active = event.v[1] != 0;
@@ -2242,6 +2285,10 @@ namespace hldata
                     // and nothing of it told back.
                     PlayerState ghost = netGhost(match, w, from);
                     const bool sharing = w.sharing;
+#if HLDS_WITH(DECAY)
+                    if (match.isCoop() && (!host || (event.a == 0 && logicContinuousUse(w.records[event.v[0]]))))
+                        break; // (a charger's is the partner's own to take; they say how much)
+#endif
                     w.sharing = false;
                     if (event.a == 0)
                         logicUse(w, ghost, event.v[0], -1, kUseSet);
@@ -2346,8 +2393,16 @@ namespace hldata
             for (unsigned rest = match.strangers; rest != 0; rest &= rest - 1)
                 match.host().players[__builtin_ctz(rest)] = NetPlayer();
 #endif
+#if HLDS_WITH(DECAY)
+            if (match.isCoop())
+                return coopFrameWrite(match, bytes, netHostWrite(match.host(), match.mine, bytes, coopFrameRoom(match, kNetCmdBytes)), kNetCmdBytes);
+#endif
             return netHostWrite(match.host(), match.mine, bytes);
         }
+#if HLDS_WITH(DECAY)
+        if (match.role == NetMatch::Role::Client && match.isCoop())
+            return coopFrameWrite(match, bytes, netClientWrite(match.client(), match.mine, bytes, coopFrameRoom(match, room)), room);
+#endif
         if (match.role == NetMatch::Role::Client)
             return netClientWrite(match.client(), match.mine, bytes, room);
         return 0;
@@ -2360,6 +2415,10 @@ namespace hldata
             netHostRead(match.host(), who, bytes, size);
         else if (match.role == NetMatch::Role::Client)
             netClientRead(match.client(), bytes, size);
+#if HLDS_WITH(DECAY)
+        if (match.isCoop() && size > 3)
+            coopFrameRead(match, bytes, size, who);
+#endif
     }
 
     // ------------------------------------------------------------ the match
@@ -2477,6 +2536,9 @@ namespace hldata
         /// the one they are farthest from. -1: the map has none.
         inline int netSpot(NetMatch &match)
         {
+            // (A mission's two have a place each.)
+            if (match.isCoop() && match.spawnCount > 0)
+                return match.me < match.spawnCount ? match.me : 0;
             int best = -1, clear = 0;
             std::int64_t bestNearest = -1;
 #if HLDS_WITH(OPFOR)
@@ -2724,7 +2786,8 @@ namespace hldata
         w.struckCount = 0;
         // Nobody of the map's own is in a match: no monsters, no people.
         // What lies about to be taken stays, and the furniture.
-        for (int i = 0; i < a.count; ++i)
+        // (But a mission of Decay's is all of it, alive.)
+        for (int i = 0; i < a.count && !match.isCoop(); ++i)
         {
             ActorState &actor = a.states[i];
             // (And Opposing Force's mortars: the map's guns.)
@@ -2769,6 +2832,10 @@ namespace hldata
             actorPlaceBox(a, match.boxFirst + b);
         }
         match.steppedOut = false;
+#if HLDS_WITH(DECAY)
+        if (match.isCoop())
+            coopStart(match, w);
+#endif
 #ifndef HLDS_CHILD
         if (netWatching(match, match.me))
         {
@@ -2789,7 +2856,8 @@ namespace hldata
     /// charger): the others are told.
     inline void netUsed(NetMatch &match, int index)
     {
-        if (match.playing)
+        // (A mission's host uses it, and what comes of it is said.)
+        if (match.playing && !(match.isCoop() && match.role == NetMatch::Role::Host))
             netSay(match, netEvent(NetEventType::Fire, 0, index));
     }
 
@@ -3902,9 +3970,19 @@ namespace hldata
             if (did & kWeaponFired)
                 netSay(match, netEvent(NetEventType::Shot, player.inv.current, yaw, pitch,
                                        (did & kWeaponSecondary) ? 1 : 0));
+#if HLDS_WITH(DECAY)
+            if (match.isCoop())
+                coopTell(match, w);
+#endif
             // A grenade that was in flight and is not: it went off there.
             for (int s = 0; s < kMaxProjectiles; ++s)
             {
+#if HLDS_WITH(DECAY)
+                // (A mission's host's are shown there as they fly; and the
+                // partner tells of its own.)
+                if (match.isCoop() && (host || (match.shotWas[s] == 0 && coopTheirs(match, s))))
+                    continue;
+#endif
                 const Projectile &shot = a.shots[s];
                 const std::uint8_t now = shot.active ? netBurstOf(shot.kind) : 0;
                 const bool is = now != 0;
@@ -4028,6 +4106,8 @@ namespace hldata
                 match.pose[p] = 0;
             }
             actor.model = static_cast<std::uint16_t>(match.characterModel[p] != 0 ? match.characterModel[p] : match.model);
+            if (match.isCoop())
+                actor.body = p == 0 ? 1 : 0; // (the host is Gina: her head is the model's second)
             // (Where their middle is: the players' model has its origin
             // there, as the game's player has -- not at their feet, as most
             // actors' do. HlActors.hpp's boxes for a Player know it.)
@@ -4073,6 +4153,8 @@ namespace hldata
             // ... and walking into the map's things here, as they do there.
             if (alive)
             {
+                if (match.isCoop())
+                    continue; // (the host's alone, and its own way: coopShow)
                 PlayerState ghost = detail::netGhost(match, w, p);
 #if HLDS_WITH(OPFOR)
                 w.ctf.value.touchTeam = match.profiles[p].team; // (for the map's team triggers)
@@ -4080,6 +4162,10 @@ namespace hldata
                 logicGhostTouch(w, ghost);
             }
         }
+#if HLDS_WITH(DECAY)
+        if (match.isCoop())
+            coopShow(match, w, player, ms);
+#endif
 #if HLDS_WITH(OPFOR)
         // (... and this console's player's, for theirs.)
         w.ctf.value.touchTeam = match.me < kNetPlayers ? match.profiles[match.me].team : 0;
@@ -4153,3 +4239,7 @@ namespace hldata
         }
     }
 } // namespace hldata
+
+#if HLDS_WITH(DECAY)
+#include "HlCoopGame.hpp"
+#endif

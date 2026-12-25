@@ -52,9 +52,9 @@ int main(int argc, char **argv)
 #ifdef HLDS_GAME
     check(HLDS_WITH(HALFLIFE) + HLDS_WITH(SHIFT) + HLDS_WITH(OPFOR) + HLDS_WITH(HUNGER) + HLDS_WITH(DECAY) == 1,
           "a console's program is one game's");
-    check(HLDS_WITH(NET) == (HLDS_WITH(HALFLIFE) || HLDS_WITH(OPFOR)) &&
+    check(HLDS_WITH(NET) == (HLDS_WITH(HALFLIFE) || HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)) &&
               HLDS_WITH(ACHIEVEMENTS) == !(HLDS_WITH(HUNGER) || HLDS_WITH(DECAY)),
-          "matches are Half-Life's and Opposing Force's, achievements every game's but They Hunger's and Decay's");
+          "matches are Half-Life's, Opposing Force's and Decay's, achievements every game's but They Hunger's and Decay's");
 #else
     check(HLDS_WITH(HALFLIFE) && HLDS_WITH(SHIFT) && HLDS_WITH(OPFOR) && HLDS_WITH(HUNGER) && HLDS_WITH(DECAY) &&
               HLDS_WITH(NET) && HLDS_WITH(ACHIEVEMENTS),
@@ -112,8 +112,8 @@ int main(int argc, char **argv)
     check((kGameFamilies[kGameBlueShift] & familyBit(kFamilyNet)) == 0 &&
               (kGameFamilies[kGameOpFor] & familyBit(kFamilyNet)) != 0 &&
               (kGameFamilies[kGameHunger] & familyBit(kFamilyNet)) == 0 &&
-              (kGameFamilies[kGameDecay] & familyBit(kFamilyNet)) == 0,
-          "Blue Shift, They Hunger and Decay have no match's rules, Opposing Force has them");
+              (kGameFamilies[kGameDecay] & familyBit(kFamilyNet)) != 0,
+          "Blue Shift and They Hunger have no match's rules, Opposing Force and Decay have them");
 
     // Half-Life's people and monsters: the same sides in every program.
     check(classRelationship(kindClass(static_cast<std::uint8_t>(ActorKind::Grunt)),

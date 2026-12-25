@@ -60,7 +60,7 @@ GAMES = {
     'hunger': {'id': 3, 'rom': 'they-hunger-nds-port.nds', 'title': 'THEY HUNGER', 'code': 'WHLT',
                'icon': 'LogoHunger.bmp', 'families': ('boss', 'military'), 'net': False},
     'decay': {'id': 4, 'rom': 'decay-nds-port.nds', 'title': 'HALF-LIFE: DECAY', 'code': 'WHLC',
-              'icon': 'LogoDecay.bmp', 'families': ('boss', 'military'), 'net': False},
+              'icon': 'LogoDecay.bmp', 'families': ('boss', 'military', 'net'), 'net': True},
 }
 if GAME not in GAMES:
     raise SystemExit('build.py: no game %r (roms/<game>: %s)' % (GAME, ', '.join(GAMES)))
@@ -261,12 +261,13 @@ OVERLAYS = {'regions': [
          'callbacks': ['_ZN6hldata8SaveCard*', '_ZN6hldata10SaveWriter*', '_ZN6hldata6detail*',
                        '_ZZN4hlrt8SaveGame4work*',
                        '_ZN4hlrt8SaveGame4work12_GLOBAL__N_1L12tellUpdatingEv'],
-         'sizer': not NET},
+         'sizer': not NET or GAME == 'decay'},
         # A match's scores, its vote and its end (HL_OVL_CODE(match)), and
         # the picture the host takes of its map: the larger, through the
         # gates of BottomScreen.cpp, NetGame.cpp and main.cpp. (The vote
         # before a first match is the lobby's: the saves' work gives way.)
-        {'name': 'match', 'id': 'Match', 'mode': 'code', 'sizer': True} if NET else None,
+        # (Decay's missions are played by two and saved: a region of its own.)
+        {'name': 'match', 'id': 'Match', 'mode': 'code', 'sizer': True} if NET and GAME != 'decay' else None,
         # What only start-up and a change of game do (HL_OVL_CODE(intro)):
         # the Valve intro, and the manifest's reading (ManifestBody.cpp),
         # through the gates of HudDraw.arm.cpp and Global.cpp. Never with a
@@ -285,7 +286,7 @@ OVERLAYS = {'regions': [
                    '*libdswifi_dl9_hook.a:beacon_info.c.o'],
          'callbacks': ['Wifi_DlPlayFromClientHandler']} if NET else None,
     ] if o is not None]},
-]}
+] + ([{'name': 'C', 'overlays': [{'name': 'match', 'id': 'Match', 'mode': 'code', 'sizer': True}]}] if GAME == 'decay' else [])}
 # (Their sources last on the link line: architectds's link_last.)
 OVL_SOURCES = ['source/render/ProfileViewBody.cpp', 'source/net/DlSendBody.cpp', 'source/game/SaveGameBody.cpp',
                'source/ManifestBody.cpp']

@@ -35,6 +35,9 @@
 #include "HlAi.hpp"
 #include "HlLamp.hpp"
 #include "HlSharedRandom.hpp"
+#if HLDS_WITH(DECAY)
+#include "HlCoop.hpp"
+#endif
 
 namespace hldata
 {
@@ -472,6 +475,10 @@ namespace hldata
     inline void playerHurt(PlayerState &player, int damage, const fx *from = nullptr,
                            std::uint32_t type = kDmgGeneric)
     {
+#if HLDS_WITH(DECAY)
+        if (coopHurtNoted(player, damage, from, type))
+            return;
+#endif
         playerTakeDamage(player, damage, type, from);
     }
 
@@ -1151,6 +1158,18 @@ namespace hldata
         ActorState &actor = a.states[index];
         if (actor.active && actor.kind == static_cast<std::uint8_t>(ActorKind::Player))
         {
+#if HLDS_WITH(DECAY)
+            // (Decay's other player: hurt as the player is.)
+            if (const int p = coopPlayerOf(a, index); p >= 0)
+            {
+                // (Not by the other: they are on one side.)
+                if (attacker == kAiPlayer && !a.ai->coop->monsters)
+                    return;
+                playerHurt(*a.ai->coop->players[p], bullet && group == kHitHead ? damage * 3 : damage, from,
+                           type == kDmgUnset ? kDmgGeneric : type);
+                return;
+            }
+#endif
             // Another player: what they take is theirs to take, on their
             // own console. Here it is only counted, off a health nobody
             // dies of (HlNetGame.hpp reads it and tells them). A bullet in
@@ -1158,6 +1177,15 @@ namespace hldata
             actor.health = static_cast<std::int16_t>(actor.health - (bullet && group == kHitHead ? damage * 3 : damage));
             return;
         }
+#if HLDS_WITH(DECAY)
+        // (The partner's console: the host's to do.)
+        if (a.ai != nullptr && a.ai->guest != nullptr)
+        {
+            if (actor.active && damage > 0)
+                a.ai->guest->claim(index, damage, bullet, group, type);
+            return;
+        }
+#endif
         if (actor.active && isTurret(actor.kind))
         {
             const bool standing = actor.ai < kAiDying;
@@ -2445,6 +2473,10 @@ namespace hldata
                 shardHeard(w, breakGibMaterial(a, landed->model), landed->pos, landedSpeed, landed->yaw);
             for (Projectile &shot : a.shots)
             {
+#if HLDS_WITH(DECAY)
+                if (a.ai != nullptr && a.ai->guest != nullptr && ((a.ai->guest->theirs >> (&shot - a.shots)) & 1) != 0)
+                    continue; // (the host's: shown where it says)
+#endif
                 if (!shot.active)
                     continue;
                 // (Let go this frame: moved by it, but its fuse and thinks
@@ -5014,6 +5046,10 @@ namespace hldata
                     if (!actor.active || actor.hurtMs > 0 || actor.ai >= kAiDying || actor.script >= 0 ||
                         !canBeHurt(actor.kind))
                         continue;
+#if HLDS_WITH(DECAY)
+                    if (coopPlayerOf(a, i) >= 0)
+                        continue; // (a player's own console sees to it)
+#endif
 #if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
                     if (claw && isOpForIn(actor.kind, kOpForBeasts))
                         continue; // (not the worm itself)
@@ -5085,6 +5121,10 @@ namespace hldata
                     if (!actor.active || actor.hurtMs > 0 || actor.ai >= kAiDying || !canBeHurt(actor.kind) ||
                         actor.groundMover == static_cast<std::int16_t>(record.brush))
                         continue;
+#if HLDS_WITH(DECAY)
+                    if (coopPlayerOf(a, i) >= 0)
+                        continue; // (a player's own console sees to it)
+#endif
                     const fx middle[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(36)};
                     if (!nearMover(mover, false, middle, middle))
                         continue;
@@ -5461,6 +5501,40 @@ namespace hldata
         }
     }
 
+#if HLDS_WITH(DECAY)
+    namespace detail
+    {
+        inline void projectilesTick(LogicWorld &w, PlayerState &player, int ms);
+
+        /// The partner's console: the monsters are the host's, and shown as
+        /// it says (HlCoopSync.hpp). What is this console's is what its own
+        /// player lets go, picks up and draws on, and what is only for show.
+        inline void guestTick(LogicWorld &w, PlayerState &player, int ms)
+        {
+            ActorWorld &a = *w.actors;
+            if (a.ai != nullptr)
+            {
+                a.ai->player = &player;
+                a.ai->now += ms;
+            }
+            piecesTick(a, *w.world, ms);
+            decalsTick(a, ms);
+            const RecordList makers = recordsOf(w, kWalkMakers);
+            for (int n = 0; n < makers.count; ++n)
+            {
+                const auto kind = static_cast<LogicKind>(w.records[makers[n]].kind);
+                if (kind == LogicKind::HealthCharger || kind == LogicKind::SuitCharger)
+                    chargerTick(w, player, makers[n], ms);
+            }
+            for (int i = 0; i < a.count; ++i)
+                if (a.states[i].active && a.states[i].kind == static_cast<std::uint8_t>(ActorKind::Item))
+                    itemTouch(w, player, i);
+            projectilesTick(w, player, ms);
+            effectsTick(w, player, ms);
+        }
+    } // namespace detail
+#endif
+
     inline void monstersTick(LogicWorld &w, PlayerState &player, int ms)
     {
         if (w.actors == nullptr || w.world == nullptr)
@@ -5475,6 +5549,13 @@ namespace hldata
             detail::suitTick(w, player, ms);
             if (player.gib.value != 0)
                 detail::playerGibs(w, player);
+#if HLDS_WITH(DECAY)
+            if (w.guest.value)
+            {
+                detail::guestTick(w, player, ms);
+                return;
+            }
+#endif
             if (w.records != nullptr && w.states != nullptr)
                 detail::monsterPushes(w, ms);
             // (Looked at eight times a second: nothing stays in such a place
@@ -5515,6 +5596,13 @@ namespace hldata
         {
             HL_LOGIC_PART(AiWorld);
             aiWorldTick(w, player, ms);
+#if HLDS_WITH(DECAY)
+            if (a.ai != nullptr && a.ai->coop != nullptr)
+            {
+                a.ai->coop->monsters = true;
+                coopLook(w);
+            }
+#endif
             if (a.noiseMs > 0)
                 a.noiseMs -= ms;
             if (a.speakMs > 0)
@@ -5548,7 +5636,11 @@ namespace hldata
                 else if (kind == LogicKind::HealthCharger || kind == LogicKind::SuitCharger)
                     detail::chargerTick(w, player, i, ms);
                 else if (kind == LogicKind::Tank)
+#if HLDS_WITH(DECAY)
+                    detail::tankTick(w, coopNearest(w, player, w.states[i].base), i, ms);
+#else
                     detail::tankTick(w, player, i, ms);
+#endif
                 else if (kind == LogicKind::MortarField)
                     detail::mortarTick(w, player, i, ms);
                 else if (kind == LogicKind::Repel)
@@ -5568,11 +5660,20 @@ namespace hldata
             std::int16_t volumes[detail::kMonsterVolumes];
             const int volumeCount =
                 fullGuest() && w.records != nullptr && w.states != nullptr ? detail::monsterVolumesOf(w, volumes) : 0;
+#if HLDS_WITH(DECAY)
+            PlayerState &host = player;
+            const bool two = a.ai != nullptr && a.ai->coop != nullptr;
+#endif
             for (int i = 0; i < a.count; ++i)
             {
                 ActorState &actor = a.states[i];
                 if (!actor.active)
                     continue;
+#if HLDS_WITH(DECAY)
+                // (Of two, whoever it minds. What lies about is nobody's.)
+                PlayerState &player =
+                    two && actor.kind != static_cast<std::uint8_t>(ActorKind::Item) ? coopTurnOf(w, i) : host;
+#endif
                 // (The places that hurt and the movers that crush wait this
                 // long before they hurt them again: whoever they are.)
                 if (actor.hurtMs > 0)
@@ -5673,12 +5774,20 @@ namespace hldata
                 actor.lastFrame = actor.frame;
                 actorPlaceBox(a, i);
             }
+#if HLDS_WITH(DECAY)
+            if (two)
+                coopTurn(w, 0);
+#endif
         }
         {
             HL_LOGIC_PART(Shots);
             detail::projectilesTick(w, player, ms);
             effectsTick(w, player, ms);
         }
+#if HLDS_WITH(DECAY)
+        if (a.ai != nullptr && a.ai->coop != nullptr)
+            a.ai->coop->monsters = false;
+#endif
     }
 
     // ------------------------------------------------------------- weapons

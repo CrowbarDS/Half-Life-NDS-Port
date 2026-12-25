@@ -440,7 +440,7 @@ int main()
     const char *valve = std::getenv("HLDS_VALVE_DIR");
     if (valve != nullptr && *valve != '\0')
     {
-        const std::filesystem::path decay = std::filesystem::path(valve).parent_path() / "decay";
+        const std::filesystem::path decay = gameBeside(valve, "decay");
         if (std::filesystem::exists(decay / "maps" / "dy_accident2.bsp"))
         {
             testWithTheGame(decay.string());

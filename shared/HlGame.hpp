@@ -51,7 +51,7 @@ namespace hldata
         std::uint8_t weaponSlots;
         bool dsiOnly;
         bool achievements; ///< it has a set of them (HlAchievements.hpp: achSet)
-        bool multiplayer;  ///< matches between consoles, Download Play
+        bool multiplayer;  ///< matches between consoles, Download Play; Decay's missions, played by two
         /// The title's animated logo is the game's own media/logo.avi or
         /// none: Half-Life's over another game's menu would name the wrong one.
         bool ownLogoOnly;
@@ -102,7 +102,7 @@ namespace hldata
     // Decay's HUD is (212, 212, 212) for its first player, Gina Cross. Its
     // missions are one map each, all but the first and the last.
     inline constexpr GameInfo kDecayInfo =
-        {"decay", "decay/", "DECAY", "dy_accident1", "", "", "", 5, true, false, false, true, false, false,
+        {"decay", "decay/", "DECAY", "dy_accident1", "", "", "", 5, true, false, true, true, false, false,
          gameRgb15(26, 26, 26), gameRgb15(12, 12, 12), gameRgb15(26, 26, 26),
          {gameRgb15(7, 7, 8), gameRgb15(15, 15, 16), gameRgb15(26, 26, 26)}, gameRgb15(9, 9, 10)};
 

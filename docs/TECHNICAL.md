@@ -3181,13 +3181,14 @@ with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 
 ## Decay
 
-(Being made, December 2026: the game's maps can be walked by one player; the
-two-player missions are not there yet.) Half-Life: Decay's twelve maps, from
-its PC version's folder `decay` beside `valve`, are a game of their own
-(`kGameDecay`, `roms/decay/`, `HLDS_WITH(DECAY)`), a DSi's only. The installer
-does not offer it yet. Its families are the bosses' and the soldiers'; what
-only its maps have is in the program itself (`shared/HlDecay.hpp`), not in a
-family of its own.
+(Being made, December 2026: two consoles can play in a mission together;
+checkpoints, coming back after a lost link, briefings and grades are not there
+yet.) Half-Life: Decay's twelve maps, from its PC version's folder `decay`
+beside `valve`, are a game of their own (`kGameDecay`, `roms/decay/`,
+`HLDS_WITH(DECAY)`), a DSi's only. The installer does not offer it yet. Its
+families are the bosses', the soldiers' and the matches'; what only its maps
+have is in the program itself (`shared/HlDecay.hpp`), not in a family of its
+own.
 
 Most of what its maps call by names of their own is made one of the port's
 own entities as they are converted (`decayEntities`, `EntityCook.cpp`), so
@@ -3216,6 +3217,32 @@ a guard's health and voices of their own (`kVoiceKeller`,
 say of being hurt has no line in the game's `sentences.txt`: the converter
 makes one of each sound. A mission is lost as soon as one of them is hurt,
 by the maps' own triggers.
+
+### Two players in a mission
+
+A mission is a match of two with the monsters left in (`NetMatch::coop`). The
+host runs the map: monsters, scripts, triggers, doors, items. The partner's
+console runs its own player only -- walking, weapons, what hurts or pushes
+whoever stands in it -- and shows the rest as the host tells it
+(`LogicWorld::guest`).
+
+- **Whom a monster is after** (`HlCoop.hpp`). The monsters' code knows one
+  player, `kAiPlayer`. The host keeps a second `PlayerState` for the partner,
+  and each monster *minds* one of the two: for its turn that one is "the
+  player", and the other is an actor like any other. One that is after
+  somebody goes on minding them; any other minds whoever living is nearer.
+- **What the partner is told** (`HlCoopSync.hpp`). A block at the end of each
+  of the host's frames holds the actors, movers and shots that differ from what
+  the partner last said it had, the nearest first. What does not fit waits for
+  the next frame. Nothing is said of what is at rest and known, and all of it
+  is said anew to a partner who comes in late.
+- **Blows and hits** (`HlCoopGame.hpp`) are events that arrive once and in
+  order. A monster's blow on the partner is worked out by the host and taken
+  by the partner's own console, armour and push included; the partner's hits
+  on a monster are claims that the host carries out.
+
+`test_coop` plays the real maps between two consoles over a link that loses one
+frame in ten.
 
 ## Not yet
 

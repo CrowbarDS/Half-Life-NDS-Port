@@ -553,6 +553,71 @@ namespace hldata
         AiTalk talk;
     };
 
+#if HLDS_WITH(DECAY)
+    /// Decay, played by two: its host's monsters have two players to mind.
+    /// Each minds one of them at a time, who is "the player" to it
+    /// (kAiPlayer) in all it thinks and does; the other it sees as an actor
+    /// (ActorKind::Player), as it sees a guard, and minds in turn once it
+    /// is after them (HlCoop.hpp). Null: there is one player.
+    inline constexpr int kCoopPlayers = 2;
+    struct CoopMinds
+    {
+        PlayerState *players[kCoopPlayers] = {nullptr, nullptr};
+        std::int16_t first = 0;               ///< player p is actor first + p
+        std::int16_t leaf[kCoopPlayers] = {}; ///< where each is, and their eyes: each frame's
+        std::int16_t eyeLeaf[kCoopPlayers] = {};
+        std::uint8_t now = 0;  ///< who "the player" is just now
+        std::uint8_t turn = 0; ///< counts the frames: not every mind is made up again in each
+        bool monsters = false; ///< the monsters' part of the frame: a blow in it is no player's shot
+        std::uint32_t second[8] = {}; ///< a bit for each actor: it minds player 1
+        /// What is each one's while it is the other's turn: how their view
+        /// was kicked (AiWorld::punch), and what they got (ActorWorld::got).
+        fx punch[kCoopPlayers][3] = {};
+        std::uint32_t got[kCoopPlayers] = {};
+
+        bool minds(int actor) const { return actor < 256 && ((second[actor >> 5] >> (actor & 31)) & 1) != 0; }
+    };
+
+    /// ... and on the partner's own console, where the map's people and
+    /// machines are only shown, as the host says they are: what the player
+    /// here did to them, for the host to do (LogicWorld::guest).
+    struct CoopGuest
+    {
+        struct Claim
+        {
+            std::int16_t actor = -1;
+            std::int16_t damage = 0;
+            std::uint32_t type = 0;
+            std::uint8_t group = 0;
+            bool bullet = false;
+        };
+        static constexpr int kMost = 16;
+        Claim claims[kMost];
+        int count = 0;
+        std::int16_t person = -1; ///< who was used: a scientist, a guard
+        /// The projectiles in flight that are the host's, a bit for each
+        /// slot: shown, not flown.
+        std::uint32_t theirs = 0;
+
+        void claim(int actor, int damage, bool bullet, int group, std::uint32_t type)
+        {
+            // (A shotgun's pellets into one: one claim.)
+            for (int n = 0; n < count; ++n)
+            {
+                Claim &c = claims[n];
+                if (c.actor == actor && c.group == group && c.type == type && c.bullet == bullet)
+                {
+                    c.damage = static_cast<std::int16_t>(c.damage + damage > 30000 ? 30000 : c.damage + damage);
+                    return;
+                }
+            }
+            if (count < kMost)
+                claims[count++] = Claim{static_cast<std::int16_t>(actor), static_cast<std::int16_t>(damage > 30000 ? 30000 : damage), type,
+                                        static_cast<std::uint8_t>(group), bullet};
+        }
+    };
+#endif
+
     struct AiWorld
     {
         AiMonster *monsters = nullptr;
@@ -574,6 +639,10 @@ namespace hldata
         /// The player, as of the last tick (for a blow that comes from
         /// somewhere else in the game: its TakeDamage wants them).
         PlayerState *player = nullptr;
+#if HLDS_WITH(DECAY)
+        CoopMinds *coop = nullptr; ///< (not saved: a pointer)
+        CoopGuest *guest = nullptr; ///< (nor this)
+#endif
         /// g_talkWaitTime: until then, none of the people starts to talk.
         std::int32_t talkWait = 0;
         /// How long the map's Section::Speech is (LogicWorld::speech): past
@@ -763,6 +832,10 @@ namespace hldata
         ai.monsters = storage;
         ai.capacity = capacity;
         ai.used = 0;
+#if HLDS_WITH(DECAY)
+        ai.coop = nullptr;
+        ai.guest = nullptr;
+#endif
         ai.slotOf = slotOf;
         ai.held = held;
         ai.actorCount = actorCount;

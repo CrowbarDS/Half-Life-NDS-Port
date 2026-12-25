@@ -695,6 +695,12 @@ namespace hldata
             LogicState &state = w.states[i];
             if (state.dead)
                 continue;
+#if HLDS_WITH(DECAY)
+            // (The partner's console: what only shows. The rest is the host's.)
+            if (w.guest.value && record.kind != static_cast<std::uint8_t>(LogicKind::Sprite) &&
+                record.kind != static_cast<std::uint8_t>(LogicKind::Beam))
+                continue;
+#endif
             switch (static_cast<LogicKind>(record.kind))
             {
             case LogicKind::Sprite:

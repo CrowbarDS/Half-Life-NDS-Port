@@ -392,6 +392,9 @@ namespace hlrt
         Phase phase_ = Phase::Off;
         hldata::NetMatch match_;
         hldata::NetLinks *links_ = nullptr; ///< match_'s exchanges, while there is a match
+#if HLDS_WITH(DECAY)
+        hldata::CoopGame *coop_ = nullptr; ///< ... and a mission's account
+#endif
         bool takeLinks();
         void dropLinks();
         std::vector<std::string> maps_;

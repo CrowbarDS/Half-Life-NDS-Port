@@ -486,8 +486,9 @@ namespace hlrt
             // (Nor with no map to play them on: nothing to host or to join with.)
             if (id == kPlayOnline)
                 return othersOnline < 0 || netGame.maps().empty();
-            // (Matches are Half-Life's and Opposing Force's, achievements
-            // the games' with a set: the game's own table says.)
+            // (Matches are Half-Life's and Opposing Force's, missions for two
+            // Decay's, achievements the games' with a set: the game's own
+            // table says.)
             if ((id == kMultiplayer && !activeGameInfo().multiplayer) ||
                 (id == kAchievementsOpen && !activeGameInfo().achievements))
                 return true;

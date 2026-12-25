@@ -78,11 +78,9 @@ namespace hldata
         return best;
     }
 
-    inline bool personUse(LogicWorld &w, PlayerState &player, const fx *eye, const fx *forward)
+    /// One of them, used by `player`.
+    inline bool personUsed(LogicWorld &w, PlayerState &player, int best)
     {
-        const int best = personInView(w, player, eye, forward);
-        if (best < 0)
-            return false;
 #if HLDS_WITH(OPFOR) && !defined(HLDS_CHILD)
         // (A nuclear bomb is switched, as its name fired would: it finds out
         // as it next ticks, HlMonsters.hpp.)
@@ -110,6 +108,23 @@ namespace hldata
             aiInit(c);
         talk::followerUse(c);
         return true;
+    }
+
+    /// Whoever is in view, used. False: nobody is.
+    inline bool personUse(LogicWorld &w, PlayerState &player, const fx *eye, const fx *forward)
+    {
+        const int best = personInView(w, player, eye, forward);
+        if (best < 0)
+            return false;
+#if HLDS_WITH(DECAY)
+        // (The partner's console: the host's to do.)
+        if (w.guest.value && w.actors->ai != nullptr && w.actors->ai->guest != nullptr)
+        {
+            w.actors->ai->guest->person = static_cast<std::int16_t>(best);
+            return true;
+        }
+#endif
+        return personUsed(w, player, best);
     }
 
     /// USE held, a frame of it: to one of the people in view whose family

@@ -547,6 +547,9 @@ namespace hldata
         /// whether it was won, and whether the map says to stay.
         std::int32_t missionEndMs = -1;
         bool missionWon = false, missionStays = false;
+        /// The partner's console: the map is the host's to run, and only
+        /// what is done to the player here is done here (HlCoopGame.hpp).
+        Unsaved<bool> guest;
 #endif
         /// The Camera record the view is from, -1 none; and how long it has
         /// still to be (ms). The caller sets the view from it after the
@@ -1349,6 +1352,10 @@ namespace hldata
     {
         if (name == 0)
             return;
+#if HLDS_WITH(DECAY)
+        if (w.guest.value)
+            return; // (the host's to fire)
+#endif
         if (depth > kMaxFireDepth)
         {
             HL_FIRE_TOO_DEEP();
@@ -3192,6 +3199,21 @@ namespace hldata
     {
         const LogicRecord &record = w.records[index];
         LogicState &state = w.states[index];
+#if HLDS_WITH(DECAY)
+        // (The partner's console: told, and the host does it.)
+        if (w.guest.value)
+        {
+            if (!state.dead && w.struckCount < 8)
+            {
+                if ((type & kDmgClub) && detail::isBreakable(record))
+                    damage = (record.flags & kLogicInstant) && byPlayer ? 32000 : damage * 2;
+                w.struck[w.struckCount * 2] = static_cast<std::int16_t>(index);
+                w.struck[w.struckCount * 2 + 1] = static_cast<std::int16_t>(damage > 32000 ? 32000 : damage);
+                ++w.struckCount;
+            }
+            return;
+        }
+#endif
         if (!state.dead && record.kind == static_cast<std::uint8_t>(LogicKind::GunTarget))
         {
             detail::gunTargetHurt(w, player, index, damage);
@@ -6917,6 +6939,12 @@ namespace hldata
         LogicState &state = w.states[index];
         if (state.dead)
             return;
+#if HLDS_WITH(DECAY)
+        // (The partner's console: a charger alone, which gives to the player
+        // here; the rest is the host's to use.)
+        if (w.guest.value && !logicContinuousUse(record))
+            return;
+#endif
 
         switch (static_cast<LogicKind>(record.kind))
         {
@@ -8113,6 +8141,10 @@ namespace hldata
             // due as well, waits for the next.
             w.marksDueMs -= ms;
             w.linksDueMs -= ms;
+#if HLDS_WITH(DECAY)
+            if (w.guest.value)
+                w.marksDueMs = w.linksDueMs = kMarksEveryMs; // (nobody here walks by them)
+#endif
             if (w.marksDueMs <= 0)
             {
                 HL_LOGIC_PART(Marks);
@@ -8198,6 +8230,9 @@ namespace hldata
         {
             HL_LOGIC_PART(Clips);
             // The actors' clips, before the scripts look at where they have got to.
+#if HLDS_WITH(DECAY)
+            if (!w.guest.value) // (the partner's: coopPartnerShow's)
+#endif
             detail::actorsTick(w, player, ms);
         }
 
@@ -8213,6 +8248,12 @@ namespace hldata
                     continue;
                 const auto kind = static_cast<LogicKind>(record.kind);
                 HL_LOGIC_RECORD(i, record.kind);
+#if HLDS_WITH(DECAY)
+                // (The partner's console: what is done to the player here.)
+                if (w.guest.value && kind != LogicKind::TriggerHurt && kind != LogicKind::TriggerPush &&
+                    kind != LogicKind::TriggerTeleport && kind != LogicKind::TriggerGravity && kind != LogicKind::Friction)
+                    continue;
+#endif
 
                 // 2. Whatever it was waiting to do. (A box's timer is not one: it
                 //    is the damage it has taken; nor a gun's, its rounds' time,

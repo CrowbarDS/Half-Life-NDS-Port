@@ -157,6 +157,13 @@ namespace hldata
         Watch,    ///< who only watches: the host's, v[0] a bit for each player; a client's, v[0] 1 it would watch, 0 play
         Door,     ///< host: to console `a`, come while a match is on: the host is asked whether to let it in; v[0..1]
                   ///< the hash of the map it would need
+        // Decay's, between its two (HlCoopGame.hpp).
+        CoopHurt,   ///< host: the partner is hurt by v[0]; v[1..3] from where (quarter units), v[4..5] what kind
+                    ///< (kDmg*); `a` 1: it came from somewhere
+        CoopKick,   ///< host: ... and thrown, v[0..2] (units a second), their view kicked v[3..5] (eighths of a degree)
+        CoopStruck, ///< partner: it struck actor v[0] for v[1], v[2..3] what kind; `a` the part (bit 7: by a bullet)
+        CoopPerson, ///< partner: it used actor v[0]
+        CoopRecord, ///< the map's record v[0] is as v[1] (kCoopRecord*) and v[2] say; and v[3..5], another (-1: none)
     };
     /// What a player did at a mounted gun (Tank's `a`): has it and turns it,
     /// fired a round, let go.

@@ -513,6 +513,9 @@ namespace hldata
     };
 #endif
 
+#if HLDS_WITH(DECAY)
+    struct CoopHurts; // (HlCoop.hpp)
+#endif
     struct PlayerState
     {
         fx origin[3] = {0, 0, 0};
@@ -580,6 +583,11 @@ namespace hldata
         Unsaved<std::uint8_t> slip;
         /// Where the guns' aim was bent to (HlMonsters.hpp's autoaim).
         Unsaved<AutoAim> autoAim;
+#if HLDS_WITH(DECAY)
+        /// Decay's partner, on the host: what hurts them is noted here, to
+        /// be told their own console (HlCoop.hpp). Null: nobody's partner.
+        Unsaved<CoopHurts *> coopHurts;
+#endif
         /// The brush entity the last move ran into sideways, as a mover
         /// index; -1 if none. What a box that can be pushed is pushed by.
         std::int16_t touchedMover = -1;
