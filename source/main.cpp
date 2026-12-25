@@ -3338,6 +3338,13 @@ int main(int argc, char *argv[])
                 holdLoad = false;
                 if (loaded == LoadResult::Ok && waitForGo(map))
                     break;
+                // (Not loaded: said, for a while.)
+                if (loaded != LoadResult::Ok)
+                {
+                    hlrt::bottomScreen.showMessage("CANNOT LOAD", error.c_str());
+                    for (int n = 0; n < 180; ++n)
+                        Global::waitVBlank();
+                }
                 // (Given up: the map goes, and the lobby again -- or, out of
                 // the game, the title.)
                 if (hlrt::level.loaded())
