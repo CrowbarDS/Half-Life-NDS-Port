@@ -6926,6 +6926,15 @@ namespace hldata
                 state.running = false;
                 if (record.move[1] > 0 && state.phase > 0)
                     state.bits = 1;
+#if HLDS_WITH(DECAY)
+                // (All the way round, one with something to do there does it,
+                // and stays: its `netName`.)
+                if (record.netName != 0 && state.phase >= 65536)
+                {
+                    state.bits = 0;
+                    logicFire(w, player, record.netName, index, kUseToggle, 0);
+                }
+#endif
             }
             const bool returning = state.bits == 1;
             if (record.brush == kNoBrush || (!state.running && !returning))

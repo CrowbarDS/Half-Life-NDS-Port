@@ -4271,6 +4271,10 @@ namespace hlds
                 const double back = numberKey(entity, "returnspeed");
                 if ((spawnflags & 16) && back > 0)
                     record.move[1] = static_cast<fx>(std::lround(back * 65536.0 / 360.0));
+                // (Decay's: what it fires, let go of once it is all the way
+                // round. dy_dampen's three cranks: its end hangs on them.)
+                if (activeGame == kGameDecay)
+                    record.netName = nameId(entity.value("endlocktarget"));
             }
             else if (cls == "momentary_door" && brushRecordOfEntity[e] >= 0)
             {

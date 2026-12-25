@@ -3219,6 +3219,12 @@ player, fades, and goes on to the next mission, or begins the same one again
 if it was lost. The wall units for health and the suit are models here, not
 brushes, so what USE finds is the record's own box.
 
+Some of the game's own entities do more in this mod, and its missions hang on
+it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:
+
+- A wheel fires its `endlocktarget` when it is let go of all the way round, and
+  stays there. The end of dy_dampen hangs on three.
+
 Dr. Keller and Dr. Rosenberg are scientists with a mark each (`kPerson*`),
 a guard's health and voices of their own (`kVoiceKeller`,
 `kVoiceRosenberg`), which may be in a map beside other scientists. What they

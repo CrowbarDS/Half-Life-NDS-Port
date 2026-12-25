@@ -193,6 +193,47 @@ namespace
         check(g->heard.count >= 0 && g->states[static_cast<std::size_t>(health)].bits > 20, "chargers: ... out of what they hold");
     }
 
+    /// A wheel with something to do at its end: done when it is let go of
+    /// there, once, and it stays; short of there it goes back, and does nothing.
+    void testWheelEnd()
+    {
+        BoxRoom room;
+        BrushBox wheel;
+        wheel.mins[0] = 90, wheel.mins[1] = -20, wheel.mins[2] = 40;
+        wheel.maxs[0] = 100, wheel.maxs[1] = 20, wheel.maxs[2] = 80;
+        wheel.className = "momentary_rot_button";
+        wheel.keys = keys({"targetname", "crank", "target", "hook", "endlocktarget", "wound",
+                           "distance", "360", "speed", "90", "returnspeed", "20", "spawnflags", "80"});
+        room.brushes.push_back(wheel);
+        room.extraEntities = counter("wound");
+        auto g = cook(room);
+        const int crank = g->ok ? named(*g, "crank", LogicKind::MomentaryButton) : -1;
+        check(crank >= 0, "wheel: cooked");
+        if (crank < 0)
+            return;
+        standAt(*g, 60, 0);
+        const LogicState &state = g->states[static_cast<std::size_t>(crank)];
+        const auto held = [&](int frames)
+        {
+            for (int i = 0; i < frames; ++i)
+            {
+                g->logic.useHeld.value = true;
+                logicUse(g->logic, g->player, crank, -1, kUseSet);
+                g->logic.useHeld.value = false;
+                g->frame();
+            }
+        };
+        held(60);
+        ticks(*g, 30);
+        check(state.phase > 0 && state.phase < 32768 && counted(*g, "wound") == 0, "wheel: let go of half way, it goes back");
+        ticks(*g, 600);
+        check(state.phase == 0 && counted(*g, "wound") == 0, "wheel: ... all the way");
+        held(150);
+        check(state.phase == 65536 && counted(*g, "wound") == 0, "wheel: held at its end");
+        ticks(*g, 60);
+        check(state.phase == 65536 && counted(*g, "wound") == 1, "wheel: let go of there, it does what it is for, and stays");
+    }
+
     void testWarp()
     {
         // A warp by name, whose place is another entity's; and one that
@@ -388,6 +429,55 @@ namespace
         check(him.health == 35, "Keller: a guard's health");
         check(mind != nullptr && g.ai.talkVoices > kVoiceKeller, "Keller: the map has his voice");
         check(g.logic.missionEndMs < 0, "Keller: all is well");
+
+        // The three cranks. Each, as it turns, has a bar push a box through
+        // four triggers, out of sight; and fires its end when let go of all
+        // the way round. The last one's is the mission's.
+        for (const char *const name : {"cr1", "cr2", "cr5"})
+        {
+            const std::string crank = std::string(name) + "_crank", bar = std::string(name) + "_trickshot";
+            const int wheel = named(g, crank.c_str(), LogicKind::MomentaryButton), pushes = named(g, bar.c_str(), LogicKind::MomentaryDoor);
+            check(wheel >= 0 && pushes >= 0 && g.view.logic[wheel].netName != 0, (crank + ": cooked").c_str());
+            if (wheel < 0 || pushes < 0)
+                continue;
+            fx lo[3], hi[3];
+            hldata::detail::usableBox(g.logic, g.view.logic[pushes], lo, hi);
+            std::vector<int> passed;
+            for (std::uint32_t r = 0; r < g.view.logicCount; ++r)
+                if (g.view.logic[r].kind == static_cast<std::uint8_t>(LogicKind::TriggerOnce) && g.view.logic[r].mins[2] > 3000 &&
+                    g.view.logic[r].mins[1] == fxToInt(lo[1]))
+                    passed.push_back(static_cast<int>(r));
+            const auto done = [&]
+            {
+                int n = 0;
+                for (const int r : passed)
+                    n += g.states[static_cast<std::size_t>(r)].dead;
+                return n;
+            };
+            check(passed.size() == 4 && done() == 0, (crank + ": its four triggers").c_str());
+            const LogicState &turned = g.states[static_cast<std::size_t>(wheel)];
+            int frames = 0;
+            for (; frames < 1500 && turned.phase < 65536; ++frames)
+            {
+                g.logic.useHeld.value = true;
+                logicUse(g.logic, g.player, wheel, -1, kUseSet);
+                g.logic.useHeld.value = false;
+                g.frame();
+            }
+            ticks(g, 90);
+            std::printf("  %s: round in %d s, %d of %zu triggers passed\n", crank.c_str(), frames / 30, done(), passed.size());
+            check(turned.phase == 65536, (crank + ": all the way round, and stays").c_str());
+            check(done() == 4, (crank + ": ... its box pushed through them all").c_str());
+        }
+        check(g.logic.missionEndMs < 0, "dampen: the last crank turned, its end is still to be watched");
+        int seconds = 0;
+        for (; seconds < 180 && g.logic.missionEndMs < 0; ++seconds)
+        {
+            g.player.health = 100;
+            ticks(g, 30);
+        }
+        std::printf("  dy_dampen: over %d s after its last crank\n", seconds);
+        check(g.logic.missionEndMs >= 0 && g.logic.missionWon, "dampen: ... and it is won");
     }
 
     /// The beams a laser is given: as many as its own way can have, whatever
@@ -852,6 +942,7 @@ int main()
     testRandom();
     testScanner();
     testChargers();
+    testWheelEnd();
     testWarp();
     testMissionEnd();
     testStartsAndNames();
