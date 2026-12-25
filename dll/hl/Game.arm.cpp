@@ -10,6 +10,9 @@
 #include "HlVisitorCarry.hpp"
 #include "HlMapStore.hpp"
 #include "HlRenew.hpp"
+#ifdef HLDS_COOP_BENCH
+#include "HlCoopSync.hpp"
+#endif
 
 #include <cstdlib>
 #include <cstring>
@@ -1080,6 +1083,120 @@ namespace hlrt
     }
 #endif
 
+#ifdef HLDS_COOP_BENCH
+    // (A development aid: build.py.)
+    static void coopBench(LogicWorld &w, PlayerState &player, int first, int ms)
+    {
+        static struct
+        {
+            PlayerState partner;
+            CoopMinds minds;
+            CoopSender sender;
+            const void *map;
+            std::uint32_t monsters, writing, worstMonsters, worstWriting, bytes, most;
+            int frames;
+            bool two;
+        } b;
+        if (b.map != w.records)
+        {
+            b.map = w.records;
+            b.frames = 0;
+            b.two = false;
+            b.monsters = b.writing = b.worstMonsters = b.worstWriting = b.bytes = b.most = 0;
+        }
+        player.health = player.health > 0 ? 100 : player.health;
+        if (b.two)
+        {
+            // Beside the player, on whichever side there is room.
+            b.partner.health = 100;
+            b.partner.onGround = true;
+            b.partner.ducked = player.ducked;
+            b.partner.facingXY[0] = player.facingXY[0];
+            b.partner.facingXY[1] = player.facingXY[1];
+            for (int side = 1; side >= -1; side -= 2)
+            {
+                const fx at[3] = {player.origin[0] + player.facingXY[1] * 48 * side, player.origin[1] - player.facingXY[0] * 48 * side,
+                                  player.origin[2]};
+                if (side < 0 || positionFree(*w.world, player.ducked, at))
+                {
+                    for (int k = 0; k < 3; ++k)
+                        b.partner.origin[k] = at[k];
+                    break;
+                }
+            }
+        }
+        // Whoever the map would send in, sent in: the worst there can be.
+        static int maker;
+        if (b.frames % 45 == 10)
+        {
+            for (int tried = 0; tried < w.recordCount; ++tried)
+            {
+                maker = maker + 1 < w.recordCount ? maker + 1 : 0;
+                if (w.records[maker].kind != static_cast<std::uint8_t>(LogicKind::Maker) || w.states[maker].dead)
+                    continue;
+                logicUse(w, player, maker, -1, kUseToggle);
+                break;
+            }
+        }
+        std::uint32_t from = DebugLog::Perf::now();
+        monstersTick(w, player, ms);
+        const std::uint32_t monsters = DebugLog::Perf::now() - from;
+        b.monsters += monsters;
+        b.worstMonsters = monsters > b.worstMonsters ? monsters : b.worstMonsters;
+        if (b.two)
+        {
+            static std::uint8_t frame[480];
+            from = DebugLog::Perf::now();
+            if (w.heard != nullptr)
+                coopHearHost(b.sender, *w.heard, b.partner);
+            coopSeeHost(b.sender, *w.actors, b.partner);
+            const int size = coopHostWrite(b.sender, w, ms, frame, sizeof(frame));
+            coopHeard(b.sender, static_cast<std::uint16_t>(b.sender.frame - 1), ~0u);
+            const std::uint32_t writing = DebugLog::Perf::now() - from;
+            b.writing += writing;
+            b.worstWriting = writing > b.worstWriting ? writing : b.worstWriting;
+            b.bytes += static_cast<std::uint32_t>(size);
+            b.most = static_cast<std::uint32_t>(size) > b.most ? static_cast<std::uint32_t>(size) : b.most;
+        }
+        if (++b.frames < 256)
+            return;
+        int fighting = 0;
+        for (int i = 0; i < w.actors->count; ++i)
+        {
+            const AiMonster *m = aiFind(*w.actors, i);
+            fighting += m != nullptr && w.actors->states[i].active && w.actors->states[i].ai < kAiDying && m->state == kStateCombat;
+        }
+        const auto micros = [](std::uint32_t ticks) { return static_cast<unsigned>((static_cast<std::uint64_t>(ticks) * 1000000u) / 33513982u); };
+        if (std::FILE *log = std::fopen("sd:/_nds/hl_nds/data/coop.txt", "a"))
+        {
+            std::fprintf(log, "%d players: monsters %u us a frame (worst %u), partner's frame %u us (worst %u), %u bytes (most %u); %d fight\n",
+                         b.two ? 2 : 1, micros(b.monsters / 256), micros(b.worstMonsters), micros(b.writing / 256), micros(b.worstWriting),
+                         static_cast<unsigned>(b.bytes / 256), static_cast<unsigned>(b.most), fighting);
+            std::fclose(log);
+        }
+        b.frames = 0;
+        b.monsters = b.writing = b.worstMonsters = b.worstWriting = b.bytes = b.most = 0;
+        b.two = !b.two;
+        if (b.two)
+        {
+            b.partner = player;
+            coopBegin(w, b.minds, player, b.partner, first, -1);
+            coopSenderBegin(b.sender, w);
+        }
+        else
+        {
+            for (int i = 0; i < w.actors->count; ++i)
+                coopMind(*w.actors, i, 0);
+            w.actors->ai->coop = nullptr;
+            for (int p = 0; p < kCoopPlayers; ++p)
+            {
+                w.actors->states[first + p].active = false;
+                actorPlaceBox(*w.actors, first + p);
+            }
+        }
+    }
+#endif
+
     void Game::cameraView()
     {
         const int index = logic.camera;
@@ -1640,7 +1757,11 @@ namespace hlrt
 #ifdef HLDS_PROFILE
                 hldata::aiClock = DebugLog::Perf::now;
 #endif
+#ifdef HLDS_COOP_BENCH
+                coopBench(logic, player.state, static_cast<int>(level.view.actorCount), ms);
+#else
                 monstersTick(logic, player.state, ms);
+#endif
 #ifdef HLDS_PROFILE
                 DebugLog::Perf::add(DebugLog::Section::AiLook, hldata::aiSpent[0]);
                 DebugLog::Perf::add(DebugLog::Section::AiSched, hldata::aiSpent[1]);

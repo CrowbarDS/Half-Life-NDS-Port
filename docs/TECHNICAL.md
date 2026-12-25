@@ -3241,8 +3241,9 @@ whoever stands in it -- and shows the rest as the host tells it
   by the partner's own console, armour and push included; the partner's hits
   on a monster are claims that the host carries out.
 
-`test_coop` plays the real maps between two consoles over a link that loses one
-frame in ten.
+Development builds: `HLDS_COOP_BENCH=1` measures what a second player costs
+the host, and `test_coop` plays the real maps between two consoles over a link
+that loses one frame in ten.
 
 ## Not yet
 

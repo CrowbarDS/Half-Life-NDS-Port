@@ -110,6 +110,11 @@ profile += ['HLDS_DEV=1'] if os.environ.get('HLDS_DEV') else []
 # lines and what each pass left out written to the card's clip.bin
 # (source/render/ClipLog.hpp, tools/emu/clipflips.py).
 profile += ['HLDS_CLIPLOG=1'] if os.environ.get('HLDS_CLIPLOG') else []
+# HLDS_COOP_BENCH=1 (with HLDS_PROFILE and HLDS_DEV, Decay's ROM): what a
+# second player costs the host -- every 256 frames one stands beside the
+# player or is gone again, and what the monsters and the partner's frame took
+# goes to the card's data/coop.txt (dll/hl/Game.arm.cpp).
+profile += ['HLDS_COOP_BENCH=1'] if os.environ.get('HLDS_COOP_BENCH') else []
 # The DSi's DSP's rooms (Enhanced) are fed every 4 ms by a timer's interrupt
 # (source/audio/DspAudio.cpp); HLDS_DSP_FEED_US=1300 or 2600 ./make.sh, more
 # often, for an A/B by ear and by perf.txt.
