@@ -501,8 +501,10 @@ namespace hlds
             if (fileA.empty() || fileB.empty() || !sheetA.load(fileA, why) || !sheetB.load(fileB, why) ||
                 sheetA.frames.empty() || sheetB.frames.empty())
                 return false;
-            const RgbaImage imageA = spriteFrameImage(sheetA, 0, false);
-            const RgbaImage imageB = spriteFrameImage(sheetB, 0, false);
+            // (As light, whatever the sheet says: the display adds it to the
+            // picture, and Decay's classic pack has one marked as solid.)
+            const RgbaImage imageA = spriteFrameImage(sheetA, 0, true);
+            const RgbaImage imageB = spriteFrameImage(sheetB, 0, true);
             std::vector<TitlePiece> pieces{TitlePiece{&imageA, a.x, a.y, a.w, a.h}, TitlePiece{&imageB, b.x, b.y, b.w, b.h}};
             // Opposing Force's is two rows, as its game draws it: HALF-LIFE,
             // its letters spaced out, over OPPOSING FORCE.
@@ -517,8 +519,8 @@ namespace hlds
                 if (!fileC.empty() && !fileD.empty() && sheetC.load(fileC, ignored) && sheetD.load(fileD, ignored) &&
                     !sheetC.frames.empty() && !sheetD.frames.empty())
                 {
-                    imageC = spriteFrameImage(sheetC, 0, false);
-                    imageD = spriteFrameImage(sheetD, 0, false);
+                    imageC = spriteFrameImage(sheetC, 0, true);
+                    imageD = spriteFrameImage(sheetD, 0, true);
                     pieces[0].below = true;
                     pieces.insert(pieces.begin(), {TitlePiece{&imageC, c.x, c.y, c.w, c.h}, TitlePiece{&imageD, d.x, d.y, d.w, d.h}});
                 }
