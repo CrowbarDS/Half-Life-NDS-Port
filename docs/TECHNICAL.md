@@ -3012,13 +3012,13 @@ tree's sources, so that each has a build tree of its own, as `child/` has.
 example, builds one), as `blue-shift-nds-port.nds` and
 `opposing-force-nds-port.nds` beside Half-Life's. Each is a program of its own (`HLDS_GAME`, its game's
 number), with its own families built against it, its own title and game
-code (`WHLB`, `WHLO`). The converter can carry all three (CMake's `HLDS_BUNDLED_ROM`,
-`_BSHIFT`, `_GEARBOX`). It puts a game's ROM on the card with that
+code (`WHLB`, `WHLO`). The converter can carry every game's (CMake's `HLDS_BUNDLED_ROM`,
+`_BSHIFT`, `_GEARBOX`, `_HUNGER`, `_DECAY`). It puts a game's ROM on the card with that
 game's data, and only for a game being installed: Half-Life is not needed
 for an expansion, and a game left out is left as it is on the card. Opposing
 Force's is never put on a card for a DS. An expansion's ROM left on a card
 without its game's data is removed. CI builds each game's ROM in a job of
-its own, and the converter it makes carries all three. Half-Life's ROM no
+its own, and the converter it makes carries them all. Half-Life's ROM no
 longer has the expansions' families.
 
 Code of one game's only is compiled into that game's program alone:
@@ -3188,7 +3188,7 @@ with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 Half-Life: Decay's twelve maps, from its PC
 version's folder `decay` beside `valve`, are a game of their own (`kGameDecay`, `roms/decay/`,
 `HLDS_WITH(DECAY)`), a DSi's only. The installer offers it only if it has its
-program, which releases do not carry yet. Its families are the bosses', the
+program, which CI builds into it. Its families are the bosses', the
 soldiers' and the matches'; what only its maps have is in the program itself
 (`shared/HlDecay.hpp`), not in a family of its own.
 

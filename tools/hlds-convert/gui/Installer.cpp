@@ -743,8 +743,8 @@ public:
             const hldata::GameInfo &info = hldata::gameInfo(static_cast<hldata::GameId>(g));
             const bool there = !maps_[g].isEmpty();
             const bool fits = !(info.dsiOnly && owner_->device_ == hlds::install::Device::Ds);
-            // (Decay is still being made: a converter without its program
-            // says so, rather than put maps on the card nothing can play.)
+            // (A converter built without Decay's program says so, rather than
+            // put maps on the card nothing can play.)
             const bool made = g != hldata::kGameDecay || !there || !fits || !detect::findRom(g, owner_->device_).isEmpty();
             bool wanted = settings.value(QStringLiteral("choice/%1").arg(QLatin1String(info.steamDir)), true).toBool();
             if (!owner_->preset_.isEmpty())
@@ -758,7 +758,7 @@ public:
             const QString note = !there ? (g == hldata::kGameHalfLife ? QStringLiteral("Its maps are not in this folder.")
                                                                       : QStringLiteral("Not found beside Half-Life."))
                                  : !fits ? QStringLiteral("For a DSi or a 3DS: a DS has not the memory for it.")
-                                 : !made ? QStringLiteral("Found, but this version of the converter cannot install it yet.")
+                                 : !made ? QStringLiteral("Found, but this converter was built without its console program.")
                                          : QString();
             notes_[g]->setText(note);
             notes_[g]->setStyleSheet(QStringLiteral("color: gray;"));
