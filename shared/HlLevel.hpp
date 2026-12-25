@@ -2490,8 +2490,9 @@ namespace hldata
         case ItemKind::Mp5: case ItemKind::Python: case ItemKind::Crossbow: case ItemKind::Satchel:
         case ItemKind::Tripmine: case ItemKind::Snark: case ItemKind::Rpg: case ItemKind::Gauss:
         case ItemKind::Egon: case ItemKind::Hornetgun: case ItemKind::PipeWrench:
-        case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle: case ItemKind::SporeLauncher:
-        case ItemKind::Grapple: case ItemKind::M249: case ItemKind::Sniper: case ItemKind::Penguin:
+        case ItemKind::Knife: case ItemKind::Eagle: case ItemKind::ShockRifle: case ItemKind::Displacer:
+        case ItemKind::SporeLauncher: case ItemKind::Grapple: case ItemKind::M249: case ItemKind::Sniper:
+        case ItemKind::Penguin:
 #if HLDS_WITH(HUNGER)
         case ItemKind::Shovel: case ItemKind::Spanner: case ItemKind::Ap9: case ItemKind::Taurus:
         case ItemKind::Hkg36: case ItemKind::Einar1: case ItemKind::Medkit: case ItemKind::Chaingun:
