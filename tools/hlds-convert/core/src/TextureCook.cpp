@@ -544,9 +544,26 @@ namespace hlds
         return true;
     }
 
+    int plainSkySides(const std::filesystem::path &gameDir, const std::string &name)
+    {
+        int plain = 0;
+        for (int n = 0; n < 6; ++n)
+        {
+            RgbaImage image;
+            std::string ignored;
+            if (!readSkySide(skyPath(gameDir, name, kSkySides[n]), image, ignored) || image.rgba.size() < 4)
+                continue;
+            bool same = true;
+            for (std::size_t i = 4; i + 3 < image.rgba.size() && same; i += 4)
+                same = std::equal(&image.rgba[i], &image.rgba[i] + 3, &image.rgba[0]);
+            plain |= same ? 1 << n : 0;
+        }
+        return plain;
+    }
+
     bool cookSky(const std::filesystem::path &gameDir, const std::string &name,
                  ITextureEncoder &encoder, const std::filesystem::path &texDir, std::string &error,
-                 bool finer)
+                 bool finer, int plain)
     {
         // (Each side at the sky's size; then, with `finer`, the ones round
         // the horizon at twice that.)
@@ -554,7 +571,10 @@ namespace hlds
         for (int n = 0; n < sides; ++n)
         {
             const char *side = kSkySides[n % 6];
-            const int size = n < 6 ? kSkySize : 2 * kSkySize;
+            const bool one = ((plain >> (n % 6)) & 1) != 0;
+            if (one && n >= 6)
+                continue;
+            const int size = one ? kSkyPlainSize : n < 6 ? kSkySize : 2 * kSkySize;
             RgbaImage image;
             if (!readSkySide(skyPath(gameDir, name, side), image, error))
                 return false;

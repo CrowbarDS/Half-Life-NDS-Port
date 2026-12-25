@@ -3253,6 +3253,13 @@ games' maps come out as they did:
 - Colours are counted by what is seen all round, as sizes are, and not by the
   PVS. Skins of 64 by 64 or less have 128 colours at most, and the larger ones
   give up half of theirs before the walls go with fewer.
+- A side of the sky that is all one colour is cooked at 16 by 16. Three maps
+  have a sky that is only black.
+
+Textures that look nearly alike were measured too, to be cooked as one: true
+copies save nothing in any map's worst view, and loose ones, which join pictures
+that are not the same, under 3 percent on nine maps of the twelve. So nothing is
+merged.
 
 ### The pieces only one mission has
 

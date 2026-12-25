@@ -1410,7 +1410,14 @@ namespace hlds
         result.models = static_cast<int>(models.size());
         result.modelTexelKb = modelTexels / 1024;
 
-        const int skyOnlyTexels = skyName.empty() ? 0 : 6 * kSkySize * kSkySize;
+        const int skyPlain = decay && !skyName.empty() ? plainSkySides(skyFolder(options_, skyName), skyName) : 0;
+        int skyOnlyTexels = 0, skyColours = 0;
+        for (int side = 0; side < 6 && !skyName.empty(); ++side)
+        {
+            const bool plain = ((skyPlain >> side) & 1) != 0;
+            skyOnlyTexels += plain ? kSkyPlainSize * kSkyPlainSize : kSkySize * kSkySize;
+            skyColours += plain ? kSkyPlainSize : 256;
+        }
         StreamOptions streamOptions;
         // (What a DSi has finer, of this game's maps.)
         const std::vector<std::string> sharp = sharpTextures(options_.game);
@@ -1460,7 +1467,7 @@ namespace hlds
             for (std::size_t m = 0; m < models.size(); ++m)
                 spared += colours - coloursOf(residentOf(m), colours);
             // (Two palettes more for the finer skins read in: fullReserve.)
-            colourBudget = kPaletteColourBudget - (skyName.empty() ? 0 : 6 * 256) -
+            colourBudget = kPaletteColourBudget - skyColours -
                            static_cast<int>(models.size() + (lazyNeeds.empty() ? 0 : hldata::kLazyResident) +
                                             (fullReserve() != 0 ? 2 : 0)) *
                                colours +
@@ -1549,7 +1556,7 @@ namespace hlds
         // the plan made again with it taken is the same plan. (A DS, and a
         // console sent the map, have the sky as it was: Pack.)
         bool skyFiner = false;
-        if (!skyName.empty() && options_.textures && plan.fits)
+        if (!skyName.empty() && skyPlain == 0 && options_.textures && plan.fits)
         {
             constexpr int kSkyFinerTexels = hldata::kSkyFinerSides * 3 * kSkySize * kSkySize;
             skyExtraTexels = kSkyFinerTexels;
@@ -1773,6 +1780,7 @@ namespace hlds
         cookOptions.farCells.average = averageOf;
         cookOptions.skyName = skyName;
         cookOptions.skyFiner = skyFiner;
+        cookOptions.skyPlain = skyPlain;
         cookOptions.guestPlan = airMap && guestPlan.shrunk != 0 ? &guestPlan : nullptr;
         for (const auto &model : models)
         {
@@ -2988,7 +2996,7 @@ namespace hlds
                                           result.error)) &&
                             (skyName.empty() ||
                              cookSky(skyFolder(options_, skyName), skyName, encoder,
-                                     stageDir() / "tex", result.error, skyFiner));
+                                     stageDir() / "tex", result.error, skyFiner, skyPlain));
             result.textureMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                                     std::chrono::steady_clock::now() - textureStart)
                                                     .count());

@@ -2493,12 +2493,13 @@ namespace hlds
                 TextureRef ref{};
                 const std::string name = options.skyName + kSkySides[side];
                 std::strncpy(ref.name, name.c_str(), sizeof(ref.name) - 1);
-                ref.width = ref.height = kSkySize;
+                const bool plain = ((options.skyPlain >> side) & 1) != 0;
+                ref.width = ref.height = plain ? kSkyPlainSize : kSkySize;
                 ref.sourceWidth = ref.sourceHeight = 256;
                 ref.flags = kTextureSky;
                 // (Round the horizon, twice as fine on a DSi: its file
                 // beside this one.)
-                if (options.skyFiner && side < hldata::kSkyFinerSides)
+                if (options.skyFiner && !plain && side < hldata::kSkyFinerSides)
                     ref.flags |= kTextureDsiFiner;
                 ref.frames = 1;
                 ref.other = kNoTexture;

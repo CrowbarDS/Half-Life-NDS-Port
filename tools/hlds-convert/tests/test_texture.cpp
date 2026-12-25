@@ -902,6 +902,31 @@ namespace
             finerFiles = finerFiles && fs::exists(dir / "tex" / name) == (side < hldata::kSkyFinerSides);
         }
         check(finerFiles, "under their own names, beside the others; none for up and down");
+        // A side all one colour, if it is asked for so: one small picture, and
+        // no finer one.
+        for (const char *side : kSkySides)
+        {
+            std::vector<std::uint8_t> picture = tgaOf(64, 0, 0, 0);
+            if (std::string(side) == "dn")
+                picture.back() = 9;
+            writeBytes(env / (std::string("night") + side + ".tga"), picture);
+        }
+        int all = 0;
+        for (int side = 0; side < 6; ++side)
+            all |= std::string(kSkySides[side]) == "dn" ? 0 : 1 << side;
+        check(plainSkySides(dir / "game", "night") == all, "the sides of one colour are told from one with a single other texel");
+        check(plainSkySides(dir / "game", "nothing") == 0, "a sky that is not there has none");
+        encoder.seen.clear();
+        check(cookSky(dir / "game", "night", encoder, dir / "tex", error, false, all) && encoder.seen.size() == 6,
+              "a sky with plain sides cooks");
+        bool plainFiles = true;
+        for (int side = 0; side < 6; ++side)
+        {
+            const int size = (all >> side) & 1 ? kSkyPlainSize : kSkySize;
+            hldata::textureFileName((std::string("night") + kSkySides[side]).c_str(), size, size, false, name);
+            plainFiles = plainFiles && fs::exists(dir / "tex" / name) && encoder.seen[side].width == size;
+        }
+        check(plainFiles, "the plain ones small, the other at the sky's size");
         fs::remove_all(dir);
     }
 

@@ -72,10 +72,16 @@ namespace hlds
     /// a .bmp or a .tga.
     bool skyExists(const std::filesystem::path &gameDir, const std::string &name);
 
+    /// Which of those pictures are all one colour (a bit each, by kSkySides):
+    /// a sky of black, say. They are cooked at kSkyPlainSize, if asked.
+    int plainSkySides(const std::filesystem::path &gameDir, const std::string &name);
+    inline constexpr int kSkyPlainSize = kMinTextureSide;
+
     /// Cook the six sides of `name` into `texDir`, as <name><side>_128x128.htx;
     /// with `finer`, the ones round the horizon (kSkyFinerSides) twice as
-    /// fine too, for a DSi, as <name><side>_256x256.htx.
+    /// fine too, for a DSi, as <name><side>_256x256.htx. Those of `plain`
+    /// (plainSkySides) as <name><side>_16x16.htx only.
     bool cookSky(const std::filesystem::path &gameDir, const std::string &name,
                  ITextureEncoder &encoder, const std::filesystem::path &texDir, std::string &error,
-                 bool finer = false);
+                 bool finer = false, int plain = 0);
 } // namespace hlds

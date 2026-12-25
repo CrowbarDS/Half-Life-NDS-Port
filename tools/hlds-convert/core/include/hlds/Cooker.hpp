@@ -58,6 +58,8 @@ namespace hlds
         /// Its sides round the horizon twice as fine on a DSi
         /// (kSkyFinerSides): the map's video memory has room for them.
         bool skyFiner = false;
+        /// The sides of it that are one colour, and so small (plainSkySides).
+        int skyPlain = 0;
         /// The models that were cooked for this map (ModelNeed::name): the
         /// actors made of them are in the level, the rest are left out.
         std::vector<std::string> models;
