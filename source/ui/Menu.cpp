@@ -5038,6 +5038,16 @@ namespace hlrt
     {
         Canvas &canvas = touchCanvas.canvas();
         const FontView &small = touchCanvas.font(kFontSmall);
+#ifndef HLDS_CHILD
+        // (HOST's, longer than a line: where its rows say what they are for.)
+        if (onPage(Page::NetHost) && textWidth(small, why) > 252)
+        {
+            const SheetGeometry g = sheetGeometry();
+            canvas.fill(3, g.detailTop + 1, 250, g.detailHeight - 2, kUiBack);
+            drawWrapped(canvas, small, 7, g.detailTop + 2, g.line, 0, 3, why, inkFor(small, kUiWhite), 244);
+            return;
+        }
+#endif
         canvas.fill(0, 168, 256, small.height() + 4, kUiBack);
         drawTextCentred(canvas, small, 128, 170, why, inkFor(small, kUiGrey));
     }
