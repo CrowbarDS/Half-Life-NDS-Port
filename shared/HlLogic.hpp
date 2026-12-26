@@ -7795,9 +7795,17 @@ namespace hldata
             {
                 Arsenal &more = *player.arsenal;
                 const std::int16_t antidotes = more.antidotes, cards = more.securityCards;
+#if HLDS_WITH(HUNGER)
+                // (... and which suit it is: they15 strips the player just
+                // before They Hunger 2, whose suit is not taken twice.)
+                const bool noHev = suitNoHev(player);
+#endif
                 more = Arsenal();
                 more.antidotes = antidotes;
                 more.securityCards = cards;
+#if HLDS_WITH(HUNGER)
+                suitTaken(player, noHev);
+#endif
             }
             break;
         }

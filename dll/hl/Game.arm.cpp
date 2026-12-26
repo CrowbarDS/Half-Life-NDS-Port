@@ -1030,6 +1030,12 @@ namespace hlrt
         // The later weapons (none, from a save made before they were).
         player.arsenal = save.arsenal;
         player.arsenal.have &= kArsenalKept; // (the weapons there are, and the RPG's state)
+#if HLDS_WITH(HUNGER)
+        // (Its suits all have no HEV in them: a save made after a build that
+        // forgot so at a weapon strip is put right.)
+        if (inv.have & kHaveSuit)
+            player.arsenal.have |= kArsenalNoHev;
+#endif
         player.arsenal.boltsClip = within(save.arsenal.boltsClip, 5);
         player.arsenal.bolts = within(save.arsenal.bolts, 50);
         player.arsenal.satchels = within(save.arsenal.satchels, 5);

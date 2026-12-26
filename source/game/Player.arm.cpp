@@ -128,7 +128,8 @@ namespace hlrt
                 arsenal.uranium = 100;
                 arsenal.hornets = 8;
 #if HLDS_WITH(HUNGER)
-                // (They Hunger's own too, half full.)
+                // (They Hunger's own too, half full, and its suit.)
+                suitTaken(state, true);
                 for (int w = kWeaponFirstHunger; w < kWeaponCount; ++w)
                     giveWeapon(state, w);
                 for (int i = 0; i < kThAmmoCount; ++i)

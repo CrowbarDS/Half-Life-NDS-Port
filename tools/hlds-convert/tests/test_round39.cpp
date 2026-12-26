@@ -3563,6 +3563,28 @@ namespace
         check(!queued(r, kSuitDmg0) && r.player.suit.queue[0] < 0 && queued(p, kSuitDmg0),
               "... and it says nothing of a hurt, as the other does");
         check((kArsenalKept & kArsenalNoHev) != 0, "... and it is kept through a save and a change of level");
+        // (they15 takes the weapons just before They Hunger 2: its suit is
+        // not taken by one who wears one, and the display was orange.)
+        BoxRoom room;
+        room.extraEntities = entity("\"classname\" \"player_weaponstrip\"\n\"targetname\" \"strip\"\n");
+        auto stripped = cook(room);
+        const int strip = stripped->ok ? named(*stripped, "strip", LogicKind::WeaponStrip) : -1;
+        check(strip >= 0, "a room with a weapon strip cooks");
+        for (const bool noHev : {true, false})
+        {
+            if (strip < 0)
+                break;
+            Arsenal worn{};
+            stripped->player.arsenal = &worn;
+            stripped->player.inv.have = static_cast<std::uint8_t>(kHaveSuit | (1u << kWeaponGlock));
+            suitTaken(stripped->player, noHev);
+            worn.have |= 1u;
+            use(*stripped, strip);
+            check(stripped->player.inv.have == kHaveSuit && (worn.have & kArsenalWeapons) == 0 &&
+                      suitNoHev(stripped->player) == noHev,
+                  noHev ? "... stripped of the weapons, the suit with no HEV is still that one"
+                        : "... and the other still the other");
+        }
         activeGame = was;
     }
 
