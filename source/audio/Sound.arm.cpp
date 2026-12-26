@@ -1374,6 +1374,7 @@ namespace hlrt
         // (What was read ahead was the old line's next word.)
         releaseWord(*speech, speech->cur ^ 1);
         speech->ahead = -1;
+        speech->fetchLater = false;
         return slot;
     }
 
@@ -1407,6 +1408,20 @@ namespace hlrt
             speech.ahead = index;
         else
             releaseWord(speech, other);
+    }
+
+    /// The word after the one in the air, read ahead: now, or, a save being
+    /// in the middle of a write to the card -- which the frame would wait
+    /// for, most of a second on a slow one -- once it is out of it, while
+    /// this word is said. (Not come by its end, it is read then.)
+    void Sound::fetchNext(Speech &speech)
+    {
+        if (speech.at >= speech.count)
+            return;
+        const int index = wordAt(speech, speech.at).sound;
+        speech.fetchLater = SaveGame::cardInUse() && speech.ahead != index;
+        if (!speech.fetchLater)
+            readAhead(speech, index);
     }
 
     /// While a word is said, the next one queued behind it on its channel,
@@ -1507,8 +1522,7 @@ namespace hlrt
                 speech.cutMs = 0;
                 speech.chained = 0;
                 speech.chainBuffer = -1;
-                if (speech.at < speech.count)
-                    readAhead(speech, wordAt(speech, speech.at).sound);
+                fetchNext(speech);
                 continue;
             }
 
@@ -1530,6 +1544,8 @@ namespace hlrt
             }
             if (!over)
             {
+                if (speech.fetchLater)
+                    fetchNext(speech);
                 chainNext(speech);
                 continue;
             }
@@ -1545,6 +1561,7 @@ namespace hlrt
                 speech.chained = 0;
                 speech.chainBuffer = -1;
             }
+            speech.fetchLater = false;
             // The word in the air is over: its voice and its memory can
             // go, and the next is said.
             if (ours)
@@ -1648,8 +1665,7 @@ namespace hlrt
                 continue;
             }
             // ... and the word after it is fetched while this one is said.
-            if (speech.at < speech.count)
-                readAhead(speech, wordAt(speech, speech.at).sound);
+            fetchNext(speech);
         }
         // The mouths of those speaking: their words read as far as they have
         // been played (HlMouth.hpp).

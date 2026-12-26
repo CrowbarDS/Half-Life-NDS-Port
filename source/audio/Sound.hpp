@@ -239,6 +239,7 @@ namespace hlrt
             Clip clip[2];            ///< read off the card: [cur] in the air, the other the next
             int cur = 0;
             int ahead = -1;          ///< the sound the other one holds, or -1
+            bool fetchLater = false; ///< the next word is still to be read ahead: a save was using the card
             int voice = -1;
             std::int32_t leftMs = 0;  ///< the word's time; heard, only in case its end is never heard
             std::int32_t cutMs = 0;   ///< > 0: the word is cut off this much on (SentenceWord::end)
@@ -313,6 +314,7 @@ namespace hlrt
         /// Each line of someone's moved to where they are now.
         void speakerFollow();
         void readAhead(Speech &speech, int index);
+        void fetchNext(Speech &speech);
         void chainNext(Speech &speech);
         void stop(int voice);
         /// `tag`: whose move sound it is (stopLoop cuts it), or -1.
