@@ -1530,6 +1530,11 @@ namespace hldata
     /// its model's attachments each is on, plus one (its start's in the low
     /// byte, its end's in the next; 0: at `move`).
     inline constexpr std::uint16_t kBeamCarried = 256;
+    /// ... an env_beam: drawn from end to end whatever is in its way, which
+    /// it only hurts; and one that stays on throws its sparks once, as it is
+    /// switched on. An env_laser stops where it lands, and sparks there all
+    /// the while. (A map converted before has no such mark: all stop.)
+    inline constexpr std::uint16_t kBeamWhole = 512;
     /// How long one of a beam's strikes shows (LogicKind::Beam: extra[3]'s
     /// low half, ms). 0: a beam that is simply on or off (a laser, one with
     /// no life), which burns so much a second; one that strikes deals its

@@ -3615,6 +3615,63 @@ namespace
               "... and too high up, it stays where it is");
     }
 
+    /// An env_laser stops where it lands, not beside a brush it passes; an
+    /// env_beam is drawn from end to end, hurts what is in its way all the
+    /// same, and sparks once, as it is switched on (of1a1's lasers).
+    void testBeamsWhole(const char *valve)
+    {
+        BoxRoom room;
+        room.mins[0] = room.mins[1] = -256;
+        room.maxs[0] = room.maxs[1] = 256;
+        room.brushes.push_back(volume("func_wall", -20, 8, 0, 20, 40, 96, ""));
+        room.brushes.push_back(volume("func_breakable", -20, -120, 0, 20, -80, 96, "\"targetname\" \"box\"\n\"health\" \"20\"\n"));
+        const std::string look = "\"texture\" \"sprites/laserbeam.spr\"\n\"renderamt\" \"150\"\n\"damage\" \"100\"\n";
+        room.extraEntities =
+            entity("\"classname\" \"info_target\"\n\"targetname\" \"past\"\n\"origin\" \"300 0 50\"\n") +
+            entity("\"classname\" \"info_target\"\n\"targetname\" \"a\"\n\"origin\" \"-200 -100 50\"\n") +
+            entity("\"classname\" \"info_target\"\n\"targetname\" \"b\"\n\"origin\" \"200 -100 50\"\n") +
+            entity("\"classname\" \"env_laser\"\n\"targetname\" \"laser\"\n\"spawnflags\" \"1\"\n\"LaserTarget\" \"past\"\n"
+                   "\"width\" \"20\"\n\"origin\" \"-200 0 50\"\n" + look) +
+            entity("\"classname\" \"env_beam\"\n\"targetname\" \"beam\"\n\"spawnflags\" \"98\"\n\"LightningStart\" \"a\"\n"
+                   "\"LightningEnd\" \"b\"\n\"life\" \"0\"\n\"BoltWidth\" \"20\"\n" + look);
+        auto game = cook(room, valve);
+        check(game->ok, "the room of beams cooks");
+        if (!game->ok)
+            return;
+        Game &g = *game;
+        const int laser = named(g, "laser", LogicKind::Beam), beam = named(g, "beam", LogicKind::Beam);
+        const int box = named(g, "box", LogicKind::Breakable);
+        check(laser >= 0 && beam >= 0 && box >= 0, "a laser, a beam and a box are cooked");
+        if (laser < 0 || beam < 0 || box < 0)
+            return;
+        g.actors.effectLimit = kMaxEffects; // (a DSi's: sparks fly there only)
+        standAt(g, 0, 200);
+        ticks(g, 10);
+        fx from[3], to[3];
+        beamEnds(g.logic, laser, from, to);
+        check(to[0] > fxFromInt(250) && to[0] < fxFromInt(260) && std::abs(to[1]) < kFxOne,
+              "a laser that passes close by a brush goes on to the wall");
+        const auto sparks = [&g]
+        {
+            int n = 0;
+            for (const Effect &effect : g.actors.effects)
+                n += effect.kind == kEffectSparks && effect.leftMs > 0;
+            return n;
+        };
+        check(!g.states[box].dead && sparks() == 0, "the beam is off: the box is whole, and nothing sparks");
+        use(g, beam);
+        const int thrown = sparks();
+        beamEnds(g.logic, beam, from, to);
+        check(to[0] == fxFromInt(200) && from[0] == fxFromInt(-200), "a beam goes from end to end");
+        g.frame();
+        beamEnds(g.logic, beam, from, to);
+        check(to[0] == fxFromInt(200), "... through the box in its way, too");
+        ticks(g, 30);
+        check(g.states[box].dead, "... which it burns");
+        ticks(g, 90);
+        check(thrown == 1 && sparks() == 0, "... and it sparks as it comes on, and no more");
+    }
+
     /// They Hunger's weapons: what lies about is cooked as its own (and
     /// Half-Life's hornetgun and egon as its chaingun and flamethrower);
     /// taken, each is in its own place among the bits and its slot, with
@@ -8578,6 +8635,7 @@ int main()
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
         testFallInBounds();
+        testBeamsWhole(valve);
         testHungerScientists(valve);
         testHungerHealth(valve);
         testOpForDisplacerMaker(valve);

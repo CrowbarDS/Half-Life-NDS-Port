@@ -415,6 +415,25 @@ namespace hlrt
             ribbon(ref, frame, p, 5, w, true);
         }
 
+        /// Whether a map's beam of `length` units is thrown about, not
+        /// straight: the game throws one by its noise for each 5000 units of
+        /// it, so of1a1's wide laser, at 3, by less than half a unit, which
+        /// is a straight one here.
+        bool beamThrown(const LogicRecord &record, int length)
+        {
+            return static_cast<int>(record.extra[1] >> 16) * length >= 2500;
+        }
+
+        /// Whether a beam `length` units long about `middle` may be in view
+        /// with neither of its ends there: one the player looks across.
+        HL_COLD_CODE bool middleVisible(const fx *middle, int length)
+        {
+            const std::int16_t at[3] = {static_cast<std::int16_t>(fxToInt(middle[0])),
+                                        static_cast<std::int16_t>(fxToInt(middle[1])),
+                                        static_cast<std::int16_t>(fxToInt(middle[2]))};
+            return worldDraw.ballVisible(at, length / 2);
+        }
+
         /// The egon's beam's pieces: its core in two, the beam about it in
         /// eight, and the flare.
         constexpr int kEgonPieces = 8;
@@ -1197,17 +1216,17 @@ namespace hlrt
                 const std::int16_t b16[3] = {static_cast<std::int16_t>(fxToInt(to[0])),
                                              static_cast<std::int16_t>(fxToInt(to[1])),
                                              static_cast<std::int16_t>(fxToInt(to[2]))};
-                if (!worldDraw.ballVisible(a16, 32) && !worldDraw.ballVisible(b16, 32))
-                    continue;
                 const fx middle[3] = {(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2};
                 const fx span[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
                 const int length = fxToInt(fxLength(span));
+                if (!worldDraw.ballVisible(a16, 32) && !worldDraw.ballVisible(b16, 32) && !middleVisible(middle, length))
+                    continue;
                 // (A straight one: a quad for each picture along it, and
                 // one more where they are cut part of the way: drawRecord.)
                 int pieces = (length + 50) / 100;
                 pieces = (pieces < 1 ? 1 : (pieces > kMostRepeats ? kMostRepeats : pieces)) + 1;
                 add(kRecord, i, middle, length / 2 + 8,
-                    (record.maxs[1] & kBeamRing) ? 12 : ((record.extra[1] >> 16) != 0 ? 4 : pieces));
+                    (record.maxs[1] & kBeamRing) ? 12 : (beamThrown(record, length) ? 4 : pieces));
             }
         }
         for (int n = 0; n < kMaxProjectiles; ++n)
@@ -2270,7 +2289,10 @@ namespace hlrt
             const std::int16_t b16[3] = {static_cast<std::int16_t>(fxToInt(to[0])),
                                          static_cast<std::int16_t>(fxToInt(to[1])),
                                          static_cast<std::int16_t>(fxToInt(to[2]))};
-            if (!worldDraw.ballVisible(a16, 32) && !worldDraw.ballVisible(b16, 32))
+            const fx middle[3] = {(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2};
+            const fx span[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
+            const int length = fxToInt(fxLength(span));
+            if (!worldDraw.ballVisible(a16, 32) && !worldDraw.ballVisible(b16, 32) && !middleVisible(middle, length))
                 return;
             const SpriteRef *ref = sprite(record.extra[0], effectAlpha(record), effectColour(logic, record));
             if (ref == nullptr)
@@ -2284,9 +2306,7 @@ namespace hlrt
             {
                 // A ring: a circle that has its two ends across it,
                 // lying flat, in twelve strips.
-                const fx middle[3] = {(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2};
-                const fx across3[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
-                const fx radius = fxLength(across3) / 2;
+                const fx radius = fxLength(span) / 2;
                 fx last[3] = {middle[0] + radius, middle[1], middle[2]};
                 for (int piece = 1; piece <= 12; ++piece)
                 {
@@ -2299,15 +2319,14 @@ namespace hlrt
                         last[k] = next[k];
                 }
             }
-            else if (noise != 0)
+            else if (beamThrown(record, length))
                 lightning(*ref, from, to, width, noise / 12 + 1);
             else
             {
                 // Its picture once every hundred units, as the game has it,
                 // moving along at its scroll (record.speed: pictures a
                 // second; the time, the frame's).
-                const fx span[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
-                int repeats = (fxToInt(fxLength(span)) + 50) / 100;
+                int repeats = (length + 50) / 100;
                 repeats = repeats < 1 ? 1 : (repeats > kMostRepeats ? kMostRepeats : repeats);
                 // (Sixty blanks a second: a sixtieth is 69905 / 2^22.)
                 const std::int64_t moved = static_cast<std::int64_t>(Global::drawClock()) * record.speed;

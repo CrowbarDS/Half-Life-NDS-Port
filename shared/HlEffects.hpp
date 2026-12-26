@@ -352,6 +352,29 @@ namespace hldata
         }
     }
 
+    namespace detail
+    {
+        /// The sparks a beam was made to throw, where it starts and where it
+        /// ends (CBeam::DoSparks).
+        [[gnu::noinline]] inline void beamSparks(LogicWorld &w, int index)
+        {
+            const std::uint16_t how = static_cast<std::uint16_t>(w.records[index].maxs[1]);
+            if (w.actors == nullptr || !(how & (kBeamSparkStart | kBeamSparkEnd)))
+                return;
+            fx ends[2][3];
+            beamEnds(w, index, ends[0], ends[1]);
+            for (int end = 0; end < 2; ++end)
+            {
+                if (!(how & (end == 0 ? kBeamSparkStart : kBeamSparkEnd)))
+                    continue;
+                Effect &spark = effectAdd(*w.actors, kEffectSprite, ends[end], nullptr, 14, 150);
+                spark.sprite = static_cast<std::uint16_t>(CommonSprite::Glow);
+                spark.colour = 0x3BFF; // (as an env_spark's)
+                sparksAdd(*w.actors, ends[end]);
+            }
+        }
+    } // namespace detail
+
     /// A beam that strikes at random, or picks its end from several, does
     /// so now: where this strike goes is kept in its state. False if it
     /// found nowhere to strike (the game's rule: the world within its
@@ -423,7 +446,10 @@ namespace hldata
             if (beamLifeMs(record) == 0)
             {
                 // (One with no end of its own finds one as it comes on.)
+                const bool was = state.running;
                 state.running = on && beamAim(w, index);
+                if (state.running && !was && (record.maxs[1] & kBeamWhole))
+                    detail::beamSparks(w, index);
                 state.move = MoveState::AtTop;
             }
             else if (on != state.running && ((record.flags & kLogicToggle) || state.move != MoveState::AtTop))
@@ -548,9 +574,10 @@ namespace hldata
     namespace detail
     {
         /// A beam that hurts, for `ms` more: it stops on the first thing in
-        /// its way -- the player, someone, a brush, the world -- and burns
-        /// that, so much a second (CLaser::StrikeThink, CBeam::BeamDamage):
-        /// what breaks breaks, and what it fires goes off. Sparks where it
+        /// its way (an env_beam goes on past it: kBeamWhole) -- the player,
+        /// someone, a brush, the world -- and burns that, so much a second
+        /// (CLaser::StrikeThink, CBeam::BeamDamage): what breaks breaks, and
+        /// what it fires goes off. Sparks where it
         /// starts and where it ends, if it was made to throw them. A
         /// `strike` hurts what is in its way once, by its damage, and throws
         /// its sparks at once (CLightning::StrikeThink).
@@ -629,12 +656,15 @@ namespace hldata
                 }
             }
             const bool onBrush = !atPlayer && struck < 0 && mover >= 0 && nearest == shot.fraction;
-            if (nearest < kFractionOne)
+            if (nearest < kFractionOne && !(record.maxs[1] & kBeamWhole))
             {
                 // Where it stops. (A brush is met as its clip hull, a hand's
-                // breadth out: brought back onto its face where that can be.)
+                // breadth out: brought back onto its face where that can be.
+                // One it only passes beside is not met, as for a shot: of1a1's
+                // green one ended in the air beside its generator.)
                 fx normal[3];
-                if (!((onBrush || (struck < 0 && !atPlayer)) && traceShotWall(*w.world, from, to, state.base, normal)))
+                if (!((onBrush || (struck < 0 && !atPlayer)) &&
+                      traceShotWall(*w.world, from, to, state.base, normal, nullptr, true)))
                 {
                     for (int k = 0; k < 3; ++k)
                         state.base[k] = from[k] + static_cast<fx>((static_cast<std::int64_t>(to[k] - from[k]) * nearest) >>
@@ -672,21 +702,13 @@ namespace hldata
                     logicStrike(w, player, taker, dealt, kDmgEnergyBeam);
                 }
             }
-            // Its sparks: now and then, at either end.
-            const bool sparksStart = record.maxs[1] & kBeamSparkStart, sparksEnd = record.maxs[1] & kBeamSparkEnd;
-            if (w.actors == nullptr || !(sparksStart || sparksEnd) || (!strike && (state.timer -= ms) > 0))
+            // Its sparks: now and then, at either end. (One that is drawn
+            // whole and stays on threw them as it came on: effectUse.)
+            if (!(record.maxs[1] & (kBeamSparkStart | kBeamSparkEnd)) ||
+                (!strike && ((record.maxs[1] & kBeamWhole) || (state.timer -= ms) > 0)))
                 return;
             state.timer = 150 + static_cast<std::int32_t>(effectChance(w) % 250);
-            for (int end = 0; end < 2; ++end)
-            {
-                if (!(end == 0 ? sparksStart : sparksEnd))
-                    continue;
-                const fx *at = end == 0 ? from : ((state.hurt & kBeamOnSomething) ? state.base : to);
-                Effect &spark = effectAdd(*w.actors, kEffectSprite, at, nullptr, 14, 150);
-                spark.sprite = static_cast<std::uint16_t>(CommonSprite::Glow);
-                spark.colour = 0x3BFF; // (as an env_spark's)
-                sparksAdd(*w.actors, at);
-            }
+            beamSparks(w, index);
         }
     } // namespace detail
 

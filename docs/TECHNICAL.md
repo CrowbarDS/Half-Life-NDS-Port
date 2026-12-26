@@ -855,11 +855,13 @@ Milestone 11, "levels of detail".
   one has its picture along it once every hundred units, at most eight
   times, moving on at its `TextureScroll` -- tenths of a picture a second,
   as They Hunger's rain falls -- each picture a quad of its own, as the
-  sprites' sheet cannot repeat a cell; one that
-  burns stops on the first thing in its way -- the player, a monster,
-  something that breaks -- and burns it, so c1a1's lasers cut through its
-  computers and set off what they fire, with sparks where the map asks for
-  them), explosions (`env_explosion`: seen,
+  sprites' sheet cannot repeat a cell; one whose noise throws it by less
+  than half a unit is a straight one; one that burns, burns the first thing
+  in its way -- the player, a monster, something that breaks -- so c1a1's
+  lasers cut through its computers and set off what they fire. An
+  `env_laser` stops there, with sparks all the while if the map asks for
+  them; an `env_beam` is drawn from end to end all the same (`kBeamWhole`),
+  and one that stays on sparks once, as it is switched on), explosions (`env_explosion`: seen,
   heard, felt and hurting), shakes of the view (`env_shake`), sparks
   (`env_spark`), things thrown out (`env_shooter`, `gibshooter`),
   `env_render` making a brush see-through or unseen, and fades of the

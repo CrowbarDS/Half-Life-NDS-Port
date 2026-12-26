@@ -6148,6 +6148,9 @@ namespace hlds
                         record.maxs[2] = static_cast<std::int16_t>(numberKey(entity, "_ends"));
                         beamStart = nameId(entity.value("_carrier"));
                     }
+                    // (Decay's, above, keep their own rule.)
+                    if (!laser && !(how & (kBeamPlaced | kBeamCarried)))
+                        how |= kBeamWhole;
                     if (!laser && (spawnflags & 8))
                         how |= kBeamRing;
                     // (16 and 32: sparks at its start, at its end.)
