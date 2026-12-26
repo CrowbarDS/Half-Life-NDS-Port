@@ -260,6 +260,7 @@ if(HLDS_BUILD_TESTS)
             test_audiolink
             test_voice
             test_stereomusic
+            test_musicfill
             test_dsproom
             test_cascade
             test_uplink

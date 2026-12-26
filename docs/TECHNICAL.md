@@ -1284,6 +1284,12 @@ Milestone 11, "levels of detail".
   the card fails to give is tried again at the next frames, five times, the
   file opened again (FatFs keeps an error on the file it met it in), while
   the ring plays on: only the file's end is the track's.
+  On a DSi whose card is not the ARM9's to read, the ring is a long one
+  (5.5 seconds: a save takes a DSpico some four to write, and any read
+  meanwhile may wait for it), filled whole as a map's load ends and then 8 KB
+  at a time, on the card's sectors (`shared/HlMusicFill.hpp`: a block begins
+  on none, and read by itself is two of the card's reads). While a save is
+  written the card is left alone, but with a second left to play.
 - The pipeline (`arm7/source/Pipeline.arm.cpp`): the console's own mixer
   adds up the sounds' channels; its left and right are captured into rings
   in the ARM7's memory, and every 64 samples what was captured, with the

@@ -32,6 +32,7 @@
 #include "HlFrameClock.hpp"
 #include "HlMixer.hpp"
 #include "HlMouth.hpp"
+#include "HlMusicFill.hpp"
 #include "HlSoundRamp.hpp"
 #include "HlUi.hpp"
 
@@ -91,8 +92,15 @@ namespace hlrt
         void holdMusic(bool hold)
         {
             musicWaits_ = hold;
-            if (!hold)
-                resumeMusic();
+            if (hold)
+                return;
+#ifndef HLDS_CHILD
+            musicFillAll_ = true;
+            resumeMusic();
+            musicFillAll_ = false;
+#else
+            resumeMusic();
+#endif
         }
 
         /// On a DSi: the DSP is in use (the room, Enhanced).
@@ -505,6 +513,13 @@ namespace hlrt
         bool musicBlock(std::uint16_t *slot);
 #ifndef HLDS_CHILD
         bool musicReopen();
+        /// The long ring's (a DSi whose card is not the ARM9's to read):
+        /// a piece of some four blocks, on the card's sectors.
+        hldata::MusicFill musicFill_;
+        std::uint32_t musicFillAt_ = 0; ///< (the VBlank count at the last piece)
+        bool musicFillAll_ = false;     ///< a map's load is ending: all of the ring at once
+        bool musicPiece(const hldata::MusicFill::Piece &piece);
+        void musicFillTick(std::uint32_t reading, std::uint32_t written);
         int musicFails_ = 0; ///< times in a row its next block could not be read
 #endif
     };

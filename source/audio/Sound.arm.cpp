@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <malloc.h>
 #include <cstring>
 #include <string>
 
@@ -25,6 +26,7 @@
 #include "audio/DspAudio.hpp"
 #include "game/Player.hpp"
 #include "platform/CardWait.hpp"
+#include "data/CardRead.hpp"
 #include "data/LevelFile.hpp"
 #include "game/Game.hpp"
 #include "render/Camera.hpp"
@@ -32,6 +34,7 @@
 namespace hlrt::SaveGame
 {
     bool cardInUse(); // (game/SaveGame.hpp)
+    bool busy();
 }
 
 namespace hlrt
@@ -55,6 +58,18 @@ namespace hlrt
         constexpr std::uint32_t kMusicRingBlocks = 8;
 #endif
         alignas(32) std::uint16_t musicRing[kMusicRingBlocks * StereoMusic::kBlockWords];
+#ifndef HLDS_CHILD
+        /// A DSi's instead, where the ARM7 reads the card (MusicFill's size:
+        /// 5.5 seconds, longer than a save takes a slow card to write; taken
+        /// once, before any map, and kept). Null: the short one.
+        std::uint8_t *longRing = nullptr;
+        static_assert(MusicFill::kPiece == kCardPiece);
+        /// Read on at once while less than this is ahead; past it, a piece
+        /// each kMusicFillGap blanks at most, for the ring to be filled a
+        /// little at a time.
+        constexpr std::uint32_t kMusicSoon = 12;
+        constexpr std::uint32_t kMusicFillGap = 12;
+#endif
 
         /// The music as loud as the player has it (the track itself is
         /// played at about four fifths of full): 0..256.
@@ -72,6 +87,10 @@ namespace hlrt
         // which puts it back to 32.7), and the DSP, used only for the room
         // effects' Enhanced. Neither exists on a DS.
         const bool dsi = Arm7Audio::dsiSpeakers();
+#ifndef HLDS_CHILD
+        if (longRing == nullptr && isDSiMode() && global.hasFat && !global.cardOnArm9())
+            longRing = static_cast<std::uint8_t *>(memalign(32, MusicFill::kRingBytes));
+#endif
         // (Four may speak at once on a DSi; three on a DS.)
         mixer_.fourSpeak = isDSiMode();
         // (All of the speakers to the ordinary channels, until the DSP has
@@ -374,6 +393,12 @@ namespace hlrt
         keepInPak();
         stemsClose();
         lastVblank_ = Global::vblanks();
+#ifndef HLDS_CHILD
+        // (The long ring's once the whole load is done, and it is filled
+        // whole: holdMusic(false), which every load ends with.)
+        if (longRing != nullptr)
+            return;
+#endif
         resumeMusic();
     }
 
@@ -2437,6 +2462,23 @@ namespace hlrt
         const std::uint32_t pairs = header.pairs > musicSkipped_ ? header.pairs - musicSkipped_ : 0;
         // The ring filled first, then the ARM7 told: it begins on music.
         arm7Audio.musicPrepare();
+#ifndef HLDS_CHILD
+        if (longRing != nullptr)
+        {
+            // (Its first piece alone, a quarter of a second or more: the
+            // rest comes as it plays. All of it as a map's load ends: the
+            // game is often saved the moment it begins. A piece the card
+            // fails to give is tried again as it plays.)
+            musicFill_.open(block, header.blocks);
+            while (musicPiece(musicFill_.next(0)) && musicFillAll_)
+            {
+            }
+            musicFillAt_ = Global::vblanks();
+            musicShown_ = (musicGain() * mixer_.focus) >> 8;
+            arm7Audio.musicOpen(longRing, MusicFill::kRingBlocks, header.rate, pairs, musicShown_);
+            return;
+        }
+#endif
         for (std::uint32_t n = 0; n < kMusicRingBlocks && musicLeft_ != 0; ++n)
         {
             if (!musicBlock(musicRing + n * StereoMusic::kBlockWords))
@@ -2497,6 +2539,60 @@ namespace hlrt
     }
 
 #ifndef HLDS_CHILD
+    /// A piece of the track into the long ring. False: not now -- and tried
+    /// again at the next frame, as a block of the short one is.
+    HL_TWL_CODE bool Sound::musicPiece(const MusicFill::Piece &piece)
+    {
+        if (piece.bytes == 0)
+            return false;
+        std::uint8_t *const to = longRing + piece.ring;
+        const bool open = musicFails_ == 0 || musicReopen();
+#ifdef HLDS_CARD_TEST
+        static bool once = false;
+        const std::uint32_t next = arm7Audio.musicWritten();
+        cardtest::failReads = next >= 200 ? 100 : next >= 40 && !once ? 1 : 0;
+#endif
+        const bool got = open && std::fread(to, 1, piece.bytes, music_) == piece.bytes;
+#ifdef HLDS_CARD_TEST
+        once = once || (next >= 40 && cardtest::failReads == 0);
+        cardtest::failReads = 0;
+#endif
+        if (got)
+        {
+            DC_FlushRange(to, piece.bytes);
+            arm7Audio.musicWrote(musicFill_.took(piece.bytes));
+            musicLeft_ = musicFill_.left();
+            musicFails_ = 0;
+            return true;
+        }
+        // (All it asks for is in the file, whose length was looked at: a
+        // short read is the card's error.)
+        ++musicFails_;
+#ifdef HLDS_CARD_TEST
+        cardtest::say("music: read failed, blocks left", static_cast<int>(musicLeft_), musicFails_);
+#endif
+        if (musicFails_ >= 5)
+            musicLeft_ = 0;
+        return false;
+    }
+
+    /// The long ring kept filled. A save's writes keep a slow card busy past
+    /// their own end (a DSpico's: 0.4 s), and the frame would wait for it: no
+    /// read is made while one is being written, but with a second left.
+    HL_TWL_CODE void Sound::musicFillTick(std::uint32_t reading, std::uint32_t written)
+    {
+        if (musicLeft_ == 0)
+            return;
+        const std::uint32_t ahead = written - reading;
+        if (ahead >= kMusicSoon ? SaveGame::busy() : SaveGame::cardInUse() && ahead >= 2)
+            return;
+        const std::uint32_t now = Global::vblanks();
+        if (ahead >= kMusicSoon && now - musicFillAt_ < kMusicFillGap)
+            return;
+        if (musicPiece(musicFill_.next(reading)))
+            musicFillAt_ = now;
+    }
+
     /// The track's file opened again, at the next block: FatFs keeps an error
     /// on the file it met it in, and the C library does not seek to where it
     /// believes it is.
@@ -2510,6 +2606,8 @@ namespace hlrt
         std::fclose(music_);
         music_ = file;
         std::setvbuf(file, nullptr, _IONBF, 0);
+        if (longRing != nullptr)
+            return std::fseek(file, static_cast<long>(musicFill_.at()), SEEK_SET) == 0;
         const std::uint32_t block = musicSkipped_ / StereoMusic::kPairsPerBlock + arm7Audio.musicWritten();
         return std::fseek(file, static_cast<long>(sizeof(StereoHeader) + block * StereoMusic::kBlockWords * 2), SEEK_SET) == 0;
     }
@@ -2567,12 +2665,21 @@ namespace hlrt
         // moved past it.
         const std::uint32_t reading = arm7Audio.musicRead() / StereoMusic::kPairsPerBlock;
         std::uint32_t written = arm7Audio.musicWritten();
+        std::uint32_t most = kMusicRingBlocks;
+#ifndef HLDS_CHILD
+        if (longRing != nullptr)
+        {
+            musicFillTick(reading, written);
+            written = arm7Audio.musicWritten();
+            most = 0; // (none by the block)
+        }
+#endif
         // (The save thread in the middle of a write: read later, while two
         // blocks -- a sixth of a second -- are left to play; the frame would
         // wait for the card's write, a fifth of a second or more.)
-        if (SaveGame::cardInUse() && written >= reading + 2)
+        if (most != 0 && SaveGame::cardInUse() && written >= reading + 2)
             return;
-        while (musicLeft_ != 0 && written < reading + kMusicRingBlocks)
+        while (musicLeft_ != 0 && written < reading + most)
         {
             if (!musicBlock(musicRing + (written % kMusicRingBlocks) * StereoMusic::kBlockWords))
                 break;
