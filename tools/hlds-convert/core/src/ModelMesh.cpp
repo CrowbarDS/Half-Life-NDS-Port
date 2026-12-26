@@ -470,7 +470,7 @@ namespace hlds
     }
 
 
-    std::vector<MeshLevel> meshLevels(const MeshInput &input, const std::vector<int> &targets)
+    std::vector<MeshLevel> meshLevels(const MeshInput &input, const std::vector<int> &targets, double stray)
     {
         const MdlSubModel &model = *input.model;
         const std::vector<std::array<double, 3>> &rest = *input.rest;
@@ -589,6 +589,7 @@ namespace hlds
             }
         }
 
+        const float most = stray > 0 ? static_cast<float>(stray) : FLT_MAX;
         std::vector<unsigned int> current = indices;
         for (int target : targets)
         {
@@ -603,7 +604,7 @@ namespace hlds
                 made.resize(meshopt_simplifyWithAttributes(made.data(), current.data(), current.size(), positions.data(),
                                                            wedges, sizeof(float) * 3, attributes.data(),
                                                            sizeof(float) * kAttributes, weights, kAttributes, lock.data(),
-                                                           want, FLT_MAX, options, &moved));
+                                                           want, most, options, &moved));
                 if (made.size() > want + want / 8)
                 {
                     // Stuck short of it: where a seam, a joint and an edge
@@ -616,7 +617,7 @@ namespace hlds
                     float movedAgain = 0;
                     again.resize(meshopt_simplifyWithAttributes(
                         again.data(), current.data(), current.size(), positions.data(), wedges, sizeof(float) * 3,
-                        attributes.data(), sizeof(float) * kAttributes, weights, kAttributes, loose.data(), want, FLT_MAX,
+                        attributes.data(), sizeof(float) * kAttributes, weights, kAttributes, loose.data(), want, most,
                         options | meshopt_SimplifyPermissive, &movedAgain));
                     if (again.size() < made.size())
                     {
@@ -661,6 +662,107 @@ namespace hlds
                     one.mouthError = meshMouthKept(source, thin, rest, *opened).error;
                 }
             }
+            out.push_back(std::move(one));
+        }
+        return out;
+    }
+
+    std::vector<MeshLevel> meshPieceLevels(const MeshInput &input, const std::vector<PieceLevel> &levels)
+    {
+        std::vector<MeshLevel> out;
+        const MdlSubModel &model = *input.model;
+        const std::vector<std::array<double, 3>> &rest = *input.rest;
+        // The pieces: triangles that share a place, however thinned.
+        std::map<std::array<long, 3>, int> first;
+        std::vector<int> place(rest.size()), parent;
+        for (std::size_t v = 0; v < rest.size(); ++v)
+        {
+            place[v] = first.insert({{std::lround(rest[v][0] * 64), std::lround(rest[v][1] * 64), std::lround(rest[v][2] * 64)},
+                                     static_cast<int>(v)})
+                           .first->second;
+            parent.push_back(static_cast<int>(v));
+        }
+        auto root = [&](int v)
+        {
+            while (parent[static_cast<std::size_t>(v)] != v)
+                v = parent[static_cast<std::size_t>(v)];
+            return v;
+        };
+        auto pieceOf = [&](const MeshTriangle &tri) { return root(place[static_cast<std::size_t>(tri.c[0].vertex)]); };
+        const std::vector<MeshTriangle> source = meshTriangles(model);
+        for (const MeshTriangle &tri : source)
+        {
+            for (int k = 1; k < 3; ++k)
+                parent[static_cast<std::size_t>(root(place[static_cast<std::size_t>(tri.c[k].vertex)]))] = pieceOf(tri);
+        }
+        std::map<int, double> areas;
+        for (const MeshTriangle &tri : source)
+        {
+            std::array<double, 3> a{}, b{};
+            for (std::size_t k = 0; k < 3; ++k)
+            {
+                a[k] = rest[tri.c[1].vertex][k] - rest[tri.c[0].vertex][k];
+                b[k] = rest[tri.c[2].vertex][k] - rest[tri.c[0].vertex][k];
+            }
+            areas[pieceOf(tri)] +=
+                std::hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]) / 2;
+        }
+        // (The smallest first; the same size, the same order every time.)
+        std::vector<int> order;
+        for (const auto &[id, area] : areas)
+            order.push_back(id);
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return areas[a] < areas[b]; });
+        for (const PieceLevel &level : levels)
+        {
+            const MeshLevel thin = meshLevels(input, {level.triangles / 4}, level.stray).front();
+            std::map<int, int> counts;
+            int total = 0;
+            for (const MeshTriangle &tri : meshTriangles(thin.model))
+            {
+                ++counts[pieceOf(tri)];
+                ++total;
+            }
+            std::map<int, bool> gone;
+            for (const int id : order)
+            {
+                if (total <= level.triangles)
+                    break;
+                gone[id] = true;
+                total -= counts[id];
+            }
+            Numbered numbered;
+            numbered.indices.resize(model.meshes.size());
+            std::map<std::array<int, 5>, unsigned int> known;
+            std::vector<MeshTriangle> had, kept;
+            for (const MeshTriangle &tri : source)
+            {
+                if (!gone[pieceOf(tri)])
+                    had.push_back(tri);
+            }
+            for (const MeshTriangle &tri : meshTriangles(thin.model))
+            {
+                if (gone[pieceOf(tri)])
+                    continue;
+                kept.push_back(tri);
+                for (const MdlCorner &corner : tri.c)
+                {
+                    const auto [found, fresh] = known.insert({{corner.vertex, corner.normal, tri.mesh, corner.s, corner.t},
+                                                              static_cast<unsigned int>(numbered.corners.size())});
+                    if (fresh)
+                    {
+                        numbered.corners.push_back(corner);
+                        numbered.meshOf.push_back(tri.mesh);
+                    }
+                    numbered.indices[static_cast<std::size_t>(tri.mesh)].push_back(found->second);
+                }
+            }
+            std::vector<Strips> strips(model.meshes.size());
+            for (std::size_t m = 0; m < model.meshes.size(); ++m)
+                strips[m] = bestStrips(numbered.indices[m], numbered.corners.size());
+            MeshLevel one;
+            one.model = withStrips(model, numbered, strips);
+            one.triangles = static_cast<int>(kept.size());
+            one.error = had.empty() ? 0.0 : meshError(had, kept, rest);
             out.push_back(std::move(one));
         }
         return out;

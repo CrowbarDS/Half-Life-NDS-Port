@@ -91,8 +91,21 @@ namespace hlds
     /// One level for each of `targets` (triangles, falling), each made from
     /// the one before. A target at or over what there is gives the mesh as
     /// it is (in new strips); one that cannot be reached gives as near as
-    /// could be got.
-    std::vector<MeshLevel> meshLevels(const MeshInput &input, const std::vector<int> &targets);
+    /// could be got. `stray`: how far, in units, a triangle may be taken from
+    /// where it was, at most (0: as far as the target needs).
+    std::vector<MeshLevel> meshLevels(const MeshInput &input, const std::vector<int> &targets, double stray = 0);
+
+    /// The same for what is made of many loose pieces (a wheelchair's tubes
+    /// and wheels), which stop short of a target and lose their round ones
+    /// first: each level thinned no further than its own stray, then its
+    /// smallest pieces left out, whole, until it is within the target. Its
+    /// error is that of the pieces it keeps.
+    struct PieceLevel
+    {
+        int triangles = 0;
+        double stray = 0;
+    };
+    std::vector<MeshLevel> meshPieceLevels(const MeshInput &input, const std::vector<PieceLevel> &levels);
 
     /// `model` with the same triangles, corner for corner, in whichever
     /// strips send the fewest vertices (its own, if nothing does better).

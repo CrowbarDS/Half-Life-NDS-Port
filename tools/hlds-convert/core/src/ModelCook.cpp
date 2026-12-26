@@ -997,6 +997,31 @@ namespace hlds
         return parts;
     }
 
+    namespace
+    {
+        /// Which of its textures are the chair's; empty: no such model.
+        std::vector<bool> chairTextures(const MdlFile &mdl)
+        {
+            std::vector<bool> out;
+            if (hldata::activeGame != hldata::kGameDecay)
+                return out;
+            bool any = false;
+            for (const MdlTexture &texture : mdl.textures)
+            {
+                std::string name = texture.name;
+                for (char &c : name)
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                out.push_back(name.starts_with("wheelchair") || name.starts_with("fred_"));
+                any = any || out.back();
+            }
+            if (!any)
+                out.clear();
+            return out;
+        }
+        /// A chair's texels to a unit of it: a third as many as its person's.
+        constexpr std::uint64_t kChairSeen = 3 * 3;
+    } // namespace
+
     std::vector<AtlasDensity> modelTextureDensities(const MdlFile &mdl)
     {
         std::vector<AtlasDensity> out(mdl.textures.size());
@@ -1122,8 +1147,72 @@ namespace hlds
         }
         for (std::size_t t = 0; t < out.size(); ++t)
             out[t].seen = static_cast<std::uint64_t>(std::count(seen[t].begin(), seen[t].end(), std::uint8_t{1}));
+        // (Of what has as many texels to a unit, the chair is made to count as
+        // having more: it is drawn from fewer, and the person's face from what
+        // that frees.)
+        const std::vector<bool> chair = chairTextures(mdl);
+        for (std::size_t t = 0; t < chair.size(); ++t)
+            out[t].seen *= chair[t] ? kChairSeen : 1;
         return out;
     }
+
+    namespace
+    {
+        /// Someone in a wheelchair (Decay's Dr. Keller, the mod's model or the
+        /// classic pack's): the chair is as many triangles as the person, of
+        /// loose tubes and wheels. Thinned as one mesh the chair stopped at
+        /// 500, and the person was left with 200, or 75. So each has its own,
+        /// level by level.
+        /// `error`: what the pieces left out of the chair are taken for, in
+        /// units -- a level is wanted from some 85 times that away.
+        struct ChairLevel
+        {
+            int person;
+            PieceLevel chair;
+            double error;
+        };
+        constexpr ChairLevel kChairLevels[] = {{400, {240, 1.5}, 1.2}, {270, {170, 1.5}, 3.0}, {175, {100, 3.0}, 6.0}};
+
+        /// The first `count` of kChairLevels of a sub-model: the person, the
+        /// chair, or both in one.
+        std::vector<MeshLevel> chairLevels(const MdlFile &mdl, const MeshInput &input, const std::vector<bool> &chair,
+                                           std::size_t count)
+        {
+            MdlSubModel person = *input.model, seat = *input.model;
+            for (std::size_t m = 0; m < input.model->meshes.size(); ++m)
+            {
+                const int t = textureOf(mdl, 0, input.model->meshes[m].skinRef);
+                MdlMesh &out = (t >= 0 && chair[static_cast<std::size_t>(t)] ? person : seat).meshes[m];
+                out.strips.clear();
+                out.triangles = 0;
+            }
+            std::vector<int> targets;
+            std::vector<PieceLevel> pieces;
+            for (std::size_t l = 0; l < count; ++l)
+            {
+                targets.push_back(kChairLevels[l].person);
+                pieces.push_back(kChairLevels[l].chair);
+            }
+            MeshInput of = input;
+            of.model = &person;
+            std::vector<MeshLevel> out = meshLevels(of, targets);
+            of.model = &seat;
+            if (seat.triangleCount() == 0)
+                return out;
+            const std::vector<MeshLevel> seats = meshPieceLevels(of, pieces);
+            for (std::size_t l = 0; l < count; ++l)
+            {
+                for (std::size_t m = 0; m < out[l].model.meshes.size(); ++m)
+                {
+                    if (!seat.meshes[m].strips.empty())
+                        out[l].model.meshes[m] = seats[l].model.meshes[m];
+                }
+                out[l].triangles += seats[l].triangles;
+                out[l].error = std::max({out[l].error, seats[l].error, kChairLevels[l].error});
+            }
+            return out;
+        }
+    } // namespace
 
     bool cookModel(const MdlFile &source, const std::vector<std::string> &clipNames, CookedModel &out,
                    ModelCookReport &report, std::string &error, int skinTexels, bool full,
@@ -1319,7 +1408,17 @@ namespace hlds
             if (coarse < levelTargets.back())
                 levelTargets.push_back(coarse);
         }
-        const bool withFull = full && allowed < sourceTriangles;
+        const std::vector<bool> chair = chairTextures(mdl);
+        const bool chaired = !chair.empty();
+        if (chaired)
+        {
+            levelTargets.clear();
+            for (const ChairLevel &level : kChairLevels)
+                levelTargets.push_back(level.person + level.chair.triangles);
+            if (lean.oneLevel)
+                levelTargets.resize(1);
+        }
+        const bool withFull = full && levelTargets.front() < sourceTriangles;
 
         // Every sub-model at every level, each in the same proportion.
         struct Made
@@ -1347,7 +1446,7 @@ namespace hlds
                     targets.push_back(sourceTriangles > 0
                                           ? static_cast<int>(static_cast<long>(had) * level / sourceTriangles)
                                           : had);
-                made[p][m].levels = meshLevels(input, targets);
+                made[p][m].levels = chaired ? chairLevels(mdl, input, chair, levelTargets.size()) : meshLevels(input, targets);
                 if (withFull)
                     made[p][m].whole = restripped(source);
                 const bool ofBodyZero = m == static_cast<std::size_t>((0 / part.base) % part.models.size());

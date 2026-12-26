@@ -488,6 +488,55 @@ namespace
     }
 } // namespace
 
+/// Keller in the wheelchair, the mod's model or the pack's: the person and the
+/// chair with budgets of their own, and the chair on its wheels at every level.
+void testChair(const std::string &path)
+{
+    MdlFile mdl;
+    std::string error;
+    if (!mdl.load(path, error))
+    {
+        std::printf("test_lod: no %s, not read\n", path.c_str());
+        return;
+    }
+    hldata::activeGame = hldata::kGameDecay;
+    CookedModel cooked;
+    ModelCookReport report;
+    const bool made = cookModel(mdl, {mdl.sequences[0].label}, cooked, report, error, kModelSkinTexels, true);
+    check(made && report.levels.size() == 4, (path + ": the whole and three levels").c_str());
+    for (std::size_t l = 0; made && l < report.levels.size(); ++l)
+        std::printf("test_lod: %s level %zu: %d triangles, %.1f off\n", path.c_str(), l, report.levels[l].triangles,
+                    report.levels[l].error);
+    check(made && report.levels[1].triangles <= 820 && report.levels[2].triangles <= 520 && report.levels[3].triangles <= 400,
+          (path + ": each level within its budget").c_str());
+    hldata::activeGame = hldata::kGameHalfLife;
+
+    // The chair by itself (the pack's: a part of its own).
+    if (mdl.bodyParts.size() < 2)
+        return;
+    std::vector<std::array<double, 12>> standing(mdl.bones.size());
+    std::vector<MdlPose> poses;
+    mdl.decode(0, poses, error);
+    mdlBoneMatrices(mdl, poses.data(), standing);
+    const MdlSubModel &chair = mdl.bodyParts[1].models[0];
+    std::vector<std::array<double, 3>> rest;
+    const MeshInput input = meshInput(mdl, chair, standing, rest);
+    auto lowest = [&](const MdlSubModel &model)
+    {
+        double low = 1e9;
+        for (const MeshTriangle &tri : meshTriangles(model))
+            for (const MdlCorner &corner : tri.c)
+                low = std::min(low, rest[corner.vertex][2]);
+        return low;
+    };
+    check(lowest(meshLevels(input, {600, 215}).back().model) > 3, "the chair thinned as one mesh loses its wheels");
+    for (const MeshLevel &level : meshPieceLevels(input, {{350, 1.5}, {200, 1.5}, {100, 3.0}}))
+    {
+        std::printf("test_lod: the chair at %d triangles, %.1f off\n", level.triangles, level.error);
+        check(lowest(level.model) < 1 && level.error < 3, "... by its pieces it stands on them");
+    }
+}
+
 int main()
 {
     const char *dir = std::getenv("HLDS_VALVE_DIR");
@@ -520,6 +569,8 @@ int main()
         }
         else
             std::printf("test_lod: no Blue Shift beside the game, its models were not read\n");
+        for (const char *folder : {"decay", "decay_addon"})
+            testChair(std::string(dir) + "/../" + folder + "/models/wheelchair_sci.mdl");
         // Opposing Force's crashed osprey (of1a2): its hull lined inside a
         // tenth of a unit under it, roof, sides and floor.
         const std::string gearbox = std::string(dir) + "/../gearbox/models/";

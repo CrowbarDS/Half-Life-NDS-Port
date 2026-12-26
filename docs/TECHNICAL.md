@@ -3270,6 +3270,22 @@ order but gives some another name (`attack3_1`); each takes the name it has in
 the model it stands in for (`nameSequencesAs`), which is what the game and the
 maps ask for.
 
+### Its two doctors
+
+Keller and Rosenberg are who the missions are about, and in some maps each is
+a `monster_generic`, which is drawn as furniture is: the first left out of a
+crowded view. The converter marks them (`kGenericDoctor`), and they are drawn
+as people are. Before one is taken to be behind a wall, one more line is
+looked along, to the face.
+
+Keller's wheelchair is 44 loose pieces and as many triangles as the person in
+it, and a simplifier cannot take a loose piece away: thinned as one, the chair
+kept what it had and the person paid. So each has a budget of its own
+(`chairLevels`, `ModelCook.cpp`): the smallest pieces of the chair go first,
+the wheels stay, and there is a level more between the whole model and the
+thinned one. Its textures have a third of the texels for their size, and the
+person the rest.
+
 ### Its textures
 
 Only a DSi plays Decay, and its maps are crowded with models, so its textures
