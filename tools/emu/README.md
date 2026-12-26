@@ -84,7 +84,10 @@ degrees, each spread over so many passes, one after another; the first is a
 lead-in and is not logged (`150:0:0 60:360:0 ...`: five seconds still, then a
 full turn in 60 passes). Counted in passes, so two runs see the same pictures.
 When the last turn is done the game writes `clip.bin` (and `clip.done`) to
-its data folder on the card. `tools/emu/clipflips.py clip.bin [second.bin]`
+its data folder on the card. In a `debug_start.txt` written by hand, a line
+`map <name>` starts in that map, and lines `stand <passes> <x> <y> <z> <yaw>
+<pitch>` put the eye at a place and hold it there: a thing seen from all
+round. `tools/emu/clipflips.py clip.bin [second.bin]`
 says which close surfaces were cut, which surfaces, brushes and models went
 in and out more than twice in ten passes, and whether two runs were the same.
 

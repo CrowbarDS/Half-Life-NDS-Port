@@ -40,8 +40,8 @@ def read(path):
         for i in range(models):
             actor, packed, polys = struct.unpack_from('<3h', data, at + 6 * i)
             level = packed & 15
-            # (actor, level or -1 left out, polygons, class, levels, close)
-            md.append((actor, -1 if level == 15 else level, polys, (packed >> 4) & 15, (packed >> 8) & 15,
+            # (actor, level or -1 left out, -2 behind a wall, polygons, class, levels, close)
+            md.append((actor, {15: -1, 14: -2}.get(level, level), polys, (packed >> 4) & 15, (packed >> 8) & 15,
                        (packed >> 12) & 1))
         at += models * 6 + 2
         words = (watched + 31) // 32
@@ -83,7 +83,7 @@ def main():
                 print('pass %d yaw %d flags %d pressure %d cuts %d (close %d) brushes cut %d/%d models %s | %s' % (
                     p['no'], p['yaw'] * 360 // 65536, p['flags'] & 3, p['flags'] >> 2, len(p['cut']),
                     sum(1 for c in p['cut'] if c >> 31), sum(1 for b in p['brushes'] if b & 0x8000), len(p['brushes']),
-                    ' '.join('%d:%s%s/%d%s' % (m[0], 'epbxr'[m[3]] if m[3] < 5 else '?', m[1] if m[1] >= 0 else '-', m[2], '*' if m[5] else '')
+                    ' '.join('%d:%s%s/%d%s' % (m[0], 'epbxr'[m[3]] if m[3] < 5 else '?', m[1] if m[1] >= 0 else '-w'[-1 - m[1]], m[2], '*' if m[5] else '')
                              for m in p['models']),
                     ' '.join('%s %d' % kv for kv in p['figures'].items())))
         return 0

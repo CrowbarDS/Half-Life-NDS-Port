@@ -2705,6 +2705,10 @@ namespace
         debugFade.afterMs = -1;
     }
 
+#ifdef HLDS_DEV
+    char debugMap[32] = {}; ///< debug_start.txt's "map" line
+#endif
+
     /// A development aid (tools/emu): a card with debug_start.txt on it starts
     /// where that says, save or no save. Only in a development build
     /// (HLDS_DEV=1 ./make.sh): a release has none of it.
@@ -2748,11 +2752,18 @@ namespace
             debugFade.from = f[6];
             debugFade.afterMs = f[7];
         }
+        // ("map <name>": started there, not in the card's first map.)
+        std::fscanf(file, " map %31s", debugMap);
         // (HLDS_CLIPLOG: "look <passes> <yaw> <pitch>" lines, the view
         // turned by script -- render/ClipLog.hpp.)
         int look[3];
         while (std::fscanf(file, " look %d %d %d", &look[0], &look[1], &look[2]) == 3)
             hlrt::cliplog::addLook(look[0], look[1], look[2]);
+        // ("stand <passes> <x> <y> <z> <yaw> <pitch>": the eye put there.)
+        int stand[6];
+        while (std::fscanf(file, " stand %d %d %d %d %d %d", &stand[0], &stand[1], &stand[2], &stand[3], &stand[4],
+                           &stand[5]) == 6)
+            hlrt::cliplog::addStand(stand[0], stand + 1, stand[4], stand[5]);
         // (HLDS_LAMPCHECK: "pull <percent>" and "check <x> <y> <z> <yaw>
         // <pitch>" lines, after those and before any "go" --
         // render/LampCheck.hpp. Each begins with a letter no other line's
@@ -3492,7 +3503,11 @@ int main(int argc, char *argv[])
         achievements.newGame();
         // Where: the game's own start, or the Hazard Course's, or Uplink's
         // (NEW GAME's choice).
-        const std::string first = chosen && !hlrt::menu.map().empty() ? hlrt::menu.map() : startMap;
+        std::string first = chosen && !hlrt::menu.map().empty() ? hlrt::menu.map() : startMap;
+#ifdef HLDS_DEV
+        if (test && debugMap[0] != 0)
+            first = debugMap;
+#endif
         if (loadLevel(first, nullptr, error) != LoadResult::Ok)
             haltWith("Cannot start:", error.c_str(), first.c_str());
         // (Somewhere to come back to from the first: the game's own save,

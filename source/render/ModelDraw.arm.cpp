@@ -993,6 +993,7 @@ namespace hlrt
                 if (drawHidden(hiddenRun_[slotOf(i)], hiddenLook_[slotOf(i)], planFrame_, linesLeft, clear))
                 {
                     ++hidden_;
+                    cliplog::model(i, cliplog::kBehindWall, 0, drawClass(actor), 0, false);
                     continue;
                 }
             }

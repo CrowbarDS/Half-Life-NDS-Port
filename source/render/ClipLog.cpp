@@ -2,6 +2,7 @@
 
 #ifdef HLDS_CLIPLOG_ON
 #include "Global.hpp"
+#include "game/Player.hpp"
 #include "render/Camera.hpp"
 
 #include <cstdio>
@@ -23,7 +24,7 @@
 //   let in, and draw distance auto's far end (0: not auto);
 //   then u32 per surface cut (its index, top bit: in the close zone), u16
 //   per brush (its index, top bit: left out or cut short), 3 x i16 per
-//   model (actor; its level, 15 left out, | class << 4 | levels << 8 |
+//   model (actor; its level, 15 left out, 14 behind a wall, | class << 4 | levels << 8 |
 //   close << 12; polygons counted), and one bit per watched
 //   surface -- each surface ever cut, in the order first cut -- set if it
 //   is drawn this pass (padded to 4 bytes).
@@ -37,8 +38,10 @@ namespace hlrt
             struct Look
             {
                 int passes, yaw, pitch;
+                bool stands = false; ///< at `eye`, `yaw` and `pitch` where it looks
+                std::int16_t eye[3] = {};
             };
-            constexpr int kLooksMost = 48;
+            constexpr int kLooksMost = 512;
             Look looks[kLooksMost];
             int lookCount = 0;
             int lookAt = 0;   ///< the line now running
@@ -102,6 +105,17 @@ namespace hlrt
             return true;
         }
 
+        bool addStand(int passes, const int *eye, int yawDegrees, int pitchDegrees)
+        {
+            if (!addLook(passes, yawDegrees, pitchDegrees))
+                return false;
+            Look &look = looks[lookCount - 1];
+            look.stands = true;
+            for (int a = 0; a < 3; ++a)
+                look.eye[a] = static_cast<std::int16_t>(eye[a]);
+            return true;
+        }
+
         bool beginPass()
         {
             logging = false;
@@ -121,10 +135,24 @@ namespace hlrt
             const bool lead = lookAt == 0;
             auto part = [&](int degrees, int k)
             { return static_cast<int>(static_cast<long long>(degrees) * 65536 * k / (360LL * look.passes)); };
-            const int yaw = part(look.yaw, lookPass + 1) - part(look.yaw, lookPass);
-            const int pitch = part(look.pitch, lookPass + 1) - part(look.pitch, lookPass);
-            camera.yaw = static_cast<std::uint16_t>(camera.yaw + yaw);
-            camera.pitch = static_cast<std::int16_t>(camera.pitch + pitch);
+            if (look.stands)
+            {
+                hldata::PlayerState &state = player.state;
+                for (int a = 0; a < 3; ++a)
+                {
+                    state.origin[a] = hldata::fxFromInt(look.eye[a]) - (a == 2 ? state.viewHeight : 0);
+                    state.velocity[a] = 0;
+                }
+                camera.yaw = static_cast<std::uint16_t>((look.yaw * 65536) / 360);
+                camera.pitch = static_cast<std::int16_t>((look.pitch * 65536) / 360);
+            }
+            else
+            {
+                const int yaw = part(look.yaw, lookPass + 1) - part(look.yaw, lookPass);
+                const int pitch = part(look.pitch, lookPass + 1) - part(look.pitch, lookPass);
+                camera.yaw = static_cast<std::uint16_t>(camera.yaw + yaw);
+                camera.pitch = static_cast<std::int16_t>(camera.pitch + pitch);
+            }
             camera.clampPitch();
             if (++lookPass >= look.passes)
             {
