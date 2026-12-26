@@ -5,7 +5,11 @@
 
 #include "DebugLog.hpp"
 
-#ifdef HLDS_CHILD
+#include "HlGameBuild.hpp"
+
+// (A mission's checkpoints are kept on the SD card of a console sent Decay,
+// as the card's game keeps them: below.)
+#if defined(HLDS_CHILD) && !HLDS_WITH(DECAY)
 // A console that was sent the game has no card to save on, and keeps no map
 // it left: every match begins its map afresh. In a demo its progress is the
 // host's to keep (HlDemoSave.hpp).
@@ -406,10 +410,7 @@ namespace hlrt::SaveGame
 
         void FatCard::makeFolder(const char *name) const
         {
-            std::string dir = global.gameSavesDir();
-            if (!dir.empty() && dir.back() == '/')
-                dir.pop_back();
-            mkdir(dir.c_str(), 0777);
+            global.makeGameSaves();
             const char *slash = std::strrchr(name, '/');
             if (slash != nullptr)
                 mkdir((global.gameSavesDir() + std::string(name, slash)).c_str(), 0777);

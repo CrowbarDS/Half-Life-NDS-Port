@@ -397,7 +397,7 @@ namespace hlrt
 #if HLDS_WITH(OPFOR)
         namespace ctx = ui::txt::ctf;
 #endif
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
         namespace host = ui::txt::host;
         namespace wtx = ui::txt::wifi;
 #endif
@@ -909,7 +909,7 @@ namespace hlrt
         netTick_ = 0;
         // (Said under the list for as long as it is looked at.)
         std::snprintf(joinWhy, sizeof(joinWhy), "%s", netGame.ended());
-#ifndef HLDS_CHILD
+#if HLDS_COMES_BACK
         // (Its host looked for, to join again: said so.)
         if (joinWhy[0] == 0 && netGame.backSoon()[0] != 0)
             std::snprintf(joinWhy, sizeof(joinWhy), "Looking for %s...", netGame.backSoon());
@@ -1767,7 +1767,7 @@ namespace hlrt
         bool hostMapFits()
         {
             const int at = hostIndex();
-            return !netGame.guestsOffered() || at < 0 ||
+            return !netGame.guestMaps() || at < 0 ||
                    netMapOffered(netGame.mapInfo()[static_cast<std::size_t>(at)], true, netGame.guestRoom());
         }
         HL_OVL_CODE(front) void setHostMapBody(int index)
@@ -2499,7 +2499,7 @@ namespace hlrt
 #if HLDS_WITH(DECAY)
                 const int next = missionStep(step);
 #else
-                const int next = netMapStep(netGame.mapInfo(), hostIndex(), step, netGame.guestsOffered(), netGame.guestRoom());
+                const int next = netMapStep(netGame.mapInfo(), hostIndex(), step, netGame.guestMaps(), netGame.guestRoom());
 #endif
                 if (next < 0)
                     return false;
@@ -3139,6 +3139,8 @@ namespace hlrt
             default:
 #if HLDS_WITH(OPFOR)
                 ui::putText(said, sizeof(said), ctx::SendHowTo);
+#elif HLDS_WITH(DECAY)
+                ui::putText(said, sizeof(said), mis::SendHowTo);
 #else
                 ui::putText(said, sizeof(said), host::SendHowTo);
 #endif
@@ -3959,6 +3961,12 @@ namespace hlrt
                 showReason(uiText(host::MissionForTwo));
                 return Action::None;
             }
+            if (netGame.partnerLacks())
+            {
+                sound.ui(kUiSoundTick);
+                showReason(uiText(mis::NotCopied));
+                return Action::None;
+            }
             if (netGame.missionChoice() == NetGame::kMissionTheirs)
             {
                 sound.ui(kUiSoundTick);
@@ -4389,18 +4397,29 @@ namespace hlrt
         {
 #if HLDS_WITH(OPFOR)
             std::snprintf(title, sizeof(title), "%s", uiText(ctx::SendTitle));
+#elif HLDS_WITH(DECAY)
+            std::snprintf(title, sizeof(title), "%s", uiText(mis::SendTitle));
 #else
             std::snprintf(title, sizeof(title), "%s", uiText(host::SendTitle));
 #endif
+#if HLDS_WITH(DECAY)
+            std::snprintf(description, sizeof(description), "%s", uiText(mis::SendAbout));
+#else
             std::snprintf(description, sizeof(description), "%s",
                           uiText(settings.hostMode == kModeTeamplay ? host::SendTeamplay : host::SendDeathmatch));
+#endif
 #if HLDS_WITH(OPFOR)
             if (hostCtf())
                 std::snprintf(description, sizeof(description), "%s", uiText(ctx::Send));
 #endif
         }
         std::string why;
-        if (!dlsend::begin(title, description, sendDemo_ != 0 ? kNetPlayers : settings.maxPlayers, why))
+#if HLDS_WITH(DECAY)
+        const int most = hldata::kCoopPlayers;
+#else
+        const int most = sendDemo_ != 0 ? kNetPlayers : settings.maxPlayers;
+#endif
+        if (!dlsend::begin(title, description, most, why))
         {
             std::snprintf(sendWhy_, sizeof(sendWhy_), "%s", why.c_str());
             if (sendDemo_ != 0)
@@ -5467,7 +5486,7 @@ namespace hlrt
                 showReason(uiText(host::NoNextMap));
             if (netGame.nextDue(next))
             {
-                bool fits = !netGame.guestsOffered();
+                bool fits = !netGame.guestMaps();
                 for (const NetMapInfo &map : netGame.mapInfo())
                 {
                     if (map.name == next)
@@ -5718,7 +5737,7 @@ namespace hlrt
                 netShown_ = netSignature();
                 // (A console sent the game come, gone, or said what it has
                 // room for: a map it cannot hold gives way to one it can.)
-                if (onPage(Page::NetHost) && netGame.guestsOffered() && !hostMapFits())
+                if (onPage(Page::NetHost) && netGame.guestMaps() && !hostMapFits())
                 {
                     const int kept = netMapKept(netGame.mapInfo(), hostIndex(), true, netGame.guestRoom());
                     if (kept >= 0)

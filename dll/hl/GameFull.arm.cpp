@@ -6,7 +6,7 @@
 
 #include "HlGameBuild.hpp"
 
-#if defined(HLDS_CHILD) && !HLDS_WITH(OPFOR)
+#if HLDS_DS_CHILD
 // (Before HlFullGuest.hpp, which every header below includes.)
 #define HL_FULL_BODIES 1
 

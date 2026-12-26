@@ -2463,6 +2463,27 @@ the tree's: `child/build.py` takes the game from its folder) as
   Camp, its demo; so it is sent no family;
 - whether a map fits a guest is judged for a DSi.
 
+**Decay's child** (`roms/decay/child/`, `decay-child.nds`) is the partner's
+side of a mission (*Two players in a mission*). It is a DSi's as well, with
+the bosses' and the soldiers' families linked in, and it differs from the
+other two in what it needs and what it keeps:
+- **It plays from its SD card alone.** Nothing of Decay's is sent as it is
+  played, so a console whose SD card cannot be read is told so and stops
+  there, and NO to the copy leaves the host's game. The converter packs no
+  `air/<map>.hgs` for Decay, and its `air/common.hgs` has the lobby's
+  pictures and texts, no figure or weapon.
+- **One mission at a time is copied**: `common.npac`, the lobby's map and the
+  track it plays (`decay::missionTrack`; the child reads it off the card).
+  What was copied stays, and the next mission is asked for when it comes. The
+  host's START waits for the partner's yes.
+- **A link lost** is looked for again by the child itself, as a card's game
+  does: it keeps the files of the mission it was in open, so it loads it
+  again without the host's list or its keys (`HLDS_COMES_BACK`).
+- **Its key, checkpoints and grades** are on its own SD card, in
+  `dl_hl_nds/saves/decay/`. The program is not: a console switched off is
+  sent it again, for which the host leaves the mission for the lobby, and
+  CONTINUE MISSION takes both to the last checkpoint.
+
 **A DSi's guest does what the card's game does.** Half-Life's child is sent
 to a DS as well as to a DSi, and a DS has only the program's room for code:
 every byte of it is a byte less of a guest's map (`kGuestImageBytes`). So
@@ -2536,6 +2557,9 @@ that loses frames and on a card cut off at any byte (`test_dlcache`,
   | DS | DSi | sent as it is played | the DS's smaller files |
   | any | DS | none | the DS's smaller files |
 
+  (Decay has neither demo nor smaller files: a DSi with an SD card, or
+  nothing.)
+
   So the converter still makes a demo's `air/*.dsi.*`, which a demo sent as
   it is played is read from, and no match's (it deletes those of a card
   from before).
@@ -2544,9 +2568,9 @@ that loses frames and on a card cut off at any byte (`test_dlcache`,
   its maps, the child's families, its tracks -- then the Hazard Course; for
   Opposing Force, Boot Camp. A file the host's card has not got is passed
   over: with no Hazard Course converted, Uplink alone is offered. A match
-  offers `common.npac` and the lobby's map. What each file comes to
-  (a crc32) is worked out while the consoles come, and kept in the host's
-  `saves/dlsend/sums`, by length and date.
+  offers `common.npac` and the lobby's map, and for Decay its track. What each
+  file comes to (a crc32) is worked out while the consoles come, and kept in
+  the host's `saves/dlsend/sums`, by length and date.
 - **How it is sent.** In pieces, as a map to a console with a card: once for
   all who want it (`FetchFrom::SetList`, `SetFile`). The guest holds a 64 KB
   window of them and writes them in order, 16 KB a frame. A file is in its

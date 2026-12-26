@@ -1895,7 +1895,7 @@ namespace hldata
                     // asked, if it would be; else nobody new.)
                     if (match.strangers & 1u << from)
                     {
-#if HLDS_WITH(DECAY)
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
                         // (A mission: its key says whether it may, NetGame.)
                         if (match.isCoop())
                         {

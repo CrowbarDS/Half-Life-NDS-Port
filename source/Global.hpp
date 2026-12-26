@@ -21,7 +21,7 @@
 #include "HlGame.hpp"
 #include "HlNetMaps.hpp"
 
-#if !defined(HLDS_CHILD) || !HLDS_WITH(OPFOR)
+#if !defined(HLDS_CHILD) || HLDS_DS_CHILD
 /// DSi-only code (a DS has none of this), and never folded into a caller
 /// that is not: the compiler pays no heed to where a function it inlines
 /// was to go. (In Half-Life's child, called on a DSi in DSi mode alone, as
@@ -31,8 +31,8 @@
 #define HL_TWL_CODE TWL_CODE __attribute__((noinline))
 #endif
 #else
-// (Opposing Force's child runs in DSi mode alone: its DSi code is in the
-// program with the rest, as Download Play sends it.)
+// (Opposing Force's child and Decay's run in DSi mode alone: their DSi
+// code is in the program with the rest, as Download Play sends it.)
 #define HL_TWL_CODE __attribute__((noinline))
 #endif
 
@@ -203,9 +203,16 @@ public:
 #ifndef HLDS_CHILD
         if (hldata::activeGame != hldata::kGameHalfLife)
             return otherSavesDir();
+#elif HLDS_WITH(DECAY)
+        // (On the SD card of the console sent the game, beside the hosts'
+        // files: HlDlSaves.hpp.)
+        return "sd:/_nds/dl_hl_nds/saves/decay/";
 #endif
         return savesDir();
     }
+    /// Makes that folder, and those it is in: on the card of a console sent
+    /// the game there may be none of them. Called as something is written.
+    void makeGameSaves() const;
 #ifndef HLDS_CHILD
     std::string otherSavesDir() const; ///< (an expansion's)
 #endif

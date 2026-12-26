@@ -2,7 +2,8 @@
 // it. The host keeps the second player's place and stands still, knows who
 // comes by the secret it gave them, sends the mission as it stands and has
 // it compared; the partner keeps the secret on its card, and lays what it is
-// sent. (docs/TECHNICAL.md, "Two players in a mission".)
+// sent. (docs/TECHNICAL.md, "Two players in a mission".) A console sent
+// the game by Download Play (HLDS_CHILD) is always the partner.
 
 #include "HlGameBuild.hpp"
 
@@ -244,6 +245,7 @@ namespace hlrt
         return have;
     }
 
+#ifndef HLDS_CHILD
     /// The host, both maps up: whether the two came out unlike -- they never
     /// go on so: the mission is begun again, from its start.
     bool NetGame::missionUnlike()
@@ -261,6 +263,7 @@ namespace hlrt
         cancelled_ = true;
         return true;
     }
+#endif
 
     // ------------------------------------------------------------ the lobby
 
@@ -332,7 +335,7 @@ namespace hlrt
             missionNews_ |= missionBook_.won(mission, result.graded ? result.grades : nullptr) ? 4u : 0u;
             missionBook_.crc = missionBookCrc(missionBook_);
             const std::string path = missionBookPath(), beside = path + ".new";
-            mkdir(global.gameSavesDir().c_str(), 0777);
+            global.makeGameSaves();
             if (std::FILE *file = std::fopen(beside.c_str(), "wb"))
             {
                 const bool whole = std::fwrite(&missionBook_, sizeof(missionBook_), 1, file) == 1;
@@ -597,6 +600,7 @@ namespace hlrt
             std::memcpy(&head, missionData_, sizeof(head));
             coopDoneBefore(match_, game.logic, head);
         }
+#ifndef HLDS_CHILD
         if (isHost())
         {
             // Whose mission it is, for the partner to keep: the same, gone back to.
@@ -618,6 +622,7 @@ namespace hlrt
             netSay(match_, netEvent(NetEventType::CoopKey, 0, static_cast<std::int16_t>(missionSecret_ & 0xFFFF),
                                     static_cast<std::int16_t>(missionSecret_ >> 16)));
         }
+#endif
         missionDrop();
     }
 
@@ -653,16 +658,19 @@ namespace hlrt
     /// partner has it: no need to hold it any more.
     void NetGame::missionKept(std::int16_t number)
     {
+#ifndef HLDS_CHILD
         if (isHost())
         {
             if (number == missionSerial_ && away_ == 0 && backStage_[1] == 0)
                 missionDrop();
             return;
         }
+#endif
         missionKeep_ = number;
         missionAskAt_ = Global::vblanks();
     }
 
+#ifndef HLDS_CHILD
     /// The host: the mission as it stands, for the partner.
     bool NetGame::missionMake()
     {
@@ -799,6 +807,7 @@ namespace hlrt
             }
         }
     }
+#endif
 
     /// The partner: the mission has come (`data`: this one's to let go).
     void NetGame::missionCame(std::uint8_t *data, std::uint32_t bytes)
@@ -887,7 +896,7 @@ namespace hlrt
         missionKey_ = key;
         MissionKeyFile kept{{'H', 'L', 'D', 'K'}, key, 0};
         kept.crc = crc32(reinterpret_cast<const std::uint8_t *>(&kept), 8);
-        mkdir(global.gameSavesDir().c_str(), 0777);
+        global.makeGameSaves();
         if (std::FILE *file = std::fopen(missionKeyPath().c_str(), "wb"))
         {
             std::fwrite(&kept, sizeof(kept), 1, file);

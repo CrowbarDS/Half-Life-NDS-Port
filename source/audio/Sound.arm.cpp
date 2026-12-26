@@ -11,6 +11,7 @@
 
 #include "Global.hpp"
 #include "platform/Slot2.hpp"
+#include "net/GuestFiles.hpp"
 #include "net/GuestLoad.hpp"
 #include "net/NetGame.hpp"
 #ifdef HLDS_CHILD
@@ -45,7 +46,7 @@ namespace hlrt
         /// which the ARM7 decodes and plays (HlStereoMusic.hpp) and
         /// musicTick keeps filled ahead of it (two thirds of a second: a
         /// frame of the game's held up by the card does not run it dry).
-#ifdef HLDS_CHILD
+#if defined(HLDS_CHILD) && !HLDS_WITH(DECAY)
         // (A console sent the game has music only in a demo, whose tracks come
         // from the host as they are played, through rings of their own:
         // guest::demoMusicStart.)
@@ -2377,6 +2378,23 @@ namespace hlrt
 #endif
         // The ARM7 plays it, in stereo: the track's stereo file, its blocks
         // into the ring as they are.
+#if defined(HLDS_CHILD) && HLDS_WITH(DECAY)
+        StereoHeader header;
+        std::uint32_t length = 0, all = 0;
+        if (!global.guestCard || !files::musicOpen(track, length, all))
+            return;
+        header.blocks = DemoMusicFeed::blocksOf(length);
+        header.pairs = all;
+        header.rate = kStereoRate;
+        const std::uint32_t block = skip / StereoMusic::kPairsPerBlock;
+        if (block >= header.blocks)
+        {
+            files::musicClose();
+            return;
+        }
+        MusicFile *const file = &musicFile_;
+        file->at = length - (header.blocks - block) * DemoMusicFeed::kBlockBytes;
+#else
         char name[16];
         musicFileName(track, name, sizeof(name));
         const std::string path = global.gamePath("music/") + name;
@@ -2407,6 +2425,7 @@ namespace hlrt
         // (No buffer of the C library's own: the reads are whole blocks,
         // straight into the ring.)
         std::setvbuf(file, nullptr, _IONBF, 0);
+#endif
         music_ = file;
         musicTrack_ = track;
         musicRate_ = header.rate;
@@ -2434,9 +2453,15 @@ namespace hlrt
     {
 #ifndef HLDS_CHILD
         const bool open = musicFails_ == 0 || musicReopen();
-#else
+#elif !HLDS_WITH(DECAY)
         constexpr bool open = true;
 #endif
+#if defined(HLDS_CHILD) && HLDS_WITH(DECAY)
+        constexpr std::uint32_t kBytes = StereoMusic::kBlockWords * 2;
+        const bool got = files::musicRead(music_->at, reinterpret_cast<std::uint8_t *>(slot), kBytes) == kBytes;
+        music_->at += kBytes;
+        if (got)
+#else
 #ifdef HLDS_CARD_TEST
         static bool once = false;
         const std::uint32_t next = arm7Audio.musicWritten();
@@ -2447,6 +2472,7 @@ namespace hlrt
         if (got == StereoMusic::kBlockWords)
 #else
         if (open && std::fread(slot, 2, StereoMusic::kBlockWords, music_) == StereoMusic::kBlockWords)
+#endif
 #endif
         {
             DC_FlushRange(slot, StereoMusic::kBlockWords * 2);
@@ -2514,7 +2540,11 @@ namespace hlrt
         if (music_ == nullptr)
             return;
         arm7Audio.musicStop();
+#if defined(HLDS_CHILD) && HLDS_WITH(DECAY)
+        files::musicClose();
+#else
         std::fclose(music_);
+#endif
         music_ = nullptr;
         musicTrack_ = -1;
         musicSkipped_ = 0;

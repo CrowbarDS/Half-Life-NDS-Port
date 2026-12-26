@@ -7,6 +7,8 @@
 #include "net/GuestFiles.hpp"
 
 #include "Global.hpp"
+#include "HlGameBuild.hpp"
+#include "HlMissionGrade.hpp"
 #include "HlNetGame.hpp"
 #include "HlUi.hpp"
 #include "audio/Sound.hpp"
@@ -72,7 +74,12 @@ namespace hlrt::files
             bool mine = false;    ///< the match begun is played from the card
             bool went = false;    ///< ... and its map handed to be loaded
             std::uint8_t skill = 2;
+            std::uint32_t hash = 0; ///< the map it was begun on
         } matches;
+        /// Decay: the map last played, whose files stay open: a console that
+        /// lost the link comes back to it while the host, in the mission, has
+        /// no list to give and no keys.
+        char kept[kDlPathMost] = {};
         bool matchOver = false; ///< left: the files to be closed, once no map is up
         bool answered = false;
         DlContent played[2]; ///< the demos that can be, after one was
@@ -116,7 +123,8 @@ namespace hlrt::files
             name[0] = '\0';
             for (int n = 0; n < set->offer.count; ++n)
             {
-                if (set->offer.files[n].content != kDlMatch)
+                // (A mission's music is with it.)
+                if (set->offer.files[n].content != kDlMatch || std::strncmp(set->offer.files[n].path, "maps/", 5) != 0)
                     continue;
                 // (maps/<name>.npac)
                 const char *const path = set->offer.files[n].path, *const slash = std::strrchr(path, '/');
@@ -124,6 +132,16 @@ namespace hlrt::files
                 if (char *const dot = std::strrchr(name, '.'))
                     *dot = '\0';
             }
+        }
+        /// What a player knows a map by: Decay's missions have names.
+        const char *mapTitle(const char *name)
+        {
+#if HLDS_WITH(DECAY)
+            const int mission = decay::missionOf(name);
+            if (mission >= 0)
+                return decay::kMissionNames[mission];
+#endif
+            return name;
         }
         bool offerIsLobbys()
         {
@@ -447,7 +465,7 @@ namespace hlrt::files
             std::uint8_t mine[kDlIdBytes];
             std::memcpy(mine, whose, sizeof(mine));
             const bool with = netGame.on();
-            static constexpr const char *kNames[kDlContents] = {"SHARED FILES", "UPLINK", "HAZARD COURSE", "BOOT CAMP", "MATCH MAPS"};
+            static constexpr const char *kNames[kDlContents] = {"SHARED FILES", "UPLINK", "HAZARD COURSE", "BOOT CAMP", HLDS_WITH(DECAY) ? "MISSIONS" : "MATCH MAPS"};
             if (!shelfOpen(mine))
                 return;
             int at = 0;
@@ -566,7 +584,7 @@ namespace hlrt::files
                 if (match)
                     offerMap(map);
                 page.note = first   ? "Room for the first demo only."
-                            : match ? (come != 1u << kDlCommon ? map : "What the maps share")
+                            : match ? (come != 1u << kDlCommon ? mapTitle(map) : "What the maps share")
                                     : demoNames(come != 1u << kDlCommon ? come : offeredContents());
                 page.button[page.buttons++] = "COPY";
                 int dropped = -1;
@@ -574,9 +592,11 @@ namespace hlrt::files
                 {
                     std::snprintf(note, sizeof(note), "It needs %u MB, and has %u MB free.", megabytes(need), static_cast<unsigned>(free >> 20));
                     page.title = "SD CARD FULL";
-                    page.step = match ? "No room for the map" : "No room for the demos";
+                    page.step = HLDS_WITH(DECAY) ? "No room for the mission" : match ? "No room for the map" : "No room for the demos";
                     page.note = note;
-                    page.more[0] = match ? "Sent for this match: nothing is kept." : "Sent as you play: nothing is kept.";
+                    page.more[0] = HLDS_WITH(DECAY) ? "Decay is played from the SD card."
+                                   : match          ? "Sent for this match: nothing is kept."
+                                                    : "Sent as you play: nothing is kept.";
                     page.button[0] = match ? "OK" : "PLAY";
                 }
                 else if (theirs != 0)
@@ -593,7 +613,9 @@ namespace hlrt::files
                     page.more[0] = need > free          ? "Older copies are deleted to make room."
                                    : opened && locked() ? "The copies here no longer open."
                                                         : "Kept locked: only this host opens them.";
-                    page.more[1] = match ? "NO: sent for each match, nothing is kept." : "NO: sent as you play, nothing is kept.";
+                    page.more[1] = HLDS_WITH(DECAY) ? "NO: you leave the host's game."
+                                   : match          ? "NO: sent for each match, nothing is kept."
+                                                    : "NO: sent as you play, nothing is kept.";
                     page.button[page.buttons++] = "NO";
                 }
                 why = fits ? kMapHaveCannot : kMapHaveNoRoom;
@@ -606,7 +628,7 @@ namespace hlrt::files
                     break;
                 if (press == dropped)
                 {
-                    std::snprintf(title, sizeof(title), "Another host's %s, %u MB", match ? "maps" : "demos", megabytes(theirs));
+                    std::snprintf(title, sizeof(title), "Another host's %s, %u MB", HLDS_WITH(DECAY) ? "missions" : match ? "maps" : "demos", megabytes(theirs));
                     const bool yes = sure(title);
                     if (!netGame.on())
                         break;
@@ -657,12 +679,13 @@ namespace hlrt::files
 
         // ---------------------------------------------------------------- a match's
 
-        constexpr const char *kJoining = "JOINING THE MATCH";
+        constexpr const char *kJoining = HLDS_WITH(DECAY) ? "JOINING THE MISSION" : "JOINING THE MATCH";
 
         /// No copy: its maps by radio, as a console with no card has them.
+        /// (Decay is not played that way: the game left.)
         void byRadio(std::uint8_t why)
         {
-            const bool begun = matches.mine;
+            const bool begun = matches.mine || HLDS_WITH(DECAY);
             say(why, 0);
             takeStop();
             endSet();
@@ -671,7 +694,7 @@ namespace hlrt::files
             matches.mine = false;
             // (Counted on by the host, which sends it nothing.)
             if (begun)
-                netGame.giveUp("The map is not on the SD card.");
+                netGame.giveUp(HLDS_WITH(DECAY) ? "The mission is not on the SD card." : "The map is not on the SD card.");
         }
 
         /// This offer looked at: what it lacks asked for, if it was not yet.
@@ -771,14 +794,15 @@ namespace hlrt::files
     void showLoading(const char *map, int percent)
     {
         char step[16 + kDlPathMost];
-        std::snprintf(step, sizeof(step), "Loading %s", map);
+        std::snprintf(step, sizeof(step), "Loading %s", mapTitle(map));
         bottomScreen.showProgress(kJoining, step, "From this console's SD card", percent, percent < 0 ? 0 : 100, false, true);
     }
 
     bool mayPlay() { return set == nullptr || !set->match || matches.mine; }
 
-    void matchStart(int cards, int skill)
+    void matchStart(int cards, int skill, std::uint32_t map)
     {
+        matches.hash = map;
         matches.mine = (cards >> netGame.match().me & 1) != 0;
         matches.went = false;
         matches.skill = static_cast<std::uint8_t>(skill);
@@ -791,7 +815,9 @@ namespace hlrt::files
             return;
         // (The map may be up yet, its sounds read where they lie: the files
         // closed once it is not.)
-        matchOver = matchOver || set != nullptr;
+        matchOver = matchOver || set != nullptr || kept[0] != 0;
+        if (HLDS_WITH(DECAY) && set != nullptr && matches.went)
+            offerMap(kept);
         if (set != nullptr)
             takeStop();
         endSet();
@@ -805,9 +831,9 @@ namespace hlrt::files
         char name[kDlPathMost];
         offerMap(name);
         if (set->said == kMapHaveGetting)
-            std::snprintf(line, static_cast<std::size_t>(room), "Copying %s to this console's SD card: %d%%", name, set->saidMille / 10);
+            std::snprintf(line, static_cast<std::size_t>(room), "Copying %s to this console's SD card: %d%%", mapTitle(name), set->saidMille / 10);
         else if (matches.allowed && since(set->heardAt) < 8 * 60)
-            std::snprintf(line, static_cast<std::size_t>(room), "%s is on this console's SD card. SELECT: the files there.", name);
+            std::snprintf(line, static_cast<std::size_t>(room), "%s is on this console's SD card. SELECT: the files there.", mapTitle(name));
         else
             return false;
         return true;
@@ -818,7 +844,13 @@ namespace hlrt::files
         if (matchOver && !level.loaded())
         {
             matchOver = false;
-            close();
+            if (kept[0] != 0 && hasMap(kept))
+                letMapGo(); // (the files stay open: `kept`)
+            else
+            {
+                kept[0] = 0;
+                close();
+            }
         }
         if (!netGame.on() || netGame.phase() != NetGame::Phase::Lobby || netGame.demo() != 0 || matchOver)
             return false;
@@ -837,6 +869,17 @@ namespace hlrt::files
             if (!level.loaded())
                 letMapGo();
             return false;
+        }
+        // (Back in the mission the link was lost in.)
+        if (HLDS_WITH(DECAY) && matches.mine && kept[0] != 0 && nameHash(kept) == matches.hash &&
+            (set == nullptr || !set->cleared) && hasMap(kept))
+        {
+            matches.went = true;
+            head = AirHead();
+            head.stream = AirStream::Map;
+            head.skill = matches.skill;
+            std::memcpy(head.name, kept, sizeof(head.name) - 1);
+            return true;
         }
         if (set == nullptr)
         {
@@ -886,7 +929,7 @@ namespace hlrt::files
             // (Begun before it was all here: the others wait for it.)
             char step[16 + kDlPathMost];
             Page page;
-            std::snprintf(step, sizeof(step), "Copying %s", name);
+            std::snprintf(step, sizeof(step), "Copying %s", mapTitle(name));
             page.title = kJoining;
             page.step = set->cleared ? step : "Asking the host...";
             page.note = "To this console's SD card";

@@ -11,15 +11,15 @@
 // guest's heap begins -- so it costs a DS guest no room at all, and is only
 // ever called where fullGuest() says so.
 //
-// Anywhere else -- the card's game, Opposing Force's child (DSi mode only),
-// the converter -- fullGuest() is a constant true, and HL_FULL_CODE keeps
+// Anywhere else -- the card's game, Opposing Force's child and Decay's (DSi
+// mode only), the converter -- fullGuest() is a constant true, and HL_FULL_CODE keeps
 // the function out of its callers only (some are in ITCM).
 // A shared/ header may include this one: the child's part is console code,
 // and is in the child alone.
 
 #include "HlGameBuild.hpp"
 
-#if defined(HLDS_CHILD) && !HLDS_WITH(OPFOR)
+#if HLDS_DS_CHILD
 #include <nds/ndstypes.h>
 /// A function a DS guest never calls (behind fullGuest()), out of a DS
 /// guest's room; never folded into a caller that is not. Only in a source

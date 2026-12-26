@@ -267,7 +267,7 @@ namespace
 } // namespace
 #endif
 
-#if defined(HLDS_CHILD) && !HLDS_WITH(OPFOR)
+#if HLDS_DS_CHILD
 bool hldata::gFullGuest = false;
 #endif
 
@@ -282,7 +282,7 @@ void Global::Init(const char *launchedFrom)
 #ifdef HLDS_CHILD_SDSET
     twlChild = isDSi; // (a test started on its own, not sent)
 #endif
-    #if !HLDS_WITH(OPFOR)
+    #if HLDS_DS_CHILD
     hldata::gFullGuest = twlChild;
     #endif
     #endif
@@ -561,7 +561,10 @@ void Global::mountCommon()
 #endif
 }
 
-#ifndef HLDS_CHILD
+#ifdef HLDS_CHILD
+// (Sent the game: its card is the DSi's SD, the ARM7's.)
+bool Global::cardOnArm9() const { return false; }
+#else
 bool Global::cardOnArm9() const
 {
     return hasFat && fatDevice != nullptr && std::strncmp(fatDevice, "fat", 3) == 0 && dldiGetMode() == DLDI_MODE_ARM9;
@@ -645,4 +648,16 @@ const char *Global::DataStatusHint(DataStatus s)
     case DataStatus::Damaged:      return "Run the converter again.";
     default:                       return "";
     }
+}
+
+void Global::makeGameSaves() const
+{
+    std::string dir = gameSavesDir();
+    dir.pop_back(); // ('/')
+#ifdef HLDS_CHILD
+    // (All of them: a card that has never had the game has none.)
+    for (std::size_t at = dir.find('/') + 1; (at = dir.find('/', at)) != std::string::npos; ++at)
+        mkdir(dir.substr(0, at).c_str(), 0777);
+#endif
+    mkdir(dir.c_str(), 0777);
 }

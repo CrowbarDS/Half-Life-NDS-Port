@@ -118,8 +118,8 @@ namespace hlrt::files
     /// here to be loaded (`head`, as if it came by radio).
     bool matchTurn(hldata::AirHead &head);
     /// A match begun: `cards`, whose maps the host takes to be on their cards
-    /// (a bit a player); how hard (kSkill*).
-    void matchStart(int cards, int skill);
+    /// (a bit a player); how hard (kSkill*); on which map (its hash).
+    void matchStart(int cards, int skill, std::uint32_t map);
     /// The game left.
     void matchEnd();
     /// How the copy stands, for the lobby. False: nothing to say.

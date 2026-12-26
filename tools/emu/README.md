@@ -141,7 +141,9 @@ its recent list before the script begins.
   lets consoles without the game in, and joins it. `EMU_PICK2="tap x y"`
   picks another entry of that list. A child plays no music (none is sent),
   and its map loads go dark (no loading picture: the frame-freeze bank is
-  its ARM7's).
+  its ARM7's). `EMU_CHILD=<rom>` starts another child than Half-Life's.
+  Decay's plays only from an SD card: build it with `HLDS_CHILD_SDSET=1`,
+  and give each console a card image of its own, the host's as its DLDI one.
 - `EMU_INSTANCES=3` runs a third console at x 640 on a 960x480 screen (its touch
   screen from (640,222)); `EMU_ROM3=child` starts it on the child. The three run
   slower, so allow more time in scripts, and `burst` files sort by number, not

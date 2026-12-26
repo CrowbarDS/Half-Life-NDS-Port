@@ -4433,8 +4433,17 @@ namespace hlds
                 common_.warnings.push_back("the common archive was not made: " + why);
         }
         say("Packing the maps for Download Play");
-        // (Decay's are never sent: its two consoles each have a card.)
-        if (hldata::gameInfo(options_.game).multiplayer && options_.game != hldata::kGameDecay)
+        if (options_.game == hldata::kGameDecay)
+        {
+            // (Its missions are copied to the partner's SD card as they are on
+            // this one, never sent as they are played: what the lobby shows
+            // is all there is to pack.)
+            PackReport report;
+            std::string why;
+            if (!packAirCommon(stageDir(), cardDir(), report, why))
+                common_.warnings.push_back("the air common archive was not made: " + why);
+        }
+        else if (hldata::gameInfo(options_.game).multiplayer)
             packAirGroups();
         dropUnusedMusic();
         writeIcon();

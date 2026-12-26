@@ -72,13 +72,15 @@ for game in ${GAMES}; do
     esac
     (cd "${dir}" && python build.py "$@")
     # The Download Play child (child/build.py): the same code built again for
-    # a console that has no card -- Half-Life's (child/) and Opposing Force's
-    # (roms/gearbox/child/, a DSi's: held to Download Play's own limit only).
+    # a console that has no card -- Half-Life's (child/), and Opposing Force's
+    # and Decay's (roms/gearbox/child/, roms/decay/child/: a DSi's, held to
+    # Download Play's own limit only).
     # After the parent, whose ARM7 program it uses.
     child=""
     case "${game}" in
         hl) child=child; childrom=hl-child; sizeargs=() ;;
         gearbox) child=roms/gearbox/child; childrom=of-child; sizeargs=(--dsi) ;;
+        decay) child=roms/decay/child; childrom=decay-child; sizeargs=(--dsi) ;;
     esac
     if [ -n "${child}" ]; then
         (cd "${child}" && python build.py "$@")
@@ -135,7 +137,7 @@ for game in ${GAMES}; do
     python tools/arm7_ld.py check "${dir}/build/arm7/arm7.elf"
 done
 # No interrupt handler may reach the divider or the square-root unit (AGENTS.md).
-for elf in child/build/arm9/arm9.elf roms/gearbox/child/build/arm9/arm9.elf; do
+for elf in child/build/arm9/arm9.elf roms/gearbox/child/build/arm9/arm9.elf roms/decay/child/build/arm9/arm9.elf; do
     if [ -f "${elf}" ]; then
         ELFS+=("${elf}")
     fi

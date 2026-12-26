@@ -54,3 +54,21 @@
 #endif
 
 #define HLDS_WITH(f) HLDS_WITH_##f
+
+// A Download Play child a DS may be sent: Half-Life's. (Opposing Force's and
+// Decay's run in a DSi's own mode alone, and have all of a DSi's code in
+// the program: HlFullGuest.hpp.)
+#if defined(HLDS_CHILD) && HLDS_WITH(HALFLIFE)
+#define HLDS_DS_CHILD 1
+#else
+#define HLDS_DS_CHILD 0
+#endif
+
+// A program that comes back to a match it lost the link to: the card's. (A
+// console sent the game has no map to come back with -- but Decay's, whose
+// missions are on its SD card.)
+#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
+#define HLDS_COMES_BACK 1
+#else
+#define HLDS_COMES_BACK 0
+#endif

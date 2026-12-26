@@ -309,12 +309,12 @@ namespace hlrt
 #else
         if (links_ == nullptr)
             links_ = new (std::nothrow) hldata::NetLinks;
+#endif
 #if HLDS_WITH(DECAY)
         if (coop_ == nullptr)
             coop_ = new (std::nothrow) hldata::CoopGame;
         if (coop_ == nullptr)
             return false;
-#endif
 #endif
         return links_ != nullptr;
     }
@@ -323,6 +323,7 @@ namespace hlrt
     {
 #ifndef HLDS_CHILD
         delete links_;
+#endif
 #if HLDS_WITH(DECAY)
         missionUpStop();
         missionDrop();
@@ -332,7 +333,6 @@ namespace hlrt
         delete coop_;
         coop_ = nullptr;
         match_.coop = nullptr;
-#endif
 #endif
         links_ = nullptr;
     }
@@ -455,8 +455,8 @@ namespace hlrt
 
     bool NetGame::guestsOffered() const
     {
-        // (Decay is not sent to a console: it is for the DSi, from its card.)
-        return !HLDS_WITH(DECAY) && settings.allowGuests && !online();
+        // (Decay's host is not asked: whoever comes, the game is sent to.)
+        return (HLDS_WITH(DECAY) || settings.allowGuests) && !online();
     }
 
     bool NetGame::localBlocked() const
@@ -879,6 +879,7 @@ namespace hlrt
                 mapAsk();
                 return;
             }
+#endif
 #if HLDS_WITH(DECAY)
             // A mission come back to: as it stands, before its map is loaded.
             if (missionWait_ && phase_ == Phase::Lobby && static_cast<std::int32_t>(Global::vblanks() - missionAskAt_) >= 0)
@@ -886,7 +887,6 @@ namespace hlrt
             // ... or its last checkpoint, for this card.
             if (missionKeep_ != 0 && phase_ == Phase::Playing && static_cast<std::int32_t>(Global::vblanks() - missionAskAt_) >= 0)
                 fetchAsk(FetchFrom::Mission, static_cast<std::uint32_t>(missionKeep_));
-#endif
 #endif
             return;
         }
@@ -1367,6 +1367,16 @@ namespace hlrt
             if (nameHash(map.c_str()) != hash || std::snprintf(path, sizeof(path), kMap, map.c_str()) >= kDlPathMost)
                 continue;
             dlhost::add(kDlMatch, path);
+#if HLDS_WITH(DECAY)
+            // (And its music, if this card has it.)
+            if (const int track = decay::missionTrack(map.c_str()))
+            {
+                char name[16];
+                musicFileName(track, name, sizeof(name));
+                std::snprintf(path, sizeof(path), "music/%s", name);
+                dlhost::add(kDlMatch, path);
+            }
+#endif
         }
     }
 
@@ -2128,6 +2138,8 @@ namespace hlrt
         away_ = sentAway_ = 0;
         for (std::uint8_t &stage : backStage_)
             stage = 0;
+#endif
+#if HLDS_COMES_BACK
         cameBack_ = false;
         seeking_ = false; // (lostLink's says otherwise after)
 #endif
@@ -2486,7 +2498,9 @@ namespace hlrt
         if (match && !online() && lagging > 0 && host.out.count >= NetOutbox::kMost - 4)
             letGo(lagging);
     }
+#endif
 
+#if HLDS_COMES_BACK
     void NetGame::lostLink(const char *why)
     {
         // (A console with the game, its link to the host lost in a match --
@@ -2914,6 +2928,17 @@ namespace hlrt
 
     bool NetGame::airAsked(AirHead &head)
     {
+#if HLDS_WITH(DECAY)
+        // (A mission: from the SD card, once it is all there -- and, one come
+        // back to, once the host has sent it as it stands; then loaded as the
+        // card's game loads it.)
+        if (startPending_ || (starting_ && missionWait_) || !global.guestCard || !files::matchTurn(head))
+            return false;
+        pendingMap_ = head.name;
+        pendingSkill_ = head.skill;
+        startPending_ = true;
+        return false;
+#else
         if (global.guestCard && files::matchTurn(head))
             return true;
         if (!airPending_)
@@ -2921,6 +2946,7 @@ namespace hlrt
         airPending_ = false;
         head = airAsked_;
         return true;
+#endif
     }
 #endif
 
@@ -2989,8 +3015,10 @@ namespace hlrt
                 cancelled_ = true;
                 return false;
             }
+#ifndef HLDS_CHILD
             if (missionUnlike())
                 return false;
+#endif
 #endif
             if ((ready_ & here) != here && Global::vblanks() - loadedAt_ < kReadyVblanks)
                 return false;
@@ -3135,7 +3163,7 @@ namespace hlrt
         profilesSeen_ = 0;
         overMs_ = 0;
         lobbyAsked_ = false;
-#ifndef HLDS_CHILD
+#if HLDS_COMES_BACK
         seeking_ = false; // (in a match again)
         // (Come back mid-match: the match's time, and the host told the map
         // is up, for the scores and what has been taken.)
@@ -3787,9 +3815,11 @@ namespace hlrt
             {
                 const std::uint32_t key = static_cast<std::uint16_t>(event.v[0]) |
                                           static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[1])) << 16;
+#ifndef HLDS_CHILD
                 if (isHost())
                     missionKeyHeard(event.from, key);
                 else
+#endif
                     missionKeyKeep(key);
                 continue;
             }
@@ -3871,7 +3901,7 @@ namespace hlrt
                 continue;
             if (event.type == NetEventType::Go && !isHost())
             {
-#ifndef HLDS_CHILD
+#if HLDS_COMES_BACK
                 if (event.a != 0)
                 {
                     cameBack_ = true;
@@ -3923,9 +3953,8 @@ namespace hlrt
 #ifdef HLDS_CHILD
                 // (Sent the game: its map comes as the host sends it -- airAsked
                 // -- or is on its SD card, or on its way there.)
-                (void)hash;
                 if (global.guestCard)
-                    files::matchStart(event.v[5], pendingSkill_);
+                    files::matchStart(HLDS_WITH(DECAY) ? ~0 : event.v[5], pendingSkill_, hash); // (a mission always is)
                 continue;
 #endif
 #ifndef HLDS_CHILD
@@ -5396,7 +5425,7 @@ namespace hlrt
     {
         voteLetGo();
         int candidates[64];
-        const int count = netNextCandidates(mapInfo_, nameHash(pendingMap_.c_str()), guestsOffered(), guestRoom(),
+        const int count = netNextCandidates(mapInfo_, nameHash(pendingMap_.c_str()), guestMaps(), guestRoom(),
                                             candidates, 64);
         if (count == 0)
         {
@@ -5467,7 +5496,7 @@ namespace hlrt
         if (match_.rules.nextMode != kNextRotation)
             return;
         const int at = netNextRotation(mapInfo_, settings.rotation, settings.rotationCount, nameHash(pendingMap_.c_str()),
-                                       guestsOffered(), guestRoom());
+                                       guestMaps(), guestRoom());
         if (at < 0)
         {
             nextNone_ = true;

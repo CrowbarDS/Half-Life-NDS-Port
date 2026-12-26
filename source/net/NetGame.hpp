@@ -133,6 +133,10 @@ namespace hlrt
         /// Whether consoles without the game are offered it: the setting's
         /// word, and never online (nothing is sent by Download Play there).
         bool guestsOffered() const;
+        /// ... and are sent their maps as they are packed for them: only those
+        /// may be chosen, that the consoles there have room for. (A mission of
+        /// Decay's is copied to the partner's card as it is on this one.)
+        bool guestMaps() const { return !HLDS_WITH(DECAY) && guestsOffered(); }
         bool host();  ///< be a host; false if the radio would not start
         bool hostBody(); ///< (its work, in the front end's overlay)
         bool scan();  ///< look for hosts
@@ -178,6 +182,11 @@ namespace hlrt
         /// (The host's.) Whether any other console is linked to this one, be
         /// it still being sent the game.
         bool linked() const { return clientsWere_ != 0; }
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+        /// (The host's.) Whether the partner's console was sent the game, and
+        /// has no copy of a mission on its SD card, nor on its way there.
+        bool partnerLacks() const { return (clientsWere_ & guests_ & ~cardTakers_ & 2u) != 0; }
+#endif
         /// (The host's.) Whether player `p` has not been heard for a while.
 #ifndef HLDS_CHILD
         bool silent(int p) const { return isHost() && p > 0 && p < hldata::kNetPlayers && quiet_[p].silent; }
@@ -660,7 +669,6 @@ namespace hlrt
         std::uint32_t kickAgainAt_ = 0; ///< (a kick can be lost on the way)
         bool aloneSay_ = false;         ///< the last of the others has gone: to be said once the match is on
         void sayQuiet(int c, bool quiet);
-        bool matchOn() const { return phase_ == Phase::Playing && match_.playing && !match_.over; }
         void hostLinks();
         void comeBack(int c);
         void tellMap(int c);
@@ -683,6 +691,7 @@ namespace hlrt
         void turnAway(int c, int why);
         void letIn(int c);
         void holdPlace(int c);
+#endif
 #if HLDS_WITH(DECAY)
         // A mission come back to (HlMission.hpp). The host tells the partner
         // a secret as it begins (missionSecret_), which the partner keeps on
@@ -755,7 +764,8 @@ namespace hlrt
         void missionKeyKeep(std::uint32_t key);
         std::uint32_t missionKeyRead();
 #endif
-        void releaseHeld();
+#if HLDS_COMES_BACK
+        bool matchOn() const { return phase_ == Phase::Playing && match_.playing && !match_.over; }
         // (A client's.) Told to go as one come back: the match's time then,
         // for once the map is up (mapLoaded), which then says so.
         bool cameBack_ = false;
@@ -764,6 +774,9 @@ namespace hlrt
         /// in it: a try that is lost too looks again (`seekHost_`, its name).
         bool seeking_ = false;
         char seekHost_[hldata::kNetTextBytes] = {};
+#endif
+#ifndef HLDS_CHILD
+        void releaseHeld();
         // (The host's.) What it sends the consoles it gave the game to.
         hldata::AirSender air_;
         // What comes after the match.

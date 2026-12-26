@@ -148,6 +148,8 @@ namespace
     }
 #if HLDS_WITH(OPFOR)
     void guestProgress(int percent) { guestPage("HALF-LIFE: OPPOSING FORCE", "Receiving the game", percent); }
+#elif HLDS_WITH(DECAY)
+    void guestProgress(int percent) { guestPage("HALF-LIFE: DECAY", "Receiving the game", percent); }
 #else
     void guestProgress(int percent) { guestPage("HALF-LIFE DS", "Receiving the game", percent); }
 #endif
@@ -2138,11 +2140,12 @@ namespace
     __attribute__((noinline, optimize("Os"))) bool missionEnded(bool paused)
     {
         static bool shown = false, touchWas = false, asked = false;
-        hldata::LogicWorld &w = hlrt::game.logic;
+        [[maybe_unused]] hldata::LogicWorld &w = hlrt::game.logic;
         const hldata::CoopResult *result = hlrt::netGame.missionResult();
         if (result == nullptr)
         {
             shown = asked = false;
+#ifndef HLDS_CHILD // (a console sent the game is the partner)
             if (!hlrt::netGame.isHost())
                 return false;
             const bool over = w.missionEndMs == 0;
@@ -2153,6 +2156,7 @@ namespace
             }
             if (over || w.pendingChange >= 0 || w.endSection)
                 hlrt::netGame.missionWon();
+#endif
             return false;
         }
         if (paused)
@@ -2173,11 +2177,15 @@ namespace
         // (Pressed before the partner has it too: as soon as they do.)
         asked = asked || (keysDown() & KEY_A) != 0 || (touch && !touchWas && hlrt::BottomScreen::continueAt(at.px, at.py));
         touchWas = touch;
+#ifndef HLDS_CHILD
         if (!hlrt::netGame.isHost() || !hlrt::netGame.missionMayGoOn() || (result->graded && !asked))
             return false;
         hlrt::sound.ui(hldata::kUiSoundPress, 127);
         hlrt::netGame.missionOver(hldata::decay::missionAfter(currentMap.c_str()));
         return true;
+#else
+        return false;
+#endif
     }
 
     /// (The same, of a mission sent to this console as the host has it.)
@@ -3026,16 +3034,22 @@ int main(int argc, char *argv[])
     // rather than stop for want of memory -- RoomKeeper.hpp.)
     hlrt::room::setUp();
 #endif
-#if HLDS_WITH(OPFOR)
-    // (Opposing Force is a DSi's: its maps, its people and its weapons do
-    // not fit a DS's memory. Sent by Download Play, in DSi mode with its
-    // 16 MB: tools/dlp_twl_child.py's start.)
+#if HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
+    // (Opposing Force and Decay are a DSi's: their maps, their people and
+    // their weapons do not fit a DS's memory. Sent by Download Play, in DSi
+    // mode with its 16 MB: tools/dlp_twl_child.py's start.)
 #ifdef HLDS_CHILD
     if (!global.twlChild)
 #else
     if (!isDSiMode())
 #endif
-        haltWith("Cannot start:", "Opposing Force needs a DSi or a 3DS.", "");
+        haltWith("Cannot start:", HLDS_WITH(DECAY) ? "Decay needs a DSi or a 3DS." : "Opposing Force needs a DSi or a 3DS.",
+                 "");
+#if defined(HLDS_CHILD) && HLDS_WITH(DECAY)
+    // (Its missions are copied, not sent as they are played.)
+    if (!global.guestCard)
+        haltWith("Cannot start:", "Decay is copied to an SD card,", "and this console has none.");
+#endif
 #endif
     // The lid: the game puts the console to sleep itself, when nothing is
     // half done (sleepUntilLidOpens), not libnds whenever it is shut.

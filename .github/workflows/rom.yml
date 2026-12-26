@@ -13,10 +13,10 @@ jobs:
       packages: write
     uses: ./.github/workflows/toolchain-image.yml
 
-  # One ROM a game (build.py), each game in a job of its own: Half-Life's
-  # and Opposing Force's (roms/gearbox/) with their Download Play child;
-  # Blue Shift's (roms/bshift/), They Hunger's (roms/hunger/) and Decay's
-  # (roms/decay/) without.
+  # One ROM a game (build.py), each game in a job of its own: Half-Life's,
+  # Opposing Force's (roms/gearbox/) and Decay's (roms/decay/) with their
+  # Download Play child; Blue Shift's (roms/bshift/) and They Hunger's
+  # (roms/hunger/) without.
   rom:
     needs: image
     runs-on: ubuntu-24.04
@@ -44,7 +44,7 @@ jobs:
           - game: decay
             dir: roms/decay
             rom: decay-nds-port.nds
-            child: ''
+            child: roms/decay/child/out/decay-child-twl.nds
     permissions:
       contents: read
       packages: read

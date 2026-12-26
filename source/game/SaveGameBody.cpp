@@ -6,7 +6,9 @@
 
 #include "global_header.hpp"
 
-#ifndef HLDS_CHILD
+#include "HlGameBuild.hpp"
+
+#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
 
 #include "game/SaveGame.hpp"
 

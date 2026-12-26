@@ -36,6 +36,13 @@ LobbyNone = You play Colette. Waiting for the host to choose a mission.
 
 # PLAYERS, and while both consoles load.
 HelpPlayers = Gina is the host's, Colette is whoever joins. START when both are here.
+# START, pressed while the other console, sent the game, has not the map yet.
+NotCopied = Colette's console has not said yes yet to copying the mission.
+# What the other console's DS Download Play shows of the game sent, and how to
+# find it there.
+SendTitle = HALF-LIFE: DECAY
+SendAbout = Play Colette! Needs an SD card.
+SendHowTo = On the other DSi or 3DS, which needs an SD card, open DS Download Play from the latest TWiLight Menu++ and choose HALF-LIFE: DECAY.
 StartingLoads = Both consoles load the map; the mission begins on the two together. CANCEL: back to the lobby.
 
 # The two, and one of them touched.

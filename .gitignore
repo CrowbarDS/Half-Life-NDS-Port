@@ -111,8 +111,8 @@ source/BuildId.gen.cpp
 source/ui/UiText.gen.hpp
 source/ui/UiText.gen.cpp
 
-# The Download Play children (child/build.py; Opposing Force's in
-# roms/gearbox/child/): their ROMs and what a test build links in.
+# The Download Play children (child/build.py; Opposing Force's and Decay's
+# in roms/<game>/child/): their ROMs and what a test build links in.
 child/out/
 child/generated/
 roms/*/child/out/

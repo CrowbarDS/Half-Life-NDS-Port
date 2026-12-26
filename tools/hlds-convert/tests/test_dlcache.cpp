@@ -213,6 +213,8 @@ namespace
             {kDlHazard, "maps/hldemo1.npac", false},
             {kDlBootCamp, "maps/ofboot4.npac", true},
             {kDlMatch, "maps/rocket_frenzy.npac", true},
+            {kDlMatch, "music/track15.hsd", true},
+            {kDlMatch, "music/track1.hsd", false},
             {kDlMatch, "maps/op4ctf_power.npac", true},
             {kDlMatch, "maps/de-Dust2.npac", true},
             {kDlMatch, "dlplay/boss.dsl", false},

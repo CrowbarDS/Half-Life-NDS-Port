@@ -13,14 +13,15 @@ card's root by that name, as it did with the ROM itself.) A ROM already
 marked #### is given as it is.
 
 The private configuration's recent list is then set: that ROM first and the
-Download Play child second, where EMU_ROM2=child / EMU_ROM3=child pick it.
+Download Play child second, where EMU_ROM2=child / EMU_ROM3=child pick it
+(Half-Life's, or EMU_CHILD=<rom>).
 """
 
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CHILD = os.path.join(ROOT, 'child', 'out', 'hl-child.nds')
+CHILD = os.path.abspath(os.environ.get('EMU_CHILD') or os.path.join(ROOT, 'child', 'out', 'hl-child.nds'))
 
 
 def header_crc(data):

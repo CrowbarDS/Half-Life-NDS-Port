@@ -12,7 +12,7 @@ Two limits:
 And no function a DS guest calls may be in the DSi's part of the program,
 which its memory has not got: a header's function used both by a *.twl.cpp and
 by another file is kept once, wherever the linker met it first.
-A child that runs in DSi mode only (--dsi: Opposing Force's) is held to the
+A child that runs in DSi mode only (--dsi: Opposing Force's, Decay's) is held to the
 first alone: a DS guest's account is not its. A test build
 (HLDS_CHILD_TESTPACK, which links a map's data in) is reported
 but not held to them. A development or measuring build (HLDS_DEV,

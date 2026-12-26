@@ -1812,34 +1812,41 @@ namespace hlds
         for (const char *name : hldata::kUiSoundFiles)
             packing.add(stage / "snd" / (std::string(name) + ".hsn"), std::string("snd/") + name + ".hsn", false,
                         false);
+        // (Nobody stands in Decay's lobby: its two players are who they are, and
+        // its maps bring them.)
+        const bool people = hldata::activeGame != hldata::kGameDecay;
         // The suit, for its lobby (AirDevice's keptCommon).
-        packing.add(stage / "gst" / "lobby.hmd", hldata::kProfileModelFile, false, false);
-        packing.add(stage / "gst" / "lobby.htx", hldata::kProfileSkinFile, false, false);
-        // (The suit at its finest, for a DSi's lobby and PROFILE.)
-        if (packing.add(stage / "gst" / (std::string(kPlayerModel) + ".dsi.hmd"), hldata::kProfileFineModelFile, false, false))
+        if (people)
         {
-            hldata::ModelHeader header;
-            std::memcpy(&header, packing.members.back().data.data(), sizeof(header));
-            if (header.atlasWidth != 0)
-                packing.add(stage / "gst" / hldata::modelSkinFile(kPlayerModel, header.atlasWidth, header.atlasHeight),
-                            hldata::kProfileFineSkinFile, false, false);
-        }
-        // (... and the pistol in its hand, as on the card: a DSi keeps it, a
-        // DS lets it go as it comes.)
-        if (packing.add(stage / "wpn" / (std::string(hldata::kLobbyGun) + ".hmd"), hldata::kProfileGunModelFile, false,
-                        false) &&
-            packing.members.back().data.size() >= sizeof(hldata::ModelHeader))
-        {
-            hldata::ModelHeader header;
-            std::memcpy(&header, packing.members.back().data.data(), sizeof(header));
-            if (header.atlasWidth != 0)
-                packing.add(stage / "mdl" / hldata::modelSkinFile(hldata::kLobbyGun, header.atlasWidth, header.atlasHeight),
-                            hldata::kProfileGunSkinFile, false, false);
+            packing.add(stage / "gst" / "lobby.hmd", hldata::kProfileModelFile, false, false);
+            packing.add(stage / "gst" / "lobby.htx", hldata::kProfileSkinFile, false, false);
+            // (The suit at its finest, for a DSi's lobby and PROFILE.)
+            if (packing.add(stage / "gst" / (std::string(kPlayerModel) + ".dsi.hmd"), hldata::kProfileFineModelFile, false, false))
+            {
+                hldata::ModelHeader header;
+                std::memcpy(&header, packing.members.back().data.data(), sizeof(header));
+                if (header.atlasWidth != 0)
+                    packing.add(stage / "gst" / hldata::modelSkinFile(kPlayerModel, header.atlasWidth, header.atlasHeight),
+                                hldata::kProfileFineSkinFile, false, false);
+            }
+            // (... and the pistol in its hand, as on the card: a DSi keeps it, a
+            // DS lets it go as it comes.)
+            if (packing.add(stage / "wpn" / (std::string(hldata::kLobbyGun) + ".hmd"), hldata::kProfileGunModelFile, false,
+                            false) &&
+                packing.members.back().data.size() >= sizeof(hldata::ModelHeader))
+            {
+                hldata::ModelHeader header;
+                std::memcpy(&header, packing.members.back().data.data(), sizeof(header));
+                if (header.atlasWidth != 0)
+                    packing.add(stage / "mdl" / hldata::modelSkinFile(hldata::kLobbyGun, header.atlasWidth, header.atlasHeight),
+                                hldata::kProfileGunSkinFile, false, false);
+            }
         }
         fs::create_directories(card / "air");
+        const int characters = people ? hldata::characterTotal() : 1;
         // Who a player may be seen as, each a stream of its own: sent to those
         // without the game when someone in the match has chosen them.
-        for (int c = 1; c < hldata::characterTotal(); ++c)
+        for (int c = 1; c < characters; ++c)
         {
             const std::string name = hldata::characterFile(c);
             Packing person;
@@ -1855,10 +1862,11 @@ namespace hlds
         }
         // ... and the same again as banks, to be asked for one at a time in a
         // lobby: who is looked at there.
+        if (characters > 1)
         {
             Packing lean;
             lean.report = packing.report;
-            for (int c = 1; c < hldata::characterTotal(); ++c)
+            for (int c = 1; c < characters; ++c)
             {
                 const std::string name = hldata::characterFile(c);
                 lean.add(stage / "chr" / ("g_" + name + ".hmd"), "chr/" + name + ".hmd", false, false);

@@ -33,7 +33,8 @@
 # Which game is the folder's. Opposing Force's is a DSi's, as its ROM is: it
 # runs only in DSi mode with its 16 MB (source/main.cpp), has its family
 # linked in (its weapons, in every match: HL_OPFOR_LINKED) and no demos, so
-# no family to send.
+# no family to send. Decay's (roms/decay/child/) is a DSi's too, for its
+# missions: the bosses and the soldiers are linked in ('linked').
 
 import os
 import subprocess
@@ -57,6 +58,8 @@ CHILDREN = {
            'families': ('boss', 'military')},
     'gearbox': {'defines': ['HLDS_GAME=2', 'HL_OPFOR_LINKED'], 'rom': 'of-child.nds',
                 'title': 'HALF-LIFE: OPPOSING FORCE', 'icon': 'LogoOpFor.bmp', 'families': ()},
+    'decay': {'defines': ['HLDS_GAME=4'], 'rom': 'decay-child.nds', 'title': 'HALF-LIFE: DECAY',
+              'icon': 'LogoDecay.bmp', 'families': (), 'linked': True},
 }
 if GAME not in CHILDREN:
     raise SystemExit('child/build.py: no Download Play child for %r (%s)' % (GAME, ', '.join(CHILDREN)))
@@ -118,7 +121,8 @@ arm9 = Arm9Binary(
     sourcedirs=['engine', 'game', 'dsi'],
     includedirs=['engine', 'shared', 'thirdparty'],
     # HL_FAMILIES_APART: the bosses and the soldiers are not linked in.
-    defines=['HL_HW_MATH', 'HLDS_CHILD', 'HL_STATIC_GAME', 'HL_FAMILIES_APART'] + CHILD['defines'] + extra,
+    defines=['HL_HW_MATH', 'HLDS_CHILD', 'HL_STATIC_GAME'] +
+            ([] if CHILD.get('linked') else ['HL_FAMILIES_APART']) + CHILD['defines'] + extra,
     # (The same libraries as the parent's: see ../build.py.)
     libs=['NEA', 'nds9', 'dswifi_dl9_noip'],
     libdirs=CARD_LIBS + [
@@ -146,7 +150,9 @@ arm9 = Arm9Binary(
 # airpack_bin[] / airpack_bin_size: empty unless a test asked for a map.
 arm9.add_data([os.path.dirname(TESTPACK)])
 # (Its ID, as the parent's: ../tools/program_id.py.)
-arm9.post_link = ('python3 ../tools/program_id.py stamp', ['../tools/program_id.py'])
+# None with every family linked in: there is nothing for it to match.
+if not CHILD.get('linked'):
+    arm9.post_link = ('python3 ../tools/program_id.py stamp', ['../tools/program_id.py'])
 arm9.generate_elf()
 
 # The bosses and the soldiers, built against this program as the parent's are

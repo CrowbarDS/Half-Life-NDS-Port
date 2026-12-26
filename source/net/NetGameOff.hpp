@@ -68,6 +68,7 @@ namespace hlrt
         static constexpr bool steppedOut() { return false; }
         static constexpr bool atDoor() { return false; }
         static constexpr bool guestsOffered() { return false; }
+        static constexpr bool guestMaps() { return false; }
         static bool host() { return false; }
         static bool scan() { return false; }
         struct Found

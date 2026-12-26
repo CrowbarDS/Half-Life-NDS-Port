@@ -1,5 +1,9 @@
 #include "game/Families.hpp"
 
+#ifdef HLDS_CHILD
+#include "net/GuestLoad.hpp"
+#endif
+
 #if defined(HL_FAMILIES_APART) || defined(HL_NET_APART)
 #define HL_SOME_APART 1
 #include <cstdio>
@@ -13,9 +17,6 @@
 #include "Guard.hpp"
 #include "game/FamilyApi.hpp"
 #include "game/GameLayout.hpp"
-#ifdef HLDS_CHILD
-#include "net/GuestLoad.hpp"
-#endif
 
 #ifdef HLDS_DEBUG_BUILD
 // (The linker script's: where the program's parts end.)

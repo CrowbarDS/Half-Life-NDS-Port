@@ -482,7 +482,18 @@ namespace hlrt
         void rampHush(Ramped &r);
 
         // The music (the ARM7's way: its stereo file, in blocks).
-        std::FILE *music_ = nullptr;
+#if defined(HLDS_CHILD) && HLDS_WITH(DECAY)
+        // (A console sent Decay: from its SD card, where a mission's track is
+        // with its map -- net/GuestFiles.hpp.)
+        struct MusicFile
+        {
+            std::uint32_t at = 0; ///< the next block's place
+        };
+        MusicFile musicFile_;
+#else
+        using MusicFile = std::FILE;
+#endif
+        MusicFile *music_ = nullptr;
         std::uint32_t musicLeft_ = 0;    ///< blocks of the file not yet read
         std::uint32_t musicRate_ = 23802; ///< the track's (its stereo file's) rate
         int musicTrack_ = -1;
