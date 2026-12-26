@@ -94,6 +94,16 @@ namespace
         check(drawClass(g) == kDrawProp, "a plain monster_generic is a prop");
         g.flags = kActorHeadTurns;
         check(drawClass(g) == kDrawPerson, "... one with a head that turns is one of the people");
+        // Decay's two doctors, made of it too, with still heads.
+        g.flags = 0;
+        g.item = kGenericDoctor;
+        check(drawClass(g) == kDrawProp, "a monster_generic nothing hurts is a prop still");
+        const GameId was = activeGame;
+        activeGame = kGameDecay;
+        check(drawClass(g) == kDrawPerson && drawnDoctor(g), "... in Decay, a doctor is one of the people");
+        g.item = 0;
+        check(drawClass(g) == kDrawProp, "... and no other is");
+        activeGame = was;
         check(drawBefore(kDrawEnemy, 900, kDrawProp, 10) && drawBefore(kDrawPerson, 500, kDrawPickup, 20) &&
                   drawBefore(kDrawEnemy, 100, kDrawEnemy, 200) && !drawBefore(kDrawProp, 10, kDrawEnemy, 900),
               "what it is comes before how far off it is");

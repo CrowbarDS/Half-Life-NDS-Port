@@ -2939,6 +2939,9 @@ namespace hldata
     /// never has (from level version 92 a map's spawnflag 256 no longer sets
     /// it on one).
     inline constexpr std::uint32_t kGenericUnhurt = 1;
+    /// ... and in Decay, that bit: one in the model of either doctor, who is
+    /// one of the people though its head does not turn (HlDrawPlan.hpp).
+    inline constexpr std::uint32_t kGenericDoctor = 1;
     /// A tentacle's in the same top 16 bits (from level version 146; a
     /// build before takes them for a squad): how far round it may turn
     /// from where it was put, in degrees ("sweeparc" halved; 0 is the

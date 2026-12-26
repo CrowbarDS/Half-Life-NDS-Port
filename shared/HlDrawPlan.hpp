@@ -44,6 +44,20 @@ namespace hldata
     inline constexpr std::uint16_t kDrawBodyHeld = 90;
     inline constexpr int kDrawClasses = 5;
 
+    /// One of Decay's two doctors, alive or a monster_generic in their model.
+    inline bool drawnDoctor(const ActorState &actor)
+    {
+#if HLDS_WITH(DECAY)
+        return activeGame == kGameDecay &&
+               ((actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && (actor.item & kGenericDoctor)) ||
+                (actor.kind == static_cast<std::uint8_t>(ActorKind::Scientist) &&
+                 (actor.item & (kPersonRosenberg | kPersonKeller))));
+#else
+        (void)actor;
+        return false;
+#endif
+    }
+
     inline int drawClass(const ActorState &actor)
     {
         const bool dead = actor.ai == kAiDead;
@@ -68,7 +82,8 @@ namespace hldata
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Pose))
             return kDrawBody;
         if (isPerson(actor.kind) || actor.kind == static_cast<std::uint8_t>(ActorKind::Gman) ||
-            (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && (actor.flags & kActorHeadTurns)))
+            (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && (actor.flags & kActorHeadTurns)) ||
+            drawnDoctor(actor)) // (dy_accident2's wait with still heads)
             return dead ? kDrawBody : kDrawPerson;
         // (Whatever a scene has taken is what the scene is about.)
         if (actor.script >= 0 && actor.scriptPhase != kActorFree)

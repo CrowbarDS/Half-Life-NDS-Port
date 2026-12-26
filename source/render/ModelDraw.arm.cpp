@@ -988,6 +988,14 @@ namespace hlrt
                         if (worldDraw.sightClear(camera.pos, to))
                             return true;
                     }
+                    // (Decay's doctors, whom a mission turns on: their face too,
+                    // under the top of them -- seen past a door's edge.)
+                    if (drawnDoctor(actor))
+                    {
+                        const fx to[3] = {fxFromInt(middle[0]), fxFromInt(middle[1]),
+                                          fxFromInt(points.at[ownPoints > 1 ? 1 : 0][2] - 10)};
+                        return worldDraw.sightClear(camera.pos, to);
+                    }
                     return false;
                 };
                 if (drawHidden(hiddenRun_[slotOf(i)], hiddenLook_[slotOf(i)], planFrame_, linesLeft, clear))
@@ -1282,7 +1290,8 @@ namespace hlrt
             {
                 const ModelHeader &h = *actorModel(actors, actor)->header;
                 const std::uint32_t side = h.atlasWidth > h.atlasHeight ? h.atlasWidth : h.atlasHeight;
-                const std::uint32_t looks = static_cast<std::uint32_t>(h.radius) * 254u;
+                // (Decay's doctors, whose faces are looked at: from twice as far.)
+                const std::uint32_t looks = static_cast<std::uint32_t>(h.radius) * (drawnDoctor(actor) ? 508u : 254u);
                 const std::uint32_t skin = side * static_cast<std::uint32_t>(reach[n] < 1 ? 1 : reach[n]);
                 if (looks >= skin)
                     textureStream.wantSkin(actor.model, looks, skin);

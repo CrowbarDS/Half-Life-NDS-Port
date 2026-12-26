@@ -7025,6 +7025,9 @@ namespace hlds
                     actor.flags = static_cast<std::uint8_t>((actor.flags & ~(kActorLeader | kActorCentred)) |
                                                             ((spawnflags & 8) ? kActorHeadTurns : 0) |
                                                             (centred ? kActorCentred : 0));
+                    if (activeGame == kGameDecay &&
+                        (file == "models/wheelchair_sci.mdl" || file == "models/scientist_rosenberg.mdl"))
+                        actor.item |= kGenericDoctor;
                 }
                 if (info.kind == ActorKind::Slave && (spawnflags & 64))
                     actor.flags |= kActorCeiling; // (HlAiMonsters.hpp: slave::kActorWaitProvoked)

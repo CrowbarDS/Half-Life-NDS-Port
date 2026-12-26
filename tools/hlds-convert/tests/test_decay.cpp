@@ -17,6 +17,7 @@
 
 #include "TestBspBuilder.hpp"
 #include "TestGame.hpp"
+#include "HlDrawPlan.hpp"
 #include "HlNetGame.hpp"
 
 using namespace hlds;
@@ -548,6 +549,36 @@ namespace
         standInEntities(other);
         check(other.size() == before, "names: only in Decay's maps");
         activeGame = kGameDecay;
+    }
+
+    /// dy_accident2: its two doctors, monster_generics with still heads, are
+    /// drawn as the people they are, whoever they have seen.
+    void testDoctors(const std::string &decay)
+    {
+        Game g;
+        std::string error;
+        if (!g.bsp.load(decay + "/maps/dy_accident2.bsp", error))
+        {
+            check(false, "accident2 loads");
+            return;
+        }
+        Globals globals;
+        finish(g, &globals, decay.c_str());
+        check(g.ok, "accident2 cooks");
+        auto doctors = [&]
+        {
+            int count = 0;
+            for (int i = 0; g.ok && i < g.actors.count; ++i)
+            {
+                const ActorState &actor = g.actors.states[i];
+                count += actor.active && drawnDoctor(actor) && drawClass(actor) == kDrawPerson;
+            }
+            return count;
+        };
+        check(doctors() == 2, "accident2: Keller and Rosenberg are people");
+        standAt(g, -700, 1420);
+        ticks(g, 120);
+        check(doctors() == 2, "accident2: ... with a player before them too");
     }
 
     /// dy_dampen: its helicopters, and Keller.
@@ -1156,6 +1187,8 @@ int main()
         {
             if (wanted("maps"))
                 testWithTheGame(decay.string());
+            if (wanted("doctors"))
+                testDoctors(decay.string());
             if (wanted("dampen"))
                 testDampen(decay.string());
             if (wanted("lasers"))
