@@ -267,6 +267,8 @@ namespace hldata
                     state.bits = bits;
                 if (!host)
                     coop.bitsSaid[i] = static_cast<std::uint16_t>(state.bits);
+                else // (seen here too: HlDecayUnits.hpp)
+                    state.travel[1] = (is & kCoopRecordRunning) ? decay::units::kPartnerUseMs : 0;
                 return;
             }
             if (host || !coopRecordTold(kind))

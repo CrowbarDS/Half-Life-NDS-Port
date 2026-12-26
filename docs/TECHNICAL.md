@@ -3201,7 +3201,10 @@ the console knows nothing of it:
   the map wanted fired.
 - `info_player_coop` are the two players' places, the first player's first;
   the map's other starts were for trying it alone.
-- `env_model` and `object_model` are scenery, held in their sequence.
+- `env_model` and `object_model` are scenery, held in their sequence. They
+  stay where the map has them (`PosePart::Hangs`): a pipe under a ceiling, a
+  book on a shelf. (What the first game leaves about as a model, its dead, is
+  let down onto the floor instead.)
 - `monster_modeltrain` (the helicopters over dy_dampen) is a model that is
   only seen, and a `ModelTrain` record that flies it from the first place of
   its path to the second and back.
@@ -3218,6 +3221,18 @@ New kinds of record: `TriggerRandom`, `TriggerBit` and `BitCounter`,
 player, fades, and goes on to the next mission, or begins the same one again
 if it was lost. The wall units for health and the suit are models here, not
 brushes, so what USE finds is the record's own box.
+
+Those models move (`HlDecayUnits.hpp`). A charger wakes for a player within 64
+units, unfolds its arm, turns it to them, holds it out while USE is held, and
+folds it away when they leave. The health one's tank sinks as it empties; the
+suit one's arm has an arc between its prongs and two rings that turn. Empty, a
+charger is dark and wakes for nobody. An eye scanner opens while it looks, and
+shows its three pictures in turn. What USE gives, and when, does not go by any
+of it. The clip a unit is in is all it remembers, so a save keeps nothing more;
+and of two consoles the host's picks the clips, while where an arm points and
+how full a tank is are worked out on each. The tank and the suit one's pane
+are models of their own, seen through. The classic pack has Half-Life's still
+chargers for these, so the four charger models are always the mod's own.
 
 Some of the game's own entities do more in this mod, and its missions hang on
 it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:

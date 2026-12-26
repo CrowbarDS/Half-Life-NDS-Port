@@ -1195,6 +1195,63 @@ namespace
         check(blows >= 6 && longest < 12 * 30, (std::string(map) + ": the partner left alone goes on being fought").c_str());
     }
 
+    /// A wall charger, used by the partner on their console: seen by both.
+    void testUnits(const std::string &decay, const char *map)
+    {
+        Pair t;
+        if (!t.load(decay, map, 10))
+        {
+            check(false, (std::string(map) + " cooks").c_str());
+            return;
+        }
+        t.begin(0);
+        for (int f = 0; f < 60; ++f)
+            t.tick();
+        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        const auto name = [&](const char *what) { return std::string(map) + ": " + what; };
+        const int charger = host.recordOfKind(LogicKind::HealthCharger);
+        const LogicRecord &record = host.view.logic[charger];
+        ActorState *const arms[2] = {decay::units::part(host.logic, record.extra[1]), decay::units::part(there.logic, record.extra[1])};
+        ActorState *const tanks[2] = {decay::units::part(host.logic, record.extra[2]), decay::units::part(there.logic, record.extra[2])};
+        check(arms[0] != nullptr && arms[1] != nullptr && tanks[0] != nullptr && tanks[1] != nullptr, name("a charger's models").c_str());
+        if (arms[0] == nullptr || arms[1] == nullptr || tanks[0] == nullptr || tanks[1] == nullptr)
+            return;
+        // (Before it, a little to one side; and nobody to fight.)
+        for (int i = 0; i < static_cast<int>(host.view.actorCount); ++i)
+            if (isMonster(host.actors.states[i].kind) || isGrunt(host.actors.states[i].kind))
+                host.actors.states[i].active = false;
+        fx sine, cosine;
+        fxSinCos(arms[0]->yaw, sine, cosine);
+        const fx by[3] = {arms[0]->pos[0] + 40 * cosine - 15 * sine, arms[0]->pos[1] + 40 * sine + 15 * cosine, arms[0]->pos[2]};
+        const auto in = [&](const char *clip)
+        {
+            return decay::units::clipOf(host.actors, *arms[0]) == nameHash(clip) && decay::units::clipOf(there.actors, *arms[1]) == nameHash(clip);
+        };
+        const auto stay = [&](int frames, bool used)
+        {
+            for (int f = 0; f < frames; ++f)
+            {
+                put(there.player, by);
+                if (used)
+                    logicUse(there.logic, there.player, charger, -1, kUseSet);
+                t.tick();
+            }
+        };
+        there.player.inv.have |= kHaveSuit;
+        host.player.health = 100;
+        stay(90, false);
+        check(in("prep_shot"), name("a charger wakes for the partner, on both").c_str());
+        const int off = static_cast<std::int16_t>(arms[0]->aimYaw - arms[1]->aimYaw);
+        check(arms[1]->aimYaw != 0 && off < 1000 && off > -1000, name("... and turns to them, on both").c_str());
+        there.player.health = 20;
+        stay(60, true);
+        check(in("shot_idle"), name("... gives them the shot, on both").c_str());
+        stay(15, false);
+        stay(90, false);
+        check(in("prep_shot"), name("... and draws it back, on both").c_str());
+        check(tanks[0]->reach < 0 && tanks[0]->reach == tanks[1]->reach, name("... its tank as empty on both").c_str());
+    }
+
     void testPair(const std::string &decay, const char *map)
     {
         Pair t;
@@ -2287,6 +2344,8 @@ int main()
             testKeep(decay.string(), map);
     if (wanted("thrown dy_dampen"))
         testThrown(decay.string(), "dy_dampen");
+    if (wanted("units dy_accident2"))
+        testUnits(decay, "dy_accident2");
     if (wanted("left dy_accident2"))
         testLeftAlone(decay.string(), "dy_accident2", {-100, 1240, -160}, {-100, 1400, -160});
     if (g_failures == 0)

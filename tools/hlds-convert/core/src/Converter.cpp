@@ -68,6 +68,13 @@ namespace hlds
 
         fs::path findNoCase(const fs::path &root, const std::string &relative);
 
+        /// Whether a model is of a charger whose arm moves (HlDecayUnits.hpp).
+        bool hasOwnCharger(const std::string &file)
+        {
+            return file == "models/health_charger_body.mdl" || file == "models/health_charger_both.mdl" ||
+                   file == "models/hev.mdl" || file == "models/hev_glass.mdl";
+        }
+
         /// The game's `maps` folder, whatever its case (a disc's may be
         /// MAPS); `maps` under it if it has none.
         fs::path mapsFolder(const fs::path &gameDir)
@@ -992,6 +999,10 @@ namespace hlds
             {
                 if (folder == options_.languageDir || folder == options_.baseLanguageDir)
                     continue; // (translations have no models)
+                // (Decay's classic pack has the first game's still chargers,
+                // for the mod's, whose arms move: those are the mod's own.)
+                if (folder == options_.addonDir && !options_.addonDir.empty() && hasOwnCharger(need.file))
+                    continue;
                 const fs::path found = findNoCase(folder, need.file);
                 if (found.empty())
                     continue;

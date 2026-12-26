@@ -200,6 +200,28 @@ namespace hldstest
 
     /// Cook the models `g`'s map needs, the way the converter does: its own
     /// actors' and those of whoever may walk in from next door.
+    /// The file a map means by `name`, in whatever case it is there.
+    inline std::string modelFile(const std::filesystem::path &dir, const std::string &name)
+    {
+        const std::filesystem::path exact = dir / name;
+        std::error_code ec;
+        if (std::filesystem::exists(exact, ec))
+            return exact.string();
+        const auto low = [](std::string text)
+        {
+            for (char &c : text)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return text;
+        };
+        for (auto it = std::filesystem::directory_iterator(exact.parent_path(), ec); !ec && it != std::filesystem::directory_iterator();
+             it.increment(ec))
+        {
+            if (low(it->path().filename().string()) == low(exact.filename().string()))
+                return it->path().string();
+        }
+        return exact.string();
+    }
+
     inline void cookModels(Game &g, const char *dir, CookOptions &options)
     {
         std::vector<Entity> entities;
@@ -236,8 +258,8 @@ namespace hldstest
             std::vector<std::string> clips, clipsDsi;
             // (An expansion's folder, then Half-Life's beside it, as the
             // game looks.)
-            if (!mdl.load(std::string(dir) + "/" + need.file, error) &&
-                !mdl.load((std::filesystem::path(dir).parent_path() / "valve" / need.file).string(), error))
+            if (!mdl.load(modelFile(dir, need.file), error) &&
+                !mdl.load(modelFile(std::filesystem::path(dir).parent_path() / "valve", need.file), error))
                 continue;
             // (The DS's clips; HLDS_TEST_DSI=1: a DSi's.)
             modelClips(mdl, need, clips, clipsDsi);

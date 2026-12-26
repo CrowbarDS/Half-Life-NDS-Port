@@ -221,6 +221,8 @@ namespace hlds
             bool activities = false; ///< every sequence with an activity (HlAi.hpp chooses by them)
             std::vector<std::uint8_t> dsActivities; ///< ... of which a DS keeps these (ModelNeed)
             bool solid = true;
+            /// (A Pose whose skin changes as it plays, where another keeps its own.)
+            bool skinsChange = false;
             ItemKind item = ItemKind::None;
             /// For what a monstermaker makes: how many places are kept for
             /// its children (they are not there when the map starts).
@@ -1185,14 +1187,31 @@ namespace hlds
             else if (activeGame == kGameDecay &&
                      (cls == "item_healthcharger" || cls == "item_recharge" || cls == "item_eyescanner"))
             {
-                // Decay's wall units are models: this is what is seen, their
-                // record what is used.
+                // Decay's wall units are models: this is what is seen
+                // (HlDecayUnits.hpp plays their clips), their record what is
+                // used.
                 if (cls == "item_healthcharger")
-                    info = {true, ActorKind::Pose, "models/health_charger_body.mdl", {"inactive"}, "inactive"};
+                    info = {true, ActorKind::Pose, "models/health_charger_body.mdl",
+                            {"inactive", "deploy", "prep_shot", "give_shot", "shot_idle", "retract_shot", "retract_arm"},
+                            "inactive"};
                 else if (cls == "item_recharge")
-                    info = {true, ActorKind::Pose, "models/hev.mdl", {"rest"}, "rest"};
+                    info = {true, ActorKind::Pose, "models/hev.mdl",
+                            {"rest", "deploy", "prep_charge", "give_charge", "charge_idle", "retract_charge", "retract_arm"},
+                            "rest"};
                 else
-                    info = {true, ActorKind::Pose, "models/eye_scanner.mdl", {"idle_closed"}, "idle_closed"};
+                    info = {true, ActorKind::Pose, "models/eye_scanner.mdl",
+                            {"idle_closed", "activate", "idle_open", "deactivate"}, "idle_closed"};
+                info.solid = false;
+                info.skinsChange = true;
+            }
+            else if (activeGame == kGameDecay && cls == "_unitglass")
+            {
+                // What of a charger is seen through (decayEntities): the
+                // health one's tank, the suit one's pane.
+                if (entity.value("model") == "models/hev_glass.mdl")
+                    info = {true, ActorKind::Pose, "models/hev_glass.mdl", {"still"}, "still"};
+                else
+                    info = {true, ActorKind::Pose, "models/health_charger_both.mdl", {"still", "slosh", "to_rest"}, "still"};
                 info.solid = false;
             }
             else if (cls == "ammo_spore")
@@ -1867,6 +1886,42 @@ namespace hlds
                         balls.push_back(std::move(machine));
                     }
                 }
+                else if (cls == "item_healthcharger" || cls == "item_recharge")
+                {
+                    // What is seen through of it, a model of its own; and the
+                    // suit one's arc, between its arm's prongs (kBeamCarried).
+                    const bool suit = cls == "item_recharge";
+                    const std::string own = "__unit" + std::to_string(balls.size());
+                    putKey(entity, "_unit", own);
+                    Entity glass;
+                    glass.pairs = {{"classname", "_unitglass"},
+                                   {"_of", own},
+                                   {"model", suit ? "models/hev_glass.mdl" : "models/health_charger_both.mdl"},
+                                   {"origin", std::string(entity.value("origin", "0 0 0"))},
+                                   {"angles", std::string(entity.value("angles", "0 0 0"))},
+                                   {"rendermode", "2"},
+                                   {"renderamt", "192"}};
+                    balls.push_back(std::move(glass));
+                    if (suit)
+                    {
+                        if (entity.value("targetname").empty())
+                            putKey(entity, "targetname", own);
+                        Entity arc;
+                        arc.pairs = {{"classname", "env_beam"},
+                                     {"_of", own},
+                                     {"targetname", own + "arc"},
+                                     {"_carrier", std::string(entity.value("targetname"))},
+                                     {"_ends", "1027"}, // (its third attachment, and its fourth)
+                                     {"origin", std::string(entity.value("origin", "0 0 0"))},
+                                     {"texture", "sprites/lgtning.spr"},
+                                     {"BoltWidth", "5"},
+                                     {"NoiseAmplitude", "10"},
+                                     {"TextureScroll", "35"},
+                                     {"rendercolor", "0 255 0"},
+                                     {"renderamt", "150"}};
+                        balls.push_back(std::move(arc));
+                    }
+                }
                 else if (cls == "monster_alienflyer")
                 {
                     // Its two beams, which hang under it (kBeamCarried).
@@ -2524,7 +2579,7 @@ namespace hlds
             need.bodiesChange = need.bodiesChange || info.kind == ActorKind::PitDrone;
             need.firstSequence = need.firstSequence || info.firstSequence;
             need.activities = need.activities || info.activities;
-            if (keepsSkin(info.kind))
+            if (keepsSkin(info.kind) && !info.skinsChange)
                 need.skins |= startSkins(entity, info);
             else
                 need.skinsChange = true;
@@ -2981,7 +3036,7 @@ namespace hlds
             addActivities(*need, info.dsActivities);
             // (A visitor comes in the first skin; They Hunger's zombie cop
             // in a zombie's, the young one: HlTransition.hpp.)
-            if (keepsSkin(info.kind))
+            if (keepsSkin(info.kind) && !info.skinsChange)
                 need->skins |= 1u | (activeGame == kGameHunger && info.kind == ActorKind::Guard ? 2u : 0u);
             else
                 need->skinsChange = true;
@@ -3451,6 +3506,24 @@ namespace hlds
         const bool otherPitch = (keys[0] == 0 ? 100 : keys[0]) != recordPitch;
         return (preset >= 1 && preset <= 27) || changes || otherPitch;
     }
+
+    namespace
+    {
+        /// How a model that is only seen is drawn (kActorLook*): see-through
+        /// (the game's render modes 2 and 5), or as its hologram (renderfx 16).
+        std::uint32_t lookOf(const Entity &entity, const ActorRecord &actor)
+        {
+            const int mode = static_cast<int>(numberKey(entity, "rendermode"));
+            if (mode != 2 && mode != 5)
+                return 0;
+            if (static_cast<int>(numberKey(entity, "renderfx")) == 16)
+                return kActorLookHologram;
+            // (Of nothing at all, unseen: kActorLightUnseen.)
+            if (actor.light & kActorLightUnseen)
+                return 0;
+            return static_cast<std::uint32_t>(std::clamp(std::lround(numberKey(entity, "renderamt") * 7 / 255), 1L, 6L));
+        }
+    } // namespace
 
     void cookLogic(const BspFile &bsp, const std::vector<Entity> &entities,
                    const std::vector<int> &brushRecordOfEntity,
@@ -7047,20 +7120,8 @@ namespace hlds
                     hungerGuard(actor, spawnflags, e);
                 // How a monster_generic is drawn: see-through (the game's
                 // render modes 2 and 5), or as its hologram (renderfx 16).
-                const int mode = static_cast<int>(numberKey(entity, "rendermode"));
-                if ((info.kind == ActorKind::Generic || (activeGame == kGameDecay && info.kind == ActorKind::Pose)) &&
-                    (mode == 2 || mode == 5))
-                {
-                    // (Of nothing at all, unseen: kActorLightUnseen, above.)
-                    const std::uint32_t look =
-                        static_cast<int>(numberKey(entity, "renderfx")) == 16
-                            ? kActorLookHologram
-                            : (actor.light & kActorLightUnseen)
-                                  ? 0u
-                                  : static_cast<std::uint32_t>(
-                                        std::clamp(std::lround(numberKey(entity, "renderamt") * 7 / 255), 1L, 6L));
-                    actor.item |= look << kActorLookShift;
-                }
+                if (info.kind == ActorKind::Generic)
+                    actor.item |= lookOf(entity, actor) << kActorLookShift;
                 // (Luther's head is darker: the model's second skin. Not
                 // They Hunger's civilian's third, who has no Luther.)
                 if (info.kind == ActorKind::Scientist && actor.body % 4 == 2 && info.file != "models/civ.mdl" &&
@@ -7330,6 +7391,20 @@ namespace hlds
                                         {static_cast<std::uint16_t>(out.actors.size()), lines[0], lines[1]});
                 }
             }
+            if (activeGame == kGameDecay && info.kind == ActorKind::Pose)
+            {
+                // What of a wall unit it is, and which records say so; a
+                // still model of the map's hangs where it is.
+                const std::string unit = lowered(entity.className());
+                const PosePart part = unit == "item_healthcharger" ? PosePart::HealthArm
+                                      : unit == "item_recharge"    ? PosePart::SuitArm
+                                      : unit == "item_eyescanner"  ? PosePart::Scanner
+                                      : info.file == "models/health_charger_both.mdl" && unit == "_unitglass"
+                                          ? PosePart::Tank
+                                      : unit == "_unitglass" || unit == "item_generic" ? PosePart::Hangs
+                                                                                       : PosePart::None;
+                actor.item |= static_cast<std::uint32_t>(part) << kPosePartShift | lookOf(entity, actor) << kActorLookShift;
+            }
             if (info.spare == 0 && !(actor.flags & kActorDormant))
                 out.actorOfEntity[e] = static_cast<int>(out.actors.size());
             out.actors.push_back(actor);
@@ -7590,6 +7665,30 @@ namespace hlds
                 static_cast<std::uint32_t>(out.actors.size()) | (static_cast<std::uint32_t>(more.count) << 16);
             for (int n = 0; n < more.count; ++n)
                 out.actors.push_back(more.actor);
+        }
+
+        // (Decay's wall units: which actors they are, and which arc.)
+        for (std::size_t e = 0; activeGame == kGameDecay && e < entities.size(); ++e)
+        {
+            const std::string_view own = entities[e].value("_unit");
+            const int record = out.recordOfEntity[e];
+            const auto kept = [](int index) { return index < 0 ? 0u : static_cast<std::uint32_t>(index) + 1; };
+            if (record < 0)
+                continue;
+            LogicRecord &unit = out.records[static_cast<std::size_t>(record)];
+            if (unit.kind == static_cast<std::uint8_t>(LogicKind::EyeScanner))
+                unit.extra[3] = kept(out.actorOfEntity[e]);
+            if (own.empty())
+                continue;
+            unit.extra[1] = kept(out.actorOfEntity[e]);
+            for (std::size_t o = 0; o < entities.size(); ++o)
+            {
+                if (entities[o].value("_of") != own)
+                    continue;
+                const bool arc = lowered(entities[o].className()) == "env_beam";
+                if (arc == (unit.kind == static_cast<std::uint8_t>(LogicKind::SuitCharger)))
+                    unit.extra[2] = kept(arc ? out.recordOfEntity[o] : out.actorOfEntity[o]);
+            }
         }
 
         // (And after even those, the can each soda machine gives, kept

@@ -7141,6 +7141,10 @@ namespace hldata
     {
         inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType, int depth);
         inline void logicTick(LogicWorld &w, PlayerState &player, int index, int ms);
+        namespace units // (HlDecayUnits.hpp)
+        {
+            inline void chargerShow(LogicWorld &w, const PlayerState &player, int index, int ms);
+        }
         inline void beamCarried(const LogicWorld &w, const LogicRecord &record, fx *from, fx *to);
     } // namespace decay
 #endif

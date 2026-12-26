@@ -55,7 +55,7 @@
 namespace hldata
 {
     inline constexpr char kLevelMagic[4] = {'H', 'L', 'D', 'S'};
-    inline constexpr std::uint16_t kLevelVersion = 156;
+    inline constexpr std::uint16_t kLevelVersion = 157;
     /// The oldest level format this build reads. (49: a map's textures are
     /// stored in its archive as they are, never compressed, so that one that
     /// streams is read straight in during play. 50: each texture's record
@@ -272,7 +272,9 @@ namespace hldata
     /// 156: the furniture of a heavy map in the world's surfaces
     /// (kBrushInWorld), and far copies of its parts (kLeafFar), which a build
     /// before would refuse: only a map that has them says so,
-    /// kLevelFarCellReader.)
+    /// kLevelFarCellReader. 157: Decay's wall units that move, and its still
+    /// models that hang (PosePart), which a build before holds still, on the
+    /// floor.)
     inline constexpr std::uint16_t kLevelMinReader = 150;
     /// The least reader of a map with a LogicKind::HudIcon (the converter
     /// writes it as the map's own minReader).
@@ -821,7 +823,10 @@ namespace hldata
         /// is held on it. How much it holds is the game's level's
         /// (chargerCapacity); extra[0] is the easy level's, which a build of
         /// before level 42 used. Its LogicSound: `unlocked` as it starts,
-        /// `move` its loop while it gives, `locked` as it refuses.
+        /// `move` its loop while it gives, `locked` as it refuses. Decay's,
+        /// models (HlDecayUnits.hpp; from version 157): extra[1] its arm, an
+        /// actor, plus one; extra[2] the health one's tank, the same, or the
+        /// suit one's arc, a Beam record, plus one.
         HealthCharger,
         SuitCharger,
         /// Something heard at a place (`move`): extra[0] is the sound (into
@@ -1215,7 +1220,8 @@ namespace hldata
         /// facing its box (mins/maxs), or by name -- it looks for a while
         /// (kEyeScan*), then fires extra[0] (a name) if whoever used it may
         /// pass, else extra[1]. extra[2]: the name of the one who may (0:
-        /// anybody). Its LogicSound: `move` each blink, `unlocked`, `locked`.
+        /// anybody); extra[3] its actor, plus one (from version 157: 0).
+        /// Its LogicSound: `move` each blink, `unlocked`, `locked`.
         EyeScanner,
         /// The end of a mission (trigger_enddecay): walked into (kLogicTouch,
         /// a volume) or used, the players are held, the screen goes to its
@@ -1264,8 +1270,9 @@ namespace hldata
         Count
     };
     /// LogicKind::EyeScanner: before its first blink, between two, and how
-    /// many there are (three rounds of its four lit pictures).
-    inline constexpr int kEyeScanWaitMs = 1500, kEyeScanBlinkMs = 150, kEyeScanBlinks = 12;
+    /// many there are (three rounds of its three lit pictures, and the first
+    /// again).
+    inline constexpr int kEyeScanWaitMs = 1500, kEyeScanBlinkMs = 150, kEyeScanPictures = 3, kEyeScanBlinks = 10;
     /// LogicKind::MissionEnd: from its use until what comes next, and its
     /// extra[2]. (FirstDead, SecondDead: what a player's death sets off.)
     inline constexpr int kMissionEndMs = 7000;
@@ -2942,6 +2949,37 @@ namespace hldata
     /// ... and in Decay, that bit: one in the model of either doctor, who is
     /// one of the people though its head does not turn (HlDrawPlan.hpp).
     inline constexpr std::uint32_t kGenericDoctor = 1;
+    /// A Pose of Decay's, in bits 4..7 of the same word (from level version
+    /// 157): what of a wall unit it is, which moves (HlDecayUnits.hpp); or
+    /// only that it stays where the map has it -- on a wall, in the air --
+    /// where a body, and furniture, come down to the floor.
+    enum class PosePart : std::uint8_t
+    {
+        None,
+        HealthArm,
+        SuitArm,
+        Tank,    ///< the health charger's
+        Scanner, ///< an eye scanner
+        Hangs,
+    };
+    inline constexpr int kPosePartShift = 4;
+    template <class Actor>
+    inline PosePart posePart(const Actor &actor)
+    {
+#if HLDS_WITH(DECAY)
+        if (activeGame == kGameDecay && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose))
+            return static_cast<PosePart>((actor.item >> kPosePartShift) & 15u);
+#else
+        (void)actor;
+#endif
+        return PosePart::None;
+    }
+    template <class Actor>
+    inline bool poseMoves(const Actor &actor)
+    {
+        const PosePart part = posePart(actor);
+        return part != PosePart::None && part != PosePart::Hangs;
+    }
     /// A tentacle's in the same top 16 bits (from level version 146; a
     /// build before takes them for a squad): how far round it may turn
     /// from where it was put, in degrees ("sweeparc" halved; 0 is the

@@ -581,6 +581,157 @@ namespace
         check(doctors() == 2, "accident2: ... with a player before them too");
     }
 
+    /// The clip an actor is in is the one called so.
+    bool inClip(const Game &g, const ActorState &actor, const char *clip)
+    {
+        return decay::units::clipOf(g.actors, actor) == nameHash(clip);
+    }
+
+    /// The wall units that are models: a room with one of each, and a still
+    /// model in the air.
+    void testUnits(const std::string &decay)
+    {
+        BoxRoom room;
+        room.extraEntities = make({"classname", "item_healthcharger", "origin", "110 0 40", "angles", "0 180 0"}) +
+                             make({"classname", "item_recharge", "origin", "-110 0 40", "angles", "0 0 0"}) +
+                             make({"classname", "item_eyescanner", "origin", "0 110 40", "angles", "0 270 0", "targetname", "eye",
+                                   "unlocked_target", "open"}) +
+                             make({"classname", "env_model", "model", "models/w_tire.mdl", "origin", "60 -100 90"}) +
+                             make({"classname", "item_generic", "model", "models/w_tire.mdl", "origin", "0 -100 90", "rendermode", "2",
+                                   "renderamt", "128"}) +
+                             counter("open");
+        Game g;
+        std::string error;
+        Globals globals;
+        if (g.bsp.parse(buildBoxRoom(room), error))
+            finish(g, &globals, decay.c_str());
+        check(g.ok, "units: the room cooks");
+        if (!g.ok)
+            return;
+        const int health = g.recordOfKind(LogicKind::HealthCharger), suit = g.recordOfKind(LogicKind::SuitCharger);
+        const int eye = named(g, "eye", LogicKind::EyeScanner);
+        ActorState *const arm = decay::units::part(g.logic, g.view.logic[health].extra[1]);
+        ActorState *const tank = decay::units::part(g.logic, g.view.logic[health].extra[2]);
+        ActorState *const hev = decay::units::part(g.logic, g.view.logic[suit].extra[1]);
+        ActorState *const lid = decay::units::part(g.logic, g.view.logic[eye].extra[3]);
+        const std::uint32_t arc = g.view.logic[suit].extra[2];
+        check(arm != nullptr && tank != nullptr && hev != nullptr && lid != nullptr, "units: their records know their models");
+        check(arc != 0 && g.view.logic[arc - 1].kind == static_cast<std::uint8_t>(LogicKind::Beam), "units: ... and the arc");
+        if (arm == nullptr || tank == nullptr || hev == nullptr || lid == nullptr || arc == 0)
+            return;
+        const auto at = [](const ActorState &actor, int z) { return actor.pos[2] == fxFromInt(z); };
+        check(at(*arm, 40) && at(*tank, 40) && at(*hev, 40) && at(*lid, 40), "units: they hang where the map has them");
+        int hung = 0, seen = 0;
+        for (int i = 0; i < g.actors.count; ++i)
+        {
+            const ActorRecord &record = g.actors.records[i];
+            hung += at(g.actors.states[i], 90);
+            seen += record.kind == static_cast<std::uint8_t>(ActorKind::Pose) && ((record.item >> kActorLookShift) & kActorLookMask) != 0;
+        }
+        check(hung == 2, "units: ... and so does a still model of the map's");
+        check(seen == 3, "units: the tank, the pane and what the map has so are seen through");
+
+        // Nobody near: at rest.
+        standAt(g, 0, -60);
+        g.player.inv.have |= kHaveSuit;
+        g.player.health = 100;
+        ticks(g, 60);
+        check(inClip(g, *arm, "inactive") && inClip(g, *hev, "rest") && inClip(g, *lid, "idle_closed"), "units: at rest with nobody by");
+        check(g.logic.states[arc - 1].running, "units: the arc is there");
+        // Someone comes: it unfolds, and turns to them.
+        standAt(g, 60, 20);
+        ticks(g, 3);
+        check(inClip(g, *arm, "deploy"), "charger: it wakes for whoever comes");
+        ticks(g, 60);
+        check(inClip(g, *arm, "prep_shot"), "charger: ... and waits");
+        const int turned = static_cast<std::int16_t>(arm->aimYaw) * 360 / 65536; // (180 less 21.8 degrees, from 180)
+        check(turned >= -24 && turned <= -20, "charger: ... turned to them");
+        check(inClip(g, *hev, "rest"), "charger: the other one sleeps on");
+        // Used: it gives, the tank sinks and slops about.
+        g.player.health = 10;
+        const auto held = [&](int record, int frames)
+        {
+            for (int i = 0; i < frames; ++i)
+            {
+                logicUse(g.logic, g.player, record, -1, kUseSet);
+                g.frame();
+            }
+        };
+        check(tank->reach == 0, "charger: a full tank");
+        held(health, 5);
+        check(inClip(g, *arm, "give_shot"), "charger: the needle goes out");
+        held(health, 60);
+        check(inClip(g, *arm, "shot_idle") && inClip(g, *tank, "slosh"), "charger: ... and stays as it gives");
+        const int bits = static_cast<int>(g.logic.states[health].bits), holds = chargerCapacity(g.logic, g.view.logic[health]);
+        check(bits > 10 && std::abs(tank->reach + fxFromInt(10) * bits / holds) <= 1, "charger: the tank sinks by as much");
+        ticks(g, 12);
+        check(inClip(g, *arm, "retract_shot") && inClip(g, *tank, "to_rest"), "charger: let go of, it draws back");
+        ticks(g, 60);
+        check(inClip(g, *arm, "prep_shot") && inClip(g, *tank, "still"), "charger: ... and waits again");
+        // Its state is its clip: put down and taken up in the middle of a
+        // move, it goes on from there.
+        held(health, 4);
+        const ActorState keptArm = *arm, keptTank = *tank;
+        const LogicState keptState = g.logic.states[health];
+        ticks(g, 90);
+        *arm = keptArm, *tank = keptTank, g.logic.states[health] = keptState;
+        ticks(g, 90);
+        check(inClip(g, *arm, "prep_shot") && inClip(g, *tank, "still"), "charger: ... after a load too");
+        // Emptied: folded away, its picture dark, and nobody wakes it.
+        for (int i = 0; i < 40 && static_cast<int>(g.logic.states[health].bits) < holds; ++i)
+        {
+            g.player.health = 10;
+            held(health, 30);
+        }
+        ticks(g, 120);
+        check(arm->skin == 1 && inClip(g, *arm, "inactive"), "charger: empty, it is folded away and dark");
+        check(tank->reach == -fxFromInt(10), "charger: ... its tank at the bottom");
+        standAt(g, 0, -60);
+        ticks(g, 30);
+        standAt(g, 60, 20);
+        ticks(g, 30);
+        check(inClip(g, *arm, "inactive"), "charger: ... and wakes for nobody");
+        // The suit's: its rings turn as it gives.
+        standAt(g, -60, 0);
+        ticks(g, 90);
+        check(inClip(g, *hev, "prep_charge"), "suit charger: it wakes too");
+        const auto still = hev->wantPitch;
+        ticks(g, 10);
+        check(hev->wantPitch == still, "suit charger: its rings are still");
+        g.player.inv.armor = 0;
+        held(suit, 60);
+        check(inClip(g, *hev, "charge_idle") && hev->wantPitch != still, "suit charger: ... and turn as it gives");
+        standAt(g, 0, -60);
+        ticks(g, 120);
+        check(inClip(g, *hev, "rest"), "suit charger: left, it folds away");
+        for (int i = 0; i < 40 && g.logic.states[suit].bits < 200 && hev->skin == 0; ++i)
+        {
+            g.player.inv.armor = 0;
+            held(suit, 30);
+        }
+        ticks(g, 3);
+        check(hev->skin == 1 && !g.logic.states[arc - 1].running, "suit charger: empty, dark, its arc gone");
+
+        // The scanner: open while it looks, its three pictures in turn.
+        use(g, eye);
+        ticks(g, 2);
+        check(inClip(g, *lid, "activate"), "scanner: used, it opens");
+        int pictures = 0, last = 0, changes = 0;
+        for (int i = 0; i < 150 && counted(g, "open") == 0; ++i)
+        {
+            g.frame();
+            pictures |= 1 << lid->skin;
+            changes += lid->skin != last;
+            last = lid->skin;
+        }
+        check(counted(g, "open") == 1 && pictures == 15 && changes == 11, "scanner: its three pictures, three times round");
+        check(lid->skin == 0, "scanner: ... and dark again");
+        ticks(g, 5);
+        check(inClip(g, *lid, "deactivate"), "scanner: done, it shuts");
+        ticks(g, 60);
+        check(inClip(g, *lid, "idle_closed"), "scanner: ... and stays so");
+    }
+
     /// dy_dampen: its helicopters, and Keller.
     void testDampen(const std::string &decay)
     {
@@ -1187,6 +1338,8 @@ int main()
         {
             if (wanted("maps"))
                 testWithTheGame(decay.string());
+            if (wanted("units"))
+                testUnits(decay.string());
             if (wanted("doctors"))
                 testDoctors(decay.string());
             if (wanted("dampen"))

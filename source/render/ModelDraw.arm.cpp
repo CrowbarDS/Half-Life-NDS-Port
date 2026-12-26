@@ -335,6 +335,9 @@ namespace hlrt
             int clip = 0;
             std::uint32_t frame = 0;
             std::int32_t controls[3] = {0, 0, 0}; ///< what its bone controllers are set to (the third: its mouth)
+#if HLDS_WITH(DECAY)
+            std::int32_t arm = 0; ///< ... and the fourth (a suit charger's)
+#endif
             int blend = 0;                     ///< where between a blending clip's poses
             int aim = -1;                      ///< (a player) the pose of holding what they hold; and how far up
             std::uint32_t used = 0;
@@ -424,7 +427,11 @@ namespace hlrt
             if (slot.id == id && slot.model == modelIndex && slot.clip == actor.clip &&
                 slot.frame == frame && slot.controls[0] == controls[0] &&
                 slot.controls[1] == controls[1] && slot.controls[2] == controls[kControlMouth] &&
-                slot.blend == actor.blend.value && slot.aim == aim)
+                slot.blend == actor.blend.value && slot.aim == aim
+#if HLDS_WITH(DECAY)
+                && slot.arm == controls[3]
+#endif
+            )
             {
                 slot.used = ++posedClock;
                 return slot.bones;
@@ -441,6 +448,9 @@ namespace hlrt
         slot.controls[0] = controls[0];
         slot.controls[1] = controls[1];
         slot.controls[2] = controls[kControlMouth];
+#if HLDS_WITH(DECAY)
+        slot.arm = controls[3];
+#endif
         slot.blend = actor.blend.value;
         slot.aim = aim;
         slot.used = ++posedClock;

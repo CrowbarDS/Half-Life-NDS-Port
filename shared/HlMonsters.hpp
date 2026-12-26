@@ -2050,9 +2050,13 @@ namespace hldata
             }
         }
 
-        inline void chargerTick(LogicWorld &w, PlayerState &, int index, int ms)
+        inline void chargerTick(LogicWorld &w, [[maybe_unused]] PlayerState &player, int index, int ms)
         {
             LogicState &state = w.states[index];
+#if HLDS_WITH(DECAY)
+            if (activeGame == kGameDecay)
+                decay::units::chargerShow(w, player, index, ms);
+#endif
             // (Its clocks run down whether or not it is on: a refusal is
             // timed as much as a charge.)
             if (state.hurt > -1000)

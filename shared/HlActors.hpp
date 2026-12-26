@@ -971,6 +971,22 @@ namespace hldata
             controls[1] = static_cast<std::int16_t>(actor.aimPitch);
             return controls[0] != 0 || controls[1] != 0;
         }
+        if (const PosePart part = posePart(actor); part != PosePart::None)
+        {
+            // (HlDecayUnits.hpp: an arm turned; the suit's two rings, one
+            // each way; the tank sunk.)
+            if (part == PosePart::HealthArm)
+                controls[0] = actor.aimYaw;
+            else if (part == PosePart::Tank)
+                controls[0] = actor.reach;
+            else if (part == PosePart::SuitArm)
+            {
+                controls[1] = actor.wantPitch;
+                controls[2] = -actor.wantPitch;
+                controls[3] = actor.aimYaw;
+            }
+            return controls[0] != 0 || controls[1] != 0 || controls[3] != 0;
+        }
 #endif
 #if HLDS_WITH(OPFOR)
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Mortar))
@@ -1085,7 +1101,7 @@ namespace hldata
         // takes up another: actorAdvance.)
         actor.once = actor.kind == static_cast<std::uint8_t>(ActorKind::Sitter);
         actor.finished = false;
-        actor.frozen = actor.kind == static_cast<std::uint8_t>(ActorKind::Pose) ||
+        actor.frozen = (actor.kind == static_cast<std::uint8_t>(ActorKind::Pose) && !poseMoves(actor)) ||
                        actor.kind == static_cast<std::uint8_t>(ActorKind::Furniture);
     }
 
@@ -1609,7 +1625,7 @@ namespace hldata
                              record.kind == static_cast<std::uint8_t>(ActorKind::Grunt) || plant ||
                              (actorThinks(record.kind) && !flies)
 #if HLDS_WITH(DECAY)
-                             || (activeGame == kGameDecay && isTurret(record.kind))
+                             || (activeGame == kGameDecay && isTurret(record.kind)) || posePart(record) != PosePart::None
 #endif
                          ? static_cast<std::uint8_t>(record.item)
                          : std::uint8_t(0);
@@ -1637,7 +1653,7 @@ namespace hldata
         // player.)
         const bool weapon = record.kind == static_cast<std::uint8_t>(ActorKind::Item) &&
                             itemIsWeapon(static_cast<ItemKind>(record.item & 0xFFu));
-        const bool stays = actorStaysPut(record.kind);
+        const bool stays = actorStaysPut(record.kind) || posePart(record) != PosePart::None;
         if (stays)
         {
         }

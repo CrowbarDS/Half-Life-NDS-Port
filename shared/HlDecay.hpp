@@ -13,6 +13,7 @@
 //
 // Included at the end of HlMonsters.hpp.
 
+#include "HlDecayUnits.hpp"
 #include "HlGame.hpp"
 #include "HlMapRules.hpp"
 #include "HlMissionGrade.hpp"
@@ -510,7 +511,10 @@ namespace hldata::decay
         switch (static_cast<LogicKind>(record.kind))
         {
         case LogicKind::WarpBall: warpball::tick(w, player, index, ms); break;
-        case LogicKind::EyeScanner: detail::eyeTick(w, player, index, ms); break;
+        case LogicKind::EyeScanner:
+            detail::eyeTick(w, player, index, ms);
+            units::eyeShow(w, index);
+            break;
         case LogicKind::ModelTrain: detail::modelTrainTick(w, player, index, ms); break;
         case LogicKind::MirroredLaser: detail::laserShow(w, index); break;
         case LogicKind::SpriteTrain:
