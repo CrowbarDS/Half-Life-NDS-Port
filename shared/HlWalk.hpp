@@ -368,23 +368,19 @@ namespace hldata
         return rang;
     }
 
+    /// (As the game tosses it: a brush is met by its own faces, a box by its
+    /// bounds. A shot's way, traceShot, goes by a brush whose bounds it begins
+    /// in: they5's body on a ledge that is one brush with the wall above it
+    /// fell through to the floor.)
     inline bool pointToFloor(const MoveWorld &world, fx *pos, fx down)
     {
         const fx from[3] = {pos[0], pos[1], pos[2] + fxFromInt(1)};
         const fx to[3] = {pos[0], pos[1], pos[2] - down};
-        const Shot shot = traceShot(world, from, to);
-        if (shot.fraction <= 0 || shot.fraction >= kFractionOne)
+        const Trace t = tracePoint(world, from, to, true);
+        if (t.startSolid || t.fraction <= 0 || t.fraction >= kFractionOne)
             return false;
-        fx z = from[2] - static_cast<fx>((static_cast<std::int64_t>(from[2] - to[2]) * shot.fraction) >>
-                                         kFractionShift);
-        // (A brush is met as the box a crouching person cannot enter, half
-        // that person's height above where it is -- unless the shot knows
-        // the brush's own box, and met that: then where it met is the top.
-        // ba_canal2's sitting scientist sank 18 into his func_wall floor.)
-        if (shot.mover >= 0 && (world.brushes == nullptr || world.models == nullptr))
-            z -= kCrouchedFeet;
-        if (z < pos[2])
-            pos[2] = z;
+        if (t.endPos[2] < pos[2])
+            pos[2] = t.endPos[2];
         return true;
     }
 

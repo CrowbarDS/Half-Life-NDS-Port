@@ -3566,6 +3566,33 @@ namespace
         activeGame = was;
     }
 
+    /// A body, a gun: what the game tosses comes down on the faces of a brush
+    /// whose bounds it begins in (they5's, on a ledge of one brush with the
+    /// wall above it), not through it to the floor.
+    void testFallInBounds()
+    {
+        BoxRoom room;
+        // (A wedge: 96 high at its low x, nothing at its high x, so that its
+        // bounds are half air.)
+        BrushBox wedge = volume("func_wall", -64, -64, 0, 64, 64, 96, "");
+        wedge.cuts.push_back({0.6f, 0.0f, 0.8f, 38.4f});
+        room.brushes.push_back(wedge);
+        auto game = cook(room);
+        check(game->ok, "the room with a wedge cooks");
+        if (!game->ok)
+            return;
+        // At x = 0 its face is at 48.
+        fx on[3] = {0, 0, fxFromInt(60)};
+        check(pointToFloor(game->move, on, fxFromInt(256)) && on[2] >= fxFromInt(48) && on[2] < fxFromInt(48) + kFxOne / 8,
+              "what falls from inside a brush's bounds lands on its face");
+        fx beside[3] = {fxFromInt(100), 0, fxFromInt(60)};
+        check(pointToFloor(game->move, beside, fxFromInt(256)) && beside[2] >= 0 && beside[2] < kFxOne / 8,
+              "... and beside it, on the floor");
+        fx high[3] = {fxFromInt(100), 0, fxFromInt(60)};
+        check(!pointToFloor(game->move, high, fxFromInt(20)) && high[2] == fxFromInt(60),
+              "... and too high up, it stays where it is");
+    }
+
     /// They Hunger's weapons: what lies about is cooked as its own (and
     /// Half-Life's hornetgun and egon as its chaingun and flamethrower);
     /// taken, each is in its own place among the bits and its slot, with
@@ -8528,6 +8555,7 @@ int main()
         testHungerEnd(valve);
         testHungerRedSuit(valve);
         testHungerWeapons(valve);
+        testFallInBounds();
         testHungerScientists(valve);
         testHungerHealth(valve);
         testOpForDisplacerMaker(valve);

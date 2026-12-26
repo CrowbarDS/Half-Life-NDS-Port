@@ -1663,26 +1663,9 @@ namespace hldata
             // where its origin is.)
             actorToFloorAs(world, actor, fxFromInt(1), fxFromInt(256));
         }
-        else if (point)
+        else if (point || weapon)
         {
             pointToFloor(world, actor.pos, fxFromInt(256));
-        }
-        else if (weapon)
-        {
-            // (From 19 up: a brush is met as a crouching person's box, and a
-            // line begun within 18 of its top is begun inside it -- the
-            // tray is 4 under the pistol. What is met above where the map
-            // put it is not what it lies on: then from a unit up.)
-            for (const int up : {19, 1})
-            {
-                const fx from[3] = {actor.pos[0], actor.pos[1], actor.pos[2] + fxFromInt(up)};
-                const fx to[3] = {actor.pos[0], actor.pos[1], actor.pos[2] - fxFromInt(256)};
-                const Trace t = tracePoint(world, from, to);
-                if (t.startSolid || t.fraction >= kFractionOne || t.endPos[2] > actor.pos[2] + fxFromInt(1))
-                    continue;
-                actor.pos[2] = t.endPos[2] < actor.pos[2] ? t.endPos[2] : actor.pos[2];
-                break;
-            }
         }
         else if (record.kind == static_cast<std::uint8_t>(ActorKind::Sitter) ||
                  record.kind == static_cast<std::uint8_t>(ActorKind::Item))
