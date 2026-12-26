@@ -4404,7 +4404,9 @@ goes, the manifest, and what the game itself writes.
 the 32x32 picture of the player's own `game.ico` (of those it has, the one
 of most colours) as a ROM's banner holds an icon (`shared/HlIcon.hpp`),
 cut down to 15 colours and a see-through one when it has more (Blue
-Shift's has some 200). When the installer, or `put-rom`, puts a game's ROM
+Shift's has some 200). Decay has no `game.ico`: its icon is the picture of
+the two players in its manual (`manual/gfx/decay_girls.gif`), or, without
+that, Half-Life's. When the installer, or `put-rom`, puts a game's ROM
 on the card, it puts that icon in the ROM's banner and puts the banner's
 checks right, so each game shows its own in a launcher. The DSi's hash of
 the banner (header 0x33C) is left as it was: no launcher of a homebrew

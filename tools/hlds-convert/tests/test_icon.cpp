@@ -1,4 +1,4 @@
-// The game's game.ico as a DS banner's icon (GameIcon.hpp): on icon files
+// A game's game.ico, or its GIF, as a DS banner's icon (GameIcon.hpp): on icon files
 // made up here, and, with HLDS_VALVE_DIR, on the games' own.
 
 #include <algorithm>
@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -233,6 +234,217 @@ namespace
         check(!hlds::iconFromIco(cut, icon, why), "none from one cut short");
     }
 
+    /// A GIF: `pixel`'s indices in a picture `wide` by `high` at `left`, `top` of a
+    /// whole of `side`, packed as one is; `hidden`: the see-through index (-1: none).
+    struct Gif
+    {
+        int side = 32, left = 0, top = 0, wide = 32, high = 32;
+        int bits = 8;
+        int hidden = -1;
+        bool interlaced = false, ownPalette = false;
+        std::vector<std::uint32_t> palette;
+        std::function<int(int, int)> pixel;
+    };
+
+    std::vector<std::uint8_t> gifFile(const Gif &gif)
+    {
+        std::vector<std::uint8_t> out = {'G', 'I', 'F', '8', '9', 'a'};
+        auto palette = [&]()
+        {
+            for (int i = 0; i < 1 << gif.bits; ++i)
+            {
+                const std::uint32_t c = i < static_cast<int>(gif.palette.size()) ? gif.palette[static_cast<std::size_t>(i)] : 0;
+                for (int shift : {16, 8, 0})
+                    out.push_back(static_cast<std::uint8_t>(c >> shift));
+            }
+        };
+        le16(out, static_cast<unsigned>(gif.side));
+        le16(out, static_cast<unsigned>(gif.side));
+        out.insert(out.end(), {static_cast<std::uint8_t>(gif.ownPalette ? 0 : 0x80 | (gif.bits - 1)), 0, 0});
+        if (!gif.ownPalette)
+            palette();
+        out.insert(out.end(), {0x21, 0xFE, 3, 'h', 'e', 'y', 0}); // (a comment: passed over)
+        if (gif.hidden >= 0)
+            out.insert(out.end(), {0x21, 0xF9, 4, 1, 0, 0, static_cast<std::uint8_t>(gif.hidden), 0});
+        out.push_back(0x2C);
+        for (int v : {gif.left, gif.top, gif.wide, gif.high})
+            le16(out, static_cast<unsigned>(v));
+        out.push_back(static_cast<std::uint8_t>((gif.ownPalette ? 0x80 | (gif.bits - 1) : 0) | (gif.interlaced ? 0x40 : 0)));
+        if (gif.ownPalette)
+            palette();
+        std::vector<int> pixels, rows;
+        for (int y = 0; y < gif.high; ++y)
+            rows.push_back(y);
+        if (gif.interlaced)
+        {
+            rows.clear();
+            const int kPasses[4][2] = {{0, 8}, {4, 8}, {2, 4}, {1, 2}};
+            for (const auto &pass : kPasses)
+                for (int y = pass[0]; y < gif.high; y += pass[1])
+                    rows.push_back(y);
+        }
+        for (int y : rows)
+            for (int x = 0; x < gif.wide; ++x)
+                pixels.push_back(gif.pixel(x, y));
+        const int clear = 1 << gif.bits;
+        std::vector<std::uint8_t> packed;
+        std::uint32_t held = 0;
+        int have = 0, width = gif.bits + 1, next = clear + 2;
+        std::map<std::vector<int>, int> known;
+        auto start = [&]()
+        {
+            known.clear();
+            for (int i = 0; i < clear; ++i)
+                known[{i}] = i;
+            next = clear + 2;
+            width = gif.bits + 1;
+        };
+        auto say = [&](int code)
+        {
+            held |= static_cast<std::uint32_t>(code) << have;
+            for (have += width; have >= 8; have -= 8, held >>= 8)
+                packed.push_back(static_cast<std::uint8_t>(held));
+        };
+        start();
+        say(clear);
+        std::vector<int> run;
+        for (int p : pixels)
+        {
+            std::vector<int> longer = run;
+            longer.push_back(p);
+            if (known.count(longer) != 0)
+            {
+                run = longer;
+                continue;
+            }
+            say(known[run]);
+            known[longer] = next;
+            if (next++ == 1 << width)
+                ++width;
+            run = {p};
+        }
+        say(known[run]);
+        say(clear + 1);
+        packed.push_back(static_cast<std::uint8_t>(held));
+        out.push_back(static_cast<std::uint8_t>(gif.bits));
+        for (std::size_t at = 0; at < packed.size(); at += 255)
+        {
+            const std::size_t n = std::min<std::size_t>(255, packed.size() - at);
+            out.push_back(static_cast<std::uint8_t>(n));
+            out.insert(out.end(), packed.begin() + static_cast<long>(at), packed.begin() + static_cast<long>(at + n));
+        }
+        out.insert(out.end(), {0, 0x3B});
+        return out;
+    }
+
+    void testGif()
+    {
+        // Flat runs (a code used as it is made) and busy ones (codes past 9 bits).
+        Gif gif;
+        gif.palette = {0x000000, 0xFF0000, 0xFFFFFF, 0x00FF00};
+        gif.hidden = 3;
+        gif.pixel = [](int x, int y) { return x < 3 ? 3 : y < 8 ? 1 : (x * 7 + y * y * 5 + x * y) % 3; };
+        for (const bool rows : {false, true})
+        {
+            gif.interlaced = rows;
+            gif.ownPalette = rows;
+            DsIcon icon;
+            std::string why;
+            check(hlds::iconFromGif(gifFile(gif), icon, why), std::string("a GIF read") + (rows ? ", its rows in passes: " : ": ") + why);
+            const int kWant[3] = {bgr555(0, 0, 0), bgr555(31, 0, 0), bgr555(31, 31, 31)};
+            bool same = true;
+            for (int y = 0; y < 32; ++y)
+                for (int x = 0; x < 32; ++x)
+                {
+                    const int index = indexAt(icon, x, y), p = gif.pixel(x, y);
+                    same = same && (p == 3 ? index == 0 : index != 0 && colourOf(icon, index) == kWant[p]);
+                }
+            check(same, "... each pixel as it was, the see-through left out");
+        }
+        // A picture smaller than the whole: nothing round it.
+        Gif part = gif;
+        part.interlaced = part.ownPalette = false;
+        part.hidden = -1;
+        part.left = 10;
+        part.top = 4;
+        part.wide = 5;
+        part.high = 6;
+        part.pixel = [](int, int) { return 1; };
+        DsIcon icon;
+        std::string why;
+        check(hlds::iconFromGif(gifFile(part), icon, why) && indexAt(icon, 9, 4) == 0 && indexAt(icon, 10, 4) == 1 &&
+                  indexAt(icon, 14, 9) == 1 && indexAt(icon, 14, 10) == 0,
+              "a smaller picture in its place");
+        // 256 colours, as many codes as there can be.
+        Gif many = part;
+        many.left = many.top = 0;
+        many.wide = many.high = 32;
+        for (int i = 0; i < 256; ++i)
+            many.palette.resize(256), many.palette[static_cast<std::size_t>(i)] = static_cast<std::uint32_t>(i * 0x010203);
+        many.pixel = [](int x, int y) { return (x * 97 + y * 31 + x * y * 13) & 255; };
+        check(hlds::iconFromGif(gifFile(many), icon, why), "one of 256 colours read: " + why);
+
+        part.left = 30;
+        check(!hlds::iconFromGif(gifFile(part), icon, why), "none from a picture that goes past the whole");
+        Gif big = gif;
+        big.side = 64;
+        check(!hlds::iconFromGif(gifFile(big), icon, why), "none from one not 32x32");
+        const std::vector<std::uint8_t> whole = gifFile(gif);
+        bool refused = true;
+        for (std::size_t n = 0; n + 2 < whole.size(); ++n)
+            refused = refused && !hlds::iconFromGif(std::span(whole).first(n), icon, why);
+        check(refused, "none from one cut short, wherever it is");
+        // (Any byte wrong: read or refused, never past the end -- a build with checks says.)
+        for (std::size_t n = 0; n < whole.size(); ++n)
+        {
+            std::vector<std::uint8_t> wrong = whole;
+            for (int flip : {0x01, 0x80, 0xFF})
+            {
+                wrong[n] = static_cast<std::uint8_t>(whole[n] ^ flip);
+                (void)hlds::iconFromGif(wrong, icon, why);
+            }
+        }
+    }
+
+    /// Which of the player's files a game's icon is from.
+    void testWhich()
+    {
+        const fs::path dir = fs::temp_directory_path() / "hlds_test_icon";
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir / "decay" / "manual" / "GFX");
+        fs::create_directories(dir / "valve");
+        auto put = [](const fs::path &file, const std::vector<std::uint8_t> &bytes)
+        {
+            std::ofstream out(file, std::ios::binary);
+            out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        };
+        Image orange;
+        orange.palette = {0xFFFF8000};
+        orange.pixel = [](int, int) -> std::uint32_t { return 0; };
+        Gif girls;
+        girls.palette = {0x0000FF};
+        girls.pixel = [](int, int) { return 0; };
+        const fs::path gif = dir / "decay" / "manual" / "GFX" / "Decay_Girls.gif";
+        put(dir / "valve" / "game.ico", iconFile({orange}));
+        put(gif, gifFile(girls));
+        auto colour = [&](hldata::GameId game, const char *folder, std::string &why)
+        {
+            DsIcon icon{};
+            return hlds::gameIcon(game, dir / folder, dir / "valve", icon, why) ? colourOf(icon, 1) : -1;
+        };
+        const int kOrange = bgr555(31, 16, 0), kBlue = bgr555(0, 0, 31);
+        std::string why;
+        check(colour(hldata::kGameDecay, "decay", why) == kBlue && why.empty(), "Decay's from its manual");
+        put(gif, {'G', 'I', 'F', '8', '9', 'a'});
+        check(colour(hldata::kGameDecay, "decay", why) == kOrange && !why.empty(), "... Half-Life's if that is no good, and said so");
+        fs::remove(gif, ec);
+        check(colour(hldata::kGameDecay, "decay", why) == kOrange && why.empty(), "... or not there");
+        check(colour(hldata::kGameHalfLife, "valve", why) == kOrange, "Half-Life's its own");
+        check(colour(hldata::kGameOpFor, "decay", why) == -1, "another game's without one: none, not Half-Life's");
+        fs::remove_all(dir, ec);
+    }
+
     /// The games' own, if HLDS_VALVE_DIR says where: each read, its look.
     void testGames()
     {
@@ -272,6 +484,14 @@ namespace
             check(ok && nearest <= 6 * 6 * 3, std::string(game.game) + "'s icon has its colour");
             std::printf("test_icon: %s read\n", game.game);
         }
+        if (fs::exists(dir.parent_path() / "decay" / "manual"))
+        {
+            DsIcon icon;
+            std::string why;
+            check(hlds::gameIcon(hldata::kGameDecay, dir.parent_path() / "decay", dir, icon, why) && why.empty(),
+                  "Decay's icon read: " + why);
+            std::printf("test_icon: decay read\n");
+        }
     }
 } // namespace
 
@@ -280,6 +500,8 @@ int main()
     testFourBit();
     testMany();
     testChoice();
+    testGif();
+    testWhich();
     testGames();
     if (failures == 0)
         std::printf("test_icon: ok\n");

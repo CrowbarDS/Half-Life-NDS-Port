@@ -4475,15 +4475,14 @@ namespace hlds
             return;
         const fs::path to = cardDir() / hldata::kIconFile;
         std::error_code ec;
-        const fs::path from = findNoCase(options_.gameDir, "game.ico");
-        std::vector<std::uint8_t> ico;
         std::string why;
         DsIcon icon;
-        if (from.empty() || !readFile(from, ico, why) || !iconFromIco(ico, icon, why))
+        const bool made = gameIcon(options_.game, options_.gameDir, options_.baseDir, icon, why);
+        if (!why.empty())
+            common_.warnings.push_back("a picture for the game's icon was not used: " + why);
+        if (!made)
         {
             // (None: the ROM keeps its own. One an earlier run left goes.)
-            if (!from.empty())
-                common_.warnings.push_back("the game's icon was not used: " + why);
             fs::remove(to, ec);
             return;
         }

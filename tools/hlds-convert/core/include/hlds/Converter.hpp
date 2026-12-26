@@ -408,7 +408,7 @@ namespace hlds
         /// ... and the common archive's old members, which stand in for what
         /// the stage has not got, are let go once the stage has every map.
         void dropCommonOfOldAddon(const std::vector<std::string> &maps);
-        /// The game's game.ico as its icon on the card (HlIcon.hpp); none if
+        /// The game's own icon on the card (GameIcon.hpp's gameIcon); none if
         /// it has none to use.
         void writeIcon();
         /// The air archives (Pack.hpp, packAir) of the staged maps, by group.
