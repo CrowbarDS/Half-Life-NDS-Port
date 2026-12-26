@@ -1,0 +1,15 @@
+diff --git a/source/arm9/dlmalloc/dlmalloc_impl.h b/source/arm9/dlmalloc/dlmalloc_impl.h
+index 85c0d26..8572977 100644
+--- a/source/arm9/dlmalloc/dlmalloc_impl.h
++++ b/source/arm9/dlmalloc/dlmalloc_impl.h
+@@ -4157,8 +4157,8 @@ static void* sys_alloc(mstate m, size_t nb) {
+         tbase = br;
+         tsize = ssize;
+       }
+-      else
+-        disable_contiguous(m); /* Don't try contiguous path in the future */
++      /* The memory returned by sbrk() is always contiguous. If it fails, there
++         isn't enough memory for this request, but smaller ones may still work. */
+     }
+ 
+     RELEASE_MALLOC_GLOBAL_LOCK();

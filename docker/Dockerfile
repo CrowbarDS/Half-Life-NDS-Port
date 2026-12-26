@@ -45,9 +45,19 @@ COPY versions.env fetch.sh blocksds-*.patch /opt/hlds/
 # reads BLOCKSDS_VERSION, which every build checks (tools/blocksds_pin.py). Its
 # libnds is taken at BLOCKSDS_LIBNDS_COMMIT when that is set: a fix there the
 # SDK does not point at yet, or an earlier commit when the SDK's breaks us.
-# Then its patches (blocksds-libnds-*.patch): its loader sets aside veneer
-# room for each B, the only branch that can need one, not for each relocation;
-# and a program with a DS header running in DSi mode is offered the SD card.
+# Then its patches (blocksds-libnds-*.patch):
+#   comq                 its message queue between threads: waiting threads no
+#                        longer wake each other for ever, freeing it wakes
+#                        them, timeouts are in microseconds, a size over 16
+#                        bits or a null queue is refused
+#   dlfcn-veneers        its loader sets aside veneer room for each B, the only
+#                        branch that can need one, not for each relocation
+#   dlmalloc-contiguous  the heap's free top is still extended after a malloc
+#                        has failed once
+#   dlmalloc-init-race   two threads making the first ITCM, DTCM or Slot-2
+#                        allocation at once are not given the same memory
+#   dsi-sd               a program with a DS header running in DSi mode is
+#                        offered the SD card
 ARG SDK_JOBS=4
 RUN . /opt/hlds/versions.env && \
     sh /opt/hlds/fetch.sh "$BLOCKSDS_REPO" "$BLOCKSDS_COMMIT" /tmp/blocksds libs sys && \
