@@ -261,7 +261,7 @@ namespace
             return false;
         const bool allows = logicMasterAllows(g.logic, button);
         logicUse(g.logic, g.player, button, -1, kUseSet);
-        run(g, 200);
+        run(g, 1000); // (the button fires once it is all the way in: 0.3 s)
         const bool going = g.logic.states[manager].running;
         std::printf("test_blastpit: %s: testfire_ms bits %x of %d, the button %s, the fire %s\n", what,
                     static_cast<unsigned>(g.logic.states[master].bits), g.view.logic[master].auxCount,
