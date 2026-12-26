@@ -261,6 +261,7 @@ if(HLDS_BUILD_TESTS)
             test_voice
             test_stereomusic
             test_musicfill
+            test_loadslots
             test_dsproom
             test_cascade
             test_uplink

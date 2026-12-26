@@ -30,6 +30,7 @@
 #include "net/AirDevice.hpp"
 #endif
 #include "Settings.hpp"
+#include "data/CardLoader.hpp"
 #include "data/KeyCache.hpp"
 #include "data/LevelFile.hpp"
 #include "data/ModelCache.hpp"
@@ -2881,6 +2882,9 @@ namespace
         hlrt::sound.setDsp(false);
         for (int n = 0; n < 8 && !hlrt::vramWriter.idle(); ++n)
             Global::waitVBlank();
+#ifndef HLDS_CHILD
+        hlrt::cardLoader.settle(); // (no read cut off either)
+#endif
 
         // (libnds's: the ARM7 told, which sleeps until the lid opens; this
         // waits a little for it, and goes on when it wakes.)

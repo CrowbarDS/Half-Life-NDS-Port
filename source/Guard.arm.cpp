@@ -1,5 +1,6 @@
 #include "Guard.hpp"
 #include "Overlay.hpp"
+#include "data/CardLoader.hpp"
 #include "data/LevelFile.hpp"
 #include "game/Think.hpp"
 #include "platform/NwCode.hpp"
@@ -935,6 +936,10 @@ namespace hlrt::guard
             crash("STACK: overflowed (thinking)", reinterpret_cast<std::uint32_t>(end), 64);
         if (const void *end = SaveGame::stackOverflowed())
             crash("STACK: overflowed (saving)", reinterpret_cast<std::uint32_t>(end), 64);
+#ifndef HLDS_CHILD
+        if (const void *end = cardLoader.stackOverflowed())
+            crash("STACK: overflowed (loading)", reinterpret_cast<std::uint32_t>(end), 64);
+#endif
     }
 
     void check(const char *where)

@@ -26,6 +26,7 @@
 #include "audio/DspAudio.hpp"
 #include "game/Player.hpp"
 #include "platform/CardWait.hpp"
+#include "data/CardLoader.hpp"
 #include "data/CardRead.hpp"
 #include "data/LevelFile.hpp"
 #include "game/Game.hpp"
@@ -89,7 +90,11 @@ namespace hlrt
         const bool dsi = Arm7Audio::dsiSpeakers();
 #ifndef HLDS_CHILD
         if (longRing == nullptr && isDSiMode() && global.hasFat && !global.cardOnArm9())
+        {
             longRing = static_cast<std::uint8_t *>(memalign(32, MusicFill::kRingBytes));
+            if (longRing != nullptr)
+                cardLoader.start();
+        }
 #endif
         // (Four may speak at once on a DSi; three on a DS.)
         mixer_.fourSpeak = isDSiMode();
@@ -761,6 +766,10 @@ namespace hlrt
         // The music is put down where it is, to be taken up again: a map
         // takes seconds to load, and nothing would feed it.
         holdMusic();
+#ifndef HLDS_CHILD
+        musicLate_ = false; // (taken up by the load's end)
+        cardLoader.settle();
+#endif
         // (The ARM7 has let go of everything before it is freed.)
         arm7Audio.settle();
         for (int i = 0; i < count_; ++i)
@@ -1410,16 +1419,21 @@ namespace hlrt
             releaseWord(speech, other);
     }
 
-    /// The word after the one in the air, read ahead: now, or, a save being
-    /// in the middle of a write to the card -- which the frame would wait
-    /// for, most of a second on a slow one -- once it is out of it, while
-    /// this word is said. (Not come by its end, it is read then.)
+    /// The word after the one in the air, read ahead: now, or, another
+    /// thread being in the card -- a save in the middle of a write, which the
+    /// frame would wait for, most of a second on a slow one; the loader --
+    /// once it is out of it, while this word is said. (Not come by its end,
+    /// it is read then.)
     void Sound::fetchNext(Speech &speech)
     {
         if (speech.at >= speech.count)
             return;
         const int index = wordAt(speech, speech.at).sound;
-        speech.fetchLater = SaveGame::cardInUse() && speech.ahead != index;
+        bool taken = SaveGame::cardInUse();
+#ifndef HLDS_CHILD
+        taken = taken || cardLoader.reading();
+#endif
+        speech.fetchLater = taken && speech.ahead != index;
         if (!speech.fetchLater)
             readAhead(speech, index);
     }
@@ -2271,6 +2285,9 @@ namespace hlrt
     void Sound::quit()
     {
         stopMusic();
+#ifndef HLDS_CHILD
+        cardLoader.settle();
+#endif
         dspAudio.stop();
         arm7Audio.shutdown();
     }
@@ -2400,6 +2417,22 @@ namespace hlrt
         stopMusic();
         if (!up_)
             return;
+#ifndef HLDS_CHILD
+        // (The ring still being read into, for a track just stopped: this one
+        // is put down where it would begin, and taken up some frames on.)
+        const bool wait = longRing != nullptr && !cardLoader.idle();
+        if (wait || musicLate_)
+        {
+            musicLate_ = wait;
+            musicHeld_ = wait;
+            if (wait)
+            {
+                musicTrack_ = track;
+                musicHeldMs_ = static_cast<std::uint32_t>((static_cast<std::uint64_t>(skip) * 1000) / kStereoRate);
+                return;
+            }
+        }
+#endif
 #ifdef HLDS_CHILD
         // A demo's track, on a console in DSi mode: from the host, as it is
         // played, at the block that holds the moment.
@@ -2555,28 +2588,46 @@ namespace hlrt
     }
 
 #ifndef HLDS_CHILD
-    /// A piece of the track into the long ring. False: not now -- and tried
-    /// again at the next frame, as a block of the short one is.
+#ifdef HLDS_CARD_TEST
+    /// (The track's reads that are to fail: one at its 40th block, and all of
+    /// them from its 200th on.)
+    static int musicFaults()
+    {
+        static bool once = false;
+        const std::uint32_t next = arm7Audio.musicWritten();
+        if (next >= 200)
+            return 100;
+        if (next < 40 || once)
+            return 0;
+        once = true;
+        return 1;
+    }
+#endif
+
+    /// A piece of the track into the long ring, read here. False: not now --
+    /// and tried again as it plays, as a block of the short one is.
     HL_TWL_CODE bool Sound::musicPiece(const MusicFill::Piece &piece)
     {
         if (piece.bytes == 0)
             return false;
-        std::uint8_t *const to = longRing + piece.ring;
         const bool open = musicFails_ == 0 || musicReopen();
 #ifdef HLDS_CARD_TEST
-        static bool once = false;
-        const std::uint32_t next = arm7Audio.musicWritten();
-        cardtest::failReads = next >= 200 ? 100 : next >= 40 && !once ? 1 : 0;
+        cardtest::failReads = musicFaults();
 #endif
-        const bool got = open && std::fread(to, 1, piece.bytes, music_) == piece.bytes;
+        const bool got = open && CardLoader::read(music_, longRing + piece.ring, piece.bytes);
 #ifdef HLDS_CARD_TEST
-        once = once || (next >= 40 && cardtest::failReads == 0);
         cardtest::failReads = 0;
 #endif
+        return musicTook(piece.bytes, got);
+    }
+
+    /// The piece asked for has come, or not: the ARM7 told of the blocks that
+    /// are whole with it.
+    HL_TWL_CODE bool Sound::musicTook(std::uint32_t bytes, bool got)
+    {
         if (got)
         {
-            DC_FlushRange(to, piece.bytes);
-            arm7Audio.musicWrote(musicFill_.took(piece.bytes));
+            arm7Audio.musicWrote(musicFill_.took(bytes));
             musicLeft_ = musicFill_.left();
             musicFails_ = 0;
             return true;
@@ -2592,21 +2643,50 @@ namespace hlrt
         return false;
     }
 
-    /// The long ring kept filled. A save's writes keep a slow card busy past
-    /// their own end (a DSpico's: 0.4 s), and the frame would wait for it: no
-    /// read is made while one is being written, but with a second left.
+    /// The long ring kept filled, by the loader where there is one. A save's
+    /// writes keep a slow card busy past their own end (a DSpico's: 0.4 s),
+    /// and what the frame wants of it then waits: the card is left alone
+    /// while one is being written, but with a second left to play.
     HL_TWL_CODE void Sound::musicFillTick(std::uint32_t reading, std::uint32_t written)
     {
+        if (musicAsked_ >= 0)
+        {
+            const CardLoader::Answer answer = cardLoader.take(musicAsked_);
+            if (answer == CardLoader::Answer::Pending)
+                return;
+            musicAsked_ = -1;
+            musicTook(musicAskedBytes_, answer == CardLoader::Answer::Done);
+            written = arm7Audio.musicWritten();
+        }
         if (musicLeft_ == 0)
             return;
         const std::uint32_t ahead = written - reading;
-        if (ahead >= kMusicSoon ? SaveGame::busy() : SaveGame::cardInUse() && ahead >= 2)
-            return;
         const std::uint32_t now = Global::vblanks();
-        if (ahead >= kMusicSoon && now - musicFillAt_ < kMusicFillGap)
+        if (ahead >= kMusicSoon && (SaveGame::busy() || now - musicFillAt_ < kMusicFillGap))
             return;
-        if (musicPiece(musicFill_.next(reading)))
-            musicFillAt_ = now;
+        if (!cardLoader.up())
+        {
+            // (Read here, the frame would wait for the save's write.)
+            if (SaveGame::cardInUse() && ahead >= 2)
+                return;
+            if (musicPiece(musicFill_.next(reading)))
+                musicFillAt_ = now;
+            return;
+        }
+        const MusicFill::Piece piece = musicFill_.next(reading);
+        if (piece.bytes == 0)
+            return;
+        musicFillAt_ = now;
+        if (musicFails_ != 0 && !musicReopen())
+        {
+            musicTook(0, false);
+            return;
+        }
+#ifdef HLDS_CARD_TEST
+        cardtest::loaderFails = musicFaults();
+#endif
+        musicAsked_ = cardLoader.ask(music_, longRing + piece.ring, piece.bytes);
+        musicAskedBytes_ = piece.bytes;
     }
 
     /// The track's file opened again, at the next block: FatFs keeps an error
@@ -2656,8 +2736,15 @@ namespace hlrt
         arm7Audio.musicStop();
 #if defined(HLDS_CHILD) && HLDS_WITH(DECAY)
         files::musicClose();
-#else
+#elif defined(HLDS_CHILD)
         std::fclose(music_);
+#else
+        // (Being read: the loader's until it is out of it, and closed then.)
+        if (musicAsked_ >= 0)
+            cardLoader.cancel(musicAsked_);
+        else
+            std::fclose(music_);
+        musicAsked_ = -1;
 #endif
         music_ = nullptr;
         musicTrack_ = -1;
@@ -2673,6 +2760,13 @@ namespace hlrt
             if (!guest::demoMusicTick(musicShown_))
                 stopMusic();
             return;
+        }
+#endif
+#ifndef HLDS_CHILD
+        if (musicLate_ && cardLoader.idle())
+        {
+            musicLate_ = false;
+            resumeMusic();
         }
 #endif
         if (music_ == nullptr)

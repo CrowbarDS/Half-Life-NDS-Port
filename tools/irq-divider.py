@@ -104,8 +104,9 @@ UNITS = ("hlHwSqrt64",)
 # them only through UNITS -- source/HwMath.s, which holds the interrupts off
 # while it does -- never directly. (The think worker: its loop, and the
 # game's thinkRunOne, which it reaches through the game's table. The save
-# thread: SaveGame.cpp.)
-THREADS = ["hlrt::(anonymous namespace)::work(void*)", "hlrt::SaveGame::(anonymous namespace)::saveWork(void*)"]
+# thread: SaveGame.cpp. The loader: data/CardLoader.cpp.)
+THREADS = ["hlrt::(anonymous namespace)::work(void*)", "hlrt::SaveGame::(anonymous namespace)::saveWork(void*)",
+           "hlrt::CardLoader::work(void*)"]
 THREAD_PATTERN = re.compile(r"^hldata::thinkRunOne\(")
 # The think worker's own rule (docs/TECHNICAL.md): what it runs touches the
 # world and nothing else -- no 3D hardware, Nitro Engine or videoGL (nor their

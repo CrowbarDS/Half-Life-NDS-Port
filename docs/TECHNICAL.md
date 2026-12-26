@@ -503,7 +503,8 @@ Milestone 11, "levels of detail".
   failed -- closing one file on a card that takes 200 ms a write is that
   long: so the lock is asked for again, for up to a minute
   (`source/platform/CardWait.cpp`). `HLDS_CARD_TEST=1` builds a ROM whose
-  saves are slower than any card's, to try it; `2` leaves the lock as
+  saves are slower than any card's, to try it, and some of the loader's reads
+  a second late; `2` leaves the lock as
   libnds has it. Which CPU runs a flashcart's driver is the driver's own choice
   (libnds's autodetect).
   How it is made (`shared/HlSaveFiles.hpp`, `shared/HlSaveState.hpp`):
@@ -1288,9 +1289,16 @@ Milestone 11, "levels of detail".
   (5.5 seconds: a save takes a DSpico some four to write, and any read
   meanwhile may wait for it), filled whole as a map's load ends and then 8 KB
   at a time, on the card's sectors (`shared/HlMusicFill.hpp`: a block begins
-  on none, and read by itself is two of the card's reads). While a save is
-  written the card is left alone, but with a second left to play;
-  and a line's next word is not read ahead while the save is in the card.
+  on none, and read by itself is two of the card's reads). A thread reads
+  them, the loader (`source/data/CardLoader.cpp`), level with the think
+  worker: the frame asks, and some frames later tells the ARM7 of the blocks
+  that came. The two talk by slots' numbers in two of libnds's message
+  queues (`shared/HlLoadSlots.hpp`). The frame opens and closes the file, and
+  leaves it alone while a read of it is out: a track stopped then is closed
+  once the read is over, and the next one begins after. The loader is waited
+  for before a map's own reads, the console's sleep and the way out. While a
+  save is written the card is left alone, but with a second left to play; and
+  a line's next word is not read ahead while another thread is in the card.
 - The pipeline (`arm7/source/Pipeline.arm.cpp`): the console's own mixer
   adds up the sounds' channels; its left and right are captured into rings
   in the ARM7's memory, and every 64 samples what was captured, with the

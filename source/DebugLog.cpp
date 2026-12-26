@@ -11,6 +11,7 @@
 #include "Guard.hpp"
 #include "HlProfileParts.hpp"
 #include "HlTraceCount.hpp"
+#include "data/CardLoader.hpp"
 #include "data/LevelFile.hpp"
 #include "game/Think.hpp"
 #include "platform/NwCode.hpp"
@@ -504,11 +505,16 @@ namespace hlrt::DebugLog::Perf
                          static_cast<unsigned long>(think.yieldRounds),
                          static_cast<unsigned long>(think.yieldRounds != 0 ? think.yieldTicks / think.yieldRounds : 0),
                          static_cast<unsigned long>(think.yieldLeast), static_cast<unsigned long>(think.context));
-            std::fprintf(log, ", answered %lu, woken for none %lu, think stack %lu, save stack %lu, key reads %lu, "
+            std::fprintf(log, ", answered %lu, woken for none %lu, think stack %lu, save stack %lu, loader stack %lu, key reads %lu, "
                          "longest read %lu, keys in worst frame %lu\n",
                          static_cast<unsigned long>(think.answered), static_cast<unsigned long>(think.idleWakes),
                          static_cast<unsigned long>(think.stackPeak()),
                          static_cast<unsigned long>(SaveGame::stackPeak()),
+#ifndef HLDS_CHILD
+                         static_cast<unsigned long>(cardLoader.stackPeak()),
+#else
+                         0ul,
+#endif
                          static_cast<unsigned long>(keyReads), static_cast<unsigned long>(toMicros(keyLongest)),
                          static_cast<unsigned long>(toMicros(keysInWorstFrame)));
             // The window's slowest reads of the card: how long, where (sector

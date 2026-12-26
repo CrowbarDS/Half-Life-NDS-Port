@@ -47,8 +47,10 @@ namespace hlrt::cardtest
 {
     int timeouts = 0;
     int failReads = 0;
+    int loaderFails = 0;
     namespace
     {
+        cothread_t loaderThread = -1;
         char lines[1024];
         int used = 0;
     }
@@ -58,6 +60,21 @@ namespace hlrt::cardtest
         const int n = std::snprintf(lines + used, room, "%lu %s %d %d, timeouts %d\n",
                                     static_cast<unsigned long>(Global::vblanks()), what, a, b, timeouts);
         used += n < room ? n : 0;
+    }
+    void loaderBegins()
+    {
+        static int count = 0;
+        loaderThread = cothread_get_current();
+        for (int blanks = ++count % 4 == 0 ? 60 : 0; blanks > 0; --blanks)
+            cothread_yield_irq(IRQ_VBLANK);
+    }
+    void loaderEnds() { loaderFails = 0; }
+    bool failsNow()
+    {
+        if (cothread_get_current() == loaderThread)
+            return loaderFails > 0 && loaderFails-- > 0;
+        // (The save thread's go through: the two wait for one another here.)
+        return failReads > 0 && !SaveGame::cardInUse() && failReads-- > 0;
     }
     void write()
     {
@@ -76,12 +93,8 @@ namespace hlrt::cardtest
 extern "C" int __real_libnds_disk_read(unsigned char drive, unsigned char *to, unsigned long sector, unsigned int count);
 extern "C" int __wrap_libnds_disk_read(unsigned char drive, unsigned char *to, unsigned long sector, unsigned int count)
 {
-    // (The save thread's go through: the two wait for one another here.)
-    if (hlrt::cardtest::failReads > 0 && !hlrt::SaveGame::cardInUse())
-    {
-        --hlrt::cardtest::failReads;
+    if (hlrt::cardtest::failsNow())
         return 1; // (RES_ERROR)
-    }
     return __real_libnds_disk_read(drive, to, sector, count);
 }
 // (Each of the save thread's writes a second and a half long, the lock held

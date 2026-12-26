@@ -521,6 +521,13 @@ namespace hlrt
         std::uint32_t musicFillAt_ = 0; ///< (the VBlank count at the last piece)
         bool musicFillAll_ = false;     ///< a map's load is ending: all of the ring at once
         bool musicPiece(const hldata::MusicFill::Piece &piece);
+        bool musicTook(std::uint32_t bytes, bool got);
+        /// Its piece the loader is reading (data/CardLoader.hpp), or -1.
+        int musicAsked_ = -1;
+        std::uint32_t musicAskedBytes_ = 0;
+        /// A track put down as it was to begin: a piece of the last one is
+        /// still being read into the ring. Taken up once that is over.
+        bool musicLate_ = false;
         void musicFillTick(std::uint32_t reading, std::uint32_t written);
         int musicFails_ = 0; ///< times in a row its next block could not be read
 #endif
