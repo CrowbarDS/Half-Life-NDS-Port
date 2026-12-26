@@ -3428,7 +3428,8 @@ whoever stands in it -- and shows the rest as the host tells it
   MATCH), and START goes on from it. The partner says in the lobby what its own
   card has (`CoopOffer`); one made later than the host's is said on the host's
   screen, and chosen, it is sent up in small pieces (`DemoUpSender`) and
-  becomes the host's last. A mission won takes its checkpoints off both cards.
+  becomes the host's last. A mission won takes its checkpoints off both cards,
+  and one still on its way to the partner's is let go.
 - **The end.** Either player's death sets off the end the map has for it
   (`coopDied`): the mission is lost, on both screens, and nobody comes back
   into it. The host then takes both consoles to the lobby and on, to the next

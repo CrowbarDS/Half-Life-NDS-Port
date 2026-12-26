@@ -352,6 +352,10 @@ namespace hlrt
     {
         missionSlots_ = MissionSlots();
         missionListed_ = true;
+        // (Nor one about to be made, or on its way here: it would be kept
+        // after these are gone.)
+        missionDue_ = false;
+        missionKeep_ = 0;
         for (const char *name : kMissionFiles)
             SaveGame::dropKept(name);
         noted("won: none kept", 0);
