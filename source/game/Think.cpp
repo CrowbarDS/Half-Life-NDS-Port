@@ -38,8 +38,9 @@ namespace hlrt
         volatile bool busy = false;
         cosema_t questionOver = 0;
         // (comutex and cosema hold the interrupts off a moment, by CPSR.I,
-        // and put them back on. Neither is ever used with the interrupts held
-        // off, nor from an interrupt: there, cothread_send_signal only.)
+        // and put them back as they were. Still, neither is ever used with
+        // the interrupts held off, as a wait lets other threads run in the
+        // middle, nor from an interrupt: there, cothread_send_signal only.)
 
         /// The worker answers the questions while the frame waits for the
         /// screen. (Off, every question is answered as it is asked, inside
