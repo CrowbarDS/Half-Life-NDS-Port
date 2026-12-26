@@ -2345,7 +2345,7 @@ int main()
     if (wanted("thrown dy_dampen"))
         testThrown(decay.string(), "dy_dampen");
     if (wanted("units dy_accident2"))
-        testUnits(decay, "dy_accident2");
+        testUnits(decay.string(), "dy_accident2");
     if (wanted("left dy_accident2"))
         testLeftAlone(decay.string(), "dy_accident2", {-100, 1240, -160}, {-100, 1400, -160});
     if (g_failures == 0)
