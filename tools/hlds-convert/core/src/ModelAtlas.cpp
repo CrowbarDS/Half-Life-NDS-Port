@@ -513,9 +513,8 @@ namespace hlds
         }
         int result = chosen;
         // The density share, at that size, where it gives the body more.
-        // (Each texture's q from what it covers; one that covers nothing a
-        // pose keeps -- all its triangles across a joint -- the middle q of
-        // the rest.)
+        // (Each texture's q from what it covers; one that covers
+        // nothing the middle q of the rest.)
         if (choice.density != nullptr && choice.density->size() == textures.size())
         {
             const std::vector<AtlasDensity> &d = *choice.density;

@@ -63,9 +63,8 @@ namespace hlds
 
     /// What one texture of a model covers, for the density share: the texels
     /// its triangles reach (each once), and the area of the model they lie
-    /// on -- twice it, in 256ths of a square unit, of the triangles whose
-    /// corners are all on one bone (what a pose does not stretch). Integers,
-    /// as everything here.
+    /// on as it stands -- twice it, in 256ths of a square unit. Integers, as
+    /// everything here.
     struct AtlasDensity
     {
         std::uint64_t seen = 0;

@@ -5,7 +5,8 @@
 // itself never changed; and, with HLDS_VALVE_DIR, the scientist cooks with
 // two of its heads left out of the map's skin: into a spare heads' skin
 // where it is asked for, not at all where it is not, the console's reader
-// taking either.
+// taking either. What a texture covers, which its share of the skin goes by,
+// counts the triangles across a joint too (a shirt is nearly all those).
 
 #include <cstdio>
 #include <cstdlib>
@@ -59,6 +60,49 @@ namespace
               "the skins' file names carry the set's tag, the spare its own");
     }
 
+    /// Two squares of 16 units, each a texture of its own whole: one on a
+    /// single bone, one from a bone to the next.
+    void testAcrossJoint()
+    {
+        MdlFile mdl;
+        mdl.bones.resize(2);
+        mdl.bones[1].parent = 0;
+        mdl.bones[1].value[0] = 10; // (10 units along)
+        mdl.textures.resize(2);
+        for (MdlTexture &texture : mdl.textures)
+        {
+            texture.width = texture.height = 16;
+            texture.pixels.assign(256, 0);
+        }
+        mdl.skins = {{0, 1}};
+        mdl.bodyParts.resize(1);
+        mdl.bodyParts[0].models.resize(1);
+        MdlSubModel &sub = mdl.bodyParts[0].models[0];
+        sub.normals = {{0, 0, 1}};
+        sub.normalBone = {0};
+        for (int square = 0; square < 2; ++square)
+        {
+            MdlMesh mesh;
+            mesh.skinRef = square;
+            mesh.triangles = 2;
+            MdlStrip strip;
+            for (int k = 0; k < 4; ++k)
+            {
+                const int x = (k & 1) * 16, y = (k >> 1) * 16;
+                const bool next = square == 1 && x != 0;
+                sub.vertices.push_back({static_cast<float>(next ? x - 10 : x), static_cast<float>(y), 0});
+                sub.vertexBone.push_back(next ? 1 : 0);
+                strip.corners.push_back({square * 4 + k, 0, x != 0 ? 15 : 0, y != 0 ? 15 : 0});
+            }
+            mesh.strips.push_back(strip);
+            sub.meshes.push_back(mesh);
+        }
+        const std::vector<AtlasDensity> covers = modelTextureDensities(mdl);
+        check(covers.size() == 2 && covers[0].area2 == 2 * 256 * 256 && covers[0].seen == covers[1].seen,
+              "a square of 16 units is counted as 256 square units");
+        check(covers.size() == 2 && covers[1].area2 == covers[0].area2, "and so is one across a joint");
+    }
+
     struct Opened
     {
         std::vector<std::uint32_t> words;
@@ -94,6 +138,14 @@ namespace
         check(headParts == 1 && heads.size() > 1 && heads[1], "the scientist's heads are its second part");
         if (headParts != 1 || heads.size() < 2 || !heads[1])
             return;
+        // Its shirt, from one bone of the spine to the next: some 400 square
+        // units, not the 90 of its triangles on one bone.
+        const std::vector<AtlasDensity> covers = modelTextureDensities(mdl);
+        bool shirt = false;
+        for (std::size_t t = 0; t < covers.size(); ++t)
+            shirt = shirt || (mdl.textures[t].name.find("(chest)") != std::string::npos &&
+                              covers[t].area2 / 512 > 300 && covers[t].area2 / 512 < 500);
+        check(shirt, "the scientist's shirt counts for all it covers");
         const std::vector<std::string> clips = {mdl.sequences[0].label};
         ModelCookReport report;
 
@@ -147,6 +199,7 @@ namespace
 int main()
 {
     testFallback();
+    testAcrossJoint();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir != nullptr && dir[0] != '\0')
         testCooked(dir);

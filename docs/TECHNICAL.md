@@ -4342,6 +4342,12 @@ texture once were measured too and gained nothing worth having (the third
 found no texture to merge). It is all done in integers, the brightening by a
 written-out table: the same atlas on every machine (`test_atlas`).
 
+For a map, a skin holds only what its people wear there, and each texture as
+many texels to a unit of the model as the next, the head's twice as many
+(`AtlasDensity`), where that gives the body more than the one scale does. What
+a texture covers is measured on the model as it stands, triangles from one
+bone to the next included: those are nearly all of a shirt.
+
 **Skins in two sizes.** A person's or a monster's skin, and anything else's
 that stands about (not a weapon, nor what lies about to be picked up, nor the
 pieces things come apart into; on no map a console may be sent), comes in two

@@ -1031,6 +1031,24 @@ namespace hlds
                                static_cast<std::size_t>(std::max(0, mdl.textures[t].height)),
                            0);
         const std::size_t families = std::max<std::size_t>(1, mdl.skins.size());
+        // As it stands in its first sequence (or as its bones rest): a
+        // triangle across a joint has an area only once its bones are in
+        // place. (Left out, a shirt, most of whose triangles run from one
+        // bone of the spine to the next, counted as a twentieth of what it
+        // covers.)
+        std::vector<MdlPose> poses;
+        std::string unread;
+        if (mdl.sequences.empty() || !mdl.decode(0, poses, unread) || poses.size() < mdl.bones.size())
+        {
+            poses.assign(mdl.bones.size(), MdlPose{});
+            for (std::size_t b = 0; b < mdl.bones.size(); ++b)
+            {
+                std::copy_n(mdl.bones[b].value, 3, poses[b].pos);
+                std::copy_n(mdl.bones[b].value + 3, 3, poses[b].rot);
+            }
+        }
+        std::vector<std::array<double, 12>> standing;
+        mdlBoneMatrices(mdl, poses.data(), standing);
         for (const MdlBodyPart &part : mdl.bodyParts)
         {
             for (const MdlSubModel &sub : part.models)
@@ -1039,27 +1057,34 @@ namespace hlds
                 {
                     if (tri.mesh < 0 || tri.mesh >= static_cast<int>(sub.meshes.size()))
                         continue;
-                    // Its area, if its corners are all on one bone: in 16ths
-                    // of a unit each way (a float times 16 is exact), its
-                    // cross product's length -- twice the area, in 256ths.
+                    // Its area: its corners in 16ths of a unit each way,
+                    // its cross product's length -- twice the area, in 256ths.
                     std::uint64_t area2 = 0;
-                    bool rigid = true;
+                    bool placed = true;
                     std::int64_t at[3][3] = {};
-                    for (int k = 0; k < 3 && rigid; ++k)
+                    for (int k = 0; k < 3 && placed; ++k)
                     {
                         const int v = tri.c[k].vertex;
                         if (v < 0 || v >= static_cast<int>(sub.vertices.size()) ||
                             v >= static_cast<int>(sub.vertexBone.size()) ||
-                            (k > 0 && sub.vertexBone[static_cast<std::size_t>(v)] !=
-                                          sub.vertexBone[static_cast<std::size_t>(tri.c[0].vertex)]))
+                            sub.vertexBone[static_cast<std::size_t>(v)] >= standing.size())
                         {
-                            rigid = false;
+                            placed = false;
                             break;
                         }
+                        const std::array<float, 3> &p = sub.vertices[static_cast<std::size_t>(v)];
+                        const std::array<double, 12> &bone = standing[sub.vertexBone[static_cast<std::size_t>(v)]];
                         for (int a = 0; a < 3; ++a)
-                            at[k][a] = std::llround(static_cast<double>(sub.vertices[static_cast<std::size_t>(v)][a]) * 16.0);
+                        {
+                            // (A hair past the half: one that is on it goes
+                            // the same way whatever the last bit of the
+                            // machine's sines is.)
+                            const double *row = &bone[static_cast<std::size_t>(a) * 4];
+                            at[k][a] = static_cast<std::int64_t>(std::floor(
+                                (row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3]) * 16.0 + 0.5 + 1.0 / 65536));
+                        }
                     }
-                    if (rigid)
+                    if (placed)
                     {
                         const std::int64_t e1[3] = {at[1][0] - at[0][0], at[1][1] - at[0][1], at[1][2] - at[0][2]};
                         const std::int64_t e2[3] = {at[2][0] - at[0][0], at[2][1] - at[0][1], at[2][2] - at[0][2]};
