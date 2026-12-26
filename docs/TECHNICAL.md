@@ -3387,8 +3387,8 @@ whoever stands in it -- and shows the rest as the host tells it
   player's, the second's, or want both inside at once (`kForFirst`,
   `kForSecond`, `kForBoth`; the converter reads them off the map).
 - **The map's hold on a screen** -- its messages, fades, shakes, cameras, a
-  player held still or stripped of all they carry -- is told the partner as it
-  begins (`CoopScreen`), and runs on by itself there.
+  track of the music, a player held still or stripped of all they carry -- is
+  told the partner as it begins (`CoopScreen`), and runs on by itself there.
 - **Out of touch** (`CoopHold`). A console that has not heard the other for
   half a second runs no step of the mission until it does, and says so in its
   frames, so that the other stops too when only one way of the link is down.

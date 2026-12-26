@@ -18,6 +18,7 @@
 #include "TestBspBuilder.hpp"
 #include "TestGame.hpp"
 #include "HlDrawPlan.hpp"
+#include "HlMissionGrade.hpp"
 #include "HlNetGame.hpp"
 
 using namespace hlds;
@@ -1217,6 +1218,17 @@ namespace
                 }
                 check(set, (std::string(name) + ": a monster sets off " + target).c_str());
             }
+            // (A console sent the game is given the track with the map.)
+            int track = 0, others = 0;
+            for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
+            {
+                const LogicRecord &r = g.view.logic[i];
+                if (r.kind != static_cast<std::uint8_t>(LogicKind::Music) || r.extra[0] < 2)
+                    continue;
+                others += track != 0 && track != static_cast<int>(r.extra[0]) ? 1 : 0;
+                track = static_cast<int>(r.extra[0]);
+            }
+            check(others == 0 && track == decay::missionTrack(name), (std::string(name) + ": the track it plays is the one known").c_str());
             // (The last map ends the game instead: test_coop's testOutro.)
             check(g.recordOfKind(LogicKind::MissionEnd) >= 0 || std::strcmp(name, "dy_outro") == 0,
                   (std::string(name) + ": its mission ends").c_str());

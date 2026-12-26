@@ -2260,6 +2260,8 @@ namespace
             }
             rolled = t.c[0]->g().states[static_cast<std::size_t>(credits)].running;
         }
+        for (int n = 0; n < 2; ++n)
+            check(t.c[n]->g().logic.musicRequest == decay::missionTrack(map), n == 0 ? "the last scene's music" : "... for the partner too");
         check(seen[0] == 5 && seen[1] == 5, "each is taken to their own place in every scene");
         for (int n = 0; n < 2; ++n)
         {

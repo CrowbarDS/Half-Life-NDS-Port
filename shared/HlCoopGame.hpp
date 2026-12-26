@@ -44,9 +44,11 @@ namespace hldata
     /// the mission over (v[0] ms until what comes next, v[1] 1 won, 2 it
     /// stays here); all they carry taken; the mission won, and what one of
     /// the two did in it (v[0] which | the end's record + 1, twice; v[1] the
-    /// damage they took, v[2] their kills, v[3] shots, v[4] hits).
+    /// damage they took, v[2] their kills, v[3] shots, v[4] hits); a track of
+    /// the music (v[0]).
     inline constexpr std::uint8_t kCoopScreenSay = 0, kCoopScreenFade = 1, kCoopScreenShake = 2, kCoopScreenCamera = 3,
-                                  kCoopScreenHeld = 4, kCoopScreenEnd = 5, kCoopScreenStrip = 6, kCoopScreenDid = 7;
+                                  kCoopScreenHeld = 4, kCoopScreenEnd = 5, kCoopScreenStrip = 6, kCoopScreenDid = 7,
+                                  kCoopScreenMusic = 8;
 
     inline constexpr std::uint8_t kCoopRecordDead = 1, kCoopRecordRunning = 2, kCoopRecordBits = 4, kCoopRecordFull = 8;
 
@@ -449,6 +451,7 @@ namespace hldata
         coop.screen = CoopGame::Screen();
         w.coop.value.shownCount = 0;
         w.coop.value.stripped = w.coop.value.shaken = false;
+        w.coop.value.music = -1;
         w.coop.value.camera = -1;
         w.coop.value.partner = nullptr;
         w.coop.value.two = true;
@@ -762,6 +765,9 @@ namespace hldata
             if (own.stripped)
                 say(kCoopScreenStrip);
             own.stripped = false;
+            if (own.music >= 0)
+                say(kCoopScreenMusic, own.music);
+            own.music = -1;
         }
 
         /// ... and there.
@@ -798,6 +804,9 @@ namespace hldata
                 w.missionEndMs = event.v[0];
                 w.missionWon = (event.v[1] & 1) != 0;
                 w.missionStays = (event.v[1] & 2) != 0;
+                break;
+            case kCoopScreenMusic:
+                w.musicRequest = event.v[0];
                 break;
             case kCoopScreenStrip:
                 player.inv = Inventory{.have = static_cast<std::uint8_t>(player.inv.have & 1u), .armor = player.inv.armor};

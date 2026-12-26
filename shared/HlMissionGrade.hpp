@@ -90,6 +90,15 @@ namespace hldata
         inline constexpr std::uint16_t kSeatColour[2] = {26 | 26 << 5 | 26 << 10, 31 | 20 << 5};
         inline constexpr std::uint16_t kSeatDim[2] = {12 | 12 << 5 | 12 << 10, 14 | 9 << 5 | 1 << 10};
 
+        /// The track a mission plays; 0: none. (What a console sent the game
+        /// is to be given with the map: test_decay holds it to the maps.)
+        inline int missionTrack(const char *map)
+        {
+            return std::strcmp(map, "dy_outro") == 0                                             ? 15
+                   : std::strcmp(map, "dy_accident1") == 0 || std::strcmp(map, "dy_fubar") == 0 ? 30
+                                                                                                 : 0;
+        }
+
         /// Which of them `map` is; -1: none.
         inline int missionOf(const char *map)
         {
