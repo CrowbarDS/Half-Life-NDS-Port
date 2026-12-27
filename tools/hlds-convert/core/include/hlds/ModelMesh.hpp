@@ -95,6 +95,13 @@ namespace hlds
     /// where it was, at most (0: as far as the target needs).
     std::vector<MeshLevel> meshLevels(const MeshInput &input, const std::vector<int> &targets, double stray = 0);
 
+    /// The same for a sub-model with coarser versions made by hand (`own`: it,
+    /// then those, falling): each level from the version of the fewest
+    /// triangles that has enough. A hand keeps what a thinning of the finest
+    /// loses -- a collar, a badge, an arm. How far off a level is is said of
+    /// own[0].
+    std::vector<MeshLevel> meshLevels(const std::vector<MeshInput> &own, const std::vector<int> &targets);
+
     /// The same for what is made of many loose pieces (a wheelchair's tubes
     /// and wheels), which stop short of a target and lose their round ones
     /// first: each level thinned no further than its own stray, then its
@@ -120,6 +127,9 @@ namespace hlds
     /// That distance, for any thinning of `source`.
     double meshError(const std::vector<MeshTriangle> &source, const std::vector<MeshTriangle> &thin,
                      const std::vector<std::array<double, 3>> &rest);
+    /// ... or for one made of other vertices (`thinRest`).
+    double meshError(const std::vector<MeshTriangle> &source, const std::vector<std::array<double, 3>> &rest,
+                     const std::vector<MeshTriangle> &thin, const std::vector<std::array<double, 3>> &thinRest);
 
     /// What the mouth is, of a sub-model with one: the vertices that move as
     /// it opens (`moving`), and those and every vertex sharing a triangle

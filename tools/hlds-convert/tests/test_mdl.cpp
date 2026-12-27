@@ -175,9 +175,54 @@ void testNames()
     check(own.sequenceByName("extra") < 0 && own.sequenceByName("idle1") == 0, "one with fewer animations keeps its names");
 }
 
+/// A part's coarser versions, listed as more choices beside it, become its
+/// own; what is left is a choice for each thing the part can be.
+void testVersions()
+{
+    auto sub = [](const char *name, int triangles, int skinRef = 0)
+    {
+        MdlSubModel m;
+        m.name = name;
+        m.vertices.resize(static_cast<std::size_t>(triangles) + 2);
+        for (std::size_t v = 0; v < m.vertices.size(); ++v)
+            m.vertices[v] = {static_cast<float>(v), static_cast<float>(v % 2), 0};
+        MdlMesh mesh;
+        mesh.skinRef = skinRef;
+        for (int t = 0; t < triangles; ++t)
+        {
+            MdlStrip strip;
+            for (int k = 0; k < 3; ++k)
+                strip.corners.push_back(MdlCorner{static_cast<std::int16_t>(t + k), 0, 0, 0});
+            mesh.strips.push_back(strip);
+        }
+        m.meshes.push_back(mesh);
+        return m;
+    };
+    MdlFile guard;
+    guard.name = "barney";
+    guard.bodyParts.resize(3);
+    guard.bodyParts[0].models = {sub("body", 40), sub("body_LOD1", 20), sub("body_LOD2", 10)};
+    guard.bodyParts[1].models = {sub("holster", 8), sub("holster_LOD1", 4), sub("pistol", 9), sub("pistol_LOD1", 5, 3),
+                                 sub("blank", 0)};
+    // (The classic pack's: the same part over again.)
+    guard.bodyParts[2].models = {sub("head", 12), sub("head", 12), sub("hat", 12)};
+    guard.gatherVersions();
+    const auto &parts = guard.bodyParts;
+    check(parts[0].models.size() == 1 && parts[0].models[0].coarser.size() == 2 &&
+              parts[0].models[0].coarser[1].triangleCount() == 10,
+          "a body and its two coarser versions are one choice");
+    check(parts[1].models.size() == 3 && parts[1].models[0].coarser.size() == 1 && parts[1].models[2].name == "blank",
+          "holster, pistol, none: a choice for each");
+    check(parts[1].models[1].coarser.empty(), "a version in a skin the first has not got is let go");
+    check(parts[2].models.size() == 2 && parts[2].models[0].coarser.empty(), "a part listed twice is one choice");
+    check(parts[0].base == 1 && parts[1].base == 1 && parts[2].base == 3 && guard.selectBody(1)[1]->name == "pistol",
+          "and the body's number counts the choices left");
+}
+
 int main()
 {
     testNames();
+    testVersions();
     const char *dir = std::getenv("HLDS_VALVE_DIR");
     if (dir == nullptr || *dir == '\0')
     {

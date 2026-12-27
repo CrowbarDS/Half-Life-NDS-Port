@@ -218,6 +218,12 @@ namespace hlds
     double meshError(const std::vector<MeshTriangle> &source, const std::vector<MeshTriangle> &thin,
                      const std::vector<std::array<double, 3>> &rest)
     {
+        return meshError(source, rest, thin, rest);
+    }
+
+    double meshError(const std::vector<MeshTriangle> &source, const std::vector<std::array<double, 3>> &rest,
+                     const std::vector<MeshTriangle> &thin, const std::vector<std::array<double, 3>> &thinRest)
+    {
         std::vector<char> used(rest.size(), 0);
         for (const MeshTriangle &tri : source)
         {
@@ -231,8 +237,9 @@ namespace hlds
                 continue;
             double nearest = 1e30;
             for (const MeshTriangle &tri : thin)
-                nearest = std::min(nearest, toTriangle(rest[v].data(), rest[tri.c[0].vertex].data(),
-                                                       rest[tri.c[1].vertex].data(), rest[tri.c[2].vertex].data()));
+                nearest = std::min(nearest, toTriangle(rest[v].data(), thinRest[tri.c[0].vertex].data(),
+                                                       thinRest[tri.c[1].vertex].data(),
+                                                       thinRest[tri.c[2].vertex].data()));
             off.push_back(thin.empty() ? 0 : nearest);
         }
         if (off.empty())
@@ -355,6 +362,7 @@ namespace hlds
                                const std::vector<Strips> &stripsOf)
         {
             MdlSubModel out = model;
+            out.coarser.clear();
             for (std::size_t m = 0; m < out.meshes.size(); ++m)
             {
                 MdlMesh &mesh = out.meshes[m];
@@ -735,6 +743,49 @@ namespace hlds
                 }
             }
             out.push_back(std::move(one));
+        }
+        return out;
+    }
+
+    std::vector<MeshLevel> meshLevels(const std::vector<MeshInput> &own, const std::vector<int> &targets)
+    {
+        std::vector<MeshLevel> out;
+        if (own.empty())
+            return out;
+        const std::vector<MeshTriangle> source = meshTriangles(*own[0].model);
+        for (std::size_t t = 0; t < targets.size();)
+        {
+            auto versionFor = [&](int target)
+            {
+                std::size_t from = 0;
+                for (std::size_t v = 1; v < own.size(); ++v)
+                {
+                    if (own[v].model->triangleCount() >= target)
+                        from = v;
+                }
+                return from;
+            };
+            // (Those from one version together, each from the one before.)
+            const std::size_t from = versionFor(targets[t]);
+            std::size_t end = t + 1;
+            while (end < targets.size() && versionFor(targets[end]) == from)
+                ++end;
+            std::vector<MeshLevel> made = meshLevels(own[from], std::vector<int>(targets.begin() + static_cast<long>(t),
+                                                                                targets.begin() + static_cast<long>(end)));
+            for (MeshLevel &level : made)
+            {
+                if (from != 0)
+                {
+                    const std::vector<MeshTriangle> thin = meshTriangles(level.model);
+                    level.error = std::max(level.error, meshError(source, *own[0].rest, thin, *own[from].rest));
+                }
+                // (No nearer than the level before it: the console goes by
+                // it falling.)
+                if (!out.empty())
+                    level.error = std::max(level.error, out.back().error);
+                out.push_back(std::move(level));
+            }
+            t = end;
         }
         return out;
     }

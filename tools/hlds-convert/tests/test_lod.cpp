@@ -536,6 +536,51 @@ void testChair(const std::string &path)
     }
 }
 
+/// Decay's own guard comes with coarser versions of himself, made by hand:
+/// a level is made from one of those, and is nearer him than one thinned from
+/// his finest.
+void testVersions(const std::string &path)
+{
+    FILE *probe = std::fopen(path.c_str(), "rb");
+    if (probe == nullptr)
+    {
+        std::printf("test_lod: no Decay beside the game, its guard was not read\n");
+        return;
+    }
+    std::fclose(probe);
+    MdlFile mdl;
+    std::string error;
+    check(mdl.load(path, error), "Decay's guard reads");
+    mdl.gatherVersions();
+    const MdlSubModel *body = nullptr;
+    for (const MdlSubModel *model : mdl.selectBody(0))
+        body = body == nullptr || model->triangleCount() > body->triangleCount() ? model : body;
+    check(body != nullptr && body->coarser.size() >= 2, "his body has coarser versions of its own");
+    check(mdl.bodyParts.size() > 1 && mdl.bodyParts[1].models.size() == 3, "and his gun is holstered, drawn or gone");
+    if (body == nullptr || body->coarser.empty())
+        return;
+    std::vector<std::array<double, 12>> standing(mdl.bones.size(), {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0});
+    std::vector<MdlPose> poses;
+    if (mdl.decode(0, poses, error))
+        mdlBoneMatrices(mdl, poses.data(), standing);
+    std::vector<std::vector<std::array<double, 3>>> rest(1 + body->coarser.size());
+    std::vector<MeshInput> own = {meshInput(mdl, *body, standing, rest[0])};
+    for (std::size_t v = 0; v < body->coarser.size(); ++v)
+        own.push_back(meshInput(mdl, body->coarser[v], standing, rest[v + 1]));
+    const std::vector<int> targets = {450, 220, 155};
+    const std::vector<MeshLevel> with = meshLevels(own, targets), without = meshLevels(own[0], targets);
+    check(with.size() == without.size() && !with.empty(), "as many levels either way");
+    for (std::size_t l = 0; l < with.size() && l < without.size(); ++l)
+    {
+        std::printf("test_lod: Decay's guard, level %zu: %d triangles off by %.2f with his own versions, %d by %.2f without\n", l,
+                    with[l].triangles, with[l].error, without[l].triangles, without[l].error);
+        check(with[l].triangles <= targets[l] + targets[l] / 10, "no more triangles than asked for");
+        check(with[l].error <= without[l].error, "and no further off than his finest thinned");
+        check(l == 0 || (with[l].triangles <= with[l - 1].triangles && with[l].error >= with[l - 1].error),
+              "the levels fall in triangles and rise in error");
+    }
+}
+
 int main()
 {
     const char *dir = std::getenv("HLDS_VALVE_DIR");
@@ -570,6 +615,7 @@ int main()
             std::printf("test_lod: no Blue Shift beside the game, its models were not read\n");
         for (const char *folder : {"decay", "decay_addon"})
             testChair(std::string(dir) + "/../" + folder + "/models/wheelchair_sci.mdl");
+        testVersions(std::string(dir) + "/../decay/models/barney.mdl");
         // Opposing Force's crashed osprey (of1a2): its hull lined inside a
         // tenth of a unit under it, roof, sides and floor.
         const std::string gearbox = std::string(dir) + "/../gearbox/models/";

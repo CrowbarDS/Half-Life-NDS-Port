@@ -1024,6 +1024,8 @@ namespace hlds
                                               (why.empty() ? "" : ": " + why));
                 return false;
             }
+            if (hldata::activeGame == hldata::kGameDecay)
+                mdl.gatherVersions();
             if (MdlFile own; !instead.empty() && own.load(instead, why))
                 mdl.nameSequencesAs(own);
             why.clear();
@@ -3824,7 +3826,10 @@ namespace hlds
                 std::string failed;
                 ModelLean lean = finest ? ModelLean() : kGuestLean;
                 lean.playerSkin = true;
-                if (found.empty() || !mdl.load(found, failed) ||
+                const bool read = !found.empty() && mdl.load(found, failed);
+                if (hldata::activeGame == hldata::kGameDecay)
+                    mdl.gatherVersions();
+                if (!read ||
                     !cookModel(mdl, own, cooked, modelReport, failed, skinTexels, finest, lean) ||
                     !writeModel(cooked, bytes, failed) || cooked.indexed.width == 0)
                 {

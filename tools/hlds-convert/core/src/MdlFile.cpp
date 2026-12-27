@@ -544,6 +544,74 @@ namespace hlds
             sequences[i].label = own.sequences[i].label;
     }
 
+    namespace
+    {
+        /// A version's number, or -1 (`barney_body_LOD2`), and in `what` the
+        /// name without it: small letters and digits alone.
+        int versionOf(const std::string &name, std::string &what)
+        {
+            std::string low;
+            for (char c : name)
+                low += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            int number = -1;
+            const std::size_t at = low.rfind("lod");
+            if (at != std::string::npos && at + 3 < low.size() && low[at + 3] >= '0' && low[at + 3] <= '9')
+            {
+                number = low[at + 3] - '0';
+                low.erase(at, 4);
+            }
+            what.clear();
+            for (char c : low)
+            {
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
+                    what += c;
+            }
+            return number;
+        }
+    } // namespace
+
+    void MdlFile::gatherVersions()
+    {
+        // (Gibs are picked by number, one like another.)
+        if (name.size() >= 4 && name.compare(name.size() - 4, 4, "gibs") == 0)
+            return;
+        int base = 1;
+        for (MdlBodyPart &part : bodyParts)
+        {
+            std::vector<MdlSubModel> models;
+            std::string last, what;
+            int lastNumber = -1;
+            for (MdlSubModel &model : part.models)
+            {
+                const int number = versionOf(model.name, what);
+                const bool again = !models.empty() && what == last && !model.vertices.empty();
+                if (again && number == lastNumber && model.vertices == models.back().vertices)
+                    continue;
+                if (again && number > lastNumber)
+                {
+                    // (Only one that wears what the first does: the skin is
+                    // laid out for that.)
+                    MdlSubModel &first = models.back();
+                    const int finest = first.coarser.empty() ? first.triangleCount() : first.coarser.back().triangleCount();
+                    bool wears = true;
+                    for (const MdlMesh &mesh : model.meshes)
+                        wears = wears && std::any_of(first.meshes.begin(), first.meshes.end(),
+                                                     [&](const MdlMesh &m) { return m.skinRef == mesh.skinRef; });
+                    lastNumber = number;
+                    if (wears && model.triangleCount() > 0 && model.triangleCount() < finest)
+                        first.coarser.push_back(std::move(model));
+                    continue;
+                }
+                models.push_back(std::move(model));
+                last = what;
+                lastNumber = number;
+            }
+            part.models = std::move(models);
+            part.base = base;
+            base *= std::max(1, static_cast<int>(part.models.size()));
+        }
+    }
+
     std::vector<const MdlSubModel *> MdlFile::selectBody(int body) const
     {
         std::vector<const MdlSubModel *> chosen;
@@ -642,22 +710,28 @@ namespace hlds
             // becomes its parent.
             auto renumber = [&](int b) { return b == leaf ? parent : b > leaf ? b - 1 : b; };
 
+            auto join = [&](MdlSubModel &model)
+            {
+                for (std::size_t v = 0; v < model.vertices.size(); ++v)
+                {
+                    if (model.vertexBone[v] == leaf)
+                        place(model.vertices[v].data(), model.vertices[v].data(), true);
+                    model.vertexBone[v] = static_cast<std::uint8_t>(renumber(model.vertexBone[v]));
+                }
+                for (std::size_t n = 0; n < model.normals.size(); ++n)
+                {
+                    if (model.normalBone[n] == leaf)
+                        place(model.normals[n].data(), model.normals[n].data(), false);
+                    model.normalBone[n] = static_cast<std::uint8_t>(renumber(model.normalBone[n]));
+                }
+            };
             for (MdlBodyPart &part : bodyParts)
             {
                 for (MdlSubModel &model : part.models)
                 {
-                    for (std::size_t v = 0; v < model.vertices.size(); ++v)
-                    {
-                        if (model.vertexBone[v] == leaf)
-                            place(model.vertices[v].data(), model.vertices[v].data(), true);
-                        model.vertexBone[v] = static_cast<std::uint8_t>(renumber(model.vertexBone[v]));
-                    }
-                    for (std::size_t n = 0; n < model.normals.size(); ++n)
-                    {
-                        if (model.normalBone[n] == leaf)
-                            place(model.normals[n].data(), model.normals[n].data(), false);
-                        model.normalBone[n] = static_cast<std::uint8_t>(renumber(model.normalBone[n]));
-                    }
+                    join(model);
+                    for (MdlSubModel &version : model.coarser)
+                        join(version);
                 }
             }
             for (MdlHitbox &box : hitboxes)

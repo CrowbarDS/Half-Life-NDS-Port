@@ -145,6 +145,8 @@ namespace hlds
         std::vector<std::array<float, 3>> normals;
         std::vector<std::uint8_t> normalBone;
         std::vector<MdlMesh> meshes;
+        /// The same made by hand of fewer triangles, falling (gatherVersions).
+        std::vector<MdlSubModel> coarser;
 
         int triangleCount() const;
     };
@@ -210,6 +212,14 @@ namespace hlds
         /// with ("attack3", which the add-on's may call "attack3_1"). One
         /// with fewer than `own` keeps its names.
         void nameSequencesAs(const MdlFile &own);
+        /// Decay's own models list a part's coarser versions ("..._LOD1",
+        /// "... LOD2)") as more choices beside it, and the classic pack's
+        /// the same part over again in their place. They become `coarser` of
+        /// the first, and each part has a choice for each thing it can be --
+        /// so that a guard's are holster, pistol and none, 0, 1 and 2, as in
+        /// Half-Life. (Its "body" numbers are the new choices' then: no map
+        /// asks for one of a model it changes but 0.)
+        void gatherVersions();
         /// The sub-model of each body part that `body` selects.
         std::vector<const MdlSubModel *> selectBody(int body) const;
         /// Which bones any vertex of the model is on.

@@ -3357,6 +3357,14 @@ order but gives some another name (`attack3_1`); each takes the name it has in
 the model it stands in for (`nameSequencesAs`), which is what the game and the
 maps ask for.
 
+The high-definition people list coarser versions of each part (`..._LOD1`) as
+more choices beside it, and the pack the same part over again in their place.
+Taken as choices, the guard's pistol was one of his holster's versions. So they
+are gathered under the part they belong to (`gatherVersions`), and the guard's
+gun is holstered, drawn or gone, 0, 1 and 2, as in Half-Life. The versions were
+made by hand and keep what a simplifier loses, a collar or a badge: each level
+is thinned from the coarsest one that has triangles enough.
+
 ### Its two doctors
 
 Keller and Rosenberg are who the missions are about, and in some maps each is

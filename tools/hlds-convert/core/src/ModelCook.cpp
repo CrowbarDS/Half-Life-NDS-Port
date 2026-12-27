@@ -1445,7 +1445,40 @@ namespace hlds
         }
         const bool withFull = full && levelTargets.front() < sourceTriangles;
 
-        // Every sub-model at every level, each in the same proportion.
+        // Every sub-model at every level, each in the same proportion: the
+        // model's, or that of its own coarser versions where those have
+        // enough triangles.
+        constexpr int kSmallPart = 20; // (one in so many of its triangles)
+        auto versionTriangles = [](const MdlSubModel &model, std::size_t version)
+        {
+            return version == 0 || model.coarser.empty()
+                       ? model.triangleCount()
+                       : model.coarser[std::min(version, model.coarser.size()) - 1].triangleCount();
+        };
+        auto trianglesLike = [&](std::size_t version)
+        {
+            int all = 0;
+            for (const MdlSubModel *model : mdl.selectBody(0))
+                all += versionTriangles(*model, version);
+            return all;
+        };
+        auto versionLike = [&](int target)
+        {
+            // (As far as every part of any size has them: a head with
+            // some on a body with none would be left next to nothing.)
+            std::size_t version = 0, most = 0;
+            bool first = true;
+            for (const MdlSubModel *model : mdl.selectBody(0))
+            {
+                if (model->triangleCount() * kSmallPart < sourceTriangles)
+                    continue;
+                most = first ? model->coarser.size() : std::min(most, model->coarser.size());
+                first = false;
+            }
+            while (version < most && trianglesLike(version + 1) >= target)
+                ++version;
+            return version;
+        };
         struct Made
         {
             std::vector<MeshLevel> levels;
@@ -1462,16 +1495,27 @@ namespace hlds
             for (std::size_t m = 0; m < part.models.size(); ++m)
             {
                 const MdlSubModel &source = part.models[m];
-                std::vector<std::array<double, 3>> rest, opened;
-                const MeshInput input = talks ? meshInput(mdl, source, standing, rest, mouthOpen, opened)
-                                              : meshInput(mdl, source, standing, rest);
+                // (It, and its coarser versions.)
+                std::vector<const MdlSubModel *> versions = {&source};
+                for (const MdlSubModel &version : source.coarser)
+                    versions.push_back(&version);
+                std::vector<std::vector<std::array<double, 3>>> rest(versions.size()), opened(versions.size());
+                std::vector<MeshInput> inputs;
+                for (std::size_t v = 0; v < versions.size(); ++v)
+                    inputs.push_back(talks ? meshInput(mdl, *versions[v], standing, rest[v], mouthOpen, opened[v])
+                                           : meshInput(mdl, *versions[v], standing, rest[v]));
                 const int had = source.triangleCount();
                 std::vector<int> targets;
                 for (int level : levelTargets)
-                    targets.push_back(sourceTriangles > 0
-                                          ? static_cast<int>(static_cast<long>(had) * level / sourceTriangles)
-                                          : had);
-                made[p][m].levels = chaired ? chairLevels(mdl, input, chair, levelTargets.size()) : meshLevels(input, targets);
+                {
+                    const std::size_t like = versionLike(level);
+                    const int of = trianglesLike(like);
+                    targets.push_back(of > 0 ? static_cast<int>(static_cast<long>(versionTriangles(source, like)) *
+                                                                level / of)
+                                             : had);
+                }
+                made[p][m].levels = chaired ? chairLevels(mdl, inputs[0], chair, levelTargets.size())
+                                             : meshLevels(inputs, targets);
                 if (withFull)
                     made[p][m].whole = restripped(source);
                 const bool ofBodyZero = m == static_cast<std::size_t>((0 / part.base) % part.models.size());
