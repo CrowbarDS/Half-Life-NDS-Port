@@ -1852,8 +1852,10 @@ Milestone 11, "levels of detail".
   thinned with its mouth open as well as shut: how far each vertex moves
   as the jaw opens is weighed with the shape, so a thinned face does not
   fold across the cheek when it speaks, and its error is the worse of the
-  two poses. The console draws each model at the coarsest level whose
-  error is under a pixel and a half at its distance, a level coarser for
+  two poses. A seam of the skin is held in place unless letting it go
+  keeps clearly more of the outline, or comes clearly nearer: held, it
+  could cost a thin arm. The console draws each model at the coarsest
+  level whose error is under a pixel and a half at its distance, a level coarser for
   each step of pressure for all but the nearest, and coarser still before
   it gives a model up for want of room: a far soldier costs 120 polygons
   where he cost 350. Whoever is close to the eye, or talking (or was, a

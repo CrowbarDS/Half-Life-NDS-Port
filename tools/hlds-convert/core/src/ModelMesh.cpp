@@ -589,6 +589,51 @@ namespace hlds
             }
         }
 
+        // For choosing between two thinnings: how far off one is, and how
+        // much of the outline it keeps, from the side that has lost most.
+        constexpr double kOutlineGain = 0.05, kNearerGain = 0.6;
+        const bool mouthMoves = std::find(mouth.moving.begin(), mouth.moving.end(), 1) != mouth.moving.end();
+        auto trianglesOf = [&](const std::vector<unsigned int> &list)
+        {
+            std::vector<MeshTriangle> thin;
+            for (std::size_t i = 0; i + 2 < list.size(); i += 3)
+            {
+                MeshTriangle tri;
+                tri.mesh = numbered.meshOf[list[i]];
+                if (numbered.meshOf[list[i + 1]] != tri.mesh || numbered.meshOf[list[i + 2]] != tri.mesh)
+                    continue;
+                for (std::size_t k = 0; k < 3; ++k)
+                    tri.c[k] = numbered.corners[list[i + k]];
+                thin.push_back(tri);
+            }
+            return thin;
+        };
+        // (Whether a second thinning keeps the mouth as well as a first.)
+        auto mouthAsGood = [&](const std::vector<MeshTriangle> &second, const std::vector<MeshTriangle> &first)
+        {
+            if (!mouthMoves)
+                return true;
+            const MouthKept a = meshMouthKept(source, second, rest, *opened), b = meshMouthKept(source, first, rest, *opened);
+            return a.error <= b.error && a.torn <= b.torn && a.jawArea >= b.jawArea;
+        };
+        meshopt_CoverageStatistics whole{};
+        if (!indices.empty())
+            whole = meshopt_analyzeCoverage(indices.data(), indices.size(), positions.data(), wedges, sizeof(float) * 3);
+        auto outlineOf = [&](const std::vector<unsigned int> &list)
+        {
+            double kept = 1;
+            if (list.empty())
+                return 0.0;
+            const meshopt_CoverageStatistics has =
+                meshopt_analyzeCoverage(list.data(), list.size(), positions.data(), wedges, sizeof(float) * 3);
+            for (int k = 0; k < 3; ++k)
+            {
+                if (whole.coverage[k] > 0)
+                    kept = std::min(kept, static_cast<double>(has.coverage[k]) / whole.coverage[k]);
+            }
+            return kept;
+        };
+
         const float most = stray > 0 ? static_cast<float>(stray) : FLT_MAX;
         std::vector<unsigned int> current = indices;
         for (int target : targets)
@@ -623,6 +668,33 @@ namespace hlds
                     {
                         made = std::move(again);
                         moved = movedAgain;
+                    }
+                }
+                // A sleeve all of seams, held by them, goes to a sliver before
+                // the hand it ends in loses a finger. Where letting them go
+                // keeps clearly more of the outline, or is clearly nearer,
+                // they are let go: what is seen from there is the arm, not
+                // where its skin is sewn. (Unless a mouth is the worse for it.)
+                {
+                    std::vector<unsigned int> free(current.size());
+                    float movedFree = 0;
+                    free.resize(meshopt_simplifyWithAttributes(
+                        free.data(), current.data(), current.size(), positions.data(), wedges, sizeof(float) * 3,
+                        attributes.data(), sizeof(float) * kAttributes, weights, kAttributes, lock.data(), want, most,
+                        options | meshopt_SimplifyPermissive, &movedFree));
+                    if (free.size() <= std::max(made.size(), want + want / 8) )
+                    {
+                        const double keptBy = outlineOf(made), keptFree = outlineOf(free);
+                        const std::vector<MeshTriangle> heldThin = trianglesOf(made), freeThin = trianglesOf(free);
+                        const double off = heldThin.empty() ? 1e9 : meshError(source, heldThin, rest);
+                        const double offFree = freeThin.empty() ? 1e9 : meshError(source, freeThin, rest);
+                        if (((keptFree > keptBy + kOutlineGain && offFree <= off) ||
+                             (offFree < off * kNearerGain && keptFree >= keptBy)) &&
+                            mouthAsGood(freeThin, heldThin))
+                        {
+                            made = std::move(free);
+                            moved = movedFree;
+                        }
                     }
                 }
                 current = std::move(made);

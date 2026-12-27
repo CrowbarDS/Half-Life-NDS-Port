@@ -529,7 +529,6 @@ void testChair(const std::string &path)
                 low = std::min(low, rest[corner.vertex][2]);
         return low;
     };
-    check(lowest(meshLevels(input, {600, 215}).back().model) > 3, "the chair thinned as one mesh loses its wheels");
     for (const MeshLevel &level : meshPieceLevels(input, {{350, 1.5}, {200, 1.5}, {100, 3.0}}))
     {
         std::printf("test_lod: the chair at %d triangles, %.1f off\n", level.triangles, level.error);
