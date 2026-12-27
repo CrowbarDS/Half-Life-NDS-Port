@@ -330,6 +330,10 @@ if(HLDS_BUILD_TESTS)
         add_test(NAME test_mission_${hlds_mission} COMMAND test_missions)
         set_tests_properties(test_mission_${hlds_mission} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 3000
                              ENVIRONMENT "HLDS_MISSION=dy_${hlds_mission}")
+        # (... and by one, who changes over between the two.)
+        add_test(NAME test_solomission_${hlds_mission} COMMAND test_missions)
+        set_tests_properties(test_solomission_${hlds_mission} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 3000
+                             ENVIRONMENT "HLDS_MISSION=dy_${hlds_mission};HLDS_PLAY_SOLO=1")
     endforeach()
 
     # The shared code as each game's console program compiles it (HLDS_GAME:

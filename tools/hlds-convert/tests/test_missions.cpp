@@ -6,7 +6,7 @@
 //
 // HLDS_PLAY_TRACE says all they do, and what they never came to if they stop;
 // HLDS_PLAY_MOST ends it after so many seconds, HLDS_PLAY_SEED has them do
-// things in some other order.
+// things in some other order; HLDS_PLAY_SOLO has one play both (HlCoopSolo.hpp).
 
 #include <algorithm>
 #include <cmath>
@@ -33,13 +33,26 @@ namespace
     /// (MissionPlayer.hpp).
     void testPlayed(const std::string &decay, const char *map)
     {
+        // (HLDS_PLAY_SOLO: by one, who has both women on one console and
+        // moves the one at a time -- as they do here with two.)
+        const char *alone = std::getenv("HLDS_PLAY_SOLO");
+        const bool solo = alone != nullptr && *alone != '\0' && *alone != '0';
         Pair t;
+        CoopSolo both;
+        Arsenal carried;
+        t.away = solo;
         if (!t.load(decay, map, 0))
         {
             check(false, (std::string(map) + " cooks").c_str());
             return;
         }
-        for (int n = 0; n < 2; ++n)
+        if (solo)
+        {
+            netHostLeave(t.c[0]->match->host(), 1);
+            t.coop[0].solo = &both;
+            t.c[0]->g().player.arsenal = &carried;
+        }
+        for (int n = 0; n < (solo ? 1 : 2); ++n)
         {
             // (... and what the map sets of itself, as it begins.)
             LogicWorld &w = t.c[n]->g().logic;
@@ -49,11 +62,19 @@ namespace
                     t.globals[n].get(w.records[r].extra[0]) < 0)
                     t.globals[n].set(w.records[r].extra[0], static_cast<std::uint8_t>(w.records[r].extra[2]));
         }
+        if (solo)
+            coopSoloBegin(t.coop[0]);
         t.begin(0);
         const bool said = std::getenv("HLDS_PLAY_TRACE") != nullptr;
-        Game &host = t.c[0]->g(), &there = t.c[1]->g();
+        Game &host = t.c[0]->g();
         LogicWorld &w = host.logic;
-        Game *who[2] = {&host, &there};
+        struct Who
+        {
+            PlayerState &player;
+            MoveWorld &move;
+        };
+        Who first{host.player, host.move}, second{solo ? t.coop[0].partner : t.c[1]->g().player, solo ? host.move : t.c[1]->g().move};
+        Who *who[2] = {&first, &second};
         const auto nameOf = [&](int r) { return w.records[r].name < host.view.nameCount ? host.view.nameHashes[w.records[r].name] : 0u; };
         const auto over = [&] { return w.missionEndMs >= 0 || w.pendingChange >= 0; };
         int clock = 0;
@@ -84,6 +105,18 @@ namespace
                 {
                     who[n]->player.health = 30000;
                     const MoveCommand still = n == walks ? way : MoveCommand();
+                    if (solo && n == 1)
+                    {
+                        // (Changed over to, she is the one who walks; left, her
+                        // console moves her: coopSoloStep.)
+                        if (walks != 1)
+                            continue;
+                        coopTurn(w, 1);
+                        playerMove(who[1]->player, way, host.move, kPlayerTick), playerMove(who[1]->player, way, host.move, kPlayerTick);
+                        coopTurn(w, 0);
+                        both.owedMs = -33; // (moved for this frame)
+                        continue;
+                    }
                     if (t.c[n]->match->playing)
                         playerMove(who[n]->player, still, who[n]->move, kPlayerTick), playerMove(who[n]->player, still, who[n]->move, kPlayerTick);
                 }
@@ -123,7 +156,14 @@ namespace
         unsigned dice = seed * 7919u;
         const auto put2 = [&](int n, const Reach::Place &at)
         {
-            put(who[n]->player, at.at);
+            // (A lift there may have come up since: on top of it, or not there
+            // at all if there is no more room.)
+            fx feet[3] = {at.at[0], at.at[1], at.at[2]};
+            for (int up = 0; up < 18 && !positionFree(who[n]->move, at.crouched, feet); ++up)
+                feet[2] += kFxOne;
+            if (!positionFree(who[n]->move, at.crouched, feet))
+                return;
+            put(who[n]->player, feet);
             who[n]->player.ducked = at.crouched;
         };
         const auto boxOfRecord = [](const LogicRecord &record, fx *lo, fx *hi)
@@ -651,7 +691,7 @@ namespace
                 run(30);
         }
         const char *how = w.pendingChange >= 0 ? "on to the next map" : w.missionEndMs < 0 ? "NOT FINISHED" : w.missionWon ? "won" : "LOST";
-        std::printf("  %s: %s after %d min %02d s; %d deeds, %d blows; the last places %zu and %zu\n", map, how, clock / 1800, clock / 30 % 60, deeds, kills,
+        std::printf("  %s%s: %s after %d min %02d s; %d deeds, %d blows; the last places %zu and %zu\n", map, solo ? ", played by one" : "", how, clock / 1800, clock / 30 % 60, deeds, kills,
                     reach[0].places.size(), reach[1].places.size());
         if (said && w.pendingChange < 0 && (w.missionEndMs < 0 || !w.missionWon))
         {
