@@ -1187,54 +1187,136 @@ namespace hlds
         /// classic pack's): the chair is as many triangles as the person, of
         /// loose tubes and wheels. Thinned as one mesh the chair stopped at
         /// 500, and the person was left with 200, or 75. So each has its own,
-        /// level by level.
+        /// level by level; and so has his head, who is there to be listened
+        /// to: with the body's it lost its eyes before the hands a finger.
         /// `error`: what the pieces left out of the chair are taken for, in
         /// units -- a level is wanted from some 85 times that away.
         struct ChairLevel
         {
-            int person;
+            int head, body;
             PieceLevel chair;
             double error;
+            constexpr int person() const { return head + body; }
         };
-        constexpr ChairLevel kChairLevels[] = {{400, {240, 1.5}, 1.2}, {270, {170, 1.5}, 3.0}, {175, {100, 3.0}, 6.0}};
+        constexpr ChairLevel kChairLevels[] = {
+            {180, 260, {220, 1.0}, 1.2}, {150, 180, {150, 1.5}, 3.0}, {100, 130, {130, 1.5}, 6.0}};
+        /// The chair of the mod's model at his nearest level, where he is his
+        /// own coarser version, whole. (The mod's finest is 3092 triangles,
+        /// more than a frame ever has for people: it was never drawn, and he
+        /// fell to the level under it wherever he was.)
+        constexpr PieceLevel kChairNearest = {300, 1.0};
 
-        /// The first `count` of kChairLevels of a sub-model: the person, the
-        /// chair, or both in one.
-        std::vector<MeshLevel> chairLevels(const MdlFile &mdl, const MeshInput &input, const std::vector<bool> &chair,
-                                           std::size_t count)
+        /// `person`'s meshes and `seat`'s, in one.
+        MdlSubModel joined(const MdlSubModel &person, const MdlSubModel &seat)
         {
-            MdlSubModel person = *input.model, seat = *input.model;
-            for (std::size_t m = 0; m < input.model->meshes.size(); ++m)
+            MdlSubModel out = person;
+            std::erase_if(out.meshes, [](const MdlMesh &mesh) { return mesh.strips.empty(); });
+            const std::size_t vertices = out.vertices.size(), normals = out.normals.size();
+            out.vertices.insert(out.vertices.end(), seat.vertices.begin(), seat.vertices.end());
+            out.vertexBone.insert(out.vertexBone.end(), seat.vertexBone.begin(), seat.vertexBone.end());
+            out.normals.insert(out.normals.end(), seat.normals.begin(), seat.normals.end());
+            out.normalBone.insert(out.normalBone.end(), seat.normalBone.begin(), seat.normalBone.end());
+            for (MdlMesh mesh : seat.meshes)
             {
-                const int t = textureOf(mdl, 0, input.model->meshes[m].skinRef);
-                MdlMesh &out = (t >= 0 && chair[static_cast<std::size_t>(t)] ? person : seat).meshes[m];
-                out.strips.clear();
-                out.triangles = 0;
+                if (mesh.strips.empty())
+                    continue;
+                for (MdlStrip &strip : mesh.strips)
+                {
+                    for (MdlCorner &corner : strip.corners)
+                    {
+                        corner.vertex = static_cast<decltype(corner.vertex)>(corner.vertex + vertices);
+                        corner.normal = static_cast<decltype(corner.normal)>(corner.normal + normals);
+                    }
+                }
+                out.meshes.push_back(std::move(mesh));
             }
-            std::vector<int> targets;
+            return out;
+        }
+
+        /// The first `count` of kChairLevels of a sub-model -- the person, the
+        /// chair, or both in one -- and in `nearest` the one above them.
+        /// `own`: it and its coarser versions. The person is made from the
+        /// coarsest with triangles enough for the first level, as anyone is;
+        /// the chair from the one before that: the mod's coarsest chair has
+        /// its right side open, a wheel without its hub.
+        std::vector<MeshLevel> chairLevels(const MdlFile &mdl, const std::vector<MeshInput> &own, const std::vector<bool> &chair,
+                                           std::size_t count, MdlSubModel &nearest)
+        {
+            const std::vector<bool> onHead = headTextures(mdl);
+            enum Part
+            {
+                Chair,
+                Head,
+                Body
+            };
+            auto partOf = [&](const MdlMesh &mesh)
+            {
+                const int t = textureOf(mdl, 0, mesh.skinRef);
+                if (t < 0)
+                    return Body;
+                const std::size_t at = static_cast<std::size_t>(t);
+                return chair[at] ? Chair : at < onHead.size() && onHead[at] ? Head : Body;
+            };
+            auto only = [&](const MdlSubModel &model, std::initializer_list<Part> wanted)
+            {
+                MdlSubModel out = model;
+                out.coarser.clear();
+                for (MdlMesh &mesh : out.meshes)
+                {
+                    if (std::find(wanted.begin(), wanted.end(), partOf(mesh)) != wanted.end())
+                        continue;
+                    mesh.strips.clear();
+                    mesh.triangles = 0;
+                }
+                return out;
+            };
+            std::size_t version = 0;
+            while (version + 1 < own.size() &&
+                   only(*own[version + 1].model, {Head, Body}).triangleCount() >= kChairLevels[0].person())
+                ++version;
+            const std::size_t seatVersion = version > 0 ? version - 1 : 0;
+            const MdlSubModel head = only(*own[version].model, {Head}), body = only(*own[version].model, {Body}),
+                              seat = only(*own[seatVersion].model, {Chair});
+            std::vector<int> heads, bodies;
             std::vector<PieceLevel> pieces;
             for (std::size_t l = 0; l < count; ++l)
             {
-                targets.push_back(kChairLevels[l].person);
+                heads.push_back(kChairLevels[l].head);
+                bodies.push_back(kChairLevels[l].body);
                 pieces.push_back(kChairLevels[l].chair);
             }
-            MeshInput of = input;
-            of.model = &person;
-            std::vector<MeshLevel> out = meshLevels(of, targets);
-            of.model = &seat;
+            pieces.push_back(kChairNearest);
+            MeshInput of = own[version];
+            of.model = &body;
+            std::vector<MeshLevel> out = meshLevels(of, bodies);
+            of.model = &head;
+            const std::vector<MeshLevel> faces = meshLevels(of, heads);
+            for (std::size_t l = 0; l < count; ++l)
+            {
+                // (Of the same vertices.)
+                for (std::size_t m = 0; m < out[l].model.meshes.size(); ++m)
+                {
+                    if (!head.meshes[m].strips.empty())
+                        out[l].model.meshes[m] = faces[l].model.meshes[m];
+                }
+                out[l].triangles += faces[l].triangles;
+                out[l].error = std::max(out[l].error, faces[l].error);
+                out[l].mouthError = std::max(out[l].mouthError, faces[l].mouthError);
+            }
+            nearest = restripped(own.size() > 1 ? only(*own[version].model, {Head, Body}) : *own[0].model);
             if (seat.triangleCount() == 0)
                 return out;
+            of = own[seatVersion];
+            of.model = &seat;
             const std::vector<MeshLevel> seats = meshPieceLevels(of, pieces);
             for (std::size_t l = 0; l < count; ++l)
             {
-                for (std::size_t m = 0; m < out[l].model.meshes.size(); ++m)
-                {
-                    if (!seat.meshes[m].strips.empty())
-                        out[l].model.meshes[m] = seats[l].model.meshes[m];
-                }
+                out[l].model = joined(out[l].model, seats[l].model);
                 out[l].triangles += seats[l].triangles;
                 out[l].error = std::max({out[l].error, seats[l].error, kChairLevels[l].error});
             }
+            if (own.size() > 1)
+                nearest = joined(nearest, seats.back().model);
             return out;
         }
     } // namespace
@@ -1439,7 +1521,7 @@ namespace hlds
         {
             levelTargets.clear();
             for (const ChairLevel &level : kChairLevels)
-                levelTargets.push_back(level.person + level.chair.triangles);
+                levelTargets.push_back(level.person() + level.chair.triangles);
             if (lean.oneLevel)
                 levelTargets.resize(1);
         }
@@ -1487,7 +1569,7 @@ namespace hlds
         std::vector<std::vector<Made>> made(mdl.bodyParts.size());
         std::vector<int> total(levelTargets.size(), 0), sent(levelTargets.size(), 0);
         std::vector<double> off(levelTargets.size(), 0), mouthOff(levelTargets.size(), 0);
-        int wholeSent = 0;
+        int wholeSent = 0, wholeTriangles = 0;
         for (std::size_t p = 0; p < mdl.bodyParts.size(); ++p)
         {
             const MdlBodyPart &part = mdl.bodyParts[p];
@@ -1514,10 +1596,11 @@ namespace hlds
                                                                 level / of)
                                              : had);
                 }
-                made[p][m].levels = chaired ? chairLevels(mdl, inputs[0], chair, levelTargets.size())
+                MdlSubModel nearest;
+                made[p][m].levels = chaired ? chairLevels(mdl, inputs, chair, levelTargets.size(), nearest)
                                              : meshLevels(inputs, targets);
                 if (withFull)
-                    made[p][m].whole = restripped(source);
+                    made[p][m].whole = chaired ? std::move(nearest) : restripped(source);
                 const bool ofBodyZero = m == static_cast<std::size_t>((0 / part.base) % part.models.size());
                 for (std::size_t l = 0; l < levelTargets.size(); ++l)
                 {
@@ -1530,7 +1613,10 @@ namespace hlds
                     }
                 }
                 if (ofBodyZero && withFull)
+                {
+                    wholeTriangles += made[p][m].whole.triangleCount();
                     wholeSent += sentSided(made[p][m].whole);
+                }
             }
         }
         // A level that would save less than a seventh over the one before
@@ -1545,7 +1631,7 @@ namespace hlds
         if (withFull)
         {
             levelError.push_back(0);
-            report.levels.push_back({sourceTriangles, wholeSent, 0.0, 0.0});
+            report.levels.push_back({wholeTriangles, wholeSent, 0.0, 0.0});
         }
         for (int l : kept)
         {

@@ -488,8 +488,10 @@ namespace
     }
 } // namespace
 
-/// Keller in the wheelchair, the mod's model or the pack's: the person and the
-/// chair with budgets of their own, and the chair on its wheels at every level.
+/// Keller in the wheelchair, the mod's model or the pack's: the head, the body
+/// and the chair with budgets of their own, and the chair on its wheels at
+/// every level. The mod's is made from his own coarser versions, and is never
+/// more than a frame has for people.
 void testChair(const std::string &path)
 {
     MdlFile mdl;
@@ -500,6 +502,8 @@ void testChair(const std::string &path)
         return;
     }
     hldata::activeGame = hldata::kGameDecay;
+    mdl.gatherVersions();
+    const bool versions = !mdl.bodyParts[0].models[0].coarser.empty();
     CookedModel cooked;
     ModelCookReport report;
     const bool made = cookModel(mdl, {mdl.sequences[0].label}, cooked, report, error, kModelSkinTexels, true);
@@ -507,8 +511,10 @@ void testChair(const std::string &path)
     for (std::size_t l = 0; made && l < report.levels.size(); ++l)
         std::printf("test_lod: %s level %zu: %d triangles, %.1f off\n", path.c_str(), l, report.levels[l].triangles,
                     report.levels[l].error);
-    check(made && report.levels[1].triangles <= 820 && report.levels[2].triangles <= 520 && report.levels[3].triangles <= 400,
+    check(made && report.levels[1].triangles <= 700 && report.levels[2].triangles <= 520 && report.levels[3].triangles <= 380,
           (path + ": each level within its budget").c_str());
+    check(made && report.levels[1].triangles > 600, (path + ": and the first of them with most of it").c_str());
+    check(!versions || (made && report.levels[0].triangles <= 1200), (path + ": the nearest one a frame has room for").c_str());
     hldata::activeGame = hldata::kGameHalfLife;
 
     // The chair by itself (the pack's: a part of its own).

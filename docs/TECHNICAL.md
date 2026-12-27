@@ -3376,9 +3376,13 @@ looked along, to the face.
 Keller's wheelchair is 44 loose pieces and as many triangles as the person in
 it, and a simplifier cannot take a loose piece away: thinned as one, the chair
 kept what it had and the person paid. So each has a budget of its own
-(`chairLevels`, `ModelCook.cpp`): the smallest pieces of the chair go first,
-the wheels stay, and there is a level more between the whole model and the
-thinned one. Its textures have a third of the texels for their size, and the
+(`chairLevels`, `ModelCook.cpp`): the smallest pieces of the chair go first and
+the wheels stay. His head has one too, as he is there to be listened to: with
+the body's it lost its eyes before the hands lost a finger. The mod's model is
+3092 triangles, more than a frame has for people, and was never drawn whole. He
+is made from its coarsest version, which at 850 is also what he is when near,
+and the chair from the one before that, as the coarsest chair is open on its
+right side. Its textures have a third of the texels for their size, and the
 person the rest.
 
 ### Its textures
