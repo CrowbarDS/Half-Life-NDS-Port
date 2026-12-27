@@ -1233,7 +1233,18 @@ namespace hlrt
         // far end gives way first. The world first, to nine tenths still --
         // but only once all of them are as coarse as they go.)
         const int growMost = finest ? passPolygons - sharePolygons : passPolygons * 9 / 10 - sharePolygons;
-        const int growRoom = passPolygons - sharePolygons - worldDraw.nearNeed();
+        // (What there is to pick up has room of its own over the share: that
+        // is no more the models' to grow into. It came out of the close
+        // zone's: a few guns on the floor, and the walls were not there.)
+        const int pickupMost = isDSiMode() ? kPickupPolygonsDsi : kPickupPolygonsDs;
+        int pickupNeed = 0;
+        for (int n = 0; n < looked; ++n)
+        {
+            if (candidates[n].kind == kDrawPickup)
+                pickupNeed += candidates[n].polygons[candidates[n].levels - 1];
+        }
+        pickupNeed = pickupNeed < pickupMost ? pickupNeed : pickupMost;
+        const int growRoom = passPolygons - sharePolygons - worldDraw.nearNeed() - pickupNeed;
         const int growPolygons = growRoom < growMost ? growRoom : growMost;
         const int growVertices = (finest ? passVertices : passVertices * 9 / 10) - shareVertices;
         const int mode = finest ? kPlanFinest
@@ -1241,7 +1252,7 @@ namespace hlrt
         const DrawPlan chosen = planModels(candidates, looked, limit, inHand, pressure, sharePolygons, shareVertices,
                                            kWholeModel, isDSiMode() ? kDrawMost : 12, growPolygons > 0 ? growPolygons : 0,
                                            growVertices > 0 ? growVertices : 0,
-                                           isDSiMode() ? kPickupPolygonsDsi : kPickupPolygonsDs,
+                                           pickupMost,
                                            settings.graphics.favour, mode);
         heldLevel_ = chosen.heldLevel;
         heldDrawn_ = held != nullptr;

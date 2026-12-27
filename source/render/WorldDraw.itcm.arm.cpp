@@ -102,10 +102,9 @@ namespace hlrt
 
         // Once out of room, a surface that does not fit is left out and the
         // walk goes on for smaller ones -- farther, all of them -- until
-        // there is almost no room left or this many in a row have not fitted
-        // (what the walk itself costs is held to that).
+        // this many in a row have not fitted (what the walk itself costs is
+        // held to that).
         constexpr int kMissesMost = 48;
-        constexpr int kRoomLeast = 8;
         int misses = 0;
         int sp = 0;
         // One surface met, through a leaf that lists it or a node it lies on:
@@ -219,8 +218,12 @@ namespace hlrt
                 // (Left out for the close zone's sake: the walk goes on to it.)
                 if (owed != 0 && polygons + surface.polygons <= polygonBudget)
                     return true;
-                if (++misses >= kMissesMost || polygonBudget - polygons < kRoomLeast ||
-                    vertexBudget - vertices < kRoomLeast * 3)
+                // (With next to no room left, the walk still goes on: what
+                // the close zone needs is what the models leave it next
+                // pass. Given up at the first that did not fit, it was found
+                // to need nothing, had nothing again, and the room stayed
+                // away for as long as soldiers enough filled the frame.)
+                if (++misses >= kMissesMost)
                 {
                     return false;
                 }
@@ -302,6 +305,10 @@ namespace hlrt
         stats_.vertices = vertices;
         stats_.farPolygons = farPolygons;
         nearNeed_ = closeTaken + closeCut;
+        // (Held for the models: more at once; less only once it is an eighth
+        // less, and all of it was had -- cut short, it is not known.)
+        if (nearNeed_ >= nearHeld_ || (closeCut == 0 && nearNeed_ < nearHeld_ - (nearHeld_ >> 3)))
+            nearHeld_ = nearNeed_;
 #ifdef HLDS_BOX_TEST
         stats_.sphereOut = sphereOut;
         stats_.boxOut = boxOut;

@@ -372,8 +372,9 @@ namespace hlrt
         /// surfaces in it, had or left out for want of room, and the brushes
         /// in it (planBrushes). The models may not grow into it
         /// (ModelDraw::plan). A little short when the walk gave up early;
-        /// right a pass or two later, when there is room for it.
-        int nearNeed() const { return nearNeed_ + brushNear_; }
+        /// right a few passes later, as there comes to be room for it. Held
+        /// (nearHeld_), or a soldier's detail would go to and fro with it.
+        int nearNeed() const { return nearHeld_ + brushNear_; }
 
         /// Where the brush entities are: one hldata::BrushState per Brush
         /// record, owned and moved by the game (Game::brushStates). Null
@@ -485,7 +486,8 @@ namespace hlrt
         };
         /// Once a pass, before its room is kept: lampHeld_.
         void lampHold();
-        int nearNeed_ = 0;  ///< what the close zone's world surfaces needed last pass (nearNeed)
+        int nearNeed_ = 0;  ///< what the close zone's world surfaces needed last pass
+        int nearHeld_ = 0;  ///< ... as the models are told it (nearNeed)
         int brushNear_ = 0; ///< ... and its brushes (planBrushes)
         /// The lamp's light, projected onto what of the world is in its
         /// beam (HlLamp.hpp): after everything solid, before what is

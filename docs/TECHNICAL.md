@@ -1429,6 +1429,13 @@ Milestone 11, "levels of detail".
     models are over their share they take the world's far end first --
     as far as the close zone lets them -- and go coarser only after that
     (`kPlanFinest`).
+    What the close zone needs (the walls within 512 units of the eye) is
+    never the models' to take, whatever this is set to, nor is the room for
+    what lies there to be picked up. It is known from the pass before
+    (`WorldDraw::nearNeed`), so the walk through the world counts the walls
+    it has no room for too, up to 48 in a row. It once stopped at the first:
+    a room squeezed out by four soldiers was then found to need nothing, and
+    stayed away for as long as they stood there.
   - **World detail** (low / normal / high / full): how readily small far
     surfaces are left out when a frame is heavy -- sooner, as before, or
     never (then the view is cut shorter instead). *Full*: never, and the
