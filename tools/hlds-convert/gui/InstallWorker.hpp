@@ -33,6 +33,7 @@ public:
             /// What becomes of its maps already on the card.
             hlds::install::CardMode mode = hlds::install::CardMode::Replace;
             bool addon = true; ///< the add-on beside it is used, if there is one (ConvertOptions::addon)
+            bool hd = false;   ///< the models of the high definition pack beside it (ConvertOptions::hd)
         };
         QList<Game> games; ///< those to install, Half-Life first if it is one
         QString card;     ///< the card's root
@@ -62,7 +63,7 @@ public:
     /// Of `maps` of the game at `folder`, how many a past run in `cache`
     /// converted that this program would keep (their stamps).
     static int mapsDone(const QString &cache, const QString &folder, const QStringList &maps, bool textures,
-                        const QString &language, bool pakTier, bool addon);
+                        const QString &language, bool pakTier, bool addon, bool hd);
 
 signals:
     void step(int step);                  ///< 0 checking, 1 converting, 2 copying, 3 done

@@ -626,6 +626,51 @@ void testHeavy(const std::string &path, bool held, bool talks)
     hldata::activeGame = hldata::kGameHalfLife;
 }
 
+/// A high definition pack's model: no more to draw, or for a DS to hold, than
+/// the game's own would be.
+void testHd(const std::string &path, bool small)
+{
+    FILE *probe = std::fopen(path.c_str(), "rb");
+    if (probe == nullptr)
+    {
+        std::printf("test_lod: %s is not there, it was not read\n", path.c_str());
+        return;
+    }
+    std::fclose(probe);
+    MdlFile mdl;
+    std::string error;
+    check(mdl.load(path, error), (path + " reads").c_str());
+    if (mdl.sequences.empty())
+        return;
+    const bool held = mdl.name.find("v_") != std::string::npos;
+    for (const bool full : {true, false})
+    {
+        ModelLean lean;
+        lean.hd = true;
+        lean.small = small;
+        lean.hdFor = 700;
+        lean.coarse = small;
+        CookedModel cooked;
+        ModelCookReport report;
+        const bool made = cookModel(mdl, {mdl.sequences[0].label}, cooked, report, error, kModelSkinTexels, full, lean);
+        check(made && report.levels.size() >= 2, (path + ": its levels").c_str());
+        for (std::size_t l = 0; made && l < report.levels.size(); ++l)
+        {
+            std::printf("test_lod: %s%s level %zu: %d triangles of %d, %.1f off\n", path.c_str(), full ? " (full)" : "", l,
+                        report.levels[l].triangles, report.sourceTriangles, report.levels[l].error);
+            check(l == 0 || report.levels[l].triangles <= report.levels[l - 1].triangles, (path + ": fewer each time").c_str());
+        }
+        if (!made || report.levels.empty())
+            continue;
+        const int most = small ? (full ? report.sourceTriangles : kHdSmall)
+                         : full ? (held ? 875 : kHdNearest)
+                                : kModelTriangleTarget;
+        check(report.levels[0].triangles <= most + most / 5, (path + ": within its budget").c_str());
+        if (small)
+            check(report.levels.back().triangles <= kHdSmallCoarse * 3 / 2, (path + ": and light at its coarsest").c_str());
+    }
+}
+
 int main()
 {
     const char *dir = std::getenv("HLDS_VALVE_DIR");
@@ -666,6 +711,12 @@ int main()
         for (const char *name : {"zombie", "agrunt", "hgrunt"})
             testHeavy(std::string(dir) + "/../decay/models/" + name + ".mdl", false, false);
         testHeavy(std::string(dir) + "/../decay/models/v_9mmhandgun.mdl", true, false);
+        for (const char *name : {"valve_hd/models/scientist", "valve_hd/models/barney", "valve_hd/models/hgrunt",
+                                 "valve_hd/models/agrunt", "valve_hd/models/zombie", "valve_hd/models/houndeye",
+                                 "valve_hd/models/v_9mmhandgun", "valve_hd/models/v_9mmar", "gearbox_hd/models/hgrunt_opfor"})
+            testHd(std::string(dir) + "/../" + name + ".mdl", false);
+        for (const char *name : {"valve_hd/models/w_crowbar", "valve_hd/models/p_9mmar"})
+            testHd(std::string(dir) + "/../" + name + ".mdl", true);
         // Opposing Force's crashed osprey (of1a2): its hull lined inside a
         // tenth of a unit under it, roof, sides and floor.
         const std::string gearbox = std::string(dir) + "/../gearbox/models/";

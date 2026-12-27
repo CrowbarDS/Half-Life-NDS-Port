@@ -230,6 +230,16 @@ int main()
         options.addonDir = root / "Decay_Addon";
         const auto first = hlds::gameFolders(options);
         check(first.size() == 4 && first[0] == options.addonDir && first[1] == options.languageDir, "an add-on is looked in first");
+        // The high definition packs: the three games' of Half-Life's own, once
+        // there is one with models in it.
+        fs::create_directories(root / "valve_hd" / "sound");
+        fs::create_directories(root / "BShift_HD" / "models");
+        fs::create_directories(root / "decay_hd" / "models");
+        check(hlds::hdFolder(root / "valve").empty() && hlds::hdFolder(root / "bshift/") == root / "BShift_HD" &&
+                  hlds::hdFolder(root / "decay").empty(),
+              "a high definition pack: any case, with models, not another game's");
+        check(hlds::packsStamp(root / "bshift", true, false).empty() && !hlds::packsStamp(root / "bshift", true, true).empty(),
+              "it tells a stage made with it from one without, only when it is used");
         hlds::WadSet wads;
         std::vector<std::string> missing;
         wads.openForMap(std::vector<fs::path>{root / "bshift", root / "valve"}, "\\hl\\valve\\shared.wad;onlyvalve.wad;gone.wad",

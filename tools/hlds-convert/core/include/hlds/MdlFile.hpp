@@ -212,6 +212,11 @@ namespace hlds
         /// with ("attack3", which the add-on's may call "attack3_1"). One
         /// with fewer than `own` keeps its names.
         void nameSequencesAs(const MdlFile &own);
+        /// ... of a high definition pack's model, whose animations are the
+        /// same but for a few that came or went: only those with a name `own`
+        /// has not, in the place of one whose name this has not ("longidle"
+        /// where the game's gun has "idle").
+        void nameStrayAs(const MdlFile &own);
         /// Decay's own models list a part's coarser versions ("..._LOD1",
         /// "... LOD2)") as more choices beside it, and the classic pack's
         /// the same part over again in their place. They become `coarser` of

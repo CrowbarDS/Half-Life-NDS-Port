@@ -63,6 +63,16 @@ namespace hlds
     /// shared out: a face is looked at, and the body has three or four times
     /// as many. More for a mask, which is loose pieces (a soldier's goggles).
     inline constexpr int kHeavyFace = 2, kHeavyMask = 3;
+    /// A high definition pack's model (ModelLean::hd): twice the triangles of
+    /// the game's own. It costs a frame, and a DS's memory, about what that did:
+    /// near, on a DSi, a quarter more than the game's own has, between the first
+    /// two (the last two: a weapon in hand), then Decay's levels above; on a
+    /// DS the levels of any model, of kModelTriangleTarget at most. What lies about or is in someone's
+    /// hand (ModelLean::small) has kHdSmall at most, and at its coarsest kHdSmallCoarse.
+    inline constexpr int kHdLeast = 600, kHdNearest = 850;
+    inline constexpr int kHdHeldLeast = 450, kHdHeld = 900;
+    inline constexpr int kHdSmall = 250;
+    inline constexpr int kHdSmallCoarse = 90;
     /// The coarse level of a model always drawn (ModelLean::coarse): this
     /// share of its triangles, in hundredths, and no fewer than this many.
     inline constexpr int kCoarseShare = 35;
@@ -190,6 +200,10 @@ namespace hlds
         /// kCoarseLeast at fewest -- for what is always to be drawn, however
         /// tight the frame (a casing, a pickup): at worst, coarser.
         bool coarse = false;
+        /// A high definition pack's (kHdNearest), and how many triangles the
+        /// game's own has, which it stands in for; `small`: a w_ or a p_ one.
+        bool hd = false, small = false;
+        int hdFor = 0;
         /// A player's: its skin again in 256 colours (CookedModel::indexed)
         /// even with no texture a player's colours go over (Opposing Force's
         /// own players) -- the colours the console lays over it then left

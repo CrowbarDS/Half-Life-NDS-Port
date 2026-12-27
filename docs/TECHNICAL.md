@@ -3361,6 +3361,16 @@ order but gives some another name (`attack3_1`); each takes the name it has in
 the model it stands in for (`nameSequencesAs`), which is what the game and the
 maps ask for.
 
+Half-Life, Blue Shift and Opposing Force have such finer models too, in a folder
+beside each (`valve_hd`, `bshift_hd`, `gearbox_hd`: `hdFolder`). They are used
+only when asked for: a box in the installer, `--hd-models` for `hlds-convert`.
+Their models alone are taken, and an expansion without one of its own takes
+Half-Life's. They have twice the triangles, so they are thinned to cost what the
+games' own do (`ModelLean::hd`): on a DS 350 at most, on a DSi a quarter more
+than the model they stand in for when near, 850 at most, or 900 in hand. Both consoles have them or neither, as a
+map has one skin for each model. One that lacks an animation the map plays (the
+scientists' crash) leaves its place to the game's own on that map.
+
 The high-definition people list coarser versions of each part (`..._LOD1`) as
 more choices beside it, and the pack the same part over again in their place.
 Taken as choices, the guard's pistol was one of his holster's versions. So they

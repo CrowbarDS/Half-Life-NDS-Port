@@ -1495,8 +1495,9 @@ namespace hlds
         // (A trimmed first-person model is thinned as it was before: what is
         // left of it looks as it did -- the same share of it kept.)
         const int thinnedFrom = viewModel ? untrimmedTriangles : sourceTriangles;
-        const int allowedOf = thinnedFrom > kModelTriangleTarget ? std::max(kModelTriangleTarget, thinnedFrom / 4)
-                                                                 : thinnedFrom;
+        const int allowedOf = lean.hd ? std::min(thinnedFrom, lean.small ? kHdSmall : kModelTriangleTarget)
+                              : thinnedFrom > kModelTriangleTarget ? std::max(kModelTriangleTarget, thinnedFrom / 4)
+                                                                   : thinnedFrom;
         const int allowed = viewModel && thinnedFrom > 0
                                 ? static_cast<int>((static_cast<long>(allowedOf) * sourceTriangles + thinnedFrom - 1) /
                                                    thinnedFrom)
@@ -1511,7 +1512,8 @@ namespace hlds
         // (A model always drawn: one level coarser still, below the rest.)
         if (lean.coarse && !lean.oneLevel)
         {
-            const int coarse = std::max(kCoarseLeast, sourceTriangles * kCoarseShare / 100);
+            const int share = std::max(kCoarseLeast, sourceTriangles * kCoarseShare / 100);
+            const int coarse = lean.hd ? std::min(share, kHdSmallCoarse) : share;
             if (coarse < levelTargets.back())
                 levelTargets.push_back(coarse);
         }
@@ -1528,19 +1530,24 @@ namespace hlds
         // (Decay's own models, made for a PlayStation 2: what a frame can
         // hold is what counts, not a share of what they had -- kHeavyLevels.
         // Not the original above them but a level it has room for.)
-        const bool heavy = hldata::activeGame == hldata::kGameDecay && !chaired && !lean.oneLevel &&
-                           sourceTriangles > kHeavyNearest;
+        // (A high definition pack's too, where the level is there to be had.)
+        const int nearest = !lean.hd ? (viewModel ? kHeavyHeld : kHeavyNearest)
+                                     : std::clamp(lean.hdFor * 5 / 4, viewModel ? kHdHeldLeast : kHdLeast,
+                                                  viewModel ? kHdHeld : kHdNearest);
+        const bool heavy = !chaired && !lean.oneLevel &&
+                           (lean.hd ? full && !lean.small && sourceTriangles > nearest
+                                    : hldata::activeGame == hldata::kGameDecay && sourceTriangles > kHeavyNearest);
         if (heavy)
         {
             const auto &most = talks ? kHeavyTalking : kHeavyLevels;
-            const int first = std::min(allowed, most[0]);
+            const int first = lean.hd && !viewModel ? most[0] : std::min(allowed, most[0]);
             for (std::size_t l = 0; l < std::size(most); ++l)
             {
                 if (l < levelTargets.size())
                     levelTargets[l] = first * most[l] / most[0];
             }
             if (full)
-                levelTargets.insert(levelTargets.begin(), viewModel ? kHeavyHeld : kHeavyNearest);
+                levelTargets.insert(levelTargets.begin(), nearest);
         }
         const bool withFull = full && !heavy && levelTargets.front() < sourceTriangles;
 
@@ -1550,7 +1557,7 @@ namespace hlds
         constexpr int kSmallPart = 20; // (one in so many of its triangles)
         auto weightOf = [&](std::size_t p)
         {
-            const bool head = heavy && p < headParts.size() && headParts[p];
+            const bool head = (heavy || lean.hd) && p < headParts.size() && headParts[p];
             return !head ? 1 : (talks ? kHeavyFace : kHeavyMask);
         };
         auto versionTriangles = [](const MdlSubModel &model, std::size_t version)

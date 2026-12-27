@@ -96,6 +96,8 @@ namespace hlds
             options_.addonDir.clear();
         else if (options_.addonDir.empty())
             options_.addonDir = addonFolder(options_.gameDir);
+        options_.hdDir = options_.hd ? hdFolder(options_.gameDir) : fs::path();
+        options_.baseHdDir = options_.hd && !options_.baseDir.empty() ? hdFolder(options_.baseDir) : fs::path();
         // A folder that keeps its files in pak archives is read through a
         // copy of what the engine would find in it (PakFile.hpp): the game's
         // and Half-Life's under it alike. (Its name is the folder's: the
@@ -996,7 +998,8 @@ namespace hlds
             // expansion's own model (its hands, its scientists) before
             // Half-Life's of the same name.
             // (An add-on's before them both; `instead`: what it stands for.)
-            fs::path file, instead;
+            // (A high definition pack's before the game's it goes with.)
+            fs::path file, instead, hdFile;
             for (const fs::path &folder : gameFolders(options_))
             {
                 if (folder == options_.languageDir || folder == options_.baseLanguageDir)
@@ -1006,6 +1009,9 @@ namespace hlds
                 // those are the mod's own.)
                 if (folder == options_.addonDir && !options_.addonDir.empty() && isWallUnit(need.file))
                     continue;
+                const fs::path &hd = folder == options_.gameDir ? options_.hdDir : options_.baseHdDir;
+                if (hdFile.empty() && !hd.empty() && (folder == options_.gameDir || folder == options_.baseDir))
+                    hdFile = findNoCase(hd, need.file);
                 const fs::path found = findNoCase(folder, need.file);
                 if (found.empty())
                     continue;
@@ -1031,10 +1037,35 @@ namespace hlds
                 mdl.gatherVersions();
             if (MdlFile own; !instead.empty() && own.load(instead, why))
                 mdl.nameSequencesAs(own);
+            std::vector<std::string> clips, clipsDsi;
+            // (The high definition one, unless it lacks an animation this map
+            // plays and the game's own has: its scientists have no crash. A
+            // fidget is no loss.)
+            bool isHd = false;
+            int hdFor = 0;
+            if (MdlFile fine; !hdFile.empty() && fine.load(hdFile, why))
+            {
+                fine.nameStrayAs(mdl);
+                modelClips(mdl, need, clips, clipsDsi);
+                isHd = true;
+                for (const std::string &clip : clipsDsi)
+                {
+                    const std::string label = clip.substr(0, clip.find('>'));
+                    isHd = isHd && (label.rfind("fidget", 0) == 0 || mdl.sequenceByName(label) < 0 ||
+                                    fine.sequenceByName(label) >= 0);
+                }
+                if (isHd)
+                {
+                    for (const MdlSubModel *model : mdl.selectBody(0))
+                        hdFor += model->triangleCount();
+                    mdl = std::move(fine);
+                }
+                clips.clear();
+                clipsDsi.clear();
+            }
             why.clear();
             if (need.held && !bakeHeldModel(mdl, why))
                 return false;
-            std::vector<std::string> clips, clipsDsi;
             modelClips(mdl, need, clips, clipsDsi);
             CookedModel cooked;
             ModelCookReport modelReport;
@@ -1044,6 +1075,9 @@ namespace hlds
             // tight the frame.)
             ModelLean howLean = lean;
             howLean.coarse = alwaysDrawnModel(need.name);
+            howLean.hd = isHd;
+            howLean.hdFor = hdFor;
+            howLean.small = need.held || need.name.rfind("w_", 0) == 0 || need.name.rfind("p_", 0) == 0;
             howLean.playerSkin = need.name == kPlayerModelName;
             howLean.skins = hldata::actorSkinsOf(options_.game);
             howLean.skinMask = skinsCooked(need, options_.game);
@@ -1137,6 +1171,9 @@ namespace hlds
                 std::string ignored;
                 ModelLean wholeLean;
                 wholeLean.coarse = howLean.coarse;
+                wholeLean.hd = howLean.hd;
+                wholeLean.hdFor = howLean.hdFor;
+                wholeLean.small = howLean.small;
                 wholeLean.skins = howLean.skins;
                 wholeLean.skinMask = howLean.skinMask;
                 // (The same skin as the DS's: laid out alike.)
@@ -4376,21 +4413,30 @@ namespace hlds
             writeFileAtomic(file, std::vector<std::uint8_t>(now.begin(), now.end()), ignored);
         }
 
-        std::string addonSaid(const fs::path &addonDir)
+        std::string packsSaid(const ConvertOptions &options)
         {
-            return addonDir.empty() ? std::string("none") : addonStamp(addonDir);
+            std::string said = addonStamp(options.addonDir);
+            for (const fs::path *hd : {&options.hdDir, &options.baseHdDir})
+            {
+                if (!hd->empty())
+                    said += " hd " + addonStamp(*hd);
+            }
+            return said.empty() ? std::string("none") : said;
         }
     }
 
     void Converter::startStageOfAddon()
     {
-        if (options_.game != hldata::kGameDecay)
-            return;
         const fs::path stage = stageDir();
-        const std::string now = addonSaid(options_.addonDir);
+        const std::string now = packsSaid(options_);
+        std::error_code ec;
+        // (One that says nothing, but Decay's, is from before there was a
+        // choice: made with none.)
+        const bool silent = options_.game != hldata::kGameDecay && !fs::exists(stage / kStageAddon, ec);
+        if (silent && now == "none")
+            return;
         if (saysAddon(stage / kStageAddon, now))
             return;
-        std::error_code ec;
         // (Never the card's own folder, were the two one.)
         if (fs::exists(stage, ec) && !fs::equivalent(stage, cardDir(), ec))
             fs::remove_all(stage, ec);
@@ -4399,8 +4445,6 @@ namespace hlds
 
     void Converter::dropCommonOfOldAddon(const std::vector<std::string> &maps)
     {
-        if (options_.game != hldata::kGameDecay)
-            return;
         // (The stage's own word: maps may be taken off with no game folder.)
         std::vector<std::uint8_t> said;
         std::string ignored;
@@ -4414,7 +4458,7 @@ namespace hlds
         {
             if (fs::exists(stageDir() / "maps" / (map + ".hlm"), ec))
                 continue;
-            common_.warnings.push_back("the add-on in use has changed, and " + map +
+            common_.warnings.push_back("the models in use have changed, and " + map +
                                        " is still as it was before: convert every map again");
             return;
         }
@@ -4778,6 +4822,33 @@ namespace hlds
         const fs::path found = findNoCase(dir.parent_path(), dir.filename().string() + "_addon");
         std::error_code ec;
         return !found.empty() && fs::is_directory(found, ec) ? found : fs::path();
+    }
+
+    std::filesystem::path hdFolder(const std::filesystem::path &gameDir)
+    {
+        const fs::path dir = gameDir.has_filename() ? gameDir : gameDir.parent_path();
+        const std::string name = lower(dir.filename().string());
+        if (name != "valve" && name != "bshift" && name != "gearbox")
+            return fs::path();
+        const fs::path found = findNoCase(dir.parent_path(), dir.filename().string() + "_hd");
+        std::error_code ec;
+        return !found.empty() && fs::is_directory(found / "models", ec) ? found : fs::path();
+    }
+
+    std::string packsStamp(const std::filesystem::path &gameDir, bool addon, bool hd)
+    {
+        std::string said = addon ? addonStamp(addonFolder(gameDir)) : std::string();
+        if (hd)
+        {
+            const fs::path own = hdFolder(gameDir);
+            const fs::path base = gameOfFolder(gameDir) == hldata::kGameHalfLife ? fs::path() : hdFolder(baseFolder(gameDir));
+            for (const fs::path *folder : {&own, &base})
+            {
+                if (!folder->empty())
+                    said += (said.empty() ? "hd " : " hd ") + addonStamp(*folder);
+            }
+        }
+        return said;
     }
 
     std::string addonStamp(const std::filesystem::path &addonDir)

@@ -544,6 +544,15 @@ namespace hlds
             sequences[i].label = own.sequences[i].label;
     }
 
+    void MdlFile::nameStrayAs(const MdlFile &own)
+    {
+        for (std::size_t i = 0; i < std::min(sequences.size(), own.sequences.size()); ++i)
+        {
+            if (sequenceByName(own.sequences[i].label) < 0 && own.sequenceByName(sequences[i].label) < 0)
+                sequences[i].label = own.sequences[i].label;
+        }
+    }
+
     namespace
     {
         /// A version's number, or -1 (`barney_body_LOD2`), and in `what` the

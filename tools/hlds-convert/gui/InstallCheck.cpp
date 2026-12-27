@@ -14,6 +14,7 @@
 // HLDS_CHECK_MODE=add|remove: the maps named added to the card's, or taken
 // off it, in place of replacing them.
 // HLDS_CHECK_ADDON=0|1: Decay's add-on left out, or used, as its box would.
+// HLDS_CHECK_HD=0|1: the high definition models left out, or used, the same.
 
 #include <QApplication>
 #include <QDir>
@@ -68,6 +69,9 @@ int main(int argc, char *argv[])
     const QByteArray addon = qgetenv("HLDS_CHECK_ADDON");
     if (!addon.isEmpty())
         wizard.presetAddon(addon != "0");
+    const QByteArray hd = qgetenv("HLDS_CHECK_HD");
+    if (!hd.isEmpty())
+        wizard.presetHd(hd != "0");
     wizard.show();
     const QByteArray unfinished = qgetenv("HLDS_CHECK_UNFINISHED");
     if (!unfinished.isEmpty())

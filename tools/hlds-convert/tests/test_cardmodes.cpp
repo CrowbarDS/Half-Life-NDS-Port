@@ -259,6 +259,24 @@ int main()
               "... the card's own maps are left alone");
     }
 
+    // ------------------------- Half-Life, with high definition models or not
+    // The same; but a stage from before there was a choice was made with none,
+    // and is kept.
+    {
+        const hlds::ConvertOptions plain = optionsFor(root, "hd-card", "hd-stage");
+        hlds::ConvertOptions fine = plain;
+        fine.hd = true;
+        const fs::path stage = hlds::Converter::dataDir(root / "hd-stage");
+        check(cook(plain, {"alpha", "beta"}) == 0, "Half-Life with its own models");
+        fs::remove(stage / "addon.stage");
+        check(cook(fine, {"alpha"}) == 0 && fs::exists(stage / "maps" / "beta.hlm"), "no pack there: asked for, nothing changes");
+        write(root / "valve_hd" / "models" / "none.mdl", {1});
+        check(cook(plain, {"alpha"}) == 0 && fs::exists(stage / "maps" / "beta.hlm"), "a pack there, not asked for: the stage is kept");
+        check(cook(fine, {"alpha"}) == 0 && !fs::exists(stage / "maps" / "beta.hlm"), "with it: the stage starts again");
+        check(cook(fine, {"beta"}) == 0 && fs::exists(stage / "maps" / "alpha.hlm"), "... and is kept while it is asked for");
+        check(cook(plain, {"alpha"}) == 0 && !fs::exists(stage / "maps" / "beta.hlm"), "without it again: from the start");
+    }
+
     // ---------------------------------------------------------- all of them
     {
         hlds::Converter converter(whole);

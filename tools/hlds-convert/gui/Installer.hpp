@@ -67,6 +67,7 @@ public:
     /// (hlds-install-check) whether Decay's add-on is used, in place of what
     /// was chosen last.
     void presetAddon(bool used) { presetAddon_ = used ? 1 : 0; }
+    void presetHd(bool used) { presetHd_ = used ? 1 : 0; }
     void setCacheFolder(const QString &folder) { cache_ = folder; }
     QString cacheFolder() const;
     void start();
@@ -84,7 +85,7 @@ public:
         QString version;  ///< the converter's that started it
         QString valve, card, language, ptexconv, stage; ///< stage: convert, copy
         hlds::install::Device device = hlds::install::kDefaultDevice;
-        bool textures = true, pakTier = false, addon = true;
+        bool textures = true, pakTier = false, addon = true, hd = false;
         QStringList maps[hldata::kGameCount]; ///< each game's to install; empty: not one
         hlds::install::CardMode modes[hldata::kGameCount] = {}; ///< ... and what of its maps on the card
         int done = 0, total = 0; ///< maps converted, as their stamps say, of all
@@ -146,7 +147,9 @@ private:
     bool pakTier_ = false; ///< also for a DS with an Expansion Pak (ReadyPage)
     /// The add-on beside a game (Decay's) is used (ChoosePage). True with none.
     bool addon_ = true;
+    bool hd_ = false; ///< the high definition packs' models, for the games that have one
     int presetAddon_ = -1; ///< (presetAddon, carryOn) -1: as chosen last
+    int presetHd_ = -1;    ///< (presetHd, carryOn) the same
     int threads_ = 0; ///< threads the conversion keeps busy; 0: all of them
     bool stopping_ = false;
     int failed_ = 0;

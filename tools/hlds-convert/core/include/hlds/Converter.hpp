@@ -60,6 +60,13 @@ namespace hlds
         /// "Allow custom addon content". Empty: the one there is, if `addon`.
         std::filesystem::path addonDir;
         bool addon = true;
+        /// Half-Life's, Blue Shift's and Opposing Force's: the models of the
+        /// high definition pack beside the game (hdFolder: valve_hd) in place
+        /// of its own, as the game does with "Enable HD models". Its models
+        /// only. hdDir, baseHdDir (Half-Life's, an expansion's to fall back
+        /// to): the converter's to fill in.
+        bool hd = false;
+        std::filesystem::path hdDir, baseHdDir;
         std::filesystem::path cardRoot; ///< the root of the SD card
         /// Where the converter keeps its own files -- levels, textures,
         /// models and sounds one by one, which the card's archives are then
@@ -400,8 +407,8 @@ namespace hlds
         /// how many archives went.
         int forgetMaps(const std::vector<std::string> &names);
         void dropUnusedMusic();
-        /// Decay's: the stage was made with another choice of add-on, or
-        /// another add-on: it starts again empty, as what all the maps share
+        /// The stage was made with another choice of add-on (Decay's) or of
+        /// high definition models, or with others: it starts again empty, as what all the maps share
         /// is made of all it holds, and some of that is made only if it is
         /// not there.
         void startStageOfAddon();
@@ -446,6 +453,12 @@ namespace hlds
     /// game's own models are made for a PC): another game's may well be
     /// there for a finer picture than a DS has room for.
     std::filesystem::path addonFolder(const std::filesystem::path &gameDir);
+    /// The high definition pack's folder beside `gameDir` (valve_hd,
+    /// bshift_hd, gearbox_hd); empty if there is none, or for another game.
+    std::filesystem::path hdFolder(const std::filesystem::path &gameDir);
+    /// What tells the packs a game would be converted with (`addon`, `hd`)
+    /// from others: addonStamp of each. Empty for none.
+    std::string packsStamp(const std::filesystem::path &gameDir, bool addon, bool hd);
     /// What tells an add-on from another, or from itself changed: how many
     /// files it has, their bytes and the newest's date. Empty for no folder.
     std::string addonStamp(const std::filesystem::path &addonDir);

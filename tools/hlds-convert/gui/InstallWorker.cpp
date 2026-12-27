@@ -56,12 +56,13 @@ namespace
             .arg(pakTier ? QStringLiteral(" pak") : QString());
     }
 
-    /// What a stamp says of the add-on beside the game (Decay's): its files,
-    /// how many and how new, so that one put there, taken away or changed
-    /// cooks the maps again. Nothing without one, or with one not used.
-    QString addonOf(const QString &game, bool used)
+    /// What a stamp says of the add-on beside the game (Decay's) and of its
+    /// high definition models: their files, how many and how new, so that one
+    /// put there, taken away or changed cooks the maps again. Nothing without
+    /// one, or with one not used.
+    QString packsOf(const QString &game, bool addon, bool hd)
     {
-        const std::string said = used ? hlds::addonStamp(hlds::addonFolder(toPath(game))) : std::string();
+        const std::string said = hlds::packsStamp(toPath(game), addon, hd);
         return said.empty() ? QString() : QLatin1Char(' ') + QString::fromStdString(said);
     }
 
@@ -127,8 +128,8 @@ int InstallWorker::cookOneMain(int argc, char *argv[])
     std::setlocale(LC_NUMERIC, "C");
     const QStringList a = QCoreApplication::arguments();
     // program, kCookOne, result, game, card, stage, map, textures, pak,
-    // jobs, language, ptexconv, add-on
-    if (a.size() < 13)
+    // jobs, language, ptexconv, add-on, high definition models
+    if (a.size() < 14)
         return 2;
     hlds::ConvertOptions options;
     options.gameDir = toPath(a[3]);
@@ -138,6 +139,7 @@ int InstallWorker::cookOneMain(int argc, char *argv[])
     options.pakTier = a[8] == QLatin1String("1");
     options.jobs = a[9].toInt();
     options.addon = a[12] == QLatin1String("1");
+    options.hd = a[13] == QLatin1String("1");
     hlds::MapResult result;
     result.name = a[6].toStdString();
     // Stopped by the installer: a line on what it reads of this program, or
@@ -191,7 +193,8 @@ hlds::MapResult InstallWorker::cookApart(const Job::Game &game, const QString &c
     child.setArguments({QString::fromLatin1(kCookOne), file, game.folder, cardCache, stage, QString::fromStdString(map),
                         job_.textures ? QStringLiteral("1") : QStringLiteral("0"),
                         job_.pakTier ? QStringLiteral("1") : QStringLiteral("0"), QString::number(jobs), job_.language,
-                        job_.ptexconv, game.addon ? QStringLiteral("1") : QStringLiteral("0")});
+                        job_.ptexconv, game.addon ? QStringLiteral("1") : QStringLiteral("0"),
+                        game.hd ? QStringLiteral("1") : QStringLiteral("0")});
     // (Nothing it prints is wanted; a pipe nobody reads would stop it once full.)
     child.setStandardOutputFile(QProcess::nullDevice());
     child.setStandardErrorFile(QProcess::nullDevice());
@@ -331,15 +334,15 @@ namespace
 }
 
 int InstallWorker::mapsDone(const QString &cache, const QString &folder, const QStringList &maps, bool textures,
-                            const QString &language, bool pakTier, bool addonUsed)
+                            const QString &language, bool pakTier, bool addon, bool hd)
 {
-    const QString stamps = stampsOf(cache, folder), addon = addonOf(folder, addonUsed);
+    const QString stamps = stampsOf(cache, folder), packs = packsOf(folder, addon, hd);
     int done = 0;
     for (const QString &map : maps)
     {
         QFile stamp(stamps + QLatin1Char('/') + map);
         done += stamp.open(QIODevice::ReadOnly) &&
-                QString::fromUtf8(stamp.readAll()) == stampOf(bspOf(folder, map), textures, language, pakTier) + addon;
+                QString::fromUtf8(stamp.readAll()) == stampOf(bspOf(folder, map), textures, language, pakTier) + packs;
     }
     return done;
 }
@@ -354,8 +357,10 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     // (An expansion's in a folder of its own, as on the card: HlGame.hpp.)
     const hldata::GameId id = hlds::gameOfFolder(toPath(game));
     const QString own = QString::fromLatin1(hldata::gameInfo(id).cardDir);
-    const QString stamps = stampsOf(job_.cache, game), addon = addonOf(game, chosen.addon);
-    if (!addon.isEmpty())
+    const QString stamps = stampsOf(job_.cache, game), packs = packsOf(game, chosen.addon, chosen.hd);
+    if (chosen.hd)
+        emit logLine(QStringLiteral("The high definition pack's models are used"));
+    if (!packsOf(game, chosen.addon, false).isEmpty())
         emit logLine(QStringLiteral("The add-on beside the game is used: its files before the game's own"));
     else if (!chosen.addon)
         emit logLine(QStringLiteral("The add-on beside the game is not used"));
@@ -385,6 +390,7 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     options.pakTier = job_.pakTier;
     options.jobs = job_.threads;
     options.addon = chosen.addon;
+    options.hd = chosen.hd;
     // (Said each time: with some maps left out, the game's own first may be
     // one of them. Adding maps or taking some off: the converter's choice,
     // the start the card had if it is still there -- adding a match's map
@@ -498,7 +504,7 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
     for (const QString &map : toDo)
     {
         QFile stamp(stamps + QLatin1Char('/') + map);
-        const QString now = stampOf(bspOf(game, map), job_.textures, job_.language, job_.pakTier) + addon;
+        const QString now = stampOf(bspOf(game, map), job_.textures, job_.language, job_.pakTier) + packs;
         if (stamp.open(QIODevice::ReadOnly) && QString::fromUtf8(stamp.readAll()) == now)
             continue;
         names.push_back(map.toStdString());
@@ -555,7 +561,7 @@ bool InstallWorker::convertGame(const Job::Game &chosen, QString &why)
                                          .arg(r.colourPsnrAfter, 0, 'f', 2));
                     QFile stamp(stamps + QLatin1Char('/') + name);
                     if (stamp.open(QIODevice::WriteOnly))
-                        stamp.write((stampOf(bspOf(game, name), job_.textures, job_.language, job_.pakTier) + addon).toUtf8());
+                        stamp.write((stampOf(bspOf(game, name), job_.textures, job_.language, job_.pakTier) + packs).toUtf8());
                 }
                 const int now = ++done;
                 emit progress(kConvertShare * now / total, QStringLiteral("Converted %1 of %2 maps").arg(now).arg(total));

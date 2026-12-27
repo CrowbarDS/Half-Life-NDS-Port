@@ -98,6 +98,9 @@ namespace
                      "      --no-addon         Decay as it was released: without the files of\n"
                      "                         decay_addon beside it (its classic pack), which\n"
                      "                         are used if they are there\n"
+                     "      --hd-models        Half-Life's, Blue Shift's and Opposing Force's: the\n"
+                     "                         models of the high definition pack beside the game\n"
+                     "                         (valve_hd, bshift_hd, gearbox_hd) for its own\n"
                      "      --no-textures      levels only; the DS draws them in light alone\n"
                      "      --pak-tier         for a DS with an Expansion Pak too: a map cut for\n"
                      "                         a DS also says what one with a Pak need not cut\n"
@@ -751,6 +754,8 @@ namespace
             }
             else if (args[i] == "--no-addon")
                 options.addon = false;
+            else if (args[i] == "--hd-models")
+                options.hd = true;
             else if (args[i] == "--no-textures")
                 options.textures = false;
             else if (args[i] == "--pak-tier")
@@ -867,6 +872,13 @@ namespace
                         (options.baseDir.empty() ? baseFolder(options.gameDir) : options.baseDir).string().c_str());
         if (const std::filesystem::path addon = addonFolder(options.gameDir); options.addon && !addon.empty())
             std::printf("add-on: its files first, from %s\n", addon.string().c_str());
+        if (options.hd)
+        {
+            if (const std::filesystem::path hd = hdFolder(options.gameDir); !hd.empty())
+                std::printf("high definition models: from %s\n", hd.string().c_str());
+            else
+                std::printf("high definition models: this game has no pack of them beside it, its own are used\n");
+        }
         const std::string problem = converter.preflight();
         if (!problem.empty())
         {

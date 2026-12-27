@@ -659,6 +659,17 @@ public:
             connect(mode_[g], qOverload<int>(&QComboBox::currentIndexChanged), this, &ChoosePage::update);
             layout->addSpacing(8);
         }
+        // (One box for the three games that may have a pack of them.)
+        hd_ = new QCheckBox;
+        hd_->setToolTip(QStringLiteral("Ticked: these games' people, monsters and weapons are those of the\n"
+                                       "high definition pack, as with \"Enable HD models\" on a PC.\n"
+                                       "Not ticked: the games' own."));
+        layout->addWidget(hd_);
+        hdNote_ = new QLabel(QStringLiteral("Best on a DSi or a 3DS: a DS gives up some sounds for them."));
+        hdNote_->setStyleSheet(QStringLiteral("color: gray;"));
+        hdNote_->setContentsMargins(24, 0, 0, 0);
+        layout->addWidget(hdNote_);
+        connect(hd_, &QCheckBox::toggled, this, &ChoosePage::update);
         layout->addStretch();
         total_ = wrapped();
         layout->addWidget(total_);
@@ -725,6 +736,21 @@ public:
             addon_->setChecked(owner_->presetAddon_ >= 0 ? owner_->presetAddon_ != 0
                                                          : settings.value(QStringLiteral("choice/addon"), true).toBool());
         }
+        {
+            QStringList with;
+            for (int g = 0; g < hldata::kGameCount; ++g)
+            {
+                hasHd_[g] = !maps_[g].isEmpty() && !hlds::hdFolder(folders_[g].toStdWString()).empty();
+                if (hasHd_[g])
+                    with << gameTitle(g);
+            }
+            const QSignalBlocker quiet(hd_);
+            hd_->setVisible(!with.isEmpty());
+            hdNote_->setVisible(!with.isEmpty());
+            hd_->setText(QStringLiteral("Use the high definition models (%1)").arg(with.join(QStringLiteral(", "))));
+            hd_->setChecked(owner_->presetHd_ >= 0 ? owner_->presetHd_ != 0
+                                                   : settings.value(QStringLiteral("choice/hd"), false).toBool());
+        }
         int counts[4] = {};
         for (const QString &map : maps_[hldata::kGameHalfLife])
             ++counts[static_cast<int>(partOfMap(map.toStdString()))];
@@ -784,6 +810,8 @@ public:
         }
         if (hasAddon_ && games_[hldata::kGameDecay]->isEnabled())
             settings.setValue(QStringLiteral("choice/addon"), addon_->isChecked());
+        if (hd_->isEnabled())
+            settings.setValue(QStringLiteral("choice/hd"), hd_->isChecked());
         if (games_[hldata::kGameHalfLife]->isEnabled())
         {
             int parts = settings.value(QStringLiteral("choice/parts"), 15).toInt();
@@ -812,6 +840,11 @@ private:
             part->setEnabled(halfLife);
         addon_->setEnabled(games_[hldata::kGameDecay]->isEnabled() && games_[hldata::kGameDecay]->isChecked());
         owner_->addon_ = !hasAddon_ || addon_->isChecked();
+        bool anyHd = false;
+        for (int g = 0; g < hldata::kGameCount; ++g)
+            anyHd = anyHd || (hasHd_[g] && games_[g]->isEnabled() && games_[g]->isChecked());
+        hd_->setEnabled(anyHd);
+        owner_->hd_ = anyHd && hd_->isChecked();
         for (int g = 0; g < hldata::kGameCount; ++g)
         {
             owner_->gameFolders_[g] = folders_[g];
@@ -927,6 +960,9 @@ private:
     QCheckBox *addon_ = nullptr; ///< Decay's add-on used
     QLabel *addonNote_ = nullptr;
     bool hasAddon_ = false; ///< ... there is one
+    QCheckBox *hd_ = nullptr; ///< the high definition packs' models used
+    QLabel *hdNote_ = nullptr;
+    bool hasHd_[hldata::kGameCount] = {}; ///< ... which games have a pack
     QPushButton *choose_[hldata::kGameCount] = {};
     QLabel *chosen_[hldata::kGameCount] = {};
     QComboBox *mode_[hldata::kGameCount] = {};
@@ -1090,6 +1126,8 @@ private:
             }
             if (g == hldata::kGameDecay && mode != CardMode::Remove && !hlds::addonFolder(owner_->gameFolders_[g].toStdWString()).empty())
                 line += owner_->addon_ ? QStringLiteral(", with its add-on pack") : QStringLiteral(", without its add-on pack");
+            if (owner_->hd_ && mode != CardMode::Remove && !hlds::hdFolder(owner_->gameFolders_[g].toStdWString()).empty())
+                line += QStringLiteral(", with high definition models");
             games << line;
             if (detect::findRom(g, owner_->device_).isEmpty())
                 missing << QStringLiteral("<b>%1</b>").arg(QLatin1String(hlds::install::kRomNames[g]));
@@ -1436,7 +1474,7 @@ void Installer::start()
             maps.push_back(map.toStdString());
         job.games.push_back({gameFolders_[g], gameMaps_[g],
                              QString::fromStdString(startMapOf(static_cast<hldata::GameId>(g), maps)), cardMode_[g],
-                             g != hldata::kGameDecay || addon_});
+                             g != hldata::kGameDecay || addon_, hd_ && !hlds::hdFolder(gameFolders_[g].toStdWString()).empty()});
     }
     job.card = card_;
     job.cache = cacheFolder();
@@ -1528,6 +1566,7 @@ void Installer::writeMarker(const QString &stage) const
     note.setValue(QStringLiteral("textures"), textures_);
     note.setValue(QStringLiteral("pakTier"), pakTier_);
     note.setValue(QStringLiteral("addon"), addon_);
+    note.setValue(QStringLiteral("hd"), hd_);
     note.setValue(QStringLiteral("language"), language_);
     note.setValue(QStringLiteral("ptexconv"), ptexconv_);
     for (int g = 0; g < hldata::kGameCount; ++g)
@@ -1555,6 +1594,7 @@ Installer::Unfinished Installer::unfinished() const
     was.textures = note.value(QStringLiteral("textures"), true).toBool();
     was.pakTier = note.value(QStringLiteral("pakTier"), false).toBool();
     was.addon = note.value(QStringLiteral("addon"), true).toBool();
+    was.hd = note.value(QStringLiteral("hd"), false).toBool();
     was.language = note.value(QStringLiteral("language")).toString();
     was.ptexconv = note.value(QStringLiteral("ptexconv")).toString();
     for (int g = 0; g < hldata::kGameCount; ++g)
@@ -1567,7 +1607,8 @@ Installer::Unfinished Installer::unfinished() const
         was.total += static_cast<int>(was.maps[g].size());
         if (!was.maps[g].isEmpty() && !folder.isEmpty())
             was.done += InstallWorker::mapsDone(cacheFolder(), folder, was.maps[g], was.textures, was.language, was.pakTier,
-                                                g != hldata::kGameDecay || was.addon);
+                                                g != hldata::kGameDecay || was.addon,
+                                                was.hd && !hlds::hdFolder(folder.toStdWString()).empty());
     }
     std::error_code ec;
     for (auto it = std::filesystem::recursive_directory_iterator(cacheFolder().toStdWString(), ec);
@@ -1589,6 +1630,7 @@ void Installer::carryOn(const Unfinished &was)
     textures_ = was.textures;
     pakTier_ = was.pakTier;
     presetAddon_ = was.addon ? 1 : 0;
+    presetHd_ = was.hd ? 1 : 0;
     QSettings().setValue(QStringLiteral("pakTier"), was.pakTier);
     presetLanguage_ = was.language;
     ptexconv_ = was.ptexconv;
