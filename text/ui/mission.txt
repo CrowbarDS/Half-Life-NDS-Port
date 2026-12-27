@@ -3,6 +3,11 @@
 # its program asks for them.
 @home front
 
+# The title's MULTIPLAYER and its page's PROFILE: two players, and of theirs
+# the name alone.
+TitleCoop = CO-OP
+Name = NAME
+NoMission = No mission is on the card
 # HOST's sheet, and its row; the next one on its way.
 TitleMission = MISSION
 TitleNext = NEXT MISSION
@@ -34,7 +39,7 @@ HelpAim = Whether your guns' aim, and your partner's, bends towards an enemy nea
 Lobby = Mission %d, %s. You play Colette. Waiting for the host to start.
 LobbyNone = You play Colette. Waiting for the host to choose a mission.
 
-# PLAYERS, and while both consoles load.
+# The place that is open, and while both consoles load.
 HelpPlayers = Gina is the host's, Colette is whoever joins. START when both are here.
 # START, pressed while the other console, sent the game, has not the map yet.
 NotCopied = The mission is not on its way to the other console's SD card yet: wait a moment.

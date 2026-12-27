@@ -233,6 +233,10 @@ namespace hlrt
             if (onPage(Page::NetLobby))
                 return (chatShown() ? 4 : 3) + (micShown() ? 1 : 0);
 #endif
+#if defined(HLDS_CHILD) && HLDS_WITH(DECAY)
+            if (onPage(Page::NetLobby)) // (OPTIONS, LEAVE)
+                return 2;
+#endif
             return onPage(Page::Saves) || onPage(Page::NetLobby) || (onPage(Page::NetHost) && canSend()) ? 3
                    : onPage(Page::NetStarting)                                                             ? 1
                                                                                                             : 2;

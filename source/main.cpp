@@ -2534,6 +2534,8 @@ namespace
             return loadSaveAsked(error, hldata::kSlotQuick) ? "" : "no quick save";
         }
         case Command::Spray:
+            if (HLDS_WITH(DECAY))
+                return "no spray in a mission";
             if (!hlrt::netGame.playing())
                 return "spraying is for a match";
             return hlrt::netGame.spray() ? "" : "no wall near, or too soon";

@@ -273,7 +273,11 @@ namespace hlrt
                                   {Kind::Button, kNewGame, ui::txt::front::NewGame},
                                   {Kind::Button, kLoadGame, ui::txt::front::LoadGame},
                                   {Kind::Button, kGameTraining, ui::txt::front::HazardCourse},
+#if HLDS_WITH(DECAY)
+                                  {Kind::Button, kMultiplayer, ui::txt::mission::TitleCoop},
+#else
                                   {Kind::Button, kMultiplayer, ui::txt::front::Multiplayer},
+#endif
                                   {Kind::Button, kOptions, ui::txt::front::Options},
                                   {Kind::Button, kAchievementsOpen, ui::txt::front::Achievements},
                                   {Kind::Button, kQuit, ui::txt::front::Quit}};
@@ -283,8 +287,13 @@ namespace hlrt
 #ifndef HLDS_CHILD
                                   {Kind::Button, kNetOnline, ui::txt::front::Online},
 #endif
+#if HLDS_WITH(DECAY)
+                                  // (Of the player's own, the name alone: it has no demo either.)
+                                  {Kind::Button, kProfile, ui::txt::mission::Name},
+#else
                                   {Kind::Button, kSendDemo, ui::txt::front::SendDemo},
                                   {Kind::Button, kProfile, ui::txt::front::Profile},
+#endif
                                   {Kind::Button, kOptions, ui::txt::front::Options},
                                   {Kind::Button, kBack, ui::txt::front::Back}};
 #ifndef HLDS_CHILD
@@ -338,10 +347,13 @@ namespace hlrt
                                        {Kind::Button, kDemoRestart, ui::txt::front::Restart},
                                        {Kind::Button, kDemoNew, ui::txt::front::NewGame}};
         const Row kServeRows[] = {{Kind::Button, kDemoSend, ui::txt::front::SendTheGame}, {Kind::Button, kStopDemo, ui::txt::front::Stop}};
-        // (CHAT and SPRAY: never on a console sent the game.)
+        // (CHAT and SPRAY: never on a console sent the game; SPRAY: not in a mission.)
         const Row kNetPauseRows[] = {{Kind::Button, kResume, ui::txt::menu::Resume},
 #ifndef HLDS_CHILD
-                                     {Kind::Button, kChat, ui::txt::menu::Chat},     {Kind::Button, kSpray, ui::txt::menu::Spray},
+                                     {Kind::Button, kChat, ui::txt::menu::Chat},
+#if !HLDS_WITH(DECAY)
+                                     {Kind::Button, kSpray, ui::txt::menu::Spray},
+#endif
                                      {Kind::Button, kMic, ui::txt::menu::Mic},
                                      {Kind::Button, kSpectate, "SPECTATE"}, {Kind::Button, kPlayAgain, "PLAY"},
 #else
@@ -1016,7 +1028,13 @@ namespace hlrt
                             onPage(Page::Main) || onPage(Page::NetPause)
                                 ? uiText(mtx::Paused)
                                 : (onPage(Page::Title)       ? gameHeading()
-                                   : onPage(Page::Multiplayer) ? uiText(front::TitleMultiplayer)
+                                   : onPage(Page::Multiplayer) ? uiText(
+#if HLDS_WITH(DECAY)
+                                                                       mis::TitleCoop
+#else
+                                                                       front::TitleMultiplayer
+#endif
+                                                                       )
                                    : onPage(Page::NewGame)     ? uiText(mtx::NewGameTitle)
                                    : onPage(Page::Hand)        ? uiText(front::TitleHand)
 #ifndef HLDS_CHILD
@@ -1358,9 +1376,9 @@ namespace hlrt
         /// (an antenna, an arrow in), online (a globe), a demo (a console, an
         /// arrow out), a profile (a head and shoulders), the options (a cog).
 #ifndef HLDS_CHILD
-        constexpr int kTiles = 6;
+        constexpr int kTiles = HLDS_WITH(DECAY) ? 5 : 6; // (Decay has no demo)
 #else
-        constexpr int kTiles = 5; // (no ONLINE: a console sent the game is never online)
+        constexpr int kTiles = HLDS_WITH(DECAY) ? 4 : 5; // (no ONLINE: a console sent the game is never online)
 #endif
         constexpr const char *kTileIcons[kTiles][12] = {
             {"............", ".#........#.", "#..#....#..#", "#.#..##..#.#", "#.#.#oo#.#.#", "#..#.oo.#..#",
@@ -1371,8 +1389,10 @@ namespace hlrt
             {"....####....", "..##.##.##..", ".#..#..#..#.", ".#..#..#..#.", "############", "#...#..#...#",
              "#...#..#...#", "############", ".#..#..#..#.", ".#..#..#..#.", "..##.##.##..", "....####...."},
 #endif
+#if !HLDS_WITH(DECAY)
             {"..########..", "..#oooooo#..", "..#oooooo#..", "..########..", "..#......#..", "..#.#..#.#..",
              "..########..", "............", ".....##.....", "...######...", "....####....", ".....##....."},
+#endif
             {"....####....", "...######...", "...##oo##...", "...######...", "....####....", "............",
              "..########..", ".##########.", ".####oo####.", ".##########.", ".##########.", "............"},
             {".....##.....", "..#.####.#..", ".##########.", "..###..###..", ".###....###.", "####.oo.####",
@@ -1395,8 +1415,8 @@ namespace hlrt
         {
             int x, y, w, h;
         };
-        /// Where MULTIPLAYER's row `row` is: a tile (the first six: three,
-        /// then three under them), or BACK.
+        /// Where MULTIPLAYER's row `row` is: a tile (three, then the others
+        /// under them), or BACK.
         /// WHICH HAND?: a big button each, on its own side.
         TileBox handTile(int row) { return TileBox{8 + row * 124, 44, 116, 132}; }
         TileBox multiTile(int row)
@@ -1405,8 +1425,8 @@ namespace hlrt
                 return TileBox{28, 142, 200, 20};
             if (row < 3)
                 return TileBox{8 + row * 82, 28, 76, 52};
-            // (Three under them; two in the middle on a console sent the game.)
-            return TileBox{(kTiles == 6 ? 8 : 49) + (row - 3) * 82, 84, 76, 52};
+            // (Those under them in the middle: three, or two.)
+            return TileBox{8 + (6 - kTiles) * 41 + (row - 3) * 82, 84, 76, 52};
         }
 
         // --- The settings: a category a page, each a list of rows.
@@ -1450,7 +1470,11 @@ namespace hlrt
                                     {Kind::Value, kJumpButton, opt::RowJumpButton}, {Kind::Value, kTapJump, opt::RowTapJump},
                                     {Kind::Value, kTapUse, opt::RowTapUse},          {Kind::Value, kCrouchJump, opt::RowCrouchJump},
                                     {Kind::Value, kPadSide, opt::RowPadSide},        {Kind::Value, kPadUp, opt::RowPadUp},
-                                    {Kind::Value, kAutoaim, opt::RowAutoaim},        {Kind::Value, kSprayWay, opt::RowSprayWay}};
+                                    {Kind::Value, kAutoaim, opt::RowAutoaim},
+#if !HLDS_WITH(DECAY) // (no spray in a mission)
+                                    {Kind::Value, kSprayWay, opt::RowSprayWay},
+#endif
+        };
         const Row kTouchRows[] = {{Kind::Slider, kAimSpeed, opt::RowAimSpeed},
                                   {Kind::Slider, kPitchSpeed, opt::RowPitchSpeed},
                                   {Kind::Value, kInvert, opt::RowInvert},
@@ -1484,21 +1508,24 @@ namespace hlrt
             case 2: count = static_cast<int>(sizeof(kControlRows) / sizeof(kControlRows[0])); return kControlRows;
             case 3: count = static_cast<int>(sizeof(kTouchRows) / sizeof(kTouchRows[0])); return kTouchRows;
             case 4:
-                for (int a = 0; a < kActionCount; ++a)
+                // (SPRAY's, the last: none in a mission.)
+                static_assert(kActionSpray == kActionCount - 1);
+                count = HLDS_WITH(DECAY) ? kActionSpray : kActionCount;
+                for (int a = 0; a < count; ++a)
                     keyRows[a] = Row{Kind::Value, kKey, kActionName[a]};
-                count = kActionCount;
                 return keyRows;
             default: count = static_cast<int>(sizeof(kOtherRows) / sizeof(kOtherRows[0])); return kOtherRows;
             }
         }
         // --- PROFILE: the player as the others see them in a match, a sheet
         // of one page whose rows are settings' rows.
+#if HLDS_WITH(DECAY) // (Gina and Colette look as they do: the name, typed from the page before)
+        const Row kProfileRows[] = {{Kind::Value, kProfName, lob::RowName}};
+#else
         const Row kProfileRows[] = {{Kind::Value, kProfName, lob::RowName},
-#if !HLDS_WITH(DECAY) // (Gina and Colette look as they do)
                                     {Kind::Value, kProfModel, lob::RowModel},
                                     {Kind::Slider, kProfTop, lob::RowTop},
                                     {Kind::Slider, kProfBottom, lob::RowBottom},
-#endif
                                     {Kind::Value, kProfSpray, lob::RowSpray},
                                     {Kind::Value, kProfSprayColour, lob::RowSprayColour}};
         const TextRef kSprayColourName[kSprayColours] = {lob::SprayOrange, lob::SprayYellow,    lob::SprayBlue,
@@ -1539,6 +1566,11 @@ namespace hlrt
             logoWords = nullptr;
             logos = LogosView();
         }
+        bool sprayMissing(Id id) { return id == kProfSpray && logos.count() == 0; }
+#endif
+#if HLDS_WITH(DECAY)
+        constexpr bool sprayMissing(Id) { return false; }
+#endif
         /// Where the spray is shown, in the box under PROFILE's list: a block
         /// of cells of the touch screen in colours of their own (its colour).
         constexpr int kSprayCellX = 27, kSprayCellY = 17;
@@ -1549,9 +1581,12 @@ namespace hlrt
         /// HOST's MATCH: the settings of the match it is to start.
         const Row kHostRows[] = {
 #if HLDS_WITH(DECAY)
-                                 // (A mission: its two, and it is played one way.)
-                                 {Kind::Value, kNetContinue, host::RowContinue},
+                                 // (A mission: its two, and it is played one way. Talking,
+                                 // the last: online alone.)
+                                 {Kind::Value, kSeat, ""},
+                                 {Kind::Value, kSeat, ""},
                                  {Kind::Value, kNetMap, mis::RowMission},
+                                 {Kind::Value, kNetContinue, host::RowContinue},
                                  {Kind::Value, kNetSkill, lob::RowSkill},
                                  {Kind::Value, kNetAim, lob::RowAim},
                                  {Kind::Value, kNetVoice, host::RowVoice}};
@@ -1577,8 +1612,9 @@ namespace hlrt
 #ifndef HLDS_CHILD
         /// The chapters of HOST.
 #if HLDS_WITH(DECAY)
-        // (Its missions follow each other: nothing to say of what is next.)
-        constexpr int kHostMatch = 0, kHostNext = -1, kHostPlayers = 1;
+        // (One page, its players among its rows. Its missions follow each
+        // other: nothing to say of what is next.)
+        constexpr int kHostMatch = 0, kHostNext = -1, kHostPlayers = 0;
 #else
         constexpr int kHostMatch = 0, kHostNext = 1, kHostPlayers = 2;
 #endif
@@ -1720,8 +1756,9 @@ namespace hlrt
             if (page == kPageHost && chapter == kHostMatch)
             {
                 count = static_cast<int>(sizeof(kHostRows) / sizeof(kHostRows[0]));
-                // (Online: no Download Play there -- its row, the last, not shown.)
-                if (netGame.online() && !HLDS_WITH(DECAY))
+                // (Online: no Download Play there -- its row, the last, not shown;
+                // a mission's last is what is online's alone.)
+                if (netGame.online() != HLDS_WITH(DECAY))
                     --count;
                 return kHostRows;
             }
@@ -1853,11 +1890,11 @@ namespace hlrt
                 here += netHere(netGame.match(), p) ? 1 : 0;
             return here;
         }
-        /// How many of seatRows()'s are before the places.
+        /// How many of a page's rows are before its places (one that has them).
         int seatsFrom(const Row *rows)
         {
             int n = 0;
-            while (rows[n].id == kNetTeam || rows[n].id == kNetWatch)
+            while (rows[n].id != kSeat)
                 ++n;
             return n;
         }
@@ -2081,10 +2118,12 @@ namespace hlrt
             }
             case kProfName: std::snprintf(out, size, "%s", settings.playerName()); break;
             case kProfModel: std::snprintf(out, size, "%s", characterName(settings.playerModel % kCharacterCount)); break;
+#if !HLDS_WITH(DECAY)
             case kProfSpray:
                 std::snprintf(out, size, "%s", logos.count() == 0 ? uiText(lob::SprayNone) : logos.name(settings.spray % logos.count()));
                 break;
             case kProfSprayColour: ui::putText(out, size, kSprayColourName[settings.sprayColour % kSprayColours]); break;
+#endif
 #endif
             case kDsp: ui::putText(out, size, kRoomName[settings.roomEffects]); break;
             case kOutput: ui::putText(out, size, kOutputName[settings.outputMode]); break;
@@ -2471,6 +2510,7 @@ namespace hlrt
                 cycle(settings.firmPress, kFirmActions);
                 return true;
 #if HLDS_WITH(NET)
+#if !HLDS_WITH(DECAY)
             case kProfSpray:
                 if (logos.count() == 0)
                     return false;
@@ -2478,6 +2518,7 @@ namespace hlrt
                                                            logos.count());
                 return true;
             case kProfSprayColour: cycle(settings.sprayColour, kSprayColours); return true;
+#endif
             case kProfModel:
                 cycle(settings.playerModel, kCharacterCount);
 #ifndef HLDS_CHILD
@@ -2716,7 +2757,9 @@ namespace hlrt
             listSaves();
         if (page == Page::Profile)
         {
+#if !HLDS_WITH(DECAY)
             readLogos();
+#endif
             // (From the lobby, it may well be up already: not read again.)
             if (!profileView.shown() || profileView.character() != settings.playerModel)
             {
@@ -2924,7 +2967,7 @@ namespace hlrt
                 const bool dead = nameLocked || (item.id == kFirmPress && !Input::pressureSeen()) ||
                                   ((item.id == kQuality || item.id == kDsiLight) && !isDSiMode()) ||
                                   (item.id == kVibration && !slot2::hasRumble()) ||
-                                  (item.id == kProfSpray && logos.count() == 0) || hostDead(item.id) != nullptr;
+                                  sprayMissing(item.id) || hostDead(item.id) != nullptr;
                 drawText(band, small, x + 8, textY, item.label.text(), inkFor(small, dead ? kUiGrey : kUiWhite));
                 if (item.kind == Kind::Slider)
                 {
@@ -3236,16 +3279,11 @@ namespace hlrt
                     else
                         ui::putText(said, sizeof(said), mis::LobbyNone);
                 }
-                else
-#endif
-                if (onPage(Page::NetHost))
-#if HLDS_WITH(DECAY)
-                    ui::putText(said, sizeof(said), mis::HelpPlayers); // (the missions' chapter: above)
 #else
+                if (onPage(Page::NetHost))
                     ui::putText(said, sizeof(said), chapter != kHostPlayers ? lob::HostHelpMatch
                                          : canSend()             ? lob::HostHelpPlayersSend
                                                                  : lob::HostHelpPlayers);
-#endif
                 else
                 {
                     // What the host has set up, as its rules say.
@@ -3262,6 +3300,7 @@ namespace hlrt
                                                 : "",
                                   uiText(rules.has(kRuleFlashlight) ? lob::Allowed : lob::NotAllowed));
                 }
+#endif
                 drawWrapped(canvas, small, x, y, g.line, 0, kLast, said, inkFor(small, kUiGrey), kWidth);
                 return;
             }
@@ -3272,7 +3311,15 @@ namespace hlrt
                 const int p = seatPlayer(sheetSelected_ - seatsFrom(sheetRows(static_cast<int>(page_), chapter, count)));
                 if (p < 0)
                 {
-                    drawWrapped(canvas, small, x, y, g.line, 0, kLast, uiText(lob::SeatOpenHelp), inkFor(small, kUiGrey), kWidth);
+                    drawWrapped(canvas, small, x, y, g.line, 0, kLast,
+                                uiText(
+#if HLDS_WITH(DECAY)
+                                    mis::HelpPlayers
+#else
+                                    lob::SeatOpenHelp
+#endif
+                                    ),
+                                inkFor(small, kUiGrey), kWidth);
                     return;
                 }
                 static const TextRef kLinks[] = {lob::LinkLost, lob::LinkWeak, lob::LinkFair, lob::LinkGood, lob::LinkStrong};
@@ -3324,6 +3371,9 @@ namespace hlrt
             }
             int count = 0;
             const Row &item = sheetRows(kPageProfile, 0, count)[sheetSelected_];
+#if HLDS_WITH(DECAY)
+            drawWrapped(canvas, small, x, y, g.line, 0, kLast, settingHelp(item.id), inkFor(small, kUiWhite), kWidth);
+#else
             const bool spray = (item.id == kProfSpray || item.id == kProfSprayColour) && logos.count() > 0;
             drawWrapped(canvas, small, x, y, g.line, 0, kLast, settingHelp(item.id), inkFor(small, kUiWhite),
                         spray ? kSprayCellX * 8 - x - 6 : kWidth);
@@ -3352,6 +3402,7 @@ namespace hlrt
                 }
                 touchCanvas.tint(kSprayCellX, kSprayCellY, 4, 4, three);
             }
+#endif
             return;
         }
         if (onPage(Page::Settings))
@@ -3487,8 +3538,16 @@ namespace hlrt
             // (PROFILE and OPTIONS without leaving: a console that was sent
             // the game has nowhere else to set them.)
             const int buttons = sheetButtons();
+#if HLDS_WITH(DECAY)
+            // (Of PROFILE, the name; one sent the game has its console's.)
+            if (!childConsole)
+                drawSheetButton(sheetBarBox(0, buttons), uiText(mis::Name), sheetPressed_ == kSheetBar);
+            const int options = childConsole ? 0 : 1;
+#else
             drawSheetButton(sheetBarBox(0, buttons), uiText(lob::Profile), sheetPressed_ == kSheetBar);
-            drawSheetButton(sheetBarBox(1, buttons), uiText(lob::Options), sheetPressed_ == kSheetBar - 1);
+            constexpr int options = 1;
+#endif
+            drawSheetButton(sheetBarBox(options, buttons), uiText(lob::Options), sheetPressed_ == kSheetBar - options);
 #ifndef HLDS_CHILD
             if (chatShown())
                 drawSheetButton(sheetBarBox(chatButton(), buttons), uiText(host::Chat), sheetPressed_ == kSheetBar - chatButton());
@@ -4041,13 +4100,24 @@ namespace hlrt
             return Action::None;
         }
 #endif
-        if (onPage(Page::NetLobby) && button < 2)
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+        if (onPage(Page::NetLobby) && button == 0)
+        {
+            sound.ui(kUiSoundPress);
+            untintSeats();
+            typeName();
+            netGame.sayProfile();
+            draw();
+            return Action::None;
+        }
+#endif
+        if (onPage(Page::NetLobby) && button < sheetButtons() - 1)
         {
             sound.ui(kUiSoundPress);
             untintSeats();
             mapCard.hide();
             sheetFrom_ = Page::NetLobby;
-            openSheet(button == 0 ? Page::Profile : Page::Settings);
+            openSheet(button == 0 && !HLDS_WITH(DECAY) ? Page::Profile : Page::Settings);
             return Action::None;
         }
         if (onPage(Page::NetHost) || onPage(Page::NetLobby) || onPage(Page::NetSend))
@@ -4097,7 +4167,9 @@ namespace hlrt
                 profileView.close();
             else
                 lobbyModelColours = settings.topColour | settings.bottomColour << 8;
+#if !HLDS_WITH(DECAY)
             dropLogos();
+#endif
             touchCanvas.tint(kSprayCellX, kSprayCellY, 4, 4, nullptr);
         }
         // OPTIONS and PROFILE opened from the lobby: back to it, the link
@@ -4993,7 +5065,14 @@ namespace hlrt
                 return uiText(mtx::CommandChild);
             return title_ ? uiText(mtx::CommandTitle) : nullptr;
         case kMultiplayer:
-            return netGame.maps().empty() ? uiText(front::NoMpMap) : nullptr;
+            return netGame.maps().empty() ? uiText(
+#if HLDS_WITH(DECAY)
+                                                mis::NoMission
+#else
+                                                front::NoMpMap
+#endif
+                                                )
+                                          : nullptr;
         case kPlayGame:
             return gameThere_[0] ? nullptr : uiText(mtx::NoGame);
         case kGameTraining:
@@ -5414,8 +5493,16 @@ namespace hlrt
             break;
 #endif
         case kProfile:
+#if HLDS_WITH(DECAY)
+#ifndef HLDS_CHILD
+            typeName();
+            touching_ = (keysHeld() & KEY_TOUCH) != 0;
+            draw();
+#endif
+#else
             sheetFrom_ = Page::Multiplayer;
             openSheet(Page::Profile);
+#endif
             break;
         case kNetFound:
             if (const char *why = foundDead(row))

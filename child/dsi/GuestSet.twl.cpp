@@ -550,7 +550,7 @@ namespace hlrt::files
             Page page;
             page.title = "USE THE SD CARD?";
             page.step = "To keep the game's files here";
-            page.note = "Locked: only the host's game opens them.";
+            page.note = "Only the host's game opens them.";
             page.more[0] = "Short of room, older copies are deleted.";
             page.more[1] = HLDS_WITH(DECAY) ? "Decay cannot be played without it." : "NO: all is sent again each time, slower.";
             page.button[page.buttons++] = "YES";
@@ -558,7 +558,7 @@ namespace hlrt::files
             Page needed;
             needed.title = "SD CARD NEEDED";
             needed.step = "Decay is played from the SD card.";
-            needed.note = "Say YES to play, or switch the console off.";
+            needed.more[0] = "Say YES to play, or switch it off.";
             needed.button[needed.buttons++] = "BACK";
             std::uint32_t saidAt = Global::vblanks() - kSayVblanks;
             shown[0] = 0;

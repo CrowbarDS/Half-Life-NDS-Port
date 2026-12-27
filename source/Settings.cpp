@@ -84,7 +84,8 @@ void Settings::load()
         tapJump = data.tapJump != 0;
         tapUse = data.tapUse != 0;
         crouchJump = data.crouchJump;
-        sprayWay = data.sprayWay;
+        // (No spray in a mission, whatever the card says.)
+        sprayWay = HLDS_WITH(DECAY) ? hldata::kSprayOff : data.sprayWay;
         firmness = data.firmness;
         firmPress = data.firmPress;
         for (int a = 0; a < hldata::kActionCount; ++a)
@@ -169,7 +170,7 @@ void Settings::reset(int category)
         tapJump = first.tapJump;
         tapUse = first.tapUse;
         crouchJump = first.crouchJump;
-        sprayWay = first.sprayWay;
+        sprayWay = HLDS_WITH(DECAY) ? hldata::kSprayOff : first.sprayWay;
         padTurns = first.padTurns;
         padLooks = first.padLooks;
         autoaim = first.autoaim;

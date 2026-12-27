@@ -138,6 +138,7 @@ namespace hlrt
             return token != 0 ? token : 1;
         }
 
+#if !HLDS_WITH(DECAY)
         /// This console's spray: the profile's logo of the card's (HlUi.hpp:
         /// ui/logos.hic), its rows as they are (kNetSprayBytes). False if
         /// the card has none.
@@ -168,6 +169,7 @@ namespace hlrt
             std::free(words);
             return ok;
         }
+#endif
 
         /// The settings' map, if a match can be played on it; else the first.
         const std::string *hostedMap(const std::vector<std::string> &maps)
@@ -192,8 +194,12 @@ namespace hlrt
         profile.bottom = settings.bottomColour;
         profile.asked = match_.myProfile.asked;
         profile.sprayColour = settings.sprayColour;
+#if HLDS_WITH(DECAY) // (no spray in a mission)
+        netSetProfile(match_, profile, nullptr);
+#else
         std::uint8_t spray[kNetSprayBytes];
         netSetProfile(match_, profile, ownSpray(spray) ? spray : nullptr);
+#endif
     }
 
     void NetGame::sayRules()
@@ -5598,7 +5604,7 @@ namespace hlrt
 
     bool NetGame::spray()
     {
-        if (phase_ != Phase::Playing || match_.steppedOut)
+        if (HLDS_WITH(DECAY) || phase_ != Phase::Playing || match_.steppedOut)
             return false;
         if (!netSpray(match_, game.logic, player.state, camera.pos, camera.forward))
             return false;

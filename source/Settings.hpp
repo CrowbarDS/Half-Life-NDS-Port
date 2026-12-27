@@ -48,7 +48,7 @@ public:
     std::uint8_t crouchJump = 0;
     /// Where a match's SPRAY is (hldata::kSpray*: the touch screen's bar, a
     /// button of its own, nowhere).
-    std::uint8_t sprayWay = hldata::kSprayBar;
+    std::uint8_t sprayWay = HLDS_WITH(DECAY) ? hldata::kSprayOff : hldata::kSprayBar;
     /// How strict the stylus is about light touches, and what a firm press
     /// does (HlControls.hpp).
     std::uint8_t firmness = 4;
