@@ -3500,8 +3500,48 @@ whoever stands in it -- and shows the rest as the host tells it
   each mission.
 - **The lobby** has the missions in place of a match's settings, with what
   each is about and why one is locked: the host's card says so. The host
-  plays Gina and whoever joins plays Colette. Each has a colour of their own,
+  plays Gina and whoever joins plays Colette, unless either of them changes it
+  there. Each has a colour of their own,
   for their display too (`decay::kSeatColour`).
+- **Which woman, apart from which console** (`NetMatch::seat`). Console 0 is
+  the host's; seat 0 is Gina. The two are the same unless the rules say they
+  are changed over (`kRuleSwapped`): where each begins, whom a trigger is for,
+  colours, bodies, deaths and grades all go by the seat. In the lobby the
+  Character row changes them over, from the host's page or by the partner's
+  asking (`NetEventType::CoopSeat`), until START. A mission gone on with keeps
+  the women of its checkpoint.
+
+### A mission played by one
+
+NEW GAME is the host's page with no radio (`NetGame::hostSolo`). The mission is
+the one two consoles play, with its checkpoints, results and grades, but the
+host has nobody to tell: no blocks, no waiting for a partner, and the pause
+menu holds the game.
+
+- **The other woman** (`HlCoopSolo.hpp`) is the host's second `PlayerState`,
+  kept from frame to frame instead of made from what a console says. The map's
+  tick is run once, for the player. `coopSoloStep` then does for her what her
+  own console would: she falls, rides lifts and trains, and is hurt, pushed and
+  sent off by the places she is in. Standing still on something still, she is
+  moved every 60 ms only, and of the brushes only those placed since the last
+  frame are looked at (`LogicWorld::Coop::placed`).
+- **She never walks, but defends herself** (`detail::soloFight`). Five times a
+  second she looks for the nearest monster that is already after either of the
+  two, with a clear line to it and nobody of theirs on that line. She turns to
+  it and fires with `weaponsTick`, from her own rounds. She uses nothing that
+  explodes, and leaves alone what has not noticed them and what a scene has
+  hold of. Her kills and shots count for her grade.
+- **Changing over** (`coopSoloSwitch`, `NetGame::soloSwitch`) is done between
+  two frames, when the think worker holds nothing. The two `PlayerState`s, what
+  they carry, the view, the lamp and the counts change places, and every
+  monster goes on after the woman it was after. It is refused while either is
+  dead, and during a camera, a fade or a scene that holds the player still.
+- **Its button** (`kActionSwitch`) has the spray's place in the settings, as a
+  mission has no spray, and SWITCH the spray's place on the touch screen. It is
+  Select unless the player chose another; the lamp is then the touch screen's
+  (`soloKeys`). With two players Select is the lamp's.
+- **The display** has her name and health at the top left, in her colour, red
+  when low.
 
 Development builds: `HLDS_COOP_BENCH=1` measures what a second player costs
 the host, and `test_coop` plays the real maps between two consoles over a link
