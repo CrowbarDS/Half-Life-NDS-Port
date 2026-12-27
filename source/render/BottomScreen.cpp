@@ -47,12 +47,12 @@ namespace hlrt
     namespace
     {
         using namespace hldata;
-        /// The bar has a match's place (SPRAY, or TALK in it): HlControls.hpp's
+        /// The bar has a match's place (SPRAY, or TALK or SWITCH in it): HlControls.hpp's
         /// matchBar, as this console's settings and match have it.
         bool barOfMatch()
         {
 #ifndef HLDS_CHILD
-            return matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed());
+            return matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed() || netGame.solo());
 #else
             return matchBar(netGame.playing(), settings.sprayWay);
 #endif
@@ -227,7 +227,7 @@ namespace hlrt
         if (at.walk.y == 0)
             label(at.walk, "WALK", walking_ || held_ == kTouchWalk);
         if (at.spray.w > 0)
-            label(at.spray, talkBar_ ? "TALK" : "SPRAY", held_ == kTouchSpray);
+            label(at.spray, netGame.solo() ? "SWITCH" : talkBar_ ? "TALK" : "SPRAY", held_ == kTouchSpray);
         // RELOAD is faint while there is nothing to reload: no gun in
         // hand, a full one, or nothing carried for it.
         if (canReload_ || held_ == kTouchReload)
@@ -894,7 +894,8 @@ namespace hlrt
             std::snprintf(shown, sizeof(shown), "%.*s", textFit(small, name, 130), name);
             const Ink ink = inkFor(small, p == match.me ? kUiWhite : kUiOrange);
             drawText(canvas, small, 30, textY, shown, ink);
-            drawText(canvas, small, 180, textY, playerRole(match.seat(p)), ink);
+            if (!netGame.solo()) // (played by one, their names are who they are)
+                drawText(canvas, small, 180, textY, playerRole(match.seat(p)), ink);
         }
 #else
         // Who is here, the most frags first (then the fewest deaths) -- in
@@ -1464,7 +1465,8 @@ namespace hlrt
             const MissionGrades &grades = result->grades[p];
             drawTextCentred(canvas, medium, x, kTop + 2, w == 0 ? "GINA" : "COLETTE", inkFor(medium, kUiWhite));
             std::snprintf(text, sizeof(text), "%.*s", textFit(small, match.names[p], kColumnW - 6), match.names[p]);
-            drawTextCentred(canvas, small, x, kTop + 4 + medium.height(), text, inkFor(small, kUiGrey));
+            if (!netGame.solo()) // (alone, the two have no names but their own)
+                drawTextCentred(canvas, small, x, kTop + 4 + medium.height(), text, inkFor(small, kUiGrey));
             const auto value = [&](int row, const char *what, int grade) {
                 const int y = kRows + row * kRow;
                 drawText(canvas, small, x - 30, y, what, inkFor(small, kUiWhite));

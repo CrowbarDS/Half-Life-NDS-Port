@@ -84,6 +84,8 @@ ActionTurnLeft = Turn left
 ActionTurnRight = Turn right
 ActionTalk = Talk
 ActionSpray = Spray
+# (... in its place in Decay: to the other of the two women, played by one.)
+ActionSwitch = Switch
 
 # The values. Each list in the order of the setting's numbers.
 On = on

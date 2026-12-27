@@ -10,6 +10,7 @@
 #include "HlFullGuest.hpp"
 #include "HlKeyWords.hpp"
 #include "Settings.hpp"
+#include "net/NetGame.hpp"
 
 namespace hlrt
 {
@@ -34,7 +35,11 @@ namespace hlrt
         /// slot `index`'s room.
         HL_FULL_CODE const char *keyWords(int index, const char *text)
         {
-            topKeyWords(text, settings.controls(), words[index], sizeof(words[index]));
+            ControlSettings controls = settings.controls();
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+            controls.solo = netGame.solo();
+#endif
+            topKeyWords(text, controls, words[index], sizeof(words[index]));
             return words[index];
         }
 

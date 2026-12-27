@@ -1502,7 +1502,8 @@ namespace hlrt
             opt::ActionForward, opt::ActionBack,       opt::ActionLeft,       opt::ActionRight,      opt::ActionFire,
             opt::ActionAltFire, opt::ActionJump,       opt::ActionDuck,       opt::ActionReload,     opt::ActionUse,
             opt::ActionNextWeapon, opt::ActionPrevWeapon, opt::ActionLamp,   opt::ActionWalk,       opt::ActionLookUp,
-            opt::ActionLookDown, opt::ActionTurnLeft,  opt::ActionTurnRight,  opt::ActionTalk,       opt::ActionSpray};
+            opt::ActionLookDown, opt::ActionTurnLeft,  opt::ActionTurnRight,  opt::ActionTalk,
+            HLDS_WITH(DECAY) ? opt::ActionSwitch : opt::ActionSpray};
         /// Category `chapter`'s rows (BUTTONS: one an action, made here).
         const Row *settingsRows(int chapter, int &count)
         {
@@ -1514,9 +1515,14 @@ namespace hlrt
             case 2: count = static_cast<int>(sizeof(kControlRows) / sizeof(kControlRows[0])); return kControlRows;
             case 3: count = static_cast<int>(sizeof(kTouchRows) / sizeof(kTouchRows[0])); return kTouchRows;
             case 4:
-                // (SPRAY's, the last: none in a mission.)
+                // (SPRAY's, the last: SWITCH in Decay, which a console sent the
+                // game never has.)
                 static_assert(kActionSpray == kActionCount - 1);
+#ifdef HLDS_CHILD
                 count = HLDS_WITH(DECAY) ? kActionSpray : kActionCount;
+#else
+                count = kActionCount;
+#endif
                 for (int a = 0; a < count; ++a)
                     keyRows[a] = Row{Kind::Value, kKey, kActionName[a]};
                 return keyRows;
@@ -2249,6 +2255,10 @@ namespace hlrt
                 // Its buttons (or the question, while asked).
                 std::uint16_t keys[kActionCount];
                 keysOf(settings.controls(), keys);
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+                if (action == kActionSwitch)
+                    soloKeys(keys);
+#endif
                 int n = 0;
                 out[0] = '\0';
                 for (int bit = 0; bit < 12 && n < static_cast<int>(size) - 1; ++bit)
@@ -4680,7 +4690,7 @@ namespace hlrt
                 while (!(fresh & kAssignable & button))
                     button <<= 1;
                 settings.makeCustom();
-                assignKey(settings.keys, capturing_, button);
+                assignKey(settings.keys, capturing_, button, HLDS_WITH(DECAY));
                 capturing_ = -1;
                 sound.ui(kUiSoundTick);
                 drawSheetList();

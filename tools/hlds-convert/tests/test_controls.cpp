@@ -1725,6 +1725,74 @@ namespace
         out = press(set, talking, kButtonSelect, blank);
         check(out.sprayPressed && !out.talkHeld, "... and SPRAY's button sprays");
     }
+    /// A mission of Decay's played by one: Select, or SPRAY's place on the
+    /// touch screen, changes over to the other woman, and the lamp is the
+    /// touch screen's -- in every layout; with two players Select stays the
+    /// lamp's.
+    void testSwitch()
+    {
+        std::uint32_t blank = 100;
+        const TouchLayout bar = touchLayout(false, true);
+        for (std::uint8_t scheme : {kControlsModern, kControlsClassic, kControlsButtons, kControlsCustom})
+        {
+            for (bool leftHanded : {false, true})
+            {
+                ControlSettings set;
+                set.scheme = scheme;
+                set.leftHanded = leftHanded;
+                if (scheme == kControlsCustom)
+                    defaultKeys(kControlsModern, leftHanded, set.keys);
+                set.match = true;
+                set.sprayWay = kSprayOff;
+                const std::uint32_t shift = scheme == kControlsButtons ? shiftButton(leftHanded) : 0;
+                ControlsState two;
+                press(set, two, shift, blank);
+                ControlsOut out = press(set, two, shift | kButtonSelect, blank);
+                check(out.lampPressed && !out.sprayPressed, "two players: Select is the lamp's");
+                set.solo = true;
+                ControlsState one;
+                press(set, one, shift, blank);
+                out = press(set, one, shift | kButtonSelect, blank);
+                check(out.sprayPressed && !out.lampPressed, "played by one: Select changes over, and is not the lamp's");
+                out = press(set, one, shift | kButtonSelect, blank);
+                check(!out.sprayPressed, "... once a press");
+                if (scheme == kControlsButtons)
+                {
+                    ControlsState plain;
+                    out = press(set, plain, kButtonSelect, blank);
+                    check(out.usePressed && !out.sprayPressed, "BUTTONS ONLY: Select with no shift is still USE");
+                }
+            }
+        }
+        ControlSettings set;
+        set.scheme = kControlsModern;
+        set.match = set.solo = true;
+        set.sprayWay = kSprayOff;
+        ControlsState state;
+        ControlsOut out = touch(set, state, bar.spray.x + 2, bar.spray.y + 2, blank);
+        check(out.sprayPressed && !out.talkHeld, "the touch screen's SWITCH changes over");
+        press(set, state, 0, blank);
+        out = touch(set, state, bar.lamp.x + 2, bar.lamp.y + 2, blank);
+        check(out.lampPressed && !out.sprayPressed, "... and its lamp is the lamp");
+
+        // A layout of the player's own.
+        std::uint16_t keys[kActionCount];
+        defaultKeys(kControlsModern, false, keys);
+        assignKey(keys, kActionSwitch, kButtonSelect, true);
+        check(keys[kActionLamp] == kButtonSelect && keys[kActionSwitch] == kButtonSelect,
+              "one button may be the lamp's and the change-over's");
+        soloKeys(keys);
+        check(keys[kActionLamp] == 0 && keys[kActionSwitch] == kButtonSelect, "... which is the change-over's, played by one");
+        defaultKeys(kControlsModern, false, keys);
+        assignKey(keys, kActionSwitch, kButtonY, true);
+        soloKeys(keys);
+        check(keys[kActionSwitch] == kButtonY && keys[kActionLamp] == kButtonSelect,
+              "another button chosen: Select stays the lamp's");
+        defaultKeys(kControlsModern, false, keys);
+        assignKey(keys, kActionUse, kButtonSelect, true);
+        soloKeys(keys);
+        check(keys[kActionUse] == kButtonSelect && keys[kActionSwitch] == 0, "Select given to USE is not taken from it");
+    }
     // ---- the crouch jump --------------------------------------------------
 
     /// One frame with `held` down, no stylus, in the air or not.
@@ -2362,6 +2430,7 @@ int main()
     testUseHeld();
     testTalk();
     testSpray();
+    testSwitch();
     testCrouchJump();
     if (g_failures == 0)
         std::printf("test_controls: ok\n");

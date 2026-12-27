@@ -32,6 +32,10 @@ namespace hldata
                 "TOUCH LIGHT",   "TOUCH WALK", "TOUCH LOOK UP", "TOUCH LOOK DOWN", "TOUCH TURN", "TOUCH TURN"};
             std::uint16_t keys[kActionCount];
             keysOf(set, keys);
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+            if (set.solo)
+                soloKeys(keys);
+#endif
             const char *shift = nullptr;
             std::uint32_t button = keys[action];
             // (BUTTONS ONLY reloads with a tap of its shift.)
@@ -41,6 +45,10 @@ namespace hldata
             {
                 std::uint16_t shifted[kActionCount];
                 shiftedKeys(set.leftHanded, shifted);
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+                if (set.solo)
+                    soloKeys(shifted);
+#endif
                 button = shifted[action];
                 shift = button != 0 ? buttonName(shiftButton(set.leftHanded)) : nullptr;
             }

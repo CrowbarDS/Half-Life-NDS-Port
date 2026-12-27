@@ -81,6 +81,7 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "HlGameBuild.hpp"
 #include "HlTouchLayout.hpp"
 
 namespace hldata
@@ -142,6 +143,11 @@ namespace hldata
     inline constexpr int kActionsBeforeTalk = kActionTalk;
     /// ... and before version 35.
     inline constexpr int kActionsBeforeSpray = kActionSpray;
+#if HLDS_WITH(DECAY)
+    /// A mission played by one changes over to the other woman with it: a
+    /// mission has no spray, whose place in the settings it takes.
+    inline constexpr int kActionSwitch = kActionSpray;
+#endif
     /// The buttons that may be given an action: all but Start.
     inline constexpr std::uint32_t kAssignable = 0xFFFu & ~(1u << 3);
 
@@ -204,6 +210,12 @@ namespace hldata
         /// ... or its microphones are open (online): TALK's button, pressed,
         /// mutes the player's or opens it again. (The touch screen keeps SPRAY.)
         bool openMic = false;
+#endif
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+        /// ... or a mission's, played by one: SPRAY's place is SWITCH, which
+        /// changes over to the other woman, and so does its button
+        /// (soloKeys).
+        bool solo = false;
 #endif
 #if HLDS_WATCHES
         /// The match is only watched: the touch screen has a watcher's
@@ -311,6 +323,23 @@ namespace hldata
         }
     }
 
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+    /// A table as a mission played by one has it: its button that changes
+    /// over to the other woman, Select unless the player chose one or Select
+    /// has other work than the lamp; which then is the touch screen's.
+    inline void soloKeys(std::uint16_t *keys)
+    {
+        if (keys[kActionSwitch] == 0)
+        {
+            std::uint32_t others = 0;
+            for (int a = 0; a < kActionCount; ++a)
+                others |= a != kActionLamp ? keys[a] : 0u;
+            keys[kActionSwitch] = static_cast<std::uint16_t>(kButtonSelect & ~others);
+        }
+        keys[kActionLamp] = static_cast<std::uint16_t>(keys[kActionLamp] & ~keys[kActionSwitch]);
+    }
+#endif
+
     /// Whether there is a way to jump but two taps on the aim pad: the
     /// touch screen's JUMP (unless the jump button walks, when WALK is in
     /// its place), or a button that jumps.
@@ -329,14 +358,18 @@ namespace hldata
 
     /// `button` (one kButton* bit) given to `action` in a custom table, and
     /// taken from whatever had it -- which is given the action's old
-    /// button(s) instead, so that nothing is left on no button.
-    inline void assignKey(std::uint16_t *keys, int action, std::uint32_t button)
+    /// button(s) instead, so that nothing is left on no button. `mission`:
+    /// Decay's, whose lamp and change-over may be on one button (the lamp's
+    /// with two players, the other's with one: soloKeys).
+    inline void assignKey(std::uint16_t *keys, int action, std::uint32_t button, bool mission = false)
     {
         if (action < 0 || action >= kActionCount || (button & kAssignable) == 0)
             return;
         const std::uint16_t old = keys[action];
         for (int a = 0; a < kActionCount; ++a)
         {
+            if (mission && (a == kActionLamp || a == kActionSpray) && (action == kActionLamp || action == kActionSpray))
+                continue;
             if (a != action && (keys[a] & button))
                 keys[a] = static_cast<std::uint16_t>((keys[a] & ~button) | old);
         }
@@ -419,7 +452,7 @@ namespace hldata
         bool reloadPressed = false;
         int touchOn = kTouchAim;
         bool lampPressed = false;
-        bool sprayPressed = false; ///< (a match's: the touch screen's SPRAY)
+        bool sprayPressed = false; ///< (a match's: the touch screen's SPRAY, or its SWITCH in a mission played by one)
 #ifndef HLDS_CHILD
         /// TALK is held (its button, or the touch screen's in SPRAY's place,
         /// the host letting it): what the microphone hears is sent.
@@ -535,6 +568,13 @@ namespace hldata
             shiftedKeys(set.leftHanded, keys);
         else
             keysOf(set, keys);
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+        const bool solo = set.solo;
+        if (solo)
+            soloKeys(keys);
+#else
+        constexpr bool solo = false;
+#endif
         auto on = [&](int action) { return (held & keys[action]) != 0; };
         auto now = [&](int action) { return (pressed & keys[action]) != 0; };
 
@@ -594,7 +634,7 @@ namespace hldata
         constexpr bool talk = false;
 #endif
         const TouchLayout layout =
-            touchLayout(set.leftHanded, matchBar(set.match, set.sprayWay, talk), set.jumpWalks, set.longJump);
+            touchLayout(set.leftHanded, matchBar(set.match, set.sprayWay, talk || solo), set.jumpWalks, set.longJump);
         int dragX = 0, dragY = 0;   // its travel this frame, on the aim pad
         int stickX = 0, stickY = 0; // ... and how far it is from where it came down
         if (in.touching)
@@ -885,7 +925,7 @@ namespace hldata
         out.useHeld = on(kActionUse) || (state.touching && state.touch == kTouchUse) ||
                       (firmNow && set.firmPress == kFirmUse);
         // (SPRAY's own button: any layout's, but only a custom one has it.)
-        out.sprayPressed = out.sprayPressed || (set.match && set.sprayWay != kSprayOff && now(kActionSpray));
+        out.sprayPressed = out.sprayPressed || (((set.match && set.sprayWay != kSprayOff) || solo) && now(kActionSpray));
 #ifndef HLDS_CHILD
         out.talkHeld = set.talk && (on(kActionTalk) || (state.touching && state.touch == kTouchSpray));
         out.micToggle = set.openMic && !set.talk && now(kActionTalk);

@@ -3866,6 +3866,12 @@ int main(int argc, char *argv[])
                         hlrt::netGame.heldTick(elapsed * 1000 / 60);
                         return false;
                     }
+#ifndef HLDS_CHILD
+                    // (Played by one, SELECT or the touch screen's SWITCH: the
+                    // player is the other of the two from this step on.)
+                    if (hlrt::input.sprayPressed && hlrt::netGame.solo())
+                        hlrt::sound.ui(hlrt::netGame.soloSwitch() ? hldata::kUiSoundTick : hldata::kUiSoundDeny);
+#endif
 #endif
                     hlrt::game.frame(elapsed);
                     achievements.frame();

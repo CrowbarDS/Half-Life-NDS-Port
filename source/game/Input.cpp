@@ -83,7 +83,7 @@ namespace hlrt
         // the controls'.
         const bool longJump = (player.arsenal.have & hldata::kArsenalLongJump) != 0;
 #ifndef HLDS_CHILD
-        const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed());
+        const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay, netGame.talkAllowed() || netGame.solo());
 #else
         const bool matchBar = hldata::matchBar(netGame.playing(), settings.sprayWay);
 #endif
@@ -109,6 +109,9 @@ namespace hlrt
 #ifndef HLDS_CHILD
         controls.talk = netGame.talkAllowed();
         controls.openMic = netGame.openMic();
+#if HLDS_WITH(DECAY)
+        controls.solo = netGame.solo();
+#endif
 #endif
         controls.longJump = longJump;
 #if HLDS_WATCHES
