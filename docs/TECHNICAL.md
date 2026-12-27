@@ -1866,6 +1866,7 @@ Milestone 11, "levels of detail".
   A DSi's model files have a fourth level on top: the game's own mesh,
   untouched, for the nearest model (and the weapon in hand) in a frame
   with room. A DS has not the memory for a second copy of every mesh.
+  (Decay's models are too big for that: see "Decay" below.)
 - Strips. The DS has no index buffers: a vertex costs each time it is
   sent. Every model's triangles -- thinned or not -- are made into strips
   afresh, by meshoptimizer's strip builder and by a plain one, and whichever
@@ -3364,6 +3365,17 @@ are gathered under the part they belong to (`gatherVersions`), and the guard's
 gun is holstered, drawn or gone, 0, 1 and 2, as in Half-Life. The versions were
 made by hand and keep what a simplifier loses, a collar or a badge: each level
 is thinned from the coarsest one that has triangles enough.
+
+They have two to four thousand triangles, where Half-Life's have six to eight
+hundred. A quarter of that, the rule for other models, was up to 965 for a
+person near the eye, and a pass draws 1200 of models at most, the weapon in
+hand (up to 1390) included: two people and a pistol, and the walls were left
+out. So one of more than 750 has levels of its own: 500, 300 and 180 for one
+who talks (`kHeavyTalking`; under 500 the doctors' coats open at the back), and
+400, 240 and 150 for the rest (`kHeavyLevels`), who come four at a time. In
+place of the original above them, which no frame had room for, is one of 750,
+or 600 for a weapon in hand. A talking head counts double when they are shared
+out, and a soldier's mask three times, or he loses his goggles.
 
 ### Its two doctors
 

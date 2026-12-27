@@ -45,6 +45,24 @@ namespace hlds
     /// outline: measured) -- but none of fewer triangles than this, and none
     /// at all for a model of not twice as many.
     inline constexpr int kModelLevelLeast = 60;
+    /// Decay's own models have two to four thousand triangles. A quarter of
+    /// that is three times what one of Half-Life's people is drawn with: two
+    /// of the doctors and a guard were more than a whole frame, and the room
+    /// went without walls. So one of more than kHeavyNearest has these
+    /// levels at most: one who talks, looked at from close by (a doctor's
+    /// coat opens at the back under 500); and anything else, as those who
+    /// fight come four at a time. Above them, on a DSi, not the original,
+    /// which no frame has room for, but one of kHeavyNearest: about what a
+    /// person of Half-Life's is whole. A weapon in hand, there in every
+    /// frame, kHeavyHeld.
+    inline constexpr int kHeavyNearest = 750;
+    inline constexpr int kHeavyHeld = 600;
+    inline constexpr int kHeavyTalking[] = {500, 300, 180};
+    inline constexpr int kHeavyLevels[] = {400, 240, 150};
+    /// What a triangle of a head counts for, when a heavy model's few are
+    /// shared out: a face is looked at, and the body has three or four times
+    /// as many. More for a mask, which is loose pieces (a soldier's goggles).
+    inline constexpr int kHeavyFace = 2, kHeavyMask = 3;
     /// The coarse level of a model always drawn (ModelLean::coarse): this
     /// share of its triangles, in hundredths, and no fewer than this many.
     inline constexpr int kCoarseShare = 35;

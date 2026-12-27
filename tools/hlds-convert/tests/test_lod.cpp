@@ -587,6 +587,45 @@ void testVersions(const std::string &path)
     }
 }
 
+/// Decay's models have two to four thousand triangles: every level is one a
+/// frame has room for, the nearest with them.
+void testHeavy(const std::string &path, bool held, bool talks)
+{
+    FILE *probe = std::fopen(path.c_str(), "rb");
+    if (probe == nullptr)
+        return;
+    std::fclose(probe);
+    MdlFile mdl;
+    std::string error;
+    check(mdl.load(path, error), (path + " reads").c_str());
+    if (mdl.sequences.empty())
+        return;
+    hldata::activeGame = hldata::kGameDecay;
+    mdl.gatherVersions();
+    const int nearest = held ? kHeavyHeld : kHeavyNearest;
+    for (const bool full : {true, false})
+    {
+        CookedModel cooked;
+        ModelCookReport report;
+        const bool made = cookModel(mdl, {mdl.sequences[0].label}, cooked, report, error, kModelSkinTexels, full);
+        // (The coarsest is left out where it would save next to nothing.)
+        check(made && report.levels.size() >= (full ? 3u : 2u), (path + ": its levels").c_str());
+        check(report.sourceTriangles > kHeavyNearest, (path + ": more triangles than a frame has room for").c_str());
+        for (std::size_t l = 0; made && l < report.levels.size(); ++l)
+        {
+            const int most = full && l == 0 ? nearest : (talks ? kHeavyTalking : kHeavyLevels)[full ? l - 1 : l];
+            std::printf("test_lod: %s%s level %zu: %d triangles of %d, %.1f off\n", path.c_str(), full ? " (full)" : "", l,
+                        report.levels[l].triangles, report.sourceTriangles, report.levels[l].error);
+            // (A little over: a part keeps what it cannot do without, and
+            // that tells most on the coarsest.)
+            const int over = l + 1 == report.levels.size() ? most * 3 / 5 : most / 5;
+            check(report.levels[l].triangles <= most + over, (path + ": within its budget").c_str());
+            check(l == 0 || report.levels[l].triangles <= report.levels[l - 1].triangles, (path + ": fewer each time").c_str());
+        }
+    }
+    hldata::activeGame = hldata::kGameHalfLife;
+}
+
 int main()
 {
     const char *dir = std::getenv("HLDS_VALVE_DIR");
@@ -622,6 +661,11 @@ int main()
         for (const char *folder : {"decay", "decay_addon"})
             testChair(std::string(dir) + "/../" + folder + "/models/wheelchair_sci.mdl");
         testVersions(std::string(dir) + "/../decay/models/barney.mdl");
+        for (const char *name : {"barney", "scientist", "scientist_rosenberg"})
+            testHeavy(std::string(dir) + "/../decay/models/" + name + ".mdl", false, true);
+        for (const char *name : {"zombie", "agrunt", "hgrunt"})
+            testHeavy(std::string(dir) + "/../decay/models/" + name + ".mdl", false, false);
+        testHeavy(std::string(dir) + "/../decay/models/v_9mmhandgun.mdl", true, false);
         // Opposing Force's crashed osprey (of1a2): its hull lined inside a
         // tenth of a unit under it, roof, sides and floor.
         const std::string gearbox = std::string(dir) + "/../gearbox/models/";

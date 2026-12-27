@@ -1525,12 +1525,34 @@ namespace hlds
             if (lean.oneLevel)
                 levelTargets.resize(1);
         }
-        const bool withFull = full && levelTargets.front() < sourceTriangles;
+        // (Decay's own models, made for a PlayStation 2: what a frame can
+        // hold is what counts, not a share of what they had -- kHeavyLevels.
+        // Not the original above them but a level it has room for.)
+        const bool heavy = hldata::activeGame == hldata::kGameDecay && !chaired && !lean.oneLevel &&
+                           sourceTriangles > kHeavyNearest;
+        if (heavy)
+        {
+            const auto &most = talks ? kHeavyTalking : kHeavyLevels;
+            const int first = std::min(allowed, most[0]);
+            for (std::size_t l = 0; l < std::size(most); ++l)
+            {
+                if (l < levelTargets.size())
+                    levelTargets[l] = first * most[l] / most[0];
+            }
+            if (full)
+                levelTargets.insert(levelTargets.begin(), viewModel ? kHeavyHeld : kHeavyNearest);
+        }
+        const bool withFull = full && !heavy && levelTargets.front() < sourceTriangles;
 
         // Every sub-model at every level, each in the same proportion: the
         // model's, or that of its own coarser versions where those have
-        // enough triangles.
+        // enough triangles (a hand gives a head more of the fewer).
         constexpr int kSmallPart = 20; // (one in so many of its triangles)
+        auto weightOf = [&](std::size_t p)
+        {
+            const bool head = heavy && p < headParts.size() && headParts[p];
+            return !head ? 1 : (talks ? kHeavyFace : kHeavyMask);
+        };
         auto versionTriangles = [](const MdlSubModel &model, std::size_t version)
         {
             return version == 0 || model.coarser.empty()
@@ -1542,6 +1564,16 @@ namespace hlds
             int all = 0;
             for (const MdlSubModel *model : mdl.selectBody(0))
                 all += versionTriangles(*model, version);
+            return all;
+        };
+        auto weighedLike = [&](std::size_t version)
+        {
+            int all = 0;
+            for (std::size_t p = 0; p < mdl.bodyParts.size(); ++p)
+            {
+                if (!mdl.bodyParts[p].models.empty())
+                    all += versionTriangles(mdl.bodyParts[p].models.front(), version) * weightOf(p);
+            }
             return all;
         };
         auto versionLike = [&](int target)
@@ -1591,9 +1623,9 @@ namespace hlds
                 for (int level : levelTargets)
                 {
                     const std::size_t like = versionLike(level);
-                    const int of = trianglesLike(like);
+                    const int of = weighedLike(like);
                     targets.push_back(of > 0 ? static_cast<int>(static_cast<long>(versionTriangles(source, like)) *
-                                                                level / of)
+                                                                weightOf(p) * level / of)
                                              : had);
                 }
                 MdlSubModel nearest;
