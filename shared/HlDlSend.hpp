@@ -187,6 +187,8 @@ namespace hldata
         {
             Waiting, ///< for more of it
             Wrote,   ///< a block (one a call)
+            Written, ///< all of it is on the card, to be read back (DlStore's)
+            Checking, ///< ... and is being (DlStore's)
             Whole,   ///< all of it, and right: `file` goes in the list
             Wrong,   ///< all of it, but not what was offered: begin again
             NoCard,  ///< the card would not take it

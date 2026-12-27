@@ -118,6 +118,14 @@ namespace hlrt::files
                 taking = -1;
                 return fd != -1 && fat_close(fd) == 0;
             }
+            bool again(const char *path)
+            {
+                Path at;
+                taking = fat_open(whole(path, at), O_RDONLY, 0);
+                return taking != -1;
+            }
+            bool back(std::uint8_t *to, std::uint32_t size) { return fat_read(taking, to, size) == static_cast<ssize_t>(size); }
+            void backDone() { close(); }
             int size(const char *path)
             {
                 Path at;
@@ -198,6 +206,12 @@ namespace hlrt::files
         /// is: its files are read from the card, as what every map shares is.
         Reading mapOnCard;
         constexpr std::uint32_t kOnCard = 0x40000000; ///< where those say they are: past any memory
+        /// What was found right on the card, by its nonce, which no other copy
+        /// has: not looked through again. (What every map shares; the last map.)
+        hldata::DlNonce sure[2];
+        constexpr const char *kCommon = "common.npac";
+        bool spoilt = false; ///< a file read, and not what was written
+        const char *whyNot = nullptr; ///< why the last map could not be begun
 
         constexpr std::uint32_t kLine = 32; ///< the cache's: what the card is best read to
         constexpr std::uint32_t kPiece = 64 * 1024;
@@ -244,6 +258,28 @@ namespace hlrt::files
             return false;
         }
 
+        hldata::DlNonce &sureOf(const char *path) { return sure[std::strcmp(path, kCommon) == 0 ? 0 : 1]; }
+        const hldata::DlNonce *nonceOf(const char *path)
+        {
+            for (const hldata::DlSet &set : held->store.sets)
+            {
+                const int n = set.find(path);
+                if (n >= 0)
+                    return &set.files[n].nonce;
+            }
+            return nullptr;
+        }
+        bool isSure(const char *path)
+        {
+            const hldata::DlNonce *const nonce = nonceOf(path);
+            return nonce != nullptr && std::memcmp(nonce, &sureOf(path), sizeof(*nonce)) == 0;
+        }
+        void makeSure(const char *path)
+        {
+            if (const hldata::DlNonce *const nonce = nonceOf(path))
+                sureOf(path) = *nonce;
+        }
+
         /// An archive's start, up to its members' data, malloc'd (`size` of
         /// it), and how many it has.
         std::uint8_t *readHead(Reading &file, std::uint32_t &size, std::uint32_t &count)
@@ -271,7 +307,7 @@ namespace hlrt::files
         bool openCommon()
         {
             std::uint32_t size, count;
-            if (!openFile("common.npac", common))
+            if (!openFile(kCommon, common))
                 return false;
             std::uint8_t *head = readHead(common, size, count);
             if (head != nullptr)
@@ -288,6 +324,15 @@ namespace hlrt::files
         void mapPath(const char *name, char (&out)[hldata::kDlPathMost])
         {
             std::snprintf(out, sizeof(out), "maps/%s.npac", name);
+        }
+
+        void sayRead(const char *name, std::uint32_t at, std::uint32_t size, void (*progress)(int))
+        {
+            const int percent = static_cast<int>(at / (size / 100 + 1));
+            if (netGame.on() && !netGame.alone())
+                showLoading(name, percent);
+            else if (progress != nullptr)
+                progress(percent);
         }
 
         void dropMap()
@@ -308,10 +353,53 @@ namespace hlrt::files
             commonTable = nullptr;
         }
 
+        /// The map can't be begun: `path` let go of, if it is wrong there.
+        bool spoil(const char *path)
+        {
+            dropMap();
+            whyNot = "The SD card could not be read.";
+            if (!spoilt)
+                return false;
+            whyNot = "Damaged copy. Join to copy it again.";
+            if (std::strcmp(path, kCommon) == 0)
+                closeCommon();
+            for (int c = 0; c < hldata::kDlContents; ++c)
+                held->store.forgetFile(static_cast<hldata::DlContent>(c), path);
+            return false;
+        }
+
+        bool isRight(std::uint32_t crc, const Reading &file)
+        {
+            const bool good = hldata::crc32Finish(crc) == file.crc;
+            spoilt = spoilt || !good;
+            return good;
+        }
+
+        /// All of `file` looked through: what every map is before it is first
+        /// played, as one left on the card is read a file at a time with
+        /// nothing said of what is wrong in it. (Three seconds for the longest.)
+        bool right(Reading &file, const char *name, void (*progress)(int))
+        {
+            auto *room = static_cast<std::uint8_t *>(memalign(kLine, kPiece));
+            std::uint32_t crc = hldata::kCrcStart, at = 0;
+            while (room != nullptr && at < file.size)
+            {
+                const std::uint32_t some = std::min(kPiece, file.size - at);
+                if (!file.read(at, room, some))
+                    break;
+                crc = hldata::crc32Update(crc, room, some);
+                at += some;
+                sayRead(name, at, file.size, progress);
+            }
+            std::free(room);
+            // (No memory, or the card refused: nothing said of the file.)
+            return at == file.size && isRight(crc, file);
+        }
+
         /// `file`, whole, behind its table: a bank, `size` in all. Too long for
         /// that, with all its files undone beside it: its table alone, and it
         /// stays open.
-        bool readMap(Reading &file, std::uint32_t &size, const char *name, void (*progress)(int))
+        bool readMap(Reading &file, std::uint32_t &size, const char *name, bool known, void (*progress)(int))
         {
             const bool match = netGame.on() && !netGame.alone();
             std::uint32_t headSize, count = 0;
@@ -322,7 +410,12 @@ namespace hlrt::files
             const bool good = map != nullptr && hldata::npacBank(map, head, headSize, file.size, kOnCard);
             std::free(head);
             if (!good)
+            {
+                // (Its start wrong: whether what is on the card is.)
+                if (!known)
+                    right(file, name, progress);
                 return false;
+            }
             hldata::AirBankHeader about;
             std::memcpy(&about, map, sizeof(about));
             std::uint32_t wants = base + file.size;
@@ -330,6 +423,8 @@ namespace hlrt::files
                 wants += reinterpret_cast<const hldata::AirBankEntry *>(map + sizeof(about))[n].raw;
             if (wants > global.heapHeadroom() + mallinfo().fordblks)
             {
+                if (!known && !right(file, name, progress))
+                    return false;
                 if (match)
                     showLoading(name, -1);
                 size = base;
@@ -351,14 +446,10 @@ namespace hlrt::files
                     return false;
                 crc = hldata::crc32Update(crc, archive + at, some);
                 at += some;
-                const int percent = static_cast<int>(at / (file.size / 100 + 1));
-                if (match)
-                    showLoading(name, percent);
-                else if (progress != nullptr)
-                    progress(percent);
+                sayRead(name, at, file.size, progress);
             }
             // (Anyone may have written to the card since.)
-            return hldata::crc32Finish(crc) == file.crc && hldata::npacBank(map, archive, file.size, file.size, base);
+            return isRight(crc, file) && hldata::npacBank(map, archive, file.size, file.size, base);
         }
     } // namespace
 
@@ -418,16 +509,35 @@ namespace hlrt::files
         mapPath(name, path);
         Reading file;
         std::uint32_t size = 0;
-        const bool good = openFile(path, file) && readMap(file, size, name, progress);
-        file.close();
+        whyNot = nullptr;
+        // (Each twice: a card gets a read wrong now and then. One wrong both
+        // times is let go of, to be copied again: it would be each time.)
+        bool good = false;
+        for (int n = 0; n < 2 && !good; ++n)
+        {
+            spoilt = false;
+            good = isSure(kCommon) || right(common, name, progress);
+        }
         if (!good)
+            return spoil(kCommon);
+        makeSure(kCommon);
+        good = false;
+        for (int n = 0; n < 2 && !good; ++n)
         {
             dropMap();
-            return false;
+            // (In its list, and not there or cut short: as good as wrong.)
+            spoilt = !openFile(path, file);
+            good = !spoilt && readMap(file, size, name, isSure(path), progress);
+            file.close();
         }
+        if (!good)
+            return spoil(path);
+        makeSure(path);
         air::mountBank(map, size);
         return true;
     }
+
+    const char *mapWhyNot() { return whyNot; }
 
     void letMapGo() { dropMap(); }
 
@@ -529,8 +639,13 @@ namespace hlrt::files
     hldata::DlTaking::Step takeStep()
     {
         const hldata::DlTaking::Step went = held->store.step();
-        // (What every map shares: read from now on.)
-        if (went == hldata::DlTaking::Step::Whole && commonTable == nullptr)
+        if (went != hldata::DlTaking::Step::Whole)
+            return went;
+        // (Read back as it was put there. What every map shares: read from now on.)
+        const char *const path = held->store.taking.file.path;
+        if (std::strcmp(path, kCommon) == 0 || std::strncmp(path, "maps/", 5) == 0)
+            makeSure(path);
+        if (commonTable == nullptr)
             openCommon();
         return went;
     }

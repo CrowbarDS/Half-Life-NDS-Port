@@ -13,11 +13,18 @@
 //    bool create(const char *path);                           // the file being taken: one at a time
 //    bool append(const std::uint8_t *from, std::uint32_t size);
 //    bool close();                                            // all of it on the card
+//    bool again(const char *path);                            // the file just closed, to be read back: one at a time
+//    bool back(std::uint8_t *to, std::uint32_t size);         // its next bytes
+//    void backDone();
 //    template <class Name> void each(const char *folder, Name &&name);  // name(const char *): false to stop
 //
 // The order it is done in is what makes it safe to be switched off at any
 // moment: the file, then the list that has it, then the file it takes the
 // place of let go of.
+//
+// A file is read back before it is in the list: what the radio brought is
+// known to be right, but not that the card has kept it so, and a map with a
+// wrong block in it would fail each time it is played.
 //
 // std-only, no heap: the host tests run it, on a card cut off at any byte.
 
@@ -112,6 +119,11 @@ namespace hldata
         std::uint8_t *room = nullptr; ///< DlTaking::kRoom bytes, the caller's
         DlOffered offered;
         int index = -1, slot = -1;
+        // ... and read back, once all of it is written.
+        static constexpr int kChecks = 3; ///< a card that gets it wrong as often will not take it
+        bool checking = false;
+        std::uint8_t wrongs = 0; ///< times the card has had it wrong
+        std::uint32_t checked = 0, checkSum = 0;
 
         /// The folder of the host whose keys these are, and the contents it
         /// sent keys for (a bit each). False: no chance to make nonces of.
@@ -179,17 +191,21 @@ namespace hldata
             slotPath(path);
             if (!card->create(path))
                 return false;
-            index = which;
+            if (which != tried)
+                wrongs = 0;
+            index = tried = which;
             taking.begin(file, which, keys.keys[c], nonces.next(), room);
             return true;
         }
         /// Once a frame: a block of it written; or, all of it there and right,
-        /// its list. (Wrong: begun again, for the caller to ask for again.
-        /// NoCard: stopped.)
+        /// its list. (Written: the host may be told it has come. Wrong: begun
+        /// again, for the caller to ask for again. NoCard: stopped.)
         HL_DL_CODE DlTaking::Step step()
         {
             if (index < 0)
                 return DlTaking::Step::Waiting;
+            if (checking)
+                return check();
             const DlTaking::Step went =
                 taking.step([this](const std::uint8_t *data, std::uint32_t size) { return card->append(data, size); });
             if (went == DlTaking::Step::Wrong)
@@ -210,10 +226,52 @@ namespace hldata
                 stop();
                 return DlTaking::Step::NoCard;
             }
+            char path[kPath];
+            slotPath(path);
+            if (!card->again(path))
+            {
+                closed_ = true;
+                stop();
+                return DlTaking::Step::NoCard;
+            }
+            checking = true;
+            checked = 0;
+            checkSum = kCrcStart;
+            return DlTaking::Step::Written;
+        }
+        /// The next of what is read back; or, all of it right, its list.
+        HL_DL_CODE DlTaking::Step check()
+        {
+            const std::uint32_t left = taking.file.bytes - checked;
+            const std::uint32_t some = left < DlTaking::kRoom / 2 ? left : DlTaking::kRoom / 2;
+            if (card->back(room, some))
+            {
+                taking.cipher.crypt(checked, room, some);
+                checkSum = crc32Update(checkSum, room, some);
+                checked += some;
+                if (checked < taking.file.bytes)
+                    return DlTaking::Step::Checking;
+            }
+            const bool good = checked == taking.file.bytes && crc32Finish(checkSum) == taking.file.crc;
+            card->backDone();
+            checking = false;
+            closed_ = true;
+            if (!good)
+            {
+                const DlOffered again = offered;
+                const int which = index;
+                if (++wrongs >= kChecks)
+                {
+                    stop();
+                    return DlTaking::Step::NoCard;
+                }
+                return begin(again, which) ? DlTaking::Step::Wrong : DlTaking::Step::NoCard;
+            }
+            closed_ = false;
             const DlContent content = offered.content;
             DlSet &set = sets[content];
             const int was = set.find(offered.path), now = slot;
-            index = -1;
+            index = tried = -1;
             if (!set.add(now, taking.file) || !save(content))
             {
                 // (The list on the card has not got it: let go of at the next
@@ -228,19 +286,37 @@ namespace hldata
                 in(name, path);
                 card->remove(path);
             }
-            return went;
+            return DlTaking::Step::Whole;
         }
         /// No more of the file being taken.
         HL_DL_CODE void stop()
         {
             if (index < 0)
                 return;
-            if (!closed_)
+            if (checking)
+                card->backDone();
+            else if (!closed_)
                 card->close();
-            closed_ = false;
+            checking = closed_ = false;
             index = -1;
             char path[kPath];
             slotPath(path);
+            card->remove(path);
+        }
+
+        /// One file let go of, found wrong: out of its list, then off the
+        /// card. (To be copied again, as one it never had.)
+        HL_DL_CODE void forgetFile(DlContent content, const char *name)
+        {
+            const int n = content < kDlContents && have[content] == Have::Open ? sets[content].find(name) : -1;
+            if (n < 0)
+                return;
+            sets[content].drop(n);
+            if (!save(content))
+                return;
+            char path[kPath], file[kDlNameMost];
+            dlFileName(content, n, file);
+            in(file, path);
             card->remove(path);
         }
 
@@ -283,6 +359,7 @@ namespace hldata
 
     private:
         bool closed_ = false;
+        int tried = -1; ///< the file `wrongs` is of
 
         /// `name` in the host's folder ("": the folder).
         HL_DL_CODE void in(const char *name, char (&out)[kPath]) const

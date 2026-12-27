@@ -35,6 +35,9 @@ namespace hlrt::files
     /// of first: nothing of it may still be loaded.) False: not had, no
     /// memory, or not read as it was written.
     bool beginMap(const char *map, void (*progress)(int percent));
+    /// Why it was false, if the card is to blame (one found wrong is let go
+    /// of, to be copied again). Null: it is not.
+    const char *mapWhyNot();
     /// Its memory, once it is not loaded.
     void letMapGo();
 

@@ -2591,9 +2591,17 @@ that loses frames and on a card cut off at any byte (`test_dlcache`,
 - **How it is sent.** In pieces, as a map to a console with a card: once for
   all who want it (`FetchFrom::SetList`, `SetFile`). The guest holds a 64 KB
   window of them and writes them in order, 16 KB a frame. A file is in its
-  list once it is all written and comes to what the host said, and not
-  before: cut off, the copy goes on from the last whole file. A file that
+  list once it is all written, comes to what the host said, and has been read
+  back from the card and found the same, and not
+  before: cut off, the copy goes on from the last whole file. A card that
+  gets one file wrong three times is not used. A file that
   has changed on the host is sent again, alone.
+- **Looked through before play.** What every map shares, and the map, are
+  read whole and summed the first time each is played since the program
+  began (one just copied was read back already): a map too long for memory
+  is read a file at a time, and nothing else would say a block of it is
+  wrong. One wrong twice is taken out of its list, so that it is copied
+  again when the player joins again.
 - **The session of a demo ends with the copy.** Once Uplink is whole it can
   be played, or the Hazard Course waited for. PLAY leaves the host, the
   radio goes off, and the guest is on its own; the host's page ends when all

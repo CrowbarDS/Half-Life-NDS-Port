@@ -1245,6 +1245,11 @@ namespace
         if (!global.mountMap(name))
         {
             error = "Map not found on the card.";
+#ifdef HLDS_CHILD
+            // (A copy the card has spoilt: said, and copied again.)
+            if (const char *why = global.guestCard ? hlrt::files::mapWhyNot() : nullptr)
+                error = why;
+#endif
             return LoadResult::Failed;
         }
 #ifndef HLDS_CHILD

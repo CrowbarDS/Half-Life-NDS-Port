@@ -172,8 +172,39 @@ namespace
         bool close()
         {
             check(!open.empty(), "a file to close");
+            // (A card that has kept a byte of it wrong.)
+            if (rots > 0 && !files[open].empty())
+            {
+                --rots;
+                files[open][roll(static_cast<std::uint32_t>(files[open].size()))] ^= 0x10;
+            }
             open.clear();
             return true;
+        }
+        int rots = 0; ///< files it is to get wrong
+        std::string backOf;
+        std::size_t backAt = 0;
+        bool again(const char *path)
+        {
+            check(open.empty() && backOf.empty(), "one file at a time, to read back");
+            backOf = path;
+            backAt = 0;
+            return true;
+        }
+        bool back(std::uint8_t *to, std::uint32_t size)
+        {
+            // (Its power off, it is gone with the rest: nothing more is written.)
+            const Bytes &bytes = files[backOf];
+            if (bytes.size() - backAt < size)
+                return false;
+            std::copy_n(bytes.begin() + static_cast<std::ptrdiff_t>(backAt), size, to);
+            backAt += size;
+            return true;
+        }
+        void backDone()
+        {
+            check(!backOf.empty(), "a file read back");
+            backOf.clear();
         }
         int size(const char *path)
         {
@@ -236,6 +267,7 @@ namespace
         {
             card.left = -1;
             card.open.clear();
+            card.backOf.clear();
             store = std::make_unique<DlStore<Card>>();
             check(store->open(card, keys, contents, day, chance(), room.data()), "its folder");
         }
@@ -285,6 +317,8 @@ namespace
             }
             if (step == DlTaking::Step::Whole)
                 ++filesCame;
+            else if (step == DlTaking::Step::Written || step == DlTaking::Step::Checking)
+                quiet = 0;
             else if (++quiet > 180)
             {
                 quiet = 0;
@@ -570,7 +604,7 @@ namespace
                 return;
             }
             DlTaking::Step step = DlTaking::Step::Waiting;
-            while (step == DlTaking::Step::Waiting || step == DlTaking::Step::Wrote)
+            while (step != DlTaking::Step::Whole && step != DlTaking::Step::NoCard)
             {
                 const FetchTaking &take = guest.store->taking.take;
                 const std::uint32_t at = take.base * kFetchPiece;
@@ -588,9 +622,43 @@ namespace
                     guest.store->taking.heard(head);
                 }
                 step = guest.store->step();
+                if (guest.card.left == 0)
+                    return; // (switched off: nothing more is done)
             }
             guest.failed = step != DlTaking::Step::Whole;
         }
+    }
+
+    void theCardSpoils()
+    {
+        // What the radio brought was right; what the card has of it is not.
+        Host host;
+        host.add(kDlCommon, "common.npac", 3000);
+        host.add(kDlMatch, "maps/crossfire.npac", 90000);
+        Guest guest;
+        guest.keys.make(chance());
+        guest.offer = host.offer;
+        guest.start();
+        guest.card.rots = 2;
+        give(guest, host);
+        check(!guest.failed && guest.done() && guest.right(host) && guest.card.rots == 0, "copied again until the card has it right");
+        // Found wrong later: let go of, and it alone is had again.
+        Bytes bytes;
+        guest.store->forgetFile(kDlMatch, "maps/crossfire.npac");
+        check(!guest.read(kDlMatch, "maps/crossfire.npac", bytes) && guest.read(kDlCommon, "common.npac", bytes), "that file let go of");
+        guest.start();
+        check(guest.wanted() == 1, "at the next start too");
+        give(guest, host);
+        check(guest.done() && guest.right(host), "had again");
+        // A card that never has it right is said to be one, and lists none of it.
+        guest.store->forgetFile(kDlMatch, "maps/crossfire.npac");
+        guest.card.rots = 100;
+        give(guest, host);
+        check(guest.failed && guest.card.rots == 97, "a bad card is not written to for ever");
+        guest.failed = false;
+        guest.card.rots = 0;
+        guest.start();
+        check(guest.wanted() == 1, "and has not the file");
     }
 
     void cutAnywhere()
@@ -1130,6 +1198,7 @@ int main()
     offers();
     sums();
     cardSlow();
+    theCardSpoils();
     cutAnywhere();
     keysAndFolders();
     theCardRefuses();

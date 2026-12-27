@@ -388,8 +388,11 @@ namespace hlrt::files
             const FetchTaking was = taking().take;
             switch (takeStep())
             {
-            case DlTaking::Step::Whole:
+            case DlTaking::Step::Written:
                 sayWhole(was);
+                break;
+            case DlTaking::Step::Checking:
+            case DlTaking::Step::Whole:
                 break;
             case DlTaking::Step::Wrong:
                 sayWhole(was);
