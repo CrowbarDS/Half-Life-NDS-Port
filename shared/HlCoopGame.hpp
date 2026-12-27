@@ -110,6 +110,11 @@ namespace hldata
         std::int32_t hurtWaitMs = 0;     ///< until a place that hurts next hurts her
         std::int32_t painMs = 0;         ///< until she is next heard to be hurt
         std::int32_t deadMs = 0;
+        // Defending herself (detail::soloFight).
+        std::int16_t foe = -1;           ///< the actor she fires at, or -1
+        std::int32_t lookMs = 0;         ///< until she next looks about
+        std::int32_t reactMs = 0;        ///< until she fires at one she has just seen
+        std::uint32_t shotSeed = 0;
         std::uint8_t spawns = 0;         ///< goes up when she is somewhere else at once
         bool resumes = false;            ///< she comes in as `head` has her
         MissionHead head;

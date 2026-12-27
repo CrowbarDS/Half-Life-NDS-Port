@@ -322,6 +322,114 @@ namespace
         }
     }
 
+    /// The woman left defends herself: with her own rounds, against who is
+    /// after either of them, and nobody else.
+    void testDefence(const std::string &decay, const char *map)
+    {
+        const auto name = [&](const char *what) { return std::string(map) + ", " + what; };
+        enum Case { kAfterHer, kAfterPlayer, kUnaware, kPlayerBetween, kClose, kCases };
+        for (int which = 0; which < kCases; ++which)
+        {
+            Solo t;
+            if (!t.load(decay, map))
+                return check(false, name("cooks").c_str());
+            t.begin();
+            t.run(90);
+            Game &g = t.g();
+            ActorWorld &a = g.actors;
+            PlayerState &her = t.her();
+            // Somebody to be fired at, a way off where she can see them.
+            int foe = -1;
+            for (int i = 0; i < a.count && foe < 0; ++i)
+                if (a.states[i].active && isMonster(a.states[i].kind) && a.states[i].ai < kAiDying && a.states[i].script < 0 &&
+                    a.states[i].kind != static_cast<std::uint8_t>(ActorKind::Barnacle) && aiFind(a, i) != nullptr &&
+                    classRelationship(kClassPlayer, actorClass(a.states[i])) >= kRelDislike)
+                    foe = i;
+            if (foe < 0)
+                return std::printf("  %s: nobody there to fight\n", map), void();
+            const fx eye[3] = {her.origin[0], her.origin[1], her.origin[2] + her.viewHeight};
+            // (Not past the player, whom she would not fire by.)
+            const std::uint16_t toPlayer = fxAtan2Turns(g.player.origin[1] - eye[1], g.player.origin[0] - eye[0]);
+            fx best = 0, way[2] = {0, 0};
+            for (int n = 0; n < 16; ++n)
+            {
+                fx s, c;
+                fxSinCos(static_cast<std::uint16_t>(n * 4096), s, c);
+                const fx end[3] = {eye[0] + c * 400, eye[1] + s * 400, eye[2]};
+                const fx open = static_cast<fx>(traceShot(g.move, eye, end).fraction >> 10);
+                if (open > best && std::abs(static_cast<std::int16_t>(n * 4096 - toPlayer)) > 8000)
+                    best = open, way[0] = c, way[1] = s;
+            }
+            const int room = static_cast<int>((static_cast<std::int64_t>(best) * 400) >> 20);
+            const int away = which == kClose ? 40 : std::min(room - 40, 250);
+            check(away >= 40, name("(there is room about her)").c_str());
+            if (away < 40)
+                return;
+            ActorState &it = a.states[foe];
+            const auto put = [&] {
+                for (int k = 0; k < 2; ++k)
+                    it.pos[k] = her.origin[k] + way[k] * away;
+                it.pos[2] = her.origin[2] - (which == kClose ? 0 : fxFromInt(36));
+                AiMonster *m = aiFind(a, foe);
+                if (m == nullptr)
+                    return;
+                coopMind(a, foe, which == kAfterPlayer ? 0 : 1);
+                m->enemy = which == kUnaware ? kAiNone : kAiPlayer;
+                actorPlaceBox(a, foe);
+            };
+            // (These alone: a map may give her better. As a slave, what the
+            // map gives: the claws and the beam.)
+            const bool slave = std::strcmp(map, "dy_alien") == 0;
+            if (!slave)
+                her.inv.have = (her.inv.have & kHaveSuit) | 1u << kWeaponGlock | 1u << kWeaponCrowbar | 1u << kWeaponSatchel | 1u << kWeaponGrenade;
+            her.inv.current = slave ? kWeaponVorti : kWeaponGrenade;
+            her.inv.clipGlock = 3;
+            her.inv.ammo9mm = 100;
+            it.health = 30;
+            const int stays = g.player.health;
+            const std::uint32_t mines = her.inv.have;
+            int fired = 0, armed = -1;
+            for (int f = 0; f < 300 && it.active && it.ai < kAiDying; ++f)
+            {
+                her.health = 100;
+                put();
+                if (which == kPlayerBetween)
+                {
+                    for (int k = 0; k < 2; ++k)
+                        g.player.origin[k] = her.origin[k] + way[k] * (away / 2);
+                    g.player.origin[2] = her.origin[2];
+                    g.player.velocity[0] = g.player.velocity[1] = g.player.velocity[2] = 0;
+                }
+                const int had = her.inv.clipGlock + her.inv.ammo9mm;
+                t.run(1);
+                fired += had - her.inv.clipGlock - her.inv.ammo9mm;
+                if (armed < 0 && her.inv.current != kWeaponGrenade)
+                    armed = her.inv.current;
+            }
+            const bool dead = !it.active || it.ai >= kAiDying || it.health <= 0;
+            const std::uint16_t *kills = g.logic.coop.value.kills;
+            std::printf("  %s, case %d: kind %d at %d, %d fired with %d, %s, kills %d and %d\n", map, which, it.kind, away, fired, armed,
+                        dead ? "dead" : "alive", kills[0], kills[1]);
+            if (slave)
+                check(dead == (which == kAfterHer || which == kAfterPlayer || which == kClose) && kills[0] == 0,
+                      name(dead ? "nobody is struck who should not be" : "a slave strikes too").c_str());
+            else if (which == kAfterHer || which == kAfterPlayer)
+                check(dead && fired >= 4 && armed == kWeaponGlock && kills[1] == 1 && kills[0] == 0 && t.solo.tally.shots == fired,
+                      name(which == kAfterHer ? "who is after her is shot" : "who is after the player is shot").c_str());
+            else if (which == kClose)
+                check(dead && fired == 0 && armed == kWeaponCrowbar && kills[1] == 1, name("close by, she strikes").c_str());
+            else
+                check(!dead && fired == 0, name(which == kUnaware ? "who has not noticed them is let be" : "nothing is fired through the player").c_str());
+            check(g.player.health == stays || which == kPlayerBetween || which == kAfterPlayer, name("the player is not hurt by it").c_str());
+            check(her.inv.have == mines, name("nothing that blows up is used").c_str());
+            if (which == kAfterHer && !slave)
+            {
+                t.run(150);
+                check(her.inv.clipGlock == gunKind(kWeaponGlock).holds, name("and she loads again after it").c_str());
+            }
+        }
+    }
+
     /// A checkpoint of one played alone goes on alone, and with two.
     void testKept(const std::string &decay, const char *map)
     {
@@ -426,11 +534,14 @@ int main()
             testSwitch(decay.string(), map, false);
             testSwitch(decay.string(), map, true);
             testDeath(decay.string(), map);
+            testDefence(decay.string(), map);
             testKept(decay.string(), map);
         }
     for (const char *map : {"dy_accident2", "dy_dampen", "dy_dorms", "dy_alien"})
         if (wanted(map))
             testPlaces(decay.string(), map);
+    if (wanted("dy_alien"))
+        testDefence(decay.string(), "dy_alien");
     if (g_failures == 0)
         std::printf("test_solo: ok\n");
     return g_failures == 0 ? 0 : 1;

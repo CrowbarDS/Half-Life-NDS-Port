@@ -9,7 +9,9 @@
 // (CoopGame::partner), kept from frame to frame instead of made from what a
 // console says of her. What her own console would do for her is done here:
 // she falls, rides what she stands on, and is hurt, pushed and sent off by
-// the places she is in. The map's own tick is run once, for the player.
+// the places she is in. She never walks, but defends herself: whoever is after
+// either of them, and in her sight, she fires at with what she has. The map's
+// own tick is run once, for the player.
 //
 // Std-only, no heap: the host tests play it (test_solo).
 
@@ -34,6 +36,7 @@ namespace hldata
             her = PlayerState();
             solo.arsenal = Arsenal();
             solo.weapon = WeaponState();
+            solo.foe = -1;
             her.arsenal = &solo.arsenal;
             const int seat = match.seat(1);
             if (match.spawnCount > 0)
@@ -72,6 +75,7 @@ namespace hldata
                 coop.partner = PlayerState();
                 coop.partner.arsenal = &solo.arsenal;
                 solo.weapon = WeaponState();
+                solo.foe = -1;
                 solo.deadMs = 0;
                 if (!missionPlace(solo.head, coop.partner, solo.lampOn, solo.lampCharge))
                     netEquip(w, coop.partner, match.profiles[1].team);
@@ -231,6 +235,215 @@ namespace hldata
             (void)match;
         }
 
+        // How she defends herself.
+        inline constexpr int kSoloSight = 1500;     ///< how far off she fires at anyone
+        inline constexpr int kSoloClose = 36;       ///< ... strikes, with what is only for striking: as far as it reaches
+        inline constexpr int kSoloReach = 2000;     ///< the line she fires along
+        inline constexpr std::int64_t kSoloBehind = (std::int64_t(300) << 30) / kSoloReach; ///< ... and how far behind nobody of theirs may be
+        inline constexpr int kSoloLookMs = 200;     ///< how often she looks about
+        inline constexpr int kSoloReactMs = 400;    ///< what she takes to fire at one she has just seen
+        inline constexpr std::int32_t kSoloTurn = 65536 / 2; ///< how fast she turns: half round, a second
+        inline constexpr std::int32_t kSoloOnTarget = 65536 * 3 / 360;
+
+        /// Whether actor `i` is after either of the two, and may be fired at:
+        /// never one of the people, one that has not noticed them, nor one a
+        /// scene has hold of.
+        inline bool soloFoe(const LogicWorld &w, int i)
+        {
+            const ActorWorld &a = *w.actors;
+            const ActorState &actor = a.states[i];
+            // (What only what blows up hurts is let be: she has no use for it.)
+            if (!actor.active || actor.ai >= kAiDying || actor.script >= 0 || !canBeHurt(actor.kind) || !fights(actor.kind) ||
+                actor.kind == static_cast<std::uint8_t>(ActorKind::Gargantua) || coopPlayerOf(a, i) >= 0 ||
+                classRelationship(kClassPlayer, actorClass(actor)) < kRelDislike)
+                return false;
+            if (isTurret(actor.kind))
+                return actor.ai == kTurretActive;
+            const AiMonster *m = aiFind(a, i);
+            return m != nullptr && aiAlive(a, i) && (m->enemy == kAiPlayer || coopPlayerOf(a, m->enemy) >= 0);
+        }
+
+        /// Whether a shot from `eye` at the middle of actor `foe` meets it
+        /// with nothing before it, and nobody on their side before it or a
+        /// little behind. `far` is how far off its near side is.
+        inline bool soloClear(const LogicWorld &w, const fx *eye, int foe, fx &far)
+        {
+            const ActorWorld &a = *w.actors;
+            fx mins[3], maxs[3], d[3];
+            targetBox(a.states[foe], mins, maxs);
+            for (int k = 0; k < 3; ++k)
+                d[k] = (mins[k] + maxs[k]) / 2 - eye[k];
+            far = fxLength(d);
+            if (far <= 0)
+                return false;
+            fx end[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                end[k] = eye[k] + static_cast<fx>((static_cast<std::int64_t>(d[k]) << kFxShift) / far) * kSoloReach;
+            }
+            const std::int64_t wall = traceShot(*w.world, eye, end).fraction;
+            std::int64_t enter = 0;
+            if (!lineEntersBox(eye, end, mins, maxs, enter) || enter >= wall)
+                return false;
+            far = static_cast<fx>((enter * fxFromInt(kSoloReach)) >> 30); // (Q30)
+            const std::int64_t reached = enter;
+            for (int i = 0; i < a.count; ++i)
+            {
+                const ActorState &actor = a.states[i];
+                if (i == foe || !roundMeets(actor))
+                    continue;
+                const bool theirs = coopPlayerOf(a, i) >= 0 || isPerson(actor.kind);
+                if (!theirs && classRelationship(kClassPlayer, actorClass(actor)) >= kRelDislike)
+                    continue;
+                targetBox(actor, mins, maxs);
+                if (lineEntersBox(eye, end, mins, maxs, enter) && enter < wall && enter < reached + (theirs ? kSoloBehind : 0))
+                    return false;
+            }
+            return true;
+        }
+
+        /// What she takes in hand against one `far` off: of what she has, and
+        /// has rounds for. Never what blows up. 0: nothing.
+        inline int soloWeapon(PlayerState &her, fx far)
+        {
+            if (hasWeapon(her, kWeaponVorti))
+                return kWeaponVorti;
+            const Inventory &inv = her.inv;
+            const bool under = her.waterLevel == 3;
+            const bool shotgun = !under && hasWeapon(her, kWeaponShotgun) && inv.clipShotgun + inv.ammoBuck > 0;
+            if (far < fxFromInt(kSoloClose) && hasWeapon(her, kWeaponCrowbar))
+                return kWeaponCrowbar;
+            if (shotgun && far < fxFromInt(400))
+                return kWeaponShotgun;
+            if (!under && hasWeapon(her, kWeaponMp5) && inv.clipMp5 + inv.ammo9mm > 0)
+                return kWeaponMp5;
+            if (!under && hasWeapon(her, kWeaponPython) && inv.clipPython + inv.ammo357 > 0)
+                return kWeaponPython;
+            if (hasWeapon(her, kWeaponGlock) && inv.clipGlock + inv.ammo9mm > 0)
+                return kWeaponGlock;
+            return shotgun ? kWeaponShotgun : 0;
+        }
+
+        /// She is "the player", for `ms`: looks about now and then for who is
+        /// after either of them, turns to the nearest she has a clear shot
+        /// at, and fires at them.
+        inline void soloFight(NetMatch &match, CoopGame &coop, CoopSolo &solo, LogicWorld &w, PlayerState &her, int ms)
+        {
+            if (w.actors == nullptr || w.world == nullptr || w.actors->ai == nullptr)
+                return;
+            const fx eye[3] = {her.origin[0], her.origin[1], her.origin[2] + her.viewHeight};
+            const bool vorti = her.inv.current == kWeaponVorti;
+            fx far = 0;
+            if ((solo.lookMs -= ms) <= 0)
+            {
+                solo.lookMs = kSoloLookMs;
+                const ActorWorld &a = *w.actors;
+                const std::int16_t was = solo.foe;
+                solo.foe = -1;
+                // (The nearest first, and no more than three looked for: a
+                // look is a line through the map.)
+                fx past = -1;
+                for (int tries = 0; tries < 3 && solo.foe < 0; ++tries)
+                {
+                    int best = -1;
+                    fx nearest = fxFromInt(kSoloSight);
+                    for (int i = 0; i < a.count; ++i)
+                    {
+                        if (!a.states[i].active || !soloFoe(w, i))
+                            continue;
+                        const fx away = aiDist(a.states[i].pos, her.origin);
+                        if (away > past && away < nearest)
+                            nearest = away, best = i;
+                    }
+                    if (best < 0)
+                        break;
+                    past = nearest;
+                    if (soloClear(w, eye, best, far) && soloWeapon(her, far) != 0)
+                        solo.foe = static_cast<std::int16_t>(best);
+                }
+                if (solo.foe >= 0 && solo.foe != was)
+                    solo.reactMs = kSoloReactMs;
+            }
+            solo.reactMs = solo.reactMs > ms ? solo.reactMs - ms : 0;
+            bool aimed = false;
+            if (solo.foe >= 0 && !soloFoe(w, solo.foe))
+                solo.foe = -1;
+            if (solo.foe >= 0)
+            {
+                fx mins[3], maxs[3];
+                targetBox(w.actors->states[solo.foe], mins, maxs);
+                fx dir[3], middle[3];
+                for (int k = 0; k < 3; ++k)
+                {
+                    middle[k] = (mins[k] + maxs[k]) / 2;
+                    dir[k] = middle[k] - eye[k];
+                }
+                std::int64_t enter = 0;
+                lineEntersBox(eye, middle, mins, maxs, enter);
+                far = static_cast<fx>((enter * fxLength(dir)) >> 30);
+                std::int32_t yaw, pitch;
+                autoaimAngles(dir, yaw, pitch);
+                const std::int32_t most = kSoloTurn / 1000 * ms;
+                const auto toward = [&](std::int32_t by) { return by > most ? most : by < -most ? -most : by; };
+                const std::int32_t across = static_cast<std::int16_t>(yaw - coop.yaw), upward = pitch - coop.pitch;
+                coop.yaw = static_cast<std::uint16_t>(coop.yaw + toward(across));
+                coop.pitch = static_cast<std::int16_t>(coop.pitch + toward(upward));
+                const std::int32_t offX = across - toward(across), offY = upward - toward(upward);
+                aimed = solo.reactMs == 0 && offX < kSoloOnTarget && offX > -kSoloOnTarget && offY < kSoloOnTarget && offY > -kSoloOnTarget;
+            }
+            WeaponState &state = solo.weapon;
+            const int wanted = solo.foe >= 0 ? soloWeapon(her, far) : 0;
+            const std::int16_t *const clip = gunClip(her), *const spare = gunSpare(her);
+            const bool reload = clip != nullptr && spare != nullptr && *spare > 0 && *clip < gunKind(her.inv.current).holds &&
+                                (solo.foe < 0 ? soloWeapon(her, fxFromInt(kSoloSight)) == her.inv.current : *clip == 0);
+            // (Nothing to do, and nothing begun: the hands are still.)
+            if (solo.foe < 0 && !reload && state.reloadMs <= 0 && state.loading == 0 && state.cooldownMs <= 0 && state.pumpMs <= 0 && state.retryMs <= 0)
+                return;
+            bool attack = aimed && wanted == her.inv.current, second = false;
+            // (Looked again as it is about to go: somebody may have come
+            // between them since.)
+            fx near = 0;
+            if (attack && state.cooldownMs <= ms && !soloClear(w, eye, solo.foe, near))
+                attack = false;
+            if (vorti)
+            {
+                // The claws close by; else the beam, grown whole and let go
+                // on them -- or held, till it is lost, with nobody there.
+                const bool close = far < fxFromInt(kSoloClose);
+                second = state.loading == 1 ? !(attack && state.loadMs >= decay::vorti::kFullMs) : attack && !close;
+                attack = attack && close && state.loading == 0;
+            }
+            fx forward[3], right[3], up[3];
+            viewBasis(coop.yaw, static_cast<std::uint16_t>(coop.pitch), forward, right, up);
+            // What the weapon says of the player's own hands is hers: heard
+            // from where she is, and the noise made there.
+            const LogicWorld::LaserSpot laser = w.laser.value;
+            SoundEnt &sounds = w.actors->ai->sounds;
+            const auto volume = sounds.weaponVolume;
+            auto *const achievements = w.achievements;
+            w.achievements = nullptr;
+            const int said = w.heard != nullptr ? w.heard->count : 0;
+            const std::uint8_t held = her.inv.current;
+            const std::uint32_t did = weaponsTick(w, her, state, eye, forward, right, up, attack, false, ms, second,
+                                                  wanted != her.inv.current ? wanted : 0, reload, ++solo.shotSeed);
+            w.achievements = achievements;
+            w.laser.value = laser;
+            sounds.weaponVolume = volume;
+            for (int n = said; w.heard != nullptr && n < w.heard->count; ++n)
+            {
+                SoundEvent &event = w.heard->events[n];
+                if (!(event.flags & kSoundHere))
+                    continue;
+                event.flags = static_cast<std::uint8_t>(event.flags & ~kSoundHere);
+                event.radius = static_cast<std::int16_t>(kRadiusLarge);
+                event.layer = SoundLayer::World;
+                for (int k = 0; k < 3; ++k)
+                    event.pos[k] = her.origin[k];
+            }
+            if (did & kWeaponFired)
+                coopShotHeard(match, w, held, (did & kWeaponSecondary) != 0);
+        }
+
         /// How she is seen: what a second console would say of her.
         inline void soloSeen(NetMatch &match, const CoopGame &coop, const CoopSolo &solo)
         {
@@ -312,6 +525,8 @@ namespace hldata
                     if (const int cost = fallDamage(fxToInt(her.landed), w.flatFalls.value))
                         playerTakeDamage(her, cost, kDmgFall);
             }
+            if (her.health > 0 && w.missionEndMs < 0 && !logicFrozen(w))
+                detail::soloFight(match, coop, solo, w, her, ms);
             coopTurn(w, 0);
             logicGhostTouch(w, her);
         }
@@ -385,6 +600,8 @@ namespace hldata
             if (one != nullptr)
                 one->zoomed = 0;
         solo.weapon = WeaponState();
+        solo.foe = -1;
+        solo.lookMs = solo.reactMs = 0;
         std::swap(coop.own, solo.tally);
         std::swap(w.coop.value.kills[0], w.coop.value.kills[1]);
         std::swap(coop.calm.health[0], coop.calm.health[1]);
