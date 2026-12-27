@@ -56,6 +56,10 @@ namespace hlrt
 
     private:
         bool shortOfRoom_ = false;
+#ifndef HLDS_CHILD
+        bool loadOnce(std::string &error);
+        bool misread_ = false; ///< the last load's bytes were not the ones written
+#endif
         /// The level read as files (load's way when it is not in an
         /// archive): false, with `error`, if it was found but could not be
         /// had; `got`, whether it was found.

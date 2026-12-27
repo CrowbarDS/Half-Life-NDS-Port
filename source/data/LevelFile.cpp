@@ -627,7 +627,19 @@ namespace hlrt
         return true;
     }
 
+#ifndef HLDS_CHILD
     bool Level::load(std::string &error)
+    {
+        // (Read again if its checksum is wrong: a card gets a read wrong now
+        // and then, with nothing said, and the file is as good as it was.)
+        misread_ = false;
+        return loadOnce(error) || (misread_ && loadOnce(error));
+    }
+
+    bool Level::loadOnce(std::string &error)
+#else
+    bool Level::load(std::string &error)
+#endif
     {
         unload();
         shortOfRoom_ = false;
@@ -722,6 +734,9 @@ namespace hlrt
         if (result != hldata::LevelError::Ok)
         {
             unload();
+#ifndef HLDS_CHILD
+            misread_ = result == hldata::LevelError::BadChecksum;
+#endif
             if (result == hldata::LevelError::BadVersion)
             {
                 char text[96];
