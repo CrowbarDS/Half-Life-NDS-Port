@@ -70,6 +70,7 @@ namespace hlrt
         static constexpr bool guestsOffered() { return false; }
         static constexpr bool guestMaps() { return false; }
         static bool host() { return false; }
+        static constexpr bool solo() { return false; }
         static bool scan() { return false; }
         struct Found
         {

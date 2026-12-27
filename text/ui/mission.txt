@@ -14,6 +14,8 @@ TitleNext = NEXT MISSION
 RowMission = Mission
 # ... and which of the two this console's player is.
 RowCharacter = Character
+# ... played by one, who may change over to the other.
+RowStartAs = Start as
 # Its value: its number (or its letter, the bonus's) and its name.
 Which = %d. %s
 WhichLocked = %d. %s (locked)
@@ -38,7 +40,9 @@ LockedBonus = Locked: Gina and Colette each need an A in all nine missions that 
 HelpDifficulty = How strong the monsters are, for the two of you.
 HelpCharacter = Who you play, Gina or Colette. Your partner plays the other, and may change it too.
 DeadCharacter = The mission you go on with has the two of you as you were.
-HelpAim = Whether your guns' aim, and your partner's, bends towards an enemy near it.
+HelpStartAs = Who you begin the mission as. The other is with you, and SELECT changes over to her.
+DeadStartAs = The mission you go on with begins as who you were then.
+HelpAim = Whether the aim of the guns, yours and hers, bends towards an enemy near it.
 # The lobby, the host's mission as it is set: its number and its name.
 Lobby = Mission %d, %s. You play %s. Waiting for the host to start.
 LobbyNone = You play %s. Waiting for the host to choose a mission.

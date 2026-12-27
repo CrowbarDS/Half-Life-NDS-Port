@@ -1746,6 +1746,8 @@ namespace
 
     bool waitForGo(const std::string &map)
     {
+        // (Played by one: nobody to wait for.)
+        const bool solo = hlrt::netGame.solo();
         // (The host: the map's picture, the first time, while the others
         // are still on their way.)
         if (hlrt::netGame.isHost())
@@ -1755,7 +1757,8 @@ namespace
         hlrt::bottomScreen.showProgress(kJoining, "Ready", "Waiting for the host to begin", 100, 100, false,
                                         true);
 #else
-        hlrt::bottomScreen.showMessage("WAITING", "for the others to load the map");
+        if (!solo)
+            hlrt::bottomScreen.showMessage("WAITING", "for the others to load the map");
 #endif
         hlrt::netGame.loadedMap();
         for (int n = 0; n < 3 * 60 * 60; ++n)
@@ -2842,7 +2845,7 @@ namespace
         }
         if (++lidShutPasses < 10)
             return false;
-        return !hlrt::netGame.on() && !hlrt::netlink::radioOn();
+        return (!hlrt::netGame.on() || hlrt::netGame.solo()) && !hlrt::netlink::radioOn();
     }
 
 #if !defined(HLDS_CHILD) && HLDS_WITH(NET)
@@ -3756,6 +3759,7 @@ int main(int argc, char *argv[])
                 // if this console is out of it without having asked to be
                 // (the host left, the link went), the title.
                 const bool inMatch = hlrt::netGame.playing();
+                const bool goesOn = inMatch && !hlrt::netGame.solo(); // (whatever this console's menu)
                 const bool inGame = inMatch || hlrt::netGame.demo() != 0;
                 hlrt::netGame.frame();
                 if (inGame && !hlrt::netGame.on())
@@ -3874,7 +3878,7 @@ int main(int argc, char *argv[])
                     {
                         paused = true;
                         // (A game between consoles goes on, and is heard.)
-                        if (!inMatch)
+                        if (!goesOn)
                             hlrt::sound.setPaused(true);
                         hlrt::input.dropWeaponList(); // (not to be drawn again stale after it)
                         hlrt::menu.open();
@@ -3925,7 +3929,7 @@ int main(int argc, char *argv[])
                     // and nothing felt.)
                     hlrt::rumble::stop();
                     const bool startPressed = hlrt::input.startPressed;
-                    if (inMatch)
+                    if (goesOn)
                     {
                         hlrt::input.quiet();
                         run();

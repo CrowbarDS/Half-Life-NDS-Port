@@ -60,8 +60,8 @@ namespace hlrt
         void open(bool show = true);
         /// HOST: the host's game opened and its page shown (or, if the radio
         /// would not start, why, on MULTIPLAYER).
-        void openHost();
-        void openHostBody(); ///< (its work, in the front end's overlay: Menu.cpp)
+        void openHost(bool solo = false); ///< (`solo`: a mission played by one, with no radio)
+        void openHostBody(bool solo); ///< (its work, in the front end's overlay: Menu.cpp)
         /// The same, as the game's title: CONTINUE, LOAD GAME, NEW GAME,
         /// OPTIONS, with no game behind it.
         void openTitle();

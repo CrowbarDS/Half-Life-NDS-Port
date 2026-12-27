@@ -139,6 +139,20 @@ namespace hlrt
         bool guestMaps() const { return !HLDS_WITH(DECAY) && guestsOffered(); }
         bool host();  ///< be a host; false if the radio would not start
         bool hostBody(); ///< (its work, in the front end's overlay)
+        void hostBegun(const char *name); ///< (what is the same with no radio)
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+        /// A mission played by one: a host with no radio, whose other player
+        /// is on this console too (HlCoopSolo.hpp). False: no memory for it.
+        bool hostSolo();
+        bool solo() const { return solo_ != nullptr; }
+        /// The player is the other of the two from here on; false: not now.
+        /// (Between two steps of the game.)
+        bool soloSwitch();
+        /// The one who is not played: how she is.
+        const hldata::PlayerState &soloOther() const { return coop_->partner; }
+#else
+        static constexpr bool solo() { return false; }
+#endif
         bool scan();  ///< look for hosts
         /// The hosts found so far: up to `most` of them, each a line to
         /// show ("name 2/4"), what its beacon says of the match, how strong
@@ -457,6 +471,7 @@ namespace hlrt
         bool missionResumes() const { return missionResumes_; }
         bool missionSave(hldata::SaveData &out) const;
         void missionLaid();
+        void eyeTaken();
         /// The other player's name.
         const char *partnerName() const { return match_.names[isHost() ? 1 : 0]; }
 #endif
@@ -496,6 +511,11 @@ namespace hlrt
         hldata::NetLinks *links_ = nullptr; ///< match_'s exchanges, while there is a match
 #if HLDS_WITH(DECAY)
         hldata::CoopGame *coop_ = nullptr; ///< ... and a mission's account
+#ifndef HLDS_CHILD
+        hldata::CoopSolo *solo_ = nullptr; ///< ... played by one
+        void soloNames();
+        void soloSeats();
+#endif
 #endif
         bool takeLinks();
         void dropLinks();

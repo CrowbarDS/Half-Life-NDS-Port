@@ -343,6 +343,10 @@ namespace hlrt
         player.state.coop.value.tally = nullptr; // (which it had)
         delete coop_;
         coop_ = nullptr;
+#ifndef HLDS_CHILD
+        delete solo_;
+        solo_ = nullptr;
+#endif
         match_.coop = nullptr;
 #endif
         links_ = nullptr;
@@ -467,7 +471,7 @@ namespace hlrt
     bool NetGame::guestsOffered() const
     {
         // (Decay's host is not asked: whoever comes, the game is sent to.)
-        return (HLDS_WITH(DECAY) || settings.allowGuests) && !online();
+        return (HLDS_WITH(DECAY) || settings.allowGuests) && !online() && !solo();
     }
 
     bool NetGame::localBlocked() const
@@ -507,6 +511,12 @@ namespace hlrt
             netlink::powerDown();
             return false;
         }
+        hostBegun(name);
+        return true;
+    }
+
+    HL_OVL_CODE(front) void NetGame::hostBegun(const char *name)
+    {
         netBegin(match_, *links_, NetMatch::Role::Host, 0, name);
 #ifndef HLDS_CHILD
         airEnd();
@@ -522,7 +532,6 @@ namespace hlrt
             room = 0;
         ended_ = "";
         startPending_ = false;
-        return true;
     }
 
     bool NetGame::scan()
@@ -1518,6 +1527,8 @@ namespace hlrt
 
     HL_TWL_CODE void NetGame::mapHostFrame()
     {
+        if (solo())
+            return; // (nobody to send it to)
         const std::uint32_t now = Global::vblanks();
         // (The guests' copies of it: once one has asked.)
         if (match_.rules.demo == 0 && dlhost::on())
@@ -3021,6 +3032,13 @@ namespace hlrt
             // was: those not yet are let go, and the rest begin.
             const unsigned here = netlink::clients();
 #if HLDS_WITH(DECAY)
+            // (... or alone, at once.)
+            if (solo())
+            {
+                starting_ = goAsked_ = false;
+                netSay(match_, netEvent(NetEventType::Go));
+                return true;
+            }
             // (A mission begins with both or not at all: a heavy map's load is
             // waited for longer, and a partner who is gone is not.)
             if (!(ready_ & here & 2u))

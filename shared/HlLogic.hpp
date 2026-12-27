@@ -565,6 +565,17 @@ namespace hldata
             /// Played by two: a trigger meant for one of them, or for both,
             /// is (kFor*). Someone alone, trying a map, sets off them all.
             bool two = false;
+            /// ... by one, who is now the one and now the other
+            /// (HlCoopSolo.hpp): what the other sets off is theirs to see.
+            bool solo = false;
+            /// ... and the brushes placed since that other was last moved
+            /// with them, a bit each (HlCoopSync.hpp's kCoopBrushes).
+            std::uint32_t placed[16] = {};
+            void place(int brush)
+            {
+                if (solo && brush < 512)
+                    placed[brush >> 5] |= 1u << (brush & 31);
+            }
             /// The host's player is Colette, the map's second (NetMatch::seat).
             bool swapped = false;
             /// The host's, for the partner's console to be told (HlCoopGame.hpp):
@@ -673,6 +684,9 @@ namespace hldata
         const Brush &brush = w.brushes[index];
         BrushState &state = w.brushStates[index];
         MoverHull &mover = w.movers[index];
+#if HLDS_WITH(DECAY)
+        w.coop.value.place(index);
+#endif
         const std::uint16_t turn[3] = {angles != nullptr ? angles[0] : std::uint16_t(0),
                                        angles != nullptr ? angles[1] : std::uint16_t(0),
                                        angles != nullptr ? angles[2] : std::uint16_t(0)};
@@ -3105,7 +3119,7 @@ namespace hldata
 #if HLDS_WITH(DECAY)
             // (Set off by the partner, it is theirs: their console's to
             // look through.)
-            if (LogicWorld::Coop &coop = w.coop.value; &player == coop.partner)
+            if (LogicWorld::Coop &coop = w.coop.value; &player == coop.partner && !coop.solo)
             {
                 const bool look = useType == kUseToggle ? coop.camera != index : useType != kUseOff;
                 if (look)
@@ -7078,6 +7092,9 @@ namespace hldata
             {
                 w.brushStates[record.brush].angles[axis] = angles[axis];
                 state.bits = angles[axis];
+#if HLDS_WITH(DECAY)
+                w.coop.value.place(record.brush);
+#endif
                 return;
             }
             const bool rider = player.onGround && player.groundMover == static_cast<int>(record.brush);

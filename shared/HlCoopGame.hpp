@@ -96,9 +96,29 @@ namespace hldata
         MissionGrades grades[2];
     };
 
+    /// A mission played by one (HlCoopSolo.hpp): what CoopGame has not of the
+    /// woman the player is not, whose own console would keep it.
+    struct CoopSolo
+    {
+        static constexpr int kRestMs = 60; ///< how often one who stands still is moved
+        Arsenal arsenal;
+        WeaponState weapon;
+        MissionTally tally;              ///< what she has done
+        bool lampOn = false;
+        std::int32_t lampCharge = 100000;
+        std::int32_t owedMs = 0;         ///< of the time gone by, what she has not been moved for
+        std::int32_t hurtWaitMs = 0;     ///< until a place that hurts next hurts her
+        std::int32_t painMs = 0;         ///< until she is next heard to be hurt
+        std::int32_t deadMs = 0;
+        std::uint8_t spawns = 0;         ///< goes up when she is somewhere else at once
+        bool resumes = false;            ///< she comes in as `head` has her
+        MissionHead head;
+    };
+
     /// One console's account of a mission.
     struct CoopGame
     {
+        CoopSolo *solo = nullptr; ///< (its owner's to keep) played by one; null: by two
         CoopCalm calm;
         CoopHold hold;
         CoopMinds minds;
@@ -331,7 +351,7 @@ namespace hldata
         const int end = w.missionEndMs >= 0 && w.missionWon ? w.coop.value.endBy : -1;
         result = CoopResult();
         result.did[0] = coop.own;
-        result.did[1] = coopCarryTally(coop.carry);
+        result.did[1] = coop.solo != nullptr ? coop.solo->tally : coopCarryTally(coop.carry);
         for (int p = 0; p < 2; ++p)
         {
             result.kills[p] = w.coop.value.kills[p] > 0x7FFF ? std::uint16_t(0x7FFF) : w.coop.value.kills[p];
@@ -457,6 +477,7 @@ namespace hldata
         w.coop.value.camera = -1;
         w.coop.value.partner = nullptr;
         w.coop.value.two = true;
+        w.coop.value.solo = coop.solo != nullptr;
         w.coop.value.swapped = match.rules.has(kRuleSwapped);
         slavePlayers = false;
         for (int i = 0; i < w.recordCount; ++i)
@@ -513,7 +534,7 @@ namespace hldata
         match.blamed = kNetPlayers;
         match.blameMs = 0;
         match.respawned = false;
-        match.coop->hold.theirs = true;
+        match.coop->hold.theirs = match.coop->solo == nullptr;
     }
 
     /// Whether it is quiet around the two just now (CoopCalm).
@@ -642,7 +663,7 @@ namespace hldata
         head.armor = coop.partner.inv.armor;
         head.yaw = coop.yaw;
         head.pitch = coop.pitch;
-        head.carry = coop.carry;
+        head.carry = coop.solo != nullptr ? coopCarryOf(coop.partner, coop.solo->lampOn, coop.solo->lampCharge, coop.solo->tally) : coop.carry;
         head.carried = static_cast<std::uint8_t>((coop.carryHas == (1u << CoopCarry::kGroups) - 1u ? kMissionCarried : 0) |
                                                  (w.coop.value.swapped ? kMissionSwapped : 0));
         return head;
@@ -867,6 +888,8 @@ namespace hldata
     inline void coopTell(NetMatch &match, LogicWorld &w, const PlayerState &player)
     {
         CoopGame &coop = *match.coop;
+        if (coop.solo != nullptr)
+            return;
         if (match.role == NetMatch::Role::Host)
         {
             if (coop.here)
@@ -944,6 +967,10 @@ namespace hldata
         }
     } // namespace detail
 
+#ifndef HLDS_CHILD
+    inline void coopSoloStep(NetMatch &match, LogicWorld &w, PlayerState &player, int ms); // (HlCoopSolo.hpp)
+#endif
+
     /// ... and after it: the host's other player as they now are, and the
     /// block for them; the partner's console, everything where it is said to be.
     inline void coopShow(NetMatch &match, LogicWorld &w, PlayerState &player, int ms)
@@ -951,6 +978,10 @@ namespace hldata
         CoopGame &coop = *match.coop;
         // (Nothing counts any more once it is over.)
         player.coop.value.tally = w.missionEndMs < 0 ? &coop.own : nullptr;
+#ifndef HLDS_CHILD
+        if (coop.solo != nullptr)
+            return coopSoloStep(match, w, player, ms);
+#endif
         if (match.role != NetMatch::Role::Host)
         {
             coopPartnerShow(coop.receiver, w, player, ms, &coop.guest);
@@ -1053,6 +1084,8 @@ namespace hldata
     inline void coopHoldStep(NetMatch &match, int ms)
     {
         CoopHold &hold = match.coop->hold;
+        if (match.coop->solo != nullptr)
+            return;
         if (hold.heard)
         {
             hold.quietMs = 0;
@@ -1148,5 +1181,7 @@ namespace hldata
         coop.said = true;
     }
 } // namespace hldata
+
+#include "HlCoopSolo.hpp"
 
 #endif

@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <new>
+#include <utility>
 #include <ctime>
 
 #include <nds.h>
@@ -28,6 +30,8 @@
 #include "game/Player.hpp"
 #include "game/SaveGame.hpp"
 #include "net/NetLink.hpp"
+#include "Overlay.hpp"
+#include "Settings.hpp"
 #include "render/Camera.hpp"
 
 using namespace hldata;
@@ -127,6 +131,73 @@ namespace hlrt
 
     void NetGame::heldTick(int ms) { tick(camera.yaw, camera.pitch, 0, game.lamp.on, ms); }
 
+#ifndef HLDS_CHILD
+    HL_OVL_GATED bool NetGame::hostSolo()
+    {
+#if HL_OVL_COUNT > 0
+        ovl::load(ovl::Id::Front); // (hostBegun's)
+#endif
+        HL_OVL_GATE(Front);
+        setOnline(false);
+        turn_ = -1;
+        if (!takeLinks())
+            return false;
+        solo_ = new (std::nothrow) CoopSolo;
+        if (solo_ == nullptr)
+        {
+            dropLinks();
+            return false;
+        }
+        coop_->solo = solo_;
+        hostBegun(settings.playerName());
+        soloNames();
+        return true;
+    }
+
+    /// (What is said of the two names them as the game does.)
+    void NetGame::soloNames()
+    {
+        for (int p = 0; p < kCoopPlayers; ++p)
+            std::snprintf(match_.names[p], sizeof(match_.names[p]), "%s", playerRole(match_.seat(p)));
+    }
+
+    /// Whom the mission about to begin has the player as.
+    void NetGame::soloSeats()
+    {
+        if (!solo())
+            return;
+        match_.rules.flags = static_cast<std::uint16_t>((match_.rules.flags & ~kRuleSwapped) | (swapped_ ? kRuleSwapped : 0));
+        soloNames();
+    }
+
+    bool NetGame::soloSwitch()
+    {
+        if (!solo() || phase_ != Phase::Playing || !coopSoloMay(match_, game.logic, player.state))
+            return false;
+        std::swap(camera.yaw, coop_->yaw);
+        std::swap(camera.pitch, coop_->pitch);
+        std::swap(game.lamp.on, solo_->lampOn);
+        std::swap(game.lamp.charge, solo_->lampCharge);
+        coopSoloSwitch(match_, game.logic, player.state);
+        swapped_ = match_.rules.has(kRuleSwapped);
+        soloNames();
+        eyeTaken();
+        return true;
+    }
+#endif
+
+    /// The player is someone, or somewhere, else: seen from there at once.
+    void NetGame::eyeTaken()
+    {
+        camera.clampPitch();
+        for (int k = 0; k < 3; ++k)
+            camera.pos[k] = player.state.origin[k];
+        camera.pos[2] += player.state.viewHeight;
+        camera.kickPitch = camera.kickYaw = camera.roll = 0;
+        camera.update();
+        game.takenUp();
+    }
+
     void NetGame::missionDrop()
     {
         std::free(missionData_);
@@ -218,6 +289,9 @@ namespace hlrt
         missionDrop();
         missionTheirs_ = 0;
         missionResumes_ = false;
+#ifndef HLDS_CHILD
+        soloSeats();
+#endif
         if (from < 0 || missionSlots_.one[from].map != map)
             return 0;
         // (Damaged: the other, if it is this mission's.)
@@ -226,6 +300,10 @@ namespace hlrt
             return 0;
         missionResumes_ = true;
         missionSerial_ = missionSlots_.one[missionSlots_.at].number;
+        swapped_ = missionSlots_.one[missionSlots_.at].swapped;
+#ifndef HLDS_CHILD
+        soloSeats();
+#endif
         noted("begins from checkpoint, file", missionSerial_, missionSlots_.at);
         // (Said before the start: the partner looks for that mission's on
         // its card, whichever it played last.)
@@ -647,9 +725,13 @@ namespace hlrt
                 for (int k = 0; k < 3; ++k)
                     coop_->partner.origin[k] = head.origin[k];
                 coopKept(*coop_, player.state);
+                if (solo())
+                    coopSoloBegin(*coop_, &head);
             }
             else
             {
+                if (solo())
+                    coopSoloBegin(*coop_);
                 missionSecret_ = (Global::vblanks() * 2654435761u ^ (match_.seed << 16) ^ matchHash_) | 1u;
                 missionSerial_ = 0;
                 missionSlots_.at = -1;
@@ -821,6 +903,8 @@ namespace hlrt
                 missionWrite();
 #endif
                 netSay(match_, netEvent(NetEventType::CoopKept, 0, missionSerial_));
+                if (solo())
+                    missionDrop(); // (nobody to send it to)
             }
             // (Or not, for want of room: not tried again at once.)
             coopKept(*coop_, player.state);
@@ -901,15 +985,9 @@ namespace hlrt
             camera.yaw = head.yaw;
             camera.pitch = head.pitch;
         }
-        camera.clampPitch();
-        // (Seen from there at once: it stands still a while yet, and nothing
-        // else places the eye until it goes on.)
-        for (int k = 0; k < 3; ++k)
-            camera.pos[k] = player.state.origin[k];
-        camera.pos[2] += player.state.viewHeight;
-        camera.kickPitch = camera.kickYaw = camera.roll = 0;
-        camera.update();
-        game.takenUp();
+        // (It stands still a while yet, and nothing else places the eye
+        // until it goes on.)
+        eyeTaken();
     }
 
     namespace

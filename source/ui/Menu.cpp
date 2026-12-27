@@ -272,13 +272,16 @@ namespace hlrt
         // The title: CONTINUE where there is something to go on with, then
         // the game's own main menu; the Hazard Course where it is on the
         // card; QUIT where there is somewhere to go back to.
-        const Row kTitleRows[] = {{Kind::Button, kContinue, ui::txt::front::Continue},
+        // (Decay's: a mission is gone on with from its own page, NEW GAME's.)
+        const Row kTitleRows[] = {
+#if HLDS_WITH(DECAY)
+                                  {Kind::Button, kNewGame, ui::txt::front::NewGame},
+                                  {Kind::Button, kMultiplayer, ui::txt::mission::TitleCoop},
+#else
+                                  {Kind::Button, kContinue, ui::txt::front::Continue},
                                   {Kind::Button, kNewGame, ui::txt::front::NewGame},
                                   {Kind::Button, kLoadGame, ui::txt::front::LoadGame},
                                   {Kind::Button, kGameTraining, ui::txt::front::HazardCourse},
-#if HLDS_WITH(DECAY)
-                                  {Kind::Button, kMultiplayer, ui::txt::mission::TitleCoop},
-#else
                                   {Kind::Button, kMultiplayer, ui::txt::front::Multiplayer},
 #endif
                                   {Kind::Button, kOptions, ui::txt::front::Options},
@@ -533,7 +536,7 @@ namespace hlrt
             return (id == kGameTraining && !onCard[1]) || (id == kGameUplink && !onCard[2]) ||
                    // (Uplink is Half-Life's.)
                    (id == kDemoUplink && !HLDS_WITH(HALFLIFE)) ||
-                   (id == kContinue && !saveThere) || (id == kQuit && !quitThere) || (id == kEndMatch && (!netGame.isHost() || netGame.match().over)) ||
+                   (id == kContinue && !saveThere) || (id == kQuit && !quitThere) || (id == kEndMatch && (!netGame.isHost() || netGame.solo() || netGame.match().over)) ||
                    // (CHAT: online only, not in a demo, and not on a console sent the game.)
                    (id == kChat && (childConsole || !isDSiMode() || !netGame.online() || netGame.demo() != 0)) ||
                    // (SPRAY: here only when it is not on the touch screen -- TALK has
@@ -1594,6 +1597,14 @@ namespace hlrt
                                  {Kind::Value, kNetSkill, lob::RowSkill},
                                  {Kind::Value, kNetAim, lob::RowAim},
                                  {Kind::Value, kNetVoice, host::RowVoice}};
+#ifndef HLDS_CHILD
+        /// ... played by one.
+        const Row kSoloRows[] = {{Kind::Value, kNetContinue, host::RowContinue},
+                                 {Kind::Value, kNetMap, mis::RowMission},
+                                 {Kind::Value, kNetCharacter, mis::RowStartAs},
+                                 {Kind::Value, kNetSkill, lob::RowSkill},
+                                 {Kind::Value, kNetAim, lob::RowAim}};
+#endif
 #else
                                  {Kind::Value, kNetMode, lob::RowMode},
                                  {Kind::Value, kNetMap, lob::RowMap},
@@ -1760,6 +1771,13 @@ namespace hlrt
                 count = static_cast<int>(sizeof(kProfileRows) / sizeof(kProfileRows[0]));
                 return kProfileRows;
             }
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+            if (page == kPageHost && netGame.solo())
+            {
+                count = static_cast<int>(sizeof(kSoloRows) / sizeof(kSoloRows[0]));
+                return kSoloRows;
+            }
+#endif
             if (page == kPageHost && chapter == kHostMatch)
             {
                 count = static_cast<int>(sizeof(kHostRows) / sizeof(kHostRows[0]));
@@ -1958,7 +1976,7 @@ namespace hlrt
 #endif
 #if HLDS_WITH(DECAY)
             case kNetCharacter:
-                return netGame.match().rules.has(kRuleSeatsSet) ? uiText(mis::DeadCharacter) : nullptr;
+                return netGame.match().rules.has(kRuleSeatsSet) ? uiText(netGame.solo() ? mis::DeadStartAs : mis::DeadCharacter) : nullptr;
 #endif
             case kNetGuests:
                 return netAnyGuestMap(netGame.mapInfo(), netGame.guestRoom())
@@ -2385,7 +2403,7 @@ namespace hlrt
 #endif
 #if HLDS_WITH(DECAY)
             if (id == kNetCharacter)
-                return uiText(mis::HelpCharacter);
+                return uiText(netGame.solo() ? mis::HelpStartAs : mis::HelpCharacter);
 #endif
 #if HLDS_WITH(NET)
             if (const std::uint16_t line = lobbyHelpLine(id); line != kNoLine)
@@ -4002,7 +4020,8 @@ namespace hlrt
 #endif
         netGame.start(netGame.maps()[static_cast<std::size_t>(hostIndex())], settings.fragLimit, settings.minuteLimit, skill_);
         netShown_ = 0;
-        openSheet(Page::NetStarting);
+        if (!netGame.solo()) // (its map is loaded at once)
+            openSheet(Page::NetStarting);
     }
 
     Menu::Action Menu::sheetBarPress(int button)
@@ -4036,6 +4055,11 @@ namespace hlrt
                 missionAbout(why, sizeof(why));
                 sound.ui(kUiSoundTick);
                 showReason(why);
+                return Action::None;
+            }
+            if (netGame.solo())
+            {
+                startMatch();
                 return Action::None;
             }
             // (A mission is for two.)
@@ -4210,7 +4234,7 @@ namespace hlrt
             return Action::None;
         }
         // (Out of the game: the others are told, the radio is silent.)
-        const bool lobby = onPage(Page::NetHost) || onPage(Page::NetLobby);
+        const bool lobby = onPage(Page::NetHost) || onPage(Page::NetLobby), solo = netGame.solo();
         if (lobby)
         {
             netGame.leave();
@@ -4224,6 +4248,7 @@ namespace hlrt
 #endif
         }
         page_ = onPage(Page::Saves)                  ? asker_
+                : solo && lobby                      ? Page::Title
                 : onPage(Page::Profile) || lobby ? Page::Multiplayer
                 : onPage(Page::Settings) && from == Page::Multiplayer ? Page::Multiplayer
                 : title_                 ? Page::Title
@@ -4413,15 +4438,19 @@ namespace hlrt
     }
 #endif
 
-    HL_OVL_GATED void Menu::openHost()
+    HL_OVL_GATED void Menu::openHost(bool solo)
     {
         HL_MENU_FRONT();
-        openHostBody();
+        openHostBody(solo);
     }
 
-    HL_OVL_CODE(front) void Menu::openHostBody()
+    HL_OVL_CODE(front) void Menu::openHostBody(bool solo)
     {
 #ifndef HLDS_CHILD
+#if HLDS_WITH(DECAY)
+        if (solo)
+            netGame.setOnline(false);
+#endif
         // (Online, not there yet: CONNECTING first, which comes back here.)
         if (netGame.online() && !netGame.onlineReady())
         {
@@ -4429,7 +4458,12 @@ namespace hlrt
             return;
         }
 #endif
+#if HLDS_WITH(DECAY) && !defined(HLDS_CHILD)
+        if (solo ? netGame.hostSolo() : netGame.host())
+#else
+        (void)solo;
         if (netGame.host())
+#endif
         {
             hostChapter_ = 0;
 #if HLDS_WITH(DECAY)
@@ -5089,6 +5123,9 @@ namespace hlrt
             if (childConsole)
                 return uiText(mtx::CommandChild);
             return title_ ? uiText(mtx::CommandTitle) : nullptr;
+#if HLDS_WITH(DECAY)
+        case kNewGame: // (a mission as well, of the same maps)
+#endif
         case kMultiplayer:
             return netGame.maps().empty() ? uiText(
 #if HLDS_WITH(DECAY)
@@ -5251,6 +5288,11 @@ namespace hlrt
             asker_ = page_;
             if (title_)
             {
+#if HLDS_WITH(DECAY)
+                if (!netGame.maps().empty())
+                    openHost(true);
+                break;
+#endif
                 openNewGame();
                 break;
             }
@@ -5631,7 +5673,8 @@ namespace hlrt
                     untintSeats();
                     netGame.startNext(next, settings.fragLimit, settings.minuteLimit);
                     netShown_ = 0;
-                    openSheet(Page::NetStarting);
+                    if (!netGame.solo())
+                        openSheet(Page::NetStarting);
                 }
             }
         }
