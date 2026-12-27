@@ -101,8 +101,12 @@ namespace hlrt::files
     void musicClose();
 
     // --------------------------------------------- its pages (GuestSet.twl.cpp)
+    /// Whether the player has said if the SD card may be used, since the
+    /// program was started; and the page that asks, until it is answered.
+    bool cardAnswered();
+    void cardAsk();
     /// In a demo's session, once: what its host has to be kept is asked for,
-    /// copied if the player will have it, and played. The demo to play, the
+    /// copied if the SD card may be used, and played. The demo to play, the
     /// host left; 0: as it comes from the host, as before; -1: the host gone.
     int demoSet();
     /// After a demo played from the card: which next. 0: none, the card let
@@ -112,7 +116,7 @@ namespace hlrt::files
     bool setAnswered();
     void setForget();
     // A match's map, for a console with a card: in the host's lobby, copied
-    // there as a demo is -- asked first, once a session -- with what every
+    // there as a demo is, if the SD card may be used, with what every
     // map shares, and played from there.
     /// Once a frame out of a map. True: a match has begun, and its map is
     /// here to be loaded (`head`, as if it came by radio).

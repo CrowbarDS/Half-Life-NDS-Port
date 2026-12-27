@@ -3305,6 +3305,22 @@ int main(int argc, char *argv[])
                 saidRoom = true;
                 guestSayRoom();
             }
+            // Which hand answered, whether the SD card may be used: asked
+            // once, of a console with a card whose host has files for it.
+            if (global.guestCard && !hlrt::menu.onHand() && hlrt::netGame.on() && !hlrt::netGame.alone() &&
+                hlrt::netGame.phase() == hlrt::NetGame::Phase::Lobby && !hlrt::netGame.starting() &&
+                (hlrt::netGame.match().rules.flags & hldata::kRuleCopies) != 0 && !hlrt::files::cardAnswered())
+            {
+                hlrt::files::cardAsk();
+                if (hlrt::netGame.on())
+                {
+                    guestSayRoom(); // (which says it is answered)
+                    hlrt::menu.openLobby();
+                }
+                else
+                    hlrt::menu.openJoin();
+                continue;
+            }
             // A demo: once which hand is answered, its base, then its first
             // map, as it comes -- no waiting for anyone to start it.
             if (hlrt::netGame.demo() != 0 && global.twlChild && hldata::fullGuest() && !hlrt::menu.onHand() &&

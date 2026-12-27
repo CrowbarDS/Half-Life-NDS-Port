@@ -3961,6 +3961,19 @@ namespace hlrt
                 showReason(uiText(host::MissionForTwo));
                 return Action::None;
             }
+#endif
+            // (One sent the game is yet to say whether its files may go to its
+            // SD card: how it is to have the map hangs on it.)
+            if (const int p = netGame.cardAsking())
+            {
+                const char *const name = netGame.match().names[p];
+                char why[128];
+                std::snprintf(why, sizeof(why), uiText(host::CardAsking), name[0] != 0 ? name : "...");
+                sound.ui(kUiSoundTick);
+                showReason(why);
+                return Action::None;
+            }
+#if HLDS_WITH(DECAY)
             if (netGame.partnerLacks())
             {
                 sound.ui(kUiSoundTick);

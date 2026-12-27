@@ -5,7 +5,7 @@
 # What the other consoles' DS Download Play calls them, after HALF-LIFE DS.
 Both = DEMOS
 # A line for each console: its name, then how far, of a hundred.
-Asked = %.11s  asked: copy it?
+Asked = %.11s  asked: use the SD card?
 Copying = %.11s  copying  %d%%
 Playable = %.11s  can play  %d%%
 All = %.11s  has it all

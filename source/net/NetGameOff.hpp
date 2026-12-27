@@ -98,6 +98,7 @@ namespace hlrt
         static int guests() { return 0; }
         static std::uint32_t guestRoom() { return 0; }
         static constexpr bool dsiTier(int) { return false; }
+        static constexpr int cardAsking() { return 0; }
         static std::uint32_t roomOf(int) { return 0; }
         static std::uint32_t freeOf(int) { return 0; }
         static void sayRoom(std::uint32_t, std::uint32_t) {}

@@ -70,7 +70,6 @@ namespace hlrt::files
         struct Matches
         {
             bool no = false;      ///< not on the card: refused, or it can't be
-            bool allowed = false; ///< its player has said yes
             bool mine = false;    ///< the match begun is played from the card
             bool went = false;    ///< ... and its map handed to be loaded
             std::uint8_t skill = 2;
@@ -82,6 +81,14 @@ namespace hlrt::files
         char kept[kDlPathMost] = {};
         bool matchOver = false; ///< left: the files to be closed, once no map is up
         bool answered = false;
+        /// Whether the SD card is to be used: asked once, before the first
+        /// lobby, and good for every map and demo while the program runs.
+        enum class Consent : std::uint8_t
+        {
+            Unasked,
+            Yes,
+            No,
+        } consent = Consent::Unasked;
         DlContent played[2]; ///< the demos that can be, after one was
         int playedCount = 0;
         std::uint8_t playedFrom[kDlIdBytes]; ///< their host's
@@ -536,22 +543,71 @@ namespace hlrt::files
             shelfClose();
         }
 
-        /// The player asked, before anything is written -- and with nothing to
-        /// copy, not. `opened`: this host's files are open. 1: copied; 0: as
-        /// it is played, `why` told the host; -1: the host gone.
+        /// Whether this console's SD card may be used: a page that stays until
+        /// it is answered, whatever the host does meanwhile.
+        void askCard()
+        {
+            Page page;
+            page.title = "USE THE SD CARD?";
+            page.step = "To keep the game's files here";
+            page.note = "Locked: only the host's game opens them.";
+            page.more[0] = "Short of room, older copies are deleted.";
+            page.more[1] = HLDS_WITH(DECAY) ? "Decay cannot be played without it." : "NO: all is sent again each time, slower.";
+            page.button[page.buttons++] = "YES";
+            page.button[page.buttons++] = "NO";
+            Page needed;
+            needed.title = "SD CARD NEEDED";
+            needed.step = "Decay is played from the SD card.";
+            needed.note = "Say YES to play, or switch the console off.";
+            needed.button[needed.buttons++] = "BACK";
+            std::uint32_t saidAt = Global::vblanks() - kSayVblanks;
+            shown[0] = 0;
+            while (consent == Consent::Unasked)
+            {
+                // (A demo's host shows what each console is at.)
+                if (netGame.on() && netGame.demo() != 0 && since(saidAt) >= kSayVblanks)
+                {
+                    saidAt = Global::vblanks();
+                    netSay(netGame.match(), netEvent(NetEventType::MapHave, kMapHaveChecking));
+                }
+                const int went = turn(page);
+                if (went == 0)
+                    consent = Consent::Yes;
+                else if (went == 1 && !HLDS_WITH(DECAY))
+                    consent = Consent::No;
+                else if (went == 1)
+                {
+                    while (turn(needed) < 0)
+                        ;
+                }
+            }
+        }
+
+        /// Whether the offer is to be copied: the player willing, and room for
+        /// it -- made, if need be, of the other hosts' copies, the oldest
+        /// first. `opened`: this host's files are open. 1: copied; 0: as it
+        /// is played, `why` told the host; -1: the host gone.
         int allow(bool opened, std::uint8_t &why)
         {
             const bool match = set->match;
             const std::uint8_t *const mine = set->keys.id;
-            const bool looked = shelfOpen(mine);
             why = kMapHaveCannot;
+            if (consent == Consent::Unasked)
+            {
+                askCard();
+                // (Left meanwhile, a match's set is gone.)
+                if (!netGame.on() || set == nullptr)
+                    return -1;
+            }
+            if (consent == Consent::No)
+                return 0;
+            const bool looked = shelfOpen(mine);
             int went = -1;
             while (went < 0)
             {
                 DlSets have;
                 sets(have);
-                std::uint32_t lacks = dlToCome(set->offer, have, kDlMatch);
-                if (lacks == 0)
+                if (dlToCome(set->offer, have, kDlMatch) == 0)
                 {
                     went = 1;
                     break;
@@ -566,30 +622,12 @@ namespace hlrt::files
                     const DlContent first = set->offer.files[1 < all ? 1 : 0].content;
                     while (set->offer.count > 0 && set->offer.files[set->offer.count - 1].content > first)
                         --set->offer.count;
-                    lacks = dlToCome(set->offer, have, kDlMatch);
                 }
                 const std::uint64_t need = dlCardRoom(set->offer, have);
-                const bool fits = need <= could, first = set->offer.count < all;
-                // Another host's: sent again by this one, or let go of.
-                const std::uint32_t theirs = !opened && looked && need <= free ? shelf().others(mine, set->contents) : 0;
-                char title[40], note[48];
                 Page page;
-                std::snprintf(title, sizeof(title), "COPY %u MB", megabytes(lacks));
-                page.title = title;
-                page.step = "to this console's SD card?";
-                // (Short: a line is some forty letters.)
-                // (What they share alone: said to be of them all.)
-                const std::uint8_t come = offeredContents(&have);
-                char map[kDlPathMost];
-                if (match)
-                    offerMap(map);
-                page.note = first   ? "Room for the first demo only."
-                            : match ? (come != 1u << kDlCommon ? mapTitle(map) : "What the maps share")
-                                    : demoNames(come != 1u << kDlCommon ? come : offeredContents());
-                page.button[page.buttons++] = "COPY";
-                int dropped = -1;
-                if (!fits)
+                if (need > could)
                 {
+                    char note[48];
                     std::snprintf(note, sizeof(note), "It needs %u MB, and has %u MB free.", megabytes(need), static_cast<unsigned>(free >> 20));
                     page.title = "SD CARD FULL";
                     page.step = HLDS_WITH(DECAY) ? "No room for the mission" : match ? "No room for the map" : "No room for the demos";
@@ -597,67 +635,33 @@ namespace hlrt::files
                     page.more[0] = HLDS_WITH(DECAY) ? "Decay is played from the SD card."
                                    : match          ? "Sent for this match: nothing is kept."
                                                     : "Sent as you play: nothing is kept.";
-                    page.button[0] = match ? "OK" : "PLAY";
-                }
-                else if (theirs != 0)
-                {
-                    std::snprintf(note, sizeof(note), "%u MB here are locked by another host.", megabytes(theirs));
-                    page.note = note;
-                    page.button[0] = "SEND AGAIN";
-                    dropped = page.buttons;
-                    page.button[page.buttons++] = "DELETE THEM";
-                    page.button[page.buttons++] = "NO";
-                }
-                else
-                {
-                    page.more[0] = need > free          ? "Older copies are deleted to make room."
-                                   : opened && locked() ? "The copies here no longer open."
-                                                        : "Kept locked: only this host opens them.";
-                    page.more[1] = HLDS_WITH(DECAY) ? "NO: you leave the host's game."
-                                   : match          ? "NO: sent for each match, nothing is kept."
-                                                    : "NO: sent as you play, nothing is kept.";
-                    page.button[page.buttons++] = "NO";
-                }
-                why = fits ? kMapHaveCannot : kMapHaveNoRoom;
-                say(fits ? kMapHaveChecking : kMapHaveNoRoom, 0);
-                int press = -1;
-                while (press < 0 && netGame.on() && !overtaken())
-                    press = turn(page);
-                // (Left meanwhile, a match's set is gone.)
-                if (press < 0 || !netGame.on())
-                    break;
-                if (press == dropped)
-                {
-                    std::snprintf(title, sizeof(title), "Another host's %s, %u MB", HLDS_WITH(DECAY) ? "missions" : match ? "maps" : "demos", megabytes(theirs));
-                    const bool yes = sure(title);
-                    if (!netGame.on())
-                        break;
-                    if (yes)
-                    {
-                        for (int n = shelf().count - 1; n >= 0; --n)
-                        {
-                            if (!shelf().hosts[n].is(mine))
-                                shelfForget(n, static_cast<std::uint8_t>(set->contents & ~(1u << kDlCommon)));
-                        }
-                    }
-                    continue;
-                }
-                if (!fits || press != 0)
-                {
-                    went = 0;
+                    page.button[page.buttons++] = match ? "OK" : "PLAY";
+                    why = kMapHaveNoRoom;
+                    say(kMapHaveNoRoom, 0);
+                    int press = -1;
+                    while (press < 0 && netGame.on() && !overtaken())
+                        press = turn(page);
+                    if (press >= 0 && netGame.on())
+                        went = 0;
                     break;
                 }
                 if (need > free)
                 {
                     page.title = "MAKING ROOM";
                     page.step = "Deleting older copies";
-                    page.note = page.more[0] = page.more[1] = "";
-                    page.buttons = 0;
                     turn(page);
-                    if (!netGame.on())
+                    if (!netGame.on() || set == nullptr)
                         break;
                     if (!shelfRoom(need))
+                    {
+                        // (They would not go, or gave less than they said.)
+                        if (cardRoom() <= free)
+                        {
+                            went = 0;
+                            break;
+                        }
                         continue;
+                    }
                 }
                 went = opened || open(set->keys, set->contents) ? 1 : 0;
                 if (went == 1)
@@ -697,7 +701,7 @@ namespace hlrt::files
                 netGame.giveUp(HLDS_WITH(DECAY) ? "The mission is not on the SD card." : "The map is not on the SD card.");
         }
 
-        /// This offer looked at: what it lacks asked for, if it was not yet.
+        /// This offer looked at: whether it may be copied, and there is room.
         void clearOffer()
         {
             if (!set->opened)
@@ -711,7 +715,7 @@ namespace hlrt::files
             }
             DlSets have;
             sets(have);
-            bool good = set->opened && matches.allowed && !locked();
+            bool good = set->opened && consent == Consent::Yes && !locked();
             if (good)
             {
                 const std::uint64_t need = dlCardRoom(set->offer, have);
@@ -732,7 +736,6 @@ namespace hlrt::files
                     byRadio(why);
                     return;
                 }
-                matches.allowed = matches.allowed || asked;
                 set->opened = true;
             }
             set->cleared = true;
@@ -832,7 +835,7 @@ namespace hlrt::files
         offerMap(name);
         if (set->said == kMapHaveGetting)
             std::snprintf(line, static_cast<std::size_t>(room), "Copying %s to this console's SD card: %d%%", mapTitle(name), set->saidMille / 10);
-        else if (matches.allowed && since(set->heardAt) < 8 * 60)
+        else if (since(set->heardAt) < 8 * 60)
             std::snprintf(line, static_cast<std::size_t>(room), "%s is on this console's SD card. SELECT: the files there.", mapTitle(name));
         else
             return false;
@@ -903,7 +906,7 @@ namespace hlrt::files
                 menu.openLobby();
             if (set == nullptr)
                 return false;
-            set->cleared = matches.allowed = false;
+            set->cleared = false;
             return false;
         }
         shown[0] = 0;
@@ -946,6 +949,9 @@ namespace hlrt::files
                 return false;
         }
     }
+
+    bool cardAnswered() { return consent != Consent::Unasked; }
+    void cardAsk() { askCard(); }
 
     bool setAnswered() { return answered; }
     void setForget() { answered = false; }
@@ -1050,7 +1056,7 @@ namespace hlrt::files
             }
         }
 
-        // Asked, before anything is written (and with nothing to copy, not).
+        // (With the player's leave, and room for them.)
         const bool known = knows(set->keys);
         if (known && !open(set->keys, set->contents))
             return live(kMapHaveCannot);

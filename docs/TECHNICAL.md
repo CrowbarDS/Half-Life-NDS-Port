@@ -2569,7 +2569,7 @@ that loses frames and on a card cut off at any byte (`test_dlcache`,
 
   | Host | Guest | A demo | A match |
   |---|---|---|---|
-  | DSi | DSi, its player says COPY | copied, then played alone | the map copied in the lobby |
+  | DSi | DSi, its player says YES | copied, then played alone | the map copied in the lobby |
   | DSi | DSi, NO, no SD card or no room | sent as it is played | the DS's smaller files (`air/<map>.hgs`), each match |
   | DS | DSi | sent as it is played | the DS's smaller files |
   | any | DS | none | the DS's smaller files |
@@ -2611,13 +2611,18 @@ that loses frames and on a card cut off at any byte (`test_dlcache`,
   encrypted, written in two files in turn, so that one is whole whenever the
   power goes. Its head is not encrypted: how much there is and when the host
   was last seen can be read with no key.
-- **The player is asked first**, with the size and after a look at the
-  card's room: COPY or NO. Files another host sent do not open; SEND AGAIN
-  or DELETE THEM. SD CARD FILES (SELECT in a match's lobby) lists what every
-  host left, to be deleted.
+- **The player is asked once**, right after which hand: whether the SD card
+  may be used. The page stays until it is answered, whatever the host does,
+  and the answer is good for every map and demo while the program runs. The
+  host's rules say whether it has copies to give (`kRuleCopies`: not a DS),
+  the guest says when it is still being asked (Room's `kRoomAsking`), and
+  START waits for the answer. Decay is not played without the card: its NO
+  says so, and leads back. Files another host sent do not open, and are sent
+  again. SD CARD FILES (SELECT in a match's lobby) lists what every host
+  left, to be deleted.
 - **What goes by itself**: files cut short; the copies of a host not seen
-  for 30 days; and, for want of room, the other hosts' oldest -- the page
-  says so before COPY.
+  for 30 days; and, for want of room, the other hosts' oldest, as the
+  question says.
 - **Play from it.** A map's archive is read and decrypted whole into memory
   as the map loads, checked, and mounted as a bank of the `air:` drive, so
   the loaders are the ones a stream feeds and play does not wait for the

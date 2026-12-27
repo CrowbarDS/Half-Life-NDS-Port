@@ -211,7 +211,21 @@ namespace hlrt
         /// consoles sent the game that are here reach (KB; 0: none has said),
         /// and one's -- with what of it was free in its lobby.
         std::uint32_t guestRoom() const;
-        bool dsiTier(int p) const { return p >= 0 && p < hldata::kNetPlayers && tiers_[p] != 0; }
+        bool dsiTier(int p) const { return p >= 0 && p < hldata::kNetPlayers && (tiers_[p] & hldata::kRoomDsi) != 0; }
+#ifndef HLDS_CHILD
+        /// The host: one of them whose player has not said yet whether its SD
+        /// card may be used (0: none).
+        int cardAsking() const
+        {
+            for (int p = 1; p < hldata::kNetPlayers; ++p)
+            {
+                if ((match_.rules.flags & hldata::kRuleCopies) != 0 && (clientsWere_ >> p & 1) != 0 &&
+                    (tiers_[p] & hldata::kRoomAsking) != 0)
+                    return p;
+            }
+            return 0;
+        }
+#endif
         std::uint32_t roomOf(int p) const;
         std::uint32_t freeOf(int p) const;
         /// A console sent the game: how far up its memory its heap reaches,
@@ -640,7 +654,7 @@ namespace hlrt
         unsigned ready_ = 0;
         std::uint32_t rooms_[hldata::kNetPlayers] = {}; ///< (the host's: KB, by client; 0 not said)
         std::uint32_t frees_[hldata::kNetPlayers] = {};
-        std::uint8_t tiers_[hldata::kNetPlayers] = {}; ///< (the host's: 1, in DSi mode)
+        std::uint8_t tiers_[hldata::kNetPlayers] = {}; ///< (the host's: kRoomDsi, kRoomAsking)
         std::uint32_t loadedAt_ = 0;
         /// How long the host waits for those not ready once it is.
         static constexpr std::uint32_t kReadyVblanks = 30 * 60;

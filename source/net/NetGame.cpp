@@ -205,6 +205,7 @@ namespace hlrt
             (settings.weaponsStay ? kRuleWeaponsStay : 0) | (settings.fallDamage != 0 ? kRuleRealisticFall : 0) |
             (settings.friendlyFire ? kRuleFriendlyFire : 0) | (settings.flashlight ? kRuleFlashlight : 0) |
             (settings.hostAutoaim ? kRuleAutoaim : 0) | (guestsOffered() ? kRuleGuests : 0) |
+            (isDSiMode() && !online() ? kRuleCopies : 0) |
             (settings.hostVoice != kHostVoiceOff && online() ? kRuleVoice : 0) |
             (settings.hostVoice == kHostVoiceOpenMic && online() ? kRuleOpenMic : 0));
         rules.most = settings.maxPlayers;
@@ -2973,10 +2974,15 @@ namespace hlrt
 
     void NetGame::sayRoom(std::uint32_t top, std::uint32_t free)
     {
+        int is = global.twlChild ? kRoomDsi : 0;
+#ifdef HLDS_CHILD
+        if (global.guestCard && !files::cardAnswered())
+            is |= kRoomAsking;
+#endif
         if (on() && !isHost())
             netSay(match_, netEvent(NetEventType::Room, 0, static_cast<std::int16_t>(top & 0xFFFF),
                                     static_cast<std::int16_t>(top >> 16), static_cast<std::int16_t>(free & 0xFFFF),
-                                    static_cast<std::int16_t>(free >> 16), global.twlChild ? 1 : 0));
+                                    static_cast<std::int16_t>(free >> 16), is));
     }
 
     void NetGame::loadedMap()
@@ -3785,7 +3791,7 @@ namespace hlrt
                 // asked for nothing, and is to be sent the maps all the same.)
                 guests_ |= 1u << event.from;
                 // A demo: for a console in DSi mode alone, and told why not.
-                if (match_.rules.demo != 0 && tiers_[event.from] == 0)
+                if (match_.rules.demo != 0 && !dsiTier(event.from))
                 {
                     match_.host().out.add(netEvent(NetEventType::Bye, event.from, kNetRefuseNoRoom));
                     kickAt_[event.from] = Global::vblanks() + 60;

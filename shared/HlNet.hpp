@@ -197,6 +197,12 @@ namespace hldata
     /// heard, not while TALK is held (each player may mute their own). An
     /// older console ignores it: TALK, held, as before.
     inline constexpr std::uint16_t kRuleOpenMic = 128;
+    /// The host has copies of its files to give, for a console it sends the
+    /// game to keep on its SD card (one in DSi mode: DlHost.hpp).
+    inline constexpr std::uint16_t kRuleCopies = 256;
+    /// What a console sent the game says of itself (Room's v[4]): in DSi mode;
+    /// its player has not said yet whether its SD card may be used.
+    inline constexpr std::uint8_t kRoomDsi = 1, kRoomAsking = 2;
 
     /// The kinds of match (Rules' v[0]): every one for themselves, or two
     /// teams (HlSettings.hpp's kModeDeathmatch, kModeTeamplay).
