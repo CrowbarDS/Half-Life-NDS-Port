@@ -38,12 +38,46 @@
 
 namespace hlds
 {
+    /// The light that changes at a point (the level's LightPatch): what it has
+    /// with none of it, and what each style adds at its full. All of what is
+    /// done to a point's colour -- blended along a side, held against its
+    /// neighbours' -- is done to each of these: a wall is not only what it is
+    /// as the map starts, its lights off.
+    struct PointLight
+    {
+        struct Style
+        {
+            std::uint8_t style = 0xFF; ///< 0xFF: none (and none after it)
+            bool on = false;           ///< as the map starts
+            std::uint16_t add = 0;     ///< RGB555, each channel on its own
+            bool operator==(const Style &) const = default;
+        };
+        std::uint16_t base = 0; ///< RGB555
+        std::array<Style, 4> styles; ///< by number, rising; none that adds nothing
+        bool changes() const { return styles[0].style != 0xFF; }
+        /// What `style` adds (0: it does not reach the point).
+        std::uint16_t adds(int style) const;
+        /// The base with some of the styles added, by the console's own sum:
+        /// those on as the map starts, or all of them.
+        std::uint16_t sum(bool all) const;
+        /// One more style (kept in order; nothing if it adds nothing).
+        void put(int style, bool on, std::uint16_t add);
+        bool operator==(const PointLight &) const = default;
+    };
+
     struct FacePoint
     {
         double pos[3]; ///< Half-Life units
         double s, t;   ///< source texels
         std::uint16_t colour; ///< RGB555: what is sent, and what "same vertex" compares
+        PointLight light{};   ///< ... and where that changes (it compares this too)
+        /// Its colour with every light on.
+        std::uint16_t lit() const { return light.changes() ? light.sum(true) : colour; }
     };
+
+    /// The colour, and the light that changes, `f` of the way from `a` to
+    /// `b`: into `out`.
+    void blendLight(const FacePoint &a, const FacePoint &b, double f, FacePoint &out);
 
     /// A position on the grid the DS draws on: quarter units.
     using GridPoint = std::array<std::int64_t, 3>;
@@ -69,6 +103,7 @@ namespace hlds
         {
             std::uint32_t word;
             double s, t;
+            PointLight light; ///< what of its colour changes
         };
         std::vector<Corner> corners;
     };

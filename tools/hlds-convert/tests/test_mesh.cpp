@@ -991,9 +991,42 @@ namespace
     }
 } // namespace
 
+/// Light that changes: a wall is judged by its light with every lamp on as
+/// well as by how it looks as the map starts.
+void testSwitchedLight()
+{
+    // Two squares, black as the map starts; a switched light (style 33) adds
+    // `left`, `middle`, `right` along them.
+    auto squares = [](int left, int middle, int right)
+    {
+        std::vector<MeshFace> two = {face({{0, 0, 0}, {0, 64, 0}, {64, 64, 0}, {64, 0, 0}}),
+                                     face({{64, 0, 0}, {64, 64, 0}, {128, 64, 0}, {128, 0, 0}})};
+        for (MeshFace &f : two)
+            for (FacePoint &p : f.points)
+            {
+                const int grey = p.pos[0] < 1 ? left : p.pos[0] < 65 ? middle : right;
+                p.light.put(33, false, hldata::rgb555(grey, grey, grey));
+            }
+        return two;
+    };
+    Built b = build(squares(80, 80, 80), true);
+    check(b.polygons == 1 && b.vertices == 4, "a switched light that is even over two squares: one quad");
+    b = build(squares(40, 104, 168), true);
+    check(b.polygons == 1 && b.vertices == 4, "... that rises along them: one quad");
+    b = build(squares(40, 200, 40), true);
+    check(b.polygons == 2 && b.vertices == 6, "... with a stripe between them: the stripe's corners stay, though all is black at the start");
+    // One lit, one not, by the same light: no vertex of theirs is shared.
+    std::vector<MeshFace> step = squares(80, 80, 80);
+    for (FacePoint &p : step[1].points)
+        p.light = PointLight{};
+    b = build(step, true);
+    check(b.vertices == 8, "a wall the light reaches and one it does not stay apart");
+}
+
 int main()
 {
     testRules();
+    testSwitchedLight();
     testNoProhibitedQuad();
     testTwoPointFace();
     testWeldOtherModels();

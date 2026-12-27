@@ -57,11 +57,29 @@ namespace hlds
             return d > 0;
         }
 
-        /// One channel of a colour as the DS will show it, in 8-bit units.
-        double channel(const FacePoint &p, int ch)
+        /// One channel of a colour as the DS will show it, in 8-bit units:
+        /// of what does not change at the point (`style` -1), or of what a
+        /// style adds there.
+        double channel(const FacePoint &p, int ch, int style = -1)
         {
-            return ((p.colour >> (5 * ch)) & 31) * 8.0;
+            const std::uint16_t c = style >= 0          ? p.light.adds(style)
+                                    : p.light.changes() ? p.light.base
+                                                        : p.colour;
+            return ((c >> (5 * ch)) & 31) * 8.0;
         }
+
+        /// -1, then every style that reaches any of the points: what each
+        /// of the light's rules is asked of.
+        void stylesOf(const FacePoint &p, std::vector<int> &styles)
+        {
+            for (const PointLight::Style &s : p.light.styles)
+            {
+                if (s.style != 0xFF && std::find(styles.begin(), styles.end(), s.style) == styles.end())
+                    styles.push_back(s.style);
+            }
+        }
+
+        bool sameLight(const FacePoint &a, const FacePoint &b) { return a.colour == b.colour && a.light == b.light; }
 
         /// Vertex RAM a face of n sides costs once cut up: a quad or a quad
         /// strip is n; an odd face needs a triangle on the end, n + 2.
@@ -85,11 +103,17 @@ namespace hlds
             if (ac <= 0)
                 return false;
             const double w = ab / ac;
-            for (int ch = 0; ch < 3; ++ch)
+            std::vector<int> styles = {-1};
+            for (const FacePoint *p : {&a, &b, &c})
+                stylesOf(*p, styles);
+            for (const int style : styles)
             {
-                const double expected = channel(a, ch) + (channel(c, ch) - channel(a, ch)) * w;
-                if (std::fabs(expected - channel(b, ch)) > kColourTolerance)
-                    return false;
+                for (int ch = 0; ch < 3; ++ch)
+                {
+                    const double expected = channel(a, ch, style) + (channel(c, ch, style) - channel(a, ch, style)) * w;
+                    if (std::fabs(expected - channel(b, ch, style)) > kColourTolerance)
+                        return false;
+                }
             }
             return true;
         }
@@ -167,24 +191,30 @@ namespace hlds
             const double det = sxx * syy - sxy * sxy;
             if (det < 1e-6)
                 return false; // no area to fit over
-            for (int ch = 0; ch < 3; ++ch)
+            std::vector<int> styles = {-1};
+            for (const FacePoint &p : points)
+                stylesOf(p, styles);
+            for (const int style : styles)
             {
-                double mean = 0, sxc = 0, syc = 0;
-                for (int i = 0; i < n; ++i)
-                    mean += channel(points[i], ch);
-                mean /= n;
-                for (int i = 0; i < n; ++i)
+                for (int ch = 0; ch < 3; ++ch)
                 {
-                    sxc += x[i] * (channel(points[i], ch) - mean);
-                    syc += y[i] * (channel(points[i], ch) - mean);
-                }
-                const double gx = (sxc * syy - syc * sxy) / det;
-                const double gy = (syc * sxx - sxc * sxy) / det;
-                for (int i = 0; i < n; ++i)
-                {
-                    const double fit = mean + gx * x[i] + gy * y[i];
-                    if (std::fabs(fit - channel(points[i], ch)) > kColourTolerance / 2.0)
-                        return false;
+                    double mean = 0, sxc = 0, syc = 0;
+                    for (int i = 0; i < n; ++i)
+                        mean += channel(points[i], ch, style);
+                    mean /= n;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        sxc += x[i] * (channel(points[i], ch, style) - mean);
+                        syc += y[i] * (channel(points[i], ch, style) - mean);
+                    }
+                    const double gx = (sxc * syy - syc * sxy) / det;
+                    const double gy = (syc * sxx - sxc * sxy) / det;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const double fit = mean + gx * x[i] + gy * y[i];
+                        if (std::fabs(fit - channel(points[i], ch, style)) > kColourTolerance / 2.0)
+                            return false;
+                    }
                 }
             }
             return true;
@@ -250,7 +280,7 @@ namespace hlds
                         continue;
                     // The two faces must already agree about the light on
                     // the edge they share.
-                    if (q.colour != bq.colour || p.colour != bp.colour)
+                    if (!sameLight(q, bq) || !sameLight(p, bp))
                         return false;
                     std::vector<FacePoint> joined = joinAcross(a.points, i, b.points, j);
                     std::vector<FacePoint> ghosts = a.ghosts;
@@ -510,7 +540,7 @@ namespace hlds
         struct EdgeUse
         {
             int face;
-            std::uint16_t colourFrom, colourTo;
+            const FacePoint *from, *to;
         };
         // (key, cell, from, to) -> the face with that directed edge.
         std::map<std::tuple<int, Key, Key, Key>, EdgeUse> edges;
@@ -524,7 +554,7 @@ namespace hlds
                 const FacePoint &p = pts[i];
                 const FacePoint &q = pts[(i + 1) % pts.size()];
                 edges[{faces[f].key, cells[f], keyOf(p), keyOf(q)}] =
-                    EdgeUse{static_cast<int>(f), p.colour, q.colour};
+                    EdgeUse{static_cast<int>(f), &p, &q};
             }
         }
         for (std::size_t f = 0; f < faces.size(); ++f)
@@ -536,8 +566,7 @@ namespace hlds
                 const FacePoint &q = pts[(i + 1) % pts.size()];
                 // The neighbour has this edge the other way round.
                 const auto it = edges.find({faces[f].key, cells[f], keyOf(q), keyOf(p)});
-                if (it == edges.end() || it->second.colourFrom != q.colour ||
-                    it->second.colourTo != p.colour)
+                if (it == edges.end() || !sameLight(*it->second.from, q) || !sameLight(*it->second.to, p))
                     continue;
                 parent[find(static_cast<int>(f))] = find(it->second.face);
             }
@@ -699,14 +728,7 @@ namespace hlds
                         p.t = from.t + (to.t - from.t) * along;
                         // The colour the side has there: what the hardware would
                         // have blended to at that point anyway.
-                        p.colour = 0;
-                        for (int ch = 0; ch < 3; ++ch)
-                        {
-                            const double c0 = (from.colour >> (5 * ch)) & 31;
-                            const double c1 = (to.colour >> (5 * ch)) & 31;
-                            const int c = static_cast<int>(std::lround(c0 + (c1 - c0) * along));
-                            p.colour |= static_cast<std::uint16_t>(std::clamp(c, 0, 31) << (5 * ch));
-                        }
+                        blendLight(from, to, along, p);
                         out.push_back(p);
                         ++added;
                     }
@@ -789,7 +811,8 @@ namespace hlds
         // texture coordinates.
         std::vector<GxVertex> verts;
         std::vector<std::array<double, 2>> sourceST; ///< each vertex's texture coordinates as the face has them
-        std::map<std::array<int, 6>, int> vertexIds;
+        std::vector<PointLight> lights;              ///< ... and what of its light changes
+        std::map<std::array<int, 15>, int> vertexIds;
         auto vertexId = [&](const FacePoint &p)
         {
             GxVertex v;
@@ -811,13 +834,19 @@ namespace hlds
             const double d[3] = {p.pos[0] - centre[0], p.pos[1] - centre[1], p.pos[2] - centre[2]};
             radius = std::max(radius, std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]));
 
-            const std::array<int, 6> id = {v.x, v.y, v.z, v.s, v.t, v.colour};
+            std::array<int, 15> id = {v.x, v.y, v.z, v.s, v.t, v.colour, p.light.base};
+            for (std::size_t k = 0; k < p.light.styles.size(); ++k)
+            {
+                id[7 + k * 2] = p.light.styles[k].style;
+                id[8 + k * 2] = p.light.styles[k].add;
+            }
             const auto it = vertexIds.find(id);
             if (it != vertexIds.end())
                 return it->second;
             vertexIds[id] = static_cast<int>(verts.size());
             verts.push_back(v);
             sourceST.push_back({p.s, p.t});
+            lights.push_back(p.light);
             return static_cast<int>(verts.size()) - 1;
         };
 
@@ -1167,7 +1196,7 @@ namespace hlds
         const std::vector<std::uint32_t> &texWords = packer.texCoordWords();
         out.corners.reserve(sent.size());
         for (std::size_t k = 0; k < sent.size() && k < texWords.size(); ++k)
-            out.corners.push_back({texWords[k], sourceST[sent[k]][0], sourceST[sent[k]][1]});
+            out.corners.push_back({texWords[k], sourceST[sent[k]][0], sourceST[sent[k]][1], lights[sent[k]]});
         return out;
     }
 
@@ -1184,13 +1213,7 @@ namespace hlds
                 p.pos[i] = a.pos[i] + (b.pos[i] - a.pos[i]) * t;
             p.s = a.s + (b.s - a.s) * t;
             p.t = a.t + (b.t - a.t) * t;
-            std::uint16_t colour = 0;
-            for (int shift = 0; shift <= 10; shift += 5)
-            {
-                const int ca = (a.colour >> shift) & 31, cb = (b.colour >> shift) & 31;
-                colour = static_cast<std::uint16_t>(colour | (static_cast<int>(std::lround(ca + (cb - ca) * t)) << shift));
-            }
-            p.colour = colour;
+            blendLight(a, b, t, p);
             return p;
         }
 

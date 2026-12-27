@@ -36,9 +36,14 @@ Milestone 11, "levels of detail".
   faces of one plane meet without a step: against the lightmap the mean
   error falls by a third (c1a0 14.5 to 9.2 of 255) and the mean step where
   faces meet from 14.9 to 1.3 (`light_audit`, which measures both on any
-  map). Faces a changing light falls on are read as before, as their
-  `LightPatch` needs. A DSi goes further where a face's corners still
-  cannot carry its light -- a pool of lamp light in the middle of a wall:
+  map). Light that changes (below) is fitted in parts: what a face has
+  without it, then what each style adds. Of what a style adds only the
+  samples darker than the fit count less, so that a strip in shadow is
+  outvoted and a small pool of the light is not. The faces of a curve,
+  which turn from each other by less than 45 degrees and read alike where
+  they meet, share their corners too, so a round wall has no bands.
+  A DSi goes further where a face's corners still cannot carry its
+  light -- a pool of lamp light in the middle of a wall:
   it lays the light over the surface, as the lamp lays its own (below).
   The surface is drawn as a DS draws it, then again over itself, cut into
   squares of the lightmap's own grid -- a sample every 16 texels along
@@ -1396,7 +1401,11 @@ Milestone 11, "levels of detail".
   and records what the vertex is without that light and what each style
   adds (`LightPatch`); the console works those words out again, in the
   level's own geometry stream, whenever a style's strength changes
-  (`shared/HlLightStyle.hpp`). A named `light` is a thing the map's
+  (`shared/HlLightStyle.hpp`). A vertex carries both from the start
+  (`PointLight`), and faces are joined, cut and made into strips by each
+  part of their light: a room that is black until its lamps are switched
+  on would otherwise be made of the largest faces there are, and lit in
+  wedges once they are. A named `light` is a thing the map's
   switches can use. (People standing in such light are not relit by it.)
 - More of the game's machinery: a `func_train` keeps the angles it is
   given (the tram's door at the station is a quarter turn round from how

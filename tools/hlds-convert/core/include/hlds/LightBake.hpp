@@ -81,6 +81,13 @@ namespace hlds
         /// Which of a face's layers are of light that changes -- any style
         /// but 0 -- as bits (0: all of its light is steady).
         unsigned changingLayers(const BspFace &face) const;
+        /// The face with all of its light on, as the console adds it up: the
+        /// steady, and what each other layer adds to that alone.
+        Rgb sampleAll(const BspFace &face, double s, double t) const;
+        /// Whether a face is of so few samples -- a lamp, a lit board -- that
+        /// its changing light may fall inside it and not on its corners: it
+        /// is lit, all of it, as its brightest sample is.
+        bool isLamp(const BspFace &face) const;
         /// Where a layer of a face is brightest: the texture coordinates
         /// of its brightest sample. False if the face has no such layer.
         bool brightest(const BspFace &face, int layer, double &s, double &t) const;

@@ -12,6 +12,78 @@ namespace hlds
 {
     namespace
     {
+        /// Five bits a channel, `f` of the way from `a` to `b`.
+        std::uint16_t blend555(std::uint16_t a, std::uint16_t b, double f)
+        {
+            std::uint16_t out = 0;
+            for (int shift = 0; shift <= 10; shift += 5)
+            {
+                const int ca = (a >> shift) & 31, cb = (b >> shift) & 31;
+                const int c = std::clamp(static_cast<int>(std::lround(ca + (cb - ca) * f)), 0, 31);
+                out = static_cast<std::uint16_t>(out | (c << shift));
+            }
+            return out;
+        }
+    } // namespace
+
+    std::uint16_t PointLight::adds(int style) const
+    {
+        for (const Style &s : styles)
+        {
+            if (s.style == style && style != 0xFF)
+                return s.add;
+        }
+        return 0;
+    }
+
+    std::uint16_t PointLight::sum(bool all) const
+    {
+        int c[3] = {base & 31, (base >> 5) & 31, (base >> 10) & 31};
+        for (const Style &s : styles)
+        {
+            if (s.style == 0xFF || !(all || s.on))
+                continue;
+            for (int k = 0; k < 3; ++k)
+                c[k] = std::min(31, c[k] + ((s.add >> (5 * k)) & 31));
+        }
+        return static_cast<std::uint16_t>(c[0] | c[1] << 5 | c[2] << 10);
+    }
+
+    void PointLight::put(int style, bool on, std::uint16_t add)
+    {
+        if (add == 0 || styles.back().style != 0xFF)
+            return;
+        std::size_t at = styles.size() - 1;
+        for (; at > 0 && styles[at - 1].style > style; --at)
+            styles[at] = styles[at - 1];
+        styles[at] = Style{static_cast<std::uint8_t>(style), on, add};
+    }
+
+    void blendLight(const FacePoint &a, const FacePoint &b, double f, FacePoint &out)
+    {
+        out.light = PointLight{};
+        out.colour = blend555(a.colour, b.colour, f);
+        if (!a.light.changes() && !b.light.changes())
+            return;
+        out.light.base = blend555(a.light.changes() ? a.light.base : a.colour,
+                                  b.light.changes() ? b.light.base : b.colour, f);
+        for (const PointLight::Style &s : a.light.styles)
+        {
+            if (s.style != 0xFF)
+                out.light.put(s.style, s.on, blend555(s.add, b.light.adds(s.style), f));
+        }
+        for (const PointLight::Style &s : b.light.styles)
+        {
+            if (s.style != 0xFF && a.light.adds(s.style) == 0)
+                out.light.put(s.style, s.on, blend555(0, s.add, f));
+        }
+        out.colour = out.light.changes() ? out.light.sum(false) : out.light.base;
+        if (!out.light.changes())
+            out.light = PointLight{};
+    }
+
+    namespace
+    {
         double triangleArea(const double *a, const double *b, const double *c)
         {
             const double e1[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};

@@ -97,6 +97,36 @@ namespace hlds
         return layers;
     }
 
+    Rgb LightBake::sampleAll(const BspFace &face, double s, double t) const
+    {
+        const unsigned moving = changingLayers(face);
+        if (moving == 0)
+            return sample(face, s, t);
+        unsigned steady = 0;
+        for (unsigned layer = 0; layer < 4 && face.styles[layer] != 255; ++layer)
+            steady |= (moving >> layer & 1u) == 0 ? 1u << layer : 0u;
+        const Rgb base = sampleLayers(face, s, t, steady);
+        int sum[3] = {base.r, base.g, base.b};
+        for (unsigned layer = 0; layer < 4; ++layer)
+        {
+            if ((moving >> layer & 1u) == 0)
+                continue;
+            const Rgb with = sampleLayers(face, s, t, steady | 1u << layer);
+            sum[0] += with.r - base.r;
+            sum[1] += with.g - base.g;
+            sum[2] += with.b - base.b;
+        }
+        return Rgb{static_cast<std::uint8_t>(std::min(sum[0], 255)), static_cast<std::uint8_t>(std::min(sum[1], 255)),
+                   static_cast<std::uint8_t>(std::min(sum[2], 255))};
+    }
+
+    bool LightBake::isLamp(const BspFace &face) const
+    {
+        constexpr int kLampSamples = 16;
+        const LightExtents e = extents(face);
+        return changingLayers(face) != 0 && e.width * e.height <= kLampSamples;
+    }
+
     bool LightBake::brightest(const BspFace &face, int layer, double &s, double &t) const
     {
         if (layer < 0 || layer >= 4 || face.lightOfs < 0 || bsp_.lighting.empty())

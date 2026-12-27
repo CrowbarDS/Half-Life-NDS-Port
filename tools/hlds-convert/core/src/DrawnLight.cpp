@@ -203,7 +203,8 @@ namespace hlds
                         const double ps = (e.minS + i) * kSpacing, pt = (e.minT + j) * kSpacing;
                         if (!insideOutline(o, ps, pt) || light.sampleInSolid(src, ps, pt, origin))
                             continue;
-                        const Rgb c = light.sample(src, ps, pt);
+                        // (With every light on: a room is cut for how it looks lit.)
+                        const Rgb c = light.sampleAll(src, ps, pt);
                         Sample sample;
                         sample.s = ps;
                         sample.t = pt;
@@ -239,7 +240,7 @@ namespace hlds
                 double u, v;
                 uvOf(p, u, v);
                 uv[i].push_back({u, v});
-                value[i].push_back(drawnLuma(p.colour));
+                value[i].push_back(drawnLuma(p.lit()));
                 box[i] = {std::min(box[i][0], u), std::min(box[i][1], v), std::max(box[i][2], u), std::max(box[i][3], v)};
             }
         constexpr double kSlack = 0.05;

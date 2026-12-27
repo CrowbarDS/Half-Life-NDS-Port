@@ -19,6 +19,8 @@
 //
 // usage: light_audit <game folder> <map> [how many of each to list] [before]
 //
+// Light that changes counts as if all of it were on.
+//
 // The corners are lit as the converter lights them (LightFit: fitted to each
 // face's lightmap); "before", as they were before, read where each lies.
 
@@ -193,6 +195,16 @@ int main(int argc, char **argv)
     for (std::size_t m = 0; m < bsp.models.size(); ++m)
         if (owners[m].lit && (m == 0 || !owners[m].cls.empty()))
             litOrigins[m] = owners[m].origin;
+    // (All of a face's light: a read that leaves out what lies in solid.)
+    auto plus = [](const Rgb &a, const Rgb &b)
+    {
+        return Rgb{static_cast<std::uint8_t>(std::min(255, a.r + b.r)), static_cast<std::uint8_t>(std::min(255, a.g + b.g)),
+                   static_cast<std::uint8_t>(std::min(255, a.b + b.b))};
+    };
+    auto readAll = [&](const BspFace &face, double ps, double pt, const double *origin)
+    {
+        return light.changingLayers(face) != 0 ? light.sampleAll(face, ps, pt) : light.sample(face, ps, pt, origin);
+    };
     const LightFit fit(bsp, light, before ? std::vector<const double *>() : litOrigins);
 
     std::vector<FaceReport> reports;
@@ -222,8 +234,8 @@ int main(int argc, char **argv)
             for (int i = 0; i < n; ++i)
             {
                 light.texCoords(face, i, s[static_cast<std::size_t>(i)], t[static_cast<std::size_t>(i)]);
-                l[static_cast<std::size_t>(i)] = luma(light.sample(face, s[static_cast<std::size_t>(i)], t[static_cast<std::size_t>(i)],
-                                                                   before ? nullptr : owners[m].origin));
+                l[static_cast<std::size_t>(i)] = luma(readAll(face, s[static_cast<std::size_t>(i)], t[static_cast<std::size_t>(i)],
+                                                              before ? nullptr : owners[m].origin));
                 const float *p = bsp.faceVertex(face, i).point;
                 for (int k = 0; k < 3; ++k)
                     r.centre[k] += (p[k] + owners[m].origin[k]) / n;
@@ -234,7 +246,17 @@ int main(int argc, char **argv)
                 for (int i = 0; i < n; ++i)
                 {
                     Rgb chosen;
-                    if (fit.corner(f, i, chosen))
+                    bool fitted = fit.corner(f, i, chosen);
+                    const unsigned moving = light.changingLayers(face);
+                    for (int layer = 0; layer < 4 && fitted; ++layer)
+                    {
+                        Rgb add;
+                        if ((moving >> layer & 1u) == 0)
+                            continue;
+                        fitted = fit.added(f, i, layer, add);
+                        chosen = plus(chosen, add);
+                    }
+                    if (fitted)
                         l[static_cast<std::size_t>(i)] = luma(chosen);
                     r.light += l[static_cast<std::size_t>(i)] / n;
                 }
@@ -282,7 +304,7 @@ int main(int argc, char **argv)
                                 break;
                         }
                         const double blend = wa * l[a] + wb * l[b] + wc * l[c];
-                        const double truth = luma(light.sample(face, ps, pt));
+                        const double truth = luma(light.sampleAll(face, ps, pt));
                         const double d = std::fabs(blend - truth);
                         r.fitMean += d;
                         r.fitWorst = std::max(r.fitWorst, d);
@@ -299,7 +321,7 @@ int main(int argc, char **argv)
                 for (int j = 0; j < e.height; ++j)
                     for (int i = 0; i < e.width; ++i)
                     {
-                        const double v = luma(light.sample(face, (e.minS + i) * 16.0, (e.minT + j) * 16.0));
+                        const double v = luma(light.sampleAll(face, (e.minS + i) * 16.0, (e.minT + j) * 16.0));
                         lo = std::min(lo, v);
                         hi = std::max(hi, v);
                         sum += v;
@@ -316,7 +338,7 @@ int main(int argc, char **argv)
                 {
                     std::printf("   ");
                     for (int i = 0; i < e.width; ++i)
-                        std::printf(" %3.0f", luma(light.sample(face, (e.minS + i) * 16.0, (e.minT + j) * 16.0)));
+                        std::printf(" %3.0f", luma(light.sampleAll(face, (e.minS + i) * 16.0, (e.minT + j) * 16.0)));
                     std::printf("\n");
                 }
             }
@@ -341,7 +363,7 @@ int main(int argc, char **argv)
                     // (Half a unit in front of the face, where it is looked at.)
                     for (int k = 0; k < 3; ++k)
                         p[k] += owners[m].origin[k] + plane.normal[k] * sign * 0.5;
-                    const double v = luma(light.sample(face, ls, lt));
+                    const double v = luma(light.sampleAll(face, ls, lt));
                     if (contentsAt(bsp, p) == kContentsSolid)
                     {
                         solid = solid || w[q] > 0.01;

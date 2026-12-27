@@ -53,9 +53,6 @@ namespace hlds
         constexpr int kNone = -1;
         /// The first of the light styles a map switches (its named lights).
         constexpr int kSwitchedStyleFirst = 32;
-        /// A face of no more light-map samples than this is a lamp's size:
-        /// what a switched light gives it is given to all of it.
-        constexpr int kLampSamples = 16;
 
         /// Whether a TEXCOORD word is still one the console takes once a
         /// DSi has made it as fine as a finer texture of `flags`
@@ -867,6 +864,46 @@ namespace hlds
                 litOrigins[m] = owner->origin;
         }
         const LightFit fitted(bsp, light, litOrigins);
+        // What each style adds at a corner of a face changing light reaches,
+        // over `base` -- in the five bits the console adds up.
+        auto changingLight = [&](const BspFace &face, int i, int f, const Rgb &base, const FacePoint &p, const double *placed)
+        {
+            PointLight out;
+            out.base = rgb555Near(base.r, base.g, base.b);
+            const unsigned moving = light.changingLayers(face);
+            unsigned steady = 0;
+            for (unsigned layer = 0; layer < 4 && face.styles[layer] != 255; ++layer)
+                steady |= (moving >> layer & 1u) == 0 ? 1u << layer : 0u;
+            for (int layer = 0; layer < 4; ++layer)
+            {
+                if ((moving >> layer & 1u) == 0 || face.styles[layer] >= kLightStyles)
+                    continue;
+                Rgb under = base, with;
+                Rgb more;
+                if (fitted.added(f, i, layer, more))
+                {
+                    with = Rgb{static_cast<std::uint8_t>(std::min(255, under.r + more.r)),
+                               static_cast<std::uint8_t>(std::min(255, under.g + more.g)),
+                               static_cast<std::uint8_t>(std::min(255, under.b + more.b))};
+                }
+                else
+                {
+                    // (A lamp, a lit board: all of it as its brightest sample
+                    // is. Its corners alone would leave it dark.)
+                    double s = p.s, t = p.t;
+                    if (light.isLamp(face))
+                        light.brightest(face, layer, s, t);
+                    under = light.sampleLayers(face, s, t, steady, placed);
+                    with = light.sampleLayers(face, s, t, steady | 1u << layer, placed);
+                }
+                const std::uint16_t from = rgb555Near(under.r, under.g, under.b), lit = rgb555Near(with.r, with.g, with.b);
+                std::uint16_t add = 0;
+                for (int shift = 0; shift <= 10; shift += 5)
+                    add = static_cast<std::uint16_t>(add | std::max(0, ((lit >> shift) & 31) - ((from >> shift) & 31)) << shift);
+                out.put(face.styles[layer], light.styleIsOn(face.styles[layer]), add);
+            }
+            return out;
+        };
 
         // --- Textures: only the ones a drawn face names, in the form it
         // wears them (kFormOpaque, kFormHoles, kFormLight). A '{' texture can
@@ -1158,11 +1195,7 @@ namespace hlds
                 bool lamp = false;
                 for (int layer = 0; layer < 4 && face.styles[layer] != 255; ++layer)
                     lamp = lamp || (face.styles[layer] >= kSwitchedStyleFirst && face.styles[layer] < kLightStyles);
-                if (lamp)
-                {
-                    const LightExtents lx = light.extents(face);
-                    lamp = lx.width * lx.height <= kLampSamples;
-                }
+                lamp = lamp && light.isLamp(face);
                 const auto keyId = std::make_tuple(static_cast<int>(face.plane),
                                                    face.side != 0 ? 1 : 0,
                                                    mappingOf[face.texInfo], bspTexture * 4 + form,
@@ -1192,9 +1225,23 @@ namespace hlds
                     // Blended and coloured brushes are not lit: the engine
                     // draws them at full brightness, or in their own colour.
                     Rgb c{255, 255, 255};
+                    const unsigned moving = fullBright || flatColour ? 0 : light.changingLayers(face);
                     if (!fullBright && !fitted.corner(f, i, c))
-                        c = light.sample(face, p.s, p.t, placed);
+                    {
+                        unsigned steady = 0;
+                        for (unsigned layer = 0; layer < 4 && face.styles[layer] != 255; ++layer)
+                            steady |= (moving >> layer & 1u) == 0 ? 1u << layer : 0u;
+                        c = moving == 0 ? light.sample(face, p.s, p.t, placed)
+                                        : light.sampleLayers(face, p.s, p.t, steady, placed);
+                    }
                     p.colour = flatColour ? brush->colour : rgb555Near(c.r, c.g, c.b);
+                    if (moving != 0)
+                    {
+                        p.light = changingLight(face, i, f, c, p, placed);
+                        p.colour = p.light.changes() ? p.light.sum(false) : p.light.base;
+                        if (!p.light.changes())
+                            p.light = PointLight{};
+                    }
                 }
                 const FaceCost baseline = faceCost(face.edgeCount);
                 ++report.faces;
@@ -1402,13 +1449,9 @@ namespace hlds
                 // vertices gets a colour word of its own, and the level is
                 // told what each changing light adds to it (LightPatch).
                 std::vector<LightPatch> patches;
-                bool changing = false;
-                for (const MeshFace *member : members)
-                {
-                    for (int f : member->sources)
-                        changing = changing || light.changingLayers(bsp.faces[f]) != 0;
-                }
-                if (changing && !flatColour && !fullBright)
+                const bool changing = std::any_of(built.corners.begin(), built.corners.end(),
+                                                  [](const BuiltSurface::Corner &c) { return c.light.changes(); });
+                if (changing)
                 {
                     std::vector<GxRun> runs;
                     std::string why;
@@ -1416,100 +1459,27 @@ namespace hlds
                     {
                         GxPacker packer;
                         packer.colourEvery(true);
-                        std::vector<GxVertex *> order;
-                        for (GxRun &run : runs)
+                        std::uint32_t order = 0; // (the vertices, as they are sent)
+                        for (const GxRun &run : runs)
+                            order += static_cast<std::uint32_t>(run.vertices.size());
+                        if (order != built.corners.size())
                         {
-                            for (GxVertex &v : run.vertices)
+                            error = "a surface whose light changes was not packed as it was built";
+                            return false;
+                        }
+                        // (The word is filled in once the vertices are packed:
+                        // its number in order, for now. A vertex nothing
+                        // changing reaches needs no record.)
+                        for (std::uint32_t n = 0; n < order; ++n)
+                        {
+                            const PointLight &at = built.corners[n].light;
+                            if (!at.changes())
+                                continue;
+                            patches.push_back(LightPatch{n, at.base, kPatchBase, 0});
+                            for (const PointLight::Style &style : at.styles)
                             {
-                                // Which of the faces this was made from the
-                                // vertex is on: the one whose light map it
-                                // falls in (or is nearest to).
-                                const double at[3] = {v.x / 4.0, v.y / 4.0, v.z / 4.0};
-                                const BspFace *best = nullptr;
-                                double bestOut = 1e30, bestS = 0, bestT = 0;
-                                for (const MeshFace *member : members)
-                                {
-                                    for (int f : member->sources)
-                                    {
-                                        const BspFace &face = bsp.faces[f];
-                                        const BspTexInfo &ti = bsp.texInfos[face.texInfo];
-                                        const double s = at[0] * ti.vecs[0][0] + at[1] * ti.vecs[0][1] +
-                                                         at[2] * ti.vecs[0][2] + ti.vecs[0][3];
-                                        const double t = at[0] * ti.vecs[1][0] + at[1] * ti.vecs[1][1] +
-                                                         at[2] * ti.vecs[1][2] + ti.vecs[1][3];
-                                        double lo[2] = {1e30, 1e30}, hi[2] = {-1e30, -1e30};
-                                        for (int i = 0; i < face.edgeCount; ++i)
-                                        {
-                                            double st[2];
-                                            light.texCoords(face, i, st[0], st[1]);
-                                            for (int k = 0; k < 2; ++k)
-                                            {
-                                                lo[k] = std::min(lo[k], st[k]);
-                                                hi[k] = std::max(hi[k], st[k]);
-                                            }
-                                        }
-                                        const double out = std::max({lo[0] - s, s - hi[0], lo[1] - t, t - hi[1], 0.0});
-                                        if (out < bestOut)
-                                        {
-                                            bestOut = out;
-                                            best = &face;
-                                            bestS = s;
-                                            bestT = t;
-                                        }
-                                    }
-                                }
-                                if (best == nullptr)
-                                    continue;
-                                const unsigned moving = light.changingLayers(*best);
-                                unsigned steady = 0;
-                                for (int layer = 0; layer < 4 && best->styles[layer] != 255; ++layer)
-                                {
-                                    if (best->styles[layer] == 0)
-                                        steady |= 1u << layer;
-                                }
-                                const Rgb base = light.sampleLayers(*best, bestS, bestT, steady, placed);
-                                const std::uint16_t baseColour = rgb555Near(base.r, base.g, base.b);
-                                // (The word is filled in once the vertices
-                                // are packed: its number in order, for now.)
-                                patches.push_back(LightPatch{static_cast<std::uint32_t>(order.size()), baseColour, kPatchBase, 0});
-                                int now[3] = {baseColour & 31, (baseColour >> 5) & 31, (baseColour >> 10) & 31};
-                                for (int layer = 0; layer < 4 && best->styles[layer] != 255; ++layer)
-                                {
-                                    if (!(moving & (1u << layer)) || best->styles[layer] >= kLightStyles)
-                                        continue;
-                                    // (A face of a few samples -- a lamp, a lit
-                                    // board -- whose light falls inside it and
-                                    // not on its corners: it is lit, all of it,
-                                    // as its brightest sample is. Corners alone
-                                    // would leave it dark.)
-                                    double ls = bestS, lt = bestT;
-                                    std::uint16_t from = baseColour;
-                                    const LightExtents lx = light.extents(*best);
-                                    if (lx.width * lx.height <= kLampSamples && light.brightest(*best, layer, ls, lt))
-                                    {
-                                        const Rgb under = light.sampleLayers(*best, ls, lt, steady, placed);
-                                        from = rgb555Near(under.r, under.g, under.b);
-                                    }
-                                    const Rgb with = light.sampleLayers(*best, ls, lt, steady | (1u << layer), placed);
-                                    const std::uint16_t lit = rgb555Near(with.r, with.g, with.b);
-                                    const int more[3] = {std::max(0, (lit & 31) - (from & 31)),
-                                                         std::max(0, ((lit >> 5) & 31) - ((from >> 5) & 31)),
-                                                         std::max(0, ((lit >> 10) & 31) - ((from >> 10) & 31))};
-                                    if (more[0] == 0 && more[1] == 0 && more[2] == 0)
-                                        continue;
-                                    patches.push_back(LightPatch{static_cast<std::uint32_t>(order.size()),
-                                                                 static_cast<std::uint16_t>(more[0] | more[1] << 5 | more[2] << 10),
-                                                                 best->styles[layer], 0});
-                                    if (light.styleIsOn(best->styles[layer]))
-                                    {
-                                        for (int c = 0; c < 3; ++c)
-                                            now[c] = std::min(31, now[c] + more[c]);
-                                    }
-                                }
-                                // (As the map starts, by the same sum the
-                                // console will do.)
-                                v.colour = static_cast<std::uint16_t>(now[0] | now[1] << 5 | now[2] << 10);
-                                order.push_back(&v);
+                                if (style.style != 0xFF)
+                                    patches.push_back(LightPatch{n, style.add, style.style, 0});
                             }
                         }
                         for (GxRun &run : runs)
@@ -1520,19 +1490,8 @@ namespace hlds
                         }
                         built.words = packer.finish();
                         const std::vector<std::uint32_t> &where = packer.colourWords();
-                        // A vertex nothing changing reaches needs no record.
-                        std::vector<LightPatch> kept;
-                        for (std::size_t n = 0; n < patches.size(); ++n)
-                        {
-                            const bool alone = patches[n].style == kPatchBase &&
-                                               (n + 1 == patches.size() || patches[n + 1].style == kPatchBase);
-                            if (alone || patches[n].word >= where.size())
-                                continue;
-                            LightPatch patch = patches[n];
+                        for (LightPatch &patch : patches)
                             patch.word = where[patch.word];
-                            kept.push_back(patch);
-                        }
-                        patches = std::move(kept);
                     }
                 }
                 // What was sent must cover the faces it was made from. Held

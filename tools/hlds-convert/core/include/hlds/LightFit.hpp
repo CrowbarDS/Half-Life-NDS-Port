@@ -16,10 +16,14 @@
 // dark strip is outvoted, not averaged in); each corner is held a little to
 // its own read, so that a face with few samples stays as it was.
 //
-// Faces any light that changes falls on are not fitted: their corners are
-// read, as LightPatch needs them to be (the console adds each style's light
-// to that read).
+// Light that changes is fitted the same way, each of its parts on its own:
+// the light a face has with none of it, then what each style adds to that
+// (LightPatch: the console adds them up again as they change). A corner two
+// faces share is one value in each, so they meet whichever lights are on.
+// (Left out, for what a style adds, is a lamp's own face: LightBake::isLamp.
+// It is lit whole, and its corners are the wall's round it too.)
 
+#include <array>
 #include <map>
 #include <utility>
 #include <vector>
@@ -37,11 +41,15 @@ namespace hlds
         /// lit (blended, a flat colour, not drawn).
         LightFit(const BspFile &bsp, const LightBake &light, const std::vector<const double *> &origins);
 
-        /// The light chosen for corner `corner` of face `face`; false if
-        /// the face was not fitted (it is read: LightBake::sample).
+        /// The light chosen for corner `corner` of face `face` -- that which
+        /// does not change; false if the face was not fitted (it is read:
+        /// LightBake::sample, sampleLayers).
         bool corner(int face, int corner, Rgb &out) const;
+        /// What its layer `layer`, of light that changes, adds there.
+        bool added(int face, int corner, int layer, Rgb &out) const;
 
     private:
-        std::map<std::pair<int, int>, Rgb> chosen_;
+        /// By face, then layer (-1: what does not change): each corner's.
+        std::map<std::pair<int, int>, std::vector<Rgb>> chosen_;
     };
 } // namespace hlds

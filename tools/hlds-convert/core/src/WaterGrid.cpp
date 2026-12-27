@@ -28,14 +28,7 @@ namespace hlds
             out.pos[axis] = at;
             out.s = a.s + f * (b.s - a.s);
             out.t = a.t + f * (b.t - a.t);
-            std::uint16_t colour = 0;
-            for (int shift = 0; shift < 15; shift += 5)
-            {
-                const int ca = (a.colour >> shift) & 31, cb = (b.colour >> shift) & 31;
-                const int c = static_cast<int>(std::lround(ca + f * (cb - ca)));
-                colour = static_cast<std::uint16_t>(colour | (std::clamp(c, 0, 31) << shift));
-            }
-            out.colour = colour;
+            blendLight(a, b, f, out);
             return out;
         }
 

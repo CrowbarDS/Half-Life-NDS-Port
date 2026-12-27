@@ -15,6 +15,7 @@
 #include "hlds/FaceBuilder.hpp"
 #include "hlds/GxStream.hpp"
 #include "hlds/LightBake.hpp"
+#include "hlds/LightFit.hpp"
 #include "hlds/TextureSize.hpp"
 
 using namespace hlds;
@@ -399,10 +400,124 @@ namespace
         bsp.texInfos[styled.texInfo].flags = kTexSpecial;
         check(flatLight.sample(styled, 0, 0).r == 255, "a special face is full bright");
     }
+
+    /// A point's light that changes: kept by style, added up as the console
+    /// does, each part blended on its own.
+    void testPointLight()
+    {
+        FacePoint a{}, b{}, mid{};
+        a.light.base = hldata::rgb555(80, 80, 80); // 10 of 31
+        a.light.put(40, false, hldata::rgb555(160, 0, 0));
+        a.light.put(33, true, hldata::rgb555(0, 240, 0));
+        a.light.put(35, true, 0);
+        check(a.light.styles[0].style == 33 && a.light.styles[1].style == 40 && a.light.styles[2].style == 0xFF,
+              "styles in order, none that adds nothing");
+        a.colour = a.light.sum(false);
+        check(a.colour == hldata::rgb555(80, 255, 80) && a.lit() == hldata::rgb555(240, 255, 80),
+              "as the map starts, and with every light on; no more than full");
+        b.colour = hldata::rgb555(80, 80, 80); // no such light reaches it
+        blendLight(a, b, 0.5, mid);
+        check(mid.light.base == hldata::rgb555(80, 80, 80) && mid.light.adds(40) == hldata::rgb555(80, 0, 0) &&
+                  mid.light.adds(33) == hldata::rgb555(0, 120, 0),
+              "half way to a point no light reaches, each adds half");
+        FacePoint back{};
+        blendLight(b, a, 0.5, back);
+        check(back.light == mid.light && back.colour == mid.colour, "the same from the other end");
+        blendLight(a, b, 1, mid);
+        check(!mid.light.changes() && mid.colour == b.colour, "at the other end, nothing of it");
+    }
+
+    /// The light the corners are given (LightFit): the steady part and what a
+    /// switched light adds are fitted apart, and a curve's faces have one
+    /// corner where they meet.
+    void testLightFit()
+    {
+        BspFile bsp;
+        std::string error;
+        check(bsp.parse(buildBoxRoom(), error), "box room parses");
+        std::vector<Entity> ents;
+        parseEntities("{\"classname\" \"light\" \"style\" \"40\" \"spawnflags\" \"1\"}", ents, error);
+        const double none[3] = {0, 0, 0};
+        const std::vector<const double *> origins = {none};
+        const LightBake flat(bsp, ents, 1.0, 1.0);
+        BspFace &wall = bsp.faces[0];
+        const LightExtents e = flat.extents(wall);
+        const std::size_t samples = static_cast<std::size_t>(e.width) * e.height;
+        wall.lightOfs = static_cast<std::int32_t>(bsp.lighting.size());
+        wall.styles[1] = 40;
+        bsp.lighting.insert(bsp.lighting.end(), samples * 3, 20);
+        const std::size_t added = bsp.lighting.size();
+        bsp.lighting.insert(bsp.lighting.end(), samples * 3, 100);
+        // (A beam's shadow, two samples wide, up the whole wall.)
+        for (int t = 0; t < e.height; ++t)
+            for (int s = 0; s < 2; ++s)
+                for (int ch = 0; ch < 3; ++ch)
+                    bsp.lighting[added + static_cast<std::size_t>(t * e.width + s) * 3 + ch] = 0;
+        {
+            const LightFit fit(bsp, flat, origins);
+            bool steady = true, most = true;
+            for (int i = 0; i < wall.edgeCount; ++i)
+            {
+                Rgb c, on;
+                steady = steady && fit.corner(0, i, c) && c.r >= 19 && c.r <= 21;
+                most = most && fit.added(0, i, 1, on) && on.r > 60 && on.r < 125; // (100 but for the strip)
+            }
+            check(steady, "a wall's steady light, with none of what is switched off in it");
+            check(most, "what the switched light adds, a strip of shadow at the corners outvoted");
+            Rgb c;
+            check(!fit.added(0, 0, 2, c) && !fit.added(1, 0, 1, c), "nothing for a light that does not reach a face");
+        }
+        // The wall beside it, a little brighter, and the corner they share.
+        wall.styles[1] = 255;
+        int other = -1, mine = 0, its = 0;
+        for (int f = 1; f < static_cast<int>(bsp.faces.size()) && other < 0; ++f)
+            for (int i = 0; i < wall.edgeCount && other < 0; ++i)
+                for (int j = 0; j < bsp.faces[f].edgeCount && other < 0; ++j)
+                {
+                    const float *p = bsp.faceVertex(wall, i).point, *q = bsp.faceVertex(bsp.faces[f], j).point;
+                    if (p[0] == q[0] && p[1] == q[1] && p[2] == q[2])
+                    {
+                        other = f;
+                        mine = i;
+                        its = j;
+                    }
+                }
+        check(other > 0, "another face shares a corner with the wall");
+        if (other < 0)
+            return;
+        BspFace &next = bsp.faces[other];
+        auto paint = [&](int grey)
+        {
+            const LightExtents n = flat.extents(next);
+            std::fill_n(bsp.lighting.begin() + next.lightOfs, static_cast<std::size_t>(n.width) * n.height * 3,
+                        static_cast<std::uint8_t>(grey));
+        };
+        auto apart = [&]
+        {
+            const LightFit fit(bsp, flat, origins);
+            Rgb a, b;
+            check(fit.corner(0, mine, a) && fit.corner(other, its, b), "both are fitted");
+            return std::abs(a.r - b.r);
+        };
+        paint(30);
+        check(apart() > 5, "two walls at a right angle keep their own light");
+        // (Turned to within a curve's angle of each other: only the planes'
+        // normals say so.)
+        const BspPlane &plane = bsp.planes[wall.plane];
+        const double side = (wall.side != 0 ? -1 : 1) * (next.side != 0 ? -1 : 1);
+        for (int k = 0; k < 3; ++k)
+            bsp.planes[next.plane].normal[k] =
+                static_cast<float>(0.8 * side * plane.normal[k] + 0.6 * bsp.planes[next.plane].normal[k]);
+        check(apart() == 0, "two of a curve have one corner where they meet");
+        paint(90);
+        check(apart() > 30, "... but not where light ends between them");
+    }
 } // namespace
 
 int main()
 {
+    testPointLight();
+    testLightFit();
     testPacker();
     testCutting();
     testTexCoordsAndBounds();
