@@ -264,6 +264,7 @@ namespace hldata
         kWalkEffects, ///< the effects with something to work out
         kWalkDrawn,   ///< sprites and beams
         kWalkLoops,   ///< what may be heard for as long as it is on
+        kWalkBoxes,   ///< the boxes that can be pushed
         kWalks,
     };
 
@@ -1286,6 +1287,8 @@ namespace hldata
         case kWalkLoops:
             return (kind == LogicKind::Ambient && (record.flags & kLogicToggle)) || kind == LogicKind::TrackTrain ||
                    kind == LogicKind::Rotating;
+        case kWalkBoxes:
+            return brush && kind == LogicKind::Pushable;
         default:
             return true;
         }
@@ -8311,8 +8314,10 @@ namespace hldata
 #if HLDS_WITH(HUNGER)
                 const bool byPlayer = touched;
 #endif
-                for (int b = 0; !touched && (record.flags & kLogicPushables) && b < w.recordCount; ++b)
+                const RecordList boxes = (record.flags & kLogicPushables) != 0 && !touched ? recordsOf(w, kWalkBoxes) : RecordList{nullptr, 0};
+                for (int n = 0; !touched && n < boxes.count; ++n)
                 {
+                    const int b = boxes[n];
                     const LogicRecord &other = w.records[b];
                     if (other.kind != static_cast<std::uint8_t>(LogicKind::Pushable) ||
                         other.brush == kNoBrush || w.states[b].dead ||
