@@ -126,6 +126,8 @@ namespace hlrt::files
     void matchStart(int cards, int skill, std::uint32_t map);
     /// The game left.
     void matchEnd();
+    /// The lobby's map is all here, and what goes with it.
+    bool matchWhole();
     /// How the copy stands, for the lobby. False: nothing to say.
     bool matchLine(char *line, int room);
     /// Whether a map on the card may be played: a demo's; a match's when the

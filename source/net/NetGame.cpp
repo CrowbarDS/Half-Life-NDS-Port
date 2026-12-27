@@ -1375,9 +1375,11 @@ namespace hlrt
                 continue;
             dlhost::add(kDlMatch, path);
 #if HLDS_WITH(DECAY)
-            // (And its music, if this card has it.)
-            if (const int track = decay::missionTrack(map.c_str()))
+            // (And its music, if this card has it; then the lobby's.)
+            for (const int track : {decay::missionTrack(map.c_str()), kTitleTrack})
             {
+                if (track == 0)
+                    continue;
                 char name[16];
                 musicFileName(track, name, sizeof(name));
                 std::snprintf(path, sizeof(path), "music/%s", name);

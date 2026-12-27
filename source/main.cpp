@@ -3180,15 +3180,26 @@ int main(int argc, char *argv[])
         {
             hlrt::screenFade.curtainUp();
         }
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
         // The title's music (the game's start-up music), round and round
-        // while the title is up; not in a game between consoles' lobby, and
-        // none on a card that has not got it (asked for once).
+        // while the title is up; not in a match's lobby, and none on a card
+        // that has not got it (asked for once).
         bool titleMusic = true;
         const auto titleMusicTick = [&]()
         {
             const bool playing = hlrt::sound.musicTrack() == hldata::kTitleTrack;
-            if (!titleMusic || hlrt::netGame.on())
+#ifdef HLDS_CHILD
+            // (From the copy on the SD card, once that is whole; then on,
+            // while the next mission is copied.)
+            const bool may = global.guestCard && hlrt::netGame.on() && (playing || hlrt::files::matchWhole());
+#elif HLDS_WITH(DECAY)
+            // (A mission's lobby has it too, but where the players talk: a
+            // microphone hears it.)
+            const bool may = !hlrt::netGame.on() || !hlrt::netGame.voiceAllowed();
+#else
+            const bool may = !hlrt::netGame.on();
+#endif
+            if (!titleMusic || !may)
             {
                 if (playing)
                     hlrt::sound.setMusic(-1, 0);
@@ -3202,7 +3213,7 @@ int main(int argc, char *argv[])
 #endif
         // (Before anything is loaded, the picture is kept and its textures go.)
         auto leaving = [&]() {
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
             if (hlrt::sound.musicTrack() == hldata::kTitleTrack)
                 hlrt::sound.setMusic(-1, 0);
 #endif
@@ -3265,8 +3276,10 @@ int main(int argc, char *argv[])
                 darkUntilLidOpens();
 #endif
             hlrt::sound.frame();
-#ifndef HLDS_CHILD
+#if !defined(HLDS_CHILD) || HLDS_WITH(DECAY)
             titleMusicTick();
+#endif
+#ifndef HLDS_CHILD
             hlrt::seeker::frame(true, hlrt::menu.onlinePages());
 #endif
             hlrt::netGame.frame();

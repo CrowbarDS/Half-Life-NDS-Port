@@ -827,6 +827,8 @@ namespace hlrt::files
         matches = Matches();
     }
 
+    bool matchWhole() { return set != nullptr && set->match && set->cleared && set->stage == Set::Stage::Off; }
+
     bool matchLine(char *line, int room)
     {
         if (set == nullptr || !set->match || !set->cleared || set->saidMille < 0)
@@ -901,6 +903,8 @@ namespace hlrt::files
         if (set->cleared && set->stage == Set::Stage::Off && !matches.mine && menu.onLobby() && (keysDown() & KEY_SELECT) != 0)
         {
             shown[0] = 0;
+            if (HLDS_WITH(DECAY))
+                sound.setMusic(-1, 0); // (the lobby's, which is one of them)
             filesPage(set->keys.id);
             if (netGame.on())
                 menu.openLobby();
