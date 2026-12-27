@@ -871,6 +871,8 @@ namespace hlrt
 #endif
 #if HLDS_WITH(DECAY)
         sum = sum * 131u + netGame.missionStamp() + match.rules.flags * 7u;
+        // (The mission's name may come after its number, with its picture.)
+        sum = sum * 31u + nameHash(netGame.lobbyMap());
 #endif
         // (What is being sent to the consoles given the game, and how far.)
         const char *what = "";
