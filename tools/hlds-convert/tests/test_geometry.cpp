@@ -353,6 +353,12 @@ namespace
         const LightExtents e = flatLight.extents(wall);
         check(e.minS == -8 && e.width == 17 && e.minT == 0 && e.height == 9,
               "lightmap extents: a sample every 16 units, corners included");
+        // (The box's axis is 1 0 0; a compiler's may be off by a rounding.)
+        const float straight = bsp.texInfos[wall.texInfo].vecs[0][0];
+        bsp.texInfos[wall.texInfo].vecs[0][0] = 1e-15f;
+        const LightExtents hair = flatLight.extents(wall);
+        check(hair.minS == e.minS && hair.width == e.width, "a side a hair past a sample takes no row more");
+        bsp.texInfos[wall.texInfo].vecs[0][0] = straight;
         Rgb c = flatLight.sample(wall, 0, 64);
         check(c.r == 40 && c.g == 40 && c.b == 40, "wall 0 is the builder's grey 40");
         c = flatLight.sample(bsp.faces[3], 0, 0);

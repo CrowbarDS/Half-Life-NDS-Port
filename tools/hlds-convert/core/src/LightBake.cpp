@@ -69,10 +69,15 @@ namespace hlds
         {
             double st[2];
             texCoords(face, i, st[0], st[1]);
+            // Rounded to a float, as the map's compiler had it: a side meant
+            // to be on a sample may be a hair past it in a double (an axis
+            // turned a quarter is 3e-17, not 0). One row too many, and every
+            // layer after the first is read from the wrong place.
             for (int k = 0; k < 2; ++k)
             {
-                lo[k] = std::min(lo[k], st[k]);
-                hi[k] = std::max(hi[k], st[k]);
+                const double at = static_cast<float>(st[k]);
+                lo[k] = std::min(lo[k], at);
+                hi[k] = std::max(hi[k], at);
             }
         }
         LightExtents e;
