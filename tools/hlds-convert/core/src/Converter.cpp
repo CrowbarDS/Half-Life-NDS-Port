@@ -68,11 +68,13 @@ namespace hlds
 
         fs::path findNoCase(const fs::path &root, const std::string &relative);
 
-        /// Whether a model is of a charger whose arm moves (HlDecayUnits.hpp).
-        bool hasOwnCharger(const std::string &file)
+        /// Whether a model is of one of Decay's wall units (HlDecayUnits.hpp):
+        /// a charger, whose arm moves in the mod's own only, or an eye scanner.
+        bool isWallUnit(const std::string &file)
         {
             return file == "models/health_charger_body.mdl" || file == "models/health_charger_both.mdl" ||
-                   file == "models/hev.mdl" || file == "models/hev_glass.mdl";
+                   file == "models/hev.mdl" || file == "models/hev_glass.mdl" ||
+                   file == "models/eye_scanner.mdl" || file == "models/eye_scanner_broken.mdl";
         }
 
         /// The game's `maps` folder, whatever its case (a disc's may be
@@ -1000,8 +1002,9 @@ namespace hlds
                 if (folder == options_.languageDir || folder == options_.baseLanguageDir)
                     continue; // (translations have no models)
                 // (Decay's classic pack has the first game's still chargers,
-                // for the mod's, whose arms move: those are the mod's own.)
-                if (folder == options_.addonDir && !options_.addonDir.empty() && hasOwnCharger(need.file))
+                // for the mod's, whose arms move, and plainer eye scanners:
+                // those are the mod's own.)
+                if (folder == options_.addonDir && !options_.addonDir.empty() && isWallUnit(need.file))
                     continue;
                 const fs::path found = findNoCase(folder, need.file);
                 if (found.empty())

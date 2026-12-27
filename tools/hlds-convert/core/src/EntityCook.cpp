@@ -7404,8 +7404,10 @@ namespace hlds
                                       : unit == "item_eyescanner"  ? PosePart::Scanner
                                       : info.file == "models/health_charger_both.mdl" && unit == "_unitglass"
                                           ? PosePart::Tank
-                                      : unit == "_unitglass" || unit == "item_generic" ? PosePart::Hangs
-                                                                                       : PosePart::None;
+                                      : unit == "_unitglass" || info.file == "models/eye_scanner_broken.mdl"
+                                          ? PosePart::Still
+                                      : unit == "item_generic" ? PosePart::Hangs
+                                                               : PosePart::None;
                 actor.item |= static_cast<std::uint32_t>(part) << kPosePartShift | lookOf(entity, actor) << kActorLookShift;
             }
             if (info.spare == 0 && !(actor.flags & kActorDormant))

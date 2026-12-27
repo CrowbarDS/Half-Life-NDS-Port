@@ -2966,6 +2966,7 @@ namespace hldata
         Tank,    ///< the health charger's
         Scanner, ///< an eye scanner
         Hangs,
+        Still, ///< a wall unit's, that does not move: a pane, a broken scanner
     };
     inline constexpr int kPosePartShift = 4;
     template <class Actor>
@@ -2981,6 +2982,13 @@ namespace hldata
     }
     template <class Actor>
     inline bool poseMoves(const Actor &actor)
+    {
+        const PosePart part = posePart(actor);
+        return part != PosePart::None && part != PosePart::Hangs && part != PosePart::Still;
+    }
+    /// Whether it is (part of) a charger or an eye scanner: a thing to use.
+    template <class Actor>
+    inline bool poseIsUnit(const Actor &actor)
     {
         const PosePart part = posePart(actor);
         return part != PosePart::None && part != PosePart::Hangs;

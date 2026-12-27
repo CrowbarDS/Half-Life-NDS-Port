@@ -3305,7 +3305,10 @@ of it. The clip a unit is in is all it remembers, so a save keeps nothing more;
 and of two consoles the host's picks the clips, while where an arm points and
 how full a tank is are worked out on each. The tank and the suit one's pane
 are models of their own, seen through. The classic pack has Half-Life's still
-chargers for these, so the four charger models are always the mod's own.
+chargers for these and plainer eye scanners, so all six models are always the
+mod's own. A unit is ranked with what there is to pick up (`poseIsUnit`): in a
+full frame it is drawn more simply, never left out. It had the rank of a body,
+and a crowd could take it off its wall.
 
 Some of the game's own entities do more in this mod, and its missions hang on
 it. All of these are under `HLDS_WITH(DECAY)` and the game being Decay:

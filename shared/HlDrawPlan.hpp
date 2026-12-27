@@ -35,7 +35,7 @@ namespace hldata
 
     inline constexpr int kDrawEnemy = 0;  ///< alive, and fights: never left out
     inline constexpr int kDrawPerson = 1; ///< alive, one of the people; or in a scene
-    inline constexpr int kDrawPickup = 2; ///< something to take
+    inline constexpr int kDrawPickup = 2; ///< something to take, or a wall unit to use (Decay)
     inline constexpr int kDrawBody = 3;   ///< dead: kept while it was drawn
     inline constexpr int kDrawProp = 4;   ///< furniture, the rest: first to go
     /// How many passes a body drawn keeps its place after it was last drawn:
@@ -78,9 +78,10 @@ namespace hldata
         // ride ba_elevator's lift with the player, between their scripts.)
         // (One of the map's dead -- a scientist lying where the disaster
         // left him -- is a body, not furniture: he does not vanish as the
-        // view turns.)
+        // view turns. A charger or an eye scanner of Decay's is a thing to
+        // use, looked for as a medkit is: always drawn, however simply.)
         if (actor.kind == static_cast<std::uint8_t>(ActorKind::Pose))
-            return kDrawBody;
+            return poseIsUnit(actor) ? kDrawPickup : kDrawBody;
         if (isPerson(actor.kind) || actor.kind == static_cast<std::uint8_t>(ActorKind::Gman) ||
             (actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) && (actor.flags & kActorHeadTurns)) ||
             drawnDoctor(actor)) // (dy_accident2's wait with still heads)

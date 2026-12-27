@@ -103,6 +103,14 @@ namespace
         check(drawClass(g) == kDrawPerson && drawnDoctor(g), "... in Decay, a doctor is one of the people");
         g.item = 0;
         check(drawClass(g) == kDrawProp, "... and no other is");
+        // Its wall units, of the kind the map's dead are.
+        for (const PosePart part : {PosePart::HealthArm, PosePart::SuitArm, PosePart::Tank, PosePart::Scanner, PosePart::Still})
+        {
+            dead.item = static_cast<std::uint32_t>(part) << kPosePartShift;
+            check(drawClass(dead) == kDrawPickup, "a charger or an eye scanner is always drawn, as a medkit is");
+        }
+        dead.item = static_cast<std::uint32_t>(PosePart::Hangs) << kPosePartShift;
+        check(drawClass(dead) == kDrawBody, "... scenery on a wall is not");
         activeGame = was;
         check(drawBefore(kDrawEnemy, 900, kDrawProp, 10) && drawBefore(kDrawPerson, 500, kDrawPickup, 20) &&
                   drawBefore(kDrawEnemy, 100, kDrawEnemy, 200) && !drawBefore(kDrawProp, 10, kDrawEnemy, 900),
