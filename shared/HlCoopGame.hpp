@@ -347,7 +347,8 @@ namespace hldata
     {
         CoopGame *coop = match.coop;
         const bool host = match.role == NetMatch::Role::Host;
-        if (event.type == NetEventType::CoopKey || event.type == NetEventType::CoopKept || event.type == NetEventType::CoopOffer)
+        if (event.type == NetEventType::CoopKey || event.type == NetEventType::CoopKept || event.type == NetEventType::CoopOffer ||
+            event.type == NetEventType::CoopSeat)
             return false; // (whoever runs the game's: who may come in)
         if (coop == nullptr || !match.playing)
             return event.type >= NetEventType::CoopHurt;
@@ -417,10 +418,11 @@ namespace hldata
     /// or -1 -- there they come back, as in a match.
     inline int coopLostBy(const LogicWorld &w, int who)
     {
+        const bool first = (who == 0) != w.coop.value.swapped;
         for (int i = 0; i < w.recordCount; ++i)
         {
             if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::MissionEnd) &&
-                (w.records[i].extra[2] & (who == 0 ? kMissionFirstDead : kMissionSecondDead)) != 0)
+                (w.records[i].extra[2] & (first ? kMissionFirstDead : kMissionSecondDead)) != 0)
                 return i;
         }
         return -1;
@@ -455,6 +457,7 @@ namespace hldata
         w.coop.value.camera = -1;
         w.coop.value.partner = nullptr;
         w.coop.value.two = true;
+        w.coop.value.swapped = match.rules.has(kRuleSwapped);
         slavePlayers = false;
         for (int i = 0; i < w.recordCount; ++i)
             slavePlayers = slavePlayers || (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::PlayerEquip) && w.records[i].extra[2] != 0);
@@ -640,7 +643,8 @@ namespace hldata
         head.yaw = coop.yaw;
         head.pitch = coop.pitch;
         head.carry = coop.carry;
-        head.carried = coop.carryHas == (1u << CoopCarry::kGroups) - 1u ? 1 : 0;
+        head.carried = static_cast<std::uint8_t>((coop.carryHas == (1u << CoopCarry::kGroups) - 1u ? kMissionCarried : 0) |
+                                                 (w.coop.value.swapped ? kMissionSwapped : 0));
         return head;
     }
 

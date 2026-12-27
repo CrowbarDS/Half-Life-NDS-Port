@@ -241,6 +241,11 @@ namespace hldata
             return false;
 #endif
         }
+#if HLDS_WITH(DECAY)
+        /// Whom player `p` (0: the host) plays: 0 Gina, 1 Colette. And who
+        /// plays her: the same.
+        int seat(int p) const { return (p & 1) ^ (rules.has(kRuleSwapped) ? 1 : 0); }
+#endif
 
         char names[kNetPlayers][kNetTextBytes] = {};
         char myName[kNetTextBytes] = {};
@@ -2415,6 +2420,7 @@ namespace hldata
             case NetEventType::CoopKey:
             case NetEventType::CoopKept:
             case NetEventType::CoopOffer:
+            case NetEventType::CoopSeat:
                 if (match.passedCount < NetMatch::kMostNotices)
                     match.passed[match.passedCount++] = event;
                 break;
@@ -2593,9 +2599,11 @@ namespace hldata
         /// the one they are farthest from. -1: the map has none.
         inline int netSpot(NetMatch &match)
         {
+#if HLDS_WITH(DECAY)
             // (A mission's two have a place each.)
             if (match.isCoop() && match.spawnCount > 0)
-                return match.me < match.spawnCount ? match.me : 0;
+                return match.seat(match.me) < match.spawnCount ? match.seat(match.me) : 0;
+#endif
             int best = -1, clear = 0;
             std::int64_t bestNearest = -1;
 #if HLDS_WITH(OPFOR)
@@ -3140,6 +3148,7 @@ namespace hldata
             case NetEventType::CoopKey:
             case NetEventType::CoopKept:
             case NetEventType::CoopOffer:
+            case NetEventType::CoopSeat:
             case NetEventType::Chat: return true;
             default: return false;
             }
@@ -4268,7 +4277,7 @@ namespace hldata
             actor.model = static_cast<std::uint16_t>(match.characterModel[p] != 0 ? match.characterModel[p] : match.model);
 #if HLDS_WITH(DECAY)
             if (match.isCoop())
-                actor.body = p == 0 && !slavePlayers ? 1 : 0; // (the host is Gina: her head is the model's second)
+                actor.body = match.seat(p) == 0 && !slavePlayers ? 1 : 0; // (Gina's head is the model's second)
 #endif
             // (Where their middle is: the players' model has its origin
             // there, as the game's player has -- not at their feet, as most

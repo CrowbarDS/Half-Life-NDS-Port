@@ -240,6 +240,9 @@ namespace hlrt
             kNetJoinOn,        ///< ... one who comes while the match is on: asked about, or not let in
             kNetWatch,         ///< PLAYERS' and the lobby's: whether this console's player plays or watches
             kNetContinue,      ///< HOST's MATCH, a mission's: from its last checkpoint
+#if HLDS_WITH(DECAY)
+            kNetCharacter,     ///< ... and the lobby's: which of the two this console's player is
+#endif
             kSpectate,         ///< the match's pause page: SPECTATE
             kPlayAgain,        ///< ... or, watching, PLAY
             // (Last, so that no switch on the others changes for them.)
@@ -864,7 +867,7 @@ namespace hlrt
         sum = sum * 131u + netGame.chatStamp() * 2u + (isDSiMode() && chatRecent() ? 1u : 0u);
 #endif
 #if HLDS_WITH(DECAY)
-        sum = sum * 131u + netGame.missionStamp();
+        sum = sum * 131u + netGame.missionStamp() + match.rules.flags * 7u;
 #endif
         // (What is being sent to the consoles given the game, and how far.)
         const char *what = "";
@@ -1585,6 +1588,7 @@ namespace hlrt
                                  // the last: online alone.)
                                  {Kind::Value, kSeat, ""},
                                  {Kind::Value, kSeat, ""},
+                                 {Kind::Value, kNetCharacter, mis::RowCharacter},
                                  {Kind::Value, kNetMap, mis::RowMission},
                                  {Kind::Value, kNetContinue, host::RowContinue},
                                  {Kind::Value, kNetSkill, lob::RowSkill},
@@ -1686,6 +1690,9 @@ namespace hlrt
 #endif
             for (int n = 0; n < most && n < kNetPlayers; ++n)
                 rows[count++] = Row{Kind::Value, kSeat, ""};
+#if HLDS_WITH(DECAY)
+            rows[count++] = Row{Kind::Value, kNetCharacter, mis::RowCharacter};
+#endif
             return rows;
         }
         /// SEND THE GAME: a row for each console that has come for it.
@@ -1949,6 +1956,10 @@ namespace hlrt
                 return netGame.missionAny() ? nullptr : uiText(host::DeadContinue);
 #endif
 #endif
+#if HLDS_WITH(DECAY)
+            case kNetCharacter:
+                return netGame.match().rules.has(kRuleSeatsSet) ? uiText(mis::DeadCharacter) : nullptr;
+#endif
             case kNetGuests:
                 return netAnyGuestMap(netGame.mapInfo(), netGame.guestRoom())
                            ? nullptr
@@ -1975,6 +1986,9 @@ namespace hlrt
 #endif
 #if HLDS_WITH(OPFOR)
                 && id != kNetMode
+#endif
+#if HLDS_WITH(DECAY)
+                && id != kNetCharacter
 #endif
             )
                 return nullptr;
@@ -2096,6 +2110,9 @@ namespace hlrt
 #if HLDS_WITH(DECAY)
             case kNetContinue: netGame.missionSays(out, size); break;
 #endif
+#endif
+#if HLDS_WITH(DECAY)
+            case kNetCharacter: ui::putText(out, size, netGame.match().seat(netGame.match().me) == 0 ? mis::Gina : mis::Colette); break;
 #endif
             case kNetGuests: ui::putText(out, size, settings.allowGuests ? lob::LetIn : lob::NotLetIn); break;
             case kNetTeam:
@@ -2365,6 +2382,10 @@ namespace hlrt
 #endif
             default: break;
             }
+#endif
+#if HLDS_WITH(DECAY)
+            if (id == kNetCharacter)
+                return uiText(mis::HelpCharacter);
 #endif
 #if HLDS_WITH(NET)
             if (const std::uint16_t line = lobbyHelpLine(id); line != kNoLine)
@@ -2679,6 +2700,9 @@ namespace hlrt
                     setHostMap(netMapKept(netGame.mapInfo(), hostIndex(), true, netGame.guestRoom()));
                 netGame.hostChanged();
                 return true;
+#if HLDS_WITH(DECAY)
+            case kNetCharacter: return netGame.missionSeatTurn();
+#endif
             case kNetTeam:
             {
                 const int asked = netGame.match().myProfile.asked;
@@ -3072,7 +3096,7 @@ namespace hlrt
             band.fill(kSwatchCellX * 8, bandY, 8, 8, 1);
             band.fill(kSwatchCellX * 8 + 8, bandY, 8, 8, 2);
 #if HLDS_WITH(DECAY)
-            const std::uint16_t own = decay::kSeatColour[p & 1];
+            const std::uint16_t own = decay::kSeatColour[match.seat(p)];
             const std::uint16_t three[3] = {own, own, uiColour(kUiEdge)};
 #else
             const NetProfile &profile = match.profiles[p];
@@ -3101,7 +3125,7 @@ namespace hlrt
             drawText(band, small, x + 192, textY, team, inkFor(small, kUiWhite));
         }
 #if HLDS_WITH(DECAY)
-        drawText(band, small, x + 180, textY, uiText(p == 0 ? mis::Gina : mis::Colette), inkFor(small, kUiWhite));
+        drawText(band, small, x + 180, textY, uiText(match.seat(p) == 0 ? mis::Gina : mis::Colette), inkFor(small, kUiWhite));
 #endif
         drawBars(band, x + kSheetListWidth - 20, y + (g.row - 10) / 2, p == match.me ? -1 : netGame.bars(p));
     }
@@ -3274,10 +3298,11 @@ namespace hlrt
                 else if (onPage(Page::NetLobby))
                 {
                     const int mission = decay::missionOf(netGame.lobbyMap());
+                    const char *mine = uiText(match.seat(match.me) == 0 ? mis::Gina : mis::Colette);
                     if (mission >= 0)
-                        std::snprintf(said, sizeof(said), uiText(mis::Lobby), mission + 1, decay::kMissionNames[mission]);
+                        std::snprintf(said, sizeof(said), uiText(mis::Lobby), mission + 1, decay::kMissionNames[mission], mine);
                     else
-                        ui::putText(said, sizeof(said), mis::LobbyNone);
+                        std::snprintf(said, sizeof(said), uiText(mis::LobbyNone), mine);
                 }
 #else
                 if (onPage(Page::NetHost))
@@ -3339,7 +3364,7 @@ namespace hlrt
                     std::strncat(room, uiText(lob::SeatKick), sizeof(room) - std::strlen(room) - 1);
 #if HLDS_WITH(DECAY)
                 std::snprintf(said, sizeof(said), uiText(mis::SeatLine), match.names[p][0] ? match.names[p] : "...",
-                              uiText(p == 0 ? mis::Gina : mis::Colette), bars
+                              uiText(match.seat(p) == 0 ? mis::Gina : mis::Colette), bars
 #else
                 std::snprintf(said, sizeof(said), uiText(lob::SeatLine), match.names[p][0] ? match.names[p] : "...",
                               netShownFrags(match, p), match.deaths[p], bars

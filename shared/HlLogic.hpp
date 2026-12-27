@@ -565,6 +565,8 @@ namespace hldata
             /// Played by two: a trigger meant for one of them, or for both,
             /// is (kFor*). Someone alone, trying a map, sets off them all.
             bool two = false;
+            /// The host's player is Colette, the map's second (NetMatch::seat).
+            bool swapped = false;
             /// The host's, for the partner's console to be told (HlCoopGame.hpp):
             /// what the map has written on the screen; that everything they
             /// carry is taken from them; that the ground has shaken; and the
@@ -8237,13 +8239,13 @@ namespace hldata
 
 #if HLDS_WITH(DECAY)
         /// Whether a trigger or a teleport meant for `whom` (kFor*) is for
-        /// `player`: the first is the host's.
+        /// `player`: the first is Gina's.
         inline bool isFor(const LogicWorld &w, const PlayerState &player, std::uint32_t whom)
         {
             const LogicWorld::Coop &coop = w.coop.value;
             if (whom != kForFirst && whom != kForSecond)
                 return true;
-            return !coop.two || (whom == kForSecond) == (coop.guest || &player == coop.partner);
+            return !coop.two || (whom == kForSecond) == ((coop.guest || &player == coop.partner) != coop.swapped);
         }
 #endif
 

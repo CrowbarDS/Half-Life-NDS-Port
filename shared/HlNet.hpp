@@ -169,8 +169,10 @@ namespace hldata
                     ///< was given: v[0..1] the mission's secret
         CoopKept,   ///< the host's: checkpoint `v[0]` of the mission is made, and is there to be asked for; the partner's: it has it
         CoopOffer,  ///< in the lobby: the partner's: its card has a checkpoint, of the mission v[0..1] (its secret), on map
-                    ///< v[2..3], made at v[4..5]; the host's: it is to be sent (HlMission.hpp's kMissionUpFile)
+                    ///< v[2..3], made at v[4..5], its host Colette (`a` 1) or Gina (0); the host's: it is to be sent
+                    ///< (HlMission.hpp's kMissionUpFile)
         CoopCarry,  ///< partner: what it carries, the words of group `a` (HlMission.hpp's CoopCarry)
+        CoopSeat,   ///< in the lobby, the partner's: it would play Gina (v[0] 1) or Colette (0)
     };
     /// What a player did at a mounted gun (Tank's `a`): has it and turns it,
     /// fired a round, let go.
@@ -200,6 +202,10 @@ namespace hldata
     /// The host has copies of its files to give, for a console it sends the
     /// game to keep on its SD card (one in DSi mode: DlHost.hpp).
     inline constexpr std::uint16_t kRuleCopies = 256;
+    /// A mission of Decay's: the host plays Colette, and the other Gina.
+    inline constexpr std::uint16_t kRuleSwapped = 512;
+    /// ... and that is settled: the mission gone on with has them so.
+    inline constexpr std::uint16_t kRuleSeatsSet = 1024;
     /// What a console sent the game says of itself (Room's v[4]): in DSi mode;
     /// its player has not said yet whether its SD card may be used.
     inline constexpr std::uint8_t kRoomDsi = 1, kRoomAsking = 2;

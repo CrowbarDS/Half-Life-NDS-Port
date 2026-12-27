@@ -89,13 +89,16 @@ namespace hldata
 
     inline constexpr char kMissionMagic[4] = {'H', 'L', 'D', 'M'};
     inline constexpr std::uint16_t kMissionVersion = 4;
+    /// MissionHead::carried: what the partner carries is known (else: what
+    /// the map gives whoever comes in); and the host played Colette.
+    inline constexpr std::uint8_t kMissionCarried = 1, kMissionSwapped = 2;
     /// What the mission starts with; the save's bytes follow it.
     struct MissionHead
     {
         char magic[4] = {'H', 'L', 'D', 'M'};
         std::uint16_t version = kMissionVersion;
         std::uint8_t ducked = 0;
-        std::uint8_t carried = 0;  ///< what they carry is known (else: what the map gives whoever comes in)
+        std::uint8_t carried = 0;  ///< kMissionCarried, kMissionSwapped
         std::uint32_t secret = 0;  ///< whose mission it is: the host's, told the partner alone
         std::uint32_t map = 0;     ///< its map's name (nameHash)
         std::uint32_t level = 0;   ///< the cooked map's crc32
@@ -176,6 +179,7 @@ namespace hldata
             bool good = false;
             std::uint32_t stamp = 0, secret = 0, map = 0, made = 0;
             std::int16_t number = 0;
+            bool swapped = false; ///< its host played Colette
         };
         One one[2];
         int at = -1; ///< the one the mission goes on from: written last, or gone back to (-1: neither yet)
@@ -194,7 +198,7 @@ namespace hldata
             if (std::memcmp(&file, &right, sizeof(file)) != 0 || std::memcmp(head.magic, kMissionMagic, 4) != 0 ||
                 head.version != kMissionVersion)
                 return;
-            one[n] = One{true, file.stamp, head.secret, head.map, head.made, head.number};
+            one[n] = One{true, file.stamp, head.secret, head.map, head.made, head.number, (head.carried & kMissionSwapped) != 0};
         }
         /// Where the next goes: never over the one gone on from.
         int next() const
@@ -212,7 +216,7 @@ namespace hldata
         }
         void wrote(int n, const MissionHead &head, std::uint32_t stamp)
         {
-            one[n] = One{true, stamp, head.secret, head.map, head.made, head.number};
+            one[n] = One{true, stamp, head.secret, head.map, head.made, head.number, (head.carried & kMissionSwapped) != 0};
             at = n;
         }
         /// The one this card was given last, of whatever mission, or -1.
@@ -271,6 +275,7 @@ namespace hldata
     {
         bool on = false;
         std::uint32_t secret = 0, map = 0, made = 0;
+        bool swapped = false;
     };
     inline bool missionNewer(const MissionSlots &mine, const MissionOffer &theirs)
     {
@@ -297,10 +302,11 @@ namespace hldata
         player.ducked = head.ducked != 0;
         player.viewHeight = player.ducked ? kDuckViewHeight : kViewHeight;
         player.health = head.health;
-        if (head.carried != 0)
+        const bool known = (head.carried & kMissionCarried) != 0;
+        if (known)
             coopCarryPut(head.carry, player, lampOn, lampCharge);
         player.inv.armor = head.armor;
-        return head.carried != 0;
+        return known;
     }
 } // namespace hldata
 #endif

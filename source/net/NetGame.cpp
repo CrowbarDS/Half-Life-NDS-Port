@@ -223,6 +223,10 @@ namespace hlrt
         rules.mode = kNetModeDeathmatch;
         rules.flags = static_cast<std::uint16_t>((rules.flags & ~(kRuleWeaponsStay | kRuleFriendlyFire | kRuleGuests)) |
                                                  kRuleRealisticFall | kRuleFlashlight);
+#ifndef HLDS_CHILD
+        rules.flags = static_cast<std::uint16_t>(rules.flags | (missionSwapped() ? kRuleSwapped : 0) |
+                                                 (missionChoice_ != kMissionNew ? kRuleSeatsSet : 0));
+#endif
         rules.most = hldata::kCoopPlayers;
         rules.frags = 0;
         rules.minutes = 0;
@@ -3845,6 +3849,11 @@ namespace hlrt
             if (event.type == NetEventType::CoopOffer)
             {
                 missionOffered(event);
+                continue;
+            }
+            if (event.type == NetEventType::CoopSeat)
+            {
+                missionSeatAsked(event);
                 continue;
             }
 #endif

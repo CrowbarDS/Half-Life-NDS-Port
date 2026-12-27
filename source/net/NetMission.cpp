@@ -330,9 +330,11 @@ namespace hlrt
         missionBook();
         if (mission >= 0)
         {
-            for (int p = 0; result.graded && p < 2; ++p)
-                missionNews_ |= result.grades[p].whole < missionBook_.best[mission][p] ? 1u << p : 0u;
-            missionNews_ |= missionBook_.won(mission, result.graded ? result.grades : nullptr) ? 4u : 0u;
+            // (The book's are Gina's and Colette's, whoever played them.)
+            const MissionGrades hers[2] = {result.grades[match_.seat(0)], result.grades[match_.seat(1)]};
+            for (int w = 0; result.graded && w < 2; ++w)
+                missionNews_ |= hers[w].whole < missionBook_.best[mission][w] ? 1u << w : 0u;
+            missionNews_ |= missionBook_.won(mission, result.graded ? hers : nullptr) ? 4u : 0u;
             missionBook_.crc = missionBookCrc(missionBook_);
             const std::string path = missionBookPath(), beside = path + ".new";
             global.makeGameSaves();
@@ -435,8 +437,41 @@ namespace hlrt
             std::snprintf(out, size, "%02d/%02d %02d:%02d", when->tm_mday, when->tm_mon + 1, when->tm_hour, when->tm_min);
     }
 
+    bool NetGame::missionSwapped() const
+    {
+        const int last = missionSlots_.latest();
+        return phase_ != Phase::Hosting               ? swapped_
+               : missionChoice_ == kMissionTheirs     ? missionOffer_.swapped
+               : missionChoice_ == kMissionOwn && last >= 0 ? missionSlots_.one[last].swapped
+                                                            : swapped_;
+    }
+
+    bool NetGame::missionSeatTurn()
+    {
+        if (match_.rules.has(kRuleSeatsSet))
+            return false;
+        if (isHost())
+        {
+            swapped_ = !swapped_;
+            hostChanged();
+        }
+        else if (phase_ == Phase::Lobby && !starting_ && netPlaced(match_))
+            netSay(match_, netEvent(NetEventType::CoopSeat, 0, match_.seat(match_.me)));
+        return true;
+    }
+
+    /// The host: the partner would be Gina, or Colette.
+    void NetGame::missionSeatAsked(const NetEvent &event)
+    {
+        if (!isHost() || event.from != 1 || phase_ != Phase::Hosting || missionChoice_ != kMissionNew)
+            return;
+        swapped_ = event.v[0] != 0;
+        sayRules();
+    }
+
     void NetGame::missionPick()
     {
+        swapped_ = missionSwapped();
         missionFrom_ = -1;
         missionQuick_ = 0;
         const int last = missionSlots_.latest();
@@ -495,7 +530,7 @@ namespace hlrt
         if (last < 0)
             return;
         const MissionSlots::One &one = missionSlots_.one[last];
-        netSay(match_, netEvent(NetEventType::CoopOffer, 0, static_cast<std::int16_t>(one.secret & 0xFFFF),
+        netSay(match_, netEvent(NetEventType::CoopOffer, one.swapped ? 1 : 0, static_cast<std::int16_t>(one.secret & 0xFFFF),
                                 static_cast<std::int16_t>(one.secret >> 16), static_cast<std::int16_t>(one.map & 0xFFFF),
                                 static_cast<std::int16_t>(one.map >> 16), static_cast<std::int16_t>(one.made & 0xFFFF),
                                 static_cast<std::int16_t>(one.made >> 16)));
@@ -506,7 +541,7 @@ namespace hlrt
     {
         missionWantAt_ = Global::vblanks();
         const MissionOffer &one = missionOffer_;
-        netSay(match_, netEvent(NetEventType::CoopOffer, 0, static_cast<std::int16_t>(one.secret & 0xFFFF),
+        netSay(match_, netEvent(NetEventType::CoopOffer, one.swapped ? 1 : 0, static_cast<std::int16_t>(one.secret & 0xFFFF),
                                 static_cast<std::int16_t>(one.secret >> 16), static_cast<std::int16_t>(one.map & 0xFFFF),
                                 static_cast<std::int16_t>(one.map >> 16), static_cast<std::int16_t>(one.made & 0xFFFF),
                                 static_cast<std::int16_t>(one.made >> 16)));
@@ -518,7 +553,7 @@ namespace hlrt
         const auto word = [&](int n) {
             return static_cast<std::uint16_t>(event.v[n]) | static_cast<std::uint32_t>(static_cast<std::uint16_t>(event.v[n + 1])) << 16;
         };
-        const MissionOffer said{true, word(0), word(2), word(4)};
+        const MissionOffer said{true, word(0), word(2), word(4), event.a != 0};
         if (isHost())
         {
             if (event.from == 1)

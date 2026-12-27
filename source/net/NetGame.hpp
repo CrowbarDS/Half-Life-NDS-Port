@@ -429,6 +429,11 @@ namespace hlrt
         /// The next choice there is, and false if there is no other.
         bool missionTurn(int step);
         void missionNew() { missionChoice_ = kMissionNew; }
+        /// This console's player would be the other of Gina and Colette:
+        /// the host says who is who, and is asked. False: they are settled.
+        bool missionSeatTurn();
+        /// (The host's.) Its player is Colette in the mission chosen.
+        bool missionSwapped() const;
         int missionChoice() const { return missionChoice_; }
         bool missionAny() const;
         bool missionTheirsNewer() const;
@@ -746,6 +751,7 @@ namespace hlrt
         // partner's last checkpoint, as it has said (missionTold_: a partner,
         // that it has); and that one on its way up.
         int missionChoice_ = kMissionNew;
+        bool swapped_ = false; ///< (the host's) its player is Colette, but in a mission gone on with
         hldata::MissionOffer missionOffer_;
         bool missionTold_ = false;
         std::uint32_t missionWantAt_ = 0;
@@ -754,6 +760,7 @@ namespace hlrt
         bool missionHere(std::uint32_t map) const;
         void missionLobby();
         void missionOffered(const hldata::NetEvent &event);
+        void missionSeatAsked(const hldata::NetEvent &event);
         void missionWant();
         void missionUpStop();
         int missionUpFrame(std::uint8_t *reply);

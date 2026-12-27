@@ -887,14 +887,14 @@ namespace hlrt
             if (p == match.me)
                 canvas.fill(24, y, 232, 16, kUiPanel);
             canvas.fill(8, y, 16, 8, 1);
-            const std::uint16_t own[3] = {decay::kSeatColour[p], decay::kSeatColour[p], uiColour(kUiEdge)};
+            const std::uint16_t colour = decay::kSeatColour[match.seat(p)], own[3] = {colour, colour, uiColour(kUiEdge)};
             touchCanvas.tint(1, cell, 2, 1, own, 2 + p);
             const char *name = netHere(match, p) && match.names[p][0] != 0 ? match.names[p] : "...";
             char shown[24];
             std::snprintf(shown, sizeof(shown), "%.*s", textFit(small, name, 130), name);
             const Ink ink = inkFor(small, p == match.me ? kUiWhite : kUiOrange);
             drawText(canvas, small, 30, textY, shown, ink);
-            drawText(canvas, small, 180, textY, playerRole(p), ink);
+            drawText(canvas, small, 180, textY, playerRole(match.seat(p)), ink);
         }
 #else
         // Who is here, the most frags first (then the fewest deaths) -- in
@@ -1449,7 +1449,7 @@ namespace hlrt
         // A column for each of the two, this console's on a panel.
         constexpr int kColumn[2] = {136, 212}, kColumnW = 74, kTop = 36, kRow = 17, kLabelX = 8;
         constexpr int kRows = kTop + 34, kGradeY = kRows + 3 * kRow + 2;
-        canvas.fill(kColumn[match.me & 1] - kColumnW / 2, kTop, kColumnW, kGradeY + title.height() + small.height() + 3 - kTop, kUiPanel);
+        canvas.fill(kColumn[match.seat(match.me)] - kColumnW / 2, kTop, kColumnW, kGradeY + title.height() + small.height() + 3 - kTop, kUiPanel);
         const auto label = [&](int row, const char *what) {
             drawText(canvas, small, kLabelX, kRows + row * kRow, what, inkFor(small, kUiGrey));
         };
@@ -1457,12 +1457,12 @@ namespace hlrt
         label(1, "Kills");
         label(2, "Accuracy");
         drawText(canvas, medium, kLabelX, kGradeY + (title.height() - medium.height()) / 2, "GRADE", inkFor(medium, kUiWhite));
-        for (int p = 0; p < 2; ++p)
+        for (int w = 0; w < 2; ++w)
         {
-            const int x = kColumn[p];
+            const int x = kColumn[w], p = match.seat(w);
             const MissionTally &did = result->did[p];
             const MissionGrades &grades = result->grades[p];
-            drawTextCentred(canvas, medium, x, kTop + 2, p == 0 ? "GINA" : "COLETTE", inkFor(medium, kUiWhite));
+            drawTextCentred(canvas, medium, x, kTop + 2, w == 0 ? "GINA" : "COLETTE", inkFor(medium, kUiWhite));
             std::snprintf(text, sizeof(text), "%.*s", textFit(small, match.names[p], kColumnW - 6), match.names[p]);
             drawTextCentred(canvas, small, x, kTop + 4 + medium.height(), text, inkFor(small, kUiGrey));
             const auto value = [&](int row, const char *what, int grade) {
@@ -1479,7 +1479,7 @@ namespace hlrt
             value(2, text, grades.aim);
             const char whole[2] = {gradeLetter(grades.whole), 0};
             drawTextCentred(canvas, title, x, kGradeY, whole, inkFor(title, kUiOrange));
-            if (news >> p & 1)
+            if (news >> w & 1)
                 drawTextCentred(canvas, small, x, kGradeY + title.height() + 1, "new best", inkFor(small, kUiGrey));
         }
         if (news & 4)

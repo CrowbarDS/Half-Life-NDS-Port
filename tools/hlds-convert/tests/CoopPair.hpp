@@ -61,6 +61,8 @@ namespace hldstest
                         c[n]->model = static_cast<int>(m);
             }
             netBegin(*c[0]->match, testLinks(), NetMatch::Role::Host, 0, "Gina");
+            if (swapped)
+                c[0]->match->rules.flags |= kRuleSwapped;
             netHostJoin(c[0]->match->host(), 1);
             return true;
         }
@@ -71,6 +73,7 @@ namespace hldstest
             netStart(*c[n]->match, g.logic, g.player, static_cast<int>(g.view.actorCount), c[n]->model < 0 ? 0 : c[n]->model,
                      c[n]->spawns.data(), static_cast<int>(c[n]->spawns.size()), 77u);
         }
+        bool swapped = false;                ///< (before load) the host is Colette
         bool away = false;                   ///< the partner's console is not there at all
         bool cutDown = false, cutUp = false; ///< nothing gets to the partner; to the host
         bool loading = false;                ///< (the partner) linked, and its map not begun

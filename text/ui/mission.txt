@@ -12,6 +12,8 @@ NoMission = No mission is on the card
 TitleMission = MISSION
 TitleNext = NEXT MISSION
 RowMission = Mission
+# ... and which of the two this console's player is.
+RowCharacter = Character
 # Its value: its number (or its letter, the bonus's) and its name.
 Which = %d. %s
 WhichLocked = %d. %s (locked)
@@ -34,19 +36,21 @@ LockedAfter = Locked: win %s first.
 LockedBonus = Locked: Gina and Colette each need an A in all nine missions that are graded.
 
 HelpDifficulty = How strong the monsters are, for the two of you.
+HelpCharacter = Who you play, Gina or Colette. Your partner plays the other, and may change it too.
+DeadCharacter = The mission you go on with has the two of you as you were.
 HelpAim = Whether your guns' aim, and your partner's, bends towards an enemy near it.
 # The lobby, the host's mission as it is set: its number and its name.
-Lobby = Mission %d, %s. You play Colette. Waiting for the host to start.
-LobbyNone = You play Colette. Waiting for the host to choose a mission.
+Lobby = Mission %d, %s. You play %s. Waiting for the host to start.
+LobbyNone = You play %s. Waiting for the host to choose a mission.
 
 # The place that is open, and while both consoles load.
-HelpPlayers = Gina is the host's, Colette is whoever joins. START when both are here.
+HelpPlayers = Open: for whoever joins, or is sent the game. START when both are here.
 # START, pressed while the other console, sent the game, has not the map yet.
 NotCopied = The mission is not on its way to the other console's SD card yet: wait a moment.
 # What the other console's DS Download Play shows of the game sent, and how to
 # find it there.
 SendTitle = HALF-LIFE: DECAY
-SendAbout = Play Colette! Needs an SD card.
+SendAbout = Play Gina or Colette! Needs an SD card.
 SendHowTo = On the other DSi or 3DS, which needs an SD card, open DS Download Play from the latest TWiLight Menu++ and choose HALF-LIFE: DECAY.
 StartingLoads = Both consoles load the map; the mission begins on the two together. CANCEL: back to the lobby.
 

@@ -1101,11 +1101,12 @@ namespace
 
     /// One of the two dies: the mission is lost, on both consoles, and
     /// neither comes back into it. And won, it is won on both.
-    void testEnd(const std::string &decay, const char *map)
+    void testEnd(const std::string &decay, const char *map, bool swapped = false)
     {
         for (int how = 0; how < 3; ++how) // (the host dies, the partner dies, won)
         {
             Pair t;
+            t.swapped = swapped;
             if (!t.load(decay, map, 10))
             {
                 check(false, (std::string(map) + " cooks").c_str());
@@ -1782,9 +1783,12 @@ namespace
 
     /// Triggers meant for the first player, the second, or both together;
     /// and teleports for one of them.
-    void testMeantFor(const std::string &decay, const char *map)
+    void testMeantFor(const std::string &decay, const char *map, bool swapped = false)
     {
         Pair t;
+        t.swapped = swapped;
+        // (Whose number of the map's the host's player has; and the partner.)
+        const std::uint32_t hosts = swapped ? kForSecond : kForFirst, others = swapped ? kForFirst : kForSecond;
         if (!t.load(decay, map, 0))
         {
             check(false, (std::string(map) + " cooks").c_str());
@@ -1829,7 +1833,7 @@ namespace
                 sent[0] = std::abs(host.player.origin[0] - middle[0]) > fxFromInt(8) || std::abs(host.player.origin[1] - middle[1]) > fxFromInt(8);
                 sent[1] = std::abs(there.player.origin[0] - middle[0]) > fxFromInt(8) || std::abs(there.player.origin[1] - middle[1]) > fxFromInt(8);
                 ++ports;
-                portsRight += sent[0] == (whom == kForFirst) && sent[1] == (whom == kForSecond);
+                portsRight += sent[0] == (whom == hosts) && sent[1] == (whom == others);
                 continue;
             }
             if ((kind != LogicKind::TriggerOnce && kind != LogicKind::TriggerMultiple) || whom < kForFirst || whom > kForBoth ||
@@ -1858,7 +1862,7 @@ namespace
                 }
             }
             ++tried[whom];
-            const bool good = fired[0] == (whom == kForFirst) && fired[1] == (whom == kForSecond) && fired[2];
+            const bool good = fired[0] == (whom == hosts) && fired[1] == (whom == others) && fired[2];
             right[whom] += good;
             if (!good)
                 std::printf("    flags %04x, kind %d, box %d %d %d to %d %d %d\n", record.flags, record.kind, record.mins[0], record.mins[1], record.mins[2],
@@ -1873,6 +1877,41 @@ namespace
         check(tried[1] + tried[2] + tried[3] + ports > 0 && right[1] == tried[1] && right[2] == tried[2] && right[3] == tried[3] &&
                   portsRight == ports,
               (std::string(map) + ": triggers mind who comes").c_str());
+    }
+
+    /// Who is who: the host Gina, or Colette, on both consoles and in what is
+    /// kept of the mission.
+    void testSeats(const std::string &decay, const char *map)
+    {
+        for (const bool swapped : {false, true})
+        {
+            const auto name = [&](const char *what) { return std::string(map) + (swapped ? ", swapped: " : ": ") + what; };
+            Pair t;
+            t.swapped = swapped;
+            if (!t.load(decay, map, 0))
+            {
+                check(false, name("cooks").c_str());
+                return;
+            }
+            t.begin(0);
+            check(t.c[0]->spawns.size() == 2, name("a place for each").c_str());
+            for (int n = 0; n < 2; ++n)
+            {
+                for (int f = 0; n == 1 && f < 60 && !t.c[1]->match->playing; ++f)
+                    t.tick();
+                const NetMatch &match = *t.c[n]->match;
+                const int w = n ^ (swapped ? 1 : 0);
+                check(match.seat(n) == w && match.seat(1 - n) == 1 - w, name("each knows who is who").c_str());
+                const fx *at = t.c[n]->spawns[static_cast<std::size_t>(w)].pos, *is = t.c[n]->g().player.origin;
+                check(std::abs(at[0] - is[0]) < fxFromInt(24) && std::abs(at[1] - is[1]) < fxFromInt(24), name("comes in at her own place").c_str());
+            }
+            for (int f = 0; f < 60; ++f)
+                t.tick();
+            for (int n = 0; n < 2; ++n)
+                check(t.c[n]->g().actors.states[t.c[n]->match->firstActor + 1 - n].body == ((n == 1) != swapped ? 1 : 0), name("and is seen as herself").c_str());
+            const MissionHead head = coopPartnerKept(t.coop[0], t.c[0]->g().logic);
+            check(((head.carried & kMissionSwapped) != 0) == swapped && (head.carried & kMissionCarried) != 0, name("a checkpoint says it").c_str());
+        }
     }
 
     /// A name of the map, fired on the host's console.
@@ -2029,9 +2068,10 @@ namespace
 
     /// The displacers of the dormitories: one for each player, and its place
     /// in Xen for each.
-    void testDisplacer(const std::string &decay, const char *map)
+    void testDisplacer(const std::string &decay, const char *map, bool swapped = false)
     {
         Pair t;
+        t.swapped = swapped;
         if (!t.load(decay, map, 10))
         {
             check(false, (std::string(map) + " cooks").c_str());
@@ -2045,7 +2085,9 @@ namespace
             t.tick();
         Game &host = t.c[0]->g(), &there = t.c[1]->g();
         const fx away[3] = {fxFromInt(-7900), fxFromInt(-7900), fxFromInt(-7900)};
-        const fx lie[2][3] = {{fxFromInt(1241), fxFromInt(3025), 0}, {fxFromInt(1289), fxFromInt(2842), 0}};
+        // (Gina's, Colette's; then the host's, the partner's.)
+        const fx hers[2][3] = {{fxFromInt(1241), fxFromInt(3025), 0}, {fxFromInt(1289), fxFromInt(2842), 0}};
+        const fx lie[2][3] = {{hers[swapped][0], hers[swapped][1], 0}, {hers[!swapped][0], hers[!swapped][1], 0}};
         int items[2] = {-1, -1};
         for (int i = 0; i < host.actors.count; ++i)
         {
@@ -2118,8 +2160,9 @@ namespace
             const bool faded = g.logic.fading;
             std::printf("  %s: player %d comes out at %d %d %d\n", map, n + 1, fxToInt(g.player.origin[0]), fxToInt(g.player.origin[1]),
                         fxToInt(g.player.origin[2]));
-            check(std::abs(g.player.origin[0] - xen[n][0]) < fxFromInt(4) && std::abs(g.player.origin[1] - xen[n][1]) < fxFromInt(4) &&
-                      std::abs(g.player.origin[2] - xen[n][2] - kStandingFeet) < fxFromInt(4),
+            const int w = n ^ (swapped ? 1 : 0);
+            check(std::abs(g.player.origin[0] - xen[w][0]) < fxFromInt(4) && std::abs(g.player.origin[1] - xen[w][1]) < fxFromInt(4) &&
+                      std::abs(g.player.origin[2] - xen[w][2] - kStandingFeet) < fxFromInt(4),
                   "their own place in Xen");
             check(g.player.arsenal->uranium == 40 && balls == 1 && faded, "for sixty, a ball left, and a green flash");
             bool told = false;
@@ -2313,6 +2356,16 @@ int main()
     for (const char *map : {"dy_accident1", "dy_dorms", "dy_lasers", "dy_uplink"})
         if (wanted((std::string("meant ") + map).c_str()))
             testMeantFor(decay.string(), map);
+    for (const char *map : {"dy_accident1", "dy_dorms", "dy_uplink"})
+        if (wanted((std::string("swapped ") + map).c_str()))
+        {
+            testSeats(decay.string(), map);
+            testMeantFor(decay.string(), map, true);
+        }
+    if (wanted("swapped end"))
+        testEnd(decay.string(), "dy_accident2", true);
+    if (wanted("swapped displacer"))
+        testDisplacer(decay.string(), "dy_dorms", true);
     for (const char *map : {"dy_accident2", "dy_uplink"})
         if (wanted((std::string("end ") + map).c_str()))
             testEnd(decay.string(), map);

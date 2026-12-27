@@ -144,7 +144,7 @@ namespace hlrt
 #if HLDS_WITH(DECAY)
         /// Whose display this is: Gina's (0) or Colette's (1); and whose the
         /// sheet's ramps were made for.
-        int hudSeat() { return netGame.playing() ? netGame.match().me & 1 : 0; }
+        int hudSeat() { return netGame.playing() ? netGame.match().seat(netGame.match().me) : 0; }
         int sheetSeat = 0;
 #endif
         // Another game's display (HlGame.hpp) -- Blue Shift's blue,

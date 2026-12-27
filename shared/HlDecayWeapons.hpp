@@ -134,7 +134,7 @@ namespace hldata::decay
         /// which of the two it is for, 0 either); null, none.
         inline const EntityRecord *placeFor(const LogicWorld &w)
         {
-            const unsigned mine = w.coop.value.guest ? 2 : 1;
+            const unsigned mine = w.coop.value.guest != w.coop.value.swapped ? 2 : 1;
             for (std::uint32_t i = 0; w.level != nullptr && i < w.level->entityCount; ++i)
             {
                 const EntityRecord &entity = w.level->entities[i];
