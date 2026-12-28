@@ -37,7 +37,11 @@ inline std::filesystem::path gameBeside(const char *valve, const std::string &na
         for (char &c : low)
             c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
         if (low == name)
+        {
+            // (A PlayStation 2 disc's copy: played by that version's rules.)
+            hldata::activeEdition = std::filesystem::exists(entry.path() / "ps2disc.txt", ec) ? hldata::kEditionPs2 : hldata::kEditionPc;
             return entry.path();
+        }
     }
     return {};
 }

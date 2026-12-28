@@ -297,9 +297,9 @@ namespace hlrt
             }
             // (A monster_generic the map has see-through, or a hologram:
             // fading with distance and flickering, as the game's does.)
-            // (Decay's scenery of glass is a Pose.)
+            // (The wall units' glass is a Pose: HlUnits.hpp.)
             const bool looks = actor.kind == static_cast<std::uint8_t>(ActorKind::Generic) ||
-                               (HLDS_WITH(DECAY) && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose));
+                               (HLDS_WITH(UNITS) && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose));
             const std::uint32_t look = looks && id < actors.recordCount
                                            ? (actors.records[id].item >> kActorLookShift) & kActorLookMask
                                            : 0;
@@ -335,7 +335,7 @@ namespace hlrt
             int clip = 0;
             std::uint32_t frame = 0;
             std::int32_t controls[3] = {0, 0, 0}; ///< what its bone controllers are set to (the third: its mouth)
-#if HLDS_WITH(DECAY)
+#if HLDS_WITH(UNITS)
             std::int32_t arm = 0; ///< ... and the fourth (a suit charger's)
 #endif
             int blend = 0;                     ///< where between a blending clip's poses
@@ -428,7 +428,7 @@ namespace hlrt
                 slot.frame == frame && slot.controls[0] == controls[0] &&
                 slot.controls[1] == controls[1] && slot.controls[2] == controls[kControlMouth] &&
                 slot.blend == actor.blend.value && slot.aim == aim
-#if HLDS_WITH(DECAY)
+#if HLDS_WITH(UNITS)
                 && slot.arm == controls[3]
 #endif
             )
@@ -448,7 +448,7 @@ namespace hlrt
         slot.controls[0] = controls[0];
         slot.controls[1] = controls[1];
         slot.controls[2] = controls[kControlMouth];
-#if HLDS_WITH(DECAY)
+#if HLDS_WITH(UNITS)
         slot.arm = controls[3];
 #endif
         slot.blend = actor.blend.value;

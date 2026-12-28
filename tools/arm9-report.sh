@@ -42,7 +42,7 @@ for arg in "$@"; do
         *) ELF="$arg" ;;
     esac
 done
-FAMILIES="boss military net shift opfor opforboss"
+FAMILIES="boss military net ps2 shift opfor opforboss"
 [ -f "$ELF" ] || { echo "arm9-report: no $ELF (build first)" >&2; exit 2; }
 
 # One ELF: the program (KIND=main), the child (KIND=child) or a family

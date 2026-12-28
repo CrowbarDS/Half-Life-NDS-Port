@@ -824,7 +824,7 @@ namespace hldata
         /// (chargerCapacity); extra[0] is the easy level's, which a build of
         /// before level 42 used. Its LogicSound: `unlocked` as it starts,
         /// `move` its loop while it gives, `locked` as it refuses. Decay's,
-        /// models (HlDecayUnits.hpp; from version 157): extra[1] its arm, an
+        /// models (HlUnits.hpp; from version 157): extra[1] its arm, an
         /// actor, plus one; extra[2] the health one's tank, the same, or the
         /// suit one's arc, a Beam record, plus one.
         HealthCharger,
@@ -1267,6 +1267,12 @@ namespace hldata
         /// Where a focus emitter's lens turns to (info_emittertarget, at
         /// `move`): at once when it is used, and it fires its target.
         EmitterTarget,
+        /// A figure that counts the shots it takes and never dies of them (the
+        /// PlayStation 2 version's last lesson but one, a hologram to aim
+        /// at): extra[2] is it, an actor plus one; at the extra[0]th it fires
+        /// its target. extra[1]: the name fired instead by a shot that does
+        /// not count. Used, it starts over (the map's trigger_resetgeneric).
+        HitCounter,
         Count
     };
     /// LogicKind::EyeScanner: before its first blink, between two, and how
@@ -1902,6 +1908,10 @@ namespace hldata
         /// Blue Shift's own (HlShift.hpp): its armour, its warp balls, its
         /// talking props. Every Blue Shift map has it.
         kFamilyShift = 4,
+        /// Half-Life's program has another in that place, which no other game
+        /// can need: what the PlayStation 2 version's maps have and the PC's
+        /// have not (HlPs2.hpp), with only the maps that have some of it.
+        kFamilyPs2 = kFamilyShift,
         /// Opposing Force's own (HlOpfor.hpp): its people, Race X, its
         /// weapons and map rules. Every Opposing Force map has it.
         kFamilyOpfor = 5,
@@ -1914,7 +1924,12 @@ namespace hldata
     /// Each family's name: its library's (dsl/<name>.dsl), and its stream's
     /// to a console sent the game (AirStream::Library).
     inline constexpr const char *kFamilyNames[kFamilyCount] = {"core",   "boss",  "military", "net",
-                                                                "shift", "opfor", "opforboss"};
+#if HLDS_WITH(SHIFT)
+                                                                "shift",
+#else
+                                                                "ps2",
+#endif
+                                                                "opfor", "opforboss"};
 
     /// The families each game's program has (build.py's GAMES, by GameId):
     /// what its maps may need, and the matches' for Half-Life, Opposing Force
@@ -1922,7 +1937,7 @@ namespace hldata
     /// is another game's, and is not loaded: what it needs of the core is not
     /// in this program either (HlGameBuild.hpp).
     inline constexpr std::uint8_t kGameFamilies[kGameCount] = {
-        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyNet),
+        familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyNet) | familyBit(kFamilyPs2),
         familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyShift),
         familyBit(kFamilyBoss) | familyBit(kFamilyMilitary) | familyBit(kFamilyOpfor) | familyBit(kFamilyOpforBoss) |
             familyBit(kFamilyNet),
@@ -2954,8 +2969,8 @@ namespace hldata
     /// ... and in Decay, that bit: one in the model of either doctor, who is
     /// one of the people though its head does not turn (HlDrawPlan.hpp).
     inline constexpr std::uint32_t kGenericDoctor = 1;
-    /// A Pose of Decay's, in bits 4..7 of the same word (from level version
-    /// 157): what of a wall unit it is, which moves (HlDecayUnits.hpp); or
+    /// A Pose of Decay's, or of Half-Life's PlayStation 2 maps, in bits 4..7 of the same word (from level version
+    /// 157): what of a wall unit it is, which moves (HlUnits.hpp); or
     /// only that it stays where the map has it -- on a wall, in the air --
     /// where a body, and furniture, come down to the floor.
     enum class PosePart : std::uint8_t
@@ -2969,11 +2984,13 @@ namespace hldata
         Still, ///< a wall unit's, that does not move: a pane, a broken scanner
     };
     inline constexpr int kPosePartShift = 4;
+    /// The games whose maps may have them.
+    inline constexpr bool gameHasUnits(GameId game) { return game == kGameDecay || game == kGameHalfLife; }
     template <class Actor>
     inline PosePart posePart(const Actor &actor)
     {
-#if HLDS_WITH(DECAY)
-        if (activeGame == kGameDecay && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose))
+#if HLDS_WITH(UNITS)
+        if (gameHasUnits(activeGame) && actor.kind == static_cast<std::uint8_t>(ActorKind::Pose))
             return static_cast<PosePart>((actor.item >> kPosePartShift) & 15u);
 #else
         (void)actor;

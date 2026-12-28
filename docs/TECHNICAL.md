@@ -2360,6 +2360,7 @@ has the heap for the rest:
 | `military` | soldiers, assassins, osprey, apache | 60 KB | 37 of 125 |
 | `net` | the match's rules | 36 KB | multiplayer (Half-Life's and Opposing Force's) |
 | `shift` | Blue Shift's own | 5 KB | every Blue Shift map |
+| `ps2` | what Half-Life's PlayStation 2 maps have of their own | 8 KB | that version's with a wall unit, a warp ball or the lesson on Lock-On |
 | `opfor` | Opposing Force's own (DSi only) | none on a DS | every Opposing Force map |
 | `opforboss` | Opposing Force's great beasts (DSi only) | none on a DS | the maps with one |
 
@@ -3259,7 +3260,8 @@ with every cut, and ba_power2 has less than the 128 KB floor for its sounds.
 ## Decay
 
 Half-Life: Decay's twelve maps, from its PC
-version's folder `decay` beside `valve`, are a game of their own (`kGameDecay`, `roms/decay/`,
+version's folder `decay` beside `valve` or from the PlayStation 2 disc
+(below), are a game of their own (`kGameDecay`, `roms/decay/`,
 `HLDS_WITH(DECAY)`), a DSi's only. The installer offers it only if it has its
 program, which CI builds into it. Its families are the bosses', the
 soldiers' and the matches'; what only its maps have is in the program itself
@@ -3295,7 +3297,7 @@ player, fades, and goes on to the next mission, or begins the same one again
 if it was lost. The wall units for health and the suit are models here, not
 brushes, so what USE finds is the record's own box.
 
-Those models move (`HlDecayUnits.hpp`). A charger wakes for a player within 64
+Those models move (`HlUnits.hpp`). A charger wakes for a player within 64
 units, unfolds its arm, turns it to them, holds it out while USE is held, and
 folds it away when they leave. The health one's tank sinks as it empties; the
 suit one's arm has an arc between its prongs and two rings that turn. Empty, a
@@ -3614,6 +3616,63 @@ forgets its checkpoints; `mission.txt` says what became of them. `debug_fire.txt
 lines of a second and what is done then: a name the host's map is told of,
 `@ x y z yaw pitch` to be put there, `god`, or `attack`/`attack2` and how many
 tenths of a second that trigger is held.
+
+## The PlayStation 2 disc
+
+Half-Life's PlayStation 2 version, and Decay, which was made for it, are read
+from its disc: an image of it (`.bin` with its `.cue`, or `.iso`) or a folder
+with its files. It is known by what is in it, `VALVE/PAK0.PAK` with that
+console's maps, not by its number; only the American one has been tried.
+
+All its files are made into the PC's kinds once, in the converter's cache,
+`valve` and `decay` side by side (`unpackedPs2`, `Ps2Disc.cpp`), and
+everything after that reads them as it reads any other copy:
+
+| On the disc | Made into | |
+|---|---|---|
+| `.PAK`, plain or packed whole with zlib | files | `Ps2Disc.cpp`, `Inflate.cpp` |
+| `.bs2` maps, the engine's structures as they are in memory | `.bsp`, with their textures inside | `Ps2Map.cpp` |
+| `.dol` models | `.mdl` | `Ps2Model.cpp` |
+| `.spz` sprites, `.psi` pictures, the marks | `.spr`, `.tga`, `decals.wad` | `Ps2Picture.cpp` |
+| `.vag` music | `.wav`, by the PC's names for the tracks | `Ps2Disc.cpp` |
+| sounds, sentences, titles | as they are | |
+
+A picture's palette is in that console's own order, and its colours half as
+strong as the PC's. Decay's maps take the names the PC version gave them
+(`ht01accident`, `dy_accident1`: `ps2MapName`), which the game's rules go by.
+
+**Editions.** Its maps are not the PC's: a save of one can't be loaded on the
+other. So a card's manifest says whose maps it holds (`Manifest::edition`,
+`kEditionPc` or `kEditionPs2`), each save says whose it was made on, and one of
+the other is refused with a sentence. The two are not mixed on a card: the
+installer and `hlds-convert` put one in the place of the other, or do nothing.
+A PC game's manifest is written as it was before there were two.
+
+**What its Half-Life has of its own** is a family of the program's
+(`kFamilyPs2`, `HlPs2.hpp`), in the ROM and loaded only with the maps that need
+it: the chargers and eye scanners that are models (`HlUnits.hpp`, Decay's), the
+warp balls its monsters come out of, a figure that counts the shots it takes
+(`HitCounter`, the Hazard Course's lesson on Lock-On). A card made from the PC's
+game has none of it in memory. Its ten multiplayer maps are in the match list.
+
+**What its Decay does otherwise** than the PC version, told apart by the
+edition:
+
+- `trigger_bit`'s `skin` is a mask, not the number of a bit.
+- Only a door with spawnflag 65536 heeds being told to open or to shut.
+- A `multisource` with spawnflag 2 keeps no inputs. It is a plain test: each
+  use fires its target if its global state is on. (dy_lasers' puzzle.)
+- An eye scanner stands on its place, 28 to 72 above it. The PC mod's is
+  round it.
+- Its helicopters and the outro's sprite (`monster_modeltrain`) go by
+  `path_corner`s, the mod's by `path_track`s.
+- Where dy_fubar's flyer lights its beams and strikes, and where the emitter's
+  beam comes from, its program knew and the mod's map says. The converter says
+  it for the disc's (`discEntities`): beams at a corner that sets off a warp
+  ball, a strike at one with no speed that sets something off.
+
+**A DS.** The maps carry more than the PC's. Four of Half-Life's do not fit one
+even with everything cut that can be: c2a1, c2a4e, c2a5e and c2a5f.
 
 ## USE brackets and Lock-On
 

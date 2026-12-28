@@ -110,7 +110,7 @@ for game in ${GAMES}; do
         archive="${dir}/build/elf"
         mkdir -p "${archive}/${BUILD_ID}"
         cp "${elf}" "${archive}/${BUILD_ID}/"
-        for family in boss military net shift opfor opforboss; do
+        for family in boss military net ps2 shift opfor opforboss; do
             if [ -f "${dir}/build/${family}/${family}.elf" ]; then
                 cp "${dir}/build/${family}/${family}.elf" "${archive}/${BUILD_ID}/"
             fi

@@ -587,7 +587,7 @@ namespace
     /// The clip an actor is in is the one called so.
     bool inClip(const Game &g, const ActorState &actor, const char *clip)
     {
-        return decay::units::clipOf(g.actors, actor) == nameHash(clip);
+        return units::clipOf(g.actors, actor) == nameHash(clip);
     }
 
     /// The wall units that are models: a room with one of each, and a still
@@ -599,8 +599,8 @@ namespace
                              make({"classname", "item_recharge", "origin", "-110 0 40", "angles", "0 0 0"}) +
                              make({"classname", "item_eyescanner", "origin", "0 110 40", "angles", "0 270 0", "targetname", "eye",
                                    "unlocked_target", "open"}) +
-                             make({"classname", "env_model", "model", "models/w_tire.mdl", "origin", "60 -100 90"}) +
-                             make({"classname", "item_generic", "model", "models/w_tire.mdl", "origin", "0 -100 90", "rendermode", "2",
+                             make({"classname", "env_model", "model", "models/w_battery.mdl", "origin", "60 -100 90"}) +
+                             make({"classname", "item_generic", "model", "models/w_battery.mdl", "origin", "0 -100 90", "rendermode", "2",
                                    "renderamt", "128"}) +
                              counter("open");
         Game g;
@@ -613,10 +613,10 @@ namespace
             return;
         const int health = g.recordOfKind(LogicKind::HealthCharger), suit = g.recordOfKind(LogicKind::SuitCharger);
         const int eye = named(g, "eye", LogicKind::EyeScanner);
-        ActorState *const arm = decay::units::part(g.logic, g.view.logic[health].extra[1]);
-        ActorState *const tank = decay::units::part(g.logic, g.view.logic[health].extra[2]);
-        ActorState *const hev = decay::units::part(g.logic, g.view.logic[suit].extra[1]);
-        ActorState *const lid = decay::units::part(g.logic, g.view.logic[eye].extra[3]);
+        ActorState *const arm = units::part(g.logic, g.view.logic[health].extra[1]);
+        ActorState *const tank = units::part(g.logic, g.view.logic[health].extra[2]);
+        ActorState *const hev = units::part(g.logic, g.view.logic[suit].extra[1]);
+        ActorState *const lid = units::part(g.logic, g.view.logic[eye].extra[3]);
         const std::uint32_t arc = g.view.logic[suit].extra[2];
         check(arm != nullptr && tank != nullptr && hev != nullptr && lid != nullptr, "units: their records know their models");
         check(arc != 0 && g.view.logic[arc - 1].kind == static_cast<std::uint8_t>(LogicKind::Beam), "units: ... and the arc");
@@ -632,7 +632,8 @@ namespace
             seen += record.kind == static_cast<std::uint8_t>(ActorKind::Pose) && ((record.item >> kActorLookShift) & kActorLookMask) != 0;
         }
         check(hung == 2, "units: ... and so does a still model of the map's");
-        check(seen == 3, "units: the tank, the pane and what the map has so are seen through");
+        const bool disc = activeEdition == kEditionPs2; // (whose suit charger has no pane)
+        check(seen == (disc ? 2 : 3), "units: the tank, the pane and what the map has so are seen through");
 
         // Nobody near: at rest.
         standAt(g, 0, -60);
@@ -716,6 +717,9 @@ namespace
         check(hev->skin == 1 && !g.logic.states[arc - 1].running, "suit charger: empty, dark, its arc gone");
 
         // The scanner: open while it looks, its three pictures in turn.
+        // (The disc's works its own way: test_ps2rules.)
+        if (disc)
+            return;
         use(g, eye);
         ticks(g, 2);
         check(inClip(g, *lid, "activate"), "scanner: used, it opens");
@@ -940,6 +944,13 @@ namespace
         Globals globals;
         if (g.bsp.load(decay + "/maps/dy_lasers.bsp", error))
             finish(g, &globals, decay.c_str());
+        if (activeEdition == kEditionPs2)
+        {
+            // (The disc's are beams of the map's own, each shown by itself.
+            // test_missions solves them.)
+            check(g.ok && named(g, "resynclasers", LogicKind::MirroredLaser) < 0, "lasers: the disc's map cooks, with no such laser");
+            return;
+        }
         const int laser = g.ok ? named(g, "resynclasers", LogicKind::MirroredLaser) : -1;
         check(laser >= 0, "lasers: the laser is there");
         if (laser < 0)
@@ -1191,7 +1202,9 @@ namespace
             // (Its picture in the lobby: not of the black room some begin in.)
             bool spawn = false;
             const EntityRecord *shown = netIntermissionPoint(g.view, 0, spawn);
-            const bool waits = std::strcmp(name, "dy_lasers") == 0 || std::strcmp(name, "dy_fubar") == 0 || std::strcmp(name, "dy_outro") == 0;
+            // (The disc's begin in the map, all of them.)
+            const bool waits = activeEdition != kEditionPs2 && (std::strcmp(name, "dy_lasers") == 0 || std::strcmp(name, "dy_fubar") == 0 ||
+                                                                std::strcmp(name, "dy_outro") == 0);
             check(shown != nullptr && spawn == !waits, (std::string(name) + " is shown from inside the map").c_str());
             int warps = 0, empty = 0;
             for (std::uint32_t i = 0; i < g.view.logicCount; ++i)
@@ -1270,6 +1283,11 @@ namespace
             if (room < 0 && fights(actor.kind) && isFlesh(actor.kind) && !isTurret(actor.kind) && actor.ai < kAiDying && positionFree(g.move, false, beside) &&
                 traceShot(*g.logic.world, beside, middle).fraction >= kFractionOne)
                 room = i;
+        }
+        if (activeEdition == kEditionPs2)
+        {
+            check(one < 0, "dorms: the disc has no displacer in it");
+            return;
         }
         check(one >= 0 && room >= 0, "dorms: a displacer, and someone to turn it on");
         if (one < 0 || room < 0)

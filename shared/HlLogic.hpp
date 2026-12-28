@@ -225,6 +225,16 @@ namespace hldata
         /// if it is one of its, `took` then whether it was taken.
         bool (*itemTake)(PlayerState &, std::uint8_t item, std::uint32_t &got, const SkillData &, bool &took) = nullptr;
 #endif
+#if HLDS_WITH(HALFLIFE) && HLDS_WITH(UNITS)
+        /// The PlayStation 2 maps' own (HlPs2.hpp): LogicKind::EyeScanner,
+        /// WarpBall and TriggerRandom used, and each frame; and what is seen
+        /// of a charger, each frame.
+        void (*ps2Use)(LogicWorld &, PlayerState &, int index, int caller, int useType, int depth) = nullptr;
+        void (*ps2Tick)(LogicWorld &, PlayerState &, int index, int ms) = nullptr;
+        void (*chargerShow)(LogicWorld &, const PlayerState &, int index, int ms) = nullptr;
+        /// ... and where the ends of a beam of one are (kBeamCarried).
+        void (*beamCarried)(const LogicWorld &, const LogicRecord &, fx *from, fx *to) = nullptr;
+#endif
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
         /// Its logic kinds (the map rules, LogicKind::GameCounter on, and
         /// LogicKind::WarpBall): used, and each frame.
@@ -1286,7 +1296,7 @@ namespace hldata
                    kind == LogicKind::EyeScanner || kind == LogicKind::MissionEnd ||
                    kind == LogicKind::ModelTrain || kind == LogicKind::MirroredLaser ||
                    kind == LogicKind::SlaveCollar || kind == LogicKind::EmitterTarget ||
-                   kind == LogicKind::Shooter;
+                   kind == LogicKind::HitCounter || kind == LogicKind::Shooter;
         case kWalkDrawn:
             return kind == LogicKind::Sprite || kind == LogicKind::Beam || kind == LogicKind::SpriteTrain;
         case kWalkLoops:
@@ -7173,12 +7183,18 @@ namespace hldata
     {
         inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType, int depth);
         inline void logicTick(LogicWorld &w, PlayerState &player, int index, int ms);
-        namespace units // (HlDecayUnits.hpp)
-        {
-            inline void chargerShow(LogicWorld &w, const PlayerState &player, int index, int ms);
-        }
-        inline void beamCarried(const LogicWorld &w, const LogicRecord &record, fx *from, fx *to);
     } // namespace decay
+#endif
+#if HLDS_WITH(UNITS)
+    namespace units // (HlUnits.hpp)
+    {
+        inline void chargerShow(LogicWorld &w, const PlayerState &player, int index, int ms);
+        inline void beamCarried(const LogicWorld &w, const LogicRecord &record, fx *from, fx *to);
+#if HLDS_WITH(HALFLIFE)
+        inline void hitsForgotten(LogicWorld &w, int index);
+        inline void hitsTick(LogicWorld &w, PlayerState &player, int index);
+#endif
+    }
 #endif
 
     inline void logicUse(LogicWorld &w, PlayerState &player, int index, int caller, int useType,
@@ -7759,7 +7775,9 @@ namespace hldata
             // cannons and mortars: their families', in their own programs
             // only. Decay's are its program's own.)
 #if HLDS_WITH(DECAY)
-            if (activeGame == kGameDecay)
+            // (The host's suites have both programs in one: the disc's
+            // Half-Life maps are played by the same.)
+            if (activeGame == kGameDecay || activeEdition == kEditionPs2)
             {
                 decay::logicUse(w, player, index, caller, useType, depth);
                 break;
@@ -7768,8 +7786,19 @@ namespace hldata
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
             if (expansionHooks.logicUse != nullptr)
                 expansionHooks.logicUse(w, player, index, useType, depth);
+#elif HLDS_WITH(HALFLIFE) && HLDS_WITH(UNITS)
+            if (expansionHooks.ps2Use != nullptr)
+                expansionHooks.ps2Use(w, player, index, caller, useType, depth);
 #endif
             break;
+#if HLDS_WITH(UNITS) && !HLDS_WITH(DECAY)
+        case LogicKind::EyeScanner:
+        case LogicKind::TriggerRandom:
+        case LogicKind::HitCounter:
+            if (expansionHooks.ps2Use != nullptr)
+                expansionHooks.ps2Use(w, player, index, caller, useType, depth);
+            break;
+#endif
 
 #if HLDS_WITH(DECAY)
         case LogicKind::TriggerRandom:
@@ -7784,6 +7813,9 @@ namespace hldata
         case LogicKind::EmitterTarget:
             decay::logicUse(w, player, index, caller, useType, depth);
             break;
+#endif
+#if HLDS_WITH(DECAY) && HLDS_WITH(HALFLIFE)
+        case LogicKind::HitCounter: units::hitsForgotten(w, index); break;
 #endif
 
         case LogicKind::Counter:
@@ -8589,7 +8621,7 @@ namespace hldata
                 if (state.timer >= 0 && kind != LogicKind::Pushable && kind != LogicKind::Script &&
                     kind != LogicKind::Tank && kind != LogicKind::MortarField && kind != LogicKind::MomentaryDoor &&
                     kind != LogicKind::Speaker && kind != LogicKind::SpriteTrain && kind != LogicKind::Wire
-#if HLDS_WITH(DECAY)
+#if HLDS_WITH(UNITS)
                     && kind != LogicKind::EyeScanner && kind != LogicKind::ModelTrain
 #endif
 #if HLDS_WITH(OPFOR)
@@ -8986,13 +9018,13 @@ namespace hldata
     namespace detail
     {
         /// The box of a record that can be used, where it is now: its
-        /// brush's (false: gone) -- or, Decay's chargers and scanners being
+        /// brush's (false: gone) -- or, of the chargers and scanners that are
         /// models, the record's own.
         inline bool usableBox(const LogicWorld &w, const LogicRecord &record, fx *mins, fx *maxs)
         {
             if (record.brush == kNoBrush)
             {
-#if HLDS_WITH(DECAY)
+#if HLDS_WITH(UNITS)
                 for (int a = 0; a < 3; ++a)
                 {
                     mins[a] = fxFromInt(record.mins[a]);
@@ -9039,7 +9071,7 @@ namespace hldata
 #if HLDS_WITH(OPFOR)
                             kind == LogicKind::MortarWheel ||
 #endif
-#if HLDS_WITH(DECAY)
+#if HLDS_WITH(UNITS)
                             kind == LogicKind::EyeScanner ||
 #endif
                             kind == LogicKind::Pushable ||

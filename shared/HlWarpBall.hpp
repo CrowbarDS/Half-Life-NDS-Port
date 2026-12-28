@@ -1,15 +1,15 @@
 #pragma once
 
 // A ball of Xen's light where something comes through (LogicKind::WarpBall):
-// Blue Shift's env_warpball, and Decay's, which plays one wherever its warps
-// let a monster in. Each game's own code sends it here (HlShift.hpp,
-// HlDecay.hpp).
+// Blue Shift's env_warpball, and that of Decay and of Half-Life's PlayStation 2
+// maps, which plays wherever their warps let a monster in. Each game's own code
+// sends it here (HlShift.hpp, HlDecay.hpp, HlPs2.hpp).
 //
 // Included by those, at the end of HlMonsters.hpp.
 
 #include "HlGameBuild.hpp"
 
-#if HLDS_WITH(SHIFT) || HLDS_WITH(DECAY)
+#if HLDS_WITH(SHIFT) || HLDS_WITH(UNITS)
 
 namespace hldata::warpball
 {

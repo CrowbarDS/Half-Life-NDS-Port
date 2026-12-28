@@ -52,7 +52,7 @@ GAME = os.path.basename(HERE) if os.path.basename(os.path.dirname(HERE)) == 'rom
 # Half-Life's and Opposing Force's: shared/HlGameBuild.hpp's HLDS_WITH(NET).)
 GAMES = {
     'hl': {'id': 0, 'rom': 'half-life-nds-port.nds', 'title': 'HALF-LIFE DS', 'code': 'WHLD',
-           'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net'), 'net': True},
+           'icon': 'Logo.bmp', 'families': ('boss', 'military', 'net', 'ps2'), 'net': True},
     'bshift': {'id': 1, 'rom': 'blue-shift-nds-port.nds', 'title': 'HALF-LIFE: BLUE SHIFT', 'code': 'WHLB',
                'icon': 'LogoShift.bmp', 'families': ('boss', 'military', 'shift'), 'net': False},
     'gearbox': {'id': 2, 'rom': 'opposing-force-nds-port.nds', 'title': 'HALF-LIFE: OPPOSING FORCE', 'code': 'WHLO',

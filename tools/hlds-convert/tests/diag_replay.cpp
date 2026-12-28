@@ -183,7 +183,7 @@ namespace
         }
     }
 
-    double units(fx v) { return static_cast<double>(v) / kFxOne; }
+    double inUnits(fx v) { return static_cast<double>(v) / kFxOne; }
     std::uint16_t turns(float degrees)
     {
         return static_cast<std::uint16_t>(static_cast<std::int32_t>(std::lround(degrees * 65536.0 / 360.0)));
@@ -228,9 +228,9 @@ namespace
             {
                 for (const auto &[model, o] : pivots)
                 {
-                    if (std::lround(o[0]) == std::lround(units(brush.origin[0])) &&
-                        std::lround(o[1]) == std::lround(units(brush.origin[1])) &&
-                        std::lround(o[2]) == std::lround(units(brush.origin[2])))
+                    if (std::lround(o[0]) == std::lround(inUnits(brush.origin[0])) &&
+                        std::lround(o[1]) == std::lround(inUnits(brush.origin[1])) &&
+                        std::lround(o[2]) == std::lround(inUnits(brush.origin[2])))
                     {
                         names[b] = model;
                         break;
@@ -307,7 +307,7 @@ namespace
         char at[64];
         auto point = [&](int n) {
             const PathNode &node = a.nodes[n];
-            std::snprintf(at, sizeof(at), "%.1f %.1f %.1f", units(node.pos[0]), units(node.pos[1]), units(node.pos[2]));
+            std::snprintf(at, sizeof(at), "%.1f %.1f %.1f", inUnits(node.pos[0]), inUnits(node.pos[1]), inUnits(node.pos[2]));
             return std::string(at);
         };
         std::string chain = point(mine);
@@ -817,7 +817,7 @@ int main(int argc, char **argv)
         const ActorState &actor = g.actorStates[i];
         const char *cls = className(actor);
         std::fprintf(out, "mstart,%d,%d,%.4f,%d,%s,%.3f,%.3f,%.3f,0.0000,0.0000\n", frame, frame, t, i, cls,
-                     units(actor.pos[0]), units(actor.pos[1]), units(actor.pos[2]));
+                     inUnits(actor.pos[0]), inUnits(actor.pos[1]), inUnits(actor.pos[2]));
         started[static_cast<std::size_t>(i)] = 1;
         mons.byActor.erase(i);
         int best = -1;
@@ -827,8 +827,8 @@ int main(int argc, char **argv)
             const GameMonster &m = mons.game[n];
             if (m.actor >= 0 || m.cls != cls)
                 continue;
-            const double dx = m.at[0] - units(actor.pos[0]), dy = m.at[1] - units(actor.pos[1]),
-                         dz = m.at[2] - units(actor.pos[2]);
+            const double dx = m.at[0] - inUnits(actor.pos[0]), dy = m.at[1] - inUnits(actor.pos[1]),
+                         dz = m.at[2] - inUnits(actor.pos[2]);
             if (dx * dx + dy * dy + dz * dz < bestD)
             {
                 bestD = dx * dx + dy * dy + dz * dz;
@@ -947,7 +947,7 @@ int main(int argc, char **argv)
         // (The player is the game's entity 1.)
         const int enemy = m.enemy == kAiPlayer ? 1 : m.enemy;
         std::fprintf(now.out, "mon,%d,%d,%.4f,%d,%.3f,%.3f,%.3f,%.3f,%d,%d,%s,%d,%d,%08x,%d,%d,%d,%.2f,%.4f\n", now.frame,
-                     now.frame, now.t, m.index, units(m.pos[0]), units(m.pos[1]), units(m.pos[2]), m.yaw * 360.0 / 65536.0,
+                     now.frame, now.t, m.index, inUnits(m.pos[0]), inUnits(m.pos[1]), inUnits(m.pos[2]), m.yaw * 360.0 / 65536.0,
                      m.state, m.ideal, m.schedule != nullptr ? m.schedule : "-", m.taskIndex, m.task,
                      static_cast<unsigned>(m.conditions), enemy, m.activity, m.clip, static_cast<double>(m.health),
                      now.t + m.thinkMs / 1000.0);
@@ -958,7 +958,7 @@ int main(int argc, char **argv)
         if (now.frame < 1)
             return;
         std::fprintf(now.out, "aiev,%d,%d,%.4f,%d,route,>%.1f %.1f %.1f,0,%d\n", now.frame, now.frame, now.t, index,
-                     units(goal[0]), units(goal[1]), units(goal[2]), goalType);
+                     inUnits(goal[0]), inUnits(goal[1]), inUnits(goal[2]), goalType);
         // (... and the nodes it would go by, as the game's "path" row: the
         // game's are its route's node steps, the port's those its plan
         // takes a step at a time. Whether it walks straight instead is the
@@ -1332,22 +1332,22 @@ int main(int argc, char **argv)
         const double frac = static_cast<double>(landed.fraction) / kFractionOne;
         double e[3];
         for (int a = 0; a < 3; ++a)
-            e[a] = units(r.from[a]) + units(r.dir[a]) * r.range * frac;
+            e[a] = inUnits(r.from[a]) + inUnits(r.dir[a]) * r.range * frac;
         std::string hit = "-";
         if (landed.actor >= 0)
             hit = className(now.game->actorStates[landed.actor]);
         else if (frac < 1.0)
             hit = landed.mover >= 0 ? (*now.names)[landed.mover] : "world";
         std::fprintf(now.out, "shot,%d,%d,%.4f,%d,%u,%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.3f,%.3f,%.3f,%.5f,%s\n",
-                     now.frame, now.frame, now.t, r.n, now.seed, units(r.from[0]), units(r.from[1]), units(r.from[2]),
-                     units(r.aim[0]), units(r.aim[1]), units(r.aim[2]), r.drawX / 65536.0, r.drawY / 65536.0,
+                     now.frame, now.frame, now.t, r.n, now.seed, inUnits(r.from[0]), inUnits(r.from[1]), inUnits(r.from[2]),
+                     inUnits(r.aim[0]), inUnits(r.aim[1]), inUnits(r.aim[2]), r.drawX / 65536.0, r.drawY / 65536.0,
                      r.cone / 4096.0, r.cone / 4096.0, e[0], e[1], e[2], frac, hit.c_str());
     };
     diag::boom = [](const diag::Boom &boom) {
         if (now.frame < 1)
             return;
         std::fprintf(now.out, "boom,%d,%d,%.4f,%.3f,%.3f,%.3f,%d.00,%d.00,%u,-\n", now.frame, now.frame, now.t,
-                     units(boom.at[0]), units(boom.at[1]), units(boom.at[2]), boom.damage, boom.radius, boom.type);
+                     inUnits(boom.at[0]), inUnits(boom.at[1]), inUnits(boom.at[2]), boom.damage, boom.radius, boom.type);
     };
     // A mark: as the game's row has it, in the world (a brush's own from
     // where the brush is now), its family named as the game's decals are.
@@ -1356,7 +1356,7 @@ int main(int argc, char **argv)
             return;
         double at[3];
         for (int a = 0; a < 3; ++a)
-            at[a] = units(m.at[a]) + (m.brush >= 0 ? units(now.game->brushStates[m.brush].pos[a]) : 0.0);
+            at[a] = inUnits(m.at[a]) + (m.brush >= 0 ? inUnits(now.game->brushStates[m.brush].pos[a]) : 0.0);
         // (Named as the game's decals are: its family the name without its
         // "{" and number.)
         std::string name = m.picture == kDecalSign       ? "sign"
@@ -1367,23 +1367,23 @@ int main(int argc, char **argv)
             if (c < '0' || c > '9')
                 family += c;
         std::fprintf(now.out, "decal,%d,%d,%.4f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%s,%s%s,%s,%d\n", now.frame, now.frame, now.t,
-                     at[0], at[1], at[2], units(m.normal[0]), units(m.normal[1]), units(m.normal[2]), family.c_str(),
+                     at[0], at[1], at[2], inUnits(m.normal[0]), inUnits(m.normal[1]), inUnits(m.normal[2]), family.c_str(),
                      name.c_str(), m.moved ? "m" : "", m.brush >= 0 ? (*now.names)[m.brush].c_str() : "world", m.half * 2);
     };
     diag::bleed = [](const diag::Bleed &b) {
         if (now.frame < 1)
             return;
         std::fprintf(now.out, "bleed,%d,%d,%.4f,-1,-,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f,%d.000,%d,-\n", now.frame, now.frame,
-                     now.t, units(b.at[0]), units(b.at[1]), units(b.at[2]), units(b.along[0]), units(b.along[1]),
-                     units(b.along[2]), b.damage, b.count);
+                     now.t, inUnits(b.at[0]), inUnits(b.at[1]), inUnits(b.at[2]), inUnits(b.along[0]), inUnits(b.along[1]),
+                     inUnits(b.along[2]), b.damage, b.count);
     };
     diag::hurt = [](const diag::Hurt &h) {
         if (now.frame < 1)
             return;
         std::fprintf(now.out, "dmg,%d,%d,%.4f,%d.00,%u,%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d.00,%d.00,%d.00,%d.00\n",
-                     now.frame, now.frame, now.t, h.amount, h.type, h.known ? "?" : "-", units(h.from[0]),
-                     units(h.from[1]), units(h.from[2]), units(h.velocity0[0]), units(h.velocity0[1]),
-                     units(h.velocity0[2]), units(h.velocity[0]), units(h.velocity[1]), units(h.velocity[2]),
+                     now.frame, now.frame, now.t, h.amount, h.type, h.known ? "?" : "-", inUnits(h.from[0]),
+                     inUnits(h.from[1]), inUnits(h.from[2]), inUnits(h.velocity0[0]), inUnits(h.velocity0[1]),
+                     inUnits(h.velocity0[2]), inUnits(h.velocity[0]), inUnits(h.velocity[1]), inUnits(h.velocity[2]),
                      h.health0, h.health, h.armor0, h.armor);
     };
     // Each of the projectile slots' the n-th thing in it (a new id each).
@@ -1545,8 +1545,8 @@ int main(int argc, char **argv)
                     auto keys = entityOfModel(g, model);
                     std::printf("link %d>%d %.0f %.0f %.0f > %.0f %.0f %.0f size %d brush %s %s name '%s' master '%s' "
                                 "flags %s shut %d\n",
-                                n, link.to, units(node.pos[0]), units(node.pos[1]), units(node.pos[2]), units(to.pos[0]),
-                                units(to.pos[1]), units(to.pos[2]), link.flags, model.c_str(), keys["classname"].c_str(),
+                                n, link.to, inUnits(node.pos[0]), inUnits(node.pos[1]), inUnits(node.pos[2]), inUnits(to.pos[0]),
+                                inUnits(to.pos[1]), inUnits(to.pos[2]), link.flags, model.c_str(), keys["classname"].c_str(),
                                 keys["targetname"].c_str(), keys["master"].c_str(), keys["spawnflags"].c_str(),
                                 a.linkShut != nullptr ? a.linkShut[l] : -1);
                 }
@@ -1558,8 +1558,8 @@ int main(int argc, char **argv)
             if (std::getenv("DIAG_ROUTES") != nullptr)
             {
                 for (int n = 0; n < a.nodeCount; ++n)
-                    std::printf("node %d %.1f %.1f %.1f\n", n, units(a.nodes[n].pos[0]), units(a.nodes[n].pos[1]),
-                                units(a.nodes[n].pos[2]));
+                    std::printf("node %d %.1f %.1f %.1f\n", n, inUnits(a.nodes[n].pos[0]), inUnits(a.nodes[n].pos[1]),
+                                inUnits(a.nodes[n].pos[2]));
                 for (int opens = 0; opens < 2; ++opens)
                     for (int from = 0; from < a.nodeCount; ++from)
                         for (int to = 0; to < a.nodeCount; ++to)
@@ -1568,7 +1568,7 @@ int main(int argc, char **argv)
             }
             for (int i = 0; i < a.count; ++i)
                 std::printf("actor %d %s %.0f %.0f %.0f\n", i, className(a.states[i]),
-                            units(a.states[i].pos[0]), units(a.states[i].pos[1]), units(a.states[i].pos[2]));
+                            inUnits(a.states[i].pos[0]), inUnits(a.states[i].pos[1]), inUnits(a.states[i].pos[2]));
         }
         if (f >= 1)
         {
@@ -1760,10 +1760,10 @@ int main(int argc, char **argv)
                     ++slotUse[n];
                 slotWas[n] = true;
                 std::fprintf(out, "proj,%d,%d,%.4f,%d,%s,%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,0,0,0\n", f, f, t,
-                             1000 + n * 100 + slotUse[n] % 100, cls, sub, units(shot.pos[0]), units(shot.pos[1]),
+                             1000 + n * 100 + slotUse[n] % 100, cls, sub, inUnits(shot.pos[0]), inUnits(shot.pos[1]),
                              // (One that moves as a box: where its feet are, the game's origin.)
-                             units(shot.pos[2] - (shotMovesAsBox(shot.kind) ? kCrouchedFeet : 0)), units(shot.velocity[0]),
-                             units(shot.velocity[1]), units(shot.velocity[2]));
+                             inUnits(shot.pos[2] - (shotMovesAsBox(shot.kind) ? kCrouchedFeet : 0)), inUnits(shot.velocity[0]),
+                             inUnits(shot.velocity[1]), inUnits(shot.velocity[2]));
             }
         }
         // The monsters, and what is thrown or fired, after the player's move
@@ -1813,9 +1813,9 @@ int main(int argc, char **argv)
             // (Filed under the move that made it, as the real game's are.)
             std::fprintf(out, "touch,%d,%d,%.4f,%s,player,1,%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n", f - 1, f - 1, t,
                          names[record.brush].c_str(),
-                         touchedHolding ? "buttons" : !touchedOnGround && g.player.waterLevel == 0 ? "air" : "ok", units(touchV[0]), units(touchV[1]),
-                         units(before[2 * n]), units(before[2 * n + 1]), units(g.states[boxes[n]].travel[0]),
-                         units(g.states[boxes[n]].travel[1]));
+                         touchedHolding ? "buttons" : !touchedOnGround && g.player.waterLevel == 0 ? "air" : "ok", inUnits(touchV[0]), inUnits(touchV[1]),
+                         inUnits(before[2 * n]), inUnits(before[2 * n + 1]), inUnits(g.states[boxes[n]].travel[0]),
+                         inUnits(g.states[boxes[n]].travel[1]));
         }
         const PlayerState &p = g.player;
         const std::string ladder = frameLadder.on ? ladderName(g, frameLadder.seen.index) : "-";
@@ -1823,8 +1823,8 @@ int main(int argc, char **argv)
         // ticked from the first frame settled, as the game's charges then.)
         // (mt: the game's movetype, 5 on a ladder, 3 walking.)
         std::fprintf(out, "pl,%d,%d,%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,0,0,%d,%d,%s,%d,%d,%s,%d,%d\n", f, f, t,
-                     units(p.origin[0]), units(p.origin[1]), units(p.origin[2]), units(p.velocity[0]),
-                     units(p.velocity[1]), units(p.velocity[2]), span.pitch, span.yaw, p.onGround ? 1 : 0,
+                     inUnits(p.origin[0]), inUnits(p.origin[1]), inUnits(p.origin[2]), inUnits(p.velocity[0]),
+                     inUnits(p.velocity[1]), inUnits(p.velocity[2]), span.pitch, span.yaw, p.onGround ? 1 : 0,
                      p.ducked ? 1 : 0, groundName(p).c_str(), p.waterLevel, p.onLadder ? 5 : 3, ladder.c_str(),
                      lamp.on ? 1 : 0, lampPercent(lamp));
         if (lamp.on)
@@ -1837,8 +1837,8 @@ int main(int argc, char **argv)
             double end[3], light[3];
             for (int a = 0; a < 3; ++a)
             {
-                end[a] = units(eyeLamp[a]) + units(forward[a]) * reach;
-                light[a] = aim.hit ? units(aim.at[a]) : end[a];
+                end[a] = inUnits(eyeLamp[a]) + inUnits(forward[a]) * reach;
+                light[a] = aim.hit ? inUnits(aim.at[a]) : end[a];
             }
             const std::string hit = aim.actor >= 0 ? std::string("models/") + className(g.actorStates[aim.actor]) + ".mdl"
                                                    : aim.hit ? "world" : "-";
@@ -1852,7 +1852,7 @@ int main(int argc, char **argv)
             constexpr double kOne = 1 << 30;
             std::fprintf(out, "lad,%d,%d,%.4f,%s,%d,0,%.4f,%.4f,%.4f,%d,%.1f,%.1f\n", f, f, t, ladder.c_str(),
                          l.hit ? 1 : 0, l.normal[0] / kOne, l.normal[1] / kOne, l.normal[2] / kOne, l.onFloor ? 1 : 0,
-                         units(l.forward), units(l.right));
+                         inUnits(l.forward), inUnits(l.right));
         }
         std::fprintf(out, "phys,%d,%d,%.4f,%d,%.5f\n", f, f, t, frameAll, ms / 1000.0);
         for (int r : boxes)
@@ -1862,11 +1862,11 @@ int main(int argc, char **argv)
             const fx *pos = g.brushStates[record.brush].pos;
             double c[3];
             for (int a = 0; a < 3; ++a)
-                c[a] = units(pos[a]) + (brush.mins[a] + brush.maxs[a]) * 0.5 - units(brush.origin[a]);
+                c[a] = inUnits(pos[a]) + (brush.mins[a] + brush.maxs[a]) * 0.5 - inUnits(brush.origin[a]);
             const LogicState &s = g.states[r];
             std::fprintf(out, "box,%d,%d,%.4f,%s,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%s,0\n", f, f, t,
-                         names[record.brush].c_str(), c[0], c[1], c[2], units(s.travel[0]), units(s.travel[1]),
-                         units(s.travel[2]), s.bits != 0 ? 1 : 0, s.bits == 1 ? "world" : s.bits == 2 ? "mover" : "-");
+                         names[record.brush].c_str(), c[0], c[1], c[2], inUnits(s.travel[0]), inUnits(s.travel[1]),
+                         inUnits(s.travel[2]), s.bits != 0 ? 1 : 0, s.bits == 1 ? "world" : s.bits == 2 ? "mover" : "-");
         }
         // The turning brushes: their angles and speeds, in degrees.
         for (std::uint32_t r = 0; r < g.view.logicCount; ++r)
@@ -1889,8 +1889,8 @@ int main(int argc, char **argv)
             const LogicState &cam = g.states[g.logic.camera];
             const double yaw = (static_cast<std::uint32_t>(cam.travel[0]) >> 16) * 360.0 / 65536.0;
             const double pitch = -(cam.travel[1] / 65536.0) * 360.0 / 65536.0;
-            std::fprintf(out, "cam,%d,%d,%.4f,-,%.3f,%.3f,%.3f,%.3f,%.3f,0.000,0.000,0.000\n", f, f, t, units(cam.base[0]),
-                         units(cam.base[1]), units(cam.base[2]), pitch, yaw);
+            std::fprintf(out, "cam,%d,%d,%.4f,-,%.3f,%.3f,%.3f,%.3f,%.3f,0.000,0.000,0.000\n", f, f, t, inUnits(cam.base[0]),
+                         inUnits(cam.base[1]), inUnits(cam.base[2]), pitch, yaw);
         }
         // The weapon in hand (no clip: -1, as the game's).
         if (p.inv.current != kWeaponNone)

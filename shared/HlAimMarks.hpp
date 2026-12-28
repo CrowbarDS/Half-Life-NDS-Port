@@ -157,7 +157,7 @@ namespace hldata
         {
             fx way[3];
             if (look)
-                lock.target = static_cast<std::int16_t>(detail::aimNearest(w, eye, forward, right, up, kLockCone, way));
+                lock.target = static_cast<std::int16_t>(detail::aimNearest(w, eye, forward, right, up, kLockCone, way, true));
             if (lock.target < 0)
                 return;
             lock.hiddenMs = 0;

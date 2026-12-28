@@ -99,15 +99,20 @@ namespace hldata
     /// (The rules' with a match's exchanges, NetLinks: 8.8 KB taken from the
     /// heap while there is a match -- the maps they are loaded with.)
     /// Blue Shift's, its file (3,912 bytes; 4,048 loaded), rounded up.
+    /// (Half-Life's own in that place, kFamilyPs2: less.)
     /// Opposing Force's: none on a DS, which never plays it (HlGame.hpp).
     inline constexpr std::size_t kDsFamilyBytes[kFamilyCount] = {0, 72 * 1024, 62 * 1024, (37 + 9) * 1024, 5 * 1024,
                                                                  0, 0};
+    /// ... and the disc's wall units, which have Blue Shift's number
+    /// (kFamilyPs2): 8.1 KB (tools/dsl_family.py).
+    inline constexpr std::size_t kDsPs2FamilyBytes = 9 * 1024;
     /// What the families in `mask` (familyBit) take of the heap.
     inline std::size_t dsFamilyBytes(std::uint8_t mask)
     {
         std::size_t bytes = 0;
         for (int f = 0; f < kFamilyCount; ++f)
-            bytes += (mask & familyBit(static_cast<GameFamily>(f))) ? kDsFamilyBytes[f] : 0;
+            if (mask & familyBit(static_cast<GameFamily>(f)))
+                bytes += f == kFamilyPs2 && activeEdition == kEditionPs2 ? kDsPs2FamilyBytes : kDsFamilyBytes[f];
         return bytes;
     }
     /// What a map's load takes besides the files counted here: its sound

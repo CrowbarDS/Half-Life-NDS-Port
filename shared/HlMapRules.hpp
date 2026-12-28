@@ -5,13 +5,14 @@
 // both families send them here (HlShift.hpp, HlOpfor.hpp); each game's
 // program has only its own family, so neither can lean on the other's.
 //
-// (Decay's maps have them too: HlDecay.hpp.)
+// (Decay's maps have them too: HlDecay.hpp; and trigger_random with
+// Half-Life's PlayStation 2 maps: HlPs2.hpp.)
 //
 // Included by those headers, at the end of HlMonsters.hpp.
 
 #include "HlGameBuild.hpp"
 
-#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR) || HLDS_WITH(DECAY)
+#if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR) || HLDS_WITH(UNITS)
 
 namespace hldata::maprules
 {
@@ -27,6 +28,16 @@ namespace hldata::maprules
             state.dead = true;
         if (record.extra[2] & 2)
             state.phase = 0;
+    }
+
+    /// One name of its list, any as likely as another.
+    inline void randomUse(LogicWorld &w, PlayerState &player, int index, int useType, int depth)
+    {
+        const LogicRecord &record = w.records[index];
+        if (record.auxCount == 0)
+            return;
+        const std::uint32_t n = (hldata::detail::effectChance(w) & 0xFFFFu) * record.auxCount >> 16;
+        logicFire(w, player, w.aux[record.firstAux + n].target, index, useType, depth);
     }
 
     /// Record `index` used, if it is one of the map's rules: true if it was.

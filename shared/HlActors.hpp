@@ -971,9 +971,11 @@ namespace hldata
             controls[1] = static_cast<std::int16_t>(actor.aimPitch);
             return controls[0] != 0 || controls[1] != 0;
         }
+#endif
+#if HLDS_WITH(UNITS)
         if (const PosePart part = posePart(actor); part != PosePart::None)
         {
-            // (HlDecayUnits.hpp: an arm turned; the suit's two rings, one
+            // (HlUnits.hpp: an arm turned; the suit's two rings, one
             // each way; the tank sunk.)
             if (part == PosePart::HealthArm)
                 controls[0] = actor.aimYaw;
@@ -1625,7 +1627,10 @@ namespace hldata
                              record.kind == static_cast<std::uint8_t>(ActorKind::Grunt) || plant ||
                              (actorThinks(record.kind) && !flies)
 #if HLDS_WITH(DECAY)
-                             || (activeGame == kGameDecay && isTurret(record.kind)) || posePart(record) != PosePart::None
+                             || (activeGame == kGameDecay && isTurret(record.kind))
+#endif
+#if HLDS_WITH(UNITS)
+                             || posePart(record) != PosePart::None
 #endif
                          ? static_cast<std::uint8_t>(record.item)
                          : std::uint8_t(0);

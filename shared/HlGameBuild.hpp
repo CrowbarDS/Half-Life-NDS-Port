@@ -21,6 +21,8 @@
 // HALFLIFE, SHIFT, OPFOR, HUNGER, DECAY: the game's own code. NET: matches between
 // consoles, Download Play, online play: Half-Life's and Opposing Force's;
 // and Decay's missions, played by two consoles (HlCoop.hpp).
+// UNITS: the PlayStation 2 version's wall units (HlUnits.hpp): Decay's, and
+// Half-Life's program's on a card, for maps from that version's disc.
 // ACHIEVEMENTS: every game's that has a set (HlAchievements.hpp: achSet),
 // not They Hunger's nor Decay's, nor a Download Play child's, which has no card to keep
 // them on.
@@ -37,6 +39,11 @@
 #define HLDS_WITH_OPFOR (HLDS_GAME == 2)
 #define HLDS_WITH_HUNGER (HLDS_GAME == 3)
 #define HLDS_WITH_DECAY (HLDS_GAME == 4)
+#if defined(HLDS_CHILD) && HLDS_GAME == 0
+#define HLDS_WITH_UNITS 0
+#else
+#define HLDS_WITH_UNITS (HLDS_GAME == 0 || HLDS_GAME == 4)
+#endif
 #define HLDS_WITH_NET (HLDS_GAME == 0 || HLDS_GAME == 2 || HLDS_GAME == 4)
 #if defined(HLDS_CHILD) || HLDS_GAME == 3 || HLDS_GAME == 4
 #define HLDS_WITH_ACHIEVEMENTS 0
@@ -49,6 +56,7 @@
 #define HLDS_WITH_OPFOR 1
 #define HLDS_WITH_HUNGER 1
 #define HLDS_WITH_DECAY 1
+#define HLDS_WITH_UNITS 1
 #define HLDS_WITH_NET 1
 #define HLDS_WITH_ACHIEVEMENTS 1
 #endif

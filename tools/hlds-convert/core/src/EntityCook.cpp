@@ -2,6 +2,7 @@
 #include "HlCommands.hpp"
 #include "HlSound.hpp"
 #include "HlSprite.hpp"
+#include "hlds/Ps2Disc.hpp"
 #include "hlds/EntityCook.hpp"
 #include "hlds/HeavyMaps.hpp"
 #include "hlds/NumberText.hpp"
@@ -121,6 +122,8 @@ namespace hlds
                 "monster_vortigaunt", "monster_flyer",
                 // Decay's (actorOf).
                 "monster_alienflyer", "item_focusemitter",
+                // What of a wall unit is seen through (chargerEntity).
+                "_unitglass",
                 // They Hunger's (actorOf).
                 "einar_civ", "einar_civ_sit", "einar_civ_dead", "monster_th_chicken", "einar_hand",
                 "monster_th_zombiebull", "monster_th_megasquid", "monster_th_babykelly", "monster_th_cyberfranklin",
@@ -1184,11 +1187,11 @@ namespace hlds
                     }
                 }
             }
-            else if (activeGame == kGameDecay &&
+            else if (madeForPs2() &&
                      (cls == "item_healthcharger" || cls == "item_recharge" || cls == "item_eyescanner"))
             {
-                // Decay's wall units are models: this is what is seen
-                // (HlDecayUnits.hpp plays their clips), their record what is
+                // The PlayStation 2 version's wall units are models: this is what is seen
+                // (HlUnits.hpp plays their clips), their record what is
                 // used.
                 if (cls == "item_healthcharger")
                     info = {true, ActorKind::Pose, "models/health_charger_body.mdl",
@@ -1204,9 +1207,9 @@ namespace hlds
                 info.solid = false;
                 info.skinsChange = true;
             }
-            else if (activeGame == kGameDecay && cls == "_unitglass")
+            else if (madeForPs2() && cls == "_unitglass")
             {
-                // What of a charger is seen through (decayEntities): the
+                // What of a charger is seen through (chargerEntity): the
                 // health one's tank, the suit one's pane.
                 if (entity.value("model") == "models/hev_glass.mdl")
                     info = {true, ActorKind::Pose, "models/hev_glass.mdl", {"still"}, "still"};
@@ -1656,6 +1659,153 @@ namespace hlds
             return beams;
         }
 
+        /// An env_warpball as the port has it (`before`: the map's entities;
+        /// `balls`: those to be added to them).
+        void warpEntity(Entity &entity, const std::vector<Entity> &before, std::vector<Entity> &balls)
+        {
+            const int spawnflags = static_cast<int>(numberKey(entity, "spawnflags"));
+            // A monstermaker, whose children come out of a ball of
+            // light: five seconds apart, where its "warp_target" is.
+            const bool named = !entity.value("targetname").empty();
+            const std::string at(entity.value("warp_target"));
+            for (const Entity &other : before)
+            {
+                if (at.empty() || other.value("targetname") != at || other.value("origin").empty())
+                    continue;
+                putKey(entity, "origin", std::string(other.value("origin")));
+                putKey(entity, "angles", std::string(other.value("angles", "0 0 0")));
+                break;
+            }
+            putKey(entity, "classname", "monstermaker");
+            putKey(entity, "m_imaxlivechildren", std::string(entity.value("maxlivechildren", "1")));
+            putKey(entity, "delay", "5");
+            if (spawnflags & 1)
+                putKey(entity, "monstercount", "1");
+            putKey(entity, "spawnflags", std::to_string((spawnflags & 4) | (named ? 0 : 1)));
+            // (What it fires, the ball fires: it is fired by it.)
+            Entity ball;
+            const std::string name = "__warp" + std::to_string(balls.size());
+            ball.pairs = {{"classname", "env_warpball"},
+                          {"targetname", name},
+                          {"origin", std::string(entity.value("origin", "0 0 0"))},
+                          {"target", std::string(entity.value("target"))}};
+            putKey(entity, "target", name);
+            balls.push_back(std::move(ball));
+        }
+
+        /// A charger that is a model, and what goes with it.
+        void chargerEntity(Entity &entity, std::vector<Entity> &balls)
+        {
+            const std::string cls = lowered(entity.className());
+            // What is seen through of it, a model of its own; and the
+            // suit one's arc, between its arm's prongs (kBeamCarried).
+            const bool suit = cls == "item_recharge";
+            const std::string own = "__unit" + std::to_string(balls.size());
+            putKey(entity, "_unit", own);
+            // (The suit one's pane is the mod's: the disc's arm has none.)
+            if (!suit || activeEdition != kEditionPs2)
+            {
+                Entity glass;
+                glass.pairs = {{"classname", "_unitglass"},
+                               {"_of", own},
+                               {"model", suit ? "models/hev_glass.mdl" : "models/health_charger_both.mdl"},
+                               {"origin", std::string(entity.value("origin", "0 0 0"))},
+                               {"angles", std::string(entity.value("angles", "0 0 0"))},
+                               {"rendermode", "2"},
+                               {"renderamt", "192"}};
+                balls.push_back(std::move(glass));
+            }
+            if (suit)
+            {
+                if (entity.value("targetname").empty())
+                    putKey(entity, "targetname", own);
+                Entity arc;
+                arc.pairs = {{"classname", "env_beam"},
+                             {"_of", own},
+                             {"targetname", own + "arc"},
+                             {"_carrier", std::string(entity.value("targetname"))},
+                             {"_ends", "1027"}, // (its third attachment, and its fourth)
+                             {"origin", std::string(entity.value("origin", "0 0 0"))},
+                             {"texture", "sprites/lgtning.spr"},
+                             {"BoltWidth", "5"},
+                             {"NoiseAmplitude", "10"},
+                             {"TextureScroll", "35"},
+                             {"rendercolor", "0 255 0"},
+                             {"renderamt", "150"}};
+                balls.push_back(std::move(arc));
+            }
+        }
+
+        /// Of Half-Life's PlayStation 2 maps, what they have of Decay's.
+        /// (The PC's maps have none of it.)
+        void ps2Entities(std::vector<Entity> &entities)
+        {
+            const std::vector<Entity> before = entities;
+            std::vector<Entity> balls;
+            for (Entity &entity : entities)
+            {
+                const std::string cls = lowered(entity.className());
+                if (cls == "env_warpball")
+                    warpEntity(entity, before, balls);
+                else if (cls == "item_healthcharger" || cls == "item_recharge")
+                    chargerEntity(entity, balls);
+                else if (cls == "monster_generic" && !entity.value("target_trigger").empty())
+                {
+                    // One that counts the shots it takes. (What has it start
+                    // over is the count's name.)
+                    const std::string own = "__hits" + std::to_string(balls.size());
+                    Entity hits;
+                    hits.pairs = {{"classname", "_hitcounter"},
+                                  {"_of", own},
+                                  {"target", std::string(entity.value("target_trigger"))},
+                                  {"_missed", std::string(entity.value("no_target_trigger"))},
+                                  {"count", std::string(entity.value("trigger_hits", "1"))}};
+                    for (const Entity &other : before)
+                        if (lowered(other.className()) == "trigger_resetgeneric" && other.value("target") == entity.value("targetname"))
+                            putKey(hits, "targetname", std::string(other.value("targetname")));
+                    putKey(entity, "_hits", own);
+                    balls.push_back(std::move(hits));
+                }
+            }
+            entities.erase(std::remove_if(entities.begin(), entities.end(),
+                                          [](const Entity &entity) { return lowered(entity.className()) == "trigger_resetgeneric"; }),
+                           entities.end());
+            entities.insert(entities.end(), balls.begin(), balls.end());
+        }
+
+        /// Decay's maps as the disc has them, where the mod's say more: a
+        /// sprite on a path by its own name, and in the last mission what the
+        /// disc's leaves to its program, of the emitter and the flyer.
+        void discEntities(std::vector<Entity> &entities)
+        {
+            auto named = [&](std::string_view name, const char *cls)
+            {
+                return !name.empty() && std::any_of(entities.begin(), entities.end(), [&](const Entity &other) {
+                    return other.value("targetname") == name && lowered(other.className()) == cls;
+                });
+            };
+            const bool flown = std::any_of(entities.begin(), entities.end(),
+                                           [](const Entity &entity) { return lowered(entity.className()) == "monster_alienflyer"; });
+            for (Entity &entity : entities)
+            {
+                const std::string cls = lowered(entity.className());
+                if (cls == "monster_modeltrain" && lowered(entity.value("model")).find(".spr") != std::string::npos)
+                    putKey(entity, "classname", "env_spritetrain");
+                // (Where the emitter's beam comes from.)
+                else if (cls == "item_focusemitter" && entity.value("lasertarget").empty() && named("lastarget_white", "info_target"))
+                    putKey(entity, "lasertarget", "lastarget_white");
+                // (The corners of its way: its beams are lit where they bring
+                // others in, and where it stops to do something it strikes.)
+                else if (flown && cls == "path_corner" && entity.value("spawnflags").empty() && !entity.value("message").empty())
+                {
+                    if (named(entity.value("message"), "env_warpball"))
+                        putKey(entity, "spawnflags", "8");
+                    else if (numberKey(entity, "speed") == 0)
+                        putKey(entity, "spawnflags", "24");
+                }
+            }
+        }
+
         /// Decay's entities by the names this port has for what they do, and
         /// without those that do nothing in the game either. What is left
         /// under a name of its own has a record of its own (HlDecay.hpp).
@@ -1754,6 +1904,9 @@ namespace hlds
                 entities.push_back(shown);
             }
 
+            if (activeEdition == kEditionPs2)
+                discEntities(entities);
+
             // (Its warps' places: another entity's, if they name one that
             // has a place.)
             const std::vector<Entity> before = entities;
@@ -1785,33 +1938,7 @@ namespace hlds
                 }
                 else if (cls == "env_warpball")
                 {
-                    // A monstermaker, whose children come out of a ball of
-                    // light: five seconds apart, where its "warp_target" is.
-                    const bool named = !entity.value("targetname").empty();
-                    const std::string at(entity.value("warp_target"));
-                    for (const Entity &other : before)
-                    {
-                        if (at.empty() || other.value("targetname") != at || other.value("origin").empty())
-                            continue;
-                        putKey(entity, "origin", std::string(other.value("origin")));
-                        putKey(entity, "angles", std::string(other.value("angles", "0 0 0")));
-                        break;
-                    }
-                    putKey(entity, "classname", "monstermaker");
-                    putKey(entity, "m_imaxlivechildren", std::string(entity.value("maxlivechildren", "1")));
-                    putKey(entity, "delay", "5");
-                    if (spawnflags & 1)
-                        putKey(entity, "monstercount", "1");
-                    putKey(entity, "spawnflags", std::to_string((spawnflags & 4) | (named ? 0 : 1)));
-                    // (What it fires, the ball fires: it is fired by it.)
-                    Entity ball;
-                    const std::string name = "__warp" + std::to_string(balls.size());
-                    ball.pairs = {{"classname", "env_warpball"},
-                                  {"targetname", name},
-                                  {"origin", std::string(entity.value("origin", "0 0 0"))},
-                                  {"target", std::string(entity.value("target"))}};
-                    putKey(entity, "target", name);
-                    balls.push_back(std::move(ball));
+                    warpEntity(entity, before, balls);
                 }
                 else if (cls == "cycler_sprite" && lowered(entity.value("model")).find(".mdl") != std::string::npos)
                 {
@@ -1821,7 +1948,8 @@ namespace hlds
                 {
                     // A helicopter on a path: a model that is only seen, and
                     // what flies it from the first place of the path to the
-                    // next, facing as they do.
+                    // next, facing as they do. (The disc's path is of
+                    // path_corners.)
                     Entity path;
                     path.pairs = {{"classname", "_modeltrain"},
                                   {"targetname", std::string(entity.value("targetname"))},
@@ -1831,7 +1959,8 @@ namespace hlds
                     {
                         for (const Entity &other : before)
                         {
-                            if (next.empty() || lowered(other.className()) != "path_track" || other.value("targetname") != next)
+                            const std::string its = lowered(other.className());
+                            if (next.empty() || (its != "path_track" && its != "path_corner") || other.value("targetname") != next)
                                 continue;
                             putKey(path, place, std::string(other.value("origin")));
                             putKey(path, place == std::string("origin") ? "_back" : "_out", std::string(other.value("message")));
@@ -1888,39 +2017,7 @@ namespace hlds
                 }
                 else if (cls == "item_healthcharger" || cls == "item_recharge")
                 {
-                    // What is seen through of it, a model of its own; and the
-                    // suit one's arc, between its arm's prongs (kBeamCarried).
-                    const bool suit = cls == "item_recharge";
-                    const std::string own = "__unit" + std::to_string(balls.size());
-                    putKey(entity, "_unit", own);
-                    Entity glass;
-                    glass.pairs = {{"classname", "_unitglass"},
-                                   {"_of", own},
-                                   {"model", suit ? "models/hev_glass.mdl" : "models/health_charger_both.mdl"},
-                                   {"origin", std::string(entity.value("origin", "0 0 0"))},
-                                   {"angles", std::string(entity.value("angles", "0 0 0"))},
-                                   {"rendermode", "2"},
-                                   {"renderamt", "192"}};
-                    balls.push_back(std::move(glass));
-                    if (suit)
-                    {
-                        if (entity.value("targetname").empty())
-                            putKey(entity, "targetname", own);
-                        Entity arc;
-                        arc.pairs = {{"classname", "env_beam"},
-                                     {"_of", own},
-                                     {"targetname", own + "arc"},
-                                     {"_carrier", std::string(entity.value("targetname"))},
-                                     {"_ends", "1027"}, // (its third attachment, and its fourth)
-                                     {"origin", std::string(entity.value("origin", "0 0 0"))},
-                                     {"texture", "sprites/lgtning.spr"},
-                                     {"BoltWidth", "5"},
-                                     {"NoiseAmplitude", "10"},
-                                     {"TextureScroll", "35"},
-                                     {"rendercolor", "0 255 0"},
-                                     {"renderamt", "150"}};
-                        balls.push_back(std::move(arc));
-                    }
+                    chargerEntity(entity, balls);
                 }
                 else if (cls == "monster_alienflyer")
                 {
@@ -2049,6 +2146,8 @@ namespace hlds
     {
         if (activeGame == kGameDecay)
             decayEntities(entities);
+        else if (activeEdition == kEditionPs2)
+            ps2Entities(entities);
         // Opposing Force's guns on mounts are Half-Life's under other names
         // (the Unified SDK merges them so): renamed in every map.
         static const char *const kSameAs[][2] = {
@@ -5199,12 +5298,12 @@ namespace hlds
                     record.extra[0] = flare | static_cast<std::uint32_t>(glow) << 16;
                     record.extra[1] = static_cast<std::uint32_t>(std::max(0, millis(numberKey(entity, "damage_delay"))));
                     // (Decay's hurts nobody: what comes out of it stands there.)
-                    record.extra[2] = activeGame == kGameDecay ? 4u : static_cast<std::uint32_t>(spawnflags & 3);
+                    record.extra[2] = madeForPs2() ? 4u : static_cast<std::uint32_t>(spawnflags & 3);
                     record.maxs[0] = static_cast<std::int16_t>(
                         std::clamp(std::lround(numberKey(entity, "radius", 256)), 16L, 4096L));
                 }
             }
-            else if (activeGame == kGameDecay && cls == "trigger_random")
+            else if (madeForPs2() && cls == "trigger_random")
             {
                 // One of <target>0, <target>1 ... by chance.
                 const std::string stem(entity.value("target"));
@@ -5217,14 +5316,22 @@ namespace hlds
                         ownLists[out.records.size()].push_back(LogicAux{nameId(stem + std::to_string(n)), 0, 0});
                 }
             }
+            else if (cls == "_hitcounter")
+            {
+                make = true;
+                record.kind = static_cast<std::uint8_t>(LogicKind::HitCounter);
+                record.extra[0] = static_cast<std::uint32_t>(std::clamp(std::lround(numberKey(entity, "count", 1)), 1L, 1000L));
+                record.extra[1] = nameId(entity.value("_missed"));
+            }
             else if (activeGame == kGameDecay && cls == "trigger_bit")
             {
+                // (The mod's says which bit, from one; the disc's is the bit.)
                 const long bit = std::lround(numberKey(entity, "skin"));
                 if (bit >= 1 && bit <= 32)
                 {
                     make = true;
                     record.kind = static_cast<std::uint8_t>(LogicKind::TriggerBit);
-                    record.extra[0] = 1u << (bit - 1);
+                    record.extra[0] = activeEdition == kEditionPs2 ? static_cast<std::uint32_t>(bit) : 1u << (bit - 1);
                 }
             }
             else if (activeGame == kGameDecay && cls == "trigger_bit_counter")
@@ -5234,14 +5341,24 @@ namespace hlds
                 record.extra[0] = static_cast<std::uint32_t>(std::lround(numberKey(entity, "skin")));
                 record.extra[1] = static_cast<std::uint32_t>(std::lround(numberKey(entity, "triggermask")));
             }
-            else if (activeGame == kGameDecay && cls == "item_eyescanner")
+            else if (madeForPs2() && cls == "item_eyescanner")
             {
                 make = true;
                 record.kind = static_cast<std::uint8_t>(LogicKind::EyeScanner);
                 record.extra[0] = nameId(entity.value("unlocked_target"));
                 record.extra[1] = nameId(entity.value("locked_target"));
                 record.extra[2] = nameId(entity.value("unlockersname"));
-                modelBox(record, 13, -15, 22);
+                // (The disc's own: units::eyeUse.)
+                if (activeEdition == kEditionPs2)
+                {
+                    record.waitMs = std::clamp(millis(numberKey(entity, "reset_delay", 2.5)) / kEyeScanBlinkMs, 1, 200);
+                    record.extra[2] = spawnflags & 1;
+                }
+                // (The disc's stands on its place; the PC mod's is round it.)
+                if (activeEdition == kEditionPs2)
+                    modelBox(record, 13, 28, 72);
+                else
+                    modelBox(record, 13, -15, 22);
             }
             else if (activeGame == kGameDecay && cls == "_modeltrain")
             {
@@ -5615,6 +5732,15 @@ namespace hlds
                 // "triggerstate": 0 off, 1 on, 2 toggle.
                 const int state = static_cast<int>(numberKey(entity, "triggerstate"));
                 record.useType = state == 0 ? kUseOff : (state == 1 ? kUseOn : kUseToggle);
+                // (Only some of the disc's doors heed what they are told, by a
+                // flag of their own: the rest just go. The mod's, which are
+                // what logicUse knows, all heed it.)
+                constexpr int kDoorHeeds = 65536;
+                if (activeGame == kGameDecay && activeEdition == kEditionPs2 && !entity.value("target").empty())
+                    for (const Entity &other : entities)
+                        if (lowered(other.className()).rfind("func_door", 0) == 0 && other.value("targetname") == entity.value("target") &&
+                            (static_cast<int>(numberKey(other, "spawnflags")) & kDoorHeeds) == 0)
+                            record.useType = kUseToggle;
                 // (Both remove themselves on "1": for a trigger_auto that
                 // is only what a map come back to remembers.)
                 if (spawnflags & kRelayFireOnce)
@@ -5702,7 +5828,7 @@ namespace hlds
                     record.extra[0] |= 1; // "no push"
             }
             else if (((cls == "func_healthcharger" || cls == "func_recharge") && brushRecordOfEntity[e] >= 0) ||
-                     (activeGame == kGameDecay && (cls == "item_healthcharger" || cls == "item_recharge")))
+                     (madeForPs2() && (cls == "item_healthcharger" || cls == "item_recharge")))
             {
                 make = true;
                 const bool suit = cls == "func_recharge" || cls == "item_recharge";
@@ -6389,6 +6515,11 @@ namespace hlds
             {
                 make = true;
                 record.kind = static_cast<std::uint8_t>(LogicKind::MultiSource);
+                // (Flag 2, on the PlayStation 2 disc: no inputs to be kept.
+                // Whenever it is used, what it targets is, if its global
+                // state is on.)
+                if (activeEdition == kEditionPs2 && (std::lround(numberKey(entity, "spawnflags")) & 2) != 0)
+                    ownLists[out.records.size()] = {};
             }
             else if (brushRecordOfEntity[e] >= 0 && named)
             {
@@ -6568,7 +6699,7 @@ namespace hlds
             }
             else if (cls == "env_warpball")
             {
-                if (activeGame == kGameDecay)
+                if (madeForPs2())
                 {
                     sound.move = soundIndex("debris/beamstart7.wav", false);
                     sound.stop = soundIndex("debris/beamstart2.wav", false);
@@ -7397,7 +7528,7 @@ namespace hlds
                                         {static_cast<std::uint16_t>(out.actors.size()), lines[0], lines[1]});
                 }
             }
-            if (activeGame == kGameDecay && info.kind == ActorKind::Pose)
+            if (madeForPs2() && info.kind == ActorKind::Pose)
             {
                 // What of a wall unit it is, and which records say so; a
                 // still model of the map's hangs where it is.
@@ -7675,8 +7806,18 @@ namespace hlds
                 out.actors.push_back(more.actor);
         }
 
-        // (Decay's wall units: which actors they are, and which arc.)
-        for (std::size_t e = 0; activeGame == kGameDecay && e < entities.size(); ++e)
+        // (Who a count of shots is of.)
+        for (std::size_t e = 0; e < entities.size(); ++e)
+        {
+            if (out.recordOfEntity[e] < 0 || lowered(entities[e].className()) != "_hitcounter")
+                continue;
+            for (std::size_t o = 0; o < entities.size(); ++o)
+                if (entities[o].value("_hits") == entities[e].value("_of") && out.actorOfEntity[o] >= 0)
+                    out.records[static_cast<std::size_t>(out.recordOfEntity[e])].extra[2] = static_cast<std::uint32_t>(out.actorOfEntity[o]) + 1;
+        }
+
+        // (The wall units: which actors they are, and which arc.)
+        for (std::size_t e = 0; madeForPs2() && e < entities.size(); ++e)
         {
             const std::string_view own = entities[e].value("_unit");
             const int record = out.recordOfEntity[e];

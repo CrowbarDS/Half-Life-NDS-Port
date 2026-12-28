@@ -49,6 +49,7 @@
 #include "hlds/LevelReport.hpp"
 #include "hlds/Pack.hpp"
 #include "hlds/PakFile.hpp"
+#include "hlds/Ps2Disc.hpp"
 #include "hlds/Portals.hpp"
 #include "hlds/TextureCook.hpp"
 #include "hlds/TextureVariants.hpp"
@@ -68,7 +69,7 @@ namespace hlds
 
         fs::path findNoCase(const fs::path &root, const std::string &relative);
 
-        /// Whether a model is of one of Decay's wall units (HlDecayUnits.hpp):
+        /// Whether a model is of one of Decay's wall units (HlUnits.hpp):
         /// a charger, whose arm moves in the mod's own only, or an eye scanner.
         bool isWallUnit(const std::string &file)
         {
@@ -113,6 +114,7 @@ namespace hlds
         }
         // (What the shared code asks of the game: its weapons' slots...)
         hldata::activeGame = options_.game;
+        hldata::activeEdition = isPs2Copy(options_.gameDir) ? hldata::kEditionPs2 : hldata::kEditionPc;
         // (What the run may keep busy: the encoders too, not only the maps.)
         setEncodeThreads(options_.jobs > 0 ? static_cast<unsigned>(options_.jobs) : 0u);
     }
@@ -450,6 +452,26 @@ namespace hlds
                     return found;
             }
             return findNoCase(options.gameDir, relative);
+        }
+        /// A track of the game's music, by its file's name (cdTrackFile): the
+        /// PC's .mp3, or what the PlayStation 2 disc has in its place
+        /// (Ps2Disc.hpp), a .vag. Empty if the game has neither.
+        fs::path findMusic(const ConvertOptions &options, const std::string &name)
+        {
+            const std::string track = "media/" + name.substr(0, name.rfind('.'));
+            const fs::path mp3 = findGameFile(options, track + ".mp3");
+            return !mp3.empty() ? mp3 : findGameFile(options, track + ".vag");
+        }
+        /// ... and what is in it, as two channels.
+        bool decodeMusic(const fs::path &file, const std::vector<std::uint8_t> &bytes, WavData &out, std::string &why,
+                         std::vector<std::int16_t> &left, std::vector<std::int16_t> &right)
+        {
+            if (lower(file.extension().string()) != ".vag")
+                return decodeMp3(bytes, out, why, &left, &right);
+            if (!decodeVag(bytes, out, why))
+                return false;
+            left = right = out.samples;
+            return true;
         }
         /// The game's title (Converter::convertUi says which pieces), into
         /// `out`.
@@ -1033,7 +1055,7 @@ namespace hlds
                                               (why.empty() ? "" : ": " + why));
                 return false;
             }
-            if (hldata::activeGame == hldata::kGameDecay)
+            if (madeForPs2())
                 mdl.gatherVersions();
             if (MdlFile own; !instead.empty() && own.load(instead, why))
                 mdl.nameSequencesAs(own);
@@ -2057,6 +2079,21 @@ namespace hlds
             const hldata::GameFamily own = hldata::kGameOwnFamily[options_.game];
             level.visitorFamilies = static_cast<std::uint8_t>(
                 visitorFamilies | (own != hldata::kFamilyCore ? hldata::familyBit(own) : 0));
+            // (What Half-Life's PlayStation 2 maps have of their own: those
+            // with some of it. HlPs2.hpp.)
+            const bool ps2s = options_.game == hldata::kGameHalfLife &&
+                              std::any_of(level.logic.begin(), level.logic.end(), [](const hldata::LogicRecord &record)
+                                          {
+                                              const auto kind = static_cast<hldata::LogicKind>(record.kind);
+                                              return kind == hldata::LogicKind::EyeScanner || kind == hldata::LogicKind::WarpBall ||
+                                                     kind == hldata::LogicKind::TriggerRandom ||
+                                                     kind == hldata::LogicKind::HitCounter ||
+                                                     ((kind == hldata::LogicKind::HealthCharger ||
+                                                       kind == hldata::LogicKind::SuitCharger) &&
+                                                      record.brush == hldata::kNoBrush);
+                                          });
+            if (ps2s)
+                level.visitorFamilies |= hldata::familyBit(hldata::kFamilyPs2);
         }
 
         // Store color such that it can be properly drawn
@@ -2744,12 +2781,12 @@ namespace hlds
                 if (readFile(from, said, was) && std::string(said.begin(), said.end()) == source)
                     continue;
             }
-            const fs::path mp3 = findGameFile(options_, "media/" + std::string(source));
+            const fs::path mp3 = findMusic(options_, source);
             std::vector<std::uint8_t> packed;
             WavData music;
             std::vector<std::int16_t> left, right;
             std::string why;
-            if (mp3.empty() || !readFile(mp3, packed, why) || !decodeMp3(packed, music, why, &left, &right))
+            if (mp3.empty() || !readFile(mp3, packed, why) || !decodeMusic(mp3, packed, music, why, left, right))
                 continue; // a game folder without its music has none
             if (!writeFileAtomic(file, encodeMusicStereo(left, right, music.rate), result.error))
                 return result;
@@ -3441,6 +3478,10 @@ namespace hlds
             return writeFileAtomic(file, bytes, why);
         };
 
+        // (The PlayStation 2's has no spray logos, no animated title and no
+        // intro: nothing is said of those.)
+        const bool ps2 = isPs2Copy(options_.gameDir);
+
         // The fonts: the game's two smaller menu faces, the one its credits
         // are in for titles, and its console's, in which what a map writes
         // fits the DS's screen with the game's own lines.
@@ -3815,7 +3856,7 @@ namespace hlds
                     logos.push_back(NamedPicture{name, toRgba(image, false)});
                 }
             }
-            if (logos.empty() || !put(ui / hldata::kLogosFile, logoAtlas(logos)))
+            if ((logos.empty() || !put(ui / hldata::kLogosFile, logoAtlas(logos))) && !ps2)
                 result.warnings.push_back("the spray logos were not made: neither logos/ nor spraypaint.wad was read");
             if (unread > 0)
                 result.warnings.push_back(std::to_string(unread) +
@@ -3867,14 +3908,16 @@ namespace hlds
                 ModelLean lean = finest ? ModelLean() : kGuestLean;
                 lean.playerSkin = true;
                 const bool read = !found.empty() && mdl.load(found, failed);
-                if (hldata::activeGame == hldata::kGameDecay)
+                if (madeForPs2())
                     mdl.gatherVersions();
                 if (!read ||
                     !cookModel(mdl, own, cooked, modelReport, failed, skinTexels, finest, lean) ||
                     !writeModel(cooked, bytes, failed) || cooked.indexed.width == 0)
                 {
                     // (Said: a player who would be seen as it is seen as the
-                    // suit.)
+                    // suit. Not of the PlayStation 2's, which has only some.)
+                    if (found.empty() && ps2)
+                        return;
                     result.warnings.push_back("the player model " + file + " was not made" +
                                               (found.empty()           ? std::string(": not found")
                                                : failed.empty()        ? std::string(": its skin is not one piece")
@@ -3940,15 +3983,24 @@ namespace hlds
             if (!file.empty() && readFile(file, bytes, why) && avi.load(bytes, why) &&
                 put(ui / hldata::kLogoFile, logoFile(avi.frames, avi.frameMicros)))
                 result.logo = true;
+            else if (ps2)
+            {
+                // (Its title is one picture.)
+                RgbaImage still;
+                const fs::path picture = findOwnFile(options_, "media/logo.tga");
+                result.logo = !picture.empty() && readFile(picture, bytes, why) && readTga(bytes, still, why) &&
+                              put(ui / hldata::kLogoFile, logoFile({still}, 1000000));
+            }
             else
                 result.warnings.push_back("the animated title was not made" +
                                           (why.empty() ? std::string() : ": " + why));
         }
-        if (!hldata::gameInfo(options_.game).valveIntro)
+        if (!hldata::gameInfo(options_.game).valveIntro || ps2)
         {
             // (A game that opens on its title has no Valve intro, though
-            // Half-Life's valve.avi is found under it: one made before is
-            // taken off the card, film and sound.)
+            // Half-Life's valve.avi is found under it: one made before, or
+            // from the PC's in the place of the PlayStation 2's, is taken
+            // off the card, film and sound.)
             std::error_code ec;
             char name[16];
             hldata::musicFileName(hldata::kIntroTrack, name, sizeof(name));
@@ -4098,7 +4150,7 @@ namespace hlds
             char name[16];
             hldata::musicFileName(hldata::kTitleTrack, name, sizeof(name));
             const fs::path out = cardDir() / "music" / name;
-            const fs::path mp3 = findGameFile(options_, "media/gamestartup.mp3");
+            const fs::path mp3 = findMusic(options_, "gamestartup.mp3");
             std::error_code ec;
             if (!mp3.empty())
             {
@@ -4116,7 +4168,7 @@ namespace hlds
                     std::vector<std::uint8_t> packed;
                     WavData music;
                     std::vector<std::int16_t> left, right;
-                    if (readFile(mp3, packed, why) && decodeMp3(packed, music, why, &left, &right))
+                    if (readFile(mp3, packed, why) && decodeMusic(mp3, packed, music, why, left, right))
                     {
                         fs::create_directories(out.parent_path(), ec);
                         fs::create_directories(from.parent_path(), ec);
@@ -4421,6 +4473,9 @@ namespace hlds
                 if (!hd->empty())
                     said += " hd " + addonStamp(*hd);
             }
+            // (The PlayStation 2 version's files have the PC's names.)
+            if (isPs2Copy(options.gameDir))
+                said += said.empty() ? "ps2" : " ps2";
             return said.empty() ? std::string("none") : said;
         }
     }
@@ -4698,6 +4753,12 @@ namespace hlds
 
         // Which game, by the name its folder gives it (liblist.gam's).
         manifest.game = options_.game;
+        // (Whose maps; packed again with no game folder, as they were.)
+        manifest.edition = options_.gameDir.empty()        ? previous.edition
+                           : isPs2Copy(options_.gameDir) ? hldata::kEditionPs2
+                                                         : hldata::kEditionPc;
+        if (manifest.edition == hldata::kEditionPc)
+            manifest.format = hldata::kManifestPcVersion;
         // (Packed again with no game folder: the name it had.)
         manifest.title = gameTitle(options_.gameDir);
         if (manifest.title.empty())

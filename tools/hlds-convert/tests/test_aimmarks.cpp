@@ -1,7 +1,8 @@
 // The two aids the PlayStation 2 version has on screen (shared/HlAimMarks.hpp),
 // each in a made-up room: the brackets, round what USE would take and nothing
 // else; and Lock-On, which turns the view to an enemy while it is held, lets
-// go of who is dead or hidden.
+// go of who is dead or hidden, and is what that version's shooting lesson
+// asks for.
 
 #include <cstdio>
 #include <memory>
@@ -213,6 +214,55 @@ namespace
         check(h.lock.target < 0 && h.lock.over, "hidden: then let go of");
     }
 
+    /// The shooting lesson: a shot counts only while locked on, for who
+    /// plays with Lock-On; for who does not, each does.
+    void testLesson()
+    {
+        activeEdition = kEditionPs2;
+        BoxRoom room;
+        room.extraEntities = make({"classname", "monster_generic", "origin", "150 0 40", "targetname", "holo", "model", "models/holo.mdl", "health",
+                                   "10000", "trigger_hits", "2", "target_trigger", "done", "no_target_trigger", "missed"}) +
+                             make({"classname", "trigger_resetgeneric", "targetname", "again", "target", "holo"}) +
+                             make({"classname", "trigger_counter", "targetname", "done", "count", "1000"}) +
+                             make({"classname", "trigger_counter", "targetname", "missed", "count", "1000"});
+        auto g = cook(room, {"holo"});
+        const auto counted = [&](const char *name)
+        {
+            for (std::uint32_t i = 0; i < g->view.logicCount; ++i)
+            {
+                const LogicRecord &r = g->view.logic[i];
+                if (r.kind == static_cast<std::uint8_t>(LogicKind::Counter) && r.name != 0 && g->view.nameHashes[r.name] == nameHash(name))
+                    return static_cast<int>(g->states[i].phase);
+            }
+            return -1;
+        };
+        int who = -1;
+        for (std::uint32_t i = 0; i < g->view.logicCount; ++i)
+            if (g->view.logic[i].kind == static_cast<std::uint8_t>(LogicKind::HitCounter))
+                who = static_cast<int>(g->view.logic[i].extra[2]) - 1;
+        check(who >= 0, "lesson: has its figure");
+        if (who < 0)
+            return;
+        for (int i = 0; i < 5; ++i)
+            g->frame();
+        const auto shoot = [&]
+        {
+            monsterHurt(g->logic, who, 50, true, kHitBody);
+            g->frame();
+        };
+        Held h;
+        h.run(*g, 1, true, false);
+        shoot(), shoot(), shoot();
+        check(counted("done") == 0 && counted("missed") == 3, "lesson: a shot without Lock-On says so, and doesn't count");
+        h.run(*g, 5, true, true);
+        check(h.lock.target == who, "lesson: it holds on to the figure");
+        fx lo[3], hi[3];
+        targetBox(g->actorStates[static_cast<std::size_t>(who)], lo, hi);
+        const fx at = g->actorStates[static_cast<std::size_t>(who)].pos[2];
+        check(lo[2] == at - fxFromInt(36) && hi[2] == at + fxFromInt(36), "lesson: ... whose place is its middle");
+        shoot(), shoot();
+        check(counted("done") == 1 && counted("missed") == 3, "lesson: ... and those shots count");
+    }
 } // namespace
 
 int main()
@@ -221,6 +271,7 @@ int main()
     testMark();
     testLock();
     testHidden();
+    testLesson(); // (last: it plays the disc's edition)
     if (g_failures == 0)
         std::printf("test_aimmarks: ok\n");
     return g_failures == 0 ? 0 : 1;

@@ -13,7 +13,7 @@
 //
 // Included at the end of HlMonsters.hpp.
 
-#include "HlDecayUnits.hpp"
+#include "HlUnits.hpp"
 #include "HlGame.hpp"
 #include "HlMapRules.hpp"
 #include "HlMissionGrade.hpp"
@@ -26,16 +26,6 @@ namespace hldata::decay
 {
     namespace detail
     {
-        /// One name of its list, any as likely as another.
-        inline void randomUse(LogicWorld &w, PlayerState &player, int index, int useType, int depth)
-        {
-            const LogicRecord &record = w.records[index];
-            if (record.auxCount == 0)
-                return;
-            const std::uint32_t n = (hldata::detail::effectChance(w) & 0xFFFFu) * record.auxCount >> 16;
-            logicFire(w, player, w.aux[record.firstAux + n].target, index, useType, depth);
-        }
-
         /// Its bit flipped in each counter it names; one left at what it
         /// waits for fires.
         inline void bitUse(LogicWorld &w, PlayerState &player, int index, int depth)
@@ -52,49 +42,6 @@ namespace hldata::decay
                 if ((counter.extra[0] ^ state.bits) == counter.extra[1])
                     logicUseTargets(w, player, i, kUseOn, depth);
             }
-        }
-
-        /// Looked into: from the start again, if it was looking already --
-        /// but not by a stranger while it looks at the one it knows. (In the
-        /// mod it is: a player's USE just after the guard's, and dy_accident1's
-        /// door stays shut for good.)
-        inline void eyeUse(LogicWorld &w, int index, int caller)
-        {
-            const LogicRecord &record = w.records[index];
-            LogicState &state = w.states[index];
-            const bool known = record.extra[2] == 0 || (caller >= 0 && w.records[caller].name == record.extra[2]);
-            if (state.running && state.bits != 0 && !known)
-                return;
-            state.running = true;
-            state.timer = kEyeScanWaitMs;
-            state.phase = 0;
-            state.bits = known;
-        }
-
-        inline void eyeTick(LogicWorld &w, PlayerState &player, int index, int ms)
-        {
-            const LogicRecord &record = w.records[index];
-            LogicState &state = w.states[index];
-            if (!state.running || (state.timer -= ms) > 0)
-                return;
-            state.timer += kEyeScanBlinkMs;
-            const fx at[3] = {fxFromInt((record.mins[0] + record.maxs[0]) / 2), fxFromInt((record.mins[1] + record.maxs[1]) / 2),
-                              fxFromInt((record.mins[2] + record.maxs[2]) / 2)};
-            auto heard = [&](std::uint16_t sound)
-            {
-                if (w.heard != nullptr && sound != kNoSound)
-                    w.heard->add(sound, at, 108, kRadiusMedium);
-            };
-            const LogicSound none = {kNoSound, kNoSound, kNoSound, kNoSound, kNoSound, kNoSound};
-            const LogicSound &sounds = w.sounds != nullptr ? w.sounds[index] : none;
-            heard(sounds.move);
-            if (++state.phase <= kEyeScanBlinks)
-                return;
-            // (Done before it fires: what it sets off may use it again.)
-            state.running = false;
-            const bool passes = state.bits != 0;
-            heard(passes ? sounds.unlocked : sounds.locked);
-            logicFire(w, player, static_cast<std::uint16_t>(record.extra[passes ? 0 : 1]), index, kUseToggle, 0);
         }
 
         /// Along its path, or back: `phase` is which way, `at` how far.
@@ -457,9 +404,9 @@ namespace hldata::decay
     {
         switch (static_cast<LogicKind>(w.records[index].kind))
         {
-        case LogicKind::TriggerRandom: detail::randomUse(w, player, index, useType, depth); break;
+        case LogicKind::TriggerRandom: maprules::randomUse(w, player, index, useType, depth); break;
         case LogicKind::TriggerBit: detail::bitUse(w, player, index, depth); break;
-        case LogicKind::EyeScanner: detail::eyeUse(w, index, caller); break;
+        case LogicKind::EyeScanner: units::eyeUse(w, player, index, caller, depth); break;
         case LogicKind::MissionEnd: detail::missionEnd(w, index); break;
         case LogicKind::ModelTrain:
         case LogicKind::LaserMirror: w.states[index].running = !w.states[index].running; break;
@@ -480,30 +427,6 @@ namespace hldata::decay
         }
     }
 
-    /// The ends of a beam that an actor carries (kBeamCarried), as that is
-    /// posed now; without its model, at where it is.
-    inline void beamCarried(const LogicWorld &w, const LogicRecord &record, fx *from, fx *to)
-    {
-        for (int k = 0; k < 3; ++k)
-            from[k] = to[k] = record.move[k];
-        for (int i = 0; w.actors != nullptr && i < w.actors->count; ++i)
-        {
-            const ActorState &actor = w.actors->states[i];
-            if (!actor.active || actor.name != record.target)
-                continue;
-            for (int end = 0; end < 2; ++end)
-            {
-                const int which = (static_cast<std::uint16_t>(record.maxs[2]) >> (end * 8)) & 0xFF;
-                fx *at = end == 0 ? from : to;
-                for (int k = 0; which != 0 && k < 3; ++k)
-                    at[k] = actor.pos[k];
-                if (which != 0)
-                    actorAttachment(*w.actors, actor, which - 1, at);
-            }
-            return;
-        }
-    }
-
     /// ... and each frame.
     inline void logicTick(LogicWorld &w, PlayerState &player, int index, int ms)
     {
@@ -512,7 +435,7 @@ namespace hldata::decay
         {
         case LogicKind::WarpBall: warpball::tick(w, player, index, ms); break;
         case LogicKind::EyeScanner:
-            detail::eyeTick(w, player, index, ms);
+            units::eyeTick(w, player, index, ms);
             units::eyeShow(w, index);
             break;
         case LogicKind::ModelTrain: detail::modelTrainTick(w, player, index, ms); break;

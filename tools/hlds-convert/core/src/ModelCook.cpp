@@ -3,6 +3,7 @@
 #include "HlRemap.hpp"
 #include "hlds/ModelAtlas.hpp"
 #include "hlds/ModelMesh.hpp"
+#include "hlds/Ps2Disc.hpp"
 #include "hlds/ViewModelTrim.hpp"
 
 #include <algorithm>
@@ -1527,7 +1528,7 @@ namespace hlds
             if (lean.oneLevel)
                 levelTargets.resize(1);
         }
-        // (Decay's own models, made for a PlayStation 2: what a frame can
+        // (Decay's own models and that version's, made for a PlayStation 2: what a frame can
         // hold is what counts, not a share of what they had -- kHeavyLevels.
         // Not the original above them but a level it has room for.)
         // (A high definition pack's too, where the level is there to be had.)
@@ -1536,7 +1537,7 @@ namespace hlds
                                                   viewModel ? kHdHeld : kHdNearest);
         const bool heavy = !chaired && !lean.oneLevel &&
                            (lean.hd ? full && !lean.small && sourceTriangles > nearest
-                                    : hldata::activeGame == hldata::kGameDecay && sourceTriangles > kHeavyNearest);
+                                    : madeForPs2() && sourceTriangles > kHeavyNearest);
         if (heavy)
         {
             const auto &most = talks ? kHeavyTalking : kHeavyLevels;

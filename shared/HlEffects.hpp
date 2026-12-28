@@ -312,10 +312,17 @@ namespace hldata
         {
             const LogicRecord &record = w.records[index];
             const LogicState &state = w.states[index];
+#if HLDS_WITH(UNITS) && !HLDS_WITH(DECAY)
+            if ((record.maxs[1] & kBeamCarried) && expansionHooks.beamCarried != nullptr)
+            {
+                expansionHooks.beamCarried(w, record, from, to);
+                return;
+            }
+#endif
 #if HLDS_WITH(DECAY)
             if (record.maxs[1] & kBeamCarried)
             {
-                decay::beamCarried(w, record, from, to);
+                units::beamCarried(w, record, from, to);
                 return;
             }
             if (record.maxs[1] & kBeamPlaced)
@@ -830,7 +837,7 @@ namespace hldata
                 // HlShift.hpp, HlOpfor.hpp, in their own programs only.
                 // Decay's: HlDecay.hpp.)
 #if HLDS_WITH(DECAY)
-                if (activeGame == kGameDecay)
+                if (activeGame == kGameDecay || activeEdition == kEditionPs2)
                 {
                     decay::logicTick(w, player, i, ms);
                     break;
@@ -839,8 +846,18 @@ namespace hldata
 #if HLDS_WITH(SHIFT) || HLDS_WITH(OPFOR)
                 if (expansionHooks.logicTick != nullptr)
                     expansionHooks.logicTick(w, player, i, ms);
+#elif HLDS_WITH(HALFLIFE) && HLDS_WITH(UNITS)
+                if (expansionHooks.ps2Tick != nullptr)
+                    expansionHooks.ps2Tick(w, player, i, ms);
 #endif
                 break;
+#if HLDS_WITH(UNITS) && !HLDS_WITH(DECAY)
+            case LogicKind::EyeScanner:
+            case LogicKind::HitCounter:
+                if (expansionHooks.ps2Tick != nullptr)
+                    expansionHooks.ps2Tick(w, player, i, ms);
+                break;
+#endif
 #if HLDS_WITH(DECAY)
             case LogicKind::EyeScanner:
             case LogicKind::MissionEnd:
@@ -850,6 +867,9 @@ namespace hldata
             case LogicKind::EmitterTarget:
                 decay::logicTick(w, player, i, ms);
                 break;
+#endif
+#if HLDS_WITH(DECAY) && HLDS_WITH(HALFLIFE)
+            case LogicKind::HitCounter: units::hitsTick(w, player, i); break;
 #endif
             case LogicKind::Spark:
                 if (!state.running || (state.phase -= ms) > 0)

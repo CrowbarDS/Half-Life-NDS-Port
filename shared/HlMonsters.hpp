@@ -2054,8 +2054,11 @@ namespace hldata
         {
             LogicState &state = w.states[index];
 #if HLDS_WITH(DECAY)
-            if (activeGame == kGameDecay)
-                decay::units::chargerShow(w, player, index, ms);
+            if (gameHasUnits(activeGame))
+                units::chargerShow(w, player, index, ms);
+#elif HLDS_WITH(UNITS)
+            if (expansionHooks.chargerShow != nullptr)
+                expansionHooks.chargerShow(w, player, index, ms);
 #endif
             // (Its clocks run down whether or not it is on: a refusal is
             // timed as much as a charge.)
@@ -4613,6 +4616,14 @@ namespace hldata
         }
         mins[2] = hangs ? actor.pos[2] - kind.height : actor.pos[2];
         maxs[2] = hangs ? actor.pos[2] : actor.pos[2] + kind.height;
+#if HLDS_WITH(UNITS)
+        // (A hologram's place is its middle: a lesson's is shot at.)
+        if (actorCentred(actor))
+        {
+            mins[2] -= fxFromInt(36);
+            maxs[2] -= fxFromInt(36);
+        }
+#endif
     }
 
     /// A body a round stops at, and hurts: one of those that think, dying
@@ -7751,13 +7762,27 @@ namespace hldata
 
     namespace detail
     {
+#if HLDS_WITH(UNITS)
+        /// Whether actor `index` is what a shooting lesson of the disc's
+        /// counts the hits of (LogicKind::HitCounter).
+        inline bool hitsCounted(const LogicWorld &w, int index)
+        {
+            for (int i = 0; activeEdition == kEditionPs2 && i < w.recordCount; ++i)
+                if (w.records[i].kind == static_cast<std::uint8_t>(LogicKind::HitCounter) &&
+                    w.records[i].extra[2] == static_cast<std::uint32_t>(index) + 1)
+                    return true;
+            return false;
+        }
+#endif
         /// Of the monsters in sight of `eye`, the one that takes least
         /// turning to from `forward` (its `right` and `up`; all Q12): in
         /// front, within the cone (across, and half as much up and down), a
         /// little further for being further off -- and not a friend. Which
-        /// (-1: none), and the way to its middle in `best`.
+        /// (-1: none), and the way to its middle in `best`. `lock`: for
+        /// Lock-On, which also holds on what a shooting lesson counts the
+        /// hits of (HlUnits.hpp).
         inline int aimNearest(const LogicWorld &w, const fx *eye, const fx *forward, const fx *right, const fx *up,
-                              fx cone, fx *best)
+                              fx cone, fx *best, [[maybe_unused]] bool lock = false)
         {
             const ActorWorld &a = *w.actors;
             std::int64_t bestDot = cone;
@@ -7769,7 +7794,12 @@ namespace hldata
                 if (!actor.active || actor.ai >= kAiDying || !canBeHurt(actor.kind))
                     continue;
                 if ((!fights(actor.kind) || isPerson(actor.kind)) && !zombieCop(actor))
-                    continue;
+                {
+#if HLDS_WITH(UNITS)
+                    if (!lock || !hitsCounted(w, i))
+#endif
+                        continue;
+                }
                 fx mins[3], maxs[3];
                 targetBox(actor, mins, maxs);
                 const fx center[3] = {(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2};
@@ -9200,6 +9230,8 @@ namespace hldata
 #endif
 #if HLDS_WITH(DECAY)
 #include "HlDecay.hpp"
+#elif HLDS_WITH(UNITS)
+#include "HlPs2.hpp"
 #endif
 
 namespace hldata
