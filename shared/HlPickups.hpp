@@ -3,8 +3,9 @@
 // What the player has just taken, as the head-up display lists it: the
 // game's pickup history (its cl_dll's HistoryResource) -- a line for each
 // kind of ammunition with how much of it, each new weapon, each item, up the
-// right of the screen over the ammunition. The rules of it, for the display
-// (HudDraw) and the host's tests; what the pictures are is HlUi.hpp's (kHudPickupsFile).
+// right of the screen over the ammunition -- and, in Decay, the picture of
+// how the player stands. The rules of both, for the display (HudDraw) and
+// the host's tests; what the pictures are is HlUi.hpp's (kHudPickupsFile).
 // None of it changes the game: it reads the player and nothing more.
 
 #include <cstdint>
@@ -198,4 +199,47 @@ namespace hldata
         void clear() { *this = HudPickups(); }
     };
 
+#if HLDS_WITH(DECAY)
+    // The stance: under the lamp, one and a half of its widths in.
+    inline constexpr int kHud640StanceSide = 32;
+    inline constexpr int kHud640StanceX = kHud640Width - kHud640StanceSide - kHud640StanceSide / 2;
+    inline constexpr int kHud640StanceY = 64;
+    /// Its corner on the console's screen: our picture, a little larger than
+    /// the game's place for it (HlUi.hpp), in the middle of that.
+    inline constexpr int kHudStanceLeft = hudDs(kHud640StanceX) - (kHudStanceSide - hudDs(kHud640StanceSide)) / 2;
+    inline constexpr int kHudStanceTop = hudDs(kHud640StanceY) - (kHudStanceSide - hudDs(kHud640StanceSide)) / 2;
+
+    /// How the player stands (Decay's display): 0 standing or walking, 1
+    /// running, 2 crouched, 3 in a jump of their own, which stays until they
+    /// are on the ground. A fall that was no jump keeps the last while they
+    /// move along; so does deep water.
+    struct HudStance
+    {
+        static constexpr int kStand = 0, kRun = 1, kCrouch = 2, kJump = 3;
+        static constexpr fx kRunSpeed = fxFromInt(220);
+        std::uint8_t mode = kStand;
+        bool wasOnGround = false, jumping = false;
+
+        void look(const PlayerState &player)
+        {
+            const bool left = wasOnGround && !player.onGround;
+            wasOnGround = player.onGround;
+            if (player.onGround || player.health <= 0)
+                jumping = false;
+            else if (left && player.jumpHeld && player.velocity[2] > 0)
+                jumping = true;
+            if (jumping)
+            {
+                mode = kJump;
+                return;
+            }
+            const std::int64_t x = player.velocity[0], y = player.velocity[1];
+            const bool still = x == 0 && y == 0;
+            if (player.health <= 0 || player.waterLevel > 1 || (!player.onGround && !still))
+                return;
+            const std::int64_t run = kRunSpeed;
+            mode = static_cast<std::uint8_t>(player.ducked ? kCrouch : (x * x + y * y > run * run ? kRun : kStand));
+        }
+    };
+#endif
 } // namespace hldata

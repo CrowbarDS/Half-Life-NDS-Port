@@ -1425,6 +1425,9 @@ Milestone 11, "levels of detail".
   - The display's pictures are kept in RAM at four bits a texel. The marks
     of the kinds of hurt share four places in the sprite sheet, so four of
     them at most are seen at once.
+- **Decay's stance**: under the lamp, whether the player stands, runs,
+  crouches or jumps (`HudStance`), with the suit only. It is drawn at 16
+  pixels, a little larger than the game's, which could not be read.
 - The weapon in hand is never cut by a wall: the game gives it a depth
   range of its own, which the DS cannot; so it is drawn a quarter of its
   size about the eye -- the same picture, a quarter as near, in front of

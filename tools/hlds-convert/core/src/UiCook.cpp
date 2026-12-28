@@ -525,6 +525,23 @@ namespace hlds
             if (const HudPiece *piece = hudPiece(pieces, kItems[n], 640))
                 fit(*piece, hldata::kHud640ItemIn, hldata::hudItemPicture(n));
         }
+        if (game == hldata::kGameDecay)
+        {
+            const char *const kStances[hldata::kHudStances] = {"mode_stand", "mode_run", "mode_crouch", "mode_jump"};
+            for (int n = 0; n < hldata::kHudStances; ++n)
+            {
+                // (The PlayStation 2's has the sprite, and no name for it.)
+                constexpr int kSide = hldata::kHud640StanceSide;
+                HudPiece piece{kStances[n], 640, "hud_mode", (n & 1) * kSide, (n >> 1) * kSide, kSide, kSide};
+                if (const HudPiece *named = hudPiece(pieces, kStances[n], 640))
+                    piece = *named;
+                const RgbaImage &from = frameOf(piece.sprite);
+                if (from.width < piece.x + piece.w || from.height < piece.y + piece.h)
+                    continue;
+                shrinkInto(atlas, from, piece.x, piece.y, piece.w, piece.h, hldata::hudStancePicture(n), true);
+                ++made;
+            }
+        }
         for (int w = 1; w < static_cast<int>(weapons.size()); ++w)
         {
             const int cell = hldata::hudPickupWeaponCell(game, w);

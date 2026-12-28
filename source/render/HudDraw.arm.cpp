@@ -552,6 +552,7 @@ namespace hlrt
         /// they stand.
         HudPickups pickups;
 #if HLDS_WITH(DECAY)
+        HudStance stance;
         int pickupsSeat = 0; ///< whose things `pickups` last looked at
 #endif
 
@@ -1346,6 +1347,7 @@ namespace hlrt
             pickupsSeat = hudSeat();
             pickups.clear();
         }
+        stance.look(player.state);
 #endif
         pickups.look(player.state, taken_);
         taken_ = 0;
@@ -1651,6 +1653,10 @@ namespace hlrt
         // (What is in the hurts' four places, and in the four lines'.)
         static std::int8_t shownHurts[kHurtsMost];
         static HudPickups::Line shownLines[HudPickups::kLines];
+#if HLDS_WITH(DECAY)
+        constexpr int kStanceCell[2] = {96, 0};
+        static int shownStance = -1;
+#endif
         for (int n = 0; n < kSprites; ++n)
             hide(n);
         flashColour = 0;
@@ -1701,6 +1707,9 @@ namespace hlrt
             std::memset(shownHurts, -1, sizeof(shownHurts));
             for (HudPickups::Line &line : shownLines)
                 line = HudPickups::Line();
+#if HLDS_WITH(DECAY)
+            shownStance = -1;
+#endif
 #if HLDS_WITH(OPFOR)
             shownCtf = -2;
             shownPowerup = -1;
@@ -1852,6 +1861,19 @@ namespace hlrt
                 sprite(10 + k, kLeft, top, 1, 2, x, y, kBankPain + k);
             sprite(34 + k, kLeft + 32, top, 1, 2, x + 32, y, kBankPain + k); // 32 by 16
         }
+#if HLDS_WITH(DECAY)
+        // How the player stands, under the lamp.
+        if (pickups_)
+        {
+            if (stance.mode != shownStance)
+            {
+                shownStance = stance.mode;
+                fillSheet(kStanceCell[0], kStanceCell[1], 16, 16, 0);
+                blitPickup(kStanceCell[0], kStanceCell[1], hudStancePicture(stance.mode), 0);
+            }
+            sprite(31, kHudStanceLeft, kHudStanceTop, 0, 1, kStanceCell[0], kStanceCell[1], kBankHud);
+        }
+#endif
 #if HLDS_WITH(OPFOR)
         // Capture the Flag: each team's piece at the lower left, in its
         // colour (ctfPiece); the power-up carried at the left, half way up,

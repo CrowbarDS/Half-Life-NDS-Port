@@ -253,11 +253,58 @@ namespace
         activeGame = was;
     }
 
+    /// How the player stands, as Decay's display shows it.
+    void testStance()
+    {
+        // mode.cpp: x = 640 - 32 * 1.5, y = 64: under the lamp, over the lines.
+        check(hudDs(kHud640StanceX) == 237 && hudDs(kHud640StanceY) == 26 &&
+                  hudDs(kHud640LampY) + kHud640LampFull.h <= kHudStanceTop && kHudStanceLeft + kHudStanceSide <= 256 &&
+                  kHudStanceTop + kHudStanceSide <= hudDs(hud640PickupAt(HudPickups::kLines - 1)),
+              "the stance is between the lamp and the highest line");
+        PlayerState player;
+        HudStance stance;
+        player.onGround = true;
+        stance.look(player);
+        check(stance.mode == HudStance::kStand, "still: standing");
+        player.velocity[0] = fxFromInt(200);
+        stance.look(player);
+        check(stance.mode == HudStance::kStand, "walking: standing");
+        player.velocity[1] = fxFromInt(200);
+        stance.look(player);
+        check(stance.mode == HudStance::kRun, "over 220 along the ground: running");
+        player.ducked = true;
+        stance.look(player);
+        check(stance.mode == HudStance::kCrouch, "crouched, whatever the speed");
+        player.ducked = false;
+        stance.look(player);
+        player.onGround = false;
+        player.velocity[2] = -fxFromInt(20);
+        stance.look(player);
+        check(stance.mode == HudStance::kRun, "off a ledge with no jump: as before");
+        player.jumpHeld = true;
+        stance.look(player);
+        check(stance.mode == HudStance::kRun, "... and a jump asked for in the air is none");
+        player.onGround = true;
+        stance.look(player);
+        player.onGround = false;
+        player.velocity[2] = fxFromInt(260);
+        stance.look(player);
+        check(stance.mode == HudStance::kJump, "a jump");
+        player.jumpHeld = false;
+        player.ducked = true;
+        player.velocity[2] = -fxFromInt(100);
+        stance.look(player);
+        check(stance.mode == HudStance::kJump, "... until the ground, crouched in it or not");
+        player.onGround = true;
+        stance.look(player);
+        check(stance.mode == HudStance::kCrouch, "... where it is over");
+    }
 } // namespace
 
 int main()
 {
     testPickups();
+    testStance();
     testPlaces();
     testHurts();
     testKinds();
