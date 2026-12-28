@@ -131,7 +131,7 @@ namespace hlds
                 }
                 picture.pixels.assign(in.begin() + static_cast<std::ptrdiff_t>(pixels),
                                       in.begin() + static_cast<std::ptrdiff_t>(pixels + size));
-                ps2Palette(in.data() + clut, picture);
+                ps2Palette(in.data() + clut, picture, name[0] == '!');
                 const std::vector<std::uint8_t> shown = ps2Shown(picture, true, name[0] == '{');
                 const std::vector<std::uint8_t> mip =
                     mipTexture(picture.name, picture.shownWidth, picture.shownHeight, shown, picture.palette);

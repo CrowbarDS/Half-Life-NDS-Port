@@ -40,8 +40,11 @@ namespace hlds
         return static_cast<std::uint8_t>(c >= 128 ? 255 : c * 2);
     }
 
-    /// `out`'s palette and alpha, from the 1024 bytes at `clut`.
-    void ps2Palette(const std::uint8_t *clut, Ps2Picture &out);
+    /// `out`'s palette and alpha, from the 1024 bytes at `clut`. The colours
+    /// of a map, a sprite or a picture are kept half as strong as the PC's;
+    /// `whole`: a model's, or a map's liquid's, which are the PC's own. (The
+    /// alpha is kept half as strong in all.)
+    void ps2Palette(const std::uint8_t *clut, Ps2Picture &out, bool whole = false);
 
     /// Its pixels at the size it is shown at: each the entry nearest to the
     /// colour the kept ones make there. `wraps`: a texture's edges meet.

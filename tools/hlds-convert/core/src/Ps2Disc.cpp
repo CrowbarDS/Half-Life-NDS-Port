@@ -27,7 +27,7 @@ namespace hlds
     {
         /// Raised when what is made of a disc changes: a copy made before is
         /// made again, and its maps are known to be others.
-        constexpr int kCopyVersion = 1;
+        constexpr int kCopyVersion = 2;
         constexpr const char *kMark = "ps2disc.txt";
 
         using Bytes = std::vector<std::uint8_t>;

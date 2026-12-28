@@ -65,13 +65,13 @@ namespace hlds
         }
     } // namespace
 
-    void ps2Palette(const std::uint8_t *clut, Ps2Picture &out)
+    void ps2Palette(const std::uint8_t *clut, Ps2Picture &out, bool whole)
     {
         for (int i = 0; i < 256; ++i)
         {
             const std::uint8_t *entry = clut + 4 * ps2PaletteEntry(i);
             for (int c = 0; c < 3; ++c)
-                out.palette[3 * i + c] = ps2Strength(entry[c]);
+                out.palette[3 * i + c] = whole ? entry[c] : ps2Strength(entry[c]);
             out.alpha[i] = ps2Strength(entry[3]);
         }
     }

@@ -3637,8 +3637,10 @@ everything after that reads them as it reads any other copy:
 | `.vag` music | `.wav`, by the PC's names for the tracks | `Ps2Disc.cpp` |
 | sounds, sentences, titles | as they are | |
 
-A picture's palette is in that console's own order, and its colours half as
-strong as the PC's. Decay's maps take the names the PC version gave them
+A picture's palette is in that console's own order. The walls', sprites' and
+menus' colours are half as strong as the PC's, and are doubled; the models' and
+the liquids' are whole already, and are kept (`ps2Palette`). Doubled too, a white
+coat has no folds left. Decay's maps take the names the PC version gave them
 (`ht01accident`, `dy_accident1`: `ps2MapName`), which the game's rules go by.
 
 **Editions.** Its maps are not the PC's: a save of one can't be loaded on the

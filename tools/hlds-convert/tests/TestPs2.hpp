@@ -95,9 +95,10 @@ namespace hldstest
 
     /// A palette as the disc keeps it, from 256 colours as the PC has them
     /// (red, green, blue) and the alpha of each: half as strong, entries 8 to
-    /// 15 and 16 to 23 of every 32 the other way round.
+    /// 15 and 16 to 23 of every 32 the other way round. `whole`: the colours
+    /// of a model or of a liquid, which are kept as they are.
     template <class Colour, class Alpha>
-    Bytes clutOf(const Colour &colour, const Alpha &alpha)
+    Bytes clutOf(const Colour &colour, const Alpha &alpha, bool whole = false)
     {
         const auto half = [](int v) { return static_cast<std::uint8_t>(v >= 255 ? 128 : v / 2); };
         Bytes out(1024);
@@ -105,7 +106,7 @@ namespace hldstest
         {
             const int at = (i & 24) == 8 ? i + 8 : (i & 24) == 16 ? i - 8 : i;
             for (int c = 0; c < 3; ++c)
-                out[4 * at + c] = half(colour(i, c));
+                out[4 * at + c] = whole ? static_cast<std::uint8_t>(colour(i, c)) : half(colour(i, c));
             out[4 * at + 3] = half(alpha(i));
         }
         return out;
@@ -193,7 +194,8 @@ namespace hldstest
             set32(out, record, static_cast<std::uint32_t>(out.size()));
             out.insert(out.end(), t.pixels.begin(), t.pixels.end());
             set32(out, record + 4, static_cast<std::uint32_t>(out.size()));
-            const Bytes clut = clutOf([&](int c, int part) { return t.palette[3 * c + part]; }, [](int) { return 255; });
+            const Bytes clut = clutOf([&](int c, int part) { return t.palette[3 * c + part]; }, [](int) { return 255; },
+                                      t.name[0] == '!');
             out.insert(out.end(), clut.begin(), clut.end());
             set16(out, record + 8, t.width);
             set16(out, record + 10, t.height);
@@ -310,7 +312,7 @@ namespace hldstest
         set32(out, 244 + 72, 8);
         set32(out, 244 + 76, static_cast<std::uint32_t>(out.size()));
         out.resize(out.size() + static_cast<std::size_t>(late), 0);
-        const Bytes head = pictureHead(2, 8, 8, 8, 8), clut = clutOf([](int i, int) { return i & 0xFE; }, [](int) { return 255; });
+        const Bytes head = pictureHead(2, 8, 8, 8, 8), clut = clutOf([](int i, int) { return i; }, [](int) { return 255; }, true);
         out.insert(out.end(), head.begin(), head.end());
         out.insert(out.end(), clut.begin(), clut.end());
         for (int i = 0; i < 64; ++i)

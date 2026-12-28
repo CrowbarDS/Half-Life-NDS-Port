@@ -102,6 +102,7 @@ namespace
         room.brushes.emplace_back();
         room.brushes.back().mins[0] = 40;
         room.brushes.back().maxs[0] = 60;
+        room.brushes.back().textureName = "!water";
         room.extraEntities = "{\n\"classname\" \"info_null\"\n}\n";
         const Bytes bsp = buildBoxRoom(room);
         bool ok = false;
@@ -135,7 +136,7 @@ namespace
             const hlds::BspTexture &a = was.textures[i], &b = now.textures[i];
             textures = a.name == b.name && a.width == b.width && a.height == b.height && a.pixels == b.pixels && b.embedded;
             for (std::size_t c = 0; textures && c < a.palette.size(); ++c)
-                textures = std::abs(a.palette[c] - b.palette[c]) <= 1; // (kept half as strong)
+                textures = std::abs(a.palette[c] - b.palette[c]) <= (a.name[0] == '!' ? 0 : 1); // (kept half as strong; a liquid's as they are)
         }
         check(textures, "map: and its textures are in it");
 
@@ -170,7 +171,7 @@ namespace
             for (std::uint32_t i = 0; texels && i < 64; ++i)
                 texels = model[at + i] == i;
             for (std::uint32_t i = 0; texels && i < 256; ++i)
-                texels = std::abs(model[at + 64 + 3 * i] - static_cast<int>(i & 0xFE)) <= 1;
+                texels = model[at + 64 + 3 * i] == i; // (as strong as they were)
             check(texels, late == 0 ? "model: its texture, then its palette in order" : "model: ... of one that begins late");
         }
         Bytes bad = dolOf();

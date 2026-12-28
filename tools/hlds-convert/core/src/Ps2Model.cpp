@@ -65,7 +65,7 @@ namespace hlds
                 return false;
             }
             Ps2Picture picture;
-            ps2Palette(&bytes[at + 32], picture);
+            ps2Palette(&bytes[at + 32], picture, true);
             std::memmove(&bytes[at], &bytes[at + 32 + 1024], size);
             std::memcpy(&bytes[at + size], picture.palette.data(), picture.palette.size());
             setInt32(bytes, record + 76, static_cast<std::int32_t>(at));
